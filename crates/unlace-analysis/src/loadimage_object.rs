@@ -2467,6 +2467,9 @@ pub(crate) fn compose_language_id(
         Architecture::Bpf => format!("eBPF:{endian}:64:default:{}", model.unwrap_or("default")),
         Architecture::S390x => format!("s390x:BE:64:default:{}", model.unwrap_or("default")),
         Architecture::Hexagon => format!("Hexagon:LE:32:default:{}", model.unwrap_or("default")),
+        Architecture::SuperH => {
+            format!("SuperH4:{endian}:32:default:{}", model.unwrap_or("default"))
+        }
         _ => return None,
     })
 }
@@ -2527,6 +2530,7 @@ pub fn elf_language_ids() -> Vec<String> {
         (Architecture::Bpf, &["LE", "BE"]),
         (Architecture::S390x, &["BE"]),
         (Architecture::Hexagon, &["LE"]),
+        (Architecture::SuperH, &["LE", "BE"]),
     ];
     let mut out = Vec::new();
     for &(arch, endians) in arches {

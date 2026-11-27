@@ -18,14 +18,20 @@ fn upx_section_name_wins_and_unknown_names_do_not_match() {
 
 #[test]
 fn no_signal_yields_not_packed_hypothesis() {
-    let h = rank_hypotheses(None, true, true, false, 0);
+    let h = rank_hypotheses(None, true, true, false, 0, 0);
     assert_eq!(h.len(), 1);
     assert!(h[0].contains("likely not packed"));
 }
 
 #[test]
+fn tls_callbacks_add_a_hypothesis() {
+    let h = rank_hypotheses(None, true, true, false, 0, 2);
+    assert!(h.iter().any(|x| x.contains("2 TLS callback(s)")), "{h:?}");
+}
+
+#[test]
 fn detected_packer_ranks_first() {
-    let h = rank_hypotheses(Some("UPX"), true, false, false, 1);
+    let h = rank_hypotheses(Some("UPX"), true, false, false, 1, 0);
     assert!(h[0].contains("UPX"));
     assert!(
         h.iter()

@@ -111,6 +111,7 @@ pub mod msvcseh;
 pub mod patterns;
 pub mod pdatainterior;
 mod pe_entry;
+pub use pe_entry::tls_callback_count;
 pub mod pemain;
 pub mod pereloccode;
 

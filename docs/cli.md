@@ -4703,7 +4703,7 @@ unlace identify-packer ./app --json       # one JSON object
 
 A read-only, deterministic classifier. It names a packer when a section carries a known packer's section name (UPX, ASPack, Themida/WinLicense, MPRESS, Enigma, VMProtect, PEtite, FSG, NsPack, MEW), then ranks hypotheses from per-section Shannon entropy (7.0 bits/byte or more reads as compressed or encrypted), executable high-entropy sections, and whether the entry point lies in a writable section or outside `.text`/`__text`. The report lists every section with its entropy and access bits, the unsupported recovery steps, and the next commands to run. `unlace unpack` does the actual UPX, NEOLite and PKLITE unpacking.
 
-Not yet reported: TLS callbacks, and the Mach-O write bit (the section record does not carry it, so a Mach-O section is never reported writable). Nothing is unpacked or executed.
+The report also counts a PE image's TLS callbacks (each one adds a hypothesis: they are a common unpack-stub or anti-debug hook). A Mach-O section is writable when its segment's initial protection grants write. Nothing is unpacked or executed.
 
 ## `unlace unpack` — statically unpack a UPX-, NEOLite- or PKLITE-packed executable
 

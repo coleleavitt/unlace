@@ -350,3 +350,26 @@ fn strings_refuses_an_isa_it_would_never_apply() {
         "{stderr}"
     );
 }
+
+#[test]
+fn srs_mode_names_follow_the_arm_mode_numbers() {
+    // srsia sp!, #19 (SVC mode): 0xF8CD0513, little-endian in the image.
+    let bytes = arm_images::elf(&[0x13, 0x05, 0xcd, 0xf8], &[], &[]);
+    let path = common::scratch_file("srs-svc-mode", "elf");
+    std::fs::write(&path, bytes).unwrap();
+    let output = run(
+        "disassemble",
+        path.to_str().unwrap(),
+        &[
+            "0x10000", "--as", "code", "--count", "1", "--json", "--isa", "arm",
+        ],
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(text.contains("svc"), "{text}");
+    assert!(!text.contains("und"), "{text}");
+}

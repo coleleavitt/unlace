@@ -3210,7 +3210,7 @@ name's group instead of every high of the function, and finds the same first
 sibling it found before. With the other GH-1034 fixes in, serde-hkx's 174 KB
 deserializer drops from 238 s to 152 s, nearly all of it in these walks.
 
-**(unlace) renumberlocals — Hex-Rays-style synthetic local numbering.** The naming pass gives an unnamed local the default spelling `v<N>` (`p6_variables/varmap.rs (pick_default_number)`), numbered in the order the naming pass met it, so a function can read `v3, v7, v12`. With `renumberlocals on` (default off; a readability choice, so it ships behind an option), `printc.rs (PrintC::emit_local_var_decls)` renumbers those spellings before the sign plan and the collapses run: every declared synthetic name, taken in collection order, becomes `v1`, `v2`, ... in turn (`p9_emit/renumberlocals.rs (renumber_synthetic_locals)`). A spelling in the function's occupied set (parameters, call names) or a global the function references is skipped, and names that are not `v<digits>` are unchanged. Each renamed high is recorded in the local name overrides, so body references follow its declaration. The order is the collection order of the declarations, an approximation of first appearance; the Hex-Rays rules for the sole returned local (`result`) and for argument-register carriers are not implemented.
+**(unlace) renumberlocals — Hex-Rays-style synthetic local numbering.** The naming pass gives an unnamed local the default spelling `v<N>` (`p6_variables/varmap.rs (pick_default_number)`), numbered in the order the naming pass met it, so a function can read `v3, v7, v12`. With `renumberlocals on` (default off; a readability choice, so it ships behind an option), `printc.rs (PrintC::emit_local_var_decls)` renumbers those spellings before the sign plan and the collapses run: every declared synthetic name, taken in collection order, becomes `v1`, `v2`, ... in turn (`p9_emit/renumberlocals.rs (renumber_synthetic_locals)`). A spelling in the function's occupied set (parameters, call names) or a global the function references is skipped, and names that are not `v<digits>` are unchanged. Each renamed high is recorded in the local name overrides, so body references follow its declaration. The order is the collection order of the declarations, an approximation of first appearance; the sole returned local is named `result` (see the renumbering section below), and the argument-register carrier rule is not implemented.
 
 **(angr) dedupvardecls — collapsing duplicate declarations.** unlace's
 declaration emitter walks HighVariables, not the upstream symbol table (which
@@ -6724,3 +6724,11 @@ The option is off by default because it changes the text of every truncation of 
 scalar; the stage and datatest corpora were not measured with it on. Its catalog row is
 `crates/unlace-decomp/phases.toml`, and the dispatch arm is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
+
+## (unlace) Synthetic local renumbering (`renumberlocals`) -- `option renumberlocals`, default off
+
+With `option renumberlocals on`, the printer spells the synthetic locals (the unnamed `v<N>` declarations) again in the order the declarations are collected: the first is `v1`, the next `v2`, and so on with no gaps. A spelling that another identifier of the function holds (a parameter, a recovered name, a global symbol) is skipped. The renumbering runs before the sign plan and the name-keyed collapses, so each later pass sees the new names.
+
+The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
+
+Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`), called from `PrintC::emit_local_var_decls`.

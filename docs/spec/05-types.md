@@ -4567,7 +4567,9 @@ highs take part in the solve, since they carry facts to the named highs they pri
 
 The shadow compares each named high's class with `typeround::vote_for` and
 classifies the pair as `Agree`, `VoteVetoed`, `SolverMissed`, `VoteMissed`, or
-`Flip`. It changes no declaration and no output, and takes no option. A flip
+`Flip`. It changes no declaration and no output, and takes no option. With
+`UNLACE_TYPESHADOW` set, `typeshadow::trace_report` prints one count line per function
+to stderr (`summary_line`), called from `PrintC::emit_function_body`. A flip
 decision waits for a measurement of these counts over the corpus. Pointer-ness is
 not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
 as `Conflict`.

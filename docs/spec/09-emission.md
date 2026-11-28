@@ -6741,3 +6741,11 @@ The option is off by default because it changes the text of every truncation of 
 scalar; the stage and datatest corpora were not measured with it on. Its catalog row is
 `crates/unlace-decomp/phases.toml`, and the dispatch arm is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
+
+## (unlace) Synthetic local renumbering (`renumberlocals`) -- `option renumberlocals`, default off
+
+With `option renumberlocals on`, the printer spells the synthetic locals (the unnamed `v<N>` declarations) again in the order the declarations are collected: the first is `v1`, the next `v2`, and so on with no gaps. A spelling that another identifier of the function holds (a parameter, a recovered name, a global symbol) is skipped. The renumbering runs before the sign plan and the name-keyed collapses, so each later pass sees the new names.
+
+The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
+
+Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`), called from `PrintC::emit_local_var_decls`.

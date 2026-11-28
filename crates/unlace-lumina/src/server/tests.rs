@@ -32,6 +32,29 @@ fn feature_bits_gate_decompile_and_telemetry() {
 }
 
 #[test]
+fn get_func_histories_replies_each_key_with_its_rows() {
+    let db = crate::db::SqliteStore::open_in_memory().unwrap();
+    let s = session(false, u32::MAX);
+    let mut payload = Vec::new();
+    write_vuint32(&mut payload, 2);
+    payload.extend_from_slice(&[5; 16]);
+    payload.extend_from_slice(&[9; 16]);
+    let reply = dispatch(
+        &Frame::new(Packet::GetFuncHistories.as_u8(), payload),
+        &s,
+        &db,
+    )
+    .unwrap();
+    assert_eq!(reply.id, Packet::GetFuncHistoriesResult.as_u8());
+    let mut expected = vec![2];
+    expected.extend_from_slice(&[5; 16]);
+    expected.push(0);
+    expected.extend_from_slice(&[9; 16]);
+    expected.push(0);
+    assert_eq!(reply.payload, expected);
+}
+
+#[test]
 fn dispatch_answers_unknown_and_unimplemented_packets_with_fail() {
     let h = InMemoryHandler::new();
     let s = session(true, u32::MAX);

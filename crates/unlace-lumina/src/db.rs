@@ -15,7 +15,9 @@ use sha2::{Digest, Sha256};
 
 use crate::helo::Helo;
 use crate::messages::{FuncInfo, FuncInfoAndFrequency, PushMd, codes, push_mode};
-use crate::server::{FuncRecord, Handler, HeloAccept, HistoryRecord, LuminaStats, Session};
+use crate::server::{
+    FuncRecord, Handler, HeloAccept, HistoryRecord, LuminaStats, MAX_QUERY_ITEMS, Session,
+};
 
 /// SHA-256 rounds of the stored password hash.
 const PASSWORD_ROUNDS: u32 = 100_000;
@@ -405,6 +407,37 @@ impl Handler for SqliteStore {
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(map_err)?;
         Ok(rows)
+    }
+
+    fn get_func_histories(
+        &self,
+        _session: &Session,
+        keys: &[[u8; 16]],
+    ) -> io::Result<Vec<Vec<HistoryRecord>>> {
+        let conn = self.conn();
+        let mut stmt = conn
+            .prepare(
+                "SELECT history.id, history.username, history.ts,
+                        history.name, history.size, history.metadata,
+                        COALESCE(funcs.popularity, 0), history.hash
+                 FROM history
+                 LEFT JOIN funcs ON funcs.hash = history.hash
+                 WHERE history.hash = ?1
+                 ORDER BY history.id DESC
+                 LIMIT ?2",
+            )
+            .map_err(map_err)?;
+        keys.iter()
+            .map(|key| {
+                stmt.query_map(
+                    params![key.as_slice(), i64::from(MAX_QUERY_ITEMS)],
+                    history_row,
+                )
+                .map_err(map_err)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(map_err)
+            })
+            .collect()
     }
 
     fn dump_md(&self, _session: &Session, max_entries: u32) -> io::Result<Vec<FuncRecord>> {

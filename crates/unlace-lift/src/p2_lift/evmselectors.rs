@@ -10,6 +10,8 @@
 //! Keccak-256 is self-contained (no external crate): the sponge with rate 136 bytes and the
 //! Keccak (not SHA3) padding byte 0x01.
 
+use std::collections::BTreeMap;
+
 /// Keccak-f[1600] round constants.
 const RC: [u64; 24] = [
     0x0000000000000001,
@@ -224,6 +226,38 @@ fn selector_push<'a>(insns: &[Insn<'a>], eq: usize) -> Option<Insn<'a>> {
         return (op == OP_PUSH4 && insns[j].imm.len() == 4).then_some(insns[j]);
     }
     None
+}
+
+/// A dispatcher entry with the signature whose selector it compares against, if the caller's
+/// list has one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamedDispatchEntry<'a> {
+    /// The entry as [`dispatch_entries`] found it.
+    pub entry: DispatchEntry,
+    /// The first signature in the caller's list whose selector equals `entry.selector`.
+    pub signature: Option<&'a str>,
+}
+
+/// Names each dispatcher entry in `entries` from `signatures`, keeping entry order. When two
+/// signatures share a selector (a 4-byte collision, or the same function listed twice), the
+/// earlier one names the entry, so the result depends only on the list order.
+pub fn name_dispatch_entries<'a>(
+    entries: &[DispatchEntry],
+    signatures: &[&'a str],
+) -> Vec<NamedDispatchEntry<'a>> {
+    let mut by_selector: BTreeMap<[u8; 4], &'a str> = BTreeMap::new();
+    for &signature in signatures {
+        by_selector
+            .entry(solidity_selector(signature))
+            .or_insert(signature);
+    }
+    entries
+        .iter()
+        .map(|&entry| NamedDispatchEntry {
+            entry,
+            signature: by_selector.get(&entry.selector).copied(),
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -3835,8 +3835,11 @@ whose first input is the minuend `a`. `s` must be `INT_SRIGHT(d, W - 1)` of the 
 in place, so every reader of its output keeps its value; `d` and `s` are left to
 dead-code removal. The builtins are signed (`BUILTIN_MIN` / `BUILTIN_MAX`, printed as
 `min` / `max`): the sign of `d` decides the choice, so the result is the signed min or
-max only when `a - b` does not overflow, which is why the option defaults off. Not yet
-exercised by a stage test.
+max only when `a - b` does not overflow, which is why the option defaults off. The
+result is typed as a signed integer of the output size (inputs as signed integers of their size), as
+`abs` is in `coreaction_infertypes`. Stage tests `tests/stages/minmax-on.toml` and
+`minmax-off.toml` pin both settings; they were written without a run, so the printed spelling and the
+rule firing on the hand-assembled bytes are unconfirmed.
 
 **bitfieldarith** (unlace) —
 `crates/unlace-bandb-base/src/p3_dataflow/bitfieldarith.rs (RuleBitFieldArith)`,
@@ -5003,7 +5006,7 @@ prefix of bits that first reached that state (kept with each state) plus the
 inputs of the current bit, so the refuting leaves are reported with the bits
 above the differing one zero. None differing at any bit is a proof at that
 width. More than 1024 states, a product, or a
-multiplier too wide means no proof and no rewrite.
+multiplier too wide means no proof from the circuit. Then, when the leaves hold at most 16 bits in all (`n * bits <= 16`), every input is walked and the two words compared directly, which is a proof at that width with no circuit to build (`enum_equal`). The egraph takes the same enumeration when the circuit gives no answer, and records that rewrite as proved. Wider, `enum_equal` tries each leaf at its boundary values (0, 1, all ones, the top bit, all ones less one, and the top bit cleared) in every combination for up to four leaves, then 256 pseudo-random inputs. A differing input refutes the candidate; agreement proves nothing, so a wide candidate that the circuit cannot settle stays refused.
 
 The replacement is applied only when it has fewer ops than the tree and 64
 pseudo-random full-width evaluations agree with it. The new ops go before the

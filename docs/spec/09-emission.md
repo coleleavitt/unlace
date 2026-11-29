@@ -6244,6 +6244,8 @@ cells) and keep the raw form.
 
 ### Go defer chain header (`godefer`)
 
+The exit order of deferred calls is planned by `p9_emit/godefer_exits.rs`: each function exit runs the registered defers last registered first. That planner is not wired into the printer yet, so the body still prints the raw `runtime.deferproc` call and no deferred call moves to an exit.
+
 `option godefer` (default off, Go images only) prints the defer chain of a function in its header comment, after the prototype's preceding comments and before the header warnings. The function calls `runtime.deferproc` at each registration on the non-open-coded path, `runtime.deferreturn` at exit and `runtime.gorecover` for `recover()`. A function with at least one `deferproc` call gets `/* Go defer chain detected */`, or `/* Go panic recovery: defer/recover chain detected */` when it also calls `gorecover`, then one `/* defer <name>(...) */` line per distinct constant funcval, named by the function symbol at that address and `sub_<addr>` otherwise, a `/* defer <opaque funcval>(...) */` line when a funcval is not a constant, and `/* recover() */` when the frame recovers. Lines print as plain block comments, not warning slugs, and do not change the body. The registration and unwind calls keep their raw form. Open-coded defers (Go 1.14 and later) call no `deferproc` and are not named. Option off, or any non-Go image, prints the function exactly as before, so no datatest moves.
 
 ## (unlace) Printing through the C syntax tree
@@ -6267,7 +6269,7 @@ rewrite, `ctree_rewrite` turns each `if` on an `eh_unwinding()` exceptional edge
 that prints as `try { ... } catch (..) { ... }` (`itaniumeh`: one arm starts at a
 landing pad, or the call the edge follows names the pad) into a `Try` statement
 holding the condition block, the arm inside the `try`, the pad and the handler arm;
-`emit_block_if` prints that statement, and no later rewrite folds it. The DEX `try` forms are decided the same way: an `if` that opens a `try` on its
+`emit_block_if` prints that statement, and no later rewrite folds it. Under `msvceh`, an MSVC `try` with several catch funclets gives its call one bare exceptional edge per handler (a block holding only that edge's own `eh_unwinding()` test, each the else of the one before); `eh_try_chain` takes those following edges into the same `Try` as further `catch` clauses, in handler order, so one `try` prints a `catch` per handler. The DEX `try` forms are decided the same way: an `if` that opens a `try` on its
 own (`java_try_shape` with `java_try_standalone`) becomes a `JavaTry` statement
 before any other rewrite, and a list holding a `try` dispatch is recorded on its
 sequence (`CTree::set_java_list`); `emit_block_if` and `emit_list_items` read
@@ -6710,7 +6712,6 @@ called from `print_c`, `print_c_with_provenance` and `print_c_with_srcmap`. The
 structured printer's own passes that change the rendered text inside
 `doc_function_full` are not yet traced, so a statement they drop is not attributed.
 Output is unchanged with the variable set.
-||||||| a49947cd2a
 
 ## (unlace) Part macros (`partmacro`) -- `option partmacro`, default off
 
@@ -6729,6 +6730,12 @@ A step is taken only when the part still lies inside the value it reads: a byte 
 top of an arithmetic shift keeps its cast, since its bits are sign fill. The fold stops
 at the first step that would leave the window, and the macro names the part of the
 value it has reached.
+
+A part of an `&`-masked value folds through the mask when the constant keeps every byte the part
+reads: `(uint1)((x & 0xff00) >> 8)` reads `BYTE1(x)`, and `LOBYTE(x & 0xffff0000)` is not folded,
+since the mask clears the byte. The fold names the masked operand's source, not the masked value, so
+a mask whose bytes are all ones in the part is redundant and the source is printed. A mask that
+clears any byte of the part keeps the `&`.
 
 The printer pushes the macro as a one-argument function call from
 `op_subpiece_ir`, after the struct-member, byte-array and bit-cast arms, so those keep

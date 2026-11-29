@@ -594,6 +594,9 @@ fn random_cfgs_keep_control_flow() {
             continue;
         }
         let (mut g, root, origin) = lower_cfg(&cfg);
+        // The structurer expects loop edges labelled first, as the real pipeline does.
+        let mut roots = vec![g.block(root).get_block(0)];
+        g.structure_loops(root, &mut roots);
         let structured_ok = {
             let mut st = RegionStructurer::new(&mut g, root);
             st.structure(None).unwrap()

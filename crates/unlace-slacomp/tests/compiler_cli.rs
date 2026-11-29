@@ -347,3 +347,28 @@ fn radix_literals_print_whole() {
     );
     assert_compiled(result, &destination);
 }
+
+#[test]
+fn undefined_macro_in_a_false_ifdef_is_not_evaluated() {
+    let scratch = tempfile::tempdir().unwrap();
+    let source = scratch.path().join("main.slaspec");
+    fs::write(
+        &source,
+        "define endian = little;\n\
+         define alignment = 1;\n\
+         define space ram type=ram_space size=4 default;\n\
+         define space register type=register_space size=4;\n\
+         define register offset=0 size=4 r0;\n\
+         define token instr8(8) op=(0,7);\n\
+         @ifdef FOOBAR\n\
+         @if FOOBAR == \"B\"\n\
+         :never is op=3 { r0=0; }\n\
+         @endif\n\
+         @endif\n\
+         :main is op=2 { r0=0; }\n",
+    )
+    .unwrap();
+    let destination = scratch.path().join("main.sla");
+    let result = compile(&[&source, &destination]);
+    assert_compiled(result, &destination);
+}

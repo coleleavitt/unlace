@@ -418,6 +418,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Type eBPF `.maps` definitions from `.BTF` (`btf_types`); default
+    /// **off** — it changes the decompiled output.
+    BtfTypes,
+    "btf_types",
+    "BPF BTF map type recovery pass",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Drop the parameters a `DW_CC_nocall` DWARF subprogram no longer
     /// receives (option `dwarfnocall`).
     Dwarfnocall,
@@ -462,6 +472,16 @@ crate::unlace_flag!(
     "DWARF anonymous enums named by their typedef",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace) `dwarfondemand`: import only the DWARF DIEs a definition or a declaration
+    /// reaches; the loader reads `UNLACE_DWARFONDEMAND`.
+    DwarfOnDemand,
+    "dwarfondemand",
+    "DWARF on-demand type import",
+    unset: false,
+    shipped: false
 );
 
 crate::unlace_flag!(
@@ -1004,6 +1024,17 @@ crate::unlace_flag!(
     shipped: false
 );
 
+crate::unlace_flag!(
+    /// (unlace `pdbunify`) Give same-shape structs one name across the PE siblings of
+    /// an image, with the sibling-first canonical name; default **off**. Read inside the
+    /// `pdbtypes` pass, so it does nothing without `pdbtypes`.
+    Pdbunify,
+    "pdbunify",
+    "PDB cross-module struct names",
+    unset: false,
+    shipped: false
+);
+
 /// (unlace `flowmode`) Paint ARM decode modes the flow proves (`on`), also past calls proven to return (`after_call`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlowMode {
@@ -1381,4 +1412,15 @@ crate::unlace_flag!(
     "function-level no-return verdict",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace `peforwardnames`) Annotate each reference to a PE import slot whose
+    /// imported name an in-image name forwarder re-points: the landing symbol as a
+    /// comment, with no rename; default off, needs the Listing.
+    PeForwardNames,
+    "peforwardnames",
+    "PE import slots annotated with their in-image forwarder's landing name",
+    unset: false,
+    shipped: false
 );

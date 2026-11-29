@@ -204,6 +204,13 @@ pub fn run_region_structurer(
         ),
     );
 
+    // (unlace) If-then false-clause arm gate (`regionifthenfalse`, default-OFF).
+    let if_then_false = data
+        .get_arch()
+        .unlace_options
+        .get::<crate::region_structurer::RegionIfThenFalse>()
+        .0;
+
     // ---- 1d. Read the cyclic loop-successor refinement gate (regionlooprefine) -
     // Opt-in (default-OFF).  When ON, a multi-exit / multi-latch / mid-entry loop
     // that the base cyclic schemas cannot fold is refined (its secondary exits and
@@ -265,7 +272,8 @@ pub fn run_region_structurer(
         .with_complex_blocks(complex_blocks)
         .with_condfold_sets(condfold_sets)
         .with_loop_refine(loop_refine, cyclic_loops, bb_addr)
-        .with_edge_order(edge_order);
+        .with_edge_order(edge_order)
+        .with_if_then_false(if_then_false);
     let ok = st.structure(deadline)?;
     let flips = if ok {
         st.take_pending_flips()
@@ -412,6 +420,9 @@ struct RegionStructurer<'a> {
     /// changes WHICH goto is chosen when the structurer is already forced to emit one,
     /// which on reducible code never happens).
     edge_order: bool,
+    /// (unlace) If-then false-clause arm gate (`regionifthenfalse`, default-OFF).  When set,
+    /// `match_acyclic_ite` also folds a false-edge clause as `if (!cond) { clause }`.
+    if_then_false: bool,
     /// SAILR P1: front-leaf start addresses of switch-bodied natural loops whose
     /// boundary edges `try_fold_switch_loop` has virtualized to gotos (so the body
     /// is no longer detected as cyclic).  Once such a body collapses to a single
@@ -443,9 +454,16 @@ impl<'a> RegionStructurer<'a> {
             cyclic_loops: std::collections::BTreeMap::new(),
             bb_addr: std::collections::BTreeMap::new(),
             edge_order: false,
+            if_then_false: false,
             pending_inf_loops: std::collections::BTreeSet::new(),
             pending_body_addrs: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// Attach the if-then false-clause gate (`regionifthenfalse`).
+    fn with_if_then_false(mut self, if_then_false: bool) -> Self {
+        self.if_then_false = if_then_false;
+        self
     }
 
     /// Attach the last-resort edge-virtualization ordering gate (`regionedgeorder`).
@@ -949,6 +967,9 @@ impl<'a> RegionStructurer<'a> {
             if self.try_if_then_true_clause(bl)? {
                 return Ok(true);
             }
+            if self.if_then_false && self.try_if_then_false_clause(bl)? {
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -992,6 +1013,45 @@ impl<'a> RegionStructurer<'a> {
         }
         let graph_id = self.graph_id;
         self.graph.new_block_if_else(graph_id, bl, tc, fc);
+        Ok(true)
+    }
+
+    /// If-then with the clause on the false edge (Ghidra `ruleBlockIf`, `i == 0` arm).
+    /// Shape: `bl` has true successor `after` and false successor `clause`, the clause has a
+    /// single in-edge and a single out-edge, and it reconverges to `after`.  The condition is
+    /// negated (edges swapped; for a bblocks copy the CBRANCH flip is recorded in
+    /// `pending_flips`), so the clause is the true edge and the result is `BlockIf(!cond, clause)`.
+    /// Only a `BlockCopy` head is accepted: its CBRANCH is the one `pending_flips` realizes.
+    fn try_if_then_false_clause(&mut self, bl: BlockId) -> UnlaceResult<bool> {
+        let b = self.graph.block(bl);
+        if b.size_out() != 2 || b.is_switch_out() {
+            return Ok(false);
+        }
+        if b.get_out(0) == bl || b.get_out(1) == bl {
+            return Ok(false); // no loops
+        }
+        if b.is_goto_out(0) || b.is_goto_out(1) || !b.is_decision_out(0) || !b.is_decision_out(1) {
+            return Ok(false);
+        }
+        if !matches!(b.get_type(), crate::block::BlockType::Copy) {
+            return Ok(false);
+        }
+        let clause = b.get_false_out();
+        let after = b.get_true_out();
+        let cb = self.graph.block(clause);
+        if cb.size_in() != 1 || cb.size_out() != 1 {
+            return Ok(false);
+        }
+        if cb.is_switch_out() || cb.is_goto_out(0) {
+            return Ok(false);
+        }
+        if cb.get_out(0) != after {
+            return Ok(false); // the clause must flow into the true successor
+        }
+        // Negate the condition: swap the edges so the clause becomes the true edge.
+        self.negate_condition_rec(bl, true);
+        let graph_id = self.graph_id;
+        self.graph.new_block_if(graph_id, bl, clause);
         Ok(true)
     }
 
@@ -3436,6 +3496,21 @@ crate::unlace_flag!(
     RegionEdgeOrder,
     "regionedgeorder",
     "Region structurer H2 post-dominator + dominance-tiered edge-virtualization ordering",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace) Region structurer if-then with the clause on the FALSE edge (`ruleBlockIf`
+    /// `i == 0` arm).  A 2-out condition whose false successor is a single-in/single-out
+    /// clause that reconverges to the true successor is folded into `if (!cond) { clause }`:
+    /// the condition is negated (topology swap, plus the deferred CBRANCH flip recorded for
+    /// the bblocks copy) so the clause becomes the true edge, then wrapped as a `BlockIf`.
+    /// Without this arm the clause falls to virtualize-to-goto.  Option `regionifthenfalse`,
+    /// default-OFF opt-in: OFF ⇒ byte-identical to the true-clause-only schema.
+    RegionIfThenFalse,
+    "regionifthenfalse",
+    "Region structurer if-then with a false-edge clause (negated condition)",
     unset: false,
     shipped: false
 );

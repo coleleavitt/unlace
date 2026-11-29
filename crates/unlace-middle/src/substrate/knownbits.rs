@@ -2,10 +2,11 @@
 //! value is a pair of masks, `zero` (bits known to be 0) and `one` (bits known to be 1). The
 //! non-zero mask (`nzm`, `calc_nz_mask`) is the `!zero` half of this domain; this module adds the
 //! known-one half and the transfers. `and`, `or` and `xor` are exact per bit, so each result is
-//! the best abstraction of the operation. `shl` by a constant is exact too. `add` and `sub` are
-//! sound but not optimal: they keep only the low bits that both inputs know. Nothing reads this
-//! domain yet; the tests below check these transfers, so a later pass can use them behind an
-//! option.
+//! the best abstraction of the operation. `shl` by a constant is exact too. `add` and `sub` use
+//! the tristate-number transfer (carries through the sum of the unknown masks): sound, exact when
+//! both inputs are constants, and a bit stays known below the first position where an unknown
+//! carry can reach. Nothing reads this domain yet; the tests below check these transfers, so a
+//! later pass can use them behind an option.
 
 use unlace_base::address::calc_mask;
 
@@ -29,6 +30,15 @@ impl KnownBits {
         KnownBits {
             zero: !v & m,
             one: v & m,
+        }
+    }
+
+    /// The known-bits view of a value whose non-zero mask is `nz`: a bit outside `nz` is known
+    /// zero, every other bit is unknown. This is how a varnode's `nzm` enters the transfers.
+    pub fn from_nz_mask(nz: u64, size: i32) -> KnownBits {
+        KnownBits {
+            zero: !nz & calc_mask(size),
+            one: 0,
         }
     }
 
@@ -85,27 +95,40 @@ impl KnownBits {
         }
     }
 
-    /// `a + b` and `a - b` over `size` bytes. Only the low bits both inputs know are exact,
-    /// the carry out of an unknown bit is not tracked, so the result is sound but not optimal.
+    /// `a + b` over `size` bytes: the tristate-number transfer. Every unknown bit of either
+    /// input makes the sum's unknown mask, and the carry chain through those masks decides how
+    /// far the unknown spreads, so a bit stays known below the first possible carry. Sound.
     pub fn add(self, other: KnownBits, size: i32) -> KnownBits {
-        self.low_known_combine(other, size, u64::wrapping_add)
+        let m = calc_mask(size);
+        let (av, am) = (self.one & m, !(self.zero | self.one) & m);
+        let (bv, bm) = (other.one & m, !(other.zero | other.one) & m);
+        let sv = av.wrapping_add(bv);
+        let sm = am.wrapping_add(bm);
+        let sigma = sm.wrapping_add(sv);
+        let mu = (sigma ^ sv) | am | bm;
+        Self::from_value_and_unknown(sv, mu, m)
     }
 
+    /// `a - b` over `size` bytes: the same transfer as `add`, with the borrow chain in place of
+    /// the carry chain. Sound, and exact when both inputs are constants.
     pub fn sub(self, other: KnownBits, size: i32) -> KnownBits {
-        self.low_known_combine(other, size, u64::wrapping_sub)
+        let m = calc_mask(size);
+        let (av, am) = (self.one & m, !(self.zero | self.one) & m);
+        let (bv, bm) = (other.one & m, !(other.zero | other.one) & m);
+        let dv = av.wrapping_sub(bv);
+        let alpha = dv.wrapping_add(am);
+        let beta = dv.wrapping_sub(bm);
+        let mu = (alpha ^ beta) | am | bm;
+        Self::from_value_and_unknown(dv, mu, m)
     }
 
-    fn low_known_combine(self, other: KnownBits, size: i32, op: fn(u64, u64) -> u64) -> KnownBits {
-        let both = (self.zero | self.one) & (other.zero | other.one);
-        let k = both.trailing_ones().min(8 * size as u32);
-        if k == 0 {
-            return KnownBits::unknown();
-        }
-        let low = if k >= 64 { u64::MAX } else { (1u64 << k) - 1 };
-        let sum = op(self.one, other.one) & low;
+    /// Pack a value and an unknown mask into the two-mask form, restricted to `m`.
+    fn from_value_and_unknown(value: u64, unknown: u64, m: u64) -> KnownBits {
+        let unknown = unknown & m;
+        let one = value & m & !unknown;
         KnownBits {
-            zero: !sum & low,
-            one: sum,
+            zero: m & !value & !unknown,
+            one,
         }
     }
 }

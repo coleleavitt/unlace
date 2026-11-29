@@ -70,6 +70,7 @@ use std::path::Path;
 
 fn script_args(binary: &str, target: &str) -> super::DecompileArgs {
     super::DecompileArgs {
+        slice_queries: Vec::new(),
         binary: binary.into(),
         target: target.into(),
         by_address: false,
@@ -169,7 +170,8 @@ fn deferred_fast_funcdisc_outranks_the_preset() {
         )
     };
     let last = |text: String| {
-        text.lines().rfind(|l| l.starts_with("option fast_funcdisc"))
+        text.lines()
+            .rfind(|l| l.starts_with("option fast_funcdisc"))
             .map(str::to_owned)
     };
     assert_eq!(
@@ -653,6 +655,7 @@ fn console_path_quotes_whitespace() {
 fn build_script_registers_rule_files_before_every_option() {
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             rules: vec!["/tmp/a.toml".into(), "/tmp/my rules/b.toml".into()],
             options: vec![("ctypes".into(), "on".into())],
             ..script_args("/tmp/a.out", "main")
@@ -681,6 +684,7 @@ fn build_script_declares_boundaries_between_read_symbols_and_the_load() {
     let decls = crate::funcdecl::parse_flag("0x1400-0x1480=decrypt").expect("parses");
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             by_address: true,
             func_decls: decls.clone(),
             ..script_args("/tmp/a.out", "0x1400")
@@ -713,6 +717,7 @@ fn build_script_symbols_the_entry_a_by_address_run_selected() {
     ];
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             by_address: true,
             assertions: directives.clone(),
             ..script_args("/tmp/a.out", "0x401571")
@@ -743,6 +748,7 @@ fn only_an_addressed_selection_gets_an_implicit_symbol() {
     let script = |target: &str, by_address: bool| {
         build_script(
             &super::DecompileArgs {
+                slice_queries: Vec::new(),
                 by_address,
                 ..script_args("/tmp/a.out", target)
             },
@@ -764,6 +770,7 @@ fn a_declared_start_is_not_re_declared_without_its_extent() {
     let decls = crate::funcdecl::parse_flag("0x1400-0x1480=decrypt").expect("parses");
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             by_address: true,
             func_decls: decls.clone(),
             ..script_args("/tmp/a.out", "0x1400")
@@ -799,6 +806,7 @@ fn build_script_puts_each_assertion_in_its_own_slot() {
     .collect();
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             assertions: directives.clone(),
             ..script_args("/tmp/a.out", "authenticate")
         },
@@ -837,6 +845,7 @@ fn build_script_emits_one_decompile_without_a_symbol_scoped_assertion() {
     let directives = vec![crate::assertdecl::parse_one("data 0x601048 char *pw").expect("parses")];
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             assertions: directives.clone(),
             ..script_args("/tmp/a.out", "main")
         },
@@ -984,6 +993,7 @@ fn build_script_quotes_spaced_paths() {
 fn build_script_quotes_the_path_after_a_bfd_target() {
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             bfd_target: Some("x86:LE:64:default".into()),
             ..script_args("/home/u/test dir/a.out", "main")
         },
@@ -1001,6 +1011,7 @@ fn build_script_quotes_the_path_after_a_bfd_target() {
 fn build_script_for_raw_input_preserves_load_and_output_order() {
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             by_address: true,
             raw: true,
             raw_image: true,
@@ -1031,6 +1042,7 @@ fn build_script_quotes_a_target_containing_a_space() {
     for raw_image in [true, false] {
         let script = build_script(
             &super::DecompileArgs {
+                slice_queries: Vec::new(),
                 by_address: true,
                 raw_image,
                 base: raw_image.then_some(0),
@@ -1233,6 +1245,7 @@ fn console_path_round_trips_through_the_console_reader() {
 fn a_range_directive_precedes_read_symbols_and_turns_readonly_on() {
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             options: vec![("readonly".into(), "off".into())],
             assertions: vec![
                 crate::assertdecl::parse_one("readonly 0x404028+8").unwrap(),
@@ -1270,6 +1283,7 @@ fn a_range_directive_precedes_read_symbols_and_turns_readonly_on() {
 fn no_range_directive_leaves_the_readonly_option_alone() {
     let script = build_script(
         &super::DecompileArgs {
+            slice_queries: Vec::new(),
             assertions: vec![crate::assertdecl::parse_one("name v2 buf").unwrap()],
             ..script_args("/tmp/a.out", "sample")
         },

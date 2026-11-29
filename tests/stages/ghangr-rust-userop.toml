@@ -54,6 +54,8 @@ count = 2
 literal = 'r#in('
 
 # The ordinary call stays unchanged and the dotted call keeps its operand.
+# The fallback index is the pcodeop's position in the compiled spec: mips32Instructions.sinc
+# gained `synciCache` (d64d1d5b31), which moves ABSQ_S.PH from 0x3e to 0x3f.
 [[match]]
 name = 'Ordinary machine operation names retain their spelling'
 count = 1
@@ -67,6 +69,6 @@ regex = [
     '^#\[allow\(',
     '^unsafe fn packed_abs\(',
     '^\{$',
-    '^  return __unlace_userop_3e_ABSQ_S_PH\(lanes\);$',
+    '^  return __unlace_userop_3f_ABSQ_S_PH\(lanes\);$',
     '^\}$',
 ]

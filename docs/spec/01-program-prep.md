@@ -7629,7 +7629,7 @@ every other binary's pass list is byte-identical to before the pass existed):
   and then `+N more`. The frame offsets are not yet applied to the stack
   variables, so the clause is a comment only. Each object also lists its pointer
   slots as `pointers <frame offsets>`: the GC bitmap at `moduledata.gcdata +
-  gcdataoff` (`moduledata.gcdata` is word 33, `gomodlayout`) decoded one bit per
+  gcdataoff` (`moduledata.gcdata` is word 33 up to go1.19 and 35 from go1.20, `gomodlayout`) decoded one bit per
   word, LSB first, through `gostackobjects::pointer_words`.
   With `lines`, a second pass (`gopcln_lines`) also comments `<file>:<line>`
   at each PC where the position changes, the Go counterpart of `dwarf_lines`.

@@ -1827,6 +1827,16 @@ impl Heritage {
                 }
                 Vec::new()
             };
+            if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+                eprintln!(
+                    "[indexed callsite] fn={} guard_stack_indexed={} add_indirects={} level={} stack_effects={}",
+                    fd.get_name(),
+                    guard_stack_indexed,
+                    add_indirects,
+                    level,
+                    stack_effects
+                );
+            }
             if high_ptr_possible && level < LEVEL_FULL && !stack_effects {
                 if guard_stack_indexed {
                     self.guard_indexed_stores(fd, addr, size, write, &mut guarded_stores);
@@ -3573,7 +3583,16 @@ impl Heritage {
             return;
         }
         let stores = self.alloca_stores(fd, addr);
-        if stores.is_empty() || self.store_frame_resolves(fd, addr) {
+        let resolved = self.store_frame_resolves(fd, addr);
+        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+            eprintln!(
+                "[alloca] fn={} stores={} resolved={}",
+                fd.get_name(),
+                stores.len(),
+                resolved
+            );
+        }
+        if stores.is_empty() || resolved {
             return;
         }
         for store in stores {

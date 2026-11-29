@@ -832,6 +832,7 @@ impl PrintC {
             my_pending_indent = self.emit.pending_fired_indent(my_pending_gen);
         }
 
+        self.emit_exit_calls(fd, arch, ret_op);
         let stmt_markup = self.op_markup(fd, ret_op);
         let sid = self.emit.begin_statement(&stmt_markup);
         self.emit.tag_op(

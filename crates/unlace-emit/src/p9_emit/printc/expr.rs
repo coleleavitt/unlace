@@ -343,6 +343,14 @@ impl PrintC {
                         .print(crate::printlanguage::CLOSE_PAREN, SyntaxHighlight::NoColor);
                     return;
                 }
+                // (unlace `godeferexit`) A return no statement line already covered gets its
+                // deferred calls inline, as comments, before the keyword.
+                if !self.godefer_exit_done.contains(&op) {
+                    for call in super::super::godefer_exits::exit_call_lines(fd, arch, op) {
+                        self.emit
+                            .print(&format!("/* defer {call} */ "), SyntaxHighlight::NoColor);
+                    }
+                }
                 self.emit.tag_op(
                     self.lang().kw_return,
                     SyntaxHighlight::KeywordColor,

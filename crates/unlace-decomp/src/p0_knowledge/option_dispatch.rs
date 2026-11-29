@@ -640,6 +640,7 @@ unlace_options! { self, p1;
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),
     "godefer" => registered!(crate::godefer::GoDefer),
+    "godeferexit" => registered!(crate::godefer_exits::GoDeferExit),
     "nonnullparam" => registered!(crate::nonnullparam::NonNullParam),
     "irverify" => registered!(crate::irverifyopt::IrVerifyPasses),
     "cppsig" => registered!(crate::cppsig::CppSigMode),

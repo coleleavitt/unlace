@@ -643,7 +643,7 @@
 }
 @endif
 
-:CMPXCHG8B^lockx  m64        is vexMode=0 & lockx & unlock & byte=0xf; byte=0xc7; ( mod != 0b11 & reg_opcode=1 ) ... & m64 
+:CMPXCHG8B^lockx  m64        is vexMode=0 & lockx & unlock & byte=0xf; byte=0xc7; ( mod != 0b11 & reg_opcode=1 & check_EAX_dest & check_EDX_dest ) ... & m64 
 {
     build lockx;
     local dest = m64;
@@ -651,6 +651,8 @@
     if (ZF == 1) goto <equal>;
     EDX = dest(4);
     EAX = dest:4;
+    build check_EAX_dest;
+    build check_EDX_dest;
     goto <done>;
 <equal>
     m64 = (zext(ECX) << 32) | zext(EBX);

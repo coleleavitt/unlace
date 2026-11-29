@@ -1744,3 +1744,17 @@ fn format_language_ids_pair_with_default_model_fallback() {
         "Mach-O x86-64 gcc is already the default model — no fallback"
     );
 }
+
+/// SuperH (ELF `e_machine` 42) composes the vendored `SuperH4` processor, so an
+/// SH ELF is not refused as an unsupported machine.
+#[test]
+fn superh_composes_the_vendored_superh4_language() {
+    assert_eq!(
+        compose_language_id(Architecture::SuperH, "LE", None).as_deref(),
+        Some("SuperH4:LE:32:default:default")
+    );
+    assert_eq!(
+        compose_language_id(Architecture::SuperH, "BE", None).as_deref(),
+        Some("SuperH4:BE:32:default:default")
+    );
+}

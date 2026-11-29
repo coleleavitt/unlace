@@ -238,5 +238,32 @@ pub fn shadow(fd: &Funcdata) -> ShadowReport {
     ShadowReport { rows }
 }
 
+/// One line of counts for `name`, the measurement a vote replacement waits on.
+pub fn summary_line(name: &str, report: &ShadowReport) -> String {
+    let count = |kind| report.count(kind);
+    format!(
+        "typeshadow: {name} rows={} agree={} vote_vetoed={} solver_missed={} vote_missed={} flip={}",
+        report.rows.len(),
+        count(ShadowKind::Agree),
+        count(ShadowKind::VoteVetoed),
+        count(ShadowKind::SolverMissed),
+        count(ShadowKind::VoteMissed),
+        count(ShadowKind::Flip),
+    )
+}
+
+fn trace_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| unlace_base::env::var_os("UNLACE_TYPESHADOW").is_some())
+}
+
+/// Print the [`summary_line`] of `fd` to stderr when `UNLACE_TYPESHADOW` is set. It
+/// changes no output.
+pub fn trace_report(fd: &Funcdata) {
+    if trace_on() {
+        eprintln!("{}", summary_line(fd.get_name(), &shadow(fd)));
+    }
+}
+
 #[cfg(test)]
 mod tests;

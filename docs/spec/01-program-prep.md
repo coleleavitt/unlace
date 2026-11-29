@@ -15389,8 +15389,9 @@ the process handle is the current one (`terminates_current`): reading the
 contiguous instructions before the call backward (at most four), the `-1`
 pseudo-handle stored as the first argument (`push -1`, `mov dword [esp],-1`,
 `or rcx,-1`, `mov rcx,-1`), or eax/rax stored as it (`push eax`, `mov
-[esp],eax`, `mov rcx,rax`) after a `call [GetCurrentProcess]` with only constant
-argument stores in between. The CRT's `__invoke_watson` and
+[esp],eax`, `mov rcx,rax`) after a `call [GetCurrentProcess]` with only argument stores and loads into other registers in between.
+The exit code is not checked: an immediate, or on i386 a register pushed or
+stored as `[esp+4]`, may sit on either side of the handle store. The CRT's `__invoke_watson` and
 `__report_gsfailure` end that way and keep a cookie check and a `ret` behind the
 call, so the reachability rule concludes them
 (`tests/stages/terminatecurrent.toml`).

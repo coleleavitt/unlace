@@ -4708,6 +4708,8 @@ A read-only, deterministic classifier. It names a packer when a section carries 
 
 The report also counts a PE image's TLS callbacks (each one adds a hypothesis: they are a common unpack-stub or anti-debug hook). A Mach-O section is writable when its segment's initial protection grants write. Nothing is unpacked or executed.
 
+The report ends with an LLM-ready goal prompt: a self-contained summary of the packer signature, the ranked hypotheses and the unsupported steps, with the goal and a rule not to execute the sample. `--json` carries it as `llm_goal_prompt`.
+
 ## `unlace unpack` — statically unpack a UPX-, NEOLite- or PKLITE-packed executable
 
 ```bash
@@ -6303,7 +6305,8 @@ the database name and `--hostname` (default `unlace`). Exit 1 when the server re
 The file has one directive per line: `sharing on|off` (default off), `anonymize on|off` (default on) and
 `allow <SHA-256 of the input, 64 hex digits>`. The push is refused, with no network use, unless `sharing on`
 and the input's SHA-256 is listed. With `anonymize on` the hostname is sent as `anonymous` instead of
-`--hostname`. The login name is still sent, since the server authorises by it; the file name is unchanged.
+`--hostname`, and the file name as `anonymous` (the database name becomes `anonymous.unlace`). The login name
+is still sent, since the server authorises by it, so author anonymisation is partial.
 
 **`serve`** runs a server over a sqlite database (created if missing), bound to `--bind` (default
 `127.0.0.1:65432`), with TLS when given `--tls-cert`/`--tls-key` (PEM). It answers `HELO`,

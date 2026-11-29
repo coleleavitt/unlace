@@ -412,6 +412,9 @@ pub struct Architecture {
     /// (unlace `vectorabi`) The widened models, built once per default model.
     pub vector_models:
         std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
+    /// (unlace `sysveightbyte`) The eightbyte-classifying models, built once per default model.
+    pub sysv_models:
+        std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
     /// (unlace `vectorabi`) The vector user-ops and their element kinds, built once.
     pub vector_userop_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
 
@@ -1122,6 +1125,7 @@ impl Architecture {
             unlace_settle_caller_reads: false,
             unlace_call_returns: Vec::new(),
             vector_models: std::cell::RefCell::new(Vec::new()),
+            sysv_models: std::cell::RefCell::new(Vec::new()),
             vector_userop_kinds: std::cell::OnceCell::new(),
 
             fpu_emu_evidence: false,
@@ -1958,6 +1962,27 @@ impl Architecture {
             .evalfp_current
             .clone()
             .or_else(|| self.evalfp_current_spec.clone());
+        if self
+            .unlace_options
+            .get::<crate::coreoptions::SysvEightbyte>()
+            .0
+            && self.archid == "x86:LE:64:default:gcc"
+        {
+            let mark = |model: &Rc<crate::fspec::ProtoModel>| {
+                if model.input().is_sysv_eightbyte() {
+                    return model.clone();
+                }
+                let mut built = self.sysv_models.borrow_mut();
+                if let Some((_, marked)) = built.iter().find(|(from, _)| Rc::ptr_eq(from, model)) {
+                    return marked.clone();
+                }
+                let marked = (self.pass_hooks().sysveightbyte_model)(model, self.manage());
+                built.push((model.clone(), marked.clone()));
+                marked
+            };
+            ctx.defaultfp = ctx.defaultfp.as_ref().map(&mark);
+            ctx.evalfp_current = ctx.evalfp_current.as_ref().map(&mark);
+        }
         // Carry the cspec's return-address storage (C++ `glb->defaultReturnAddr`)
         // so the per-function `Funcdata::testForReturnAddress` can detect a
         // BRANCHIND that is really a tail return through the return-address

@@ -240,6 +240,11 @@ pub use unlace_analysis::loadimage_object::ObjectSectionMetadata as ProgramSecti
 pub struct ProgramImageMetadata {
     pub entry: Option<u64>,
     pub sections: Vec<ProgramSectionMetadata>,
+    /// Ranges the container names but does not map (an Android ramdisk): program
+    /// metadata, never decoded.
+    pub unmapped: Vec<ProgramSectionMetadata>,
+    /// The container's kernel command line, when it is printable text.
+    pub command_line: Option<String>,
 }
 
 /// Which loader produced the program. Capability follows the container, not
@@ -5868,6 +5873,8 @@ pub(crate) fn bootstrap_wasm_bytes(
     let image_metadata = ProgramImageMetadata {
         entry: image.entry,
         sections: loader.section_metadata(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
     sleigh.base_mut().unwrap().set_loader(Box::new(loader));
 
@@ -5963,6 +5970,8 @@ pub(crate) fn bootstrap_cil(
     program.image_metadata = Some(ProgramImageMetadata {
         entry: image.entry,
         sections: Vec::new(),
+        unmapped: Vec::new(),
+        command_line: None,
     });
     Ok(program)
 }
@@ -6066,6 +6075,8 @@ pub(crate) fn bootstrap_mz_bytes(
     program.image_metadata = Some(ProgramImageMetadata {
         entry: Some(entry),
         sections: Vec::new(),
+        unmapped: Vec::new(),
+        command_line: None,
     });
     program.mz_evidence = Some(evidence);
     let mapped = program.sections();
@@ -6402,6 +6413,8 @@ pub(crate) fn bootstrap_te_bytes(
     let image_metadata = ProgramImageMetadata {
         entry: Some(entry),
         sections: loader.section_metadata(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
     sleigh.base_mut().unwrap().set_loader(Box::new(loader));
     let input_context_paints = install_input_isa(
@@ -6902,6 +6915,8 @@ pub(crate) fn bootstrap_object(
     let image_metadata = ProgramImageMetadata {
         entry: loader.image_entry(),
         sections: loader.section_metadata().to_vec(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
 
     // (unlace `sourcelang`) Record the loader's source-language verdict on the

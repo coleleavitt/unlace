@@ -5,8 +5,8 @@
 # live-value match. Editing a row here is the one edit point; the codegen makes
 # any drift a build failure. DO NOT hand-edit the generated Rust.
 #
-# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=77
-# (tiers: 16 core / 37 transform / 24 analysis).
+# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=78
+# (tiers: 16 core / 38 transform / 24 analysis).
 
 # ---------------------------------------------------------------------------
 # groupTable: every action/rule GROUP name -> its dominant stage (39 rows).
@@ -1482,6 +1482,25 @@ inspiration = "Hex-Rays prints a pointer minus a member offset of a known struct
 change_kind = "presentation-default"
 tier = "transform"
 symptoms = "(item *)&p[-1] where the source has container_of(p, struct item, node)|a list or embedded-member pointer is cast to its struct with a negative index or offset|CONTAINING_RECORD(Entry, T, Links) prints as (T *)((char *)Entry - 0x10)"
+
+[[settable]]
+option = "stringhashcase"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "literal-format"
+strength = "HARD"
+rewind = "P9"
+issue = "orig-unlace-string-hash-switch"
+summary = "Name the string a switch case constant hashes to, in a comment after the label: `case 0x3610a686: /* \"hello\" */`. A switch on a string compiles to a switch on the hash of the string, so each case prints a bare hash. With the option on, a case constant that equals the hash of a string in the binary's string table (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, or the Java string hash) prints that string beside it. The case value and the code are unchanged, and the match is a guess until the hash loop is recognised in lowered p-code."
+use_when = "Turn on to read a switch on a string (Swift, Go, Java, or a hashed keyword table) with the strings it names. Leave off when the switch is over integers, because a constant that happens to equal the hash of some string in the binary would be annotated wrongly."
+example = "option stringhashcase on"
+source_decompiler = "unlace"
+inspiration = "the archived unlace string_hash_switch pass named the case strings of a hashed switch (crates/unlace-passes/src/string_hash_switch.rs on origin/master)"
+change_kind = "presentation-default"
+tier = "transform"
+symptoms = "a switch on a string prints bare hash constants as its case labels|a case label is a 32-bit or 64-bit value that is the hash of a string in the binary|the case list of a hashed keyword table reads as magic numbers"
 
 [[settable]]
 option = "postinc"

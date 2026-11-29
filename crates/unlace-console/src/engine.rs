@@ -7141,6 +7141,9 @@ pub(crate) fn bootstrap_object(
     prog.arch_mut().globalref_ranges = std::rc::Rc::new(globalref_ranges);
     // (unlace `cstringconst`) ... and the sections that hold only string literals.
     prog.arch_mut().cstring_ranges = std::rc::Rc::new(cstring_ranges);
+    // (unlace `stringhashcase`) The string-hash table the C case-label comment reads. Built
+    // from the file again here; empty when it cannot be read, so a load never fails on it.
+    prog.arch_mut().string_hash_pool = std::rc::Rc::new(string_hash_pool_of(path));
 
     // NB: the analysis-pass facts are committed later, gated, in
     // `commit_analysis_passes` (called from `IfcReadSymbols`), after the per-pass
@@ -9945,4 +9948,33 @@ pub(crate) fn dwarf_cfa_shift(
         .collect();
     let offsets: Vec<i64> = raw.iter().map(|(_, off)| *off).collect();
     unlace_analysis::analyzers::dwarf::dwarfcfacalib::choose_delta(&offsets, &observed, Some(cfi))
+}
+
+/// (unlace `stringhashcase`) The `hash -> string` table over the object's strings, hashed under
+/// every family in `stringhashswitch`. The strings are the ones `unlace strings` finds (minimum
+/// length 5, the `strings(1)` termination rule). Empty when the file cannot be read or parsed.
+fn string_hash_pool_of(path: &str) -> std::collections::BTreeMap<u64, String> {
+    let Ok(bytes) = std::fs::read(path) else {
+        return std::collections::BTreeMap::new();
+    };
+    let Ok(file) = unlace_analysis::loadimage_object::parse_object(&bytes) else {
+        return std::collections::BTreeMap::new();
+    };
+    let query = unlace_analysis::strings::stringinv::Query {
+        min_len: 5,
+        ascii: true,
+        utf8: false,
+        utf16: false,
+        section: None,
+        termination: unlace_analysis::strings::stringinv::Termination::Any,
+    };
+    let inventory = unlace_analysis::strings::stringinv::inventory(&file, &query);
+    let strings: std::collections::BTreeMap<u64, String> = inventory
+        .strings
+        .into_iter()
+        .map(|found| (found.addr, found.text))
+        .collect();
+    unlace_decomp::stringhashswitch::StringHashTable::from_strings(&strings)
+        .table()
+        .clone()
 }

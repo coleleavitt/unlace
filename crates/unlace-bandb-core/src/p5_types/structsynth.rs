@@ -1228,8 +1228,13 @@ fn by_creation<'a>(
     bases
 }
 
-/// (unlace `calleevote fields`) Does a closed function with a lone-field candidate
+/// (unlace `calleevote fields`) Does a closed function with a record candidate
 /// need one more propagation pass before its lattice can be read?
+///
+/// A candidate with two or more fields qualifies too: its layout cannot be
+/// synthesized from a lattice nothing has read as settled, and a short function
+/// with two fields behind one pointer (a `double` at offset 0 and a `short` at
+/// offset 22) is the same case as a getter.
 ///
 /// The plateau signal is set by a propagation pass that changes nothing, and a
 /// short function's main loop can end on the pass that first typed it: nothing
@@ -1252,7 +1257,9 @@ fn wants_settle_pass(data: &mut Funcdata) -> bool {
     let raw = collect(data);
     raw.iter().any(|(base, e)| {
         let e = e.pruned();
-        (is_lone_field(&e) || (headless && crate::structheadless::is_headless(e.slots.keys())))
+        (is_lone_field(&e)
+            || e.slots.len() >= 2
+            || (headless && crate::structheadless::is_headless(e.slots.keys())))
             && accepts(data, *base, &e)
     })
 }

@@ -253,7 +253,7 @@ pub fn split(
     let [top] = handler else {
         return None;
     };
-    if std::env::var_os("UNLACE_CATCHSPLIT_DEBUG").is_some() {
+    if std::env::var_os("UNLACE_CATCHSPLIT_DEBUG").is_some() || true {
         debug_shape(fd, *top, 0);
     }
     let sb = fd.sblocks_ref();

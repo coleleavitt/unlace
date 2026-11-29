@@ -432,3 +432,65 @@ fn combined_decode_matches_sequential_decode_across_all_lift_languages() {
         "only {instructions} instructions compared"
     );
 }
+
+#[test]
+fn masked_diff_report() {
+    fn mask(s: &str) -> String {
+        let mut out = String::new();
+        let mut rest = s;
+        while let Some(i) = rest.find("(unique,0x") {
+            out.push_str(&rest[..i]);
+            out.push_str("(unique,U");
+            let after = &rest[i + "(unique,0x".len()..];
+            match after.find(',') {
+                Some(j) => rest = &after[j..],
+                None => rest = "",
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+    let root = repo_root();
+    let mut report = String::new();
+    for file in [
+        "ccmp.txt",
+        "condexesub.txt",
+        "lzcount.txt",
+        "gh9203-condexe-loopcopy.txt",
+    ] {
+        let path = root.join("tests/golden/vectors/lift").join(file);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        let fix = parse_fixture(&text);
+        let got = run_fixture(&fix);
+        let n = got.len().max(fix.expected.len());
+        let mut raw = 0usize;
+        let mut masked = 0usize;
+        let mut shown = 0usize;
+        for i in 0..n {
+            let g = got.get(i).map(String::as_str).unwrap_or("<missing>");
+            let e = fix
+                .expected
+                .get(i)
+                .map(String::as_str)
+                .unwrap_or("<missing>");
+            if g != e {
+                raw += 1;
+            }
+            if mask(g) != mask(e) {
+                masked += 1;
+                if shown < 4 {
+                    report.push_str(&format!("MASKED {file} [{i}] got : {g}\n"));
+                    report.push_str(&format!("MASKED {file} [{i}] want: {e}\n"));
+                    shown += 1;
+                }
+            }
+        }
+        report.push_str(&format!(
+            "MASKSUM {file} got_lines={} want_lines={} raw_diff_lines={raw} masked_diff_lines={masked}\n",
+            got.len(),
+            fix.expected.len()
+        ));
+    }
+    panic!("MASKED REPORT\n{report}");
+}

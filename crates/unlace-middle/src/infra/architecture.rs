@@ -753,6 +753,9 @@ pub struct Architecture {
     /// `ArchContext` by `build_arch_handle` and consulted by the flow
     /// environment's callee-name/no-return queries.
     pub remote_scope: Option<Rc<crate::remote_provider::RemoteScope>>,
+    /// Function locals restored from a save file, keyed by entry address; seeded into
+    /// each `Funcdata` built at that address (see [`Self::new_funcdata`]).
+    restored_locals: std::collections::BTreeMap<Address, crate::unlace_savedb::RestoredLocals>,
     /// The two whole-`symboltab` derivations [`Architecture::build_arch_handle`]
     /// hands every `Funcdata`, memoized on the symbol table's mutation
     /// generation (no C++ analogue -- the C++ `glb` *is* the live symbol table
@@ -875,6 +878,10 @@ pub struct Architecture {
     /// core-type set (with the HOST ids) instead of the defaults.  `None` on
     /// the standalone path.
     coretypes_xml: Option<Vec<u8>>,
+    /// A parsed `<coretypes>` element of a save file, decoded in place of the
+    /// default core types (C++ `XmlArchitecture::restoreXml` registers it before
+    /// `init`, so `buildCoreTypes` decodes it).  `None` outside a save file.
+    coretypes_element: Option<Rc<unlace_base::xml::Element>>,
     /// (unlace) The cspec `<prefersplit>` rows (C++ `Architecture::splitrecords`):
     /// a whole register that the spec prefers to read as two independent pieces.
     /// Decoded once in [`build_default_proto`](Architecture::build_default_proto)
@@ -1228,6 +1235,7 @@ impl Architecture {
 
             symboltab,
             remote_scope: None,
+            restored_locals: std::collections::BTreeMap::new(),
             options: OptionDatabase::new(),
             allacts: ActionDatabase::new(),
             restart_log: crate::restartlog::RestartLog::new(),
@@ -1255,6 +1263,7 @@ impl Architecture {
             pspec_xml: None,
             pspec_symbols: std::collections::HashMap::new(),
             coretypes_xml: None,
+            coretypes_element: None,
             split_records: Vec::new(),
             unlace_drive_depth: std::rc::Rc::new(std::cell::Cell::new(0)),
             lanerecords: Vec::new(),
@@ -1845,11 +1854,25 @@ impl Architecture {
     /// manager is built fresh from this architecture's const/unique/iop/fspec
     /// spaces, and the analysis unique-start comes from
     /// `Translate::getUniqueStart(ANALYSIS)`.
+    /// Install the function locals a save file restored (C++ `<localdb>` of each
+    /// `<function>`), replacing any earlier set.
+    pub fn set_restored_locals(&mut self, locals: Vec<crate::unlace_savedb::RestoredLocals>) {
+        self.restored_locals = locals
+            .into_iter()
+            .map(|l| (l.entry.clone(), l))
+            .collect();
+    }
+
     pub fn new_funcdata(&self, name: &str, addr: Address, size: int4) -> UnlaceResult<Funcdata> {
         let uniq_start = self.translate.get_unique_start(UniqueLayout::ANALYSIS);
         let glb = self.build_arch_handle_for_entry(Some(&addr));
         // C++: nm == "" => filled in by decode (localmap None); else a real name.
-        Funcdata::new(name, name, glb, addr, uniq_start, size)
+        let mut fd = Funcdata::new(name, name, glb, addr.clone(), uniq_start, size)?;
+        if let Some(locals) = self.restored_locals.get(&addr) {
+            fd.seed_mapped_symbols(&locals.mapped);
+            fd.seed_dynamic_symbols(&locals.dynamic);
+        }
+        Ok(fd)
     }
 
     /// Build the [`ArchHandle`] (the [`ArchContext`] the W3 IR holds as `glb`).
@@ -3930,6 +3953,14 @@ impl Architecture {
     /// `setCoreType` sequence + `cacheCoreTypes`.
     pub fn build_core_types(&mut self) -> UnlaceResult<()> {
         use type_metatype::*;
+        if let Some(el) = self.coretypes_element.clone() {
+            use unlace_base::marshal::{IdRegistry, XmlDecode};
+            let manager = self.translate.manager_rc();
+            let mut registry = IdRegistry::with_base_ids();
+            crate::dtype::register_type_wire_ids(&mut registry);
+            let mut decoder = XmlDecode::new_with_root(&manager, &registry, &el, 0);
+            return self.types.decode_core_types(&mut decoder);
+        }
         if let Some(xml) = self.coretypes_xml.clone() {
             use unlace_base::marshal::{IdRegistry, XmlDecode};
             let manager = self.translate.manager_rc();
@@ -4225,6 +4256,15 @@ impl Architecture {
     /// (unlace, Phase 3) Record the wire `<coretypes>` XML for the ghidra-mode
     /// [`build_core_types`](Architecture::build_core_types) decode.  Must be
     /// set before [`init_post_engine`](Architecture::init_post_engine).
+    /// The address manager of the translator, shared (C++ `glb->manage`).
+    pub fn manage_rc(&self) -> Rc<AddrSpaceManager> {
+        self.translate.manager_rc()
+    }
+
+    pub fn set_coretypes_element(&mut self, el: Rc<unlace_base::xml::Element>) {
+        self.coretypes_element = Some(el);
+    }
+
     pub fn set_coretypes_xml(&mut self, xml: Vec<u8>) {
         self.coretypes_xml = Some(xml);
     }

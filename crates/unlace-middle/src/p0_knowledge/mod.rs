@@ -8,6 +8,7 @@ pub mod assert;
 pub mod atomicops;
 pub mod coreoptions;
 pub mod database;
+pub mod unlace_savedb;
 pub mod modes;
 pub mod octeonops;
 pub mod options;

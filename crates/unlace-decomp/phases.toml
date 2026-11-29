@@ -5354,7 +5354,7 @@ symptoms = "wide switch where every case assigns a constant and breaks to one sh
 [[settable]]
 option = "irreduciblesplit"
 values = "on|off"
-default = "off"
+default = "on"
 destructive = false
 phase = "P8"
 subphase = "goto-quality"

@@ -56,6 +56,32 @@ pub fn deferred_calls_at_exits<'a>(events: &[DeferEvent<'a>]) -> Vec<Vec<&'a str
     at_exits
 }
 
+/// The name of the function a constant `runtime.deferproc` funcval calls. A Go funcval is a
+/// data word holding the entry address, so the function at the funcval itself is usually a
+/// data symbol: then the word it holds names the function, and `sub_<addr>` is the last
+/// resort.
+pub(crate) fn deferred_call_name(fd: &Funcdata, arch: &Architecture, funcval: u64) -> String {
+    let Some(space) = fd.get_address().get_space().map(Rc::clone) else {
+        return format!("sub_{funcval:X}");
+    };
+    let named = |addr: u64| {
+        arch.symboltab
+            .function_display_name_across_scopes(&Address::new(Rc::clone(&space), addr))
+    };
+    if let Some(name) = named(funcval) {
+        return name;
+    }
+    let size = space.get_addr_size() as i32;
+    match arch
+        .read_loadimage_value(&Address::new(Rc::clone(&space), funcval), size)
+        .ok()
+        .filter(|code| *code != 0)
+    {
+        Some(code) => named(code).unwrap_or_else(|| format!("sub_{code:X}")),
+        None => format!("sub_{funcval:X}"),
+    }
+}
+
 /// A `runtime.deferproc` of a constant funcval: the op's address (the program order
 /// proxy), its block and the funcval's name.
 struct Registration {
@@ -65,9 +91,6 @@ struct Registration {
 }
 
 fn registrations(fd: &Funcdata, arch: &Architecture) -> Vec<Registration> {
-    let Some(space) = fd.get_address().get_space().map(Rc::clone) else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
     for id in fd.obank().iter_alive() {
         let Some(op) = fd.obank().get(id) else {
@@ -95,11 +118,7 @@ fn registrations(fd: &Funcdata, arch: &Architecture) -> Vec<Registration> {
         else {
             continue;
         };
-        let addr = funcval.get_offset();
-        let name = arch
-            .symboltab
-            .function_display_name_across_scopes(&Address::new(Rc::clone(&space), addr))
-            .unwrap_or_else(|| format!("sub_{addr:X}"));
+        let name = deferred_call_name(fd, arch, funcval.get_offset());
         out.push(Registration {
             addr: op.get_addr().get_offset(),
             block,

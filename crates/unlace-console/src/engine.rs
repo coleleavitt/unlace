@@ -3176,11 +3176,7 @@ impl ConsoleProgram {
         };
         let flags = varnode_flags::typelock | varnode_flags::namelock;
         let locals = self.dwarf_locals_shifted(func_addr);
-        let honest = self
-            .arch()
-            .unlace_options
-            .get::<unlace_decomp::honestgaps::HonestGaps>()
-            .0;
+        let honest = std::env::var_os("UNLACE_STACKDIAG").is_some();
         if honest {
             for (name, ty, off) in &locals {
                 eprintln!(

@@ -6086,7 +6086,7 @@ symptoms = "a parameter is declared long or unsigned long and is only ever deref
 [[settable]]
 option = "lvarvote"
 values = "on|off"
-default = "off"
+default = "on"
 destructive = false
 phase = "P5"
 subphase = "type-propagation"

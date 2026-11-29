@@ -34,8 +34,8 @@ crate::unlace_flag!(
     LvarVote,
     "lvarvote",
     "evidence-weighted local vote",
-    unset: false,
-    shipped: false
+    unset: true,
+    shipped: true
 );
 
 /// The winning vote for a local whose votes disagree, or `None` when they all agree

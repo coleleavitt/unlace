@@ -2166,6 +2166,8 @@ pub struct ParamListStandard {
     whole_float_groups: bool,
     /// `armfloatargs`: an s-register that only aligns a later double is no hole.
     backfill_holes: bool,
+    /// `sysveightbyte`: struct and union trials are placed by psABI eightbyte class.
+    sysv_eightbyte: bool,
 }
 
 impl std::fmt::Debug for ParamListStandard {
@@ -2206,6 +2208,7 @@ impl Clone for ParamListStandard {
             use_fillin_fallback: self.use_fillin_fallback,
             whole_float_groups: self.whole_float_groups,
             backfill_holes: self.backfill_holes,
+            sysv_eightbyte: self.sysv_eightbyte,
         };
         res.populate_resolver();
         res
@@ -2293,6 +2296,7 @@ impl ParamListStandard {
             use_fillin_fallback: true,
             whole_float_groups: false,
             backfill_holes: false,
+            sysv_eightbyte: false,
         }
     }
 
@@ -2307,6 +2311,23 @@ impl ParamListStandard {
     #[doc(hidden)]
     pub fn skip_backfill_holes(&mut self) {
         self.backfill_holes = true;
+    }
+
+    /// (unlace) `sysveightbyte`: place struct and union trials by SysV x86-64
+    /// eightbyte class instead of the model's join rules.
+    #[doc(hidden)]
+    pub fn mark_sysv_eightbyte(&mut self) {
+        self.sysv_eightbyte = true;
+    }
+
+    /// (unlace) `sysveightbyte`: whether [`Self::mark_sysv_eightbyte`] was set.
+    pub fn is_sysv_eightbyte(&self) -> bool {
+        self.sysv_eightbyte
+    }
+
+    /// The entries of this list, in resource order.
+    pub fn entries(&self) -> &[ParamEntry] {
+        &self.entry
     }
 
     /// (unlace) `armfloatargs`: group `grp` is the upper half of a d-register whose
@@ -3028,15 +3049,31 @@ impl ParamListStandard {
         for i in 0..proto.intypes.len() {
             let dt = Rc::clone(&proto.intypes[i]);
             let mut back = ParameterPieces::default();
-            let response = self.assign_address(
-                &dt,
-                proto,
-                i as i32,
-                typefactory,
-                &mut status,
-                &mut back,
-                manager,
-            )?;
+            let eightbyte = if self.sysv_eightbyte && is_aggregate_metatype(&dt) {
+                (crate::architecture::default_pass_hooks().sysveightbyte_assign)(
+                    self,
+                    &dt,
+                    typefactory,
+                    &mut status,
+                    &mut back,
+                    manager,
+                    false,
+                )?
+            } else {
+                None
+            };
+            let response = match eightbyte {
+                Some(r) => r,
+                None => self.assign_address(
+                    &dt,
+                    proto,
+                    i as i32,
+                    typefactory,
+                    &mut status,
+                    &mut back,
+                    manager,
+                )?,
+            };
             res.push(back);
             if response == AssignActionResponse::fail
                 || response == AssignActionResponse::no_assignment
@@ -3111,15 +3148,31 @@ impl ParamListStandard {
             res.push(back);
             return Ok(()); // Leave the address as invalid
         }
-        let mut response = self.assign_address(
-            &outtype,
-            proto,
-            -1,
-            typefactory,
-            &mut status,
-            &mut back,
-            manager,
-        )?;
+        let eightbyte = if self.sysv_eightbyte && is_aggregate_metatype(&outtype) {
+            (crate::architecture::default_pass_hooks().sysveightbyte_assign)(
+                self,
+                &outtype,
+                typefactory,
+                &mut status,
+                &mut back,
+                manager,
+                true,
+            )?
+        } else {
+            None
+        };
+        let mut response = match eightbyte {
+            Some(r) => r,
+            None => self.assign_address(
+                &outtype,
+                proto,
+                -1,
+                typefactory,
+                &mut status,
+                &mut back,
+                manager,
+            )?,
+        };
         if response == AssignActionResponse::fail {
             // Invoke default hidden return input assignment action.
             response = AssignActionResponse::hiddenret_ptrparam;
@@ -4204,6 +4257,13 @@ fn unassigned_err(dt: &Rc<Datatype>) -> UnlaceError {
         "Cannot assign parameter address for {}",
         dt.get_name()
     ))
+}
+
+fn is_aggregate_metatype(dt: &Rc<Datatype>) -> bool {
+    matches!(
+        dt.get_metatype(),
+        type_metatype::TYPE_STRUCT | type_metatype::TYPE_UNION
+    )
 }
 
 // =============================================================================

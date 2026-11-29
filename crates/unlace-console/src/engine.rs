@@ -9602,7 +9602,19 @@ fn commit_analysis_output(
     // 8b. (unlace `dwarfscopes`) Register-held DWARF locals, parked on the
     //     architecture by function entry and mapped by the decompile at the
     //     use point of the value the register holds at `start`.
-    for fact in out.dwarf_reg_locals {
+    // (unlace `dwarfbreglocals`) A variable whose value is a register's own content
+    // joins the register locals only when the option is on.
+    let stack_value_regs = if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Dwarfbreglocals>()
+        .0
+    {
+        out.dwarf_stack_value_regs.clone()
+    } else {
+        Vec::new()
+    };
+    for fact in out.dwarf_reg_locals.into_iter().chain(stack_value_regs) {
         let Ok(vd) = prog.arch().get_register_varnode(fact.reg.as_bytes()) else {
             continue;
         };

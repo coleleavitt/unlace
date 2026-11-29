@@ -4330,8 +4330,21 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
     let first_slot = out.len();
     let mut declared = Vec::new();
     let mut width_only = Vec::new();
+    let hide_frame_kinds = arch
+        .unlace_options
+        .get::<crate::coreoptions::HideFrameKinds>()
+        .0;
     for (off, slot) in fd.frame_slots() {
         if covered.contains(&off) {
+            continue;
+        }
+        if hide_frame_kinds
+            && matches!(
+                slot.kind,
+                crate::funcdata::FrameSlotKind::SavedRegister
+                    | crate::funcdata::FrameSlotKind::ShadowSpace
+            )
+        {
             continue;
         }
         // `$$undefNNNNNNNN` is Ghidra's internal placeholder for an unnamed

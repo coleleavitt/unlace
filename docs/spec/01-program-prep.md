@@ -6079,7 +6079,7 @@ moves.
   below the CFA, EBP on i386 8 below, x29 on AArch64 16 below, s0 on RISC-V at
   the CFA; any other register base (an `-fomit-frame-pointer` RSP) moves with
   the body, so that function gets no DWARF stack locals. Every clang -O0 local
-  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfbreglocals`, default off) A local whose location is not the plain frame-relative form is classified by `dwarflocation::classify`. A `DW_OP_bregN` on the frame-base register, or a `DW_OP_call_frame_cfa` displacement, names the same stack slot the fbreg form would, and is added as a stack local (`dwarf_breg_locals`). A `DW_OP_implicit_value` local is recorded in `dwarf_const_locals` and surfaces as a `DWARF constant <name> = 0x<bytes>` function-header comment. The commit reads both only when the option is on, and both draw names from their own set, so default locals keep their names. Entry values, `stack_value` computations and implicit pointers are not recorded. (unlace `dwarfscopes`,
+  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfbreglocals`, default off) A local whose location is not the plain frame-relative form is classified by `dwarflocation::classify`. A `DW_OP_bregN` on the frame-base register, or a `DW_OP_call_frame_cfa` displacement, names the same stack slot the fbreg form would, and is added as a stack local (`dwarf_breg_locals`). A `DW_OP_implicit_value` local is recorded in `dwarf_const_locals` and surfaces as a `DWARF constant <name> = 0x<bytes>` function-header comment. A variable whose value is a register's own content (`DW_OP_bregN 0; DW_OP_stack_value`, clang -O2) is recorded in `dwarf_stack_value_regs` and names that register like a `DW_OP_regN` local. The commit reads these only when the option is on, and the facts draw names from their own set, so default locals keep their names. Other `stack_value` computations, entry values and implicit pointers are not recorded. (unlace `dwarfscopes`,
   default on, a load-time env bridge `UNLACE_DWARFSCOPES`) Locals nested in
   `DW_TAG_lexical_block` scopes at any depth are collected in document order
   like direct children, and a variable whose location is a location list takes
@@ -7635,8 +7635,7 @@ every other binary's pass list is byte-identical to before the pass existed):
   `stack objects: frame <off> size <n> ptrdata <n>; ...`, at most eight objects
   and then `+N more`. The frame offsets are not yet applied to the stack
   variables, so the clause is a comment only. Each object also lists its pointer
-  slots as `pointers <frame offsets>`: the GC bitmap at `moduledata.gcdata +
-  gcdataoff` (`moduledata.gcdata` is word 33 up to go1.19 and 35 from go1.20, `gomodlayout`) decoded one bit per
+  slots as `pointers <frame offsets>`: the GC bitmap at `moduledata.rodata + gcdataoff` (`moduledata.rodata` is word `types + 2` from go1.18, `gomodlayout`) decoded one bit per
   word, LSB first, through `gostackobjects::pointer_words`.
   With `lines`, a second pass (`gopcln_lines`) also comments `<file>:<line>`
   at each PC where the position changes, the Go counterpart of `dwarf_lines`.
@@ -15142,16 +15141,23 @@ flow layer (`crates/unlace-lift/src/p2_lift/flow.rs`), never
 re-implemented per pass.
 
 **Rename rules** (`crates/unlace-analysis/src/loader/noretrules.rs`, the `cfg/noret.cfg`
-analog) are one `name ptn rpl` rule per line, `#` for comments. A function whose name
-matches `ptn` (a glob, `*` for any run of characters) counts as `rpl` for the Known name
-match, so one rule names a family of wrappers around `exit` or `abort`. The rules in
-effect are the user file of `--noret-rules FILE` or `UNLACE_NORET_RULES` (the flag wins;
-read at load, tried first) and the shipped `crates/unlace-analysis/data/NoReturnRenames`, which is always
-tried after it. The first matching rule in that order wins. The function keeps its own
-installed name; only the no-return match uses `rpl`. A user file that does not parse (an
-invalid line, a duplicated rule name, a pattern that matches every name) is reported on
-stderr and its rules are dropped; the shipped file is parsed at build time. Shipped
-rules: `__*_chk_fail` (`__chk_fail`) and `__*_fortify_fail` (`__fortify_fail_abort`).
+analog) are one `name ptn rpl` rule per line, `#` for comments. `ptn` is a regular
+expression in extended form (whitespace ignored), searched in the function's name without
+an anchor; its first match is replaced by `rpl`, where `$1` names a capture group. This is
+IDA's noret.cfg rule shape: IDA 9.5 compiles each `ptn` as PCRE2 `/ptn/x` with
+`substitute_extended` and `replace=rpl` (`sub_512400`, the `RX: compiled ptn` message).
+Anchor the pattern to rename a whole name: `^__.*_chk_fail$` with `__chk_fail`. The renamed
+name is the one the Known name match runs on, so one rule names a family of wrappers
+around `exit` or `abort`. The function keeps its own installed name; only the no-return
+match uses the renamed one. The rules in effect are, first, the file of the per-run option
+`option noretrules FILE` (`off` clears it), or else the file of `--noret-rules FILE` or
+`UNLACE_NORET_RULES` (the flag wins), read at load; then the shipped
+`crates/unlace-analysis/data/NoReturnRenames`, always tried last. The first matching rule in
+that order wins. A file that does not parse (an invalid line, a duplicated rule name, a pattern
+that does not compile, or a pattern that matches the empty name and so every name) is reported
+on stderr and its rules are dropped. IDA deactivates only the bad rule; unlace drops the whole
+file. The regex crate has no lookaround, backreferences or PCRE2's `(?&name)` subpattern
+references, so a pattern that uses them is rejected. Unset, only the shipped rules apply.
 
 **Known names** (`noreturn_known`,
 `crates/unlace-analysis/src/loader/noreturn.rs (NoReturnKnownPass)`, the

@@ -199,6 +199,7 @@ fn aggressive_carries_every_default_off_option() {
         "protoorder",
         "stackalias",
         "stackviews",
+        "hideframekinds",
         "bejoin",
         "mixedtailret",
         "varargsharedfloat",

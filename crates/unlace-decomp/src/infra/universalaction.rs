@@ -1524,7 +1524,9 @@ pub fn universal_sched_hooked(
             // conditional constant propagation proves constant, then the
             // unreachable collector below removes the blocks they leave.
             act!(crate::sccpfold::ActionSccpFold::boxed("unreachable")),
-            act!(crate::deflattenreport::ActionDeflattenReport::boxed("unreachable")),
+            act!(crate::deflattenreport::ActionDeflattenReport::boxed(
+                "unreachable"
+            )),
             act!(ActionUnreachable::boxed("unreachable")),
             act!(ActionNodeJoin::boxed("nodejoin")),
             act!(Box::new(crate::condexe::ActionConditionalExe::new(
@@ -1869,6 +1871,11 @@ pub fn universal_sched_hooked(
             // (unlace) #1355 diagnostic census of goto-to-guarded-arm sites
             // (option `guardgotosites`, default-OFF; prints counts, no output change).
             act!(crate::guardgotosites::ActionGuardGotoSites::boxed(
+                "blockrecovery"
+            )),
+            // (unlace) #1355 guard duplication at goto sites (option `guardgotodup`,
+            // default-OFF): `goto L` into an if's then-arm becomes `if (guard) { tail }`.
+            act!(crate::guardgotosites::ActionGuardGotoDup::boxed(
                 "blockrecovery"
             )),
             // (unlace) angr structurer ITE region-dedup (option `dedupitetail`,

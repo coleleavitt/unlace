@@ -7,7 +7,7 @@
 //! record for these versions): a `uintptr` count, then per object `int32 off` (from
 //! `varp` when negative, from `argp` otherwise), `int32 size`, `int32 ptrdata`
 //! (negative when a GC program describes the type) and `uint32 gcdataoff` (an offset
-//! from `moduledata.gcdata`, resolved by the gopcln header clause). go1.16 and go1.17 store the pointer
+//! from `moduledata.rodata`, resolved by the gopcln header clause). go1.16 and go1.17 store the pointer
 //! map as an absolute pointer and are not read.
 //!
 //! Every length is checked against the image before it is read, and the count is
@@ -27,7 +27,7 @@ pub(super) struct StackObject {
     pub(super) off: i32,
     pub(super) size: i32,
     pub(super) ptrdata: i32,
-    /// Offset of the object's GC bitmap from `moduledata.gcdata`.
+    /// Offset of the object's GC bitmap from `moduledata.rodata`.
     pub(super) gcdataoff: u32,
 }
 

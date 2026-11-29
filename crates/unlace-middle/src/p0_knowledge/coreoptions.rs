@@ -357,6 +357,16 @@ crate::unlace_flag!(
     shipped: false
 );
 
+crate::unlace_flag!(
+    /// (unlace `budgetgoto`) On a budget stop, print the recovered flow as goto-structured
+    /// blocks under the failure warning instead of an empty body.
+    BudgetGoto,
+    "budgetgoto",
+    "Goto-structured fallback on budget stop",
+    unset: false,
+    shipped: false
+);
+
 /// (unlace `namestyle`) angr-style default names (`angr`) instead of upstream's
 /// (`ghidra`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -570,6 +570,21 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Report API-hash loops (`apihash`); default **off**. A block that
+    /// dominates one of its predecessors is a loop header; if that block multiplies
+    /// by 33 it is a DJB2 hint, and if it holds a rotate idiom (shift right, shift
+    /// left, or) it is a ROR13 hint. Each finding becomes a warning on the function.
+    /// Only the header block's own operations are read, so the check is conservative.
+    /// The recognizer is `unlace_decomp::apihash::loops`. Default-off ⇒ no
+    /// warnings, and every parity gate is byte-identical.
+    ApiHash,
+    "apihash",
+    "API-hash loop hint",
+    unset: false,
+    shipped: true
+);
+
+crate::unlace_flag!(
     /// (unlace) Gate the discovered-no-return consumer (`noreturn_disc`), the first
     /// Listing/xref consumer; default **off**. It is a flow heuristic (a callee is
     /// no-return if ≥3 of its call sites show no valid fall-through, iterated to a

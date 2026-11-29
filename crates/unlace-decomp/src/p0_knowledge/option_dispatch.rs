@@ -664,6 +664,7 @@ unlace_options! { self, p1;
     "objectview" => {
         registered!(crate::analysisgates::Objectview)
     },
+    "apihash" => registered!(crate::analysisgates::ApiHash),
     "noreturn_disc" => {
         registered!(crate::analysisgates::NoreturnDisc)
     },

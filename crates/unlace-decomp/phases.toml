@@ -4723,6 +4723,25 @@ tier = "transform"
 symptoms = "more gotos than angr on a function forced to virtualize several edges|goto cut at an awkward edge where a dominance/post-dominator ordering exposes more structure"
 
 [[settable]]
+option = "regionifthenfalse"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1230"
+summary = "Region structurer if-then with a false-edge clause: a 2-out condition whose FALSE successor is a single-in/single-out clause that reconverges to the TRUE successor is folded into if (!cond) { clause } (Ghidra ruleBlockIf i == 0 arm). The condition is negated by swapping edges and recording the CBRANCH flip. Without it the clause is virtualized to a goto. Default OFF: byte-identical to the true-clause-only schema."
+use_when = "Set ON (with regionstructure on) when a function renders with gotos to a clause reached only on the false edge of a branch. Default OFF until the run lane measures the goto count against the baseline."
+example = "option regionifthenfalse on"
+source_decompiler = "ghidra"
+inspiration = "Ghidra CollapseStructure::ruleBlockIf (blockaction.cc) i == 0 arm"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "goto to an if-clause reached only on the false branch|one-armed if rendered as a goto around the body"
+
+[[settable]]
 option = "condfold"
 values = "off|on|wide"
 default = "on"

@@ -306,6 +306,7 @@ unlace_options! { self, p1;
     "containerof" => registered!(crate::containerof::ContainerOf),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
+    "regionifthenfalse" => registered!(crate::region_structurer::RegionIfThenFalse),
     "outline" => registered!(crate::outline::OutlineOption),
     "condfold" => registered!(crate::condfold::CondFold),
     "orchainbool" => registered!(crate::orchainbool::OrchainBool),

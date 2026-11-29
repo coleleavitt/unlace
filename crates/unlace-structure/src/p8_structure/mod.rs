@@ -5,6 +5,7 @@
 
 pub mod blockaction;
 pub mod clonephiorder;
+pub mod cmovswitch;
 pub mod condfold;
 pub mod condstmts;
 pub mod crossjumpreverter;
@@ -18,6 +19,7 @@ pub mod gotonext;
 pub mod gotoreduce;
 pub mod gotosink;
 pub mod guardedloop;
+pub mod guardgotosites;
 pub mod ifelseflatten;
 pub mod ifnoexit;
 pub mod irreducible_split;
@@ -39,3 +41,4 @@ pub mod returndupcalls;
 pub mod switchmerge;
 pub mod switchreturn;
 pub mod taildup;
+pub mod unlace_domtree;

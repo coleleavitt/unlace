@@ -5242,4 +5242,6 @@ and `forward_slice` follows each reader's output transitively through `descend_i
 visited set, so MULTIEQUAL cycles terminate. The slice holds the ops and values reached and never
 changes the function: no op is inserted, removed or rewritten, and the printed text is unaffected.
 The slice stops at a call's output, since the callee's body is outside this function. It has no
-pipeline caller and no option; exposing it through `decompile` output or a subcommand is the next step.
+pipeline caller and no option on the `decompile` output. `unlace slice` (see `docs/cli.md`) is the
+only caller: it asks the console for one slice of the decompiled SSA and prints it on stderr, and
+the `decompile` text is unchanged.

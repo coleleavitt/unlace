@@ -164,7 +164,7 @@ impl crate::optionset::UnlaceOption for RenumberLocals {
     }
 
     fn shipped() -> Self {
-        RenumberLocals(false)
+        RenumberLocals(true)
     }
 
     fn parse(value: &str) -> UnlaceResult<(Self, String)> {

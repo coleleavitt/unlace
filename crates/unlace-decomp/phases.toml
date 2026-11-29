@@ -6330,7 +6330,7 @@ live_false = "off"
 [[settable]]
 option = "renumberlocals"
 values = "on|off"
-default = "off"
+default = "on"
 destructive = false
 phase = "P9"
 subphase = "naming-policy"

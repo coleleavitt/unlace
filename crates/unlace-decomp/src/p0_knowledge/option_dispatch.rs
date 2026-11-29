@@ -171,6 +171,7 @@ unlace_options! { self, p1;
     "fieldtype" => registered!(crate::coreoptions::FieldType),
     "chkstkdarwin" => registered!(crate::coreoptions::ChkstkDarwin),
     "spsolve" => registered!(crate::coreoptions::SpSolve),
+    "spsolvewrite" => registered!(crate::coreoptions::SpSolveWrite),
     "sppin" => {
         let pins = crate::spsolve::parse_stack_pins(p1)?;
         let count = pins.len();

@@ -2017,6 +2017,11 @@ at the match (01 §1.4).
   no analysis has recorded a callee's `RET n` in its prototype, and a callee
   that pops its arguments is described with `option extrapop <n> <name>`. `option spsolve off` restores the planted constants and the
   decoded fall-throughs.
+  `option spsolvewrite on` (default off) also records, on the function's
+  override, the stack-pointer delta the solve pins at each instruction that
+  sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
+  and flows the function again once when that changes the record. Nothing reads
+  the record yet, so the output is unchanged.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared

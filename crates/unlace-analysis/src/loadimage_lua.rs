@@ -19,15 +19,6 @@ use unlace_sleigh::loadimage::{LoadImage, LoadImageFunc, LoadImageSection, secti
 use crate::loader::format::lua::layout::{LUA_CODE_BASE, LUA_STRING_BASE, LuaLayout};
 use crate::loader::format::lua::{LuaChunk, LuaProto, LuaResult, LuaVersion};
 
-/// The environment switch for the Lua chunk route. The route is off unless it is
-/// set to `1`, `on` or `true`, so a default load never takes it.
-pub const LUA_ENV: &str = "UNLACE_LUA";
-
-/// Whether the Lua chunk route is switched on.
-pub fn lua_route_enabled() -> bool {
-    matches!(std::env::var(LUA_ENV).as_deref(), Ok("1" | "on" | "true"))
-}
-
 /// The SLEIGH language id a chunk of `version` decodes as.
 pub fn lua_language(version: LuaVersion) -> &'static str {
     match version {

@@ -604,6 +604,11 @@ unlace_options! { self, p1;
         self.load_options_mut().cil = crate::options::on_or_off(p1)?;
         Ok(msg)
     },
+    "lua" => {
+        let msg = crate::luachunk::lua_message(p1)?;
+        self.load_options_mut().lua = crate::options::on_or_off(p1)?;
+        Ok(msg)
+    },
     "dyldcrossrefs" => {
         let msg = crate::dyldcache::dyldcrossrefs_message(p1)?;
         self.load_options_mut().dyldcrossrefs = crate::options::on_or_off(p1)?;

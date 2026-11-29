@@ -5,8 +5,8 @@
 # live-value match. Editing a row here is the one edit point; the codegen makes
 # any drift a build failure. DO NOT hand-edit the generated Rust.
 #
-# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=78
-# (tiers: 16 core / 38 transform / 24 analysis).
+# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=79
+# (tiers: 16 core / 38 transform / 25 analysis).
 
 # ---------------------------------------------------------------------------
 # groupTable: every action/rule GROUP name -> its dominant stage (39 rows).
@@ -10355,3 +10355,22 @@ inspiration = "Known-bits transfer functions (tristate numbers, Vishwanathan et 
 change_kind = "new-analysis"
 tier = "transform"
 symptoms = "a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow|a shift or mask keeps a bit that a known-zero input bit has already cleared|a rule that tests a non-zero mask misses a fold that the known bits prove"
+
+[[settable]]
+option = "lua"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "environment-binding"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-1263"
+summary = "A Lua luac chunk (a file that opens with the ESC Lua signature) loads through its flat image: the prototypes and string constants are laid out by the chunk loader, instructions stay raw and decode as the Lua processor of the chunk's version, and each function is named from the chunk. Off (the default) keeps the chunk on its existing route, so default output does not change. Inert on every input that is not a Lua chunk, and on an explicit target that is not a Lua language."
+use_when = "Turn on to decompile a Lua bytecode chunk compiled by luac 5.1 to 5.4. Decode quality is unmeasured: the instruction decode has not been checked against a real chunk yet."
+example = "option lua on"
+source_decompiler = "unlace"
+inspiration = "The Lua 5.x dumper and the lundump reader"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a luac chunk decompiles as an unrecognised object or as raw bytes|unlace functions on a luac chunk lists no Lua functions"

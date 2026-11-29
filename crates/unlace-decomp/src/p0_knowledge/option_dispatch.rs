@@ -90,6 +90,11 @@ unlace_options! { self, p1;
         self.print_mut().options.warn_caveats = caveats;
         Ok(msg)
     },
+    "fsreadintrin" => {
+        let value = on_or_off(p1)?;
+        self.print_mut().options.fs_read_intrin = value;
+        Ok(format!("Segment-base reads as intrinsics turned {}", if value { "on" } else { "off" }))
+    },
     "partialaccess" => {
         let value = on_or_off(p1)?;
         self.print_mut().options.partial_access = value;
@@ -424,6 +429,7 @@ unlace_options! { self, p1;
     "strcodelen" => registered!(crate::analysisgates::Strcodelen),
     "mba" => registered!(crate::mba::Mba),
     "egraph" => registered!(crate::egraph::Egraph),
+    "nzmknown" => registered!(crate::nzmknown::NzmKnown),
     "mbawide" => registered!(crate::mba::MbaWide),
     "mbaoracle" => registered!(crate::mba::MbaOracle),
     "pairlocal" => registered!(crate::pairphi::PairLocal),
@@ -434,6 +440,7 @@ unlace_options! { self, p1;
     "retpolinethunk" => registered!(crate::retpolinethunk::RetpolineThunk),
     "varargsave" => registered!(crate::varargsave::VarargSave),
     "taintcheck" => registered!(crate::taintcheck::TaintCheck),
+    "deflatten" => registered!(unlace_middle::deflatten::Deflatten),
     "ctcheck" => registered!(crate::ctcheck::CtCheck),
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),

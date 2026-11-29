@@ -1443,6 +1443,28 @@ tier = "core"
 symptoms = "if (x) { stmt; } where braceless if (x) stmt; is wanted|single-statement if body keeps braces|braced one-liner bodies unwanted|brace style needs to match upstream ghidra for diffing"
 
 [[settable]]
+option = "fsreadintrin"
+values = "on|off"
+default = "off"
+live_field = "fs_read_intrin"
+live_true = "on"
+live_false = "off"
+destructive = false
+phase = "P9"
+subphase = "pointer-notation"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-fsreadintrin"
+summary = "Print a load through the x86 segment base at a constant offset as the compiler intrinsic, `__readfsqword(0x28)` for the eight-byte load of the stack canary, `__readgsdword(0x14)` for a four-byte load through GS, instead of the raw cast `*(long *)(v2 + 0x28)` with `v2` an untyped `fs_offset` local. The width suffix follows the loaded value (byte, word, dword, qword). Only a load whose address is the FS or GS register input plus a constant takes the form; a non-constant offset keeps the naming the `tlsnames` pass gives it."
+use_when = "Off by default. Turn on when the output is read as C and the stack canary or another fs/gs read should look like the intrinsic a compiler emits (__readfsqword). Leave it off to keep the cast form that a diff against unlace's default output expects."
+example = "option fsreadintrin on"
+source_decompiler = "unlace"
+inspiration = "a stack-guard check left by `stackguard off` printed as `v4 = *(long *)(v2 + 0x28);` with `v2` declared `long v2; // fs_offset`, which hides that the read is the canary"
+change_kind = "presentation-option"
+tier = "advanced"
+symptoms = "a stack canary reads as `*(long *)(v2 + 0x28)`|an fs_offset local appears with no declaration meaning|a gs read at a constant offset prints as a raw pointer cast"
+
+[[settable]]
 option = "partialaccess"
 values = "on|off"
 default = "on"
@@ -3652,6 +3674,25 @@ inspiration = "archived unlace origin/master ct_violation.rs (detect_ct_violatio
 change_kind = "opt-in-tool"
 tier = "core"
 symptoms = "a branch on a key or nonce parameter is not flagged|a table lookup indexed by a secret parameter is not flagged|a shift by a secret parameter amount is not flagged"
+
+[[settable]]
+option = "deflatten"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "unlace#1307"
+summary = "Report a flattened (OLLVM / Themida) dispatcher: a loop head whose compare chain tests one state variable against constants, with case blocks that loop back to it. For each state constant the warning names the case block it selects, and a second warning names the default block the chain falls to. Detection walks the chain along the true and false edges, and returns nothing for an ambiguous shape. The check changes no block, op or varnode, and only adds warnings, once per function, right after the SCCP fold (after heritage). The CFG rewrite that would remove the dispatcher is not done."
+use_when = "Off by default. Turn ON to find the dispatcher of a control-flow-flattened function and read its state-to-case map before trusting the structured C of that function. Not measured on real OLLVM or Themida samples yet. Switch-style dispatchers (a single BRANCHIND on the state) are not reported."
+example = "option deflatten on"
+source_decompiler = "unlace"
+inspiration = "OLLVM and Themida control-flow flattening; unlace #1307 detection half (detect_flattened_dispatch, #1418 and #1606)"
+change_kind = "opt-in-tool"
+tier = "core"
+symptoms = "a function prints as one loop over a state variable with a long if-else chain|the state constants of a flattened function are not listed|the case block for a state value is unknown when reading a flattened function"
 
 [[settable]]
 option = "varargsave"
@@ -10198,3 +10239,22 @@ inspiration = "System V AMD64 ABI section 3.2.3 (eightbyte classes and the post-
 change_kind = "correctness-fix"
 tier = "core"
 symptoms = "a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register|a struct of two doubles returned by value is not split across xmm0 and xmm1"
+
+[[settable]]
+option = "nzmknown"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "unlace-1276"
+summary = "Refine the non-zero mask that calc_nz_mask gives an integer add, subtract, and, or, xor or constant left shift by intersecting it with the known-bits transfer over the op's inputs (substrate/knownbits.rs). A constant input is exact; any other input is known zero exactly where its own non-zero mask is zero. The refined mask is never wider than the local rule's."
+use_when = "Off by default and not yet measured on a corpus. Turn it on to see whether the narrower non-zero masks let the rules that read them (booleanmask, flagcompare, bitfield and mask folds) fire where the local rule leaves them out. Leave it off on any output that must match the baseline; it can change printed output."
+example = "option nzmknown on"
+source_decompiler = "unlace"
+inspiration = "Known-bits transfer functions (tristate numbers, Vishwanathan et al. CGO 2022) applied to the non-zero mask"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow|a shift or mask keeps a bit that a known-zero input bit has already cleared|a rule that tests a non-zero mask misses a fold that the known bits prove"

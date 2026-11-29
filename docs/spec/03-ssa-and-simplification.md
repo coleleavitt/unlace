@@ -4602,6 +4602,9 @@ the Windows loader writes there. The action also folds to zero any varnode whose
 consumed bits and nonzero mask are
 disjoint (skipping constants and COPYs of nonzero constants, which would
 recurse).
+
+With `nzmknown on` (off by default), `ActionNonzeroMask` calls `calc_nz_mask_with(true)`: each integer add, subtract, and, or, xor or left shift by a constant has its mask intersected with the known-bits transfer over its inputs (`substrate/knownbits.rs`, `op.rs::refine_nz_mask`). A constant input is exact; any other input is known zero exactly where its own mask is zero. Both masks over-approximate the nonzero bits, so the intersection is sound and never wider than the local rule's; the option changes masks only, never which varnodes exist.
+
 With `stackalias on`, physical frame writes held by the opt-in P6 policy retain
 that hold across this pass (chapter [06](06-variables-and-merge.md)). Clearing a
 hold that dead-code elimination immediately reinstates would prevent the main

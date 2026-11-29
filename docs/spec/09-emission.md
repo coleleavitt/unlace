@@ -6811,3 +6811,7 @@ one block list, one discriminant, one destination, distinct case values. The pri
 `crates/unlace-emit/src/p9_emit/printc/cmovswitch.rs`; the first test of a run becomes the
 `StmtKind::CmovSwitch` node and the rest become empty sequences, so the list keeps one child per block.
 Nothing changes when the option is off.
+
+## fsreadintrin (default off)
+
+A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.

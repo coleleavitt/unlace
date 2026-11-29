@@ -2259,8 +2259,11 @@ relocation program) is skipped and reported on stderr rather than guessed.
   32-bit address space. The language comes from the kernel's own header: an
   arm64 `Image` (`ARM\x64` at 0x38) is `AARCH64:LE:64:v8A`, an ARM `zImage`
   (0x016f2818 at 0x24) is `ARM:LE:32:v7`, and any other kernel is refused. The
-  ramdisk and second-stage loader are not mapped; each is named in a note. The
-  command line is not surfaced. A page size that is not a power of two, or a
+  ramdisk is an unmapped range: program metadata at `ramdisk_addr` with its
+  file bytes named, never decoded. The second-stage loader is not mapped and is
+  named in a note. The kernel command line at 0x40 (512 bytes, NUL-terminated)
+  is kept as the program's command line when it is printable text, and the
+  console reports it on load. A page size that is not a power of two, or a
   kernel or ramdisk that runs past the file, is refused.
 - **PEF** (`pef.rs`): the tag `Joy!peff` with architecture `pwpc`; a CFM-68K
   fragment is refused. Each instantiated section (code, data,
@@ -6076,7 +6079,7 @@ moves.
   below the CFA, EBP on i386 8 below, x29 on AArch64 16 below, s0 on RISC-V at
   the CFA; any other register base (an `-fomit-frame-pointer` RSP) moves with
   the body, so that function gets no DWARF stack locals. Every clang -O0 local
-  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfscopes`,
+  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfbreglocals`, default off) A local whose location is not the plain frame-relative form is classified by `dwarflocation::classify`. A `DW_OP_bregN` on the frame-base register, or a `DW_OP_call_frame_cfa` displacement, names the same stack slot the fbreg form would, and is added as a stack local (`dwarf_breg_locals`). A `DW_OP_implicit_value` local is recorded in `dwarf_const_locals` and surfaces as a `DWARF constant <name> = 0x<bytes>` function-header comment. The commit reads both only when the option is on, and both draw names from their own set, so default locals keep their names. Entry values, `stack_value` computations and implicit pointers are not recorded. (unlace `dwarfscopes`,
   default on, a load-time env bridge `UNLACE_DWARFSCOPES`) Locals nested in
   `DW_TAG_lexical_block` scopes at any depth are collected in document order
   like direct children, and a variable whose location is a location list takes
@@ -6149,7 +6152,7 @@ moves.
   env bridge, `UNLACE_DWARFENUMTYPEDEF`) An anonymous `DW_TAG_enumeration_type` reached
   through a typedef is interned as an enum under the typedef's name, the alias
   `strip_qualifiers` already gives an anonymous aggregate
-  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace) When neither `.comment`
+  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace `dwarfondemand`, default off; a load-time env bridge, `UNLACE_DWARFONDEMAND`) With the option on, the DWARF pass keeps only the DIEs reachable from a defined subprogram, a static CU-level variable or a declaration-only subprogram (`dwarf/dwarfondemand.rs`, `reachable_for_import`), following type, specification, abstract-origin and discriminant links and children; the import loop, the declared-prototype pass and the type builder see only that map. The per-unit snapshot is still built in full, so the memory saving is not realized, and output equality with the eager import is not yet measured. (unlace) When neither `.comment`
   nor the other signals name the toolchain, ELF and Mach-O detection falls back
   to the debug info (`analyzers/sourcelang/dwarfproducer.rs (dwarf_compiler)`):
   the first 16 compile units' `DW_AT_language` (Rust, Go, Swift) or
@@ -6824,6 +6827,13 @@ moves.
   parameter is put in front (IDA's `func_has_stkframe_hole` test, read off the
   function's own epilogue): `_Z2mkii` reads `mk(void *rethidden,int a1,int a2)`
   instead of the shifted `mk(int a0,int a1)`.
+- **Standard container spelling** (`cppstlnames`, `on|off`, default `off`;
+  `crates/unlace-analysis/src/analyzers/demangle/stl.rs` `recognize_stl`, read by
+  `cppsig.rs` `stl_this_class`). With the option on, the `this` of a member of a
+  recognised `std` container (`vector`, `map`, `shared_ptr`, ...) is the canonical
+  spelling of its scope (`std::vector<int>`), taken from the demangled name alone.
+  Anything else keeps the `cppclassargs` or bare-class record. No layout check
+  confirms the container yet.
 - **Template class spelling** (`cppclassargs`, `on|off`, default `off`;
   `crates/unlace-analysis/src/analyzers/demangle/cppsig.rs` `this_class`). The
   `this` of a demangled member function is typed by the class it belongs to. The
@@ -7373,7 +7383,12 @@ every other binary's pass list is byte-identical to before the pass existed):
   record's spelling. A named map type's `pkgPath` is read past its map record,
   whose size follows the Go version: the swiss-table record from go1.24
   (`GoImage::swiss_maps`, set from the build-info version), the old buckets
-  record before (`GoImage::map_record`). A pointer record genuinely starts with
+  record before (`GoImage::map_record`). The map descriptor's struct view
+  (`gotypes/maptype.rs`, `map_descriptor`) reads the key, element, bucket or
+  group, hasher and slot fields from that record; typing does not use it yet.
+  The go1.27 descriptor walk steps a map by the type base plus that record
+  (`descriptor_stride`), not a fixed eleven words, which matched only the old
+  layout on 64-bit. A pointer record genuinely starts with
   `*`; an extra-star name was already stripped by the record reader. The
   `gonewtype` client maps the symbol back to the interned record by
   dropping the directory part of a named type's own qualifier, before any
@@ -7620,6 +7635,8 @@ every other binary's pass list is byte-identical to before the pass existed):
   `stack objects: frame <off> size <n> ptrdata <n>; ...`, at most eight objects
   and then `+N more`. The frame offsets are not yet applied to the stack
   variables and `gcdataoff` is not resolved, so the clause is a comment only.
+  `gostackobjects::pointer_words` decodes a GC bitmap slice into pointer word
+  indices (one bit per word, LSB first) and is not wired into any pass yet.
   With `lines`, a second pass (`gopcln_lines`) also comments `<file>:<line>`
   at each PC where the position changes, the Go counterpart of `dwarf_lines`.
   Both passes run at the commit point, only when the option is on
@@ -9726,7 +9743,8 @@ both
   is that compiler's runtime (libgcc, libstdc++; compiler-rt, libc++) (`analyzers/flirt/cruntime.rs`).
   The order does not change the arbitration, which scores candidates rather than taking the first. When
   signature files were given and none is that runtime, the pass reports the compiler and its release on stderr.
-  A signature header records no release, so a release mismatch inside the family is not reported.
+  A signature header records a release only in its library name (`libgcc 15.2.0`); when it does, a family file
+  built for another release is reported on stderr too, and a file without one is not. Whether the packs IDA ships name a release is not measured.
   `unlace flirt make` names the four GCC `crtstuff.c` helpers (`deregister_tm_clones`, `register_tm_clones`,
   `__do_global_dtors_aux`, `frame_dummy`; `flirtpat::CRT_HELPERS`) from their local symbols, so a signature built from a
   `crtbeginS.o`, `crtbegin.o` or `crtbeginT.o` names them in a stripped image. Any other local-only function still yields no pattern.
@@ -10015,6 +10033,11 @@ both
   under two names. The `.pat` is written unchanged, but `flirt make` lists each
   group of functions that share a pattern and CRC under different names as a
   `collision in` line on stderr before the `.sig` is built.
+  `flirt make --validate` (default off) matches the built `.sig` back against the library's
+  functions (`analyzers/flirt/flirtvalidate.rs (validate_sig)`): the trie and CRC walk with variable
+  bytes read as zero and without the reference rounds. It exits 1 when a counted function is
+  unmatched or a collision is left out of the `.sig`. `--min-size` (default 32 bytes) and
+  `--collect-names` only choose the counted functions; the `.pat` and `.sig` do not depend on them.
 - **FLIRT and type-library inspector** (`unlace flirt inspect`, read-only; no
   option, no decompile reaches it;
   `crates/unlace-analysis/src/analyzers/flirt/inspect.rs (summarize_sig)`,
@@ -15117,14 +15140,17 @@ the call site, dead fall-through never decoded — is inherited from the engine'
 flow layer (`crates/unlace-lift/src/p2_lift/flow.rs`), never
 re-implemented per pass.
 
-**Rename rules** (`UNLACE_NORET_RULES`, `crates/unlace-analysis/src/loader/noretrules.rs`,
-the `cfg/noret.cfg` analog) are a user file read at load, one `name ptn rpl` rule per
-line, `#` for comments. A function whose name matches `ptn` (a glob, `*` for any run of
-characters) counts as `rpl` for the Known name match, so one rule names a family of
-wrappers around `exit` or `abort`. The first matching rule in file order wins. The
-function keeps its own installed name; only the no-return match uses `rpl`. A file that
-does not parse (an invalid line, a duplicated rule name, a pattern that matches every name)
-is reported on stderr and gives no rules. Unset, the pass is unchanged.
+**Rename rules** (`crates/unlace-analysis/src/loader/noretrules.rs`, the `cfg/noret.cfg`
+analog) are one `name ptn rpl` rule per line, `#` for comments. A function whose name
+matches `ptn` (a glob, `*` for any run of characters) counts as `rpl` for the Known name
+match, so one rule names a family of wrappers around `exit` or `abort`. The rules in
+effect are the user file of `--noret-rules FILE` or `UNLACE_NORET_RULES` (the flag wins;
+read at load, tried first) and the shipped `crates/unlace-analysis/data/NoReturnRenames`, which is always
+tried after it. The first matching rule in that order wins. The function keeps its own
+installed name; only the no-return match uses `rpl`. A user file that does not parse (an
+invalid line, a duplicated rule name, a pattern that matches every name) is reported on
+stderr and its rules are dropped; the shipped file is parsed at build time. Shipped
+rules: `__*_chk_fail` (`__chk_fail`) and `__*_fortify_fail` (`__fortify_fail_abort`).
 
 **Known names** (`noreturn_known`,
 `crates/unlace-analysis/src/loader/noreturn.rs (NoReturnKnownPass)`, the
@@ -15835,3 +15861,18 @@ caller-declared-entry precedence.
 (unlace) **`__eh_frame` FDE starts on Mach-O** (`crates/unlace-analysis/src/analyzers/entry/machoehframe.rs (MachoEhFrameStartsPass)`, option `machoehframe`, default-on). A Mach-O describes most functions' unwinding in `__unwind_info` and falls back to a DWARF FDE in `__TEXT,__eh_frame` for a function the compact encoding cannot describe (a variable stack adjustment, an unusual register save). Each FDE's `pcBegin` is a function start, exactly as on ELF, where the always-on discovery already reads `.eh_frame` (oracle 3); the pass runs that same walk (`scan_eh_frame_starts`, now accepting a Mach-O's `__eh_frame`) and keeps the starts that lie in an executable section and carry no symbol. Like `__unwind_info` the section lives in `__TEXT` and survives the strip of `LC_FUNCTION_STARTS`; unlike it, every FDE is a real function start with no folding, and the pass is cheap, so it is on by default, as IDA's Mach-O loader runs its `eh_frame` parse on every load. On an image that keeps `LC_FUNCTION_STARTS` it adds nothing.
 
 (unlace) **`LC_DATA_IN_CODE` runs are data to the Listing** (`crates/unlace-analysis/src/loader/machodataincode.rs (data_in_code_ranges)`, always on). clang lays an x86-64 switch's jump table and a Thumb `tbb`/`tbh` table into `__text` after the dispatch, and ARM literal pools between functions, and records each run as a `data_in_code_entry` (`offset`, `length`, `kind` 1 to 5: data, 8/16/32-bit jump table, absolute 32-bit jump table). The Listing build cuts those ranges out of the executable ranges the walk decodes (`listing/mod.rs`), so a table's bytes are neither decoded as instructions nor reach the gap and prologue sweeps; the jump-table readers take their own executable ranges and still read the tables. In a linked image `offset` is a file offset from the Mach-O header and is placed through the section holding it; in an `MH_OBJECT` it is a pre-link address. A table with an entry of any other kind is ignored whole (a dyld-cache image's `dataoff` names another sub-cache file).
+
+(unlace) **API-hash loop hint** (`crates/unlace-decomp/src/infra/apihash/`, option `apihash`, default off). Malware resolves imports at run time by hashing export names (ROR13, DJB2, CRC32) and comparing against a constant. The seed runs on each function's fresh p-code, before the pipeline. It builds a reduced block graph (blocks, successors, and the shift, or and multiply operations, with constant operands) and flags a loop header, a reachable block that dominates one of its predecessors, whose own operations hold a multiply by 33 (DJB2) or a rotate idiom (ROR13). Each finding is a warning on the function. With the option off the seed returns before reading any block, so output is unchanged. The hash constant is not recovered, so findings are not resolved to API names.
+
+## 1.9 eBPF BTF map typing (`btf_types`)
+
+The `btftypes` pass (`crates/unlace-analysis/src/analyzers/btftypes/`) reads the
+`.BTF` section (`loader/btf.rs`) of an eBPF object and types each `.maps` datasec
+var as a typed data fact at its section offset, so a map definition carries the
+struct it was declared with. The pass is default-OFF (`--option btf_types on`)
+because it changes the output. Without the option nothing is read. The
+`.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
+
+## PE forwarder names (`peforwardnames`, default off)
+
+A PE export can be a name forwarder: its address field names `DLL.Symbol` instead of code. `loader/peforward.rs` reads the image's own name forwarders and follows each import slot's name through them inside the image only (at most five hops, cycles stopped, the target DLL never opened). When the landing symbol differs from the imported name, the Listing consumer `peforwardnames` adds `forwarded to <landing>` as a comment on each reference from a function to that slot. Nothing is renamed and no symbol moves scope. The option is default off and needs `--option listing on`. It fires only when the analysed image exports the imported name itself, so it is rare on ordinary PE files.

@@ -94,6 +94,34 @@ fn shift_and_arithmetic_transfers_are_sound() {
     }
 }
 
+/// Constants stay exact through add and sub, and a known low bit survives an unknown high part.
+#[test]
+fn add_sub_exact_on_constants_and_keep_known_low_bit() {
+    let c = KnownBits::constant;
+    assert_eq!(c(0x05, 1).add(c(0x03, 1), 1), c(0x08, 1));
+    assert_eq!(c(0xFF, 1).add(c(0x01, 1), 1), c(0x00, 1));
+    assert_eq!(c(0x05, 1).sub(c(0x03, 1), 1), c(0x02, 1));
+    assert_eq!(c(0x00, 1).sub(c(0x01, 1), 1), c(0xFF, 1));
+    // Bit 0 is known one on the left, unknown above it; adding 1 makes bit 0 a known zero.
+    let a = KnownBits {
+        zero: 0,
+        one: 0b0001,
+    };
+    let s = a.add(c(0x01, 1), 1);
+    assert_eq!(s.zero & 1, 1);
+    assert_eq!(s.one & 1, 0);
+}
+
+/// A non-zero mask alone refines a constant add, an and, and a shift: bits the mask rules out stay
+/// known zero through the transfer.
+#[test]
+fn from_nz_mask_refines_add_and_shift() {
+    let x = KnownBits::from_nz_mask(0xF0, 1);
+    assert_eq!(x.add(KnownBits::constant(4, 1), 1).nz_mask(1), 0xF4);
+    assert_eq!(x.and(KnownBits::constant(0x3C, 1)).nz_mask(1), 0x30);
+    assert_eq!(KnownBits::from_nz_mask(0x0F, 1).shl(4).nz_mask(1), 0xF0);
+}
+
 #[test]
 fn constants_and_nz_mask() {
     let k = KnownBits::constant(0x1_00FF, 2);

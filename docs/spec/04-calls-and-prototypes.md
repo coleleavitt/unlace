@@ -1676,6 +1676,16 @@ at the match (01 §1.4).
   a frame or funclet convention as an argument and no spec model states one, so
   a second, whole-image piece of evidence is required.
 
+  (unlace `calleereginputs x64`, default off) The `x64` value counts the register
+arguments of a direct call to a 64-bit x86 callee. The callee's opening paths are
+walked as on x86-32, over RDI, RSI, RDX, RCX, R8 and R9, and the registers read before
+written are classified by `x64abi.rs` (`classify`): a System V prefix must start at RDI,
+a Microsoft x64 prefix at RCX and name no RDI or RSI, and anything else names no
+convention and counts zero. The count (`argument_registers`) is the only output: it
+sets `callee_arg_registers`, which the stack-argument sharing rule reads. No call model
+is named, so a call with register parameters prints as before. Measured: see the PR
+that added the option; nothing else in the pipeline reads the count.
+
   (unlace `calleereginputs custom`) The `custom` value adds the callee-saved
   registers EBX, ESI and EDI as custom arguments where a two-sided rule holds,
   and it acts only in a whole-binary callee-first run (`decompile-all`,
@@ -1962,6 +1972,13 @@ at the match (01 §1.4).
   the call spec already carries, and the pass never changes it
   (`spsolve.rs (stated)`).
 
+  A user pin (`Override::stack_pin`, kept per function on its override) is
+  one more equation: where the walk reaches the instruction at the pinned
+  address, the stack pointer entering it must equal the entry one plus the
+  pinned delta. The pins take part in the same solve, so they hold only on the
+  x86-32 ELF path that the pass runs on. Nothing sets a pin yet; the option
+  that does is not in the tree.
+
   With every call unknown at zero the system usually holds; then only the
   proven extrapops are applied and nothing else changes. Otherwise each
   remaining call is one of two kinds (`spsolve.rs (classify)`). Code of
@@ -2010,6 +2027,11 @@ at the match (01 §1.4).
   no analysis has recorded a callee's `RET n` in its prototype, and a callee
   that pops its arguments is described with `option extrapop <n> <name>`. `option spsolve off` restores the planted constants and the
   decoded fall-throughs.
+  `option spsolvewrite on` (default off) also records, on the function's
+  override, the stack-pointer delta the solve pins at each instruction that
+  sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
+  and flows the function again once when that changes the record. Nothing reads
+  the record yet, so the output is unchanged.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared
@@ -11005,6 +11027,8 @@ shipped `auto`).
 
 **(unlace) Taint from an input source to a command sink — `option taintcheck`, default off, `crates/unlace-bandb/src/p4_calls/taintcheck.rs`.** A report-only check, ported from the archived research decompiler's `propagate_taint`. The return value of a call to a listed input source (`recv`, `recvfrom`, `read`, `fread`, `fgets`, `getenv`, `gets`) is tainted. Taint then flows forward over the live ops, flow-insensitively: an op with any tainted input taints its output, and each tainted value keeps the first source it traces to, bounded at 64 rounds. A call to a listed command sink (`system`, `popen`, `execl`, `execle`, `execlp`, `execv`, `execve`, `execvp`) that takes a tainted argument gets a warning comment at the call from `ActionPrototypeWarnings`, the same point as the x87depth warnings. Slot 0 of a CALL is the target address and is never an argument. The pure reachability core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a buffer an input call fills is not tainted, and a hit is a candidate for review rather than a proven flow. The check changes no code or type, only adds warnings, so it is off in the aggressive preset and listed as unevaluated in `modes.rs`.
 
+**(unlace) Constant-time violation check — `option ctcheck`, default off, `crates/unlace-bandb/src/p4_calls/ctcheck.rs`.** A report-only check, modelled on the archived research decompiler's `ct_violation.rs`. The secret sources are the function's parameters whose name contains `key`, `secret`, `nonce` or `priv` (case-insensitive), plus any parameter names listed in the option value (`option ctcheck iv,token`; a list implies `on`). Each seed is the parameter's entry varnode, found with `find_input` at the prototype's address and size. Taint then flows forward over the live ops exactly as in `taintcheck`, bounded at 64 rounds. A tainted value at a sink gets a warning comment from `ActionPrototypeWarnings`, after `taintcheck`: input 1 of a `CBRANCH` (a secret-dependent branch), input 1 of a `LOAD` or `STORE` (a secret-dependent memory address), or input 1 of `INT_LEFT`, `INT_RIGHT` or `INT_SRIGHT` (a secret-dependent shift amount). The pure core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a secret stored and read back is not followed, and a hit is a candidate for review rather than a proven timing leak. The check changes no code or type, only adds warnings, so it is off in the aggressive preset.
+
 ### (unlace) The SysV x86-64 vector calling convention — `option vectorabi`, default on
 
 `crates/unlace-bandb-base/src/p4_calls/vectorabi.rs (model)`. The
@@ -11171,6 +11195,6 @@ leaves the no-return decision to the existing `gonoreturn` analysis facts, so
 turning off both options preserves the original flow for auditing. Similar
 application names and explicit type-assertion panics are outside this list.
 
-### SysV AMD64 eightbyte classes (leaf)
+### (unlace) SysV AMD64 eightbyte classes — `option sysveightbyte`, default off
 
-`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. It is a pure function with no caller yet and changes no output; a later change wires it into the x86-64 prototype model behind an option, default off until the datatest corpus shows no changed assertion.
+`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. With `option sysveightbyte on`, the `x86:LE:64:default:gcc` model marks its input and output lists, and a struct or union trial of 1 to 16 bytes is placed by its classes: each INTEGER eightbyte takes the next free general register, each SSE eightbyte the next free xmm register, and the pieces join into one storage address (`sysveightbyte.rs (assign)`). A MEMORY class, a shape the flattening does not handle, or a class whose registers ran out keeps the model's own placement, which sends the aggregate to the stack. Off by default; it changes output only where a struct is passed or returned in registers.

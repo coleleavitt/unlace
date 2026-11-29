@@ -1394,6 +1394,10 @@ here — loop construction already tags back-edge gotos). *Failure:* an edge
 whose target is not exactly the innermost loop successor is left a real
 goto. Flipped on by DIV-10.
 
+### loopexitmerge — a goto out of an infinite loop folds into its breaks (default off)
+
+`crates/unlace-ctree/src/loopexitmerge.rs`, run as a `Rewritten` row of the printer's tree schedule (option `loopexitmerge`, default off). An infinite loop qualifies when every `break` of its body sits in one arm of an `if (c)` and its body holds exactly one goto, in the other arm, and both arms are pure control (gotos, nested ifs with no pre-test statement, sequences and labels). The goto becomes a `break`, and `if (c') goto T;` is inserted right after the loop, with `c' = c` for a goto in the then arm and `c' = !c` otherwise. The arms write nothing, so `c` still holds its exit value after the loop: the break path falls through to the rest unchanged and the goto path reaches `T` as before. Not done: arms that print a statement, a condition with a pre-test statement, and loops with more than one goto in the goto arm. The rewrite is not yet measured on the decbench corpus, so it ships off.
+
 ### gotonext — jumps to where control goes anyway (Ghidra `gotoPrints`)
 
 `crates/unlace-structure/src/p8_structure/gotonext.rs
@@ -2049,3 +2053,20 @@ Nothing in the default pipeline calls it yet, so it changes no output. Wiring it
 region structurer as the goto-free fallback for regions the fixed schemas reject (today
 those fall back to CollapseStructure and emit gotos) is the remaining step, and it will
 ship behind a default-off option with its row here.
+
+The refinement step (`reachingconditions/refine.rs`) is also pure and unwired. It factors the
+conjuncts shared by every term out of a node's disjunction, `OR_i (C AND R_i) = C AND OR_i R_i`,
+so a condition prints once per shared guard. It also groups nodes whose condition is a single
+`CaseEq` on one selector with distinct values, and such a group is mutually exclusive and can
+be emitted as one `switch`. Neither changes output until the region structurer calls it.
+
+## 8.7 If-then with a false-edge clause (option `regionifthenfalse`)
+
+The region structurer's if-then schema (`try_if_then_true_clause`) folds a clause only when it is the
+true successor of a 2-out condition. Ghidra's `ruleBlockIf` also folds the `i == 0` arm: the clause is the
+false successor and reconverges to the true successor. `try_if_then_false_clause` ports that arm. It
+negates the condition (edge swap, plus the CBRANCH flip recorded in `pending_flips`), so the clause
+becomes the true edge, and wraps it in `BlockIf(!cond, clause)`.
+
+Gated by `regionifthenfalse` (default **off**). Off is byte-identical to the true-clause-only schema.
+Only a `BlockCopy` head is accepted, since that is the block whose CBRANCH the pending flip realizes.

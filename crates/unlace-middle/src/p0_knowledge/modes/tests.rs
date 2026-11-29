@@ -316,6 +316,7 @@ fn aggressive_carries_every_default_off_option() {
         "delphi",
         "uefientry",
         "cppclassargs",
+        "cppstlnames",
         // P2 and P4 (decode policy, prototype and return shape).
         "armhoist",
         "honestgaps",
@@ -329,6 +330,7 @@ fn aggressive_carries_every_default_off_option() {
         "addrcompare",
         "sfofxor",
         "mbawide",
+        "mbaoracle",
         // P8 goto quality (changes structured control flow).
         "gotochain",
         "irreduciblesplit",
@@ -364,6 +366,8 @@ fn aggressive_carries_every_default_off_option() {
         // `dwarfglobaltypes` was turned off by default in its own branch after
         // landing; it has no preset sweep yet.
         "dwarfglobaltypes",
+        // `dwarfbreglocals` lands default off; its preset decision waits on a run.
+        "dwarfbreglocals",
         // Stack-address liveness can be incidental; synthetic regressions and
         // a local speed measurement do not justify a broad preset flip.
         "stackaddrargtrial",

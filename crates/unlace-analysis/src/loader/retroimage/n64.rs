@@ -89,6 +89,8 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
         return Err(bad("boot segment does not fit the 32-bit address space"));
     }
     Ok(RetroImage {
+        unmapped: Vec::new(),
+        command_line: None,
         format: FORMAT,
         language: LANGUAGE,
         base: entry,

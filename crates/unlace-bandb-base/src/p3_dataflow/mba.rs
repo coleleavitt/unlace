@@ -1447,6 +1447,68 @@ pub(crate) fn prove_equal(a: &Expr, b: &Expr, n: usize, bits: u32) -> Option<boo
     }
 }
 
+/// Most input bits the enumeration proof walks: at most `2^16` inputs.
+const MAX_ENUM_BITS: u32 = 16;
+
+/// Is `a` equal to `b` for every value of their `n` leaves at `bits` bits?
+/// When the leaves hold at most `MAX_ENUM_BITS` bits in all, every input is
+/// walked and the two words compared, so `Some(true)` is a proof at that width
+/// with no circuit involved. Wider, each leaf takes a boundary value (0, 1,
+/// all ones, the top bit, and the rest) in every combination when there are at
+/// most four leaves, then 256 pseudo-random inputs are tried. A differing input
+/// refutes (`Some(false)`); agreement proves nothing (`None`).
+pub(crate) fn enum_equal(a: &Expr, b: &Expr, n: usize, bits: u32) -> Option<bool> {
+    let mask = if bits >= 64 {
+        u64::MAX
+    } else {
+        (1u64 << bits) - 1
+    };
+    let differ = |leaves: &[u64]| a.eval(leaves, mask) != b.eval(leaves, mask);
+    let mut leaves = vec![0u64; n];
+    let total = (n as u32).saturating_mul(bits);
+    if total <= MAX_ENUM_BITS {
+        for point in 0..(1u64 << total) {
+            for (i, l) in leaves.iter_mut().enumerate() {
+                *l = (point >> (i as u32 * bits)) & mask;
+            }
+            if differ(&leaves) {
+                return Some(false);
+            }
+        }
+        return Some(true);
+    }
+    let edges = [
+        0,
+        1,
+        mask,
+        mask >> 1,
+        mask & !(mask >> 1),
+        mask.wrapping_sub(1) & mask,
+    ];
+    if n <= 4 {
+        for k in 0..edges.len().pow(n as u32) {
+            let mut rest = k;
+            for l in leaves.iter_mut() {
+                *l = edges[rest % edges.len()];
+                rest /= edges.len();
+            }
+            if differ(&leaves) {
+                return Some(false);
+            }
+        }
+    }
+    let mut st = 0x656e_756du64;
+    for _ in 0..256 {
+        for l in leaves.iter_mut() {
+            *l = splitmix(&mut st) & mask;
+        }
+        if differ(&leaves) {
+            return Some(false);
+        }
+    }
+    None
+}
+
 /// `e ^ k`, folded when `k` is zero or `e` a constant.
 fn xor_const(e: Expr, k: u64) -> Expr {
     if k == 0 {
@@ -1463,7 +1525,7 @@ fn xor_const(e: Expr, k: u64) -> Expr {
 /// linear MBA that agrees with `f` on the 0/1 points, the same for `f ^ k`
 /// xor-ed back with `k = f(0)`, and for one leaf `x | f(0)` and
 /// `x & f(-1)`. The cheapest that agrees on random inputs and that
-/// [`prove_equal`] proves stands.
+/// [`prove_equal`] or [`enum_equal`] proves stands.
 pub(crate) fn nonlinear_simplify(f: &Expr, n: usize, bits: u32, budget: usize) -> Option<Expr> {
     let mask = if bits >= 64 {
         u64::MAX
@@ -1485,21 +1547,37 @@ pub(crate) fn nonlinear_simplify(f: &Expr, n: usize, bits: u32, budget: usize) -
         ));
     }
     cands.sort_by_key(Expr::ops);
-    cands
-        .into_iter()
-        .filter(|c| c.ops() < budget)
-        .find(|c| agree(f, c, n, mask) && prove_equal(f, c, n, bits) == Some(true))
+    cands.into_iter().filter(|c| c.ops() < budget).find(|c| {
+        agree(f, c, n, mask)
+            && (prove_equal(f, c, n, bits) == Some(true) || enum_equal(f, c, n, bits) == Some(true))
+    })
 }
 
 /// The nonlinear path: the tree under `op` collected again with arithmetic
 /// under bitwise ops and ops of several readers inlined and constants kept as
 /// numbers, tried only when such an arithmetic op was met.
-fn rewrite_nonlinear(data: &Funcdata, op: OpId, code: OpCode, size: int4) -> Option<Rewrite> {
+fn rewrite_nonlinear(
+    data: &Funcdata,
+    op: OpId,
+    code: OpCode,
+    size: int4,
+    oracle: bool,
+) -> Option<Rewrite> {
     let t = collect_deep(data, op, code, size)?;
-    if !t.mixed || t.n == 0 || t.n > MAX_NONLINEAR_LEAVES {
+    let max = if oracle {
+        MAX_LEAVES
+    } else {
+        MAX_NONLINEAR_LEAVES
+    };
+    if !t.mixed || t.n == 0 || t.n > max {
         return None;
     }
-    let simple = nonlinear_simplify(&t.expr, t.n, 8 * size as u32, t.budget)?;
+    let bits = 8 * size as u32;
+    let simple = if t.n > MAX_NONLINEAR_LEAVES {
+        super::mbaoracle::oracle_simplify(&t.expr, t.n, bits, t.budget)?
+    } else {
+        nonlinear_simplify(&t.expr, t.n, bits, t.budget)?
+    };
     Some(t.into_rewrite(simple))
 }
 
@@ -1740,6 +1818,7 @@ impl Rule for RuleMbaSimplify {
         // `^ v0` over the whole sum) must not hide a linear tree below it.
         // Each rewrite strictly lowers the op count, so this terminates.
         let wide = data.get_arch().unlace_options.get::<MbaWide>().0;
+        let oracle = data.get_arch().unlace_options.get::<MbaOracle>().0;
         let rw = match rewrite(data, op, code, size, false, wide) {
             (Some(rw), _) => Some(rw),
             (None, true) => rewrite(data, op, code, size, true, wide).0,
@@ -1747,7 +1826,7 @@ impl Rule for RuleMbaSimplify {
         };
         let rw = match rw {
             Some(rw) => rw,
-            None => match rewrite_nonlinear(data, op, code, size) {
+            None => match rewrite_nonlinear(data, op, code, size, oracle) {
                 Some(rw) => rw,
                 None => return 0,
             },
@@ -1770,6 +1849,15 @@ crate::unlace_flag!(
     MbaWide,
     "mbawide",
     "Wide linear MBA simplification",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace `mbaoracle`) Simplify nonlinear MBA over four to six leaves from the precomputed table of simplest forms; needs `mba on`.
+    MbaOracle,
+    "mbaoracle",
+    "Nonlinear MBA table lookup over four to six leaves",
     unset: false,
     shipped: false
 );

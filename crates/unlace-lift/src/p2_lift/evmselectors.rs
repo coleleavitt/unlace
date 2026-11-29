@@ -10,6 +10,8 @@
 //! Keccak-256 is self-contained (no external crate): the sponge with rate 136 bytes and the
 //! Keccak (not SHA3) padding byte 0x01.
 
+use std::collections::BTreeMap;
+
 /// Keccak-f[1600] round constants.
 const RC: [u64; 24] = [
     0x0000000000000001,
@@ -128,6 +130,8 @@ pub struct DispatchEntry {
     pub target: u64,
     /// Bytecode offset of the `PUSH4` that holds the selector.
     pub offset: u64,
+    /// Bytecode offset of the `JUMPI` that takes the branch.
+    pub jumpi: u64,
 }
 
 const OP_JUMPI: u8 = 0x57;
@@ -201,6 +205,7 @@ pub fn dispatch_entries(code: &[u8]) -> Vec<DispatchEntry> {
             selector,
             target: be_value(target.imm),
             offset: push.offset as u64,
+            jumpi: jump.offset as u64,
         });
     }
     entries
@@ -225,6 +230,60 @@ fn selector_push<'a>(insns: &[Insn<'a>], eq: usize) -> Option<Insn<'a>> {
     }
     None
 }
+
+/// A dispatcher entry with the signature whose selector it compares against, if the caller's
+/// list has one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamedDispatchEntry<'a> {
+    /// The entry as [`dispatch_entries`] found it.
+    pub entry: DispatchEntry,
+    /// The first signature in the caller's list whose selector equals `entry.selector`.
+    pub signature: Option<&'a str>,
+}
+
+/// Names each dispatcher entry in `entries` from `signatures`, keeping entry order. When two
+/// signatures share a selector (a 4-byte collision, or the same function listed twice), the
+/// earlier one names the entry, so the result depends only on the list order.
+pub fn name_dispatch_entries<'a>(
+    entries: &[DispatchEntry],
+    signatures: &[&'a str],
+) -> Vec<NamedDispatchEntry<'a>> {
+    let mut by_selector: BTreeMap<[u8; 4], &'a str> = BTreeMap::new();
+    for &signature in signatures {
+        by_selector
+            .entry(solidity_selector(signature))
+            .or_insert(signature);
+    }
+    entries
+        .iter()
+        .map(|&entry| NamedDispatchEntry {
+            entry,
+            signature: by_selector.get(&entry.selector).copied(),
+        })
+        .collect()
+}
+
+/// Canonical signatures of the ERC-20 and ERC-721 functions most contracts expose. The
+/// built-in list `option evmselectors on` names with, before any file's signatures.
+pub const COMMON_SIGNATURES: &[&str] = &[
+    "totalSupply()",
+    "balanceOf(address)",
+    "transfer(address,uint256)",
+    "transferFrom(address,address,uint256)",
+    "approve(address,uint256)",
+    "allowance(address,address)",
+    "name()",
+    "symbol()",
+    "decimals()",
+    "ownerOf(uint256)",
+    "safeTransferFrom(address,address,uint256)",
+    "safeTransferFrom(address,address,uint256,bytes)",
+    "getApproved(uint256)",
+    "setApprovalForAll(address,bool)",
+    "isApprovedForAll(address,address)",
+    "tokenURI(uint256)",
+    "supportsInterface(bytes4)",
+];
 
 #[cfg(test)]
 mod tests;

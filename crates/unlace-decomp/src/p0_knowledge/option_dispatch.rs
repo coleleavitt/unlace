@@ -90,6 +90,11 @@ unlace_options! { self, p1;
         self.print_mut().options.warn_caveats = caveats;
         Ok(msg)
     },
+    "fsreadintrin" => {
+        let value = on_or_off(p1)?;
+        self.print_mut().options.fs_read_intrin = value;
+        Ok(format!("Segment-base reads as intrinsics turned {}", if value { "on" } else { "off" }))
+    },
     "partialaccess" => {
         let value = on_or_off(p1)?;
         self.print_mut().options.partial_access = value;
@@ -132,6 +137,7 @@ unlace_options! { self, p1;
     "globalarrayanchor" => registered!(crate::globalarrayanchor::GlobalArrayAnchor),
     "opaquepredicate" => registered!(crate::coreoptions::OpaquePredicate),
     "opaqueoffset" => registered!(crate::coreoptions::OpaqueOffset),
+    "sccp" => registered!(crate::coreoptions::Sccp),
     "callresultuse" => registered!(crate::callresultuse::CallResultUse),
     "signedness" => registered!(crate::typeround::SignPolicy),
     "retsplitglobal" => registered!(crate::coreoptions::RetSplitGlobal),
@@ -165,6 +171,13 @@ unlace_options! { self, p1;
     "fieldtype" => registered!(crate::coreoptions::FieldType),
     "chkstkdarwin" => registered!(crate::coreoptions::ChkstkDarwin),
     "spsolve" => registered!(crate::coreoptions::SpSolve),
+    "spsolvewrite" => registered!(crate::coreoptions::SpSolveWrite),
+    "sppin" => {
+        let pins = crate::spsolve::parse_stack_pins(p1)?;
+        let count = pins.len();
+        self.unlace_tables.get_mut::<crate::spsolve::StackPins>().0 = pins;
+        Ok(format!("{count} stack-pointer pin(s) set"))
+    },
 
     "arithhelpers" => registered!(crate::arithhelpers::ArithHelpers),
     "aeabifloat" => registered!(crate::aeabifloat::AeabiFloat),
@@ -233,6 +246,7 @@ unlace_options! { self, p1;
     "readonlycalls" => registered!(crate::heritage::ReadonlyCalls),
     "persistcalls" => registered!(crate::heritage::PersistCalls),
     "stackviews" => registered!(crate::coreoptions::StackViews),
+    "budgetgoto" => registered!(crate::coreoptions::BudgetGoto),
     "memsetrecover" => registered!(crate::memsetsequence::MemsetRecover),
     "rodatastring" => registered!(crate::rodatastring::RodataString),
     "switchmodbound" => registered!(crate::jumptable::SwitchModuloBound),
@@ -265,6 +279,7 @@ unlace_options! { self, p1;
     "pairparam" => registered!(crate::borrowcompare::PairParams),
     "pairbranch" => registered!(crate::borrowcompare::PairBranch),
     "armpairparam" => registered!(crate::armpairparam::ArmPairParams),
+    "straightenpairs" => registered!(crate::straightenpairs::StraightenPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
     "narrowret" => registered!(crate::narrowret::NarrowRet),
@@ -300,10 +315,13 @@ unlace_options! { self, p1;
     "guardarm" => registered!(crate::ifnoexit::GuardArm),
     "loopcondhoist" => registered!(crate::ifnoexit::LoopCondHoist),
     "loopcontinue" => registered!(crate::loopcontinue::LoopContinue),
+    "loopexitmerge" => registered!(crate::loopexitmerge::LoopExitMerge),
     "postinc" => registered!(crate::coreoptions::PostIncrement),
     "containerof" => registered!(crate::containerof::ContainerOf),
+    "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
+    "regionifthenfalse" => registered!(crate::region_structurer::RegionIfThenFalse),
     "outline" => registered!(crate::outline::OutlineOption),
     "condfold" => registered!(crate::condfold::CondFold),
     "orchainbool" => registered!(crate::orchainbool::OrchainBool),
@@ -313,6 +331,7 @@ unlace_options! { self, p1;
     "gotoreduce" => registered!(crate::gotoreduce::GotoReduceMode),
     "ifelseflatten" => registered!(crate::ifelseflatten::FlattenIfelse),
     "crossjumprevert" => registered!(crate::crossjumpreverter::RevertCrossJumps),
+    "guardgotosites" => registered!(crate::guardgotosites::GuardGotoSites),
     "dedupitetail" => registered!(crate::dedupitetail::DedupIteTail),
     "iteregion" => registered!(crate::iteregion::Iteregion),
     "iteexpr" => registered!(crate::iteregion::Iteexpr),
@@ -405,13 +424,16 @@ unlace_options! { self, p1;
     "itaniumeh" => registered!(crate::itaniumeh::ItaniumEh),
     "vexzeroupper" => registered!(crate::coreoptions::VexZeroUpper),
     "vectorabi" => registered!(crate::coreoptions::VectorAbi),
+    "sysveightbyte" => registered!(crate::coreoptions::SysvEightbyte),
     "syscallnames" => registered!(crate::syscallnames::SyscallNames),
     "neonintrin" => registered!(crate::neonintrin::NeonIntrin),
     "lanefuse" => registered!(crate::coreoptions::LaneFuse),
     "strcodelen" => registered!(crate::analysisgates::Strcodelen),
     "mba" => registered!(crate::mba::Mba),
     "egraph" => registered!(crate::egraph::Egraph),
+    "nzmknown" => registered!(crate::nzmknown::NzmKnown),
     "mbawide" => registered!(crate::mba::MbaWide),
+    "mbaoracle" => registered!(crate::mba::MbaOracle),
     "pairlocal" => registered!(crate::pairphi::PairLocal),
     "spphistack" => registered!(crate::spphistack::SpPhiStack),
     "avxintrinsics" => registered!(crate::printc::AvxIntrinsics),
@@ -420,6 +442,8 @@ unlace_options! { self, p1;
     "retpolinethunk" => registered!(crate::retpolinethunk::RetpolineThunk),
     "varargsave" => registered!(crate::varargsave::VarargSave),
     "taintcheck" => registered!(crate::taintcheck::TaintCheck),
+    "deflatten" => registered!(unlace_middle::deflatten::Deflatten),
+    "ctcheck" => registered!(crate::ctcheck::CtCheck),
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),
     "charbyte" => registered!(crate::charbyte::CharByte),
@@ -436,6 +460,7 @@ unlace_options! { self, p1;
     "signeddec" => registered!(crate::signeddec::SignedDec),
     "wideconst" => registered!(crate::wideconst::WideConst),
     "evmstorage" => registered!(crate::evmstorage::EvmStorage),
+    "evmselectors" => registered!(crate::evmselectornames::EvmSelectorNames),
     "selectmul" => registered!(crate::selectmul::SelectMul),
     "strcmpfold" => registered!(crate::strcmpfold::StrcmpFold),
     "elemptr" => registered!(crate::elemptr::ElemPtr),
@@ -596,6 +621,7 @@ unlace_options! { self, p1;
     "dwarf_lines" => {
         registered!(crate::analysisgates::DwarfLines)
     },
+    "btf_types" => registered!(crate::analysisgates::BtfTypes),
     "dwarfnocall" => registered!(crate::analysisgates::Dwarfnocall),
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),
@@ -604,11 +630,19 @@ unlace_options! { self, p1;
     "irverify" => registered!(crate::irverifyopt::IrVerifyPasses),
     "cppsig" => registered!(crate::cppsig::CppSigMode),
     "cppclassargs" => registered!(crate::cppsig::CppClassArgs),
+    "cppstlnames" => registered!(crate::cppsig::CppStlNames),
     "dwarfglobaltypes" => registered!(crate::analysisgates::Dwarfglobaltypes),
+    "dwarfbreglocals" => registered!(crate::analysisgates::Dwarfbreglocals),
     "dwarfdecls" => registered!(crate::analysisgates::Dwarfdecls),
     "dwarfenumtypedef" => {
         let (val, msg) = <crate::analysisgates::DwarfEnumTypedef as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().dwarfenumtypedef = val.0;
+        self.unlace_options.set(val);
+        Ok(msg)
+    },
+    "dwarfondemand" => {
+        let (val, msg) = <crate::analysisgates::DwarfOnDemand as crate::optionset::UnlaceOption>::parse(p1)?;
+        self.load_options_mut().dwarfondemand = val.0;
         self.unlace_options.set(val);
         Ok(msg)
     },
@@ -633,6 +667,7 @@ unlace_options! { self, p1;
     "objectview" => {
         registered!(crate::analysisgates::Objectview)
     },
+    "apihash" => registered!(crate::analysisgates::ApiHash),
     "noreturn_disc" => {
         registered!(crate::analysisgates::NoreturnDisc)
     },
@@ -646,6 +681,7 @@ unlace_options! { self, p1;
     "noreturntrap" => registered!(crate::analysisgates::Noreturntrap),
     "fid" => registered!(crate::analysisgates::Fid),
     "syscallwrappers" => registered!(crate::analysisgates::SyscallWrappers),
+    "peforwardnames" => registered!(crate::analysisgates::PeForwardNames),
     "rtti" => registered!(crate::analysisgates::Rtti),
     "msvceh" => registered!(crate::analysisgates::Msvceh),
     "delphi" => registered!(crate::analysisgates::Delphi),
@@ -750,7 +786,9 @@ unlace_options! { self, p1;
     "pdb" => registered!(crate::analysisgates::Pdb),
     "pdbtypes" => registered!(crate::analysisgates::Pdbtypes),
     "pdblines" => registered!(crate::analysisgates::Pdblines),
+    "pdbunify" => registered!(crate::analysisgates::Pdbunify),
     "boolreturn" => registered!(crate::ctree::Boolreturn),
+    "cmovswitch" => registered!(crate::ctree::Cmovswitch),
     "noretfirst" => registered!(crate::ctree::Noretfirst),
     "nestedand" => registered!(crate::ctree::Nestedand),
     "condcallpush" => registered!(crate::condcallpush::CondCallPush),

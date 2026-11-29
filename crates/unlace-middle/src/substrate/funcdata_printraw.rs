@@ -150,9 +150,10 @@ fn print_raw_implied_goto(
     }
     let ops = fd.bb_ops(bl);
     if let Some(&last) = ops.last()
-        && fd.obank().get(last).map(|o| o.is_branch()).unwrap_or(false) {
-            return Ok(());
-        }
+        && fd.obank().get(last).map(|o| o.is_branch()).unwrap_or(false)
+    {
+        return Ok(());
+    }
     // The block's stop address.
     let stop = crate::block::block_get_stop(&fd.bblocks_ref().arena, bl);
     let _ = stop.print_raw(s);
@@ -250,12 +251,11 @@ fn render_varnode(
     if (flags & varnode_flags::input) != 0 {
         s.push_str("(i)");
     }
-    if is_written
-        && let Some(d) = def {
-            s.push('(');
-            render_seqnum(s, fd, d)?;
-            s.push(')');
-        }
+    if is_written && let Some(d) = def {
+        s.push('(');
+        render_seqnum(s, fd, d)?;
+        s.push(')');
+    }
     if (flags & (varnode_flags::insert | varnode_flags::constant)) == 0 {
         s.push_str("(free)");
     }
@@ -411,6 +411,13 @@ fn callother_operator_name(arch: &Architecture, fd: &Funcdata, op: OpId) -> Resu
     fallback.push_str(&in0buf);
     fallback.push(']');
     Ok(fallback)
+}
+
+/// One op's raw text, as `print raw` shows it without the address prefix.
+pub fn render_op_text(arch: &Architecture, fd: &Funcdata, op: OpId) -> Result<String, String> {
+    let mut s = String::new();
+    render_op(&mut s, arch, fd, op)?;
+    Ok(s)
 }
 
 /// C++ `PcodeOp::printRaw(s)` = `opcode->printRaw(s,this)` — the per-op-code

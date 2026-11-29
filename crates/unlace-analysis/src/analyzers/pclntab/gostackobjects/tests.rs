@@ -23,11 +23,13 @@ fn records_decode_in_order() {
                 off: -24,
                 size: 16,
                 ptrdata: 8,
+                gcdataoff: 0,
             },
             StackObject {
                 off: 8,
                 size: 8,
                 ptrdata: 0,
+                gcdataoff: 4,
             },
         ])
     );
@@ -43,4 +45,21 @@ fn partial_record_is_rejected() {
 #[test]
 fn negative_size_is_rejected() {
     assert_eq!(parse(&record(-8, -1, 0, 0), End::Little), None);
+}
+
+#[test]
+fn pointer_words_read_one_bit_per_word_lsb_first() {
+    // Nine words: bits 0 and 2 of byte 0, and bit 0 of byte 1 (word 8).
+    assert_eq!(
+        pointer_words(&[0b0000_0101, 0b1], 72, 8),
+        Some(vec![0, 2, 8])
+    );
+    assert_eq!(pointer_words(&[0b1], 8, 8), Some(vec![0]));
+}
+
+#[test]
+fn pointer_words_pointer_free_and_rejected_inputs() {
+    assert_eq!(pointer_words(&[], 0, 8), Some(Vec::new()));
+    assert_eq!(pointer_words(&[0xff], -8, 8), None);
+    assert_eq!(pointer_words(&[0xff], 72, 8), None);
 }

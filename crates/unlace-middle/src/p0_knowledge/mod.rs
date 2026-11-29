@@ -56,6 +56,7 @@ pub mod exporttrie;
 // (load-time, env-bridged).
 pub mod cil;
 pub mod goabi;
+pub mod luachunk;
 // (unlace) Discriminant-value naming for recovered variant parts (load-time,
 // env-bridged; the first VariantLayout consumer).
 // (unlace) Go interface method calls by name: the option and the itab-record

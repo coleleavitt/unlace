@@ -832,7 +832,7 @@ fn real_go_binary_detected_and_flags_runtime_gopanic() {
 #[test]
 fn rename_rule_counts_a_wrapper_as_its_replacement() {
     let (exact, wildcard) = sets();
-    let rules = parse_rules("wrap wrapper_exit_* exit\n").unwrap();
+    let rules = parse_rules("wrap ^wrapper_exit_.*$ exit\n").unwrap();
     assert!(renamed_hit(
         "wrapper_exit_3",
         &rules,
@@ -842,6 +842,33 @@ fn rename_rule_counts_a_wrapper_as_its_replacement() {
     ));
     assert!(!renamed_hit(
         "wrapper_run",
+        &rules,
+        &exact,
+        &wildcard,
+        false
+    ));
+}
+
+#[test]
+fn shipped_rules_name_the_fortify_failure_wrappers() {
+    let (exact, wildcard) = sets();
+    let rules = parse_rules(NORET_RENAMES).unwrap();
+    assert!(renamed_hit(
+        "__memcpy_chk_fail",
+        &rules,
+        &exact,
+        &wildcard,
+        false
+    ));
+    assert!(renamed_hit(
+        "__explicit_bzero_chk_fail",
+        &rules,
+        &exact,
+        &wildcard,
+        false
+    ));
+    assert!(!renamed_hit(
+        "__memcpy_chk",
         &rules,
         &exact,
         &wildcard,

@@ -26,6 +26,7 @@ pub mod swiftstr; // (unlace) Swift two-word string literals
 pub mod thumbfuncptr;
 pub mod tlsnames; // (unlace) static TLS variables at their thread-pointer offsets
 pub mod typevote;
+pub mod typewitness; // (unlace) concrete witness values that separate two readings of a type choice
 pub mod unionresolve;
 pub mod varargfloat; // (unlace) a variadic argument in a floating-point register is a double
 pub mod vtabletypes; // (unlace) typed C++ vtables: a virtual call through a named slot of its class

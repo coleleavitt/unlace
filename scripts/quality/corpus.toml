@@ -102,3 +102,134 @@ sources = ["sqlite3.c"]
 include = ["."]
 cflags = ["-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION"]
 default = false
+
+# The -O2 measurement corpus (tests/corpus/corpus.toml), built here as well: sources
+# are relative to this file, so they point into tests/corpus/.
+
+[[program]]
+name = "array_stats"
+sources = ["../../tests/corpus/src/array_stats.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "bigint"
+sources = ["../../tests/corpus/src/bigint.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "bitops"
+sources = ["../../tests/corpus/src/bitops.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "bst"
+sources = ["../../tests/corpus/src/bst.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "calendar"
+sources = ["../../tests/corpus/src/calendar.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "callbacks"
+sources = ["../../tests/corpus/src/callbacks.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "codec"
+sources = ["../../tests/corpus/src/codec.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "early_exit"
+sources = ["../../tests/corpus/src/early_exit.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "expr_parser"
+sources = ["../../tests/corpus/src/expr_parser.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "hash_table"
+sources = ["../../tests/corpus/src/hash_table.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "matrix"
+sources = ["../../tests/corpus/src/matrix.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "pool_list"
+sources = ["../../tests/corpus/src/pool_list.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "records"
+sources = ["../../tests/corpus/src/records.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "recursion"
+sources = ["../../tests/corpus/src/recursion.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "register_pressure"
+sources = ["../../tests/corpus/src/register_pressure.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "sorting"
+sources = ["../../tests/corpus/src/sorting.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "stack_vm"
+sources = ["../../tests/corpus/src/stack_vm.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "strops"
+sources = ["../../tests/corpus/src/strops.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "tail_calls"
+sources = ["../../tests/corpus/src/tail_calls.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "tokenizer"
+sources = ["../../tests/corpus/src/tokenizer.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "utf8"
+sources = ["../../tests/corpus/src/utf8.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "varargs"
+sources = ["../../tests/corpus/src/varargs.c"]
+include = ["../../tests/corpus/include"]
+
+[[program]]
+name = "sha256"
+sources = ["../../tests/corpus/third_party/crypto-algorithms/sha256.c", "../../tests/corpus/third_party/crypto-algorithms/sha256_test.c"]
+include = ["../../tests/corpus/include"]
+cflags = ["-include", "string.h", "-w"]
+
+[[program]]
+name = "md5"
+sources = ["../../tests/corpus/third_party/crypto-algorithms/md5.c", "../../tests/corpus/third_party/crypto-algorithms/md5_test.c"]
+include = ["../../tests/corpus/include"]
+cflags = ["-include", "string.h", "-w"]
+
+[[program]]
+name = "arcfour"
+sources = ["../../tests/corpus/third_party/crypto-algorithms/arcfour.c", "../../tests/corpus/third_party/crypto-algorithms/arcfour_test.c"]
+include = ["../../tests/corpus/include"]
+cflags = ["-include", "string.h", "-w"]

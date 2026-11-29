@@ -1182,6 +1182,9 @@ pub struct FunctionSeed {
     /// `override prototype` facts, in the drive's `proto_overrides` shape: the
     /// prototype forced onto the call at each named instruction.
     pub proto_overrides: Vec<(Address, PrototypePieces)>,
+    /// `noprop` facts: the instruction addresses whose definition is not copied
+    /// forward, carried to the drive as `PriorNames::noprop`.
+    pub noprop: Vec<Address>,
 }
 
 /// Build the [`FunctionSeed`] for the function `name` entered at `entry`, and
@@ -1503,7 +1506,12 @@ fn seed_one(
             seed.proto_overrides.push((at, pieces));
             Ok(())
         }
-        Body::Split { .. } | Body::Map { .. } | Body::NoProp { .. } => Err(unapplied(body)),
+        Body::NoProp { addr, .. } => {
+            let at = code_addr(prog, *addr)?;
+            seed.noprop.push(at);
+            Ok(())
+        }
+        Body::Split { .. } | Body::Map { .. } => Err(unapplied(body)),
         _ => Err("internal: not a function-scoped directive".into()),
     }
 }

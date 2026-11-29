@@ -216,6 +216,11 @@ pub(super) fn build_script_for_input(
         }
         lines.push("decompile".into());
     }
+    // (unlace `--slice-query`) Program slices of decompiled values, after the decompile so
+    // they read its SSA. Each answer is a `[unlace slice]` line on stderr.
+    for query in &args.slice_queries {
+        lines.push(format!("slice {query}"));
+    }
     let out_display = out_path.display().to_string();
     lines.push(format!("openfile write {}", console_path(&out_display)));
     lines.push("print C".into());

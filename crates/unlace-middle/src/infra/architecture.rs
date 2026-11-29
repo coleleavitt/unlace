@@ -364,6 +364,11 @@ pub struct Architecture {
     /// that hold only C string literals (a Mach-O `__cstring` section of type
     /// `S_CSTRING_LITERALS`). Empty without a section table.
     pub cstring_ranges: Rc<Vec<(u64, u64)>>,
+    /// (unlace `stringhashcase`) `hash -> string` over the binary's strings under every
+    /// string-hash family in `unlace-lift`'s `stringhashswitch`. Filled by the object
+    /// bootstrap; read by the C case-label printer only when `option stringhashcase` is on.
+    /// Empty on every other path, so it is inert by default.
+    pub string_hash_pool: Rc<std::collections::BTreeMap<u64, String>>,
     /// Infer pointers from likely-address constants (C++ `infer_pointers`).
     pub infer_pointers: bool,
     /// How many bits of alignment a function ptr has (C++ `funcptr_align`).
@@ -412,8 +417,14 @@ pub struct Architecture {
     /// (unlace `vectorabi`) The widened models, built once per default model.
     pub vector_models:
         std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
+    /// (unlace `sysveightbyte`) The eightbyte-classifying models, built once per default model.
+    pub sysv_models:
+        std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
     /// (unlace `vectorabi`) The vector user-ops and their element kinds, built once.
     pub vector_userop_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
+    /// (unlace `vectorabi`) The input element kinds of the user-ops that take a different kind
+    /// on input than on result, built once.
+    pub vector_userop_in_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
 
     /// (unlace) The unlace passes' architecture-wide tables ([`crate::archstate`]): the
     /// compiled `<segmentop>` definitions, call mechanisms and jump assists, built while the
@@ -1111,6 +1122,7 @@ impl Architecture {
             func_sizes: Rc::new(Vec::new()),
             globalref_ranges: Rc::new(Vec::new()),
             cstring_ranges: Rc::new(Vec::new()),
+            string_hash_pool: Rc::new(std::collections::BTreeMap::new()),
             infer_pointers: false,
             funcptr_align: 0,
             flowoptions: 0,
@@ -1129,7 +1141,9 @@ impl Architecture {
             unlace_settle_caller_reads: false,
             unlace_call_returns: Vec::new(),
             vector_models: std::cell::RefCell::new(Vec::new()),
+            sysv_models: std::cell::RefCell::new(Vec::new()),
             vector_userop_kinds: std::cell::OnceCell::new(),
+            vector_userop_in_kinds: std::cell::OnceCell::new(),
 
             fpu_emu_evidence: false,
             unlace_states: Default::default(),
@@ -1748,20 +1762,25 @@ impl Architecture {
         pieces: crate::fspec::PrototypePieces,
     ) {
         if let Some((sid, _)) = self.symboltab.find_function_across_scopes(addr) {
+            self.unlace_tables
+                .get_mut::<crate::protorank::ProtoRanks>()
+                .forget(sid);
             self.symboltab.set_function_proto_pieces(sid, pieces);
         }
     }
 
     /// (unlace) Park a load-time prototype like
-    /// [`Self::set_function_prototype_pieces_at`], merged slot by slot with the
-    /// one already parked there (`protomerge::merge`).
+    /// [`Self::set_function_prototype_pieces_at`], merged with the one already parked
+    /// there. `rank` says where the prototype came from: without `option protorank`
+    /// the merge is slot by slot (`protomerge::merge`), with it the rank decides.
     pub fn merge_function_prototype_pieces_at(
         &mut self,
         addr: &Address,
+        rank: crate::protorank::ProtoRank,
         pieces: crate::fspec::PrototypePieces,
     ) {
         if let Some((sid, _)) = self.symboltab.find_function_across_scopes(addr) {
-            self.merge_function_proto_pieces(sid, pieces);
+            self.merge_function_proto_pieces(sid, rank, pieces);
         }
     }
 
@@ -1769,23 +1788,42 @@ impl Architecture {
     pub fn merge_function_prototype_pieces(
         &mut self,
         name: &str,
+        rank: crate::protorank::ProtoRank,
         pieces: crate::fspec::PrototypePieces,
     ) {
         if let Ok(sid) = self.query_global_function(name) {
-            self.merge_function_proto_pieces(sid, pieces);
+            self.merge_function_proto_pieces(sid, rank, pieces);
         }
     }
 
     fn merge_function_proto_pieces(
         &mut self,
         sid: crate::database::SymbolId,
+        rank: crate::protorank::ProtoRank,
         pieces: crate::fspec::PrototypePieces,
     ) {
-        let merged = match self.symboltab.function_proto_pieces_of(sid) {
-            Some(old) => (self.pass_hooks().protomerge_merge)(old, pieces),
-            None => pieces,
+        let protomerge = self.pass_hooks().protomerge_merge;
+        let ranked = self
+            .unlace_options
+            .get::<crate::protorank::ProtoRankMerge>()
+            .0;
+        let prior = self
+            .unlace_tables
+            .get::<crate::protorank::ProtoRanks>()
+            .rank_of(sid);
+        let (merged_rank, merged) = match self.symboltab.function_proto_pieces_of(sid) {
+            None => (rank, pieces),
+            Some(old) => match (ranked, prior) {
+                (true, Some(old_rank)) => {
+                    crate::protorank::merge_by_rank(old_rank, old, rank, pieces, protomerge)
+                }
+                _ => (rank, protomerge(old, pieces)),
+            },
         };
         self.symboltab.set_function_proto_pieces(sid, merged);
+        self.unlace_tables
+            .get_mut::<crate::protorank::ProtoRanks>()
+            .set_rank(sid, merged_rank);
     }
 
     /// Commit a Go DWARF declaration and its verified input roles as one symbol record.
@@ -1957,6 +1995,27 @@ impl Architecture {
             .evalfp_current
             .clone()
             .or_else(|| self.evalfp_current_spec.clone());
+        if self
+            .unlace_options
+            .get::<crate::coreoptions::SysvEightbyte>()
+            .0
+            && self.archid == "x86:LE:64:default:gcc"
+        {
+            let mark = |model: &Rc<crate::fspec::ProtoModel>| {
+                if model.input().is_sysv_eightbyte() {
+                    return model.clone();
+                }
+                let mut built = self.sysv_models.borrow_mut();
+                if let Some((_, marked)) = built.iter().find(|(from, _)| Rc::ptr_eq(from, model)) {
+                    return marked.clone();
+                }
+                let marked = (self.pass_hooks().sysveightbyte_model)(model, self.manage());
+                built.push((model.clone(), marked.clone()));
+                marked
+            };
+            ctx.defaultfp = ctx.defaultfp.as_ref().map(&mark);
+            ctx.evalfp_current = ctx.evalfp_current.as_ref().map(&mark);
+        }
         // Carry the cspec's return-address storage (C++ `glb->defaultReturnAddr`)
         // so the per-function `Funcdata::testForReturnAddress` can detect a
         // BRANCHIND that is really a tail return through the return-address
@@ -2151,6 +2210,7 @@ impl Architecture {
         ctx.windows_cspec =
             (self.pass_hooks().fastfailnoreturn_archid_is_windows)(self.get_description()); // (unlace) pebnames
         ctx.image_windows_user = self.image_windows_user;
+        ctx.x86_64_image = self.archid.starts_with("x86:LE:64");
         ctx.aapcs64_va_list = self.archid.starts_with("AARCH64:")
             && !self.archid.contains(":AppleSilicon:")
             && !self.image_apple
@@ -2306,6 +2366,19 @@ impl Architecture {
         } else {
             Rc::new(Vec::new())
         };
+        ctx.vector_userop_in_kinds = Rc::clone(self.vector_userop_in_kinds.get_or_init(|| {
+            let mut all: Vec<(unlace_base::types::uint4, u8)> = self
+                .userops
+                .named_ops()
+                .filter_map(|(i, nm)| {
+                    let (intr, _) =
+                        (self.pass_hooks().avxintrin_intrinsic)(std::str::from_utf8(nm).ok()?, 32)?;
+                    Some((i, crate::avxintrin::input_element_kind(&intr)?))
+                })
+                .collect();
+            all.sort_unstable();
+            Rc::new(all)
+        }));
         ctx.vector_fp = if self.unlace_options.get::<crate::coreoptions::VectorAbi>().0
             && self.archid == "x86:LE:64:default:gcc"
         {
@@ -3495,6 +3568,14 @@ impl Architecture {
             // (unlace bitfieldarith) the pure-arithmetic bitfield get and set.
             userops.register_builtin(crate::userop::BUILTIN_BITFIELD_GET, &adapter)?;
             userops.register_builtin(crate::userop::BUILTIN_BITFIELD_SET, &adapter)?;
+            // (unlace riscvcsr) the RISC-V CSR access user ops.
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_WRITE_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_WRITE_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_SET_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_SET_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_CLEAR_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_CLEAR_CSR, &adapter)?;
             // (unlace kernelbug) the Linux `__bug_table` trap statements.
             userops.register_builtin(BUILTIN_KERNEL_BUG, &adapter)?;
             userops.register_builtin(BUILTIN_KERNEL_WARN, &adapter)?;

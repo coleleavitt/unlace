@@ -179,6 +179,46 @@ impl PrintC {
         code == Some(OpCode::CPUI_PTRSUB) || code == Some(OpCode::CPUI_PTRADD)
     }
 
+    /// (unlace `fsreadintrin`, default off) The `__readfsqword(0xNN)` spelling of a
+    /// LOAD whose address is a segment base register plus a constant: x86-64
+    /// `FS_OFFSET` / `GS_OFFSET` + disp, as the stack canary reads `fs:0x28`.
+    /// The width suffix follows the loaded value. A non-constant offset keeps
+    /// `tlsnames`' naming, so only the constant form is taken here.
+    pub(super) fn fs_read_spelling(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+    ) -> Option<String> {
+        if !self.options.fs_read_intrin {
+            return None;
+        }
+        let load = fd.obank().get(op)?;
+        let width = fd.vbank().get(load.get_out()?)?.get_size();
+        let ptr = load.get_in(1)?;
+        let add = fd.obank().get(fd.vbank().get(ptr)?.get_def()?)?;
+        if add.code() != OpCode::CPUI_INT_ADD {
+            return None;
+        }
+        let base = fd.vbank().get(add.get_in(0)?)?;
+        let disp = fd.vbank().get(add.get_in(1)?)?;
+        if !disp.is_constant() {
+            return None;
+        }
+        let segment = [("FS_OFFSET", "readfs"), ("GS_OFFSET", "readgs")]
+            .into_iter()
+            .find(|&(reg, _)| {
+                arch.translate().get_register_data(reg).is_ok_and(|r| {
+                    i64::from(r.size) == i64::from(base.get_size())
+                        && r.offset == base.get_offset()
+                        && r.space.as_ref().map(|s| s.get_index())
+                            == Some(base.get_space().get_index())
+                })
+            })
+            .map(|(_, name)| name)?;
+        segment_read_intrinsic(segment, width, disp.get_offset())
+    }
+
     /// C++ `PrintC::opLoad` (printc.cc:507).  A LOAD renders either as an array/
     /// member value (when the pointer is a PTRSUB/PTRADD, absorbing the deref) or
     /// as an explicit `*ptr`.  A statement LOAD through the byte-copy helper copies
@@ -188,25 +228,41 @@ impl PrintC {
             self.java_load_ir(fd, arch, op);
             return;
         }
-        if self.out_lang == crate::lang::OutLang::Go
-            && let Some(view) = super::super::gostringindex::prove(fd, op) {
-                self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
-                self.push_go_call("unsafe.String", op);
-                self.push_op(&tokens::COMMA, Some(op_key(op)));
-                self.push_vn_ir(fd, arch, view.data, op);
-                self.push_vn_ir(fd, arch, view.len, op);
-                self.push_vn_ir(fd, arch, view.index, op);
-                return;
-            }
         if self.out_lang == crate::lang::OutLang::C
-            && let Some(mut access) = crate::stackmem::access(fd, op) {
-                if self.stmt_op == Some(op)
-                    && let Some(target) = self.storage_load_member_type(fd, arch, op, access.size) {
-                        access.datatype = target;
-                    }
-                self.op_storage_copy_ir(fd, arch, op, access);
-                return;
+            && let Some(spelling) = self.fs_read_spelling(fd, arch, op)
+            && let Some(ptr) = fd.obank().get(op).and_then(|o| o.get_in(1))
+        {
+            self.push_atom(&Atom::with_op_vn(
+                spelling,
+                TagType::VarToken,
+                crate::printlanguage::SyntaxHighlight::global_color,
+                op_key(op),
+                vn_key(ptr),
+            ));
+            return;
+        }
+        if self.out_lang == crate::lang::OutLang::Go
+            && let Some(view) = super::super::gostringindex::prove(fd, op)
+        {
+            self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
+            self.push_go_call("unsafe.String", op);
+            self.push_op(&tokens::COMMA, Some(op_key(op)));
+            self.push_vn_ir(fd, arch, view.data, op);
+            self.push_vn_ir(fd, arch, view.len, op);
+            self.push_vn_ir(fd, arch, view.index, op);
+            return;
+        }
+        if self.out_lang == crate::lang::OutLang::C
+            && let Some(mut access) = crate::stackmem::access(fd, op)
+        {
+            if self.stmt_op == Some(op)
+                && let Some(target) = self.storage_load_member_type(fd, arch, op, access.size)
+            {
+                access.datatype = target;
             }
+            self.op_storage_copy_ir(fd, arch, op, access);
+            return;
+        }
 
         let ptr = match fd.obank().get(op).and_then(|o| o.get_in(1)) {
             Some(v) => v,
@@ -314,17 +370,18 @@ impl PrintC {
             return;
         }
         if self.out_lang == crate::lang::OutLang::C
-            && let Some(mut access) = crate::stackmem::access(fd, op) {
-                if let Some(target) = access
-                    .value
-                    .and_then(|value| self.partial_piece_type(fd, arch, value, op, 2))
-                    .filter(|ty| storage_copy_scalar(ty, access.size))
-                {
-                    access.datatype = target;
-                }
-                self.op_storage_copy_ir(fd, arch, op, access);
-                return;
+            && let Some(mut access) = crate::stackmem::access(fd, op)
+        {
+            if let Some(target) = access
+                .value
+                .and_then(|value| self.partial_piece_type(fd, arch, value, op, 2))
+                .filter(|ty| storage_copy_scalar(ty, access.size))
+            {
+                access.datatype = target;
             }
+            self.op_storage_copy_ir(fd, arch, op, access);
+            return;
+        }
         let mods = self.context.mods();
         self.push_op(&tokens::ASSIGNMENT, Some(op_key(op)));
         let ptr = match fd.obank().get(op).and_then(|o| o.get_in(1)) {
@@ -1146,4 +1203,18 @@ impl PrintC {
             self.push_vn_ir_m(fd, arch, in1, op, m);
         }
     }
+}
+
+/// (unlace `fsreadintrin`) The spelling of a segment-base read at `offset`:
+/// `__readfsqword(0x28)` for an eight-byte load. `None` for a width C has no
+/// intrinsic for.
+pub(super) fn segment_read_intrinsic(segment: &str, width: i32, offset: u64) -> Option<String> {
+    let ty = match width {
+        1 => "byte",
+        2 => "word",
+        4 => "dword",
+        8 => "qword",
+        _ => return None,
+    };
+    Some(format!("__{segment}{ty}(0x{offset:x})"))
 }

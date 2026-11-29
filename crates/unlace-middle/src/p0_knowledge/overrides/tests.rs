@@ -432,6 +432,20 @@ fn override_decode_bad_flow_errors() {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn stack_writeback_reports_only_a_changed_delta() {
+    let m = manager();
+    let mut ov = Override::new();
+    assert!(ov.insert_stack_writeback(ram(&m, 0x40), -8));
+    assert!(!ov.insert_stack_writeback(ram(&m, 0x40), -8));
+    assert!(ov.insert_stack_writeback(ram(&m, 0x40), -12));
+    let listed: Vec<(u64, i32)> = ov
+        .stack_writeback()
+        .map(|(a, d)| (a.get_offset(), *d))
+        .collect();
+    assert_eq!(listed, vec![(0x40, -12)]);
+}
+
+#[test]
 fn stack_pin_insert_query_replace_and_remove() {
     let m = manager();
     let mut ov = Override::new();

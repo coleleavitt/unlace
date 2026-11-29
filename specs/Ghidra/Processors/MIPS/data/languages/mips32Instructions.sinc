@@ -703,6 +703,8 @@ define pcodeop special2;
 
 define pcodeop SYNC;
 
+define pcodeop synciCache;
+
 # 0000 0000 0000 0000 0000 0yyy yy00 1111
 @ifndef OCTEON
 :sync scalar                    is $(AMODE) & prime=0 & fct=0xF & szero=0 & stype [ scalar = stype + 0; ] {
@@ -712,6 +714,7 @@ define pcodeop SYNC;
 
 # 0000 01bb bbb1 1111 iiii iiii iiii iiii
 :synci OFF_BASE                 is $(AMODE) & prime=1 & OFF_BASE & synci=0x1F  {
+    synciCache(OFF_BASE);
 }
 
 # 0000 00cc cccc cccc cccc cccc cc00 1100

@@ -24,6 +24,17 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `sccp`) Sever the conditional branches that sparse conditional
+    /// constant propagation proves constant on every executable path
+    /// (`unlace-bandb`, `p3_dataflow/sccpfold.rs`).
+    Sccp,
+    "sccp",
+    "Sparse conditional constant propagation over the branches",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) `option ptrauthtrap`: cut the branch into each arm64e
     /// pointer-auth failure trap whose guard is the return-address bit test.
     /// Default on.
@@ -67,6 +78,19 @@ crate::unlace_flag!(
     "x86-32 stack-pointer delta solve",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace `spsolvewrite`) Under `spsolve`, record the stack-pointer delta the
+    /// whole-function solve pins at each instruction that sets the stack pointer to
+    /// something unreadable, on the function's override, and flow the function again
+    /// once when that changes the record (`p4_calls/spsolve.rs`). Nothing reads the
+    /// record yet, so the output does not change. Default off.
+    SpSolveWrite,
+    "spsolvewrite",
+    "x86-32 stack-pointer write-back",
+    unset: false,
+    shipped: false
 );
 
 crate::unlace_flag!(
@@ -146,6 +170,16 @@ crate::unlace_flag!(
     "SysV x86-64 vector arguments and returns",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace `sysveightbyte`) Assign SysV x86-64 struct and union arguments
+    /// and returns by psABI eightbyte classification (`sysveightbyte`).
+    SysvEightbyte,
+    "sysveightbyte",
+    "SysV x86-64 eightbyte classification of struct arguments and returns",
+    unset: false,
+    shipped: false
 );
 
 crate::unlace_flag!(
@@ -353,6 +387,26 @@ crate::unlace_flag!(
     StackViews,
     "stackviews",
     "Shared stack-object views",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace `hideframekinds`) Leave callee-saved stash and Microsoft x64 shadow-space frame
+    /// slots out of the `variables` report.
+    HideFrameKinds,
+    "hideframekinds",
+    "Hide saved-register and shadow-space frame slots",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace `budgetgoto`) On a budget stop, print the recovered flow as goto-structured
+    /// blocks under the failure warning instead of an empty body.
+    BudgetGoto,
+    "budgetgoto",
+    "Goto-structured fallback on budget stop",
     unset: false,
     shipped: false
 );

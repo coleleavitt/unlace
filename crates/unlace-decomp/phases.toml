@@ -4139,6 +4139,28 @@ tier = "transform"
 symptoms = "a long long parameter on 32-bit ARM prints as two int parameters in r0 and r1 or r2 and r3|a 64-bit compare on 32-bit ARM prints as an SBORROW4 or CONCAT44 chain over two register parameters"
 
 [[settable]]
+option = "straightenpairs"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P6"
+subphase = "word-pair-join"
+strength = "HINT"
+rewind = "P6"
+issue = "1170"
+summary = "Join two adjacent, aligned 4-byte stack scalars into one 8-byte hint during the stack-layout merge, so a single 8-byte read over the pair is not split across two symbols."
+use_when = "Off by default. The join does not check that a use reads the pair whole (Hex-Rays' straighten callback does), so it is a reading, not a fact. Turn it on for a binary whose 8-byte locals print as two int locals, then compare the output: a separate pair of int locals that happens to sit aligned and adjacent is joined too."
+example = "option straightenpairs on"
+live_field = "straighten_pairs"
+live_true = "on"
+live_false = "off"
+source_decompiler = "unlace"
+inspiration = "Hex-Rays straighten lvar pairs (sub_4B56B0, sub_4A4E50): an adjacent pair of lvar entries joins into one typed record when the joined type reads back as one whole at the use"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "an 8-byte stack local prints as two int locals at adjacent offsets|a long long local is split into a low and a high int in the same stack frame"
+
+[[settable]]
 option = "pairbranch"
 values = "on|off"
 default = "off"

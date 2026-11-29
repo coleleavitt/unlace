@@ -267,6 +267,7 @@ unlace_options! { self, p1;
     "pairparam" => registered!(crate::borrowcompare::PairParams),
     "pairbranch" => registered!(crate::borrowcompare::PairBranch),
     "armpairparam" => registered!(crate::armpairparam::ArmPairParams),
+    "straightenpairs" => registered!(crate::straightenpairs::StraightenPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
     "narrowret" => registered!(crate::narrowret::NarrowRet),

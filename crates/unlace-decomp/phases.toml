@@ -5063,7 +5063,7 @@ symptoms = "goto L inside an if arm reached from outside the arm|goto label_N; w
 [[settable]]
 option = "gotochain"
 values = "on|off"
-default = "off"
+default = "on"
 destructive = false
 phase = "P8"
 subphase = "goto-quality"

@@ -4780,6 +4780,25 @@ live_true = "on"
 live_false = "off"
 
 [[settable]]
+option = "guardgotosites"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1355"
+summary = "Diagnostic census of the goto sites the ported condition_dup pass would rewrite: a jump (goto L, or if (c) goto L) whose target L lies in one arm of an if that the jump is outside of. A site is refused when a loop or a switch lies between L and that arm. Prints one stderr line per function with the counts (jumps, candidates, refused, sites, sites whose guard is one basic block). It changes no tree and no output, so it is for measuring before a transform is written."
+use_when = "Turn ON to measure how many guarded-arm goto sites a corpus holds before deciding whether to port the condition_dup rewrite (issue 1355). Read the stderr lines, not the C output. Default OFF; no output changes either way."
+example = "option guardgotosites on"
+source_decompiler = "unlace"
+inspiration = "origin/master unlace-struct condition_dup.rs (HirFunction goto-into-if-arm duplication)"
+change_kind = "diagnostic"
+tier = "analysis"
+symptoms = "goto L inside an if arm reached from outside the arm|goto label_N; where the label sits inside a sibling if branch"
+
+[[settable]]
 option = "gotochain"
 values = "on|off"
 default = "off"

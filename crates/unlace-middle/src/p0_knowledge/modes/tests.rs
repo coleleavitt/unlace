@@ -364,6 +364,8 @@ fn aggressive_carries_every_default_off_option() {
         // `dwarfglobaltypes` was turned off by default in its own branch after
         // landing; it has no preset sweep yet.
         "dwarfglobaltypes",
+        // `dwarfbreglocals` lands default off; its preset decision waits on a run.
+        "dwarfbreglocals",
         // Stack-address liveness can be incidental; synthetic regressions and
         // a local speed measurement do not justify a broad preset flip.
         "stackaddrargtrial",

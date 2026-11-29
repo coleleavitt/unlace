@@ -9542,6 +9542,38 @@ fn commit_analysis_output(
         );
     }
 
+    // 8c. (unlace `dwarfbreglocals`) DWARF stack locals named through a register-
+    //     or CFA-relative location join the locals of `dwarfscopes`; a DWARF
+    //     constant (`DW_OP_implicit_value`) is recorded as a function-header
+    //     comment with its value. Both come from the DWARF pass and are read
+    //     only when the option is on.
+    if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Dwarfbreglocals>()
+        .0
+    {
+        for fact in out.dwarf_breg_locals {
+            prog.dwarf_locals
+                .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
+        }
+        for fact in out.dwarf_const_locals {
+            let fad = Address::new(Rc::clone(code_space), fact.func_addr);
+            let hex: String = fact
+                .value
+                .iter()
+                .rev()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let text = format!("DWARF constant {} = 0x{hex}", fact.name);
+            prog.arch_mut().commentdb.add_comment_no_duplicate(
+                unlace_decomp::comment::comment_type::HEADER,
+                &fad,
+                &fad,
+                &text,
+            );
+        }
+    }
     crate::fidproto::apply(prog, code_space, out.fid_prototypes);
 
     // 10. (unlace `thunknames`) A renamed jump thunk takes its target's prototype,

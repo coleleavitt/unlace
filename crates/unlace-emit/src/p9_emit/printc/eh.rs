@@ -373,7 +373,8 @@ impl PrintC {
         // (unlace `catchsplit`) A handler that dispatches on the selector prints one
         // `catch` per clause; otherwise the pad's clauses merge into one header.
         let split_on = arch.unlace_options.get::<crate::catchsplit::CatchSplit>().0;
-        let mut items: Vec<(String, Vec<BlockId>)> = Vec::new();
+        // (unlace `catchsplit`) The setup condition block a split catch repeats first.
+        let mut items: Vec<(String, Option<BlockId>, Vec<BlockId>)> = Vec::new();
         for &(pad, handler) in clauses {
             let arms = if split_on {
                 crate::catchsplit::split(fd, pad, handler)
@@ -381,18 +382,28 @@ impl PrintC {
                 None
             };
             match arms {
-                Some(arms) => items.extend(arms.into_iter().map(|a| (a.header, a.blocks))),
-                None => items.push((Self::eh_catch_header(fd, pad), handler.to_vec())),
+                Some((arms, cond)) => {
+                    items.extend(arms.into_iter().map(|a| (a.header, cond, a.blocks)));
+                }
+                None => items.push((Self::eh_catch_header(fd, pad), None, handler.to_vec())),
             }
         }
         let last = items.len().saturating_sub(1);
-        for (k, (header, blocks)) in items.iter().enumerate() {
+        for (k, (header, cond, blocks)) in items.iter().enumerate() {
             self.emit.spaces(1, 0);
             self.emit.print(header, SyntaxHighlight::KeywordColor);
             let id = self.emit.open_brace_indent(
                 self.lang().kw_open_curly,
                 to_emit_brace(self.options.brace_ifelse),
             );
+            if let Some(c) = cond {
+                self.context.push_mod();
+                self.context.set_mod(modifiers::NO_BRANCH);
+                let b = self.emit.begin_block(0);
+                self.emit_block(fd, arch, *c);
+                self.emit.end_block(b);
+                self.context.pop_mod();
+            }
             for &h in blocks {
                 let b = self.emit.begin_block(0);
                 self.emit_block(fd, arch, h);

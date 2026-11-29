@@ -636,6 +636,7 @@ unlace_options! { self, p1;
         registered!(crate::analysisgates::DwarfLines)
     },
     "btf_types" => registered!(crate::analysisgates::BtfTypes),
+    "btf_lines" => registered!(crate::analysisgates::BtfLines),
     "dwarfnocall" => registered!(crate::analysisgates::Dwarfnocall),
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),

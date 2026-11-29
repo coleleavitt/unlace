@@ -4555,8 +4555,8 @@ by scanning edge values of the width (zero, one, the sign bit and its neighbours
 all ones) for the first value on which the readings disagree: the sign bit for
 signed against unsigned, and the bit pattern of one for a float against a signed
 integer (a denormal float against the integer one). Each witness is filed in a
-run-wide ledger (`TypeVoteCell`) with the function, the high variable and the
-reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
+run ledger (a thread-local `LEDGER` in `typevote.rs`) with the function, the high
+variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
 output. Explaining a choice made by another pass (an MBA candidate or a type
 pass), and writing the ledger into the printed output, are not yet done.
 

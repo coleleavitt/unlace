@@ -663,6 +663,10 @@ pub struct LoadGuard {
     /// register after the function moved it by a non-constant amount, so the
     /// op addresses dynamically allocated stack, not the frame.
     pub dynamic_stack: bool,
+    /// (unlace `stackstoreguard`) The STORE's pointer is a MULTIEQUAL of stack
+    /// pointers through a non-constant index, so it may write any slot of the
+    /// frame it merges (the may-alias case of an indexed store).
+    pub merged_index: bool,
 }
 
 impl LoadGuard {
@@ -678,6 +682,7 @@ impl LoadGuard {
             step: 0,
             analysis_state: 0,
             dynamic_stack: false,
+            merged_index: false,
         }
     }
 
@@ -3583,16 +3588,10 @@ impl Heritage {
             return;
         }
         let stores = self.alloca_stores(fd, addr);
-        let resolved = self.store_frame_resolves(fd, addr);
         if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-            eprintln!(
-                "[alloca] fn={} stores={} resolved={}",
-                fd.get_name(),
-                stores.len(),
-                resolved
-            );
+            eprintln!("[alloca] fn={} stores={}", fd.get_name(), stores.len());
         }
-        if stores.is_empty() || resolved {
+        if stores.is_empty() {
             return;
         }
         for store in stores {
@@ -3640,7 +3639,7 @@ impl Heritage {
         }
         self.store_guard
             .iter()
-            .filter(|g| g.dynamic_stack && Rc::ptr_eq(&g.spc, spc))
+            .filter(|g| (g.dynamic_stack || g.merged_index) && Rc::ptr_eq(&g.spc, spc))
             .map(|g| g.op)
             .filter(|&op| {
                 fd.obank()
@@ -6625,48 +6624,6 @@ impl Heritage {
                             );
                         }
                     }
-                    OpCode::CPUI_INT_SUB => {
-                        // (unlace) `sp - n` with a variable n is alloca's stack
-                        // adjustment, a stack pointer that moves by a dynamic amount;
-                        // a constant subtrahend is left to the ADD form.
-                        let slot = fd
-                            .obank()
-                            .get(op)
-                            .expect("discover: stale op")
-                            .get_slot(cur_vn);
-                        if slot != 0 {
-                            continue;
-                        }
-                        let other_vn = fd.obank().get(op).and_then(|o| o.get_in(1));
-                        let other_is_const = other_vn
-                            .and_then(|v| fd.vbank().get(v))
-                            .is_some_and(|v| v.is_constant());
-                        let ov = match out_vn {
-                            Some(v) if !other_is_const => v,
-                            _ => continue,
-                        };
-                        let moves_sp = fd.vbank().get(ov).is_some_and(|v| {
-                            *v.get_addr() == sp_addr && v.get_size() == stack_pointer.size as int4
-                        });
-                        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-                            eprintln!(
-                                "[walk-sub] fn={} moves_sp={} traversals={}",
-                                fd.get_name(),
-                                moves_sp,
-                                cur_traversals
-                            );
-                        }
-                        let dynamic = if moves_sp {
-                            stacknode_flags::dynamic_stack
-                        } else {
-                            0
-                        };
-                        descend_into!(
-                            ov,
-                            cur_offset,
-                            cur_traversals | stacknode_flags::nonconstant_index | dynamic
-                        );
-                    }
                     OpCode::CPUI_INT_OR => {
                         // (unlace) `p | c` with constant `c` lies in `[p, p+c]` (absent
                         // wraparound): GCC reads a spilled int's low byte through
@@ -6744,6 +6701,10 @@ impl Heritage {
                                 {
                                     guard.dynamic_stack =
                                         cur_traversals & stacknode_flags::dynamic_stack != 0;
+                                    guard.merged_index = cur_traversals
+                                        & stacknode_flags::multiequal
+                                        != 0
+                                        && cur_traversals & stacknode_flags::nonconstant_index != 0;
                                 }
                             } else {
                                 // No traversals: the pointer is the stackpointer plus

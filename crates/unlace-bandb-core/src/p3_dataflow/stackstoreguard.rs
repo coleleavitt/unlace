@@ -36,13 +36,9 @@ pub fn frame_unresolved(
         .filter(|guard| Rc::ptr_eq(&guard.spc, spc))
         .map(|guard| guard.op)
         .filter(|&op| {
-            fd.obank().get(op).is_some_and(|o| {
-                o.code() == OpCode::CPUI_STORE
-                    && !o.is_dead()
-                    && o.get_in(2)
-                        .and_then(|v| fd.vbank().get(v))
-                        .is_some_and(|v| v.get_size() == 1)
-            })
+            fd.obank()
+                .get(op)
+                .is_some_and(|o| o.code() == OpCode::CPUI_STORE && !o.is_dead())
         })
         .collect();
     !stores.is_empty() && crate::storereach::frame_unresolved(fd, spc, &stores)

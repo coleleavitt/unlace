@@ -562,6 +562,7 @@ pub(crate) fn decode_result(body: &[u8]) -> Option<FuncResult> {
             addresses,
             split_piece,
             storage,
+            frame_kind: None,
         });
     }
     let nt = r.u32()? as usize;
@@ -983,7 +984,6 @@ fn read_pointerargs(r: &mut Reader<'_>) -> Option<Option<unlace_decomp::pointera
             0 => None,
             1 => Some(Parameter {
                 storage: read_storage(r)?,
-                frame_kind: None,
                 spelling: r.string()?,
             }),
             _ => return None,

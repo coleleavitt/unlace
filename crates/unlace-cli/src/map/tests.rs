@@ -104,6 +104,7 @@ fn a_variable_is_live_where_one_of_its_pieces_holds_it() {
         addresses: Vec::new(),
         split_piece: false,
         storage,
+        frame_kind: None,
     };
     let variables = [
         variable(

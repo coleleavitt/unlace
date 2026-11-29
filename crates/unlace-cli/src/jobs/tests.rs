@@ -36,7 +36,6 @@ pub(super) fn sample_result() -> FuncResult {
                 // (unlace `--storage`) A register and a negative frame offset
                 // with two ranges, so the codec's storage block is exercised.
                 storage: vec![
-                frame_kind: None,
                     unlace_decomp::funcreport::StoragePiece {
                         space: "register".into(),
                         register: Some("rdi".into()),
@@ -52,6 +51,7 @@ pub(super) fn sample_result() -> FuncResult {
                         ranges: vec![(0x401004, 0x401010), (0x401020, 0x401024)],
                     },
                 ],
+                frame_kind: None,
             },
             VarInfo {
                 name: "local_18".into(),

@@ -90,6 +90,11 @@ unlace_options! { self, p1;
         self.print_mut().options.warn_caveats = caveats;
         Ok(msg)
     },
+    "fsreadintrin" => {
+        let value = on_or_off(p1)?;
+        self.print_mut().options.fs_read_intrin = value;
+        Ok(format!("Segment-base reads as intrinsics turned {}", if value { "on" } else { "off" }))
+    },
     "partialaccess" => {
         let value = on_or_off(p1)?;
         self.print_mut().options.partial_access = value;

@@ -250,6 +250,8 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
         .filter(|&o| !in_space(fd, Some(o), "register"))
         .into_iter()
         .collect();
+    // The write must not read the value the read just produced (rd and rs1 share a
+    // register, as in csrrw a0, csr, a0): the order is then not modelled, so leave it.
     let (mode, combining) = match csr_writer {
         Some(w) => combine(fd, ops, w),
         None => (CsrWrite::Replace, None),
@@ -284,6 +286,14 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
         }),
         (None, None) => None,
     };
+    if operand.is_some_and(|v| {
+        read_op
+            .and_then(|r| fd.obank().get(r))
+            .and_then(|o| o.get_out())
+            .is_some_and(|t| same_loc(fd, t, v))
+    }) {
+        return false;
+    }
     if let Some(r) = read_op {
         let read_id = fd.new_constant(4, u64::from(builtin(CsrForm::Read)));
         let csr_const = fd.new_constant(4, csr_number);

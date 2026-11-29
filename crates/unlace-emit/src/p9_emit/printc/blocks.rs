@@ -658,6 +658,13 @@ impl PrintC {
         {
             return true;
         }
+        if self
+            .itanium_throw_folds
+            .values()
+            .any(|fold| fold.alloc_op == op || fold.ctor_op == op)
+        {
+            return true;
+        }
         if self.java_ctor_calls.get(&op) == Some(&crate::javanew::CtorCall::Implicit) {
             return true;
         }

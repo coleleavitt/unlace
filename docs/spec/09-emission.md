@@ -6204,9 +6204,7 @@ where `p` is the object the first argument points to, read the way a load
 through that pointer is printed (`printc/ (push_throw_call)`). A call of
 `__cxa_rethrow` with no argument prints as a bare `throw`. The module is
 `crates/unlace-emit/src/p9_emit/itaniumthrow.rs` and reuses the `msvceh`
-throw token and argument printing. The allocate and construct calls that
-precede the throw still print as calls: the `throw T(...)` form that folds them
-into the throw is not done, so the thrown type stays in the `typeinfo` argument.
+throw token and argument printing. The allocate and construct calls that precede the throw print as calls by default. With `itaniumthrowfold` on (default off), `printc/ (push_itanium_throw_fold)` prints the throw as `throw T(args)` and drops the `__cxa_allocate_exception` and constructor statements, when the object is a fresh allocation whose constructor call sits in the same basic block with nothing else reading the object in between, and the constructor's name spells its class (`T::T` or `ns::T::T`). The pairing is `crates/unlace-emit/src/p9_emit/itaniumthrowfold.rs`; a stripped or mangled constructor name folds nothing.
 With `itaniumeh` off the calls print as calls.
 
 ### Apple unified-logging calls (`oslog`)

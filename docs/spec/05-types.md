@@ -533,9 +533,10 @@ Varnode (its output type) and one per op that reads it (its `input_type_local`).
 (`crates/unlace-bandb-core/src/p5_types/lvarvote.rs`) groups equal votes and ranks the groups: an
 unknown type loses to a known one; then the group the most votes support (a vote supports the groups it
 converts to without loss, so two integers of one width support each other); then the group's own vote
-count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The
-signed/unsigned majority and the pointer-first preference of the original ballot are not ported, so
-signedness stays with `typevote` and propagation.
+count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
+class, only pointer groups stay in the ballot. Its `not_pointer` evidence hint is not carried (it comes from the
+uses, not the votes), so any competing pointer vote wins. The signed/unsigned majority is ported too: an integer
+winner takes the signedness most same-width integer votes state, and a tie keeps the winner's own type.
 
 When `ptrfromuse` is `byte` or `void` (shipped `void`),
 `crates/unlace-bandb-core/src/p5_types/ptrfromuse.rs
@@ -4550,10 +4551,13 @@ it reads `a1 >> 0x18`. The variables left undefined are union pieces,
 odd-sized (3, 5, 6, 7 byte) values and returned values. When a variable gets
 both signed and unsigned votes, `UNLACE_TYPEVOTE_TRACE=1` prints the witness
 that separates the two readings: the sign bit of its width, which reads
-negative signed and large positive unsigned, with the side the vote chose. That
-witness is fixed by construction, not searched, and the dump changes no output.
-Searching the candidate widths for a witness, and explaining a choice made by
-another pass, are not yet done.
+negative signed and large positive unsigned, with the side the vote chose. The
+witness comes from `p5_types/typewitness.rs` (`signedness_witness`), which scans
+edge values of the width (zero, one, the sign bit and its neighbours, all ones)
+for the first value on which the signed and unsigned readings of "below one"
+disagree. The sign bit is that value at every width, and the dump changes no
+output. Searching other pairs of candidate types, and explaining a choice made
+by another pass, are not yet done.
 
 ### Signedness shadow solve (`typeshadow.rs`, measure only)
 
@@ -4561,15 +4565,18 @@ another pass, are not yet done.
 high carries a set of signedness facts: a signed comparison, division, remainder,
 arithmetic shift, `SEXT`, or carry intrinsic demands signed of the value it reads;
 an unsigned comparison, division, remainder, logical shift, or `ZEXT` demands unsigned.
+A load or store address, and the base of `PTRADD` or `PTRSUB`, demands pointer.
 `COPY`, `MULTIEQUAL`, and same-width `+ - * & | ^ 2COMP NEGATE` join the highs of their
 operands and result, and each connected class takes the union of its facts. Unnamed
 highs take part in the solve, since they carry facts to the named highs they print into.
 
 The shadow compares each named high's class with `typeround::vote_for` and
 classifies the pair as `Agree`, `VoteVetoed`, `SolverMissed`, `VoteMissed`, or
-`Flip`. It changes no declaration and no output, and takes no option. With
-`UNLACE_TYPESHADOW` set, `typeshadow::trace_report` prints one count line per function
-to stderr (`summary_line`), called from `PrintC::emit_function_body`. A flip
-decision waits for a measurement of these counts over the corpus. Pointer-ness is
-not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
-as `Conflict`.
+`Flip`. A class that holds a pointer fact is `Solved::Pointer` and absorbs the integer
+facts that join it; the pointer class agrees with a vote that names no signedness and
+flips against one that does. It changes no declaration and no output, and takes no
+option. With `UNLACE_TYPESHADOW` set, `typeshadow::trace_report` prints one count line
+per function to stderr (`summary_line`), called from `PrintC::emit_function_body`. A
+flip decision waits for a measurement of these counts over the corpus. A pointer
+compared unsigned and offset by a signed index reads as `Pointer`, not `Conflict`; the
+index's signedness is not recovered. Whether this beats the vote is the open measurement.

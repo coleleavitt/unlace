@@ -683,9 +683,9 @@ fn read_varnode(
                         .get(tmpvn)
                         .map(|v| v.get_addr() == loc)
                         .unwrap_or(false)
-                    {
-                        return Ok(Some(tmpvn));
-                    }
+                {
+                    return Ok(Some(tmpvn));
+                }
             }
         }
         Ok(None)
@@ -2095,9 +2095,10 @@ decomp_command!(
         let dcp = dcp_mut(status)?;
         dcp.fd = Some(fd);
         if nocode == "nocode"
-            && let Some(fd) = dcp.fd.as_mut() {
-                fd.set_no_code(true);
-            }
+            && let Some(fd) = dcp.fd.as_mut()
+        {
+            fd.set_no_code(true);
+        }
         Ok(())
     }
 );
@@ -2868,9 +2869,10 @@ decomp_command!(
                 // decompile`'s text surface) cannot otherwise tell it from a
                 // genuinely empty function.
                 if let Some(fd) = dcp.fd.as_mut()
-                    && fd.get_address() == &stamp_addr {
-                        fd.set_unlace_pipeline_failure(&msg);
-                    }
+                    && fd.get_address() == &stamp_addr
+                {
+                    fd.set_unlace_pipeline_failure(&msg);
+                }
                 if msg.contains("LOSS-131") {
                     status.out(&format!("Skipping {name}: {msg}\n"));
                     Ok(())
@@ -2964,6 +2966,14 @@ decomp_command!(
             }
             if dcp.conf.is_none() {
                 return Err(IfaceError::execution("No load image present"));
+            }
+            if dcp.conf.as_ref().is_some_and(|p| {
+                p.arch()
+                    .unlace_options
+                    .get::<unlace_decomp::coreoptions::BudgetGoto>()
+                    .0
+            }) {
+                dcp.follow_stopped_flow();
             }
             let fd = dcp.fd.take().expect("fd checked non-None above");
             let (text, spent) = {

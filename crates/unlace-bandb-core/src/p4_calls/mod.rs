@@ -35,3 +35,4 @@ pub mod swiftinfer; // (unlace) the Swift convention of functions the metadata d
 pub mod typedcallabi; // (unlace) a declared function-pointer prototype only under the image's float convention
 pub mod vfpvariadic; // (unlace) a declared ARM hard-float variadic function returns under the base standard
 pub mod voidret; // (unlace) a function whose result a caller reads returns it // (unlace) an executable's own main declared from its unlocked analysis
+pub mod x64abi; // (unlace) the x86-64 integer argument registers and the convention a read set names (unwired)

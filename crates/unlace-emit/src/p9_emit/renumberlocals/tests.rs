@@ -51,3 +51,35 @@ fn result_is_skipped_when_reserved() {
     let map = renumber_with_result(&locals, Some(1), &reserved, &|_: &str| false);
     assert_eq!(map.get("v7").map(String::as_str), Some("v1"));
 }
+
+#[test]
+fn argument_register_carrier_in_no_param_function_is_v0() {
+    let locals = [(1u32, "a2"), (2, "v5")];
+    let map = renumber_with_carriers(&locals, None, true, &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("a2").map(String::as_str), Some("v0"));
+    assert_eq!(map.get("v5").map(String::as_str), Some("v1"));
+}
+
+#[test]
+fn argument_register_carrier_keeps_name_when_function_has_params() {
+    let locals = [(1u32, "a2"), (2, "v5")];
+    let map = renumber_with_carriers(&locals, None, false, &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("a2"), None);
+    assert_eq!(map.get("v5").map(String::as_str), Some("v1"));
+}
+
+#[test]
+fn only_the_first_argument_register_carrier_takes_v0() {
+    let locals = [(1u32, "a2"), (2, "a3")];
+    let map = renumber_with_carriers(&locals, None, true, &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("a2").map(String::as_str), Some("v0"));
+    assert_eq!(map.get("a3"), None);
+}
+
+#[test]
+fn carrier_is_left_alone_when_v0_is_reserved() {
+    let reserved: BTreeSet<String> = ["v0".to_owned()].into_iter().collect();
+    let locals = [(1u32, "a2")];
+    let map = renumber_with_carriers(&locals, None, true, &reserved, &|_: &str| false);
+    assert_eq!(map.get("a2"), None);
+}

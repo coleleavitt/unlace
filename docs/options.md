@@ -304,6 +304,8 @@ Three tiers:
 | return (int)v1 >> 8 & 0xff; over an unsigned int status filled by waitpid | [`castobject`](#castobject----on--off-default-on) |
 | a reused stack slot is assigned a value of an incompatible type | [`stackviews`](#stackviews----on--off-default-off) |
 | two object views of one frame address become unrelated local variables | [`stackviews`](#stackviews----on--off-default-off) |
+| a budget-stopped function prints an empty body | [`budgetgoto`](#budgetgoto----on--off-default-off) |
+| decompilation failed warning with no recovered code | [`budgetgoto`](#budgetgoto----on--off-default-off) |
 | spurious uninitialized local (xStack_N) returned after storing through a pointer to a local | [`stackalias`](#stackalias----on--off-default-off-destructive-opt-in) |
 | store through a take-address-of-local pointer dropped as dead so the later read is garbage | [`stackalias`](#stackalias----on--off-default-off-destructive-opt-in) |
 | every function-pointer call in a /guard:cf PE prints as (*__guard_dispatch_icall_fptr)(...) | [`guarddispatch`](#guarddispatch----on--off-default-on) |
@@ -1469,6 +1471,8 @@ Three tiers:
 | a vector-returning function is void or undefined32 | [`vectorabi`](#vectorabi----on--off-default-on) |
 | x86-64 xmm parameter wider than 8 bytes is lost | [`vectorabi`](#vectorabi----on--off-default-on) |
 | char[32] locals for vector values | [`vectorabi`](#vectorabi----on--off-default-on) |
+| a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
+| a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
 | vector code prints ghidra user-op names such as vpaddd_avx2 | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | fma prints as vfmadd132ps_fma with the instruction's operand order | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | avx-512 arithmetic prints as vaddps_avx512f | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
@@ -2262,6 +2266,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Enable when a frame address is passed with incompatible declared pointee types, or when separate byte-definition families need lifetime-scoped name/type assertions. Shared backing keeps old pointers and simultaneous views at the same address, retains escaped frame writes, and preserves byte-copy semantics for reinterpreted accesses. Fixed and bounded indexed byte extents can share a backing object. Unbounded indices and explicit user-locked layouts retain their existing mapping. Complete leaf-callee bodies can refine frame read and write barriers; unresolved effects remain conservative.
 - **Where / provenance:** P6/alias-facets · unlace · opt-in-tool · #810
 - **Example:** `option stackviews on`
+
+### `budgetgoto` -- on | off, default `off`
+
+- **Symptoms:** a budget-stopped function prints an empty body; decompilation failed warning with no recovered code.
+- **What it does:** On a per-function budget stop, print the recovered flow as goto-structured blocks under the failure warning instead of an empty body.
+- **When to flip:** Enable when a function hits the decompile budget and the empty body hides what was recovered; the fallback lists each basic block with Block_ labels and explicit gotos, unstructured and unsimplified.
+- **Where / provenance:** P9/warning-style · unlace · opt-in-tool · #1278
+- **Example:** `option budgetgoto on`
 
 ### `stackalias` -- on | off, default `off` (destructive opt-in)
 
@@ -4782,6 +4794,14 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **When to flip:** On by default: `__m256 addv(__m256 a0,__m256 a1) { return _mm256_add_ps(a0,a1); }`. Turn it off for the cspec's scalar-only float model.
 - **Where / provenance:** P4/input-prototype · unlace · correctness-fix · ida95-46
 - **Example:** `--option vectorabi off`
+
+### `sysveightbyte` -- on | off, default `off`
+
+- **Symptoms:** a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register; a struct of two doubles returned by value is not split across xmm0 and xmm1.
+- **What it does:** Assign SysV AMD64 struct and union arguments and returns by psABI eightbyte class (section 3.2.3). Each eightbyte of a 1-to-16-byte aggregate takes the next free register of its class: INTEGER eightbytes in the general registers, SSE eightbytes in the xmm registers, and the pieces join into one storage address. An aggregate the classifier marks MEMORY, or one whose registers run out, keeps the model's own placement. Applies to `x86:LE:64:default:gcc` only.
+- **When to flip:** Off by default until a datatest run shows 0 changed assertions. Turn it on for x86-64 code that passes or returns a small struct by value, such as `struct { long a; double b; }` split across RDI and XMM0.
+- **Where / provenance:** P4/input-prototype · unlace · correctness-fix · GH-1359
+- **Example:** `option sysveightbyte on`
 
 ### `avxintrinsics` -- on | off, default `on`
 

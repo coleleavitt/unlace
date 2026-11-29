@@ -727,9 +727,10 @@ impl PrintC {
                 .iter()
                 .map(|(high, name)| (*high, name.as_str()))
                 .collect();
-            let mapping = crate::renumberlocals::renumber_with_result(
+            let mapping = crate::renumberlocals::renumber_with_carriers(
                 &named,
                 crate::renumberlocals::sole_returned_high(fd),
+                param_names.is_empty(),
                 &reserved,
                 &taken,
             );

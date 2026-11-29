@@ -123,28 +123,50 @@ impl LanedKey {
     }
 }
 
-/// (unlace `stack_frame_recovery::FrameSlotKind`) What a recovered stack-frame slot holds,
-/// from its frame offset alone. Only the kinds main can derive from the stack space are
-/// produced today; saved-register and shadow-space slots need the calling convention and
-/// saved-register set that main does not yet carry on `Funcdata`.
+/// (unlace `stack_frame_recovery::FrameSlotKind`) What a recovered stack-frame slot holds.
+/// `classify` derives the kind from the stack-space offset alone; `classify_with_layout` also
+/// takes the saved-register offsets and the shadow-space size. Main does not yet carry either on
+/// `Funcdata`, so the frame recorder passes none and never produces `SavedRegister` or
+/// `ShadowSpace` today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameSlotKind {
     /// Callee-local storage below the return address (negative stack offset).
     Local,
     /// The saved return-address slot `[0, ptr_size)` in stack-space coordinates.
     ReturnAddress,
-    /// Caller-pushed stack argument at or above the return-address slot's end.
+    /// Caller-pushed stack argument at or above the end of the shadow region.
     StackArg,
+    /// Callee-saved register stashed by the prologue. Wins over the offset rules.
+    SavedRegister,
+    /// Caller-reserved shadow space `[ptr_size, ptr_size + shadow_bytes)` (Microsoft x64: 32 bytes).
+    ShadowSpace,
 }
 
 impl FrameSlotKind {
-    /// Classify a stack-space offset: below the return address is `Local`, the
-    /// return-address word is `ReturnAddress`, everything above is `StackArg`.
+    /// Classify a stack-space offset with no saved-register set and no shadow region:
+    /// below the return address is `Local`, the return-address word is `ReturnAddress`,
+    /// everything above is `StackArg`.
     pub fn classify(offset: i64, ptr_size: i64) -> Self {
-        if offset < 0 {
+        Self::classify_with_layout(offset, ptr_size, &[], 0)
+    }
+
+    /// Classify a stack-space offset given the layout known so far. `saved` lists the offsets
+    /// of callee-saved register stashes and wins over every other rule. `shadow_bytes` is the
+    /// caller-reserved region above the return address (32 for Microsoft x64, 0 otherwise).
+    pub fn classify_with_layout(
+        offset: i64,
+        ptr_size: i64,
+        saved: &[i64],
+        shadow_bytes: i64,
+    ) -> Self {
+        if saved.contains(&offset) {
+            Self::SavedRegister
+        } else if offset < 0 {
             Self::Local
         } else if offset < ptr_size {
             Self::ReturnAddress
+        } else if shadow_bytes > 0 && offset < ptr_size + shadow_bytes {
+            Self::ShadowSpace
         } else {
             Self::StackArg
         }

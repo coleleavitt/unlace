@@ -239,8 +239,7 @@ impl RangeHint {
         // For structures, unions, and arrays, test if b looks like a partial/combined data-type
         let meta = b.type_.get_metatype();
         Ok(meta == type_metatype::TYPE_UNKNOWN
-            || meta == type_metatype::TYPE_INT
-            || meta == type_metatype::TYPE_UINT)
+            || meta == type_metatype::TYPE_INT || meta == type_metatype::TYPE_UINT)
     }
 
     /// Return `true` if `this` or the given range contains the other (C++
@@ -610,11 +609,11 @@ fn component_aligns(
         for i in 0..ct.num_depend() {
             if let Some(member) = ct.get_depend(i)
                 && offset >= 0
-                && offset.wadd(align_size as int8) <= member.get_size() as int8
-                && component_aligns(&member, offset, align_size, true)?
-            {
-                return Ok(true);
-            }
+                    && offset.wadd(align_size as int8) <= member.get_size() as int8
+                    && component_aligns(&member, offset, align_size, true)?
+                {
+                    return Ok(true);
+                }
         }
         return Ok(false);
     }
@@ -1971,6 +1970,11 @@ impl ScopeLocal {
             {
                 cur.absorb(&next);
                 cur_end = cur_end.max(next_end);
+            } else if let Some(joined) =
+                crate::straightenpairs::join(state.straighten_pairs, &cur, &next, types)?
+            {
+                cur = joined;
+                cur_end = cur_end.max(next_end);
             } else if cur.attempt_join(&next) {
                 cur_end = cur_end.max(next_end);
             } else {
@@ -2006,10 +2010,9 @@ impl ScopeLocal {
                         && let Some(size) = (crate::architecture::default_pass_hooks()
                             .arraysize_fit)(
                             &cur, cur_end, cur.size as intb, state
-                        )
-                    {
-                        cur.size = size;
-                    }
+                        ) {
+                            cur.size = size;
+                        }
                     self.create_entry(&cur, types)?;
                 }
                 cur = next;
@@ -2956,13 +2959,12 @@ impl ScopeLocal {
                     if let Some(st) = &symbol_type
                         && let Ok((distance, _dummy, esz)) =
                             st.nearest_arrayed_component_forward(struct_off, max)
-                        && distance >= 0
-                    {
-                        if distance > max {
-                            return (-1, off, 0);
-                        }
-                        return (distance, struct_off, esz);
-                    }
+                            && distance >= 0 {
+                                if distance > max {
+                                    return (-1, off, 0);
+                                }
+                                return (distance, struct_off, esz);
+                            }
                     let sz = AddrSpace::byte_to_address_int(entry_size as i64, word_size);
                     next_addr = entry.get_addr() + sz;
                 }
@@ -2991,17 +2993,16 @@ impl ScopeLocal {
         let entry2_addr_off = entry2.get_addr().get_offset();
         let newoff = addr.get_offset().wrapping_sub(entry2_addr_off) as int8;
         if let Some(st2) = &symbol_type2
-            && let Ok((distance, _dummy, esz)) = st2.nearest_arrayed_component_forward(0, max)
-        {
-            el_size = esz;
-            if distance >= 0 {
-                let distance = distance - newoff;
-                if distance > max {
-                    return (-1, off, 0);
+            && let Ok((distance, _dummy, esz)) = st2.nearest_arrayed_component_forward(0, max) {
+                el_size = esz;
+                if distance >= 0 {
+                    let distance = distance - newoff;
+                    if distance > max {
+                        return (-1, off, 0);
+                    }
+                    return (distance, newoff, el_size);
                 }
-                return (distance, newoff, el_size);
             }
-        }
         let _ = el_size;
         (-1, off, 0)
     }
@@ -3213,6 +3214,9 @@ pub struct MapState {
     /// (unlace `stackstoreguard`) The sorted signed offsets where an open range
     /// absorbs every unlocked hint that starts inside a hint it already absorbed.
     absorbing_bases: Vec<intb>,
+    /// (unlace `straightenpairs`) Join aligned adjacent 4-byte scalar words into
+    /// one 8-byte hint during restructure. Off unless the option is on.
+    pub straighten_pairs: bool,
     /// (unlace `arrayextent`) The arrays `extend_unbounded` lengthened, settled
     /// once the hints are sorted.
     extended: Vec<Extended>,
@@ -3250,6 +3254,7 @@ impl MapState {
             checker: AliasChecker::new(),
             terminator_stores: std::collections::BTreeMap::new(),
             absorbing_bases: Vec::new(),
+            straighten_pairs: false,
             extended: Vec::new(),
             stated_sizes: std::collections::BTreeMap::new(),
             unproven_indexes: Vec::new(),
@@ -3315,25 +3320,22 @@ impl MapState {
             } else if pmeta == type_metatype::TYPE_ARRAY {
                 // Elements of an array moved here.
                 if let Some(base) = parent.get_array_base()
-                    && base.get_metatype() != type_metatype::TYPE_UNKNOWN
-                {
-                    self.add_range(start, Some(base), 0, RangeType::Open, -1);
-                }
+                    && base.get_metatype() != type_metatype::TYPE_UNKNOWN {
+                        self.add_range(start, Some(base), 0, RangeType::Open, -1);
+                    }
             }
             // If the Varnode is a constant COPY, generate a fixed reference too.
             if flags != 0
-                && let Ok(unk) = types.get_base(ct.get_size(), type_metatype::TYPE_UNKNOWN)
-            {
-                self.add_range(start, Some(unk), flags, RangeType::Fixed, -1);
-            }
+                && let Ok(unk) = types.get_base(ct.get_size(), type_metatype::TYPE_UNKNOWN) {
+                    self.add_range(start, Some(unk), flags, RangeType::Fixed, -1);
+                }
         } else if meta == type_metatype::TYPE_PARTIALUNION {
             // TypePartialUnion: getOffset(); getParentUnion() is the container.
             let offset = ct.get_partial_offset().unwrap_or(0);
             if offset == 0
-                && let Some(parent_union) = ct.get_partial_base()
-            {
-                self.add_range(start, Some(parent_union), 0, RangeType::Open, -1);
-            }
+                && let Some(parent_union) = ct.get_partial_base() {
+                    self.add_range(start, Some(parent_union), 0, RangeType::Open, -1);
+                }
         } else {
             self.add_range(start, Some(ct), flags, RangeType::Fixed, -1);
         }

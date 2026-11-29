@@ -289,3 +289,11 @@ fn regparm_parses_and_round_trips() {
     assert!(!CalleeRegInputs::shipped().regparm);
     assert!(CalleeRegInputs::parse("bogus").is_err());
 }
+
+#[test]
+fn x64_parses_and_round_trips() {
+    let (mode, _) = CalleeRegInputs::parse("x64").unwrap();
+    assert!(mode.on && mode.x64 && !mode.regparm && !mode.custom);
+    assert_eq!(mode.as_str(), "x64");
+    assert!(!CalleeRegInputs::shipped().x64);
+}

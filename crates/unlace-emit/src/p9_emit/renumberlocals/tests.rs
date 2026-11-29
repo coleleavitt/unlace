@@ -26,3 +26,28 @@ fn skips_reserved_and_taken_spellings() {
     let map = renumber_synthetic_locals(["v9"], &reserved, &|name: &str| name == "v2");
     assert_eq!(map.get("v9").map(String::as_str), Some("v3"));
 }
+
+#[test]
+fn sole_returned_synthetic_local_is_named_result() {
+    let locals = [(1u32, "v7"), (2, "score"), (3, "v3")];
+    let map = renumber_with_result(&locals, Some(1), &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("v7").map(String::as_str), Some("result"));
+    assert_eq!(map.get("v3").map(String::as_str), Some("v1"));
+    assert_eq!(map.get("score"), None);
+}
+
+#[test]
+fn returned_name_that_is_not_synthetic_keeps_numbering() {
+    let locals = [(1u32, "score"), (2, "v3")];
+    let map = renumber_with_result(&locals, Some(1), &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("v3").map(String::as_str), Some("v1"));
+    assert_eq!(map.get("score"), None);
+}
+
+#[test]
+fn result_is_skipped_when_reserved() {
+    let reserved: BTreeSet<String> = ["result".to_owned()].into_iter().collect();
+    let locals = [(1u32, "v7")];
+    let map = renumber_with_result(&locals, Some(1), &reserved, &|_: &str| false);
+    assert_eq!(map.get("v7").map(String::as_str), Some("v1"));
+}

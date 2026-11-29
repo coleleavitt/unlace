@@ -65,8 +65,8 @@ struct Tables {
     filetab: u64,
     /// `moduledata.gofunc` (go1.18+); without it no inline tree is read.
     gofunc: Option<u64>,
-    /// `moduledata.gcdata` (go1.16+): the base of the stack objects' GC bitmaps.
-    gcdata: Option<u64>,
+    /// `moduledata.rodata` (go1.18+): the base of the stack objects' GC bitmaps.
+    rodata: Option<u64>,
 }
 
 /// The fields of one `_func` this module reads.
@@ -235,14 +235,14 @@ fn tables(file: &object::File, img: &ImageBytes) -> Option<Tables> {
             .find(|s| matches!(s.name(), Ok("go:func.*" | "go.func.*")))
             .map(|s| s.address())
     });
-    let gcdata = md.and_then(|m| m.gcdata);
+    let rodata = md.and_then(|m| m.rodata);
     Some(Tables {
         h,
         layout,
         cutab,
         filetab,
         gofunc,
-        gcdata,
+        rodata,
     })
 }
 
@@ -520,20 +520,17 @@ fn stack_objects(img: &ImageBytes, t: &Tables, f: &FuncRec) -> Option<String> {
 }
 
 /// The frame offsets of the pointer words of one stack object, read from its GC
-/// bitmap at `moduledata.gcdata + gcdataoff` through [`gostackobjects::pointer_words`].
-/// `None` when the image has no `gcdata`, the bitmap is out of the image, or the
+/// bitmap at `moduledata.rodata + gcdataoff` through [`gostackobjects::pointer_words`].
+/// `None` when the image has no `rodata`, the bitmap is out of the image, or the
 /// object is a GC program (negative `ptrdata`).
 fn object_slots(img: &ImageBytes, t: &Tables, o: &gostackobjects::StackObject) -> Option<Vec<i64>> {
     if o.ptrdata == 0 {
         return Some(Vec::new());
     }
-    let gcdata = t.gcdata?;
+    let base = t.rodata?;
     let ps = usize::from(t.h.ptr_size);
     let words = usize::try_from(o.ptrdata).ok()?.div_ceil(ps);
-    let bits = img.read(
-        gcdata.checked_add(u64::from(o.gcdataoff))?,
-        words.div_ceil(8),
-    )?;
+    let bits = img.read(base.checked_add(u64::from(o.gcdataoff))?, words.div_ceil(8))?;
     let found = gostackobjects::pointer_words(bits, o.ptrdata, t.h.ptr_size)?;
     Some(
         found

@@ -578,6 +578,8 @@ fn stack_locals(
             name: format!("go_obj_{i}"),
             type_: ty,
             stack_offset: i64::from(o.off),
+            cfa_rbp_delta: None,
+            cfa_shiftable: false,
         });
     }
 }

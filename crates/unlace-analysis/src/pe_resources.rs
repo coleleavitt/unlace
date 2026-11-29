@@ -90,3 +90,6 @@ fn walk_resource_table<'data>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -166,6 +166,12 @@ unlace_options! { self, p1;
     "fieldtype" => registered!(crate::coreoptions::FieldType),
     "chkstkdarwin" => registered!(crate::coreoptions::ChkstkDarwin),
     "spsolve" => registered!(crate::coreoptions::SpSolve),
+    "sppin" => {
+        let pins = crate::spsolve::parse_stack_pins(p1)?;
+        let count = pins.len();
+        self.unlace_tables.get_mut::<crate::spsolve::StackPins>().0 = pins;
+        Ok(format!("{count} stack-pointer pin(s) set"))
+    },
 
     "arithhelpers" => registered!(crate::arithhelpers::ArithHelpers),
     "aeabifloat" => registered!(crate::aeabifloat::AeabiFloat),
@@ -428,6 +434,7 @@ unlace_options! { self, p1;
     "varargsave" => registered!(crate::varargsave::VarargSave),
     "taintcheck" => registered!(crate::taintcheck::TaintCheck),
     "deflatten" => registered!(unlace_middle::deflatten::Deflatten),
+    "ctcheck" => registered!(crate::ctcheck::CtCheck),
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),
     "charbyte" => registered!(crate::charbyte::CharByte),
@@ -444,6 +451,7 @@ unlace_options! { self, p1;
     "signeddec" => registered!(crate::signeddec::SignedDec),
     "wideconst" => registered!(crate::wideconst::WideConst),
     "evmstorage" => registered!(crate::evmstorage::EvmStorage),
+    "evmselectors" => registered!(crate::evmselectornames::EvmSelectorNames),
     "selectmul" => registered!(crate::selectmul::SelectMul),
     "strcmpfold" => registered!(crate::strcmpfold::StrcmpFold),
     "elemptr" => registered!(crate::elemptr::ElemPtr),
@@ -767,6 +775,7 @@ unlace_options! { self, p1;
     "pdblines" => registered!(crate::analysisgates::Pdblines),
     "pdbunify" => registered!(crate::analysisgates::Pdbunify),
     "boolreturn" => registered!(crate::ctree::Boolreturn),
+    "cmovswitch" => registered!(crate::ctree::Cmovswitch),
     "noretfirst" => registered!(crate::ctree::Noretfirst),
     "nestedand" => registered!(crate::ctree::Nestedand),
     "condcallpush" => registered!(crate::condcallpush::CondCallPush),

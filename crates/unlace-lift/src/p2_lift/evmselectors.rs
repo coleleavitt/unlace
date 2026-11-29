@@ -130,6 +130,8 @@ pub struct DispatchEntry {
     pub target: u64,
     /// Bytecode offset of the `PUSH4` that holds the selector.
     pub offset: u64,
+    /// Bytecode offset of the `JUMPI` that takes the branch.
+    pub jumpi: u64,
 }
 
 const OP_JUMPI: u8 = 0x57;
@@ -203,6 +205,7 @@ pub fn dispatch_entries(code: &[u8]) -> Vec<DispatchEntry> {
             selector,
             target: be_value(target.imm),
             offset: push.offset as u64,
+            jumpi: jump.offset as u64,
         });
     }
     entries
@@ -259,6 +262,28 @@ pub fn name_dispatch_entries<'a>(
         })
         .collect()
 }
+
+/// Canonical signatures of the ERC-20 and ERC-721 functions most contracts expose. The
+/// built-in list `option evmselectors on` names with, before any file's signatures.
+pub const COMMON_SIGNATURES: &[&str] = &[
+    "totalSupply()",
+    "balanceOf(address)",
+    "transfer(address,uint256)",
+    "transferFrom(address,address,uint256)",
+    "approve(address,uint256)",
+    "allowance(address,address)",
+    "name()",
+    "symbol()",
+    "decimals()",
+    "ownerOf(uint256)",
+    "safeTransferFrom(address,address,uint256)",
+    "safeTransferFrom(address,address,uint256,bytes)",
+    "getApproved(uint256)",
+    "setApprovalForAll(address,bool)",
+    "isApprovedForAll(address,address)",
+    "tokenURI(uint256)",
+    "supportsInterface(bytes4)",
+];
 
 #[cfg(test)]
 mod tests;

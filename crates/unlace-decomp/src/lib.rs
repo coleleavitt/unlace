@@ -57,6 +57,7 @@
 //!
 //! Lints are inherited from the workspace (`[lints] workspace = true`).
 
+mod evmselectornames;
 mod infra;
 mod p0_knowledge;
 

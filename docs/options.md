@@ -1216,8 +1216,6 @@ Three tiers:
 | an -O2 variable kept in a register is an anonymous vN although DWARF names it | [`dwarfscopes`](#dwarfscopes----on--off-default-on) |
 | an inlined function's locals have no names | [`dwarfscopes`](#dwarfscopes----on--off-default-on) |
 | a regparm function reads registers it never names and its callers pass stack values | [`dwarfscopes`](#dwarfscopes----on--off-default-on) |
-| loading a multi-GB -g binary spends its time importing DWARF types no function uses | [`dwarfondemand`](#dwarfondemand----on--off-default-off) |
-| a -g binary's DWARF import takes minutes before the first function decompiles | [`dwarfondemand`](#dwarfondemand----on--off-default-off) |
 | a global described by DWARF as a struct renders as raw offsets off its address | [`dwarfglobaltypes`](#dwarfglobaltypes----on--off-default-off) |
 | a DWARF-typed pointer global is a long or undefined8 | [`dwarfglobaltypes`](#dwarfglobaltypes----on--off-default-off) |
 | a -g binary's globals have names but not types | [`dwarfglobaltypes`](#dwarfglobaltypes----on--off-default-off) |
@@ -2514,14 +2512,6 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** A single source loop with early continues decompiles as nested infinite retry loops, as in a server accept/fork loop. Flip off to restore CollapseStructure's original loop-schema precedence.
 - **Where / provenance:** P8/goto-quality · unlace · structure-recovery · server-main-nested-retry-loops
 - **Example:** `option loopcontinue on`
-
-### `loopexitmerge` -- on | off, default `off`
-
-- **Symptoms:** goto out of while(1) where the loop also breaks on the same condition; code after a loop re-tests the loop's own exit condition; goto label_N; after a while(1) loop that exits by break on the same test.
-- **What it does:** Merge a loop's second exit into its breaks: an infinite loop whose every break sits in one arm of an if and whose one goto sits in the other, with both arms holding only gotos and ifs, has the goto turned into a break and an if that re-tests the condition printed right after the loop. The arms write nothing, so the condition still holds its exit value there. Runs on the finished C tree before the labels are set.
-- **When to flip:** A loop's goto exit and its break exits test the same condition and the code after the loop re-tests it (the SAILR jump-threading shape). Off by default: the rewrite is not yet measured on the decbench corpus; flip it on to measure.
-- **Where / provenance:** P8/goto-quality · unlace · structure-recovery · inspired by the SAILR loop-exit merge
-- **Example:** `option loopexitmerge on`
 
 ### `regionlooprefine` -- on | off, default `on`
 
@@ -4294,14 +4284,6 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** Off by default: a decompile-project export does not yet declare a typed global with its DWARF type in the generated header, so the exported body would read fields of an untyped object, and four workspace tests that pin global rendering move. Turn on for reading: the globals of a -g binary print with their source types (cfg.port, modes[i]). Leave off when exporting a project.
 - **Where / provenance:** P1/external-refinement · ida · analysis-enablement · ida95-59
 - **Example:** `option dwarfglobaltypes off`
-
-### `dwarfondemand` -- on | off, default `off`
-
-- **Symptoms:** loading a multi-GB -g binary spends its time importing DWARF types no function uses; a -g binary's DWARF import takes minutes before the first function decompiles.
-- **What it does:** Import only the DWARF DIEs a unit's definitions and declarations reach. The eager import snapshots every DIE of every unit and builds the types of all of them. With the option on, the DWARF pass keeps the DIEs reachable from a defined subprogram, a CU-level variable with a static address, or a declaration-only subprogram (following DW_AT_type, specification and abstract-origin links, discriminants and children); the import loop, the declared-prototype pass and the type builder then see only that set. The per-unit snapshot is still built in full, so the memory saving is not realized yet, and the output is not yet measured to be equal to the eager import: C++ qualified names walk parent DIEs that the filter can drop. A load-time env bridge (UNLACE_DWARFONDEMAND): set it before the image is loaded.
-- **When to flip:** Off by default. Turn on to measure the import time of a multi-GB -g binary, and compare its output with the default before relying on it. Leave off for exports.
-- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · 1169
-- **Example:** `option dwarfondemand on`
 
 ### `dwarfdecls` -- on | off, default `on`
 

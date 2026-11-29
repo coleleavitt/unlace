@@ -39,6 +39,7 @@ fn header(ver: GoVer) -> PcHeader {
 
 fn tables(layout: Layout) -> Tables {
     Tables {
+        gcdata: None,
         h: header(GoVer::Go118),
         layout,
         cutab: CUTAB,
@@ -203,6 +204,7 @@ fn no_gofunc_means_no_inline_tree() {
         (FILETAB, &ft[..]),
     ]);
     let t = Tables {
+        gcdata: None,
         gofunc: None,
         ..tables(Layout::Go120)
     };
@@ -224,6 +226,7 @@ fn a_truncated_table_yields_nothing() {
 #[test]
 fn go116_funcdata_is_pointer_aligned() {
     let t = Tables {
+        gcdata: None,
         h: header(GoVer::Go116),
         ..tables(Layout::Go116)
     };

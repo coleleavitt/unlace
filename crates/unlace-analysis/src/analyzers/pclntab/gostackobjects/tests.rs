@@ -23,11 +23,13 @@ fn records_decode_in_order() {
                 off: -24,
                 size: 16,
                 ptrdata: 8,
+                gcdataoff: 0,
             },
             StackObject {
                 off: 8,
                 size: 8,
                 ptrdata: 0,
+                gcdataoff: 4,
             },
         ])
     );

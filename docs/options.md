@@ -17,6 +17,9 @@ Three tiers:
 | a stack canary reads as `*(long *)(v2 + 0x28)` | [`fsreadintrin`](#fsreadintrin----on--off-default-off) |
 | an fs_offset local appears with no declaration meaning | [`fsreadintrin`](#fsreadintrin----on--off-default-off) |
 | a gs read at a constant offset prints as a raw pointer cast | [`fsreadintrin`](#fsreadintrin----on--off-default-off) |
+| a destructor call prints as the raw symbol _ZN3DogD1Ev | [`dtorcall`](#dtorcall----on--off-default-off) |
+| a cleanup calls a mangled destructor name instead of a method | [`dtorcall`](#dtorcall----on--off-default-off) |
+| the receiver of a destructor call is printed as a separate argument | [`dtorcall`](#dtorcall----on--off-default-off) |
 | (item *)&p[-1] where the source has container_of(p, struct item, node) | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
 | a list or embedded-member pointer is cast to its struct with a negative index or offset | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
 | CONTAINING_RECORD(Entry, T, Links) prints as (T *)((char *)Entry - 0x10) | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
@@ -816,6 +819,8 @@ Three tiers:
 | a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow | [`nzmknown`](#nzmknown----on--off-default-off) |
 | a shift or mask keeps a bit that a known-zero input bit has already cleared | [`nzmknown`](#nzmknown----on--off-default-off) |
 | a rule that tests a non-zero mask misses a fold that the known bits prove | [`nzmknown`](#nzmknown----on--off-default-off) |
+| a variable that is dereferenced as a pointer is declared as a plain integer after a copy | [`copyaddrarith`](#copyaddrarith----on--off-default-off) |
+| a scalar computed by shifts or masks is merged into a variable used as a load address | [`copyaddrarith`](#copyaddrarith----on--off-default-off) |
 | rule pools spend most of their time re-testing ops nothing changed | [`dirtypool`](#dirtypool----on--off-default-off) |
 | a large function's simplification repeats full sweeps for a handful of rewrites | [`dirtypool`](#dirtypool----on--off-default-off) |
 | a call to IsDebuggerPresent or ptrace prints as an ordinary call with nothing to say it is a debugger probe | [`antidebug`](#antidebug----off--warn-default-off) |
@@ -1309,6 +1314,8 @@ Three tiers:
 | a -g C++ lambda prints as a bare operator() with no class or scope | [`dwarflambda`](#dwarflambda----on--off-default-off) |
 | a call to a lambda body prints as operator()(&f, 3) with no lambda name | [`dwarflambda`](#dwarflambda----on--off-default-off) |
 | cpplambda does nothing on a -g build with lambdas | [`dwarflambda`](#dwarflambda----on--off-default-off) |
+| a local's signedness or float type is chosen with no reason shown | [`typewitness`](#typewitness----on--off-default-off) |
+| want the witness that separates the two type readings above each declaration | [`typewitness`](#typewitness----on--off-default-off) |
 | comparison constant off by one versus upstream ghidra (x <= 9 vs x < 10) | [`compareform`](#compareform----canonical--original-default-original) |
 | need the analysis-canonical compare form to diff against upstream ghidra output | [`compareform`](#compareform----canonical--original-default-original) |
 | &base[index] rendering unwanted; consumer expects raw pointer arithmetic | [`arraynotation`](#arraynotation----on--off-default-on) |
@@ -1644,6 +1651,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Off by default. Turn on when the output is read as C and the stack canary or another fs/gs read should look like the intrinsic a compiler emits (__readfsqword). Leave it off to keep the cast form that a diff against unlace's default output expects.
 - **Where / provenance:** P9/pointer-notation · unlace · presentation-option · unlace-fsreadintrin
 - **Example:** `option fsreadintrin on`
+
+### `dtorcall` -- on | off, default `off`
+
+- **Symptoms:** a destructor call prints as the raw symbol _ZN3DogD1Ev; a cleanup calls a mangled destructor name instead of a method; the receiver of a destructor call is printed as a separate argument.
+- **What it does:** Print a call to an Itanium-mangled C++ destructor (`_ZN3DogD1Ev`, D0/D1/D2) as a receiver call, `this->~Dog()`, instead of the raw mangled callee. The first argument is the receiver. Only a nested name of plain identifiers is read; other shapes keep their spelling.
+- **When to flip:** Off by default. Turn on for C++ output where a destructor call should read as a method call. Leave it off to keep the callee spelled as the binary names it.
+- **Where / provenance:** P9/naming-policy · unlace · presentation-option · unlace-dtorcall
+- **Example:** `option dtorcall on`
 
 ### `containerof` -- on | container_of | containing_record | off, default `off`
 
@@ -3589,6 +3604,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1276
 - **Example:** `option nzmknown on`
 
+### `copyaddrarith` -- on | off, default `off`
+
+- **Symptoms:** a variable that is dereferenced as a pointer is declared as a plain integer after a copy; a scalar computed by shifts or masks is merged into a variable used as a load address.
+- **What it does:** Keep a COPY merge from joining a value that a load or store dereferences as an address with a value that pure integer arithmetic defines. The phi merge already refuses that pair; this applies the same structural test to the COPY merge pass. Off by default, because it changes which variables merge on every binary that copies an address into a computed scalar.
+- **When to flip:** Off by default. Flip on when a variable printed as a scalar is dereferenced elsewhere in the function, and the merged declaration is a plain integer where the source had a pointer.
+- **Where / provenance:** P6/copy-merge · unlace · opt-in-tool · unlace-1224
+- **Example:** `option copyaddrarith on`
+
 ## Analysis & loader passes
 
 Program-prep enablement: what is discovered, decoded, and named before any function is decompiled.
@@ -4673,6 +4696,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-dwarflambda
 - **Example:** `option dwarflambda on`
 
+### `typewitness` -- on | off, default `off`
+
+- **Symptoms:** a local's signedness or float type is chosen with no reason shown; want the witness that separates the two type readings above each declaration.
+- **What it does:** Print, above each local declaration whose type vote weighed two readings, the witness value that separates them: a value that reads one way signed and the other unsigned, or as a float and as an integer, and the reading the vote chose. The witness comes from the sign bit or the bit pattern of one, found by a search over edge values of the width.
+- **When to flip:** Off (default). Turn on to see why a type vote picked signed over unsigned, or float over integer, for a variable.
+- **Where / provenance:** P9/emit-declarations · unlace · presentation-default · 1256
+- **Example:** `option typewitness on`
+
 ## Core rendering defaults
 
 Part of the decompiler; not the control surface. Flip only to reproduce upstream Ghidra output byte-for-byte or for unusual downstream consumers.
@@ -4856,8 +4887,8 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 ### `deflatten` -- on | off, default `off`
 
 - **Symptoms:** a function prints as one loop over a state variable with a long if-else chain; the state constants of a flattened function are not listed; the case block for a state value is unknown when reading a flattened function.
-- **What it does:** Report a flattened (OLLVM / Themida) dispatcher: a loop head whose compare chain tests one state variable against constants, with case blocks that loop back to it. For each state constant the warning names the case block it selects, and a second warning names the default block the chain falls to. Detection walks the chain along the true and false edges, and returns nothing for an ambiguous shape. The check changes no block, op or varnode, and only adds warnings, once per function, right after the SCCP fold (after heritage). The CFG rewrite that would remove the dispatcher is not done.
-- **When to flip:** Off by default. Turn ON to find the dispatcher of a control-flow-flattened function and read its state-to-case map before trusting the structured C of that function. Not measured on real OLLVM or Themida samples yet. Switch-style dispatchers (a single BRANCHIND on the state) are not reported.
+- **What it does:** Report a flattened (OLLVM / Themida) dispatcher: a loop head whose compare chain tests one state variable against constants, with case blocks that loop back to it. For each state constant the warning names the case block it selects, and a second warning names the default block the chain falls to. Detection walks the chain along the true and false edges, and returns nothing for an ambiguous shape. A switch-style dispatcher is read from its recovered jump table, label to case block. The check changes no block, op or varnode, and only adds warnings, once per function, right after the SCCP fold (after heritage). The CFG rewrite that would remove the dispatcher is not done.
+- **When to flip:** Off by default. Turn ON to find the dispatcher of a control-flow-flattened function and read its state-to-case map before trusting the structured C of that function. Not measured on real OLLVM or Themida samples yet. A switch-style dispatcher (a recovered jump table on a BRANCHIND in a loop head, each case returning or looping back) is reported with its state-to-case map too.
 - **Where / provenance:** P3/simplification-quiescence · unlace · opt-in-tool · unlace#1307
 - **Example:** `option deflatten on`
 

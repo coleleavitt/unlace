@@ -171,12 +171,22 @@ pub fn parse_stack_pins(text: &str) -> UnlaceResult<BTreeMap<u64, int4>> {
 /// `option spsolve` on its target: a loaded x86-32 ELF under a default model
 /// that states its extrapop.
 pub fn applies(arch: &Architecture) -> bool {
-    arch.unlace_options.get::<crate::coreoptions::SpSolve>().0
-        && arch.image_elf
-        && arch.archid.starts_with("x86:LE:32:")
-        && arch
-            .default_fp()
-            .is_some_and(|m| m.get_extra_pop() != EXTRAPOP_UNKNOWN)
+    let user = arch.unlace_options.get::<crate::coreoptions::SpSolve>().0;
+    let elf = arch.image_elf;
+    let x86_32 = arch.archid.starts_with("x86:LE:32:");
+    let extrapop = arch.default_fp().map(|m| m.get_extra_pop());
+    let known = extrapop.is_some_and(|e| e != EXTRAPOP_UNKNOWN);
+    let on = user && elf && x86_32 && known;
+    if unlace_base::env::var_os("UNLACE_SPSOLVE_TRACE").is_some() {
+        static ONCE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+        ONCE.get_or_init(|| {
+            eprintln!(
+                "spsolve gate: user={user} image_elf={elf} x86_32={x86_32} archid={} extrapop={extrapop:?} known={known} applies={on}",
+                arch.archid
+            )
+        });
+    }
+    on
 }
 
 /// What the returns of the direct call target `entry` do, when its code says.

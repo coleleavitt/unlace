@@ -21,7 +21,8 @@ pub struct PrivacyPolicy {
     pub sharing_enabled: bool,
     /// Lowercase SHA-256 digests (hex) of binaries that may be pushed.
     pub allowed_binaries: Vec<String>,
-    /// Whether the client identity sent with a push is replaced by [`ANONYMOUS`].
+    /// Whether the client identity sent with a push (the hostname and the input's file name) is
+    /// replaced by [`ANONYMOUS`]. The login name is not replaced: the server authorises by it.
     pub anonymize: bool,
 }
 
@@ -90,6 +91,19 @@ pub fn is_sharing_allowed(policy: &PrivacyPolicy, binary_sha256: &str) -> bool {
             .allowed_binaries
             .iter()
             .any(|h| h.eq_ignore_ascii_case(binary_sha256))
+}
+
+/// The input file name and hostname a push sends: the real ones, unless the policy anonymises.
+/// Without a policy nothing is replaced. Returns `(input_path, hostname)`.
+pub fn sent_names(
+    policy: Option<&PrivacyPolicy>,
+    file_name: &str,
+    hostname: &str,
+) -> (String, String) {
+    match policy {
+        Some(p) if p.anonymize => (ANONYMOUS.to_string(), ANONYMOUS.to_string()),
+        _ => (file_name.to_string(), hostname.to_string()),
+    }
 }
 
 /// SHA-256 of a binary's bytes as lowercase hex, the key the allowlist matches.

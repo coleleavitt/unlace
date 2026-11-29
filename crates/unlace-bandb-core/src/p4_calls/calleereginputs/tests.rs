@@ -292,6 +292,7 @@ fn regparm_parses_and_round_trips() {
 
 #[test]
 fn x64_parses_and_round_trips() {
+    use crate::optionset::UnlaceOption;
     let (mode, _) = CalleeRegInputs::parse("x64").unwrap();
     assert!(mode.on && mode.x64 && !mode.regparm && !mode.custom);
     assert_eq!(mode.as_str(), "x64");

@@ -12,6 +12,7 @@ impl PrintC {
             Some(r) => r,
             None => return,
         };
+        crate::typeshadow::trace_report(fd);
         // Drop any pending-brace fire log from a previous function so the
         // per-registration `pend_fired` record cannot accumulate across a
         // load-once/decompile-many run (generations are globally unique, so this

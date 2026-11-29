@@ -357,6 +357,7 @@ pub(crate) fn encode_result(r: &FuncResult) -> Vec<u8> {
                 put_u64(&mut body, end);
             }
         }
+        body.push(frame_kind_tag(v.frame_kind));
     }
     // (unlace `structdefs`) The recovered type definitions travel with the
     // record: a pooled worker renders the C, so the parent has no `Funcdata`
@@ -551,6 +552,7 @@ pub(crate) fn decode_result(body: &[u8]) -> Option<FuncResult> {
                 ranges,
             });
         }
+        let frame_kind = frame_kind_from_tag(r.u8()?)?;
         variables.push(VarInfo {
             name: vname,
             type_name,
@@ -562,7 +564,7 @@ pub(crate) fn decode_result(body: &[u8]) -> Option<FuncResult> {
             addresses,
             split_piece,
             storage,
-            frame_kind: None,
+            frame_kind,
         });
     }
     let nt = r.u32()? as usize;
@@ -963,6 +965,34 @@ fn read_warnings(r: &mut Reader<'_>) -> Option<Vec<unlace_decomp::functionwarnin
 
 fn read_entry(r: &mut Reader<'_>) -> Option<unlace_decomp::pointerargs::Entry> {
     Some((r.string()?, r.u64()?))
+}
+
+/// Wire tag of a variable's frame-slot kind: 0 for a register row, 1..=5 for the kinds in
+/// declaration order. Round-tripping it keeps `variables` identical at every `--jobs` count.
+fn frame_kind_tag(kind: Option<unlace_decomp::funcdata::FrameSlotKind>) -> u8 {
+    use unlace_decomp::funcdata::FrameSlotKind;
+    match kind {
+        None => 0,
+        Some(FrameSlotKind::Local) => 1,
+        Some(FrameSlotKind::ReturnAddress) => 2,
+        Some(FrameSlotKind::StackArg) => 3,
+        Some(FrameSlotKind::SavedRegister) => 4,
+        Some(FrameSlotKind::ShadowSpace) => 5,
+    }
+}
+
+/// Inverse of [`frame_kind_tag`]; `None` for a tag no writer produces.
+fn frame_kind_from_tag(tag: u8) -> Option<Option<unlace_decomp::funcdata::FrameSlotKind>> {
+    use unlace_decomp::funcdata::FrameSlotKind;
+    Some(match tag {
+        0 => None,
+        1 => Some(FrameSlotKind::Local),
+        2 => Some(FrameSlotKind::ReturnAddress),
+        3 => Some(FrameSlotKind::StackArg),
+        4 => Some(FrameSlotKind::SavedRegister),
+        5 => Some(FrameSlotKind::ShadowSpace),
+        _ => return None,
+    })
 }
 
 fn read_storage(r: &mut Reader<'_>) -> Option<unlace_decomp::pointerargs::Storage> {

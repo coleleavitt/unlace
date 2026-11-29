@@ -883,6 +883,10 @@ Three tiers:
 | __cxa_begin_catch never appears in the pseudocode | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
 | _Unwind_Resume never appears although the binary calls it | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
 | a c++ function with try/catch shows only the normal return | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
+| a multi-clause try prints catch (MyErr  | [`itaniumcatchsplit`](#itaniumcatchsplit----on--off-default-off) |
+|  Other  | [`itaniumcatchsplit`](#itaniumcatchsplit----on--off-default-off) |
+|  ...) with the selector tests inside the handler | [`itaniumcatchsplit`](#itaniumcatchsplit----on--off-default-off) |
+| a catch-all and a typed catch share one header | [`itaniumcatchsplit`](#itaniumcatchsplit----on--off-default-off) |
 | a rust string literal prints glued to the next literal | [`strcodelen`](#strcodelen----on--off-default-on) |
 | a &str pointer alone shows several literals run together | [`strcodelen`](#strcodelen----on--off-default-on) |
 | rust string symbol names concatenate two messages | [`strcodelen`](#strcodelen----on--off-default-on) |
@@ -3695,6 +3699,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** On (default) shows what a C++ (or Rust) function does when a call throws: its catch clauses, cleanups and rethrows. Off shows only the normal path, as upstream Ghidra and IDA do for Itanium code.
 - **Where / provenance:** P2/flow-classification · unlace · new-analysis · ida95-44
 - **Example:** `--option itaniumeh on`
+
+### `itaniumcatchsplit` -- on | off, default `off`
+
+- **Symptoms:** a multi-clause try prints catch (MyErr ;  Other ;  ...) with the selector tests inside the handler; a catch-all and a typed catch share one header.
+- **What it does:** Print a landing pad's handler as one catch per clause. A pad with several catch clauses reaches one handler that tests eh_selector() against each clause's selector value, and the merged header reads catch (A | B | ...), which is not C++. With this option on, each selector test's equal arm becomes the body of its own catch (T), the arm left after the last test becomes catch (...), and the setup blocks before the tests (the eh_exception() the bodies read) go in front of each body. A handler the printer cannot match to the pad's clause table (a test whose selector is not a typed catch of the pad, a selector read left in a body, a pad with no catch-all) keeps the merged header.
+- **When to flip:** Off by default: the split changes the catch structure of the output and the setup block is repeated in each catch, a readability judgement. Turn ON to read a multi-clause try as the C++ catch list it came from. Turn OFF to see the merged catch (A | B | ...) header.
+- **Where / provenance:** P9/readability-rewrites · unlace · presentation-default · unlace-1313
+- **Example:** `option itaniumcatchsplit on`
 
 ### `strcodelen` -- on | off, default `on`
 

@@ -7173,3 +7173,7 @@ The summary declines when `stackviews` or `stackalias` is enabled. Those policie
 retain transient physical stack writes, which can create an independent scalar
 in the tail of a later buffer. Their original call representation remains until
 that overlapping ownership can be represented without shrinking the buffer.
+
+### Solidity dispatcher names (option `evmselectors`)
+
+Default off. `evmselectors.rs` finds each `DUPn; PUSH4 <selector>; EQ; PUSH <target>; JUMPI` entry of a solc dispatcher (`dispatch_entries`, push immediates skipped) and computes selectors with a self-contained keccak-256. With the option on, `unlace_decomp::evmselectornames::seed` names each entry whose selector matches a signature, first from the option's TOML file (`signatures = [...]`), then the built-in ERC-20/721 list (`COMMON_SIGNATURES`), as a warning `evmselectors: 0x<selector> dispatches to <signature>` at the entry's JUMPI. Inert unless the image has an `evmstack` space. Naming is a comment only: the lifted operations are unchanged.

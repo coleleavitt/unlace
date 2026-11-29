@@ -1749,6 +1749,7 @@ fn run_pipeline(arch: &mut Architecture, fd: &mut Funcdata) -> UnlaceResult<int4
         crate::calleeretpurge::seed(arch, fd);
         crate::calleememory::seed(arch, fd);
         crate::honestgaps::seed(arch, fd);
+        crate::evmselectornames::seed(arch, fd);
     }
 }
 
@@ -2915,6 +2916,8 @@ fn decompile_func_full_with_objects_inner(
         crate::calleememory::seed(arch, &mut fd);
         // (unlace `honestgaps`) The prototypes the load withheld that this function meets.
         crate::honestgaps::seed(arch, &mut fd);
+        // (unlace `evmselectors`) The Solidity dispatcher entries the option names.
+        crate::evmselectornames::seed(arch, &mut fd);
         // Report a pass panic as a per-function failure at the driver boundary.
         let res =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pipeline(arch, &mut fd)));

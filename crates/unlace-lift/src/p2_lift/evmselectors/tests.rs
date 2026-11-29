@@ -36,7 +36,8 @@ fn dispatcher_entry_with_dup() {
         vec![DispatchEntry {
             selector: [0xa9, 0x05, 0x9c, 0xbb],
             target: 0x40,
-            offset: 0
+            offset: 0,
+            jumpi: 0x0a
         }]
     );
 }
@@ -98,4 +99,14 @@ fn first_signature_wins_on_duplicate_selector() {
     );
     assert_eq!(named[0].signature, Some("transfer(address,uint256)"));
     assert!(name_dispatch_entries(&[], &["balanceOf(address)"]).is_empty());
+}
+
+#[test]
+fn common_signatures_are_named() {
+    let hashes: Vec<[u8; 4]> = COMMON_SIGNATURES
+        .iter()
+        .map(|s| solidity_selector(s))
+        .collect();
+    assert!(hashes.contains(&[0x70, 0xa0, 0x82, 0x31]));
+    assert!(hashes.contains(&[0xa9, 0x05, 0x9c, 0xbb]));
 }

@@ -9914,6 +9914,25 @@ tier = "transform"
 symptoms = "if (a) goto L; if (b) goto L; where the source wrote one if over both conditions joined by or|several adjacent ifs each return the same constant"
 
 [[settable]]
+option = "evmselectors"
+values = "off|on|<file>"
+default = "off"
+destructive = false
+phase = "P2"
+subphase = "decode-error-policy"
+strength = "HARD"
+rewind = "P2"
+issue = "unlace-1258-evmselectors"
+summary = "Name each public function of a solc contract at its dispatcher branch. Every public function is reached through the dispatcher at the start of the runtime code, `DUPn; PUSH4 <selector>; EQ; PUSH <target>; JUMPI`, where the selector is the first four bytes of keccak-256 of the canonical signature, so the output shows a bare jump or a `sub_` label where a reader wants the function name. With `on`, each dispatcher entry whose selector matches the built-in ERC-20 and ERC-721 signatures gets `evmselectors: 0x<selector> dispatches to <signature>` as a warning at its JUMPI. A path names a TOML file that lists `signatures = [\"name(args)\", ...]`; those are matched first, the built-in list after. The file is read when the option is set, and a file that cannot be read or parsed is an error. Inert unless the image has an `evmstack` space."
+use_when = "Off by default. Turn on with a file of the contract's own signatures (from its ABI) to read which dispatcher branch is which function; `on` alone names the ERC-20 and ERC-721 functions only. Measure before changing the default: the warning is a naming hint, so it changes the text of every function on a dispatcher."
+example = "option evmselectors ./signatures.toml"
+source_decompiler = "unlace"
+inspiration = "original unlace lifter crates/unlace-lift-evm/src/solidity.rs (analyse: PUSH4 EQ dispatcher scan, names from a (signature, selector) table)"
+change_kind = "opt-in-tool"
+tier = "core"
+symptoms = "every public function of a solc contract prints as a bare jump or sub_ label|a dispatcher branch does not say which function it selects|a reader cannot tell which function an EVM dispatcher entry is"
+
+[[settable]]
 option = "honestgaps"
 values = "on|off"
 default = "off"

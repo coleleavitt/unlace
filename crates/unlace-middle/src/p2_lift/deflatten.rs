@@ -175,3 +175,6 @@ fn ends_in_cbranch(data: &Funcdata, bl: BlockId) -> bool {
         .and_then(|op| data.obank().get(op))
         .is_some_and(|op| op.code() == OpCode::CPUI_CBRANCH)
 }
+
+#[cfg(test)]
+mod tests;

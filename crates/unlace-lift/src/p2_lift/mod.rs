@@ -59,6 +59,7 @@ pub mod ptrauthtrap; // (unlace) drop the arm64e pointer-auth failure checks
 pub mod pushimmediateret; // (unlace) recover a one-store push-immediate/ret tail transfer as a branch
 pub mod rawswitch; // (unlace `rawswitch`) recover an x86-64 jump table from its cmp/ja/lea/movslq/jmp instructions
 pub mod retpolinethunk; // (unlace) a retpoline thunk recognized by its body is `call *%reg`
+pub mod riscvcsr; // (unlace `riscvcsr`) classify a RISC-V CSR instruction as one of the seven csr user-op forms
 pub mod sparcstructret;
 pub mod stackprobeloop;
 pub mod stringhashswitch; // (unlace) hash functions and a hash-to-string table for switches on a string hash

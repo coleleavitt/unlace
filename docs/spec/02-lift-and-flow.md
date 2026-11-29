@@ -7181,11 +7181,12 @@ Default off. `evmselectors.rs` finds each `DUPn; PUSH4 <selector>; EQ; PUSH <tar
 ## 2.19 RISC-V CSR user ops (option `riscvcsr`)
 
 Off by default. With `option riscvcsr on`, `p2_lift/riscvcsr.rs` runs in the flow hook
-right after the atomics rewrite, on each instruction's op list. An instruction whose ops
-read or write the `csreg` space is classified by three facts: whether it writes the CSR,
-whether it writes rd from the old CSR value (rd is a register other than offset 0, x0),
-and how the CSR write combines the old value (OR for a set, AND for a clear, else a
-replace). The seven forms map to the `riscv_*_csr` user ops, and the CSR writer (or the
-rd writer, for a read-only access) becomes the CALLOTHER with the CSR number and the
-written operand as inputs. The rd writer is destroyed when a CSR write remains. With the
-option off, or for a group that is not a CSR access, nothing changes.
+right after the atomics rewrite, on each instruction's op list. It finds the op that reads
+the `csreg` space (the read) and the op that writes it (the write), and rewrites both in
+place without deleting any op. The read becomes `riscv_read_csr(csr)` and keeps its output.
+The write becomes a user op with no output: `riscv_write_csr`, `riscv_set_csr` or
+`riscv_clear_csr`, with the stored value (for a set or clear, the mask, peeled from `~x`)
+as its second operand. A read-modify-write access (csrrs, csrrc, csrrw) therefore lowers to
+two user ops, the read and then the write, not the single `riscv_read_set_csr` form. The
+CSR number is the csreg offset divided by the register size. With the option off, or for an
+instruction this rewrite does not model, nothing changes.

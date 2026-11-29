@@ -41,8 +41,14 @@ fn build_manager() -> AddrSpaceManager {
 }
 
 fn build_fd(on: bool) -> Funcdata {
+    build_fd_with(on, true)
+}
+
+/// Like build_fd, with the NaN policy chosen by the caller: with nan_ignore_compare
+/// false, only the exact folds and inputs proven quiet by floatquiet may fire.
+fn build_fd_with(on: bool, nan_ignore_compare: bool) -> Funcdata {
     let mut ctx = ArchContext::new(build_manager());
-    ctx.nan_ignore_compare = true;
+    ctx.nan_ignore_compare = nan_ignore_compare;
     ctx.unlace_options.set(FloatIdentity(on));
     let glb = Rc::new(ctx);
     let ram = Rc::clone(glb.manage().get_space_by_name("ram").unwrap());
@@ -206,4 +212,88 @@ fn option_off_declines() {
     let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_ADD, &[x, nz], 8);
     assert_eq!(fire(&mut fd, op), 0);
     assert_eq!(code(&fd, op), OpCode::CPUI_FLOAT_ADD);
+}
+
+#[test]
+fn add_negated_second_operand_becomes_sub() {
+    let mut fd = build_fd(true);
+    let x = formal_input(&mut fd, 0x2000, 8);
+    let y = formal_input(&mut fd, 0x2008, 8);
+    let (_, neg) = emit(&mut fd, OpCode::CPUI_FLOAT_NEG, &[y], 8);
+    let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_ADD, &[x, neg], 8);
+    assert_eq!(fire(&mut fd, op), 1);
+    assert_eq!(code(&fd, op), OpCode::CPUI_FLOAT_SUB);
+    assert_eq!(input(&fd, op, 0), Some(x));
+    assert_eq!(input(&fd, op, 1), Some(y));
+}
+
+#[test]
+fn add_of_two_negations_becomes_sub_of_first_negation() {
+    let mut fd = build_fd(true);
+    let x = formal_input(&mut fd, 0x2000, 8);
+    let y = formal_input(&mut fd, 0x2008, 8);
+    let (_, neg_x) = emit(&mut fd, OpCode::CPUI_FLOAT_NEG, &[x], 8);
+    let (_, neg_y) = emit(&mut fd, OpCode::CPUI_FLOAT_NEG, &[y], 8);
+    // (-x) + (-y) matches the first negation arm: (-x) + b becomes b - x with b = -y.
+    let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_ADD, &[neg_x, neg_y], 8);
+    assert_eq!(fire(&mut fd, op), 1);
+    assert_eq!(code(&fd, op), OpCode::CPUI_FLOAT_SUB);
+    assert_eq!(input(&fd, op, 0), Some(neg_y));
+    assert_eq!(input(&fd, op, 1), Some(x));
+}
+
+#[test]
+fn div_one_over_x_is_left_alone() {
+    let mut fd = build_fd(true);
+    let x = formal_input(&mut fd, 0x2000, 8);
+    let one = fd.new_constant(8, ONE_8);
+    let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_DIV, &[one, x], 8);
+    assert_eq!(fire(&mut fd, op), 0);
+    assert_eq!(code(&fd, op), OpCode::CPUI_FLOAT_DIV);
+}
+
+#[test]
+fn strict_nan_policy_keeps_unquiet_mult_by_one() {
+    let mut fd = build_fd_with(true, false);
+    let x = formal_input(&mut fd, 0x2000, 8);
+    let one = fd.new_constant(8, ONE_8);
+    let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_MULT, &[x, one], 8);
+    assert_eq!(fire(&mut fd, op), 0);
+    assert_eq!(code(&fd, op), OpCode::CPUI_FLOAT_MULT);
+}
+
+#[test]
+fn strict_nan_policy_folds_mult_by_one_on_quiet_arithmetic_result() {
+    let mut fd = build_fd_with(true, false);
+    let x = formal_input(&mut fd, 0x2000, 8);
+    let z = formal_input(&mut fd, 0x2008, 8);
+    // An add always quiets its result, so the multiply by one may drop the quieting.
+    let (_, sum) = emit(&mut fd, OpCode::CPUI_FLOAT_ADD, &[x, z], 8);
+    let one = fd.new_constant(8, ONE_8);
+    let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_MULT, &[sum, one], 8);
+    assert_eq!(fire(&mut fd, op), 1);
+    assert_eq!(code(&fd, op), OpCode::CPUI_COPY);
+    assert_eq!(input(&fd, op, 0), Some(sum));
+}
+
+#[test]
+fn strict_nan_policy_keeps_unquiet_add_negative_zero() {
+    let mut fd = build_fd_with(true, false);
+    let x = formal_input(&mut fd, 0x2000, 8);
+    let nz = fd.new_constant(8, NEG_ZERO_8);
+    let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_ADD, &[x, nz], 8);
+    assert_eq!(fire(&mut fd, op), 0);
+    assert_eq!(code(&fd, op), OpCode::CPUI_FLOAT_ADD);
+}
+
+#[test]
+fn strict_nan_policy_still_folds_exact_negation() {
+    let mut fd = build_fd_with(true, false);
+    let x = formal_input(&mut fd, 0x2000, 8);
+    let z = formal_input(&mut fd, 0x2008, 8);
+    let (_, neg) = emit(&mut fd, OpCode::CPUI_FLOAT_NEG, &[x], 8);
+    let (op, _) = emit(&mut fd, OpCode::CPUI_FLOAT_SUB, &[z, neg], 8);
+    assert_eq!(fire(&mut fd, op), 1);
+    assert_eq!(code(&fd, op), OpCode::CPUI_FLOAT_ADD);
+    assert_eq!(input(&fd, op, 1), Some(x));
 }

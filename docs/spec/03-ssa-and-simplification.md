@@ -3835,8 +3835,11 @@ whose first input is the minuend `a`. `s` must be `INT_SRIGHT(d, W - 1)` of the 
 in place, so every reader of its output keeps its value; `d` and `s` are left to
 dead-code removal. The builtins are signed (`BUILTIN_MIN` / `BUILTIN_MAX`, printed as
 `min` / `max`): the sign of `d` decides the choice, so the result is the signed min or
-max only when `a - b` does not overflow, which is why the option defaults off. Not yet
-exercised by a stage test.
+max only when `a - b` does not overflow, which is why the option defaults off. The
+result is typed as a signed integer of the output size (inputs as signed integers of their size), as
+`abs` is in `coreaction_infertypes`. Stage tests `tests/stages/minmax-on.toml` and
+`minmax-off.toml` pin both settings; they were written without a run, so the printed spelling and the
+rule firing on the hand-assembled bytes are unconfirmed.
 
 **bitfieldarith** (unlace) —
 `crates/unlace-bandb-base/src/p3_dataflow/bitfieldarith.rs (RuleBitFieldArith)`,

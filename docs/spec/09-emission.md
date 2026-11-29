@@ -5291,6 +5291,17 @@ argument when the op has no result. The table covers:
   fourth argument, and its masked forms take the merge source first, as the
   Intel `_mm512_mask_ternarylogic_epi32(src, k, a, b, c, imm)` does.
 
+The AES, carry-less multiply, GFNI, VBMI multishift and SHA families are named
+the same way: `vaesenc_vaes` → `_mm256_aesenc_epi128` (the 128-bit form keeps
+the AES-NI name `_mm_aesenc_si128`), `vpclmulqdq` → `_mm512_clmulepi64_epi128`,
+`vgf2p8affineqb_avx512f` → `_mm512_gf2p8affine_epi64_epi8` (data first, matrix
+second, immediate last, as Intel's `(x, A, b)`), `vpmultishiftqb_avx512_vbmi` →
+`_mm512_multishift_epi64_epi8`, and the legacy SSE SHA forms `sha256rnds2_sha` →
+`_mm_sha256rnds2_epu32` (16-byte results only). The VNNI, IFMA, BITALG and
+VPOPCNTDQ forms are tagged `_avx512_vnni`, `_avx512_ifma`, `_avx512_bitalg` and
+`_avx512_vpopcntdq` in the spec, and the name split reads that tag whole; before
+this the earlier `_avx512` arms never matched those names.
+
 The element-pair conversions are named from the element pair, as IDA 9.5's
 avxlifter names them (`vpmovsxbw` → `_mm256_cvtepi8_epi16`, `vpmovzxdq` →
 `_mm256_cvtepu32_epi64`; the width comes from the result). The truncating and
@@ -5318,10 +5329,11 @@ is unaffected. Changes 0/675 datatest assertions; the stage test
 check. Pinned by `tests/stages/avxintrinsics.toml`.
 
 Not done (the rest of IDA's avxlifter): AVX-512 compress and expand, gather and
-scatter, the k-mask ops, FP16, VNNI, IFMA, BF16, popcnt, permutex2var (a
+scatter, the k-mask ops, FP16, BF16, permutex2var (a
 merge-masked `vpermi2` writes its index operand, so the generic `_mask`
-rewrite would order its arguments wrongly), multishift, GFNI, VAES, CLMUL and
-SHA, which keep their SLEIGH names; vector datatypes (`__m256`), re-fusing
+rewrite would order its arguments wrongly), and the float16 conversions
+(`vcvtph2ps` and `vcvtps2ph`, whose source and result differ in element kind),
+which keep their SLEIGH names; vector datatypes (`__m256`), re-fusing
 the per-lane SLEIGH bodies of VEX float ops into one vector op, folding
 AVX-512 `conditionalAssign` mask chains into `_mask_`/`_maskz_` forms, and a
 vector-register calling convention. A trial cspec with `YMM0`-`YMM7` input

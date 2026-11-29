@@ -1962,6 +1962,13 @@ at the match (01 §1.4).
   the call spec already carries, and the pass never changes it
   (`spsolve.rs (stated)`).
 
+  A user pin (`Override::stack_pin`, kept per function on its override) is
+  one more equation: where the walk reaches the instruction at the pinned
+  address, the stack pointer entering it must equal the entry one plus the
+  pinned delta. The pins take part in the same solve, so they hold only on the
+  x86-32 ELF path that the pass runs on. Nothing sets a pin yet; the option
+  that does is not in the tree.
+
   With every call unknown at zero the system usually holds; then only the
   proven extrapops are applied and nothing else changes. Otherwise each
   remaining call is one of two kinds (`spsolve.rs (classify)`). Code of

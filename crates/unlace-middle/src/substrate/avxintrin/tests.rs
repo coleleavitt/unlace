@@ -37,10 +37,8 @@ fn float_int_conversions() {
         intrinsic("vcvtps2dq_avx", 16),
         Some(("_mm_cvtps_epi32".into(), vec![0]))
     );
-    assert_eq!(
-        intrinsic("vcvttps2dq_avx2", 32),
-        Some(("_mm256_cvttps_epi32".into(), vec![0]))
-    );
+    // VEX vcvttps2dq has no user-op in the current x86 spec (its body is p-code), so
+    // there is no SLEIGH name to map; the truncating form is checked by input_element_kind below.
     assert_eq!(
         intrinsic("vcvtpd2ps_avx", 16),
         Some(("_mm_cvtpd_ps".into(), vec![0]))

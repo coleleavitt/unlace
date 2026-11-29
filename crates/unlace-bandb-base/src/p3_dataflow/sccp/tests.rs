@@ -41,6 +41,7 @@ fn constants_fold_through_an_op() {
                 SccpDef::Op {
                     inputs: vec![0],
                     eval: add_one,
+                    mask: u64::MAX,
                 },
             ),
         ],
@@ -151,4 +152,30 @@ fn meet_is_the_greatest_lower_bound() {
     assert_eq!(SccpLat::Const(4).meet(SccpLat::Const(4)), SccpLat::Const(4));
     assert_eq!(SccpLat::Const(4).meet(SccpLat::Const(5)), SccpLat::Bottom);
     assert_eq!(SccpLat::Bottom.meet(SccpLat::Top), SccpLat::Bottom);
+}
+
+fn add_two(a: &[u64]) -> u64 {
+    a[0].wrapping_add(a[1])
+}
+
+#[test]
+fn a_result_wraps_at_the_width_of_its_op() {
+    // A 1-byte INT_ADD of 0xff and 1 is 0, not 0x100.
+    let g = SccpGraph {
+        values: vec![
+            value(0, SccpDef::Const(0xff)),
+            value(0, SccpDef::Const(1)),
+            value(
+                0,
+                SccpDef::Op {
+                    inputs: vec![0, 1],
+                    eval: add_two,
+                    mask: 0xff,
+                },
+            ),
+        ],
+        terms: vec![SccpTerm::Exit],
+    };
+    let s = solve_sccp(&g, 0).unwrap();
+    assert_eq!(s.values[2], SccpLat::Const(0));
 }

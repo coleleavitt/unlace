@@ -1084,7 +1084,11 @@ copies, casts, extensions and integer arithmetic, is named `len` (`i < len`, `i 
 and the pointer local a `LOAD` or `STORE` address adds a counter-derived index to,
 through a `PTRADD` or an `INT_ADD`, is named `buf` (`buf[i]`). Neither is a loop
 counter, so neither moves a counter's name; a bound or base that is also a counter,
-or a local that is not a pointer, names nothing. The option is off by default because it renames locals that other
+or a local that is not a pointer, names nothing. A local that a `COPY` of a
+callee-saved register writes (`rbx`, `r12`..`r15`, `rbp`, AArch64 `x19`..`x28`,
+the register named through the translator, lower-cased) is named `saved_<reg>`
+(`saved_rbx = rbx`); it ranks below a loop bound and an array base and above the
+local's type. The option is off by default because it renames locals that other
 features' stage assertions and CLI tests spell as `vN`.
 
 **A local is named from the fields and the type it meets (`flownames`,
@@ -4598,3 +4602,20 @@ Off, no op is added and the phi keeps the stack pointer's storage name. Stage
 tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 
 **User variable directives.** `split`, `map` and `noprop` are in the `--assert` grammar and are stored in a project as verbatim rows, so a project written today keeps its meaning when the stages land. No stage applies them yet: each one is reported on its own row with the reason `parsed, but no engine stage applies it yet`, and the output of the run is unchanged. A directive is never dropped silently.
+
+
+### (unlace) `straightenpairs` -- two aligned stack words as one 8-byte hint
+
+Option `straightenpairs` (default **off**, issue #1170). The stack-layout merge
+(`crates/unlace-middle/src/p6_variables/varmap.rs`, `ScopeLocal::restructure`)
+keeps one `RangeHint` per stack word. With the option on, two adjacent 4-byte
+hints at `sstart` and `sstart + 4`, with `sstart` on an 8-byte boundary, both
+fixed, unlocked, and of unknown or integer metatype, join into one 8-byte hint
+of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
+`join`). The join runs only in the non-overlapping branch, before
+`attempt_join`.
+
+The Hex-Rays callback this mirrors also requires the joined type to read back as
+one whole at the use's offset. unlace does not check that yet: the predicate
+sees no use, so the option is a reading of alignment and adjacency. Measure on
+the run lane before flipping it on by default.

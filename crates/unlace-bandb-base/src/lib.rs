@@ -60,6 +60,7 @@ pub fn provide_all(slots: &mut crate::passhooks::UnlaceHookSlots) {
     crate::spsolve::provide(slots);
     crate::stackparamalign::provide(slots);
     crate::vectorabi::provide(slots);
+    crate::sysveightbyte::provide(slots);
     crate::floatregister::provide(slots);
     crate::inputparamgap::provide(slots);
     crate::inputrefinement::provide(slots);

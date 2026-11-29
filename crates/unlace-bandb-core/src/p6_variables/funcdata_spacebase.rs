@@ -686,6 +686,11 @@ impl FuncdataSpacebaseExt for Funcdata {
         );
 
         // gatherVarnodes(*fd): a data-type hint per live (stack, off) Varnode.
+        state.straighten_pairs = self
+            .get_arch()
+            .unlace_options
+            .get::<unlace_middle::straightenpairs::StraightenPairs>()
+            .0;
         self.gather_varnodes(&space, &mut state);
         // gatherOpen(*fd): the open/array references the alias checker finds.
         let unbounded = self.gather_open(&space, &mut state, bounds.as_ref());

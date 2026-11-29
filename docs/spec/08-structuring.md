@@ -1360,14 +1360,17 @@ block `e` for one external in-edge. An entry with one out-edge uses `Funcdata::n
 primitive `returndupcalls` drives): the copy keeps the entry's out-edge and takes that predecessor. An
 entry ending in a two-way CBRANCH uses `Funcdata::node_split_through_cbranch`: the copy keeps the
 conditional branch and both out-edges in order, and each successor gains one MULTIEQUAL input for the
-copy. The region loses an entry per split and becomes a natural loop once one is left. *Bounds/failure:*
+copy. The region loses an entry per split and becomes a natural loop once one is left. An entry ending in an indirect BRANCHIND with two or more out-edges (a switch dispatch) uses
+`Funcdata::node_split_through_switch`: the copy keeps the BRANCHIND and its out-edges in order, and
+gets its own copy of each jump table that dispatched through the original, linked to the clone.
+*Bounds/failure:*
 `e` must have at least two in-edges. Both primitives refuse a call, a tied output, a non-BRANCH/CBRANCH
 branch, and a value read outside the two blocks except through a successor's MULTIEQUAL; the
 single-successor form may also route such a value through the merge it inserts, which the two-successor
 form does not. A refused entry is skipped for the next candidate. At most `MAX_IRREDUCIBLE_SPLITS` = 16
 splits per function, each logged `irreduciblesplit:`. *Scope:* original unlace (`origin/master`,
 `unlace-struct/src/node_split.rs`) duplicates every multi-predecessor entry block, including entries with
-several out-edges; main has no primitive for that, so this port takes one- and two-way entries and leaves
+several out-edges; main has no primitive for that, so this port takes one-way, two-way and switch (BRANCHIND) entries and leaves
 the rest goto-shaped. Off by default because the copy grows the code.
 
 ### loopbreak_recovery — `goto` → `break;` (Ghidra `scopeBreak`, angr-surfaced)
@@ -1390,6 +1393,10 @@ label-marked and the dead label disappears (`continue` needs no handling
 here — loop construction already tags back-edge gotos). *Failure:* an edge
 whose target is not exactly the innermost loop successor is left a real
 goto. Flipped on by DIV-10.
+
+### loopexitmerge — a goto out of an infinite loop folds into its breaks (default off)
+
+`crates/unlace-ctree/src/loopexitmerge.rs`, run as a `Rewritten` row of the printer's tree schedule (option `loopexitmerge`, default off). An infinite loop qualifies when every `break` of its body sits in one arm of an `if (c)` and its body holds exactly one goto, in the other arm, and both arms are pure control (gotos, nested ifs with no pre-test statement, sequences and labels). The goto becomes a `break`, and `if (c') goto T;` is inserted right after the loop, with `c' = c` for a goto in the then arm and `c' = !c` otherwise. The arms write nothing, so `c` still holds its exit value after the loop: the break path falls through to the rest unchanged and the goto path reaches `T` as before. Not done: arms that print a statement, a condition with a pre-test statement, and loops with more than one goto in the goto arm. The rewrite is not yet measured on the decbench corpus, so it ships off.
 
 ### gotonext — jumps to where control goes anyway (Ghidra `gotoPrints`)
 
@@ -2046,3 +2053,20 @@ Nothing in the default pipeline calls it yet, so it changes no output. Wiring it
 region structurer as the goto-free fallback for regions the fixed schemas reject (today
 those fall back to CollapseStructure and emit gotos) is the remaining step, and it will
 ship behind a default-off option with its row here.
+
+The refinement step (`reachingconditions/refine.rs`) is also pure and unwired. It factors the
+conjuncts shared by every term out of a node's disjunction, `OR_i (C AND R_i) = C AND OR_i R_i`,
+so a condition prints once per shared guard. It also groups nodes whose condition is a single
+`CaseEq` on one selector with distinct values, and such a group is mutually exclusive and can
+be emitted as one `switch`. Neither changes output until the region structurer calls it.
+
+## 8.7 If-then with a false-edge clause (option `regionifthenfalse`)
+
+The region structurer's if-then schema (`try_if_then_true_clause`) folds a clause only when it is the
+true successor of a 2-out condition. Ghidra's `ruleBlockIf` also folds the `i == 0` arm: the clause is the
+false successor and reconverges to the true successor. `try_if_then_false_clause` ports that arm. It
+negates the condition (edge swap, plus the CBRANCH flip recorded in `pending_flips`), so the clause
+becomes the true edge, and wraps it in `BlockIf(!cond, clause)`.
+
+Gated by `regionifthenfalse` (default **off**). Off is byte-identical to the true-clause-only schema.
+Only a `BlockCopy` head is accepted, since that is the block whose CBRANCH the pending flip realizes.

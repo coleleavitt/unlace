@@ -4578,6 +4578,18 @@ highs take part in the solve, since they carry facts to the named highs they pri
 
 The shadow compares each named high's class with `typeround::vote_for` and
 classifies the pair as `Agree`, `VoteVetoed`, `SolverMissed`, `VoteMissed`, or
+`Flip`. It changes no declaration and no output, and takes no option. A flip
+decision waits for a measurement of these counts over the corpus. Pointer-ness is
+not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
+as `Conflict`.
+
+(unlace) **A float value carried by a bit-copy.** `global_read` and `argument_vote` in `crates/unlace-bandb-core/src/p5_types/floatreg.rs` follow a value through `COPY` and through `SUBPIECE(x, 0)` of an `INT_ZEXT` of a same-width source (`movq xmm0, rax` is `xmm0 = zext(rax)`, and a double the call takes from `xmm0` is `SUBPIECE(xmm0, 0)`). Both ops copy the source's bits unchanged, so the float vote reaches the register's real source. A `SUBPIECE` at any other offset, or one whose source width differs, stops the walk.
+||||||| 391191adc8
+`Flip`. It changes no declaration and no output, and takes no option. A flip
+decision waits for a measurement of these counts over the corpus. Pointer-ness is
+not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
+as `Conflict`.
+
 `Flip`. A class that holds a pointer fact is `Solved::Pointer` and absorbs the integer
 facts that join it; the pointer class agrees with a vote that names no signedness and
 flips against one that does. It changes no declaration and no output, and takes no

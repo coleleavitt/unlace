@@ -9734,7 +9734,9 @@ both
   a `.comment` record that names GCC or clang (`GCC: (GNU) 15.2.0`, `clang version 18.1.3`; not
   an image with a `rustc version` record) selects the files whose name or header library name
   is that compiler's runtime (libgcc, libstdc++; compiler-rt, libc++) (`analyzers/flirt/cruntime.rs`).
-  The order does not change the arbitration, which scores candidates rather than taking the first. When
+  The order does not change the arbitration, which scores candidates rather than taking the first.
+  `tools/flirt_crt_packs.sh` builds the glibc and libgcc packs from the host's `libc.a` and `libgcc.a` into
+  `$XDG_CACHE_HOME/unlace/flirt` (not committed). Their header library names carry the release (`glibc-2.43`, `libgcc-15.3.0`). When
   signature files were given and none is that runtime, the pass reports the compiler and its release on stderr.
   A signature header records a release only in its library name (`libgcc 15.2.0`); when it does, a family file
   built for another release is reported on stderr too, and a file without one is not. Whether the packs IDA ships name a release is not measured.

@@ -2967,6 +2967,14 @@ decomp_command!(
             if dcp.conf.is_none() {
                 return Err(IfaceError::execution("No load image present"));
             }
+            if dcp.conf.as_ref().is_some_and(|p| {
+                p.arch()
+                    .unlace_options
+                    .get::<unlace_decomp::coreoptions::BudgetGoto>()
+                    .0
+            }) {
+                dcp.follow_stopped_flow();
+            }
             let fd = dcp.fd.take().expect("fd checked non-None above");
             let (text, spent) = {
                 let prog = dcp.conf.as_mut().expect("conf checked non-None above");

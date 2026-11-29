@@ -127,6 +127,10 @@ fn run_cli() -> ExitCode {
         eprintln!("error: {e}");
         return ExitCode::from(2);
     }
+    if let Err(e) = args::take_global_noret_rules(&mut rest) {
+        eprintln!("error: {e}");
+        return ExitCode::from(2);
+    }
     // Every gate read on this thread reads the invocation's load options; a
     // newer scope below replaces it once the image selection is complete.
     let _image = loadtime::invocation_options().enter();

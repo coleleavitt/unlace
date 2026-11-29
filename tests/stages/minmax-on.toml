@@ -1,0 +1,47 @@
+# Branch-free min and max (option minmax, GH-1251). Two functions, each
+# written the way a compiler lowers the select without a branch, for x86-64:
+#
+#   mn(a, b): d = a - b; s = d >> 31 (arithmetic); return b + (d & s)   == min(a, b)
+#   mx(a, b): d = a - b; s = d >> 31 (arithmetic); return a - (d & s)   == max(a, b)
+#
+# Bytes (edi = a, esi = b), mn at 0x100000, mx at 0x100010:
+#   89f8 29f0 89c2 c1fa1f 21c2 89f0 01d0 c3   (mn)
+#   89f8 29f0 89c2 c1fa1f 21c2 89f8 29d0 c3   (mx)
+#
+# Assembled by hand from the ModRM encodings; not run. Each of minmax-on.toml
+# and minmax-off.toml loads this same image; the pair pins both settings.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'mn' },
+    { space = 'ram', offset = '0x100010', name = 'mx' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '89f829f089c2c1fa1f21c289f001d0c389f829f089c2c1fa1f21c289f829d0c3'
+
+[script]
+commands = [
+    'option minmax on',
+    'lo fu mn',
+    'decompile',
+    'print C',
+    'lo fu mx',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'mn prints as min(a, b)'
+min = 1
+regex = 'min\(.*,.*\)'
+
+[[match]]
+name = 'mx prints as max(a, b)'
+min = 1
+regex = 'max\(.*,.*\)'

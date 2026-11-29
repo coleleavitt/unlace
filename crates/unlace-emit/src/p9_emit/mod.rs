@@ -49,6 +49,7 @@ pub mod goatomicreturn;
 pub mod gobyteextract;
 pub mod gobyteview;
 pub mod godefer;
+pub mod godefer_exits; // (unlace) the exit order of a Go function's deferred calls
 mod goitabcall;
 mod gomethod;
 pub mod goorderedcompare;

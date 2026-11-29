@@ -26,6 +26,7 @@ pub mod castnarrow; // (unlace) a narrowing C's own assignment, argument or retu
 pub mod castsign; // (unlace) signed declarations for frame locals and the readers signedness vetoes
 pub mod castternary; // (unlace) a conditional arm keeps no cast the conditional performs
 pub mod castwiden; // (unlace) a 64-bit widening C performs by itself keeps no cast
+pub mod catchsplit; // (unlace `catchsplit`) one catch per clause of a landing pad
 pub mod cfstr; // (unlace) CFSTR("...") for a Mach-O __cfstring entry
 pub mod charnum; // (unlace) non-printable char constants as numbers in comparisons and arithmetic
 pub mod constright; // (unlace) value-first ordered comparisons against a constant
@@ -61,6 +62,7 @@ mod gozerorecord;
 pub mod halfstore;
 pub mod infloopstyle;
 pub mod itaniumthrow; // (unlace `itaniumeh`) an Itanium `__cxa_throw` prints as `throw`
+pub mod itaniumthrowfold; // (unlace `itaniumthrowfold`) `throw T(args)` from the allocate, construct and throw calls
 pub mod javanew; // (unlace) `new T(args)` from an allocation and its <init> call
 pub mod labelstmt; // (unlace) every printed C label labels a statement
 mod lanetrace;

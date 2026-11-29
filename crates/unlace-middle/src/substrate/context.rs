@@ -991,6 +991,9 @@ pub struct ArchContext {
     pub image_windows_user: bool,
     /// (unlace `vaargaapcs`) An AArch64 image outside Apple and Windows: its va_list is the AAPCS64 struct.
     pub aapcs64_va_list: bool,
+    /// (unlace `hideframekinds`) The image is x86-64 (`x86:LE:64` archid): with `image_windows_user`
+    /// the Microsoft x64 shadow region is the 32 bytes above the return address.
+    pub x86_64_image: bool,
     /// AArch64 integer division returns zero for a zero divisor.
     pub go_keep_divide_checks: bool,
     /// Attempt conversion of `whiledo` loops to `for` loops (C++
@@ -1303,6 +1306,7 @@ impl ArchContext {
             syscall_regs_userops: Vec::new(),
             windows_cspec: false,
             aapcs64_va_list: false,
+            x86_64_image: false,
             image_windows_user: false,
 
             go_keep_divide_checks: false,

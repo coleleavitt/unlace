@@ -658,6 +658,13 @@ impl PrintC {
         {
             return true;
         }
+        if self
+            .itanium_throw_folds
+            .values()
+            .any(|fold| fold.alloc_op == op || fold.ctor_op == op)
+        {
+            return true;
+        }
         if self.java_ctor_calls.get(&op) == Some(&crate::javanew::CtorCall::Implicit) {
             return true;
         }
@@ -825,6 +832,7 @@ impl PrintC {
             my_pending_indent = self.emit.pending_fired_indent(my_pending_gen);
         }
 
+        self.emit_exit_calls(fd, arch, ret_op);
         let stmt_markup = self.op_markup(fd, ret_op);
         let sid = self.emit.begin_statement(&stmt_markup);
         self.emit.tag_op(

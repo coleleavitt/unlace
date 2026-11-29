@@ -843,6 +843,27 @@ impl AliasChecker {
         vn_offset >= self.alias_boundary
     }
 
+    /// (unlace #871) The gathered pointers a call can reach: `(base, start)` for each
+    /// local-region pointer that `has_local_alias` counts. Empty when the stack grows
+    /// positive, since `has_local_alias` answers `false` there.
+    pub fn local_pointers(
+        &mut self,
+        access: &mut dyn AliasGatherAccess,
+    ) -> Vec<(crate::context::VarnodeId, uintb)> {
+        if !self.calculated {
+            self.gather_internal(access);
+        }
+        if self.direction == -1 {
+            return Vec::new();
+        }
+        self.add_base
+            .iter()
+            .zip(self.alias.iter())
+            .filter(|(_, start)| **start >= self.local_boundary)
+            .map(|(ab, &start)| (ab.base, start))
+            .collect()
+    }
+
     /// (unlace) The gathered pointers split by `direct`: [`Self::has_local_alias`]'s
     /// boundary drawn from the local ones it rejects, and `(start, bytes)` for
     /// each it accepts. Computed once per gather, and again after

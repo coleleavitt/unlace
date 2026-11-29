@@ -1831,7 +1831,10 @@ fn propagate_subpiece(
 }
 
 /// C++ `TypeOpSubpiece::computeByteOffsetForComposite` (typeop.cc:2197).
-fn compute_byte_offset_for_composite_subpiece(data: &Funcdata, op: OpId) -> Option<int4> {
+pub(crate) fn compute_byte_offset_for_composite_subpiece(
+    data: &Funcdata,
+    op: OpId,
+) -> Option<int4> {
     let o = data.obank().get(op)?;
     let out = o.get_out()?;
     let in0 = o.get_in(0)?;

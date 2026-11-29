@@ -2360,6 +2360,25 @@ tier = "transform"
 symptoms = ["a reused stack slot is assigned a value of an incompatible type", "two object views of one frame address become unrelated local variables"]
 
 [[option]]
+option = "hideframekinds"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P6"
+subphase = "frame-kinds"
+strength = "HARD"
+rewind = "P6"
+issue = "#1339"
+summary = "Leave callee-saved stash and Microsoft x64 shadow-space frame slots out of the variables report."
+use_when = "Enable when the variables report lists a saved register (rbx, rsi, rdi, r12-r15 entry values) or the Win64 home area as a local. Default off: the slots are still recovered and kept in the frame, only the report omits them."
+example = "option hideframekinds on"
+source_decompiler = "unlace"
+inspiration = "Unlace #1339: frame slot kinds"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = ["a saved register is listed as a local variable in the variables report", "a Microsoft x64 shadow-space slot is listed as a local variable in the variables report"]
+
+[[option]]
 option = "budgetgoto"
 values = ["on", "off"]
 default = "off"
@@ -3633,6 +3652,25 @@ tier = "transform"
 symptoms = ["goto into the middle of a loop that has two entrances", "a loop with two entry points rendered with goto labels", "irreducible region left as goto-shaped control flow"]
 
 [[option]]
+option = "protorank"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P4"
+subphase = "prototype-source"
+strength = "HARD"
+rewind = "P4"
+issue = "1285"
+summary = "Rank each load-time function prototype by where it came from (DWARF or C++ debug signature above a by-name or address-keyed signature table) and let the rank decide how a second source merges into it. A better source takes the prototype's shape, a worse one only fills the slots the better one leaves unknown, and sources of equal rank merge slot by slot as before. Without this option every parked prototype merges slot by slot whatever its source, so a weaker table can reshape a stronger debug signature."
+use_when = "Off by default: the rank order is a judgement call, since a debug signature with fewer parameters than a table is not always the better one. Flip on to test whether a DWARF signature should win the arity of a libc or by-name table. Measure on a binary with debug info (ls.debug) before any default flip; the effect on decbench is not measured yet. Off, no rank is consulted and output is unchanged."
+example = "option protorank on"
+source_decompiler = "unlace"
+inspiration = "original unlace origin/master signature.rs SignatureRank (merge, merge_same_rank)"
+change_kind = "type-inference"
+tier = "transform"
+symptoms = ["a libc or by-name table with more parameters reshapes a DWARF signature it should only fill", "a debug signature with fewer parameters loses to the arity of a table"]
+
+[[option]]
 option = "foldcallret"
 values = ["on", "off"]
 default = "on"
@@ -4070,25 +4108,6 @@ tier = "analysis"
 symptoms = ["a this of a std container prints as a bare vector", "a template class's this prints without its template arguments", "vector *this where std::vector<int> *this is meant"]
 
 [[option]]
-option = "cppstlnames"
-values = ["on", "off"]
-default = "off"
-destructive_as_default = false
-phase = "P1"
-subphase = "external-refinement"
-strength = "HARD"
-rewind = "P1"
-issue = "unlace-analysis-cppsig"
-summary = "Name the `this` of a member function of a standard-library container by the canonical spelling its demangled scope gives. With the option on, a member of `std::vector<int, std::allocator<int> >` takes `std::vector<int> *this`, from the recogniser that reads the container kind and its template arguments, without the printer's `cppshortnames` pass. A non-container template class, a non-template class, a parameter type and the function name are unchanged. Applies to the proven and inferred tiers of `cppsig`."
-use_when = "Turn on for a C++ binary whose container members should show the element type on `this` and where `cppshortnames` is off. Off by default: the recogniser keys on the demangled name alone and no DWARF or layout check confirms the container yet. Not yet measured on a corpus."
-example = "option cppstlnames on"
-source_decompiler = "unlace"
-inspiration = "The archived unlace cpp_stl recogniser (issue #1343), ported in #1614."
-change_kind = "analysis-enablement"
-tier = "analysis"
-symptoms = ["a member of a std container with this spelled as a bare vector", "vector *this where std::vector<int> *this is meant"]
-
-[[option]]
 option = "cppshortnames"
 values = ["on", "off"]
 default = "off"
@@ -4372,6 +4391,25 @@ inspiration = "Hex-Rays types a pointer from its loads instead of casting each u
 change_kind = "type-inference"
 tier = "transform"
 symptoms = ["a call result declared long and dereferenced as *(T *)(v1 + k)", "a pointer loaded from a structure is declared long and cast at every use"]
+
+[[option]]
+option = "ptrfromscaled"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P5"
+subphase = "type-propagation"
+strength = "HARD"
+rewind = "P5"
+issue = "unlace-ptrfromscaled"
+summary = "Let the parameter pointer walk (ptrfromuse) pass through an INT_ADD whose variable addend is a scaled index: INT_LEFT(x, c) with 0 < c < 64, or INT_MULT(x, k) with k above 1. Then base + (i << 2) and base + i * 24 are subscripts of base, so the walk reaches the LOAD or STORE the sum feeds and can offer the void * candidate. Upstream treats a variable addend as neutral and never sees that use."
+use_when = "Turn on for -O2 code where a pointer parameter is indexed by a scaled value and prints as long (a[i] over a 4 or 8 byte element, or s[i].b over a struct array). Leave off to keep the walk unchanged. Measure on a decbench sweep before a default decision."
+example = "option ptrfromscaled on"
+source_decompiler = "unlace"
+inspiration = "Original unlace type_infer detect_array_strides (issue #1356): an INT_ADD addend of the form idx * K or idx << K marks an array subscript."
+change_kind = "type-inference"
+tier = "transform"
+symptoms = ["a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast", "a[i] over a 4 byte array prints as a byte offset on an -O2 loop"]
 
 [[option]]
 option = "charptr"
@@ -6141,6 +6179,25 @@ tier = "analysis"
 symptoms = ["j_printf gets no printf prototype", "__imp_exit is not marked no-return", "a flirt-named memcpy_0 has no memcpy prototype", "a mach-o or coff name with a leading underscore misses its libc prototype"]
 
 [[option]]
+option = "noretrules"
+values = ["off", "<path>"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-i1151"
+summary = "Give the no-return pass a rename rule file for this run (a `name ptn rpl` file: ptn is a regex, searched in each function name, and the first match is replaced by rpl, as IDA's noret.cfg does with PCRE2). A function whose renamed name is a listed no-return name counts as no-return, so a wrapper family around exit or abort is recognized. The file is read at load file, and it sets the same rule file as --noret-rules, so it overrides UNLACE_NORET_RULES and the flag. off clears it."
+use_when = "Off (default: the shipped data/NoReturnRenames rules only). Set a file when a binary calls its own wrappers, such as __memcpy_chk_fail or a project's die_*, that end in exit or abort, and a caller shows a spurious goto or while(true) after the call. A rule that misses leaves the function returning, as before."
+example = "option noretrules ./noret-rules.txt"
+source_decompiler = "unlace"
+inspiration = "IDA 9.5 noret.cfg reader (sub_511080, sub_512400): PCRE2 patterns compiled as /ptn/x with substitute_extended and replace=rpl"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["a project wrapper around exit or abort leaves a dead fall-through after each call", "a caller of a wrapper family prints a goto or while(true) loop after the wrapper call", "a wrapper named like __x_chk_fail is not treated as no-return"]
+
+[[option]]
 option = "codestrings"
 values = ["on", "off"]
 default = "on"
@@ -6709,6 +6766,25 @@ inspiration = "Ghidra createFunctionIfMissing deferred to the first getFunctionA
 change_kind = "speed"
 tier = "analysis"
 symptoms = ["unlace decompile on a large c++ .so needs ~750 MB for one function", "read symbols dominates a single-function run on an entry-dense image"]
+
+[[option]]
+option = "dwarf_cfa_calib"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "1279"
+summary = "Calibrate DWARF stack locals onto the stack slots the decompiler resolved: when the .eh_frame CFA of a frame-pointer function is RBP plus k, a nonzero k is applied as a shift to every DW_OP_fbreg local, but only if the unshifted offsets land on no resolved slot and the shifted ones land on at least two. The function is then decompiled again with the shifted locals."
+use_when = "Off (default) keeps every DW_OP_fbreg local at call_frame_cfa plus fbreg. On shifts them for a frame-pointer function whose locals would otherwise miss their slots; leaf functions are never shifted."
+example = "option dwarf_cfa_calib on"
+source_decompiler = "unlace"
+inspiration = "unlace calibrate_dwarf_offsets (archived)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["a -g binary names a stack local but its declaration is at the wrong frame offset", "a DWARF local is missing from a frame-pointer function while its slot is accessed"]
 
 [[option]]
 option = "objc"
@@ -8552,6 +8628,25 @@ inspiration = "Hex-Rays microcode structure-copy recognition (hexx64 sub_4C8BB0 
 change_kind = "presentation-default"
 tier = "transform"
 symptoms = ["a struct copy prints as memcpy(d,s,0x18) where both sides have the same struct type", "a by-value struct assignment or return reads as a memcpy call", "memcpy(&v1,a0,sizeof) copies one whole record into a local of that record type"]
+
+[[option]]
+option = "itaniumthrowfold"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "readability-rewrites"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-1313"
+summary = "Print a C++ throw of a fresh object as `throw T(args)`. Itanium compiles `throw T(a);` to `p = __cxa_allocate_exception(sizeof T)`, a call of the constructor `T::T(p, a)`, and `__cxa_throw(p, &typeinfo for T, dtor)`. With this option on, the throw prints as `throw T(a)` and the allocate and constructor statements are dropped. The fold needs the object to be a fresh allocation whose constructor call sits in the same basic block, with nothing else reading the object in between, and the constructor's name to spell its class (`T::T` or `ns::T::T`); a stripped or mangled constructor name folds nothing. The constructor's arguments after the object keep their own order."
+use_when = "Off by default: the fold removes two statements and prints the constructor's arguments inside the throw, a readability judgement. Turn ON to read a throw as the C++ it came from. Turn OFF to see the allocate, the constructor and the `throw *p` the binary has."
+example = "option itaniumthrowfold on"
+source_decompiler = "unlace"
+inspiration = "C++ source spells a throw of a fresh object as one expression; the binary splits it into an allocation, a constructor call and the throw"
+change_kind = "presentation-default"
+tier = "core"
+symptoms = ["a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p", "the thrown type appears only in the typeinfo argument of __cxa_throw"]
 
 [[option]]
 option = "sysveightbyte"

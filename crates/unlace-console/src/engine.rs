@@ -625,6 +625,9 @@ pub struct ConsoleProgram {
     /// typelock|namelock stack symbol — the same path the console `map addr` directive
     /// uses. Real-ELF DWARF path only (empty on the XML datatest path).
     dwarf_locals: Vec<(u64, String, Rc<unlace_decomp::dtype::Datatype>, i64)>,
+    /// (unlace `dwarf_cfa_calib`) Parallel to `dwarf_locals`: whether each local may take the
+    /// CFA-RBP shift (scalar variables only; parameters and aggregates stay raw).
+    dwarf_local_shiftable: Vec<bool>,
     /// (unlace `dwarf_cfa_calib`) The per-FDE `CFA = RBP + k` constant from `.eh_frame`,
     /// keyed by function entry (x86-64 only). Read by the calibration in `IfcDecompile`.
     dwarf_cfa_deltas: std::collections::BTreeMap<u64, i64>,
@@ -5398,6 +5401,7 @@ fn empty_program(
         pending_entry_thumb: None,
         analysis_code_space: None,
         dwarf_locals: Vec::new(),
+        dwarf_local_shiftable: Vec::new(),
         dwarf_cfa_deltas: Default::default(),
         libctypes_glibc: false,
         libctypes_refused: false,
@@ -8942,8 +8946,11 @@ fn commit_analysis_output(
             *first = Rc::clone(st);
         }
         let name = pieces.name.clone();
-        prog.arch_mut()
-            .merge_function_prototype_pieces(&name, pieces);
+        prog.arch_mut().merge_function_prototype_pieces(
+            &name,
+            unlace_decomp::protorank::ProtoRank::Library,
+            pieces,
+        );
     }
 
     // 5c. Library prototypes bound by ENTRY ADDRESS. Same
@@ -8957,8 +8964,11 @@ fn commit_analysis_output(
     //     C++ streams below so DWARF ground truth still wins over both.
     for (addr, pieces) in out.prototypes_at {
         let a = Address::new(Rc::clone(code_space), addr);
-        prog.arch_mut()
-            .merge_function_prototype_pieces_at(&a, pieces);
+        prog.arch_mut().merge_function_prototype_pieces_at(
+            &a,
+            unlace_decomp::protorank::ProtoRank::Library,
+            pieces,
+        );
     }
     let held: Vec<_> = out
         .arm_float_prototypes
@@ -9050,8 +9060,11 @@ fn commit_analysis_output(
             }
             msvc_applied.insert(addr);
         }
-        prog.arch_mut()
-            .merge_function_prototype_pieces_at(&a, pieces);
+        prog.arch_mut().merge_function_prototype_pieces_at(
+            &a,
+            unlace_decomp::protorank::ProtoRank::Library,
+            pieces,
+        );
     }
     let space_index = code_space.get_index();
     for (addr, decl) in msvc_byval {
@@ -9081,8 +9094,11 @@ fn commit_analysis_output(
     //     global by-name query never reaches). Empty when the gate is off.
     for (addr, pieces) in out.cpp_dwarf.prototypes {
         let a = Address::new(Rc::clone(code_space), addr);
-        prog.arch_mut()
-            .merge_function_prototype_pieces_at(&a, pieces);
+        prog.arch_mut().merge_function_prototype_pieces_at(
+            &a,
+            unlace_decomp::protorank::ProtoRank::DebugInfo,
+            pieces,
+        );
     }
 
     // 5f. (unlace `vtabletypes`) The typed vtables, after every prototype source
@@ -9482,8 +9498,12 @@ fn commit_analysis_output(
     //    symbol across the IR rebuild. `stack_offset` is already in stack-space
     //    coordinates (`call_frame_cfa + fbreg`); the Address is built lazily at
     //    lookup so it binds the live stack space.
-    prog.dwarf_cfa_deltas.extend(out.cfa_rbp_deltas.clone());
     for fact in out.locals {
+        if let Some(delta) = fact.cfa_rbp_delta {
+            prog.dwarf_cfa_deltas.insert(fact.func_addr, delta);
+        }
+        prog.dwarf_local_shiftable
+            .push(fact.cfa_shiftable && fact.cfa_rbp_delta.is_some());
         prog.dwarf_locals
             .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
     }
@@ -9582,7 +9602,19 @@ fn commit_analysis_output(
     // 8b. (unlace `dwarfscopes`) Register-held DWARF locals, parked on the
     //     architecture by function entry and mapped by the decompile at the
     //     use point of the value the register holds at `start`.
-    for fact in out.dwarf_reg_locals {
+    // (unlace `dwarfbreglocals`) A variable whose value is a register's own content
+    // joins the register locals only when the option is on.
+    let stack_value_regs = if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Dwarfbreglocals>()
+        .0
+    {
+        out.dwarf_stack_value_regs.clone()
+    } else {
+        Vec::new()
+    };
+    for fact in out.dwarf_reg_locals.into_iter().chain(stack_value_regs) {
         let Ok(vd) = prog.arch().get_register_varnode(fact.reg.as_bytes()) else {
             continue;
         };
@@ -10002,8 +10034,9 @@ impl ConsoleProgram {
     /// (unlace `dwarf_cfa_calib`) Move every parked local of `func_addr` by `shift`. The
     /// caller moves them back once the shifted locals have been read.
     pub(crate) fn shift_dwarf_locals(&mut self, func_addr: u64, shift: i64) {
-        for (addr, _, _, off) in self.dwarf_locals.iter_mut() {
-            if *addr == func_addr {
+        let shiftable = &self.dwarf_local_shiftable;
+        for (index, (addr, _, _, off)) in self.dwarf_locals.iter_mut().enumerate() {
+            if *addr == func_addr && shiftable.get(index).copied().unwrap_or(false) {
                 *off = off.wrapping_add(shift);
             }
         }
@@ -10014,8 +10047,16 @@ impl ConsoleProgram {
     pub(crate) fn dwarf_local_offsets(&self, func_addr: u64) -> Vec<(String, i64)> {
         self.dwarf_locals
             .iter()
-            .filter(|(addr, _, _, _)| *addr == func_addr)
-            .map(|(_, name, _, off)| (name.clone(), *off))
+            .enumerate()
+            .filter(|(index, (addr, _, _, _))| {
+                *addr == func_addr
+                    && self
+                        .dwarf_local_shiftable
+                        .get(*index)
+                        .copied()
+                        .unwrap_or(false)
+            })
+            .map(|(_, (_, name, _, off))| (name.clone(), *off))
             .collect()
     }
 }
@@ -10047,16 +10088,19 @@ pub(crate) fn dwarf_cfa_shift(
     let Ok(fd) = result else {
         return 0;
     };
-    let Some(scope) = fd.get_scope_local() else {
+    let Some(stack) = prog.arch().manage().get_stack_space() else {
         return 0;
     };
-    let dwarf_names: std::collections::BTreeSet<&str> =
-        raw.iter().map(|(name, _)| name.as_str()).collect();
-    let observed: std::collections::BTreeSet<i64> = scope
-        .mapped_symbol_specs()
-        .into_iter()
-        .filter(|(name, _, _, _)| !dwarf_names.contains(name.as_str()))
-        .map(|(_, _, addr, _)| addr.get_offset() as i64)
+    // The observed slots: stack-space varnodes the decompile reads or writes (a defining
+    // op, or at least one use). Their offsets are the space's unsigned wrap, the same
+    // two's-complement encoding the parked DWARF offsets are read in.
+    let observed: std::collections::BTreeSet<i64> = fd
+        .vbank()
+        .iter_loc()
+        .filter_map(|id| fd.vbank().get(id))
+        .filter(|vn| vn.get_space().get_index() == stack.get_index())
+        .filter(|vn| vn.get_def().is_some() || vn.descend_iter().next().is_some())
+        .map(|vn| vn.get_offset() as i64)
         .collect();
     let offsets: Vec<i64> = raw.iter().map(|(_, off)| *off).collect();
     unlace_analysis::analyzers::dwarf::dwarfcfacalib::choose_delta(&offsets, &observed, Some(cfi))

@@ -1722,6 +1722,11 @@ breakpoint set always sweeps. A rule whose test reads two or more ops away from
 the op it fires on without walking a web can see a removal the wave does not
 offer it; that rule then fires at the next full sweep instead.
 
+(unlace `--assert noprop`) A COPY whose defining instruction a `noprop <addr>`
+directive names is never propagated: `RulePropagateCopy` declines it, and the
+COPY keeps its output for the readers. The stated addresses ride on
+`PriorNames::noprop`, which the next decompile of the function keeps.
+
 (unlace copy-propagation waves) `RulePropagateCopy` replaces one input of an op
 with the input of the COPY defining it and stops (upstream's "propagate just a
 single copy"), and a rule applies at most once per op per pass, so a join with

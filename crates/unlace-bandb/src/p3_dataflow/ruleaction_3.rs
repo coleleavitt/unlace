@@ -17,6 +17,7 @@ use crate::expression::AddExpression;
 use crate::fasthash::FxHashMap;
 use crate::funcdata::Funcdata;
 use crate::op::pcodeop_flags;
+use crate::stablenames::FuncdataStablenamesExt;
 
 // =============================================================================
 // inst-table resolution: OpCode -> TypeOp (canonical typeop.cc table)
@@ -2290,6 +2291,15 @@ impl Rule for RulePropagateCopy {
                 continue;
             }
             if crate::stablenames::is_retyped_definition(data, vn) {
+                continue;
+            }
+            // (unlace `--assert noprop`) The definition at a stated instruction keeps its
+            // own output: its COPY is not propagated.
+            let noprop = data
+                .obank()
+                .get(copyop)
+                .is_some_and(|def| data.unlace_prior_names().noprop.contains(def.get_addr()));
+            if noprop {
                 continue;
             }
             // (unlace) a store of a value used as an address into a global keeps

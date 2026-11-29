@@ -88,6 +88,22 @@ pub const ELEM_REGIONSTRUCTURE: ElementId = ElementId::new("regionstructure", 41
 /// [`unlace_guard_cap`](crate::regionid) caps).  The virtualize
 /// fallback removes one edge per round so the real bound is `O(edges)`; the cap is
 /// only a hang-guard turning a mis-port into a clean failure instead of a loop.
+thread_local! {
+    /// (unlace #1261 trace) Why the last `structure()` call did not converge; read by the
+    /// `domemit` trace in `run_region_structurer_best`.
+    static REGION_FAIL: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+/// Record why the region structurer gave up (see `REGION_FAIL`).
+fn set_fail(reason: &'static str) {
+    REGION_FAIL.with(|c| c.set(reason));
+}
+
+/// The reason the last region structuring call gave up, or `""`.
+fn last_fail() -> &'static str {
+    REGION_FAIL.with(|c| c.get())
+}
+
 fn round_cap(num_nodes: int4) -> i64 {
     let n = num_nodes as i64;
     2 * n * n + 64
@@ -160,24 +176,55 @@ pub fn run_region_structurer_best(
     if !dom {
         return run_region_structurer(data, deadline);
     }
-    let (ok, flips) = run_region_structurer(data, deadline)?;
+    let trace = unlace_base::env::var_os("UNLACE_DOMEMIT_TRACE").is_some();
+    let name = data.get_name().to_string();
+    set_fail("");
+    let (ok, flips) = match run_region_structurer(data, deadline) {
+        Ok(v) => v,
+        Err(e) => {
+            if trace {
+                eprintln!("[domemit] fn={name} region_err={e:?}");
+            }
+            return Err(e);
+        }
+    };
     if !ok {
+        if trace {
+            eprintln!("[domemit] fn={name} region_ok=false reason={}", last_fail());
+        }
         return Ok((false, flips));
     }
     let root = data.sblocks_root();
     let region_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
     if region_gotos == 0 {
+        if trace {
+            eprintln!("[domemit] fn={name} gotos_region=0 -> region kept (no second opinion)");
+        }
         return Ok((true, flips));
     }
     data.reseed_sblocks_copy();
     crate::javatry::drop_throws_edges(data);
     let (dom_ok, dom_flips) = run_region_structurer_with(data, deadline, true)?;
-    if dom_ok {
+    let dom_gotos = if dom_ok {
         let root = data.sblocks_root();
-        let dom_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
-        if dom_gotos < region_gotos {
-            return Ok((true, dom_flips));
-        }
+        crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root)
+    } else {
+        usize::MAX
+    };
+    let chosen_dom = dom_ok && dom_gotos < region_gotos;
+    if trace {
+        eprintln!(
+            "[domemit] fn={name} gotos_region={region_gotos} dom_ok={dom_ok} gotos_dom={} chosen={}",
+            if dom_ok {
+                dom_gotos.to_string()
+            } else {
+                "-".to_string()
+            },
+            if chosen_dom { "dom" } else { "region" }
+        );
+    }
+    if chosen_dom {
+        return Ok((true, dom_flips));
     }
     // The dominator order did not win: rebuild the region result.
     data.reseed_sblocks_copy();
@@ -859,6 +906,7 @@ impl<'a> RegionStructurer<'a> {
         loop {
             if deadline.is_some_and(crate::budget::budget_spent) {
                 crate::budget::note_budget_site(|| "region structuring".to_string());
+                set_fail("budget");
                 return Ok(false);
             }
             precond_rounds += 1;
@@ -874,11 +922,13 @@ impl<'a> RegionStructurer<'a> {
         while self.size() > 1 {
             if deadline.is_some_and(crate::budget::budget_spent) {
                 crate::budget::note_budget_site(|| "region structuring".to_string());
+                set_fail("budget");
                 return Ok(false);
             }
             rounds += 1;
             if rounds > cap {
                 // Hang-guard: report non-convergence so the caller falls back.
+                set_fail("round-cap");
                 return Ok(false);
             }
             self.refresh_component_order();
@@ -888,7 +938,21 @@ impl<'a> RegionStructurer<'a> {
                         "[rs] STRANDED: {} components remain (round {rounds})",
                         self.size()
                     );
+                    for i in 0..self.size().min(12) {
+                        let c = self.component(i);
+                        let b = self.graph.block(c);
+                        eprintln!(
+                            "[rs]   comp#{} type={:?} sizeout={} sizein={} addr=0x{:x} absorbable={}",
+                            b.get_index(),
+                            b.get_type(),
+                            b.size_out(),
+                            b.size_in(),
+                            self.component_addr(c).unwrap_or(0),
+                            self.absorbable(c),
+                        );
+                    }
                 }
+                set_fail("stranded");
                 return Ok(false);
             }
 
@@ -963,6 +1027,7 @@ impl<'a> RegionStructurer<'a> {
                     );
                 }
             }
+            set_fail("stuck");
             return Ok(false);
         }
         Ok(self.size() == 1)

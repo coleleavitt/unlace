@@ -526,6 +526,8 @@ pub struct PrintC {
     java_new: std::collections::HashMap<OpId, crate::javanew::NewInit>,
     /// (unlace `javanew`) A constructor's `this(...)` / `super(...)` calls.
     java_ctor_calls: std::collections::HashMap<OpId, crate::javanew::CtorCall>,
+    /// (unlace `itaniumthrowfold`) This function's `__cxa_throw` calls that print as `throw T(args)`.
+    itanium_throw_folds: std::collections::HashMap<OpId, crate::itaniumthrowfold::ThrowFold>,
     /// (unlace `javatry`) This function's catch clauses, in java-language output.
     java_catches: Option<crate::javatry::CatchTable>,
     /// (unlace) The userop index of Dalvik's `throwException`, in java-language
@@ -541,6 +543,8 @@ pub struct PrintC {
     /// (unlace `javasync`) Statements a printed `synchronized` or `finally`
     /// stands for.
     java_hidden: std::collections::HashSet<OpId>,
+    /// (unlace `godeferexit`) The returns whose deferred calls already printed as statement lines.
+    godefer_exit_done: std::collections::HashSet<OpId>,
     /// (unlace `javasync`) The `try`s marked to print as `synchronized`: the
     /// handler and the `monitorEnter` op left out for it.
     java_sync_enters: std::collections::BTreeMap<u64, OpId>,

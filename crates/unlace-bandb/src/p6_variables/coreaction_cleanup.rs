@@ -2161,6 +2161,7 @@ impl Action for ActionMergeAdjacent {
         // Drive over `data.getMerge()` (the persistent `covermerge`): try to merge
         // each op's same-storage input into its output Varnode.
         data.with_covermerge(|merge, data| {
+            super::mapmerge::apply(merge, data);
             let _ = merge.merge_adjacent(data);
         });
         0

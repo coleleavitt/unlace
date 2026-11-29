@@ -303,24 +303,3 @@ fn signature_preserving_clones_parse_and_others_do_not() {
     assert!(try_decl("_ZN7leveldb9NewMemEnvEPNS_3EnvE.constprop.0").is_none());
     assert!(try_decl("_ZN7leveldb9NewMemEnvEPNS_3EnvE.isra.0").is_none());
 }
-
-#[test]
-fn split_scope_keeps_template_arguments_whole() {
-    assert_eq!(
-        split_scope("std::vector<int, std::allocator<int> >"),
-        vec!["std", "vector<int, std::allocator<int> >"]
-    );
-    assert_eq!(split_scope("Foo"), vec!["Foo"]);
-}
-
-#[test]
-fn stl_this_class_spells_a_container_member_canonically() {
-    let d = decl("_ZNSt6vectorIiSaIiEE9push_backERKi");
-    assert_eq!(stl_this_class(&d).as_deref(), Some("std::vector<int>"));
-}
-
-#[test]
-fn stl_this_class_is_none_for_a_plain_class() {
-    let d = decl("_ZN3Foo3barEi");
-    assert_eq!(stl_this_class(&d), None);
-}

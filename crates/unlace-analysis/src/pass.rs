@@ -209,6 +209,12 @@ pub struct LocalFact {
     /// The stack offset in unlace stack-space coordinates (`call_frame_cfa + fbreg`),
     /// signed; the commit wraps it to the unsigned stack address.
     pub stack_offset: i64,
+    /// (unlace `dwarf_cfa_calib`) The owning function's `.eh_frame` `CFA = RBP + k` constant
+    /// (x86-64 only); `None` when the function has no frame-pointer rule.
+    pub cfa_rbp_delta: Option<i64>,
+    /// (unlace `dwarf_cfa_calib`) Whether this local may be shifted: a scalar `DW_TAG_variable`
+    /// (not a parameter, not an aggregate). The archived driver kept those raw.
+    pub cfa_shiftable: bool,
 }
 
 /// (unlace `dwarfbreglocals`) A DWARF local whose value the location states
@@ -519,9 +525,6 @@ pub struct AnalysisOutput {
     pub symbols: Vec<SymFact>,
     /// Unique AMD64 Go function-table entry of the blocking status receive helper.
     pub go_chanrecv2: Option<u64>,
-    /// (unlace `dwarf_cfa_calib`) Per-FDE `CFA = RBP + k` constant (x86-64 only), keyed by
-    /// FDE start. Filled only when the DWARF pass parks stack locals.
-    pub cfa_rbp_deltas: std::collections::BTreeMap<u64, i64>,
     /// Named, sized data globals (the symbol-table / DWARF data objects). Mapped
     /// into the global scope with an `undefined<size>` type so a memory access of
     /// the object renders its NAME (`max_width`) not `dat_<addr>`. See
@@ -543,6 +546,9 @@ pub struct AnalysisOutput {
     /// (unlace `dwarfbreglocals`) DWARF locals whose value is an inline constant;
     /// the commit reads them only when the option is on.
     pub dwarf_const_locals: Vec<ConstLocalFact>,
+    /// (unlace `dwarfbreglocals`) DWARF variables whose value is a register's own
+    /// content; the commit adds them to the register locals when the option is on.
+    pub dwarf_stack_value_regs: Vec<RegLocalFact>,
     /// Discovered function entry points (for stripped targets).
     pub entries: Vec<u64>,
     /// (unlace) Function bodies that describe exactly one function, as `[start, end)`.
@@ -1216,6 +1222,8 @@ impl AnalysisOutput {
         self.dwarf_param_regs.extend(other.dwarf_param_regs);
         self.dwarf_breg_locals.extend(other.dwarf_breg_locals);
         self.dwarf_const_locals.extend(other.dwarf_const_locals);
+        self.dwarf_stack_value_regs
+            .extend(other.dwarf_stack_value_regs);
         self.typed_data.extend(other.typed_data);
         self.cortexm_scs = self.cortexm_scs.or(other.cortexm_scs);
         self.go_type_globals.extend(other.go_type_globals);

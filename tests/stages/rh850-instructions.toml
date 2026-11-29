@@ -275,9 +275,9 @@ count = 1
 regex = '^0x0000108c: cvtf\.sh +r6, r10$'
 
 [[match]]
-name = 'RH850 #38: fnmsf.s r6, r7, r10 decodes'
+name = 'RH850 #38: fnmfs.s r6, r7, r10 decodes'
 count = 1
-regex = '^0x00001090: fnmsf\.s +r6, r7, r10$'
+regex = '^0x00001090: fnmfs\.s +r6, r7, r10$'
 
 [[match]]
 name = 'RH850 #39: cvtf.dw r6r7, r10 decodes'

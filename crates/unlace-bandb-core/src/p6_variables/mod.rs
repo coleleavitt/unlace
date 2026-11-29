@@ -14,6 +14,7 @@ pub mod funcdata_facing;
 pub mod funcdata_spacebase;
 pub mod jtpartialalias;
 pub mod localstackviews;
+pub mod prologuesaves;
 pub mod stackobjectalias;
 pub mod stackobjectasserts;
 pub mod stackobjects;

@@ -410,7 +410,7 @@ fn renamed_hit(
     ladder: bool,
 ) -> bool {
     rename_for_noreturn(name, rules)
-        .is_some_and(|rpl| name_matches_ladder(rpl, exact, wildcard, ladder))
+        .is_some_and(|renamed| name_matches_ladder(&renamed, exact, wildcard, ladder))
 }
 
 /// (unlace `armfuncmode`) The addresses (Thumb bit cleared) of the image's

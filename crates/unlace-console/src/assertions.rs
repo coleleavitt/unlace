@@ -436,7 +436,7 @@ fn data_addr(prog: &ConsoleProgram, vma: u64) -> Result<Address, String> {
 /// Parse a storage token (`%RDI`, `[stack,-0x18,8]`, `s0x10`) through the
 /// console's own machine-address grammar, so `--assert` and the console spell
 /// storage the same way.
-fn parse_storage(prog: &ConsoleProgram, tok: &str) -> Result<Address, String> {
+pub(crate) fn parse_storage(prog: &ConsoleProgram, tok: &str) -> Result<Address, String> {
     let mut s = crate::interface::CommandStream::new(tok);
     crate::ifacedecomp::parse_machaddr(prog, &mut s, false).map(|(addr, _size)| addr)
 }
@@ -1182,6 +1182,9 @@ pub struct FunctionSeed {
     /// `override prototype` facts, in the drive's `proto_overrides` shape: the
     /// prototype forced onto the call at each named instruction.
     pub proto_overrides: Vec<(Address, PrototypePieces)>,
+    /// `noprop` facts: the instruction addresses whose definition is not copied
+    /// forward, carried to the drive as `PriorNames::noprop`.
+    pub noprop: Vec<Address>,
 }
 
 /// Build the [`FunctionSeed`] for the function `name` entered at `entry`, and
@@ -1503,7 +1506,14 @@ fn seed_one(
             seed.proto_overrides.push((at, pieces));
             Ok(())
         }
-        Body::Split { .. } | Body::Map { .. } | Body::NoProp { .. } => Err(unapplied(body)),
+        Body::NoProp { addr, .. } => {
+            let at = code_addr(prog, *addr)?;
+            seed.noprop.push(at);
+            Ok(())
+        }
+        Body::Split { .. } | Body::Map { .. } => {
+            Err("split and map are applied by the console decompile command, not the project batch path".into())
+        }
         _ => Err("internal: not a function-scoped directive".into()),
     }
 }

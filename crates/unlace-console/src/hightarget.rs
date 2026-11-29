@@ -668,6 +668,23 @@ fn resolve_target(
     }
 }
 
+/// The storage and defining instruction of the instance a printed local resolves to:
+/// the key a `map` directive names (see the bandb `mapmerge` module). A bound Symbol
+/// has no such key of its own, so it is refused.
+pub fn printed_instance_key(
+    fd: &mut Funcdata,
+    name: &str,
+    maxduplicates: u32,
+    arch: Option<&Architecture>,
+) -> Result<(Address, Address), String> {
+    let number = library_number(fd, name);
+    let name = number.as_deref().unwrap_or(name);
+    match resolve_target(fd, name, None, maxduplicates, arch)?.0 {
+        LocalTarget::Printed(target) => Ok((target.addr, target.usepoint)),
+        LocalTarget::Symbol(_) => Err(format!("map needs a printed local, and {name} is a bound symbol")),
+    }
+}
+
 /// Keep the local `name` resolves to from merging with other variables (C++
 /// `IfcIsolate`, `Symbol::setIsolated`): its Symbol is isolated, which also
 /// locks the type it has. A printed local no Symbol backs gets one over its

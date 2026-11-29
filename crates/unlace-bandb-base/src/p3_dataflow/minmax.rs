@@ -42,15 +42,17 @@ fn def_binary(data: &Funcdata, vn: VarnodeId, code: OpCode) -> Option<(VarnodeId
     Some((o.get_in(0)?, o.get_in(1)?))
 }
 
-/// Is `s` the sign of `d` smeared over the word, `INT_SRIGHT(d, W - 1)`?
-fn is_sign_smear(data: &Funcdata, s: VarnodeId, d: VarnodeId) -> bool {
+/// Is `s` the sign of `a - b` smeared over the word, `INT_SRIGHT(d, W - 1)` with
+/// `d = a - b`? `d` may be a different `INT_SUB` op on the same operands: the
+/// decompiler keeps the two subtractions of `a - b >> W-1 & a - b` apart.
+fn is_sign_smear(data: &Funcdata, s: VarnodeId, a: VarnodeId, b: VarnodeId) -> bool {
     let Some((src, amount)) = def_binary(data, s, OpCode::CPUI_INT_SRIGHT) else {
         return false;
     };
-    let Some(size) = data.vbank().get(d).map(|v| v.get_size()) else {
+    let Some(size) = data.vbank().get(src).map(|v| v.get_size()) else {
         return false;
     };
-    src == d
+    def_binary(data, src, OpCode::CPUI_INT_SUB) == Some((a, b))
         && size > 0
         && data
             .vbank()
@@ -63,7 +65,7 @@ fn masked_difference(data: &Funcdata, and: VarnodeId) -> Option<(VarnodeId, Varn
     let (l, r) = def_binary(data, and, OpCode::CPUI_INT_AND)?;
     [(l, r), (r, l)].into_iter().find_map(|(d, s)| {
         let (a, b) = def_binary(data, d, OpCode::CPUI_INT_SUB)?;
-        is_sign_smear(data, s, d).then_some((a, b))
+        is_sign_smear(data, s, a, b).then_some((a, b))
     })
 }
 

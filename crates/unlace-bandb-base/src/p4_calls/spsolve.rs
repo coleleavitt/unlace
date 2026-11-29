@@ -76,8 +76,10 @@
 //! stack-pointer delta: the stack pointer after it, relative to the entry stack
 //! pointer. With `option spsolvewrite` on those deltas are recorded on the
 //! function's override ([`Override::insert_stack_writeback`]), and the function
-//! is flowed again once when that changes the record. Nothing reads the record
-//! yet, so the output does not change.
+//! is flowed again once when that changes the record. The next solve reads the
+//! record back: each instruction it names has its stack pointer seeded as that
+//! known constant instead of as an unknown ([`Tracker::fresh`]), so the system
+//! has fewer unknowns and the pops that depended on them can be read.
 //!
 //! # What it will not do
 //!
@@ -485,6 +487,9 @@ struct Tracker<'a> {
     pins: Vec<(Address, int4)>,
     /// The equations the pins added during the last walk that collects them.
     pin_eqs: Vec<Form>,
+    /// The stack-pointer deltas recorded by an earlier solve (`spsolvewrite`),
+    /// by instruction address; empty when the option is off.
+    seeds: BTreeMap<Address, int4>,
 }
 
 impl Tracker<'_> {
@@ -502,8 +507,21 @@ impl Tracker<'_> {
         v
     }
 
+    /// The stack pointer after an instruction the walk cannot read: a recorded
+    /// delta when an earlier solve pinned it, else a new unknown.
     fn fresh(&mut self, op: OpId) -> Form {
-        Form::var(self.var(op, Var::Free))
+        let seeded = self
+            .data
+            .obank()
+            .get(op)
+            .and_then(|o| self.seeds.get(o.get_addr()).copied());
+        match seeded {
+            Some(delta) => Form {
+                c: i64::from(delta),
+                terms: Vec::new(),
+            },
+            None => Form::var(self.var(op, Var::Free)),
+        }
     }
 
     fn eval(&self, st: &State, tmps: &[(u64, Val)], vn: Option<VarnodeId>) -> Option<Val> {
@@ -1117,6 +1135,18 @@ fn is_pop(v: Rat, slot: i64) -> bool {
     v.d == 1 && v.n > 0 && v.n % slot == 0 && v.n <= MAX_POP
 }
 
+/// Say on stderr that a solve of `data` was dropped, when `UNLACE_SPSOLVE_TRACE`
+/// is set. Output is unchanged; this only reports.
+fn trace_drop(data: &Funcdata, why: &str) {
+    if unlace_base::env::var_os("UNLACE_SPSOLVE_TRACE").is_some() {
+        eprintln!(
+            "spsolve: dropped {} at {:?}: {why}",
+            data.get_name(),
+            data.get_address()
+        );
+    }
+}
+
 /// The verdict for every call spec of `data` and the stack-pointer deltas the
 /// solve pins at its free instructions, or `None` when the model is consistent
 /// as it stands or the system has no solution.
@@ -1141,6 +1171,19 @@ fn solve_calls(
             .map(|(a, d)| (a.clone(), *d))
             .collect(),
         pin_eqs: Vec::new(),
+        seeds: if data
+            .get_arch()
+            .unlace_options
+            .get::<crate::coreoptions::SpSolveWrite>()
+            .0
+        {
+            data.get_override()
+                .stack_writeback()
+                .map(|(a, d)| (a.clone(), *d))
+                .collect()
+        } else {
+            BTreeMap::new()
+        },
     };
     let eqs = tracker.equations(false)?;
     if eqs.is_empty() || eliminate(&eqs, tracker.vars.len()).is_some() {
@@ -1169,6 +1212,7 @@ fn solve_calls(
     }
     let rows: Vec<Row> = eqs.iter().map(Row::of).collect::<Option<_>>()?;
     if !feasible(&rows, &nonneg)? {
+        trace_drop(data, "the system has no solution");
         return None;
     }
     let mut verdicts = vec![Verdict::Keep; sites.len()];
@@ -1216,6 +1260,7 @@ fn solve_calls(
     }
     spread(data, &mut verdicts, &pinned);
     if !verified(&eqs, &calls, &verdicts, &nonneg) {
+        trace_drop(data, "the pops contradict the equations");
         return None;
     }
     let writeback = solved

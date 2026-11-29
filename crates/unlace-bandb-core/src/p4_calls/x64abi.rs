@@ -1,8 +1,9 @@
 //! (unlace) The x86-64 integer argument registers and the convention a callee's
 //! register reads select: System V (RDI, RSI, RDX, RCX, R8, R9) or Microsoft x64
-//! (RCX, RDX, R8, R9). Used by option `calleereginputs x64` through
-//! [`calleereginputs`](crate::calleereginputs), which walks these registers and
-//! passes the read set here.
+//! (RCX, RDX, R8, R9). Nothing calls this yet: the register walk in
+//! [`calleereginputs`](crate::calleereginputs) tracks only the x86-32 registers,
+//! so this is the classification step the x86-64 extension will wire in, default
+//! off.
 //!
 //! # The rule
 //!

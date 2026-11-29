@@ -373,6 +373,8 @@ pub(super) fn collect_fbreg_locals(
             name,
             type_: ty,
             stack_offset: base.wrapping_add(fbreg),
+            cfa_rbp_delta: None,
+            cfa_shiftable: false,
         });
     }
 }

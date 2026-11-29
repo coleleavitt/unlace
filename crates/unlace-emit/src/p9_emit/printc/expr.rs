@@ -1222,7 +1222,7 @@ impl PrintC {
                 op_key(op),
             ));
         } else {
-            let name = if access.hashed { "mapping" } else { "storage" };
+            let name = crate::evmstorage::computed_name(access.hashed, access.preimage_bytes);
             self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
             self.push_atom(&Atom::with_op(
                 name.to_string(),

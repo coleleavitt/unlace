@@ -1,0 +1,30 @@
+# Option sfofxor (off side) (unlace#1271): x86 SF != OF signed-less idiom. `cmp edi, esi`
+# followed by `setl al` computes a < b as SF xor OF of the subtraction, the form
+# RuleSfOfXor folds to INT_SLESS. Bytes (edi = a, esi = b), lt at 0x100000:
+#   39 f7        cmp edi, esi
+#   0f 9c c0     setl al
+#   0f b6 c0     movzx eax, al
+#   c3           ret
+# Hand-assembled from the ModRM encodings, not run. The on and off files load
+# the same image; the pair pins both settings.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'lt' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '39f70f9cc00fb6c0c3'
+
+[script]
+commands = [
+    'option sfofxor off',
+    'lo fu lt',
+    'decompile',
+    'print C',
+    'quit',
+]

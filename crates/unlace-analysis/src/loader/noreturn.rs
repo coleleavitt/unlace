@@ -67,6 +67,8 @@ const PE_MAC_NORETURN_LIST: &str = include_str!("../../data/PeMacFunctionsThatDo
 /// The Windows-only names (`crate::loader::peimportcall` matches them at
 /// load); [`listed_noreturn`] reads them for names a later rename gives.
 const PE_WIN32_NORETURN_LIST: &str = include_str!("../../data/PEFunctionsThatDoNotReturn");
+/// The shipped no-return rename rules, tried after a user rule file.
+const NORET_RENAMES: &str = include_str!("../../data/NoReturnRenames");
 
 /// No-return helpers matched by exact name on import addresses only: glibc
 /// `debug/stack_chk_fail_local.c` declares `__stack_chk_fail_local` `noreturn`.
@@ -376,23 +378,26 @@ fn scan_noreturn(
     out
 }
 
-/// The rename rules of the file `UNLACE_NORET_RULES` (or the load options) names.
-/// A file that does not parse is reported on stderr and gives no rules.
+/// The rename rules in effect: the user file of `--noret-rules`, if one is
+/// given, then the shipped `data/NoReturnRenames`. A user file that does not
+/// parse is reported on stderr and gives no user rules.
 fn noret_rule_file() -> Vec<NoRetRule> {
     use unlace_decomp::loadoptions::{env, scoped};
-    let Some(path) = scoped(|o| o.noret_rules.clone()).unwrap_or_else(env::noret_rules) else {
-        return Vec::new();
-    };
-    match std::fs::read_to_string(&path)
-        .map_err(|e| e.to_string())
-        .and_then(|text| parse_rules(&text))
-    {
-        Ok(rules) => rules,
-        Err(e) => {
-            eprintln!("noreturn: {}: {e}; no rename rules applied", path.display());
-            Vec::new()
+    let mut rules = Vec::new();
+    if let Some(path) = scoped(|o| o.noret_rules.clone()).unwrap_or_else(env::noret_rules) {
+        match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| parse_rules(&text))
+        {
+            Ok(user) => rules = user,
+            Err(e) => eprintln!(
+                "noreturn: {}: {e}; no user rename rules applied",
+                path.display()
+            ),
         }
     }
+    rules.extend(parse_rules(NORET_RENAMES).expect("data/NoReturnRenames parses"));
+    rules
 }
 
 /// Whether the function `name` counts as a listed no-return name once the first

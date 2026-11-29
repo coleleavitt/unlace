@@ -161,6 +161,8 @@ input only: unlace does not write them to carry an option. The CLI keeps
 `--image` and the image-selection `--option` values in its own invocation
 settings, and hands them to a child process through that child's environment.
 
+A global `--noret-rules FILE` (or `--noret-rules=FILE`) gives the no-return pass a user rename-rule file, tried before the shipped `data/NoReturnRenames` (spec chapter 01, "Rename rules"). Without it only the shipped rules apply.
+
 | Variable | Option |
 |---|---|
 | `UNLACE_GOABI`, `UNLACE_CIL`, `UNLACE_DELPHIABI`, `UNLACE_PPCAPU`, `UNLACE_PPC32PICIMPORTS`, `UNLACE_MACHO_ARM64E` | `goabi`, `cil`, `delphiabi`, `ppcapu`, `ppc32picimports`, `macho-arm64e` (language and loader selection) |
@@ -170,7 +172,6 @@ settings, and hands them to a child process through that child's environment.
 | `UNLACE_OBJCIVARS`, `UNLACE_OBJCSDK`, `UNLACE_SWIFTTYPES`, `UNLACE_CODESTRINGS` | `objcivars`, `objcsdk`, `swifttypes`, `codestrings` |
 | `UNLACE_LOAD_OBJC`, `UNLACE_LOAD_STRINGS`, `UNLACE_LOAD_MMAP` | `off` skips the Objective-C or string pass at load, or copies a thin Mach-O instead of mapping it |
 | `unlace_pdb_path`, `unlace_pdb_symsrv`, `unlace_fid_db`, `UNLACE_FLIRT_SIGS` | the `.pdb` file and symbol store, the `.fid` database, the FLIRT `.sig` files |
-| `UNLACE_NORET_RULES` | the no-return rename rule file (`name ptn rpl` lines), see the spec chapter 01 "Rename rules" |
 | `UNLACE_ARM_ISA` | the ARM/Thumb decode mode of a 32-bit ARM load that names none; read once into `LoadOptions::arm_isa` at each environment-mode load, and an unrecognized value fails each load that reads it |
 
 Trace, debug and fault-injection variables (`UNLACE_*_TRACE`, `UNLACE_*_DEBUG`,

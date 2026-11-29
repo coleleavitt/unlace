@@ -1309,6 +1309,9 @@ Three tiers:
 | a value from recv or getenv reaches system or popen with no warning | [`taintcheck`](#taintcheck----on--off-default-off) |
 | an input-controlled argument to execl or execve is not flagged | [`taintcheck`](#taintcheck----on--off-default-off) |
 | a command sink fed by a network read needs a manual trace | [`taintcheck`](#taintcheck----on--off-default-off) |
+| a branch on a key or nonce parameter is not flagged | [`ctcheck`](#ctcheck----off--on--namename-default-off) |
+| a table lookup indexed by a secret parameter is not flagged | [`ctcheck`](#ctcheck----off--on--namename-default-off) |
+| a shift by a secret parameter amount is not flagged | [`ctcheck`](#ctcheck----off--on--namename-default-off) |
 | a variadic function has fourteen parameters a0..a13 | [`varargsave`](#varargsave----on--off-default-off) |
 | if (al) guards stores of xmm registers in a printf wrapper | [`varargsave`](#varargsave----on--off-default-off) |
 | va_list fields are assigned 8 and 0x30 by hand | [`varargsave`](#varargsave----on--off-default-off) |
@@ -4478,6 +4481,14 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **When to flip:** Off by default: the check is report-only and landed without a corpus sweep, so it is not in the aggressive preset. Turn ON to list the command-execution calls in a binary that take network, environment or file input, as a first triage of an input-to-command path. A hit is a candidate for review, not a proven flow, because memory and the callee's own checks are not modelled.
 - **Where / provenance:** P4/output-prototype · unlace · opt-in-tool · unlace#1309
 - **Example:** `option taintcheck on`
+
+### `ctcheck` -- off | on | <name>[,<name>...], default `off`
+
+- **Symptoms:** a branch on a key or nonce parameter is not flagged; a table lookup indexed by a secret parameter is not flagged; a shift by a secret parameter amount is not flagged.
+- **What it does:** Report a secret value that reaches a conditional branch, a memory address or a shift amount: a constant-time violation candidate. Secret sources are the function's parameters whose name contains `key`, `secret`, `nonce` or `priv`, plus any parameter names listed in the value (`option ctcheck iv,token`). Taint flows forward over the live ops as in `taintcheck`. A tainted input at a conditional branch, a LOAD or STORE address, or a shift amount gets a warning comment at that op, for example `ctcheck: secret parameter key reaches a conditional branch (report only)`. The check changes no code or types, only adds warnings, and runs at the P4 prototype warnings step after `taintcheck`. Memory is not tracked, and the seed is the parameter's entry value only. Ported in spirit from the archived research decompiler's `ct_violation.rs`.
+- **When to flip:** Off by default: the check is report-only and unmeasured on a corpus, so it is not in the aggressive preset. Turn ON to triage a cryptographic routine for secret-dependent branches, table lookups or shifts. Pass parameter names to mark secrets the name heuristic misses. A hit is a candidate for review: the check does not prove a timing leak, and memory is not modelled.
+- **Where / provenance:** P4/output-prototype · unlace · opt-in-tool · unlace#1309
+- **Example:** `option ctcheck on`
 
 ### `varargsave` -- on | off, default `off`
 

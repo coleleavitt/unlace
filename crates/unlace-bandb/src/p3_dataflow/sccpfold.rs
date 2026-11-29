@@ -239,12 +239,23 @@ fn lower(data: &Funcdata) -> Option<(SccpGraph, Vec<BlockId>)> {
         }
     }
     for (vi, op) in defs {
-        let def = low.def_of(op)?;
+        let def = low.def_of(op).or_else(|| {
+            eprintln!("SCCP fail def {:?}", data.obank().get(op).map(|o| o.code()));
+            None
+        })?;
         low.values[vi].def = def;
     }
     let mut terms = Vec::with_capacity(blocks.len());
     for &bb in &blocks {
-        terms.push(low.term_of(bb)?);
+        terms.push(low.term_of(bb).or_else(|| {
+            eprintln!(
+                "SCCP fail term {:?}",
+                data.bb_op_tail(bb)
+                    .and_then(|op| data.obank().get(op))
+                    .map(|o| (o.code(), o.num_input()))
+            );
+            None
+        })?);
     }
     Some((
         SccpGraph {
@@ -294,12 +305,16 @@ impl Action for ActionSccpFold {
             return 0;
         }
         let Some((graph, blocks)) = lower(data) else {
+            eprintln!("SCCP lower-none");
             return 0;
         };
         let Ok(solution) = solve_sccp(&graph, WORK_LIMIT) else {
+            eprintln!("SCCP solve-err");
             return 0;
         };
-        for (from, to) in solution.dead_edges(&graph) {
+        let dead = solution.dead_edges(&graph);
+        eprintln!("SCCP ok blocks={} dead={}", blocks.len(), dead.len());
+        for (from, to) in dead {
             let (bb, target) = (blocks[from], blocks[to]);
             let slot = {
                 let flow = data.bblocks_ref().block(bb);

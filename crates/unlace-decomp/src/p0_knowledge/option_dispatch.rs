@@ -683,6 +683,12 @@ unlace_options! { self, p1;
     "tailcallentryall" => {
         registered!(crate::analysisgates::Tailcallentryall)
     },
+    "noretrules" => {
+        let (val, msg) = <crate::analysisgates::NoRetRules as crate::optionset::UnlaceOption>::parse(p1)?;
+        self.load_options_mut().noret_rules = val.0.clone();
+        self.unlace_options.set(val);
+        Ok(msg)
+    }
     "nameladder" => {
         let (val, msg) = <crate::analysisgates::Nameladder as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().nameladder = val.0;

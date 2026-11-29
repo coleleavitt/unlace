@@ -832,7 +832,7 @@ fn real_go_binary_detected_and_flags_runtime_gopanic() {
 #[test]
 fn rename_rule_counts_a_wrapper_as_its_replacement() {
     let (exact, wildcard) = sets();
-    let rules = parse_rules("wrap wrapper_exit_* exit\n").unwrap();
+    let rules = parse_rules("wrap ^wrapper_exit_.*$ exit\n").unwrap();
     assert!(renamed_hit(
         "wrapper_exit_3",
         &rules,

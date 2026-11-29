@@ -15129,16 +15129,23 @@ flow layer (`crates/unlace-lift/src/p2_lift/flow.rs`), never
 re-implemented per pass.
 
 **Rename rules** (`crates/unlace-analysis/src/loader/noretrules.rs`, the `cfg/noret.cfg`
-analog) are one `name ptn rpl` rule per line, `#` for comments. A function whose name
-matches `ptn` (a glob, `*` for any run of characters) counts as `rpl` for the Known name
-match, so one rule names a family of wrappers around `exit` or `abort`. The rules in
-effect are the user file of `--noret-rules FILE` or `UNLACE_NORET_RULES` (the flag wins;
-read at load, tried first) and the shipped `crates/unlace-analysis/data/NoReturnRenames`, which is always
-tried after it. The first matching rule in that order wins. The function keeps its own
-installed name; only the no-return match uses `rpl`. A user file that does not parse (an
-invalid line, a duplicated rule name, a pattern that matches every name) is reported on
-stderr and its rules are dropped; the shipped file is parsed at build time. Shipped
-rules: `__*_chk_fail` (`__chk_fail`) and `__*_fortify_fail` (`__fortify_fail_abort`).
+analog) are one `name ptn rpl` rule per line, `#` for comments. `ptn` is a regular
+expression in extended form (whitespace ignored), searched in the function's name without
+an anchor; its first match is replaced by `rpl`, where `$1` names a capture group. This is
+IDA's noret.cfg rule shape: IDA 9.5 compiles each `ptn` as PCRE2 `/ptn/x` with
+`substitute_extended` and `replace=rpl` (`sub_512400`, the `RX: compiled ptn` message).
+Anchor the pattern to rename a whole name: `^__.*_chk_fail$` with `__chk_fail`. The renamed
+name is the one the Known name match runs on, so one rule names a family of wrappers
+around `exit` or `abort`. The function keeps its own installed name; only the no-return
+match uses the renamed one. The rules in effect are, first, the file of the per-run option
+`option noretrules FILE` (`off` clears it), or else the file of `--noret-rules FILE` or
+`UNLACE_NORET_RULES` (the flag wins), read at load; then the shipped
+`crates/unlace-analysis/data/NoReturnRenames`, always tried last. The first matching rule in
+that order wins. A file that does not parse (an invalid line, a duplicated rule name, a pattern
+that does not compile, or a pattern that matches the empty name and so every name) is reported
+on stderr and its rules are dropped. IDA deactivates only the bad rule; unlace drops the whole
+file. The regex crate has no lookaround, backreferences or PCRE2's `(?&name)` subpattern
+references, so a pattern that uses them is rejected. Unset, only the shipped rules apply.
 
 **Known names** (`noreturn_known`,
 `crates/unlace-analysis/src/loader/noreturn.rs (NoReturnKnownPass)`, the

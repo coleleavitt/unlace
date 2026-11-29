@@ -657,6 +657,12 @@ unlace_options! { self, p1;
         self.unlace_options.set(val);
         Ok(msg)
     },
+    "dwarflambda" => {
+        let (val, msg) = <crate::analysisgates::DwarfLambda as crate::optionset::UnlaceOption>::parse(p1)?;
+        self.load_options_mut().dwarflambda = val.0;
+        self.unlace_options.set(val);
+        Ok(msg)
+    },
     "dwarfondemand" => {
         let (val, msg) = <crate::analysisgates::DwarfOnDemand as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().dwarfondemand = val.0;

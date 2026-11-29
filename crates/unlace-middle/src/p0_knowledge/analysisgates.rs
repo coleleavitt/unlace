@@ -504,6 +504,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) `dwarflambda`: a DWARF lambda's operator() takes the enclosing function as
+    /// its scope; the loader reads `UNLACE_DWARFLAMBDA`.
+    DwarfLambda,
+    "dwarflambda",
+    "DWARF lambda scopes",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Gate the address-table pass (`addrtable`); default **off** (matches
     /// Ghidra `AddressTableAnalyzer.setDefaultEnablement(false)`).
     Addrtable,

@@ -10644,3 +10644,22 @@ inspiration = "C++ source has one catch per clause; the binary dispatches on the
 change_kind = "presentation-default"
 tier = "core"
 symptoms = "a multi-clause try prints catch (MyErr | Other | ...) with the selector tests inside the handler|a catch-all and a typed catch share one header"
+
+[[settable]]
+option = "dwarflambda"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-dwarflambda"
+summary = "Name a DWARF C++ lambda's call operator after the function it is declared in. GCC gives a lambda's closure class no DW_AT_name and names its call operator operator(), so a -g binary prints the function as a bare operator() with no scope; the symbol-table name of the same function carries the closure as a brace group that cpplambda can rename, but the DWARF name carries none. On, a nameless class type that declares an operator() member is read as a closure and spelled lambda under the function that declares it, so the DWARF name reads run::lambda::operator(). Off keeps the bare operator(). A load-time env bridge (UNLACE_DWARFLAMBDA): set it before the image is loaded."
+use_when = "Off by default: the name changes for every -g C++ lambda, and the call sites print the new scope. Turn ON when a -g build prints a lambda as operator() with no class to read it by. Turn OFF to keep the bare operator() name."
+example = "option dwarflambda on"
+source_decompiler = "unlace"
+inspiration = "A -g C++ lambda is named by its enclosing function in the symbol table; the DWARF name should carry the same scope"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a -g C++ lambda prints as a bare operator() with no class or scope|a call to a lambda body prints as operator()(&f, 3) with no lambda name|cpplambda does nothing on a -g build with lambdas"

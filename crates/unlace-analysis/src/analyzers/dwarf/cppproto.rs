@@ -138,7 +138,7 @@ pub(super) fn resolve_subprogram(
     }
 
     Some(ResolvedSub {
-        name: qualified_name(named, dies),
+        name: qualified_name(named, dies, super::dwarflambda::enabled()),
         chased,
         type_ref: sub.type_ref.or_else(|| decl.and_then(|d| d.type_ref)),
         params,
@@ -190,7 +190,11 @@ fn var_arg_slot(die: &DieSnap, dies: &BTreeMap<usize, DieSnap>, nparams: usize) 
 /// An anonymous ancestor (an unnamed namespace or class) contributes nothing —
 /// Ghidra spells it `(anonymous namespace)`, but unlace resolves the prototype by
 /// address, so the shorter name only has to be a legible label.
-fn qualified_name(die: &DieSnap, dies: &BTreeMap<usize, DieSnap>) -> String {
+pub(super) fn qualified_name(
+    die: &DieSnap,
+    dies: &BTreeMap<usize, DieSnap>,
+    lambda: bool,
+) -> String {
     let mut path: Vec<&str> = Vec::new();
     let mut cur = die.parent;
     // The DIE tree is finite and acyclic, but bound the walk anyway: a corrupt
@@ -198,6 +202,19 @@ fn qualified_name(die: &DieSnap, dies: &BTreeMap<usize, DieSnap>) -> String {
     for _ in 0..MAX_SCOPE_DEPTH {
         let Some(off) = cur else { break };
         let Some(p) = dies.get(&off) else { break };
+        if lambda && super::dwarflambda::is_closure_class(p, dies) {
+            // (unlace `dwarflambda`) A closure is spelled `lambda` under the function
+            // that declares it, so its operator() reads `run::lambda::operator()`.
+            path.push(super::dwarflambda::CLOSURE_SCOPE);
+            cur = p.parent;
+            if let Some(f) = cur.and_then(|o| dies.get(&o)) {
+                if f.tag == gimli::DW_TAG_subprogram && !f.name.is_empty() {
+                    path.push(&f.name);
+                }
+                cur = f.parent;
+            }
+            continue;
+        }
         if matches!(
             p.tag,
             gimli::DW_TAG_namespace

@@ -2509,6 +2509,25 @@ live_true = "on"
 live_false = "off"
 
 [[settable]]
+option = "riscvcsr"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P2"
+subphase = "csr-user-ops"
+strength = "HARD"
+rewind = "P2"
+issue = "1179"
+summary = "On RISC-V, lift each CSR access (csrr, csrw, csrrw, csrrs, csrs, csrrc, csrc) as one user op named riscv_read_csr, riscv_write_csr, riscv_read_write_csr, riscv_read_set_csr, riscv_set_csr, riscv_read_clear_csr or riscv_clear_csr, with the CSR number as its first operand, instead of leaving the csreg reads and writes that riscv.csr.sinc emits. The rewrite groups one instruction's ops and classifies them by their reads and writes of the csreg space. Off leaves every CSR access as its csreg reads and writes."
+use_when = "Flip on to read RISC-V firmware or kernel code that touches control and status registers (interrupt enable, floating-point control, counters), where the csr names are the point of the code. Off is the default and keeps the lifted csreg reads and writes."
+example = "option riscvcsr on"
+source_decompiler = "ida"
+inspiration = "IDA riscv_read_csr, riscv_write_csr and the other riscv_*_csr names"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "a csrr or csrs on RISC-V decompiles to reads and writes of a register-like csreg value instead of one named call|the CSR number of a csrrw or csrc is missing from the output|a csrr whose result is discarded still leaves a csreg write in the emitted code"
+
+[[settable]]
 option = "barrierintrinsics"
 values = "on|off"
 default = "off"

@@ -7167,3 +7167,15 @@ The summary declines when `stackviews` or `stackalias` is enabled. Those policie
 retain transient physical stack writes, which can create an independent scalar
 in the tail of a later buffer. Their original call representation remains until
 that overlapping ownership can be represented without shrinking the buffer.
+
+## 2.18 RISC-V CSR user ops (option `riscvcsr`)
+
+Off by default. With `option riscvcsr on`, `p2_lift/riscvcsr.rs` runs in the flow hook
+right after the atomics rewrite, on each instruction's op list. An instruction whose ops
+read or write the `csreg` space is classified by three facts: whether it writes the CSR,
+whether it writes rd from the old CSR value (rd is a register other than offset 0, x0),
+and how the CSR write combines the old value (OR for a set, AND for a clear, else a
+replace). The seven forms map to the `riscv_*_csr` user ops, and the CSR writer (or the
+rd writer, for a read-only access) becomes the CALLOTHER with the CSR number and the
+written operand as inputs. The rd writer is destroyed when a CSR write remains. With the
+option off, or for a group that is not a CSR access, nothing changes.

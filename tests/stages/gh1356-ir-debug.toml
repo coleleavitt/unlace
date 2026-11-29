@@ -1,0 +1,27 @@
+# Temporary debug run for gets24 (issue #1356): raw p-code with ptrfromscaled on.
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401020', name = 'gets24' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+readonly = true
+hex = '488b04f7c366662e0f1f840000000000488914f7c366662e0f1f840000000000488d0476488b44c708c3660f1f4400008b04b7c3'
+
+[script]
+commands = [
+    'option ptrfromscaled on',
+    'lo fu gets24',
+    'decompile',
+    'print raw',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'debug placeholder'
+count = 0
+literal = 'zzz_no_such_text'

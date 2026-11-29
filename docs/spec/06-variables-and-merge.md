@@ -4637,16 +4637,9 @@ of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
 `join`). The join runs only in the non-overlapping branch, before
 `attempt_join`.
 
-The Hex-Rays callback this mirrors also requires the joined type to read back as
-one whole at the use's offset. unlace does not check that yet: the predicate
-sees no use, so the option is a reading of alignment and adjacency. Measure on
-the run lane before flipping it on by default.
-
-## 6.6 Directed merges: split and map
-
-Two `--assert` directives override the merge decision for one named variable. Both key the instance, not the printed name, so they survive the rebuild that a second decompile makes.
-
-- `split <addr> <storage>` (console `split local`) names the instance of `<storage>` defined or used at `<addr>`. The merge refuses to join that instance with another variable through the same isolated-variable test an isolated local uses (`isolated::split_holds`). Nothing else about the variable changes.
-- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction. The next decompile forces the first onto the second before the adjacent merge (`mapmerge::apply`). `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
-
-A `split` or `map` that matches no instance is reported as a console warning (`stablenames::unmatched_directives`) after the decompile, since it changed nothing. A run shows whether each one fires on a real binary.
+The join is taken only where an 8-byte LOAD or STORE of a direct frame address
+starts at the lower word, so one access covers both halves. The offsets are
+recorded in `wide_stack_accesses` (`crates/unlace-bandb-core/src/p6_variables/funcdata_spacebase.rs`)
+from `stackranges::frame_address`, with no index term. An 8-byte CALL argument
+does not count yet, so a pair passed whole to a call is not joined. Measure
+before flipping the option on by default.

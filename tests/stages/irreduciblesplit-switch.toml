@@ -1,0 +1,58 @@
+# unlace `irreduciblesplit`: an irreducible loop whose entry is a switch dispatch. The block at
+# 0x401007 is an indirect BRANCHIND (`jmp *0x402000(,%rax,8)`) with eight distinct case targets. It
+# has two entries: the fall-through from the function start, and the back edge from the block at
+# 0x401032. The block at 0x401032 is also entered from the start (`jg`), so the loop has two
+# entries and no natural header.
+#
+# Hand-written x86-64 (gas), linked at 0x401000 with the jump table at 0x402000:
+#
+#   f:  mov (%rsi),%eax ; cmp $5,%eax ; jg Y
+#   D:  mov %edi,%eax ; and $7,%eax ; jmp *tbl(,%rax,8)
+#   C0: jmp Y              C1: mov %edi,%eax ; ret      C2: add $5,%edi ; jmp Y
+#   C3: lea (%rdi,%rdi,2),%eax ; ret                    C4: xor $9,%edi ; jmp Y
+#   C5: mov %edi,%eax ; neg %eax ; ret                  C6: sub $2,%edi ; jmp Y
+#   C7: jmp Y
+#   Y:  add (%rsi),%edi ; cmp $999,%edi ; jle D
+#       mov %edi,%eax ; ret
+#
+# Option off leaves the loop goto-shaped. Option on splits the dispatch block for its start
+# in-edge (node_split_through_switch) and logs one split.
+#
+# Stage / sub-stage: P8 "goto-quality", option `irreduciblesplit on|off`.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401000', name = 'f' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+hex = '''
+8b0683f8057f2b89f883e007ff24c500204000eb1d89f8c383c705eb158d047fc383f709eb0c89f8f7d8c383ef02eb02eb00033e81ffe70300007ecb89f8c3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x402000'
+hex = '''
+1310400000000000151040000000000018104000000000001d10400000000000211040000000000026104000000000002b104000000000003010400000000000
+'''
+
+[script]
+commands = [
+    'option irreduciblesplit off',
+    'lo fu f',
+    'decompile',
+    'print C',
+    'option irreduciblesplit on',
+    'lo fu f',
+    'decompile',
+    'print C',
+]
+
+[[match]]
+name = 'irreduciblesplit switch #1: on, the dispatch block is split once'
+count = 1
+literal = 'warn: irreduciblesplit: split 1 irreducible entry block(s) in f'

@@ -106,15 +106,37 @@ fn masked_difference(data: &Funcdata, and: VarnodeId) -> Option<(VarnodeId, Varn
     })
 }
 
+/// `(a, b)` when `m` is `-(d & s)` as `INT_MULT(d & s, -1)`: the negated term
+/// of `a + -(d & s)`, the decompiler's form of `a - (d & s)`.
+fn negated_masked_difference(data: &Funcdata, m: VarnodeId) -> Option<(VarnodeId, VarnodeId)> {
+    let (x, k) = def_binary(data, m, OpCode::CPUI_INT_MULT)?;
+    for (and, c) in [(x, k), (k, x)] {
+        if is_all_ones(data, c) {
+            if let Some(pair) = masked_difference(data, and) {
+                return Some(pair);
+            }
+        }
+    }
+    None
+}
+
 /// The builtin id and `(a, b)` operands when `op` is the min or max arithmetic.
 fn minmax_call(data: &Funcdata, op: OpId) -> Option<(uintb, (VarnodeId, VarnodeId))> {
     let o = data.obank().get(op)?;
     let (lhs, rhs) = (o.get_in(0)?, o.get_in(1)?);
     match o.code() {
-        OpCode::CPUI_INT_ADD => [(lhs, rhs), (rhs, lhs)].into_iter().find_map(|(b, and)| {
-            let (a, sub) = masked_difference(data, and)?;
-            (sub == b).then_some((BUILTIN_MIN as uintb, (a, b)))
-        }),
+        OpCode::CPUI_INT_ADD => {
+            let min = [(lhs, rhs), (rhs, lhs)].into_iter().find_map(|(b, and)| {
+                let (a, sub) = masked_difference(data, and)?;
+                (sub == b).then_some((BUILTIN_MIN as uintb, (a, b)))
+            });
+            min.or_else(|| {
+                [(lhs, rhs), (rhs, lhs)].into_iter().find_map(|(a, neg)| {
+                    let (a2, b) = negated_masked_difference(data, neg)?;
+                    (a2 == a).then_some((BUILTIN_MAX as uintb, (a, b)))
+                })
+            })
+        }
         OpCode::CPUI_INT_SUB => {
             let (a, b) = masked_difference(data, rhs)?;
             (a == lhs).then_some((BUILTIN_MAX as uintb, (a, b)))

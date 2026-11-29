@@ -452,6 +452,7 @@ unlace_options! { self, p1;
     "castindex" => registered!(crate::coreoptions::CastIndex),
     "ptrfromuse" => registered!(crate::ptrfromuse::PtrFromUseMode),
     "ptrfromlocal" => registered!(crate::ptrfromuse::PtrFromLocal),
+    "ptrfromscaled" => registered!(crate::ptrfromuse::PtrFromScaled),
     "charptr" => registered!(crate::charptr::CharPtr),
     "cstringconst" => registered!(crate::cstringconst::CstringConst),
     "stringglobalnames" => registered!(crate::stringglobalnames::StringGlobalNames),

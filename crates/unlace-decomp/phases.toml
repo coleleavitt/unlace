@@ -1462,7 +1462,7 @@ source_decompiler = "unlace"
 inspiration = "a stack-guard check left by `stackguard off` printed as `v4 = *(long *)(v2 + 0x28);` with `v2` declared `long v2; // fs_offset`, which hides that the read is the canary"
 change_kind = "presentation-option"
 tier = "advanced"
-symptoms = "a stack canary reads as `*(long *)(v2 + 0x28)`|an fs_offset local appears with no declaration meaning|a gs read at a constant offset prints as a raw pointer cast
+symptoms = "a stack canary reads as `*(long *)(v2 + 0x28)`|an fs_offset local appears with no declaration meaning|a gs read at a constant offset prints as a raw pointer cast"
 
 [[settable]]
 option = "partialaccess"
@@ -6658,7 +6658,7 @@ source_decompiler = "unlace"
 inspiration = "IDA 9.5 gooMBA (goomba.so MBA oracle: sub_40F80 fingerprint lookup, sub_42E40 index build); the table comes from enumerated small expressions, not from an msynth corpus"
 change_kind = "new-analysis"
 tier = "transform"
-symptoms = ["obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup","a nonlinear mba whose tree has more than three leaves and a short simplest form","products of bitwise terms over four or more variables that hide a plain sum or product"]
+symptoms = "obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup|a nonlinear mba whose tree has more than three leaves and a short simplest form|products of bitwise terms over four or more variables that hide a plain sum or product"
 
 [[settable]]
 option = "pairlocal"

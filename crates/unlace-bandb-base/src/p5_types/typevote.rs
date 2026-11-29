@@ -165,6 +165,32 @@ fn trace_witness(rec: &VoteRecord) {
     );
 }
 
+/// The comment text for the last recorded vote on `high` of the function at
+/// `func`, when that vote weighed two readings. The printer shows it above the
+/// declaration under `typewitness`.
+pub fn witness_text(func: u64, high: u32) -> Option<String> {
+    VOTE_RECORDS.with(|records| {
+        records
+            .borrow()
+            .iter()
+            .rev()
+            .find(|rec| rec.func == func && rec.high == high)
+            .map(|rec| {
+                let w = &rec.witness;
+                let float = typewitness::float_value(w.value, w.width_bits / 8)
+                    .map_or_else(|| String::from("n/a"), |f| format!("{f:e}"));
+                format!(
+                    "/* typewitness: {:#x} reads {} signed, {} unsigned, {float} float; chose {:?} over {:?} */",
+                    w.value,
+                    typewitness::signed_value(w.value, w.width_bits),
+                    w.value,
+                    w.chosen,
+                    w.rejected
+                )
+            })
+    })
+}
+
 /// The type a vote settled on, with the witness when the vote weighed two readings.
 struct Voted {
     ty: Rc<Datatype>,
@@ -337,3 +363,29 @@ crate::unlace_flag!(
     unset: false,
     shipped: true
 );
+
+#[cfg(test)]
+mod witness_text_tests {
+    use super::*;
+
+    #[test]
+    fn witness_text_finds_the_last_vote_on_a_high() {
+        let rec = VoteRecord {
+            func: 0x1000,
+            high: 7,
+            size: 4,
+            witness: Counterexample {
+                value: 1,
+                width_bits: 32,
+                chosen: Reading::Float,
+                rejected: Reading::Signed,
+            },
+        };
+        VOTE_RECORDS.with(|r| r.borrow_mut().push(rec));
+        let text = witness_text(0x1000, 7).expect("the vote on high 7 was recorded");
+        assert!(text.starts_with("/* typewitness: 0x1 reads 1 signed, 1 unsigned"));
+        assert!(text.ends_with("chose Float over Signed */"));
+        assert_eq!(witness_text(0x1000, 8), None);
+        assert_eq!(witness_text(0x2000, 7), None);
+    }
+}

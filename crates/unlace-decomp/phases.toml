@@ -10682,3 +10682,22 @@ inspiration = "unlace-1224: the phi guard landed in #1376; the COPY merge path w
 change_kind = "opt-in-tool"
 tier = "transform"
 symptoms = "a variable that is dereferenced as a pointer is declared as a plain integer after a copy|a scalar computed by shifts or masks is merged into a variable used as a load address"
+
+[[settable]]
+option = "typewitness"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "emit-declarations"
+strength = "HINT"
+rewind = "P9"
+issue = "1256"
+summary = "Print, above each local declaration whose type vote weighed two readings, the witness value that separates them: a value that reads one way signed and the other unsigned, or as a float and as an integer, and the reading the vote chose. The witness comes from the sign bit or the bit pattern of one, found by a search over edge values of the width."
+use_when = "Off (default). Turn on to see why a type vote picked signed over unsigned, or float over integer, for a variable."
+example = "option typewitness on"
+source_decompiler = "unlace"
+inspiration = "Counterexample-guided type explanation (the archived engine's TypeCounterexample in ssa.rs)"
+change_kind = "presentation-default"
+tier = "analysis"
+symptoms = "a local's signedness or float type is chosen with no reason shown|want the witness that separates the two type readings above each declaration"

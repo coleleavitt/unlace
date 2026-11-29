@@ -185,6 +185,7 @@ unlace_options! { self, p1;
     "objcrettype" => registered!(crate::objcrettype::ObjcRettype),
     "objcresolve" => registered!(crate::objcrettype::ObjcResolve),
     "typevote" => registered!(crate::typevote::TypeVote),
+    "typewitness" => registered!(crate::typewitness::TypeWitness),
     "lvarvote" => registered!(crate::lvarvote::LvarVote),
     "oslog" => registered!(crate::oslog::OsLogArgs),
     "tailcalljump" => registered!(crate::tailcalljump::TailCallJump),

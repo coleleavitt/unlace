@@ -3258,9 +3258,11 @@ impl Funcdata {
     /// indirect BRANCHIND with two or more out-edges, a switch dispatch. The clone keeps the
     /// BRANCHIND and every out-edge in their original order, and gets its own copy of the jump
     /// table that dispatches through it, so each case target gains one in-edge and the same
-    /// MULTIEQUAL input as in the two-way form. Calls are refused, a tied output is refused, and so
-    /// is a value the block defines that is read outside the two blocks except through a successor's
-    /// MULTIEQUAL. When a condition fails nothing changes and an error is returned.
+    /// MULTIEQUAL input as in the two-way form. A value the block defines that is read outside the
+    /// two blocks is repointed at a merge: each successor with `b` as its only predecessor gets a
+    /// MULTIEQUAL at its head, and the readers in that successor, and the MULTIEQUAL inputs that read
+    /// along its edge, read the merge (see `merge_split_value_at`). A value read anywhere else, and
+    /// any call, is refused. When a condition fails nothing changes and an error is returned.
     pub fn node_split_through_switch(
         &mut self,
         b: BlockId,
@@ -3336,6 +3338,17 @@ impl Funcdata {
         // A value may leave the block only when its one successor has no other predecessor,
         // so that the merge in `merge_split_value` has a block to live in.
         let escape_ok = succs.len() == 1 && self.bblocks_ref().block(succs[0]).size_in() == 1;
+        // A multi-way split merges an escaping value in each successor that has `b` as its only
+        // predecessor (see `merge_split_value_at`).
+        let switch_parents: Vec<BlockId> = if switch {
+            succs
+                .iter()
+                .copied()
+                .filter(|&s| self.bblocks_ref().block(s).size_in() == 1)
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut escaping: Vec<VarnodeId> = Vec::new();
         for op in self.bb_ops(b) {
             let Some(o) = self.obank().get(op) else {
@@ -3374,7 +3387,12 @@ impl Funcdata {
                         && (0..r.num_input()).all(|s| r.get_in(s) != Some(out) || s == slot)
                 });
                 if !via_slot {
-                    if !escape_ok {
+                    let ok = if switch {
+                        self.switch_reader_ok(reader, out, &switch_parents)
+                    } else {
+                        escape_ok
+                    };
+                    if !ok {
                         return Err(UnlaceError::lowlevel(
                             "nodesplit-through: value read outside the block",
                         ));
@@ -3423,7 +3441,13 @@ impl Funcdata {
             }
         }
         for v in escaping {
-            self.merge_split_value(b, bprime, succs[0], v, &cloner)?;
+            if switch {
+                for &s in &switch_parents {
+                    self.merge_split_value_at(b, bprime, s, v, &cloner)?;
+                }
+            } else {
+                self.merge_split_value(b, bprime, succs[0], v, &cloner)?;
+            }
         }
         self.structure_reset();
         Ok(bprime)
@@ -3520,6 +3544,112 @@ impl Funcdata {
             for s in slots {
                 self.op_set_input(reader, merged, s)?;
             }
+        }
+        let sb = self.bblocks_ref().block(succ).get_in_index(b);
+        let sp = self.bblocks_ref().block(succ).get_in_index(bprime);
+        if sb < 0 || sp < 0 {
+            return Err(UnlaceError::lowlevel("nodesplit-through: successor edges"));
+        }
+        self.op_set_input(phi, v, sb)?;
+        self.op_set_input(phi, clone_vn, sp)?;
+        self.op_insert_begin(phi, succ);
+        Ok(())
+    }
+
+    /// (unlace, `irreduciblesplit`) For a multi-way split: whether `reader` of `v` can be
+    /// repointed at a merge in one of `parents` (see [`Self::merge_split_value_at`]). A MULTIEQUAL
+    /// is repointed per input slot, so every slot reading `v` must come from a parent. Any other
+    /// reader must sit in a parent.
+    fn switch_reader_ok(&self, reader: OpId, v: VarnodeId, parents: &[BlockId]) -> bool {
+        let Some(r) = self.obank().get(reader) else {
+            return false;
+        };
+        let Some(p) = r.get_parent() else {
+            return false;
+        };
+        if r.code() == OpCode::CPUI_MULTIEQUAL {
+            let blk = self.bblocks_ref().block(p);
+            (0..r.num_input())
+                .filter(|&s| r.get_in(s) == Some(v))
+                .all(|s| parents.contains(&blk.get_in(s)))
+        } else {
+            parents.contains(&p)
+        }
+    }
+
+    /// (unlace, `irreduciblesplit`) [`Self::merge_split_value`] for one successor `succ` of a
+    /// multi-way split. `b` and `bprime` both flow into `succ`, which had `b` as its only
+    /// predecessor. Each non-MULTIEQUAL reader of `v` in `succ`, and each MULTIEQUAL input slot that
+    /// reads `v` along the edge from `succ`, is repointed at a new MULTIEQUAL at the head of `succ`
+    /// that merges `v` and its clone. Nothing changes when there is no such reader.
+    fn merge_split_value_at(
+        &mut self,
+        b: BlockId,
+        bprime: BlockId,
+        succ: BlockId,
+        v: VarnodeId,
+        cloner: &CloneBlockOps,
+    ) -> UnlaceResult<()> {
+        let readers: Vec<OpId> = self
+            .vbank()
+            .get(v)
+            .map(|vn| vn.descend_iter().collect())
+            .unwrap_or_default();
+        let mut targets: Vec<(OpId, int4)> = Vec::new();
+        for reader in readers {
+            let Some(r) = self.obank().get(reader) else {
+                continue;
+            };
+            let Some(p) = r.get_parent() else {
+                continue;
+            };
+            if p == b || p == bprime {
+                continue;
+            }
+            if r.code() == OpCode::CPUI_MULTIEQUAL {
+                let blk = self.bblocks_ref().block(p);
+                for s in 0..r.num_input() {
+                    if r.get_in(s) == Some(v) && blk.get_in(s) == succ {
+                        targets.push((reader, s));
+                    }
+                }
+            } else if p == succ {
+                for s in 0..r.num_input() {
+                    if r.get_in(s) == Some(v) {
+                        targets.push((reader, s));
+                    }
+                }
+            }
+        }
+        if targets.is_empty() {
+            return Ok(());
+        }
+        let clone_vn = self
+            .vbank()
+            .get(v)
+            .and_then(|vn| vn.get_def())
+            .and_then(|d| cloner.orig_to_clone.get(&d).copied())
+            .filter(|&c| self.obank().get(c).is_some_and(|o| !o.is_dead()))
+            .and_then(|c| self.obank().get(c).and_then(|o| o.get_out()))
+            .ok_or_else(|| UnlaceError::lowlevel("nodesplit-through: value has no clone"))?;
+        let (size, addr) = {
+            let vn = self
+                .vbank()
+                .get(v)
+                .ok_or_else(|| UnlaceError::lowlevel("nodesplit-through: stale value"))?;
+            (vn.get_size(), vn.get_addr().clone())
+        };
+        let unique = addr.get_space().map(|s| s.get_type()) == Some(spacetype::IPTR_INTERNAL);
+        let start = crate::block::block_get_start(&self.bblocks_ref().arena, succ);
+        let phi = self.new_op(2, start);
+        self.op_set_opcode_code(phi, OpCode::CPUI_MULTIEQUAL);
+        let merged = if unique {
+            self.new_unique_out(size, phi)?
+        } else {
+            self.new_varnode_out(size, &addr, phi)?
+        };
+        for (reader, s) in targets {
+            self.op_set_input(reader, merged, s)?;
         }
         let sb = self.bblocks_ref().block(succ).get_in_index(b);
         let sp = self.bblocks_ref().block(succ).get_in_index(bprime);

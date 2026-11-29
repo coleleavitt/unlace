@@ -34,10 +34,12 @@ pub fn dominator_order(succs: Vec<Vec<usize>>, entry: usize) -> Vec<usize> {
 /// rooted at `root`. Used to choose between two structuring results of the same function.
 pub fn count_structured_gotos(graph: &BlockGraph, root: BlockId) -> usize {
     let blk = graph.block(root);
-    let own = usize::from(matches!(
-        blk.get_type(),
-        BlockType::Goto | BlockType::MultiGoto
-    ));
+    // A BlockIf that carries a goto target is an unstructured branch too.
+    let own = usize::from(match blk.get_type() {
+        BlockType::Goto | BlockType::MultiGoto => true,
+        BlockType::If => blk.get_if_goto_target().is_some(),
+        _ => false,
+    });
     let mut total = own;
     for i in 0..blk.get_size() {
         total += count_structured_gotos(graph, blk.get_block(i));

@@ -427,6 +427,7 @@ unlace_options! { self, p1;
     "retpolinethunk" => registered!(crate::retpolinethunk::RetpolineThunk),
     "varargsave" => registered!(crate::varargsave::VarargSave),
     "taintcheck" => registered!(crate::taintcheck::TaintCheck),
+    "deflatten" => registered!(unlace_middle::deflatten::Deflatten),
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),
     "charbyte" => registered!(crate::charbyte::CharByte),

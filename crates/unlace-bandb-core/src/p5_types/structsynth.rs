@@ -1860,7 +1860,8 @@ impl Action for ActionStructSynth {
         }
         if unlace_base::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
             eprintln!(
-                "[structsynth apply] requested={} fired={} started={} exceeded={} infer_settled={}",
+                "[structsynth apply] fn={} requested={} fired={} started={} exceeded={} infer_settled={}",
+                data.get_name(),
                 self.requested,
                 self.fired,
                 data.has_type_recovery_started(),

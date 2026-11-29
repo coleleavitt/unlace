@@ -5,6 +5,7 @@
 
 pub mod blockaction;
 pub mod clonephiorder;
+pub mod cmovswitch;
 pub mod condfold;
 pub mod condstmts;
 pub mod crossjumpreverter;

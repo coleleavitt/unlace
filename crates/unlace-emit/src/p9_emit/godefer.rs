@@ -52,10 +52,13 @@ pub(crate) fn header_lines(fd: &Funcdata, arch: &Architecture) -> Vec<String> {
         match fd.get_call_specs(index).get_name() {
             "runtime.deferproc" => {
                 registered = true;
-                match op
-                    .get_in(2)
-                    .and_then(|vn| fd.vbank().get(vn))
-                    .filter(|vn| vn.is_constant() && vn.get_offset() != 0)
+                match (if op.num_input() < 2 {
+                    None
+                } else {
+                    op.get_in(op.num_input() - 1)
+                })
+                .and_then(|vn| fd.vbank().get(vn))
+                .filter(|vn| vn.is_constant() && vn.get_offset() != 0)
                 {
                     Some(funcval) => {
                         targets.insert(funcval.get_offset());

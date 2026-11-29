@@ -56,13 +56,6 @@ pub fn deferred_calls_at_exits<'a>(events: &[DeferEvent<'a>]) -> Vec<Vec<&'a str
     at_exits
 }
 
-/// Temporary diagnostic for the run lane: prints to stderr when UNLACE_GODEFER_TRACE is set.
-fn trace(args: std::fmt::Arguments<'_>) {
-    if std::env::var_os("UNLACE_GODEFER_TRACE").is_some() {
-        eprintln!("godefer-trace: {args}");
-    }
-}
-
 /// A `runtime.deferproc` of a constant funcval: the op's address (the program order
 /// proxy), its block and the funcval's name.
 struct Registration {
@@ -92,8 +85,11 @@ fn registrations(fd: &Funcdata, arch: &Architecture) -> Vec<Registration> {
         let Some(block) = op.get_parent() else {
             continue;
         };
+        if op.num_input() < 2 {
+            continue;
+        }
         let Some(funcval) = op
-            .get_in(2)
+            .get_in(op.num_input() - 1)
             .and_then(|vn| fd.vbank().get(vn))
             .filter(|vn| vn.is_constant() && vn.get_offset() != 0)
         else {
@@ -140,12 +136,6 @@ fn reachable(fd: &Funcdata, entry: BlockId, avoid: Option<BlockId>) -> BTreeSet<
 /// the block is not reachable from the entry once the registration's block is removed.
 fn exit_plan(fd: &Funcdata, arch: &Architecture) -> Vec<(OpId, Vec<String>)> {
     let mut regs = registrations(fd, arch);
-    trace(format_args!(
-        "regs={:?}",
-        regs.iter()
-            .map(|r| (r.addr, r.block, r.name.clone()))
-            .collect::<Vec<_>>()
-    ));
     if regs.is_empty() {
         return Vec::new();
     }
@@ -158,7 +148,6 @@ fn exit_plan(fd: &Funcdata, arch: &Architecture) -> Vec<(OpId, Vec<String>)> {
         return Vec::new();
     };
     let live = reachable(fd, entry, None);
-    trace(format_args!("entry={entry:?} live={}", live.len()));
     let mut returns: Vec<(u64, OpId, BlockId)> = Vec::new();
     for id in fd.obank().iter_alive() {
         let Some(op) = fd.obank().get(id) else {
@@ -170,11 +159,6 @@ fn exit_plan(fd: &Funcdata, arch: &Architecture) -> Vec<(OpId, Vec<String>)> {
         let Some(block) = op.get_parent() else {
             continue;
         };
-        trace(format_args!(
-            "ret addr={:x} block={block:?} live={}",
-            op.get_addr().get_offset(),
-            live.contains(&block)
-        ));
         if live.contains(&block) {
             returns.push((op.get_addr().get_offset(), id, block));
         }
@@ -217,11 +201,6 @@ fn exit_plan(fd: &Funcdata, arch: &Architecture) -> Vec<(OpId, Vec<String>)> {
 /// `name(...)` per deferred call, without the semicolon. Empty unless the option is on,
 /// the image is Go, and a registration reaches `ret`.
 pub(crate) fn exit_call_lines(fd: &Funcdata, arch: &Architecture, ret: OpId) -> Vec<String> {
-    trace(format_args!(
-        "go={} opt={}",
-        arch.source_lang().is_go(),
-        arch.unlace_options.get::<GoDeferExit>().0
-    ));
     if !arch.unlace_options.get::<GoDeferExit>().0 || !arch.source_lang().is_go() {
         return Vec::new();
     }

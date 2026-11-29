@@ -200,7 +200,13 @@ impl PrintC {
         if add.code() != OpCode::CPUI_INT_ADD {
             return None;
         }
-        let base = fd.vbank().get(add.get_in(0)?)?;
+        // Heritage may name the register input through a COPY; follow it to the register.
+        let mut base = fd.vbank().get(add.get_in(0)?)?;
+        while let Some(def) = base.get_def()
+            && fd.obank().get(def)?.code() == OpCode::CPUI_COPY
+        {
+            base = fd.vbank().get(fd.obank().get(def)?.get_in(0)?)?;
+        }
         let disp = fd.vbank().get(add.get_in(1)?)?;
         if !disp.is_constant() {
             return None;

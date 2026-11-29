@@ -1971,7 +1971,13 @@ impl ScopeLocal {
                 cur.absorb(&next);
                 cur_end = cur_end.max(next_end);
             } else if let Some(joined) =
-                crate::straightenpairs::join(state.straighten_pairs, &cur, &next, types)?
+                crate::straightenpairs::join(
+                    state.straighten_pairs,
+                    &cur,
+                    &next,
+                    &state.wide_access,
+                    types,
+                )?
             {
                 cur = joined;
                 cur_end = cur_end.max(next_end);
@@ -3217,6 +3223,9 @@ pub struct MapState {
     /// (unlace `straightenpairs`) Join aligned adjacent 4-byte scalar words into
     /// one 8-byte hint during restructure. Off unless the option is on.
     pub straighten_pairs: bool,
+    /// (unlace `straightenpairs`) Signed frame offsets where an 8-byte LOAD or
+    /// STORE of the frame address starts. Filled by the caller when the option is on.
+    pub wide_access: std::collections::BTreeSet<intb>,
     /// (unlace `arrayextent`) The arrays `extend_unbounded` lengthened, settled
     /// once the hints are sorted.
     extended: Vec<Extended>,
@@ -3255,6 +3264,7 @@ impl MapState {
             terminator_stores: std::collections::BTreeMap::new(),
             absorbing_bases: Vec::new(),
             straighten_pairs: false,
+            wide_access: std::collections::BTreeSet::new(),
             extended: Vec::new(),
             stated_sizes: std::collections::BTreeMap::new(),
             unproven_indexes: Vec::new(),

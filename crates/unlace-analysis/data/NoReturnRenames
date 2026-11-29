@@ -1,0 +1,4 @@
+# Shipped no-return rename rules (loader/noretrules.rs). A user file given with
+# `--noret-rules` is tried first; these apply after it. Format: name pattern replacement.
+fortify_chk_fail __*_chk_fail __chk_fail
+fortify_fail __*_fortify_fail __fortify_fail_abort

@@ -370,16 +370,13 @@ impl PrintC {
             self.eh_open_pad = outer;
         }
         self.emit.close_brace_indent(self.lang().kw_close_curly, id);
-        // (unlace `itaniumcatchsplit`) A handler that dispatches on the selector prints one
+        // (unlace `catchsplit`) A handler that dispatches on the selector prints one
         // `catch` per clause; otherwise the pad's clauses merge into one header.
-        let split_on = arch
-            .unlace_options
-            .get::<crate::itaniumcatchsplit::ItaniumCatchSplit>()
-            .0;
+        let split_on = arch.unlace_options.get::<crate::catchsplit::CatchSplit>().0;
         let mut items: Vec<(String, Vec<BlockId>)> = Vec::new();
         for &(pad, handler) in clauses {
             let arms = if split_on {
-                crate::itaniumcatchsplit::split(fd, pad, handler)
+                crate::catchsplit::split(fd, pad, handler)
             } else {
                 None
             };

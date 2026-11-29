@@ -1,4 +1,4 @@
-//! (unlace `itaniumcatchsplit`) One `catch` per clause of a landing pad whose handler
+//! (unlace `catchsplit`) One `catch` per clause of a landing pad whose handler
 //! dispatches on the selector.
 //!
 //! A pad with several catch clauses reaches one handler that tests `eh_selector()`
@@ -28,9 +28,9 @@ pub struct CatchArm {
 
 crate::unlace_flag!(
     /// (unlace) Print a landing pad's handler as one `catch` per clause, split on the
-    /// selector tests (option `itaniumcatchsplit`).
-    ItaniumCatchSplit,
-    "itaniumcatchsplit",
+    /// selector tests (option `catchsplit`).
+    CatchSplit,
+    "catchsplit",
     "one catch per clause of a landing pad",
     unset: false,
     shipped: false

@@ -469,18 +469,22 @@ slot's joins of about 187 inputs. A trim that renumbers a block's ops clears
 the cached tests, so a re-test pass could scan those instances again for every
 input; single joins took 3 to 30 s. None of this changes a test's answer.
 
+A MULTIEQUAL's forced merge also trims an input whose high would put a pointer
+and a scalar in one variable: one high is dereferenced as an address (input 1
+of a LOAD/STORE) and the other is defined by pure integer arithmetic
+(`INT_MULT`, shifts, `INT_DIV`/`INT_REM`, `INT_AND`/`INT_OR`/`INT_XOR`, through
+COPY chains; `INT_ADD` is excluded because it is also pointer advance). The
+check (`merge.rs (phi_address_arith_conflict)`) runs in `merge_op` beside the
+required test, against the output's high and against each earlier input's high:
+the output has no uses yet when `merge_marker` reaches it, so the conflict is
+usually between two inputs. It is structural, so it holds when both types are
+`Unknown`: a merged variable declared a scalar would be read as a pointer at
+runtime. It is a correctness guard and ships unconditional.
+
 **Copy and speculative merges.** After the forced merges and explicit/implied
 marking (below), three passes fuse variables to reduce clutter:
 
 - `coreaction_cleanup.rs (ActionMergeCopy)` → `merge.rs (Merge::merge_opcode)`
-  over COPY, and over MULTIEQUAL (the phi merge), where a pair is refused when
-  one HighVariable is dereferenced as an address (a LOAD/STORE address input)
-  and the other is defined by pure integer arithmetic (`INT_MULT`, shifts,
-  `INT_DIV`/`INT_REM`, `INT_AND`/`INT_OR`/`INT_XOR`, through COPY chains;
-  `INT_ADD` is excluded because it is also pointer advance). The check is
-  structural (`merge.rs (phi_address_arith_conflict)`), so it holds when both
-  types are `Unknown`: a merged variable declared a scalar would be read as a
-  pointer at runtime. It is a strict correctness guard and ships unconditional.
   over COPY: a COPY's output and input merge whenever the required rung and
   the cover allow — still a non-speculative merge (only the required tests
   gate it), and the assignment then disappears (marked internal below).

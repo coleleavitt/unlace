@@ -2030,8 +2030,9 @@ that added the option; nothing else in the pipeline reads the count.
   `option spsolvewrite on` (default off) also records, on the function's
   override, the stack-pointer delta the solve pins at each instruction that
   sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
-  and flows the function again once when that changes the record. Nothing reads
-  the record yet, so the output is unchanged.
+  and flows the function again once when that changes the record. The next
+  solve reads the record back: each recorded instruction's stack pointer is a
+  known constant instead of an unknown, so the system has fewer unknowns.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared

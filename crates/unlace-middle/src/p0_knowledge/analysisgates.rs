@@ -418,6 +418,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Type eBPF `.maps` definitions from `.BTF` (`btf_types`); default
+    /// **off** — it changes the decompiled output.
+    BtfTypes,
+    "btf_types",
+    "BPF BTF map type recovery pass",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Drop the parameters a `DW_CC_nocall` DWARF subprogram no longer
     /// receives (option `dwarfnocall`).
     Dwarfnocall,
@@ -462,6 +472,16 @@ crate::unlace_flag!(
     "DWARF anonymous enums named by their typedef",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace) `dwarfondemand`: import only the DWARF DIEs a definition or a declaration
+    /// reaches; the loader reads `UNLACE_DWARFONDEMAND`.
+    DwarfOnDemand,
+    "dwarfondemand",
+    "DWARF on-demand type import",
+    unset: false,
+    shipped: false
 );
 
 crate::unlace_flag!(
@@ -1000,6 +1020,17 @@ crate::unlace_flag!(
     Pdblines,
     "pdblines",
     "PDB source-line comments",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace `pdbunify`) Give same-shape structs one name across the PE siblings of
+    /// an image, with the sibling-first canonical name; default **off**. Read inside the
+    /// `pdbtypes` pass, so it does nothing without `pdbtypes`.
+    Pdbunify,
+    "pdbunify",
+    "PDB cross-module struct names",
     unset: false,
     shipped: false
 );

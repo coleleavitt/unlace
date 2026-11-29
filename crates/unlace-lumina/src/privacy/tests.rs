@@ -14,6 +14,15 @@ fn anonymise_replaces_file_name_and_host_only() {
 }
 
 #[test]
+fn anonymise_also_replaces_the_login_name() {
+    let default = PrivacyPolicy::default();
+    assert_eq!(login_name(Some(&default), "alice"), "anonymous");
+    assert_eq!(login_name(None, "alice"), "alice");
+    let open = PrivacyPolicy::parse("sharing on\nanonymize off\n").unwrap();
+    assert_eq!(login_name(Some(&open), "alice"), "alice");
+}
+
+#[test]
 fn default_policy_denies_everything() {
     let policy = PrivacyPolicy::default();
     assert!(!is_sharing_allowed(&policy, EMPTY_SHA256));

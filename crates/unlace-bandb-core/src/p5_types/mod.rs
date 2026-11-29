@@ -14,6 +14,7 @@ pub mod floatbits; // (unlace) a helper that only works on a float's bits keeps 
 pub mod floatglobals; // (unlace) a global the program only moves through float registers is a float
 pub mod floatreg; // (unlace) a value returned in a float register is a float
 pub mod funcdata_resolveflow;
+pub mod globalretype; // (unlace) the run's record of global objects retyped as a whole
 pub mod libcfit; // (unlace) a libc aggregate vote declines where the caller reads past its end
 pub mod lvarvote; // (unlace) a local whose uses disagree takes the type most of its votes support
 pub mod ptrfromuse; // (unlace) type a dereferenced-only function input as a pointer

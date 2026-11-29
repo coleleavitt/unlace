@@ -61,7 +61,7 @@ type BuiltinRewrite = fn(&mut PrintC, &Funcdata, &Architecture);
 /// the structural rewrites, each named after the option or print form it applies; the rows of
 /// `rewritten` settle what the printer reads back from the finished tree (the `try` forms of
 /// lists, the switch arms, the label lines).
-const BUILTIN_REWRITES: [(&str, CMaturity, BuiltinRewrite); 16] = [
+const BUILTIN_REWRITES: [(&str, CMaturity, BuiltinRewrite); 17] = [
     ("statements", CMaturity::Built, |p, fd, _| {
         if let Some(tree) = p.ctree.as_mut() {
             crate::ctreebuild::split_statements(fd, tree);
@@ -103,6 +103,17 @@ const BUILTIN_REWRITES: [(&str, CMaturity, BuiltinRewrite); 16] = [
         CMaturity::Statements,
         PrintC::ctree_cmov_switches,
     ),
+    ("loopexitmerge", CMaturity::Rewritten, |p, _, arch| {
+        if arch
+            .unlace_options
+            .get::<crate::loopexitmerge::LoopExitMerge>()
+            .0
+        {
+            if let Some(tree) = p.ctree.as_mut() {
+                crate::loopexitmerge::merge_loop_exits(tree);
+            }
+        }
+    }),
     ("listtries", CMaturity::Rewritten, |p, fd, _| {
         p.ctree_list_tries(fd)
     }),

@@ -302,10 +302,13 @@ unlace_options! { self, p1;
     "guardarm" => registered!(crate::ifnoexit::GuardArm),
     "loopcondhoist" => registered!(crate::ifnoexit::LoopCondHoist),
     "loopcontinue" => registered!(crate::loopcontinue::LoopContinue),
+    "loopexitmerge" => registered!(crate::loopexitmerge::LoopExitMerge),
     "postinc" => registered!(crate::coreoptions::PostIncrement),
     "containerof" => registered!(crate::containerof::ContainerOf),
+    "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
+    "regionifthenfalse" => registered!(crate::region_structurer::RegionIfThenFalse),
     "outline" => registered!(crate::outline::OutlineOption),
     "condfold" => registered!(crate::condfold::CondFold),
     "orchainbool" => registered!(crate::orchainbool::OrchainBool),
@@ -315,6 +318,7 @@ unlace_options! { self, p1;
     "gotoreduce" => registered!(crate::gotoreduce::GotoReduceMode),
     "ifelseflatten" => registered!(crate::ifelseflatten::FlattenIfelse),
     "crossjumprevert" => registered!(crate::crossjumpreverter::RevertCrossJumps),
+    "guardgotosites" => registered!(crate::guardgotosites::GuardGotoSites),
     "dedupitetail" => registered!(crate::dedupitetail::DedupIteTail),
     "iteregion" => registered!(crate::iteregion::Iteregion),
     "iteexpr" => registered!(crate::iteregion::Iteexpr),
@@ -423,6 +427,7 @@ unlace_options! { self, p1;
     "retpolinethunk" => registered!(crate::retpolinethunk::RetpolineThunk),
     "varargsave" => registered!(crate::varargsave::VarargSave),
     "taintcheck" => registered!(crate::taintcheck::TaintCheck),
+    "ctcheck" => registered!(crate::ctcheck::CtCheck),
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),
     "charbyte" => registered!(crate::charbyte::CharByte),
@@ -599,6 +604,7 @@ unlace_options! { self, p1;
     "dwarf_lines" => {
         registered!(crate::analysisgates::DwarfLines)
     },
+    "btf_types" => registered!(crate::analysisgates::BtfTypes),
     "dwarfnocall" => registered!(crate::analysisgates::Dwarfnocall),
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),
@@ -612,6 +618,12 @@ unlace_options! { self, p1;
     "dwarfenumtypedef" => {
         let (val, msg) = <crate::analysisgates::DwarfEnumTypedef as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().dwarfenumtypedef = val.0;
+        self.unlace_options.set(val);
+        Ok(msg)
+    },
+    "dwarfondemand" => {
+        let (val, msg) = <crate::analysisgates::DwarfOnDemand as crate::optionset::UnlaceOption>::parse(p1)?;
+        self.load_options_mut().dwarfondemand = val.0;
         self.unlace_options.set(val);
         Ok(msg)
     },
@@ -753,6 +765,7 @@ unlace_options! { self, p1;
     "pdb" => registered!(crate::analysisgates::Pdb),
     "pdbtypes" => registered!(crate::analysisgates::Pdbtypes),
     "pdblines" => registered!(crate::analysisgates::Pdblines),
+    "pdbunify" => registered!(crate::analysisgates::Pdbunify),
     "boolreturn" => registered!(crate::ctree::Boolreturn),
     "cmovswitch" => registered!(crate::ctree::Cmovswitch),
     "noretfirst" => registered!(crate::ctree::Noretfirst),

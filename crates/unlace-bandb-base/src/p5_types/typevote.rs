@@ -17,9 +17,11 @@
 //! signed, unsigned or winning float vote stays undefined, so arithmetic that
 //! does not say a signedness claims none.
 //!
-//! When a variable gets both signed and unsigned votes, `UNLACE_TYPEVOTE_TRACE`
-//! prints the counterexample that separates the two readings: the sign-bit
-//! witness of its width, read signed and unsigned, and the side the vote chose.
+//! When a vote weighs two readings of a variable (signed against unsigned, or a
+//! float against an integer), it keeps the witness that separates them: a value
+//! read both ways, found by `typewitness`. Each witness goes into a run-wide
+//! ledger (`VOTE_RECORDS`, one per thread) with the function, the high
+//! variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE` prints each one.
 //! It changes nothing.
 //!
 //! The prototype is not changed: a value that reaches a RETURN is skipped,
@@ -36,6 +38,7 @@ use crate::action::{Action, ActionBase, ActionContext, ActionGroupList, ApplyRes
 use crate::context::{OpId, VarnodeId};
 use crate::dtype::{Datatype, type_metatype};
 use crate::funcdata::Funcdata;
+use crate::typewitness::{self, Counterexample, Reading};
 
 #[derive(Default)]
 struct Votes {
@@ -126,31 +129,50 @@ fn trace_on() -> bool {
     *ON.get_or_init(|| unlace_base::env::var_os("UNLACE_TYPEVOTE_TRACE").is_some())
 }
 
-/// Print the witness for an ambiguous signedness vote (both signed and unsigned
-/// votes present) when `UNLACE_TYPEVOTE_TRACE` is set. The witness is the
-/// sign bit of the variable's width: the signed reading is negative and the
-/// unsigned reading is the large positive value, so the two candidates disagree
-/// on it by construction.
-fn trace_signedness_witness(size: i32, v: &Votes, chosen: type_metatype) {
-    if !trace_on() || v.signed == 0 || v.unsigned == 0 {
+thread_local! {
+    /// The run-wide ledger of ambiguous votes (one per decompiler thread).
+    pub(crate) static VOTE_RECORDS: std::cell::RefCell<Vec<VoteRecord>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// One ambiguous vote: the function and high variable it types, its width in
+/// bytes, and the witness that separates the reading it chose from the one it
+/// rejected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct VoteRecord {
+    pub(crate) func: u64,
+    pub(crate) high: u32,
+    pub(crate) size: i32,
+    pub(crate) witness: Counterexample,
+}
+
+/// Print a recorded witness when `UNLACE_TYPEVOTE_TRACE` is set: the value, how
+/// it reads as a signed integer, an unsigned integer and a float of its width,
+/// and the two readings the vote weighed. It changes nothing.
+fn trace_witness(rec: &VoteRecord) {
+    if !trace_on() {
         return;
     }
-    let bits = (size.clamp(1, 8) as u32) * 8;
-    let witness: u64 = crate::typewitness::signedness_witness(bits).unwrap_or(1u64 << (bits - 1));
-    let signed = ((witness << (64 - bits)) as i64) >> (64 - bits);
-    let side = if chosen == type_metatype::TYPE_UINT {
-        "uint"
-    } else {
-        "int"
-    };
+    let w = &rec.witness;
+    let size = rec.size;
+    let bytes = w.width_bits / 8;
+    let signed = typewitness::signed_value(w.value, w.width_bits);
+    let float = typewitness::float_value(w.value, bytes)
+        .map_or_else(|| String::from("n/a"), |f| format!("{f:e}"));
     eprintln!(
-        "typevote: undefined{size} signed {} vs unsigned {}: witness {witness:#x} reads {signed} signed, {witness} unsigned; chose {side}",
-        v.signed, v.unsigned
+        "typevote: undefined{size} at {:#x} high {}: {:?} vs {:?}: witness {:#x} reads {signed} signed, {} unsigned, {float} float; chose {:?}",
+        rec.func, rec.high, w.chosen, w.rejected, w.value, w.value, w.chosen
     );
 }
 
+/// The type a vote settled on, with the witness when the vote weighed two readings.
+struct Voted {
+    ty: Rc<Datatype>,
+    witness: Option<Counterexample>,
+}
+
 /// The voted type for the variable made of `instances`, all of `size` bytes.
-fn vote(data: &Funcdata, instances: &[VarnodeId], size: i32) -> Option<Rc<Datatype>> {
+fn vote(data: &Funcdata, instances: &[VarnodeId], size: i32) -> Option<Voted> {
     let mut v = Votes::default();
     for &vn in instances {
         let n = data.vbank().get(vn)?;
@@ -167,19 +189,39 @@ fn vote(data: &Funcdata, instances: &[VarnodeId], size: i32) -> Option<Rc<Dataty
     }
     let types = data.get_arch().types()?;
     let ints = v.signed + v.unsigned + v.numeric;
+    let bits = (size.clamp(1, 8) as u32) * 8;
     if v.float > 0 && v.float >= ints && matches!(size, 4 | 8) {
-        return types.get_base(size, type_metatype::TYPE_FLOAT).ok();
+        // Floats win over the integer reading: the witness separates the float
+        // from the signed integer it rejects.
+        let witness = (ints > 0)
+            .then(|| typewitness::counterexample(bits, Reading::Float, Reading::Signed))
+            .flatten();
+        return types
+            .get_base(size, type_metatype::TYPE_FLOAT)
+            .ok()
+            .map(|ty| Voted { ty, witness });
     }
     if v.signed == 0 && v.unsigned == 0 {
         return None;
     }
-    let meta = if v.unsigned > v.signed {
-        type_metatype::TYPE_UINT
+    let (meta, chosen, rejected) = if v.unsigned > v.signed {
+        (type_metatype::TYPE_UINT, Reading::Unsigned, Reading::Signed)
     } else {
-        type_metatype::TYPE_INT
+        (type_metatype::TYPE_INT, Reading::Signed, Reading::Unsigned)
     };
-    trace_signedness_witness(size, &v, meta);
-    types.get_base(size, meta).ok()
+    // Both signednesses voted: the sign-bit witness separates them. Otherwise an
+    // integer choice against a float vote is separated by the float witness.
+    let witness = if v.signed > 0 && v.unsigned > 0 {
+        typewitness::counterexample(bits, chosen, rejected)
+    } else if v.float > 0 {
+        typewitness::counterexample(bits, chosen, Reading::Float)
+    } else {
+        None
+    };
+    types
+        .get_base(size, meta)
+        .ok()
+        .map(|ty| Voted { ty, witness })
 }
 
 /// Type each leftover undefined variable by its uses (see the module docs).
@@ -255,11 +297,22 @@ impl Action for ActionTypeVote {
             if instances.iter().any(|&i| reaches_return(data, i, 3)) {
                 continue;
             }
-            let Some(ct) = vote(data, &instances, ht.get_size()) else {
+            let Some(voted) = vote(data, &instances, ht.get_size()) else {
                 continue;
             };
-            if input && ct.get_metatype() != type_metatype::TYPE_UINT {
+            if input && voted.ty.get_metatype() != type_metatype::TYPE_UINT {
                 continue;
+            }
+            let ct = voted.ty;
+            if let Some(w) = voted.witness {
+                let rec = VoteRecord {
+                    func: data.get_address().get_offset(),
+                    high: h.0,
+                    size: ht.get_size(),
+                    witness: w,
+                };
+                trace_witness(&rec);
+                VOTE_RECORDS.with(|r| r.borrow_mut().push(rec));
             }
             for i in instances {
                 if let Some(n) = data.vbank_mut().get_mut(i) {

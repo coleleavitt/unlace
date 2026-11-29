@@ -19,6 +19,7 @@
 //! option. `off` leaves the flow pass untouched.
 
 use unlace_base::error::{UnlaceError, UnlaceResult};
+use unlace_num::opcodes::OpCode;
 
 use crate::context::OpId;
 use crate::funcdata::Funcdata;
@@ -156,6 +157,69 @@ pub fn warn_probe(data: &mut Funcdata, op: OpId) {
         return;
     };
     data.warning(&warning_text(kind, &api), &addr);
+}
+
+/// Whether the option warns, read from the architecture's option set.
+fn warning_enabled(data: &Funcdata) -> bool {
+    data.get_arch()
+        .unlace_options
+        .get::<AntiDebugMode>()
+        .warns()
+}
+
+/// The probe a CALLOTHER `op` is, when the option warns and its p-code userop is
+/// on the roster. SLEIGH emits `rdtsc()` for an inline `RDTSC` instruction: it
+/// is a userop, not a call, so it has no call spec and the userop name is the
+/// only callee name there is.
+pub fn userop_probe_site(data: &Funcdata, op: OpId) -> Option<(AntiDebugKind, String)> {
+    if !warning_enabled(data) {
+        return None;
+    }
+    let call = data.obank().get(op)?;
+    if call.code() != OpCode::CPUI_CALLOTHER {
+        return None;
+    }
+    let index = u32::try_from(data.vbank().get(call.get_in(0)?)?.get_offset()).ok()?;
+    let name = std::str::from_utf8(data.get_arch().userops.get_op(index)?.get_name()).ok()?;
+    let kind = classify_anti_debug(name)?;
+    Some((kind, name.to_string()))
+}
+
+/// The probe an indirect call `op` goes through is, when the option warns and its
+/// slot is an import whose function symbol is on the roster. Only an import slot
+/// has a name at flow time; a call through a register has none, so it is not named.
+pub fn indirect_probe_site(data: &Funcdata, op: OpId) -> Option<(AntiDebugKind, String)> {
+    if !warning_enabled(data) {
+        return None;
+    }
+    let (slot, _size) = crate::msvcimportcall::call_slot(data, op)?;
+    let (name, _entry, _proto) = data.get_arch().query_function(&slot)?;
+    let kind = classify_anti_debug(&name)?;
+    Some((kind, name))
+}
+
+/// Buffer the warning for `op` when `site` names a probe.
+fn buffer_site(data: &mut Funcdata, op: OpId, site: Option<(AntiDebugKind, String)>) {
+    let Some((kind, api)) = site else {
+        return;
+    };
+    let Some(addr) = data.obank().get(op).map(|o| o.get_addr().clone()) else {
+        return;
+    };
+    data.warning(&warning_text(kind, &api), &addr);
+}
+
+/// Buffer the warning for a CALLOTHER that is an inline anti-debug userop.
+pub fn warn_userop_probe(data: &mut Funcdata, op: OpId) {
+    let site = userop_probe_site(data, op);
+    buffer_site(data, op, site);
+}
+
+/// Buffer the warning for an indirect call through a named import slot that the
+/// flow has not made direct.
+pub fn warn_indirect_probe(data: &mut Funcdata, op: OpId) {
+    let site = indirect_probe_site(data, op);
+    buffer_site(data, op, site);
 }
 
 #[cfg(test)]

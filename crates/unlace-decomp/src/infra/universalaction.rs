@@ -1865,6 +1865,11 @@ pub fn universal_sched_hooked(
             act!(crate::crossjumpreverter::ActionCrossJumpReverter::boxed(
                 "blockrecovery"
             )),
+            // (unlace) #1355 diagnostic census of goto-to-guarded-arm sites
+            // (option `guardgotosites`, default-OFF; prints counts, no output change).
+            act!(crate::guardgotosites::ActionGuardGotoSites::boxed(
+                "blockrecovery"
+            )),
             // (unlace) angr structurer ITE region-dedup (option `dedupitetail`,
             // default-OFF).  The inverse of the duplication passes above: after the
             // tree is final + goto targets labelled, merge a duplicated `if/else`

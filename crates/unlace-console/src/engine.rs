@@ -9592,7 +9592,7 @@ fn commit_analysis_output(
         .get::<unlace_decomp::analysisgates::Dwarfbreglocals>()
         .0
     {
-        std::mem::take(&mut out.dwarf_stack_value_regs)
+        out.dwarf_stack_value_regs.clone()
     } else {
         Vec::new()
     };

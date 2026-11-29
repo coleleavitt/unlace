@@ -304,6 +304,8 @@ Three tiers:
 | return (int)v1 >> 8 & 0xff; over an unsigned int status filled by waitpid | [`castobject`](#castobject----on--off-default-on) |
 | a reused stack slot is assigned a value of an incompatible type | [`stackviews`](#stackviews----on--off-default-off) |
 | two object views of one frame address become unrelated local variables | [`stackviews`](#stackviews----on--off-default-off) |
+| a budget-stopped function prints an empty body | [`budgetgoto`](#budgetgoto----on--off-default-off) |
+| decompilation failed warning with no recovered code | [`budgetgoto`](#budgetgoto----on--off-default-off) |
 | spurious uninitialized local (xStack_N) returned after storing through a pointer to a local | [`stackalias`](#stackalias----on--off-default-off-destructive-opt-in) |
 | store through a take-address-of-local pointer dropped as dead so the later read is garbage | [`stackalias`](#stackalias----on--off-default-off-destructive-opt-in) |
 | every function-pointer call in a /guard:cf PE prints as (*__guard_dispatch_icall_fptr)(...) | [`guarddispatch`](#guarddispatch----on--off-default-on) |
@@ -2258,6 +2260,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Enable when a frame address is passed with incompatible declared pointee types, or when separate byte-definition families need lifetime-scoped name/type assertions. Shared backing keeps old pointers and simultaneous views at the same address, retains escaped frame writes, and preserves byte-copy semantics for reinterpreted accesses. Fixed and bounded indexed byte extents can share a backing object. Unbounded indices and explicit user-locked layouts retain their existing mapping. Complete leaf-callee bodies can refine frame read and write barriers; unresolved effects remain conservative.
 - **Where / provenance:** P6/alias-facets · unlace · opt-in-tool · #810
 - **Example:** `option stackviews on`
+
+### `budgetgoto` -- on | off, default `off`
+
+- **Symptoms:** a budget-stopped function prints an empty body; decompilation failed warning with no recovered code.
+- **What it does:** On a per-function budget stop, print the recovered flow as goto-structured blocks under the failure warning instead of an empty body.
+- **When to flip:** Enable when a function hits the decompile budget and the empty body hides what was recovered; the fallback lists each basic block with Block_ labels and explicit gotos, unstructured and unsimplified.
+- **Where / provenance:** P9/warning-style · unlace · opt-in-tool · #1278
+- **Example:** `option budgetgoto on`
 
 ### `stackalias` -- on | off, default `off` (destructive opt-in)
 

@@ -447,7 +447,8 @@ impl PrintC {
 
     /// (unlace `budgetgoto`, #1278) The recovered basic blocks of a stopped function as
     /// `Block_<n>:` labels over their raw p-code, with an explicit `goto` for each
-    /// fall-through edge. Labels match the targets named in raw branch text.
+    /// fall-through edge. Branch ops keep their raw text, so their targets print as
+    /// addresses, not `Block_` labels.
     fn emit_flat_goto_body(&mut self, fd: &Funcdata, arch: &Architecture) {
         let can_goto = matches!(self.lang().forms.goto, crate::lang::GotoForm::CGoto);
         for i in 0..fd.bblocks_get_size() {

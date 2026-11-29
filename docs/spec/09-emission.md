@@ -6724,3 +6724,28 @@ The option is off by default because it changes the text of every truncation of 
 scalar; the stage and datatest corpora were not measured with it on. Its catalog row is
 `crates/unlace-decomp/phases.toml`, and the dispatch arm is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
+
+## (unlace) Budget-stop goto fallback (`budgetgoto`) -- `option budgetgoto`, default off
+
+A per-function budget stop normally leaves the console's `print C` with only the
+failure warning and an empty body. With `option budgetgoto on` the stopped function
+also prints the blocks it recovered before the cut, as a flat goto body
+(`PrintC::emit_flat_goto_body` in `crates/unlace-emit/src/p9_emit/printc/document.rs`).
+
+The body is printed only when all of these hold: the option is on, the function has no
+structured tree (`sblocks` is empty), the driver stamped a pipeline failure on the
+Funcdata, and at least one basic block exists. The console follows the stopped flow
+first (`follow_stopped_flow`), so the blocks are the ones the cut-off drive left.
+
+Each basic block prints as `Block_<index>:` in block-index order. Each op prints its
+raw p-code text (the `print raw` form, `funcdata_printraw::render_op_text`) followed
+by `;`. A block with one out-edge that does not end in a branch op ends with
+`goto Block_<target>;`. Branch ops keep their raw text, so their targets print as
+addresses, not as `Block_` labels. Nothing is structured, simplified or typed beyond
+what the raw text shows.
+
+The driver's decompile-all path is unchanged: a budget stop there still reports only
+the error. With the option off, output is byte-identical to before. The option is a
+judgement call (readable partial output versus an empty body), so it ships default off;
+its catalog row is `crates/unlace-decomp/phases.toml` and its dispatch is
+`crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.

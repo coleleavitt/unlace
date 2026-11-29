@@ -265,9 +265,10 @@ fn a_budget_stopped_decompile_keeps_its_shell_without_following_again() {
 
 /// `print C` after a zero-budget stop, with `budgetgoto` set to `option`.
 fn stopped_print_c(option: &str) -> String {
+    let option_cmd = format!("option budgetgoto {option}");
     let cmds = [
         "load function main",
-        &format!("option budgetgoto {option}"),
+        option_cmd.as_str(),
         "decompile",
         "print C",
     ];

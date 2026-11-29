@@ -1997,7 +1997,7 @@ live_false = "off"
 [[settable]]
 option = "addrcompare"
 values = "on|off"
-default = "off"
+default = "on"
 destructive = false
 phase = "P3"
 subphase = "simplification-quiescence"

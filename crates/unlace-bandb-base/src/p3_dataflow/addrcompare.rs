@@ -30,7 +30,7 @@ crate::unlace_flag!(
     AddrCompare,
     "addrcompare",
     "stack-address equality folding",
-    unset: false,
+    unset: true,
     shipped: false
 );
 

@@ -129,6 +129,35 @@ fn in_space(fd: &Funcdata, vn: Option<VarnodeId>, space: &str) -> bool {
         .is_some_and(|v| v.get_space().get_name() == space)
 }
 
+/// The op that defines `vn` within the instruction's ops, if one does.
+fn def_in(fd: &Funcdata, ops: &[OpId], vn: VarnodeId) -> Option<OpId> {
+    ops.iter()
+        .copied()
+        .find(|&id| fd.obank().get(id).is_some_and(|o| o.get_out() == Some(vn)))
+}
+
+/// How the value a CSR writer stores was combined with the old CSR value: the
+/// writer's value is followed back through copies, and an OR is a set, an AND a
+/// clear. Returns the mode and the combining op, when there is one.
+fn combine(fd: &Funcdata, ops: &[OpId], writer: OpId) -> (CsrWrite, Option<OpId>) {
+    let mut cur = writer;
+    for _ in 0..ops.len() {
+        let Some(op) = fd.obank().get(cur) else {
+            break;
+        };
+        match op.code() {
+            OpCode::CPUI_COPY => match op.get_in(0).and_then(|vn| def_in(fd, ops, vn)) {
+                Some(def) => cur = def,
+                None => return (CsrWrite::Replace, None),
+            },
+            OpCode::CPUI_INT_OR => return (CsrWrite::Set, Some(cur)),
+            OpCode::CPUI_INT_AND => return (CsrWrite::Clear, Some(cur)),
+            _ => break,
+        }
+    }
+    (CsrWrite::Replace, None)
+}
+
 /// Rewrite the CSR group of one instruction in place when the `riscvcsr` option is
 /// on. `ops` is the instruction's op list; an op the rewrite destroys is removed
 /// from it. Returns false, changing nothing, when the group is not a CSR access.
@@ -172,21 +201,22 @@ pub fn rewrite(fd: &mut Funcdata, ops: &mut Vec<OpId>) -> bool {
     if csr_reads == 0 && csr_writer.is_none() {
         return false;
     }
-    let Some(csr) = csr_vn
+    let Some((csr_offset, csr_size)) = csr_vn
         .and_then(|v| fd.vbank().get(v))
-        .map(|v| v.get_offset())
+        .map(|v| (v.get_offset(), v.get_size()))
     else {
         return false;
     };
-    let write = match csr_writer.and_then(|w| fd.obank().get(w)).map(|o| o.code()) {
-        Some(OpCode::CPUI_INT_OR) => CsrWrite::Set,
-        Some(OpCode::CPUI_INT_AND) => CsrWrite::Clear,
-        _ => CsrWrite::Replace,
+    // The csreg space holds each CSR at its number times the register size.
+    let csr_number = csr_offset / csr_size.max(1) as u64;
+    let (mode, combining) = match csr_writer {
+        Some(w) => combine(fd, ops, w),
+        None => (CsrWrite::Replace, None),
     };
     let effects = CsrEffects {
         writes_csr: csr_writer.is_some(),
         rd_gets_old: rd_writer.is_some() && csr_reads > 0,
-        write,
+        write: mode,
     };
     let Some(form) = classify(effects) else {
         return false;
@@ -197,15 +227,32 @@ pub fn rewrite(fd: &mut Funcdata, ops: &mut Vec<OpId>) -> bool {
     if csr_writer.is_some() && rd_writer.is_some() && rd_writer == ops.first().copied() {
         return false;
     }
-    // The value the CSR writer stores: its first input that is neither the old
-    // CSR value (a temporary read from csreg) nor csreg itself.
-    let operand = csr_writer.and_then(|w| fd.obank().get(w)).and_then(|op| {
-        (0..op.num_input())
-            .filter_map(|slot| op.get_in(slot))
-            .find(|&vn| !csr_temps.contains(&vn) && !in_space(fd, Some(vn), "csreg"))
-    });
+    // The operand: for a set or clear, the combining op's input that is not the
+    // old CSR value (through ~x for a clear, which is the csrc argument x).
+    // Otherwise the writer's first input that is not csreg or an old-value copy.
+    let operand = match (csr_writer, combining) {
+        (_, Some(c)) => fd.obank().get(c).and_then(|cop| {
+            (0..cop.num_input())
+                .filter_map(|slot| cop.get_in(slot))
+                .find(|&vn| !csr_temps.contains(&vn) && !in_space(fd, Some(vn), "csreg"))
+        }),
+        (Some(w), None) => fd.obank().get(w).and_then(|wop| {
+            (0..wop.num_input())
+                .filter_map(|slot| wop.get_in(slot))
+                .find(|&vn| !csr_temps.contains(&vn) && !in_space(fd, Some(vn), "csreg"))
+        }),
+        (None, None) => None,
+    }
+    .map(
+        |vn| match (mode, def_in(fd, ops, vn).and_then(|d| fd.obank().get(d))) {
+            (CsrWrite::Clear, Some(def)) if def.code() == OpCode::CPUI_INT_NEGATE => {
+                def.get_in(0).unwrap_or(vn)
+            }
+            _ => vn,
+        },
+    );
     let id_vn = fd.new_constant(4, u64::from(builtin(form)));
-    let csr_const = fd.new_constant(4, csr);
+    let csr_const = fd.new_constant(4, csr_number);
     let mut inputs = vec![id_vn, csr_const];
     inputs.extend(operand);
     let mut destroyed = None;

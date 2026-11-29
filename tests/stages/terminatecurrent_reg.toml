@@ -48,7 +48,7 @@ commands = [
 [[match]]
 name = 'TERMINATECURRENT_REG #1: the register-coded TerminateProcess wrapper is no-return'
 count = 1
-regex = 'sub_4014b0\(\); // no-return'
+regex = 'sub_4014b0\(a1\); // no-return'
 
 [[match]]
 name = 'TERMINATECURRENT_REG #2: both passes call the wrapper'

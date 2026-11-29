@@ -101,12 +101,3 @@ fn an_instance_matches_only_its_storage_and_defining_instruction() {
         "an unwritten varnode is no instance"
     );
 }
-
-#[test]
-fn only_the_keys_no_instance_satisfies_are_unmatched() {
-    let keys = [(1u64, 2u64), (3, 4), (5, 6)];
-    let held = |key: &(u64, u64)| key.0 != 3;
-    let unmatched = unmatched_keys(&keys, held);
-    assert_eq!(unmatched, vec![&(3, 4)]);
-    assert!(unmatched_keys(&keys, |_: &(u64, u64)| true).is_empty());
-}

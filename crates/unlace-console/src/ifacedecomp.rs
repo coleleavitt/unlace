@@ -2817,8 +2817,8 @@ decomp_command!(
         prog.arch_mut().unlace_record_names = false;
         let result = step.result;
         if let Ok(fd) = &result {
-            for warning in unlace_decomp::stablenames::unmatched_directives(fd) {
-                status.out(&format!("warning: {warning}\n"));
+            for line in unlace_decomp::stablenames::directive_report(fd) {
+                status.out(&format!("{line}\n"));
             }
         }
         if !step.discovered.is_empty() {

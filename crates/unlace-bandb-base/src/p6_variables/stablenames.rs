@@ -1098,13 +1098,6 @@ pub fn key_matches<A: PartialEq>(written: bool, storage: &A, use_point: &A, key:
     written && storage == &key.0 && use_point == &key.1
 }
 
-/// The keys that no instance satisfies, as `holds` answers for each.
-pub fn unmatched_keys<'a, A, F: Fn(&(A, A)) -> bool>(
-    keys: &'a [(A, A)],
-    holds: F,
-) -> Vec<&'a (A, A)> {
-    keys.iter().filter(|key| !holds(key)).collect()
-}
 
 /// The high variable with an instance keyed `key`, if one does.
 pub fn high_holding(fd: &Funcdata, key: &InstanceKey) -> Option<HighVariableId> {
@@ -1119,30 +1112,52 @@ pub fn high_holding(fd: &Funcdata, key: &InstanceKey) -> Option<HighVariableId> 
     })
 }
 
-/// The `split` and `map` directives this decompile matched no instance for, as console
-/// warnings. A directive that matched nothing changed nothing, so it is reported.
-pub fn unmatched_directives(fd: &Funcdata) -> Vec<String> {
-    let prior = fd.unlace_prior_names();
-    let holds = |key: &InstanceKey| high_holding(fd, key).is_some();
-    let describe = |key: &InstanceKey| {
-        format!(
-            "storage 0x{:x} defined at 0x{:x}",
-            key.0.get_offset(),
-            key.1.get_offset()
-        )
-    };
-    let splits: Vec<InstanceKey> = prior.splits.iter().cloned().collect();
-    let maps: Vec<InstanceKey> = prior
-        .maps
+/// How many instances of this variable hold `key`.
+pub fn instances_holding(fd: &Funcdata, key: &InstanceKey) -> usize {
+    fd.high_bank()
         .iter()
-        .flat_map(|(from, to)| [from.clone(), to.clone()])
-        .collect();
+        .map(|(_, h)| {
+            (0..h.num_instances())
+                .filter(|&i| {
+                    let vn = h.get_instance(i);
+                    fd.vbank().get(vn).is_some_and(|v| {
+                        !v.is_free() && key_matches(v.is_written(), v.get_addr(), &fd.vn_use_point(vn), key)
+                    })
+                })
+                .count()
+        })
+        .sum()
+}
+
+/// The `split` and `map` directives after this decompile, as console lines: how many
+/// instances each split matched, and whether each map merged its two variables. A
+/// directive with no instance, or a map whose two variables stayed apart, is a warning:
+/// it changed nothing.
+pub fn directive_report(fd: &Funcdata) -> Vec<String> {
+    let prior = fd.unlace_prior_names();
+    let describe = |key: &InstanceKey| {
+        format!("storage 0x{:x} defined at 0x{:x}", key.0.get_offset(), key.1.get_offset())
+    };
     let mut out = Vec::new();
-    for key in unmatched_keys(&splits, &holds) {
-        out.push(format!("split {} matched no instance", describe(key)));
+    for key in prior.splits.iter() {
+        let n = instances_holding(fd, key);
+        if n == 0 {
+            out.push(format!("warning: split {} matched no instance", describe(key)));
+        } else {
+            out.push(format!("split {} matched {n} instance(s)", describe(key)));
+        }
     }
-    for key in unmatched_keys(&maps, &holds) {
-        out.push(format!("map {} matched no instance", describe(key)));
+    for (from, to) in prior.maps.iter() {
+        let (nf, nt) = (instances_holding(fd, from), instances_holding(fd, to));
+        if nf == 0 || nt == 0 {
+            let side = if nf == 0 { from } else { to };
+            out.push(format!("warning: map matched no instance for {}", describe(side)));
+            continue;
+        }
+        match (high_holding(fd, from), high_holding(fd, to)) {
+            (Some(a), Some(b)) if a == b => out.push(format!("map {} onto {}: merged", describe(from), describe(to))),
+            _ => out.push(format!("warning: map {} onto {}: not merged (the live ranges intersect, or the merge refused it)", describe(from), describe(to))),
+        }
     }
     out
 }

@@ -146,3 +146,12 @@ fn sign_extension_follows_the_operand_size() {
     assert_eq!(sign_extend(0xff, 1), -1);
     assert_eq!(sign_extend(u64::MAX, 8), -1);
 }
+
+#[test]
+fn a_pin_is_one_equation_on_the_stack_pointer() {
+    // The stack pointer entering the pinned instruction is the entry one plus -8.
+    let sp = form(-8, &[(0, 1)]);
+    assert_eq!(pin_form(&sp, -8), Some(form(0, &[(0, 1)])));
+    assert!(pin_form(&form(-4, &[]), -4).unwrap().is_zero());
+    assert_eq!(pin_form(&form(0, &[]), 4), Some(form(-4, &[])));
+}

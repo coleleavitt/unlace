@@ -5562,6 +5562,9 @@ use_when = "Turn on for a C++ binary whose container members should show the ele
 example = "option cppstlnames on"
 source_decompiler = "unlace"
 inspiration = "The archived unlace cpp_stl recogniser (issue #1343), ported in #1614."
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a member of a std container with this spelled as a bare vector|vector *this where std::vector<int> *this is meant"
 
 [[settable]]
 option = "cppshortnames"

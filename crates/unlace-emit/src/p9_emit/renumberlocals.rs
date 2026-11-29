@@ -10,6 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use unlace_base::error::UnlaceResult;
 
+use unlace_num::opcodes::OpCode;
+
+use crate::context::HighVariableId;
+use crate::funcdata::Funcdata;
 use crate::options::on_or_off;
 
 /// Whether `name` is a synthetic local spelling: `v` followed by decimal digits.
@@ -41,6 +45,58 @@ pub fn renumber_synthetic_locals<'a>(
         };
         mapping.insert(name.to_owned(), fresh);
     }
+    mapping
+}
+
+/// The one high every `RETURN` of `fd` returns a variable of, when a single high is returned.
+pub fn sole_returned_high(fd: &Funcdata) -> Option<HighVariableId> {
+    let mut returned: Vec<HighVariableId> = Vec::new();
+    for i in 0..fd.bblocks_get_size() {
+        for op in fd.bb_ops(fd.bblocks_get_block(i)) {
+            let Some(operation) = fd.obank().get(op) else {
+                continue;
+            };
+            if operation.code() != OpCode::CPUI_RETURN || operation.num_input() < 2 {
+                continue;
+            }
+            let high = operation
+                .get_in(1)
+                .and_then(|vn| fd.vbank().get(vn))
+                .and_then(|value| value.get_high());
+            if let Some(high) = high.filter(|high| !returned.contains(high)) {
+                returned.push(high);
+            }
+        }
+    }
+    (returned.len() == 1).then(|| returned[0])
+}
+
+/// [`renumber_synthetic_locals`] where the sole returned local, when it is synthetic, is
+/// named `result` and the rest are numbered from `v1` without it.
+pub fn renumber_with_result<'a, K: Copy + Eq>(
+    locals: &[(K, &'a str)],
+    sole_returned: Option<K>,
+    reserved: &BTreeSet<String>,
+    taken: &dyn Fn(&str) -> bool,
+) -> BTreeMap<String, String> {
+    let mut mapping = BTreeMap::new();
+    let result_owner = sole_returned.filter(|sole| {
+        locals
+            .iter()
+            .any(|(high, name)| high == sole && is_synthetic_local_name(name))
+    });
+    let result_free = !reserved.contains("result") && !taken("result");
+    let named = result_owner.filter(|_| result_free);
+    if let Some(sole) = named
+        && let Some((_, name)) = locals.iter().find(|(high, _)| *high == sole)
+    {
+        mapping.insert((*name).to_owned(), "result".to_owned());
+    }
+    let rest = locals
+        .iter()
+        .filter(|(high, _)| Some(*high) != named)
+        .map(|(_, name)| *name);
+    mapping.extend(renumber_synthetic_locals(rest, reserved, taken));
     mapping
 }
 

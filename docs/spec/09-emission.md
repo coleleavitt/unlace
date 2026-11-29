@@ -3400,6 +3400,17 @@ carries its whole demangled path, as every name of a standalone load does
 because the demangled symbol name no longer has the template arguments that
 would tell `std::string` from `std::wstring`.
 
+**(unlace) cpplambda — a lambda's closure class prints as `lambda`.** A lambda's
+class has no source name, so a demangler spells it as a brace group carrying its
+parameter list and a counter (`main::{lambda(int)#1}::operator()`). With `cpplambda`
+on (P9 `naming-policy`, default off), `cppshortnames.rs (function_name)` rewrites
+each such group in a printed function name to `lambda` (`main::lambda::operator()`),
+through `cppshortnames.rs (short_lambda)`. The rewrite matches the demangled marker
+`{lambda(` that the detector `analyzers/demangle/lambda.rs (is_lambda_closure)` also
+keys on. It touches only the printed name: the symbol keeps the demangled name, and
+so does every type and directive. A clang `$_<n>` closure name is detected but not
+rewritten.
+
 ## 9.4 Strings & comments
 
 **String literals.** A constant pointer whose target type is a character type
@@ -5270,6 +5281,9 @@ argument when the op has no result. The table covers:
 - packed integer arithmetic, saturating and unsigned forms, compares, shifts,
   min/max, averages, packs, unpacks and permutes (`_mm256_adds_epu8`,
   `_mm256_max_epu8`, `_mm256_cmpgt_epi32`, `_mm256_permutevar8x32_epi32`);
+- the AVX-512 VNNI, IFMA and popcount forms `vpopcnt{b,w,d,q}`, `vpdpbusd(s)`,
+  `vpdpwssd(s)` and `vpmadd52{l,h}uq`, which the spec tags `_avx512` or
+  `_avxifma` (`_mm512_popcnt_epi8`, `_mm256_dpbusd_epi32`, `_mm512_madd52lo_epu64`);
 - the bitwise forms on the whole register (`_mm256_and_si256`);
 - the AVX-512CD and AVX-512F/VL forms `vplzcnt{d,q}`, `vpconflict{d,q}` and
   `vpternlog{d,q}` (`_mm512_lzcnt_epi64`, `_mm_conflict_epi32`,
@@ -5615,17 +5629,20 @@ exist only when the same option has set the `ShowMemTag` context (chapter
 02). `off` restores the SLEIGH names and the tag-free lift. Pinned by
 `tests/stages/acleintrinsics.toml`.
 
-### PowerPC barrier intrinsics (`barrierintrinsics`)
+### Barrier and sync intrinsics (`barrierintrinsics`)
 
-**(unlace) `option barrierintrinsics on|off`, default `off`, PowerPC only,
+**(unlace) `option barrierintrinsics on|off`, default `off`,
 `crates/unlace-emit/src/p9_emit/barrierintrinsics.rs`.** SLEIGH lifts `sync L` as
 `sync(tmp)` with `tmp = L`, and `isync` as `instructionSynchronize()`. With the option on, a
 `sync` whose operand is the constant 0, 1 or 2 prints as `__sync()`, `__lwsync()` or
 `__ptesync()`, and `instructionSynchronize()` prints as `__isync()`. The operand may be the
 constant itself or the result of one COPY from it; any other operand keeps the SLEIGH name. The
 rewrite is keyed on the user-op name and is tried after `acleintrinsics`, so on an AArch64 image
-it has no effect. Only the spelling of the call changes. The MIPS `sync`/`synci` and RISC-V
-`fence`/`fence.i` names are not yet covered.
+it has no effect. On MIPS, `SYNC(stype)` prints as `_sync(stype)`; on RISC-V,
+`sfence.vma rs1,rs2` prints as `_sfence(rs1, rs2)`. The operands stay as arguments in both
+cases. Not named: MIPS `synci`, which lifts to no user op at all, and the RISC-V `fence`
+forms, whose user op drops the predecessor and successor sets, so a full fence cannot be
+told apart from the others. Only the spelling of the call changes.
 
 ### Rust formatting macros
 
@@ -6724,3 +6741,11 @@ The option is off by default because it changes the text of every truncation of 
 scalar; the stage and datatest corpora were not measured with it on. Its catalog row is
 `crates/unlace-decomp/phases.toml`, and the dispatch arm is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
+
+## (unlace) Synthetic local renumbering (`renumberlocals`) -- `option renumberlocals`, default off
+
+With `option renumberlocals on`, the printer spells the synthetic locals (the unnamed `v<N>` declarations) again in the order the declarations are collected: the first is `v1`, the next `v2`, and so on with no gaps. A spelling that another identifier of the function holds (a parameter, a recovered name, a global symbol) is skipped. The renumbering runs before the sign plan and the name-keyed collapses, so each later pass sees the new names.
+
+The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
+
+Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`), called from `PrintC::emit_local_var_decls`.

@@ -708,7 +708,7 @@ impl PrintC {
         // sole-named candidates keeps a flip from moving a collapse key or
         // re-signing a line a non-flipped sibling reads through.
         // (unlace renumberlocals) Hex-Rays-style spelling of the synthetic locals: `vN`
-        // renumbered from `v1` in collection order. Runs before the sign plan and the
+        // renumbered from `v1` in collection order, the sole returned one `result`. Runs before the sign plan and the
         // collapses so every later name-keyed pass sees the final spellings.
         if arch
             .unlace_options
@@ -723,8 +723,13 @@ impl PrintC {
                     .chain(decls.iter().map(|(_, name)| name.clone()))
                     .filter(|name| !crate::renumberlocals::is_synthetic_local_name(name))
                     .collect();
-            let mapping = crate::renumberlocals::renumber_synthetic_locals(
-                decls.iter().map(|(_, name)| name.as_str()),
+            let named: Vec<_> = decls
+                .iter()
+                .map(|(high, name)| (*high, name.as_str()))
+                .collect();
+            let mapping = crate::renumberlocals::renumber_with_result(
+                &named,
+                crate::renumberlocals::sole_returned_high(fd),
                 &reserved,
                 &taken,
             );

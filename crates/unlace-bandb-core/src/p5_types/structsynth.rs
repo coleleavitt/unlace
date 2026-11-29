@@ -592,6 +592,14 @@ pub fn peel_base_stride(
     for _ in 0..MAX_PEEL_DEPTH {
         let v = data.vbank().get(vn)?;
         if v.is_input() || v.is_constant() {
+            eprintln!(
+                "peel-measure root={:#x} const={} input={} indexed={} stride={:?}",
+                v.get_offset(),
+                v.is_constant(),
+                v.is_input(),
+                indexed,
+                stride
+            );
             return Some((vn, indexed, stride));
         }
         let op = data.obank().get(v.get_def()?)?;

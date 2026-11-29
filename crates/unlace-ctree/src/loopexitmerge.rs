@@ -77,10 +77,62 @@ fn find_rewrite(tree: &CTree) -> Option<Rewrite> {
     None
 }
 
+/// Whether the trace of the matcher is on: `UNLACE_LOOPEXIT_TRACE` set in the environment.
+/// Diagnostics only; the rewrite does not depend on it.
+fn trace_on() -> bool {
+    std::env::var_os("UNLACE_LOOPEXIT_TRACE").is_some()
+}
+
+/// A short name for the statement kind, for the trace.
+fn kind_name(tree: &CTree, id: StmtId) -> &'static str {
+    match tree.stmt(id).kind {
+        StmtKind::Seq(_) => "seq",
+        StmtKind::Ops { .. } => "ops",
+        StmtKind::Stmts { .. } => "stmts",
+        StmtKind::Expr(_) => "expr",
+        StmtKind::If { .. } => "if",
+        StmtKind::While { .. } => "while",
+        StmtKind::DoWhile { .. } => "dowhile",
+        StmtKind::For { .. } => "for",
+        StmtKind::Loop { .. } => "loop",
+        StmtKind::Switch { .. } => "switch",
+        StmtKind::SwitchOf { .. } => "switchof",
+        StmtKind::Goto { .. } => "goto",
+        StmtKind::Return { .. } => "return",
+        StmtKind::Try { .. } => "try",
+        StmtKind::JavaTry => "javatry",
+        StmtKind::CmovSwitch { .. } => "cmovswitch",
+        StmtKind::Label { .. } => "label",
+        StmtKind::Opaque => "opaque",
+    }
+}
+
+/// The leaf kinds an impure arm holds (the first few, in walk order), for the trace.
+fn impure_leaves(tree: &CTree, id: StmtId, out: &mut Vec<&'static str>) {
+    if is_pure(tree, id) {
+        return;
+    }
+    match tree.stmt(id).kind {
+        StmtKind::Seq(_) | StmtKind::Label { .. } | StmtKind::If { .. } => {
+            for child in tree.children(id) {
+                impure_leaves(tree, child, out);
+            }
+        }
+        _ => out.push(kind_name(tree, id)),
+    }
+}
+
 /// The rewrite of the loop `loop_id` (whose body is `body`), when its breaks and its one goto
 /// sit in the two arms of one `if` and both arms are pure control.
 fn plan(tree: &CTree, root: StmtId, loop_id: StmtId, body: StmtId) -> Option<Rewrite> {
+    let trace = trace_on();
     let total = breaks_in(tree, body);
+    if trace {
+        eprintln!(
+            "loopexit: loop {loop_id:?} breaks={total} gotos={}",
+            gotos_in(tree, body).len()
+        );
+    }
     if total == 0 {
         return None;
     }
@@ -89,34 +141,71 @@ fn plan(tree: &CTree, root: StmtId, loop_id: StmtId, body: StmtId) -> Option<Rew
     flow_ifs(tree, body, &mut branches);
     for branch in branches {
         let StmtKind::If {
-            pre: None,
+            pre,
             cond,
             then,
-            els: Some(els),
+            els,
         } = tree.stmt(branch).kind
         else {
             continue;
         };
-        let (goto_arm, break_arm, goto_on_true) =
-            if breaks_in(tree, then) == total && breaks_in(tree, els) == 0 {
-                (els, then, false)
-            } else if breaks_in(tree, els) == total && breaks_in(tree, then) == 0 {
-                (then, els, true)
-            } else {
-                continue;
-            };
+        let Some(els) = els else {
+            if trace {
+                eprintln!("loopexit:   if {branch:?}: rejected: no else arm");
+            }
+            continue;
+        };
+        if pre.is_some() {
+            if trace {
+                eprintln!("loopexit:   if {branch:?}: rejected: pre-test statement");
+            }
+            continue;
+        }
+        let (bt, be) = (breaks_in(tree, then), breaks_in(tree, els));
+        let (goto_arm, break_arm, goto_on_true) = if bt == total && be == 0 {
+            (els, then, false)
+        } else if be == total && bt == 0 {
+            (then, els, true)
+        } else {
+            if trace {
+                eprintln!(
+                    "loopexit:   if {branch:?}: rejected: breaks split then={bt} else={be} of {total}"
+                );
+            }
+            continue;
+        };
         if !is_pure(tree, goto_arm) || !is_pure(tree, break_arm) {
+            if trace {
+                let mut leaves = Vec::new();
+                impure_leaves(tree, goto_arm, &mut leaves);
+                impure_leaves(tree, break_arm, &mut leaves);
+                eprintln!("loopexit:   if {branch:?}: rejected: impure arm leaves {leaves:?}");
+            }
             continue;
         }
         let gotos = gotos_in(tree, goto_arm);
         let &[goto] = gotos.as_slice() else {
+            if trace {
+                eprintln!(
+                    "loopexit:   if {branch:?}: rejected: {} gotos in goto arm",
+                    gotos.len()
+                );
+            }
             continue;
         };
         let StmtKind::Goto { target, gototype } = tree.stmt(goto).kind else {
             continue;
         };
         if gototype != block_flags::f_goto_goto {
+            if trace {
+                eprintln!(
+                    "loopexit:   if {branch:?}: rejected: goto type {gototype:#x} is not a plain goto"
+                );
+            }
             continue;
+        }
+        if trace {
+            eprintln!("loopexit:   if {branch:?}: MATCH goto={goto:?} goto_on_true={goto_on_true}");
         }
         return Some(Rewrite {
             loop_seq,

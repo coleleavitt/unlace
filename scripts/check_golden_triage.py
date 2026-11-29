@@ -4,7 +4,8 @@
 Reads tests/golden/triage.toml (see its header for the classes) and checks, without running anything:
   - every file under tests/golden/vectors (csv, and lift/*.txt except README.md) has exactly one [[golden]] row;
   - every [[golden]] row names an existing file, a valid class, a reason and a next action, and an existing
-    replay test (`consumer`) that reads that file (its text names the file or the lift directory);
+    replay test (`consumer`) that reads that file (its text names the file or the lift directory); an
+    exact-pass row's consumer must contain a #[test] function (a stub file cannot replay the golden);
   - every snapshot-manifest.json test whose status is not "ok" has one [[manifest]] row with a valid class,
     reason and next action; a [[manifest]] row for a test that is "ok" (or absent) is stale and fails.
 Whether a row still matches is decided by its consumer test, not here.
@@ -62,9 +63,12 @@ def check(root: Path) -> list[str]:
         if not consumer or not consumer_path.is_file():
             errors.append(f"{where}: consumer {consumer!r} does not exist")
         else:
+            consumer_text = consumer_path.read_text()
             marker = "vectors/lift" if "/lift/" in path else Path(path).name
-            if marker not in consumer_path.read_text():
+            if marker not in consumer_text:
                 errors.append(f"{where}: consumer {consumer} does not read {marker}")
+            if row.get("class") == "exact-pass" and "#[test]" not in consumer_text:
+                errors.append(f"{where}: exact-pass consumer {consumer} has no #[test] function to replay the file")
     for path in sorted(on_disk - rows.keys()):
         errors.append(f"{path}: no [[golden]] row in {LEDGER}")
 

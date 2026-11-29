@@ -541,6 +541,8 @@ pub struct PrintC {
     /// (unlace `javasync`) Statements a printed `synchronized` or `finally`
     /// stands for.
     java_hidden: std::collections::HashSet<OpId>,
+    /// (unlace `godeferexit`) The returns whose deferred calls already printed as statement lines.
+    godefer_exit_done: std::collections::HashSet<OpId>,
     /// (unlace `javasync`) The `try`s marked to print as `synchronized`: the
     /// handler and the `monitorEnter` op left out for it.
     java_sync_enters: std::collections::BTreeMap<u64, OpId>,

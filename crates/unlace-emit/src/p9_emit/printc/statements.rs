@@ -137,6 +137,7 @@ impl PrintC {
     /// statement line each, before the return. Each line ends its own line, so the return
     /// keeps its statement indent.
     pub(super) fn emit_exit_calls(&mut self, fd: &Funcdata, arch: &Architecture, ret: OpId) {
+        self.godefer_exit_done.insert(ret);
         for call in super::super::godefer_exits::exit_call_lines(fd, arch, ret) {
             self.emit.print(call.as_str(), SyntaxHighlight::NoColor);
             self.emit

@@ -6152,7 +6152,7 @@ moves.
   env bridge, `UNLACE_DWARFENUMTYPEDEF`) An anonymous `DW_TAG_enumeration_type` reached
   through a typedef is interned as an enum under the typedef's name, the alias
   `strip_qualifiers` already gives an anonymous aggregate
-  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace) When neither `.comment`
+  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace `dwarfondemand`, default off; a load-time env bridge, `UNLACE_DWARFONDEMAND`) With the option on, the DWARF pass keeps only the DIEs reachable from a defined subprogram, a static CU-level variable or a declaration-only subprogram (`dwarf/dwarfondemand.rs`, `reachable_for_import`), following type, specification, abstract-origin and discriminant links and children; the import loop, the declared-prototype pass and the type builder see only that map. The per-unit snapshot is still built in full, so the memory saving is not realized, and output equality with the eager import is not yet measured. (unlace) When neither `.comment`
   nor the other signals name the toolchain, ELF and Mach-O detection falls back
   to the debug info (`analyzers/sourcelang/dwarfproducer.rs (dwarf_compiler)`):
   the first 16 compile units' `DW_AT_language` (Rust, Go, Swift) or
@@ -10026,6 +10026,11 @@ both
   under two names. The `.pat` is written unchanged, but `flirt make` lists each
   group of functions that share a pattern and CRC under different names as a
   `collision in` line on stderr before the `.sig` is built.
+  `flirt make --validate` (default off) matches the built `.sig` back against the library's
+  functions (`analyzers/flirt/flirtvalidate.rs (validate_sig)`): the trie and CRC walk with variable
+  bytes read as zero and without the reference rounds. It exits 1 when a counted function is
+  unmatched or a collision is left out of the `.sig`. `--min-size` (default 32 bytes) and
+  `--collect-names` only choose the counted functions; the `.pat` and `.sig` do not depend on them.
 - **FLIRT and type-library inspector** (`unlace flirt inspect`, read-only; no
   option, no decompile reaches it;
   `crates/unlace-analysis/src/analyzers/flirt/inspect.rs (summarize_sig)`,
@@ -15859,3 +15864,7 @@ var as a typed data fact at its section offset, so a map definition carries the
 struct it was declared with. The pass is default-OFF (`--option btf_types on`)
 because it changes the output. Without the option nothing is read. The
 `.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
+
+## PE forwarder names (`peforwardnames`, default off)
+
+A PE export can be a name forwarder: its address field names `DLL.Symbol` instead of code. `loader/peforward.rs` reads the image's own name forwarders and follows each import slot's name through them inside the image only (at most five hops, cycles stopped, the target DLL never opened). When the landing symbol differs from the imported name, the Listing consumer `peforwardnames` adds `forwarded to <landing>` as a comment on each reference from a function to that slot. Nothing is renamed and no symbol moves scope. The option is default off and needs `--option listing on`. It fires only when the analysed image exports the imported name itself, so it is rare on ordinary PE files.

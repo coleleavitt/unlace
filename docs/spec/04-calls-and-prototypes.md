@@ -1962,6 +1962,13 @@ at the match (01 §1.4).
   the call spec already carries, and the pass never changes it
   (`spsolve.rs (stated)`).
 
+  A user pin (`Override::stack_pin`, kept per function on its override) is
+  one more equation: where the walk reaches the instruction at the pinned
+  address, the stack pointer entering it must equal the entry one plus the
+  pinned delta. The pins take part in the same solve, so they hold only on the
+  x86-32 ELF path that the pass runs on. Nothing sets a pin yet; the option
+  that does is not in the tree.
+
   With every call unknown at zero the system usually holds; then only the
   proven extrapops are applied and nothing else changes. Otherwise each
   remaining call is one of two kinds (`spsolve.rs (classify)`). Code of
@@ -11004,6 +11011,8 @@ stage-test bytechunk); `off` keeps the faithful concatenation. Pinned by
 shipped `auto`).
 
 **(unlace) Taint from an input source to a command sink — `option taintcheck`, default off, `crates/unlace-bandb/src/p4_calls/taintcheck.rs`.** A report-only check, ported from the archived research decompiler's `propagate_taint`. The return value of a call to a listed input source (`recv`, `recvfrom`, `read`, `fread`, `fgets`, `getenv`, `gets`) is tainted. Taint then flows forward over the live ops, flow-insensitively: an op with any tainted input taints its output, and each tainted value keeps the first source it traces to, bounded at 64 rounds. A call to a listed command sink (`system`, `popen`, `execl`, `execle`, `execlp`, `execv`, `execve`, `execvp`) that takes a tainted argument gets a warning comment at the call from `ActionPrototypeWarnings`, the same point as the x87depth warnings. Slot 0 of a CALL is the target address and is never an argument. The pure reachability core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a buffer an input call fills is not tainted, and a hit is a candidate for review rather than a proven flow. The check changes no code or type, only adds warnings, so it is off in the aggressive preset and listed as unevaluated in `modes.rs`.
+
+**(unlace) Constant-time violation check — `option ctcheck`, default off, `crates/unlace-bandb/src/p4_calls/ctcheck.rs`.** A report-only check, modelled on the archived research decompiler's `ct_violation.rs`. The secret sources are the function's parameters whose name contains `key`, `secret`, `nonce` or `priv` (case-insensitive), plus any parameter names listed in the option value (`option ctcheck iv,token`; a list implies `on`). Each seed is the parameter's entry varnode, found with `find_input` at the prototype's address and size. Taint then flows forward over the live ops exactly as in `taintcheck`, bounded at 64 rounds. A tainted value at a sink gets a warning comment from `ActionPrototypeWarnings`, after `taintcheck`: input 1 of a `CBRANCH` (a secret-dependent branch), input 1 of a `LOAD` or `STORE` (a secret-dependent memory address), or input 1 of `INT_LEFT`, `INT_RIGHT` or `INT_SRIGHT` (a secret-dependent shift amount). The pure core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a secret stored and read back is not followed, and a hit is a candidate for review rather than a proven timing leak. The check changes no code or type, only adds warnings, so it is off in the aggressive preset.
 
 ### (unlace) The SysV x86-64 vector calling convention — `option vectorabi`, default on
 

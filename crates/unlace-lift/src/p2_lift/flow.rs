@@ -1980,6 +1980,7 @@ following this call as a branch"
                     if self.env.is_injected_userop(index) {
                         self.injectlist.push(curop);
                     }
+                    crate::antidebug::warn_userop_probe(&mut self.data, curop);
                 }
                 _ => {}
             }
@@ -4209,6 +4210,9 @@ truncating the fall-through here"
             direct = None;
         }
 
+        if direct.is_none() {
+            crate::antidebug::warn_indirect_probe(&mut self.data, op);
+        }
         if let Some(entry) = direct {
             // res->getEntryAddress() is now valid -> change the indirect pcode call
             // into a normal pcode call and run the full direct call-spec build
@@ -4216,6 +4220,7 @@ truncating the fall-through here"
             // exactly as flow.cc:735-739 does after `applyIndirect`/`applyPrototype`.
             self.data.op_set_opcode_code(op, OpCode::CPUI_CALL);
             self.build_call_specs(op, entry.clone(), false)?;
+            crate::antidebug::warn_probe(&mut self.data, op);
             if let (Some(storage), Some(idx)) = (carrier, self.data.get_call_specs_index(op)) {
                 self.data
                     .get_call_specs_mut(idx)

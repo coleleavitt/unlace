@@ -1556,12 +1556,28 @@ pub(crate) fn nonlinear_simplify(f: &Expr, n: usize, bits: u32, budget: usize) -
 /// The nonlinear path: the tree under `op` collected again with arithmetic
 /// under bitwise ops and ops of several readers inlined and constants kept as
 /// numbers, tried only when such an arithmetic op was met.
-fn rewrite_nonlinear(data: &Funcdata, op: OpId, code: OpCode, size: int4) -> Option<Rewrite> {
+fn rewrite_nonlinear(
+    data: &Funcdata,
+    op: OpId,
+    code: OpCode,
+    size: int4,
+    oracle: bool,
+) -> Option<Rewrite> {
     let t = collect_deep(data, op, code, size)?;
-    if !t.mixed || t.n == 0 || t.n > MAX_NONLINEAR_LEAVES {
+    let max = if oracle {
+        MAX_LEAVES
+    } else {
+        MAX_NONLINEAR_LEAVES
+    };
+    if !t.mixed || t.n == 0 || t.n > max {
         return None;
     }
-    let simple = nonlinear_simplify(&t.expr, t.n, 8 * size as u32, t.budget)?;
+    let bits = 8 * size as u32;
+    let simple = if t.n > MAX_NONLINEAR_LEAVES {
+        super::mbaoracle::oracle_simplify(&t.expr, t.n, bits, t.budget)?
+    } else {
+        nonlinear_simplify(&t.expr, t.n, bits, t.budget)?
+    };
     Some(t.into_rewrite(simple))
 }
 
@@ -1802,6 +1818,7 @@ impl Rule for RuleMbaSimplify {
         // `^ v0` over the whole sum) must not hide a linear tree below it.
         // Each rewrite strictly lowers the op count, so this terminates.
         let wide = data.get_arch().unlace_options.get::<MbaWide>().0;
+        let oracle = data.get_arch().unlace_options.get::<MbaOracle>().0;
         let rw = match rewrite(data, op, code, size, false, wide) {
             (Some(rw), _) => Some(rw),
             (None, true) => rewrite(data, op, code, size, true, wide).0,
@@ -1809,7 +1826,7 @@ impl Rule for RuleMbaSimplify {
         };
         let rw = match rw {
             Some(rw) => rw,
-            None => match rewrite_nonlinear(data, op, code, size) {
+            None => match rewrite_nonlinear(data, op, code, size, oracle) {
                 Some(rw) => rw,
                 None => return 0,
             },
@@ -1832,6 +1849,15 @@ crate::unlace_flag!(
     MbaWide,
     "mbawide",
     "Wide linear MBA simplification",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace `mbaoracle`) Simplify nonlinear MBA over four to six leaves from the precomputed table of simplest forms; needs `mba on`.
+    MbaOracle,
+    "mbaoracle",
+    "Nonlinear MBA table lookup over four to six leaves",
     unset: false,
     shipped: false
 );

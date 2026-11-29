@@ -3070,6 +3070,7 @@ impl Action for ActionPrototypeWarnings {
         // (count stays 0); no warning is emitted.
         crate::x87depth::warn(_data);
         crate::taintcheck::warn(_data);
+        crate::ctcheck::warn(_data);
         0
     }
 }

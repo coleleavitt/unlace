@@ -2953,6 +2953,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1139
 - **Example:** `--option mbawide on`
 
+### `mbaoracle` -- on | off, default `off`
+
+- **Symptoms:** obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup; a nonlinear mba whose tree has more than three leaves and a short simplest form; products of bitwise terms over four or more variables that hide a plain sum or product.
+- **What it does:** Simplify nonlinear mixed boolean-arithmetic (MBA) over four to six leaves, which option mba handles only up to three, by a checked-in table of simplest forms. The table maps the value fingerprint of the tree (its values on the 0/1 points of its leaves, then on 16 fixed full-width probes, hashed to one key) to the cheapest expression found with that function. A hit is a candidate that must have fewer ops, agree on 64 pseudo-random full-width inputs and be proven equal at the tree's width (the bit-serial proof, or the exhaustive check at small widths), the same gates as the closed forms. A missing or wrong table entry only misses; it cannot change the output. Needs option mba on.
+- **When to flip:** Off by default. Turn it on together with mba for obfuscated code whose nonlinear MBA reads as xor, and, or and multiply soup over four to six inputs. The table covers the small expressions its generator enumerates (tools/mba_oracle_gen.py), so a tree with a longer simplest form is left alone.
+- **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1136
+- **Example:** `--option mbaoracle on`
+
 ### `pairlocal` -- on | off, default `off`
 
 - **Symptoms:** a long long local on a 32-bit target prints as CONCAT44 of two variables; CONCAT44(v13, v12) after an if where each half is set on every path; a 64-bit sum or compare reads CONCAT44 of a sign-extended pair.

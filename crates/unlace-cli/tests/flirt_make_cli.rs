@@ -127,3 +127,43 @@ fn usage_errors_and_mixed_architectures_write_nothing() {
     );
     assert!(!out.exists());
 }
+
+#[test]
+fn validate_names_the_twins_the_signature_leaves_out() {
+    let dir = common::repo_root().join("tests/fixtures/flirt/make");
+    let scratch = tempfile::tempdir().unwrap();
+    let (pat, sig, names) = (
+        scratch.path().join("three.pat"),
+        scratch.path().join("three.sig"),
+        scratch.path().join("names.txt"),
+    );
+    let checked = Command::new(env!("CARGO_BIN_EXE_unlace"))
+        .args(["flirt", "make"])
+        .arg(dir.join("libthree.a"))
+        .arg("-o")
+        .arg(&pat)
+        .arg("--sig")
+        .arg(&sig)
+        .args(["--validate", "--min-size", "0", "--collect-names"])
+        .arg(&names)
+        .output()
+        .expect("run unlace flirt make --validate");
+    let stderr = String::from_utf8_lossy(&checked.stderr);
+    assert_eq!(checked.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("unmatched: twin_one"), "{stderr}");
+    assert!(stderr.contains("unmatched: twin_two"), "{stderr}");
+    assert!(stderr.contains("validation failed:"), "{stderr}");
+    let listed = std::fs::read_to_string(&names).unwrap();
+    assert!(listed.lines().any(|l| l == "twin_one"), "{listed}");
+    assert!(listed.lines().any(|l| l == "wrap_sum"), "{listed}");
+
+    let no_sig = Command::new(env!("CARGO_BIN_EXE_unlace"))
+        .args(["flirt", "make"])
+        .arg(dir.join("libthree.a"))
+        .arg("-o")
+        .arg(scratch.path().join("only.pat"))
+        .arg("--validate")
+        .output()
+        .expect("run unlace flirt make --validate without --sig");
+    assert_eq!(no_sig.status.code(), Some(2));
+}

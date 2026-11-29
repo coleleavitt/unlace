@@ -34,6 +34,7 @@ pub(crate) mod arctarget;
 pub mod arm_markers;
 pub(crate) mod elfmachinetarget;
 pub(crate) mod mipstarget;
+pub(crate) mod peforward;
 pub(crate) mod ppc64elfv2target;
 pub(crate) mod ppcaputarget;
 pub(crate) mod tilocallabels;

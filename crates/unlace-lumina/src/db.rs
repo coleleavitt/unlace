@@ -1,7 +1,8 @@
 //! The sqlite store behind `unlace lumina serve`.
 //!
 //! `funcs` holds the current metadata per key, `history` every pushed version, `pushes` one row per
-//! `PUSH_MD` (who, from which input) and `users` the logins. With no user provisioned the store runs
+//! `PUSH_MD` (who, from which input), `push_funcs` the history rows each push wrote, and `users` the
+//! logins. With no user provisioned the store runs
 //! open: anyone may pull and push, nobody is an administrator. Once a user exists every HELO must carry
 //! a valid user name and password. Passwords are stored as an iterated, salted SHA-256.
 
@@ -16,7 +17,8 @@ use sha2::{Digest, Sha256};
 use crate::helo::Helo;
 use crate::messages::{FuncInfo, FuncInfoAndFrequency, PushMd, codes, push_mode};
 use crate::server::{
-    FuncRecord, Handler, HeloAccept, HistoryRecord, LuminaStats, MAX_QUERY_ITEMS, Session,
+    FuncRecord, Handler, HeloAccept, HistoryRecord, LuminaStats, MAX_QUERY_ITEMS, PushBatch,
+    Session,
 };
 
 /// SHA-256 rounds of the stored password hash.
@@ -74,6 +76,12 @@ impl SqliteStore {
                  funcs INTEGER NOT NULL,
                  ts INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS push_funcs (
+                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                 push_id INTEGER NOT NULL,
+                 history_id INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS push_funcs_push ON push_funcs(push_id);
              CREATE TABLE IF NOT EXISTS users (
                  username TEXT PRIMARY KEY,
                  password_hash BLOB NOT NULL,
@@ -259,6 +267,7 @@ impl Handler for SqliteStore {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(map_err)?;
         let mut out = Vec::with_capacity(push.contents.len());
+        let mut history_ids: Vec<i64> = Vec::new();
         for c in &push.contents {
             let key = &c.pattern.data;
             if key.is_empty() || key.len() > 64 {
@@ -331,6 +340,7 @@ impl Handler for SqliteStore {
                 ],
             )
             .map_err(map_err)?;
+            history_ids.push(tx.last_insert_rowid());
             out.push(if existing.is_none() {
                 codes::ADDED
             } else {
@@ -351,6 +361,14 @@ impl Handler for SqliteStore {
             ],
         )
         .map_err(map_err)?;
+        let push_id = tx.last_insert_rowid();
+        for history_id in &history_ids {
+            tx.execute(
+                "INSERT INTO push_funcs(push_id, history_id) VALUES(?1, ?2)",
+                params![push_id, history_id],
+            )
+            .map_err(map_err)?;
+        }
         tx.commit().map_err(map_err)?;
         Ok(out)
     }
@@ -407,6 +425,42 @@ impl Handler for SqliteStore {
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(map_err)?;
         Ok(rows)
+    }
+
+    fn show_pushes(&self, _session: &Session, max_entries: u32) -> io::Result<Vec<PushBatch>> {
+        let conn = self.conn();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, username, ts, idb, input_path, input_md5
+                 FROM pushes
+                 ORDER BY id DESC
+                 LIMIT ?1",
+            )
+            .map_err(map_err)?;
+        let mut batches = stmt
+            .query_map(params![i64::from(max_entries)], push_batch_row)
+            .map_err(map_err)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(map_err)?;
+        let mut func_stmt = conn
+            .prepare(
+                "SELECT history.name, history.size, history.metadata,
+                        COALESCE(funcs.popularity, 0), history.hash
+                 FROM push_funcs
+                 JOIN history ON history.id = push_funcs.history_id
+                 LEFT JOIN funcs ON funcs.hash = history.hash
+                 WHERE push_funcs.push_id = ?1
+                 ORDER BY push_funcs.seq",
+            )
+            .map_err(map_err)?;
+        for batch in &mut batches {
+            batch.funcs = func_stmt
+                .query_map(params![i64_of(batch.id)], |r| record_at(r, 0))
+                .map_err(map_err)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(map_err)?;
+        }
+        Ok(batches)
     }
 
     fn get_func_histories(
@@ -470,6 +524,25 @@ fn record_at(r: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<FuncRecor
             metadata: r.get(offset + 2)?,
         },
         popularity: u32::try_from(popularity).unwrap_or(u32::MAX),
+    })
+}
+
+/// A `pushes` row: id, username, ts, idb, input_path, input_md5 (the funcs are filled in later).
+fn push_batch_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PushBatch> {
+    let id: i64 = r.get(0)?;
+    let ts: i64 = r.get(2)?;
+    let md5: Vec<u8> = r.get(5)?;
+    let mut input_md5 = [0u8; 16];
+    let n = md5.len().min(input_md5.len());
+    input_md5[..n].copy_from_slice(&md5[..n]);
+    Ok(PushBatch {
+        id: u64::try_from(id).unwrap_or(0),
+        username: r.get(1)?,
+        timestamp: u64::try_from(ts).unwrap_or(0),
+        idb: r.get(3)?,
+        input_path: r.get(4)?,
+        input_md5,
+        funcs: Vec::new(),
     })
 }
 

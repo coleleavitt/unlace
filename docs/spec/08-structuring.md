@@ -2046,3 +2046,20 @@ Nothing in the default pipeline calls it yet, so it changes no output. Wiring it
 region structurer as the goto-free fallback for regions the fixed schemas reject (today
 those fall back to CollapseStructure and emit gotos) is the remaining step, and it will
 ship behind a default-off option with its row here.
+
+The refinement step (`reachingconditions/refine.rs`) is also pure and unwired. It factors the
+conjuncts shared by every term out of a node's disjunction, `OR_i (C AND R_i) = C AND OR_i R_i`,
+so a condition prints once per shared guard. It also groups nodes whose condition is a single
+`CaseEq` on one selector with distinct values, and such a group is mutually exclusive and can
+be emitted as one `switch`. Neither changes output until the region structurer calls it.
+
+## 8.7 If-then with a false-edge clause (option `regionifthenfalse`)
+
+The region structurer's if-then schema (`try_if_then_true_clause`) folds a clause only when it is the
+true successor of a 2-out condition. Ghidra's `ruleBlockIf` also folds the `i == 0` arm: the clause is the
+false successor and reconverges to the true successor. `try_if_then_false_clause` ports that arm. It
+negates the condition (edge swap, plus the CBRANCH flip recorded in `pending_flips`), so the clause
+becomes the true edge, and wraps it in `BlockIf(!cond, clause)`.
+
+Gated by `regionifthenfalse` (default **off**). Off is byte-identical to the true-clause-only schema.
+Only a `BlockCopy` head is accepted, since that is the block whose CBRANCH the pending flip realizes.

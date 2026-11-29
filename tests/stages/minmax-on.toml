@@ -38,10 +38,10 @@ commands = [
 
 [[match]]
 name = 'mn prints as min(a, b)'
-min = 1
+count = 1
 regex = 'min\(.*,.*\)'
 
 [[match]]
 name = 'mx prints as max(a, b)'
-min = 1
+count = 1
 regex = 'max\(.*,.*\)'

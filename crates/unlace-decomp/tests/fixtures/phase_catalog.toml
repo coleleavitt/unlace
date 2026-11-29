@@ -2912,7 +2912,7 @@ symptoms = ["a parameter is long or unsigned long while every call to it passes 
 
 [[option]]
 option = "calleereginputs"
-values = ["off", "on", "custom", "regparm", "x64"]
+values = ["off", "on", "custom", "regparm"]
 default = "on"
 destructive_as_default = false
 phase = "P4"
@@ -2920,7 +2920,7 @@ subphase = "prototype-source"
 strength = "HARD"
 rewind = "P4"
 issue = "GH-1558"
-summary = "On x86-32 Windows (`x86win.cspec`, whose default `__stdcall` model has no register parameters), give a direct call with no declared prototype the spec's own `__thiscall` model when its callee reads ECX before writing it, and `__fastcall` when it reads ECX and EDX. Without it a `this` passed in ECX is dropped at every such call, the computation that set ECX disappears, and the caller's stores for its own locals are offered to the callee as stack arguments in its place: a constructor run on one local is handed another local's fields. Flow decodes the callee's opening paths when it builds the call spec (through `jmp` stubs, never an import, at most 64 instructions, following both edges of a conditional branch and ending each path at a call or return; cached per callee). A register counts only when it is read before any part of it is written: `mov cx,[eax+0xa]` then `mov esi,ecx` reads none. A push that saves a register, a copy onto itself (`mov edi,edi`, `lea ecx,[ecx]`) and a result the old value cannot change (`xor ecx,ecx`, `or ecx,-1`) are not reads. A callee that also reads EAX, EBX, ESI or EDI keeps the default: that is a convention no spec model states (Borland `register`, an MSVC whole-program custom convention, `_chkstk`) or a routine capturing every register (`__report_gsfailure`, `_invoke_watson`). A register the callee reads is an argument whatever the caller's data flow says, so it never costs the call its stack arguments: its trial is active (a register the caller never wrote passes the caller's own value through), it does not end the argument list in front of the stack slots, its use does not count against another call taking the same value, and where the function's stack solution rests on a guessed pop the call-site alias test passes over these operands as it did while they were dead. An indirect call that is MSVC's virtual dispatch (`mov eax,[ecx]; call [eax+k]`, ECX unchanged between the vtable load and the call, and no other call since the object was taken from ECX) takes `__thiscall` as well, unless its last push stores the object (ECX or a register holding the same value), which is a COM method's `__stdcall` interface argument, or it stores the object at `[esp+4]` (GCC before 4.7 passes a member function's `this` on the stack, behind the hidden pointer of a returned class), or the caller cleans up after it (`add esp,4`: a C table of `__cdecl` function pointers), or EAX also holds the object (Delphi `register`); its ECX then has a read register's standing. Under `on` and `custom` it is inert on every other target and compiler spec. The `x64` value (off by default) is `on` plus the 64-bit x86 argument count: a direct call to an x86-64 callee whose opening code reads, before writing them, exactly a System V prefix of RDI, RSI, RDX, RCX, R8, R9 (RDI first) or a Microsoft prefix of RCX, RDX, R8, R9 is counted as that many register arguments, which the stack-argument sharing rule reads. It names no call model, so it changes the printed arguments only where that rule does. The `regparm` value (off by default) is `on` plus gcc's `-mregparm`/`regparm(N)` convention on non-Windows x86-32 (`x86gcc.cspec`): the same opening-code read of a direct, non-import callee gives the call the spec's `__regparm1`, `__regparm2` or `__regparm3` model when the registers it reads before writing are exactly EAX, EAX and EDX, or EAX, EDX and ECX; any other set (EDX without EAX, ECX without EDX, or EBX, ESI or EDI as well) keeps `__cdecl`. The `custom` value also recovers the callee-saved registers EBX, ESI and EDI as custom arguments, on a whole-binary callee-first run (`decompile-all`, `decompile-project`), where both halves of a two-sided rule hold. The callee half: its own body reads the register's entry value before writing it, by the post-heritage entry reads `passthrough` records (a value read past the first branch, or pushed to a sub-call and compared after it; a prologue save or a plain store does not count), and it reads neither ECX nor EDX (such a callee keeps the `__thiscall`/`__fastcall` resolution above). The caller half: every direct call site in the image writes every such register in the call's own basic block before the call, by a recursive-descent decode of the callers (never a value an earlier call left behind, never a write a branch bypasses). A callee whose caller set is not a list of direct calls states nothing: its address is stored as a word in the image or taken in code, it is exported or the entry point, another function branches to it, a call to it comes from no known function or from a site the call graph gives another caller, it is an interior chunk inside another function's extent, or it is a stack-moving CRT helper (`_chkstk`, `__SEH_prolog`). The decided registers lead the parameter list in the order EBX, ESI, EDI, and the callee's own decompile is given the same synthesized model; each decided callee is decompiled again with all its callers, a whole group within a 5% line budget or not at all, so callee and callers agree. A single-function or narrowed run decides nothing (the latter says so on stderr), `decompile-project --stream` and `decompile-graph` warn, and naming `custom` with `--jobs N` is refused. EAX and EDX as custom inputs (the Borland/Delphi EAX,EDX,ECX register convention) are not covered by `custom`."
+summary = "On x86-32 Windows (`x86win.cspec`, whose default `__stdcall` model has no register parameters), give a direct call with no declared prototype the spec's own `__thiscall` model when its callee reads ECX before writing it, and `__fastcall` when it reads ECX and EDX. Without it a `this` passed in ECX is dropped at every such call, the computation that set ECX disappears, and the caller's stores for its own locals are offered to the callee as stack arguments in its place: a constructor run on one local is handed another local's fields. Flow decodes the callee's opening paths when it builds the call spec (through `jmp` stubs, never an import, at most 64 instructions, following both edges of a conditional branch and ending each path at a call or return; cached per callee). A register counts only when it is read before any part of it is written: `mov cx,[eax+0xa]` then `mov esi,ecx` reads none. A push that saves a register, a copy onto itself (`mov edi,edi`, `lea ecx,[ecx]`) and a result the old value cannot change (`xor ecx,ecx`, `or ecx,-1`) are not reads. A callee that also reads EAX, EBX, ESI or EDI keeps the default: that is a convention no spec model states (Borland `register`, an MSVC whole-program custom convention, `_chkstk`) or a routine capturing every register (`__report_gsfailure`, `_invoke_watson`). A register the callee reads is an argument whatever the caller's data flow says, so it never costs the call its stack arguments: its trial is active (a register the caller never wrote passes the caller's own value through), it does not end the argument list in front of the stack slots, its use does not count against another call taking the same value, and where the function's stack solution rests on a guessed pop the call-site alias test passes over these operands as it did while they were dead. An indirect call that is MSVC's virtual dispatch (`mov eax,[ecx]; call [eax+k]`, ECX unchanged between the vtable load and the call, and no other call since the object was taken from ECX) takes `__thiscall` as well, unless its last push stores the object (ECX or a register holding the same value), which is a COM method's `__stdcall` interface argument, or it stores the object at `[esp+4]` (GCC before 4.7 passes a member function's `this` on the stack, behind the hidden pointer of a returned class), or the caller cleans up after it (`add esp,4`: a C table of `__cdecl` function pointers), or EAX also holds the object (Delphi `register`); its ECX then has a read register's standing. Under `on` and `custom` it is inert on every other target and compiler spec. The `regparm` value (off by default) is `on` plus gcc's `-mregparm`/`regparm(N)` convention on non-Windows x86-32 (`x86gcc.cspec`): the same opening-code read of a direct, non-import callee gives the call the spec's `__regparm1`, `__regparm2` or `__regparm3` model when the registers it reads before writing are exactly EAX, EAX and EDX, or EAX, EDX and ECX; any other set (EDX without EAX, ECX without EDX, or EBX, ESI or EDI as well) keeps `__cdecl`. The `custom` value also recovers the callee-saved registers EBX, ESI and EDI as custom arguments, on a whole-binary callee-first run (`decompile-all`, `decompile-project`), where both halves of a two-sided rule hold. The callee half: its own body reads the register's entry value before writing it, by the post-heritage entry reads `passthrough` records (a value read past the first branch, or pushed to a sub-call and compared after it; a prologue save or a plain store does not count), and it reads neither ECX nor EDX (such a callee keeps the `__thiscall`/`__fastcall` resolution above). The caller half: every direct call site in the image writes every such register in the call's own basic block before the call, by a recursive-descent decode of the callers (never a value an earlier call left behind, never a write a branch bypasses). A callee whose caller set is not a list of direct calls states nothing: its address is stored as a word in the image or taken in code, it is exported or the entry point, another function branches to it, a call to it comes from no known function or from a site the call graph gives another caller, it is an interior chunk inside another function's extent, or it is a stack-moving CRT helper (`_chkstk`, `__SEH_prolog`). The decided registers lead the parameter list in the order EBX, ESI, EDI, and the callee's own decompile is given the same synthesized model; each decided callee is decompiled again with all its callers, a whole group within a 5% line budget or not at all, so callee and callers agree. A single-function or narrowed run decides nothing (the latter says so on stderr), `decompile-project --stream` and `decompile-graph` warn, and naming `custom` with `--jobs N` is refused. EAX and EDX as custom inputs (the Borland/Delphi EAX,EDX,ECX register convention) are not covered by `custom`."
 use_when = "On by default on x86-32 Windows. Flip off to see the calls as the default `__stdcall` model reads them, with no ECX or EDX operand and the pointer a caller loads into ECX left as a dead computation; also flip off when a 32-bit call prints an extra first argument its callee does not take (a callee whose opening code reads ECX for another reason, as obfuscated or hand-written code can, is still given `__thiscall`). Measured base vs default over 224 i386 PEs (MSVC 6 to 2019, MinGW, Delphi, VMProtect and Themida samples, two AutoIt-compiled images, IDA's `win32_remote32.exe`), call by call: about 41,700 calls gain `this` and 2,400 gain ECX and EDX, and a separate reading of the callees' opening code (about 4,600 of them) finds the ECX read in every one it decodes; no call loses a stack argument, and the one call whose stack arguments shrink is a constructor no longer handed a neighbouring local's fields. Where the caller's model says an earlier call clobbered ECX but the compiler knew that callee keeps it (`_chkstk`, an MSVC whole-program leaf), the call passes it as an uninitialized `// ecx` variable. A Delphi image, which is also read under `x86win.cspec`, passes EAX, EDX and ECX: a callee that reads EAX on its opening line keeps the default, and one that does not shows the ECX (and EDX) it reads, in `__fastcall` order. Arguments in other registers (a static function MSVC passes a count in EDI) are not recovered. A 32-bit `/GS` cookie check keeps its argument (`sub_401ee2(v21 ^ (unsigned int)&v10)`) where its pop is the solver's guess, and `msvcstackguard` strips it where its pop is stated. Set `custom` to also recover a callee-saved register argument an MSVC `/O2` static function takes -- a point count in EDI (`sub_437030(a0, a1, a2, a3, a4)` where `mov edi,4` set it), a buffer or object pointer in ESI or EBX -- where every call site in the image sets it and the callee reads it; the register becomes a leading parameter and the callee prints it too. Measured over the corpus above plus 200 more crackme PEs, `custom` against the default `on`: 235 callees in 73 images take a custom register, and an independent reading of the disassembly finds each one read by the callee and set before every one of its 363 calls; no parameter or call argument is lost, and no caller disagrees with its callee. Its cost is the redo of the decided callees with their callers, about 1.5 to 3% more user CPU on an image that decides 25 to 70 callees and under 0.5% on one that decides none; on the one image whose groups outgrow the redo budget, 28 of its 69 decided callees state nothing. It acts only on a serial whole-binary run (`decompile-all`, `decompile-project`), and naming it with `--jobs N` is refused. Leave it `on` (the default) when a callee-saved register the compiler happened to leave live at a call should not read as an argument. Set `regparm` on a 32-bit Linux or BSD binary built with `-mregparm=N` (the Linux kernel, some embedded and size-optimized builds) or with `regparm(N)` static functions, when calls print no arguments while the callee reads EAX, EDX or ECX on its opening lines; it is off by default because a `__cdecl` callee that reads a leftover EAX looks the same from its code alone."
 example = "option calleereginputs custom"
 source_decompiler = "ida"
@@ -4106,25 +4106,6 @@ inspiration = "Ghidra's demangled this for a template class names the class with
 change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = ["a this of a std container prints as a bare vector", "a template class's this prints without its template arguments", "vector *this where std::vector<int> *this is meant"]
-
-[[option]]
-option = "cppstlnames"
-values = ["on", "off"]
-default = "off"
-destructive_as_default = false
-phase = "P1"
-subphase = "external-refinement"
-strength = "HARD"
-rewind = "P1"
-issue = "unlace-analysis-cppsig"
-summary = "Name the `this` of a member function of a standard-library container by the canonical spelling its demangled scope gives. With the option on, a member of `std::vector<int, std::allocator<int> >` takes `std::vector<int> *this`, from the recogniser that reads the container kind and its template arguments, without the printer's `cppshortnames` pass. A non-container template class, a non-template class, a parameter type and the function name are unchanged. Applies to the proven and inferred tiers of `cppsig`."
-use_when = "Turn on for a C++ binary whose container members should show the element type on `this` and where `cppshortnames` is off. Off by default: the recogniser keys on the demangled name alone and no DWARF or layout check confirms the container yet. Not yet measured on a corpus."
-example = "option cppstlnames on"
-source_decompiler = "unlace"
-inspiration = "The archived unlace cpp_stl recogniser (issue #1343), ported in #1614."
-change_kind = "analysis-enablement"
-tier = "analysis"
-symptoms = ["a member of a std container with this spelled as a bare vector", "vector *this where std::vector<int> *this is meant"]
 
 [[option]]
 option = "cppshortnames"
@@ -7300,6 +7281,25 @@ tier = "transform"
 symptoms = ["one local in a callee-saved register holds unrelated values around different calls", "a variable kept across one call is reused for a different value kept across a later call", "a pointer and a count share one declared local in rbx or x19"]
 
 [[option]]
+option = "callargalias"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P6"
+subphase = "stack-alias"
+strength = "HARD"
+rewind = "P6"
+issue = "unlace-871"
+summary = "A stack slot that a call's pointer argument may reach stays aliased, so the per-call INDIRECT on it is kept, up to the next mapped stack symbol above that pointer. A heuristic: the callee's access extent is not in the binary, so the pointed-to object is taken to end at the next mapped local symbol. OFF, the default, is the upstream alias test."
+use_when = "Turn ON for a call that receives the address of a struct whose unmapped fields are read after the call, where the read otherwise folds to a value stored before the call. The bound is a guess: check the output before relying on it."
+example = "option callargalias on"
+source_decompiler = "unlace"
+inspiration = "Funcdata::syncVarnodesWithSymbol unmapped alias test; RuleIndirectCollapse (issue 871)"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = ["a field read after a call folds to the value stored before the call", "a struct passed by address loses a store the callee may read"]
+
+[[option]]
 option = "coalescecap"
 values = ["on", "off"]
 default = "off"
@@ -7898,7 +7898,7 @@ subphase = "external-refinement"
 strength = "HARD"
 rewind = "P1"
 issue = "GH-1304"
-summary = "Enables naming DWARF locals the plain frame-relative form does not state: a DW_OP_bregN on the frame-base register, or a DW_OP_call_frame_cfa displacement, is a stack local at the same slot the fbreg form would give; a DW_OP_implicit_value local is recorded as a DWARF constant header comment with its value. Both are added beside the dwarfscopes locals and drawn from their own name set, so default output is unchanged. Entry values, stack_value computations and implicit pointers are not recorded."
+summary = "Enables naming DWARF locals the plain frame-relative form does not state: a DW_OP_bregN on the frame-base register, or a DW_OP_call_frame_cfa displacement, is a stack local at the same slot the fbreg form would give; a DW_OP_implicit_value local is recorded as a DWARF constant header comment with its value. Both are added beside the dwarfscopes locals and drawn from their own name set, so default output is unchanged. A variable whose value is a register's own content (DW_OP_bregN 0; DW_OP_stack_value, clang -O2) names that register like a DW_OP_regN local. Entry values, other stack_value computations and implicit pointers are not recorded."
 use_when = "Off by default: the new locals are measured only on the fixtures that carry them. Flip on for a -O2 or -Og binary whose spilled locals are addressed through the stack pointer, or whose constant locals print as anonymous values. Flip off to compare against the plain frame-relative import."
 example = "option dwarfbreglocals on"
 source_decompiler = "unlace"
@@ -8297,14 +8297,14 @@ subphase = "extrapop"
 strength = "HARD"
 rewind = "P2"
 issue = "spsolve"
-summary = "x86-32 ELF images only, under the same gate as `spsolve`: after the whole-function stack-pointer solve, record the stack-pointer delta it pins at each instruction that sets the stack pointer to something the walk cannot read (an alignment mask, a runtime reservation), and flow the function again once when that changes the record. Nothing reads the record yet, so no output changes; it is the table a later pass reads."
+summary = "x86-32 ELF images only, under the same gate as `spsolve`: after the whole-function stack-pointer solve, record the stack-pointer delta it pins at each instruction that sets the stack pointer to something the walk cannot read (an alignment mask, a runtime reservation), and flow the function again once when that changes the record. The next solve reads the record back: each recorded instruction's stack pointer is a known constant instead of an unknown, so the pops that depended on it can be read."
 use_when = "Off by default. Turn on only to inspect the stack-pointer deltas the solve pins for a function whose stack pointer stays a variable after `spsolve`; the printed output is the same either way."
 example = "option spsolvewrite on"
 source_decompiler = "unlace"
 inspiration = "IDA's add_func_auto_stkpnt, which writes a solved function's stack points back per instruction and locks the function's range"
 change_kind = "new-analysis"
 tier = "transform"
-symptoms = ["a 32-bit ELF function keeps a `// esp` variable after an alignment mask (the deltas are recorded, but no pass reads them yet)"]
+symptoms = ["a 32-bit ELF function keeps a `// esp` variable after an alignment mask, and a call after it pops the wrong amount"]
 
 [[option]]
 option = "sppin"
@@ -8573,6 +8573,25 @@ tier = "transform"
 symptoms = ["a go function that defers prints raw runtime.deferproc calls with no sign of the defer", "a go function with recover() in a deferred closure does not say it recovers", "a deferred call's target is not named where the function starts"]
 
 [[option]]
+option = "godeferexit"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "warning-style"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-1280-go-defer"
+summary = "(unlace `godeferexit`) Print a Go function's deferred calls at its exits. Go runs the defers a frame registered when it returns, last registered first. With the option on, a function on a Go image that calls runtime.deferproc with a constant funcval prints one `name(...);` statement line before each return that the registration reaches: its block dominates the return's block, or it sits earlier in the return's own block. The raw runtime.deferproc call still prints. Opaque funcvals are not named, and open-coded defers call no deferproc so they get no line."
+use_when = "Off by default: it adds statement lines before returns, which a diff against the default output shows. Turn on for a Go binary to see what runs at each exit without reading the defer chain. Calls are named with the argument list elided."
+example = "option godeferexit on"
+source_decompiler = "unlace"
+inspiration = "Go cmd/compile defer lowering (deferreturn runs the frame's defers at each exit); the archived unlace driver's go_defer_sites"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = ["a go function that defers shows its deferred call only at the registration and not at the exits", "a deferred call that runs on every return prints in one place only"]
+
+[[option]]
 option = "condcallpush"
 values = ["on", "off"]
 default = "on"
@@ -8723,3 +8742,22 @@ inspiration = "The Lua 5.x dumper and the lundump reader"
 change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = ["a luac chunk decompiles as an unrecognised object or as raw bytes", "unlace functions on a luac chunk lists no Lua functions"]
+
+[[option]]
+option = "catchsplit"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "readability-rewrites"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-1313"
+summary = "Print a landing pad's handler as one catch per clause. A pad with several catch clauses reaches one handler that tests eh_selector() against each clause's selector value, and the merged header reads catch (A | B | ...), which is not C++. With this option on, each selector test's equal arm becomes the body of its own catch (T), the arm left after the last test becomes catch (...), and the setup blocks before the tests (the eh_exception() the bodies read) go in front of each body. A handler the printer cannot match to the pad's clause table (a test whose selector is not a typed catch of the pad, a selector read left in a body, a pad with no catch-all) keeps the merged header."
+use_when = "Off by default: the split changes the catch structure of the output and the setup block is repeated in each catch, a readability judgement. Turn ON to read a multi-clause try as the C++ catch list it came from. Turn OFF to see the merged catch (A | B | ...) header."
+example = "option catchsplit on"
+source_decompiler = "unlace"
+inspiration = "C++ source has one catch per clause; the binary dispatches on the selector in one landing pad"
+change_kind = "presentation-default"
+tier = "core"
+symptoms = ["a multi-clause try prints catch (MyErr ", " Other ", " ...) with the selector tests inside the handler", "a catch-all and a typed catch share one header"]

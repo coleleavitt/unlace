@@ -335,7 +335,6 @@ unlace_options! { self, p1;
     "ifelseflatten" => registered!(crate::ifelseflatten::FlattenIfelse),
     "crossjumprevert" => registered!(crate::crossjumpreverter::RevertCrossJumps),
     "guardgotosites" => registered!(crate::guardgotosites::GuardGotoSites),
-    "guardgotodup" => registered!(crate::guardgotosites::GuardGotoDup),
     "dedupitetail" => registered!(crate::dedupitetail::DedupIteTail),
     "iteregion" => registered!(crate::iteregion::Iteregion),
     "iteexpr" => registered!(crate::iteregion::Iteexpr),
@@ -353,6 +352,7 @@ unlace_options! { self, p1;
     "phiarm" => registered!(crate::phiarm::PhiArmSplit),
     "calleesaved" => registered!(crate::calleesaved::CalleeSavedSplit),
     "coalescecap" => registered!(crate::coalescecap::CoalesceCap),
+    "callargalias" => registered!(crate::callargalias::CallArgAlias),
     "impliedrefs" => {
         let (val, msg) = crate::impliedrefs::OptionImpliedRefs.apply(p1)?;
         self.max_implied_ref = val;
@@ -640,11 +640,11 @@ unlace_options! { self, p1;
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),
     "godefer" => registered!(crate::godefer::GoDefer),
+    "godeferexit" => registered!(crate::godefer_exits::GoDeferExit),
     "nonnullparam" => registered!(crate::nonnullparam::NonNullParam),
     "irverify" => registered!(crate::irverifyopt::IrVerifyPasses),
     "cppsig" => registered!(crate::cppsig::CppSigMode),
     "cppclassargs" => registered!(crate::cppsig::CppClassArgs),
-    "cppstlnames" => registered!(crate::cppsig::CppStlNames),
     "dwarfglobaltypes" => registered!(crate::analysisgates::Dwarfglobaltypes),
     "dwarfbreglocals" => registered!(crate::analysisgates::Dwarfbreglocals),
     "dwarfdecls" => registered!(crate::analysisgates::Dwarfdecls),

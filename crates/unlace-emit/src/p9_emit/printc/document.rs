@@ -400,6 +400,14 @@ impl PrintC {
             self.emit_go_atomic_return(fd, arch, &plan);
             self.emit_comment_group(fd, None);
         } else {
+            if self.out_lang == crate::lang::OutLang::C
+                && arch
+                    .unlace_options
+                    .get::<crate::itaniumthrowfold::ItaniumThrowFold>()
+                    .0
+            {
+                self.itanium_throw_folds = crate::itaniumthrowfold::pairs(fd);
+            }
             let _emitted_decls = self.emit_local_var_decls(fd, arch);
             self.emit_indirect_input_aliases(fd);
             crate::renderfault::check(fd.get_address().get_offset());

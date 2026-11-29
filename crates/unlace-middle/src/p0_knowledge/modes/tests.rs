@@ -319,7 +319,6 @@ fn aggressive_carries_every_default_off_option() {
         "delphi",
         "uefientry",
         "cppclassargs",
-        "cppstlnames",
         // P2 and P4 (decode policy, prototype and return shape).
         "armhoist",
         "honestgaps",
@@ -358,6 +357,8 @@ fn aggressive_carries_every_default_off_option() {
         "calleesaved",
         // `coalescecap` (issue #1225) is a speed cap, measured in its own sweep.
         "coalescecap",
+        // `callargalias` (issue 871) is a heuristic bound, measured in its own sweep.
+        "callargalias",
         // `swiftcallers` lands unmeasured; its Toyota/Perplexity sweep decides.
         "swiftcallers",
         // `calleeargsmsvc` landed on hand-built MSVC-shape fixtures only.
@@ -441,6 +442,17 @@ fn aggressive_carries_every_default_off_option() {
         "cmovswitch",
         "sysveightbyte",
         "nzmknown",
+        // Default-off options added after the list above, with no preset entry
+        // and no measurement yet. Preset membership waits on a sweep for each.
+        "riscvcsr",
+        "domemit",
+        "guardgotodup",
+        "protorank",
+        "dwarf_cfa_calib",
+        "spsolvewrite",
+        "itaniumthrowfold",
+        "lua",
+        "itaniumcatchsplit",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

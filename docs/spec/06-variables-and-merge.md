@@ -3088,6 +3088,14 @@ rather than promoted to a spurious local (`funcdata_spacebase.rs
 stack pointer gets a `PTRSUB(sp, #0)` spliced in so the type system renders
 `&local` instead of the bare register (`funcdata_spacebase.rs
 (Funcdata::annotate_raw_stack_ptr)`).
+A stack address passed to a call as an argument is an alias, so the slot behind it
+keeps its per-call INDIRECT and a pre-call store is not folded into a post-call
+read (`tests/stages/callarg-alias-field*.toml`). Such reproducers must match the
+compiler spec: `x86:LE:64:default:default` is the Windows ABI (first argument
+in `RCX`), so SysV bytes that pass the address in `RDI` never escape it there.
+With option `callargalias` on (default off) the aliased range stops at the next mapped
+stack symbol above the pointer: a heuristic, since the callee's access extent is not in
+the binary. Off, the upstream alias test decides.
 
 **What counts as a pointer escaping (unlace `cookiescramble.rs`, always on).**
 The escape sites `gather_additive_base` records are the *non-additive* uses of
@@ -4629,16 +4637,9 @@ of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
 `join`). The join runs only in the non-overlapping branch, before
 `attempt_join`.
 
-The Hex-Rays callback this mirrors also requires the joined type to read back as
-one whole at the use's offset. unlace does not check that yet: the predicate
-sees no use, so the option is a reading of alignment and adjacency. Measure on
-the run lane before flipping it on by default.
-
-## 6.6 Directed merges: split and map
-
-Two `--assert` directives override the merge decision for one named variable. Both key the instance, not the printed name, so they survive the rebuild that a second decompile makes.
-
-- `split <addr> <storage>` (console `split local`) names the instance of `<storage>` defined or used at `<addr>`. The merge refuses to join that instance with another variable through the same isolated-variable test an isolated local uses (`isolated::split_holds`). Nothing else about the variable changes.
-- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction. The next decompile forces the first onto the second before the adjacent merge (`mapmerge::apply`). `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
-
-Nothing yet checks that a `split` or `map` matched an instance: the outcome reports it applied either way. That check, and a run that shows each directive firing on a real binary, are open work.
+The join is taken only where an 8-byte LOAD or STORE of a direct frame address
+starts at the lower word, so one access covers both halves. The offsets are
+recorded in `wide_stack_accesses` (`crates/unlace-bandb-core/src/p6_variables/funcdata_spacebase.rs`)
+from `stackranges::frame_address`, with no index term. An 8-byte CALL argument
+does not count yet, so a pair passed whole to a call is not joined. Measure
+before flipping the option on by default.

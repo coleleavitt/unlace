@@ -170,7 +170,10 @@ pub struct IfaceDecompData {
     /// (unlace `--assert map`) The forced merges per function name, as two instance keys.
     pub pending_maps: std::collections::BTreeMap<
         String,
-        std::collections::BTreeSet<((unlace_base::address::Address, unlace_base::address::Address), (unlace_base::address::Address, unlace_base::address::Address))>,
+        std::collections::BTreeSet<(
+            (unlace_base::address::Address, unlace_base::address::Address),
+            (unlace_base::address::Address, unlace_base::address::Address),
+        )>,
     >,
     /// The `override indirect <callsite> <callee>` commands given, keyed by
     /// function name, as `(call site, callee as typed)`: what a refusal after
@@ -2529,10 +2532,24 @@ decomp_command!(
             .iter()
             .map(|(name, _, _, _)| name.clone())
             .collect();
+        prog.arch_mut()
+            .unlace_tables
+            .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+            .reset(entry.get_offset());
         for (mut name, ty, addr, flags) in dwarf_locals {
             if mapped_before.iter().any(|(mapped, size)| {
                 crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
             }) {
+                prog.arch_mut()
+                    .unlace_tables
+                    .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                    .record(
+                        entry.get_offset(),
+                        unlace_decomp::honestgaps::overlapped_mapping_text(
+                            &name,
+                            addr.get_offset(),
+                        ),
+                    );
                 continue;
             }
             if ty.get_name().starts_with("dwarf_stack_") {
@@ -2783,10 +2800,24 @@ decomp_command!(
             let shifted = prog.dwarf_locals_for(entry_off);
             prog.shift_dwarf_locals(entry_off, -cfa_shift);
             mapped_symbols.truncate(dwarf_base);
+            prog.arch_mut()
+                .unlace_tables
+                .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                .reset(entry_off);
             for (local_name, ty, addr, flags) in shifted {
                 if mapped_before.iter().any(|(mapped, size)| {
                     crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
                 }) {
+                    prog.arch_mut()
+                        .unlace_tables
+                        .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                        .record(
+                            entry_off,
+                            unlace_decomp::honestgaps::overlapped_mapping_text(
+                                &local_name,
+                                addr.get_offset(),
+                            ),
+                        );
                     continue;
                 }
                 mapped_symbols.push((local_name, ty, addr, flags));
@@ -2816,6 +2847,11 @@ decomp_command!(
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = Default::default();
         prog.arch_mut().unlace_record_names = false;
         let result = step.result;
+        if let Ok(fd) = &result {
+            for warning in unlace_decomp::stablenames::unmatched_directives(fd) {
+                status.out(&format!("warning: {warning}\n"));
+            }
+        }
         if !step.discovered.is_empty() {
             status.out("Re-decompiling with format-string varargs typing\n");
         }
@@ -4090,10 +4126,13 @@ decomp_command!(
         if storage_token.is_empty() {
             return Err(IfaceError::parse("Missing storage"));
         }
-        let storage = crate::assertions::parse_storage(prog, &storage_token)
-            .map_err(IfaceError::parse)?;
+        let storage =
+            crate::assertions::parse_storage(prog, &storage_token).map_err(IfaceError::parse)?;
         let fname = dcp.fd.as_ref().expect("fd present").get_name().to_string();
-        dcp.pending_splits.entry(fname).or_default().insert((storage, addr));
+        dcp.pending_splits
+            .entry(fname)
+            .or_default()
+            .insert((storage, addr));
         status.out("Successfully added split\n");
         Ok(())
     }
@@ -4124,7 +4163,10 @@ decomp_command!(
         let to = crate::hightarget::printed_instance_key(fd, &second, maxduplicates, arch)
             .map_err(IfaceError::execution)?;
         let fname = fd.get_name().to_string();
-        dcp.pending_maps.entry(fname).or_default().insert((from, to));
+        dcp.pending_maps
+            .entry(fname)
+            .or_default()
+            .insert((from, to));
         status.out("Successfully added map\n");
         Ok(())
     }
@@ -5141,17 +5183,78 @@ pub fn register_decomp_commands(status: &mut IfaceStatus) {
 
 /// Register the console-only commands C++ `consolemain.cc` adds on top of
 /// [`register_decomp_commands`] (the extra `main()` registrations:
-/// `load file`/`addpath`/`save`/`restore`).
+/// `load file`/`load raw`/`restore`).
 ///
-/// Only `load file` is wired in the unlace port (the engine-backed image load);
-/// `addpath`/`save`/`restore` reach the spec-path globals / `Architecture::encode`
-/// / `restoreXml` marshaling, which are later port items, so they are not
-/// registered here (an unregistered token surfaces "ERROR: Invalid command",
-/// matching a console where the command was never added).
+/// `addpath` and `save` reach the spec-path globals and `Architecture::encode`,
+/// which are later port items, so they are not registered here (an unregistered
+/// token surfaces "ERROR: Invalid command", matching a console where the command
+/// was never added).
 pub fn register_console_commands(status: &mut IfaceStatus) {
     status.register_com(Box::new(IfcLoadFile), &["load", "file"]);
+    status.register_com(Box::new(IfcRestore), &["restore"]);
     status.register_com(Box::new(IfcLoadRaw), &["load", "raw"]);
 }
+
+/// Install a restored save file as the current program: its function locals on the
+/// architecture, its flow overrides by function name (`override flow`'s store), and the
+/// program as `dcp.conf`. Returns the parts the restore did not apply.
+pub fn install_restored(
+    dcp: &mut IfaceDecompData,
+    mut prog: ConsoleProgram,
+    restored: unlace_decomp::unlace_savedb::RestoredDb,
+) -> Vec<String> {
+    prog.arch_mut().set_restored_locals(restored.locals);
+    for (name, addr, flow) in restored.flow_overrides {
+        dcp.pending_flow_overrides
+            .entry(name)
+            .or_default()
+            .push((addr, flow));
+    }
+    dcp.conf = Some(prog);
+    restored.skipped
+}
+
+decomp_command!(
+    /// C++ `IfcRestore` (`consolemain.cc:145`): replace the current architecture with
+    /// the one an `<xml_savefile>` holds (`restore <file>`).
+    ///
+    /// The save file's `<binaryimage>`, `<coretypes>` and `<save_state>` are applied by
+    /// [`Bootstrap::xml_savefile`](crate::bootstrap::Bootstrap::xml_savefile). Its
+    /// function locals are installed on the architecture (seeded into each function
+    /// built later), and its flow overrides are parked by function name like `override
+    /// flow`. Parts the port does not restore are printed as warnings.
+    IfcRestore,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        let filename = s.read_filename();
+        if filename.is_empty() {
+            return Err(IfaceError::parse("Missing file name"));
+        }
+        let mut store = unlace_base::xml::DocumentStorage::new();
+        let doc = store
+            .open_document(&filename)
+            .map_err(|e| IfaceError::execution(e.explain().to_string()))?;
+        let root = doc.get_root().clone();
+        if root.get_name() != "xml_savefile" {
+            return Err(IfaceError::execution("Could not find savefile tag"));
+        }
+        let (spec_roots, options) = {
+            let dcp = dcp_mut(status)?;
+            dcp.clear_architecture();
+            (dcp.spec_roots.clone(), dcp.next_load_options())
+        };
+        let (mut prog, restored) = crate::engine::Bootstrap::new(&spec_roots)
+            .options(&options)
+            .xml_savefile(&root)
+            .map_err(|e| IfaceError::execution(e.explain().to_string()))?;
+        let desc = prog.description().to_string();
+        let skipped = install_restored(dcp_mut(status)?, prog, restored);
+        status.out(&format!("{filename} successfully loaded: {desc}\n"));
+        for note in &skipped {
+            status.out(&format!("WARNING: restore did not apply {note}\n"));
+        }
+        Ok(())
+    }
+);
 
 // ===========================================================================
 // execute / mainloop (ifacedecomp.cc, the console driver).

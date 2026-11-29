@@ -40,6 +40,7 @@ pub mod decompile_step;
 pub mod disasm;
 mod dwarfstack;
 pub mod engine;
+mod savefile;
 mod entry_selector;
 mod esprom;
 mod fidproto;

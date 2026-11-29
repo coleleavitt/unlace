@@ -2833,7 +2833,21 @@ fn decompile_func_full_with_objects_inner(
                 .cloned();
         }
         // Re-seed the console-mapped symbols (lost when the IR is rebuilt).
-        fd.seed_mapped_symbols(mapped_symbols);
+        let rejected_symbols = fd.seed_mapped_symbols(mapped_symbols);
+        if arch.unlace_options.get::<crate::honestgaps::HonestGaps>().0 {
+            for (name, reason) in rejected_symbols {
+                fd.warning_header(&crate::honestgaps::unmapped_local_text(&name, &reason));
+            }
+        }
+        if arch.unlace_options.get::<crate::honestgaps::HonestGaps>().0 {
+            for text in arch
+                .unlace_tables
+                .get::<crate::honestgaps::RejectedMappings>()
+                .lookup(entry_addr.get_offset())
+            {
+                fd.warning_header(&text);
+            }
+        }
         // Re-seed the usepoint-scoped console symbols (the register-storage
         // `type varnode %REG(pc)` symbols, e.g. retstruct's `tmp`) WITH their use
         // address so `linkSymbol`'s usepoint query binds them at the scoped read.
@@ -4248,6 +4262,7 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
             addresses: Vec::new(),
             split_piece: false,
             storage: Vec::new(),
+            frame_kind: None,
         });
         arg_pos += 1;
     }
@@ -4288,6 +4303,7 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
                 addresses: Vec::new(),
                 split_piece: false,
                 storage: Vec::new(),
+                frame_kind: None,
             });
         }
     }
@@ -4383,6 +4399,7 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
             addresses: Vec::new(),
             split_piece: false,
             storage: Vec::new(),
+            frame_kind: None,
         });
     }
     let typed = type_filler_slots_from_stores(arch, fd, &mut out, first_slot, &declared);
@@ -4395,6 +4412,41 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
     // the printer, which has just printed `fd`.
     let locals = crate::reglocals::register_locals(arch, fd, &out);
     out.extend(locals);
+    // (unlace `hideframekinds`) Every stack-resident row carries the frame-slot kind the layout
+    // gives its offset: callee-saved stash, Win64 shadow space, return address, local or stack
+    // argument. With the option on, stash and shadow rows leave the report.
+    let saved = crate::prologuesaves::callee_saved_stash_offsets(fd);
+    let ptr_size = fd
+        .get_scope_local()
+        .map(|sl| sl.get_space_id().get_addr_size() as i64)
+        .unwrap_or(8);
+    let shadow: i64 = if arch.image_windows_user && arch.archid.starts_with("x86:LE:64") {
+        32
+    } else {
+        0
+    };
+    for v in out.iter_mut() {
+        if v.frame_kind.is_none() {
+            v.frame_kind = v.stack_offset.map(|off| {
+                crate::funcdata::FrameSlotKind::classify_with_layout(off, ptr_size, &saved, shadow)
+            });
+        }
+    }
+    if arch
+        .unlace_options
+        .get::<crate::coreoptions::HideFrameKinds>()
+        .0
+    {
+        out.retain(|v| {
+            !matches!(
+                v.frame_kind,
+                Some(
+                    crate::funcdata::FrameSlotKind::SavedRegister
+                        | crate::funcdata::FrameSlotKind::ShadowSpace
+                )
+            )
+        });
+    }
     out
 }
 

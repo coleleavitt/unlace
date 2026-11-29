@@ -6827,13 +6827,6 @@ moves.
   parameter is put in front (IDA's `func_has_stkframe_hole` test, read off the
   function's own epilogue): `_Z2mkii` reads `mk(void *rethidden,int a1,int a2)`
   instead of the shifted `mk(int a0,int a1)`.
-- **Standard container spelling** (`cppstlnames`, `on|off`, default `off`;
-  `crates/unlace-analysis/src/analyzers/demangle/stl.rs` `recognize_stl`, read by
-  `cppsig.rs` `stl_this_class`). With the option on, the `this` of a member of a
-  recognised `std` container (`vector`, `map`, `shared_ptr`, ...) is the canonical
-  spelling of its scope (`std::vector<int>`), taken from the demangled name alone.
-  Anything else keeps the `cppclassargs` or bare-class record. No layout check
-  confirms the container yet.
 - **Template class spelling** (`cppclassargs`, `on|off`, default `off`;
   `crates/unlace-analysis/src/analyzers/demangle/cppsig.rs` `this_class`). The
   `this` of a demangled member function is typed by the class it belongs to. The
@@ -7386,9 +7379,9 @@ every other binary's pass list is byte-identical to before the pass existed):
   record before (`GoImage::map_record`). The map descriptor's struct view
   (`gotypes/maptype.rs`, `map_descriptor`) reads the key, element, bucket or
   group, hasher and slot fields from that record; typing does not use it yet.
-  The go1.27 descriptor walk steps a map by the type base plus that record
-  (`descriptor_stride`), not a fixed eleven words, which matched only the old
-  layout on 64-bit. A pointer record genuinely starts with
+  The go1.27 descriptor walk keeps its eleven-word map stride (`descriptor_stride`),
+  which the go1.27 i386 stage fixture relies on; the ABI record size is not
+  yet confirmed for go1.27. A pointer record genuinely starts with
   `*`; an extra-star name was already stripped by the record reader. The
   `gonewtype` client maps the symbol back to the interned record by
   dropping the directory part of a named type's own qualifier, before any

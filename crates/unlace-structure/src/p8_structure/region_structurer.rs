@@ -92,6 +92,9 @@ thread_local! {
     /// (unlace #1261, `regionorphanjoin`) Set when the orphan-join finisher or the exit-arm
     /// if-then schema fired during the last region structuring call.
     static REGION_RESCUED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// (unlace #1261 trace) Why the last `structure()` call did not converge; read by the
+    /// `domemit` trace in `run_region_structurer_best`.
+    static REGION_FAIL: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
 }
 
 /// Record that a `regionorphanjoin` schema produced this structure.
@@ -102,6 +105,17 @@ fn set_rescued() {
 /// Whether a `regionorphanjoin` schema produced the last structure.
 fn last_rescued() -> bool {
     REGION_RESCUED.with(|c| c.get())
+}
+
+/// Record why the region structurer gave up (see `REGION_FAIL`).
+fn set_fail(reason: &'static str) {
+    REGION_FAIL.with(|c| c.set(reason));
+}
+
+/// The reason the last region structuring call gave up, or `""`.
+fn last_fail() -> &'static str {
+    REGION_FAIL.with(|c| c.get())
+}
 }
 
 fn round_cap(num_nodes: int4) -> i64 {
@@ -180,10 +194,19 @@ pub fn run_region_structurer_best(
     let trace = unlace_base::env::var_os("UNLACE_DOMEMIT_TRACE").is_some();
     let name = data.get_name().to_string();
     REGION_RESCUED.with(|c| c.set(false));
-    let (ok, flips) = run_region_structurer(data, deadline)?;
+    set_fail("");
+    let (ok, flips) = match run_region_structurer(data, deadline) {
+        Ok(v) => v,
+        Err(e) => {
+            if trace {
+                eprintln!("[domemit] fn={name} region_err={e:?}");
+            }
+            return Err(e);
+        }
+    };
     if !ok {
         if trace {
-            eprintln!("[domemit] fn={name} region_ok=false -> fallback");
+            eprintln!("[domemit] fn={name} region_ok=false reason={}", last_fail());
         }
         return Ok((false, flips));
     }
@@ -997,6 +1020,7 @@ impl<'a> RegionStructurer<'a> {
         loop {
             if deadline.is_some_and(crate::budget::budget_spent) {
                 crate::budget::note_budget_site(|| "region structuring".to_string());
+                set_fail("budget");
                 return Ok(false);
             }
             precond_rounds += 1;
@@ -1012,11 +1036,13 @@ impl<'a> RegionStructurer<'a> {
         while self.size() > 1 {
             if deadline.is_some_and(crate::budget::budget_spent) {
                 crate::budget::note_budget_site(|| "region structuring".to_string());
+                set_fail("budget");
                 return Ok(false);
             }
             rounds += 1;
             if rounds > cap {
                 // Hang-guard: report non-convergence so the caller falls back.
+                set_fail("round-cap");
                 return Ok(false);
             }
             self.refresh_component_order();
@@ -1029,7 +1055,21 @@ impl<'a> RegionStructurer<'a> {
                         "[rs] STRANDED: {} components remain (round {rounds})",
                         self.size()
                     );
+                    for i in 0..self.size().min(12) {
+                        let c = self.component(i);
+                        let b = self.graph.block(c);
+                        eprintln!(
+                            "[rs]   comp#{} type={:?} sizeout={} sizein={} addr=0x{:x} absorbable={}",
+                            b.get_index(),
+                            b.get_type(),
+                            b.size_out(),
+                            b.size_in(),
+                            self.component_addr(c).unwrap_or(0),
+                            self.absorbable(c),
+                        );
+                    }
                 }
+                set_fail("stranded");
                 return Ok(false);
             }
 
@@ -1104,6 +1144,7 @@ impl<'a> RegionStructurer<'a> {
                     );
                 }
             }
+            set_fail("stuck");
             return Ok(false);
         }
         Ok(self.size() == 1)

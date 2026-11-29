@@ -65,6 +65,72 @@ fn is_selector_call(fd: &Funcdata, op: OpId) -> bool {
     })
 }
 
+/// `eh_exception()`: a CALLOTHER of the exception user op.
+fn is_exception_call(fd: &Funcdata, op: OpId) -> bool {
+    fd.obank().get(op).is_some_and(|o| {
+        o.code() == OpCode::CPUI_CALLOTHER
+            && o.get_in(0)
+                .and_then(|v| fd.vbank().get(v))
+                .is_some_and(|v| {
+                    v.is_constant() && v.get_offset() == crate::userop::BUILTIN_EH_EXCEPTION as u64
+                })
+    })
+}
+
+/// Does the condition block `blk` read `eh_exception()`? Such a block is the pad's own
+/// first block: its exception-register read is the setup each catch repeats.
+fn block_reads_exception(fd: &Funcdata, blk: BlockId) -> bool {
+    let sb = fd.sblocks_ref();
+    let Some(bb) = sb.block(blk).get_copy() else {
+        return false;
+    };
+    let mut cur = fd.bb_op_head(bb);
+    while let Some(op) = cur {
+        if is_exception_call(fd, op) {
+            return true;
+        }
+        cur = fd.bb_op_next(op);
+    }
+    false
+}
+
+/// Debug aid (`UNLACE_CATCHSPLIT_DEBUG`): the handler's block tree with each leaf's op codes.
+fn debug_shape(fd: &Funcdata, blk: BlockId, depth: usize) {
+    let sb = fd.sblocks_ref();
+    let ty = sb.block(blk).get_type();
+    let n = sb.block(blk).get_size();
+    let mut ops = String::new();
+    if let Some(bb) = sb.block(blk).get_copy() {
+        let mut cur = fd.bb_op_head(bb);
+        while let Some(op) = cur {
+            if let Some(o) = fd.obank().get(op) {
+                let tag = if is_selector_call(fd, op) {
+                    "(sel)"
+                } else if is_exception_call(fd, op) {
+                    "(exc)"
+                } else {
+                    ""
+                };
+                ops.push_str(&format!(" {:?}{}", o.code(), tag));
+            }
+            cur = fd.bb_op_next(op);
+        }
+    }
+    eprintln!(
+        "{:indent$}{:?} size={} ops:{}",
+        "",
+        ty,
+        n,
+        ops,
+        indent = depth * 2
+    );
+    if depth < 4 {
+        for i in 0..n {
+            debug_shape(fd, sb.block(blk).get_block(i), depth + 1);
+        }
+    }
+}
+
 /// Does any op under `blk` read `eh_selector()`? Blocks the printer cannot scan count as
 /// reading it, so the split declines.
 fn reads_selector(fd: &Funcdata, blk: BlockId) -> bool {
@@ -118,7 +184,8 @@ fn selector_test(fd: &Funcdata, blk: BlockId) -> Option<(i64, BlockId, BlockId)>
                     | OpCode::CPUI_INT_NOTEQUAL
                     | OpCode::CPUI_CBRANCH
             )
-            || is_selector_call(fd, id);
+            || is_selector_call(fd, id)
+            || is_exception_call(fd, id);
         if !allowed {
             return None;
         }
@@ -178,10 +245,17 @@ fn selector_test(fd: &Funcdata, blk: BlockId) -> Option<(i64, BlockId, BlockId)>
 
 /// The catch arms of the handler `handler` of landing pad `pad`, one per clause of the
 /// pad's table entry, or `None` when the handler does not split cleanly.
-pub fn split(fd: &Funcdata, pad: u64, handler: &[BlockId]) -> Option<Vec<CatchArm>> {
+pub fn split(
+    fd: &Funcdata,
+    pad: u64,
+    handler: &[BlockId],
+) -> Option<(Vec<CatchArm>, Option<BlockId>)> {
     let [top] = handler else {
         return None;
     };
+    if std::env::var_os("UNLACE_CATCHSPLIT_DEBUG").is_some() {
+        debug_shape(fd, *top, 0);
+    }
     let sb = fd.sblocks_ref();
     let (setup, mut cur): (Vec<BlockId>, BlockId) = match sb.block(*top).get_type() {
         BlockType::If => (Vec::new(), *top),
@@ -201,6 +275,7 @@ pub fn split(fd: &Funcdata, pad: u64, handler: &[BlockId]) -> Option<Vec<CatchAr
     {
         return None;
     }
+    let first_if = (sb.block(cur).get_type() == BlockType::If).then_some(cur);
     let mut tests: Vec<(i64, BlockId)> = Vec::new();
     while sb.block(cur).get_type() == BlockType::If {
         let Some((k, eq, ne)) = selector_test(fd, cur) else {
@@ -250,6 +325,10 @@ pub fn split(fd: &Funcdata, pad: u64, handler: &[BlockId]) -> Option<Vec<CatchAr
         return None;
     }
     let rest = catch_all[0];
+    // The first test's condition block reads the exception: its statement is the setup.
+    let setup_cond = first_if
+        .map(|f| sb.block(f).get_block(0))
+        .filter(|&c| block_reads_exception(fd, c));
 
     let mut arms = Vec::new();
     let mut seen = Vec::new();
@@ -276,5 +355,5 @@ pub fn split(fd: &Funcdata, pad: u64, handler: &[BlockId]) -> Option<Vec<CatchAr
         header: "catch (...)".to_string(),
         blocks,
     });
-    Some(arms)
+    Some((arms, setup_cond))
 }

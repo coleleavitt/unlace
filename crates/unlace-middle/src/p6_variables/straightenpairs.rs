@@ -7,10 +7,13 @@
 //! becomes one 8-byte `RangeHint` of unknown type, so a single 8-byte read
 //! over the pair is no longer split across two symbols.
 //!
-//! The join is a reading, not a fact: nothing here checks that a use reads the
-//! pair whole (Hex-Rays' `sub_4A4E50` does). The predicate below is therefore
-//! deliberately narrow (aligned, scalar, unlocked, exactly two words) and the
-//! option ships off until a run shows which functions it changes.
+//! The join is only taken where an 8-byte LOAD or STORE of the frame address
+//! starts at the lower word, so one access covers both halves. The set of those
+//! offsets is recorded from the Funcdata before restructure (`wide_stack_accesses
+//! ` in `funcdata_spacebase.rs`). The option ships off until a run shows which
+//! functions it changes.
+
+use std::collections::BTreeSet;
 
 use unlace_base::error::UnlaceResult;
 use unlace_base::types::{int4, intb};
@@ -71,15 +74,23 @@ fn facts(h: &RangeHint) -> PairFacts {
     }
 }
 
-/// The joined hint for `cur` and `next` when `on` is set and the pair is
-/// straightenable ([`is_straightenable`]); `None` otherwise.
+/// Whether an 8-byte access starts at `lo`, so that one access covers both
+/// halves of a pair whose lower word is at `lo`.
+pub fn covers_pair(wide: &BTreeSet<intb>, lo: intb) -> bool {
+    wide.contains(&lo)
+}
+
+/// The joined hint for `cur` and `next` when `on` is set, the pair is
+/// straightenable ([`is_straightenable`]) and an 8-byte access covers it
+/// ([`covers_pair`]); `None` otherwise.
 pub fn join(
     on: bool,
     cur: &RangeHint,
     next: &RangeHint,
+    wide: &BTreeSet<intb>,
     types: &dyn TypeFactory,
 ) -> UnlaceResult<Option<RangeHint>> {
-    if !on || !is_straightenable(facts(cur), facts(next)) {
+    if !on || !is_straightenable(facts(cur), facts(next)) || !covers_pair(wide, cur.sstart) {
         return Ok(None);
     }
     let ct = types.get_base(8, type_metatype::TYPE_UNKNOWN)?;
@@ -112,6 +123,18 @@ mod tests {
     fn aligned_adjacent_words_join() {
         assert!(is_straightenable(word(-16), word(-12)));
         assert!(is_straightenable(word(0), word(4)));
+    }
+
+    #[test]
+    fn pair_covered_by_an_eight_byte_access_joins() {
+        let wide: BTreeSet<intb> = [-16].into_iter().collect();
+        assert!(covers_pair(&wide, -16));
+    }
+
+    #[test]
+    fn pair_without_an_eight_byte_access_is_refused() {
+        let wide: BTreeSet<intb> = [-8].into_iter().collect();
+        assert!(!covers_pair(&wide, -16));
     }
 
     #[test]

@@ -343,6 +343,14 @@ impl PrintC {
                         .print(crate::printlanguage::CLOSE_PAREN, SyntaxHighlight::NoColor);
                     return;
                 }
+                // (unlace `godeferexit`) A return no statement line already covered gets its
+                // deferred calls inline, as comments, before the keyword.
+                if !self.godefer_exit_done.contains(&op) {
+                    for call in super::super::godefer_exits::exit_call_lines(fd, arch, op) {
+                        self.emit
+                            .print(&format!("/* defer {call} */ "), SyntaxHighlight::NoColor);
+                    }
+                }
                 self.emit.tag_op(
                     self.lang().kw_return,
                     SyntaxHighlight::KeywordColor,
@@ -1359,6 +1367,7 @@ impl PrintC {
                     order = args.iter().map(|&a| a as int4 + 1).collect();
                 }
             }
+            let csr_clear = nm == "riscv_clear_csr";
             self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
             self.push_atom(&Atom::with_op(
                 nm,
@@ -1372,7 +1381,13 @@ impl PrintC {
                     self.push_op(&tokens::COMMA, Some(op_key(op)));
                 }
                 for &i in &order {
-                    if let Some(vn) = fd.obank().get(op).and_then(|o| o.get_in(i)) {
+                    if let Some(vn) = fd.obank().get(op).and_then(|o| o.get_in(i)).map(|vn| {
+                        if csr_clear && i == nin - 1 {
+                            crate::riscvcsrmask::csr_clear_mask(fd, vn)
+                        } else {
+                            vn
+                        }
+                    }) {
                         // (unlace kernelbug) a `__WARN(file,line)` line is a decimal.
                         let line = in0_off == crate::userop::BUILTIN_KERNEL_WARN as u64
                             && i == nin - 1

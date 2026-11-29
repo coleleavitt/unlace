@@ -53,6 +53,7 @@ use unlace_base::types::{int4, uint4};
 use unlace_base::xml::{DocumentStorage, Element};
 
 use unlace_console::console::register_unlace_commands;
+use unlace_console::engine::SaveFileParts;
 use unlace_console::ifacedecomp::{
     DECOMPILE_MODULE, IfaceDecompData, execute, mainloop, register_console_commands,
     register_decomp_commands,
@@ -477,7 +478,7 @@ impl FunctionTestCollection {
     /// engine commands (`load function`/`decompile`/`print C`) drive a real
     /// `Architecture`.  An init failure raises the C++ `IfaceExecutionError`
     /// shape, so the file-level `Error executing <f>` path stays byte-faithful.
-    fn build_program(&mut self, bi: &Rc<Element>) -> TestResult<()> {
+    fn build_program(&mut self, bi: &Rc<Element>, save: Option<SaveFileParts>) -> TestResult<()> {
         self.image = Some(Rc::clone(bi));
         // C++ requires the "arch" attribute (the loader reads it); a missing one
         // is the init failure the `catch(LowlevelError &)` arm would surface.
@@ -498,14 +499,18 @@ impl FunctionTestCollection {
             return Ok(());
         }
         let options = unlace_decomp::loadoptions::LoadOptions::from_env_for_load();
-        let prog = unlace_console::engine::Bootstrap::new(&self.spec_roots)
-            .options(&options)
-            .xml_image(Rc::clone(bi), &arch_id)
-            .map_err(|e| {
-                TestError::Execution(format!("Error during architecture initialization: {e}"))
-            })?;
+        let bootstrap = unlace_console::engine::Bootstrap::new(&self.spec_roots).options(&options);
+        let (prog, restored) = match save {
+            Some(parts) => bootstrap.xml_image_save(Rc::clone(bi), &arch_id, parts),
+            None => bootstrap
+                .xml_image(Rc::clone(bi), &arch_id)
+                .map(|prog| (prog, unlace_decomp::unlace_savedb::RestoredDb::default())),
+        }
+        .map_err(|e| {
+            TestError::Execution(format!("Error during architecture initialization: {e}"))
+        })?;
         if let Some(dcp) = self.dcp_mut() {
-            dcp.conf = Some(prog);
+            unlace_console::ifacedecomp::install_restored(dcp, prog, restored);
         }
         self.saw_program = true;
         Ok(())
@@ -541,7 +546,9 @@ impl FunctionTestCollection {
     pub fn restore_xml(&mut self, store: &mut DocumentStorage, el: &Rc<Element>) -> TestResult<()> {
         let mut saw_script = false;
         let mut saw_tests = false;
-        let mut saw_program = false;
+        let mut image: Option<Rc<Element>> = None;
+        let mut core_types: Option<Rc<Element>> = None;
+        let mut save_state: Option<Rc<Element>> = None;
         for subel in el.get_children() {
             match subel.get_name() {
                 "script" => {
@@ -554,10 +561,11 @@ impl FunctionTestCollection {
                         .push(FunctionTestProperty::restore_xml(subel)?);
                 }
                 "binaryimage" => {
-                    saw_program = true;
                     store.register_tag(subel);
-                    self.build_program(subel)?;
+                    image = Some(Rc::clone(subel));
                 }
+                "coretypes" => core_types = Some(Rc::clone(subel)),
+                "save_state" => save_state = Some(Rc::clone(subel)),
                 other => {
                     return Err(TestError::Parse(format!(
                         "Unknown tag in <decompilertest>: {other}"
@@ -575,11 +583,24 @@ impl FunctionTestCollection {
                 "Did not see any <stringmatch> tags in <decompilertest>".to_string(),
             ));
         }
-        if !saw_program {
+        let Some(bi) = image else {
             return Err(TestError::Parse(
                 "No <binaryimage> tag in <decompilertest>".to_string(),
             ));
-        }
+        };
+        let save = match (save_state, core_types) {
+            (Some(state), coretypes) => Some(SaveFileParts {
+                coretypes,
+                save_state: state,
+            }),
+            (None, Some(_)) => {
+                return Err(TestError::Parse(
+                    "<coretypes> without <save_state> in <decompilertest>".to_string(),
+                ));
+            }
+            (None, None) => None,
+        };
+        self.build_program(&bi, save)?;
         Ok(())
     }
 
@@ -598,7 +619,7 @@ impl FunctionTestCollection {
             .map_err(|e| TestError::Parse(e.explain().to_string()))?;
         let bi = doc.get_root().clone();
         store.register_tag(&bi);
-        self.build_program(&bi)
+        self.build_program(&bi, None)
     }
 
     /// The loaded test as text, for comparing two spellings of one test: each command, each

@@ -262,6 +262,9 @@ impl PrintC {
     /// handler, each the else of the one before.
     fn eh_bare_edge(&self, fd: &Funcdata, blk: BlockId) -> bool {
         let sb = fd.sblocks_ref();
+        if sb.block(blk).get_size() < 2 {
+            return false;
+        }
         let cond = sb.block(blk).get_block(0);
         let (Some(front), Some(exit)) = (sb.get_front_leaf(cond), sb.get_exit_leaf(cond)) else {
             return false;

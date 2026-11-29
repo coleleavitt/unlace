@@ -301,9 +301,6 @@ struct DieSnap {
     /// (unlace `dwarfscopes`) A variable held in a register: the DWARF register
     /// and, for a location-list entry, the PC its range starts at.
     reg_location: Option<(u16, Option<u64>)>,
-    /// (unlace `dwarfscopes`) The classified form of a location expression that
-    /// [`Self::fbreg_location`] does not cover (register-relative, CFA-relative).
-    classified_location: Option<dwarflocation::Location>,
     /// (unlace `dwarfscopes`) A parameter whose location at the function's entry
     /// is a single register.
     entry_register: Option<u16>,
@@ -359,7 +356,6 @@ impl DieSnap {
             fbreg_location: None,
             frame_base: None,
             reg_location: None,
-            classified_location: None,
             entry_register: None,
             indirect_parameter: false,
             register_indirect_parameter: None,
@@ -445,10 +441,9 @@ fn snapshot_unit_with_go(
         }
         let parent_off = stack.last().map(|&(p, _)| p);
         if let Some(parent_off) = parent_off
-            && let Some(p) = map.get_mut(&parent_off)
-        {
-            p.children.push(off);
-        }
+            && let Some(p) = map.get_mut(&parent_off) {
+                p.children.push(off);
+            }
         let mut snap = DieSnap::new(entry.tag(), depth);
         snap.parent = parent_off;
         // (unlace `cppproto`) The one-hop definition->declaration link. gcc/clang put
@@ -469,24 +464,21 @@ fn snapshot_unit_with_go(
 
         if let Some(val) = entry.attr_value(gimli::DW_AT_name)
             && let Ok(s) = dwarf.attr_string(unit, val)
-            && let Ok(s) = std::str::from_utf8(s.slice())
-        {
-            snap.name = die_name(s, depth, escape_names);
-        }
+                && let Ok(s) = std::str::from_utf8(s.slice()) {
+                    snap.name = die_name(s, depth, escape_names);
+                }
         if let Some(gimli::AttributeValue::Flag(value)) = entry.attr_value(gimli::DW_AT_external) {
             snap.external = Some(value);
         }
         if let Some(val) = entry.attr_value(gimli::DW_AT_linkage_name)
             && let Ok(s) = dwarf.attr_string(unit, val)
-            && let Ok(s) = std::str::from_utf8(s.slice())
-        {
-            snap.linkage_name = s.to_string();
-        }
+                && let Ok(s) = std::str::from_utf8(s.slice()) {
+                    snap.linkage_name = s.to_string();
+                }
         if let Some(val) = entry.attr_value(gimli::DW_AT_low_pc)
-            && let Ok(Some(a)) = dwarf.attr_address(unit, val)
-        {
-            snap.low_pc = Some(a);
-        }
+            && let Ok(Some(a)) = dwarf.attr_address(unit, val) {
+                snap.low_pc = Some(a);
+            }
         if let Some(o) = entry
             .attr_value(gimli::DW_AT_type)
             .and_then(|v| die_ref(unit, v))
@@ -579,10 +571,6 @@ fn snapshot_unit_with_go(
             });
             if dwarfscopes::enabled() {
                 snap.reg_location = dwarfscopes::register_location(dwarf, unit, &loc);
-                if snap.fbreg_location.is_none() {
-                    snap.classified_location =
-                        classified_location(dwarf, unit, &loc, unit.encoding().format.word_size());
-                }
                 if snap.tag == gimli::DW_TAG_formal_parameter {
                     let entry = parent_off
                         .and_then(|parent| map.get(&parent))
@@ -596,8 +584,9 @@ fn snapshot_unit_with_go(
                     .and_then(|parent| map.get(&parent))
                     .and_then(|parent| parent.low_pc);
                 if let Some(expression) = dwarfbyref::location_at_entry(dwarf, unit, &loc, entry) {
-                    snap.indirect_parameter =
-                        dwarfbyref::indirect_location(&gimli::AttributeValue::Exprloc(expression));
+                    snap.indirect_parameter = dwarfbyref::indirect_location(
+                        &gimli::AttributeValue::Exprloc(expression),
+                    );
                     snap.register_indirect_parameter = dwarfbyref::memory_argument_register(
                         &expression,
                         unit.encoding(),
@@ -609,17 +598,16 @@ fn snapshot_unit_with_go(
         }
 
         if let Some(go) = go.as_mut()
-            && (depth == 0 || go.enabled())
-        {
-            go.capture(
-                dwarf,
-                unit,
-                entry,
-                parent_off
-                    .and_then(|parent| map.get(&parent))
-                    .and_then(|parent| parent.low_pc),
-            );
-        }
+            && (depth == 0 || go.enabled()) {
+                go.capture(
+                    dwarf,
+                    unit,
+                    entry,
+                    parent_off
+                        .and_then(|parent| map.get(&parent))
+                        .and_then(|parent| parent.low_pc),
+                );
+            }
         map.insert(off, snap);
         if entry.has_children() {
             stack.push((off, depth));
@@ -889,46 +877,6 @@ fn simple_fbreg_location(loc: &gimli::AttributeValue<Reader<'_>>) -> Option<i64>
     })
 }
 
-/// (unlace `dwarfscopes`) Classify a location expression, or a location list
-/// whose non-empty entries all classify to the same memory location.
-fn classified_location(
-    dwarf: &gimli::Dwarf<Reader<'_>>,
-    unit: &gimli::Unit<Reader<'_>>,
-    loc: &gimli::AttributeValue<Reader<'_>>,
-    offset_size: u8,
-) -> Option<dwarflocation::Location> {
-    use dwarflocation::Location;
-    match loc {
-        gimli::AttributeValue::Exprloc(expression) => {
-            return dwarflocation::classify(expression.0.slice(), offset_size);
-        }
-        gimli::AttributeValue::Block(block) => {
-            return dwarflocation::classify(block.slice(), offset_size);
-        }
-        _ => {}
-    }
-    let mut list = dwarf.attr_locations(unit, *loc).ok()??;
-    let mut agreed: Option<Location> = None;
-    for _ in 0..4096 {
-        let Some(entry) = list.next().ok()? else {
-            return agreed;
-        };
-        if entry.range.begin >= entry.range.end {
-            continue;
-        }
-        let this = dwarflocation::classify(entry.data.0.slice(), offset_size)?;
-        if !matches!(this, Location::Breg { .. } | Location::Cfa(_)) {
-            return None;
-        }
-        match &agreed {
-            Some(prev) if *prev != this => return None,
-            Some(_) => {}
-            None => agreed = Some(this),
-        }
-    }
-    None
-}
-
 /// Decode a little-endian SLEB128 (DWARF signed LEB128) from `buf`, returning the
 /// value and the number of bytes consumed. `None` if `buf` is truncated. A tiny
 /// self-contained reader (gimli exposes SLEB128 only on its streaming cursor, not
@@ -1158,10 +1106,9 @@ fn intern_aggregate(
     if !union
         && let Some(t) = dwarfvariants::intern_variant_aggregate(
             types, die, dies, alias, fallback, walk, word_size, cpp,
-        )
-    {
-        return Some(t);
-    }
+        ) {
+            return Some(t);
+        }
     dwarfstructs::intern_aggregate(
         types, die, dies, alias, fallback, walk, word_size, cpp, union,
     )
@@ -1484,9 +1431,7 @@ fn note_nocall(
 /// (unlace `dwarfscopes`) Locals nested in lexical blocks and inlined
 /// subroutines are collected too (an inlined one named by its abstract origin,
 /// a repeated name suffixed), and a variable held in a register becomes a
-/// [`RegLocalFact`](crate::pass::RegLocalFact). A child without a plain fbreg
-/// location falls back to [`dwarflocation::classify`]: a `DW_OP_breg` on the
-/// frame-base register or a `DW_OP_call_frame_cfa` displacement is a stack local too.
+/// [`RegLocalFact`](crate::pass::RegLocalFact).
 fn collect_fbreg_locals(
     func_addr: u64,
     sub: &DieSnap,
@@ -1498,10 +1443,6 @@ fn collect_fbreg_locals(
     regs: &mut Vec<crate::pass::RegLocalFact>,
 ) {
     let base = dwarfscopes::frame_base_offset(sub.frame_base, cfa);
-    let base_reg = match sub.frame_base {
-        Some(FrameBase::Register(r)) => Some(r),
-        _ => None,
-    };
     let mut walk = TypeWalk::new();
     let mut names = dwarfscopes::LocalNames::default();
     for child in dwarfscopes::scope_vars(sub, dies) {
@@ -1531,12 +1472,6 @@ fn collect_fbreg_locals(
             .fbreg_location
             .zip(base)
             .map(|(fbreg, base)| base.wrapping_add(fbreg))
-            .or_else(|| {
-                child
-                    .classified_location
-                    .as_ref()
-                    .and_then(|l| dwarflocation::stack_offset(l, base, base_reg, cfa))
-            })
             .filter(|_| reg.is_none());
         if stack.is_none() && reg.is_none() {
             continue;
@@ -1617,14 +1552,13 @@ impl DwarfPass {
                     });
                 if let Some((path, bytes)) = companion
                     && let Ok(file) = object::File::parse(&*bytes)
-                    && dwarf_section_data(&file, gimli::SectionId::DebugInfo).is_some()
-                {
-                    return DwarfPass.run(&AnalysisCtx {
-                        file: &file,
-                        image_path: Some(path.as_path()),
-                        ..*ctx
-                    });
-                }
+                        && dwarf_section_data(&file, gimli::SectionId::DebugInfo).is_some() {
+                            return DwarfPass.run(&AnalysisCtx {
+                                file: &file,
+                                image_path: Some(path.as_path()),
+                                ..*ctx
+                            });
+                        }
             }
             return out;
         }
@@ -1826,18 +1760,17 @@ impl DwarfPass {
                             out.cpp_dwarf.prototypes.push((low_pc, pieces));
                         }
                         if res.chased
-                            && let Some(cfa) = cfa
-                        {
-                            cppproto::collect_fbreg_locals(
-                                low_pc,
-                                snap,
-                                &dies,
-                                types,
-                                word_size,
-                                cfa,
-                                &mut out.cpp_dwarf.locals,
-                            );
-                        }
+                            && let Some(cfa) = cfa {
+                                cppproto::collect_fbreg_locals(
+                                    low_pc,
+                                    snap,
+                                    &dies,
+                                    types,
+                                    word_size,
+                                    cfa,
+                                    &mut out.cpp_dwarf.locals,
+                                );
+                            }
                     }
                     gimli::DW_TAG_variable => {
                         // A CU top-level global with a DW_OP_addr location

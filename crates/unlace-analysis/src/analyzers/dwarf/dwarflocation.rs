@@ -1,4 +1,9 @@
-//! Fixed frame and member locations can contain unsigned constant displacements.
+//! Location expressions: fixed frame and member offsets, and a general
+//! classification of one whole expression into the forms a local can take.
+//! The classifier is groundwork for issue #1304; nothing consumes it yet, so
+//! dead-code lints are allowed for the module.
+
+#![allow(dead_code)]
 
 use gimli::{EndianSlice, LittleEndian, Reader};
 

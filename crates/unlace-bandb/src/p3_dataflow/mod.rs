@@ -31,6 +31,7 @@ pub mod ruleaction_8;
 #[cfg(test)]
 mod ruleequiv;
 pub mod sccpfold;
+pub mod deflattenreport;
 pub mod stackbytecopy;
 pub mod stackeffects;
 #[cfg(test)]

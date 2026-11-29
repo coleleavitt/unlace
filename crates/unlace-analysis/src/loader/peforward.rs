@@ -9,12 +9,8 @@
 //! [`MAX_HOPS`] times, and a visited set stops a cycle. The target DLL is never
 //! opened, so a chain that leaves the image ends at its last in-image hop.
 //!
-//! Not wired yet. The import-name commit (`unlace-console` engine, the
-//! `import_slot_names` loop) has no rename path for a slot `pe_iat` already
-//! named, and no option gates the result. Those are the next steps.
-
-// Unwired until the forwarder option lands; see the module comment.
-#![allow(dead_code)]
+//! Consumed by the default-off `peforwardnames` pass (`analyzers/peforwardnames.rs`),
+//! which annotates the references to each affected import slot.
 
 use object::FileKind;
 use object::read::pe::{ExportTarget, ImageNtHeaders, PeFile, PeFile32, PeFile64};
@@ -99,6 +95,22 @@ fn forwarders_of<Pe: ImageNtHeaders>(pe: &PeFile<Pe>) -> Vec<Forwarder> {
     out
 }
 
+/// The import slots a forwarder of this image re-points: for each `(slot, name)`
+/// whose `name` is the source of an in-image name forwarder, the landing symbol
+/// of its chain when that differs from `name`. A slot with no forwarder, or one
+/// whose chain lands on its own name, is not listed.
+pub(crate) fn landing_renames(graph: &[Forwarder], slots: &[(u64, String)]) -> Vec<(u64, String)> {
+    slots
+        .iter()
+        .filter_map(|(slot, name)| {
+            let root = graph.iter().find(|f| f.name == name.as_str())?;
+            let chain = forward_chain(graph, root);
+            let landing = landing_symbol(&chain)?;
+            (landing != name.as_str()).then(|| (*slot, landing.to_string()))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,5 +193,29 @@ mod tests {
     fn non_pe_bytes_have_no_forwarders() {
         assert!(name_forwarders(b"\x7fELF\x02\x01\x01\x00").is_empty());
         assert!(name_forwarders(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_slot_is_renamed_to_the_landing_symbol_of_its_chain() {
+        let graph = vec![fwd("Foo", "LibB", "Bar"), fwd("Bar", "LibC", "Baz")];
+        let slots = vec![(0x10, "Foo".to_string())];
+        assert_eq!(
+            landing_renames(&graph, &slots),
+            vec![(0x10, "Baz".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_slot_whose_chain_lands_on_its_own_name_is_not_renamed() {
+        let graph = vec![fwd("Foo", "LibX", "Foo")];
+        let slots = vec![(0x10, "Foo".to_string())];
+        assert!(landing_renames(&graph, &slots).is_empty());
+    }
+
+    #[test]
+    fn a_slot_without_an_in_image_forwarder_is_not_renamed() {
+        let graph = vec![fwd("Other", "LibB", "Bar")];
+        let slots = vec![(0x10, "Foo".to_string())];
+        assert!(landing_renames(&graph, &slots).is_empty());
     }
 }

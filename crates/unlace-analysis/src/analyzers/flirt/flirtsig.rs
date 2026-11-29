@@ -29,6 +29,10 @@ use super::flirtpat::{FuncPattern, PATTERN_LEN, Target};
 /// The format version written.
 pub const SIG_VERSION: u8 = 10;
 
+/// What `flirt make` prints, as IDA's makesig does, when no function of the
+/// library can go in a module.
+pub const NO_LIBRARY_MODULES: &str = "NO LIBRARY MODULES ARE FOUND";
+
 /// Functions the `.sig` leaves out because nothing tells them apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Collision {
@@ -90,7 +94,7 @@ pub fn build_sig(
     leaves.retain(|_, leaf| !leaf.is_empty());
     let modules: usize = leaves.values().map(Vec::len).sum();
     if modules == 0 {
-        return Err("no function is left to write".into());
+        return Err(NO_LIBRARY_MODULES.into());
     }
 
     let library: Vec<u8> = library

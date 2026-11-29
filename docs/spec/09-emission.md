@@ -5328,12 +5328,18 @@ is unaffected. Changes 0/675 datatest assertions; the stage test
 `gh9184-x86-fma-ymm256.xml` now accepts either spelling of its FMA sanity
 check. Pinned by `tests/stages/avxintrinsics.toml`.
 
-Not done (the rest of IDA's avxlifter): AVX-512 compress and expand, gather and
-scatter, the k-mask ops, FP16, BF16, permutex2var (a
-merge-masked `vpermi2` writes its index operand, so the generic `_mask`
-rewrite would order its arguments wrongly), and the float16 conversions
-(`vcvtph2ps` and `vcvtps2ph`, whose source and result differ in element kind),
-which keep their SLEIGH names; vector datatypes (`__m256`), re-fusing
+Not done (the rest of IDA's avxlifter): compress (the spec's compress call omits the source vector), gather and
+scatter (the spec's calls omit the base address and scale), BF16 (`vdpbf16ps`
+omits the accumulator, and the bf16 vector type is not modelled), scalar FP16,
+the float16 conversions (`vcvtph2ps` and `vcvtps2ph`, whose source and result
+differ in element kind), and the float permutes (`vpermt2ps`, `vpermi2pd`, which
+would mistype the integer index operand). The k-mask ops are not user-ops: they
+lift to inline p-code, so there is no call to name. Expand (`vexpand*`,
+`vpexpand*`) is named from its unmasked form; the masked form keeps the SLEIGH
+name. The two-table permutes (`vpermt2*`, `vpermi2*`) name the integer forms
+(`_mm512_permutex2var_epi32`), and a merge-masked `vpermi2` keeps its SLEIGH
+name. FP16 packed arithmetic (`vaddph` → `_mm512_add_ph`) uses element kind
+`h` (`__m512h`). vector datatypes (`__m256`), re-fusing
 the per-lane SLEIGH bodies of VEX float ops into one vector op, folding
 AVX-512 `conditionalAssign` mask chains into `_mask_`/`_maskz_` forms, and a
 vector-register calling convention. A trial cspec with `YMM0`-`YMM7` input
@@ -5652,9 +5658,13 @@ constant itself or the result of one COPY from it; any other operand keeps the S
 rewrite is keyed on the user-op name and is tried after `acleintrinsics`, so on an AArch64 image
 it has no effect. On MIPS, `SYNC(stype)` prints as `_sync(stype)`; on RISC-V,
 `sfence.vma rs1,rs2` prints as `_sfence(rs1, rs2)`. The operands stay as arguments in both
-cases. Not named: MIPS `synci`, which lifts to no user op at all, and the RISC-V `fence`
-forms, whose user op drops the predecessor and successor sets, so a full fence cannot be
-told apart from the others. Only the spelling of the call changes.
+cases. MIPS `synci` now lifts to a user op `synciCache(addr)` (the spec change in
+`mips32Instructions.sinc`, default output gains this call in every mode), which prints as
+`_synci(addr)`. RISC-V `fence pred,succ` now passes its predecessor and successor sets, so a
+full fence (`rw,rw` or `iorw,iorw`) prints as `atomic_thread_fence()`. With the option off the
+RISC-V fence keeps its `fence()` spelling and drops those operands, so only the MIPS `synci`
+call changes default output. Other fences keep the generic spelling when on. Only the
+spelling of the call changes, not the flow.
 
 ### Rust formatting macros
 
@@ -6794,3 +6804,18 @@ With `option renumberlocals on`, the printer spells the synthetic locals (the un
 The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
 
 Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`, `renumber_with_carriers`), called from `PrintC::emit_local_var_decls`. The carrier rule (added with #1243) applies only when the prototype declares no parameter names, so `main(void)` gets `v0` for its `a2`; the first such carrier takes `v0`, and any later carrier keeps its register name.
+
+## Cmov cascade as a switch (`option cmovswitch`, default off)
+
+(unlace `cmovswitch`) A compiler lowers a small dense `switch` to a `cmp`/`cmov` cascade, which
+structures as a run of `if (x == K) dst = valK;` tests. With `option cmovswitch on`, C output
+prints such a run as one `switch (x) { case K: dst = valK; break; ... }`. The run rules are in
+`crates/unlace-structure/src/p8_structure/cmovswitch.rs` (`find_cmov_run`): at least three tests in
+one block list, one discriminant, one destination, distinct case values. The printer side is
+`crates/unlace-emit/src/p9_emit/printc/cmovswitch.rs`; the first test of a run becomes the
+`StmtKind::CmovSwitch` node and the rest become empty sequences, so the list keeps one child per block.
+Nothing changes when the option is off.
+
+## fsreadintrin (default off)
+
+A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.

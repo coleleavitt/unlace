@@ -329,6 +329,7 @@ fn aggressive_carries_every_default_off_option() {
         "addrcompare",
         "sfofxor",
         "mbawide",
+        "mbaoracle",
         // P8 goto quality (changes structured control flow).
         "gotochain",
         "irreduciblesplit",

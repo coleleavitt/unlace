@@ -35,6 +35,9 @@
 //!   is the entry stack pointer;
 //! * a direct callee whose own returns prove its extrapop
 //!   ([`crate::calleepurge`]) contributes that constant.
+//! * a user pin on an instruction (`Override::stack_pin`): the stack pointer
+//!   entering it is the entry one plus the pinned delta. Pins come from the
+//!   function's own override, and only an instruction the walk reaches is pinned.
 //!
 //! The system is first checked with every call unknown at zero. When that
 //! holds the model is consistent and only the proven extrapops are applied.
@@ -83,6 +86,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use unlace_base::address::Address;
+use unlace_base::error::{UnlaceError, UnlaceResult};
 use unlace_base::space::{AddrSpace, spacetype};
 use unlace_base::types::int4;
 use unlace_num::opcodes::OpCode;
@@ -113,6 +117,44 @@ const MAX_TESTS: usize = 64;
 const MAX_POP: i64 = 0x400;
 
 pub use crate::calleefacts::CalleeReturns;
+
+/// (unlace `sppin`) The user's stack-pointer pins, by instruction offset in the
+/// default code space. They are copied onto each function's override before its
+/// solve, where `solve_calls` reads them as fixed equations.
+#[derive(Default)]
+pub struct StackPins(pub BTreeMap<u64, int4>);
+crate::unlace_arch_table!(StackPins);
+
+/// Parse `addr:delta[,addr:delta...]`: hexadecimal instruction addresses (with or
+/// without `0x`) and signed decimal deltas. Empty text and `off` mean no pins.
+pub fn parse_stack_pins(text: &str) -> UnlaceResult<BTreeMap<u64, int4>> {
+    let mut pins = BTreeMap::new();
+    let text = text.trim();
+    if text.is_empty() || text == "off" {
+        return Ok(pins);
+    }
+    for item in text.split(',') {
+        let item = item.trim();
+        let Some((at, delta)) = item.split_once(':') else {
+            return Err(UnlaceError::parse(format!(
+                "sppin: expected addr:delta, got `{item}`"
+            )));
+        };
+        let digits = at.trim();
+        let digits = digits
+            .strip_prefix("0x")
+            .or_else(|| digits.strip_prefix("0X"))
+            .unwrap_or(digits);
+        let Ok(addr) = u64::from_str_radix(digits, 16) else {
+            return Err(UnlaceError::parse(format!("sppin: bad address `{at}`")));
+        };
+        let Ok(delta) = delta.trim().parse::<int4>() else {
+            return Err(UnlaceError::parse(format!("sppin: bad delta `{delta}`")));
+        };
+        pins.insert(addr, delta);
+    }
+    Ok(pins)
+}
 
 /// `option spsolve` on its target: a loaded x86-32 ELF under a default model
 /// that states its extrapop.
@@ -379,6 +421,15 @@ fn eliminate(forms: &[Form], nvars: usize) -> Option<Vec<Option<Rat>>> {
     )
 }
 
+/// The equation a user pin adds: `sp`, a form over the entry stack pointer,
+/// equals the entry one plus `delta`.
+fn pin_form(sp: &Form, delta: int4) -> Option<Form> {
+    sp.minus(&Form {
+        c: i64::from(delta),
+        terms: Vec::new(),
+    })
+}
+
 /// What a tracked location holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Val {
@@ -419,6 +470,11 @@ struct Tracker<'a> {
     vars: Vec<Var>,
     var_of: HashMap<OpId, u32>,
     overflow: bool,
+    /// User pins from the function's override: the instruction address and the
+    /// stack-pointer delta the stack pointer entering it must have.
+    pins: Vec<(Address, int4)>,
+    /// The equations the pins added during the last walk that collects them.
+    pin_eqs: Vec<Form>,
 }
 
 impl Tracker<'_> {
@@ -557,8 +613,25 @@ impl Tracker<'_> {
         st.sp = sp;
     }
 
+    /// A pin on the instruction at `addr` is one equation on the stack pointer
+    /// entering it. Its overflow is the same refusal as any other form.
+    fn pin_at_instruction(&mut self, addr: &Address, sp: &Form) {
+        let Some(&(_, delta)) = self.pins.iter().find(|p| &p.0 == addr) else {
+            return;
+        };
+        match pin_form(sp, delta) {
+            Some(eq) => {
+                if !eq.is_zero() {
+                    self.pin_eqs.push(eq);
+                }
+            }
+            None => self.overflow = true,
+        }
+    }
+
     /// Run the block starting at `head` from `st`. With `anchors`, the stack
-    /// pointer each return starts from is pushed onto it.
+    /// pointer each return starts from is pushed onto it, and the pins are
+    /// collected as equations.
     fn block(
         &mut self,
         head: Option<OpId>,
@@ -580,6 +653,10 @@ impl Tracker<'_> {
                 tmps.clear();
                 start = st.sp.clone();
                 userop = false;
+                if anchors.is_some() && !self.pins.is_empty() {
+                    let addr = o.get_addr().clone();
+                    self.pin_at_instruction(&addr, &st.sp);
+                }
             }
             match o.code() {
                 OpCode::CPUI_CALL | OpCode::CPUI_CALLIND => {
@@ -686,6 +763,7 @@ impl Tracker<'_> {
             self.block(data.bb_op_head(ids[b]), incoming, Some(&mut anchors));
             eqs.extend(anchors.into_iter().filter(|f| !f.is_zero()));
         }
+        eqs.extend(std::mem::take(&mut self.pin_eqs));
         (!self.overflow).then_some(eqs)
     }
 }
@@ -1042,6 +1120,12 @@ fn solve_calls(data: &Funcdata, sp: &Address, size: int4) -> Option<Vec<Verdict>
         vars: Vec::new(),
         var_of: HashMap::default(),
         overflow: false,
+        pins: data
+            .get_override()
+            .stack_pins()
+            .map(|(a, d)| (a.clone(), *d))
+            .collect(),
+        pin_eqs: Vec::new(),
     };
     let eqs = tracker.equations(false)?;
     if eqs.is_empty() || eliminate(&eqs, tracker.vars.len()).is_some() {

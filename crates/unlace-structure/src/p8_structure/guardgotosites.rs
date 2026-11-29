@@ -301,12 +301,12 @@ fn tail_ops(data: &Funcdata, id: BlockId, budget: &mut usize) -> bool {
     }
 }
 
-/// The site a plain `goto` `j` to `t` makes, when `t` is a member of (or is) the
-/// then-arm of an `if` that `j` is outside of, the guard is one basic block, the
-/// tail is copyable, and flow after `j` is flow after that `if`.
-fn site_for(data: &Funcdata, j: BlockId, t: BlockId) -> Option<DupSite> {
+/// The site a plain `goto` `j` to `t` makes, or the reason it makes none: `t` is a
+/// member of (or is) the then-arm of an `if` that `j` is outside of, the guard is
+/// one basic block, the tail is copyable, and flow after `j` is flow after that `if`.
+fn site_for(data: &Funcdata, j: BlockId, t: BlockId) -> Result<DupSite, &'static str> {
     let graph = data.sblocks_ref();
-    let p = graph.block(t).get_parent()?;
+    let p = graph.block(t).get_parent().ok_or("target has no parent")?;
     let is_then_arm = |arm: BlockId| -> Option<BlockId> {
         let i = graph.block(arm).get_parent()?;
         let node = graph.block(i);
@@ -319,27 +319,35 @@ fn site_for(data: &Funcdata, j: BlockId, t: BlockId) -> Option<DupSite> {
     {
         (p, TailSrc::Whole(t))
     } else if graph.block(p).get_type() == BlockType::Ls {
-        let i = is_then_arm(p)?;
-        let k = graph.block(p).get_list().iter().position(|&c| c == t)?;
+        let i = is_then_arm(p).ok_or("target list is not a then-arm")?;
+        let k = graph
+            .block(p)
+            .get_list()
+            .iter()
+            .position(|&c| c == t)
+            .ok_or("target not a member")?;
         (i, TailSrc::From(p, k))
     } else {
-        return None;
+        return Err("target parent is neither a then-arm nor a list");
     };
     let arm = match src {
         TailSrc::Whole(a) => a,
         TailSrc::From(a, _) => a,
     };
     if within(graph, arm, j) {
-        return None;
+        return Err("goto inside the then-arm");
     }
     let cond = graph.block(guard_if).get_block(0);
     if graph.block(cond).get_type() != BlockType::Copy {
-        return None;
+        return Err("guard is not one basic block");
     }
-    let pi = graph.block(guard_if).get_parent()?;
-    let pj = graph.block(j).get_parent()?;
+    let pi = graph
+        .block(guard_if)
+        .get_parent()
+        .ok_or("if has no parent")?;
+    let pj = graph.block(j).get_parent().ok_or("goto has no parent")?;
     if graph.next_flow_after(pi, guard_if) != graph.next_flow_after(pj, j) {
-        return None;
+        return Err("flow after the goto differs from flow after the if");
     }
     let mut budget = MAX_TAIL_OPS;
     let ok = match src {
@@ -349,10 +357,10 @@ fn site_for(data: &Funcdata, j: BlockId, t: BlockId) -> Option<DupSite> {
             .all(|&c| tail_ops(data, c, &mut budget)),
     };
     if !ok {
-        return None;
+        return Err("tail holds a return, jump, loop, switch or too many ops");
     }
-    let leaf = graph.get_front_leaf(t)?;
-    Some(DupSite {
+    let leaf = graph.get_front_leaf(t).ok_or("target has no leaf")?;
+    Ok(DupSite {
         jump: j,
         guard_if,
         cond,
@@ -361,9 +369,11 @@ fn site_for(data: &Funcdata, j: BlockId, t: BlockId) -> Option<DupSite> {
     })
 }
 
-/// The first site in tree order, if any.
+/// The first site in tree order, if any. With `UNLACE_GUARDGOTO_TRACE` set, every
+/// rejected goto is printed with its reason.
 fn find_site(data: &Funcdata) -> Option<DupSite> {
     let graph = data.sblocks_ref();
+    let trace = std::env::var_os("UNLACE_GUARDGOTO_TRACE").is_some();
     let mut stack = vec![data.sblocks_root()];
     while let Some(j) = stack.pop() {
         let jb = graph.block(j);
@@ -371,10 +381,15 @@ fn find_site(data: &Funcdata) -> Option<DupSite> {
         if jb.get_type() != BlockType::Goto || jb.get_goto_type() != block_flags::f_goto_goto {
             continue;
         }
-        if let Some(t) = jb.get_goto_target()
-            && let Some(site) = site_for(data, j, t)
-        {
-            return Some(site);
+        let Some(t) = jb.get_goto_target() else {
+            continue;
+        };
+        match site_for(data, j, t) {
+            Ok(site) => return Some(site),
+            Err(reason) if trace => {
+                eprintln!("guardgotodup trace: goto {j:?} -> {t:?}: {reason}");
+            }
+            Err(_) => {}
         }
     }
     None

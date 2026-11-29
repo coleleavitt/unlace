@@ -829,8 +829,6 @@ Three tiers:
 | a this of a std container prints as a bare vector | [`cppclassargs`](#cppclassargs----on--off-default-off) |
 | a template class's this prints without its template arguments | [`cppclassargs`](#cppclassargs----on--off-default-off) |
 | vector *this where std::vector<int> *this is meant | [`cppclassargs`](#cppclassargs----on--off-default-off) |
-| a member of a std container with this spelled as a bare vector | [`cppstlnames`](#cppstlnames----on--off-default-off) |
-| vector *this where std::vector<int> *this is meant | [`cppstlnames`](#cppstlnames----on--off-default-off) |
 | a function that only ever passes its argument to a libc stdio call still declares it long or unsigned long | [`libctypes`](#libctypes----off--streams--opaque--glibc-default-streams) |
 | a fopen or fdopen result is a void * that nothing can name | [`libctypes`](#libctypes----off--streams--opaque--glibc-default-streams) |
 | a stat or lstat call fills an untyped void * buffer | [`libctypes`](#libctypes----off--streams--opaque--glibc-default-streams) |
@@ -3603,14 +3601,6 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** Turn on with `cppshortnames` for a C++ binary whose member functions take a std container or other class template as `this`: `std::vector<int> *this` where the default prints `vector *this`. Off by default: the template-named record is new, so a DWARF or demangled type that names the same class bare is not merged with it. Not yet measured on a corpus.
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-cppsig
 - **Example:** `option cppclassargs on`
-
-### `cppstlnames` -- on | off, default `off`
-
-- **Symptoms:** a member of a std container with this spelled as a bare vector; vector *this where std::vector<int> *this is meant.
-- **What it does:** Name the `this` of a member function of a standard-library container by the canonical spelling its demangled scope gives. With the option on, a member of `std::vector<int, std::allocator<int> >` takes `std::vector<int> *this`, from the recogniser that reads the container kind and its template arguments, without the printer's `cppshortnames` pass. A non-container template class, a non-template class, a parameter type and the function name are unchanged. Applies to the proven and inferred tiers of `cppsig`.
-- **When to flip:** Turn on for a C++ binary whose container members should show the element type on `this` and where `cppshortnames` is off. Off by default: the recogniser keys on the demangled name alone and no DWARF or layout check confirms the container yet. Not yet measured on a corpus.
-- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-cppsig
-- **Example:** `option cppstlnames on`
 
 ### `libctypes` -- off | streams | opaque | glibc, default `streams`
 

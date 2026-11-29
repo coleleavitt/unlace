@@ -70,6 +70,22 @@ fn float_int_conversions() {
 }
 
 #[test]
+fn compress_names() {
+    assert_eq!(
+        intrinsic("vcompresspd_avx512f", 64),
+        Some(("_mm512_mask_compress_pd".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vcompressps_avx512vl", 16),
+        Some(("_mm_mask_compress_ps".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vcompresspd_avx512vl", 32),
+        Some(("_mm256_mask_compress_pd".into(), vec![0, 1, 2]))
+    );
+}
+
+#[test]
 fn element_pair_conversions() {
     assert_eq!(
         intrinsic("vpmovsxbw_avx2", 32),

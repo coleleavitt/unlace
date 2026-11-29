@@ -9034,6 +9034,25 @@ tier = "transform"
 symptoms = "a peel check compares sp + N with sp + M|a goto into a loop whose guard compares two stack-relative addresses|a compare of two stack-relative addresses is printed as a test"
 
 [[settable]]
+option = "sccp"
+values = "off|on"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "unlace-sccp"
+summary = "Sever the conditional branches that sparse conditional constant propagation proves constant on every executable path. The solver (`unlace_bandb_base::sccp`, after Wegman and Zadeck) keeps a Top, constant or Bottom value for every SSA value together with the CFG edges that can execute: a branch on a constant takes only its arm, and a phi meets only the inputs that arrive over an executable edge. A value that is constant once a dead arm is discounted therefore folds, which the equality-only `condconst` and `determinedbranch` cannot see. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. The solve covers copies, phis, integer arithmetic and unsigned integer comparisons, each wrapped to its own width. A LOAD, a call result or a function input stays unknown, a function with a switch is left alone, and the action stands down during jump-table recovery."
+use_when = "Enable on compiled code where a join keeps a branch whose condition is the same constant on every path that reaches it, or where a constant reaches a join only through an arm another constant branch kills. Leave off to keep the branch visible, or to match the binary's control-flow graph block for block."
+example = "option sccp on"
+source_decompiler = "unlace"
+inspiration = "Wegman and Zadeck, sparse conditional constant propagation (1991); the unlace solver in crates/unlace-bandb-base/src/p3_dataflow/sccp.rs"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "a join keeps a branch whose constant comes only from a dead arm|a branch on a value that is constant on every live path is printed|a guard that a dead phi input decides is printed as a test"
+
+[[settable]]
 option = "callresultuse"
 values = "off|on|all"
 default = "off"

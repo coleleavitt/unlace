@@ -132,6 +132,7 @@ unlace_options! { self, p1;
     "globalarrayanchor" => registered!(crate::globalarrayanchor::GlobalArrayAnchor),
     "opaquepredicate" => registered!(crate::coreoptions::OpaquePredicate),
     "opaqueoffset" => registered!(crate::coreoptions::OpaqueOffset),
+    "sccp" => registered!(crate::coreoptions::Sccp),
     "callresultuse" => registered!(crate::callresultuse::CallResultUse),
     "signedness" => registered!(crate::typeround::SignPolicy),
     "retsplitglobal" => registered!(crate::coreoptions::RetSplitGlobal),

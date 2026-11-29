@@ -5316,9 +5316,12 @@ and they print as `_mm_cvtepi32_epi8` (xmm source) or `_mm256_cvtepi32_epi8`
 AVX2, 128 and 256 bits) are named. Their input and result differ in element
 kind, so the input kind comes from a second table (`vector_userop_in_kinds`), and
 the input operand takes that kind while the result keeps the user-op's kind. The
-mixed-width float conversions (`vcvtpd2ps`, `vcvtps2pd`) still print
-unnamed: their result width differs from the source, and the kind table is built
-at one size, so they need the call's own sizes.
+mixed-width float conversions (`vcvtpd2ps`, `vcvtps2pd`, `vcvtdq2pd`, `vcvtpd2dq`) are
+named too. Their prefix is the wider of the source and the result (`vcvtpd2ps` from
+a ymm source is `_mm256_cvtpd_ps`, into an xmm `_mm_cvtpd_ps`), so the printer
+passes both sizes (`intrinsic_sized`). The kind table is still built at one size, but
+the kind does not depend on width, and each operand's type comes from its own size.
+The `vcvttpd2dq` form is not in the AVX SLEIGH spec and stays unnamed.
 
 The FMA family is the one place where the argument order changes. SLEIGH passes
 the instruction's operands `(a, b, c)` in encoding order, and the form number

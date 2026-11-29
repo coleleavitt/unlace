@@ -9,7 +9,7 @@
 #     base (.Ltab_abs in .rodata at 0x1000158), sldi, ldx 64-bit absolute
 #     entries, mtctr, bctr.
 #   sw_pic (0x1010200): PIC shape. bcl/mflr base, addis/addi to the table at
-#     0x101026c inside .text, sldi, lwax 32-bit relative entries, add to
+#     0x1010278 inside .text, sldi, lwax 32-bit relative entries, add to
 #     the base, mtctr, bctr.
 #
 # Each case loads a distinct constant (100..107, 200..207). The default loads -1.

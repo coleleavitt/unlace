@@ -26,7 +26,9 @@ use std::rc::Rc;
 
 use pdb::FallibleIterator;
 use unlace_base::types::{int4, uint4};
-use unlace_decomp::dtype::{Datatype, TypeBitField, TypeFactory, TypeField, type_metatype};
+use unlace_decomp::dtype::{
+    Datatype, DatatypeKind, TypeBitField, TypeFactory, TypeField, type_metatype,
+};
 use unlace_decomp::fspec::PrototypePieces;
 
 /// Nesting bound for one type resolution.
@@ -107,6 +109,16 @@ impl<'t, 'f> TpiMapper<'t, 'f> {
             shells: BTreeMap::new(),
             depth: 0,
         }
+    }
+
+    /// Every complete struct or class the stream defines, mapped to its struct type.
+    pub(crate) fn complete_structs(&mut self) -> Vec<Rc<Datatype>> {
+        let indices: Vec<_> = self.definitions.values().cloned().collect();
+        indices
+            .into_iter()
+            .filter_map(|index| self.map(index))
+            .filter(|ty| matches!(ty.kind, DatatypeKind::Struct { .. }))
+            .collect()
     }
 
     /// The type factory the mapper interns into.
@@ -278,9 +290,10 @@ impl<'t, 'f> TpiMapper<'t, 'f> {
         if forward {
             let key = unique.unwrap_or(name);
             if let Some(&def) = self.definitions.get(key.as_bytes())
-                && def != index {
-                    return self.map(def);
-                }
+                && def != index
+            {
+                return self.map(def);
+            }
         }
         let mut text = Self::type_name(name, index, if union { "union" } else { "struct" });
         let existing = match self.types.find_by_name(&text) {
@@ -297,9 +310,10 @@ impl<'t, 'f> TpiMapper<'t, 'f> {
             Err(_) => return None,
         };
         if let Some(t) = &existing
-            && !t.is_incomplete() {
-                return Some(Rc::clone(t));
-            }
+            && !t.is_incomplete()
+        {
+            return Some(Rc::clone(t));
+        }
         let shell = match existing {
             Some(t) => t,
             None => {
@@ -462,9 +476,10 @@ impl<'t, 'f> TpiMapper<'t, 'f> {
         if e.properties.forward_reference() {
             let key = e.unique_name.unwrap_or(e.name);
             if let Some(&def) = self.definitions.get(key.as_bytes())
-                && def != index {
-                    return self.map(def);
-                }
+                && def != index
+            {
+                return self.map(def);
+            }
         }
         let under = self.map(e.underlying_type)?;
         let size = under.get_size();

@@ -354,6 +354,9 @@ pub fn passes_for(compiler: Compiler, format: object::BinaryFormat) -> Vec<Box<d
         // comment lines), so unlike the names/types `dwarf` pass it is opt-in.
         // Registered after `DwarfPass` (it reuses the same `.debug_*` sections).
         Box::new(crate::dwarf::DwarfLinesPass),
+        // (unlace `btftypes`) Type the eBPF `.maps` definitions from `.BTF`.
+        // Default-OFF (`--option btf_types on`): it changes the output.
+        Box::new(crate::analyzers::btftypes::BtfTypesPass),
         // S1 call-fixups: tag each function whose name matches a cspec call-fixup
         // `<target>` (e.g. the `-pg` `mcount`/`__fentry__` profiling stubs) so the
         // engine replaces the CALL with the fixup body. The unlace analog of Ghidra's

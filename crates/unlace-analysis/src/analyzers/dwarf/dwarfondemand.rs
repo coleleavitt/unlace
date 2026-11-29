@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::DieSnap;
+use super::{DieSnap, Reader, die_ref};
 
 /// Is the option on? `LoadOptions::dwarfondemand` for the load in progress, else
 /// off unless the load-time bridge says `on`.
@@ -69,6 +69,68 @@ fn is_root(die: &DieSnap) -> bool {
 /// A declaration-only subprogram: an import whose prototype `dwarfdecls` reads.
 fn is_declared_subprogram(die: &DieSnap) -> bool {
     matches!(die.tag, gimli::DW_TAG_subprogram) && die.declaration
+}
+
+// The DIEs a light pass over one unit can reach: a superset of the exact set in
+// reachable_for_import, read from tags and edge attributes alone, so the snapshot
+// can skip every other DIE. The roots are the unit's own DIE, the subprograms that
+// are defined or declared, and the CU-level variables with a location.
+pub(super) fn reachable_offsets(unit: &gimli::Unit<Reader<'_>>) -> BTreeSet<usize> {
+    let mut roots = Vec::new();
+    let mut edges: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut parents: Vec<(usize, isize)> = Vec::new();
+    let mut cursor = unit.entries();
+    while let Ok(Some(entry)) = cursor.next_dfs() {
+        let off = entry.offset().0;
+        let depth = entry.depth();
+        while let Some(&(_, d)) = parents.last() {
+            if d >= depth {
+                parents.pop();
+            } else {
+                break;
+            }
+        }
+        if let Some(&(parent, _)) = parents.last() {
+            edges.entry(parent).or_default().push(off);
+        }
+        let tag = entry.tag();
+        let declaration = matches!(
+            entry.attr_value(gimli::DW_AT_declaration),
+            Some(gimli::AttributeValue::Flag(true))
+        );
+        let has_low_pc = entry.attr_value(gimli::DW_AT_low_pc).is_some();
+        let has_location = entry.attr_value(gimli::DW_AT_location).is_some();
+        let root = depth == 0
+            || (tag == gimli::DW_TAG_subprogram && (declaration || has_low_pc))
+            || (tag == gimli::DW_TAG_variable && depth == 1 && has_location);
+        if root {
+            roots.push(off);
+        }
+        for attr in [
+            gimli::DW_AT_type,
+            gimli::DW_AT_specification,
+            gimli::DW_AT_abstract_origin,
+            gimli::DW_AT_discr,
+        ] {
+            if let Some(target) = entry.attr_value(attr).and_then(|v| die_ref(unit, v)) {
+                edges.entry(off).or_default().push(target);
+            }
+        }
+        if entry.has_children() {
+            parents.push((off, depth));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    let mut stack = roots;
+    while let Some(off) = stack.pop() {
+        if !seen.insert(off) {
+            continue;
+        }
+        if let Some(next) = edges.get(&off) {
+            stack.extend(next.iter().copied());
+        }
+    }
+    seen
 }
 
 #[cfg(test)]

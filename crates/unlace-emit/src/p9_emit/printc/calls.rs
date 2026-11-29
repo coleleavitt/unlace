@@ -374,6 +374,21 @@ impl PrintC {
                 return;
             }
         }
+        if self.out_lang == crate::lang::OutLang::C
+            && self.options.dtor_call
+            && let Some(class) = itanium_dtor_class(&self.call_callee_name(fd, op))
+            && let Some(recv) = fd.obank().get(op).and_then(|o| o.get_in(1))
+        {
+            // (unlace `dtorcall`) `this->~Class()`: the receiver is the first argument.
+            self.push_vn_ir(fd, arch, recv, op);
+            self.push_atom(&Atom::with_op(
+                format!("->~{class}()"),
+                TagType::FuncToken,
+                crate::printlanguage::SyntaxHighlight::funcname_color,
+                op_key(op),
+            ));
+            return;
+        }
         let opc = fd.obank().get(op).expect("op_call_ir: stale op").code();
         let nin = fd.obank().get(op).map(|o| o.num_input()).unwrap_or(0);
         let proto = fd
@@ -953,4 +968,28 @@ impl PrintC {
         )
         .unwrap_or_default()
     }
+}
+
+/// (unlace `dtorcall`) The class of an Itanium-mangled destructor
+/// `_ZN3DogD1Ev` (complete, base or deleting form, `D1`/`D2`/`D0`), or `None`.
+/// Only a nested name of plain source identifiers is read; any other shape keeps
+/// its mangled spelling.
+pub(super) fn itanium_dtor_class(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("_ZN")?;
+    let bytes = rest.as_bytes();
+    let mut pos = 0;
+    let mut last = None;
+    while pos < bytes.len() && bytes[pos].is_ascii_digit() {
+        let start = pos;
+        while pos < bytes.len() && bytes[pos].is_ascii_digit() {
+            pos += 1;
+        }
+        let len: usize = rest[start..pos].parse().ok()?;
+        let component = rest.get(pos..pos + len)?;
+        pos += len;
+        last = Some(component);
+    }
+    let class = last?;
+    let tail = &rest[pos..];
+    (tail == "D0Ev" || tail == "D1Ev" || tail == "D2Ev").then(|| class.to_string())
 }

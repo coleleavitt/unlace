@@ -95,6 +95,11 @@ unlace_options! { self, p1;
         self.print_mut().options.fs_read_intrin = value;
         Ok(format!("Segment-base reads as intrinsics turned {}", if value { "on" } else { "off" }))
     },
+    "dtorcall" => {
+        let value = on_or_off(p1)?;
+        self.print_mut().options.dtor_call = value;
+        Ok(format!("Destructor calls as receiver arrows turned {}", if value { "on" } else { "off" }))
+    },
     "partialaccess" => {
         let value = on_or_off(p1)?;
         self.print_mut().options.partial_access = value;
@@ -185,6 +190,7 @@ unlace_options! { self, p1;
     "objcrettype" => registered!(crate::objcrettype::ObjcRettype),
     "objcresolve" => registered!(crate::objcrettype::ObjcResolve),
     "typevote" => registered!(crate::typevote::TypeVote),
+    "typewitness" => registered!(crate::typewitness::TypeWitness),
     "lvarvote" => registered!(crate::lvarvote::LvarVote),
     "oslog" => registered!(crate::oslog::OsLogArgs),
     "tailcalljump" => registered!(crate::tailcalljump::TailCallJump),
@@ -281,6 +287,7 @@ unlace_options! { self, p1;
     "pairbranch" => registered!(crate::borrowcompare::PairBranch),
     "armpairparam" => registered!(crate::armpairparam::ArmPairParams),
     "straightenpairs" => registered!(crate::straightenpairs::StraightenPairs),
+    "registerpairs" => registered!(crate::registerpairs::RegisterPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
     "narrowret" => registered!(crate::narrowret::NarrowRet),
@@ -403,6 +410,7 @@ unlace_options! { self, p1;
     "cmpmerge" => registered!(crate::cmpmerge::CmpMerge),
     "switchmerge" => registered!(crate::switchmerge::Switchmerge),
     "gotonext" => registered!(crate::funcdata_block::GotoNext),
+    "copyaddrarith" => registered!(crate::funcdata_block::CopyAddrArith),
     "importdata" => registered!(crate::printc::ImportData),
     "rangefold" => registered!(crate::rangefold::RangeFold),
     "addrcompare" => registered!(crate::addrcompare::AddrCompare),
@@ -454,6 +462,7 @@ unlace_options! { self, p1;
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),
     "charbyte" => registered!(crate::charbyte::CharByte),
+    "objwiden" => registered!(crate::objectwiden::ObjectWiden),
     "castarith" => registered!(crate::coreoptions::CastArith),
     "castindex" => registered!(crate::coreoptions::CastIndex),
     "ptrfromuse" => registered!(crate::ptrfromuse::PtrFromUseMode),
@@ -636,6 +645,7 @@ unlace_options! { self, p1;
         registered!(crate::analysisgates::DwarfLines)
     },
     "btf_types" => registered!(crate::analysisgates::BtfTypes),
+    "btf_lines" => registered!(crate::analysisgates::BtfLines),
     "dwarfnocall" => registered!(crate::analysisgates::Dwarfnocall),
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),
@@ -651,6 +661,12 @@ unlace_options! { self, p1;
     "dwarfenumtypedef" => {
         let (val, msg) = <crate::analysisgates::DwarfEnumTypedef as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().dwarfenumtypedef = val.0;
+        self.unlace_options.set(val);
+        Ok(msg)
+    },
+    "dwarflambda" => {
+        let (val, msg) = <crate::analysisgates::DwarfLambda as crate::optionset::UnlaceOption>::parse(p1)?;
+        self.load_options_mut().dwarflambda = val.0;
         self.unlace_options.set(val);
         Ok(msg)
     },

@@ -9,7 +9,9 @@
 //! small widths (e.g. `8` at width 1 is 0).
 //!
 //! This is a test-side oracle: no decompiler pass calls it, so default output is
-//! unchanged. It does not model floating point, memory, or SSA well-formedness.
+//! unchanged. Float compares are IEEE-strict (NaN unordered, so a rule that assumes
+//! reflexivity or ordering is refuted). It does not model float arithmetic, memory,
+//! or SSA well-formedness.
 
 use std::ops::RangeInclusive;
 
@@ -28,6 +30,14 @@ pub enum BinOp {
     Ne,
     Ult,
     Slt,
+    /// IEEE-strict ordered equality: NaN is never equal to anything.
+    FEq,
+    /// IEEE-strict unordered inequality: NaN is not equal to anything, so `!=` holds.
+    FNe,
+    /// IEEE-strict ordered less-than: false when either side is NaN.
+    FLt,
+    /// IEEE-strict ordered less-or-equal: false when either side is NaN.
+    FLe,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,7 +165,50 @@ pub fn apply_bin(op: BinOp, x: u64, y: u64, width: u32) -> u64 {
         BinOp::Ne => u64::from(x != y),
         BinOp::Ult => u64::from(x < y),
         BinOp::Slt => u64::from(signed(x, width) < signed(y, width)),
+        BinOp::FEq | BinOp::FNe | BinOp::FLt | BinOp::FLe => float_cmp(op, x, y, width),
     }
+}
+
+/// Decodes a width-bit pattern as a tiny IEEE-style float: one sign bit, an
+/// exponent field of `(width-1)/2` bits and the rest as mantissa. `None` is NaN.
+/// Float ops need `width >= 3` so that both fields are non-empty.
+fn decode_float(bits: u64, width: u32) -> Option<f64> {
+    debug_assert!(width >= 3, "float ops need a width of at least 3");
+    let exp_bits = (width - 1) / 2;
+    let man_bits = width - 1 - exp_bits;
+    let sign = (bits >> (width - 1)) & 1;
+    let exp = (bits >> man_bits) & ((1u64 << exp_bits) - 1);
+    let man = bits & ((1u64 << man_bits) - 1);
+    let bias = (1i64 << (exp_bits - 1)) - 1;
+    let scale = (1u64 << man_bits) as f64;
+    let emax = (1u64 << exp_bits) - 1;
+    let magnitude = if exp == emax {
+        if man != 0 {
+            return None;
+        }
+        f64::INFINITY
+    } else if exp == 0 {
+        (man as f64 / scale) * 2f64.powi((1 - bias) as i32)
+    } else {
+        (1.0 + man as f64 / scale) * 2f64.powi((exp as i64 - bias) as i32)
+    };
+    Some(if sign == 1 { -magnitude } else { magnitude })
+}
+
+/// IEEE-strict float comparison. Any NaN operand makes the ordered forms false;
+/// only `FNe` holds (NaN is unordered, so `NaN != NaN`).
+fn float_cmp(op: BinOp, x: u64, y: u64, width: u32) -> u64 {
+    let (a, b) = match (decode_float(x, width), decode_float(y, width)) {
+        (Some(a), Some(b)) => (a, b),
+        _ => return u64::from(op == BinOp::FNe),
+    };
+    let holds = match op {
+        BinOp::FEq => a == b,
+        BinOp::FLt => a < b,
+        BinOp::FLe => a <= b,
+        _ => a != b,
+    };
+    u64::from(holds)
 }
 
 /// Number of assignments an exhaustive check over `widths` visits, saturating.
@@ -406,6 +459,56 @@ mod tests {
         assert!(matches!(out[0].1, Outcome::Verified { cases: 6 }));
         assert_eq!(out[1].0, "bad");
         assert!(matches!(out[1].1, Outcome::Refuted(_)));
+    }
+
+    fn float_pool() -> Vec<Rule> {
+        vec![
+            // Ordered less-than is irreflexive for every pattern, NaN included.
+            rule("flt_irreflexive", 1, bin(BinOp::FLt, v(0), v(0)), k(0)),
+            // Wrong: NaN is not equal to itself.
+            rule("feq_reflexive", 1, bin(BinOp::FEq, v(0), v(0)), k(1)),
+            // Wrong: NaN != NaN holds under IEEE unordered inequality.
+            rule("fne_self_is_false", 1, bin(BinOp::FNe, v(0), v(0)), k(0)),
+            // Wrong: less-or-equal is false on NaN.
+            rule("fle_reflexive", 1, bin(BinOp::FLe, v(0), v(0)), k(1)),
+        ]
+    }
+
+    #[test]
+    fn float_rules_use_ieee_strict_nan() {
+        // Width 3: sign 1 bit, exponent 1 bit, mantissa 1 bit. Pattern 0b011 is NaN.
+        let pool = float_pool();
+        match verify_rule(&pool[0], 3..=8, u64::MAX) {
+            Outcome::Verified { .. } => {}
+            other => panic!("flt_irreflexive should verify, got {other:?}"),
+        }
+        for bad in &pool[1..] {
+            match verify_rule(bad, 3..=8, u64::MAX) {
+                // Odometer order visits 0, 1, 2 (finite and inf) before the first NaN, 3.
+                Outcome::Refuted(cex) => {
+                    assert_eq!(
+                        (cex.width, cex.vars.as_slice()),
+                        (3, &[3u64][..]),
+                        "{}",
+                        bad.name
+                    );
+                    assert_ne!(cex.lhs, cex.rhs, "{}", bad.name);
+                }
+                other => panic!("{} should be refuted, got {other:?}", bad.name),
+            }
+        }
+    }
+
+    #[test]
+    fn float_decode_and_compare_at_width_three() {
+        // 0b010 is +inf, 0b110 is -inf, 0b001 is 1.0, 0b100 is -0.0, 0b011 is NaN.
+        assert_eq!(apply_bin(BinOp::FEq, 0b011, 0b011, 3), 0);
+        assert_eq!(apply_bin(BinOp::FNe, 0b011, 0b011, 3), 1);
+        assert_eq!(apply_bin(BinOp::FEq, 0b000, 0b100, 3), 1);
+        assert_eq!(apply_bin(BinOp::FLt, 0b110, 0b010, 3), 1);
+        assert_eq!(apply_bin(BinOp::FLt, 0b010, 0b110, 3), 0);
+        assert_eq!(apply_bin(BinOp::FLt, 0b001, 0b010, 3), 1);
+        assert_eq!(apply_bin(BinOp::FLe, 0b011, 0b001, 3), 0);
     }
 
     #[test]

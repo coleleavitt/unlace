@@ -6152,7 +6152,7 @@ moves.
   env bridge, `UNLACE_DWARFENUMTYPEDEF`) An anonymous `DW_TAG_enumeration_type` reached
   through a typedef is interned as an enum under the typedef's name, the alias
   `strip_qualifiers` already gives an anonymous aggregate
-  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace `dwarfondemand`, default off; a load-time env bridge, `UNLACE_DWARFONDEMAND`) With the option on, the DWARF pass keeps only the DIEs reachable from a defined subprogram, a static CU-level variable or a declaration-only subprogram (`dwarf/dwarfondemand.rs`, `reachable_for_import`), following type, specification, abstract-origin and discriminant links and children; the import loop, the declared-prototype pass and the type builder see only that map. The per-unit snapshot is still built in full, so the memory saving is not realized, and output equality with the eager import is not yet measured. (unlace) When neither `.comment`
+  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace `dwarfondemand`, default off; a load-time env bridge, `UNLACE_DWARFONDEMAND`) With the option on, the DWARF pass keeps only the DIEs reachable from a defined subprogram, a static CU-level variable or a declaration-only subprogram (`dwarf/dwarfondemand.rs`, `reachable_for_import`), following type, specification, abstract-origin and discriminant links and children; the import loop, the declared-prototype pass and the type builder see only that map. A light pass over the unit's tags and edge attributes lets the snapshot skip every DIE outside the reachable set, so the memory saving is realized; output equality with the eager import is not yet measured. (unlace) When neither `.comment`
   nor the other signals name the toolchain, ELF and Mach-O detection falls back
   to the debug info (`analyzers/sourcelang/dwarfproducer.rs (dwarf_compiler)`):
   the first 16 compile units' `DW_AT_language` (Rust, Go, Swift) or
@@ -6195,6 +6195,12 @@ moves.
   are stashed apart from the generic ones and merged at the commit. (Struct/class **fields** are the
   sibling `dwarfstructs` increment below; before it, a class stayed a named opaque
   and `this->balance` printed as an offset.)
+  (`dwarflambda`, default off, `crates/unlace-analysis/src/analyzers/dwarf/dwarflambda.rs`)
+  With the option on, a nameless class type that declares an `operator()` member is
+  read as a lambda's closure, and the qualified name walks through it as `lambda`
+  under the enclosing function: `run::lambda::operator()` rather than the bare
+  `operator()` a `-g` build gives. The closure's type name (`anon_struct_N`) is
+  unchanged.
 - **Changed-convention prototypes** (`dwarfnocall`, default-on,
   `crates/unlace-analysis/src/pass.rs (apply_dwarf_nocall)`). A DWARF
   prototype is applied locked, so its parameter list decides which registers a
@@ -9736,6 +9742,8 @@ both
   is that compiler's runtime (libgcc, libstdc++; compiler-rt, libc++) (`analyzers/flirt/cruntime.rs`).
   The order does not change the arbitration, which scores candidates rather than taking the first. When
   signature files were given and none is that runtime, the pass reports the compiler and its release on stderr.
+  `tools/flirt_crt_packs.sh` builds the glibc and libgcc packs from the host's `libc.a` and `libgcc.a` into
+  `$XDG_CACHE_HOME/unlace/flirt` (not committed). Their header library names carry the release (`glibc-2.43`, `libgcc-15.3.0`).
   A signature header records a release only in its library name (`libgcc 15.2.0`); when it does, a family file
   built for another release is reported on stderr too, and a file without one is not. Whether the packs IDA ships name a release is not measured.
   `unlace flirt make` names the four GCC `crtstuff.c` helpers (`deregister_tm_clones`, `register_tm_clones`,
@@ -15863,7 +15871,7 @@ caller-declared-entry precedence.
 
 (unlace) **`LC_DATA_IN_CODE` runs are data to the Listing** (`crates/unlace-analysis/src/loader/machodataincode.rs (data_in_code_ranges)`, always on). clang lays an x86-64 switch's jump table and a Thumb `tbb`/`tbh` table into `__text` after the dispatch, and ARM literal pools between functions, and records each run as a `data_in_code_entry` (`offset`, `length`, `kind` 1 to 5: data, 8/16/32-bit jump table, absolute 32-bit jump table). The Listing build cuts those ranges out of the executable ranges the walk decodes (`listing/mod.rs`), so a table's bytes are neither decoded as instructions nor reach the gap and prologue sweeps; the jump-table readers take their own executable ranges and still read the tables. In a linked image `offset` is a file offset from the Mach-O header and is placed through the section holding it; in an `MH_OBJECT` it is a pre-link address. A table with an entry of any other kind is ignored whole (a dyld-cache image's `dataoff` names another sub-cache file).
 
-(unlace) **API-hash loop hint** (`crates/unlace-decomp/src/infra/apihash/`, option `apihash`, default off). Malware resolves imports at run time by hashing export names (ROR13, DJB2, CRC32) and comparing against a constant. The seed runs on each function's fresh p-code, before the pipeline. It builds a reduced block graph (blocks, successors, and the shift, or and multiply operations, with constant operands) and flags a loop header, a reachable block that dominates one of its predecessors, whose own operations hold a multiply by 33 (DJB2) or a rotate idiom (ROR13). Each finding is a warning on the function. With the option off the seed returns before reading any block, so output is unchanged. The hash constant is not recovered, so findings are not resolved to API names.
+(unlace) **API-hash loop hint** (`crates/unlace-decomp/src/infra/apihash/`, option `apihash`, default off). Malware resolves imports at run time by hashing export names (ROR13, DJB2, CRC32) and comparing against a constant. The seed runs on each function's fresh p-code, before the pipeline. It builds a reduced block graph (blocks, successors, and the shift, or and multiply operations, with constant operands) and flags a loop header, a reachable block that dominates one of its predecessors, whose own operations hold a multiply by 33 (DJB2) or a rotate idiom (ROR13). Each finding is a warning on the function. With the option off the seed returns before reading any block, so output is unchanged. The seed also collects the distinct 32-bit constants that INT_EQUAL and INT_NOTEQUAL compare with, and tries each against the API roster and the global symbol names under ROR13, DJB2 and CRC32; a match is a second warning that names the symbol. Constants are not traced to a hash loop, so a match is evidence, not proof.
 
 ## 1.9 eBPF BTF map typing (`btf_types`)
 
@@ -15877,3 +15885,7 @@ because it changes the output. Without the option nothing is read. The
 ## PE forwarder names (`peforwardnames`, default off)
 
 A PE export can be a name forwarder: its address field names `DLL.Symbol` instead of code. `loader/peforward.rs` reads the image's own name forwarders and follows each import slot's name through them inside the image only (at most five hops, cycles stopped, the target DLL never opened). When the landing symbol differs from the imported name, the Listing consumer `peforwardnames` adds `forwarded to <landing>` as a comment on each reference from a function to that slot. Nothing is renamed and no symbol moves scope. The option is default off and needs `--option listing on`. It fires only when the analysed image exports the imported name itself, so it is rare on ordinary PE files.
+
+The `btflines` pass (same directory, `lines.rs`) reads the `.BTF.ext` line table
+and attaches each instruction's `file:line` as a comment. It is default-OFF
+(`--option btf_lines on`). The line number is the high 22 bits of `line_col`.

@@ -111,9 +111,10 @@ count = 1
 regex = '^.*ccw_mixed\(struct_[0-9]+ \*a0\)'
 
 [[match]]
+# prefersplit_a64.s ccw_mixed: `fcmp d0, #0.0; cset w9, gt`, so the compare is d > 0.0
 name = 'the mixed record keeps its double field'
 count = 1
-literal = 'a0->field_0x0 != 0.0'
+literal = '0.0 < a0->field_0x0'
 
 [[match]]
 name = 'the mixed record keeps its short field'

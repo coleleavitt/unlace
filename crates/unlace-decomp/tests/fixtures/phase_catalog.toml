@@ -99,6 +99,25 @@ tier = "transform"
 symptoms = ["a stack canary reads as `*(long *)(v2 + 0x28)`", "an fs_offset local appears with no declaration meaning", "a gs read at a constant offset prints as a raw pointer cast"]
 
 [[option]]
+option = "dtorcall"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "naming-policy"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-dtorcall"
+summary = "Print a call to an Itanium-mangled C++ destructor (`_ZN3DogD1Ev`, D0/D1/D2) as a receiver call, `this->~Dog()`, instead of the raw mangled callee. The first argument is the receiver. Only a nested name of plain identifiers is read; other shapes keep their spelling."
+use_when = "Off by default. Turn on for C++ output where a destructor call should read as a method call. Leave it off to keep the callee spelled as the binary names it."
+example = "option dtorcall on"
+source_decompiler = "unlace"
+inspiration = "a try/finally cleanup that calls the complete destructor printed the raw ABI symbol, and the upstream test test_try_finally_renders_cxx_destructor_cleanup expects the method form"
+change_kind = "presentation-option"
+tier = "transform"
+symptoms = ["a destructor call prints as the raw symbol _ZN3DogD1Ev", "a cleanup calls a mangled destructor name instead of a method", "the receiver of a destructor call is printed as a separate argument"]
+
+[[option]]
 option = "partialaccess"
 values = ["on", "off"]
 default = "on"
@@ -1305,7 +1324,7 @@ subphase = "literal-format"
 strength = "HARD"
 rewind = "P9"
 issue = "unlace-evm-storage-slots"
-summary = "Print an EVM storage access as a storage access instead of a raw `sload(0)` or `sstore(0,v1)` call. The EVM spec lowers `SLOAD` and `SSTORE` to the user ops `sload(slot)` and `sstore(slot, value)`, so contract state reads as slot arithmetic. With the option on, a constant slot prints as `storage[0x0]` (a fixed state variable), a slot that a `keccak256` user op computes prints as `mapping(v5)` (a mapping or dynamic-array element, the Solidity layout `keccak(key . slot)`), any other computed slot prints as `storage(v3)`, and an `sstore` prints as an assignment to the same spelling. `evmstorage.rs` reads the slot operand's def chain (at most six ops) for the hash, a dataflow test in place of the original lifter's eight-instruction SHA3 window. The hash test is a heuristic: a slot that adds a hash to an unrelated value is read as hashed, so the printed slot operand stays visible for the reader to check. Printing only; the lifted operations are unchanged."
+summary = "Print an EVM storage access as a storage access instead of a raw `sload(0)` or `sstore(0,v1)` call. The EVM spec lowers `SLOAD` and `SSTORE` to the user ops `sload(slot)` and `sstore(slot, value)`, so contract state reads as slot arithmetic. With the option on, a constant slot prints as `storage[0x0]` (a fixed state variable), a slot that a `keccak256` user op computes prints as `mapping(v1, v5)` when the 64-byte preimage's key and slot words are stored in the hash's own block (the Solidity layout `keccak(key . slot)`), else `mapping(v5)`; a one-word preimage prints as `array(v5)` (a dynamic array base); any other computed slot prints as `storage(v3)`, and an `sstore` prints as an assignment to the same spelling. `evmstorage.rs` reads the slot operand's def chain (at most six ops) for the hash, a dataflow test in place of the original lifter's eight-instruction SHA3 window. The hash test is a heuristic: a slot that adds a hash to an unrelated value is read as hashed, so the printed slot operand stays visible for the reader to check. Printing only; the lifted operations are unchanged."
 use_when = "Off by default: the output of every corpus unit is unchanged. Turn on for a solc storage layout read by hand, to see which storage words are fixed and which are mapping elements; expect a false `mapping` where a hash feeds an arithmetic slot."
 example = "option evmstorage on"
 source_decompiler = "unlace"
@@ -2141,8 +2160,8 @@ subphase = "simplification-quiescence"
 strength = "HARD"
 rewind = "P3"
 issue = "unlace#1307"
-summary = "Report a flattened (OLLVM / Themida) dispatcher: a loop head whose compare chain tests one state variable against constants, with case blocks that loop back to it. For each state constant the warning names the case block it selects, and a second warning names the default block the chain falls to. Detection walks the chain along the true and false edges, and returns nothing for an ambiguous shape. The check changes no block, op or varnode, and only adds warnings, once per function, right after the SCCP fold (after heritage). The CFG rewrite that would remove the dispatcher is not done."
-use_when = "Off by default. Turn ON to find the dispatcher of a control-flow-flattened function and read its state-to-case map before trusting the structured C of that function. Not measured on real OLLVM or Themida samples yet. Switch-style dispatchers (a single BRANCHIND on the state) are not reported."
+summary = "Report a flattened (OLLVM / Themida) dispatcher: a loop head whose compare chain tests one state variable against constants, with case blocks that loop back to it. For each state constant the warning names the case block it selects, and a second warning names the default block the chain falls to. Detection walks the chain along the true and false edges, and returns nothing for an ambiguous shape. A switch-style dispatcher is read from its recovered jump table, label to case block. The check changes no block, op or varnode, and only adds warnings, once per function, right after the SCCP fold (after heritage). The CFG rewrite that would remove the dispatcher is not done."
+use_when = "Off by default. Turn ON to find the dispatcher of a control-flow-flattened function and read its state-to-case map before trusting the structured C of that function. Not measured on real OLLVM or Themida samples yet. A switch-style dispatcher (a recovered jump table on a BRANCHIND in a loop head, each case returning or looping back) is reported with its state-to-case map too."
 example = "option deflatten on"
 source_decompiler = "unlace"
 inspiration = "OLLVM and Themida control-flow flattening; unlace #1307 detection half (detect_flattened_dispatch, #1418 and #1606)"
@@ -2662,6 +2681,25 @@ inspiration = "Hex-Rays straighten lvar pairs (sub_4B56B0, sub_4A4E50): an adjac
 change_kind = "new-analysis"
 tier = "transform"
 symptoms = ["an 8-byte stack local prints as two int locals at adjacent offsets", "a long long local is split into a low and a high int in the same stack frame"]
+
+[[option]]
+option = "registerpairs"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P6"
+subphase = "register-pair-join"
+strength = "HINT"
+rewind = "P6"
+issue = "1170"
+summary = "Merge the two 4-byte halves of a register pair (PIECE of two 4-byte registers into an 8-byte value) into one whole value, so the 64-bit value prints as one variable instead of two."
+use_when = "Off by default. The merge joins the halves only where a PIECE of two 4-byte registers builds an 8-byte output, and only when the two halves are partial pieces of that value. Turn it on for 32-bit targets whose 64-bit values sit in register pairs (ARM32 r0:r1, x86 edx:eax) and compare the output: a PIECE built from two unrelated values is joined too if its output is 8 bytes."
+example = "option registerpairs on"
+source_decompiler = "unlace"
+inspiration = "Hex-Rays straighten lvar pairs (sub_4A4E50): an adjacent register pair of lvar entries joins into one typed record"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = ["a 64-bit value in a register pair prints as two int variables", "a long long held in edx and eax prints as two separate locals"]
 
 [[option]]
 option = "pairbranch"
@@ -4317,6 +4355,25 @@ tier = "core"
 symptoms = ["a string pointer is declared unsigned char * and its bytes print as (char)*p", "a comparison against a character constant prints as a number: v3 != 9, *p == 0x2d", "a wrapper takes unsigned char *a1 and passes (char *)a1 to mbrtowc or strlen", "strchr(\"...\",(int)(char)*v1)", "a loop variable that walks text is unsigned char"]
 
 [[option]]
+option = "objwiden"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P5"
+subphase = "type-propagation"
+strength = "HARD"
+rewind = "P5"
+issue = "i1246"
+summary = "Retype a whole global or frame object from its recorded accesses: an object read or written past its declared size, or through a variable index, takes an array, an array of structs, or a struct with fld_N members and _BYTE filler, instead of one member per access. Off by default; the pure rules are in p5_types/objectwiden.rs and nothing calls them yet, so turning this on changes nothing until the collection step is wired."
+use_when = "Flip on, once wired, when a global table or a frame buffer is read element by element and the printed code shows raw offset arithmetic past the first declared member. Default OFF: the object's type is a judgement about the whole object, and it stays off until the datatests and the stage corpus show no change with it off."
+example = "option objwiden on"
+source_decompiler = "ida"
+inspiration = "Hex-Rays object widening (sub_27BC20 and its access recorder sub_27E790), as ported from origin/master unlace-passes object_widen"
+change_kind = "type-inference"
+tier = "transform"
+symptoms = ["a global table is printed as a single member with offset arithmetic past it", "a frame buffer read by index is printed as many scalar slots"]
+
+[[option]]
 option = "castarith"
 values = ["on", "off"]
 default = "on"
@@ -4383,7 +4440,7 @@ subphase = "type-propagation"
 strength = "HARD"
 rewind = "P5"
 issue = "unlace-lvarvote"
-summary = "Type a local whose reads and writes disagree by a weighted vote instead of the most specific type: each op that writes or reads the Varnode votes for its own type; an unknown type ranks behind a known one; the type most of the votes support wins (same-width integers support each other, signedness being decided separately), then the most votes, then the first vote seen. A local whose votes all agree keeps the type it had."
+summary = "Type a local whose reads and writes disagree by a weighted vote instead of the most specific type: each op that writes or reads the Varnode votes for its own type; an unknown type ranks behind a known one; a competing pointer vote wins, otherwise the type most of the votes support wins (same-width integers support each other), then the most votes, then the first vote seen; an integer winner takes the signedness most same-width integer votes state. A local whose votes all agree keeps the type it had."
 use_when = "Off by default (byte-identical output). Turn on to see whether a local should take the type most of its uses agree on rather than the most specific one a single stray use proposes. Only locals whose votes conflict change. Measure on decbench before any default change."
 example = "option lvarvote on"
 source_decompiler = "unlace"
@@ -5590,6 +5647,25 @@ tier = "analysis"
 symptoms = ["eBPF map definitions print as untyped data", "want the declared map struct and its key and value types"]
 
 [[option]]
+option = "btf_lines"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-analysis-btf"
+summary = "Run the BTF line-info comment pass: read the .BTF.ext line table of an eBPF object and attach each instruction's file:line as an instruction comment (the BPF counterpart of dwarf_lines). DISABLED by default (it adds comment lines to the output). Inert without a .BTF.ext line table; an instruction with no owning function-info record is skipped."
+use_when = "Off (default). Flip on to annotate each eBPF instruction with its source file:line from .BTF.ext."
+example = "option btf_lines on"
+source_decompiler = "unlace"
+inspiration = "Linux kernel BTF line info (.BTF.ext bpf_line_info)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["no file:line comments on eBPF instructions", "want the BPF source line of each instruction from .BTF.ext"]
+
+[[option]]
 option = "dwarfnocall"
 values = ["on", "off"]
 default = "on"
@@ -5789,7 +5865,7 @@ subphase = "analysis-hint"
 strength = "HARD"
 rewind = "P1"
 issue = "unlace-apihash-loops"
-summary = "Report the API-hash loops in each function: a loop header that multiplies by 33 is a DJB2 hint, and one that holds a rotate idiom (shift right, shift left, or) is a ROR13 hint. Each finding is a warning on the function naming the algorithm and the header block. The loop check reads only the header block's own operations, so it misses a rotate split across blocks. The recognizer does not yet recover the hash constant, so a finding cannot be resolved to an API name."
+summary = "Report the API-hash loops in each function: a loop header that multiplies by 33 is a DJB2 hint, and one that holds a rotate idiom (shift right, shift left, or) is a ROR13 hint. Each finding is a warning on the function naming the algorithm and the header block. The loop check reads only the header block's own operations, so it misses a rotate split across blocks. Each 32-bit constant that an equality compare uses is also tried against the API roster and the global symbol names under each hash algorithm; a match is reported as a warning naming the symbol."
 use_when = "Off by default. Turn on to triage shellcode or a malware loader that resolves its imports by hash: the warning marks the functions that do it. The warning is a hint, not a name, so confirm against the hash constant."
 example = "option apihash on"
 source_decompiler = "unlace"
@@ -7955,7 +8031,7 @@ subphase = "external-refinement"
 strength = "HARD"
 rewind = "P1"
 issue = "1169"
-summary = "Import only the DWARF DIEs a unit's definitions and declarations reach. The eager import snapshots every DIE of every unit and builds the types of all of them. With the option on, the DWARF pass keeps the DIEs reachable from a defined subprogram, a CU-level variable with a static address, or a declaration-only subprogram (following DW_AT_type, specification and abstract-origin links, discriminants and children); the import loop, the declared-prototype pass and the type builder then see only that set. The per-unit snapshot is still built in full, so the memory saving is not realized yet, and the output is not yet measured to be equal to the eager import: C++ qualified names walk parent DIEs that the filter can drop. A load-time env bridge (UNLACE_DWARFONDEMAND): set it before the image is loaded."
+summary = "Import only the DWARF DIEs a unit's definitions and declarations reach. The eager import snapshots every DIE of every unit and builds the types of all of them. With the option on, the DWARF pass keeps the DIEs reachable from a defined subprogram, a CU-level variable with a static address, or a declaration-only subprogram (following DW_AT_type, specification and abstract-origin links, discriminants and children); the import loop, the declared-prototype pass and the type builder then see only that set. A light pass reads only tags and edge attributes, and the snapshot skips every other DIE, so the eager map holds the reachable set; the output is not yet measured to be equal to the eager import: C++ qualified names walk parent DIEs that the filter can drop. A load-time env bridge (UNLACE_DWARFONDEMAND): set it before the image is loaded."
 use_when = "Off by default. Turn on to measure the import time of a multi-GB -g binary, and compare its output with the default before relying on it. Leave off for exports."
 example = "option dwarfondemand on"
 source_decompiler = "unlace"
@@ -8780,3 +8856,60 @@ inspiration = "C++ source has one catch per clause; the binary dispatches on the
 change_kind = "presentation-default"
 tier = "core"
 symptoms = ["a multi-clause try prints catch (MyErr ", " Other ", " ...) with the selector tests inside the handler", "a catch-all and a typed catch share one header"]
+
+[[option]]
+option = "dwarflambda"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-dwarflambda"
+summary = "Name a DWARF C++ lambda's call operator after the function it is declared in. GCC gives a lambda's closure class no DW_AT_name and names its call operator operator(), so a -g binary prints the function as a bare operator() with no scope; the symbol-table name of the same function carries the closure as a brace group that cpplambda can rename, but the DWARF name carries none. On, a nameless class type that declares an operator() member is read as a closure and spelled lambda under the function that declares it, so the DWARF name reads run::lambda::operator(). Off keeps the bare operator(). A load-time env bridge (UNLACE_DWARFLAMBDA): set it before the image is loaded."
+use_when = "Off by default: the name changes for every -g C++ lambda, and the call sites print the new scope. Turn ON when a -g build prints a lambda as operator() with no class to read it by. Turn OFF to keep the bare operator() name."
+example = "option dwarflambda on"
+source_decompiler = "unlace"
+inspiration = "A -g C++ lambda is named by its enclosing function in the symbol table; the DWARF name should carry the same scope"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["a -g C++ lambda prints as a bare operator() with no class or scope", "a call to a lambda body prints as operator()(&f, 3) with no lambda name", "cpplambda does nothing on a -g build with lambdas"]
+
+[[option]]
+option = "copyaddrarith"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P6"
+subphase = "copy-merge"
+strength = "HARD"
+rewind = "P6"
+issue = "unlace-1224"
+summary = "Keep a COPY merge from joining a value that a load or store dereferences as an address with a value that pure integer arithmetic defines. The phi merge already refuses that pair; this applies the same structural test to the COPY merge pass. Off by default, because it changes which variables merge on every binary that copies an address into a computed scalar."
+use_when = "Off by default. Flip on when a variable printed as a scalar is dereferenced elsewhere in the function, and the merged declaration is a plain integer where the source had a pointer."
+example = "option copyaddrarith on"
+source_decompiler = "unlace"
+inspiration = "unlace-1224: the phi guard landed in #1376; the COPY merge path was left out because it changes more output."
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = ["a variable that is dereferenced as a pointer is declared as a plain integer after a copy", "a scalar computed by shifts or masks is merged into a variable used as a load address"]
+
+[[option]]
+option = "typewitness"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "emit-declarations"
+strength = "HINT"
+rewind = "P9"
+issue = "1256"
+summary = "Print, above each local declaration whose type vote weighed two readings, the witness value that separates them: a value that reads one way signed and the other unsigned, or as a float and as an integer, and the reading the vote chose. The witness comes from the sign bit or the bit pattern of one, found by a search over edge values of the width."
+use_when = "Off (default). Turn on to see why a type vote picked signed over unsigned, or float over integer, for a variable."
+example = "option typewitness on"
+source_decompiler = "unlace"
+inspiration = "Counterexample-guided type explanation (the archived engine's TypeCounterexample in ssa.rs)"
+change_kind = "presentation-default"
+tier = "analysis"
+symptoms = ["a local's signedness or float type is chosen with no reason shown", "want the witness that separates the two type readings above each declaration"]

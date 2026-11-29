@@ -149,6 +149,10 @@ pub trait MergeContext: HighContext {
     fn fpu_trunc_views_enabled(&self) -> bool {
         false
     }
+    /// `copyaddrarith` (issue unlace-1224): the COPY merge also refuses an address/arithmetic pair.
+    fn copy_addr_arith_guard(&self) -> bool {
+        false
+    }
     fn fpu_trunc_view_highs(&self, _a: HighVariableId, _b: HighVariableId) -> bool {
         false
     }
@@ -156,6 +160,12 @@ pub trait MergeContext: HighContext {
         false
     }
     fn op_is_fpu_trunc_view(&self, _op: OpId) -> bool {
+        false
+    }
+    /// (unlace `registerpairs`) Whether `a` and `b` are the two 4-byte halves of
+    /// one 8-byte `PIECE`, so their partial-piece rule does not block the merge.
+    /// Default off; the Funcdata implementation answers.
+    fn register_pair_joinable(&self, _a: HighVariableId, _b: HighVariableId) -> bool {
         false
     }
     // --- HighVariable flag/type reads (the C++ direct `high->is*`/`getType`) --
@@ -727,7 +737,10 @@ impl Merge {
             if gi.group == go.group {
                 return false;
             }
-            if gi.piece_size != gi.group_size && go.piece_size != go.group_size {
+            if gi.piece_size != gi.group_size
+                && go.piece_size != go.group_size
+                && !ctx.register_pair_joinable(high_in, high_out)
+            {
                 return false;
             }
         }
@@ -1693,6 +1706,12 @@ impl Merge {
                     }
                     let h1 = ctx.vn_high(vn1).expect("merge_opcode: vn1 no high");
                     let h2 = ctx.vn_high(vn2).expect("merge_opcode: vn2 no high");
+                    if opc == OpCode::CPUI_COPY
+                        && ctx.copy_addr_arith_guard()
+                        && Self::phi_address_arith_conflict(&*ctx, h1, h2)
+                    {
+                        continue;
+                    }
                     if Self::merge_test_required(ctx, h1, h2)
                         && !(ctx.pass_hooks().fputruncviews_keeps_highs_apart)(ctx, h1, h2)
                         && !(ctx.pass_hooks().globalvalue_keeps_apart)(ctx, h1, h2)
@@ -2825,6 +2844,39 @@ impl Merge {
     /// STUB(W4-symbol): iterates `getScopeLocal()->beginMultiEntry()` and calls
     /// `findLinkedVarnodes`; the symbol scope is a W4 surface.  Driven through
     /// [`MergeContext::multi_entry_symbols`] (a boundary; recorded as a loss).
+    /// (unlace `registerpairs`) Merge the two halves of each `PIECE` whose 8-byte
+    /// output they form, when [`MergeContext::register_pair_joinable`] allows it.
+    /// With the option off no pair is joinable and nothing changes.
+    pub fn merge_register_pairs(&mut self, ctx: &mut dyn MergeContext) -> UnlaceResult<()> {
+        for op in ctx.ops_alive() {
+            if ctx.op_code(op) != OpCode::CPUI_PIECE {
+                continue;
+            }
+            let (Some(out), Some(hi), Some(lo)) =
+                (ctx.op_out(op), ctx.op_in(op, 0), ctx.op_in(op, 1))
+            else {
+                continue;
+            };
+            if !crate::registerpairs::is_pair_sizes(
+                ctx.vn_size(lo),
+                ctx.vn_size(hi),
+                ctx.vn_size(out),
+            ) {
+                continue;
+            }
+            let (Some(high_hi), Some(high_lo)) = (ctx.vn_high(hi), ctx.vn_high(lo)) else {
+                continue;
+            };
+            if high_hi == high_lo || !ctx.register_pair_joinable(high_hi, high_lo) {
+                continue;
+            }
+            if Self::merge_test_required(ctx, high_hi, high_lo) {
+                self.merge(ctx, high_hi, high_lo, false)?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn merge_multi_entry(&mut self, ctx: &mut dyn MergeContext) -> UnlaceResult<()> {
         let symbols = ctx.multi_entry_symbols();
         for sym in symbols {
@@ -2958,6 +3010,7 @@ mod tests {
     /// Per-high test state.
     #[derive(Clone, Default)]
     struct HighState {
+        group_info: Option<HighGroupInfo>,
         type_: Option<Rc<Datatype>>,
         type_lock: bool,
         addr_tied: bool,
@@ -2996,11 +3049,13 @@ mod tests {
         copy_shadow: bool,
         merged: Vec<(HighVariableId, HighVariableId, bool)>,
         persist_reads: u64,
+        pair_joinable: bool,
     }
 
     impl Mock {
         fn new() -> Mock {
             Mock {
+                pair_joinable: false,
                 highs: BTreeMap::new(),
                 vn_high: BTreeMap::new(),
                 vn_def: BTreeMap::new(),
@@ -3131,8 +3186,11 @@ mod tests {
         fn bank_update_cover_for(&mut self, h: HighVariableId) {
             self.hs_mut(h).cover_dirty = false;
         }
-        fn high_group_info(&self, _h: HighVariableId) -> Option<HighGroupInfo> {
-            None
+        fn high_group_info(&self, h: HighVariableId) -> Option<HighGroupInfo> {
+            self.hs(h).group_info
+        }
+        fn register_pair_joinable(&self, _a: HighVariableId, _b: HighVariableId) -> bool {
+            self.pair_joinable
         }
         fn high_piece(&self, h: HighVariableId) -> Option<MergePieceId> {
             self.pieces
@@ -3685,6 +3743,35 @@ mod tests {
         // high_in not input, is extraOut -> false
         assert!(!Merge::merge_test_required(&mut m, hid(1), hid(2)));
         a.extra_out = false;
+    }
+
+    /// A partial piece (4 of its 8-byte group) in group `group`.
+    fn partial_piece(group: u64) -> HighState {
+        HighState {
+            group_info: Some(HighGroupInfo {
+                group,
+                piece_size: 4,
+                group_size: 8,
+            }),
+            ..HighState::default()
+        }
+    }
+
+    #[test]
+    fn merge_test_required_partial_pieces_refused_by_default() {
+        let mut m = Mock::new();
+        add_high(&mut m, 1, partial_piece(1));
+        add_high(&mut m, 2, partial_piece(2));
+        assert!(!Merge::merge_test_required(&mut m, hid(1), hid(2)));
+    }
+
+    #[test]
+    fn merge_test_required_partial_pieces_join_for_register_pair() {
+        let mut m = Mock::new();
+        m.pair_joinable = true;
+        add_high(&mut m, 1, partial_piece(1));
+        add_high(&mut m, 2, partial_piece(2));
+        assert!(Merge::merge_test_required(&mut m, hid(1), hid(2)));
     }
 
     #[test]

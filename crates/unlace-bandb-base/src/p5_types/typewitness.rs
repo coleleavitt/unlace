@@ -128,6 +128,17 @@ pub(crate) fn counterexample(
     })
 }
 
+crate::unlace_flag!(
+    /// (unlace `typewitness`) Print the witness that separates the two readings an
+    /// ambiguous type vote weighed (signed against unsigned, or float against
+    /// integer) as a comment above the declaration. Default off.
+    TypeWitness,
+    "typewitness",
+    "Witness comments above ambiguous declarations",
+    unset: false,
+    shipped: false
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

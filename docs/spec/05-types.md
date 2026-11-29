@@ -1945,7 +1945,11 @@ member is passed that way all the time, and refusing it was measured to cost
 index and nothing else (`return a[2];`) is indistinguishable from a getter and
 does become a one-field record; its C is still exact. The same closed function also gets
 one more propagation pass when it has such a candidate and its main loop would
-end on the pass that first typed it (`wants_settle_pass`): the plateau flag is
+end on the pass that first typed it (`wants_settle_pass`). A candidate of two or
+more fields asks for that pass too, closed or not: an open function (an exported
+entry, a function reached through a pointer) whose two-field record is typed by its
+first pass alone otherwise never settles, and `ccw_mixed` (`prefersplit.toml`) is
+that case: the plateau flag is
 set only by a pass that changes nothing, and a short getter's loop ends before a
 second pass runs, so without it the synthesizer is never offered the function at
 all. A one-field record answers only for its own shape in the ledger below, and
@@ -4611,3 +4615,11 @@ name a structural shape hash gets is the canonical name for that shape (`shape_h
 The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
 name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
 judgement call and ships default off. Without `pdbtypes` it does nothing.
+
+### Whole-object retyping (`objectwiden.rs`, default off)
+
+A global or frame object that is read or written past its declared size, or through a variable index, is retyped as a whole: an array of its access size, an array of structs when the accesses repeat with a common period, or a struct with one `fld_N` member per distinct offset and `_BYTE[n]` filler for the holes. The rules are the Hex-Rays object widening (`sub_27E790` records the accesses, `sub_27AE10` synthesizes the type, `sub_27BC20` decides whether to take it).
+
+The pure rules live in `p5_types/objectwiden.rs`: `AccessMap`, `synthesize`, `widen` and the acceptance step, over plain access records. They are behind the `objwiden` option, which is **off by default**, and nothing calls them yet, so the option changes no output. The collection step (walking loads and stores on constant global addresses and frame offsets) and the reader that makes a retyped global visible to the printer are not written; the option stays off until both are, and until the datatests (675/675) and the stage corpus show no change with it off.
+
+Deviations from the origin port: a struct's size is the end of its last member, without alignment padding; arrays of structs are accepted.

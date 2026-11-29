@@ -17,6 +17,7 @@ pub mod funcdata_resolveflow;
 pub mod globalretype; // (unlace) the run's record of global objects retyped as a whole
 pub mod libcfit; // (unlace) a libc aggregate vote declines where the caller reads past its end
 pub mod lvarvote; // (unlace) a local whose uses disagree takes the type most of its votes support
+pub mod objectwiden; // (unlace) pure whole-object retyping: access map, synthesis and widening decision
 pub mod ptrfromuse; // (unlace) type a dereferenced-only function input as a pointer
 pub mod stackwordtypes;
 pub mod structheadless; // (unlace) a closed function's parameter read only past its start is a record

@@ -2618,7 +2618,7 @@ prints as `vget[q]_lane_<t>(v, n)`. At `all`, the flow walk also runs `fuse_neon
   becomes one built-in (`vaddq_s32`; integer lanes print signed);
 - a run of lane COPYs of one scalar covering a register becomes `vdup[q]_n_s<bits>`.
 
-(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(..)` when a `keccak256` user op computes the slot (a def-chain walk of at most six ops; `array(..)` when the hash preimage is one 32-byte word), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
+(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(key, slot)` when a `keccak256` user op computes the slot from a 64-byte preimage whose two words are stored in the hash's own block (a def-chain walk of at most six ops; `mapping(..)` with the slot operand otherwise, `array(..)` when the hash preimage is one 32-byte word), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
 
 (unlace `wideconst`, default on) A constant wider than 64 bits that the lifter built from
 pieces prints as one hexadecimal literal (`crates/unlace-emit/src/p9_emit/wideconst.rs`).
@@ -5311,7 +5311,12 @@ the AVX-512F and AVX-512BW forms always read a 512-bit source
 `_mm512_cvtusepi32_epi16`), and the VL forms read a 128- or 256-bit source under
 one SLEIGH name, so the printer passes the widest input's size (`intrinsic_sized`)
 and they print as `_mm_cvtepi32_epi8` (xmm source) or `_mm256_cvtepi32_epi8`
-(ymm source). The VL mask forms take the same prefix. The same-width float conversions (`vcvtdq2ps` → `_mm256_cvtepi32_ps`,
+(ymm source). The VL mask forms take the same prefix. The masked register forms of
+`vcompresspd` and `vcompressps` (AVX-512F and VL) print as `_mm<W>_mask_compress_<ty>`:
+the SLEIGH call passes the merge base, the mask and the source, so the order is
+`(src, k, a)`. Under `{z}` the merge base is zero, so the zeroing form prints with a
+zero `src` argument. The store forms keep the raw name, because they share the SLEIGH
+name with two operands. The same-width float conversions (`vcvtdq2ps` → `_mm256_cvtepi32_ps`,
 `vcvtps2dq` → `_mm256_cvtps_epi32`, `vcvttps2dq` → `_mm256_cvttps_epi32`, AVX and
 AVX2, 128 and 256 bits) are named. Their input and result differ in element
 kind, so the input kind comes from a second table (`vector_userop_in_kinds`), and
@@ -6274,7 +6279,7 @@ cells) and keep the raw form.
 
 `option godeferexit` (default off, Go images only) prints, before each `return` that a registration reaches, one statement line per deferred call that runs there, last registered first (`p9_emit/godefer_exits.rs`). A registration reaches a return when its block dominates the return block, or sits earlier in the return's own block. The raw `runtime.deferproc` call still prints; the lines are added before the return from `emit_statement` and `emit_block_if_return`. A return that reaches the expression printer without a statement line (a ctree return) gets its deferred calls inline, as `/* defer name(...) */` before the keyword.
 
-`option godefer` (default off, Go images only) prints the defer chain of a function in its header comment, after the prototype's preceding comments and before the header warnings. The function calls `runtime.deferproc` at each registration on the non-open-coded path, `runtime.deferreturn` at exit and `runtime.gorecover` for `recover()`. A function with at least one `deferproc` call gets `/* Go defer chain detected */`, or `/* Go panic recovery: defer/recover chain detected */` when it also calls `gorecover`, then one `/* defer <name>(...) */` line per distinct constant funcval, named by the function symbol at that address and `sub_<addr>` otherwise, a `/* defer <opaque funcval>(...) */` line when a funcval is not a constant, and `/* recover() */` when the frame recovers. Lines print as plain block comments, not warning slugs, and do not change the body. The registration and unwind calls keep their raw form. Open-coded defers (Go 1.14 and later) call no `deferproc` and are not named. Option off, or any non-Go image, prints the function exactly as before, so no datatest moves.
+`option godefer` (default off, Go images only) prints the defer chain of a function in its header comment, after the prototype's preceding comments and before the header warnings. The function calls `runtime.deferproc` at each registration on the non-open-coded path, `runtime.deferreturn` at exit and `runtime.gorecover` for `recover()`. A function with at least one `deferproc` call gets `/* Go defer chain detected */`, or `/* Go panic recovery: defer/recover chain detected */` when it also calls `gorecover`, then one `/* defer <name>(...) */` line per distinct constant funcval, named by the function symbol at that address and `sub_<addr>` otherwise, a `/* defer <opaque funcval>(...) */` line when a funcval is not a constant, and `/* recover() */` when the frame recovers. Lines print as plain block comments, not warning slugs, and do not change the body. The registration and unwind calls keep their raw form. Open-coded defers (Go 1.14 and later) call no `deferproc`; a function that calls a defer wrapper `<f>.deferwrap<N>` (Go 1.22 and later, the closure of each defer statement) gets `Go open-coded defer chain detected` and one `defer <wrapper>(...)` line per wrapper. Option off, or any non-Go image, prints the function exactly as before, so no datatest moves.
 
 ## (unlace) Printing through the C syntax tree
 
@@ -6825,3 +6830,7 @@ Nothing changes when the option is off.
 ## fsreadintrin (default off)
 
 A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.
+
+## dtorcall (default off)
+
+A call to an Itanium-mangled destructor (`_ZN3DogD1Ev`, `D0`, `D1`, `D2`) prints as a receiver call, `recv->~Dog();`, where the receiver is the first argument. With the option off the callee keeps its mangled spelling. The name is read by `itanium_dtor_class` in `printc/calls.rs`; only a nested name of plain identifiers is taken.

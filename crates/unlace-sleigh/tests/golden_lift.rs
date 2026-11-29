@@ -288,6 +288,24 @@ fn run_fixture(fix: &Fixture) -> Vec<String> {
 /// Set::set_context_default needs trait import in scope.
 use unlace_sleigh::translate::Translate;
 
+/// The `class` that tests/golden/triage.toml gives a lift fixture (the first `class` line after its `path` line).
+fn triage_class(file: &str) -> Option<String> {
+    let want = format!("path = \"tests/golden/vectors/lift/{file}\"");
+    let text = std::fs::read_to_string(repo_root().join("tests/golden/triage.toml"))
+        .unwrap_or_else(|e| panic!("read tests/golden/triage.toml: {e}"));
+    let mut found = false;
+    for line in text.lines().map(str::trim) {
+        if line == want {
+            found = true;
+        } else if found {
+            if let Some(rest) = line.strip_prefix("class = \"") {
+                return rest.strip_suffix('"').map(str::to_owned);
+            }
+        }
+    }
+    None
+}
+
 macro_rules! fixture_test {
     ($name:ident, $file:literal) => {
         #[test]
@@ -298,6 +316,7 @@ macro_rules! fixture_test {
                 .unwrap_or_else(|e| panic!("read fixture {}: {e}", path.display()));
             let fix = parse_fixture(&text);
             let got = run_fixture(&fix);
+            let class = triage_class($file);
             if got != fix.expected {
                 // Report the first divergence for a readable failure.
                 let n = got.len().min(fix.expected.len());
@@ -327,6 +346,11 @@ macro_rules! fixture_test {
                     $file,
                     got.len(),
                     fix.expected.len()
+                );
+            } else if class.as_deref() != Some("exact-pass") {
+                panic!(
+                    "fixture {} matches exactly but tests/golden/triage.toml classes it {:?}; reclassify it as exact-pass",
+                    $file, class
                 );
             }
         }

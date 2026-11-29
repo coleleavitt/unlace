@@ -1060,6 +1060,10 @@ impl PrintC {
             self.pointer_decls
                 .record(name, &decl_type, &decl_back, array_count.is_some());
             self.emit.tag_line();
+            if let Some(text) = witness_comment(fd, arch, *high) {
+                self.emit.print(&text, SyntaxHighlight::CommentColor);
+                self.emit.tag_line();
+            }
             let id = self.emit.begin_var_decl(&markup);
             match self.lang().forms.decl {
                 crate::lang::DeclForm::CTypeThenName => {
@@ -1574,4 +1578,21 @@ impl PrintC {
             None => ((("undefined1".to_string(), String::new()), None), None),
         }
     }
+}
+
+/// (unlace `typewitness`) The comment line above the declaration of `high` when the
+/// option is on and the vote that typed it weighed two readings.
+fn witness_comment(
+    fd: &Funcdata,
+    arch: &Architecture,
+    high: crate::context::HighVariableId,
+) -> Option<String> {
+    if !arch
+        .unlace_options
+        .get::<crate::typewitness::TypeWitness>()
+        .0
+    {
+        return None;
+    }
+    crate::typevote::witness_text(fd.get_address().get_offset(), high.0)
 }

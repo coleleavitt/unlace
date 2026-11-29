@@ -2655,7 +2655,7 @@ strength = "HINT"
 rewind = "P6"
 issue = "1170"
 summary = "Join two adjacent, aligned 4-byte stack scalars into one 8-byte hint during the stack-layout merge, so a single 8-byte read over the pair is not split across two symbols."
-use_when = "Off by default. The join does not check that a use reads the pair whole (Hex-Rays' straighten callback does), so it is a reading, not a fact. Turn it on for a binary whose 8-byte locals print as two int locals, then compare the output: a separate pair of int locals that happens to sit aligned and adjacent is joined too."
+use_when = "Off by default. The join needs an 8-byte LOAD or STORE of the pair's frame address to start at the lower word, so one access covers both halves; an 8-byte CALL argument does not count yet. Turn it on for a binary whose 8-byte locals print as two int locals, then compare the output."
 example = "option straightenpairs on"
 source_decompiler = "unlace"
 inspiration = "Hex-Rays straighten lvar pairs (sub_4B56B0, sub_4A4E50): an adjacent pair of lvar entries joins into one typed record when the joined type reads back as one whole at the use"
@@ -3232,6 +3232,25 @@ inspiration = "angr SAILR phoenix._last_resort_refinement (crossing/secondary/ot
 change_kind = "structure-recovery"
 tier = "transform"
 symptoms = ["more gotos than angr on a function forced to virtualize several edges", "goto cut at an awkward edge where a dominance/post-dominator ordering exposes more structure"]
+
+[[option]]
+option = "regionorphanjoin"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1261"
+summary = "When the region structurer would strand (a goto target orphaned by an if-goto has no edges left), join the remaining goto-only components into one flat sequence instead of failing the whole function to CollapseStructure."
+use_when = "Set ON to try to structure a function that the region structurer currently falls back on because of an orphaned goto target. Default OFF: byte-identical to the stranded fallback."
+example = "option regionorphanjoin on"
+source_decompiler = "unlace"
+inspiration = "Ghidra goto rendering: a goto target is reached by its label, not by an edge"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = ["a function that falls back to the collapse structurer because the region walk strands an if-goto target", "a goto-heavy function whose region structuring fails on an orphaned goto target"]
 
 [[option]]
 option = "domemit"

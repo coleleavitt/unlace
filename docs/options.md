@@ -426,6 +426,8 @@ Three tiers:
 | secondary loop exits rendered as gotos rather than break statements | [`regionlooprefine`](#regionlooprefine----on--off-default-on) |
 | more gotos than angr on a function forced to virtualize several edges | [`regionedgeorder`](#regionedgeorder----on--off-default-off) |
 | goto cut at an awkward edge where a dominance/post-dominator ordering exposes more structure | [`regionedgeorder`](#regionedgeorder----on--off-default-off) |
+| a function that falls back to the collapse structurer because the region walk strands an if-goto target | [`regionorphanjoin`](#regionorphanjoin----on--off-default-off) |
+| a goto-heavy function whose region structuring fails on an orphaned goto target | [`regionorphanjoin`](#regionorphanjoin----on--off-default-off) |
 | a goto-heavy function where a dominator-ordered walk would fold more of the structure | [`domemit`](#domemit----on--off-default-off) |
 | the region walk leaves gotos that a dominator walk could place differently | [`domemit`](#domemit----on--off-default-off) |
 | goto to an if-clause reached only on the false branch | [`regionifthenfalse`](#regionifthenfalse----on--off-default-off) |
@@ -2478,7 +2480,7 @@ The control surface: each of these can make output worse on the wrong source sha
 
 - **Symptoms:** an 8-byte stack local prints as two int locals at adjacent offsets; a long long local is split into a low and a high int in the same stack frame.
 - **What it does:** Join two adjacent, aligned 4-byte stack scalars into one 8-byte hint during the stack-layout merge, so a single 8-byte read over the pair is not split across two symbols.
-- **When to flip:** Off by default. The join does not check that a use reads the pair whole (Hex-Rays' straighten callback does), so it is a reading, not a fact. Turn it on for a binary whose 8-byte locals print as two int locals, then compare the output: a separate pair of int locals that happens to sit aligned and adjacent is joined too.
+- **When to flip:** Off by default. The join needs an 8-byte LOAD or STORE of the pair's frame address to start at the lower word, so one access covers both halves; an 8-byte CALL argument does not count yet. Turn it on for a binary whose 8-byte locals print as two int locals, then compare the output.
 - **Where / provenance:** P6/word-pair-join · unlace · new-analysis · 1170
 - **Example:** `option straightenpairs on`
 
@@ -2641,6 +2643,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Set ON (with regionstructure on, its prerequisite) when a goto-heavy function would render with fewer gotos under a smarter virtualization order — i.e. the structurer is forced to virtualize multiple edges and the bucketing/post-dominator order exposes more structure than the address tiebreak. Default OFF: byte-identical to regionstructure's existing H1/H3 + address ordering. The caps bound the post-dominator cost; above them only the H1/H3 + node-order tiebreak applies (no regression).
 - **Where / provenance:** P8/goto-quality · angr · structure-recovery · angr-sailr-edge-ordering
 - **Example:** `option regionedgeorder on`
+
+### `regionorphanjoin` -- on | off, default `off`
+
+- **Symptoms:** a function that falls back to the collapse structurer because the region walk strands an if-goto target; a goto-heavy function whose region structuring fails on an orphaned goto target.
+- **What it does:** When the region structurer would strand (a goto target orphaned by an if-goto has no edges left), join the remaining goto-only components into one flat sequence instead of failing the whole function to CollapseStructure.
+- **When to flip:** Set ON to try to structure a function that the region structurer currently falls back on because of an orphaned goto target. Default OFF: byte-identical to the stranded fallback.
+- **Where / provenance:** P8/goto-quality · unlace · structure-recovery · 1261
+- **Example:** `option regionorphanjoin on`
 
 ### `domemit` -- on | off, default `off`
 

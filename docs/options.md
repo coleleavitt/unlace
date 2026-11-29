@@ -1708,7 +1708,7 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · presentation-default · bitidioms
 - **Example:** `--option bitidioms off`
 
-### `minmax` -- on | off, default `off`
+### `minmax` -- on | off, default `on`
 
 - **Symptoms:** a branch-free minimum prints as b + ((a - b) & ((a - b) >> 31)); a branch-free maximum prints as a - ((a - b) & ((a - b) >> 31)); a cmov-style min or max of two ints prints as a shift, a mask and an add.
 - **What it does:** Print a branch-free min or max, written as arithmetic on the sign of a difference, as min(a, b) or max(a, b). With d = a - b and s = d >> (W - 1) (arithmetic), b + (d & s) is min(a, b) and a - (d & s) is max(a, b): a compiler lowers `a < b ? a : b` without a branch to that form. The rule matches an INT_ADD of b and d & s, or an INT_SUB of a and d & s, where d is the INT_SUB of a and b and s is the sign of d, and rewrites the op in place into the builtin call min(a, b) or max(a, b) (signed). It is exact only when a - b does not overflow, the case the sign of d assumes, so it is a judgement call and off by default.

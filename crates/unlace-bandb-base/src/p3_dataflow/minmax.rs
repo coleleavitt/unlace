@@ -29,7 +29,7 @@ crate::unlace_flag!(
     "minmax",
     "Branch-free min and max",
     unset: false,
-    shipped: false
+    shipped: true
 );
 
 /// `(l, r)` when `vn` is defined by a two-input `code` op.

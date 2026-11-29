@@ -26,6 +26,7 @@ hex = '89f829f089c2c1fa1f21c289f001d0c389f829f089c2c1fa1f21c289f829d0c3'
 
 [script]
 commands = [
+    'option minmax off',
     'lo fu mn',
     'decompile',
     'print C',

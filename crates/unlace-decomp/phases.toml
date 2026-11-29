@@ -6125,7 +6125,7 @@ symptoms = "a call result declared long and dereferenced as *(T *)(v1 + k)|a poi
 [[settable]]
 option = "ptrfromscaled"
 values = "on|off"
-default = "off"
+default = "on"
 destructive = false
 phase = "P5"
 subphase = "type-propagation"

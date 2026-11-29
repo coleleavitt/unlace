@@ -2773,6 +2773,13 @@ fn decompile_func_full_with_objects_inner(
         if let Some(expop) = arch.symboltab.function_extra_pop_across_scopes(&entry_addr) {
             fd.get_func_proto_mut().set_extra_pop(expop);
         }
+        // (unlace `sppin`) The user's stack-pointer pins for this function's solve.
+        if let Some(space) = entry_addr.get_space().cloned() {
+            for (&off, &delta) in &arch.unlace_tables.get::<crate::spsolve::StackPins>().0 {
+                fd.get_override_mut()
+                    .insert_stack_pin(Address::new(space.clone(), off), delta);
+            }
+        }
         let go_string_input = if arch
             .unlace_options
             .get::<crate::analysisgates::Godwarfsig>()

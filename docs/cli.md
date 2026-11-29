@@ -6193,6 +6193,8 @@ counted on stderr. The exception is GCC's `crtstuff.c` helpers (`deregister_tm_c
 `register_tm_clones`, `__do_global_dtors_aux`, `frame_dummy`), which are named from
 their local symbols so a `crtbegin*.o` yields them.
 
+That needs a `crtbegin*.o` whose `.symtab` still has the helpers as local symbols. The GCC 15 crt objects on the test host (Gentoo, `/usr/lib/gcc/x86_64-pc-linux-gnu/15/`) do not: `crtbeginS.o`, `crtbegin.o` and `crtbeginT.o` carry no local function symbols and no helper names, so `flirt make` yields zero patterns from them. `crt1.o` yields `_start` and `_dl_relocate_static_pie`. Until a crt object with the helper symbols is found, the four helpers stay unnamed in the signature, and the owner decision is to keep any shipped startup signature off the default path (behind `UNLACE_FLIRT_SIGS`).
+
 `--sig` also writes the binary signature file (format version 10, uncompressed)
 that `--option flirt on` reads through `UNLACE_FLIRT_SIGS`. `--libname` sets the
 library name in its header; the default is the first input's file stem. All

@@ -1,0 +1,109 @@
+# Unlace: MSVC x64 C++ exception scopes (#1141), options msvceh and itaniumeh
+# (both default off). The script loads the committed msvceh_x64.exe (cl /EHsc
+# /O1, source msvceh_x64.cpp beside it; no symbols, so functions load by
+# address): thrower 0x140001000 throws Err, Derived or int; catcher
+# 0x14000109f has one try with catch (Err &), catch (Base &) and catch (...);
+# rethrower 0x14000112f wraps thrower in try/catch (...) { throw; }, and its
+# catch funclet is 0x14000114f.
+#
+# Asserts #1-#2 are the off pass: no try regions and no FuncInfo comments.
+# Asserts #3-#10 are the on pass: the catcher's three clauses share one try
+# (#3, #4), in handler order with no bare unwind tests left (#5); throw sites
+# name their ThrowInfo type (#6); the rethrower prints try/catch (...) with
+# the inlined rethrow (#7, #8) and its funclet is named and commented (#9,
+# #10).
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'harness_stub' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'clear architecture',
+    'load file crates/unlace-analysis/tests/fixtures/msvceh_x64.exe',
+    'option msvceh off',
+    'option itaniumeh off',
+    'read symbols',
+    'load addr 0x14000109f',
+    'decompile',
+    'print C',
+    'load addr 0x14000112f',
+    'decompile',
+    'print C',
+    'clear architecture',
+    'load file crates/unlace-analysis/tests/fixtures/msvceh_x64.exe',
+    'option msvceh on',
+    'option itaniumeh on',
+    'read symbols',
+    'load addr 0x140001000',
+    'decompile',
+    'print C',
+    'load addr 0x14000109f',
+    'decompile',
+    'print C',
+    'load addr 0x14000112f',
+    'decompile',
+    'print C',
+    'load addr 0x14000114f',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'msvceh #1: try regions print only in the on pass (catcher, rethrower)'
+count = 2
+literal = 'try {'
+
+[[match]]
+name = 'msvceh #2: FuncInfo header comments print only in the on pass (catcher, rethrower)'
+count = 2
+regex = '/\* eh: try \(states 0-0\)'
+
+[[match]]
+name = 'msvceh #3: the catcher header lists every handler'
+count = 1
+literal = 'catch (Err &) -> 0x1400010c7, catch (Base &) -> 0x1400010eb, catch (...) -> 0x14000110d'
+
+[[match]]
+name = 'msvceh #4: the catcher chains a typed clause per handler off its try'
+count = 2
+regex = '^\s*\} catch \((Err|Base) &\) \{$'
+
+[[match]]
+name = 'msvceh #5: no exceptional edge prints as a bare if'
+count = 0
+regex = 'if \(!?eh_unwinding'
+
+[[match]]
+name = 'msvceh #6: throw sites name their ThrowInfo type'
+count = 3
+regex = '/\* throw (int|Derived|Err) \*/'
+
+[[match]]
+name = 'msvceh #7: the rethrower catches everything'
+count = 2
+literal = '} catch (...) {'
+
+[[match]]
+name = 'msvceh #8: throw; prints in the inlined clause and the funclet'
+count = 2
+literal = 'throw; // no-return'
+
+[[match]]
+name = 'msvceh #9: the funclet is named after its parent'
+count = 1
+literal = 'void sub_14000112f$catch$0(void) // no-return'
+
+[[match]]
+name = 'msvceh #10: the funclet comments its throw; as a rethrow'
+count = 1
+literal = '/* rethrow */'

@@ -14,6 +14,9 @@ Three tiers:
 
 | If the output shows... | Try |
 |---|---|
+| a stack canary reads as `*(long *)(v2 + 0x28)` | [`fsreadintrin`](#fsreadintrin----on--off-default-off) |
+| an fs_offset local appears with no declaration meaning | [`fsreadintrin`](#fsreadintrin----on--off-default-off) |
+| a gs read at a constant offset prints as a raw pointer cast | [`fsreadintrin`](#fsreadintrin----on--off-default-off) |
 | (item *)&p[-1] where the source has container_of(p, struct item, node) | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
 | a list or embedded-member pointer is cast to its struct with a negative index or offset | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
 | CONTAINING_RECORD(Entry, T, Links) prints as (T *)((char *)Entry - 0x10) | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
@@ -341,6 +344,8 @@ Three tiers:
 | a long long equality on i386 prints as an OR of two XORs compared with 0, over four int parameters | [`pairparam`](#pairparam----on--off-default-on) |
 | a long long parameter on 32-bit ARM prints as two int parameters in r0 and r1 or r2 and r3 | [`armpairparam`](#armpairparam----on--off-default-on) |
 | a 64-bit compare on 32-bit ARM prints as an SBORROW4 or CONCAT44 chain over two register parameters | [`armpairparam`](#armpairparam----on--off-default-on) |
+| an 8-byte stack local prints as two int locals at adjacent offsets | [`straightenpairs`](#straightenpairs----on--off-default-off) |
+| a long long local is split into a low and a high int in the same stack frame | [`straightenpairs`](#straightenpairs----on--off-default-off) |
 | a long long compare on i386 prints as branches over four int parameters that compare the high words before the low words | [`pairbranch`](#pairbranch----on--off-default-off) |
 | a long long equality prints as a0 == a2 && a1 == a3 over four int parameters | [`pairbranch`](#pairbranch----on--off-default-off) |
 | a strlen-like loop function prints void and its counter is declared with the return register's storage | [`retindexuse`](#retindexuse----off--bpf--bpfsass--on-default-bpfsass) |
@@ -408,11 +413,16 @@ Three tiers:
 | accept and fork retries obscure a server's main loop | [`loopcontinue`](#loopcontinue----on--off-default-on) |
 | goto label_N; inside a while loop where label_N: is the loop condition | [`loopcontinue`](#loopcontinue----on--off-default-on) |
 | a do-while body jumps to an empty label in front of the loop test | [`loopcontinue`](#loopcontinue----on--off-default-on) |
+| goto out of while(1) where the loop also breaks on the same condition | [`loopexitmerge`](#loopexitmerge----on--off-default-off) |
+| code after a loop re-tests the loop's own exit condition | [`loopexitmerge`](#loopexitmerge----on--off-default-off) |
+| goto label_N; after a while(1) loop that exits by break on the same test | [`loopexitmerge`](#loopexitmerge----on--off-default-off) |
 | goto-heavy multi-exit loop where angr recovers a clean while/for with break/continue | [`regionlooprefine`](#regionlooprefine----on--off-default-on) |
 | irreducible or multi-latch loop falls back to raw gotos instead of folding | [`regionlooprefine`](#regionlooprefine----on--off-default-on) |
 | secondary loop exits rendered as gotos rather than break statements | [`regionlooprefine`](#regionlooprefine----on--off-default-on) |
 | more gotos than angr on a function forced to virtualize several edges | [`regionedgeorder`](#regionedgeorder----on--off-default-off) |
 | goto cut at an awkward edge where a dominance/post-dominator ordering exposes more structure | [`regionedgeorder`](#regionedgeorder----on--off-default-off) |
+| goto to an if-clause reached only on the false branch | [`regionifthenfalse`](#regionifthenfalse----on--off-default-off) |
+| one-armed if rendered as a goto around the body | [`regionifthenfalse`](#regionifthenfalse----on--off-default-off) |
 | crossing goto from the else arm back into the then arm's shared clause | [`condfold`](#condfold----off--on--wide-default-on) |
 | goto plus label into the shared body of a guard cascade whose arms reconverge | [`condfold`](#condfold----off--on--wide-default-on) |
 | nested if where angr emits one compound short-circuit condition | [`condfold`](#condfold----off--on--wide-default-on) |
@@ -607,6 +617,9 @@ Three tiers:
 | obfuscated arithmetic over seven or more inputs that option mba leaves as xor and and soup | [`mbawide`](#mbawide----on--off-default-off) |
 | a linear mba whose terms share a boolean function over more than six variables | [`mbawide`](#mbawide----on--off-default-off) |
 | a sum of conjunctions over many variables where a plain linear combination is expected | [`mbawide`](#mbawide----on--off-default-off) |
+| obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup | [`mbaoracle`](#mbaoracle----on--off-default-off) |
+| a nonlinear mba whose tree has more than three leaves and a short simplest form | [`mbaoracle`](#mbaoracle----on--off-default-off) |
+| products of bitwise terms over four or more variables that hide a plain sum or product | [`mbaoracle`](#mbaoracle----on--off-default-off) |
 | a long long local on a 32-bit target prints as CONCAT44 of two variables | [`pairlocal`](#pairlocal----on--off-default-off) |
 | CONCAT44(v13, v12) after an if where each half is set on every path | [`pairlocal`](#pairlocal----on--off-default-off) |
 | a 64-bit sum or compare reads CONCAT44 of a sign-extended pair | [`pairlocal`](#pairlocal----on--off-default-off) |
@@ -743,10 +756,14 @@ Three tiers:
 | an os_log call prints a stack buffer address and a byte count instead of its arguments | [`oslog`](#oslog----on--off-default-on) |
 | _os_log_impl(0x100000000,...,&v1,8) with v1 = 0x4000100 before it | [`oslog`](#oslog----on--off-default-on) |
 | the first argument of _os_log_impl or _os_log_internal is a raw image address | [`oslog`](#oslog----on--off-default-on) |
+| a 32-bit function's stack offsets after one call are wrong by a fixed amount, and the solve leaves the pop unknown | [`sppin`](#sppin----addrdeltaaddrdelta-default-off) |
+| a user knows the stack delta at one instruction and wants the solve to use it | [`sppin`](#sppin----addrdeltaaddrdelta-default-off) |
 | a 32-bit ELF function declares a `// esp` variable and writes call arguments through it, e.g. *(int *)&v6[-8] = v3; | [`spsolve`](#spsolve----on--off-default-on-destructive-opt-in) |
 | a call to a function that returns a struct prints with no arguments, e.g. mk();, and the next call takes the wrong local | [`spsolve`](#spsolve----on--off-default-on-destructive-opt-in) |
 | code after a call to an abort or assert-failure helper is merged into the other branch with a v = &Stack... assignment | [`spsolve`](#spsolve----on--off-default-on-destructive-opt-in) |
 | a parameter read after a call through a function pointer prints as an unassigned local | [`spsolve`](#spsolve----on--off-default-on-destructive-opt-in) |
+| a run of if (x == K) r = valK; tests on one value | [`cmovswitch`](#cmovswitch----on--off-default-off) |
+| a compiler cmov cascade for a small dense switch | [`cmovswitch`](#cmovswitch----on--off-default-off) |
 | if (c) { return 1; } else { return 0; } where the source returns the comparison | [`boolreturn`](#boolreturn----on--off-default-on) |
 | a predicate function prints as an if/else of two constant returns | [`boolreturn`](#boolreturn----on--off-default-on) |
 | if (c) return 0; ... return 1; where the source has return a && b; | [`boolreturn`](#boolreturn----on--off-default-on) |
@@ -774,6 +791,9 @@ Three tiers:
 | a struct copy prints as memcpy(d,s,0x18) where both sides have the same struct type | [`structassign`](#structassign----on--off-default-off) |
 | a by-value struct assignment or return reads as a memcpy call | [`structassign`](#structassign----on--off-default-off) |
 | memcpy(&v1,a0,sizeof) copies one whole record into a local of that record type | [`structassign`](#structassign----on--off-default-off) |
+| a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow | [`nzmknown`](#nzmknown----on--off-default-off) |
+| a shift or mask keeps a bit that a known-zero input bit has already cleared | [`nzmknown`](#nzmknown----on--off-default-off) |
+| a rule that tests a non-zero mask misses a fold that the known bits prove | [`nzmknown`](#nzmknown----on--off-default-off) |
 | rule pools spend most of their time re-testing ops nothing changed | [`dirtypool`](#dirtypool----on--off-default-off) |
 | a large function's simplification repeats full sweeps for a handful of rewrites | [`dirtypool`](#dirtypool----on--off-default-off) |
 | a call to IsDebuggerPresent or ptrace prints as an ordinary call with nothing to say it is a debugger probe | [`antidebug`](#antidebug----off--warn-default-off) |
@@ -792,6 +812,8 @@ Three tiers:
 | a function returning a long long sum prints void on xtensa | [`carryuse`](#carryuse----on--off-default-on) |
 | a 64-bit add whose carry is a bgeu branch loses the return value | [`carryuse`](#carryuse----on--off-default-on) |
 | mul_wide returns void after call8 __umulsidi3 | [`carryuse`](#carryuse----on--off-default-on) |
+| goto L inside an if arm reached from outside the arm | [`guardgotosites`](#guardgotosites----on--off-default-off) |
+| goto label_N; where the label sits inside a sibling if branch | [`guardgotosites`](#guardgotosites----on--off-default-off) |
 | a this of a std container prints as a bare vector | [`cppclassargs`](#cppclassargs----on--off-default-off) |
 | a template class's this prints without its template arguments | [`cppclassargs`](#cppclassargs----on--off-default-off) |
 | vector *this where std::vector<int> *this is meant | [`cppclassargs`](#cppclassargs----on--off-default-off) |
@@ -940,6 +962,8 @@ Three tiers:
 | dwarf function/global names and typed signatures ignored | [`dwarf`](#dwarf----on--off-default-on) |
 | no /* file:line */ source-location comments in the output | [`dwarf_lines`](#dwarf_lines----on--off-default-off) |
 | want each instruction annotated with its dwarf source line | [`dwarf_lines`](#dwarf_lines----on--off-default-off) |
+| eBPF map definitions print as untyped data | [`btf_types`](#btf_types----on--off-default-off) |
+| want the declared map struct and its key and value types | [`btf_types`](#btf_types----on--off-default-off) |
 | a clang -O2 static function's dwarf prototype names a parameter the body never reads | [`dwarfnocall`](#dwarfnocall----on--off-default-on) |
 | a parameter renders under the name of the one before it | [`dwarfnocall`](#dwarfnocall----on--off-default-on) |
 | callers of an optimized static function pass an undefined extra argument | [`dwarfnocall`](#dwarfnocall----on--off-default-on) |
@@ -968,12 +992,16 @@ Three tiers:
 | unlace strings or functions on a TE image finds no strings and no functions beyond the entry | [`objectview`](#objectview----on--off-default-on) |
 | a raw firmware image decompiles with every string as a bare address | [`objectview`](#objectview----on--off-default-on) |
 | prologue-only functions in a raw image are never discovered | [`objectview`](#objectview----on--off-default-on) |
+| a stripped loader's hash loop shows as an ordinary loop with no hint | [`apihash`](#apihash----on--off-default-off) |
+| functions that resolve imports by hash carry no marker | [`apihash`](#apihash----on--off-default-off) |
 | stripped static-linked library function stays sub_<addr> although its fingerprint is known | [`fid`](#fid----on--off--strict-default-off) |
 | no .fid database renames applied in a stripped binary | [`fid`](#fid----on--off--strict-default-off) |
 | a function named from a .fid database keeps a0/a1 parameters and recovered types | [`fid`](#fid----on--off--strict-default-off) |
 | a stripped static binary lists libc functions as sub_<addr> | [`flirt`](#flirt----on--off-default-off) |
 | unlace cannot use flirt .sig signatures | [`flirt`](#flirt----on--off-default-off) |
 | memcpy and printf in a static binary have no names | [`flirt`](#flirt----on--off-default-off) |
+| a call through a PE import slot shows the name the image imports, not the symbol a forwarder in the same image lands on | [`peforwardnames`](#peforwardnames----on--off-default-off) |
+| a PE DLL that forwards its exports to another symbol in the same image has no note of the landing name | [`peforwardnames`](#peforwardnames----on--off-default-off) |
 | a stripped static binary calls sub_<addr>(fd,buf,len,0) where the source called recv or send | [`syscallwrappers`](#syscallwrappers----on--off-default-on) |
 | socket, connect, sendto or close in a static glibc or musl binary have no names | [`syscallwrappers`](#syscallwrappers----on--off-default-on) |
 | a buffer passed to send in a stripped static binary is typed unsigned short[] or int[] instead of char[] | [`syscallwrappers`](#syscallwrappers----on--off-default-on) |
@@ -1161,6 +1189,9 @@ Three tiers:
 | pdb symbol names not applied to a pe | [`pdb`](#pdb----on--off-default-on) |
 | a .pdb beside the exe is ignored | [`pdb`](#pdb----on--off-default-on) |
 | windows function names need unlace_pdb_path to be set by hand | [`pdb`](#pdb----on--off-default-on) |
+| the same struct has two names in sibling dlls with matching pdb files | [`pdbunify`](#pdbunify----on--off-default-off) |
+| a struct name from a sibling dll appears in the output of this image | [`pdbunify`](#pdbunify----on--off-default-off) |
+| struct names differ between windows binaries built from the same headers | [`pdbunify`](#pdbunify----on--off-default-off) |
 | a windows pe with a matching .pdb still shows param_N and local_N | [`pdbtypes`](#pdbtypes----on--off-default-off) |
 | pdb types and struct layouts not applied | [`pdbtypes`](#pdbtypes----on--off-default-off) |
 | pdb function prototypes ignored | [`pdbtypes`](#pdbtypes----on--off-default-off) |
@@ -1219,6 +1250,8 @@ Three tiers:
 | a global described by DWARF as a struct renders as raw offsets off its address | [`dwarfglobaltypes`](#dwarfglobaltypes----on--off-default-off) |
 | a DWARF-typed pointer global is a long or undefined8 | [`dwarfglobaltypes`](#dwarfglobaltypes----on--off-default-off) |
 | a -g binary's globals have names but not types | [`dwarfglobaltypes`](#dwarfglobaltypes----on--off-default-off) |
+| loading a multi-GB -g binary spends its time importing DWARF types no function uses | [`dwarfondemand`](#dwarfondemand----on--off-default-off) |
+| a -g binary's DWARF import takes minutes before the first function decompiles | [`dwarfondemand`](#dwarfondemand----on--off-default-off) |
 | a call to a library function passes 1 where the header names an enum member | [`dwarfdecls`](#dwarfdecls----on--off-default-on) |
 | an import declared in the binary's DWARF still has an inferred prototype | [`dwarfdecls`](#dwarfdecls----on--off-default-on) |
 | a call to an import drops an argument or passes CONCAT44 garbage in a -g binary | [`dwarfdecls`](#dwarfdecls----on--off-default-on) |
@@ -1317,6 +1350,12 @@ Three tiers:
 | a value from recv or getenv reaches system or popen with no warning | [`taintcheck`](#taintcheck----on--off-default-off) |
 | an input-controlled argument to execl or execve is not flagged | [`taintcheck`](#taintcheck----on--off-default-off) |
 | a command sink fed by a network read needs a manual trace | [`taintcheck`](#taintcheck----on--off-default-off) |
+| a branch on a key or nonce parameter is not flagged | [`ctcheck`](#ctcheck----off--on---default-off) |
+| a table lookup indexed by a secret parameter is not flagged | [`ctcheck`](#ctcheck----off--on---default-off) |
+| a shift by a secret parameter amount is not flagged | [`ctcheck`](#ctcheck----off--on---default-off) |
+| a function prints as one loop over a state variable with a long if-else chain | [`deflatten`](#deflatten----on--off-default-off) |
+| the state constants of a flattened function are not listed | [`deflatten`](#deflatten----on--off-default-off) |
+| the case block for a state value is unknown when reading a flattened function | [`deflatten`](#deflatten----on--off-default-off) |
 | a variadic function has fourteen parameters a0..a13 | [`varargsave`](#varargsave----on--off-default-off) |
 | if (al) guards stores of xmm registers in a printf wrapper | [`varargsave`](#varargsave----on--off-default-off) |
 | va_list fields are assigned 8 and 0x30 by hand | [`varargsave`](#varargsave----on--off-default-off) |
@@ -1538,6 +1577,9 @@ Three tiers:
 | many case labels that only goto the code default: runs | [`switchmerge`](#switchmerge----on--off-default-on) |
 | one source switch printed as several nested switches | [`switchmerge`](#switchmerge----on--off-default-on) |
 | case N: goto label_X; next to default: label_X: | [`switchmerge`](#switchmerge----on--off-default-on) |
+| every public function of a solc contract prints as a bare jump or sub_ label | [`evmselectors`](#evmselectors----off--on---default-off) |
+| a dispatcher branch does not say which function it selects | [`evmselectors`](#evmselectors----off--on---default-off) |
+| a reader cannot tell which function an EVM dispatcher entry is | [`evmselectors`](#evmselectors----off--on---default-off) |
 | a debug build shows a generic register name where the DWARF information names a local | [`honestgaps`](#honestgaps----on--off-default-off) |
 | a function with unimplemented instructions says so in its header but not where | [`honestgaps`](#honestgaps----on--off-default-off) |
 | the real-binary harness cannot tell which functions lost information | [`honestgaps`](#honestgaps----on--off-default-off) |
@@ -1552,6 +1594,14 @@ Three tiers:
 ## Toggleable transforms
 
 The control surface: each of these can make output worse on the wrong source shape, so each stays flippable.
+
+### `fsreadintrin` -- on | off, default `off`
+
+- **Symptoms:** a stack canary reads as `*(long *)(v2 + 0x28)`; an fs_offset local appears with no declaration meaning; a gs read at a constant offset prints as a raw pointer cast.
+- **What it does:** Print a load through the x86 segment base at a constant offset as the compiler intrinsic, `__readfsqword(0x28)` for the eight-byte load of the stack canary, `__readgsdword(0x14)` for a four-byte load through GS, instead of the raw cast `*(long *)(v2 + 0x28)` with `v2` an untyped `fs_offset` local. The width suffix follows the loaded value (byte, word, dword, qword). Only a load whose address is the FS or GS register input plus a constant takes the form; a non-constant offset keeps the naming the `tlsnames` pass gives it.
+- **When to flip:** Off by default. Turn on when the output is read as C and the stack canary or another fs/gs read should look like the intrinsic a compiler emits (__readfsqword). Leave it off to keep the cast form that a diff against unlace's default output expects.
+- **Where / provenance:** P9/pointer-notation · unlace · presentation-option · unlace-fsreadintrin
+- **Example:** `option fsreadintrin on`
 
 ### `containerof` -- on | container_of | containing_record | off, default `off`
 
@@ -1892,7 +1942,7 @@ The control surface: each of these can make output worse on the wrong source sha
 ### `barrierintrinsics` -- on | off, default `off`
 
 - **Symptoms:** a PowerPC lwsync prints as sync(1) where the source called __lwsync; a PowerPC isync prints as instructionSynchronize() where the source called __isync; a PowerPC ptesync prints as sync(2) where the source called __ptesync.
-- **What it does:** Print barrier and sync user ops under the builtin names the source called. On PowerPC, a sync user op whose L operand is 0, 1 or 2 prints as the GCC and Clang barrier builtin __sync, __lwsync or __ptesync, and an instructionSynchronize user op as __isync. On MIPS, SYNC prints as _sync(stype), and on RISC-V sfence.vma prints as _sfence(rs1, rs2), the names the Hex-Rays plugins print. Only the spelling of the call changes: the SLEIGH user ops keep their operands and their place in the flow.
+- **What it does:** Print barrier and sync user ops under the builtin names the source called. On PowerPC, a sync user op whose L operand is 0, 1 or 2 prints as the GCC and Clang barrier builtin __sync, __lwsync or __ptesync, and an instructionSynchronize user op as __isync. On MIPS, SYNC prints as _sync(stype) and synci prints as _synci(addr), and on RISC-V sfence.vma prints as _sfence(rs1, rs2) and a full fence (rw,rw or iorw,iorw) prints as atomic_thread_fence(), the names the Hex-Rays plugins print. Only the spelling of the call changes: the SLEIGH user ops keep their operands and their place in the flow.
 - **When to flip:** Off by default, so the output keeps the SLEIGH names sync(L) and instructionSynchronize() and existing consumers see no change. Turn on to read PowerPC, MIPS and RISC-V barrier code under the names the source called, which separates lwsync and ptesync from a full sync; a sync whose operand is not a constant keeps its SLEIGH name.
 - **Where / provenance:** P9/naming-policy · unlace · presentation-default · unlace-barrierintrinsics
 - **Example:** `option barrierintrinsics on`
@@ -2377,6 +2427,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P4/prototype-source · unlace · new-analysis · pairparam
 - **Example:** `option armpairparam off`
 
+### `straightenpairs` -- on | off, default `off`
+
+- **Symptoms:** an 8-byte stack local prints as two int locals at adjacent offsets; a long long local is split into a low and a high int in the same stack frame.
+- **What it does:** Join two adjacent, aligned 4-byte stack scalars into one 8-byte hint during the stack-layout merge, so a single 8-byte read over the pair is not split across two symbols.
+- **When to flip:** Off by default. The join does not check that a use reads the pair whole (Hex-Rays' straighten callback does), so it is a reading, not a fact. Turn it on for a binary whose 8-byte locals print as two int locals, then compare the output: a separate pair of int locals that happens to sit aligned and adjacent is joined too.
+- **Where / provenance:** P6/word-pair-join · unlace · new-analysis · 1170
+- **Example:** `option straightenpairs on`
+
 ### `pairbranch` -- on | off, default `off`
 
 - **Symptoms:** a long long compare on i386 prints as branches over four int parameters that compare the high words before the low words; a long long equality prints as a0 == a2 && a1 == a3 over four int parameters.
@@ -2513,6 +2571,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P8/goto-quality · unlace · structure-recovery · server-main-nested-retry-loops
 - **Example:** `option loopcontinue on`
 
+### `loopexitmerge` -- on | off, default `off`
+
+- **Symptoms:** goto out of while(1) where the loop also breaks on the same condition; code after a loop re-tests the loop's own exit condition; goto label_N; after a while(1) loop that exits by break on the same test.
+- **What it does:** Merge a loop's second exit into its breaks: an infinite loop whose every break sits in one arm of an if and whose one goto sits in the other, with both arms holding only gotos and ifs, has the goto turned into a break and an if that re-tests the condition printed right after the loop. The arms write nothing, so the condition still holds its exit value there. Runs on the finished C tree before the labels are set.
+- **When to flip:** A loop's goto exit and its break exits test the same condition and the code after the loop re-tests it (the SAILR jump-threading shape). Off by default: the rewrite is not yet measured on the decbench corpus; flip it on to measure.
+- **Where / provenance:** P8/goto-quality · unlace · structure-recovery · gh-loopexitmerge
+- **Example:** `option loopexitmerge on`
+
 ### `regionlooprefine` -- on | off, default `on`
 
 - **Symptoms:** goto-heavy multi-exit loop where angr recovers a clean while/for with break/continue; irreducible or multi-latch loop falls back to raw gotos instead of folding; secondary loop exits rendered as gotos rather than break statements.
@@ -2528,6 +2594,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Set ON (with regionstructure on, its prerequisite) when a goto-heavy function would render with fewer gotos under a smarter virtualization order — i.e. the structurer is forced to virtualize multiple edges and the bucketing/post-dominator order exposes more structure than the address tiebreak. Default OFF: byte-identical to regionstructure's existing H1/H3 + address ordering. The caps bound the post-dominator cost; above them only the H1/H3 + node-order tiebreak applies (no regression).
 - **Where / provenance:** P8/goto-quality · angr · structure-recovery · angr-sailr-edge-ordering
 - **Example:** `option regionedgeorder on`
+
+### `regionifthenfalse` -- on | off, default `off`
+
+- **Symptoms:** goto to an if-clause reached only on the false branch; one-armed if rendered as a goto around the body.
+- **What it does:** Region structurer if-then with a false-edge clause: a 2-out condition whose FALSE successor is a single-in/single-out clause that reconverges to the TRUE successor is folded into if (!cond) { clause } (Ghidra ruleBlockIf i == 0 arm). The condition is negated by swapping edges and recording the CBRANCH flip. Without it the clause is virtualized to a goto. Default OFF: byte-identical to the true-clause-only schema.
+- **When to flip:** Set ON (with regionstructure on) when a function renders with gotos to a clause reached only on the false edge of a branch. Default OFF until the run lane measures the goto count against the baseline.
+- **Where / provenance:** P8/goto-quality · ghidra · structure-recovery · 1230
+- **Example:** `option regionifthenfalse on`
 
 ### `condfold` -- off | on | wide, default `on`
 
@@ -2937,14 +3011,6 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-egraph
 - **Example:** `--option egraph on`
 
-### `nzmknown` -- on | off, default `off`
-
-- **Symptoms:** a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow; a shift or mask keeps a bit that a known-zero input bit has already cleared; a rule that tests a non-zero mask misses a fold that the known bits prove.
-- **What it does:** Refine the non-zero mask that calc_nz_mask gives an integer add, subtract, and, or, xor or constant left shift by intersecting it with the known-bits transfer over the op's inputs (substrate/knownbits.rs). A constant input is exact; any other input is known zero exactly where its own non-zero mask is zero. The refined mask is never wider than the local rule's.
-- **When to flip:** Off by default and not yet measured on a corpus. Turn it on to see whether the narrower non-zero masks let the rules that read them (booleanmask, flagcompare, bitfield and mask folds) fire where the local rule leaves them out. Leave it off on any output that must match the baseline; it can change printed output.
-- **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1276
-- **Example:** `option nzmknown on`
-
 ### `mbawide` -- on | off, default `off`
 
 - **Symptoms:** obfuscated arithmetic over seven or more inputs that option mba leaves as xor and and soup; a linear mba whose terms share a boolean function over more than six variables; a sum of conjunctions over many variables where a plain linear combination is expected.
@@ -3273,6 +3339,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P9/os-log-format · unlace · presentation-default · oslog
 - **Example:** `option oslog off`
 
+### `sppin` -- addr:delta[,addr:delta...], default `off`
+
+- **Symptoms:** a 32-bit function's stack offsets after one call are wrong by a fixed amount, and the solve leaves the pop unknown; a user knows the stack delta at one instruction and wants the solve to use it.
+- **What it does:** Pin the stack-pointer delta at an instruction address for the x86-32 stack solve (`option spsolve`). Each pin is one fixed equation: the stack pointer entering the instruction at that address is the entry one plus the delta, added before elimination. Values are `addr:delta[,addr:delta...]`, with hexadecimal addresses and signed decimal deltas; `off` or an empty value clears them. The pin acts only where the solve reaches the instruction and only through call pops and no-return verdicts, so a pin that needs no call to move is inert. Only x86-32 ELF functions go through the solve, so pins there are inert too.
+- **When to flip:** Off by default. Use it when the solve lands on the wrong pop for one call and the stack offsets after that call are wrong: pin the stack pointer at the instruction after the call to the value the code really has, and the solve must agree with it or refuse.
+- **Where / provenance:** P4/extrapop · unlace · new-analysis · 1150
+- **Example:** `option sppin 0x401020:-8`
+
 ### `spsolve` -- on | off, default `on` (destructive opt-in)
 
 - **Symptoms:** a 32-bit ELF function declares a `// esp` variable and writes call arguments through it, e.g. *(int *)&v6[-8] = v3;; a call to a function that returns a struct prints with no arguments, e.g. mk();, and the next call takes the wrong local; code after a call to an abort or assert-failure helper is merged into the other branch with a v = &Stack... assignment; a parameter read after a call through a function pointer prints as an unassigned local.
@@ -3280,6 +3354,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** On by default on x86-32 ELF. Keep it on when a 32-bit function prints a `// esp` variable and writes call arguments through it, when a call to a function returning a struct prints without its arguments, or when the code after a call to an abort-style helper reads as part of the wrong branch. Flip OFF to see every call under the model's extrapop and every fall-through decoded, for instance when a call marked `// no-return` does return (a callee that pops its own arguments reached only through an import or a pointer, on a path nothing else constrains).
 - **Where / provenance:** P4/extrapop · unlace · new-analysis · spsolve
 - **Example:** `option spsolve off`
+
+### `cmovswitch` -- on | off, default `off`
+
+- **Symptoms:** a run of if (x == K) r = valK; tests on one value; a compiler cmov cascade for a small dense switch.
+- **What it does:** C output only: print a run of three or more compare-and-assign tests on one value and one destination, in one list, with distinct case values, as one switch: `if (x == 0) r = a; if (x == 1) r = b; if (x == 2) r = c;` prints `switch (x) { case 0: r = a; break; ... }`. This is the cmov cascade a compiler emits for a small dense switch. A rewrite of the C syntax tree (`docs/architecture/ctree.md`).
+- **When to flip:** Off by default until a decbench case shows the cascade on main. Turn it on for a switch that gcc -O2 lowered to a cmov cascade, such as switch (x % 4).
+- **Where / provenance:** P9/condition-form · unlace · structure-recovery · unlace-cmovswitch
+- **Example:** `option cmovswitch on`
 
 ### `boolreturn` -- on | off, default `on`
 
@@ -3369,6 +3451,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P9/readability-rewrites · ida · presentation-default · unlace-ida-gap-types-4
 - **Example:** `option structassign on`
 
+### `nzmknown` -- on | off, default `off`
+
+- **Symptoms:** a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow; a shift or mask keeps a bit that a known-zero input bit has already cleared; a rule that tests a non-zero mask misses a fold that the known bits prove.
+- **What it does:** Refine the non-zero mask that calc_nz_mask gives an integer add, subtract, and, or, xor or constant left shift by intersecting it with the known-bits transfer over the op's inputs (substrate/knownbits.rs). A constant input is exact; any other input is known zero exactly where its own non-zero mask is zero. The refined mask is never wider than the local rule's.
+- **When to flip:** Off by default and not yet measured on a corpus. Turn it on to see whether the narrower non-zero masks let the rules that read them (booleanmask, flagcompare, bitfield and mask folds) fire where the local rule leaves them out. Leave it off on any output that must match the baseline; it can change printed output.
+- **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1276
+- **Example:** `option nzmknown on`
+
 ## Analysis & loader passes
 
 Program-prep enablement: what is discovered, decoded, and named before any function is decompiled.
@@ -3384,7 +3474,7 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 ### `antidebug` -- off | warn, default `off`
 
 - **Symptoms:** a call to IsDebuggerPresent or ptrace prints as an ordinary call with nothing to say it is a debugger probe; a timing probe such as rdtsc or QueryPerformanceCounter is indistinguishable from any other call in the C; OutputDebugStringA used as a debugger test prints nothing that marks it.
-- **What it does:** Name a call to a well-known anti-debugging API, instead of letting it pass unremarked through the C. The callee is recognised by the name the flow pass recorded for a direct call: `IsDebuggerPresent`, `CheckRemoteDebuggerPresent`, `NtQueryInformationProcess`, `NtSetInformationThread` (debugger checks), `ptrace` (a self-trace), `rdtsc`, `GetTickCount`, `GetTickCount64` and `QueryPerformanceCounter` (timing probes), and `OutputDebugStringA`/`W` (a debugger-channel side effect). `warn` buffers one warning per such call site and changes nothing else: no statement, type or control-flow edge moves. The roster is the one the archived master's `anti_debug_detect` pass carried, which was declared there and never called.
+- **What it does:** Name a call to a well-known anti-debugging API, instead of letting it pass unremarked through the C. The callee is recognised by the name the flow pass recorded for a direct call, by the import symbol an indirect call through a named slot goes through, or by the p-code userop name of an inline instruction (`rdtsc()`): `IsDebuggerPresent`, `CheckRemoteDebuggerPresent`, `NtQueryInformationProcess`, `NtSetInformationThread` (debugger checks), `ptrace` (a self-trace), `rdtsc`, `GetTickCount`, `GetTickCount64` and `QueryPerformanceCounter` (timing probes), and `OutputDebugStringA`/`W` (a debugger-channel side effect). `warn` buffers one warning per such call site and changes nothing else: no statement, type or control-flow edge moves. The roster is the one the archived master's `anti_debug_detect` pass carried, which was declared there and never called.
 - **When to flip:** Off by default: the call is a fact about the binary, but reading it as evasion is a judgement about intent, and a licence check or a cheat detector calls the same APIs. Set `warn` when triaging code you suspect of resisting a debugger, to see where the probes are before reading the logic around them. The warning is a reviewable signal that evasion logic is present, not proof that the binary is malicious. It is structurally inert on every call whose callee name is off the roster, so it has no effect on the datatest corpus, which carries no such calls under the default.
 - **Where / provenance:** P2/flow-classification · unlace · new-analysis · unlace-1214
 - **Example:** `option antidebug warn`
@@ -3420,6 +3510,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** On by default: on 15 Xtensa gcc images (the real-code sweep's windowed .o/.elf builds, libgcc softfp, test objects) only lost returns are gained, each a 64-bit sum whose low word gcc branches on for the carry (`mul_wide`, `x + y`, `f(x) + 7` now return `unsigned long long` instead of `void`); on 89 control images of every other family in the sweep (x86, AArch64, ARM/Thumb, MIPS, RISC-V, PowerPC, SPARC, LoongArch, Hexagon, ARC, C-SKY, m68k, OpenRISC, s390x, BPF, AVR, MSP430, ...) and /usr/bin/xz no line changes, and the datatest (675/675) and stage (6000/6001, the pre-existing PAIRLOCAL #1 failure) corpora are unchanged with it on. Flip off for upstream's scoring.
 - **Where / provenance:** P4/output-prototype · unlace · analysis-enablement · unlace-carryuse
 - **Example:** `option carryuse off`
+
+### `guardgotosites` -- on | off, default `off`
+
+- **Symptoms:** goto L inside an if arm reached from outside the arm; goto label_N; where the label sits inside a sibling if branch.
+- **What it does:** Diagnostic census of the goto sites the ported condition_dup pass would rewrite: a jump (goto L, or if (c) goto L) whose target L lies in one arm of an if that the jump is outside of. A site is refused when a loop or a switch lies between L and that arm. Prints one stderr line per function with the counts (jumps, candidates, refused, sites, sites whose guard is one basic block). It changes no tree and no output, so it is for measuring before a transform is written.
+- **When to flip:** Turn ON to measure how many guarded-arm goto sites a corpus holds before deciding whether to port the condition_dup rewrite (issue 1355). Read the stderr lines, not the C output. Default OFF; no output changes either way.
+- **Where / provenance:** P8/goto-quality · unlace · diagnostic · 1355
+- **Example:** `option guardgotosites on`
 
 ### `cppclassargs` -- on | off, default `off`
 
@@ -3717,6 +3815,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-dwarf-lines
 - **Example:** `option dwarf_lines on`
 
+### `btf_types` -- on | off, default `off`
+
+- **Symptoms:** eBPF map definitions print as untyped data; want the declared map struct and its key and value types.
+- **What it does:** Run the BTF map-typing pass: read the .BTF section of an eBPF object and give each .maps definition its declared struct type (map type, key, value and max_entries as pointer-to-array fields), so the flow shows the map's shape. DISABLED by default (it changes the output). Inert without a .BTF section or outside .maps datasecs; a type with no unlace form (unions, bitfields, function types) declines just that map.
+- **When to flip:** Off (default). Flip on to see eBPF map definitions with their declared struct types instead of untyped data.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-btf
+- **Example:** `option btf_types on`
+
 ### `dwarfnocall` -- on | off, default `on`
 
 - **Symptoms:** a clang -O2 static function's dwarf prototype names a parameter the body never reads; a parameter renders under the name of the one before it; callers of an optimized static function pass an undefined extra argument; a constant argument folded away by the compiler still appears in the prototype.
@@ -3789,6 +3895,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/code-data-partition · unlace · analysis-enablement · unlace-te-raw-object-view
 - **Example:** `unlace functions fw.bin --raw-image --target ARM:LE:32:v7 --base 0x8000000 --entry 0x8000101 --isa thumb --option objectview off`
 
+### `apihash` -- on | off, default `off`
+
+- **Symptoms:** a stripped loader's hash loop shows as an ordinary loop with no hint; functions that resolve imports by hash carry no marker.
+- **What it does:** Report the API-hash loops in each function: a loop header that multiplies by 33 is a DJB2 hint, and one that holds a rotate idiom (shift right, shift left, or) is a ROR13 hint. Each finding is a warning on the function naming the algorithm and the header block. The loop check reads only the header block's own operations, so it misses a rotate split across blocks. The recognizer does not yet recover the hash constant, so a finding cannot be resolved to an API name.
+- **When to flip:** Off by default. Turn on to triage shellcode or a malware loader that resolves its imports by hash: the warning marks the functions that do it. The warning is a hint, not a name, so confirm against the hash constant.
+- **Where / provenance:** P1/analysis-hint · unlace · new-analysis · unlace-apihash-loops
+- **Example:** `option apihash on`
+
 ### `fid` -- on | off | strict, default `off`
 
 - **Symptoms:** stripped static-linked library function stays sub_<addr> although its fingerprint is known; no .fid database renames applied in a stripped binary; a function named from a .fid database keeps a0/a1 parameters and recovered types.
@@ -3804,6 +3918,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** Off (default). Flip on with listing on and UNLACE_FLIRT_SIGS pointing at .sig files (for example IDA's sig/pc/glibc_amd64.sig for a static x86-64 glibc binary) when a stripped statically linked binary shows hundreds of sub_ functions that are library code.
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-flirt
 - **Example:** `UNLACE_FLIRT_SIGS=$IDADIR/sig/pc/glibc_amd64.sig unlace functions ./static-stripped --option listing on --option flirt on`
+
+### `peforwardnames` -- on | off, default `off`
+
+- **Symptoms:** a call through a PE import slot shows the name the image imports, not the symbol a forwarder in the same image lands on; a PE DLL that forwards its exports to another symbol in the same image has no note of the landing name.
+- **What it does:** Annotate each reference to a PE import slot whose imported name the image itself exports as a name forwarder. The slot's name is looked up in the image's own export table, the forwarder chain is followed inside the image (at most five hops, cycles stopped), and each reference from a function gets the comment forwarded to the landing symbol. The slot is not renamed and no symbol moves scope; only the comment is added. A Listing consumer: needs --option listing on.
+- **When to flip:** Off by default. Turn on for a PE DLL that re-exports names it imports, to see where a call reaches a forwarder's final target. Nothing changes on an image without in-image forwarders.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-pe-forwarder-names
+- **Example:** `--option peforwardnames on`
 
 ### `syscallwrappers` -- on | off, default `on`
 
@@ -4197,6 +4319,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-pdb
 - **Example:** `option pdb off`
 
+### `pdbunify` -- on | off, default `off`
+
+- **Symptoms:** the same struct has two names in sibling dlls with matching pdb files; a struct name from a sibling dll appears in the output of this image; struct names differ between windows binaries built from the same headers.
+- **What it does:** Give same-shape structs one name across the PE siblings of an image. With pdbtypes on, the image's directory is searched for other PE files (.dll and .exe, at most 64, each at most 256 MiB) whose own fingerprint-matched .pdb is found; their struct types are read and the first name a shape gets (siblings in file-name order) becomes its canonical name. The image's struct types, locals, register locals and prototypes are then renamed to the canonical name wherever the shape hash matches. Layouts are not changed; only the names move. DISABLED by default: it changes which name the printed C uses for a struct the image shares with a sibling, so it is a judgement call (the image adopts a sibling's name), and it is inert unless pdbtypes is on and at least one sibling has a matching .pdb.
+- **When to flip:** Off by default. Flip on when a set of Windows DLLs built from the same headers each declare the same struct under a different module-local name, and the printed output should use one name for it. Flip off to keep each module's own struct name.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-pdbunify
+- **Example:** `option pdbunify on`
+
 ### `pdbtypes` -- on | off, default `off`
 
 - **Symptoms:** a windows pe with a matching .pdb still shows param_N and local_N; pdb types and struct layouts not applied; pdb function prototypes ignored; an msvc vftable shows as raw words.
@@ -4308,6 +4438,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** Off by default: a decompile-project export does not yet declare a typed global with its DWARF type in the generated header, so the exported body would read fields of an untyped object, and four workspace tests that pin global rendering move. Turn on for reading: the globals of a -g binary print with their source types (cfg.port, modes[i]). Leave off when exporting a project.
 - **Where / provenance:** P1/external-refinement · ida · analysis-enablement · ida95-59
 - **Example:** `option dwarfglobaltypes off`
+
+### `dwarfondemand` -- on | off, default `off`
+
+- **Symptoms:** loading a multi-GB -g binary spends its time importing DWARF types no function uses; a -g binary's DWARF import takes minutes before the first function decompiles.
+- **What it does:** Import only the DWARF DIEs a unit's definitions and declarations reach. The eager import snapshots every DIE of every unit and builds the types of all of them. With the option on, the DWARF pass keeps the DIEs reachable from a defined subprogram, a CU-level variable with a static address, or a declaration-only subprogram (following DW_AT_type, specification and abstract-origin links, discriminants and children); the import loop, the declared-prototype pass and the type builder then see only that set. The per-unit snapshot is still built in full, so the memory saving is not realized yet, and the output is not yet measured to be equal to the eager import: C++ qualified names walk parent DIEs that the filter can drop. A load-time env bridge (UNLACE_DWARFONDEMAND): set it before the image is loaded.
+- **When to flip:** Off by default. Turn on to measure the import time of a multi-GB -g binary, and compare its output with the default before relying on it. Leave off for exports.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · 1169
+- **Example:** `option dwarfondemand on`
 
 ### `dwarfdecls` -- on | off, default `on`
 
@@ -4537,6 +4675,22 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **Where / provenance:** P4/output-prototype · unlace · opt-in-tool · unlace#1309
 - **Example:** `option taintcheck on`
 
+### `ctcheck` -- off | on | <name>[,<name>...], default `off`
+
+- **Symptoms:** a branch on a key or nonce parameter is not flagged; a table lookup indexed by a secret parameter is not flagged; a shift by a secret parameter amount is not flagged.
+- **What it does:** Report a secret value that reaches a conditional branch, a memory address or a shift amount: a constant-time violation candidate. Secret sources are the function's parameters whose name contains `key`, `secret`, `nonce` or `priv`, plus any parameter names listed in the value (`option ctcheck iv,token`). Taint flows forward over the live ops as in `taintcheck`. A tainted input at a conditional branch, a LOAD or STORE address, or a shift amount gets a warning comment at that op, for example `ctcheck: secret parameter key reaches a conditional branch (report only)`. The check changes no code or types, only adds warnings, and runs at the P4 prototype warnings step after `taintcheck`. Memory is not tracked, and the seed is the parameter's entry value only. Ported in spirit from the archived research decompiler's `ct_violation.rs`.
+- **When to flip:** Off by default: the check is report-only and unmeasured on a corpus, so it is not in the aggressive preset. Turn ON to triage a cryptographic routine for secret-dependent branches, table lookups or shifts. Pass parameter names to mark secrets the name heuristic misses. A hit is a candidate for review: the check does not prove a timing leak, and memory is not modelled.
+- **Where / provenance:** P4/output-prototype · unlace · opt-in-tool · unlace#1309
+- **Example:** `option ctcheck on`
+
+### `deflatten` -- on | off, default `off`
+
+- **Symptoms:** a function prints as one loop over a state variable with a long if-else chain; the state constants of a flattened function are not listed; the case block for a state value is unknown when reading a flattened function.
+- **What it does:** Report a flattened (OLLVM / Themida) dispatcher: a loop head whose compare chain tests one state variable against constants, with case blocks that loop back to it. For each state constant the warning names the case block it selects, and a second warning names the default block the chain falls to. Detection walks the chain along the true and false edges, and returns nothing for an ambiguous shape. The check changes no block, op or varnode, and only adds warnings, once per function, right after the SCCP fold (after heritage). The CFG rewrite that would remove the dispatcher is not done.
+- **When to flip:** Off by default. Turn ON to find the dispatcher of a control-flow-flattened function and read its state-to-case map before trusting the structured C of that function. Not measured on real OLLVM or Themida samples yet. Switch-style dispatchers (a single BRANCHIND on the state) are not reported.
+- **Where / provenance:** P3/simplification-quiescence · unlace · opt-in-tool · unlace#1307
+- **Example:** `option deflatten on`
+
 ### `varargsave` -- on | off, default `off`
 
 - **Symptoms:** a variadic function has fourteen parameters a0..a13; if (al) guards stores of xmm registers in a printf wrapper; va_list fields are assigned 8 and 0x30 by hand; __builtin_dwarf_cfa() appears in a variadic function; the format argument of a logging function is the ninth parameter.
@@ -4724,7 +4878,7 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 ### `contextnames` -- on | off, default `off`
 
 - **Symptoms:** loop counters print as v5, v3, v1 instead of i, j, k; the accumulator a function returns keeps a vN name; nested loops are hard to tell apart in stripped code.
-- **What it does:** Name a numbered local from its shape when no declaration names it: a loop counter after its loop's nesting depth (`i`, `j`, `k`, `m`, `n`), the local the function returns `result`, the local a counter is compared with (`len`), and a pointer a load or store indexes by a counter (`buf`). `unlace_contextnames` finds the loops on the basic-block graph -- a back edge enters a block that dominates its source, and a loop's body is every block that reaches that source without passing the head -- and takes as a counter an integer local that the head's phi joins from outside the loop with an initial value and, on every back edge, with itself plus or minus one (through copies and casts); a pointer that walks a buffer, and a value that steps by anything else (`len -= 12`, `v += a2 * a3`), are not counters. The result is the one local that every `return` of a non-constant value returns. Both are evidence for the `libcnames` alias walk, which numbers every local exactly as with the option off and only then prints the name, so `v4` stays the same variable in every mode, a directive may name the local by either spelling, a clash takes `_2`, `_3`, ... in evidence order (a second loop at the same depth prints `i_2`), and no spelling repeats a name another variable, the scope or a callee holds. A loop counter outranks a library argument name (a counter passed as `read`'s `nbytes` stays `i`), the result of a library call outranks a loop counter (`len = strlen(s)` counted down stays `len`), `result` is weaker than a loop counter, a loop bound and an array base are weaker than `result`, and a local's type is the weakest evidence of all; evidence an option prints is preferred to library evidence only a directive may use. Naming a local after the parameter it is passed to is upstream's `lookForFuncParamNames` for a locked callee prototype (DWARF, `--assert prototype`) and `libcnames` for the built-in library tables; this option adds neither.
+- **What it does:** Name a numbered local from its shape when no declaration names it: a loop counter after its loop's nesting depth (`i`, `j`, `k`, `m`, `n`), the local the function returns `result`, the local a counter is compared with (`len`), and a pointer a load or store indexes by a counter (`buf`). `unlace_contextnames` finds the loops on the basic-block graph -- a back edge enters a block that dominates its source, and a loop's body is every block that reaches that source without passing the head -- and takes as a counter an integer local that the head's phi joins from outside the loop with an initial value and, on every back edge, with itself plus or minus one (through copies and casts); a pointer that walks a buffer, and a value that steps by anything else (`len -= 12`, `v += a2 * a3`), are not counters. The result is the one local that every `return` of a non-constant value returns. Both are evidence for the `libcnames` alias walk, which numbers every local exactly as with the option off and only then prints the name, so `v4` stays the same variable in every mode, a directive may name the local by either spelling, a clash takes `_2`, `_3`, ... in evidence order (a second loop at the same depth prints `i_2`), and no spelling repeats a name another variable, the scope or a callee holds. A loop counter outranks a library argument name (a counter passed as `read`'s `nbytes` stays `i`), the result of a library call outranks a loop counter (`len = strlen(s)` counted down stays `len`), `result` is weaker than a loop counter, a loop bound and an array base are weaker than `result`, a copy of a callee-saved register is named `saved_<reg>` below an array base, and a local's type is the weakest evidence of all; evidence an option prints is preferred to library evidence only a directive may use. Naming a local after the parameter it is passed to is upstream's `lookForFuncParamNames` for a locked callee prototype (DWARF, `--assert prototype`) and `libcnames` for the built-in library tables; this option adds neither.
 - **When to flip:** Turn on for readable loops in stripped code: `for (v5 = 0; ...; v5 += 1)` prints `for (i = 0; ...; i += 1)` and the accumulated return value prints `result`. Off by default because it renames locals that other features' stage assertions and CLI tests spell as `vN`.
 - **Where / provenance:** P6/naming-policy · unlace · presentation-default · contextnames
 - **Example:** `option contextnames on`
@@ -4992,6 +5146,14 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **When to flip:** On by default: 0/675 datatest assertions move. Flip off to print each jump table as its own switch and every hole as a `case` label, for example to read the table layout the compiler emitted.
 - **Where / provenance:** P8/goto-quality · unlace · presentation-default · switchmerge
 - **Example:** `option switchmerge off`
+
+### `evmselectors` -- off | on | <file>, default `off`
+
+- **Symptoms:** every public function of a solc contract prints as a bare jump or sub_ label; a dispatcher branch does not say which function it selects; a reader cannot tell which function an EVM dispatcher entry is.
+- **What it does:** Name each public function of a solc contract at its dispatcher branch. Every public function is reached through the dispatcher at the start of the runtime code, `DUPn; PUSH4 <selector>; EQ; PUSH <target>; JUMPI`, where the selector is the first four bytes of keccak-256 of the canonical signature, so the output shows a bare jump or a `sub_` label where a reader wants the function name. With `on`, each dispatcher entry whose selector matches the built-in ERC-20 and ERC-721 signatures gets `evmselectors: 0x<selector> dispatches to <signature>` as a warning at its JUMPI. A path names a TOML file that lists `signatures = ["name(args)", ...]`; those are matched first, the built-in list after. The file is read when the option is set, and a file that cannot be read or parsed is an error. Inert unless the image has an `evmstack` space.
+- **When to flip:** Off by default. Turn on with a file of the contract's own signatures (from its ABI) to read which dispatcher branch is which function; `on` alone names the ERC-20 and ERC-721 functions only. Measure before changing the default: the warning is a naming hint, so it changes the text of every function on a dispatcher.
+- **Where / provenance:** P2/decode-error-policy · unlace · opt-in-tool · unlace-1258-evmselectors
+- **Example:** `option evmselectors ./signatures.toml`
 
 ### `honestgaps` -- on | off, default `off`
 

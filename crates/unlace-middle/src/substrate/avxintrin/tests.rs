@@ -28,6 +28,27 @@ fn vnni_ifma_popcnt_names() {
 }
 
 #[test]
+fn float_int_conversions() {
+    assert_eq!(
+        intrinsic("vcvtdq2ps_avx", 32),
+        Some(("_mm256_cvtepi32_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vcvtps2dq_avx", 16),
+        Some(("_mm_cvtps_epi32".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vcvttps2dq_avx2", 32),
+        Some(("_mm256_cvttps_epi32".into(), vec![0]))
+    );
+    assert_eq!(intrinsic("vcvtpd2ps_avx", 16), None);
+    assert_eq!(input_element_kind("_mm256_cvtepi32_ps"), Some(b'i'));
+    assert_eq!(input_element_kind("_mm256_cvttps_epi32"), Some(b'f'));
+    assert_eq!(input_element_kind("_mm256_add_ps"), None);
+    assert_eq!(element_kind("_mm256_cvtepi32_ps"), b'f');
+}
+
+#[test]
 fn element_pair_conversions() {
     assert_eq!(
         intrinsic("vpmovsxbw_avx2", 32),

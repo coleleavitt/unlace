@@ -219,6 +219,9 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
 /// (`_mm_cvtepi32_epi8`, `_mm256_cvtepi32_epi8`), so `src` is the source vector's size.
 /// Both keep the vector kind `i` on input and output, so the printed types agree.
 fn conversion(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
+    if let Some(named) = float_convert(m, ext, size) {
+        return Some(named);
+    }
     let bits = |c: char| match c {
         'b' => Some(8u32),
         'w' => Some(16),
@@ -271,6 +274,41 @@ fn conversion(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
         _ => return None,
     };
     Some(format!("_mm{w}_{sat}i{sb}_epi{db}"))
+}
+
+/// The same-width float conversions: `vcvtdq2ps` (int32 to float) and `vcvtps2dq` /
+/// `vcvttps2dq` (float to int32, rounded or truncated). The AVX and AVX2 forms only, at 128
+/// and 256 bits, where source and result share one width. The mixed-width forms
+/// (`vcvtpd2ps`, `vcvtps2pd`) change the width and are not named here.
+fn float_convert(m: &str, ext: &str, size: i32) -> Option<String> {
+    if !matches!(ext, "avx" | "avx2") {
+        return None;
+    }
+    let w = match size {
+        16 => "",
+        32 => "256",
+        _ => return None,
+    };
+    let (src, dst) = match m {
+        "cvtdq2ps" => ("cvtepi32", "ps"),
+        "cvtps2dq" => ("cvtps", "epi32"),
+        "cvttps2dq" => ("cvttps", "epi32"),
+        _ => return None,
+    };
+    Some(format!("_mm{w}_{src}_{dst}"))
+}
+
+/// The element kind of a conversion's input when it differs from its result's
+/// (`_mm256_cvtepi32_ps` takes integers, `_mm256_cvttps_epi32` floats). `None` for every
+/// other intrinsic, whose operands share the result's kind (see `element_kind`).
+pub fn input_element_kind(intrinsic: &str) -> Option<u8> {
+    if intrinsic.contains("_cvtepi32_ps") {
+        Some(b'i')
+    } else if intrinsic.contains("_cvtps_epi32") || intrinsic.contains("_cvttps_epi32") {
+        Some(b'f')
+    } else {
+        None
+    }
 }
 
 /// The element kind of an intrinsic's vectors: `b'f'` for `_ps`/`_ss`,

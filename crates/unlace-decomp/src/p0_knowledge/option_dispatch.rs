@@ -418,6 +418,7 @@ unlace_options! { self, p1;
     "mba" => registered!(crate::mba::Mba),
     "egraph" => registered!(crate::egraph::Egraph),
     "mbawide" => registered!(crate::mba::MbaWide),
+    "mbaoracle" => registered!(crate::mba::MbaOracle),
     "pairlocal" => registered!(crate::pairphi::PairLocal),
     "spphistack" => registered!(crate::spphistack::SpPhiStack),
     "avxintrinsics" => registered!(crate::printc::AvxIntrinsics),

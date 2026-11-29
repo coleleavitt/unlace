@@ -7,6 +7,7 @@ pub mod coreaction_cleanup;
 pub mod fputruncviews;
 pub mod globalorder;
 pub mod loadorder;
+pub mod mapmerge;
 pub mod savedregisterspills;
 pub mod stackalias;
 pub mod stackloadcover;

@@ -4551,10 +4551,13 @@ it reads `a1 >> 0x18`. The variables left undefined are union pieces,
 odd-sized (3, 5, 6, 7 byte) values and returned values. When a variable gets
 both signed and unsigned votes, `UNLACE_TYPEVOTE_TRACE=1` prints the witness
 that separates the two readings: the sign bit of its width, which reads
-negative signed and large positive unsigned, with the side the vote chose. That
-witness is fixed by construction, not searched, and the dump changes no output.
-Searching the candidate widths for a witness, and explaining a choice made by
-another pass, are not yet done.
+negative signed and large positive unsigned, with the side the vote chose. The
+witness comes from `p5_types/typewitness.rs` (`signedness_witness`), which scans
+edge values of the width (zero, one, the sign bit and its neighbours, all ones)
+for the first value on which the signed and unsigned readings of "below one"
+disagree. The sign bit is that value at every width, and the dump changes no
+output. Searching other pairs of candidate types, and explaining a choice made
+by another pass, are not yet done.
 
 ### Signedness shadow solve (`typeshadow.rs`, measure only)
 

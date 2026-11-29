@@ -239,9 +239,10 @@ impl Eval<'_> {
 
     fn build(&self, code: OpCode, size: i32, mut args: Vec<Expr>) -> Expr {
         if size <= 8
-            && let Some(v) = fold(code, &args) {
-                return Expr::Const(v & mask(size), size);
-            }
+            && let Some(v) = fold(code, &args)
+        {
+            return Expr::Const(v & mask(size), size);
+        }
         match code {
             OpCode::CPUI_COPY => args.swap_remove(0),
             OpCode::CPUI_INT_ADD
@@ -650,9 +651,10 @@ fn pair_halves(e: &Expr, width: i32) -> Option<(Storage, Storage)> {
     };
     for (h, l) in [(&args[0], &args[1]), (&args[1], &args[0])] {
         if let (Some(hi), Some(lo)) = (shifted(h), zext(l))
-            && !hi.overlaps(lo) {
-                return Some((hi, lo));
-            }
+            && !hi.overlaps(lo)
+        {
+            return Some((hi, lo));
+        }
     }
     None
 }
@@ -1004,9 +1006,9 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> Option<OpId> {
     if let (Access::Direct(_), Some(_)) = (access, plan.accumulator)
         && (fd.obank().get(ops[store])?.code() != OpCode::CPUI_COPY
             || plan.reads.values().any(|r| *r == Read::After))
-        {
-            return None;
-        }
+    {
+        return None;
+    }
     apply(
         fd,
         ops,
@@ -1537,15 +1539,16 @@ fn value_type(data: &Funcdata, op: OpId, size: int4) -> Option<Rc<Datatype>> {
         .get(data.obank().get(op)?.get_in(1)?)?
         .get_type();
     if pointer.get_metatype() == type_metatype::TYPE_PTR
-        && let Some(pointee) = pointer.get_ptr_to() {
-            let integer = matches!(
-                pointee.get_metatype(),
-                type_metatype::TYPE_INT | type_metatype::TYPE_UINT
-            );
-            if integer && pointee.get_size() == size {
-                return Some(pointee);
-            }
+        && let Some(pointee) = pointer.get_ptr_to()
+    {
+        let integer = matches!(
+            pointee.get_metatype(),
+            type_metatype::TYPE_INT | type_metatype::TYPE_UINT
+        );
+        if integer && pointee.get_size() == size {
+            return Some(pointee);
         }
+    }
     data.get_arch().types()?.get_base(size, meta).ok()
 }
 
@@ -1637,6 +1640,29 @@ impl Action for ActionLlscLoop {
         let blocks: Vec<BlockId> = (0..data.bblocks_get_size())
             .map(|i| data.bblocks_get_block(i))
             .collect();
+        if unlace_base::env::var_os("FIX581_DUMP").is_some() {
+            for &b in &blocks {
+                let g = data.bblocks_ref().block(b);
+                let ins: Vec<_> = (0..g.size_in())
+                    .map(|i| format!("{:?}", g.get_in(i)))
+                    .collect();
+                let outs: Vec<_> = (0..g.size_out())
+                    .map(|i| format!("{:?}", g.get_out(i)))
+                    .collect();
+                eprintln!("FIX581 block {b:?} in={ins:?} out={outs:?}");
+                for op in block_ops(data, b) {
+                    if let Some(o) = data.obank().get(op) {
+                        eprintln!(
+                            "FIX581   {:?} out={:?} nin={} flip={}",
+                            o.code(),
+                            o.get_out().is_some(),
+                            o.num_input(),
+                            o.is_boolean_flip()
+                        );
+                    }
+                }
+            }
+        }
         let mut changed = 0;
         for block in blocks {
             if fold_loop(data, block).is_some() || fold_pair_loop(data, block).is_some() {
@@ -2158,9 +2184,10 @@ fn fold_loop(data: &mut Funcdata, p: BlockId) -> Option<()> {
             _ => None,
         };
         if let Some(vn) = through
-            && eval.read(&path.state, vn)? != *address.as_ref()? {
-                return None;
-            }
+            && eval.read(&path.state, vn)? != *address.as_ref()?
+        {
+            return None;
+        }
         let op = eval.op(index)?;
         trace!("llsc: loop at {:?} op {} {:?}", p, index, op.code());
         match op.code() {
@@ -2328,9 +2355,10 @@ fn fold_loop(data: &mut Funcdata, p: BlockId) -> Option<()> {
             return None;
         }
         if let (Some(x), Some(state)) = (h_exit, h_state.as_ref())
-            && !dead_after(data, x, &suspects(state)) {
-                return None;
-            }
+            && !dead_after(data, x, &suspects(state))
+        {
+            return None;
+        }
     }
     let markers: Vec<OpId> = (0..ops.len())
         .filter(|&i| callother(i).is_some_and(|id| userops.ordering.contains(&id)))

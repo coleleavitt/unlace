@@ -428,6 +428,9 @@ fn run_corpus(root: &Path, corpus: &Path, select: Option<&[String]>) -> Option<D
     let mut r = DataResult::default();
     for run in runs {
         let mut text = run.output;
+        if std::env::var_os("FIX581_PRINT").is_some() {
+            println!("{text}");
+        }
         for f in &run.failures {
             text.push_str(f);
             text.push('\n');

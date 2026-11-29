@@ -19,6 +19,9 @@
 //! - the join is not a loop variable: its block is not a loop head and its
 //!   output is not loop-carried ([`loop_carried`]), so neither an induction
 //!   update nor a loop's initial value is split from the loop variable;
+//! - no input is defined in a block that strictly dominates the join block
+//!   ([`dominating_input`]): `p = get(); if (!p) p = other();` is one variable
+//!   conditionally reassigned, not two arms;
 //! - the input is written by an op that is not a COPY, MULTIEQUAL or INDIRECT
 //!   (an assignment `r = a;` to the join variable stays merged) and that does
 //!   not read the join value;
@@ -31,7 +34,7 @@
 use unlace_base::types::int4;
 use unlace_num::opcodes::OpCode;
 
-use crate::context::{HighVariableId, OpId, VarnodeId};
+use crate::context::{BlockId, HighVariableId, OpId, VarnodeId};
 use crate::merge::MergeContext;
 
 /// The input slots of MULTIEQUAL `op` whose values keep their own variable.
@@ -51,7 +54,11 @@ pub fn arm_slots(ctx: &mut dyn MergeContext, op: OpId) -> Vec<int4> {
     }
     let bl = ctx.op_parent(op);
     let nin = ctx.op_num_input(op);
-    if ctx.block_num_in(bl) != nin || loop_head(ctx, op) || loop_carried(ctx, out, op) {
+    if ctx.block_num_in(bl) != nin
+        || loop_head(ctx, op)
+        || loop_carried(ctx, out, op)
+        || dominating_input(ctx, op, bl)
+    {
         return slots;
     }
     for slot in 0..nin {
@@ -81,6 +88,22 @@ pub fn arm_slots(ctx: &mut dyn MergeContext, op: OpId) -> Vec<int4> {
         }
     }
     slots
+}
+
+/// Is some input of MULTIEQUAL `op` (in block `bl`) defined in a block that
+/// dominates `bl`? That value reaches the join on every path that does not
+/// replace it (`p = get(); if (!p) p = other();`), so the join is that value
+/// conditionally reassigned, one variable, not two arms that only met here.
+fn dominating_input(ctx: &dyn MergeContext, op: OpId, bl: BlockId) -> bool {
+    (0..ctx.op_num_input(op)).any(|slot| {
+        ctx.op_in(op, slot)
+            .filter(|&vn| ctx.vn_is_written(vn))
+            .and_then(|vn| ctx.vn_def(vn))
+            .is_some_and(|def| {
+                let def_bl = ctx.op_parent(def);
+                def_bl != bl && ctx.block_dominates(def_bl, bl)
+            })
+    })
 }
 
 /// Walk limit for [`loop_carried`]; past it a value counts as not loop-carried.

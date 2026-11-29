@@ -5,7 +5,8 @@
 //! imports from static analysis. [`hash_name`] computes those hashes and
 //! [`resolve_hash`] brute-forces a recovered constant back to a name from a
 //! candidate list. Both are pure functions with no effect on decompiled output;
-//! the hash-loop recognizer that feeds them is a later step.
+//! [`loops::recognize_api_hash_loops`] flags the hash loops that feed them. It is
+//! not yet wired into the pipeline.
 
 /// A name-hashing algorithm used by runtime import resolvers.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -101,6 +102,8 @@ pub fn resolve_hash(algo: HashAlgo, target: u32, names: &[&str]) -> Option<Strin
         .find(|n| hash_name(algo, n) == target)
         .map(|n| n.to_string())
 }
+
+pub mod loops;
 
 #[cfg(test)]
 mod tests;

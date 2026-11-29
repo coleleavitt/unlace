@@ -17,6 +17,9 @@ Three tiers:
 | (item *)&p[-1] where the source has container_of(p, struct item, node) | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
 | a list or embedded-member pointer is cast to its struct with a negative index or offset | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
 | CONTAINING_RECORD(Entry, T, Links) prints as (T *)((char *)Entry - 0x10) | [`containerof`](#containerof----on--container_of--containing_record--off-default-off) |
+| a switch on a string prints bare hash constants as its case labels | [`stringhashcase`](#stringhashcase----on--off-default-off) |
+| a case label is a 32-bit or 64-bit value that is the hash of a string in the binary | [`stringhashcase`](#stringhashcase----on--off-default-off) |
+| the case list of a hashed keyword table reads as magic numbers | [`stringhashcase`](#stringhashcase----on--off-default-off) |
 | a string or buffer loop prints v = *p; p = &p[1]; instead of v = *p++; | [`postinc`](#postinc----on--off-default-on) |
 | the signature says FILE * or struct_0 * and nothing says what the fields are | [`structdefs`](#structdefs----on--off-default-off) |
 | a field access like f->_flags with no layout anywhere in the output | [`structdefs`](#structdefs----on--off-default-off) |
@@ -1550,6 +1553,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Turn on to read intrusive-list and embedded-member code (Linux `list_head`/`work_struct` callbacks, Windows `LIST_ENTRY`) the way the source wrote it, when the binary's types (DWARF, PDB, a header) name the container struct. Leave off for the raw pointer arithmetic.
 - **Where / provenance:** P9/pointer-notation · ida · presentation-default · ida-gap-containerof
 - **Example:** `option containerof on`
+
+### `stringhashcase` -- on | off, default `off`
+
+- **Symptoms:** a switch on a string prints bare hash constants as its case labels; a case label is a 32-bit or 64-bit value that is the hash of a string in the binary; the case list of a hashed keyword table reads as magic numbers.
+- **What it does:** Name the string a switch case constant hashes to, in a comment after the label: `case 0x3610a686: /* "hello" */`. A switch on a string compiles to a switch on the hash of the string, so each case prints a bare hash. With the option on, a case constant that equals the hash of a string in the binary's string table (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, or the Java string hash) prints that string beside it. The case value and the code are unchanged, and the match is a guess until the hash loop is recognised in lowered p-code.
+- **When to flip:** Turn on to read a switch on a string (Swift, Go, Java, or a hashed keyword table) with the strings it names. Leave off when the switch is over integers, because a constant that happens to equal the hash of some string in the binary would be annotated wrongly.
+- **Where / provenance:** P9/literal-format · unlace · presentation-default · orig-unlace-string-hash-switch
+- **Example:** `option stringhashcase on`
 
 ### `postinc` -- on | off, default `on`
 

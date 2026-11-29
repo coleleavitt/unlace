@@ -1,8 +1,10 @@
 # unlace `irreduciblesplit`: an irreducible loop whose entry is a switch dispatch. The block at
-# 0x401007 is an indirect BRANCHIND (`jmp *0x402000(,%rax,8)`) with eight distinct case targets. It
-# has two entries: the fall-through from the function start, and the back edge from the block at
-# 0x401032. The block at 0x401032 is also entered from the start (`jg`), so the loop has two
-# entries and no natural header.
+# 0x401007 is an indirect BRANCHIND (`jmp *0x402000(,%rax,8)`) with eight distinct case targets. The
+# loop has two entries: the fall-through from the function start into the dispatch, and the `jg` from
+# the start into the block at 0x401032. The dispatch's loop-carried value (a0) is read by the case
+# bodies, so node_split_through_switch refuses the split (a value that leaves a multi-successor block
+# has no single merge point). This fixture pins that refusal: option on leaves the goto in place and
+# logs no split. Lifting the escape restriction is the next step, and this fixture changes with it.
 #
 # Hand-written x86-64 (gas), linked at 0x401000 with the jump table at 0x402000:
 #
@@ -14,9 +16,6 @@
 #   C7: jmp Y
 #   Y:  add (%rsi),%edi ; cmp $999,%edi ; jle D
 #       mov %edi,%eax ; ret
-#
-# Option off leaves the loop goto-shaped. Option on splits the dispatch block for its start
-# in-edge (node_split_through_switch) and logs one split.
 #
 # Stage / sub-stage: P8 "goto-quality", option `irreduciblesplit on|off`.
 
@@ -53,6 +52,11 @@ commands = [
 ]
 
 [[match]]
-name = 'irreduciblesplit switch #1: on, the dispatch block is split once'
-count = 1
-literal = 'warn: irreduciblesplit: split 1 irreducible entry block(s) in f'
+name = 'irreduciblesplit switch #1: off and on both keep the goto into the loop (the switch value escapes, so the split is refused)'
+count = 2
+literal = 'goto label_401032;'
+
+[[match]]
+name = 'irreduciblesplit switch #2: on, no split is logged for the dispatch'
+count = 0
+literal = 'irreduciblesplit: split'

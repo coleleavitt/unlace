@@ -415,6 +415,12 @@ impl MergeContext for Funcdata {
     fn fpu_trunc_views_enabled(&self) -> bool {
         !self.unlace_fpu_trunc_views.is_empty()
     }
+    fn copy_addr_arith_guard(&self) -> bool {
+        self.get_arch()
+            .unlace_options
+            .get::<crate::funcdata_block::CopyAddrArith>()
+            .0
+    }
     fn fpu_trunc_view_highs(&self, a: HighVariableId, b: HighVariableId) -> bool {
         self.unlace_fpu_trunc_views.iter().any(|id| {
             let Some(op) = self.obank().get(*id) else {

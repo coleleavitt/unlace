@@ -460,6 +460,9 @@ fn aggressive_carries_every_default_off_option() {
         // `catchsplit` (issue unlace-1313) splits a multi-clause catch header per
         // clause; its preset membership waits on a C++ corpus sweep.
         "catchsplit",
+        // `copyaddrarith` (issue unlace-1224) is a COPY-merge judgement; its preset
+        // membership waits on a corpus sweep.
+        "copyaddrarith",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

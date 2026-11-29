@@ -403,6 +403,7 @@ unlace_options! { self, p1;
     "cmpmerge" => registered!(crate::cmpmerge::CmpMerge),
     "switchmerge" => registered!(crate::switchmerge::Switchmerge),
     "gotonext" => registered!(crate::funcdata_block::GotoNext),
+    "copyaddrarith" => registered!(crate::funcdata_block::CopyAddrArith),
     "importdata" => registered!(crate::printc::ImportData),
     "rangefold" => registered!(crate::rangefold::RangeFold),
     "addrcompare" => registered!(crate::addrcompare::AddrCompare),

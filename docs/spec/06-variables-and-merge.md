@@ -138,3 +138,8 @@ Two `--assert` directives override the merge decision for one named variable. Bo
 - `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction. The next decompile forces the first onto the second before the adjacent merge (`mapmerge::apply`). `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
 
 A `split` or `map` that matches no instance is reported as a console warning (`stablenames::directive_report`) after the decompile, since it changed nothing. A run shows whether each one fires on a real binary.
+
+
+## 6.x Address and arithmetic guard (phi and COPY)
+
+A phi (`MULTIEQUAL`) merge refuses a pair where one HighVariable is used as a `LOAD` or `STORE` address and the other is defined by pure integer arithmetic, through `COPY` chains (`Merge::phi_address_arith_conflict`). That guard is unconditional. The COPY merge in `Merge::merge_opcode` applies the same test only when option `copyaddrarith` is on (default off, issue unlace-1224). Both checks are structural, so they hold when both types are `Unknown`.

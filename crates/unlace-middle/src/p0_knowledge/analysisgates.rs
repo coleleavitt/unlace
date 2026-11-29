@@ -1213,6 +1213,40 @@ impl crate::optionset::UnlaceOption for GoPcln {
     }
 }
 
+/// (unlace `noretrules`) The no-return rename rule file read at `load file`, given per
+/// run. `off` clears it, including `UNLACE_NORET_RULES` and `--noret-rules`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoRetRules(pub Option<std::path::PathBuf>);
+
+impl crate::optionset::UnlaceOption for NoRetRules {
+    const NAME: &'static str = "noretrules";
+    crate::unlace_option_id!();
+
+    fn unset() -> Self {
+        NoRetRules(None)
+    }
+
+    fn shipped() -> Self {
+        NoRetRules(None)
+    }
+
+    fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
+        match value {
+            "off" => Ok((
+                NoRetRules(None),
+                "no-return rename rules cleared".to_string(),
+            )),
+            "" => Err(unlace_base::error::UnlaceError::parse(
+                "noretrules expects a rule file path or off",
+            )),
+            path => Ok((
+                NoRetRules(Some(std::path::PathBuf::from(path))),
+                format!("no-return rename rules read from {path}"),
+            )),
+        }
+    }
+}
+
 /// (unlace `fid`) Run the FID fingerprint matcher (`on`), renaming only what it can confirm (`strict`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fid {

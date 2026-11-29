@@ -7922,6 +7922,25 @@ tier = "analysis"
 symptoms = "j_printf gets no printf prototype|__imp_exit is not marked no-return|a flirt-named memcpy_0 has no memcpy prototype|a mach-o or coff name with a leading underscore misses its libc prototype"
 
 [[settable]]
+option = "noretrules"
+values = "off|<path>"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-i1151"
+summary = "Give the no-return pass a rename rule file for this run (a `name ptn rpl` file: ptn is a regex, searched in each function name, and the first match is replaced by rpl, as IDA's noret.cfg does with PCRE2). A function whose renamed name is a listed no-return name counts as no-return, so a wrapper family around exit or abort is recognized. The file is read at load file, and it sets the same rule file as --noret-rules, so it overrides UNLACE_NORET_RULES and the flag. off clears it."
+use_when = "Off (default: the shipped data/NoReturnRenames rules only). Set a file when a binary calls its own wrappers, such as __memcpy_chk_fail or a project's die_*, that end in exit or abort, and a caller shows a spurious goto or while(true) after the call. A rule that misses leaves the function returning, as before."
+example = "option noretrules ./noret-rules.txt"
+source_decompiler = "unlace"
+inspiration = "IDA 9.5 noret.cfg reader (sub_511080, sub_512400): PCRE2 patterns compiled as /ptn/x with substitute_extended and replace=rpl"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a project wrapper around exit or abort leaves a dead fall-through after each call|a caller of a wrapper family prints a goto or while(true) loop after the wrapper call|a wrapper named like __x_chk_fail is not treated as no-return"
+
+[[settable]]
 option = "codestrings"
 values = "on|off"
 default = "on"

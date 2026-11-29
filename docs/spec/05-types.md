@@ -4549,15 +4549,16 @@ reads hang on it. Merge copies added after type inference start untyped, so a
 parameter printed `unsigned int a1` read as `(unsigned int)a1 >> 0x18`; voted,
 it reads `a1 >> 0x18`. The variables left undefined are union pieces,
 odd-sized (3, 5, 6, 7 byte) values and returned values. When a variable gets
-both signed and unsigned votes, `UNLACE_TYPEVOTE_TRACE=1` prints the witness
-that separates the two readings: the sign bit of its width, which reads
-negative signed and large positive unsigned, with the side the vote chose. The
-witness comes from `p5_types/typewitness.rs` (`signedness_witness`), which scans
-edge values of the width (zero, one, the sign bit and its neighbours, all ones)
-for the first value on which the signed and unsigned readings of "below one"
-disagree. The sign bit is that value at every width, and the dump changes no
-output. Searching other pairs of candidate types, and explaining a choice made
-by another pass, are not yet done.
+both signed and unsigned votes, or a float and an integer reading, the vote keeps
+the witness that separates the two readings. `p5_types/typewitness.rs` finds it
+by scanning edge values of the width (zero, one, the sign bit and its neighbours,
+all ones) for the first value on which the readings disagree: the sign bit for
+signed against unsigned, and the bit pattern of one for a float against a signed
+integer (a denormal float against the integer one). Each witness is filed in a
+run-wide ledger (`TypeVoteCell`) with the function, the high variable and the
+reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
+output. Explaining a choice made by another pass (an MBA candidate or a type
+pass), and writing the ledger into the printed output, are not yet done.
 
 ### Signedness shadow solve (`typeshadow.rs`, measure only)
 

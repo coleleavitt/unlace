@@ -543,6 +543,9 @@ pub struct AnalysisOutput {
     /// (unlace `dwarfbreglocals`) DWARF locals whose value is an inline constant;
     /// the commit reads them only when the option is on.
     pub dwarf_const_locals: Vec<ConstLocalFact>,
+    /// (unlace `dwarfbreglocals`) DWARF variables whose value is a register's own
+    /// content; the commit adds them to the register locals when the option is on.
+    pub dwarf_stack_value_regs: Vec<RegLocalFact>,
     /// Discovered function entry points (for stripped targets).
     pub entries: Vec<u64>,
     /// (unlace) Function bodies that describe exactly one function, as `[start, end)`.
@@ -1216,6 +1219,8 @@ impl AnalysisOutput {
         self.dwarf_param_regs.extend(other.dwarf_param_regs);
         self.dwarf_breg_locals.extend(other.dwarf_breg_locals);
         self.dwarf_const_locals.extend(other.dwarf_const_locals);
+        self.dwarf_stack_value_regs
+            .extend(other.dwarf_stack_value_regs);
         self.typed_data.extend(other.typed_data);
         self.cortexm_scs = self.cortexm_scs.or(other.cortexm_scs);
         self.go_type_globals.extend(other.go_type_globals);

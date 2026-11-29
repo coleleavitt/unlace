@@ -130,6 +130,16 @@ fn classify_recognizes_each_location_form() {
 }
 
 #[test]
+fn register_values_are_only_bare_register_contents() {
+    assert_eq!(register_value(&[0x7c, 0x00, 0x9f], 4), Some(12));
+    assert_eq!(register_value(&[0x92, 0x21, 0x00, 0x9f], 4), Some(33));
+    assert_eq!(register_value(&[0x76, 0x08, 0x9f], 4), None);
+    assert_eq!(register_value(&[0x7c, 0x00], 4), None);
+    assert_eq!(register_value(&[0x7c, 0x00, 0x9f, 0x23, 0x01], 4), None);
+    assert_eq!(register_value(&[0x50, 0x9f], 4), None);
+}
+
+#[test]
 fn classify_rejects_malformed_and_unrepresentable_expressions() {
     for bytes in [
         &[][..],

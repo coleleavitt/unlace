@@ -88,6 +88,22 @@ pub const ELEM_REGIONSTRUCTURE: ElementId = ElementId::new("regionstructure", 41
 /// [`unlace_guard_cap`](crate::regionid) caps).  The virtualize
 /// fallback removes one edge per round so the real bound is `O(edges)`; the cap is
 /// only a hang-guard turning a mis-port into a clean failure instead of a loop.
+thread_local! {
+    /// (unlace #1261, `regionorphanjoin`) Set when the orphan-join finisher or the exit-arm
+    /// if-then schema fired during the last region structuring call.
+    static REGION_RESCUED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Record that a `regionorphanjoin` schema produced this structure.
+fn set_rescued() {
+    REGION_RESCUED.with(|c| c.set(true));
+}
+
+/// Whether a `regionorphanjoin` schema produced the last structure.
+fn last_rescued() -> bool {
+    REGION_RESCUED.with(|c| c.get())
+}
+
 fn round_cap(num_nodes: int4) -> i64 {
     let n = num_nodes as i64;
     2 * n * n + 64
@@ -157,11 +173,13 @@ pub fn run_region_structurer_best(
     deadline: Option<std::time::Instant>,
 ) -> UnlaceResult<(bool, Vec<BlockId>)> {
     let dom = data.get_arch().unlace_options.get::<DomEmit>().0;
-    if !dom {
+    let orphan = data.get_arch().unlace_options.get::<RegionOrphanJoin>().0;
+    if !dom && !orphan {
         return run_region_structurer(data, deadline);
     }
     let trace = unlace_base::env::var_os("UNLACE_DOMEMIT_TRACE").is_some();
     let name = data.get_name().to_string();
+    REGION_RESCUED.with(|c| c.set(false));
     let (ok, flips) = run_region_structurer(data, deadline)?;
     if !ok {
         if trace {
@@ -171,10 +189,22 @@ pub fn run_region_structurer_best(
     }
     let root = data.sblocks_root();
     let region_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
+    if orphan && last_rescued() && region_gotos > 0 {
+        // (unlace #1261) A regionorphanjoin rescue with gotos is declined: the caller falls back
+        // to CollapseStructure exactly as on main. Only goto-free rescues are kept.
+        if trace {
+            eprintln!("[domemit] fn={name} rescued_with_gotos={region_gotos} -> fallback");
+        }
+        return Ok((false, Vec::new()));
+    }
     if region_gotos == 0 {
         if trace {
             eprintln!("[domemit] fn={name} gotos_region=0 -> region kept (no second opinion)");
         }
+        return Ok((true, flips));
+    }
+    if !dom {
+        // `domemit` off: keep the region result (with gotos) as it is.
         return Ok((true, flips));
     }
     data.reseed_sblocks_copy();
@@ -873,6 +903,7 @@ impl<'a> RegionStructurer<'a> {
         let nodes: Vec<BlockId> = order.iter().map(|&i| comps[i]).collect();
         let graph_id = self.graph_id;
         self.graph.new_block_list(graph_id, &nodes)?;
+        set_rescued();
         Ok(true)
     }
 
@@ -1300,6 +1331,7 @@ impl<'a> RegionStructurer<'a> {
         }
         let graph_id = self.graph_id;
         self.graph.new_block_if(graph_id, bl, clause);
+        set_rescued();
         Ok(true)
     }
 

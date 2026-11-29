@@ -3344,6 +3344,17 @@ apply to `unlace functions` — which never spawns a pool — exactly as they do
   side and misses it on the other will move the document for reasons that have
   nothing to do with the lanes.
 
+## `unlace slice` — the program slice of one value at one point
+
+`unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]`
+decompiles the function, then asks the console for the backward slice (default) or the forward slice
+(`--forward`) of one value at the point `0xaddr`. The value is named by its offset and size in its
+address space (`ram:0x10:8`, or `0x10:8` for any space). The slice is over the decompiled SSA def-use
+graph and reports the ops and values it reaches on stderr as `[unlace slice]` lines. The C output is
+printed exactly as `unlace decompile` prints it, so the subcommand does not change decompile output.
+The point must be an op that reads or defines the value; otherwise the command reports no matching
+varnode.
+
 ## `unlace map` — which instructions a span came from, and what an address printed
 
 ```bash
@@ -6301,12 +6312,12 @@ an empty metadata blob, under the chosen `--mode` (the server's override rule; d
 `override-if-better`). It sends the input's MD5, its file name (never the path), `<name>.unlace` as
 the database name and `--hostname` (default `unlace`). Exit 1 when the server refused any function.
 
-`--share-policy FILE` (opt-in; without it nothing changes) applies a sharing policy before anything is sent.
+`--share-policy FILE` is required for a push that sends anything: without it the push is refused before any network use (`--dry-run` still previews, sending nothing). The flag applies a sharing policy before anything is sent.
 The file has one directive per line: `sharing on|off` (default off), `anonymize on|off` (default on) and
 `allow <SHA-256 of the input, 64 hex digits>`. The push is refused, with no network use, unless `sharing on`
 and the input's SHA-256 is listed. With `anonymize on` the hostname is sent as `anonymous` instead of
-`--hostname`, and the file name as `anonymous` (the database name becomes `anonymous.unlace`). The login name
-is still sent, since the server authorises by it, so author anonymisation is partial.
+`--hostname`, and the file name as `anonymous` (the database name becomes `anonymous.unlace`). The login name is
+also sent as `anonymous`, so the server must accept that login; without `anonymize on` the configured `--user` is sent.
 
 **`serve`** runs a server over a sqlite database (created if missing), bound to `--bind` (default
 `127.0.0.1:65432`), with TLS when given `--tls-cert`/`--tls-key` (PEM). It answers `HELO`,

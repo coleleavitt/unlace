@@ -304,6 +304,7 @@ unlace_options! { self, p1;
     "loopcontinue" => registered!(crate::loopcontinue::LoopContinue),
     "postinc" => registered!(crate::coreoptions::PostIncrement),
     "containerof" => registered!(crate::containerof::ContainerOf),
+    "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
     "regionifthenfalse" => registered!(crate::region_structurer::RegionIfThenFalse),
@@ -316,6 +317,7 @@ unlace_options! { self, p1;
     "gotoreduce" => registered!(crate::gotoreduce::GotoReduceMode),
     "ifelseflatten" => registered!(crate::ifelseflatten::FlattenIfelse),
     "crossjumprevert" => registered!(crate::crossjumpreverter::RevertCrossJumps),
+    "guardgotosites" => registered!(crate::guardgotosites::GuardGotoSites),
     "dedupitetail" => registered!(crate::dedupitetail::DedupIteTail),
     "iteregion" => registered!(crate::iteregion::Iteregion),
     "iteexpr" => registered!(crate::iteregion::Iteexpr),
@@ -600,6 +602,7 @@ unlace_options! { self, p1;
     "dwarf_lines" => {
         registered!(crate::analysisgates::DwarfLines)
     },
+    "btf_types" => registered!(crate::analysisgates::BtfTypes),
     "dwarfnocall" => registered!(crate::analysisgates::Dwarfnocall),
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),
@@ -754,6 +757,7 @@ unlace_options! { self, p1;
     "pdb" => registered!(crate::analysisgates::Pdb),
     "pdbtypes" => registered!(crate::analysisgates::Pdbtypes),
     "pdblines" => registered!(crate::analysisgates::Pdblines),
+    "pdbunify" => registered!(crate::analysisgates::Pdbunify),
     "boolreturn" => registered!(crate::ctree::Boolreturn),
     "noretfirst" => registered!(crate::ctree::Noretfirst),
     "nestedand" => registered!(crate::ctree::Nestedand),

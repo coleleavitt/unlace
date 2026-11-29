@@ -5,8 +5,8 @@
 # live-value match. Editing a row here is the one edit point; the codegen makes
 # any drift a build failure. DO NOT hand-edit the generated Rust.
 #
-# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=77
-# (tiers: 16 core / 37 transform / 24 analysis).
+# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=78
+# (tiers: 16 core / 38 transform / 24 analysis).
 
 # ---------------------------------------------------------------------------
 # groupTable: every action/rule GROUP name -> its dominant stage (39 rows).
@@ -1482,6 +1482,25 @@ inspiration = "Hex-Rays prints a pointer minus a member offset of a known struct
 change_kind = "presentation-default"
 tier = "transform"
 symptoms = "(item *)&p[-1] where the source has container_of(p, struct item, node)|a list or embedded-member pointer is cast to its struct with a negative index or offset|CONTAINING_RECORD(Entry, T, Links) prints as (T *)((char *)Entry - 0x10)"
+
+[[settable]]
+option = "stringhashcase"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "literal-format"
+strength = "HARD"
+rewind = "P9"
+issue = "orig-unlace-string-hash-switch"
+summary = "Name the string a switch case constant hashes to, in a comment after the label: `case 0x3610a686: /* \"hello\" */`. A switch on a string compiles to a switch on the hash of the string, so each case prints a bare hash. With the option on, a case constant that equals the hash of a string in the binary's string table (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, or the Java string hash) prints that string beside it. The case value and the code are unchanged, and the match is a guess until the hash loop is recognised in lowered p-code."
+use_when = "Turn on to read a switch on a string (Swift, Go, Java, or a hashed keyword table) with the strings it names. Leave off when the switch is over integers, because a constant that happens to equal the hash of some string in the binary would be annotated wrongly."
+example = "option stringhashcase on"
+source_decompiler = "unlace"
+inspiration = "the archived unlace string_hash_switch pass named the case strings of a hashed switch (crates/unlace-passes/src/string_hash_switch.rs on origin/master)"
+change_kind = "presentation-default"
+tier = "transform"
+symptoms = "a switch on a string prints bare hash constants as its case labels|a case label is a 32-bit or 64-bit value that is the hash of a string in the binary|the case list of a hashed keyword table reads as magic numbers"
 
 [[settable]]
 option = "postinc"
@@ -4821,6 +4840,25 @@ live_true = "on"
 live_false = "off"
 
 [[settable]]
+option = "guardgotosites"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1355"
+summary = "Diagnostic census of the goto sites the ported condition_dup pass would rewrite: a jump (goto L, or if (c) goto L) whose target L lies in one arm of an if that the jump is outside of. A site is refused when a loop or a switch lies between L and that arm. Prints one stderr line per function with the counts (jumps, candidates, refused, sites, sites whose guard is one basic block). It changes no tree and no output, so it is for measuring before a transform is written."
+use_when = "Turn ON to measure how many guarded-arm goto sites a corpus holds before deciding whether to port the condition_dup rewrite (issue 1355). Read the stderr lines, not the C output. Default OFF; no output changes either way."
+example = "option guardgotosites on"
+source_decompiler = "unlace"
+inspiration = "origin/master unlace-struct condition_dup.rs (HirFunction goto-into-if-arm duplication)"
+change_kind = "diagnostic"
+tier = "analysis"
+symptoms = "goto L inside an if arm reached from outside the arm|goto label_N; where the label sits inside a sibling if branch"
+
+[[settable]]
 option = "gotochain"
 values = "on|off"
 default = "off"
@@ -7034,6 +7072,24 @@ change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = "no /* file:line */ source-location comments in the output|want each instruction annotated with its dwarf source line"
 [[settable]]
+option = "btf_types"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-analysis-btf"
+summary = "Run the BTF map-typing pass: read the .BTF section of an eBPF object and give each .maps definition its declared struct type (map type, key, value and max_entries as pointer-to-array fields), so the flow shows the map's shape. DISABLED by default (it changes the output). Inert without a .BTF section or outside .maps datasecs; a type with no unlace form (unions, bitfields, function types) declines just that map."
+use_when = "Off (default). Flip on to see eBPF map definitions with their declared struct types instead of untyped data."
+example = "option btf_types on"
+source_decompiler = "unlace"
+inspiration = "Linux kernel BTF (libbpf btf.c, .maps datasecs)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "eBPF map definitions print as untyped data|want the declared map struct and its key and value types"
+[[settable]]
 option = "dwarfnocall"
 values = "on|off"
 default = "on"
@@ -8505,6 +8561,24 @@ inspiration = "Ghidra PdbUniversalAnalyzer (PdbInfoCodeView/PdbInfoDotNet record
 change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = "stripped windows pe functions stay FUN_<addr> although a matching .pdb exists|pdb symbol names not applied to a pe|a .pdb beside the exe is ignored|windows function names need unlace_pdb_path to be set by hand"
+[[settable]]
+option = "pdbunify"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-analysis-pdbunify"
+summary = "Give same-shape structs one name across the PE siblings of an image. With pdbtypes on, the image's directory is searched for other PE files (.dll and .exe, at most 64, each at most 256 MiB) whose own fingerprint-matched .pdb is found; their struct types are read and the first name a shape gets (siblings in file-name order) becomes its canonical name. The image's struct types, locals, register locals and prototypes are then renamed to the canonical name wherever the shape hash matches. Layouts are not changed; only the names move. DISABLED by default: it changes which name the printed C uses for a struct the image shares with a sibling, so it is a judgement call (the image adopts a sibling's name), and it is inert unless pdbtypes is on and at least one sibling has a matching .pdb."
+use_when = "Off by default. Flip on when a set of Windows DLLs built from the same headers each declare the same struct under a different module-local name, and the printed output should use one name for it. Flip off to keep each module's own struct name."
+example = "option pdbunify on"
+source_decompiler = "unlace"
+inspiration = "Ghidra PdbApplicator cross-module type handling (unlace design: sibling-first canonical names by structural shape hash)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "the same struct has two names in sibling dlls with matching pdb files|a struct name from a sibling dll appears in the output of this image|struct names differ between windows binaries built from the same headers"
 [[settable]]
 option = "pdbtypes"
 values = "on|off"

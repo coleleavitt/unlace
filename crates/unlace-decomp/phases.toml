@@ -1461,7 +1461,7 @@ example = "option fsreadintrin on"
 source_decompiler = "unlace"
 inspiration = "a stack-guard check left by `stackguard off` printed as `v4 = *(long *)(v2 + 0x28);` with `v2` declared `long v2; // fs_offset`, which hides that the read is the canary"
 change_kind = "presentation-option"
-tier = "advanced"
+tier = "transform"
 symptoms = "a stack canary reads as `*(long *)(v2 + 0x28)`|an fs_offset local appears with no declaration meaning|a gs read at a constant offset prints as a raw pointer cast"
 
 [[settable]]
@@ -7459,7 +7459,7 @@ default = "off"
 destructive = false
 phase = "P1"
 subphase = "external-refinement"
-strength = "SOFT"
+strength = "HINT"
 rewind = "P1"
 issue = "unlace-pe-forwarder-names"
 summary = "Annotate each reference to a PE import slot whose imported name the image itself exports as a name forwarder. The slot's name is looked up in the image's own export table, the forwarder chain is followed inside the image (at most five hops, cycles stopped), and each reference from a function gets the comment forwarded to the landing symbol. The slot is not renamed and no symbol moves scope; only the comment is added. A Listing consumer: needs --option listing on."

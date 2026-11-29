@@ -6,7 +6,6 @@
 
 pub mod addrtable;
 pub mod aif;
-pub mod apihash;
 pub mod blobs;
 pub mod btftypes;
 pub mod callfixup;

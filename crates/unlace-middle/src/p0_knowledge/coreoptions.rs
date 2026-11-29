@@ -94,6 +94,17 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `spsolveloop`) Under `spsolve`, a loop whose back edge moves the stack
+    /// pointer by a constant starts from a fresh stack pointer instead of making the
+    /// whole solve infeasible (`p4_calls/spsolve.rs`). Default off.
+    SpSolveLoop,
+    "spsolveloop",
+    "x86-32 loop-carried stack-pointer solve",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace `noretfirst`) Guard clauses that end in a no-return call print first: P8's
     /// `ruleBlockIfNoExit` breaks a tie between two terminal arms toward the arm that ends in a
     /// no-return call, and the C syntax tree prints the arm of an `if`/`else` that never falls

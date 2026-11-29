@@ -500,6 +500,8 @@ struct Tracker<'a> {
     /// The stack-pointer deltas recorded by an earlier solve (`spsolvewrite`),
     /// by instruction address; empty when the option is off.
     seeds: BTreeMap<Address, int4>,
+    /// `spsolveloop`: may a loop head start from a fresh stack pointer?
+    loops: bool,
 }
 
 impl Tracker<'_> {
@@ -515,6 +517,18 @@ impl Tracker<'_> {
         self.vars.push(kind);
         self.var_of.insert(op, v);
         v
+    }
+
+    /// A fresh unknown the solve ties to no call: the stack pointer a loop head
+    /// starts from when its back edge moves the stack pointer by a constant.
+    fn loop_unknown(&mut self) -> Option<Form> {
+        if self.vars.len() >= MAX_VARS {
+            self.overflow = true;
+            return None;
+        }
+        let v = self.vars.len() as u32;
+        self.vars.push(Var::Free);
+        Some(Form::var(v))
     }
 
     /// The stack pointer after an instruction the walk cannot read: a recorded
@@ -757,43 +771,86 @@ impl Tracker<'_> {
             }
         }
         let (order, parent) = spanning_order(&succs);
+        let mut pos = vec![usize::MAX; n];
+        for (i, &b) in order.iter().enumerate() {
+            pos[b] = i;
+        }
+        // A loop head whose back edge moves the stack pointer by a constant
+        // per trip has no one entry stack pointer; it starts from a fresh unknown
+        // and takes no equation on its incoming edges (`SpSolveLoop` only).
+        let mut heads: Vec<Option<Form>> = vec![None; n];
         let mut ins: Vec<Option<State>> = vec![None; n];
         let mut outs: Vec<Option<State>> = vec![None; n];
-        let mut settled = false;
-        for _ in 0..MAX_PASSES {
-            let mut changed = false;
-            for &b in &order {
-                let Some(incoming) = entry_state(b, &parent, &preds[b], &outs) else {
-                    continue;
-                };
-                if ins[b].as_ref() == Some(&incoming) {
-                    continue;
+        for round in 0..2 {
+            ins = vec![None; n];
+            outs = vec![None; n];
+            let mut settled = false;
+            for _ in 0..MAX_PASSES {
+                let mut changed = false;
+                for &b in &order {
+                    let Some(mut incoming) = entry_state(b, &parent, &preds[b], &outs) else {
+                        continue;
+                    };
+                    if let Some(sp) = &heads[b] {
+                        incoming.sp = sp.clone();
+                    }
+                    if ins[b].as_ref() == Some(&incoming) {
+                        continue;
+                    }
+                    changed = true;
+                    outs[b] = Some(self.block(data.bb_op_head(ids[b]), incoming.clone(), None));
+                    ins[b] = Some(incoming);
                 }
-                changed = true;
-                outs[b] = Some(self.block(data.bb_op_head(ids[b]), incoming.clone(), None));
-                ins[b] = Some(incoming);
+                if self.overflow {
+                    return None;
+                }
+                if !changed {
+                    settled = true;
+                    break;
+                }
             }
-            if self.overflow {
+            if !settled {
                 return None;
             }
-            if !changed {
-                settled = true;
+            if round == 1 || !self.loops {
                 break;
             }
-        }
-        if !settled {
-            return None;
+            for &b in &order {
+                let Some(incoming) = ins[b].clone() else {
+                    continue;
+                };
+                for &p in &preds[b] {
+                    if pos[p] == usize::MAX || pos[p] < pos[b] || heads[b].is_some() {
+                        continue;
+                    }
+                    let Some(out) = &outs[p] else {
+                        continue;
+                    };
+                    let moves = match out.sp.minus(&incoming.sp) {
+                        Some(d) => !d.is_zero(),
+                        None => true,
+                    };
+                    if moves {
+                        heads[b] = Some(self.loop_unknown()?);
+                    }
+                }
+            }
+            if heads.iter().all(Option::is_none) {
+                break;
+            }
         }
         let mut eqs = Vec::new();
         for &b in &order {
             let Some(incoming) = ins[b].clone() else {
                 continue;
             };
-            for &p in &preds[b] {
-                if let Some(out) = &outs[p] {
-                    let diff = out.sp.minus(&incoming.sp)?;
-                    if !diff.is_zero() {
-                        eqs.push(diff);
+            if heads[b].is_none() {
+                for &p in &preds[b] {
+                    if let Some(out) = &outs[p] {
+                        let diff = out.sp.minus(&incoming.sp)?;
+                        if !diff.is_zero() {
+                            eqs.push(diff);
+                        }
                     }
                 }
             }
@@ -1145,6 +1202,17 @@ fn is_pop(v: Rat, slot: i64) -> bool {
     v.d == 1 && v.n > 0 && v.n % slot == 0 && v.n <= MAX_POP
 }
 
+/// Say on stderr what a solve of `data` decided, when `UNLACE_SPSOLVE_TRACE` is set.
+fn trace_note(data: &Funcdata, what: &str) {
+    if unlace_base::env::var_os("UNLACE_SPSOLVE_TRACE").is_some() {
+        eprintln!(
+            "spsolve: {} at {:?}: {what}",
+            data.get_name(),
+            data.get_address()
+        );
+    }
+}
+
 /// Say on stderr that a solve of `data` was dropped, when `UNLACE_SPSOLVE_TRACE`
 /// is set. Output is unchanged; this only reports.
 fn trace_drop(data: &Funcdata, why: &str) {
@@ -1181,6 +1249,11 @@ fn solve_calls(
             .map(|(a, d)| (a.clone(), *d))
             .collect(),
         pin_eqs: Vec::new(),
+        loops: data
+            .get_arch()
+            .unlace_options
+            .get::<crate::coreoptions::SpSolveLoop>()
+            .0,
         seeds: if data
             .get_arch()
             .unlace_options
@@ -1197,6 +1270,7 @@ fn solve_calls(
     };
     let eqs = tracker.equations(false)?;
     if eqs.is_empty() || eliminate(&eqs, tracker.vars.len()).is_some() {
+        trace_note(data, "consistent with every call at zero: nothing to solve");
         return None;
     }
     tracker.vars.clear();
@@ -1276,6 +1350,17 @@ fn solve_calls(
     let writeback = solved
         .map(|solved| stack_writeback(data, &var_of, &vars, &solved))
         .unwrap_or_default();
+    trace_note(
+        data,
+        &format!(
+            "solved: unknowns={} free={} calls_not_keep={} recorded={} pinned_calls={}",
+            vars.len(),
+            vars.iter().filter(|v| matches!(v, Var::Free)).count(),
+            verdicts.iter().filter(|v| **v != Verdict::Keep).count(),
+            writeback.len(),
+            pinned.iter().filter(|p| **p).count()
+        ),
+    );
     Some((verdicts, writeback))
 }
 

@@ -47,7 +47,8 @@ UPSTREAM_PREFIXES = [
 
 
 def sh(args, cwd=None, check=True):
-    return subprocess.run(args, cwd=cwd, check=check, capture_output=True, text=True)
+    return subprocess.run(args, cwd=cwd, check=check, capture_output=True, text=True,
+                          errors="surrogateescape")
 
 
 def git(ghidra, *args, check=True):
@@ -314,7 +315,7 @@ def main(argv=None):
         print("    (vendored processor modules: %s)" % ", ".join(sorted(vendored)))
 
     patch_path = os.path.join(root, ".unlace_sync.patch")
-    with open(patch_path, "w") as fh:
+    with open(patch_path, "w", encoding="utf-8", errors="surrogateescape") as fh:
         fh.write(rewritten)
 
     check = sh(["git", "-C", root, "apply", "-p1", "--check", patch_path], check=False)

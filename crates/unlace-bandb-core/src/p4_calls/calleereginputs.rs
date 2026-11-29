@@ -36,6 +36,14 @@
 //! slots. On by default on x86-32 Windows (`x86win.cspec`); option
 //! `calleereginputs off` keeps the default model.
 //!
+//! gcc's `-mregparm=N` / `__attribute__((regparm(N)))` passes the first N
+//! arguments in EAX, EDX, ECX, and its callees read those before writing them
+//! just as MSVC's do ECX and EDX. `calleereginputs regparm` also reads the
+//! callee on non-Windows x86-32 (`x86gcc.cspec`) and gives a direct call
+//! `__regparm1`, `__regparm2` or `__regparm3` when the registers read are
+//! exactly a prefix of that order ([`regparm_model_name`]). It is off by
+//! default: a cdecl callee that reads a leftover EAX or EDX looks the same.
+//!
 //! An indirect call has no callee to read, but MSVC's virtual dispatch states
 //! its convention in the caller: `mov eax,[ecx]; call [eax+k]` (or the slot
 //! loaded into a register first) calls through the vtable of the object in
@@ -95,6 +103,24 @@ pub fn model_name(inputs: u8) -> Option<&'static str> {
     } else {
         "__thiscall"
     })
+}
+
+/// The gcc `__regparmN` model a non-Windows callee's register inputs select:
+/// regparm fills EAX, EDX, ECX in that order, so only a prefix of that order
+/// names a model.
+#[doc(hidden)]
+pub fn regparm_model_name(inputs: u8) -> Option<&'static str> {
+    const EAX: u8 = 1;
+    match inputs & !(EDX | ECX | EAX) {
+        0 => {}
+        _ => return None,
+    }
+    match inputs {
+        EAX => Some("__regparm1"),
+        x if x == EAX | EDX => Some("__regparm2"),
+        x if x == EAX | EDX | ECX => Some("__regparm3"),
+        _ => None,
+    }
 }
 
 /// The `__thiscall` model, ECX's storage and EAX's, for [`virtual_call`], when
@@ -380,12 +406,16 @@ pub fn own_register_model(
 /// whole-image rule decided, else the spec's `__thiscall`/`__fastcall` from the
 /// register straight-line walk (exactly as #1575).
 fn register_model_for(arch: &Architecture, entry: &Address) -> Option<Rc<ProtoModel>> {
-    if !arch
+    let opt = arch
         .unlace_options
-        .get::<crate::calleereginputs::CalleeRegInputs>()
-        .on
-    {
+        .get::<crate::calleereginputs::CalleeRegInputs>();
+    if !opt.on {
         return None;
+    }
+    if opt.regparm
+        && let Some(name) = regparm_register_inputs(arch, entry).and_then(regparm_model_name)
+    {
+        return arch.get_model(name).cloned();
     }
     if let Some(m) = custom_model(
         &arch.unlace_custom_reg_callers,
@@ -614,6 +644,30 @@ pub fn callee_register_inputs(arch: &Architecture, entry: &Address) -> Option<u8
     if is_import(arch, entry) {
         return None;
     }
+    cached_walk(arch, entry)
+}
+
+/// The tracked registers a non-Windows x86-32 callee at `entry` reads before
+/// writing, for option `calleereginputs regparm`. gcc's default `__cdecl` has a
+/// known extrapop, so unlike [`callee_register_inputs`] this does not ask for
+/// an unknown one; the two gates are disjoint and share the walk cache.
+fn regparm_register_inputs(arch: &Architecture, entry: &Address) -> Option<u8> {
+    if !arch.archid.starts_with("x86:LE:32:")
+        || crate::fastfailnoreturn::archid_is_windows(&arch.archid)
+        || entry.is_invalid()
+    {
+        return None;
+    }
+    if arch.default_fp().map(|m| m.get_extra_pop()) == Some(EXTRAPOP_UNKNOWN) {
+        return None;
+    }
+    if is_import(arch, entry) {
+        return None;
+    }
+    cached_walk(arch, entry)
+}
+
+fn cached_walk(arch: &Architecture, entry: &Address) -> Option<u8> {
     let off = entry.get_offset();
     if let Some(hit) = arch.unlace_callee_reginputs.borrow().get(&off) {
         return *hit;
@@ -860,18 +914,22 @@ pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
 }
 
 /// (unlace `calleereginputs`) Take `__thiscall`/`__fastcall` from the registers
-/// a callee reads (`on`), and recover callee-saved custom arguments too
-/// (`custom`).
+/// a callee reads (`on`), recover callee-saved custom arguments too
+/// (`custom`), or also take gcc's `__regparmN` on non-Windows x86-32
+/// (`regparm`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CalleeRegInputs {
     pub on: bool,
     pub custom: bool,
+    pub regparm: bool,
 }
 
 impl CalleeRegInputs {
-    /// The option's token: `off`, `on` or `custom`.
+    /// The option's token: `off`, `on`, `custom` or `regparm`.
     pub fn as_str(self) -> &'static str {
-        if self.custom {
+        if self.regparm {
+            "regparm"
+        } else if self.custom {
             "custom"
         } else if self.on {
             "on"
@@ -889,6 +947,7 @@ impl crate::optionset::UnlaceOption for CalleeRegInputs {
         CalleeRegInputs {
             on: true,
             custom: false,
+            regparm: false,
         }
     }
 
@@ -896,21 +955,27 @@ impl crate::optionset::UnlaceOption for CalleeRegInputs {
         CalleeRegInputs {
             on: true,
             custom: CUSTOM_DEFAULT,
+            regparm: false,
         }
     }
 
     fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
-        let (on, custom) = match value.trim().to_ascii_lowercase().as_str() {
-            "custom" => (true, true),
-            "" | "on" => (true, false),
-            "off" => (false, false),
+        let (on, custom, regparm) = match value.trim().to_ascii_lowercase().as_str() {
+            "regparm" => (true, false, true),
+            "custom" => (true, true, false),
+            "" | "on" => (true, false, false),
+            "off" => (false, false, false),
             _ => {
                 return Err(unlace_base::error::UnlaceError::parse(
-                    "Must specify off, on or custom",
+                    "Must specify off, on, custom or regparm",
                 ));
             }
         };
-        let mode = CalleeRegInputs { on, custom };
+        let mode = CalleeRegInputs {
+            on,
+            custom,
+            regparm,
+        };
         Ok((
             mode,
             format!("Callee register-input call models set to {}", mode.as_str()),

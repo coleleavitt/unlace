@@ -160,24 +160,46 @@ pub fn run_region_structurer_best(
     if !dom {
         return run_region_structurer(data, deadline);
     }
+    let trace = unlace_base::env::var_os("UNLACE_DOMEMIT_TRACE").is_some();
+    let name = data.get_name().to_string();
     let (ok, flips) = run_region_structurer(data, deadline)?;
     if !ok {
+        if trace {
+            eprintln!("[domemit] fn={name} region_ok=false -> fallback");
+        }
         return Ok((false, flips));
     }
     let root = data.sblocks_root();
     let region_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
     if region_gotos == 0 {
+        if trace {
+            eprintln!("[domemit] fn={name} gotos_region=0 -> region kept (no second opinion)");
+        }
         return Ok((true, flips));
     }
     data.reseed_sblocks_copy();
     crate::javatry::drop_throws_edges(data);
     let (dom_ok, dom_flips) = run_region_structurer_with(data, deadline, true)?;
-    if dom_ok {
+    let dom_gotos = if dom_ok {
         let root = data.sblocks_root();
-        let dom_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
-        if dom_gotos < region_gotos {
-            return Ok((true, dom_flips));
-        }
+        crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root)
+    } else {
+        usize::MAX
+    };
+    let chosen_dom = dom_ok && dom_gotos < region_gotos;
+    if trace {
+        eprintln!(
+            "[domemit] fn={name} gotos_region={region_gotos} dom_ok={dom_ok} gotos_dom={} chosen={}",
+            if dom_ok {
+                dom_gotos.to_string()
+            } else {
+                "-".to_string()
+            },
+            if chosen_dom { "dom" } else { "region" }
+        );
+    }
+    if chosen_dom {
+        return Ok((true, dom_flips));
     }
     // The dominator order did not win: rebuild the region result.
     data.reseed_sblocks_copy();

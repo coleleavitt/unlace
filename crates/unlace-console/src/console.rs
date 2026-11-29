@@ -493,6 +493,11 @@ pub fn unlace_live_value(conf: &Architecture, option: &str) -> Option<Cow<'stati
                 .get::<unlace_decomp::coreoptions::StackViews>()
                 .0,
         ),
+        "budgetgoto" => on_off(
+            conf.unlace_options
+                .get::<unlace_decomp::coreoptions::BudgetGoto>()
+                .0,
+        ),
         "v850indirectbranch" => on_off(
             conf.unlace_options
                 .get::<unlace_decomp::v850indbranch::V850IndirectBranch>()
@@ -2027,11 +2032,12 @@ impl IfaceCommandAction for IfcUnlaceFunctionBounds {
             )));
         };
         if let Some(end) = end
-            && end <= start {
-                return Err(IfaceError::parse(format!(
-                    "function bounds: end {end:#x} must be above start {start:#x}"
-                )));
-            }
+            && end <= start
+        {
+            return Err(IfaceError::parse(format!(
+                "function bounds: end {end:#x} must be above start {start:#x}"
+            )));
+        }
         let display_start = start;
         let dcp = dcp_mut(status)?;
         let prog = dcp

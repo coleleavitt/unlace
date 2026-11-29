@@ -183,7 +183,7 @@ crate::unlace_flag!(
     "deflatten",
     "report a flattened dispatcher's state-to-case map",
     unset: false,
-    shipped: false,
+    shipped: false
 );
 
 /// Report each flattened dispatcher's state-to-case map when option `deflatten` is on.

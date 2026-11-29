@@ -6617,7 +6617,7 @@ source_decompiler = "unlace"
 inspiration = "IDA 9.5 gooMBA (goomba.so MBA oracle: sub_40F80 fingerprint lookup, sub_42E40 index build); the table comes from enumerated small expressions, not from an msynth corpus"
 change_kind = "new-analysis"
 tier = "transform"
-symptoms = ["obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup","a nonlinear mba whose tree has more than three leaves and a short simplest form","products of bitwise terms over four or more variables that hide a plain sum or product"]
+symptoms = "obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup|a nonlinear mba whose tree has more than three leaves and a short simplest form|products of bitwise terms over four or more variables that hide a plain sum or product"
 
 [[settable]]
 option = "pairlocal"

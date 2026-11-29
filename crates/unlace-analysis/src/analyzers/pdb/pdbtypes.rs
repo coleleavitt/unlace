@@ -686,6 +686,7 @@ fn emit_proc(proc: &Proc, family: Family, tpi: &mut TpiMapper<'_, '_>, out: &mut
                     type_: t,
                     stack_offset: off,
                     cfa_rbp_delta: None,
+                    cfa_shiftable: false,
                 });
             }
             Loc::Register(reg, start) if var.param != Some(true) => {

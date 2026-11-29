@@ -917,6 +917,7 @@ pub fn stack_blocks(
             type_,
             stack_offset: (frame as i64).wrapping_sub(depth as i64),
             cfa_rbp_delta: None,
+            cfa_shiftable: false,
         };
         locals.push(local(
             if blocks_here == 1 {

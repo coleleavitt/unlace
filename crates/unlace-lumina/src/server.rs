@@ -5,8 +5,8 @@
 //! one gets `HELO_RESULT` (protocol 5 and later) or an empty `RPC_OK`. Each command in 14..=48 is gated
 //! by its [`auth_mask`]: the admin bit needs an admin session, and the decompile and telemetry feature
 //! bits need the session to hold them. `PULL_MD`, `PUSH_MD`, `GET_POP`, `SHOW_HISTORY`, `DUMP_MD`,
-//! `GET_FUNC_HISTORIES`, `GET_LUMINA_INFO` and `GET_LUMINA_STATS` are served; every other packet gets
-//! `RPC_FAIL`.
+//! `GET_FUNC_HISTORIES`, `SHOW_PUSHES`, `GET_LUMINA_INFO` and `GET_LUMINA_STATS` are served; every
+//! other packet gets `RPC_FAIL`.
 
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -89,6 +89,18 @@ pub struct HistoryRecord {
     pub func: FuncRecord,
 }
 
+/// One `pushes` row: a push batch and the functions it carried, each as the version that batch pushed.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PushBatch {
+    pub id: u64,
+    pub username: String,
+    pub timestamp: u64,
+    pub idb: String,
+    pub input_path: String,
+    pub input_md5: [u8; 16],
+    pub funcs: Vec<FuncRecord>,
+}
+
 /// The store behind a server.
 pub trait Handler: Send + Sync {
     /// Accept or refuse a login. The default accepts everyone as a non-admin with every feature.
@@ -135,6 +147,11 @@ pub trait Handler: Send + Sync {
     /// The stored functions in insertion order (`DUMP_MD`).
     fn dump_md(&self, _session: &Session, _max_entries: u32) -> io::Result<Vec<FuncRecord>> {
         unsupported("DUMP_MD")
+    }
+
+    /// The newest push batches, newest first, each with the functions it carried (`SHOW_PUSHES`).
+    fn show_pushes(&self, _session: &Session, _max_entries: u32) -> io::Result<Vec<PushBatch>> {
+        unsupported("SHOW_PUSHES")
     }
 
     /// The history rows of each requested function key, newest first (`GET_FUNC_HISTORIES`).
@@ -487,6 +504,25 @@ fn dispatch<H: Handler + ?Sized>(
                 write_record(&mut out, &row.func)?;
             }
             Ok(Frame::new(Packet::ShowHistoryResult.as_u8(), out))
+        }
+        Some(Packet::ShowPushes) => {
+            let max = read_query_limit(&frame.payload)?;
+            let rows = handler.show_pushes(session, max)?;
+            let mut out = Vec::new();
+            write_vuint32(&mut out, rows.len() as u32);
+            for row in &rows {
+                write_u64_split(&mut out, row.id);
+                write_u64_split(&mut out, row.timestamp);
+                write_cstring(&mut out, &row.username)?;
+                write_cstring(&mut out, &row.idb)?;
+                write_cstring(&mut out, &row.input_path)?;
+                out.extend_from_slice(&row.input_md5);
+                write_vuint32(&mut out, row.funcs.len() as u32);
+                for func in &row.funcs {
+                    write_record(&mut out, func)?;
+                }
+            }
+            Ok(Frame::new(Packet::ShowPushesResult.as_u8(), out))
         }
         Some(Packet::DumpMd) => {
             let max = read_query_limit(&frame.payload)?;

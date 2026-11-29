@@ -132,6 +132,39 @@ fn func_histories_list_the_requested_keys_newest_first() {
 }
 
 #[test]
+fn push_batches_list_the_versions_each_push_carried() {
+    use crate::messages::{FuncInfoAndPattern, PatternId};
+    let db = SqliteStore::open_in_memory().unwrap();
+    let s = session();
+    db.push(&s, &push_of("first", vec![1], push_mode::OVERRIDE))
+        .unwrap();
+    let mut second = push_of("second", vec![2], push_mode::OVERRIDE);
+    second.contents.push(FuncInfoAndPattern {
+        info: FuncInfo {
+            name: "third".into(),
+            size: 0x10,
+            metadata: vec![3],
+        },
+        pattern: PatternId::md5([6; 16]),
+    });
+    db.push(&s, &second).unwrap();
+    let batches = db.show_pushes(&s, 100).unwrap();
+    assert_eq!(batches.len(), 2);
+    assert!(batches[0].id > batches[1].id);
+    assert_eq!(batches[0].username, "alice");
+    let names: Vec<&str> = batches[0]
+        .funcs
+        .iter()
+        .map(|f| f.info.name.as_str())
+        .collect();
+    assert_eq!(names, ["second", "third"]);
+    assert_eq!(batches[1].funcs.len(), 1);
+    assert_eq!(batches[1].funcs[0].info.name, "first");
+    assert_eq!(batches[1].funcs[0].info.metadata, vec![1]);
+    assert_eq!(db.show_pushes(&s, 1).unwrap().len(), 1);
+}
+
+#[test]
 fn an_empty_key_is_a_bad_pattern() {
     let db = SqliteStore::open_in_memory().unwrap();
     let mut p = push_of("f", vec![], push_mode::OVERRIDE);

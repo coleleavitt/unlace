@@ -1483,7 +1483,7 @@ example = "option dtorcall on"
 source_decompiler = "unlace"
 inspiration = "a try/finally cleanup that calls the complete destructor printed the raw ABI symbol, and the upstream test test_try_finally_renders_cxx_destructor_cleanup expects the method form"
 change_kind = "presentation-option"
-tier = "advanced"
+tier = "transform"
 symptoms = "a destructor call prints as the raw symbol _ZN3DogD1Ev|a cleanup calls a mangled destructor name instead of a method|the receiver of a destructor call is printed as a separate argument"
 
 [[settable]]

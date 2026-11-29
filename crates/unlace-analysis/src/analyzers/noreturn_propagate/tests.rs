@@ -703,3 +703,40 @@ fn empty_listing_consumer_is_inert_via_pass() {
     let p = NoReturnPropagatePass;
     assert_eq!(p.id(), "noreturn_propagate");
 }
+
+/// (unlace#837) The exit code of `TerminateProcess(GetCurrentProcess(), code)` is
+/// not checked: each store or load below may sit between the handle store and
+/// the call. Encodings are i386 unless noted.
+#[test]
+fn argument_filler_accepts_exit_code_stores_and_rejects_handle_clobbers() {
+    // MSVC pushes the code as an immediate, then the handle; GCC stores both.
+    assert!(argument_filler(&[0x68, 1, 0, 0, 0xc0], false, false)); // push imm32
+    assert!(argument_filler(&[0x6a, 0x02], false, false)); // push imm8
+    assert!(argument_filler(
+        &[0xc7, 0x44, 0x24, 0x04, 1, 0, 0, 0],
+        false,
+        true
+    ));
+    // A register as the code: pushed (MSVC), or stored as [esp+4] (GCC).
+    assert!(argument_filler(&[0x51], false, false)); // push ecx
+    assert!(argument_filler(&[0x53], false, true)); // push ebx
+    assert!(argument_filler(&[0x89, 0x54, 0x24, 0x04], false, true)); // mov [esp+4],edx
+    assert!(argument_filler(&[0x89, 0x44, 0x24, 0x04], false, false)); // mov [esp+4],eax
+    // A load into a non-eax register after the handle store (GCC's `mov edx,[ebp+8]`).
+    assert!(argument_filler(&[0x8b, 0x55, 0x08], false, true));
+    assert!(!argument_filler(&[0x8b, 0x55, 0x08], false, false));
+    // Things that can change eax or are not plain argument stores.
+    assert!(!argument_filler(&[0x50], false, false)); // push eax: a handle, not a code
+    assert!(!argument_filler(&[0x8b, 0x03], false, true)); // mov eax,[ebx]
+    assert!(!argument_filler(&[0x89, 0x04, 0x24], false, true)); // mov [esp],eax
+    assert!(!argument_filler(&[0xe8, 0, 0, 0, 0], false, true)); // call rel32
+    assert!(!argument_filler(&[0x51], true, true)); // push ecx has no x86-64 form here
+}
+
+#[test]
+fn argument_filler_x86_64_takes_immediates_only() {
+    assert!(argument_filler(&[0xba, 1, 0, 0, 0xc0], true, true)); // mov edx, imm32
+    assert!(argument_filler(&[0x31, 0xd2], true, true)); // xor edx, edx
+    assert!(!argument_filler(&[0x89, 0x54, 0x24, 0x04], true, true));
+    assert!(!argument_filler(&[0x8b, 0x55, 0x08], true, true));
+}

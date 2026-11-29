@@ -209,6 +209,9 @@ pub struct LocalFact {
     /// The stack offset in unlace stack-space coordinates (`call_frame_cfa + fbreg`),
     /// signed; the commit wraps it to the unsigned stack address.
     pub stack_offset: i64,
+    /// (unlace `dwarf_cfa_calib`) The owning function's `.eh_frame` `CFA = RBP + k` constant
+    /// (x86-64 only); `None` when the function has no frame-pointer rule.
+    pub cfa_rbp_delta: Option<i64>,
 }
 
 /// (unlace `dwarfbreglocals`) A DWARF local whose value the location states

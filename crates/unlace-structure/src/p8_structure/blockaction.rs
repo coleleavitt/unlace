@@ -4180,7 +4180,7 @@ impl Action for ActionBlockStructure {
             .0
             && !java_try
         {
-            match crate::region_structurer::run_region_structurer(data, ctx.deadline) {
+            match crate::region_structurer::run_region_structurer_best(data, ctx.deadline) {
                 Ok((true, flips)) => {
                     // Realize the deferred data-flow half of the loop-condition
                     // `negateCondition`s the region structurer recorded (the same

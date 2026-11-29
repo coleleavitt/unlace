@@ -3544,6 +3544,14 @@ impl Architecture {
             // (unlace bitfieldarith) the pure-arithmetic bitfield get and set.
             userops.register_builtin(crate::userop::BUILTIN_BITFIELD_GET, &adapter)?;
             userops.register_builtin(crate::userop::BUILTIN_BITFIELD_SET, &adapter)?;
+            // (unlace riscvcsr) the RISC-V CSR access user ops.
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_WRITE_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_WRITE_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_SET_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_SET_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_READ_CLEAR_CSR, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_RISCV_CLEAR_CSR, &adapter)?;
             // (unlace kernelbug) the Linux `__bug_table` trap statements.
             userops.register_builtin(BUILTIN_KERNEL_BUG, &adapter)?;
             userops.register_builtin(BUILTIN_KERNEL_WARN, &adapter)?;

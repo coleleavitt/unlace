@@ -7177,3 +7177,15 @@ that overlapping ownership can be represented without shrinking the buffer.
 ### Solidity dispatcher names (option `evmselectors`)
 
 Default off. `evmselectors.rs` finds each `DUPn; PUSH4 <selector>; EQ; PUSH <target>; JUMPI` entry of a solc dispatcher (`dispatch_entries`, push immediates skipped) and computes selectors with a self-contained keccak-256. With the option on, `unlace_decomp::evmselectornames::seed` names each entry whose selector matches a signature, first from the option's TOML file (`signatures = [...]`), then the built-in ERC-20/721 list (`COMMON_SIGNATURES`), as a warning `evmselectors: 0x<selector> dispatches to <signature>` at the entry's JUMPI. Inert unless the image has an `evmstack` space. Naming is a comment only: the lifted operations are unchanged.
+
+## 2.19 RISC-V CSR user ops (option `riscvcsr`)
+
+Off by default. With `option riscvcsr on`, `p2_lift/riscvcsr.rs` runs in the flow hook
+right after the atomics rewrite, on each instruction's op list. An instruction whose ops
+read or write the `csreg` space is classified by three facts: whether it writes the CSR,
+whether it writes rd from the old CSR value (rd is a register other than offset 0, x0),
+and how the CSR write combines the old value (OR for a set, AND for a clear, else a
+replace). The seven forms map to the `riscv_*_csr` user ops, and the CSR writer (or the
+rd writer, for a read-only access) becomes the CALLOTHER with the CSR number and the
+written operand as inputs. The rd writer is destroyed when a CSR write remains. With the
+option off, or for a group that is not a CSR access, nothing changes.

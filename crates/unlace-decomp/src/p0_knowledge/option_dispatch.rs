@@ -321,6 +321,7 @@ unlace_options! { self, p1;
     "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
+    "domemit" => registered!(crate::region_structurer::DomEmit),
     "regionifthenfalse" => registered!(crate::region_structurer::RegionIfThenFalse),
     "outline" => registered!(crate::outline::OutlineOption),
     "condfold" => registered!(crate::condfold::CondFold),
@@ -452,6 +453,7 @@ unlace_options! { self, p1;
     "castindex" => registered!(crate::coreoptions::CastIndex),
     "ptrfromuse" => registered!(crate::ptrfromuse::PtrFromUseMode),
     "ptrfromlocal" => registered!(crate::ptrfromuse::PtrFromLocal),
+    "ptrfromscaled" => registered!(crate::ptrfromuse::PtrFromScaled),
     "charptr" => registered!(crate::charptr::CharPtr),
     "cstringconst" => registered!(crate::cstringconst::CstringConst),
     "stringglobalnames" => registered!(crate::stringglobalnames::StringGlobalNames),
@@ -474,6 +476,7 @@ unlace_options! { self, p1;
     "callbacktype" => registered!(crate::callbacktype::CallbackTypeMode),
     "cortexmpriv" => registered!(crate::cortexmpriv::Cortexmpriv),
     "acleintrinsics" => registered!(crate::memtag::AcleIntrinsics),
+    "riscvcsr" => registered!(crate::riscvcsr::RiscvCsr),
     "barrierintrinsics" => registered!(crate::printc::BarrierIntrinsics),
     "dedupvardecls" => registered!(crate::dedupvardecls::DedupVarDecls),
     "renumberlocals" => registered!(crate::renumberlocals::RenumberLocals),
@@ -667,6 +670,7 @@ unlace_options! { self, p1;
         registered!(crate::analysisgates::FastFuncdisc)
     },
     "lazyfuncs" => registered!(crate::analysisgates::Lazyfuncs),
+    "dwarf_cfa_calib" => registered!(crate::analysisgates::DwarfCfaCalib),
     "mapglobalsyms" => {
         registered!(crate::mapglobalsyms::Mapglobalsyms)
     },

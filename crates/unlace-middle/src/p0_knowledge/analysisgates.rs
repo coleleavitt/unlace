@@ -569,6 +569,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `dwarf_cfa_calib`) Shift DWARF stack-local offsets by the `.eh_frame`
+    /// CFA-RBP delta when the decompiler's resolved stack slots corroborate it; default off.
+    DwarfCfaCalib,
+    "dwarf_cfa_calib",
+    "Calibrate DWARF stack locals by the .eh_frame CFA-RBP delta",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Run the object-file analysis passes on a TE or `--raw-image` load
     /// over a rebuilt PE / ELF view of it (`objectview`); default **on**.
     Objectview,

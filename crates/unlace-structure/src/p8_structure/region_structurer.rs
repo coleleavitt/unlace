@@ -148,9 +148,55 @@ impl OptionRegionStructure {
 /// `CollapseStructure` path does.  Returns `Ok((false, _))` if the graph could not
 /// be collapsed to a single structured root (the caller re-seeds and falls back to
 /// `CollapseStructure` — the flips are then irrelevant and discarded).  Never panics.
+/// Region structurer with the `domemit` second opinion (issue #1261). When `domemit` is off
+/// this is exactly [`run_region_structurer`]. When it is on and the region result has gotos,
+/// the structurer is re-run on a re-seeded copy with components in dominator postorder, and the
+/// result with fewer gotos is kept. Ties keep the region result.
+pub fn run_region_structurer_best(
+    data: &mut Funcdata,
+    deadline: Option<std::time::Instant>,
+) -> UnlaceResult<(bool, Vec<BlockId>)> {
+    let dom = data.get_arch().unlace_options.get::<DomEmit>().0;
+    if !dom {
+        return run_region_structurer(data, deadline);
+    }
+    let (ok, flips) = run_region_structurer(data, deadline)?;
+    if !ok {
+        return Ok((false, flips));
+    }
+    let root = data.sblocks_root();
+    let region_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
+    if region_gotos == 0 {
+        return Ok((true, flips));
+    }
+    data.reseed_sblocks_copy();
+    crate::javatry::drop_throws_edges(data);
+    let (dom_ok, dom_flips) = run_region_structurer_with(data, deadline, true)?;
+    if dom_ok {
+        let root = data.sblocks_root();
+        let dom_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
+        if dom_gotos < region_gotos {
+            return Ok((true, dom_flips));
+        }
+    }
+    // The dominator order did not win: rebuild the region result.
+    data.reseed_sblocks_copy();
+    crate::javatry::drop_throws_edges(data);
+    run_region_structurer(data, deadline)
+}
+
+/// Region structurer over the seeded `sblocks` graph, components in list order.
 pub fn run_region_structurer(
     data: &mut Funcdata,
     deadline: Option<std::time::Instant>,
+) -> UnlaceResult<(bool, Vec<BlockId>)> {
+    run_region_structurer_with(data, deadline, false)
+}
+
+fn run_region_structurer_with(
+    data: &mut Funcdata,
+    deadline: Option<std::time::Instant>,
+    dom_order: bool,
 ) -> UnlaceResult<(bool, Vec<BlockId>)> {
     // ---- 1. Region identification over the real CFG (W7 adapter proof) --------
     // recursive_structurer._analyze runs the RegionIdentifier first; here it both
@@ -273,6 +319,7 @@ pub fn run_region_structurer(
         .with_condfold_sets(condfold_sets)
         .with_loop_refine(loop_refine, cyclic_loops, bb_addr)
         .with_edge_order(edge_order)
+        .with_dom_order(dom_order)
         .with_if_then_false(if_then_false);
     let ok = st.structure(deadline)?;
     let flips = if ok {
@@ -437,6 +484,12 @@ struct RegionStructurer<'a> {
     /// body components through this set and absorbs them into a `BlockInfLoop` once
     /// the switch + conditionals have folded.
     pending_body_addrs: std::collections::BTreeMap<uintb, std::collections::BTreeSet<uintb>>,
+    /// (unlace #1261, `domemit`) visit the components in dominator postorder rather than
+    /// list order. Set only by the second opinion in `run_region_structurer_best`.
+    dom_order: bool,
+    /// The components in the order the schema matchers visit them this round. Refreshed at the
+    /// top of each structuring round; `None` keeps list order.
+    comp_order: Option<Vec<BlockId>>,
 }
 
 impl<'a> RegionStructurer<'a> {
@@ -457,6 +510,8 @@ impl<'a> RegionStructurer<'a> {
             if_then_false: false,
             pending_inf_loops: std::collections::BTreeSet::new(),
             pending_body_addrs: std::collections::BTreeMap::new(),
+            dom_order: false,
+            comp_order: None,
         }
     }
 
@@ -469,6 +524,12 @@ impl<'a> RegionStructurer<'a> {
     /// Attach the last-resort edge-virtualization ordering gate (`regionedgeorder`).
     fn with_edge_order(mut self, edge_order: bool) -> Self {
         self.edge_order = edge_order;
+        self
+    }
+
+    /// Attach the dominator-postorder component order gate (`domemit`, issue #1261).
+    fn with_dom_order(mut self, dom_order: bool) -> Self {
+        self.dom_order = dom_order;
         self
     }
 
@@ -698,7 +759,50 @@ impl<'a> RegionStructurer<'a> {
 
     /// The i-th live top-level component.
     fn component(&self, i: int4) -> BlockId {
+        if let Some(&bl) = self
+            .comp_order
+            .as_ref()
+            .and_then(|order| order.get(i as usize))
+        {
+            return bl;
+        }
         self.graph.block(self.graph_id).get_block(i)
+    }
+
+    /// Recompute the visit order of the live components for this round (`domemit`, issue
+    /// #1261). Edges are the out-edges between live components; the entry is the first
+    /// component with no incoming edge. With the gate off this clears the order, so list
+    /// order is used and the output is unchanged.
+    fn refresh_component_order(&mut self) {
+        if !self.dom_order {
+            self.comp_order = None;
+            return;
+        }
+        let n = self.size();
+        let comps: Vec<BlockId> = (0..n)
+            .map(|i| self.graph.block(self.graph_id).get_block(i))
+            .collect();
+        let index: std::collections::BTreeMap<BlockId, usize> = comps
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, bl)| (bl, i))
+            .collect();
+        let mut succs: Vec<Vec<usize>> = vec![Vec::new(); comps.len()];
+        for (i, &bl) in comps.iter().enumerate() {
+            let blk = self.graph.block(bl);
+            for e in 0..blk.size_out() {
+                if let Some(&j) = index.get(&blk.get_out(e)) {
+                    succs[i].push(j);
+                }
+            }
+        }
+        let entry = comps
+            .iter()
+            .position(|&bl| self.graph.block(bl).size_in() == 0)
+            .unwrap_or(0);
+        let order = crate::unlace_domemit::dominator_order(succs, entry);
+        self.comp_order = Some(order.into_iter().map(|i| comps[i]).collect());
     }
 
     /// Whether some live component can never join the others: it has no edges
@@ -777,6 +881,7 @@ impl<'a> RegionStructurer<'a> {
                 // Hang-guard: report non-convergence so the caller falls back.
                 return Ok(false);
             }
+            self.refresh_component_order();
             if self.has_stranded_component() {
                 if unlace_base::env::var_os("UNLACE_RS_DEBUG").is_some() {
                     eprintln!(
@@ -3511,6 +3616,19 @@ crate::unlace_flag!(
     RegionIfThenFalse,
     "regionifthenfalse",
     "Region structurer if-then with a false-edge clause (negated condition)",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace #1261) Dominator-postorder second opinion for the region structurer. When the
+    /// region result leaves gotos, `run_region_structurer_best` re-runs the structurer on a
+    /// re-seeded copy with its components visited in dominator postorder
+    /// (`unlace_domemit::dominator_order`), and keeps whichever result has fewer `goto`
+    /// blocks. Default-OFF: OFF ⇒ the region result is used unchanged, byte-identical.
+    DomEmit,
+    "domemit",
+    "Region structurer dominator-postorder second opinion (keeps the result with fewer gotos)",
     unset: false,
     shipped: false
 );

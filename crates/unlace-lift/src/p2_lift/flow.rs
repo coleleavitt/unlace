@@ -2588,6 +2588,9 @@ truncating the fall-through here"
             }
             (self.data.hooks().retpushedhalf_observe_instruction)(&mut self.data, &insn_ops);
             if flowoverride == crate::overrides::flow_type::NONE {
+                super::riscvcsr::rewrite(&mut self.data, &mut insn_ops);
+            }
+            if flowoverride == crate::overrides::flow_type::NONE {
                 super::atomicxadd::observe(&mut self.data, &insn_ops);
             }
             ends_in_call = self.pool_bound && self.ends_in_unconditional_call(&insn_ops);

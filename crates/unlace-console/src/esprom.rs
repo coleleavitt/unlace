@@ -67,6 +67,8 @@ pub(crate) fn raw_image(
         ProgramImageMetadata {
             entry: Some(image.entry),
             sections,
+            unmapped: Vec::new(),
+            command_line: None,
         },
     ))
 }

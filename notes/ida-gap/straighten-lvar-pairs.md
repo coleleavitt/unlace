@@ -16,8 +16,8 @@ The data xrefs from the dump database give three slots:
 
 | slot | address | status |
 |---|---|---|
-| +0x00 | 0x4A2EF0 | function not in the dump (`MISSING`) |
-| +0x08 | 0x4A2F90 | function not in the dump (`MISSING`) |
+| +0x00 | 0x4A2EF0 | `nullsub_359`: empty body (`;`). The callback does nothing. Found in the `hexrays__hexx64.sqlite` `pseudocode` table, not the `out/all/` tree. |
+| +0x08 | 0x4A2F90 | `j_qfree_1_135`: thunk that returns `qfree_1(a1)`. The slot is the deleting-destructor pattern (frees the visitor), inferred from the body. Not a per-use hook. |
 | +0x10 | 0x4A4E50 | decoded below |
 
 ## Callback sub_4A4E50 (slot +0x10)
@@ -33,11 +33,10 @@ So the rewrite is: two adjacent word-sized uses of one register-pair local becom
 
 ## Not decoded yet
 
-- Slots +0x00 and +0x08 (dumps missing; they need the Hex-Rays plugin binary, not present in the dump directory).
-- `sub_132280` (the visitor dispatch), `sub_22F760`, `sub_130A30`, `sub_13A7C0`, `sub_138CD0`, `sub_1355E0`, `sub_145350`, `sub_130220`.
+- `sub_132280` (the visitor dispatch), `sub_22F760`, `sub_130A30`, `sub_13A7C0`, `sub_138CD0`, `sub_1355E0`, `sub_145350`, `sub_130220`. None of these has a dump under `hexrays/hexx64/out/all/` (only `sub_4A4E50` and the driver do), so they need an idalib run on the Hex-Rays binary.
 
 ## Next step before implementation
 
-1. Decode the two missing slots (fetch the binary or a fresh dump with those functions).
+1. Slots +0x00 and +0x08 are decoded (see the table). Only the helpers below remain.
 2. Decide the unlace placement: the pass changes an lvar's uses, so it belongs next to the variable merge (`crates/unlace-middle/src/p6_variables/merge.rs`) or the lvar split, behind a phases.toml option (a judgement call) unless the rewrite is only a fact-preserving join.
 3. Measure impact on the i386 DLL (65 CONCAT44 uses per `hexrays-microcode.md` section 4).

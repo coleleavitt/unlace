@@ -1270,10 +1270,16 @@ impl SleighScanner {
                 check_to_endofline(host, &mut s);
             }
             b"if" => {
-                let truth = preprocess_if(host, &mut s);
-                if !s.eof() {
-                    host.preproc_error("Unbalanced parentheses");
-                }
+                let truth = if self.negative_if >= 0 {
+                    while s.get().is_some() {}
+                    0
+                } else {
+                    let truth = preprocess_if(host, &mut s);
+                    if !s.eof() {
+                        host.preproc_error("Unbalanced parentheses");
+                    }
+                    truth
+                };
                 self.ifstack.push(truth);
             }
             b"elif" => {
@@ -1289,6 +1295,10 @@ impl SleighScanner {
                 // if).  Collapsed here -- identical effect, identical for parity.
                 if (top & 4) != 0 || (top & 1) != 0 {
                     *self.ifstack.last_mut().unwrap() = 4;
+                } else if self.negative_if >= 0
+                    && (self.negative_if as usize) + 1 < self.ifstack.len()
+                {
+                    while s.get().is_some() {}
                 } else {
                     let truth = preprocess_if(host, &mut s);
                     if !s.eof() {

@@ -5,7 +5,8 @@
 //! one gets `HELO_RESULT` (protocol 5 and later) or an empty `RPC_OK`. Each command in 14..=48 is gated
 //! by its [`auth_mask`]: the admin bit needs an admin session, and the decompile and telemetry feature
 //! bits need the session to hold them. `PULL_MD`, `PUSH_MD`, `GET_POP`, `SHOW_HISTORY`, `DUMP_MD`,
-//! `GET_LUMINA_INFO` and `GET_LUMINA_STATS` are served; every other packet gets `RPC_FAIL`.
+//! `GET_FUNC_HISTORIES`, `GET_LUMINA_INFO` and `GET_LUMINA_STATS` are served; every other packet gets
+//! `RPC_FAIL`.
 
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};

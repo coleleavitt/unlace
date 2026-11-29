@@ -126,6 +126,7 @@ pub use cppnames::merge_symbols as merge_cpp_symbols;
 mod dwarfbounds;
 mod dwarfbyref;
 pub mod dwarfcfacalib;
+pub mod dwarfcfarule;
 mod dwarflocation;
 pub mod dwarfscopes;
 use dwarfscopes::FrameBase;

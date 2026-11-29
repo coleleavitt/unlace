@@ -15864,3 +15864,7 @@ var as a typed data fact at its section offset, so a map definition carries the
 struct it was declared with. The pass is default-OFF (`--option btf_types on`)
 because it changes the output. Without the option nothing is read. The
 `.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
+
+## PE forwarder names (`peforwardnames`, default off)
+
+A PE export can be a name forwarder: its address field names `DLL.Symbol` instead of code. `loader/peforward.rs` reads the image's own name forwarders and follows each import slot's name through them inside the image only (at most five hops, cycles stopped, the target DLL never opened). When the landing symbol differs from the imported name, the Listing consumer `peforwardnames` adds `forwarded to <landing>` as a comment on each reference from a function to that slot. Nothing is renamed and no symbol moves scope. The option is default off and needs `--option listing on`. It fires only when the analysed image exports the imported name itself, so it is rare on ordinary PE files.

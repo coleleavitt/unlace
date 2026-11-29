@@ -4424,6 +4424,11 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
                 .get::<unlace_decomp::coreoptions::Flirt>()
                 .0
         }
+        "peforwardnames" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::PeForwardNames>()
+                .0
+        }
         "syscallwrappers" => {
             arch.unlace_options
                 .get::<unlace_decomp::analysisgates::SyscallWrappers>()

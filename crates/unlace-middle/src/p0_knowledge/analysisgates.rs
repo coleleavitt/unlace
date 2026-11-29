@@ -1413,3 +1413,14 @@ crate::unlace_flag!(
     unset: false,
     shipped: true
 );
+
+crate::unlace_flag!(
+    /// (unlace `peforwardnames`) Annotate each reference to a PE import slot whose
+    /// imported name an in-image name forwarder re-points: the landing symbol as a
+    /// comment, with no rename; default off, needs the Listing.
+    PeForwardNames,
+    "peforwardnames",
+    "PE import slots annotated with their in-image forwarder's landing name",
+    unset: false,
+    shipped: false
+);

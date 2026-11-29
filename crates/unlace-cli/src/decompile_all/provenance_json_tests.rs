@@ -23,6 +23,7 @@ fn function() -> FuncResult {
             addresses: vec![0x401004],
             split_piece: false,
             storage: Vec::new(),
+            frame_kind: None,
         }],
         types: vec![TypeInfo {
             name: "mystruct".into(),

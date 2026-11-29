@@ -983,6 +983,7 @@ fn read_pointerargs(r: &mut Reader<'_>) -> Option<Option<unlace_decomp::pointera
             0 => None,
             1 => Some(Parameter {
                 storage: read_storage(r)?,
+                frame_kind: None,
                 spelling: r.string()?,
             }),
             _ => return None,

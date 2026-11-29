@@ -160,6 +160,7 @@ fn two_rows_of_one_name_answer_once() {
         addresses: Vec::new(),
         split_piece: false,
         storage: vec![piece.clone()],
+        frame_kind: None,
     };
     let rows = [row(true, None), row(false, Some(-28))];
     let live = live_variables(&rows, 0x14);

@@ -53,6 +53,7 @@ fn variable(offset: i64, size: i64) -> VarInfo {
         addresses: vec![],
         split_piece: false,
         storage: Vec::new(),
+        frame_kind: None,
     }
 }
 

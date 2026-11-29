@@ -3155,6 +3155,12 @@ fn var_json(v: &VarInfo, storage: bool) -> Json {
         ("type".into(), Json::Str(v.type_name.clone())),
         ("kind".into(), Json::Str(v.kind().into())),
         (
+            "frame_kind".into(),
+            v.frame_kind
+                .map(|k| Json::Str(format!("{k:?}")))
+                .unwrap_or(Json::Null),
+        ),
+        (
             "arg_index".into(),
             v.arg_index
                 .map(|i| Json::Number(i.to_string()))

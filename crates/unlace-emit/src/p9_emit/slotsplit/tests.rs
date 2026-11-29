@@ -12,6 +12,7 @@ fn frame_row(off: i64, size: i64) -> VarInfo {
         addresses: Vec::new(),
         split_piece: false,
         storage: Vec::new(),
+        frame_kind: None,
     }
 }
 

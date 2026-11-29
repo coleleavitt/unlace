@@ -418,6 +418,26 @@ fn aggressive_carries_every_default_off_option() {
         // `taintcheck` (unlace#1309) is report-only and landed unmeasured on a sweep;
         // preset membership would add warnings to every aggressive decompile.
         "taintcheck",
+        // Default-off options that landed without a preset entry and no
+        // measurement yet (found by the aggressive_carries_every_default_off_option
+        // check on main). Preset membership waits on a sweep for each one.
+        "fsreadintrin",
+        "stringhashcase",
+        "deflatten",
+        "budgetgoto",
+        "straightenpairs",
+        "loopexitmerge",
+        "regionifthenfalse",
+        "guardgotosites",
+        "cpplambda",
+        "btf_types",
+        "apihash",
+        "peforwardnames",
+        "pdbunify",
+        "dwarfondemand",
+        "cmovswitch",
+        "sysveightbyte",
+        "nzmknown",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

@@ -2070,3 +2070,7 @@ becomes the true edge, and wraps it in `BlockIf(!cond, clause)`.
 
 Gated by `regionifthenfalse` (default **off**). Off is byte-identical to the true-clause-only schema.
 Only a `BlockCopy` head is accepted, since that is the block whose CBRANCH the pending flip realizes.
+
+## Dominator-ordered second opinion (`domemit`, issue #1261)
+
+Default OFF. When `regionstructure` leaves gotos, `run_region_structurer_best` re-runs the region structurer on a re-seeded copy with its live components visited in dominator postorder (`unlace_domemit::dominator_order`, the reverse postorder of the dominator tree over the component graph). It keeps the dominator-order result only when it contains strictly fewer `goto` blocks (`count_structured_gotos`); otherwise the region result is rebuilt. With the option OFF the region result is used unchanged.

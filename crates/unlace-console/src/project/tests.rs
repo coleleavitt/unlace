@@ -491,6 +491,7 @@ fn streamed(proto: &str, param_type: &str) -> FuncResult {
             addresses: vec![],
             split_piece: false,
             storage: Vec::new(),
+            frame_kind: None,
         }],
         types: vec![],
         stack_objects: Vec::new(),
@@ -520,6 +521,7 @@ fn a_register_local_has_no_asm_variable_comment() {
         addresses: vec![],
         split_piece: false,
         storage: Vec::new(),
+        frame_kind: None,
     };
     let mut r = streamed("long sub_1000(long);", "long");
     r.variables

@@ -3071,6 +3071,7 @@ impl Action for ActionPrototypeWarnings {
         crate::x87depth::warn(_data);
         crate::taintcheck::warn(_data);
         crate::ctcheck::warn(_data);
+        unlace_middle::deflatten::warn(_data);
         0
     }
 }

@@ -1,15 +1,16 @@
 # unlace #871 (PEGRP32F-class, jt871 neighbour): a stack struct's address is passed to a call,
 # and a field read after the call is returned. The field's slot lies outside the parameter
-# window, so `is_unmapped_unaliased` alone marks it nolocalalias and RuleIndirectCollapse drops
-# the call's INDIRECT guard on it: the read folds to the 0 stored before the call. The callee
-# has a prototype, so its pointer argument is a call input the alias gather can see.
+# window; the call's INDIRECT on it must survive so the read does not fold to the 0 stored
+# before the call. The callee has a prototype, so its pointer argument is a call input.
 #
-# Bytes (hand-assembled x86-64, no compiler): sub rsp,0x18; mov qword [rsp+8],0; mov rdi,rsp;
-# call ext; mov eax,[rsp+8]; add rsp,0x18; ret. ext at 0x100020 is a bare ret. Before the fix
-# the output is `return 0;` after `ext(a0);`; after it the field read stays.
+# Bytes (hand-assembled x86-64 SysV, no compiler): sub rsp,0x18; mov qword [rsp+8],0;
+# mov rdi,rsp; call ext; mov eax,[rsp+8]; add rsp,0x18; ret. ext at 0x100020 is a bare ret.
+# The arch id names the gcc cspec: under the `default` (Windows) cspec the first argument is
+# RCX, `mov rdi,rsp` is dead, nothing escapes and `return 0;` is the correct output.
+# callarg-alias-field-win.toml is the Windows-ABI twin.
 
 [image]
-arch = 'x86:LE:64:default:default'
+arch = 'x86:LE:64:default:gcc'
 symbols = [
     { space = 'ram', offset = '0x100000', name = 'esc' },
     { space = 'ram', offset = '0x100020', name = 'ext' },
@@ -30,6 +31,7 @@ hex = 'c3'
 [script]
 commands = [
     'parse line extern int4 ext(int4 *p);',
+    'option callargalias on',
     'lo fu esc',
     'decompile',
     'print C',
@@ -37,9 +39,9 @@ commands = [
 ]
 
 [[match]]
-name = 'CALLARG #1: the callee is passed the struct address'
+name = 'CALLARG #1: the callee is passed a local stack address'
 count = 1
-literal = 'ext(a0);'
+regex = 'ext\(v\w*\);'
 
 [[match]]
 name = 'CALLARG #2: the field read after the call does not fold to the value stored before it'

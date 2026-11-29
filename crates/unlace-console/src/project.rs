@@ -932,6 +932,12 @@ pub fn decompile_pulled(
         flow_ovr.extend(seed.flow_overrides.iter().cloned());
         let replay = crate::assertions::has_symbol_scoped(prog, &name, single_target);
         prog.arch_mut().unlace_record_names = replay;
+        // (unlace `--assert noprop`) The stated addresses ride on the arch table the
+        // drive reads its prior names from (`seed_prior_names`); cleared below.
+        prog.arch_mut()
+            .unlace_tables
+            .get_mut::<unlace_decomp::stablenames::PriorNames>()
+            .noprop = seed.noprop.iter().cloned().collect();
         let step = crate::decompile_step::decompile_one(
             prog.arch_mut(),
             &name,
@@ -950,6 +956,11 @@ pub fn decompile_pulled(
             &seed.proto_overrides,
         );
         prog.arch_mut().unlace_record_names = false;
+        prog.arch_mut()
+            .unlace_tables
+            .get_mut::<unlace_decomp::stablenames::PriorNames>()
+            .noprop
+            .clear();
         // (unlace `--assert`) The symbol-scoped second pass. `name`/`type` name a
         // LOCAL, and a local does not exist until a decompile has produced it --
         // so the only order in which they can work is decompile, mutate the local

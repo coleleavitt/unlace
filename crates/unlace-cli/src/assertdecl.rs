@@ -256,7 +256,11 @@ pub(crate) fn console_form(d: &Directive, target: Option<&str>) -> Result<Consol
             Some(f) => return Err(unbindable(&f)),
             None => (Slot::Symbol, format!("isolate {symbol}")),
         },
-        Body::Split { .. } | Body::Map { .. } | Body::NoProp { .. } => {
+        Body::NoProp { func, addr } => match names_another(func, target) {
+            Some(f) => return Err(unbindable(&f)),
+            None => (Slot::Function, format!("noprop {addr:#x}")),
+        },
+        Body::Split { .. } | Body::Map { .. } => {
             return Err(unlace_console::assertions::unapplied(&d.body));
         }
         Body::NoReturn { func } => (Slot::Program, format!("function noreturn {func}")),

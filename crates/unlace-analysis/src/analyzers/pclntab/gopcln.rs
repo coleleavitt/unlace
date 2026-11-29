@@ -566,11 +566,28 @@ fn stack_locals(
         return;
     };
     let types = ctx.arch.types();
+    let honest = ctx
+        .arch
+        .unlace_options
+        .get::<unlace_decomp::honestgaps::HonestGaps>()
+        .0;
     for (i, o) in objects.iter().enumerate() {
         if o.off >= 0 || o.size <= 0 {
             continue;
         }
-        let Ok(ty) = types.get_base(o.size, type_metatype::TYPE_UNKNOWN) else {
+        let base = types.get_base(o.size, type_metatype::TYPE_UNKNOWN);
+        if honest {
+            let text = match &base {
+                Ok(ty) => format!("stackdiag: get_base({}) ok, size {}", o.size, ty.get_size()),
+                Err(err) => format!("stackdiag: get_base({}) failed: {err}", o.size),
+            };
+            out.header_comments.push(CommentFact {
+                func_addr: f.entry,
+                addr: f.entry,
+                text,
+            });
+        }
+        let Ok(ty) = base else {
             continue;
         };
         out.locals.push(LocalFact {

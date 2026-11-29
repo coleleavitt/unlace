@@ -3176,21 +3176,43 @@ impl ConsoleProgram {
         };
         let flags = varnode_flags::typelock | varnode_flags::namelock;
         let locals = self.dwarf_locals_shifted(func_addr);
-        crate::dwarfstack::coalesce(
+        let honest = self
+            .arch()
+            .unlace_options
+            .get::<unlace_decomp::honestgaps::HonestGaps>()
+            .0;
+        if honest {
+            for (name, ty, off) in &locals {
+                eprintln!(
+                    "stackdiag: coalesce in {name} off {off:#x} size {}",
+                    ty.get_size()
+                );
+            }
+        }
+        let coalesced = crate::dwarfstack::coalesce(
             self.arch().types(),
             func_addr,
             locals,
             stack.wrap_offset(u64::MAX),
-        )
-        .into_iter()
-        .map(|(name, ty, off)| {
-            // Wrap the signed stack offset to the stack space's unsigned address
-            // (negative locals live at the high end of the unsigned range, the
-            // `map addr s0xffff...` convention).
-            let waddr = stack.wrap_offset(off as u64);
-            (name, ty, Address::new(Rc::clone(stack), waddr), flags)
-        })
-        .collect()
+        );
+        if honest {
+            for (name, ty, off) in &coalesced {
+                eprintln!(
+                    "stackdiag: coalesce out {name} off {off:#x} size {}",
+                    ty.get_size()
+                );
+            }
+        }
+        coalesced
+            .into_iter()
+            .map(|(name, ty, off)| {
+                // Wrap the signed stack offset to the stack space's unsigned address
+                // (negative locals live at the high end of the unsigned range, the
+                // `map addr s0xffff...` convention).
+                let waddr = stack.wrap_offset(off as u64);
+                (name, ty, Address::new(Rc::clone(stack), waddr), flags)
+            })
+            .collect()
     }
 
     /// Add a successfully applied byte overlay to the deferred walk, clipped

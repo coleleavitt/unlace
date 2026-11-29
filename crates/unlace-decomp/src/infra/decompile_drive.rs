@@ -2915,6 +2915,8 @@ fn decompile_func_full_with_objects_inner(
         crate::calleememory::seed(arch, &mut fd);
         // (unlace `honestgaps`) The prototypes the load withheld that this function meets.
         crate::honestgaps::seed(arch, &mut fd);
+        // (unlace `apihash`) Hash loops in the fresh p-code, reported behind the option.
+        crate::apihash::seed(arch, &mut fd);
         // Report a pass panic as a per-function failure at the driver boundary.
         let res =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pipeline(arch, &mut fd)));

@@ -343,6 +343,7 @@ unlace_options! { self, p1;
     "earlyreturn" => registered!(crate::earlyreturn::EarlyReturn),
     "switchreturn" => registered!(crate::switchreturn::SwitchReturn),
     "irreduciblesplit" => registered!(crate::irreducible_split::IrreducibleSplit),
+    "protorank" => registered!(crate::protorank::ProtoRankMerge),
     "foldcallret" => registered!(crate::callretfold::FoldCallReturns),
     "indirectonly" => registered!(crate::indirectonly::MarkIndirectOnly),
     "typemerge" => registered!(crate::typemerge::TypeMergeMode),

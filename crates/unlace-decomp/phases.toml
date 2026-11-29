@@ -5286,6 +5286,25 @@ tier = "transform"
 symptoms = "goto into the middle of a loop that has two entrances|a loop with two entry points rendered with goto labels|irreducible region left as goto-shaped control flow"
 
 [[settable]]
+option = "protorank"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P4"
+subphase = "prototype-source"
+strength = "HARD"
+rewind = "P4"
+issue = "1285"
+summary = "Rank each load-time function prototype by where it came from (DWARF or C++ debug signature above a by-name or address-keyed signature table) and let the rank decide how a second source merges into it. A better source takes the prototype's shape, a worse one only fills the slots the better one leaves unknown, and sources of equal rank merge slot by slot as before. Without this option every parked prototype merges slot by slot whatever its source, so a weaker table can reshape a stronger debug signature."
+use_when = "Off by default: the rank order is a judgement call, since a debug signature with fewer parameters than a table is not always the better one. Flip on to test whether a DWARF signature should win the arity of a libc or by-name table. Measure on a binary with debug info (ls.debug) before any default flip; the effect on decbench is not measured yet. Off, no rank is consulted and output is unchanged."
+example = "option protorank on"
+source_decompiler = "unlace"
+inspiration = "original unlace origin/master signature.rs SignatureRank (merge, merge_same_rank)"
+change_kind = "type-inference"
+tier = "transform"
+symptoms = "a libc or by-name table with more parameters reshapes a DWARF signature it should only fill|a debug signature with fewer parameters loses to the arity of a table"
+
+[[settable]]
 option = "foldcallret"
 values = "on|off"
 default = "on"

@@ -6250,7 +6250,7 @@ rewrite, `ctree_rewrite` turns each `if` on an `eh_unwinding()` exceptional edge
 that prints as `try { ... } catch (..) { ... }` (`itaniumeh`: one arm starts at a
 landing pad, or the call the edge follows names the pad) into a `Try` statement
 holding the condition block, the arm inside the `try`, the pad and the handler arm;
-`emit_block_if` prints that statement, and no later rewrite folds it. The DEX `try` forms are decided the same way: an `if` that opens a `try` on its
+`emit_block_if` prints that statement, and no later rewrite folds it. Under `msvceh`, an MSVC `try` with several catch funclets gives its call one bare exceptional edge per handler (a block holding only that edge's own `eh_unwinding()` test, each the else of the one before); `eh_try_chain` takes those following edges into the same `Try` as further `catch` clauses, in handler order, so one `try` prints a `catch` per handler. The DEX `try` forms are decided the same way: an `if` that opens a `try` on its
 own (`java_try_shape` with `java_try_standalone`) becomes a `JavaTry` statement
 before any other rewrite, and a list holding a `try` dispatch is recorded on its
 sequence (`CTree::set_java_list`); `emit_block_if` and `emit_list_items` read

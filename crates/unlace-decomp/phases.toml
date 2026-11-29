@@ -7292,7 +7292,7 @@ symptoms = "msvc c++ class names missing and vftables left as unnamed data|no Cl
 [[settable]]
 option = "msvceh"
 values = "on|off"
-default = "on"
+default = "off"
 destructive = false
 phase = "P1"
 subphase = "external-refinement"

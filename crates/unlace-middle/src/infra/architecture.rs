@@ -2000,6 +2000,11 @@ impl Architecture {
             .get::<crate::coreoptions::SysvEightbyte>()
             .0
             && self.archid == "x86:LE:64:default:gcc"
+            // The SysV rule is a C rule: a Rust, Go or Swift image keeps the model's
+            // own placement (rustc returns a 16-byte enum through sret, not RAX:RDX).
+            && !self.source_lang().is_rust()
+            && !self.source_lang().is_go()
+            && !self.source_lang().is_swift()
         {
             let mark = |model: &Rc<crate::fspec::ProtoModel>| {
                 if model.input().is_sysv_eightbyte() {

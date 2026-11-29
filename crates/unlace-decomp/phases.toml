@@ -5104,6 +5104,8 @@ source_decompiler = "unlace"
 inspiration = "original unlace origin/master signature.rs SignatureRank (merge, merge_same_rank)"
 change_kind = "type-inference"
 tier = "transform"
+symptoms = "a libc or by-name table with more parameters reshapes a DWARF signature it should only fill|a debug signature with fewer parameters loses to the arity of a table"
+tier = "transform"
 symptoms = "goto into the middle of a loop that has two entrances|a loop with two entry points rendered with goto labels|irreducible region left as goto-shaped control flow"
 
 [[settable]]

@@ -25,7 +25,6 @@
 //! stub).  The gate documents that exact extra varnode and otherwise requires a
 //! match.
 
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use unlace_base::address::{Address, SeqNum};
@@ -48,12 +47,7 @@ use unlace_sleigh::translate::register_translate_ids;
 // Repo plumbing (mirrors decompile_e2e.rs / corpus_bootstrap.rs).
 // ===========================================================================
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 struct SymbolFn {
     name: String,
@@ -332,11 +326,10 @@ fn rust_phi_blocks(fd: &Funcdata) -> Vec<i32> {
     use unlace_num::opcodes::OpCode;
     let mut blocks = Vec::new();
     for op in fd.obank().iter_alive() {
-        if fd.obank().get(op).expect("phi: stale op").code() == OpCode::CPUI_MULTIEQUAL {
-            if let Some(bl) = fd.obank().get(op).and_then(|o| o.get_parent()) {
+        if fd.obank().get(op).expect("phi: stale op").code() == OpCode::CPUI_MULTIEQUAL
+            && let Some(bl) = fd.obank().get(op).and_then(|o| o.get_parent()) {
                 blocks.push(fd.bblocks_ref().block(bl).get_index());
             }
-        }
     }
     blocks.sort_unstable();
     blocks

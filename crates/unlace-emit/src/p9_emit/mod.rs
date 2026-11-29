@@ -49,6 +49,7 @@ pub mod goatomicreturn;
 pub mod gobyteextract;
 pub mod gobyteview;
 pub mod godefer;
+pub mod godefer_exits; // (unlace) the exit order of a Go function's deferred calls
 mod goitabcall;
 mod gomethod;
 pub mod goorderedcompare;
@@ -123,6 +124,7 @@ pub mod stackbytes;
 pub mod stacklayout;
 pub mod stackmem;
 pub mod stringglobalnames; // (unlace `stringglobalnames`) string-derived names for unnamed globals
+pub mod stringhashcase; // (unlace `stringhashcase`) name the string a switch case constant hashes to, in a comment
 pub mod structassign; // (unlace) a memcpy of exactly one struct between pointers to that struct prints as *d = *s
 pub mod structdefs;
 pub mod swiftstrobj; // (unlace) a Swift string object is not a pointer to the bytes it lands on

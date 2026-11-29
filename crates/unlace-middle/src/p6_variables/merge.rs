@@ -775,19 +775,19 @@ impl Merge {
 
         // Isolate the use of illegal inputs: no speculative merges with them
         // unless the illegal input is only used indirectly.
-        if ctx.high_is_input(high_out) {
-            if let Some(vn) = ctx.bank_input_varnode(high_out) {
-                if ctx.vn_is_illegal_input(vn) && !ctx.vn_is_indirect_only(vn) {
-                    return false;
-                }
-            }
+        if ctx.high_is_input(high_out)
+            && let Some(vn) = ctx.bank_input_varnode(high_out)
+            && ctx.vn_is_illegal_input(vn)
+            && !ctx.vn_is_indirect_only(vn)
+        {
+            return false;
         }
-        if ctx.high_is_input(high_in) {
-            if let Some(vn) = ctx.bank_input_varnode(high_in) {
-                if ctx.vn_is_illegal_input(vn) && !ctx.vn_is_indirect_only(vn) {
-                    return false;
-                }
-            }
+        if ctx.high_is_input(high_in)
+            && let Some(vn) = ctx.bank_input_varnode(high_in)
+            && ctx.vn_is_illegal_input(vn)
+            && !ctx.vn_is_indirect_only(vn)
+        {
+            return false;
         }
         if ctx.bank_symbol_isolated(high_in) {
             return false;
@@ -1315,7 +1315,7 @@ impl Merge {
     pub fn budget(&mut self) -> UnlaceResult<()> {
         if !self.spent {
             self.probes = self.probes.wrapping_add(1);
-            self.spent = self.probes % BUDGET_STRIDE == 0
+            self.spent = self.probes.is_multiple_of(BUDGET_STRIDE)
                 && crate::budget::deadline_passed_in("variable merging");
         }
         if self.spent {
@@ -1693,11 +1693,6 @@ impl Merge {
                     }
                     let h1 = ctx.vn_high(vn1).expect("merge_opcode: vn1 no high");
                     let h2 = ctx.vn_high(vn2).expect("merge_opcode: vn2 no high");
-                    if opc == OpCode::CPUI_MULTIEQUAL
-                        && Self::phi_address_arith_conflict(&*ctx, h1, h2)
-                    {
-                        continue;
-                    }
                     if Self::merge_test_required(ctx, h1, h2)
                         && !(ctx.pass_hooks().fputruncviews_keeps_highs_apart)(ctx, h1, h2)
                         && !(ctx.pass_hooks().globalvalue_keeps_apart)(ctx, h1, h2)
@@ -1951,15 +1946,20 @@ impl Merge {
         let high_out = ctx.vn_high(out_vn).expect("mergeOp: out no high");
 
         // First deal with non-cover related merge restrictions.
+        let is_phi = ctx.op_code(op) == OpCode::CPUI_MULTIEQUAL;
         let mut earlier: Vec<HighVariableId> = Vec::new();
         for i in 0..max {
             let in_vn = ctx.op_in(op, i).expect("mergeOp: null input");
             let high_in = ctx.vn_high(in_vn).expect("mergeOp: in no high");
-            if !Self::merge_test_required(ctx, high_out, high_in) {
+            if !Self::merge_test_required(ctx, high_out, high_in)
+                || (is_phi && Self::phi_address_arith_conflict(&*ctx, high_out, high_in))
+            {
                 self.trim_op_input(ctx, op, i)?;
             } else {
                 for &jhigh in &earlier {
-                    if !Self::merge_test_required(ctx, jhigh, high_in) {
+                    if !Self::merge_test_required(ctx, jhigh, high_in)
+                        || (is_phi && Self::phi_address_arith_conflict(&*ctx, jhigh, high_in))
+                    {
                         self.trim_op_input(ctx, op, i)?;
                         break;
                     }
@@ -2355,10 +2355,10 @@ impl Merge {
                                 Some(_) => continue,
                             },
                             Some(def2) => {
-                                if let Some(def1) = ctx.vn_def(vn) {
-                                    if ctx.op_order(def2) < ctx.op_order(def1) {
-                                        continue;
-                                    }
+                                if let Some(def1) = ctx.vn_def(vn)
+                                    && ctx.op_order(def2) < ctx.op_order(def1)
+                                {
+                                    continue;
                                 }
                             }
                         }

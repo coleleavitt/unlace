@@ -34,7 +34,7 @@
 //! invariant of the packed protocol.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
 use unlace_base::address::Address;
@@ -87,12 +87,7 @@ use super::{AnswerSource, QUERY_COMMAND_IDS, resp_bytes, resp_empty, resp_except
 pub const ELEM_INST: ElementId = ElementId::new("inst", 98);
 
 /// The repository root (the tests run from the crate directory).
-pub fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root resolves")
-}
+pub use unlace_testkit::repo_root;
 
 /// A recording `PcodeEmit` capturing each op `one_instruction` produces.
 #[derive(Default)]
@@ -502,24 +497,23 @@ impl SimOracle {
     fn answer_mapped_symbols(&mut self, dec: &mut PackedDecode) -> Vec<u8> {
         let addr = Address::decode(dec).expect("getMappedSymbols <addr>");
         let offset = addr.get_offset();
-        if self.prog.is_import_slot(offset) {
-            if let Some(name) = self.code_label(offset) {
-                return resp_string(&self.extern_ref_doc(&addr, &name));
-            }
+        if self.prog.is_import_slot(offset)
+            && let Some(name) = self.code_label(offset)
+        {
+            return resp_string(&self.extern_ref_doc(&addr, &name));
         }
         if let Some((start, (name, char_size, len))) = self
             .string_symbols
             .range(..=offset)
             .next_back()
             .map(|(s, v)| (*s, v.clone()))
+            && offset < start.wrapping_add(len as u64)
         {
-            if offset < start.wrapping_add(len as u64) {
-                let sym_addr = Address::new(
-                    Rc::clone(addr.get_space().expect("ram address has a space")),
-                    start,
-                );
-                return resp_string(&self.string_doc(&sym_addr, &name, char_size, len));
-            }
+            let sym_addr = Address::new(
+                Rc::clone(addr.get_space().expect("ram address has a space")),
+                start,
+            );
+            return resp_string(&self.string_doc(&sym_addr, &name, char_size, len));
         }
         if let Some(name) = self.code_label(offset) {
             let noreturn = self
@@ -543,14 +537,13 @@ impl SimOracle {
             .range(..=offset)
             .next_back()
             .map(|(s, v)| (*s, v.clone()))
+            && offset < start.wrapping_add(size as u64)
         {
-            if offset < start.wrapping_add(size as u64) {
-                let sym_addr = Address::new(
-                    Rc::clone(addr.get_space().expect("ram address has a space")),
-                    start,
-                );
-                return resp_string(&self.symbol_doc(&sym_addr, &name, size as i32));
-            }
+            let sym_addr = Address::new(
+                Rc::clone(addr.get_space().expect("ram address has a space")),
+                start,
+            );
+            return resp_string(&self.symbol_doc(&sym_addr, &name, size as i32));
         }
         resp_string(&self.hole_doc(&addr))
     }

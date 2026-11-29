@@ -202,6 +202,20 @@ pub const BUILTIN_SATURATED_MUL: uint4 = 0x10000038;
 pub const BUILTIN_BITFIELD_GET: uint4 = 0x10000039;
 /// (unlace) Built-in id for `bitfield_set(x, y, s, w)`, `x` with the `w` bits from bit `s` replaced by `y`'s low `w` bits (`bitfieldarith`).
 pub const BUILTIN_BITFIELD_SET: uint4 = 0x1000003a;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_CSR: uint4 = 0x10000080;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_write_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_WRITE_CSR: uint4 = 0x10000081;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_write_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_WRITE_CSR: uint4 = 0x10000082;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_set_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_SET_CSR: uint4 = 0x10000083;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_set_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_SET_CSR: uint4 = 0x10000084;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_clear_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_CLEAR_CSR: uint4 = 0x10000085;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_clear_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_CLEAR_CSR: uint4 = 0x10000086;
 /// (unlace) Built-in ids for the atomic read-modify-write builtins one locked x86
 /// instruction, AArch64 LSE atomic or RISC-V AMO lifts to (`unlace_atomics`), in
 /// [`ATOMIC_BUILTINS`] order.
@@ -1616,22 +1630,20 @@ impl UserOpManage {
             return Err(UnlaceError::lowlevel("UserOp not assigned an index"));
         }
 
-        if let Some(&other_id) = self.useropmap.get(op.get_name()) {
-            if let Some(Some(other)) = self.useroplist.get(other_id as usize) {
-                if other.get_index() != ind {
+        if let Some(&other_id) = self.useropmap.get(op.get_name())
+            && let Some(Some(other)) = self.useroplist.get(other_id as usize)
+                && other.get_index() != ind {
                     return Err(UnlaceError::lowlevel(format!(
                         "Conflicting indices for userop name {}",
                         String::from_utf8_lossy(op.get_name())
                     )));
                 }
-            }
-        }
 
         while (self.useroplist.len() as int4) <= ind {
             self.useroplist.push(None);
         }
-        if let Some(existing) = &self.useroplist[ind as usize] {
-            if existing.get_name() != op.get_name() {
+        if let Some(existing) = &self.useroplist[ind as usize]
+            && existing.get_name() != op.get_name() {
                 return Err(UnlaceError::lowlevel(format!(
                     "User op {} has same index as {}",
                     String::from_utf8_lossy(op.get_name()),
@@ -1640,7 +1652,6 @@ impl UserOpManage {
             }
             // We assume this registration customizes an existing userop; the
             // old spec is replaced below (C++ `delete useroplist[ind]`).
-        }
         let name = op.get_name().to_vec();
         // Record segment ops in the per-space table (C++ dynamic_cast path).
         let segment_space_index = op

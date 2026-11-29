@@ -23,13 +23,6 @@ macro_rules! unlace_options {
         impl UnlaceOptionDispatch for Architecture {
             /// Validate and apply a named unlace option to its live configuration.
             fn dispatch_unlace_option(&mut $this, name: &str, $value: &str) -> UnlaceResult<String> {
-                macro_rules! on_off {
-                    ($field:ident, $label:literal) => {{
-                        let val = on_or_off($value)?;
-                        $this.$field = val;
-                        Ok(format!(concat!($label, " turned {}"), if val { "on" } else { "off" }))
-                    }};
-                }
                 macro_rules! registered {
                     ($option:ty) => {{
                         let (val, msg) =
@@ -139,6 +132,7 @@ unlace_options! { self, p1;
     "globalarrayanchor" => registered!(crate::globalarrayanchor::GlobalArrayAnchor),
     "opaquepredicate" => registered!(crate::coreoptions::OpaquePredicate),
     "opaqueoffset" => registered!(crate::coreoptions::OpaqueOffset),
+    "sccp" => registered!(crate::coreoptions::Sccp),
     "callresultuse" => registered!(crate::callresultuse::CallResultUse),
     "signedness" => registered!(crate::typeround::SignPolicy),
     "retsplitglobal" => registered!(crate::coreoptions::RetSplitGlobal),
@@ -240,6 +234,7 @@ unlace_options! { self, p1;
     "readonlycalls" => registered!(crate::heritage::ReadonlyCalls),
     "persistcalls" => registered!(crate::heritage::PersistCalls),
     "stackviews" => registered!(crate::coreoptions::StackViews),
+    "budgetgoto" => registered!(crate::coreoptions::BudgetGoto),
     "memsetrecover" => registered!(crate::memsetsequence::MemsetRecover),
     "rodatastring" => registered!(crate::rodatastring::RodataString),
     "switchmodbound" => registered!(crate::jumptable::SwitchModuloBound),
@@ -309,6 +304,7 @@ unlace_options! { self, p1;
     "loopcontinue" => registered!(crate::loopcontinue::LoopContinue),
     "postinc" => registered!(crate::coreoptions::PostIncrement),
     "containerof" => registered!(crate::containerof::ContainerOf),
+    "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
     "outline" => registered!(crate::outline::OutlineOption),
@@ -404,6 +400,7 @@ unlace_options! { self, p1;
     "flownames" => registered!(crate::flownames::FlowNames),
     "declorder" => registered!(crate::declorder::DeclOrder),
     "cppshortnames" => registered!(crate::cppshortnames::CppShortNames),
+    "cpplambda" => registered!(crate::cppshortnames::CppLambda),
     "castwiden" => registered!(crate::castwiden::CastWidenMode),
     "ptrdepthcap" => registered!(crate::coreaction_infertypes::Ptrdepthcap),
     "calltargettype" => registered!(crate::coreoptions::CallTargetType),
@@ -411,6 +408,7 @@ unlace_options! { self, p1;
     "itaniumeh" => registered!(crate::itaniumeh::ItaniumEh),
     "vexzeroupper" => registered!(crate::coreoptions::VexZeroUpper),
     "vectorabi" => registered!(crate::coreoptions::VectorAbi),
+    "sysveightbyte" => registered!(crate::coreoptions::SysvEightbyte),
     "syscallnames" => registered!(crate::syscallnames::SyscallNames),
     "neonintrin" => registered!(crate::neonintrin::NeonIntrin),
     "lanefuse" => registered!(crate::coreoptions::LaneFuse),

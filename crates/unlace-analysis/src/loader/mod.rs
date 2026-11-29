@@ -18,7 +18,7 @@
 //!
 //! - [`arm_markers`] -- ARM/Thumb mapping-symbol (`$t`/`$a`/`$d`) + STT_FUNC-LSB
 //!   decode-mode (`TMode`) painting (the unlace analog of ARM's `ARM_ElfExtension`
-//!   + `ArmSymbolAnalyzer`): paints the SLEIGH `TMode` context variable so Thumb
+//!   and `ArmSymbolAnalyzer`): paints the SLEIGH `TMode` context variable so Thumb
 //!   code decodes as Thumb. ARM-only (no-op on every other language).
 //!
 //! - [`mips_markers`] -- MIPS `$gp` recovery via per-function `t9` register-value
@@ -34,6 +34,7 @@ pub(crate) mod arctarget;
 pub mod arm_markers;
 pub(crate) mod elfmachinetarget;
 pub(crate) mod mipstarget;
+pub(crate) mod peforward;
 pub(crate) mod ppc64elfv2target;
 pub(crate) mod ppcaputarget;
 pub(crate) mod tilocallabels;

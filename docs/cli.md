@@ -161,6 +161,8 @@ input only: unlace does not write them to carry an option. The CLI keeps
 `--image` and the image-selection `--option` values in its own invocation
 settings, and hands them to a child process through that child's environment.
 
+A global `--noret-rules FILE` (or `--noret-rules=FILE`) gives the no-return pass a user rename-rule file, tried before the shipped `data/NoReturnRenames` (spec chapter 01, "Rename rules"). It names the same file as `UNLACE_NORET_RULES` below and wins over it. Without either, only the shipped rules apply.
+
 | Variable | Option |
 |---|---|
 | `UNLACE_GOABI`, `UNLACE_CIL`, `UNLACE_DELPHIABI`, `UNLACE_PPCAPU`, `UNLACE_PPC32PICIMPORTS`, `UNLACE_MACHO_ARM64E` | `goabi`, `cil`, `delphiabi`, `ppcapu`, `ppc32picimports`, `macho-arm64e` (language and loader selection) |
@@ -170,6 +172,7 @@ settings, and hands them to a child process through that child's environment.
 | `UNLACE_OBJCIVARS`, `UNLACE_OBJCSDK`, `UNLACE_SWIFTTYPES`, `UNLACE_CODESTRINGS` | `objcivars`, `objcsdk`, `swifttypes`, `codestrings` |
 | `UNLACE_LOAD_OBJC`, `UNLACE_LOAD_STRINGS`, `UNLACE_LOAD_MMAP` | `off` skips the Objective-C or string pass at load, or copies a thin Mach-O instead of mapping it |
 | `unlace_pdb_path`, `unlace_pdb_symsrv`, `unlace_fid_db`, `UNLACE_FLIRT_SIGS` | the `.pdb` file and symbol store, the `.fid` database, the FLIRT `.sig` files |
+| `UNLACE_NORET_RULES` | the no-return rename rule file (`name ptn rpl` lines), tried before the shipped rules; `--noret-rules` names the same file, see the spec chapter 01 "Rename rules" |
 | `UNLACE_ARM_ISA` | the ARM/Thumb decode mode of a 32-bit ARM load that names none; read once into `LoadOptions::arm_isa` at each environment-mode load, and an unrecognized value fails each load that reads it |
 
 Trace, debug and fault-injection variables (`UNLACE_*_TRACE`, `UNLACE_*_DEBUG`,
@@ -253,6 +256,11 @@ variable's storage to that record, as they do there, and are refused without
 (`digraph`, one node per basic block labelled with its index and address range, one edge
 per CFG out-edge), so `unlace decompile BIN FUNC --cfg-dot | dot -Tsvg` renders it. The same
 dump is the `cfg dot` console command. It is refused with `--json`.
+
+`cfg sblocks` (console only) prints the structuring hierarchy the same way: one node per
+structure node, labelled with its kind (`If`, `WhileDo`, `Ls`, ...) and, for a basic block, its
+code range; one edge per component. The hierarchy exists once the function is structured, so run
+`print C` first; before that it is a single root node.
 
 `--trace` adds, on stderr after the C, the `phase status` dump for the decompiled
 function: the pipeline variant, and the maturity its last pass reached with the facts
@@ -3336,6 +3344,17 @@ apply to `unlace functions` — which never spawns a pool — exactly as they do
   side and misses it on the other will move the document for reasons that have
   nothing to do with the lanes.
 
+## `unlace slice` — the program slice of one value at one point
+
+`unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]`
+decompiles the function, then asks the console for the backward slice (default) or the forward slice
+(`--forward`) of one value at the point `0xaddr`. The value is named by its offset and size in its
+address space (`ram:0x10:8`, or `0x10:8` for any space). The slice is over the decompiled SSA def-use
+graph and reports the ops and values it reaches on stderr as `[unlace slice]` lines. The C output is
+printed exactly as `unlace decompile` prints it, so the subcommand does not change decompile output.
+The point must be an op that reads or defines the value; otherwise the command reports no matching
+varnode.
+
 ## `unlace map` — which instructions a span came from, and what an address printed
 
 ```bash
@@ -4698,7 +4717,9 @@ unlace identify-packer ./app --json       # one JSON object
 
 A read-only, deterministic classifier. It names a packer when a section carries a known packer's section name (UPX, ASPack, Themida/WinLicense, MPRESS, Enigma, VMProtect, PEtite, FSG, NsPack, MEW), then ranks hypotheses from per-section Shannon entropy (7.0 bits/byte or more reads as compressed or encrypted), executable high-entropy sections, and whether the entry point lies in a writable section or outside `.text`/`__text`. The report lists every section with its entropy and access bits, the unsupported recovery steps, and the next commands to run. `unlace unpack` does the actual UPX, NEOLite and PKLITE unpacking.
 
-Not yet reported: TLS callbacks, and the Mach-O write bit (the section record does not carry it, so a Mach-O section is never reported writable). Nothing is unpacked or executed.
+The report also counts a PE image's TLS callbacks (each one adds a hypothesis: they are a common unpack-stub or anti-debug hook). A Mach-O section is writable when its segment's initial protection grants write. Nothing is unpacked or executed.
+
+The report ends with an LLM-ready goal prompt: a self-contained summary of the packer signature, the ranked hypotheses and the unsupported steps, with the goal and a rule not to execute the sample. `--json` carries it as `llm_goal_prompt`.
 
 ## `unlace unpack` — statically unpack a UPX-, NEOLite- or PKLITE-packed executable
 
@@ -6187,6 +6208,8 @@ counted on stderr. The exception is GCC's `crtstuff.c` helpers (`deregister_tm_c
 `register_tm_clones`, `__do_global_dtors_aux`, `frame_dummy`), which are named from
 their local symbols so a `crtbegin*.o` yields them.
 
+That needs a `crtbegin*.o` whose `.symtab` still has the helpers as local symbols. The GCC 15 crt objects on the test host (Gentoo, `/usr/lib/gcc/x86_64-pc-linux-gnu/15/`) do not: `crtbeginS.o`, `crtbegin.o` and `crtbeginT.o` carry no local function symbols and no helper names, so `flirt make` yields zero patterns from them. `crt1.o` yields `_start` and `_dl_relocate_static_pie`. Until a crt object with the helper symbols is found, the four helpers stay unnamed in the signature, and the owner decision is to keep any shipped startup signature off the default path (behind `UNLACE_FLIRT_SIGS`).
+
 `--sig` also writes the binary signature file (format version 10, uncompressed)
 that `--option flirt on` reads through `UNLACE_FLIRT_SIGS`. `--libname` sets the
 library name in its header; the default is the first input's file stem. All
@@ -6293,7 +6316,8 @@ the database name and `--hostname` (default `unlace`). Exit 1 when the server re
 The file has one directive per line: `sharing on|off` (default off), `anonymize on|off` (default on) and
 `allow <SHA-256 of the input, 64 hex digits>`. The push is refused, with no network use, unless `sharing on`
 and the input's SHA-256 is listed. With `anonymize on` the hostname is sent as `anonymous` instead of
-`--hostname`. The login name is still sent, since the server authorises by it; the file name is unchanged.
+`--hostname`, and the file name as `anonymous` (the database name becomes `anonymous.unlace`). The login name
+is still sent, since the server authorises by it, so author anonymisation is partial.
 
 **`serve`** runs a server over a sqlite database (created if missing), bound to `--bind` (default
 `127.0.0.1:65432`), with TLS when given `--tls-cert`/`--tls-key` (PEM). It answers `HELO`,

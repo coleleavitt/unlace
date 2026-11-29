@@ -1,5 +1,11 @@
 use super::KnownBits;
 
+type BitOp = (
+    &'static str,
+    fn(KnownBits, KnownBits) -> KnownBits,
+    fn(u64, u64) -> u64,
+);
+
 /// Decode a base-3 code over `width` bits: digit 0 = known 0, 1 = known 1, 2 = unknown.
 fn decode(mut code: u64, width: u32) -> KnownBits {
     let mut k = KnownBits::unknown();
@@ -24,11 +30,7 @@ fn members(k: KnownBits, width: u32) -> Vec<u64> {
 #[test]
 fn bitwise_transfers_are_sound_and_optimal() {
     const W: u32 = 4;
-    let ops: [(
-        &str,
-        fn(KnownBits, KnownBits) -> KnownBits,
-        fn(u64, u64) -> u64,
-    ); 3] = [
+    let ops: [BitOp; 3] = [
         ("and", KnownBits::and, |x, y| x & y),
         ("or", KnownBits::or, |x, y| x | y),
         ("xor", KnownBits::xor, |x, y| x ^ y),
@@ -56,6 +58,58 @@ fn bitwise_transfers_are_sound_and_optimal() {
             }
         }
     }
+}
+
+/// `shl`, `add` and `sub` are sound: every concrete result lies in the abstract result. They are
+/// not optimal (carries out of unknown bits are dropped), so only membership is checked.
+#[test]
+fn shift_and_arithmetic_transfers_are_sound() {
+    const W: u32 = 4;
+    let mask = (1u64 << W) - 1;
+    for ca in 0..81u64 {
+        for k in 0..W {
+            let a = decode(ca, W);
+            let got = a.shl(k);
+            let got_w = KnownBits {
+                zero: got.zero & mask,
+                one: got.one & mask,
+            };
+            for &x in &members(a, W) {
+                assert!(got_w.contains((x << k) & mask), "shl a={a:?} k={k} x={x}");
+            }
+        }
+        for cb in 0..81u64 {
+            let (a, b) = (decode(ca, W), decode(cb, W));
+            let (ma, mb) = (members(a, W), members(b, W));
+            let (sum, dif) = (a.add(b, 1), a.sub(b, 1));
+            for &x in &ma {
+                for &y in &mb {
+                    let s = x.wrapping_add(y) & mask;
+                    let d = x.wrapping_sub(y) & mask;
+                    assert!(sum.contains(s), "add a={a:?} b={b:?} x={x} y={y}");
+                    assert!(dif.contains(d), "sub a={a:?} b={b:?} x={x} y={y}");
+                }
+            }
+        }
+    }
+}
+
+/// Constants stay exact through add and sub, and a known low bit survives an unknown high part.
+#[test]
+fn add_sub_exact_on_constants_and_keep_known_low_bit() {
+    let c = KnownBits::constant;
+    assert_eq!(c(0x05, 1).add(c(0x03, 1), 1), c(0x08, 1));
+    assert_eq!(c(0xFF, 1).add(c(0x01, 1), 1), c(0x00, 1));
+    assert_eq!(c(0x05, 1).sub(c(0x03, 1), 1), c(0x02, 1));
+    assert_eq!(c(0x00, 1).sub(c(0x01, 1), 1), c(0xFF, 1));
+    // Bit 0 is known one on the left, unknown above it; adding 1 makes bit 0 a known zero.
+    let a = KnownBits {
+        zero: 0,
+        one: 0b0001,
+    };
+    let s = a.add(c(0x01, 1), 1);
+    assert_eq!(s.zero & 1, 1);
+    assert_eq!(s.one & 1, 0);
 }
 
 #[test]

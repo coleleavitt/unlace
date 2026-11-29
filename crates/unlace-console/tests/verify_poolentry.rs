@@ -52,7 +52,7 @@
 //! **On** — `sub_800014a` is replaced by `sub_800014c`, and `sub_800015e` survives
 //! untouched because nothing replaces it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use unlace_console::engine::bootstrap_from_object;
 use unlace_console::ifacedecomp::{
@@ -60,12 +60,7 @@ use unlace_console::ifacedecomp::{
 };
 use unlace_console::ifaceterm::ConsoleCommands;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 fn fixture() -> PathBuf {
     repo_root().join("crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32")
@@ -329,7 +324,7 @@ fn frame_variant(pointer: bool) -> PathBuf {
 }
 
 fn checked_frame_program(
-    path: &PathBuf,
+    path: &Path,
     aif: bool,
     pool: bool,
     pointers: bool,

@@ -18,13 +18,18 @@
 //!   counter-derived value, through a `PTRADD` or an `INT_ADD` (`buf[i]`). It
 //!   is named `buf`.
 //!
-//! All four are evidence for [`crate::libcnames`], which owns the naming: a
+//! - **A saved register.** The local a `COPY` of a callee-saved register
+//!   (`rbx`, `r12`..`r15`, `rbp`, AArch64 `x19`..`x28`) writes, named
+//!   `saved_<reg>`.
+//!
+//! All five are evidence for [`crate::libcnames`], which owns the naming: a
 //! local keeps its number for directives and replays, a name that clashes
 //! takes `_2`, `_3`, ... in the order of the evidence, and nothing repeats a
 //! name another variable, the scope or a callee holds. Only the result of a
 //! library call outranks a loop counter (`len = strlen(s)` counted down stays
-//! `len`). A loop bound and an array base rank below the result, and a local's
-//! type is the weakest evidence of all.
+//! `len`). A loop bound and an array base rank below the result, a saved
+//! register ranks below an array base, and a local's type is the weakest
+//! evidence of all.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,13 +38,20 @@ use unlace_num::opcodes::OpCode;
 use crate::context::{BlockId, HighVariableId, VarnodeId};
 use crate::dtype::type_metatype;
 use crate::funcdata::Funcdata;
-use crate::libcnames::{BASE, BOUND, Evidence, LOOP, RESULT, folded_from, local_of};
+use crate::libcnames::{BASE, BOUND, Evidence, LOOP, RESULT, SAVED, folded_from, local_of};
 
 /// Loop counter names by nesting depth, outermost first.
 const LOOP_NAMES: [&str; 5] = ["i", "j", "k", "m", "n"];
 
 /// How far a back-edge value is followed through copies and casts to its step.
 const STEP_DEPTH: usize = 4;
+
+/// The callee-saved registers a saved-register copy is named for, by the
+/// lower-case name the register space gives them (x86-64 and AArch64).
+const SAVED_REGISTERS: [&str; 16] = [
+    "rbx", "rbp", "r12", "r13", "r14", "r15", "x19", "x20", "x21", "x22", "x23", "x24", "x25",
+    "x26", "x27", "x28",
+];
 
 /// Add the loop-counter and result evidence of `fd` to `found`.
 #[doc(hidden)]
@@ -48,6 +60,7 @@ pub fn evidence(fd: &mut Funcdata, found: &mut BTreeMap<HighVariableId, Vec<Evid
     result(fd, found);
     bounds(fd, &counters, found);
     bases(fd, &counters, found);
+    saved_copies(fd, found);
 }
 
 /// Every loop head, with the blocks of its loop.
@@ -324,6 +337,51 @@ fn bases(
                         .push((BASE, at.clone(), -1, "buf".into(), true));
                 }
             }
+        }
+    }
+}
+
+/// The callee-saved register `vn` is, when it names one: `rbx` for a varnode
+/// in the register space at RBX.
+fn callee_saved(fd: &Funcdata, vn: VarnodeId) -> Option<&'static str> {
+    let v = fd.vbank().get(vn)?;
+    let address = v.get_addr();
+    let space = address.get_space()?;
+    let name = fd
+        .get_arch()
+        .manage()
+        .register_lookup()
+        .map(|lookup| lookup.get_register_name(space, address.get_offset(), v.get_size()))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    SAVED_REGISTERS.into_iter().find(|r| *r == name)
+}
+
+/// A local a `COPY` of a callee-saved register writes is that register's value
+/// kept across the body: `saved_rbx` in `saved_rbx = rbx`.
+fn saved_copies(fd: &mut Funcdata, found: &mut BTreeMap<HighVariableId, Vec<Evidence>>) {
+    for block in block_ids(fd) {
+        for op in fd.bb_ops(block) {
+            let Some(copy) = fd.obank().get(op).filter(|o| o.code() == OpCode::CPUI_COPY) else {
+                continue;
+            };
+            let at = (copy.get_addr().clone(), copy.get_time());
+            let (Some(out), Some(input)) = (copy.get_out(), copy.get_in(0)) else {
+                continue;
+            };
+            let Some(reg) = callee_saved(fd, input) else {
+                continue;
+            };
+            let Some(high) = local_of(fd, out) else {
+                continue;
+            };
+            found.entry(high).or_default().push((
+                SAVED,
+                at,
+                -1,
+                format!("saved_{reg}").into(),
+                true,
+            ));
         }
     }
 }

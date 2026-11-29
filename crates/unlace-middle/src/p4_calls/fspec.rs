@@ -1751,8 +1751,8 @@ impl ParamActive {
         let i = i as usize;
         let mut newtrials: Vec<ParamTrial> = Vec::new();
         let slot = self.trial[i].get_slot();
-        for j in 0..i {
-            let mut c = self.trial[j].clone();
+        for t in &self.trial[..i] {
+            let mut c = t.clone();
             let oldslot = c.get_slot();
             if oldslot > slot {
                 c.set_slot(oldslot + 1);
@@ -1761,8 +1761,8 @@ impl ParamActive {
         }
         newtrials.push(self.trial[i].split_hi(sz));
         newtrials.push(self.trial[i].split_lo(self.trial[i].get_size() - sz));
-        for j in (i + 1)..self.trial.len() {
-            let mut c = self.trial[j].clone();
+        for t in &self.trial[(i + 1)..] {
+            let mut c = t.clone();
             let oldslot = c.get_slot();
             if oldslot > slot {
                 c.set_slot(oldslot + 1);
@@ -2166,6 +2166,8 @@ pub struct ParamListStandard {
     whole_float_groups: bool,
     /// `armfloatargs`: an s-register that only aligns a later double is no hole.
     backfill_holes: bool,
+    /// `sysveightbyte`: struct and union trials are placed by psABI eightbyte class.
+    sysv_eightbyte: bool,
 }
 
 impl std::fmt::Debug for ParamListStandard {
@@ -2206,6 +2208,7 @@ impl Clone for ParamListStandard {
             use_fillin_fallback: self.use_fillin_fallback,
             whole_float_groups: self.whole_float_groups,
             backfill_holes: self.backfill_holes,
+            sysv_eightbyte: self.sysv_eightbyte,
         };
         res.populate_resolver();
         res
@@ -2293,6 +2296,7 @@ impl ParamListStandard {
             use_fillin_fallback: true,
             whole_float_groups: false,
             backfill_holes: false,
+            sysv_eightbyte: false,
         }
     }
 
@@ -2307,6 +2311,23 @@ impl ParamListStandard {
     #[doc(hidden)]
     pub fn skip_backfill_holes(&mut self) {
         self.backfill_holes = true;
+    }
+
+    /// (unlace) `sysveightbyte`: place struct and union trials by SysV x86-64
+    /// eightbyte class instead of the model's join rules.
+    #[doc(hidden)]
+    pub fn mark_sysv_eightbyte(&mut self) {
+        self.sysv_eightbyte = true;
+    }
+
+    /// (unlace) `sysveightbyte`: whether [`Self::mark_sysv_eightbyte`] was set.
+    pub fn is_sysv_eightbyte(&self) -> bool {
+        self.sysv_eightbyte
+    }
+
+    /// The entries of this list, in resource order.
+    pub fn entries(&self) -> &[ParamEntry] {
+        &self.entry
     }
 
     /// (unlace) `armfloatargs`: group `grp` is the upper half of a d-register whose
@@ -2461,10 +2482,11 @@ impl ParamListStandard {
 
     /// Get the stack entry index, or `None` (C++ `getStackEntry`).
     pub fn get_stack_entry(&self) -> Option<usize> {
-        if let Some(last) = self.entry.last() {
-            if !last.is_exclusion() && last.get_space().get_type() == spacetype::IPTR_SPACEBASE {
-                return Some(self.entry.len() - 1);
-            }
+        if let Some(last) = self.entry.last()
+            && !last.is_exclusion()
+            && last.get_space().get_type() == spacetype::IPTR_SPACEBASE
+        {
+            return Some(self.entry.len() - 1);
         }
         None
     }
@@ -3027,15 +3049,30 @@ impl ParamListStandard {
         for i in 0..proto.intypes.len() {
             let dt = Rc::clone(&proto.intypes[i]);
             let mut back = ParameterPieces::default();
-            let response = self.assign_address(
-                &dt,
-                proto,
-                i as i32,
-                typefactory,
-                &mut status,
-                &mut back,
-                manager,
-            )?;
+            let eightbyte = if self.sysv_eightbyte && is_aggregate_metatype(&dt) {
+                (crate::architecture::default_pass_hooks().sysveightbyte_assign)(
+                    self,
+                    &dt,
+                    typefactory,
+                    &mut status,
+                    &mut back,
+                    manager,
+                )?
+            } else {
+                None
+            };
+            let response = match eightbyte {
+                Some(r) => r,
+                None => self.assign_address(
+                    &dt,
+                    proto,
+                    i as i32,
+                    typefactory,
+                    &mut status,
+                    &mut back,
+                    manager,
+                )?,
+            };
             res.push(back);
             if response == AssignActionResponse::fail
                 || response == AssignActionResponse::no_assignment
@@ -3110,15 +3147,30 @@ impl ParamListStandard {
             res.push(back);
             return Ok(()); // Leave the address as invalid
         }
-        let mut response = self.assign_address(
-            &outtype,
-            proto,
-            -1,
-            typefactory,
-            &mut status,
-            &mut back,
-            manager,
-        )?;
+        let eightbyte = if self.sysv_eightbyte && is_aggregate_metatype(&outtype) {
+            (crate::architecture::default_pass_hooks().sysveightbyte_assign)(
+                self,
+                &outtype,
+                typefactory,
+                &mut status,
+                &mut back,
+                manager,
+            )?
+        } else {
+            None
+        };
+        let mut response = match eightbyte {
+            Some(r) => r,
+            None => self.assign_address(
+                &outtype,
+                proto,
+                -1,
+                typefactory,
+                &mut status,
+                &mut back,
+                manager,
+            )?,
+        };
         if response == AssignActionResponse::fail {
             // Invoke default hidden return input assignment action.
             response = AssignActionResponse::hiddenret_ptrparam;
@@ -4205,6 +4257,13 @@ fn unassigned_err(dt: &Rc<Datatype>) -> UnlaceError {
     ))
 }
 
+fn is_aggregate_metatype(dt: &Rc<Datatype>) -> bool {
+    matches!(
+        dt.get_metatype(),
+        type_metatype::TYPE_STRUCT | type_metatype::TYPE_UNION
+    )
+}
+
 // =============================================================================
 // PrototypePieces (fspec.hh:373-381)
 // =============================================================================
@@ -4916,10 +4975,10 @@ impl ProtoModel {
     /// there is no match.
     pub fn lookup_effect(efflist: &[EffectRecord], addr: &Address, size: int4) -> uint4 {
         // Unique is always local to function
-        if let Some(spc) = addr.get_space() {
-            if spc.get_type() == spacetype::IPTR_INTERNAL {
-                return effect_type::UNAFFECTED;
-            }
+        if let Some(spc) = addr.get_space()
+            && spc.get_type() == spacetype::IPTR_INTERNAL
+        {
+            return effect_type::UNAFFECTED;
         }
         let cur = EffectRecord::new_unknown(addr, size);
         // upper_bound: first element strictly greater than cur by address.
@@ -6520,20 +6579,20 @@ impl FuncProto {
         // and the model has something to assign against, after which `set_pieces`
         // replaces the derived storage with the explicit one as before. With
         // no stated inputs, leave input recovery open on the rebuilt callee.
-        if pieces.outtype.is_none() {
-            if let Some(declared) = pieces.output_storage.as_ref().and_then(|p| p.type_.clone()) {
-                let mut typed = pieces.clone();
-                typed.outtype = Some(declared);
-                self.set_pieces(&typed, Some(defaultfp), typefactory, manager)?;
-                if pieces.intypes.is_empty()
-                    && pieces.innames.is_empty()
-                    && pieces.input_storage.is_empty()
-                    && pieces.first_var_arg_slot < 0
-                {
-                    self.set_input_lock(false);
-                }
-                return Ok(());
+        if pieces.outtype.is_none()
+            && let Some(declared) = pieces.output_storage.as_ref().and_then(|p| p.type_.clone())
+        {
+            let mut typed = pieces.clone();
+            typed.outtype = Some(declared);
+            self.set_pieces(&typed, Some(defaultfp), typefactory, manager)?;
+            if pieces.intypes.is_empty()
+                && pieces.innames.is_empty()
+                && pieces.input_storage.is_empty()
+                && pieces.first_var_arg_slot < 0
+            {
+                self.set_input_lock(false);
             }
+            return Ok(());
         }
         self.set_pieces(pieces, Some(defaultfp), typefactory, manager)
     }
@@ -8499,10 +8558,12 @@ impl FuncCallSpecs {
                         v.get_def(),
                     )
                 };
-                if no_descend && internal && written {
-                    if let Some(def_op) = def {
-                        data.op_destroy(def_op);
-                    }
+                if no_descend
+                    && internal
+                    && written
+                    && let Some(def_op) = def
+                {
+                    data.op_destroy(def_op);
                 }
             }
         }
@@ -8631,15 +8692,15 @@ impl FuncCallSpecs {
     ) {
         let paddr = param.get_address();
         let psize = param.get_size();
-        if let Some(out) = data.obank().get(self.op).and_then(|o| o.get_out()) {
-            if let Some(vn) = data.vbank().get(out) {
-                let vaddr = vn.get_addr();
-                let vsize = vn.get_size();
-                if paddr.justified_contain(psize, vaddr, vsize, false) >= 0
-                    || vaddr.justified_contain(vsize, &paddr, psize, false) >= 0
-                {
-                    newoutput.push(out);
-                }
+        if let Some(out) = data.obank().get(self.op).and_then(|o| o.get_out())
+            && let Some(vn) = data.vbank().get(out)
+        {
+            let vaddr = vn.get_addr();
+            let vsize = vn.get_size();
+            if paddr.justified_contain(psize, vaddr, vsize, false) >= 0
+                || vaddr.justified_contain(vsize, &paddr, psize, false) >= 0
+            {
+                newoutput.push(out);
             }
         }
         let mut indop = data.op_previous_op(self.op);
@@ -8651,22 +8712,21 @@ impl FuncCallSpecs {
             if opref.code() != OpCode::CPUI_INDIRECT {
                 break;
             }
-            if opref.is_indirect_creation() {
-                if let Some(out) = opref
+            if opref.is_indirect_creation()
+                && let Some(out) = opref
                     .get_out()
                     .and_then(|ov| data.vbank().get(ov).map(|_| ov))
+            {
+                let vn = data
+                    .vbank()
+                    .get(out)
+                    .expect("transferLockedOutputParam: stale out");
+                let vaddr = vn.get_addr();
+                let vsize = vn.get_size();
+                if paddr.justified_contain(psize, vaddr, vsize, false) >= 0
+                    || vaddr.justified_contain(vsize, &paddr, psize, false) >= 0
                 {
-                    let vn = data
-                        .vbank()
-                        .get(out)
-                        .expect("transferLockedOutputParam: stale out");
-                    let vaddr = vn.get_addr();
-                    let vsize = vn.get_size();
-                    if paddr.justified_contain(psize, vaddr, vsize, false) >= 0
-                        || vaddr.justified_contain(vsize, &paddr, psize, false) >= 0
-                    {
-                        newoutput.push(out);
-                    }
+                    newoutput.push(out);
                 }
             }
             indop = data.op_previous_op(io);

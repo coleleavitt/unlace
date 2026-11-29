@@ -12,17 +12,19 @@
 //! Two-state: with `swifttypes` off no layout, record or parameter is
 //! installed; on, every expected one is.
 
-use std::path::PathBuf;
-
 use unlace_base::address::Address;
 use unlace_console::engine::{ConsoleProgram, bootstrap_from_object};
-use unlace_decomp::dtype::TypeFactory;
-
 const FIXTURE: &str = "swift_types_elf";
+
+type Layout = (
+    &'static str,
+    i32,
+    &'static [(&'static str, i32, &'static str)],
+);
 
 /// `(type, size, [(field, offset, type name)])`; a pointer's type name is
 /// empty, as the factory spells it.
-const LAYOUTS: &[(&str, i32, &[(&str, i32, &str)])] = &[
+const LAYOUTS: &[Layout] = &[
     ("typefix.Point", 16, &[("x", 0, "int8"), ("y", 8, "int8")]),
     (
         "typefix.Pixel",
@@ -90,12 +92,7 @@ const PARAMS: &[(u64, i32, &str, &str, &str)] = &[
     (0x2ce0, 0, "Self", "RDI", "swift.type_metadata *"),
 ];
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 fn load(types_on: bool) -> ConsoleProgram {
     load_fixture(FIXTURE, types_on)

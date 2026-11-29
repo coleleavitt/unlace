@@ -1,0 +1,76 @@
+# unlace issue #20: option `phiarm on` split one source variable at a join
+# where one input is the value from before the branch. phiarm-loopexit.toml and
+# phiarm-loopstart.toml pin the loop cases; this file pins the plain
+# conditional reassignment `p = get(); if (!p) p = other(); use(p);`.
+#
+# The fall-through input (get()'s result) is defined in a block that strictly
+# dominates the join, so it is not an arm of its own: it is the variable the
+# taken arm reassigns. `phiarm.rs (arm_slots)` trimmed it anyway and the join
+# printed as a second variable: `v1 = get(); v2 = v1; if (!v1) v2 = other();
+# sink(v2); ... return v2;`. A join with an input defined in a strictly
+# dominating block is now left whole (`dominating_input`); with `phiarm on` the
+# function prints as it does with the option off.
+#
+# Bytes: fixture C built by gcc -O1 -g0 -fno-stack-protector -fcf-protection=none
+# (x86-64, -no-pie).
+#
+#   volatile int g_n = 7;  volatile int g_out;
+#   int get(void)     { return g_n; }
+#   int other(void)   { return g_n + 1; }
+#   void sink(int x)  { asm volatile("" :: "r"(x)); }
+#   int join_var(void) {
+#       int p = get();
+#       if (!p) p = other();
+#       sink(p); g_out = p; return p; }
+#
+# The stubs (get, other, sink) have no bytes here; only their addresses
+# matter, since the calls are rel32.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401106', name = 'get' },
+    { space = 'ram', offset = '0x40110d', name = 'other' },
+    { space = 'ram', offset = '0x401117', name = 'sink' },
+    { space = 'ram', offset = '0x401118', name = 'join_var' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401118'
+readonly = true
+hex = '53e8e8ffffff89c385c0741189dfe8ecffffff891de72e000089d85bc3e8d3ffffff89c3ebe6'
+
+[script]
+commands = [
+    'option phiarm on',
+    'load function join_var',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'issue #20: p keeps one name, no second variable (phiarm on)'
+count = 0
+literal = 'v2'
+
+[[match]]
+name = 'issue #20: the fallback is assigned to p itself (phiarm on)'
+count = 1
+literal = 'v1 = other();'
+
+[[match]]
+name = 'issue #20: the join is read as p (phiarm on)'
+count = 1
+literal = 'sink(v1);'
+
+[[match]]
+name = 'issue #20: the return reads p (phiarm on)'
+count = 1
+literal = 'return v1;'
+
+[[match]]
+name = 'issue #20: no copy between split variables (phiarm on)'
+count = 0
+regex = '^ *v[0-9]+ = v[0-9]+;$'

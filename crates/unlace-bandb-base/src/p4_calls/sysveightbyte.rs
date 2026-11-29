@@ -3,14 +3,22 @@
 //! A struct or union passed or returned by value is split into 8-byte eightbytes, and each
 //! one is classed INTEGER, SSE, X87, X87UP, COMPLEX_X87, SSEUP, NO_CLASS or MEMORY. The class
 //! decides which registers carry the eightbyte, or whether the whole aggregate goes on the
-//! stack. This module is the pure classifier: it takes a field list and returns the classes,
-//! and reads no binary, type or option. Nothing calls it yet; a caller wires it in behind an
-//! option once a corpus measurement says what it changes.
+//! stack. The classifier is pure: it takes a field list and returns the classes,
+//! and reads no binary, type or option. The `sysveightbyte` option wires it into the SysV x86-64 model, which places struct and union trials by these classes (see [`assign`]).
 //!
 //! Spec: System V Application Binary Interface, AMD64 Architecture Processor Supplement,
 //! section 3.2.3 (the classification and its post-merger steps (a) to (d)). The rules the
 //! classifier applies are the psABI ones, including the aggregate-level MEMORY rules for
 //! unaligned fields and for an aggregate over two eightbytes that is not all SSE/SSEUP.
+
+use std::rc::Rc;
+
+use unlace_base::error::UnlaceResult;
+use unlace_base::space::{AddrSpaceManager, spacetype};
+use unlace_num::pcoderaw::VarnodeData;
+
+use crate::dtype::{Datatype, TypeFactory, type_class, type_metatype};
+use crate::fspec::{AssignActionResponse, ParamListStandard, ParameterPieces, ProtoModel};
 
 /// Deepest array nesting the classifier follows; deeper input is passed in memory.
 const MAX_NESTING: u32 = 32;
@@ -177,7 +185,7 @@ fn classify_field_into(
     }
     let size = kind.size_in_bytes();
     let align = kind.align_in_bytes();
-    if align != 0 && offset % align != 0 {
+    if align != 0 && !offset.is_multiple_of(align) {
         return None;
     }
     let end = offset.checked_add(size)?;
@@ -233,3 +241,150 @@ fn merge_range(classes: &mut [EightbyteClass], first: usize, last: usize, class:
 
 #[cfg(test)]
 mod tests;
+
+/// Most leaf fields an aggregate may flatten to; a larger one is left to the model's rules.
+const MAX_LEAVES: usize = 64;
+
+/// Flatten an aggregate into `(offset, kind)` leaves. `None` means a member this hook does not
+/// classify (a leaf of unknown metatype, a nesting or leaf count past the limits), which leaves
+/// the whole aggregate to the model's own rules.
+fn flatten(dt: &Datatype, base: u64, out: &mut Vec<(u64, FieldKind)>, depth: u32) -> Option<()> {
+    if depth > MAX_NESTING || out.len() > MAX_LEAVES {
+        return None;
+    }
+    let size = u32::try_from(dt.get_size()).ok()?;
+    match dt.get_metatype() {
+        type_metatype::TYPE_STRUCT | type_metatype::TYPE_UNION => {
+            for i in 0..dt.num_depend() {
+                let field = dt.get_field(i)?;
+                let offset = u64::try_from(field.offset).ok()?;
+                flatten(&field.field_type, base.checked_add(offset)?, out, depth + 1)?;
+            }
+            Some(())
+        }
+        type_metatype::TYPE_ARRAY => {
+            let element = dt.get_array_base()?;
+            let count = u64::try_from(dt.num_elements()?).ok()?;
+            let stride = u64::from(u32::try_from(element.get_size()).ok()?);
+            for n in 0..count {
+                flatten(
+                    &element,
+                    base.checked_add(n.checked_mul(stride)?)?,
+                    out,
+                    depth + 1,
+                )?;
+            }
+            Some(())
+        }
+        type_metatype::TYPE_FLOAT => {
+            let kind = match size {
+                4 => FieldKind::Float,
+                8 => FieldKind::Double,
+                10 | 16 => FieldKind::LongDouble,
+                _ => return None,
+            };
+            out.push((base, kind));
+            Some(())
+        }
+        type_metatype::TYPE_INT
+        | type_metatype::TYPE_UINT
+        | type_metatype::TYPE_BOOL
+        | type_metatype::TYPE_ENUM_INT
+        | type_metatype::TYPE_ENUM_UINT
+        | type_metatype::TYPE_PTR => {
+            out.push((base, FieldKind::Int(size)));
+            Some(())
+        }
+        _ => None,
+    }
+}
+
+/// The eightbyte classes of a struct or union of 1 to 16 bytes. `None` for any other size or a
+/// shape `flatten` does not handle: those keep the model's placement.
+fn eightbyte_classes(dt: &Datatype) -> Option<Vec<EightbyteClass>> {
+    let size = u64::try_from(dt.get_size()).ok()?;
+    if size == 0 || size > 16 {
+        return None;
+    }
+    let mut fields = Vec::new();
+    flatten(dt, 0, &mut fields, 0)?;
+    Some(classify_aggregate(&fields, size))
+}
+
+/// The `sysveightbyte` model: the SysV default model with its input and output lists marked, so
+/// struct and union trials take the class-based placement in [`assign`].
+pub fn model(model: &Rc<ProtoModel>, _manager: &AddrSpaceManager) -> Rc<ProtoModel> {
+    if model.is_merged() || model.input().is_sysv_eightbyte() {
+        return model.clone();
+    }
+    let mut result = (**model).clone();
+    result.input_mut().mark_sysv_eightbyte();
+    result.output_mut().mark_sysv_eightbyte();
+    Rc::new(result)
+}
+
+/// One struct or union trial placed by its eightbyte classes: each eightbyte takes the next free
+/// register of its class (INTEGER in the general registers, SSE in the vector registers) and the
+/// pieces join into one storage address. `None` leaves the placement to the model's own rules:
+/// a shape this hook does not classify, a MEMORY class, or registers that ran out (the default
+/// rules then place the aggregate on the stack). `status` is updated only on success.
+pub fn assign(
+    list: &ParamListStandard,
+    dt: &Rc<Datatype>,
+    typefactory: &dyn TypeFactory,
+    status: &mut [i32],
+    res: &mut ParameterPieces,
+    manager: &AddrSpaceManager,
+) -> UnlaceResult<Option<AssignActionResponse>> {
+    let Some(classes) = eightbyte_classes(dt) else {
+        return Ok(None);
+    };
+    let size = dt.get_size() as u64;
+    let int_piece = typefactory.get_base(8, type_metatype::TYPE_INT)?;
+    let sse_piece = typefactory.get_base(8, type_metatype::TYPE_FLOAT)?;
+    let mut pending = status.to_vec();
+    let mut pieces: Vec<VarnodeData> = Vec::new();
+    for (index, class) in classes.iter().enumerate() {
+        let (resource, tp) = match class {
+            EightbyteClass::Integer => (type_class::TYPECLASS_GENERAL, &int_piece),
+            EightbyteClass::Sse => (type_class::TYPECLASS_FLOAT, &sse_piece),
+            EightbyteClass::NoClass => continue,
+            _ => return Ok(None),
+        };
+        let mut piece = ParameterPieces::default();
+        if list.assign_address_fallback(resource, tp, true, &mut pending, &mut piece, manager)?
+            != AssignActionResponse::success
+        {
+            return Ok(None);
+        }
+        let Some(space) = piece.addr.get_space() else {
+            return Ok(None);
+        };
+        if space.get_type() == spacetype::IPTR_SPACEBASE {
+            // The class ran out of registers and the fallback took a stack slot.
+            return Ok(None);
+        }
+        let start = (index as u64) * 8;
+        pieces.push(VarnodeData {
+            space: Some(Rc::clone(space)),
+            offset: piece.addr.get_offset(),
+            size: (size - start).min(8) as u32,
+        });
+    }
+    if pieces.is_empty() {
+        return Ok(None);
+    }
+    // The pieces are in least-significant-first order (little-endian x86-64), which the
+    // `false` flag reverses into the most-to-least order the join expects.
+    res.assign_address_from_pieces(&mut pieces, false, manager)?;
+    res.flags = 0;
+    res.type_ = Some(Rc::clone(dt));
+    status.copy_from_slice(&pending);
+    Ok(Some(AssignActionResponse::success))
+}
+
+/// Fill this pass's hooks ([`crate::passhooks`]).
+pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
+    hooks.sysveightbyte_model = Some(model);
+    hooks.sysveightbyte_assign = Some(assign);
+}

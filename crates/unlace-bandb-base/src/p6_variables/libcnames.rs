@@ -114,8 +114,8 @@ const FOLD_DEPTH: usize = 4;
 /// Evidence kinds, strongest first: the value a library call returns, a loop
 /// counter ([`crate::contextnames`]), a library argument named for what
 /// it is, a structure field ([`crate::flownames`]), a role name, the
-/// value the function returns, a loop bound and an array base
-/// ([`crate::contextnames`]), and the local's type.
+/// value the function returns, a loop bound, an array base and a copy of a
+/// callee-saved register ([`crate::contextnames`]), and the local's type.
 const RET: u8 = 0;
 #[doc(hidden)]
 pub const LOOP: u8 = 1;
@@ -130,7 +130,9 @@ pub const BOUND: u8 = 6;
 #[doc(hidden)]
 pub const BASE: u8 = 7;
 #[doc(hidden)]
-pub const TYPE: u8 = 8;
+pub const SAVED: u8 = 8;
+#[doc(hidden)]
+pub const TYPE: u8 = 9;
 
 /// One piece of evidence for a local: its kind, the operation (instruction,
 /// creation time), the slot, the name, and whether the output prints it.
@@ -390,15 +392,15 @@ fn evidence(fd: &mut Funcdata) -> BTreeMap<Target, (HighVariableId, bool, Vec<Ev
                     false,
                     (kind, at.clone(), j as i32, (*name).into(), shown),
                 );
-            } else if let Some(obj) = addressed_object(fd, vn).filter(|_| !filler) {
-                if let Some(name) = pointee_name(name, obj.pointer) {
-                    note(
-                        Target::Object(obj.sym),
-                        obj.high,
-                        obj.scalar,
-                        (kind, at.clone(), j as i32, name.into(), shown),
-                    );
-                }
+            } else if let Some(obj) = addressed_object(fd, vn).filter(|_| !filler)
+                && let Some(name) = pointee_name(name, obj.pointer)
+            {
+                note(
+                    Target::Object(obj.sym),
+                    obj.high,
+                    obj.scalar,
+                    (kind, at.clone(), j as i32, name.into(), shown),
+                );
             }
         }
     }

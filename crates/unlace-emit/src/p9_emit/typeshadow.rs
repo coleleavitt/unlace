@@ -13,9 +13,11 @@
 //! the pair as a [`ShadowKind`]. It decides nothing and changes no output: it
 //! measures where the two disagree before any vote is replaced.
 //!
-//! Known limit: pointer-ness is not a lattice here yet, so a pointer that is
-//! compared unsigned and offset by a signed index joins both facts and reads as
-//! [`Solved::Conflict`].
+//! Pointer-ness is a third fact. A class that a load or store address, or the base
+//! of `PTRADD` or `PTRSUB`, reaches is a pointer: it absorbs the integer facts that
+//! join it, so a pointer compared unsigned and offset by a signed index reads as
+//! [`Solved::Pointer`] rather than [`Solved::Conflict`]. The cost is that the
+//! index's own signedness is lost inside that class.
 
 use std::collections::BTreeMap;
 
@@ -28,6 +30,7 @@ use crate::typeround::{Evidence, vote_for};
 
 const SIGNED: u8 = 1 << 0;
 const UNSIGNED: u8 = 1 << 1;
+const POINTER: u8 = 1 << 2;
 
 /// The signedness a solved class admits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,10 +43,15 @@ pub enum Solved {
     Unsigned,
     /// Both signed and unsigned demands reach the class.
     Conflict,
+    /// A pointer use reaches the class; its integer facts are absorbed.
+    Pointer,
 }
 
 impl Solved {
     fn from_bits(bits: u8) -> Solved {
+        if bits & POINTER != 0 {
+            return Solved::Pointer;
+        }
         match bits {
             0 => Solved::None,
             SIGNED => Solved::Signed,
@@ -63,6 +71,8 @@ fn reader_demand(opc: OpCode, slot: int4) -> Option<u8> {
         CPUI_INT_LESS | CPUI_INT_LESSEQUAL | CPUI_INT_DIV | CPUI_INT_REM | CPUI_INT_CARRY
         | CPUI_INT_ZEXT => Some(UNSIGNED),
         CPUI_INT_RIGHT if slot == 0 => Some(UNSIGNED),
+        CPUI_LOAD | CPUI_STORE if slot == 1 => Some(POINTER),
+        CPUI_PTRADD | CPUI_PTRSUB if slot == 0 => Some(POINTER),
         _ => None,
     }
 }
@@ -97,13 +107,15 @@ pub enum ShadowKind {
     SolverMissed,
     /// The solve found a demand the vote does not see.
     VoteMissed,
-    /// The solve and the vote name opposite signedness.
+    /// The solve and the vote name opposite signedness, or the solve finds a pointer
+    /// where the vote names a signedness.
     Flip,
 }
 
 fn classify(solved: Solved, vote: Evidence) -> ShadowKind {
     match (solved, vote) {
         (Solved::None, Evidence::None)
+        | (Solved::Pointer, Evidence::None)
         | (Solved::Signed, Evidence::Signed)
         | (Solved::Unsigned, Evidence::Unsigned)
         | (Solved::Conflict, Evidence::Veto) => ShadowKind::Agree,
@@ -168,19 +180,19 @@ pub fn shadow(fd: &Funcdata) -> ShadowReport {
             let Some(v) = fd.vbank().get(vn) else {
                 continue;
             };
-            if let Some(def) = v.get_def().and_then(|op| fd.obank().get(op)) {
-                if same_sign_op(def.code()) {
-                    let ends: Vec<usize> = def
-                        .get_out()
-                        .into_iter()
-                        .chain((0..def.num_input()).filter_map(|s| def.get_in(s)))
-                        .filter_map(|x| node_of(x))
-                        .collect();
-                    if let Some((&first, rest)) = ends.split_first() {
-                        for &e in rest {
-                            adj[first].push(e);
-                            adj[e].push(first);
-                        }
+            if let Some(def) = v.get_def().and_then(|op| fd.obank().get(op))
+                && same_sign_op(def.code())
+            {
+                let ends: Vec<usize> = def
+                    .get_out()
+                    .into_iter()
+                    .chain((0..def.num_input()).filter_map(|s| def.get_in(s)))
+                    .filter_map(&node_of)
+                    .collect();
+                if let Some((&first, rest)) = ends.split_first() {
+                    for &e in rest {
+                        adj[first].push(e);
+                        adj[e].push(first);
                     }
                 }
             }
@@ -228,9 +240,7 @@ pub fn shadow(fd: &Funcdata) -> ShadowReport {
         .iter()
         .enumerate()
         .filter_map(|(i, &id)| {
-            if fd.high_bank().get(id)?.unlace_name().is_none() {
-                return None;
-            }
+            fd.high_bank().get(id)?.unlace_name()?;
             Some(ShadowRow {
                 high: id,
                 solved: Solved::from_bits(bits[i]),
@@ -239,6 +249,33 @@ pub fn shadow(fd: &Funcdata) -> ShadowReport {
         })
         .collect();
     ShadowReport { rows }
+}
+
+/// One line of counts for `name`, the measurement a vote replacement waits on.
+pub fn summary_line(name: &str, report: &ShadowReport) -> String {
+    let count = |kind| report.count(kind);
+    format!(
+        "typeshadow: {name} rows={} agree={} vote_vetoed={} solver_missed={} vote_missed={} flip={}",
+        report.rows.len(),
+        count(ShadowKind::Agree),
+        count(ShadowKind::VoteVetoed),
+        count(ShadowKind::SolverMissed),
+        count(ShadowKind::VoteMissed),
+        count(ShadowKind::Flip),
+    )
+}
+
+fn trace_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| unlace_base::env::var_os("UNLACE_TYPESHADOW").is_some())
+}
+
+/// Print the [`summary_line`] of `fd` to stderr when `UNLACE_TYPESHADOW` is set. It
+/// changes no output.
+pub fn trace_report(fd: &Funcdata) {
+    if trace_on() {
+        eprintln!("{}", summary_line(fd.get_name(), &shadow(fd)));
+    }
 }
 
 #[cfg(test)]

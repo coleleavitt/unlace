@@ -46,10 +46,12 @@ pub(super) fn read(img: &ImageBytes, at: u64, ptr_size: u8, end: End) -> Option<
 /// The records in `body`, which must hold a whole number of them. A negative size
 /// is not a frame object and rejects the table.
 pub(super) fn parse(body: &[u8], end: End) -> Option<Vec<StackObject>> {
-    if body.len() % RECORD != 0 {
+    if !body.len().is_multiple_of(RECORD) {
         return None;
     }
-    body.chunks_exact(RECORD)
+    body.as_chunks::<RECORD>()
+        .0
+        .iter()
         .map(|r| {
             let size = rd_u32(&r[4..], end) as i32;
             (size >= 0).then(|| StackObject {
@@ -59,6 +61,30 @@ pub(super) fn parse(body: &[u8], end: End) -> Option<Vec<StackObject>> {
             })
         })
         .collect()
+}
+
+/// The word indices of the pointers in the `ptrdata`-byte prefix of a type, read from
+/// the GC bitmap `bits` that starts at its `gcdataoff`: one bit per pointer-sized word,
+/// least significant bit of each byte first. `ptrdata` zero is a pointer-free type and
+/// a negative one (a GC program) is not read. `None` when the bitmap is too short.
+#[allow(dead_code)]
+pub(super) fn pointer_words(bits: &[u8], ptrdata: i32, ptr_size: u8) -> Option<Vec<u32>> {
+    if ptrdata < 0 || ptr_size == 0 {
+        return None;
+    }
+    let words = usize::try_from(ptrdata)
+        .ok()?
+        .div_ceil(usize::from(ptr_size));
+    if bits.len() < words.div_ceil(8) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for i in 0..words {
+        if (bits[i / 8] >> (i % 8)) & 1 == 1 {
+            out.push(u32::try_from(i).ok()?);
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]

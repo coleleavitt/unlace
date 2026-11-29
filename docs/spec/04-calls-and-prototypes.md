@@ -1726,6 +1726,22 @@ at the match (01 §1.4).
   does not cross a worker process. EAX and EDX as custom inputs (the
   Borland/Delphi EAX,EDX,ECX register convention) are not covered by `custom`.
 
+  (unlace `calleereginputs regparm`, default off) The `regparm` value keeps
+  everything `on` does and adds GCC's `regparm(N)` convention on x86-32 outside
+  Windows, where the default model is `__cdecl` and a static function GCC
+  compiles with `-mregparm` or `__attribute__((regparm(N)))` takes its leading
+  parameters in EAX, EDX and ECX, in that order. A direct call with no declared
+  prototype whose callee (not an import, under a model whose extrapop is known)
+  reads, on the same entry-read walk and cache as above, exactly EAX takes the
+  spec's `__regparm1`, exactly EAX and EDX `__regparm2`, and exactly EAX, EDX and
+  ECX `__regparm3` (`calleereginputs.rs (regparm_model_name,
+  regparm_register_inputs)`). Any other set keeps the default: ECX or EDX
+  without EAX is no `regparm` order, and a callee-saved read is as often a
+  frame convention. The value is off by default because, unlike the Windows
+  case, nothing in the image corroborates the pick: a `__cdecl` callee that
+  reads a register it was never passed (a hand-written stub, a value left
+  live across a tail call) would gain parameters its callers never load.
+
   A register the callee reads is an argument whatever the caller's own data
   flow says, and the trial scoring that would let it veto the stack slots
   behind it is told so (`calleereginputs.rs (reads_register)`). Taken
@@ -2562,7 +2578,7 @@ classified:
   `EDX`; `__thiscall` in `ECX`), so when the declared list places every parameter on
   the stack while the direct callee's own entry reads `r` of `EAX`, `ECX` and `EDX`
   before writing them (the entry-read walk of `unlace_calleereginputs`, x86-32
-  Windows), its stack arguments are at most the declared parameters after the first
+  Windows, and elsewhere under `calleereginputs regparm`), its stack arguments are at most the declared parameters after the first
   `r`, and a slot above them is not one. GCC passes a static function's arguments in
   registers while its debug information lists them as ordinary parameters: wine's
   `MSVCRT_longjmp` calls `msvcrt_local_unwind2` (frame, trylevel and ebp in `EAX`,
@@ -6244,7 +6260,7 @@ function computed, and the return narrows to EAX exactly as before. Over the
 castbench corpus and 98 further binaries (60,037 functions) the change moves no
 function; the shape it corrects is pinned by `tests/stages/returnpiece.toml`
 and by the compiled round trip over the `piecehi_*` fixtures in
-`unlace-cli/tests/decompile_all_cli.rs`.
+`unlace-cli/tests/decompile_all_cli/`.
 
 #### (unlace) A call's result beside a computed second register
 
@@ -8211,7 +8227,7 @@ functions, most of them by inventing arguments. Each call site gets a
   every RETURN the range anyway. gcc's `-fipa-ra` keeps `expandload_zext`'s
   result in `r8` across `call sink` and returns it, so `rsi`, `rdx` and `rcx`
   stay a chain of three and `sink` keeps its one argument
-  (`unlace-cli/tests/decompile_all_cli.rs`
+  (`unlace-cli/tests/decompile_all_cli/`
   `a_zero_extended_narrow_load_round_trips_through_the_printed_c`); it keeps
   crazyflie's `s14`/`s15` across `bl` to a `bx lr` callee and subtracts them
   after it, where the INDIRECT is a creation and the 13 untouched float
@@ -11128,7 +11144,7 @@ call's output, `double` for an SSE read (type inference gives that output
 `double`), and `int` or `long` by size for an untyped integer read; a
 `va_list` that is an array prints `*ap`. That `ap` has no HighVariable, so
 the local declarations end with `va_list ap;` whenever the body prints it
-(`printc.rs (prints_local_va_list)`), unless a local already has the name, and
+(`printc/ (prints_local_va_list)`), unless a local already has the name, and
 the `decompile-project` prelude includes `<stdarg.h>` for `va_list`,
 `va_start` and `va_arg`. Before, no such body compiled
 (`tests/stages/valist-declared.toml`, tools/semantic `varargs.vsum`).
@@ -11155,6 +11171,6 @@ leaves the no-return decision to the existing `gonoreturn` analysis facts, so
 turning off both options preserves the original flow for auditing. Similar
 application names and explicit type-assertion panics are outside this list.
 
-### SysV AMD64 eightbyte classes (leaf)
+### (unlace) SysV AMD64 eightbyte classes — `option sysveightbyte`, default off
 
-`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. It is a pure function with no caller yet and changes no output; a later change wires it into the x86-64 prototype model behind an option, default off until the datatest corpus shows no changed assertion.
+`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. With `option sysveightbyte on`, the `x86:LE:64:default:gcc` model marks its input and output lists, and a struct or union trial of 1 to 16 bytes is placed by its classes: each INTEGER eightbyte takes the next free general register, each SSE eightbyte the next free xmm register, and the pieces join into one storage address (`sysveightbyte.rs (assign)`). A MEMORY class, a shape the flattening does not handle, or a class whose registers ran out keeps the model's own placement, which sends the aggregate to the stack. Off by default; it changes output only where a struct is passed or returned in registers.

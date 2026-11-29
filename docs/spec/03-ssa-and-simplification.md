@@ -2186,7 +2186,7 @@ DWARF-typed `r` in `(r->flags & 0x81) == 0x80`. The printed C reads the
 whole declared field there, which faults only for an object shorter than its
 declared type. `narrowload.xml` pins the narrow spellings, the declared
 parameter's whole-field compare, and the narrow read through a call's result
-and a loop's phi. `decompile_all_cli.rs`'s
+and a loop's phi. `decompile_all_cli/`'s
 `a_narrow_read_round_trips_through_the_printed_c` and
 `a_narrow_read_of_a_declared_record_round_trips_through_the_printed_c` (the
 `-g` builds) run the printed functions on objects that end at a page boundary.
@@ -3558,7 +3558,7 @@ repeated null checks. Folding a test the compiler duplicated into two
 predecessors can decide one copy only, which can leave a goto where the
 copies used to merge.
 
-**Stack-address equality** (`option addrcompare`, default **off**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. Ordering comparisons are not folded, since their result depends on wrap-around of the frame base; neither are addresses from different bases or global addresses, which are not classified yet.
+**Stack-address equality** (`option addrcompare`, default **off**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space; that is a judgement, not a proof, and it is why the whole fold stays behind the option. Addresses from different bases or global addresses are not classified yet.
 
 ## 3.5 unlace peephole rewrites
 
@@ -3835,8 +3835,11 @@ whose first input is the minuend `a`. `s` must be `INT_SRIGHT(d, W - 1)` of the 
 in place, so every reader of its output keeps its value; `d` and `s` are left to
 dead-code removal. The builtins are signed (`BUILTIN_MIN` / `BUILTIN_MAX`, printed as
 `min` / `max`): the sign of `d` decides the choice, so the result is the signed min or
-max only when `a - b` does not overflow, which is why the option defaults off. Not yet
-exercised by a stage test.
+max only when `a - b` does not overflow, which is why the option defaults off. The
+result is typed as a signed integer of the output size (inputs as signed integers of their size), as
+`abs` is in `coreaction_infertypes`. Stage tests `tests/stages/minmax-on.toml` and
+`minmax-off.toml` pin both settings; they were written without a run, so the printed spelling and the
+rule firing on the hand-assembled bytes are unconfirmed.
 
 **bitfieldarith** (unlace) —
 `crates/unlace-bandb-base/src/p3_dataflow/bitfieldarith.rs (RuleBitFieldArith)`,
@@ -4304,6 +4307,9 @@ definitions gives up the same way. Two sides with the same base decide `==` and
 `!=` exactly by their offset difference. Ordering comparisons are never folded.
 The rule runs when either this option or `opaquepredicate` is on; the
 `CBRANCH` identical-arms proof still needs `opaquepredicate`.
+
+**sccp** —
+`crates/unlace-bandb/src/p3_dataflow/sccpfold.rs` (`ActionSccpFold`, group `unreachable`, run right after `ActionDeterminedBranch`), over the solver in `crates/unlace-bandb-base/src/p3_dataflow/sccp.rs`. With `option sccp on` (default off) the function is lowered to a graph of its values, blocks and terminators. Copies, phis, and the integer arithmetic and comparisons (`INT_ADD` through `INT_LESSEQUAL`, `INT_2COMP`, `INT_NEGATE`, `INT_ZEXT`) become operations evaluated on unsigned values and wrapped to their output width; every other output, such as a LOAD, a call result or a function input, is unknown. A CBRANCH takes only the arm its constant condition selects, and a phi meets only the inputs that arrive over an executable edge. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. A function with a block that has more than two successors, or two without a CBRANCH, is left unchanged, as is any function during jump-table recovery. A constant that reaches a join only through a dead arm is caught, which `condconst` and `ActionDeterminedBranch` cannot see. Not yet done: the symbolic base-plus-offset lattice from issue #1347 (the comparison-level part is `opaqueoffset`), and the datatest and speed measurement before any default change.
 
 **opaquepredicate** —
 `crates/unlace-bandb/src/p3_dataflow/opaquepredicate.rs
@@ -5003,7 +5009,7 @@ prefix of bits that first reached that state (kept with each state) plus the
 inputs of the current bit, so the refuting leaves are reported with the bits
 above the differing one zero. None differing at any bit is a proof at that
 width. More than 1024 states, a product, or a
-multiplier too wide means no proof and no rewrite.
+multiplier too wide means no proof from the circuit. Then, when the leaves hold at most 16 bits in all (`n * bits <= 16`), every input is walked and the two words compared directly, which is a proof at that width with no circuit to build (`enum_equal`). The egraph takes the same enumeration when the circuit gives no answer, and records that rewrite as proved. Wider, `enum_equal` tries each leaf at its boundary values (0, 1, all ones, the top bit, all ones less one, and the top bit cleared) in every combination for up to four leaves, then 256 pseudo-random inputs. A differing input refutes the candidate; agreement proves nothing, so a wide candidate that the circuit cannot settle stays refused.
 
 The replacement is applied only when it has fewer ops than the tree and 64
 pseudo-random full-width evaluations agree with it. The new ops go before the
@@ -5242,4 +5248,6 @@ and `forward_slice` follows each reader's output transitively through `descend_i
 visited set, so MULTIEQUAL cycles terminate. The slice holds the ops and values reached and never
 changes the function: no op is inserted, removed or rewritten, and the printed text is unaffected.
 The slice stops at a call's output, since the callee's body is outside this function. It has no
-pipeline caller and no option; exposing it through `decompile` output or a subcommand is the next step.
+pipeline caller and no option on the `decompile` output. `unlace slice` (see `docs/cli.md`) is the
+only caller: it asks the console for one slice of the decompiled SSA and prints it on stderr, and
+the `decompile` text is unchanged.

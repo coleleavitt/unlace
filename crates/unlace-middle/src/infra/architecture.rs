@@ -283,10 +283,7 @@ pub struct Architecture {
 
     /// MIPS ELF t9 register and its entry probe: the seed value where the loader
     /// recognizes PIC setup. Probed only for an entry no seed already covers.
-    pub loader_mips_t9: Option<(
-        unlace_num::pcoderaw::VarnodeData,
-        Rc<dyn Fn(&Address) -> Option<u64>>,
-    )>,
+    pub loader_mips_t9: Option<(unlace_num::pcoderaw::VarnodeData, MipsT9Probe)>,
 
     /// Loader-proven tail transfers: a call whose callee returns to this
     /// function's caller, decoded as a call followed by a return.
@@ -367,6 +364,11 @@ pub struct Architecture {
     /// that hold only C string literals (a Mach-O `__cstring` section of type
     /// `S_CSTRING_LITERALS`). Empty without a section table.
     pub cstring_ranges: Rc<Vec<(u64, u64)>>,
+    /// (unlace `stringhashcase`) `hash -> string` over the binary's strings under every
+    /// string-hash family in `unlace-lift`'s `stringhashswitch`. Filled by the object
+    /// bootstrap; read by the C case-label printer only when `option stringhashcase` is on.
+    /// Empty on every other path, so it is inert by default.
+    pub string_hash_pool: Rc<std::collections::BTreeMap<u64, String>>,
     /// Infer pointers from likely-address constants (C++ `infer_pointers`).
     pub infer_pointers: bool,
     /// How many bits of alignment a function ptr has (C++ `funcptr_align`).
@@ -414,6 +416,9 @@ pub struct Architecture {
     pub unlace_call_returns: Vec<(u64, u64)>,
     /// (unlace `vectorabi`) The widened models, built once per default model.
     pub vector_models:
+        std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
+    /// (unlace `sysveightbyte`) The eightbyte-classifying models, built once per default model.
+    pub sysv_models:
         std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
     /// (unlace `vectorabi`) The vector user-ops and their element kinds, built once.
     pub vector_userop_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
@@ -997,6 +1002,8 @@ struct SymbolSnapshots {
 /// Every declared callee's parked prototype, keyed by `(space index, entry
 /// offset)` -- the [`ArchContext::callee_protos`](crate::context::ArchContext)
 /// snapshot, shared rather than copied per function.
+pub type MipsT9Probe = Rc<dyn Fn(&Address) -> Option<u64>>;
+
 type CalleeProtoSnapshot = Rc<Vec<(int4, uintb, crate::fspec::PrototypePieces)>>;
 
 /// The helper calling convention of a language, or `None` when it has none here.
@@ -1105,6 +1112,7 @@ impl Architecture {
             func_sizes: Rc::new(Vec::new()),
             globalref_ranges: Rc::new(Vec::new()),
             cstring_ranges: Rc::new(Vec::new()),
+            string_hash_pool: Rc::new(std::collections::BTreeMap::new()),
             infer_pointers: false,
             funcptr_align: 0,
             flowoptions: 0,
@@ -1123,6 +1131,7 @@ impl Architecture {
             unlace_settle_caller_reads: false,
             unlace_call_returns: Vec::new(),
             vector_models: std::cell::RefCell::new(Vec::new()),
+            sysv_models: std::cell::RefCell::new(Vec::new()),
             vector_userop_kinds: std::cell::OnceCell::new(),
 
             fpu_emu_evidence: false,
@@ -1453,7 +1462,7 @@ impl Architecture {
     /// `reset_defaults_internal`), the printer's context state (integer
     /// format, comment indent + header/instruction flags, namespace strategy,
     /// language — a fresh `PrintContext`), and the PrintC-proper option block
-    /// + emitter indent increment
+    /// plus emitter indent increment
     /// (`PrintC::reset_wire_option_defaults`: nullprinting, inplaceops,
     /// conventionprinting, nocastprinting, hideimpliedexts, the brace
     /// formats, indentincrement, maxlinewidth).  NOT covered: the action-database
@@ -1935,6 +1944,27 @@ impl Architecture {
             .evalfp_current
             .clone()
             .or_else(|| self.evalfp_current_spec.clone());
+        if self
+            .unlace_options
+            .get::<crate::coreoptions::SysvEightbyte>()
+            .0
+            && self.archid == "x86:LE:64:default:gcc"
+        {
+            let mark = |model: &Rc<crate::fspec::ProtoModel>| {
+                if model.input().is_sysv_eightbyte() {
+                    return model.clone();
+                }
+                let mut built = self.sysv_models.borrow_mut();
+                if let Some((_, marked)) = built.iter().find(|(from, _)| Rc::ptr_eq(from, model)) {
+                    return marked.clone();
+                }
+                let marked = (self.pass_hooks().sysveightbyte_model)(model, self.manage());
+                built.push((model.clone(), marked.clone()));
+                marked
+            };
+            ctx.defaultfp = ctx.defaultfp.as_ref().map(&mark);
+            ctx.evalfp_current = ctx.evalfp_current.as_ref().map(&mark);
+        }
         // Carry the cspec's return-address storage (C++ `glb->defaultReturnAddr`)
         // so the per-function `Funcdata::testForReturnAddress` can detect a
         // BRANCHIND that is really a tail return through the return-address
@@ -2369,21 +2399,20 @@ impl Architecture {
                     track.push(seed.clone());
                 }
             }
-            if let Some((loc, probe)) = self.loader_mips_t9.as_ref() {
-                if !track.iter().any(|value| value.loc == *loc) {
-                    if let Some(val) = probe(entry) {
-                        track.push(unlace_sleigh::globalcontext::TrackedContext {
-                            loc: loc.clone(),
-                            val,
-                        });
-                    }
-                }
+            if let Some((loc, probe)) = self.loader_mips_t9.as_ref()
+                && !track.iter().any(|value| value.loc == *loc)
+                && let Some(val) = probe(entry)
+            {
+                track.push(unlace_sleigh::globalcontext::TrackedContext {
+                    loc: loc.clone(),
+                    val,
+                });
             }
-            if track.len() != before {
-                if let Some(stop) = entry.get_offset().checked_add(1) {
-                    let end = Address::new(Rc::clone(entry.get_space().unwrap()), stop);
-                    *ctx.tracked_sets.clear_range(entry, &end) = track;
-                }
+            if track.len() != before
+                && let Some(stop) = entry.get_offset().checked_add(1)
+            {
+                let end = Address::new(Rc::clone(entry.get_space().unwrap()), stop);
+                *ctx.tracked_sets.clear_range(entry, &end) = track;
             }
         }
         Rc::new(ctx)
@@ -2761,10 +2790,10 @@ impl Architecture {
         });
         let mut last_space: Option<Rc<AddrSpace>> = None;
         for spc in copy_list.into_iter() {
-            if let Some(ref last) = last_space {
-                if Rc::ptr_eq(last, &spc) {
-                    continue; // dedup (sorted)
-                }
+            if let Some(ref last) = last_space
+                && Rc::ptr_eq(last, &spc)
+            {
+                continue; // dedup (sorted)
             }
             last_space = Some(Rc::clone(&spc));
             if spc.get_delay() == 0 {
@@ -2924,10 +2953,10 @@ impl Architecture {
                 // empty form to spc->getHighest().  No register lookup needed.
                 // A range over a space that only a cspec `<spacebase>` declares
                 // (not modelled here) is skipped rather than failing the load.
-                if let Some(space_name) = attr_str(child, "space") {
-                    if self.manage().get_space_by_name(&space_name).is_none() {
-                        continue;
-                    }
+                if let Some(space_name) = attr_str(child, "space")
+                    && self.manage().get_space_by_name(&space_name).is_none()
+                {
+                    continue;
                 }
                 let mut decoder = XmlDecode::new_with_root(&manager, &registry, child, 0);
                 let mut props = RangeProperties::new();
@@ -4885,14 +4914,12 @@ impl Architecture {
         // <returnaddress> (C++ Architecture::parseExtraRules / decode); parse that
         // root element directly here so the per-call retaddr store is modeled even
         // when the <prototype> omits its own <returnaddress> (the x86-64-gcc case).
-        if !saw_retaddr {
-            if let Some(ra_block) = find_child(root, "returnaddress") {
-                self.decode_effect_block(
-                    &ra_block,
-                    &mut model,
-                    crate::fspec::effect_type::RETURN_ADDRESS,
-                )?;
-            }
+        if !saw_retaddr && let Some(ra_block) = find_child(root, "returnaddress") {
+            self.decode_effect_block(
+                &ra_block,
+                &mut model,
+                crate::fspec::effect_type::RETURN_ADDRESS,
+            )?;
         }
         // (unlace, ida) State the x86 direction-flag guarantee the compiler spec
         // leaves implicit. See `unlace_dfunaffected`: without it every call plants
@@ -5018,10 +5045,10 @@ impl Architecture {
         // C++ `parseCompilerConfig` tail, architecture.cc:1342 — "We must have a
         // __thiscall calling convention": when the spec declares none, clone it
         // off the default so `getModel("__thiscall")` resolves on every language.
-        if !byname.contains_key("__thiscall") {
-            if let Ok(m) = create_model_alias("__thiscall", defaultfp) {
-                out.push(Rc::new(m));
-            }
+        if !byname.contains_key("__thiscall")
+            && let Ok(m) = create_model_alias("__thiscall", defaultfp)
+        {
+            out.push(Rc::new(m));
         }
         out
     }
@@ -5282,10 +5309,10 @@ impl Architecture {
         // ConvertToPointer rule (a SizeRestrictedFilter(pointermax+1,0) feeding a
         // ConvertToPointer action).  `pointermax` is the `<input>`/`<output>`
         // element attribute (default 0 => no rule).
-        if let Some(pmax) = attr_str(list_el, "pointermax").and_then(|s| s.parse::<int4>().ok()) {
-            if pmax > 0 {
-                plist.push_pointermax_rule(pmax);
-            }
+        if let Some(pmax) = attr_str(list_el, "pointermax").and_then(|s| s.parse::<int4>().ok())
+            && pmax > 0
+        {
+            plist.push_pointermax_rule(pmax);
         }
         Ok(())
     }

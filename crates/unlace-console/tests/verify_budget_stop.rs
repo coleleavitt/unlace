@@ -262,3 +262,39 @@ fn a_budget_stopped_decompile_keeps_its_shell_without_following_again() {
         "a second stopped decompile keeps the flow to follow"
     );
 }
+
+/// `print C` after a zero-budget stop, with `budgetgoto` set to `option`.
+fn stopped_print_c(option: &str) -> String {
+    let option_cmd = format!("option budgetgoto {option}");
+    let cmds = [
+        "load function main",
+        option_cmd.as_str(),
+        "decompile",
+        "print C",
+    ];
+    let (out, _) = drive(&cmds, |i, dcp| {
+        if i == 2 {
+            dcp.conf.as_mut().unwrap().arch_mut().unlace_fn_budget = Some(Duration::ZERO);
+        }
+    });
+    assert!(
+        out.contains("per-function decompile budget exceeded (0 s)"),
+        "{out}"
+    );
+    out
+}
+
+#[test]
+fn budgetgoto_prints_the_recovered_flow_under_a_budget_stop() {
+    let on = stopped_print_c("on");
+    let (body, _) = shell(&on);
+    assert!(body.contains("Block_0:"), "{on}");
+    assert!(body.contains("call fprintf"), "{on}");
+    assert!(body.contains("return("), "{on}");
+    let off = stopped_print_c("off");
+    let (body, _) = shell(&off);
+    assert!(
+        !body.contains("Block_"),
+        "off keeps the empty shell:\n{off}"
+    );
+}

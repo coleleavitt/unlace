@@ -39,3 +39,4 @@ pub mod returndupcalls;
 pub mod switchmerge;
 pub mod switchreturn;
 pub mod taildup;
+pub mod unlace_domtree;

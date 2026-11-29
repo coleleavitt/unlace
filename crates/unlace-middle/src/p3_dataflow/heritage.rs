@@ -6476,7 +6476,12 @@ impl Heritage {
             );
             let sp_input = match fd.find_varnode_input(stack_pointer.size as int4, &sp_addr) {
                 Some(v) => v,
-                None => continue,
+                None => {
+                    if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+                        eprintln!("[walk-start] fn={} no stack input", fd.get_name());
+                    }
+                    continue;
+                }
             };
             let descend: Vec<crate::context::OpId> = fd
                 .vbank()
@@ -6484,6 +6489,13 @@ impl Heritage {
                 .expect("sp_input vn")
                 .descend_iter()
                 .collect();
+            if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+                eprintln!(
+                    "[walk-start] fn={} descend={}",
+                    fd.get_name(),
+                    descend.len()
+                );
+            }
             path.push(StackNode {
                 vn: sp_input,
                 offset: 0,
@@ -6520,6 +6532,15 @@ impl Heritage {
                     }
                 }
                 let code = fd.obank().get(op).expect("discover: stale op").code();
+                if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+                    eprintln!(
+                        "[walk-op] fn={} code={:?} offset={:#x} traversals={}",
+                        fd.get_name(),
+                        code,
+                        cur_offset,
+                        cur_traversals
+                    );
+                }
 
                 // Helper to push the next node onto the path (or flag unknown
                 // stack storage if the output has no further descendants but

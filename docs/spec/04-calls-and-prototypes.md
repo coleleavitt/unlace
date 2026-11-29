@@ -1726,6 +1726,22 @@ at the match (01 §1.4).
   does not cross a worker process. EAX and EDX as custom inputs (the
   Borland/Delphi EAX,EDX,ECX register convention) are not covered by `custom`.
 
+  (unlace `calleereginputs regparm`, default off) The `regparm` value keeps
+  everything `on` does and adds GCC's `regparm(N)` convention on x86-32 outside
+  Windows, where the default model is `__cdecl` and a static function GCC
+  compiles with `-mregparm` or `__attribute__((regparm(N)))` takes its leading
+  parameters in EAX, EDX and ECX, in that order. A direct call with no declared
+  prototype whose callee (not an import, under a model whose extrapop is known)
+  reads, on the same entry-read walk and cache as above, exactly EAX takes the
+  spec's `__regparm1`, exactly EAX and EDX `__regparm2`, and exactly EAX, EDX and
+  ECX `__regparm3` (`calleereginputs.rs (regparm_model_name,
+  regparm_register_inputs)`). Any other set keeps the default: ECX or EDX
+  without EAX is no `regparm` order, and a callee-saved read is as often a
+  frame convention. The value is off by default because, unlike the Windows
+  case, nothing in the image corroborates the pick: a `__cdecl` callee that
+  reads a register it was never passed (a hand-written stub, a value left
+  live across a tail call) would gain parameters its callers never load.
+
   A register the callee reads is an argument whatever the caller's own data
   flow says, and the trial scoring that would let it veto the stack slots
   behind it is told so (`calleereginputs.rs (reads_register)`). Taken
@@ -2562,7 +2578,7 @@ classified:
   `EDX`; `__thiscall` in `ECX`), so when the declared list places every parameter on
   the stack while the direct callee's own entry reads `r` of `EAX`, `ECX` and `EDX`
   before writing them (the entry-read walk of `unlace_calleereginputs`, x86-32
-  Windows), its stack arguments are at most the declared parameters after the first
+  Windows, and elsewhere under `calleereginputs regparm`), its stack arguments are at most the declared parameters after the first
   `r`, and a slot above them is not one. GCC passes a static function's arguments in
   registers while its debug information lists them as ordinary parameters: wine's
   `MSVCRT_longjmp` calls `msvcrt_local_unwind2` (frame, trylevel and ebp in `EAX`,

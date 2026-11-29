@@ -650,3 +650,11 @@ fn equal_constraint_impossible_errors() {
     let err = arena.gen_pattern(eq, &[]).unwrap_err();
     assert!(format!("{err}").contains("impossible to match"));
 }
+
+#[test]
+fn equal_constraint_accepts_constant_in_full_width_token() {
+    // A 64-bit token field's maximum is -1 as i64 (the wrapped unsigned max).
+    let lhs = PatternValue::TokenField(TokenField::new(8, false, false, 0, 63));
+    let rhs = cval(5);
+    assert!(gen_comparison(&lhs, &rhs, &[], Comparison::Equal).is_ok());
+}

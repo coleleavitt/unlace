@@ -166,6 +166,12 @@ unlace_options! { self, p1;
     "fieldtype" => registered!(crate::coreoptions::FieldType),
     "chkstkdarwin" => registered!(crate::coreoptions::ChkstkDarwin),
     "spsolve" => registered!(crate::coreoptions::SpSolve),
+    "sppin" => {
+        let pins = crate::spsolve::parse_stack_pins(p1)?;
+        let count = pins.len();
+        self.unlace_tables.get_mut::<crate::spsolve::StackPins>().0 = pins;
+        Ok(format!("{count} stack-pointer pin(s) set"))
+    },
 
     "arithhelpers" => registered!(crate::arithhelpers::ArithHelpers),
     "aeabifloat" => registered!(crate::aeabifloat::AeabiFloat),

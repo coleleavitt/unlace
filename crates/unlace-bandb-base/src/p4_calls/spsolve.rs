@@ -86,6 +86,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use unlace_base::address::Address;
+use unlace_base::error::{UnlaceError, UnlaceResult};
 use unlace_base::space::{AddrSpace, spacetype};
 use unlace_base::types::int4;
 use unlace_num::opcodes::OpCode;
@@ -116,6 +117,44 @@ const MAX_TESTS: usize = 64;
 const MAX_POP: i64 = 0x400;
 
 pub use crate::calleefacts::CalleeReturns;
+
+/// (unlace `sppin`) The user's stack-pointer pins, by instruction offset in the
+/// default code space. They are copied onto each function's override before its
+/// solve, where `solve_calls` reads them as fixed equations.
+#[derive(Default)]
+pub struct StackPins(pub BTreeMap<u64, int4>);
+crate::unlace_arch_table!(StackPins);
+
+/// Parse `addr:delta[,addr:delta...]`: hexadecimal instruction addresses (with or
+/// without `0x`) and signed decimal deltas. Empty text and `off` mean no pins.
+pub fn parse_stack_pins(text: &str) -> UnlaceResult<BTreeMap<u64, int4>> {
+    let mut pins = BTreeMap::new();
+    let text = text.trim();
+    if text.is_empty() || text == "off" {
+        return Ok(pins);
+    }
+    for item in text.split(',') {
+        let item = item.trim();
+        let Some((at, delta)) = item.split_once(':') else {
+            return Err(UnlaceError::parse(format!(
+                "sppin: expected addr:delta, got `{item}`"
+            )));
+        };
+        let digits = at.trim();
+        let digits = digits
+            .strip_prefix("0x")
+            .or_else(|| digits.strip_prefix("0X"))
+            .unwrap_or(digits);
+        let Ok(addr) = u64::from_str_radix(digits, 16) else {
+            return Err(UnlaceError::parse(format!("sppin: bad address `{at}`")));
+        };
+        let Ok(delta) = delta.trim().parse::<int4>() else {
+            return Err(UnlaceError::parse(format!("sppin: bad delta `{delta}`")));
+        };
+        pins.insert(addr, delta);
+    }
+    Ok(pins)
+}
 
 /// `option spsolve` on its target: a loaded x86-32 ELF under a default model
 /// that states its extrapop.

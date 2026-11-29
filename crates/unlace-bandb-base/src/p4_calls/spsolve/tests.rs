@@ -155,3 +155,15 @@ fn a_pin_is_one_equation_on_the_stack_pointer() {
     assert!(pin_form(&form(-4, &[]), -4).unwrap().is_zero());
     assert_eq!(pin_form(&form(0, &[]), 4), Some(form(-4, &[])));
 }
+
+#[test]
+fn sppin_parses_hex_addresses_and_signed_deltas() {
+    let pins = parse_stack_pins("0x40:-8, 80:4").unwrap();
+    assert_eq!(pins.get(&0x40), Some(&-8));
+    assert_eq!(pins.get(&0x80), Some(&4));
+    assert!(parse_stack_pins("").unwrap().is_empty());
+    assert!(parse_stack_pins("off").unwrap().is_empty());
+    assert!(parse_stack_pins("0x40").is_err());
+    assert!(parse_stack_pins("zz:1").is_err());
+    assert!(parse_stack_pins("0x40:x").is_err());
+}

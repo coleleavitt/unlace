@@ -166,7 +166,7 @@ pub fn pointer_from_use(
         return None;
     }
 
-    if !walk_is_base(data, vn) {
+    if !walk_is_base(data, vn, scaled_index_enabled(data)) {
         return None;
     }
 
@@ -188,6 +188,23 @@ crate::unlace_flag!(
     unset: false,
     shipped: false
 );
+
+crate::unlace_flag!(
+    /// (unlace `ptrfromscaled`) Let [`pointer_from_use`]'s walk pass through an `INT_ADD` whose
+    /// variable addend is a scaled index: `INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
+    /// k > 1.  `base + (i << 2)` and `base + i * 24` are subscripts of `base`, so the walk reaches
+    /// the LOAD or STORE the sum feeds.  Upstream treats a variable addend as neutral.
+    PtrFromScaled,
+    "ptrfromscaled",
+    "use-derived pointer through scaled index additions",
+    unset: false,
+    shipped: false
+);
+
+/// Is the scaled-index extension (`ptrfromscaled`) on for this run?
+fn scaled_index_enabled(data: &Funcdata) -> bool {
+    data.get_arch().unlace_options.get::<PtrFromScaled>().0
+}
 
 /// (unlace `ptrfromlocal`) The `void *` candidate for a pointer-width value `vn` that a `CALL`,
 /// `CALLIND` or `LOAD` writes, when the same walk as [`pointer_from_use`] finds it used as a
@@ -219,7 +236,7 @@ pub fn pointer_from_local_use(data: &Funcdata, vn: VarnodeId) -> Option<Rc<Datat
     if size != spc.get_addr_size() as int4 {
         return None;
     }
-    if !walk_is_base(data, vn) {
+    if !walk_is_base(data, vn, scaled_index_enabled(data)) {
         return None;
     }
     let ptrto = tlst.get_type_void().ok()?;
@@ -230,7 +247,7 @@ pub fn pointer_from_local_use(data: &Funcdata, vn: VarnodeId) -> Option<Rc<Datat
 /// when at least one terminal use is a LOAD/STORE address and no use refuses.
 /// Breadth first makes the hop cap a property of the graph -- everything within
 /// [`HOP_CAP`] hops of the input is seen -- rather than of the traversal order.
-fn walk_is_base(data: &Funcdata, start: VarnodeId) -> bool {
+fn walk_is_base(data: &Funcdata, start: VarnodeId, scaled: bool) -> bool {
     let mut seen: HashSet<VarnodeId> = HashSet::new();
     // Breadth first, so a Varnode is recorded at its SHORTEST hop distance from
     // the input.  With a depth-first order the cap would depend on which path
@@ -246,7 +263,7 @@ fn walk_is_base(data: &Funcdata, start: VarnodeId) -> bool {
             None => continue,
         };
         for op in descend {
-            match classify_use(data, op, vn) {
+            match classify_use(data, op, vn, scaled) {
                 Use::Refuse => return false,
                 Use::Base => found_base = true,
                 Use::Neutral => {}
@@ -262,7 +279,7 @@ fn walk_is_base(data: &Funcdata, start: VarnodeId) -> bool {
 }
 
 /// Classify what `op` does with `vn`.
-fn classify_use(data: &Funcdata, op: OpId, vn: VarnodeId) -> Use {
+fn classify_use(data: &Funcdata, op: OpId, vn: VarnodeId, scaled: bool) -> Use {
     let o = match data.obank().get(op) {
         Some(o) => o,
         None => return Use::Neutral,
@@ -314,7 +331,7 @@ fn classify_use(data: &Funcdata, op: OpId, vn: VarnodeId) -> Use {
                 .unwrap_or(false);
             if !other_const {
                 return match out {
-                    Some(o) if is_scaled_index(data, other_vn) => Use::Forward(o),
+                    Some(o) if scaled && is_scaled_index(data, other_vn) => Use::Forward(o),
                     _ => Use::Neutral,
                 };
             }

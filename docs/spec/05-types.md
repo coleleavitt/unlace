@@ -529,7 +529,8 @@ and the walk finds a memory-base use and no refusing use, a `void *` candidate i
 With `option ptrfromscaled on` (default off), the `ptrfromuse` walk passes through an `INT_ADD`
 whose variable addend is a scaled index (`INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
 k > 1), so `base + (i << 2)` reaches the LOAD or STORE it feeds and the parameter can be a pointer.
-Upstream treats that variable addend as neutral.
+Upstream treats that variable addend as neutral. A constant offset added to the scaled index
+(`base + (i * 24 + 8)`) is looked through, so the walk still reaches the LOAD or STORE.
 
 With `option lvarvote on` (default off), a local whose votes disagree is decided by a weighted
 ballot instead of the `type_order` fold. `get_local_type` collects one vote per op that writes the

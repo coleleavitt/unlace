@@ -304,6 +304,7 @@ unlace_options! { self, p1;
     "loopcontinue" => registered!(crate::loopcontinue::LoopContinue),
     "postinc" => registered!(crate::coreoptions::PostIncrement),
     "containerof" => registered!(crate::containerof::ContainerOf),
+    "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
     "outline" => registered!(crate::outline::OutlineOption),

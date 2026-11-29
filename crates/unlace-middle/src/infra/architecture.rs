@@ -364,6 +364,11 @@ pub struct Architecture {
     /// that hold only C string literals (a Mach-O `__cstring` section of type
     /// `S_CSTRING_LITERALS`). Empty without a section table.
     pub cstring_ranges: Rc<Vec<(u64, u64)>>,
+    /// (unlace `stringhashcase`) `hash -> string` over the binary's strings under every
+    /// string-hash family in `unlace-lift`'s `stringhashswitch`. Filled by the object
+    /// bootstrap; read by the C case-label printer only when `option stringhashcase` is on.
+    /// Empty on every other path, so it is inert by default.
+    pub string_hash_pool: Rc<std::collections::BTreeMap<u64, String>>,
     /// Infer pointers from likely-address constants (C++ `infer_pointers`).
     pub infer_pointers: bool,
     /// How many bits of alignment a function ptr has (C++ `funcptr_align`).
@@ -1107,6 +1112,7 @@ impl Architecture {
             func_sizes: Rc::new(Vec::new()),
             globalref_ranges: Rc::new(Vec::new()),
             cstring_ranges: Rc::new(Vec::new()),
+            string_hash_pool: Rc::new(std::collections::BTreeMap::new()),
             infer_pointers: false,
             funcptr_align: 0,
             flowoptions: 0,

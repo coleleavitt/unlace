@@ -9518,6 +9518,25 @@ tier = "analysis"
 symptoms = "a variable declared inside a loop or if block of a -g binary is an anonymous vN|a clang -O0 binary names the wrong stack slot after a DWARF local|a -O1 spilled variable has no name although DWARF describes its slot|an -O2 variable kept in a register is an anonymous vN although DWARF names it|an inlined function's locals have no names|a regparm function reads registers it never names and its callers pass stack values"
 
 [[settable]]
+option = "dwarfbreglocals"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "GH-1304"
+summary = "Enables naming DWARF locals the plain frame-relative form does not state: a DW_OP_bregN on the frame-base register, or a DW_OP_call_frame_cfa displacement, is a stack local at the same slot the fbreg form would give; a DW_OP_implicit_value local is recorded as a DWARF constant header comment with its value. Both are added beside the dwarfscopes locals and drawn from their own name set, so default output is unchanged. Entry values, stack_value computations and implicit pointers are not recorded."
+use_when = "Off by default: the new locals are measured only on the fixtures that carry them. Flip on for a -O2 or -Og binary whose spilled locals are addressed through the stack pointer, or whose constant locals print as anonymous values. Flip off to compare against the plain frame-relative import."
+example = "option dwarfbreglocals on"
+source_decompiler = "unlace"
+inspiration = "DWARF 5 section 2.5 location descriptions (gimli Operation)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a -O2 local spilled through the stack pointer is an anonymous vN although DWARF names it|a DWARF constant local prints as an unexplained value or is missing from the output"
+
+[[settable]]
 option = "dwarfglobaltypes"
 values = "on|off"
 default = "off"

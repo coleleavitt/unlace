@@ -447,6 +447,15 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `dwarfbreglocals`) DWARF stack locals named through a register- or CFA-relative location, and constant locals.
+    Dwarfbreglocals,
+    "dwarfbreglocals",
+    "DWARF register-relative and constant locals",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) `dwarfglobaltypes`: lock a DWARF global's declared type.
     Dwarfglobaltypes,
     "dwarfglobaltypes",

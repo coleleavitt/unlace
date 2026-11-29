@@ -6079,7 +6079,7 @@ moves.
   below the CFA, EBP on i386 8 below, x29 on AArch64 16 below, s0 on RISC-V at
   the CFA; any other register base (an `-fomit-frame-pointer` RSP) moves with
   the body, so that function gets no DWARF stack locals. Every clang -O0 local
-  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfscopes`,
+  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfbreglocals`, default off) A local whose location is not the plain frame-relative form is classified by `dwarflocation::classify`. A `DW_OP_bregN` on the frame-base register, or a `DW_OP_call_frame_cfa` displacement, names the same stack slot the fbreg form would, and is added as a stack local (`dwarf_breg_locals`). A `DW_OP_implicit_value` local is recorded in `dwarf_const_locals` and surfaces as a `DWARF constant <name> = 0x<bytes>` function-header comment. The commit reads both only when the option is on, and both draw names from their own set, so default locals keep their names. Entry values, `stack_value` computations and implicit pointers are not recorded. (unlace `dwarfscopes`,
   default on, a load-time env bridge `UNLACE_DWARFSCOPES`) Locals nested in
   `DW_TAG_lexical_block` scopes at any depth are collected in document order
   like direct children, and a variable whose location is a location list takes

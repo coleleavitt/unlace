@@ -4293,6 +4293,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/external-refinement · ida · analysis-enablement · ida95-57
 - **Example:** `option dwarfscopes off`
 
+### `dwarfbreglocals` -- on | off, default `off`
+
+- **Symptoms:** a -O2 local spilled through the stack pointer is an anonymous vN although DWARF names it; a DWARF constant local prints as an unexplained value or is missing from the output.
+- **What it does:** Enables naming DWARF locals the plain frame-relative form does not state: a DW_OP_bregN on the frame-base register, or a DW_OP_call_frame_cfa displacement, is a stack local at the same slot the fbreg form would give; a DW_OP_implicit_value local is recorded as a DWARF constant header comment with its value. Both are added beside the dwarfscopes locals and drawn from their own name set, so default output is unchanged. Entry values, stack_value computations and implicit pointers are not recorded.
+- **When to flip:** Off by default: the new locals are measured only on the fixtures that carry them. Flip on for a -O2 or -Og binary whose spilled locals are addressed through the stack pointer, or whose constant locals print as anonymous values. Flip off to compare against the plain frame-relative import.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · GH-1304
+- **Example:** `option dwarfbreglocals on`
+
 ### `dwarfglobaltypes` -- on | off, default `off`
 
 - **Symptoms:** a global described by DWARF as a struct renders as raw offsets off its address; a DWARF-typed pointer global is a long or undefined8; a -g binary's globals have names but not types.

@@ -10015,6 +10015,11 @@ both
   under two names. The `.pat` is written unchanged, but `flirt make` lists each
   group of functions that share a pattern and CRC under different names as a
   `collision in` line on stderr before the `.sig` is built.
+  `flirt make --validate` (default off) matches the built `.sig` back against the library's
+  functions (`analyzers/flirt/flirtvalidate.rs (validate_sig)`): the trie and CRC walk with variable
+  bytes read as zero and without the reference rounds. It exits 1 when a counted function is
+  unmatched or a collision is left out of the `.sig`. `--min-size` (default 32 bytes) and
+  `--collect-names` only choose the counted functions; the `.pat` and `.sig` do not depend on them.
 - **FLIRT and type-library inspector** (`unlace flirt inspect`, read-only; no
   option, no decompile reaches it;
   `crates/unlace-analysis/src/analyzers/flirt/inspect.rs (summarize_sig)`,

@@ -6161,7 +6161,7 @@ entry; `2` a malformed command line, with the usage block.
 
 ## `unlace flirt make` — write FLIRT `.pat` and `.sig` files
 
-`unlace flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME]`
+`unlace flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME] [--validate] [--collect-names FILE] [--min-size BYTES]`
 writes FLIRT signatures for the functions of object files or static libraries, so
 a library you have (a vendored `libz.a`, one build of a libc) can name its
 functions in a stripped binary:
@@ -6209,6 +6209,18 @@ nothing tells apart are reported as a `collision:` line and left out of the
 `.sig`; they stay in the `.pat`. Names that share a pattern and CRC in the `.pat` are also listed as a `collision in` line before the `.sig` is built; the `.pat` itself is written unchanged. Functions with the same bytes and the same name
 are written once. The exit status is 0 when the files were written, 1 when an
 input cannot be read or no function is left to write, and 2 on a usage error.
+
+Functions below `--min-size BYTES` (default 32) are not counted by `--validate` or
+`--collect-names`; they still go in the `.pat` and `.sig`, so the default output is
+unchanged by the flag. `--collect-names FILE` writes the names of the counted
+functions, one per line, sorted and without repeats.
+
+`--validate` needs `--sig`. It matches each function's bytes back against the
+`.sig` just written (variable bytes read as zero; the reference rounds are not run)
+and prints `validate: N of M matched`, where M is the number of counted functions, then
+an `unmatched:` line for each counted name no module names. It exits 1 when any
+function is unmatched or any collision is left out of the `.sig`, and the functions
+a collision leaves out are unmatched by construction.
 
 ## `unlace flirt inspect` — read an IDA `.sig` or `.til` file
 

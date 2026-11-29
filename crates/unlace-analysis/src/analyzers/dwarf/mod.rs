@@ -132,6 +132,7 @@ pub mod dwarfscopes;
 use dwarfscopes::FrameBase;
 pub(crate) mod dwarfcomplex;
 mod dwarfdecls;
+mod dwarflambda;
 // First step of on-demand type import (#1169): the reachability set is built and
 // tested here; the snapshot is not yet narrowed to it, so the pass is unchanged.
 pub mod dwarfenumtypedef;
@@ -412,7 +413,19 @@ fn snapshot_unit_with_go(
     dwarf: &gimli::Dwarf<Reader<'_>>,
     unit: &gimli::Unit<Reader<'_>>,
     abi: dwarfbyref::ArgumentAbi,
+    go: Option<&mut godwarfsig::UnitExtras>,
+) -> BTreeMap<usize, DieSnap> {
+    snapshot_unit_filtered(dwarf, unit, abi, go, None)
+}
+
+// Snapshot the unit's DIEs, or only those in keep when given. A skipped DIE still
+// advances the parent stack so the depths of the DIEs kept stay right.
+fn snapshot_unit_filtered(
+    dwarf: &gimli::Dwarf<Reader<'_>>,
+    unit: &gimli::Unit<Reader<'_>>,
+    abi: dwarfbyref::ArgumentAbi,
     mut go: Option<&mut godwarfsig::UnitExtras>,
+    keep: Option<&BTreeSet<usize>>,
 ) -> BTreeMap<usize, DieSnap> {
     let mut map: BTreeMap<usize, DieSnap> = BTreeMap::new();
     // Parent stack of (offset, depth) to attach children to their parent.
@@ -447,6 +460,12 @@ fn snapshot_unit_with_go(
             } else {
                 break;
             }
+        }
+        if keep.is_some_and(|keep| !keep.contains(&off)) {
+            if entry.has_children() {
+                stack.push((off, depth));
+            }
+            continue;
         }
         let parent_off = stack.last().map(|&(p, _)| p);
         if let Some(parent_off) = parent_off
@@ -1753,7 +1772,10 @@ impl DwarfPass {
                 continue;
             };
             let mut go = godwarfsig::UnitExtras::default();
-            let mut dies = snapshot_unit_with_go(&dwarf, &unit, abi, go_target.then_some(&mut go));
+            // The light reachability pass picks the DIEs the snapshot keeps; the exact
+            // retain below trims them to the import set.
+            let keep = on_demand.then(|| dwarfondemand::reachable_offsets(&unit));
+            let mut dies = snapshot_unit_filtered(&dwarf, &unit, abi, go_target.then_some(&mut go), keep.as_ref());
             graft_foreign(&mut dies, &dwarf, abi, &mut foreign);
             if on_demand {
                 // (unlace `dwarfondemand`) Keep only the DIEs the definitions and the

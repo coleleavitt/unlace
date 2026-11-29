@@ -2163,6 +2163,7 @@ impl Action for ActionMergeAdjacent {
         data.with_covermerge(|merge, data| {
             super::mapmerge::apply(merge, data);
             let _ = merge.merge_adjacent(data);
+            let _ = merge.merge_register_pairs(data);
         });
         0
     }

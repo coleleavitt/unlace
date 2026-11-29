@@ -1,0 +1,120 @@
+# PPC64 absolute-address jump table (non-PIC shape, 64-bit entries).
+	.text
+	.globl sw_abs
+	.type sw_abs,@function
+sw_abs:
+	cmpldi 3, 7
+	bgt .Ldef_abs
+	lis 9, .Ltab_abs@ha
+	addi 9, 9, .Ltab_abs@l
+	sldi 0, 3, 3
+	ldx 0, 9, 0
+	mtctr 0
+	bctr
+.Lc_abs0:
+	li 3, 100
+	b .Lend_abs
+.Lc_abs1:
+	li 3, 101
+	b .Lend_abs
+.Lc_abs2:
+	li 3, 102
+	b .Lend_abs
+.Lc_abs3:
+	li 3, 103
+	b .Lend_abs
+.Lc_abs4:
+	li 3, 104
+	b .Lend_abs
+.Lc_abs5:
+	li 3, 105
+	b .Lend_abs
+.Lc_abs6:
+	li 3, 106
+	b .Lend_abs
+.Lc_abs7:
+	li 3, 107
+	b .Lend_abs
+.Ldef_abs:
+	li 3, -1
+.Lend_abs:
+	blr
+	.size sw_abs, .-sw_abs
+	.section .rodata
+	.align 3
+.Ltab_abs:
+	.quad .Lc_abs0
+	.quad .Lc_abs1
+	.quad .Lc_abs2
+	.quad .Lc_abs3
+	.quad .Lc_abs4
+	.quad .Lc_abs5
+	.quad .Lc_abs6
+	.quad .Lc_abs7
+	.text
+
+# PPC64 PIC jump table: 32-bit relative entries, lwax + add to the GOT-relative base.
+	.text
+	.globl sw_pic
+	.type sw_pic,@function
+sw_pic:
+	cmpldi 3, 7
+	bgt .Ldef_pic
+	bcl 20, 31, .Lgot_pic
+.Lgot_pic:
+	mflr 9
+	addis 9, 9, (.Ltab_pic-.Lgot_pic)@ha
+	addi 9, 9, (.Ltab_pic-.Lgot_pic)@l
+	sldi 0, 3, 2
+	lwax 0, 9, 0
+	add 0, 0, 9
+	mtctr 0
+	bctr
+.Lc_pic0:
+	li 3, 200
+	b .Lend_pic
+.Lc_pic1:
+	li 3, 201
+	b .Lend_pic
+.Lc_pic2:
+	li 3, 202
+	b .Lend_pic
+.Lc_pic3:
+	li 3, 203
+	b .Lend_pic
+.Lc_pic4:
+	li 3, 204
+	b .Lend_pic
+.Lc_pic5:
+	li 3, 205
+	b .Lend_pic
+.Lc_pic6:
+	li 3, 206
+	b .Lend_pic
+.Lc_pic7:
+	li 3, 207
+	b .Lend_pic
+.Ldef_pic:
+	li 3, -1
+.Lend_pic:
+	blr
+	.align 3
+.Ltab_pic:
+	.long .Lc_pic0-.Ltab_pic
+	.long .Lc_pic1-.Ltab_pic
+	.long .Lc_pic2-.Ltab_pic
+	.long .Lc_pic3-.Ltab_pic
+	.long .Lc_pic4-.Ltab_pic
+	.long .Lc_pic5-.Ltab_pic
+	.long .Lc_pic6-.Ltab_pic
+	.long .Lc_pic7-.Ltab_pic
+	.size sw_pic, .-sw_pic
+
+	.globl _start
+_start:
+	li 3, 1
+	bl sw_abs
+	nop
+	bl sw_pic
+	nop
+1:	b 1b

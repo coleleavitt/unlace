@@ -127,6 +127,11 @@ impl Lower<'_> {
         let mask = calc_mask(data.vbank().get(out)?.get_size());
         let code = o.code();
         let n = o.num_input();
+        if matches!(code, OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL) {
+            if let Some(proven) = crate::opaqueoffset::prove(data, op) {
+                return Some(SccpDef::Const(u64::from(proven)));
+            }
+        }
         match code {
             OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT if n == 1 => {
                 Some(SccpDef::Copy(self.input(o.get_in(0)?)?))

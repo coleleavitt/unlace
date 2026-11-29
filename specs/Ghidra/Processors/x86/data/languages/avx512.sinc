@@ -6586,7 +6586,7 @@ define pcodeop vcompresspd_avx512vl ;
 {
 	XmmMask = XmmReg2;
 	build XmmOpMask;
-	XmmResult = vcompresspd_avx512vl( XmmReg1, XmmOpMask );
+	XmmResult = vcompresspd_avx512vl( XmmMask, XmmOpMask, XmmReg1 );
 	ZmmReg2 = zext(XmmResult);
 }
 
@@ -6605,7 +6605,7 @@ define pcodeop vcompresspd_avx512vl ;
 {
 	YmmMask = YmmReg2;
 	build YmmOpMask;
-	YmmResult = vcompresspd_avx512vl( YmmReg1, YmmOpMask );
+	YmmResult = vcompresspd_avx512vl( YmmMask, YmmOpMask, YmmReg1 );
 	ZmmReg2 = zext(YmmResult);
 }
 
@@ -6625,7 +6625,7 @@ define pcodeop vcompresspd_avx512f ;
 {
 	ZmmMask = ZmmReg2;
 	build ZmmOpMask;
-	ZmmResult = vcompresspd_avx512f( ZmmReg1, ZmmOpMask );
+	ZmmResult = vcompresspd_avx512f( ZmmMask, ZmmOpMask, ZmmReg1 );
 	ZmmReg2 = ZmmResult;
 }
 
@@ -6645,7 +6645,7 @@ define pcodeop vcompressps_avx512vl ;
 {
 	XmmMask = XmmReg2;
 	build XmmOpMask;
-	XmmResult = vcompressps_avx512vl( XmmReg1, XmmOpMask );
+	XmmResult = vcompressps_avx512vl( XmmMask, XmmOpMask, XmmReg1 );
 	ZmmReg2 = zext(XmmResult);
 }
 
@@ -6664,7 +6664,7 @@ define pcodeop vcompressps_avx512vl ;
 {
 	YmmMask = YmmReg2;
 	build YmmOpMask;
-	YmmResult = vcompressps_avx512vl( YmmReg1, YmmOpMask );
+	YmmResult = vcompressps_avx512vl( YmmMask, YmmOpMask, YmmReg1 );
 	ZmmReg2 = zext(YmmResult);
 }
 
@@ -6684,7 +6684,7 @@ define pcodeop vcompressps_avx512f ;
 {
 	ZmmMask = ZmmReg2;
 	build ZmmOpMask;
-	ZmmResult = vcompressps_avx512f( ZmmReg1, ZmmOpMask );
+	ZmmResult = vcompressps_avx512f( ZmmMask, ZmmOpMask, ZmmReg1 );
 	ZmmReg2 = ZmmResult;
 }
 

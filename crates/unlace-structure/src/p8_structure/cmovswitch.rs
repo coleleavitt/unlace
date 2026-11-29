@@ -112,6 +112,53 @@ where
     nodes
 }
 
+/// One link of a clang-style cmov chain: after the link, the chain's value is `value` when
+/// the discriminant (masked) equals `key`, and the previous value otherwise. A `!=` test is the
+/// same link with its polarity inverted by the caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChainLink {
+    /// The masked discriminant value the link tests for.
+    pub key: u64,
+    /// The value the chain takes when the discriminant equals `key`.
+    pub value: u64,
+}
+
+/// A chain folded to a switch: `arms` are the `(key, value)` cases in link order and `default`
+/// is the value for every discriminant no link matches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChainSwitch {
+    /// The case values, one per link, in link order.
+    pub arms: Vec<(u64, u64)>,
+    /// The value before the first link, which every unmatched discriminant keeps.
+    pub default: u64,
+}
+
+/// Folds a cmov chain into a switch on `x & mask`. `start` is the chain's value before its first
+/// link, and `links` apply in order, so the last link whose key matches decides the value.
+///
+/// Returns `None` unless the switch is exact: `mask` must be `2^k - 1` with at most 256 values,
+/// every key must lie inside it, and no key may repeat (a C switch cannot repeat a label, and a
+/// repeated key would need the last-link-wins order a switch does not keep). With distinct keys
+/// the chain is exactly `switch (x & mask) { case key: value; default: start }`, so the fold
+/// needs no simulation beyond that check.
+pub fn fold_chain(start: u64, links: &[ChainLink], mask: u64) -> Option<ChainSwitch> {
+    let domain = mask.checked_add(1)?;
+    if domain > 256 || !domain.is_power_of_two() {
+        return None;
+    }
+    let mut seen = Vec::with_capacity(links.len());
+    for link in links {
+        if link.key > mask || seen.contains(&link.key) {
+            return None;
+        }
+        seen.push(link.key);
+    }
+    Some(ChainSwitch {
+        arms: links.iter().map(|l| (l.key, l.value)).collect(),
+        default: start,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,6 +266,53 @@ mod tests {
         ];
         let out = collapse_cmov_runs(nodes.clone(), classify, |_, _| Node::Switch(0));
         assert_eq!(out, nodes);
+    }
+
+    #[test]
+    fn fold_chain_matches_the_clang_shape() {
+        // x % 4 with r = 44, then 11 for x == 0, 22 for x == 1, 33 for x == 2.
+        let links = vec![
+            ChainLink { key: 0, value: 11 },
+            ChainLink { key: 1, value: 22 },
+            ChainLink { key: 2, value: 33 },
+        ];
+        let sw = fold_chain(44, &links, 3).expect("an exact switch");
+        assert_eq!(sw.default, 44);
+        assert_eq!(sw.arms, vec![(0, 11), (1, 22), (2, 33)]);
+    }
+
+    #[test]
+    fn fold_chain_rejects_a_repeated_key() {
+        let links = vec![
+            ChainLink { key: 1, value: 5 },
+            ChainLink { key: 1, value: 6 },
+        ];
+        assert_eq!(fold_chain(0, &links, 3), None);
+    }
+
+    #[test]
+    fn fold_chain_rejects_a_key_outside_the_mask() {
+        let links = vec![ChainLink { key: 4, value: 5 }];
+        assert_eq!(fold_chain(0, &links, 3), None);
+    }
+
+    #[test]
+    fn fold_chain_needs_a_power_of_two_domain() {
+        let links = vec![ChainLink { key: 0, value: 5 }];
+        assert_eq!(fold_chain(0, &links, 2), None);
+        assert_eq!(fold_chain(0, &links, u64::MAX), None);
+    }
+
+    #[test]
+    fn fold_chain_accepts_a_wider_mask_with_sparse_keys() {
+        let links = vec![
+            ChainLink { key: 3, value: 7 },
+            ChainLink { key: 9, value: 8 },
+            ChainLink { key: 15, value: 9 },
+        ];
+        let sw = fold_chain(1, &links, 15).expect("an exact switch");
+        assert_eq!(sw.arms, vec![(3, 7), (9, 8), (15, 9)]);
+        assert_eq!(sw.default, 1);
     }
 
     #[test]

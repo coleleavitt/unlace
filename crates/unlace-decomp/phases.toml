@@ -5548,6 +5548,22 @@ tier = "analysis"
 symptoms = "a this of a std container prints as a bare vector|a template class's this prints without its template arguments|vector *this where std::vector<int> *this is meant"
 
 [[settable]]
+option = "cppstlnames"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-analysis-cppsig"
+summary = "Name the `this` of a member function of a standard-library container by the canonical spelling its demangled scope gives. With the option on, a member of `std::vector<int, std::allocator<int> >` takes `std::vector<int> *this`, from the recogniser that reads the container kind and its template arguments, without the printer's `cppshortnames` pass. A non-container template class, a non-template class, a parameter type and the function name are unchanged. Applies to the proven and inferred tiers of `cppsig`."
+use_when = "Turn on for a C++ binary whose container members should show the element type on `this` and where `cppshortnames` is off. Off by default: the recogniser keys on the demangled name alone and no DWARF or layout check confirms the container yet. Not yet measured on a corpus."
+example = "option cppstlnames on"
+source_decompiler = "unlace"
+inspiration = "The archived unlace cpp_stl recogniser (issue #1343), ported in #1614."
+
+[[settable]]
 option = "cppshortnames"
 values = "on|off"
 default = "off"

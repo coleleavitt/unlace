@@ -6824,6 +6824,13 @@ moves.
   parameter is put in front (IDA's `func_has_stkframe_hole` test, read off the
   function's own epilogue): `_Z2mkii` reads `mk(void *rethidden,int a1,int a2)`
   instead of the shifted `mk(int a0,int a1)`.
+- **Standard container spelling** (`cppstlnames`, `on|off`, default `off`;
+  `crates/unlace-analysis/src/analyzers/demangle/stl.rs` `recognize_stl`, read by
+  `cppsig.rs` `stl_this_class`). With the option on, the `this` of a member of a
+  recognised `std` container (`vector`, `map`, `shared_ptr`, ...) is the canonical
+  spelling of its scope (`std::vector<int>`), taken from the demangled name alone.
+  Anything else keeps the `cppclassargs` or bare-class record. No layout check
+  confirms the container yet.
 - **Template class spelling** (`cppclassargs`, `on|off`, default `off`;
   `crates/unlace-analysis/src/analyzers/demangle/cppsig.rs` `this_class`). The
   `this` of a demangled member function is typed by the class it belongs to. The

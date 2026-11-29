@@ -316,6 +316,7 @@ fn aggressive_carries_every_default_off_option() {
         "delphi",
         "uefientry",
         "cppclassargs",
+        "cppstlnames",
         // P2 and P4 (decode policy, prototype and return shape).
         "armhoist",
         "honestgaps",

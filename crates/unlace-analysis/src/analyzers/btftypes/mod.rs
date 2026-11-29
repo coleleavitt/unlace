@@ -15,6 +15,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub mod lines;
+
 use object::{Object, ObjectSection};
 use unlace_decomp::dtype::{Datatype, TypeFactory, TypeField, type_metatype};
 

@@ -494,12 +494,12 @@ fn crypto_gfni(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usize>)>
             };
             (name, 3)
         }
-        ("vgf2p8mulb", "avx512f" | "avx512vl") => (format!("_mm{w}_gf2p8mul_epi8"), 2),
-        ("vgf2p8affineqb", "avx512f" | "avx512vl") => (format!("_mm{w}_gf2p8affine_epi64_epi8"), 3),
-        ("vgf2p8affineinvqb", "avx512f" | "avx512vl") => {
+        ("avx512f" | "avx512vl", "vgf2p8mulb") => (format!("_mm{w}_gf2p8mul_epi8"), 2),
+        ("avx512f" | "avx512vl", "vgf2p8affineqb") => (format!("_mm{w}_gf2p8affine_epi64_epi8"), 3),
+        ("avx512f" | "avx512vl", "vgf2p8affineinvqb") => {
             (format!("_mm{w}_gf2p8affineinv_epi64_epi8"), 3)
         }
-        ("vpmultishiftqb", "avx512_vbmi") => (format!("_mm{w}_multishift_epi64_epi8"), 2),
+        ("avx512_vbmi", "vpmultishiftqb") => (format!("_mm{w}_multishift_epi64_epi8"), 2),
         _ => return None,
     };
     Some((name, ident(n)))

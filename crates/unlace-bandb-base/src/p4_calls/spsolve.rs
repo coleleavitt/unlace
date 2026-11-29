@@ -1135,6 +1135,18 @@ fn is_pop(v: Rat, slot: i64) -> bool {
     v.d == 1 && v.n > 0 && v.n % slot == 0 && v.n <= MAX_POP
 }
 
+/// Say on stderr that a solve of `data` was dropped, when `UNLACE_SPSOLVE_TRACE`
+/// is set. Output is unchanged; this only reports.
+fn trace_drop(data: &Funcdata, why: &str) {
+    if unlace_base::env::var_os("UNLACE_SPSOLVE_TRACE").is_some() {
+        eprintln!(
+            "spsolve: dropped {} at {:?}: {why}",
+            data.get_name(),
+            data.get_address()
+        );
+    }
+}
+
 /// The verdict for every call spec of `data` and the stack-pointer deltas the
 /// solve pins at its free instructions, or `None` when the model is consistent
 /// as it stands or the system has no solution.
@@ -1200,6 +1212,7 @@ fn solve_calls(
     }
     let rows: Vec<Row> = eqs.iter().map(Row::of).collect::<Option<_>>()?;
     if !feasible(&rows, &nonneg)? {
+        trace_drop(data, "the system has no solution");
         return None;
     }
     let mut verdicts = vec![Verdict::Keep; sites.len()];
@@ -1247,6 +1260,7 @@ fn solve_calls(
     }
     spread(data, &mut verdicts, &pinned);
     if !verified(&eqs, &calls, &verdicts, &nonneg) {
+        trace_drop(data, "the pops contradict the equations");
         return None;
     }
     let writeback = solved

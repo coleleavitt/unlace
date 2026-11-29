@@ -6455,6 +6455,24 @@ impl JumpTable {
         }
     }
 
+    /// (unlace, `irreduciblesplit`) The table of a copy of its BRANCHIND, for a split that clones
+    /// the dispatch block. The copy's out-edges are the original's in the same order, so every row
+    /// keeps its out-edge position: `block2addr`, the case labels, the default and the recovered
+    /// model carry over unchanged. The copy is linked to `indirect` at `opaddress`.
+    pub fn clone_for_split(&self, indirect: OpId, opaddress: Address) -> JumpTable {
+        let mut copy = JumpTable::new_clone(self);
+        copy.origmodel = self.origmodel.as_ref().map(|m| m.clone_box());
+        copy.block2addr = self.block2addr.clone();
+        copy.label = self.label.clone();
+        copy.default_block = self.default_block;
+        copy.default_is_folded = self.default_is_folded;
+        copy.default_pinned = self.default_pinned;
+        copy.case_values = self.case_values.clone();
+        copy.switch_var_consume = self.switch_var_consume;
+        copy.set_indirect_op_addr(indirect, opaddress);
+        copy
+    }
+
     /// Return \b true if a model has been recovered (C++ `isRecovered`).
     pub fn is_recovered(&self) -> bool {
         !self.addresstable.is_empty()

@@ -3479,11 +3479,7 @@ impl Funcdata {
             .jumpvec_ref()
             .iter()
             .filter(|jt| jt.get_indirect_op() == Some(orig))
-            .map(|jt| {
-                let mut copy = crate::jumptable::JumpTable::new_clone(jt);
-                copy.set_indirect_op_addr(clone_op, opaddr.clone());
-                copy
-            })
+            .map(|jt| jt.clone_for_split(clone_op, opaddr.clone()))
             .collect();
         self.jumpvec_mut().extend(copies);
         Ok(())

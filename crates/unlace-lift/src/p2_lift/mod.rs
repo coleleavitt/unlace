@@ -47,6 +47,7 @@ pub mod memtag; // (unlace) lift the AArch64 memory-tagging instructions with th
 pub mod mipsunaligned; // (unlace) lift a MIPS lwl/lwr-style unaligned pair as one whole access
 pub mod msvcftol; // (unlace) MSVC __ftol family call-fixup: recover the x87 (ST0) argument
 pub mod msvcimportcall; // (unlace `msvcsig`) a call through an import slot with a locked MSVC prototype is direct from the flow on
+pub mod msvcsplit; // (unlace) MSVC try-range split scoring: epilog and after-call cut candidates, lowest test-build score wins (unwired)
 pub mod msvcstrappend; // (unlace) collapse an inlined MSVC std::string push_back/append diamond into one call
 pub mod noreturn_externmatch; // (unlace) angr incorrect-duplication-chcon: name-matched extern no-return
 pub mod noreturnextern; // (unlace) angr tail-tail-bytes-ret-dup: undefined-extern name-based no-return

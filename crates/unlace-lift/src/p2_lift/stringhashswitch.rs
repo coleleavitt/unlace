@@ -8,9 +8,9 @@
 //! and builds a `hash -> string` table over a binary's string pool, so a case
 //! label can name the string it stands for.
 //!
-//! The table is an annotation. It is not consulted by any printer yet, and no
-//! discriminator loop is matched yet: recognising the hash loop in lowered
-//! p-code is the next step. Hash collisions are possible; on a collision the
+//! The table is an annotation. The C printer reads it only with `option
+//! stringhashcase on` (see `stringhashcase`), and no discriminator loop is matched
+//! yet: recognising the hash loop in lowered p-code is the next step. Hash collisions are possible; on a collision the
 //! last string inserted wins.
 
 use std::collections::BTreeMap;

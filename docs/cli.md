@@ -3344,6 +3344,17 @@ apply to `unlace functions` — which never spawns a pool — exactly as they do
   side and misses it on the other will move the document for reasons that have
   nothing to do with the lanes.
 
+## `unlace slice` — the program slice of one value at one point
+
+`unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]`
+decompiles the function, then asks the console for the backward slice (default) or the forward slice
+(`--forward`) of one value at the point `0xaddr`. The value is named by its offset and size in its
+address space (`ram:0x10:8`, or `0x10:8` for any space). The slice is over the decompiled SSA def-use
+graph and reports the ops and values it reaches on stderr as `[unlace slice]` lines. The C output is
+printed exactly as `unlace decompile` prints it, so the subcommand does not change decompile output.
+The point must be an op that reads or defines the value; otherwise the command reports no matching
+varnode.
+
 ## `unlace map` — which instructions a span came from, and what an address printed
 
 ```bash
@@ -6165,7 +6176,7 @@ entry; `2` a malformed command line, with the usage block.
 
 ## `unlace flirt make` — write FLIRT `.pat` and `.sig` files
 
-`unlace flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME]`
+`unlace flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME] [--validate] [--collect-names FILE] [--min-size BYTES]`
 writes FLIRT signatures for the functions of object files or static libraries, so
 a library you have (a vendored `libz.a`, one build of a libc) can name its
 functions in a stripped binary:
@@ -6214,7 +6225,19 @@ the matcher accepts each only where the call goes to that name). Functions that
 nothing tells apart are reported as a `collision:` line and left out of the
 `.sig`; they stay in the `.pat`. Names that share a pattern and CRC in the `.pat` are also listed as a `collision in` line before the `.sig` is built; the `.pat` itself is written unchanged. Functions with the same bytes and the same name
 are written once. The exit status is 0 when the files were written, 1 when an
-input cannot be read or no function is left to write, and 2 on a usage error.
+input cannot be read or no library module is left to write (it prints `NO LIBRARY MODULES ARE FOUND`), and 2 on a usage error.
+
+Functions below `--min-size BYTES` (default 32) are not counted by `--validate` or
+`--collect-names`; they still go in the `.pat` and `.sig`, so the default output is
+unchanged by the flag. `--collect-names FILE` writes the names of the counted
+functions, one per line, sorted and without repeats.
+
+`--validate` needs `--sig`. It matches each function's bytes back against the
+`.sig` just written (variable bytes read as zero; the reference rounds are not run)
+and prints `validate: N of M matched`, where M is the number of counted functions, then
+an `unmatched:` line for each counted name no module names. It exits 1 when any
+function is unmatched or any collision is left out of the `.sig`, and the functions
+a collision leaves out are unmatched by construction.
 
 ## `unlace flirt inspect` — read an IDA `.sig` or `.til` file
 
@@ -6301,12 +6324,12 @@ an empty metadata blob, under the chosen `--mode` (the server's override rule; d
 `override-if-better`). It sends the input's MD5, its file name (never the path), `<name>.unlace` as
 the database name and `--hostname` (default `unlace`). Exit 1 when the server refused any function.
 
-`--share-policy FILE` (opt-in; without it nothing changes) applies a sharing policy before anything is sent.
+`--share-policy FILE` is required for a push that sends anything: without it the push is refused before any network use (`--dry-run` still previews, sending nothing). The flag applies a sharing policy before anything is sent.
 The file has one directive per line: `sharing on|off` (default off), `anonymize on|off` (default on) and
 `allow <SHA-256 of the input, 64 hex digits>`. The push is refused, with no network use, unless `sharing on`
 and the input's SHA-256 is listed. With `anonymize on` the hostname is sent as `anonymous` instead of
-`--hostname`, and the file name as `anonymous` (the database name becomes `anonymous.unlace`). The login name
-is still sent, since the server authorises by it, so author anonymisation is partial.
+`--hostname`, and the file name as `anonymous` (the database name becomes `anonymous.unlace`). The login name is
+also sent as `anonymous`, so the server must accept that login; without `anonymize on` the configured `--user` is sent.
 
 **`serve`** runs a server over a sqlite database (created if missing), bound to `--bind` (default
 `127.0.0.1:65432`), with TLS when given `--tls-cert`/`--tls-key` (PEM). It answers `HELO`,

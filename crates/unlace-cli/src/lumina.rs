@@ -53,7 +53,7 @@ fn usage() {
          \x20                          [--protocol N] [--timeout SECS] [--addr A].. [--define-out FILE]\n\
          \x20                          [--assert-out FILE] [--project FILE] [--rename-named] [--json]\n\
          \x20      unlace lumina push  <binary> --server HOST:PORT [same network flags] [--addr A]..\n\
-         \x20                          [--mode override-if-better|override|keep|merge] [--hostname H] [--share-policy FILE] [--dry-run] [--json]\n\
+         \x20                          [--mode override-if-better|override|keep|merge] [--hostname H] --share-policy FILE [--dry-run] [--json]\n\
          \x20      unlace lumina serve --db FILE [--bind ADDR (default {DEFAULT_BIND})] [--tls-cert PEM --tls-key PEM] [--json]\n\
          \x20      unlace lumina serve --db FILE --add-user NAME [--admin]   (password from --password-file or ${ENV_PASSWORD})\n\
          \n\
@@ -292,7 +292,16 @@ struct Session {
     protocol: u32,
 }
 
-fn open(net: &Net) -> Result<Session, String> {
+/// The login name the flags and environment configure (`--user`, else the user environment variable).
+fn configured_user(net: &Net) -> String {
+    net.user
+        .clone()
+        .or_else(|| env(ENV_USER))
+        .unwrap_or_default()
+}
+
+/// Connect and log in as `username`.
+fn open(net: &Net, username: String) -> Result<Session, String> {
     let server = net
         .server
         .clone()
@@ -326,12 +335,7 @@ fn open(net: &Net) -> Result<Session, String> {
         license_blob,
         license_id,
         record_conv: false,
-        username: Some(
-            net.user
-                .clone()
-                .or_else(|| env(ENV_USER))
-                .unwrap_or_default(),
-        ),
+        username: Some(username),
         password: Some(password(net)?),
     };
     let mut client =
@@ -440,7 +444,7 @@ fn writable_name(name: &str) -> bool {
 fn cmd_pull(args: &Args) -> Result<i32, String> {
     let binary = args.binary.as_deref().ok_or("a binary is required")?;
     let inv = calcrel::hash_binary(binary, &args.addrs)?;
-    let mut session = open(&args.net)?;
+    let mut session = open(&args.net, configured_user(&args.net))?;
     let keys: Vec<[u8; 16]> = inv.hashed.iter().map(|h| h.hash).collect();
     let answers = session
         .client
@@ -677,6 +681,13 @@ fn cmd_push(args: &Args) -> Result<i32, String> {
         .as_deref()
         .map(load_share_policy)
         .transpose()?;
+    if policy.is_none() && !args.dry_run {
+        let bytes = std::fs::read(binary).map_err(|e| format!("cannot read {binary}: {e}"))?;
+        return Err(privacy::refuse_without_policy(
+            binary,
+            &privacy::binary_sha256(&bytes),
+        ));
+    }
     if let Some(policy) = &policy {
         let bytes = std::fs::read(binary).map_err(|e| format!("cannot read {binary}: {e}"))?;
         let digest = privacy::binary_sha256(&bytes);
@@ -720,7 +731,8 @@ fn cmd_push(args: &Args) -> Result<i32, String> {
     let mut user: Option<HeloResult> = None;
     let mut results: Vec<Option<i32>> = vec![None; push.contents.len()];
     if !args.dry_run && !push.contents.is_empty() {
-        let mut session = open(&args.net)?;
+        let login = privacy::login_name(policy.as_ref(), &configured_user(&args.net));
+        let mut session = open(&args.net, login)?;
         let got = session
             .client
             .push_md(&push)

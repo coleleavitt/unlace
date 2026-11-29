@@ -650,7 +650,7 @@ fn fingerprint(code: &[u8]) -> u64 {
 
 /// The code bytes from offset 0 of the default code space, up to the end of
 /// the segment that starts there.
-fn read_code(
+pub fn read_code(
     manage: &unlace_base::space::AddrSpaceManager,
     loader: &RefCell<Box<dyn unlace_sleigh::loadimage::LoadImage>>,
 ) -> Option<Vec<u8>> {

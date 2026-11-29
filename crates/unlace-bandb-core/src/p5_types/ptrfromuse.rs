@@ -403,6 +403,13 @@ fn classify_use(data: &Funcdata, op: OpId, vn: VarnodeId, scaled: bool) -> Use {
 /// `INT_LEFT(x, #c)` with 0 < c < 64?  Such an addend is the subscript, so the
 /// other operand of the `INT_ADD` is the base.
 fn is_scaled_index(data: &Funcdata, vn: VarnodeId) -> bool {
+    scaled_index_at(data, vn, true)
+}
+
+/// The scaled-index test.  With `allow_offset`, one constant-offset `INT_ADD` is looked
+/// through, so `base + (i * 24 + 8)` (`a[i].b` at +8: the constant is added before the
+/// base) still reads as a subscript of `base`.
+fn scaled_index_at(data: &Funcdata, vn: VarnodeId, allow_offset: bool) -> bool {
     let Some(def) = data
         .vbank()
         .get(vn)
@@ -420,6 +427,16 @@ fn is_scaled_index(data: &Funcdata, vn: VarnodeId) -> bool {
     match def.code() {
         OpCode::CPUI_INT_MULT => const_at(1).or_else(|| const_at(0)).is_some_and(|k| k > 1),
         OpCode::CPUI_INT_LEFT => const_at(1).is_some_and(|c| c > 0 && c < 64),
+        OpCode::CPUI_INT_ADD if allow_offset => {
+            let a = def.get_in(0);
+            let b = def.get_in(1);
+            let is_const = |v: Option<VarnodeId>| {
+                v.and_then(|c| data.vbank().get(c))
+                    .is_some_and(|c| c.is_constant())
+            };
+            (is_const(a) && b.is_some_and(|x| scaled_index_at(data, x, false)))
+                || (is_const(b) && a.is_some_and(|x| scaled_index_at(data, x, false)))
+        }
         _ => false,
     }
 }

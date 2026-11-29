@@ -266,7 +266,8 @@ fn add_mapsym(
                 .ok_or_else(|| UnlaceError::lowlevel("mapped symbol address has no space"))?;
             let last = start.get_offset() + (size - 1);
             db.add_range(scope, Rc::clone(&spc), start.get_offset(), last);
-            let props = db.symbol(sid).get_flags() & (varnode_flags::readonly | varnode_flags::volatil);
+            let props =
+                db.symbol(sid).get_flags() & (varnode_flags::readonly | varnode_flags::volatil);
             if props != 0 {
                 let end = Address::new(spc, last + 1);
                 db.set_property_range(props, &start, &end);
@@ -277,7 +278,11 @@ fn add_mapsym(
 }
 
 /// `Symbol::decode` (database.cc:578): a plain `<symbol>` with its type.
-fn decode_symbol(scope: ScopeId, decoder: &mut dyn Decoder, ctx: &DbDecodeCtx) -> UnlaceResult<Symbol> {
+fn decode_symbol(
+    scope: ScopeId,
+    decoder: &mut dyn Decoder,
+    ctx: &DbDecodeCtx,
+) -> UnlaceResult<Symbol> {
     let elem_id = decoder.open_element_id(&ELEM_SYMBOL)?;
     let mut sym = Symbol::new_empty(scope);
     decode_header(&mut sym, decoder)?;
@@ -307,7 +312,11 @@ fn decode_header(sym: &mut Symbol, decoder: &mut dyn Decoder) -> UnlaceResult<()
             }
         } else if attrib == ATTRIB_ID.get_id() {
             let id = decoder.read_unsigned_integer()?;
-            sym.symbol_id = if (id >> 56) == (SYMBOL_ID_BASE >> 56) { 0 } else { id };
+            sym.symbol_id = if (id >> 56) == (SYMBOL_ID_BASE >> 56) {
+                0
+            } else {
+                id
+            };
         } else if attrib == ATTRIB_INDIRECTSTORAGE.get_id() {
             if decoder.read_bool()? {
                 sym.flags |= varnode_flags::indirectstorage;
@@ -357,7 +366,11 @@ fn decode_header(sym: &mut Symbol, decoder: &mut dyn Decoder) -> UnlaceResult<()
 }
 
 /// `LabSymbol::decode` (database.cc:849).
-fn decode_label(scope: ScopeId, decoder: &mut dyn Decoder, ctx: &DbDecodeCtx) -> UnlaceResult<Symbol> {
+fn decode_label(
+    scope: ScopeId,
+    decoder: &mut dyn Decoder,
+    ctx: &DbDecodeCtx,
+) -> UnlaceResult<Symbol> {
     let elem_id = decoder.open_element_id(&ELEM_LABELSYM)?;
     let mut sym = Symbol::new_empty(scope);
     decode_header(&mut sym, decoder)?;
@@ -368,7 +381,11 @@ fn decode_label(scope: ScopeId, decoder: &mut dyn Decoder, ctx: &DbDecodeCtx) ->
 }
 
 /// `ExternRefSymbol::decode` (database.cc:895) with `buildNameType` (database.cc:858).
-fn decode_externref(scope: ScopeId, decoder: &mut dyn Decoder, ctx: &DbDecodeCtx) -> UnlaceResult<Symbol> {
+fn decode_externref(
+    scope: ScopeId,
+    decoder: &mut dyn Decoder,
+    ctx: &DbDecodeCtx,
+) -> UnlaceResult<Symbol> {
     let elem_id = decoder.open_element_id(&ELEM_EXTERNREFSYMBOL)?;
     let mut sym = Symbol::new_empty(scope);
     loop {
@@ -385,10 +402,11 @@ fn decode_externref(scope: ScopeId, decoder: &mut dyn Decoder, ctx: &DbDecodeCtx
     let refaddr = Address::decode(decoder)?;
     decoder.close_element(elem_id)?;
     let code = ctx.types.get_type_code()?;
-    let word = refaddr
-        .get_space()
-        .map_or(1, |s| s.get_word_size());
-    sym.dtype = Some(ctx.types.get_type_pointer(refaddr.get_addr_size(), code, word)?);
+    let word = refaddr.get_space().map_or(1, |s| s.get_word_size());
+    sym.dtype = Some(
+        ctx.types
+            .get_type_pointer(refaddr.get_addr_size(), code, word)?,
+    );
     if sym.name.is_empty() {
         let mut raw = String::new();
         refaddr.print_raw(&mut raw)?;
@@ -517,7 +535,11 @@ fn function_symbol(
     } else {
         display.to_string()
     };
-    sym.symbol_id = if (id >> 56) == (SYMBOL_ID_BASE >> 56) { 0 } else { id };
+    sym.symbol_id = if (id >> 56) == (SYMBOL_ID_BASE >> 56) {
+        0
+    } else {
+        id
+    };
     sym.dtype = Some(ctx.types.get_type_code()?);
     sym.flags |= varnode_flags::namelock | varnode_flags::typelock;
     sym.kind = SymbolKind::Function {
@@ -588,4 +610,57 @@ fn decode_localdb(
         mapped,
         dynamic,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use unlace_base::marshal::IdRegistry;
+    use unlace_base::space::{AddrSpace, AddrSpaceManager, addrspace_flags, spacetype};
+
+    use super::*;
+
+    fn one_space_manager() -> AddrSpaceManager {
+        let mut manager = AddrSpaceManager::new();
+        let ram = AddrSpace::new(
+            spacetype::IPTR_PROCESSOR,
+            "ram",
+            false,
+            8,
+            1,
+            3,
+            addrspace_flags::hasphysical,
+            1,
+            1,
+        );
+        manager.insert_space(Rc::new(ram)).unwrap();
+        manager
+    }
+
+    /// An empty `<db/>` restores no locals, flow overrides or skipped parts (the
+    /// walk has no `<scope>` children to read), and the name-hash flag is cleared
+    /// when the `scopeidbyname` attribute is absent (C++ `Database::decode`).
+    #[test]
+    fn empty_db_restores_nothing() {
+        let manager = one_space_manager();
+        let mut registry = IdRegistry::with_base_ids();
+        registry.register_element(&ELEM_DB);
+        let mut decoder = XmlDecode::new(&manager, &registry);
+        decoder.ingest_stream(b"<db/>").unwrap();
+
+        let types = TypeFactoryImpl::new();
+        let mut ctx = DbDecodeCtx {
+            types: &types,
+            num_spaces: 1,
+            min_funcsymbol_size: 1,
+            out: RestoredDb::default(),
+        };
+        let mut db = Database::new(true);
+        decode_db(&mut db, &mut decoder, &mut ctx).unwrap();
+
+        assert!(ctx.out.locals.is_empty());
+        assert!(ctx.out.flow_overrides.is_empty());
+        assert!(ctx.out.skipped.is_empty());
+    }
 }

@@ -6152,7 +6152,7 @@ moves.
   env bridge, `UNLACE_DWARFENUMTYPEDEF`) An anonymous `DW_TAG_enumeration_type` reached
   through a typedef is interned as an enum under the typedef's name, the alias
   `strip_qualifiers` already gives an anonymous aggregate
-  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace) When neither `.comment`
+  (`dwarf/dwarfenumtypedef.rs`); off, it is the plain underlying integer. (unlace `dwarfondemand`, default off; a load-time env bridge, `UNLACE_DWARFONDEMAND`) With the option on, the DWARF pass keeps only the DIEs reachable from a defined subprogram, a static CU-level variable or a declaration-only subprogram (`dwarf/dwarfondemand.rs`, `reachable_for_import`), following type, specification, abstract-origin and discriminant links and children; the import loop, the declared-prototype pass and the type builder see only that map. The per-unit snapshot is still built in full, so the memory saving is not realized, and output equality with the eager import is not yet measured. (unlace) When neither `.comment`
   nor the other signals name the toolchain, ELF and Mach-O detection falls back
   to the debug info (`analyzers/sourcelang/dwarfproducer.rs (dwarf_compiler)`):
   the first 16 compile units' `DW_AT_language` (Rust, Go, Swift) or
@@ -10026,6 +10026,11 @@ both
   under two names. The `.pat` is written unchanged, but `flirt make` lists each
   group of functions that share a pattern and CRC under different names as a
   `collision in` line on stderr before the `.sig` is built.
+  `flirt make --validate` (default off) matches the built `.sig` back against the library's
+  functions (`analyzers/flirt/flirtvalidate.rs (validate_sig)`): the trie and CRC walk with variable
+  bytes read as zero and without the reference rounds. It exits 1 when a counted function is
+  unmatched or a collision is left out of the `.sig`. `--min-size` (default 32 bytes) and
+  `--collect-names` only choose the counted functions; the `.pat` and `.sig` do not depend on them.
 - **FLIRT and type-library inspector** (`unlace flirt inspect`, read-only; no
   option, no decompile reaches it;
   `crates/unlace-analysis/src/analyzers/flirt/inspect.rs (summarize_sig)`,
@@ -15849,3 +15854,18 @@ caller-declared-entry precedence.
 (unlace) **`__eh_frame` FDE starts on Mach-O** (`crates/unlace-analysis/src/analyzers/entry/machoehframe.rs (MachoEhFrameStartsPass)`, option `machoehframe`, default-on). A Mach-O describes most functions' unwinding in `__unwind_info` and falls back to a DWARF FDE in `__TEXT,__eh_frame` for a function the compact encoding cannot describe (a variable stack adjustment, an unusual register save). Each FDE's `pcBegin` is a function start, exactly as on ELF, where the always-on discovery already reads `.eh_frame` (oracle 3); the pass runs that same walk (`scan_eh_frame_starts`, now accepting a Mach-O's `__eh_frame`) and keeps the starts that lie in an executable section and carry no symbol. Like `__unwind_info` the section lives in `__TEXT` and survives the strip of `LC_FUNCTION_STARTS`; unlike it, every FDE is a real function start with no folding, and the pass is cheap, so it is on by default, as IDA's Mach-O loader runs its `eh_frame` parse on every load. On an image that keeps `LC_FUNCTION_STARTS` it adds nothing.
 
 (unlace) **`LC_DATA_IN_CODE` runs are data to the Listing** (`crates/unlace-analysis/src/loader/machodataincode.rs (data_in_code_ranges)`, always on). clang lays an x86-64 switch's jump table and a Thumb `tbb`/`tbh` table into `__text` after the dispatch, and ARM literal pools between functions, and records each run as a `data_in_code_entry` (`offset`, `length`, `kind` 1 to 5: data, 8/16/32-bit jump table, absolute 32-bit jump table). The Listing build cuts those ranges out of the executable ranges the walk decodes (`listing/mod.rs`), so a table's bytes are neither decoded as instructions nor reach the gap and prologue sweeps; the jump-table readers take their own executable ranges and still read the tables. In a linked image `offset` is a file offset from the Mach-O header and is placed through the section holding it; in an `MH_OBJECT` it is a pre-link address. A table with an entry of any other kind is ignored whole (a dyld-cache image's `dataoff` names another sub-cache file).
+
+(unlace) **API-hash loop hint** (`crates/unlace-decomp/src/infra/apihash/`, option `apihash`, default off). Malware resolves imports at run time by hashing export names (ROR13, DJB2, CRC32) and comparing against a constant. The seed runs on each function's fresh p-code, before the pipeline. It builds a reduced block graph (blocks, successors, and the shift, or and multiply operations, with constant operands) and flags a loop header, a reachable block that dominates one of its predecessors, whose own operations hold a multiply by 33 (DJB2) or a rotate idiom (ROR13). Each finding is a warning on the function. With the option off the seed returns before reading any block, so output is unchanged. The hash constant is not recovered, so findings are not resolved to API names.
+
+## 1.9 eBPF BTF map typing (`btf_types`)
+
+The `btftypes` pass (`crates/unlace-analysis/src/analyzers/btftypes/`) reads the
+`.BTF` section (`loader/btf.rs`) of an eBPF object and types each `.maps` datasec
+var as a typed data fact at its section offset, so a map definition carries the
+struct it was declared with. The pass is default-OFF (`--option btf_types on`)
+because it changes the output. Without the option nothing is read. The
+`.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
+
+## PE forwarder names (`peforwardnames`, default off)
+
+A PE export can be a name forwarder: its address field names `DLL.Symbol` instead of code. `loader/peforward.rs` reads the image's own name forwarders and follows each import slot's name through them inside the image only (at most five hops, cycles stopped, the target DLL never opened). When the landing symbol differs from the imported name, the Listing consumer `peforwardnames` adds `forwarded to <landing>` as a comment on each reference from a function to that slot. Nothing is renamed and no symbol moves scope. The option is default off and needs `--option listing on`. It fires only when the analysed image exports the imported name itself, so it is rare on ordinary PE files.

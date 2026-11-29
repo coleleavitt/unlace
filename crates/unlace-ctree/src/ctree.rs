@@ -25,6 +25,16 @@ crate::unlace_flag!(
     shipped: true
 );
 
+crate::unlace_flag!(
+    /// (unlace `cmovswitch`) Print a run of cmov tests on one discriminant and one destination
+    /// (`if (x == K) dst = valK;`) as one `switch`, a rewrite of the C syntax tree.
+    Cmovswitch,
+    "cmovswitch",
+    "cmov cascade printed as a switch",
+    unset: false,
+    shipped: false
+);
+
 pub use crate::coreoptions::Noretfirst;
 
 crate::unlace_flag!(
@@ -191,6 +201,14 @@ pub enum StmtKind {
     /// it from the origin block with `emit_any_label_statement`, so the label decision is the
     /// printer's; the node places it.
     Label { body: StmtId },
+    /// (unlace `cmovswitch`) A run of cmov tests on one discriminant printed as one `switch`:
+    /// `disc` is the tested varnode, `op` the comparison that tests it, and `arms` the case value
+    /// and the body statement of each test, in order.
+    CmovSwitch {
+        disc: VarnodeId,
+        op: OpId,
+        arms: Vec<(u64, StmtId)>,
+    },
     /// Not modelled yet: printed from its origin block.
     Opaque,
 }
@@ -384,6 +402,11 @@ impl CTree {
             | StmtKind::Loop { body } => {
                 swap(body, old, new);
             }
+            StmtKind::CmovSwitch { arms, .. } => {
+                for (_, body) in arms.iter_mut() {
+                    swap(body, old, new);
+                }
+            }
             _ => {}
         }
     }
@@ -552,6 +575,7 @@ impl CTree {
             | StmtKind::For { body, .. }
             | StmtKind::Loop { body } => vec![*body],
             StmtKind::Label { body } => vec![*body],
+            StmtKind::CmovSwitch { arms, .. } => arms.iter().map(|(_, body)| *body).collect(),
             StmtKind::Ops { .. }
             | StmtKind::Stmts { .. }
             | StmtKind::Expr(_)
@@ -587,6 +611,7 @@ impl CTree {
             StmtKind::SwitchOf { switch } => format!("switch-of {switch:?}"),
             StmtKind::Try { pad, .. } => format!("try pad={pad:#x}"),
             StmtKind::JavaTry => "java-try".to_string(),
+            StmtKind::CmovSwitch { arms, .. } => format!("cmovswitch[{}]", arms.len()),
             StmtKind::Opaque => "opaque".to_string(),
         };
         match stmt.origin {

@@ -447,6 +447,16 @@ pub fn assign_numbers(
                 .map(|(i, count)| (count, i, place.clone(), *high)),
         );
     }
+    assign_by_evidence(options)
+}
+
+/// The assignment behind [`assign_numbers`], over (evidence, number, place, local) options:
+/// strongest evidence first, then the lower number, then the smaller place. Only options with the
+/// same place fall back to the local's id, so SSA renumbering cannot reorder two locals whose places
+/// differ.
+fn assign_by_evidence<P: Ord>(
+    mut options: Vec<((usize, usize), int4, Option<P>, HighVariableId)>,
+) -> BTreeMap<HighVariableId, int4> {
     options.sort_by(|a, b| {
         b.0.cmp(&a.0)
             .then(a.1.cmp(&b.1))

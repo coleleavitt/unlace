@@ -315,6 +315,7 @@ fn document() -> Document {
                 purl: Some(purl::golang("example.com/app", Some("v1.2.3"))),
             }),
             version_info,
+            resources: Vec::new(),
             components: vec![
                 component(Kind::SharedLibrary, "libc.so.6", None, None),
                 component(

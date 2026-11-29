@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use unlace_base::types::uintb;
 use unlace_num::opcodes::OpCode;
 
+use crate::block::block_get_start;
 use crate::context::{BlockId, VarnodeId};
 use crate::funcdata::Funcdata;
 
@@ -175,3 +176,42 @@ fn ends_in_cbranch(data: &Funcdata, bl: BlockId) -> bool {
         .and_then(|op| data.obank().get(op))
         .is_some_and(|op| op.code() == OpCode::CPUI_CBRANCH)
 }
+
+crate::unlace_flag!(
+    /// (unlace `deflatten`) Report the state-to-case map of a flattened dispatcher.
+    Deflatten,
+    "deflatten",
+    "report a flattened dispatcher's state-to-case map",
+    unset: false,
+    shipped: false
+);
+
+/// Report each flattened dispatcher's state-to-case map when option `deflatten` is on.
+/// One warning per state constant, placed at the dispatcher head, plus one for the
+/// default block. Report only: no block, op or varnode is changed.
+pub fn warn(data: &mut Funcdata) {
+    if !data.get_arch().unlace_options.get::<Deflatten>().0 {
+        return;
+    }
+    let Some(found) = detect_flattened_dispatch(data) else {
+        return;
+    };
+    let head = block_get_start(&data.bblocks_ref().arena, found.dispatcher);
+    let mut lines: Vec<String> = Vec::new();
+    for (value, case) in &found.state_to_case {
+        let case_at = block_get_start(&data.bblocks_ref().arena, *case).get_offset();
+        lines.push(format!(
+            "deflatten: state {value:#x} selects the case block at {case_at:#x} (report only)"
+        ));
+    }
+    let default_at = block_get_start(&data.bblocks_ref().arena, found.default).get_offset();
+    lines.push(format!(
+        "deflatten: flattened dispatcher, default block at {default_at:#x} (report only)"
+    ));
+    for line in lines {
+        data.warning(&line, &head);
+    }
+}
+
+#[cfg(test)]
+mod tests;

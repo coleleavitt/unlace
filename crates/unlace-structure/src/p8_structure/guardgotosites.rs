@@ -18,9 +18,15 @@
 //! the `if` and the jump. This census does not check that; it is a count of shapes,
 //! not of safe rewrites.
 
-use crate::block::{BlockGraph, BlockType, block_flags};
+use unlace_base::error::UnlaceResult;
+
+use crate::action::{Action, ActionBase, ActionContext, ActionGroupList, ApplyResult};
+use unlace_num::opcodes::OpCode;
+
+use crate::block::{BlockGraph, BlockKind, BlockType, block_flags};
 use crate::context::BlockId;
 use crate::funcdata::Funcdata;
+use crate::options::on_or_off;
 
 /// One jump whose target lies in an arm of an `if` that does not contain the jump.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,17 +43,40 @@ pub struct GuardedArmSite {
     pub guard_is_single_block: bool,
 }
 
+/// What one candidate `if` arm said about a jump.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArmVerdict {
+    /// The arm holds the target and no loop or switch lies between them.
+    Site { guard_is_single_block: bool },
+    /// The arm holds the target, but a loop or a switch lies between them.
+    RefusedLoopOrSwitch,
+}
+
+/// One jump and every `if` arm verdict it earned.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JumpRecord {
+    pub jump: BlockId,
+    pub target: BlockId,
+    /// One entry per `if` ancestor of the target whose arm holds the target and
+    /// does not hold the jump, innermost first.
+    pub arms: Vec<(BlockId, i32, ArmVerdict)>,
+}
+
 /// The census of one function's structured tree.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuardedArmCensus {
     /// Jumps in the tree (plain gotos and one-statement `if` gotos).
     pub jumps: usize,
-    /// Jumps with a target inside an arm of an `if` they are not inside.
-    pub candidates: usize,
-    /// Candidates refused because a loop or a switch lies between the target and its arm.
+    /// Jumps with at least one arm verdict (a site or a refusal).
+    pub jumps_with_arm: usize,
+    /// Jumps with at least one site that passes the refusals.
+    pub jumps_with_site: usize,
+    /// Arm verdicts over all jumps, refused or not.
+    pub arm_verdicts: usize,
+    /// Arm verdicts refused because a loop or a switch lies between target and arm.
     pub refused_loop_or_switch: usize,
-    /// Candidates that pass the refusals, one entry each.
-    pub sites: Vec<GuardedArmSite>,
+    /// Every jump in tree order, with its arm verdicts (for the trace).
+    pub records: Vec<JumpRecord>,
 }
 
 /// Count the guarded-arm sites in the structured tree of `data`. Read-only.
@@ -59,7 +88,22 @@ pub fn census(data: &Funcdata) -> GuardedArmCensus {
         stack.extend(graph.block(id).get_list().iter().copied());
         if let Some(target) = jump_target(graph, id) {
             out.jumps += 1;
-            classify(graph, id, target, &mut out);
+            let rec = classify(graph, id, target);
+            let sites = rec
+                .arms
+                .iter()
+                .filter(|(_, _, v)| matches!(v, ArmVerdict::Site { .. }))
+                .count();
+            let refused = rec.arms.len() - sites;
+            out.arm_verdicts += rec.arms.len();
+            out.refused_loop_or_switch += refused;
+            if !rec.arms.is_empty() {
+                out.jumps_with_arm += 1;
+            }
+            if sites > 0 {
+                out.jumps_with_site += 1;
+            }
+            out.records.push(rec);
         }
     }
     out
@@ -89,8 +133,9 @@ fn within(graph: &BlockGraph, root: BlockId, inner: BlockId) -> bool {
     false
 }
 
-/// Record every `if` arm that holds `target` and does not hold `jump`.
-fn classify(graph: &BlockGraph, jump: BlockId, target: BlockId, out: &mut GuardedArmCensus) {
+/// Record a verdict for every `if` arm that holds `target` and does not hold `jump`.
+fn classify(graph: &BlockGraph, jump: BlockId, target: BlockId) -> JumpRecord {
+    let mut arms = Vec::new();
     let mut child = target;
     while let Some(anc) = graph.block(child).get_parent() {
         let node = graph.block(anc);
@@ -98,23 +143,20 @@ fn classify(graph: &BlockGraph, jump: BlockId, target: BlockId, out: &mut Guarde
             && node.get_list().len() >= 2
             && node.get_block(0) != child;
         if is_arm && !within(graph, child, jump) {
-            out.candidates += 1;
             let arm = if node.get_block(1) == child { 1 } else { 2 };
-            if loop_or_switch_between(graph, target, child) {
-                out.refused_loop_or_switch += 1;
+            let verdict = if loop_or_switch_between(graph, target, child) {
+                ArmVerdict::RefusedLoopOrSwitch
             } else {
                 let cond = node.get_block(0);
-                out.sites.push(GuardedArmSite {
-                    jump,
-                    guard_if: anc,
-                    arm,
-                    target,
+                ArmVerdict::Site {
                     guard_is_single_block: graph.block(cond).get_type() == BlockType::Copy,
-                });
-            }
+                }
+            };
+            arms.push((anc, arm, verdict));
         }
         child = anc;
     }
+    JumpRecord { jump, target, arms }
 }
 
 /// Does a loop or a switch lie on the path from `target` up to and including `arm`?
@@ -134,5 +176,369 @@ fn loop_or_switch_between(graph: &BlockGraph, target: BlockId, arm: BlockId) -> 
             Some(p) => cur = p,
             None => return false,
         }
+    }
+}
+
+/// Diagnostic action: `option guardgotosites on` prints the census of
+/// [`census`] to stderr for the function being structured. It never changes the
+/// tree, so the output is byte-identical with the option on or off.
+pub struct ActionGuardGotoSites {
+    base: ActionBase,
+}
+
+impl ActionGuardGotoSites {
+    /// Construct in group `g`.
+    pub fn boxed(g: impl Into<String>) -> Box<dyn Action> {
+        Box::new(ActionGuardGotoSites {
+            base: ActionBase::new(0, "guardgotosites", g),
+        })
+    }
+}
+
+impl Action for ActionGuardGotoSites {
+    fn base(&self) -> &ActionBase {
+        &self.base
+    }
+    fn base_mut(&mut self) -> &mut ActionBase {
+        &mut self.base
+    }
+    fn clone_filtered(&self, grouplist: &ActionGroupList) -> Option<Box<dyn Action>> {
+        if !grouplist.contains(self.get_group()) {
+            return None;
+        }
+        Some(Box::new(ActionGuardGotoSites {
+            base: self.base.clone(),
+        }))
+    }
+    fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
+        if !data.get_arch().unlace_options.get::<GuardGotoSites>().0 {
+            return 0;
+        }
+        if data.sblocks_get_size() == 0 {
+            return 0; // not structured
+        }
+        let c = census(data);
+        eprintln!(
+            "guardgotosites: jumps={} jumps_with_arm={} jumps_with_site={} arm_verdicts={} refused_loop_or_switch={}",
+            c.jumps, c.jumps_with_arm, c.jumps_with_site, c.arm_verdicts, c.refused_loop_or_switch
+        );
+        if std::env::var_os("UNLACE_GUARDGOTO_TRACE").is_some() {
+            for r in &c.records {
+                if r.arms.is_empty() {
+                    eprintln!(
+                        "guardgotosites trace: jump {:?} -> {:?}: no if arm holds the target",
+                        r.jump, r.target
+                    );
+                }
+                for (anc, arm, v) in &r.arms {
+                    eprintln!(
+                        "guardgotosites trace: jump {:?} -> {:?}: if {:?} arm {arm}: {v:?}",
+                        r.jump, r.target, anc
+                    );
+                }
+            }
+        }
+        0
+    }
+}
+
+/// The `guardgotosites on|off` option (default off).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuardGotoSites(pub bool);
+
+impl crate::optionset::UnlaceOption for GuardGotoSites {
+    const NAME: &'static str = "guardgotosites";
+    crate::unlace_option_id!();
+
+    fn unset() -> Self {
+        GuardGotoSites(false)
+    }
+
+    fn shipped() -> Self {
+        GuardGotoSites(false)
+    }
+
+    fn parse(value: &str) -> UnlaceResult<(Self, String)> {
+        let (v, msg) = OptionGuardGotoSites.apply(value)?;
+        Ok((GuardGotoSites(v), msg))
+    }
+}
+
+/// The `guardgotosites on|off` parser.
+pub struct OptionGuardGotoSites;
+
+impl OptionGuardGotoSites {
+    /// The option name.
+    pub const NAME: &'static str = "guardgotosites";
+
+    /// Parse `on`/`off`, returning the bool value and a confirmation message.
+    pub fn apply(&self, p1: &str) -> UnlaceResult<(bool, String)> {
+        let val = on_or_off(p1)?;
+        let prop = if val { "on" } else { "off" };
+        Ok((
+            val,
+            format!("Guarded-arm goto census (diagnostic, no output change) turned {prop}"),
+        ))
+    }
+}
+
+/// The most guard duplications a function gets (the original pass capped the same).
+const MAX_DUPLICATIONS_PER_FUNCTION: usize = 2;
+/// The most printed ops a duplicated tail may hold.
+const MAX_TAIL_OPS: usize = 32;
+
+/// Where the duplicated tail comes from: the whole then-arm, or the members of
+/// the then-arm list from index `k` on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TailSrc {
+    Whole(BlockId),
+    From(BlockId, usize),
+}
+
+/// One goto to a label in the then-arm of an `if` it is outside of, rewritable.
+#[derive(Clone, Copy, Debug)]
+struct DupSite {
+    jump: BlockId,
+    guard_if: BlockId,
+    cond: BlockId,
+    src: TailSrc,
+    leaf: BlockId,
+}
+
+/// Printed ops of the tree under `id`, or `None` when it cannot be copied (a
+/// return, a jump, a loop, a switch, or more than `budget` ops).
+fn tail_ops(data: &Funcdata, id: BlockId, budget: &mut usize) -> bool {
+    let graph = data.sblocks_ref();
+    let b = graph.block(id);
+    match b.get_type() {
+        BlockType::Copy => {
+            let Some(bb) = b.get_copy() else {
+                return false;
+            };
+            let mut cur = data.bb_op_head(bb);
+            while let Some(o) = cur {
+                cur = data.bb_op_next(o);
+                let Some(op) = data.obank().get(o) else {
+                    return false;
+                };
+                if op.code() == OpCode::CPUI_RETURN {
+                    return false;
+                }
+                if op.not_printed() || op.is_branch() {
+                    continue;
+                }
+                if *budget == 0 {
+                    return false;
+                }
+                *budget -= 1;
+            }
+            true
+        }
+        BlockType::Ls => b
+            .get_list()
+            .iter()
+            .all(|&c| tail_ops(data, c, &mut *budget)),
+        BlockType::If => {
+            b.get_if_goto_target().is_none()
+                && b.get_list()
+                    .iter()
+                    .all(|&c| tail_ops(data, c, &mut *budget))
+        }
+        _ => false,
+    }
+}
+
+/// The site a plain `goto` `j` to `t` makes, when `t` is a member of (or is) the
+/// then-arm of an `if` that `j` is outside of, the guard is one basic block, the
+/// tail is copyable, and flow after `j` is flow after that `if`.
+fn site_for(data: &Funcdata, j: BlockId, t: BlockId) -> Option<DupSite> {
+    let graph = data.sblocks_ref();
+    let p = graph.block(t).get_parent()?;
+    let is_then_arm = |arm: BlockId| -> Option<BlockId> {
+        let i = graph.block(arm).get_parent()?;
+        let node = graph.block(i);
+        (node.get_type() == BlockType::If && node.get_list().len() >= 2 && node.get_block(1) == arm)
+            .then_some(i)
+    };
+    let (guard_if, src) = if graph.block(p).get_type() == BlockType::If
+        && graph.block(p).get_list().len() >= 2
+        && graph.block(p).get_block(1) == t
+    {
+        (p, TailSrc::Whole(t))
+    } else if graph.block(p).get_type() == BlockType::Ls {
+        let i = is_then_arm(p)?;
+        let k = graph.block(p).get_list().iter().position(|&c| c == t)?;
+        (i, TailSrc::From(p, k))
+    } else {
+        return None;
+    };
+    let arm = match src {
+        TailSrc::Whole(a) => a,
+        TailSrc::From(a, _) => a,
+    };
+    if within(graph, arm, j) {
+        return None;
+    }
+    let cond = graph.block(guard_if).get_block(0);
+    if graph.block(cond).get_type() != BlockType::Copy {
+        return None;
+    }
+    let pi = graph.block(guard_if).get_parent()?;
+    let pj = graph.block(j).get_parent()?;
+    if graph.next_flow_after(pi, guard_if) != graph.next_flow_after(pj, j) {
+        return None;
+    }
+    let mut budget = MAX_TAIL_OPS;
+    let ok = match src {
+        TailSrc::Whole(a) => tail_ops(data, a, &mut budget),
+        TailSrc::From(a, k) => graph.block(a).get_list()[k..]
+            .iter()
+            .all(|&c| tail_ops(data, c, &mut budget)),
+    };
+    if !ok {
+        return None;
+    }
+    let leaf = graph.get_front_leaf(t)?;
+    Some(DupSite {
+        jump: j,
+        guard_if,
+        cond,
+        src,
+        leaf,
+    })
+}
+
+/// The first site in tree order, if any.
+fn find_site(data: &Funcdata) -> Option<DupSite> {
+    let graph = data.sblocks_ref();
+    let mut stack = vec![data.sblocks_root()];
+    while let Some(j) = stack.pop() {
+        let jb = graph.block(j);
+        stack.extend(jb.get_list().iter().copied());
+        if jb.get_type() != BlockType::Goto || jb.get_goto_type() != block_flags::f_goto_goto {
+            continue;
+        }
+        if let Some(t) = jb.get_goto_target()
+            && let Some(site) = site_for(data, j, t)
+        {
+            return Some(site);
+        }
+    }
+    None
+}
+
+/// Rewrite `j` (`body; goto L`) as `body; if (cond) { tail }`, where `tail` is the
+/// copy of the then-arm from `L` on and `cond` is a copy of the guard. This is a
+/// judgement call: it holds only when the guard is true at `j`, which the
+/// structure does not prove (a goto into an arm skips the arm's head, so the
+/// guard is not re-tested on that path).
+fn apply_site(data: &mut Funcdata, s: &DupSite) -> Option<()> {
+    let graph = data.sblocks_mut();
+    let tail = match s.src {
+        TailSrc::Whole(a) => graph.unlace_clone_subtree(a),
+        TailSrc::From(a, k) => {
+            let members = graph.block(a).get_list()[k..].to_vec();
+            let list = graph.unlace_new_node(BlockKind::Ls);
+            for c in members {
+                let copy = graph.unlace_clone_subtree(c);
+                graph.unlace_push_component(list, copy);
+            }
+            list
+        }
+    };
+    let cond = graph.unlace_clone_subtree(s.cond);
+    let ifn = graph.unlace_new_node(BlockKind::If {
+        gototype: 0,
+        gototarget: None,
+    });
+    graph.unlace_push_component(ifn, cond);
+    graph.unlace_push_component(ifn, tail);
+    graph.unlace_push_component(s.jump, ifn);
+    *graph.block_mut(s.jump).kind_mut() = BlockKind::Ls;
+    Some(())
+}
+
+/// Duplicate guards at up to `MAX_DUPLICATIONS_PER_FUNCTION` goto sites and release
+/// the labels no goto reaches any more. Returns the number of rewrites.
+pub fn duplicate_guards(data: &mut Funcdata) -> usize {
+    let mut leaves = Vec::new();
+    for _ in 0..MAX_DUPLICATIONS_PER_FUNCTION {
+        let Some(site) = find_site(data) else {
+            break;
+        };
+        if apply_site(data, &site).is_none() {
+            break;
+        }
+        leaves.push(site.leaf);
+    }
+    if !leaves.is_empty() {
+        crate::gotosink::release_labels(data, &leaves);
+    }
+    leaves.len()
+}
+
+/// Diagnostic-free action: `option guardgotodup on` runs [`duplicate_guards`].
+pub struct ActionGuardGotoDup {
+    base: ActionBase,
+}
+
+impl ActionGuardGotoDup {
+    /// Construct in group `g`.
+    pub fn boxed(g: impl Into<String>) -> Box<dyn Action> {
+        Box::new(ActionGuardGotoDup {
+            base: ActionBase::new(0, "guardgotodup", g),
+        })
+    }
+}
+
+impl Action for ActionGuardGotoDup {
+    fn base(&self) -> &ActionBase {
+        &self.base
+    }
+    fn base_mut(&mut self) -> &mut ActionBase {
+        &mut self.base
+    }
+    fn clone_filtered(&self, grouplist: &ActionGroupList) -> Option<Box<dyn Action>> {
+        if !grouplist.contains(self.get_group()) {
+            return None;
+        }
+        Some(Box::new(ActionGuardGotoDup {
+            base: self.base.clone(),
+        }))
+    }
+    fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
+        if !data.get_arch().unlace_options.get::<GuardGotoDup>().0 {
+            return 0;
+        }
+        if data.sblocks_get_size() == 0 {
+            return 0;
+        }
+        duplicate_guards(data) as ApplyResult
+    }
+}
+
+/// The `guardgotodup on|off` option (default off).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuardGotoDup(pub bool);
+
+impl crate::optionset::UnlaceOption for GuardGotoDup {
+    const NAME: &'static str = "guardgotodup";
+    crate::unlace_option_id!();
+
+    fn unset() -> Self {
+        GuardGotoDup(false)
+    }
+
+    fn shipped() -> Self {
+        GuardGotoDup(false)
+    }
+
+    fn parse(value: &str) -> UnlaceResult<(Self, String)> {
+        let val = on_or_off(value)?;
+        let prop = if val { "on" } else { "off" };
+        Ok((
+            GuardGotoDup(val),
+            format!("Guard duplication at goto sites turned {prop}"),
+        ))
     }
 }

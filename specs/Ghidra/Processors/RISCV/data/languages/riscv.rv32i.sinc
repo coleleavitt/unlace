@@ -119,7 +119,9 @@
 # fence P,Q 0000000f f00fffff SIMPLE (0, 0) 
 :fence pred,succ is pred & succ & op0001=0x3 & op0204=0x3 & op0506=0x0 & funct3=0x0 & fm=0x0 & op0711=0x0 & op1519=0x0
 {
-	fence();
+	fpred:1 = pred;
+	fsucc:1 = succ;
+	fence(fpred, fsucc);
 }
 
 # jal d,a 0000006f 0000007f JSR (0, 0) 

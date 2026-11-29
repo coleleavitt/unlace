@@ -342,6 +342,26 @@ fn vector_userop_type_at(
         .ok()
 }
 
+/// The Intel vector type of a `size`-byte input operand of the vector user-op `id` when its
+/// input element kind differs from the result's (`vcvtdq2ps`: integer in, float out).
+/// `None` for every other user-op, whose operands take the result's kind.
+fn vector_userop_input_type(
+    arch: &crate::context::ArchHandle,
+    id: u64,
+    size: int4,
+) -> Option<Rc<Datatype>> {
+    let id = unlace_base::types::uint4::try_from(id).ok()?;
+    arch.vector_userops
+        .binary_search_by_key(&id, |(i, _)| *i)
+        .ok()?;
+    let at = arch
+        .vector_userop_in_kinds
+        .binary_search_by_key(&id, |(i, _)| *i)
+        .ok()?;
+    let kind = arch.vector_userop_in_kinds[at].1;
+    crate::avxintrin::vector_type(arch.types()?, size, kind)
+}
+
 /// The Intel vector type of a `size`-byte operand of the vector user-op `id`.
 fn vector_userop_type(
     arch: &crate::context::ArchHandle,
@@ -400,6 +420,9 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
             .and_then(|v| data.vbank().get(v))
             .map(|v| v.get_offset())
             .unwrap_or(0);
+        if let Some(t) = vector_userop_input_type(&arch, id, in_size) {
+            return t;
+        }
         if let Some(t) = vector_userop_type_at(&arch, data, op, id, in_size) {
             return t;
         }
@@ -1808,7 +1831,10 @@ fn propagate_subpiece(
 }
 
 /// C++ `TypeOpSubpiece::computeByteOffsetForComposite` (typeop.cc:2197).
-fn compute_byte_offset_for_composite_subpiece(data: &Funcdata, op: OpId) -> Option<int4> {
+pub(crate) fn compute_byte_offset_for_composite_subpiece(
+    data: &Funcdata,
+    op: OpId,
+) -> Option<int4> {
     let o = data.obank().get(op)?;
     let out = o.get_out()?;
     let in0 = o.get_in(0)?;

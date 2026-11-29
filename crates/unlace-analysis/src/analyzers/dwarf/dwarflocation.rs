@@ -166,6 +166,30 @@ pub fn classify(bytes: &[u8], offset_size: u8) -> Option<Location> {
     }
 }
 
+/// The register a value is held in, for `DW_OP_bregN 0; DW_OP_stack_value`: the value
+/// is that register's own content. `None` for any other form, a non-zero displacement, or
+/// trailing operators.
+pub fn register_value(bytes: &[u8], offset_size: u8) -> Option<u16> {
+    use gimli::Operation as Op;
+    let encoding = encoding(offset_size);
+    let mut expression = EndianSlice::new(bytes, LittleEndian);
+    let Op::RegisterOffset {
+        register,
+        offset: 0,
+        base_type,
+    } = Op::parse(&mut expression, encoding).ok()?
+    else {
+        return None;
+    };
+    if base_type.0 != 0 {
+        return None;
+    }
+    if !matches!(Op::parse(&mut expression, encoding).ok()?, Op::StackValue) {
+        return None;
+    }
+    expression.is_empty().then_some(register.0)
+}
+
 /// The stack offset of a memory `location`, given the frame base's stack
 /// offset (`base`), the register the frame base is held in (`base_reg`) and
 /// the CFA's stack offset (`cfa`). Register-relative locations qualify only

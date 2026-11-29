@@ -61,6 +61,7 @@ mod gozerorecord;
 pub mod halfstore;
 pub mod infloopstyle;
 pub mod itaniumthrow; // (unlace `itaniumeh`) an Itanium `__cxa_throw` prints as `throw`
+pub mod itaniumthrowfold; // (unlace `itaniumthrowfold`) `throw T(args)` from the allocate, construct and throw calls
 pub mod javanew; // (unlace) `new T(args)` from an allocation and its <init> call
 pub mod labelstmt; // (unlace) every printed C label labels a statement
 mod lanetrace;
@@ -124,6 +125,7 @@ pub mod stackbytes;
 pub mod stacklayout;
 pub mod stackmem;
 pub mod stringglobalnames; // (unlace `stringglobalnames`) string-derived names for unnamed globals
+pub mod stringhashcase; // (unlace `stringhashcase`) name the string a switch case constant hashes to, in a comment
 pub mod structassign; // (unlace) a memcpy of exactly one struct between pointers to that struct prints as *d = *s
 pub mod structdefs;
 pub mod swiftstrobj; // (unlace) a Swift string object is not a pointer to the bytes it lands on

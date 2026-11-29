@@ -1,0 +1,94 @@
+# Scaled index addressing (issue #1356): `base + (i << k)` and `base + i*K` used
+# directly by a load or store, with no phi in between.  Off by default
+# (`option ptrfromscaled off`); pass 2 turns it on.
+#
+#   long getl(long *a, long i)           { return a[i]; }          // mov rax,[rdi+rsi*8]
+#   void setl(long *a, long i, long v)   { a[i] = v; }             // mov [rdi+rsi*8],rdx
+#   long gets24(struct S *s, long i)     { return s[i].b; }        // lea + mov [rdi+rax*8+8]
+#   int geti(int *a, long i)             { return a[i]; }          // mov eax,[rdi+rsi*4]
+#
+# The bytes are gcc -O2 -fno-asynchronous-unwind-tables -fcf-protection=none x86-64
+# output, checked with `objdump -D -b binary -mi386:x86-64`.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401000', name = 'getl' },
+    { space = 'ram', offset = '0x401010', name = 'setl' },
+    { space = 'ram', offset = '0x401020', name = 'gets24' },
+    { space = 'ram', offset = '0x401030', name = 'geti' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+readonly = true
+hex = '488b04f7c366662e0f1f840000000000488914f7c366662e0f1f840000000000488d0476488b44c708c3660f1f4400008b04b7c3'
+
+[script]
+commands = [
+    'option ptrfromscaled off',
+    'lo fu getl',
+    'decompile',
+    'print C',
+    'lo fu setl',
+    'decompile',
+    'print C',
+    'lo fu gets24',
+    'decompile',
+    'print C',
+    'lo fu geti',
+    'decompile',
+    'print C',
+    'option ptrfromscaled on',
+    'lo fu getl',
+    'decompile',
+    'print C',
+    'lo fu setl',
+    'decompile',
+    'print C',
+    'lo fu gets24',
+    'decompile',
+    'print C',
+    'lo fu geti',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+# Measured on the run lane (branch fix/1356-ptrfromscaled-wire, 2026-11-29).
+# Off: the subscripted parameter is an integer and the access is raw arithmetic.
+# On: it is a void pointer and the access is indexing.  gets24 stays int8 with the
+# option on (its constant +8 sits between the base and the scaled index); it is not
+# asserted here so a later fix is not locked in by this file.  geti is typed upstream
+# in both passes and is a control.
+
+[[match]]
+name = 'gh1356 #1 off: getl parameter is an integer and the load is raw arithmetic'
+count = 1
+literal = 'unsigned long getl(int8 a0,int8 a1)'
+
+[[match]]
+name = 'gh1356 #2 off: and the load is *(unsigned long *)(a0 + a1 * 8)'
+count = 1
+literal = 'return *(unsigned long *)(a0 + a1 * 8);'
+
+[[match]]
+name = 'gh1356 #3 on: getl parameter is a void pointer'
+count = 1
+literal = 'unsigned long getl(void *a0,int8 a1)'
+
+[[match]]
+name = 'gh1356 #4 on: and the load is an element of it'
+count = 1
+literal = 'return ((unsigned long *)a0)[a1];'
+
+[[match]]
+name = 'gh1356 #5 on: setl parameter is a void pointer'
+count = 1
+literal = 'void setl(void *a0,int8 a1,unsigned long a2)'
+
+[[match]]
+name = 'gh1356 #6 control: geti is typed uint4 * in both passes'
+count = 2
+literal = 'uint4 geti(uint4 *a0,int8 a1)'

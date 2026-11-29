@@ -202,6 +202,20 @@ pub const BUILTIN_SATURATED_MUL: uint4 = 0x10000038;
 pub const BUILTIN_BITFIELD_GET: uint4 = 0x10000039;
 /// (unlace) Built-in id for `bitfield_set(x, y, s, w)`, `x` with the `w` bits from bit `s` replaced by `y`'s low `w` bits (`bitfieldarith`).
 pub const BUILTIN_BITFIELD_SET: uint4 = 0x1000003a;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_CSR: uint4 = 0x10000080;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_write_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_WRITE_CSR: uint4 = 0x10000081;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_write_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_WRITE_CSR: uint4 = 0x10000082;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_set_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_SET_CSR: uint4 = 0x10000083;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_set_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_SET_CSR: uint4 = 0x10000084;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_read_clear_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_READ_CLEAR_CSR: uint4 = 0x10000085;
+/// (unlace `riscvcsr`) Built-in id for the RISC-V CSR access `riscv_clear_csr`; operand 0 is the CSR number.
+pub const BUILTIN_RISCV_CLEAR_CSR: uint4 = 0x10000086;
 /// (unlace) Built-in ids for the atomic read-modify-write builtins one locked x86
 /// instruction, AArch64 LSE atomic or RISC-V AMO lifts to (`unlace_atomics`), in
 /// [`ATOMIC_BUILTINS`] order.
@@ -1538,6 +1552,27 @@ impl UserOpManage {
             }
             BUILTIN_BITFIELD_SET => {
                 UserPcodeOp::new_unspecialized(b"bitfield_set", BUILTIN_BITFIELD_SET as int4)
+            }
+            BUILTIN_RISCV_READ_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_csr", BUILTIN_RISCV_READ_CSR as int4)
+            }
+            BUILTIN_RISCV_WRITE_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_write_csr", BUILTIN_RISCV_WRITE_CSR as int4)
+            }
+            BUILTIN_RISCV_READ_WRITE_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_write_csr", BUILTIN_RISCV_READ_WRITE_CSR as int4)
+            }
+            BUILTIN_RISCV_READ_SET_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_set_csr", BUILTIN_RISCV_READ_SET_CSR as int4)
+            }
+            BUILTIN_RISCV_SET_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_set_csr", BUILTIN_RISCV_SET_CSR as int4)
+            }
+            BUILTIN_RISCV_READ_CLEAR_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_clear_csr", BUILTIN_RISCV_READ_CLEAR_CSR as int4)
+            }
+            BUILTIN_RISCV_CLEAR_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_clear_csr", BUILTIN_RISCV_CLEAR_CSR as int4)
             }
             BUILTIN_STRCPY => {
                 let ptr_size = types.get_size_of_pointer();

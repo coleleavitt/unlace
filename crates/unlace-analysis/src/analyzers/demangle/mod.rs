@@ -83,6 +83,7 @@ pub mod cppsig;
 pub mod lambda;
 // (unlace) Swift demangling (`$s` stable mangling + the ObjC runtime's `_Tt` names).
 mod msvcsig;
+pub mod stl;
 pub mod swift;
 
 /// `GnuDemangler.GLOBAL_PREFIX` (`GnuDemangler.java:35`).

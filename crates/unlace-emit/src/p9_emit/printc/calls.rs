@@ -345,6 +345,12 @@ impl PrintC {
             }
         }
         if self.out_lang == crate::lang::OutLang::C
+            && let Some(fold) = self.itanium_throw_folds.get(&op).cloned()
+        {
+            self.push_itanium_throw_fold(fd, arch, op, &fold);
+            return;
+        }
+        if self.out_lang == crate::lang::OutLang::C
             && arch.unlace_options.get::<crate::analysisgates::Msvceh>().0
         {
             let callee = self.call_callee_name(fd, op);
@@ -662,6 +668,45 @@ impl PrintC {
             self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
         }
         self.push_vn_ir_m(fd, arch, obj, op, m);
+    }
+
+    /// (unlace `itaniumthrowfold`) `throw T(args)` for a `__cxa_throw` whose allocate and
+    /// constructor calls fold into it. The constructor's arguments after the object print
+    /// in their own order, as the call would print them.
+    pub(super) fn push_itanium_throw_fold(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+        fold: &crate::itaniumthrowfold::ThrowFold,
+    ) {
+        self.push_op(&super::super::msvcthrow::THROW, Some(op_key(op)));
+        self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
+        self.push_atom(&Atom::with_op(
+            fold.class.clone(),
+            TagType::OpToken,
+            crate::printlanguage::SyntaxHighlight::type_color,
+            op_key(op),
+        ));
+        let args: Vec<crate::context::VarnodeId> = fd
+            .obank()
+            .get(fold.ctor_op)
+            .map(|c| (2..c.num_input()).filter_map(|i| c.get_in(i)).collect())
+            .unwrap_or_default();
+        if args.is_empty() {
+            self.push_atom(&Atom::syntax(
+                "",
+                TagType::BlankToken,
+                crate::printlanguage::SyntaxHighlight::no_color,
+            ));
+            return;
+        }
+        for _ in 1..args.len() {
+            self.push_op(&tokens::COMMA, Some(op_key(op)));
+        }
+        for vn in args {
+            self.push_vn_ir(fd, arch, vn, op);
+        }
     }
 
     /// (unlace `structassign`) `*dst = *src` for a whole-struct `memcpy`: each side

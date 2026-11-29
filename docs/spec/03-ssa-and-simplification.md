@@ -4313,6 +4313,9 @@ definitions gives up the same way. Two sides with the same base decide `==` and
 The rule runs when either this option or `opaquepredicate` is on; the
 `CBRANCH` identical-arms proof still needs `opaquepredicate`.
 
+**sccp** —
+`crates/unlace-bandb/src/p3_dataflow/sccpfold.rs` (`ActionSccpFold`, group `unreachable`, run right after `ActionDeterminedBranch`), over the solver in `crates/unlace-bandb-base/src/p3_dataflow/sccp.rs`. With `option sccp on` (default off) the function is lowered to a graph of its values, blocks and terminators. Copies, phis, and the integer arithmetic and comparisons (`INT_ADD` through `INT_LESSEQUAL`, `INT_2COMP`, `INT_NEGATE`, `INT_ZEXT`) become operations evaluated on unsigned values and wrapped to their output width; every other output, such as a LOAD, a call result or a function input, is unknown. A CBRANCH takes only the arm its constant condition selects, and a phi meets only the inputs that arrive over an executable edge. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. A function with a block that has more than two successors, or two without a CBRANCH, is left unchanged, as is any function during jump-table recovery. A constant that reaches a join only through a dead arm is caught, which `condconst` and `ActionDeterminedBranch` cannot see. Not yet done: the symbolic base-plus-offset lattice from issue #1347 (the comparison-level part is `opaqueoffset`), and the datatest and speed measurement before any default change.
+
 **opaquepredicate** —
 `crates/unlace-bandb/src/p3_dataflow/opaquepredicate.rs
 (RuleOpaquePredicate)`, oppool1, fires on INT_EQUAL, INT_NOTEQUAL, INT_LESS,
@@ -4604,6 +4607,9 @@ the Windows loader writes there. The action also folds to zero any varnode whose
 consumed bits and nonzero mask are
 disjoint (skipping constants and COPYs of nonzero constants, which would
 recurse).
+
+With `nzmknown on` (off by default), `ActionNonzeroMask` calls `calc_nz_mask_with(true)`: each integer add, subtract, and, or, xor or left shift by a constant has its mask intersected with the known-bits transfer over its inputs (`substrate/knownbits.rs`, `op.rs::refine_nz_mask`). A constant input is exact; any other input is known zero exactly where its own mask is zero. Both masks over-approximate the nonzero bits, so the intersection is sound and never wider than the local rule's; the option changes masks only, never which varnodes exist.
+
 With `stackalias on`, physical frame writes held by the opt-in P6 policy retain
 that hold across this pass (chapter [06](06-variables-and-merge.md)). Clearing a
 hold that dead-code elimination immediately reinstates would prevent the main
@@ -5011,7 +5017,7 @@ prefix of bits that first reached that state (kept with each state) plus the
 inputs of the current bit, so the refuting leaves are reported with the bits
 above the differing one zero. None differing at any bit is a proof at that
 width. More than 1024 states, a product, or a
-multiplier too wide means no proof and no rewrite.
+multiplier too wide means no proof from the circuit. Then, when the leaves hold at most 16 bits in all (`n * bits <= 16`), every input is walked and the two words compared directly, which is a proof at that width with no circuit to build (`enum_equal`). The egraph takes the same enumeration when the circuit gives no answer, and records that rewrite as proved. Wider, `enum_equal` tries each leaf at its boundary values (0, 1, all ones, the top bit, all ones less one, and the top bit cleared) in every combination for up to four leaves, then 256 pseudo-random inputs. A differing input refutes the candidate; agreement proves nothing, so a wide candidate that the circuit cannot settle stays refused.
 
 The replacement is applied only when it has fewer ops than the tree and 64
 pseudo-random full-width evaluations agree with it. The new ops go before the
@@ -5038,6 +5044,10 @@ two non-constant terms in a nonlinear tree, and more than three leaves there.
 ### Wide linear MBA (`option mbawide`, default off)
 
 With `mba on`, a linear MBA over more than six leaves is simplified when `mbawide` is also on, up to sixteen leaves (`MAX_WIDE_LEAVES` in `crates/unlace-bandb-base/src/p3_dataflow/mba.rs`). The reading is the one `mba` uses: the tree is evaluated on the `2^n` points where each leaf is 0 or 1, Möbius-inverted into conjunction-basis coefficients, and rebuilt from the groups of leaves that share a term (`simplify_wide`). The coefficient pass costs `2^n` evaluations of the tree, so its cost is bounded by the 48-node tree limit times `2^16`. A group of more than six leaves keeps its conjunction terms, because its truth table no longer fits the six-leaf table code; that form is exact. The same-terms check over bitwise tables is skipped above six leaves, and the strict op-count decrease with the 64 random full-width evaluations bounds the rewrites. The theorem behind the linear reading (two linear MBAs equal on the 0/1 points are equal at every width) does not depend on the leaf count, so no proof is added. Nonlinear and polynomial trees, and the `egraph` option, stay at six leaves.
+
+### Nonlinear MBA table (option `mbaoracle`, default off)
+
+With `mba on` and `mbaoracle` on, a nonlinear tree over four to six leaves (`ORACLE_MIN_LEAVES` to `MAX_LEAVES`, `crates/unlace-bandb-base/src/p3_dataflow/mbaoracle.rs`) is looked up in a checked-in table, `mbaoracle_table.toml`, generated by `tools/mba_oracle_gen.py`. The key is a fingerprint of the tree's function: its values on the `2^n` 0/1 points of its leaves, then on 16 full-width probes from a fixed splitmix64 sequence, folded to one u64 by FNV-1a. The entry gives the cheapest expression the generator enumerated with that function. A hit is a candidate only: it must have fewer ops than the tree, agree with it on 64 random full-width inputs, and be proven equal at the tree's width by `prove_equal` or `enum_equal`. A missing, stale or colliding entry therefore only misses or is rejected; it never changes output without passing these gates. Constants inside the tree are not leaves, so a tree with a constant does not match an entry. Leaves are keyed in the order the tree gives them, so a table hit needs that order to match the generator's; the table is canonical for its own order only. Trees of three or fewer leaves keep the closed forms of `nonlinear_simplify`.
 
 ## (unlace) Equality saturation over MBA trees — `option egraph`, default off
 
@@ -5250,4 +5260,6 @@ and `forward_slice` follows each reader's output transitively through `descend_i
 visited set, so MULTIEQUAL cycles terminate. The slice holds the ops and values reached and never
 changes the function: no op is inserted, removed or rewritten, and the printed text is unaffected.
 The slice stops at a call's output, since the callee's body is outside this function. It has no
-pipeline caller and no option; exposing it through `decompile` output or a subcommand is the next step.
+pipeline caller and no option on the `decompile` output. `unlace slice` (see `docs/cli.md`) is the
+only caller: it asks the console for one slice of the decompiled SSA and prints it on stderr, and
+the `decompile` text is unchanged.

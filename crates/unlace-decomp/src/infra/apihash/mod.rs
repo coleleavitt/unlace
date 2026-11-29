@@ -8,7 +8,7 @@
 //! [`loops::recognize_api_hash_loops`] finds the hash loops, and [`seed`] reports
 //! them behind the default-off `apihash` option.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use unlace_num::opcodes::OpCode;
 
@@ -115,28 +115,95 @@ pub fn resolve_hash(algo: HashAlgo, target: u32, names: &[&str]) -> Option<Strin
 
 pub mod loops;
 
-/// Report each API-hash loop in the fresh p-code of `fd` as a warning on the
-/// function, when the `apihash` option is on. Off by default: the seed returns
+/// Report API-hash evidence in the fresh p-code of `fd` as warnings on the
+/// function, when the `apihash` option is on. Two kinds: each loop header that
+/// hashes (DJB2 or ROR13), and each 32-bit constant compared for equality that
+/// resolves, under one of the three hash algorithms, to a known name (the
+/// API roster plus the global symbol names). Off by default: the seed returns
 /// before reading any block, so default output does not change.
 pub fn seed(arch: &Architecture, fd: &mut Funcdata) {
     if !arch.unlace_options.get::<crate::analysisgates::ApiHash>().0 {
         return;
     }
-    let Some(cfg) = hash_cfg(fd) else {
-        return;
-    };
     let entry = fd.get_address().clone();
-    for finding in loops::recognize_api_hash_loops(&cfg) {
-        let algo = match finding.algo_hint {
-            HashAlgo::Ror13 => "ROR13",
-            HashAlgo::Djb2 => "DJB2",
-            HashAlgo::Crc32 => "CRC32",
-        };
+    if let Some(cfg) = hash_cfg(fd) {
+        for finding in loops::recognize_api_hash_loops(&cfg) {
+            fd.warning(
+                &format!(
+                    "api-hash loop ({}) at block {}",
+                    algo_label(finding.algo_hint),
+                    finding.loop_header.0
+                ),
+                &entry,
+            );
+        }
+    }
+    for (value, name, algo) in resolved_constants(fd) {
         fd.warning(
-            &format!("api-hash loop ({algo}) at block {}", finding.loop_header.0),
+            &format!(
+                "api-hash constant {value:#010x} resolves to {name} ({})",
+                algo_label(algo)
+            ),
             &entry,
         );
     }
+}
+
+/// The name a finding prints for `algo`.
+fn algo_label(algo: HashAlgo) -> &'static str {
+    match algo {
+        HashAlgo::Ror13 => "ROR13",
+        HashAlgo::Djb2 => "DJB2",
+        HashAlgo::Crc32 => "CRC32",
+    }
+}
+
+/// The 32-bit constants that `fd` compares for equality, each resolved to a
+/// name under every algorithm: (constant, name, algorithm).
+fn resolved_constants(fd: &Funcdata) -> Vec<(u32, String, HashAlgo)> {
+    let values = compare_constants(fd);
+    if values.is_empty() {
+        return Vec::new();
+    }
+    let mut names: BTreeSet<String> = API_NAMES.iter().map(|name| name.to_string()).collect();
+    if let Some(globals) = fd.get_arch().global_name_scope() {
+        names.extend(globals.symbol_names().map(str::to_string));
+    }
+    let roster: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut out = Vec::new();
+    for &value in &values {
+        for algo in [HashAlgo::Ror13, HashAlgo::Djb2, HashAlgo::Crc32] {
+            if let Some(name) = resolve_hash(algo, value, &roster) {
+                out.push((value, name, algo));
+            }
+        }
+    }
+    out
+}
+
+/// The distinct 4-byte constants that an equality or inequality compares with.
+fn compare_constants(fd: &Funcdata) -> BTreeSet<u32> {
+    let mut values = BTreeSet::new();
+    for op_id in fd.obank().iter_alive() {
+        let Some(op) = fd.obank().get(op_id) else {
+            continue;
+        };
+        if !matches!(
+            op.code(),
+            OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL
+        ) {
+            continue;
+        }
+        for slot in 0..op.num_input() {
+            let Some(vn) = op.get_in(slot).and_then(|vid| fd.vbank().get(vid)) else {
+                continue;
+            };
+            if vn.is_constant() && vn.get_size() == 4 {
+                values.insert(vn.get_offset() as u32);
+            }
+        }
+    }
+    values
 }
 
 /// The block index of `block`, the key [`HashBlockId`] uses.

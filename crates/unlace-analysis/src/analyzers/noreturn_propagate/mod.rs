@@ -855,7 +855,8 @@ fn import_base_name(name: &[u8]) -> &[u8] {
 /// `-1` pseudo-handle stored as the argument (`push -1`, `mov dword [esp],-1`,
 /// `or rcx,-1`, `mov rcx,-1`) settles it; otherwise eax/rax stored as the
 /// argument (`push eax`, `mov [esp],eax`, `mov rcx,rax`) must come from a
-/// `call [GetCurrentProcess]` with only argument stores in between. The exit code
+/// `call [GetCurrentProcess]` with only argument stores and loads into other
+/// registers in between. The exit code
 /// (the second argument) is not checked: an immediate or, on i386, a register
 /// pushed or stored as `[esp+4]`, on either side of the handle store.
 fn terminates_current(
@@ -928,7 +929,11 @@ fn terminates_current(
                         0x04
                     ]
             );
-        if !imm_arg && !exit_code_reg {
+        // A load into a register other than eax (`mov edx, [ebp+8]`, 8b /r with a
+        // non-zero reg field) sits between the handle store and the code store in
+        // GCC output; it cannot change eax, so it is allowed after the handle.
+        let other_load = !wide && handle && matches!(b, [0x8b, m, ..] if (m >> 3) & 7 != 0);
+        if !imm_arg && !exit_code_reg && !other_load {
             return false;
         }
     }

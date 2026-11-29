@@ -346,7 +346,7 @@ fn descriptor_stride(img: &GoImage, t: &GoType) -> Option<u64> {
             type_base + 4 * width,
             slice_len(t.vma + type_base + width)? * 8,
         ),
-        KIND_MAP => (type_base + img.map_record(), 0),
+        KIND_MAP => (type_base + 11 * width, 0),
         KIND_POINTER | KIND_SLICE => (type_base + width, 0),
         KIND_STRUCT => (
             type_base + 4 * width,

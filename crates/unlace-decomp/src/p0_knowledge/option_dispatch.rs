@@ -643,7 +643,6 @@ unlace_options! { self, p1;
     "irverify" => registered!(crate::irverifyopt::IrVerifyPasses),
     "cppsig" => registered!(crate::cppsig::CppSigMode),
     "cppclassargs" => registered!(crate::cppsig::CppClassArgs),
-    "cppstlnames" => registered!(crate::cppsig::CppStlNames),
     "dwarfglobaltypes" => registered!(crate::analysisgates::Dwarfglobaltypes),
     "dwarfbreglocals" => registered!(crate::analysisgates::Dwarfbreglocals),
     "dwarfdecls" => registered!(crate::analysisgates::Dwarfdecls),

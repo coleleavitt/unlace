@@ -471,6 +471,17 @@ fn accepted(placement: Placement, shape: &Shape, cur: u64, ext: u64, pointer_siz
     elem != PrimKind::Ptr
 }
 
+crate::unlace_flag!(
+    /// (unlace `objwiden`) Retype a whole global or frame object from its
+    /// recorded accesses (`p5_types/objectwiden.rs`). Default off: the rules
+    /// exist but nothing feeds them yet, so this option changes no output.
+    ObjectWiden,
+    "objwiden",
+    "whole-object retyping",
+    unset: false,
+    shipped: false
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

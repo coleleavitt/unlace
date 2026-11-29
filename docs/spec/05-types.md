@@ -4615,3 +4615,11 @@ name a structural shape hash gets is the canonical name for that shape (`shape_h
 The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
 name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
 judgement call and ships default off. Without `pdbtypes` it does nothing.
+
+### Whole-object retyping (`objectwiden.rs`, default off)
+
+A global or frame object that is read or written past its declared size, or through a variable index, is retyped as a whole: an array of its access size, an array of structs when the accesses repeat with a common period, or a struct with one `fld_N` member per distinct offset and `_BYTE[n]` filler for the holes. The rules are the Hex-Rays object widening (`sub_27E790` records the accesses, `sub_27AE10` synthesizes the type, `sub_27BC20` decides whether to take it).
+
+The pure rules live in `p5_types/objectwiden.rs`: `AccessMap`, `synthesize`, `widen` and the acceptance step, over plain access records. They are behind the `objwiden` option, which is **off by default**, and nothing calls them yet, so the option changes no output. The collection step (walking loads and stores on constant global addresses and frame offsets) and the reader that makes a retyped global visible to the printer are not written; the option stays off until both are, and until the datatests (675/675) and the stage corpus show no change with it off.
+
+Deviations from the origin port: a struct's size is the end of its last member, without alignment padding; arrays of structs are accepted.

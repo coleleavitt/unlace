@@ -454,6 +454,7 @@ unlace_options! { self, p1;
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),
     "charbyte" => registered!(crate::charbyte::CharByte),
+    "objwiden" => registered!(crate::objectwiden::ObjectWiden),
     "castarith" => registered!(crate::coreoptions::CastArith),
     "castindex" => registered!(crate::coreoptions::CastIndex),
     "ptrfromuse" => registered!(crate::ptrfromuse::PtrFromUseMode),

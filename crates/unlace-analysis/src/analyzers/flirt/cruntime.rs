@@ -6,8 +6,9 @@
 //! compiler-rt and libc++ for clang), so the signature files of that family are
 //! the ones an image of that compiler can link. [`super::load_sigs_for`] applies
 //! them first and reports when signature files were given but none is that
-//! runtime. Only the family is known: a signature header records no release, so
-//! a release mismatch inside the family is not detected. An image with a
+//! runtime. A signature header records a release only inside its library name
+//! (`libgcc 15.2.0`); when it does, a family file built for another release is
+//! reported too (see [`release_differs`]). A file without one is not. An image with a
 //! `rustc version` record is left alone, since its C-style records are linker
 //! stamps and its std signatures come from [`super::ruststdsigs`].
 
@@ -48,6 +49,24 @@ pub struct CRuntime {
     pub compiler: CCompiler,
     /// The dotted release number (`15.2.0`).
     pub version: String,
+}
+
+/// The dotted release a signature header's library name carries (`libgcc 15.2.0`),
+/// if any.
+pub fn sig_release(sig: &Signature) -> Option<String> {
+    version_token(&sig.header.library_name)
+}
+
+/// Whether a signature file names a release that differs from `image_version`.
+/// A file that names no release never differs.
+pub fn release_differs(sig: &Signature, image_version: &str) -> bool {
+    sig_release(sig).is_some_and(|s| !same_release(&s, image_version))
+}
+
+/// Whether two dotted releases agree on every component both spell, so `15`
+/// agrees with `15.2.0` and `13.2.0` does not agree with `15.2.0`.
+pub fn same_release(a: &str, b: &str) -> bool {
+    a.split('.').zip(b.split('.')).all(|(x, y)| x == y)
 }
 
 /// The C compiler named by the first C-style record of an ELF image's `.comment`.

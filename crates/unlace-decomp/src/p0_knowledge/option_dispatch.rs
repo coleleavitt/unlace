@@ -444,6 +444,7 @@ unlace_options! { self, p1;
     "signeddec" => registered!(crate::signeddec::SignedDec),
     "wideconst" => registered!(crate::wideconst::WideConst),
     "evmstorage" => registered!(crate::evmstorage::EvmStorage),
+    "evmselectors" => registered!(crate::evmselectornames::EvmSelectorNames),
     "selectmul" => registered!(crate::selectmul::SelectMul),
     "strcmpfold" => registered!(crate::strcmpfold::StrcmpFold),
     "elemptr" => registered!(crate::elemptr::ElemPtr),

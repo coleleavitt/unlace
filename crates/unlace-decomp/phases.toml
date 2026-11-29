@@ -9841,6 +9841,25 @@ tier = "transform"
 symptoms = "a go function that defers prints raw runtime.deferproc calls with no sign of the defer|a go function with recover() in a deferred closure does not say it recovers|a deferred call's target is not named where the function starts"
 
 [[settable]]
+option = "godeferexit"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "warning-style"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-1280-go-defer"
+summary = "(unlace `godeferexit`) Print a Go function's deferred calls at its exits. Go runs the defers a frame registered when it returns, last registered first. With the option on, a function on a Go image that calls runtime.deferproc with a constant funcval prints one `name(...);` statement line before each return that the registration reaches: its block dominates the return's block, or it sits earlier in the return's own block. The raw runtime.deferproc call still prints. Opaque funcvals are not named, and open-coded defers call no deferproc so they get no line."
+use_when = "Off by default: it adds statement lines before returns, which a diff against the default output shows. Turn on for a Go binary to see what runs at each exit without reading the defer chain. Calls are named with the argument list elided."
+example = "option godeferexit on"
+source_decompiler = "unlace"
+inspiration = "Go cmd/compile defer lowering (deferreturn runs the frame's defers at each exit); the archived unlace driver's go_defer_sites"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = "a go function that defers shows its deferred call only at the registration and not at the exits|a deferred call that runs on every return prints in one place only"
+
+[[settable]]
 option = "condcallpush"
 values = "on|off"
 default = "on"

@@ -4615,3 +4615,19 @@ such symbol and the shifted offsets land on at least two
 (`analyzers::dwarf::dwarfcfacalib::choose_delta`). A shift is applied by re-seeding
 the parked locals and decompiling again. Leaf functions and aggregate records keep
 their raw offsets in this version.
+
+### (unlace) `straightenpairs` -- two aligned stack words as one 8-byte hint
+
+Option `straightenpairs` (default **off**, issue #1170). The stack-layout merge
+(`crates/unlace-middle/src/p6_variables/varmap.rs`, `ScopeLocal::restructure`)
+keeps one `RangeHint` per stack word. With the option on, two adjacent 4-byte
+hints at `sstart` and `sstart + 4`, with `sstart` on an 8-byte boundary, both
+fixed, unlocked, and of unknown or integer metatype, join into one 8-byte hint
+of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
+`join`). The join runs only in the non-overlapping branch, before
+`attempt_join`.
+
+The Hex-Rays callback this mirrors also requires the joined type to read back as
+one whole at the use's offset. unlace does not check that yet: the predicate
+sees no use, so the option is a reading of alignment and adjacency. Measure on
+the run lane before flipping it on by default.

@@ -526,6 +526,11 @@ walk (`unlace_ptrfromuse::pointer_from_local_use`) to a pointer-width value a `C
 and the walk finds a memory-base use and no refusing use, a `void *` candidate is folded by
 `type_order` (`folds_over`). A pointer, float or composite vote keeps its type.
 
+With `option ptrfromscaled on` (default off), the `ptrfromuse` walk passes through an `INT_ADD`
+whose variable addend is a scaled index (`INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
+k > 1), so `base + (i << 2)` reaches the LOAD or STORE it feeds and the parameter can be a pointer.
+Upstream treats that variable addend as neutral.
+
 With `option lvarvote on` (default off), a local whose votes disagree is decided by a weighted
 ballot instead of the `type_order` fold. `get_local_type` collects one vote per op that writes the
 Varnode (its output type) and one per op that reads it (its `input_type_local`). When every vote is
@@ -4555,8 +4560,8 @@ by scanning edge values of the width (zero, one, the sign bit and its neighbours
 all ones) for the first value on which the readings disagree: the sign bit for
 signed against unsigned, and the bit pattern of one for a float against a signed
 integer (a denormal float against the integer one). Each witness is filed in a
-run-wide ledger (`TypeVoteCell`) with the function, the high variable and the
-reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
+run ledger (`VOTE_RECORDS`, one per thread, in `typevote.rs`) with the function, the
+high variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
 output. Explaining a choice made by another pass (an MBA candidate or a type
 pass), and writing the ledger into the printed output, are not yet done.
 
@@ -4581,3 +4586,15 @@ per function to stderr (`summary_line`), called from `PrintC::emit_function_body
 flip decision waits for a measurement of these counts over the corpus. A pointer
 compared unsigned and offset by a signed index reads as `Pointer`, not `Conflict`; the
 index's signedness is not recovered. Whether this beats the vote is the open measurement.
+
+
+## PDB cross-module struct names (`pdbunify`, default off)
+
+With `pdbtypes` on and `pdbunify` on, the `pdbtypes` pass also reads the PE siblings beside the image
+(the other `.dll` and `.exe` files in its directory: at most 64, each at most 256 MiB, in file-name order).
+Each sibling whose own `.pdb` passes the fingerprint gate contributes its complete struct types. The first
+name a structural shape hash gets is the canonical name for that shape (`shape_hash` in
+`analyzers/pdb/pdbshape.rs`: field names, offsets and nested shapes count, the struct's own name does not).
+The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
+name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
+judgement call and ships default off. Without `pdbtypes` it does nothing.

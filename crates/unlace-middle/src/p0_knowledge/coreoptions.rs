@@ -81,6 +81,19 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `spsolvewrite`) Under `spsolve`, record the stack-pointer delta the
+    /// whole-function solve pins at each instruction that sets the stack pointer to
+    /// something unreadable, on the function's override, and flow the function again
+    /// once when that changes the record (`p4_calls/spsolve.rs`). Nothing reads the
+    /// record yet, so the output does not change. Default off.
+    SpSolveWrite,
+    "spsolvewrite",
+    "x86-32 stack-pointer write-back",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace `noretfirst`) Guard clauses that end in a no-return call print first: P8's
     /// `ruleBlockIfNoExit` breaks a tie between two terminal arms toward the arm that ends in a
     /// no-return call, and the C syntax tree prints the arm of an `if`/`else` that never falls

@@ -62,10 +62,12 @@ use unlace_num::pcoderaw::VarnodeData;
 use unlace_analysis::flirt::rustprofiles::{
     ImageReport as RustProfileReport, Request as RustProfileRequest,
 };
+use unlace_analysis::loader::format::lua::LuaChunk;
 use unlace_analysis::loadimage_cil::image::CilLoadImage;
 use unlace_analysis::loadimage_cil::{
     CIL_BASE, CIL_LANGUAGE, CLI_PROBE_LEN, CilImage, has_cli_header, is_cil_image,
 };
+use unlace_analysis::loadimage_lua::{LuaLoadImage, lua_language};
 use unlace_analysis::loadimage_mz::{MZ_LANGUAGE, MzImage, is_mz_dos_image};
 use unlace_analysis::loadimage_object::{ObjectLoadImage, PE_MACHINES, is_arm32_language};
 use unlace_analysis::loadimage_te::{TE_PROBE_LEN, TeLoadImage, is_te_image};
@@ -4352,6 +4354,12 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
                 .get::<unlace_decomp::analysisgates::DwarfLines>()
                 .0
         }
+        // Default-OFF (changes the output): gated by `btf_types`.
+        "btf_types" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::BtfTypes>()
+                .0
+        }
         "cvftrace" => {
             arch.unlace_options
                 .get::<unlace_decomp::analysisgates::CvfTrace>()
@@ -4414,6 +4422,11 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
         "flirt" => {
             arch.unlace_options
                 .get::<unlace_decomp::coreoptions::Flirt>()
+                .0
+        }
+        "peforwardnames" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::PeForwardNames>()
                 .0
         }
         "syscallwrappers" => {
@@ -5726,6 +5739,12 @@ pub(crate) fn bootstrap_image(
     } {
         let _load = enter_load(options, from_env);
         bootstrap_cil(path, image, languages)
+    } else if let Some(bytes) = {
+        let _load = enter_load(options, from_env);
+        file_lua_chunk(path, target)
+    } {
+        let _load = enter_load(options, from_env);
+        bootstrap_lua_bytes(path, &bytes, target, languages)
     } else if let Some(bytes) = file_wasm_module(path) {
         let _load = enter_load(options, from_env);
         bootstrap_wasm_bytes(path, &bytes, target, languages)
@@ -5885,6 +5904,67 @@ pub(crate) fn bootstrap_wasm_bytes(
     program.analysis_code_space = Some(code_space);
     program.loader_data_objects = loader_data_objects;
     program.pending_analysis = vec![("wasm", facts)];
+    program.read_loader_symbols()?;
+    apply_readonly_ranges(&mut program, &readonly_ranges);
+    program.arch_mut().litpool_const = Rc::new(litpool_const);
+    Ok(program)
+}
+
+/// The file's bytes when it is a Lua `luac` chunk and the Lua route is switched
+/// on (the `lua` option). A named target, if any, must be a Lua language.
+fn file_lua_chunk(path: &str, target: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if !unlace_decomp::luachunk::lua_enabled() {
+        return None;
+    }
+    if let Some(language) = unlace_analysis::loadimage_object::explicit_language_target(target) {
+        if !language.starts_with("Lua:") {
+            return None;
+        }
+    }
+    let mut head = [0u8; 4];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if !unlace_analysis::loader::format::lua::is_lua_chunk(&head) {
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
+/// Bootstrap a Lua chunk. Its prototypes and string constants are one flat image
+/// (`unlace_analysis::loadimage_lua`); instructions stay raw and decode as the
+/// Lua processor of the chunk's own version.
+pub(crate) fn bootstrap_lua_bytes(
+    path: &str,
+    bytes: &[u8],
+    target: &str,
+    languages: &(impl Languages + ?Sized),
+) -> UnlaceResult<ConsoleProgram> {
+    let chunk = LuaChunk::parse(bytes)
+        .map_err(|error| UnlaceError::lowlevel(format!("Lua chunk: {error}")))?;
+    let language = lua_language(chunk.header.version);
+    let requested =
+        unlace_analysis::loadimage_object::explicit_language_target(target).unwrap_or("");
+    if !requested.is_empty() && requested != language {
+        return Err(UnlaceError::lowlevel(format!(
+            "this Lua chunk decodes only as {language}, not {requested}"
+        )));
+    }
+    let registry = build_registry();
+    let mut loader = LuaLoadImage::new(path, &chunk)
+        .map_err(|error| UnlaceError::lowlevel(format!("Lua chunk: {error}")))?;
+    let mut sleigh = build_sleigh_for_loader(path, "", languages, &registry, language, None)?;
+    let code_space = default_code_space(&sleigh)?;
+    loader.attach_to_space(Rc::clone(&code_space));
+    let readonly_ranges = loader_readonly_ranges(&loader, sleigh.base().unwrap().manage());
+    let litpool_const =
+        unlace_decomp::litpoolconst::code_const_ranges(&LoadImage::get_segments(&loader), &[]);
+    let symbols = read_loader_symbols_generic(&loader);
+    sleigh.base_mut().unwrap().set_loader(Box::new(loader));
+
+    let description = sleigh.base().unwrap().get_description().to_string();
+    let mut program = empty_program(sleigh, registry, ProgramContainer::Raw, description);
+    program.symbols = SymbolStream::from_loader(symbols);
+    program.analysis_code_space = Some(code_space);
     program.read_loader_symbols()?;
     apply_readonly_ranges(&mut program, &readonly_ranges);
     program.arch_mut().litpool_const = Rc::new(litpool_const);
@@ -9560,6 +9640,38 @@ fn commit_analysis_output(
         );
     }
 
+    // 8c. (unlace `dwarfbreglocals`) DWARF stack locals named through a register-
+    //     or CFA-relative location join the locals of `dwarfscopes`; a DWARF
+    //     constant (`DW_OP_implicit_value`) is recorded as a function-header
+    //     comment with its value. Both come from the DWARF pass and are read
+    //     only when the option is on.
+    if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Dwarfbreglocals>()
+        .0
+    {
+        for fact in out.dwarf_breg_locals {
+            prog.dwarf_locals
+                .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
+        }
+        for fact in out.dwarf_const_locals {
+            let fad = Address::new(Rc::clone(code_space), fact.func_addr);
+            let hex: String = fact
+                .value
+                .iter()
+                .rev()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let text = format!("DWARF constant {} = 0x{hex}", fact.name);
+            prog.arch_mut().commentdb.add_comment_no_duplicate(
+                unlace_decomp::comment::comment_type::HEADER,
+                &fad,
+                &fad,
+                &text,
+            );
+        }
+    }
     crate::fidproto::apply(prog, code_space, out.fid_prototypes);
 
     // 10. (unlace `thunknames`) A renamed jump thunk takes its target's prototype,

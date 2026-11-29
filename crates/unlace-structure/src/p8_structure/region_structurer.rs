@@ -148,9 +148,55 @@ impl OptionRegionStructure {
 /// `CollapseStructure` path does.  Returns `Ok((false, _))` if the graph could not
 /// be collapsed to a single structured root (the caller re-seeds and falls back to
 /// `CollapseStructure` — the flips are then irrelevant and discarded).  Never panics.
+/// Region structurer with the `domemit` second opinion (issue #1261). When `domemit` is off
+/// this is exactly [`run_region_structurer`]. When it is on and the region result has gotos,
+/// the structurer is re-run on a re-seeded copy with components in dominator postorder, and the
+/// result with fewer gotos is kept. Ties keep the region result.
+pub fn run_region_structurer_best(
+    data: &mut Funcdata,
+    deadline: Option<std::time::Instant>,
+) -> UnlaceResult<(bool, Vec<BlockId>)> {
+    let dom = data.get_arch().unlace_options.get::<DomEmit>().0;
+    if !dom {
+        return run_region_structurer(data, deadline);
+    }
+    let (ok, flips) = run_region_structurer(data, deadline)?;
+    if !ok {
+        return Ok((false, flips));
+    }
+    let root = data.sblocks_root();
+    let region_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
+    if region_gotos == 0 {
+        return Ok((true, flips));
+    }
+    data.reseed_sblocks_copy();
+    crate::javatry::drop_throws_edges(data);
+    let (dom_ok, dom_flips) = run_region_structurer_with(data, deadline, true)?;
+    if dom_ok {
+        let root = data.sblocks_root();
+        let dom_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
+        if dom_gotos < region_gotos {
+            return Ok((true, dom_flips));
+        }
+    }
+    // The dominator order did not win: rebuild the region result.
+    data.reseed_sblocks_copy();
+    crate::javatry::drop_throws_edges(data);
+    run_region_structurer(data, deadline)
+}
+
+/// Region structurer over the seeded `sblocks` graph, components in list order.
 pub fn run_region_structurer(
     data: &mut Funcdata,
     deadline: Option<std::time::Instant>,
+) -> UnlaceResult<(bool, Vec<BlockId>)> {
+    run_region_structurer_with(data, deadline, false)
+}
+
+fn run_region_structurer_with(
+    data: &mut Funcdata,
+    deadline: Option<std::time::Instant>,
+    dom_order: bool,
 ) -> UnlaceResult<(bool, Vec<BlockId>)> {
     // ---- 1. Region identification over the real CFG (W7 adapter proof) --------
     // recursive_structurer._analyze runs the RegionIdentifier first; here it both
@@ -203,6 +249,13 @@ pub fn run_region_structurer(
                 .0,
         ),
     );
+
+    // (unlace) If-then false-clause arm gate (`regionifthenfalse`, default-OFF).
+    let if_then_false = data
+        .get_arch()
+        .unlace_options
+        .get::<crate::region_structurer::RegionIfThenFalse>()
+        .0;
 
     // ---- 1d. Read the cyclic loop-successor refinement gate (regionlooprefine) -
     // Opt-in (default-OFF).  When ON, a multi-exit / multi-latch / mid-entry loop
@@ -265,7 +318,9 @@ pub fn run_region_structurer(
         .with_complex_blocks(complex_blocks)
         .with_condfold_sets(condfold_sets)
         .with_loop_refine(loop_refine, cyclic_loops, bb_addr)
-        .with_edge_order(edge_order);
+        .with_edge_order(edge_order)
+        .with_dom_order(dom_order)
+        .with_if_then_false(if_then_false);
     let ok = st.structure(deadline)?;
     let flips = if ok {
         st.take_pending_flips()
@@ -412,6 +467,9 @@ struct RegionStructurer<'a> {
     /// changes WHICH goto is chosen when the structurer is already forced to emit one,
     /// which on reducible code never happens).
     edge_order: bool,
+    /// (unlace) If-then false-clause arm gate (`regionifthenfalse`, default-OFF).  When set,
+    /// `match_acyclic_ite` also folds a false-edge clause as `if (!cond) { clause }`.
+    if_then_false: bool,
     /// SAILR P1: front-leaf start addresses of switch-bodied natural loops whose
     /// boundary edges `try_fold_switch_loop` has virtualized to gotos (so the body
     /// is no longer detected as cyclic).  Once such a body collapses to a single
@@ -426,6 +484,12 @@ struct RegionStructurer<'a> {
     /// body components through this set and absorbs them into a `BlockInfLoop` once
     /// the switch + conditionals have folded.
     pending_body_addrs: std::collections::BTreeMap<uintb, std::collections::BTreeSet<uintb>>,
+    /// (unlace #1261, `domemit`) visit the components in dominator postorder rather than
+    /// list order. Set only by the second opinion in `run_region_structurer_best`.
+    dom_order: bool,
+    /// The components in the order the schema matchers visit them this round. Refreshed at the
+    /// top of each structuring round; `None` keeps list order.
+    comp_order: Option<Vec<BlockId>>,
 }
 
 impl<'a> RegionStructurer<'a> {
@@ -443,14 +507,29 @@ impl<'a> RegionStructurer<'a> {
             cyclic_loops: std::collections::BTreeMap::new(),
             bb_addr: std::collections::BTreeMap::new(),
             edge_order: false,
+            if_then_false: false,
             pending_inf_loops: std::collections::BTreeSet::new(),
             pending_body_addrs: std::collections::BTreeMap::new(),
+            dom_order: false,
+            comp_order: None,
         }
+    }
+
+    /// Attach the if-then false-clause gate (`regionifthenfalse`).
+    fn with_if_then_false(mut self, if_then_false: bool) -> Self {
+        self.if_then_false = if_then_false;
+        self
     }
 
     /// Attach the last-resort edge-virtualization ordering gate (`regionedgeorder`).
     fn with_edge_order(mut self, edge_order: bool) -> Self {
         self.edge_order = edge_order;
+        self
+    }
+
+    /// Attach the dominator-postorder component order gate (`domemit`, issue #1261).
+    fn with_dom_order(mut self, dom_order: bool) -> Self {
+        self.dom_order = dom_order;
         self
     }
 
@@ -680,7 +759,50 @@ impl<'a> RegionStructurer<'a> {
 
     /// The i-th live top-level component.
     fn component(&self, i: int4) -> BlockId {
+        if let Some(&bl) = self
+            .comp_order
+            .as_ref()
+            .and_then(|order| order.get(i as usize))
+        {
+            return bl;
+        }
         self.graph.block(self.graph_id).get_block(i)
+    }
+
+    /// Recompute the visit order of the live components for this round (`domemit`, issue
+    /// #1261). Edges are the out-edges between live components; the entry is the first
+    /// component with no incoming edge. With the gate off this clears the order, so list
+    /// order is used and the output is unchanged.
+    fn refresh_component_order(&mut self) {
+        if !self.dom_order {
+            self.comp_order = None;
+            return;
+        }
+        let n = self.size();
+        let comps: Vec<BlockId> = (0..n)
+            .map(|i| self.graph.block(self.graph_id).get_block(i))
+            .collect();
+        let index: std::collections::BTreeMap<BlockId, usize> = comps
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, bl)| (bl, i))
+            .collect();
+        let mut succs: Vec<Vec<usize>> = vec![Vec::new(); comps.len()];
+        for (i, &bl) in comps.iter().enumerate() {
+            let blk = self.graph.block(bl);
+            for e in 0..blk.size_out() {
+                if let Some(&j) = index.get(&blk.get_out(e)) {
+                    succs[i].push(j);
+                }
+            }
+        }
+        let entry = comps
+            .iter()
+            .position(|&bl| self.graph.block(bl).size_in() == 0)
+            .unwrap_or(0);
+        let order = crate::unlace_domemit::dominator_order(succs, entry);
+        self.comp_order = Some(order.into_iter().map(|i| comps[i]).collect());
     }
 
     /// Whether some live component can never join the others: it has no edges
@@ -759,6 +881,7 @@ impl<'a> RegionStructurer<'a> {
                 // Hang-guard: report non-convergence so the caller falls back.
                 return Ok(false);
             }
+            self.refresh_component_order();
             if self.has_stranded_component() {
                 if unlace_base::env::var_os("UNLACE_RS_DEBUG").is_some() {
                     eprintln!(
@@ -949,6 +1072,9 @@ impl<'a> RegionStructurer<'a> {
             if self.try_if_then_true_clause(bl)? {
                 return Ok(true);
             }
+            if self.if_then_false && self.try_if_then_false_clause(bl)? {
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -992,6 +1118,45 @@ impl<'a> RegionStructurer<'a> {
         }
         let graph_id = self.graph_id;
         self.graph.new_block_if_else(graph_id, bl, tc, fc);
+        Ok(true)
+    }
+
+    /// If-then with the clause on the false edge (Ghidra `ruleBlockIf`, `i == 0` arm).
+    /// Shape: `bl` has true successor `after` and false successor `clause`, the clause has a
+    /// single in-edge and a single out-edge, and it reconverges to `after`.  The condition is
+    /// negated (edges swapped; for a bblocks copy the CBRANCH flip is recorded in
+    /// `pending_flips`), so the clause is the true edge and the result is `BlockIf(!cond, clause)`.
+    /// Only a `BlockCopy` head is accepted: its CBRANCH is the one `pending_flips` realizes.
+    fn try_if_then_false_clause(&mut self, bl: BlockId) -> UnlaceResult<bool> {
+        let b = self.graph.block(bl);
+        if b.size_out() != 2 || b.is_switch_out() {
+            return Ok(false);
+        }
+        if b.get_out(0) == bl || b.get_out(1) == bl {
+            return Ok(false); // no loops
+        }
+        if b.is_goto_out(0) || b.is_goto_out(1) || !b.is_decision_out(0) || !b.is_decision_out(1) {
+            return Ok(false);
+        }
+        if !matches!(b.get_type(), crate::block::BlockType::Copy) {
+            return Ok(false);
+        }
+        let clause = b.get_false_out();
+        let after = b.get_true_out();
+        let cb = self.graph.block(clause);
+        if cb.size_in() != 1 || cb.size_out() != 1 {
+            return Ok(false);
+        }
+        if cb.is_switch_out() || cb.is_goto_out(0) {
+            return Ok(false);
+        }
+        if cb.get_out(0) != after {
+            return Ok(false); // the clause must flow into the true successor
+        }
+        // Negate the condition: swap the edges so the clause becomes the true edge.
+        self.negate_condition_rec(bl, true);
+        let graph_id = self.graph_id;
+        self.graph.new_block_if(graph_id, bl, clause);
         Ok(true)
     }
 
@@ -3436,6 +3601,34 @@ crate::unlace_flag!(
     RegionEdgeOrder,
     "regionedgeorder",
     "Region structurer H2 post-dominator + dominance-tiered edge-virtualization ordering",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace) Region structurer if-then with the clause on the FALSE edge (`ruleBlockIf`
+    /// `i == 0` arm).  A 2-out condition whose false successor is a single-in/single-out
+    /// clause that reconverges to the true successor is folded into `if (!cond) { clause }`:
+    /// the condition is negated (topology swap, plus the deferred CBRANCH flip recorded for
+    /// the bblocks copy) so the clause becomes the true edge, then wrapped as a `BlockIf`.
+    /// Without this arm the clause falls to virtualize-to-goto.  Option `regionifthenfalse`,
+    /// default-OFF opt-in: OFF ⇒ byte-identical to the true-clause-only schema.
+    RegionIfThenFalse,
+    "regionifthenfalse",
+    "Region structurer if-then with a false-edge clause (negated condition)",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace #1261) Dominator-postorder second opinion for the region structurer. When the
+    /// region result leaves gotos, `run_region_structurer_best` re-runs the structurer on a
+    /// re-seeded copy with its components visited in dominator postorder
+    /// (`unlace_domemit::dominator_order`), and keeps whichever result has fewer `goto`
+    /// blocks. Default-OFF: OFF ⇒ the region result is used unchanged, byte-identical.
+    DomEmit,
+    "domemit",
+    "Region structurer dominator-postorder second opinion (keeps the result with fewer gotos)",
     unset: false,
     shipped: false
 );

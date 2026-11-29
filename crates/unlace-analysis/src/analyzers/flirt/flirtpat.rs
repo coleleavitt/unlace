@@ -70,6 +70,9 @@ pub struct ObjectPatterns {
     pub data_names: BTreeSet<String>,
     /// Functions left out for having too few fixed bytes.
     pub short: usize,
+    /// Every function with a global name: its first public name and its size
+    /// in bytes, kept or left out alike. The size bound of `flirt make` reads it.
+    pub sizes: Vec<(String, usize)>,
 }
 
 impl FuncPattern {
@@ -163,6 +166,7 @@ pub fn patterns_from_object(data: &[u8]) -> Result<ObjectPatterns, String> {
         patterns: Vec::new(),
         data_names,
         short: 0,
+        sizes: Vec::new(),
     };
     for section in file.sections().filter(|s| s.kind() == SectionKind::Text) {
         let Ok(code) = section.data() else { continue };
@@ -183,6 +187,11 @@ pub fn patterns_from_object(data: &[u8]) -> Result<ObjectPatterns, String> {
             let end = sized.or(next).unwrap_or(code.len()).min(code.len());
             if start >= end {
                 continue;
+            }
+            if let Some((_, first)) = names.iter().min_by_key(|(weak, n)| {
+                (*weak, n.len() - n.trim_start_matches('_').len(), n.clone())
+            }) {
+                out.sizes.push((first.clone(), end - start));
             }
             let mut bytes: Vec<Option<u8>> = code[start..end].iter().map(|&b| Some(b)).collect();
             let mut refs = Vec::new();

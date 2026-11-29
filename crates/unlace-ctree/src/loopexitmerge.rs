@@ -1,0 +1,457 @@
+//! (unlace `loopexitmerge`) Merge a loop's second exit into its `break` exits.
+//!
+//! The shape: an infinite loop whose every `break` sits in one arm of `if (c)` and whose one
+//! `goto T` sits in the other arm. The arms hold only gotos and nested ifs, so they write
+//! nothing, and only a `break` leaves the loop through that `if`: after the loop `c` still
+//! holds its exit value. The goto becomes a `break`, and `if (c') goto T;` is inserted right
+//! after the loop, with `c' = c` when the goto is in the then arm and `c' = !c` otherwise. The
+//! break path then falls through to the rest unchanged, and the goto path reaches T as before.
+//!
+//! ```text
+//! while (1) { if (c) break; else goto T; }   =>   while (1) { if (c) break; else break; }
+//! rest;                                           if (!c) goto T;
+//!                                                 rest;
+//! ```
+//!
+//! Unlike the archived unlace-struct pass this works on the finished C tree, with no SSA index:
+//! the write check is structural (the arms contain no statement at all), so a condition whose
+//! inputs an arm could write is never merged. Gated by option `loopexitmerge` (default off).
+
+use crate::block::block_flags;
+use crate::context::BlockId;
+use crate::ctree::{CTree, ExprId, ExprKind, StmtId, StmtKind};
+
+crate::unlace_flag!(
+    /// Merge a loop's goto exit into its `break` exits (`loopexitmerge`).
+    LoopExitMerge,
+    "loopexitmerge",
+    "Loop exit merge: a goto out of an infinite loop folds into its breaks",
+    unset: false,
+    shipped: false
+);
+
+/// Bound on the rewrites of one tree. Each rewrite turns one loop goto into a break, so a real
+/// tree stays far below it; the bound keeps a malformed tree from looping.
+const MAX_REWRITES: usize = 256;
+
+/// One rewrite: the goto to turn into a break, and the guard to insert after its loop.
+#[derive(Clone, Copy, Debug)]
+struct Rewrite {
+    /// The sequence that holds the loop, and the loop's index in it.
+    loop_seq: StmtId,
+    loop_index: usize,
+    /// The goto in the loop body, and its target.
+    goto: StmtId,
+    target: BlockId,
+    /// The branch condition and whether the goto is in its then arm.
+    cond: ExprId,
+    goto_on_true: bool,
+}
+
+/// Merge the loop exits of `tree` wherever the shape holds; returns the number of gotos
+/// rewritten. Nothing changes when no loop has the shape.
+pub fn merge_loop_exits(tree: &mut CTree) -> usize {
+    let mut done = 0;
+    while done < MAX_REWRITES {
+        let Some(rewrite) = find_rewrite(tree) else {
+            break;
+        };
+        apply(tree, rewrite);
+        done += 1;
+    }
+    done
+}
+
+/// The first loop of `tree` that has the shape, in tree order.
+fn find_rewrite(tree: &CTree) -> Option<Rewrite> {
+    let root = tree.root()?;
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        if let StmtKind::Loop { body } = tree.stmt(id).kind
+            && let Some(rewrite) = plan(tree, root, id, body)
+        {
+            return Some(rewrite);
+        }
+        stack.extend(tree.children(id));
+    }
+    None
+}
+
+/// The rewrite of the loop `loop_id` (whose body is `body`), when its breaks and its one goto
+/// sit in the two arms of one `if` and both arms are pure control.
+fn plan(tree: &CTree, root: StmtId, loop_id: StmtId, body: StmtId) -> Option<Rewrite> {
+    let total = breaks_in(tree, body);
+    if total == 0 {
+        return None;
+    }
+    let (loop_seq, loop_index) = locate(tree, root, loop_id)?;
+    let mut branches = Vec::new();
+    flow_ifs(tree, body, &mut branches);
+    for branch in branches {
+        let StmtKind::If {
+            pre: None,
+            cond,
+            then,
+            els: Some(els),
+        } = tree.stmt(branch).kind
+        else {
+            continue;
+        };
+        let (goto_arm, break_arm, goto_on_true) =
+            if breaks_in(tree, then) == total && breaks_in(tree, els) == 0 {
+                (els, then, false)
+            } else if breaks_in(tree, els) == total && breaks_in(tree, then) == 0 {
+                (then, els, true)
+            } else {
+                continue;
+            };
+        if !is_pure(tree, goto_arm) || !is_pure(tree, break_arm) {
+            continue;
+        }
+        let gotos = gotos_in(tree, goto_arm);
+        let &[goto] = gotos.as_slice() else {
+            continue;
+        };
+        let StmtKind::Goto { target, gototype } = tree.stmt(goto).kind else {
+            continue;
+        };
+        if gototype != block_flags::f_goto_goto {
+            continue;
+        }
+        return Some(Rewrite {
+            loop_seq,
+            loop_index,
+            goto,
+            target,
+            cond,
+            goto_on_true,
+        });
+    }
+    None
+}
+
+/// Apply one rewrite: the goto becomes a break, and the guard follows the loop in its sequence.
+fn apply(tree: &mut CTree, rewrite: Rewrite) {
+    if let StmtKind::Goto { gototype, .. } = &mut tree.stmt_mut(rewrite.goto).kind {
+        *gototype = block_flags::f_break_goto;
+    }
+    let cond = if rewrite.goto_on_true {
+        rewrite.cond
+    } else {
+        tree.add_expr(ExprKind::Not(rewrite.cond))
+    };
+    let jump = tree.add_stmt(
+        StmtKind::Goto {
+            target: rewrite.target,
+            gototype: block_flags::f_goto_goto,
+        },
+        None,
+    );
+    let guard = tree.add_stmt(
+        StmtKind::If {
+            pre: None,
+            cond,
+            then: jump,
+            els: None,
+        },
+        None,
+    );
+    if let StmtKind::Seq(list) = &mut tree.stmt_mut(rewrite.loop_seq).kind {
+        list.insert(rewrite.loop_index + 1, guard);
+    }
+}
+
+/// The sequence holding `target` and the index of `target` in it, found from `root`.
+fn locate(tree: &CTree, root: StmtId, target: StmtId) -> Option<(StmtId, usize)> {
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        if let StmtKind::Seq(list) = &tree.stmt(id).kind
+            && let Some(index) = list.iter().position(|&child| child == target)
+        {
+            return Some((id, index));
+        }
+        stack.extend(tree.children(id));
+    }
+    None
+}
+
+/// The statements a flow walk enters: a sequence's items, an if's arms and a label's body. Loops
+/// and switches are not entered, so their breaks and gotos belong to them.
+fn flow_children(tree: &CTree, id: StmtId) -> Vec<StmtId> {
+    match &tree.stmt(id).kind {
+        StmtKind::Seq(list) => list.clone(),
+        StmtKind::If { then, els, .. } => std::iter::once(*then).chain(*els).collect(),
+        StmtKind::Label { body } => vec![*body],
+        _ => Vec::new(),
+    }
+}
+
+/// The `break` gotos a flow walk from `id` reaches.
+fn breaks_in(tree: &CTree, id: StmtId) -> usize {
+    match tree.stmt(id).kind {
+        StmtKind::Goto { gototype, .. } => usize::from(gototype == block_flags::f_break_goto),
+        _ => flow_children(tree, id)
+            .into_iter()
+            .map(|child| breaks_in(tree, child))
+            .sum(),
+    }
+}
+
+/// The gotos (of any type) a flow walk from `id` reaches.
+fn gotos_in(tree: &CTree, id: StmtId) -> Vec<StmtId> {
+    match tree.stmt(id).kind {
+        StmtKind::Goto { .. } => vec![id],
+        _ => flow_children(tree, id)
+            .into_iter()
+            .flat_map(|child| gotos_in(tree, child))
+            .collect(),
+    }
+}
+
+/// Every `if` a flow walk from `id` reaches, the statement itself included.
+fn flow_ifs(tree: &CTree, id: StmtId, out: &mut Vec<StmtId>) {
+    if matches!(tree.stmt(id).kind, StmtKind::If { .. }) {
+        out.push(id);
+    }
+    for child in flow_children(tree, id) {
+        flow_ifs(tree, child, out);
+    }
+}
+
+/// Pure control: a goto, or a sequence, label or pre-test-free if of pure control. Any statement
+/// that prints an expression, a return, a loop or a switch makes the arm impure, because it could
+/// write what the condition reads.
+fn is_pure(tree: &CTree, id: StmtId) -> bool {
+    match &tree.stmt(id).kind {
+        StmtKind::Goto { .. } => true,
+        StmtKind::Seq(list) => list.iter().all(|&child| is_pure(tree, child)),
+        StmtKind::Label { body } => is_pure(tree, *body),
+        StmtKind::If {
+            pre: None,
+            then,
+            els,
+            ..
+        } => is_pure(tree, *then) && els.is_none_or(|e| is_pure(tree, e)),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A loop with one `if`: `exit` (a break) in the then arm and `jump` (a goto to `block`)
+    /// in the else arm, followed by a return.
+    fn loop_with_exit_and_goto(
+        tree: &mut CTree,
+        cond: ExprId,
+        exit: StmtId,
+        jump: StmtId,
+    ) -> (StmtId, StmtId, StmtId) {
+        let branch = tree.add_stmt(
+            StmtKind::If {
+                pre: None,
+                cond,
+                then: exit,
+                els: Some(jump),
+            },
+            None,
+        );
+        let body = tree.add_stmt(StmtKind::Seq(vec![branch]), None);
+        let lp = tree.add_stmt(StmtKind::Loop { body }, None);
+        let rest = tree.add_stmt(
+            StmtKind::Return {
+                value: None,
+                op: None,
+            },
+            None,
+        );
+        let root = tree.add_stmt(StmtKind::Seq(vec![lp, rest]), None);
+        tree.set_root(root);
+        (root, lp, rest)
+    }
+
+    #[test]
+    fn goto_in_else_arm_becomes_break_and_negated_guard_follows_loop() {
+        let block = BlockId::default();
+        let mut tree = CTree::new();
+        let c = tree.add_expr(ExprKind::Const { value: 1, size: 1 });
+        let exit = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_break_goto,
+            },
+            None,
+        );
+        let jump = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_goto_goto,
+            },
+            None,
+        );
+        let (root, lp, rest) = loop_with_exit_and_goto(&mut tree, c, exit, jump);
+
+        assert_eq!(merge_loop_exits(&mut tree), 1);
+        assert_eq!(
+            tree.stmt(jump).kind,
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_break_goto,
+            }
+        );
+        let children = tree.children(root);
+        assert_eq!(children.len(), 3);
+        assert_eq!(children[0], lp);
+        assert_eq!(children[2], rest);
+        let StmtKind::If {
+            cond,
+            then,
+            els: None,
+            ..
+        } = tree.stmt(children[1]).kind
+        else {
+            panic!("the guard follows the loop");
+        };
+        assert_eq!(tree.expr(cond).kind, ExprKind::Not(c));
+        assert_eq!(
+            tree.stmt(then).kind,
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_goto_goto,
+            }
+        );
+    }
+
+    #[test]
+    fn goto_in_then_arm_keeps_the_condition() {
+        let block = BlockId::default();
+        let mut tree = CTree::new();
+        let c = tree.add_expr(ExprKind::Const { value: 1, size: 1 });
+        let exit = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_break_goto,
+            },
+            None,
+        );
+        let jump = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_goto_goto,
+            },
+            None,
+        );
+        // Swap the arms: the goto is now the then arm.
+        let branch = tree.add_stmt(
+            StmtKind::If {
+                pre: None,
+                cond: c,
+                then: jump,
+                els: Some(exit),
+            },
+            None,
+        );
+        let body = tree.add_stmt(StmtKind::Seq(vec![branch]), None);
+        let lp = tree.add_stmt(StmtKind::Loop { body }, None);
+        let root = tree.add_stmt(StmtKind::Seq(vec![lp]), None);
+        tree.set_root(root);
+
+        assert_eq!(merge_loop_exits(&mut tree), 1);
+        let children = tree.children(root);
+        let StmtKind::If { cond, .. } = tree.stmt(children[1]).kind else {
+            panic!("the guard follows the loop");
+        };
+        assert_eq!(cond, c);
+    }
+
+    #[test]
+    fn arm_with_a_statement_is_not_merged() {
+        let block = BlockId::default();
+        let mut tree = CTree::new();
+        let c = tree.add_expr(ExprKind::Const { value: 1, size: 1 });
+        let exit = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_break_goto,
+            },
+            None,
+        );
+        let jump = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_goto_goto,
+            },
+            None,
+        );
+        let effect = tree.add_stmt(StmtKind::Expr(c), None);
+        let els = tree.add_stmt(StmtKind::Seq(vec![effect, jump]), None);
+        let branch = tree.add_stmt(
+            StmtKind::If {
+                pre: None,
+                cond: c,
+                then: exit,
+                els: Some(els),
+            },
+            None,
+        );
+        let body = tree.add_stmt(StmtKind::Seq(vec![branch]), None);
+        let lp = tree.add_stmt(StmtKind::Loop { body }, None);
+        let root = tree.add_stmt(StmtKind::Seq(vec![lp]), None);
+        tree.set_root(root);
+
+        assert_eq!(merge_loop_exits(&mut tree), 0);
+        assert_eq!(
+            tree.stmt(jump).kind,
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_goto_goto,
+            }
+        );
+        assert_eq!(tree.children(root).len(), 1);
+    }
+
+    #[test]
+    fn breaks_on_both_arms_are_not_merged() {
+        let block = BlockId::default();
+        let mut tree = CTree::new();
+        let c = tree.add_expr(ExprKind::Const { value: 1, size: 1 });
+        let exit = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_break_goto,
+            },
+            None,
+        );
+        let exit2 = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_break_goto,
+            },
+            None,
+        );
+        let jump = tree.add_stmt(
+            StmtKind::Goto {
+                target: block,
+                gototype: block_flags::f_goto_goto,
+            },
+            None,
+        );
+        let els = tree.add_stmt(StmtKind::Seq(vec![exit2, jump]), None);
+        let branch = tree.add_stmt(
+            StmtKind::If {
+                pre: None,
+                cond: c,
+                then: exit,
+                els: Some(els),
+            },
+            None,
+        );
+        let body = tree.add_stmt(StmtKind::Seq(vec![branch]), None);
+        let lp = tree.add_stmt(StmtKind::Loop { body }, None);
+        let root = tree.add_stmt(StmtKind::Seq(vec![lp]), None);
+        tree.set_root(root);
+
+        assert_eq!(merge_loop_exits(&mut tree), 0);
+    }
+}

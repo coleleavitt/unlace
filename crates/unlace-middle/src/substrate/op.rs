@@ -1159,6 +1159,74 @@ pub fn is_cse_match(op: &PcodeOp, other: &PcodeOp, vbank: &VarnodeBank) -> bool 
     true
 }
 
+/// (unlace `nzmknown`) Known-bits refinement of an output's non-zero mask, for the ops whose
+/// known-bits transfer exists: integer add, subtract, and, or, xor, and a left shift by a constant.
+/// A constant input is exact; any other input is known zero exactly where its own non-zero mask is
+/// zero. Returns `None` for other ops, or when an input size differs from the output size. Both
+/// this and [`get_nz_mask_local`] over-approximate the nonzero bits, so their intersection does too.
+pub fn get_nz_mask_known_bits(op: &PcodeOp, vbank: &VarnodeBank) -> Option<uintb> {
+    use crate::substrate::knownbits::KnownBits;
+    let out = op.output.and_then(|id| vbank.get(id))?;
+    let size = out.get_size();
+    let input = |slot: int4| -> Option<(KnownBits, int4)> {
+        match op.get_in(slot).and_then(|id| vbank.get(id)) {
+            None => None,
+            Some(vn) => {
+                let known = if vn.is_constant() {
+                    KnownBits::constant(vn.get_offset(), vn.get_size())
+                } else {
+                    KnownBits::from_nz_mask(vn.get_nz_mask(), vn.get_size())
+                };
+                Some((known, vn.get_size()))
+            }
+        }
+    };
+    let (a, a_size) = input(0)?;
+    if a_size != size {
+        return None;
+    }
+    let result = match op.code() {
+        OpCode::CPUI_INT_ADD
+        | OpCode::CPUI_INT_SUB
+        | OpCode::CPUI_INT_AND
+        | OpCode::CPUI_INT_OR
+        | OpCode::CPUI_INT_XOR => {
+            let (b, b_size) = input(1)?;
+            if b_size != size {
+                return None;
+            }
+            match op.code() {
+                OpCode::CPUI_INT_ADD => a.add(b, size),
+                OpCode::CPUI_INT_SUB => a.sub(b, size),
+                OpCode::CPUI_INT_AND => a.and(b),
+                OpCode::CPUI_INT_OR => a.or(b),
+                _ => a.xor(b),
+            }
+        }
+        OpCode::CPUI_INT_LEFT => {
+            let (k, k_size) = input(1)?;
+            if !k.is_constant(k_size) {
+                return None;
+            }
+            a.shl(u32::try_from(k.one).unwrap_or(u32::MAX))
+        }
+        _ => return None,
+    };
+    Some(result.nz_mask(size))
+}
+
+/// (unlace `nzmknown`) Intersect a local non-zero mask with the known-bits refinement when the
+/// option is on; otherwise return the local mask unchanged.
+pub fn refine_nz_mask(local: uintb, op: &PcodeOp, vbank: &VarnodeBank, known_bits: bool) -> uintb {
+    if !known_bits {
+        return local;
+    }
+    match get_nz_mask_known_bits(op, vbank) {
+        Some(refined) => local & refined,
+        None => local,
+    }
+}
+
 /// Compute the local non-zero mask for the op's output (C++
 /// `PcodeOp::getNZMaskLocal`, `op.cc:571`).  Assumes the op has an output.
 ///

@@ -465,6 +465,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) `dwarfondemand`: import only the DWARF DIEs a definition or a declaration
+    /// reaches; the loader reads `UNLACE_DWARFONDEMAND`.
+    DwarfOnDemand,
+    "dwarfondemand",
+    "DWARF on-demand type import",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Gate the address-table pass (`addrtable`); default **off** (matches
     /// Ghidra `AddressTableAnalyzer.setDefaultEnablement(false)`).
     Addrtable,

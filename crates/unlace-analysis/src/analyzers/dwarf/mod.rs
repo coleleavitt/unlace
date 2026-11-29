@@ -1616,6 +1616,7 @@ impl DwarfPass {
         let mut decls = dwarfdecls::Decls::default();
         let abi = dwarfbyref::argument_abi(ctx.file.format(), ctx.file.architecture());
         let mut foreign = ForeignUnits::new(&dwarf);
+        let on_demand = dwarfondemand::enabled();
         let mut units = dwarf.units();
         while let Ok(Some(header)) = units.next() {
             let Ok(unit) = dwarf.unit(header) else {
@@ -1624,6 +1625,12 @@ impl DwarfPass {
             let mut go = godwarfsig::UnitExtras::default();
             let mut dies = snapshot_unit_with_go(&dwarf, &unit, abi, go_target.then_some(&mut go));
             graft_foreign(&mut dies, &dwarf, abi, &mut foreign);
+            if on_demand {
+                // (unlace `dwarfondemand`) Keep only the DIEs the definitions and the
+                // declarations reach; the import loop and the type builder read this map.
+                let keep = dwarfondemand::reachable_for_import(&dies);
+                dies.retain(|off, _| keep.contains(off));
+            }
             if complex_max > 0 {
                 for die in dies.values_mut() {
                     die.complex_max_size = complex_max;

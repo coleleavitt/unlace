@@ -6195,6 +6195,12 @@ moves.
   are stashed apart from the generic ones and merged at the commit. (Struct/class **fields** are the
   sibling `dwarfstructs` increment below; before it, a class stayed a named opaque
   and `this->balance` printed as an offset.)
+  (`dwarflambda`, default off, `crates/unlace-analysis/src/analyzers/dwarf/dwarflambda.rs`)
+  With the option on, a nameless class type that declares an `operator()` member is
+  read as a lambda's closure, and the qualified name walks through it as `lambda`
+  under the enclosing function: `run::lambda::operator()` rather than the bare
+  `operator()` a `-g` build gives. The closure's type name (`anon_struct_N`) is
+  unchanged.
 - **Changed-convention prototypes** (`dwarfnocall`, default-on,
   `crates/unlace-analysis/src/pass.rs (apply_dwarf_nocall)`). A DWARF
   prototype is applied locked, so its parameter list decides which registers a

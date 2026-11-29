@@ -413,6 +413,14 @@ impl FlowEnvironment for ArchFlowEnv {
     /// (unlace `octeoneffects`) Upstream's ll/sc/sync fixups, registered at
     /// bootstrap like `cortexmpriv`'s, replace their Octeon operation only under
     /// `off`.
+    fn userop_name(&self, userop_index: unlace_base::types::uintb) -> Option<String> {
+        let id = u32::try_from(userop_index).ok()?;
+        self.arch()
+            .userops
+            .get_op(id)
+            .map(|uo| String::from_utf8_lossy(uo.get_name()).into_owned())
+    }
+
     fn is_injected_userop(&self, userop_index: unlace_base::types::uintb) -> bool {
         // C++ `glb->userops.getOp(in0)->getType() == UserPcodeOp::injected`.
         //
@@ -1749,6 +1757,7 @@ fn run_pipeline(arch: &mut Architecture, fd: &mut Funcdata) -> UnlaceResult<int4
         crate::calleeretpurge::seed(arch, fd);
         crate::calleememory::seed(arch, fd);
         crate::honestgaps::seed(arch, fd);
+        crate::evmselectornames::seed(arch, fd);
     }
 }
 
@@ -2773,6 +2782,13 @@ fn decompile_func_full_with_objects_inner(
         if let Some(expop) = arch.symboltab.function_extra_pop_across_scopes(&entry_addr) {
             fd.get_func_proto_mut().set_extra_pop(expop);
         }
+        // (unlace `sppin`) The user's stack-pointer pins for this function's solve.
+        if let Some(space) = entry_addr.get_space().cloned() {
+            for (&off, &delta) in &arch.unlace_tables.get::<crate::spsolve::StackPins>().0 {
+                fd.get_override_mut()
+                    .insert_stack_pin(Address::new(space.clone(), off), delta);
+            }
+        }
         let go_string_input = if arch
             .unlace_options
             .get::<crate::analysisgates::Godwarfsig>()
@@ -2915,6 +2931,10 @@ fn decompile_func_full_with_objects_inner(
         crate::calleememory::seed(arch, &mut fd);
         // (unlace `honestgaps`) The prototypes the load withheld that this function meets.
         crate::honestgaps::seed(arch, &mut fd);
+        // (unlace `apihash`) Hash loops in the fresh p-code, reported behind the option.
+        crate::apihash::seed(arch, &mut fd);
+        // (unlace `evmselectors`) The Solidity dispatcher entries the option names.
+        crate::evmselectornames::seed(arch, &mut fd);
         // Report a pass panic as a per-function failure at the driver boundary.
         let res =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pipeline(arch, &mut fd)));
@@ -4483,8 +4503,9 @@ fn fn_budget(arch: &Architecture) -> Option<std::time::Duration> {
 const MEMORY_ONLY_HORIZON: std::time::Duration = std::time::Duration::from_secs(365 * 24 * 3600);
 
 /// (unlace decompile-all watchdog) The per-function error for a budgeted drive
-/// whose memory limit tripped or whose deadline has passed: whatever the
-/// cut-off pipeline left behind is never printed.
+/// whose memory limit tripped or whose deadline has passed. By default the
+/// cut-off pipeline's state is not printed; under the opt-in `budgetgoto`
+/// option the console's `print C` renders the recovered flow as goto blocks.
 fn budget_error(arch: &Architecture) -> Option<UnlaceError> {
     let deadline = arch.unlace_fn_deadline?;
     if let Some(mib) = crate::fnmemory::tripped_limit_mib() {

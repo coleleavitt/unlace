@@ -402,7 +402,8 @@ fn run(eg: EGraph<Bv, Fold>, mask: u64, nodes: usize, iters: usize) -> Runner<Bv
 /// How far an accepted expression was checked against the tree it replaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Proof {
-    /// [`mba::prove_equal`] proved the two equal at the tree's full width.
+    /// [`mba::prove_equal`], or [`mba::enum_equal`] on a small input space, proved
+    /// the two equal at the tree's full width.
     Proved,
     /// Only the random full-width inputs and the small-width check agreed.
     Screened,
@@ -475,6 +476,11 @@ pub(crate) fn saturate(
                     None,
                 );
                 None
+            }
+            Some(mba::FullWidth::Unknown) | None
+                if mba::enum_equal(f, &simple, n, bits) == Some(true) =>
+            {
+                Some((simple, Proof::Proved))
             }
             Some(mba::FullWidth::Unknown) | None => match exhaustive_witness(f, &simple, n) {
                 Some(leaves) => {

@@ -4,6 +4,7 @@
 //!
 //! ```text
 //!   unlace flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME]
+//!                     [--validate] [--collect-names FILE] [--min-size BYTES]
 //!   unlace flirt inspect <file.sig|file.til> [--limit N] [--json]
 //! ```
 //!
@@ -18,11 +19,15 @@ use std::path::Path;
 use unlace_analysis::flirt::flirtpat::{
     FuncPattern, Target, pattern_collisions, patterns_from_object, write_pat,
 };
-use unlace_analysis::flirt::flirtsig::build_sig;
+use unlace_analysis::flirt::flirtsig::{NO_LIBRARY_MODULES, build_sig};
+use unlace_analysis::flirt::flirtvalidate::validate_sig;
 use unlace_analysis::flirt::inspect::{SigSummary, summarize_sig};
 use unlace_analysis::protos::til::{Til, is_til};
 
 use crate::args::take_value;
+
+/// Smallest function, in bytes, that `--validate` and `--collect-names` count.
+const DEFAULT_MIN_SIZE: usize = 32;
 
 /// What the inputs of one run add up to.
 #[derive(Default)]
@@ -31,6 +36,7 @@ struct Library {
     patterns: Vec<FuncPattern>,
     data_names: BTreeSet<String>,
     short: usize,
+    sizes: Vec<(String, usize)>,
 }
 
 /// Dispatch `unlace flirt <subcommand>`.
@@ -39,7 +45,9 @@ pub fn run(argv: &[String]) -> i32 {
         Some("make") => match make(&argv[1..]) {
             Ok(()) => 0,
             Err((status, e)) => {
-                eprintln!("unlace flirt make: {e}");
+                if !e.is_empty() {
+                    eprintln!("unlace flirt make: {e}");
+                }
                 if status == 2 {
                     usage();
                 }
@@ -74,6 +82,7 @@ pub fn run(argv: &[String]) -> i32 {
 fn usage() {
     eprintln!(
         "usage: unlace flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME]\n\
+         [--validate] [--collect-names FILE] [--min-size BYTES]\n\
          unlace flirt inspect <file.sig|file.til> [--limit N] [--json]\n\
          \n\
          Write FLIRT patterns for the functions of object files or static libraries.\n\
@@ -93,6 +102,7 @@ fn usage() {
 fn make(argv: &[String]) -> Result<(), (i32, String)> {
     let usage = |e: String| (2, e);
     let (mut inputs, mut out, mut sig, mut libname) = (Vec::new(), None, None, None);
+    let (mut validate, mut collect, mut min_size) = (false, None::<String>, DEFAULT_MIN_SIZE);
     let mut i = 0;
     while i < argv.len() {
         let tok = argv[i].as_str();
@@ -100,12 +110,23 @@ fn make(argv: &[String]) -> Result<(), (i32, String)> {
             "-o" | "--output" => out = Some(take_value(argv, &mut i, tok).map_err(usage)?),
             "--sig" => sig = Some(take_value(argv, &mut i, tok).map_err(usage)?),
             "--libname" => libname = Some(take_value(argv, &mut i, tok).map_err(usage)?),
+            "--validate" => validate = true,
+            "--collect-names" => collect = Some(take_value(argv, &mut i, tok).map_err(usage)?),
+            "--min-size" => {
+                let value = take_value(argv, &mut i, tok).map_err(usage)?;
+                min_size = value
+                    .parse::<usize>()
+                    .map_err(|_| usage(format!("--min-size takes a byte count, not {value:?}")))?;
+            }
             flag if flag.starts_with('-') => return Err(usage(format!("unknown flag {flag:?}"))),
             input => inputs.push(input.to_string()),
         }
         i += 1;
     }
     let out = out.ok_or_else(|| usage("-o <out.pat> is required".into()))?;
+    if validate && sig.is_none() {
+        return Err(usage("--validate needs --sig <out.sig>".into()));
+    }
     let first = inputs
         .first()
         .ok_or_else(|| usage("at least one input object or archive is required".into()))?;
@@ -162,8 +183,35 @@ fn make(argv: &[String]) -> Result<(), (i32, String)> {
         lib.patterns.len()
     );
 
+    let counted: Vec<String> = lib
+        .sizes
+        .iter()
+        .filter(|(_, size)| *size >= min_size)
+        .map(|(name, _)| name.clone())
+        .collect();
+    if let Some(file) = &collect {
+        let text: String = counted
+            .iter()
+            .collect::<BTreeSet<_>>()
+            .iter()
+            .map(|name| format!("{name}\n"))
+            .collect();
+        std::fs::write(file, text).map_err(|e| (1, format!("cannot write {file}: {e}")))?;
+        eprintln!(
+            "unlace flirt make: wrote {file} ({} name(s))",
+            counted.len()
+        );
+    }
+
     let Some(sig) = sig else { return Ok(()) };
-    let built = built.map_err(|e| (1, e))?;
+    let built = match built {
+        Ok(built) => built,
+        Err(e) if e == NO_LIBRARY_MODULES => {
+            eprintln!("{NO_LIBRARY_MODULES}");
+            return Err((1, String::new()));
+        }
+        Err(e) => return Err((1, e)),
+    };
     for c in &built.collisions {
         eprintln!(
             "unlace flirt make: collision: {} are not told apart; left out of {sig}",
@@ -176,6 +224,28 @@ fn make(argv: &[String]) -> Result<(), (i32, String)> {
         built.modules,
         built.collisions.len()
     );
+    if validate {
+        let v = validate_sig(&built.bytes, &lib.patterns, &counted, target.little_endian)
+            .map_err(|e| (1, e))?;
+        eprintln!(
+            "unlace flirt make: validate: {} of {} matched",
+            v.matched(),
+            v.total
+        );
+        for name in &v.unmatched {
+            eprintln!("unlace flirt make: unmatched: {name}");
+        }
+        if !v.unmatched.is_empty() || !built.collisions.is_empty() {
+            return Err((
+                1,
+                format!(
+                    "validation failed: {} unmatched, {} collision(s)",
+                    v.unmatched.len(),
+                    built.collisions.len()
+                ),
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -362,6 +432,7 @@ fn add_object(lib: &mut Library, data: &[u8]) -> Result<(), String> {
     }
     lib.patterns.append(&mut object.patterns);
     lib.data_names.append(&mut object.data_names);
+    lib.sizes.append(&mut object.sizes);
     lib.short += object.short;
     Ok(())
 }

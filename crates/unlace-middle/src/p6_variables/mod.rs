@@ -7,5 +7,6 @@ pub mod calleesaved;
 pub mod coalescecap;
 pub mod merge;
 pub mod phiarm;
+pub mod straightenpairs; // (unlace `straightenpairs`) two aligned 4-byte stack scalars join into one 8-byte hint
 pub mod typemerge;
 pub mod varmap;

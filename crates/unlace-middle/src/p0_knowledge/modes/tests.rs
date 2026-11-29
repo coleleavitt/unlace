@@ -285,6 +285,8 @@ fn aggressive_carries_every_default_off_option() {
     const UNEVALUATED: &[&str] = &[
         // `ptrfromlocal` (Hex-Rays printer survey row 1) is measured in its own sweep.
         "ptrfromlocal",
+        // `ptrfromscaled` (issue #1356) is measured in its own run-lane sweep before a preset or default decision.
+        "ptrfromscaled",
         // `lvarvote` (issue #1244) changes only conflicting locals; its preset membership waits on a decbench sweep.
         "lvarvote",
         // `charnum`, `constright` and `signeddec` (the Hex-Rays printer survey,
@@ -316,6 +318,7 @@ fn aggressive_carries_every_default_off_option() {
         "delphi",
         "uefientry",
         "cppclassargs",
+        "cppstlnames",
         // P2 and P4 (decode policy, prototype and return shape).
         "armhoist",
         "honestgaps",
@@ -329,6 +332,7 @@ fn aggressive_carries_every_default_off_option() {
         "addrcompare",
         "sfofxor",
         "mbawide",
+        "mbaoracle",
         // P8 goto quality (changes structured control flow).
         "gotochain",
         "irreduciblesplit",
@@ -364,6 +368,8 @@ fn aggressive_carries_every_default_off_option() {
         // `dwarfglobaltypes` was turned off by default in its own branch after
         // landing; it has no preset sweep yet.
         "dwarfglobaltypes",
+        // `dwarfbreglocals` lands default off; its preset decision waits on a run.
+        "dwarfbreglocals",
         // Stack-address liveness can be incidental; synthetic regressions and
         // a local speed measurement do not justify a broad preset flip.
         "stackaddrargtrial",
@@ -414,6 +420,26 @@ fn aggressive_carries_every_default_off_option() {
         // `taintcheck` (unlace#1309) is report-only and landed unmeasured on a sweep;
         // preset membership would add warnings to every aggressive decompile.
         "taintcheck",
+        // Default-off options that landed without a preset entry and no
+        // measurement yet (found by the aggressive_carries_every_default_off_option
+        // check on main). Preset membership waits on a sweep for each one.
+        "fsreadintrin",
+        "stringhashcase",
+        "deflatten",
+        "budgetgoto",
+        "straightenpairs",
+        "loopexitmerge",
+        "regionifthenfalse",
+        "guardgotosites",
+        "cpplambda",
+        "btf_types",
+        "apihash",
+        "peforwardnames",
+        "pdbunify",
+        "dwarfondemand",
+        "cmovswitch",
+        "sysveightbyte",
+        "nzmknown",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

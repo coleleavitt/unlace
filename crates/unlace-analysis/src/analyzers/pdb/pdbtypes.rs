@@ -60,6 +60,7 @@ use object::Object;
 use pdb::FallibleIterator;
 use unlace_decomp::dtype::{Datatype, type_metatype};
 
+use super::pdbshape;
 use super::pdbtpi::TpiMapper;
 use crate::pass::{
     AnalysisCtx, AnalysisOutput, AnalysisPass, LocalFact, ModelFact, Phase, RegLocalFact,
@@ -76,6 +77,10 @@ const S_DEFRANGE_FRAMEPOINTER_REL: u16 = 0x1142;
 const S_DEFRANGE_SUBFIELD_REGISTER: u16 = 0x1143;
 const S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE: u16 = 0x1144;
 const S_DEFRANGE_REGISTER_REL: u16 = 0x1145;
+
+/// Most sibling images read for `pdbunify`, and the largest one read.
+const MAX_SIBLINGS: usize = 64;
+const MAX_SIBLING_BYTES: u64 = 256 << 20;
 
 /// Scope bound inside one procedure.
 const MAX_SCOPE_DEPTH: u32 = 256;
@@ -98,9 +103,94 @@ impl AnalysisPass for PdbTypesPass {
             let mut out = AnalysisOutput::default();
             if let Some((mut pdb, image_base)) = super::open_matched(ctx) {
                 collect(&mut pdb, image_base, ctx, &mut out);
+                if ctx
+                    .arch
+                    .unlace_options
+                    .get::<unlace_decomp::analysisgates::Pdbunify>()
+                    .0
+                {
+                    unify_outputs(ctx, &mut out);
+                }
             }
             out
         })
+    }
+}
+
+/// Sibling PEs beside the image give same-shape structs one name (the `pdbunify`
+/// option, default off, read only under `pdbtypes`). The canonical name of a shape is the
+/// first one a sibling's fingerprint-matched `.pdb` gives it, siblings taken in
+/// file-name order; the image's own types, locals and prototypes are renamed to it.
+fn unify_outputs(ctx: &AnalysisCtx, out: &mut AnalysisOutput) {
+    let Some(image) = ctx.image_path else {
+        return;
+    };
+    let Some(dir) = image.parent() else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut siblings: Vec<std::path::PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.as_path() != image
+                && path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("dll") || ext.eq_ignore_ascii_case("exe")
+                    })
+        })
+        .collect();
+    siblings.sort();
+    siblings.truncate(MAX_SIBLINGS);
+    let word_size = ctx.arch.data_org().1;
+    let mut structs: Vec<Rc<Datatype>> = Vec::new();
+    for path in &siblings {
+        let Ok(meta) = std::fs::metadata(path) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() > MAX_SIBLING_BYTES {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let Some(cv) = super::codeview::extract_codeview(&bytes) else {
+            continue;
+        };
+        let candidates = super::locate::pdb_candidates(Some(path.as_path()), &cv);
+        let Some(mut pdb) = super::open_fingerprint_matched(&candidates, &cv) else {
+            continue;
+        };
+        let Ok(info) = pdb.type_information() else {
+            continue;
+        };
+        let mut tpi = TpiMapper::new(&info, ctx.arch.types(), word_size);
+        structs.extend(tpi.complete_structs());
+    }
+    let canon = pdbshape::canonical_shape_names(structs.iter().map(|ty| &**ty));
+    if canon.is_empty() {
+        return;
+    }
+    for fact in &mut out.typed_data {
+        fact.type_ = pdbshape::rename_struct_shapes(&fact.type_, &canon);
+    }
+    for fact in &mut out.locals {
+        fact.type_ = pdbshape::rename_struct_shapes(&fact.type_, &canon);
+    }
+    for fact in &mut out.dwarf_reg_locals {
+        fact.type_ = pdbshape::rename_struct_shapes(&fact.type_, &canon);
+    }
+    for (_, proto) in &mut out.prototypes_at {
+        proto.outtype = proto
+            .outtype
+            .as_ref()
+            .map(|ty| pdbshape::rename_struct_shapes(ty, &canon));
+        for ty in &mut proto.intypes {
+            *ty = pdbshape::rename_struct_shapes(ty, &canon);
+        }
     }
 }
 
@@ -304,19 +394,20 @@ pub(crate) fn module_procs(
         let Some(proc) = current.as_mut() else {
             if super::walk::PROCEDURE_KINDS.contains(&kind)
                 && let Ok(pdb::SymbolData::Procedure(p)) = symbol.parse()
-                    && let Some(start) = vma(p.offset) {
-                        current = Some(Proc {
-                            start,
-                            name: p.name.to_string().into_owned(),
-                            type_index: p.type_index,
-                            frame: None,
-                            frame_register: frame_registers.get(&start).copied(),
-                            vars: Vec::new(),
-                        });
-                        depth = 1;
-                        inline_depth = 0;
-                        pending = None;
-                    }
+                && let Some(start) = vma(p.offset)
+            {
+                current = Some(Proc {
+                    start,
+                    name: p.name.to_string().into_owned(),
+                    type_index: p.type_index,
+                    frame: None,
+                    frame_register: frame_registers.get(&start).copied(),
+                    vars: Vec::new(),
+                });
+                depth = 1;
+                inline_depth = 0;
+                pending = None;
+            }
             continue;
         };
         if symbol.ends_scope() {
@@ -559,19 +650,21 @@ fn emit_proc(proc: &Proc, family: Family, tpi: &mut TpiMapper<'_, '_>, out: &mut
             ty.pieces.innames = params.iter().map(|v| v.name.clone()).collect();
         }
         if ty.has_this
-            && let Some(first) = ty.pieces.innames.first_mut().filter(|n| n.is_empty()) {
-                *first = "this".to_string();
-            }
+            && let Some(first) = ty.pieces.innames.first_mut().filter(|n| n.is_empty())
+        {
+            *first = "this".to_string();
+        }
         ty.pieces.name = proc.name.clone();
         if family == Family::X86
-            && let Some(model) = x86_model(ty.calling_convention) {
-                out.models.push(ModelFact {
-                    func_addr: proc.start,
-                    model,
-                    leaf_stack_inputs: None,
-                    maybe_self: false,
-                });
-            }
+            && let Some(model) = x86_model(ty.calling_convention)
+        {
+            out.models.push(ModelFact {
+                func_addr: proc.start,
+                model,
+                leaf_stack_inputs: None,
+                maybe_self: false,
+            });
+        }
         out.prototypes_at.push((proc.start, ty.pieces));
     }
     let mut names = Names::default();
@@ -592,6 +685,7 @@ fn emit_proc(proc: &Proc, family: Family, tpi: &mut TpiMapper<'_, '_>, out: &mut
                     name: names.unique(&var.name),
                     type_: t,
                     stack_offset: off,
+                    cfa_rbp_delta: None,
                 });
             }
             Loc::Register(reg, start) if var.param != Some(true) => {

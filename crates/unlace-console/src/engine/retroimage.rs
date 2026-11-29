@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use object::SectionKind;
 use unlace_analysis::loader::retroimage::{self, RETRO_PROBE_LEN, RetroImage};
 use unlace_base::address::Address;
 use unlace_base::error::UnlaceResult;
@@ -55,6 +56,15 @@ pub(crate) fn bootstrap_retro_bytes(
     let image = retroimage::parse(path, bytes)?;
     for note in &image.notes {
         unlace_base::notes::say_once(path, &format!("[unlace {}] {path}: {note}", image.format));
+    }
+    if let Some(line) = &image.command_line {
+        unlace_base::notes::say_once(
+            path,
+            &format!(
+                "[unlace {}] {path}: kernel command line: {line}",
+                image.format
+            ),
+        );
     }
     let target = unlace_analysis::loadimage_object::explicit_language_target(target)
         .unwrap_or(image.language);
@@ -144,8 +154,24 @@ pub(crate) fn bootstrap_retro_bytes(
             track.push(unlace_sleigh::globalcontext::TrackedContext { loc, val });
         });
     }
+    let unmapped = image
+        .unmapped
+        .iter()
+        .map(|range| {
+            ProgramSectionMetadata::new(
+                &range.name,
+                range.address,
+                range.size,
+                SectionKind::Other,
+                range.file_range,
+                section_flags::DATA,
+            )
+        })
+        .collect();
     program.image_metadata = Some(ProgramImageMetadata {
         entry: Some(entry),
+        unmapped,
+        command_line: image.command_line.clone(),
         sections: image
             .sections
             .iter()

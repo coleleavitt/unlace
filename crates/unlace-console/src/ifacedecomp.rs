@@ -683,9 +683,9 @@ fn read_varnode(
                         .get(tmpvn)
                         .map(|v| v.get_addr() == loc)
                         .unwrap_or(false)
-                    {
-                        return Ok(Some(tmpvn));
-                    }
+                {
+                    return Ok(Some(tmpvn));
+                }
             }
         }
         Ok(None)
@@ -2095,9 +2095,10 @@ decomp_command!(
         let dcp = dcp_mut(status)?;
         dcp.fd = Some(fd);
         if nocode == "nocode"
-            && let Some(fd) = dcp.fd.as_mut() {
-                fd.set_no_code(true);
-            }
+            && let Some(fd) = dcp.fd.as_mut()
+        {
+            fd.set_no_code(true);
+        }
         Ok(())
     }
 );
@@ -2497,6 +2498,7 @@ decomp_command!(
         // (`add_symbol`'s overlap arm), and the hand-mapped symbols come first.
         // A DWARF local the previous decompile already mapped stays as a
         // directive left it: carried as a Symbol, or as a name and type.
+        let dwarf_base = mapped_symbols.len();
         let dwarf_locals = prog.dwarf_locals_for(entry.get_offset());
         let reserved_names = dwarf_locals
             .iter()
@@ -2713,10 +2715,11 @@ decomp_command!(
             .unlace_tables
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = prior_names;
         prog.arch_mut().unlace_record_names = true;
-        let step = crate::decompile_step::decompile_one_prefollowed(
+        let entry_off = entry.get_offset();
+        let mut step = crate::decompile_step::decompile_one_prefollowed(
             prog.arch_mut(),
             &name,
-            entry,
+            entry.clone(),
             size,
             &crate::decompile_step::DecompileSeed {
                 purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
@@ -2731,6 +2734,42 @@ decomp_command!(
             &proto_overrides,
             prefollowed,
         );
+        // (unlace `dwarf_cfa_calib`) Calibrate the DWARF stack locals onto the slots the
+        // first decompile resolved, then decompile again with them shifted. Off (the
+        // default) the shift is 0 and the first decompile stands.
+        let cfa_shift = crate::engine::dwarf_cfa_shift(&prog, entry_off, &step.result);
+        if cfa_shift != 0 {
+            prog.shift_dwarf_locals(entry_off, cfa_shift);
+            let shifted = prog.dwarf_locals_for(entry_off);
+            prog.shift_dwarf_locals(entry_off, -cfa_shift);
+            mapped_symbols.truncate(dwarf_base);
+            for (local_name, ty, addr, flags) in shifted {
+                if mapped_before.iter().any(|(mapped, size)| {
+                    crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
+                }) {
+                    continue;
+                }
+                mapped_symbols.push((local_name, ty, addr, flags));
+            }
+            step = crate::decompile_step::decompile_one_prefollowed(
+                prog.arch_mut(),
+                &name,
+                entry.clone(),
+                size,
+                &crate::decompile_step::DecompileSeed {
+                    purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
+                    mapped_symbols: &mapped_symbols,
+                    usepoint_symbols: &usepoint_symbols,
+                    dynamic_symbols: &dynamic_symbols,
+                    object_assertions: &object_assertions,
+                    pending_proto: pending_proto.as_ref(),
+                    flow_overrides: &flow_overrides,
+                    mapped_params: &mapped_params,
+                },
+                &proto_overrides,
+                None,
+            );
+        }
         *prog
             .arch_mut()
             .unlace_tables
@@ -2868,9 +2907,10 @@ decomp_command!(
                 // decompile`'s text surface) cannot otherwise tell it from a
                 // genuinely empty function.
                 if let Some(fd) = dcp.fd.as_mut()
-                    && fd.get_address() == &stamp_addr {
-                        fd.set_unlace_pipeline_failure(&msg);
-                    }
+                    && fd.get_address() == &stamp_addr
+                {
+                    fd.set_unlace_pipeline_failure(&msg);
+                }
                 if msg.contains("LOSS-131") {
                     status.out(&format!("Skipping {name}: {msg}\n"));
                     Ok(())
@@ -2964,6 +3004,14 @@ decomp_command!(
             }
             if dcp.conf.is_none() {
                 return Err(IfaceError::execution("No load image present"));
+            }
+            if dcp.conf.as_ref().is_some_and(|p| {
+                p.arch()
+                    .unlace_options
+                    .get::<unlace_decomp::coreoptions::BudgetGoto>()
+                    .0
+            }) {
+                dcp.follow_stopped_flow();
             }
             let fd = dcp.fd.take().expect("fd checked non-None above");
             let (text, spent) = {
@@ -4926,6 +4974,7 @@ pub fn register_decomp_commands(status: &mut IfaceStatus) {
     status.register_com(Box::new(IfcPrintLocalrange), &["print", "localrange"]);
     status.register_com(Box::new(IfcPrintMap), &["print", "map"]);
     status.register_com(Box::new(IfcPrintVarnode), &["print", "varnode"]);
+    status.register_com(Box::new(IfcSlice), &["slice"]);
     status.register_com(Box::new(IfcPrintCover), &["print", "cover", "high"]);
     status.register_com(Box::new(IfcVarnodeCover), &["print", "cover", "varnode"]);
     status.register_com(
@@ -5109,3 +5158,142 @@ pub fn mainloop(status: &mut IfaceStatus) {
 
 #[cfg(test)]
 mod tests;
+
+// `slice back|forward:<addr>:<[space:]offset:size>` (unlace): the backward or forward
+// program slice of one varnode at one point of the decompiled function, over its SSA
+// def-use graph (`unlace_decomp::programslice`). Read-only: the answer goes to stderr as
+// `[unlace slice]` lines and the printed text is unchanged. `unlace slice` lowers to this.
+struct SliceQuery {
+    forward: bool,
+    addr: u64,
+    space: Option<String>,
+    offset: u64,
+    size: i32,
+}
+
+fn slice_hex(text: &str) -> Option<u64> {
+    let digits = text
+        .strip_prefix("0x")
+        .or_else(|| text.strip_prefix("0X"))
+        .unwrap_or(text);
+    u64::from_str_radix(digits, 16).ok()
+}
+
+fn parse_slice_query(token: &str) -> IfaceResult<SliceQuery> {
+    const USAGE: &str = "usage: slice <back|forward>:<0xaddr>:<[space:]offset:size>";
+    let mut parts = token.splitn(3, ':');
+    let (Some(dir), Some(addr), Some(varnode)) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(IfaceError::parse(USAGE));
+    };
+    let forward = match dir {
+        "back" => false,
+        "forward" => true,
+        _ => return Err(IfaceError::parse(USAGE)),
+    };
+    let addr = slice_hex(addr).ok_or_else(|| IfaceError::parse(USAGE))?;
+    let fields: Vec<&str> = varnode.split(':').collect();
+    let (space, offset, size) = match fields.as_slice() {
+        [offset, size] => (None, *offset, *size),
+        [space, offset, size] => (Some(space.to_string()), *offset, *size),
+        _ => return Err(IfaceError::parse(USAGE)),
+    };
+    let offset = slice_hex(offset).ok_or_else(|| IfaceError::parse(USAGE))?;
+    let size = size.parse::<i32>().map_err(|_| IfaceError::parse(USAGE))?;
+    Ok(SliceQuery {
+        forward,
+        addr,
+        space,
+        offset,
+        size,
+    })
+}
+
+decomp_command!(
+    /// `slice back|forward:<addr>:<[space:]offset:size>`: one program slice of the function.
+    IfcSlice,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        let token = s.read_token();
+        let query = parse_slice_query(&token)?;
+        let dcp = dcp_mut(status)?;
+        let Some(fd) = dcp.fd.as_ref() else {
+            return Err(IfaceError::execution("No function selected"));
+        };
+        let mut criterion = None;
+        'find: for op_id in fd.obank().iter_alive() {
+            let Some(op) = fd.obank().get(op_id) else {
+                continue;
+            };
+            if op.get_addr().get_offset() != query.addr {
+                continue;
+            }
+            let mut touched = Vec::new();
+            touched.extend(op.get_out());
+            for slot in 0..op.num_input() {
+                touched.extend(op.get_in(slot));
+            }
+            for vid in touched {
+                let Some(vn) = fd.vbank().get(vid) else {
+                    continue;
+                };
+                let loc = vn.get_addr();
+                let space_ok = match (&query.space, loc.get_space()) {
+                    (None, _) => true,
+                    (Some(want), Some(have)) => have.get_name() == want.as_str(),
+                    (Some(_), None) => false,
+                };
+                if space_ok
+                    && loc.get_offset() == query.offset
+                    && vn.get_size() as i64 == i64::from(query.size)
+                {
+                    criterion = Some(unlace_decomp::programslice::SliceCriterion {
+                        op: op_id,
+                        varnode: vid,
+                    });
+                    break 'find;
+                }
+            }
+        }
+        let Some(criterion) = criterion else {
+            return Err(IfaceError::execution(format!(
+                "no matching varnode at 0x{:x} in this function",
+                query.addr
+            )));
+        };
+        let slice = if query.forward {
+            unlace_decomp::programslice::forward_slice(fd, criterion)
+        } else {
+            unlace_decomp::programslice::backward_slice(fd, criterion)
+        };
+        let direction = if query.forward { "forward" } else { "backward" };
+        eprintln!(
+            "[unlace slice] {direction} slice from 0x{:x}: {} ops, {} values",
+            query.addr,
+            slice.ops.len(),
+            slice.vars.len()
+        );
+        for op_id in &slice.ops {
+            if let Some(op) = fd.obank().get(*op_id) {
+                eprintln!(
+                    "[unlace slice] op 0x{:x} {:?}",
+                    op.get_addr().get_offset(),
+                    op.code()
+                );
+            }
+        }
+        for vid in &slice.vars {
+            if let Some(vn) = fd.vbank().get(*vid) {
+                let space = vn
+                    .get_addr()
+                    .get_space()
+                    .map(|sp| sp.get_name().to_string())
+                    .unwrap_or_default();
+                eprintln!(
+                    "[unlace slice] value {space}:0x{:x}:{}",
+                    vn.get_addr().get_offset(),
+                    vn.get_size()
+                );
+            }
+        }
+        Ok(())
+    }
+);

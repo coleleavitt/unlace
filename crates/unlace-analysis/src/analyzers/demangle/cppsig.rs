@@ -179,6 +179,11 @@ impl AnalysisPass for CppSigPass {
             .unlace_options
             .get::<unlace_decomp::cppsig::CppClassArgs>()
             .0;
+        let spell_stl = ctx
+            .arch
+            .unlace_options
+            .get::<unlace_decomp::cppsig::CppStlNames>()
+            .0;
         for (addr, decl, msvc) in &decls {
             if *msvc {
                 continue;
@@ -194,7 +199,8 @@ impl AnalysisPass for CppSigPass {
             if has_this && decl.class.is_empty() {
                 continue;
             }
-            let Some(mut pieces) = build_pieces(decl, has_this, spell_args, types, ptr, word_size)
+            let Some(mut pieces) =
+                build_pieces(decl, has_this, spell_args, spell_stl, types, ptr, word_size)
             else {
                 continue;
             };
@@ -733,6 +739,45 @@ fn this_class(decl: &Decl, spell_args: bool) -> &str {
     }
 }
 
+/// The canonical spelling of the `this` class of a standard-library container
+/// member, with `cppstlnames` on: `std::vector<int>` for the scope
+/// `std::vector<int, std::allocator<int> >`. `None` for a non-template class
+/// or a scope the recogniser does not know.
+fn stl_this_class(decl: &Decl) -> Option<String> {
+    if !decl.template_class {
+        return None;
+    }
+    let segments = split_scope(&decl.scope);
+    let last = *segments.last()?;
+    let class = last.split('<').next()?;
+    super::stl::recognize_stl(&segments, class).map(|t| t.display())
+}
+
+/// Split a demangled scope on its top-level `::`, keeping each template argument
+/// list whole so the `::` inside `std::allocator<int>` does not split.
+fn split_scope(scope: &str) -> Vec<&str> {
+    let bytes = scope.as_bytes();
+    let mut depth = 0i32;
+    let mut start = 0usize;
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'<' => depth += 1,
+            b'>' => depth = (depth - 1).max(0),
+            b':' if depth == 0 && bytes.get(i + 1) == Some(&b':') => {
+                out.push(&scope[start..i]);
+                start = i + 2;
+                i += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(&scope[start..]);
+    out
+}
+
 /// Assemble the [`PrototypePieces`], or `None` when any declared parameter is a
 /// type this pass will not model.
 ///
@@ -745,6 +790,7 @@ fn build_pieces(
     decl: &Decl,
     has_this: bool,
     spell_args: bool,
+    spell_stl: bool,
     types: &dyn TypeFactory,
     ptr: int4,
     word_size: uint4,
@@ -752,7 +798,15 @@ fn build_pieces(
     let mut intypes: Vec<Rc<Datatype>> = Vec::with_capacity(decl.params.len() + 1);
     let mut innames: Vec<String> = Vec::with_capacity(decl.params.len() + 1);
     if has_this {
-        let cls = class_record(types, this_class(decl, spell_args))?;
+        let stl_name = if spell_stl {
+            stl_this_class(decl)
+        } else {
+            None
+        };
+        let cls = match &stl_name {
+            Some(name) => class_record(types, name)?,
+            None => class_record(types, this_class(decl, spell_args))?,
+        };
         intypes.push(types.get_type_pointer(ptr, cls, word_size).ok()?);
         innames.push("this".to_string());
     }

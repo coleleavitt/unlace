@@ -1202,6 +1202,17 @@ fn is_pop(v: Rat, slot: i64) -> bool {
     v.d == 1 && v.n > 0 && v.n % slot == 0 && v.n <= MAX_POP
 }
 
+/// Say on stderr what a solve of `data` decided, when `UNLACE_SPSOLVE_TRACE` is set.
+fn trace_note(data: &Funcdata, what: &str) {
+    if unlace_base::env::var_os("UNLACE_SPSOLVE_TRACE").is_some() {
+        eprintln!(
+            "spsolve: {} at {:?}: {what}",
+            data.get_name(),
+            data.get_address()
+        );
+    }
+}
+
 /// Say on stderr that a solve of `data` was dropped, when `UNLACE_SPSOLVE_TRACE`
 /// is set. Output is unchanged; this only reports.
 fn trace_drop(data: &Funcdata, why: &str) {
@@ -1259,6 +1270,7 @@ fn solve_calls(
     };
     let eqs = tracker.equations(false)?;
     if eqs.is_empty() || eliminate(&eqs, tracker.vars.len()).is_some() {
+        trace_note(data, "consistent with every call at zero: nothing to solve");
         return None;
     }
     tracker.vars.clear();
@@ -1338,6 +1350,17 @@ fn solve_calls(
     let writeback = solved
         .map(|solved| stack_writeback(data, &var_of, &vars, &solved))
         .unwrap_or_default();
+    trace_note(
+        data,
+        &format!(
+            "solved: unknowns={} free={} calls_not_keep={} recorded={} pinned_calls={}",
+            vars.len(),
+            vars.iter().filter(|v| matches!(v, Var::Free)).count(),
+            verdicts.iter().filter(|v| **v != Verdict::Keep).count(),
+            writeback.len(),
+            pinned.iter().filter(|p| **p).count()
+        ),
+    );
     Some((verdicts, writeback))
 }
 

@@ -862,6 +862,17 @@ fn decompile(args: &DecompileArgs) -> Result<DecompileOutcome, String> {
         for note in stderr_text.lines().filter(forwarded) {
             unlace_base::notes::say_once(&binary, note);
         }
+        // An env-gated trace (`UNLACE_*_TRACE`, `UNLACE_*_DEBUG`) prints in the
+        // engine child; without this the CLI swallowed it with the rest of stderr.
+        if std::env::vars_os().any(|(k, _)| {
+            k.to_str().is_some_and(|k| {
+                k.starts_with("UNLACE_") && (k.ends_with("_TRACE") || k.ends_with("_DEBUG"))
+            })
+        }) {
+            for line in stderr_text.lines().filter(|l| !forwarded(l)) {
+                eprintln!("{line}");
+            }
+        }
         if unlace_base::env::var_os("UNLACE_CALLEEPURGE_DEBUG").is_some() {
             for line in stderr_text
                 .lines()

@@ -1642,7 +1642,10 @@ impl Action for ActionLlscLoop {
             .collect();
         let mut changed = 0;
         for block in blocks {
-            if fold_loop(data, block).is_some() || fold_pair_loop(data, block).is_some() {
+            if fold_loop(data, block).is_some()
+                || fold_pair_loop(data, block).is_some()
+                || fold_pair_cas(data, block).is_some()
+            {
                 changed += 1;
             }
         }
@@ -2727,6 +2730,476 @@ fn pair_update(v0: &Expr, v1: &Expr, lo: &Expr, hi: &Expr, w: i32) -> Option<(u3
         return None;
     };
     (seen_hi && seen_carry && !x1.has_old()).then(|| (BUILTIN_ATOMIC_FETCH_ADD, x0, x1.clone()))
+}
+
+/// Blocks of a doubleword compare-exchange loop, from its branch block p:
+/// the head h1 (the exclusive pair load, the compare and the cinc diamond),
+/// the block h2 that the diamond's taken arm skips, and the store blocks s
+/// (success) and f (failure), both of which retry to h1 and fall to one exit.
+/// Returns (h1, h2, s, f).
+fn cas_blocks(data: &Funcdata, p: BlockId) -> Option<(BlockId, BlockId, BlockId, BlockId)> {
+    let pb = data.bblocks_ref().block(p);
+    if pb.size_out() != 2 || pb.size_in() != 2 {
+        return None;
+    }
+    let outs = [pb.get_true_out(), pb.get_false_out()];
+    let ins = [pb.get_in(0), pb.get_in(1)];
+    for (s, f) in [(outs[0], outs[1]), (outs[1], outs[0])] {
+        let sb = data.bblocks_ref().block(s);
+        let fb = data.bblocks_ref().block(f);
+        if s == f
+            || sb.size_in() != 1
+            || fb.size_in() != 1
+            || sb.get_in(0) != p
+            || fb.get_in(0) != p
+            || sb.size_out() != 2
+            || fb.size_out() != 2
+        {
+            continue;
+        }
+        let so = [sb.get_true_out(), sb.get_false_out()];
+        let fo = [fb.get_true_out(), fb.get_false_out()];
+        for h1 in ins {
+            if !so.contains(&h1) || !fo.contains(&h1) || h1 == p {
+                continue;
+            }
+            let x = so.iter().copied().find(|&b| b != h1)?;
+            let xf = fo.iter().copied().find(|&b| b != h1)?;
+            if x != xf || x == p || x == h1 {
+                continue;
+            }
+            let h2 = ins.iter().copied().find(|&b| b != h1)?;
+            let h1b = data.bblocks_ref().block(h1);
+            let h2b = data.bblocks_ref().block(h2);
+            let h1o = [h1b.get_true_out(), h1b.get_false_out()];
+            if h1b.size_out() != 2
+                || !h1o.contains(&p)
+                || !h1o.contains(&h2)
+                || h2b.size_in() != 1
+                || h2b.get_in(0) != h1
+                || h2b.size_out() != 1
+                || h2b.get_out(0) != p
+            {
+                continue;
+            }
+            return Some((h1, h2, s, f));
+        }
+    }
+    None
+}
+
+/// The branch condition of block b: the input of its final CBRANCH.
+fn tail_input(data: &Funcdata, b: BlockId) -> Option<VarnodeId> {
+    data.obank().get(data.bb_op_tail(b)?)?.get_in(1)
+}
+
+/// The state at the join of the cinc diamond: the skipped arm holds a, the
+/// executed arm a + 1, and the join holds a + zext(g), where g is true
+/// exactly when the arm ran. Any other difference between the arms fails.
+fn merge_head(
+    skip: &BTreeMap<Storage, Expr>,
+    fall: &BTreeMap<Storage, Expr>,
+    g: &Expr,
+) -> Option<BTreeMap<Storage, Expr>> {
+    let mut keys: Vec<Storage> = skip.keys().chain(fall.keys()).copied().collect();
+    keys.sort();
+    keys.dedup();
+    let mut out = BTreeMap::new();
+    for k in keys {
+        let a = skip.get(&k).cloned().unwrap_or(Expr::Start(k));
+        let b = fall.get(&k).cloned().unwrap_or(Expr::Start(k));
+        if a == b {
+            out.insert(k, a);
+            continue;
+        }
+        let plus_one = Expr::Op(
+            OpCode::CPUI_INT_ADD,
+            k.size,
+            vec![a.clone(), Expr::Const(1, k.size)],
+        );
+        if b != plus_one {
+            return None;
+        }
+        let zext = Expr::Op(OpCode::CPUI_INT_ZEXT, k.size, vec![g.clone()]);
+        out.insert(k, Expr::Op(OpCode::CPUI_INT_ADD, k.size, vec![a, zext]));
+    }
+    Some(out)
+}
+
+/// The two halves of the expected pair, and the old pair, for sampling.
+struct CasEnv {
+    w: i32,
+    lo: Storage,
+    hi: Storage,
+    old_lo: u64,
+    old_hi: u64,
+    exp_lo: u64,
+    exp_hi: u64,
+}
+
+/// A condition over Old and the expected halves, evaluated on concrete values.
+fn concrete_cas(e: &Expr, env: &CasEnv, width: i32) -> Option<u64> {
+    match e {
+        Expr::Const(v, size) => Some(*v & mask(*size)),
+        Expr::Start(s) if *s == env.lo => Some(env.exp_lo),
+        Expr::Start(s) if *s == env.hi => Some(env.exp_hi),
+        Expr::Old | Expr::Start(_) => None,
+        Expr::Op(OpCode::CPUI_SUBPIECE, size, args) if matches!(args.first(), Some(Expr::Old)) => {
+            let Some(Expr::Const(k, _)) = args.get(1) else {
+                return None;
+            };
+            let half = match *k {
+                0 => env.old_lo,
+                k if k == env.w as u64 => env.old_hi,
+                _ => return None,
+            };
+            Some(half & mask(*size))
+        }
+        Expr::Op(code, size, args) => {
+            let mut consts = Vec::with_capacity(args.len());
+            for a in args {
+                let v = concrete_cas(a, env, width)?;
+                consts.push(Expr::Const(v, a.size(width)));
+            }
+            Some(fold(*code, &consts)? & mask(*size))
+        }
+    }
+}
+
+/// A doubleword compare-exchange loop (clang's vcas128 on AArch64). The head
+/// loads the pair exclusively and compares it to the expected pair E through
+/// a cinc diamond into h2, then branches on the zext of the result in p.
+/// The success block stores the new pair D; the failure block stores the
+/// loaded pair back, which changes nothing. Both retry to the head and fall to
+/// one exit. When the branch condition is Old == E on sample pairs, the loop
+/// becomes one compare-and-swap of E and D: the loads take its old value, the
+/// stores are neutralized, and the monitor status is fixed so the loop exits.
+fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
+    let (pass, status) = data.get_arch().atomic_userops.monitor?;
+    let userops = data.get_arch().atomic_userops.clone();
+    let (h1, h2, s, f) = cas_blocks(data, p)?;
+    let (h1_ops, h2_ops, p_ops, s_ops, f_ops) = (
+        body(data, h1),
+        body(data, h2),
+        body(data, p),
+        body(data, s),
+        body(data, f),
+    );
+    let n1 = h1_ops.len();
+    let n2 = n1 + h2_ops.len();
+    let n3 = n2 + p_ops.len();
+    let n4 = n3 + s_ops.len();
+    let ops: Vec<OpId> = [h1_ops, h2_ops, p_ops, s_ops, f_ops].concat();
+    if ops.len() > MAX_OPS {
+        return None;
+    }
+    let codes: Vec<Option<OpCode>> = ops
+        .iter()
+        .map(|&o| data.obank().get(o).map(|x| x.code()))
+        .collect();
+    let loads: Vec<usize> = (0..ops.len())
+        .filter(|&i| codes[i] == Some(OpCode::CPUI_LOAD))
+        .collect();
+    let stores: Vec<usize> = (0..ops.len())
+        .filter(|&i| codes[i] == Some(OpCode::CPUI_STORE))
+        .collect();
+    let &[l0, l1] = &loads[..] else {
+        return None;
+    };
+    let s_stores: Vec<usize> = stores
+        .iter()
+        .copied()
+        .filter(|i| (n3..n4).contains(i))
+        .collect();
+    let f_stores: Vec<usize> = stores.iter().copied().filter(|&i| i >= n4).collect();
+    if l1 >= n1 || stores.len() != 4 || s_stores.len() != 2 || f_stores.len() != 2 {
+        return None;
+    }
+    let w = storage(data, data.obank().get(ops[l0])?.get_out()?)?.size;
+    if !matches!(w, 4 | 8) || storage(data, data.obank().get(ops[l1])?.get_out()?)?.size != w {
+        return None;
+    }
+    let big = data
+        .get_arch()
+        .manage()
+        .get_default_data_space()
+        .is_some_and(|sp| sp.is_big_endian());
+    if big {
+        return None;
+    }
+    let width = 2 * w;
+    let pointer = storage(data, data.obank().get(ops[l0])?.get_in(1)?)?;
+    let cond_h1 = tail_input(data, h1)?;
+    let cond_p = tail_input(data, p)?;
+    let v_h2 = successor(data, h1, true)? == h2;
+    let eval = Eval {
+        fd: data,
+        ops: &ops,
+        userops: &userops,
+        width,
+        access: Access::Pointer(pointer),
+        first_load: l0,
+        store: s_stores[0],
+        old_home: None,
+        value_home: None,
+    };
+    let mut path = Path {
+        pc: 0,
+        state: BTreeMap::new(),
+        conds: Vec::new(),
+        stored: None,
+        old_writes: Vec::new(),
+        store_state: None,
+    };
+    let mut reads = BTreeMap::new();
+    let mut prefix: Option<BTreeMap<Storage, Expr>> = None;
+    let mut base: Option<Expr> = None;
+    let mut skip: Option<BTreeMap<Storage, Expr>> = None;
+    let mut state_p: Option<BTreeMap<Storage, Expr>> = None;
+    let mut p_cond: Option<Expr> = None;
+    let mut values_s: Vec<(Expr, Expr)> = Vec::new();
+    let mut values_f: Vec<(Expr, Expr)> = Vec::new();
+    for index in 0..ops.len() {
+        if index == n1 {
+            skip = Some(path.state.clone());
+        }
+        if index == n2 {
+            let t = eval.read(skip.as_ref()?, cond_h1)?;
+            let g = if v_h2 {
+                t
+            } else {
+                Expr::Op(OpCode::CPUI_BOOL_NEGATE, 1, vec![t])
+            };
+            let fall = path.state.clone();
+            path.state = merge_head(skip.as_ref()?, &fall, &g)?;
+        }
+        if index == n3 {
+            p_cond = Some(eval.read(&path.state, cond_p)?);
+            state_p = Some(path.state.clone());
+        }
+        if index == n4 {
+            path.state = state_p.clone()?;
+        }
+        let op = eval.op(index)?;
+        match op.code() {
+            OpCode::CPUI_LOAD => {
+                if index != l0 && index != l1 {
+                    return None;
+                }
+                let at = eval.read(&path.state, op.get_in(1)?)?;
+                let out = storage(data, op.get_out()?)?;
+                let half = if index == l0 {
+                    prefix = Some(path.state.clone());
+                    base = Some(at);
+                    0
+                } else {
+                    let b = base.as_ref()?;
+                    let size = b.size(width);
+                    let next = Expr::Op(
+                        OpCode::CPUI_INT_ADD,
+                        size,
+                        vec![b.clone(), Expr::Const(w as u64, size)],
+                    );
+                    if at != next {
+                        return None;
+                    }
+                    w as u64
+                };
+                Eval::write(&mut path.state, out, eval.subpiece(Expr::Old, half, w));
+            }
+            OpCode::CPUI_STORE => {
+                if index < n3 {
+                    return None;
+                }
+                let at = eval.read(&path.state, op.get_in(1)?)?;
+                let value = eval.read(&path.state, op.get_in(2)?)?;
+                if value.size(width) != w {
+                    return None;
+                }
+                if index < n4 {
+                    values_s.push((at, value));
+                } else {
+                    values_f.push((at, value));
+                }
+            }
+            OpCode::CPUI_CALLOTHER => {
+                let id = is_constant(data, op.get_in(0)?)?.0 as u32;
+                if id == pass || Some(id) == status {
+                    let out = storage(data, op.get_out()?)?;
+                    Eval::write(
+                        &mut path.state,
+                        out,
+                        Expr::Const(u64::from(id == pass), out.size),
+                    );
+                } else if op.get_out().is_some() || !userops.ordering.contains(&id) {
+                    return None;
+                }
+            }
+            OpCode::CPUI_BRANCH
+            | OpCode::CPUI_CBRANCH
+            | OpCode::CPUI_CALL
+            | OpCode::CPUI_CALLIND
+            | OpCode::CPUI_BRANCHIND
+            | OpCode::CPUI_RETURN
+            | OpCode::CPUI_MULTIEQUAL
+            | OpCode::CPUI_INDIRECT => return None,
+            _ => eval.generic(&mut path, index, &mut reads)?,
+        }
+    }
+    let cond = p_cond?;
+    if !cond.has_old() {
+        return None;
+    }
+    let mut leaves = Vec::new();
+    starts(&cond, &mut leaves);
+    leaves.sort_by_key(|s| s.offset);
+    leaves.dedup();
+    let &[lo_s, hi_s] = &leaves[..] else {
+        return None;
+    };
+    if lo_s.space != hi_s.space
+        || lo_s.size != w
+        || hi_s.size != w
+        || hi_s.offset != lo_s.offset + w as u64
+    {
+        return None;
+    }
+    let m = mask(w);
+    let vals = [0u64, 1, m, 0x5555_5555_5555_5555 & m];
+    let mut env = CasEnv {
+        w,
+        lo: lo_s,
+        hi: hi_s,
+        old_lo: 0,
+        old_hi: 0,
+        exp_lo: 0,
+        exp_hi: 0,
+    };
+    for &el in &vals {
+        for &eh in &vals {
+            let olds = [
+                (el, eh),
+                ((el ^ 1) & m, eh),
+                (el, (eh ^ 1) & m),
+                ((el ^ 1) & m, (eh ^ 1) & m),
+                (el.wrapping_add(2) & m, eh),
+            ];
+            for (ol, oh) in olds {
+                env.old_lo = ol;
+                env.old_hi = oh;
+                env.exp_lo = el;
+                env.exp_hi = eh;
+                let c = concrete_cas(&cond, &env, width)?;
+                let to_s = successor(data, p, c != 0)? == s;
+                if to_s != (ol == el && oh == eh) {
+                    return None;
+                }
+            }
+        }
+    }
+    let base = base?;
+    let size = base.size(width);
+    let next = Expr::Op(
+        OpCode::CPUI_INT_ADD,
+        size,
+        vec![base.clone(), Expr::Const(w as u64, size)],
+    );
+    let [(a0, d0), (a1, d1)] = &values_s[..] else {
+        return None;
+    };
+    if *a0 != base || *a1 != next || d0.has_old() || d1.has_old() {
+        return None;
+    }
+    let new_pair = Expr::Op(OpCode::CPUI_PIECE, width, vec![d1.clone(), d0.clone()]);
+    let [(b0, g0), (b1, g1)] = &values_f[..] else {
+        return None;
+    };
+    if *b0 != base
+        || *b1 != next
+        || *g0 != eval.subpiece(Expr::Old, 0, w)
+        || *g1 != eval.subpiece(Expr::Old, w as u64, w)
+    {
+        return None;
+    }
+    let expected = Expr::Op(
+        OpCode::CPUI_PIECE,
+        width,
+        vec![Expr::Start(hi_s), Expr::Start(lo_s)],
+    );
+    let prefix = prefix?;
+    let written = writes(data, &ops);
+    let tainted = |e: &Expr| {
+        let mut leaves = Vec::new();
+        starts(e, &mut leaves);
+        leaves
+            .iter()
+            .any(|leaf| written.iter().any(|x| x.overlaps(*leaf)))
+    };
+    if tainted(&base) || tainted(&expected) || tainted(&new_pair) {
+        return None;
+    }
+    let order = c11_order(data, &ops);
+    let (builtin, operands) = spelled(
+        BUILTIN_ATOMIC_COMPARE_SWAP,
+        &[expected, new_pair],
+        width,
+        msvc_spelling(data),
+        order,
+        |e| buildable(&prefix, e, true),
+    );
+    if !buildable(&prefix, &base, true) || !operands.iter().all(|e| buildable(&prefix, e, true)) {
+        return None;
+    }
+    let mut marks: Vec<OpId> = Vec::new();
+    let mut monitors: Vec<(OpId, u64, i32)> = Vec::new();
+    for i in 0..ops.len() {
+        if codes[i] != Some(OpCode::CPUI_CALLOTHER) {
+            continue;
+        }
+        let op = data.obank().get(ops[i])?;
+        let Some((id, _)) = is_constant(data, op.get_in(0)?) else {
+            continue;
+        };
+        let id = id as u32;
+        if id == pass || Some(id) == status {
+            let size = data.vbank().get(op.get_out()?)?.get_size();
+            monitors.push((ops[i], u64::from(id == pass), size));
+        } else if userops.ordering.contains(&id) {
+            marks.push(ops[i]);
+        }
+    }
+    let mut builder = Builder {
+        state: &prefix,
+        before: ops[l0],
+        first: ops[0],
+    };
+    let mut inputs = vec![data.new_constant(4, u64::from(builtin))];
+    inputs.push(builder.emit(data, &base)?);
+    for operand in &operands {
+        inputs.push(builder.emit(data, operand)?);
+    }
+    let old = builder.insert(data, OpCode::CPUI_CALLOTHER, &inputs, width)?;
+    let old = storage(data, old)?;
+    for (load, k) in [(l0, 0u64), (l1, w as u64)] {
+        let source = builder.varnode(data, old)?;
+        let offset = data.new_constant(4, k);
+        data.op_set_opcode_code(ops[load], OpCode::CPUI_SUBPIECE);
+        data.op_set_all_input(ops[load], &[source, offset]).ok()?;
+    }
+    for &op in &marks {
+        let zero = data.new_constant(1, 0);
+        neutralize(data, op, zero, 1)?;
+    }
+    for (op, value, size) in monitors {
+        let constant = data.new_constant(size, value);
+        data.op_set_opcode_code(op, OpCode::CPUI_COPY);
+        data.op_set_all_input(op, &[constant]).ok()?;
+    }
+    for &st in s_stores.iter().chain(&f_stores) {
+        let value = data.obank().get(ops[st])?.get_in(2)?;
+        neutralize(data, ops[st], value, w)?;
+    }
+    Some(())
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).

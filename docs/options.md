@@ -313,6 +313,8 @@ Three tiers:
 | return (int)v1 >> 8 & 0xff; over an unsigned int status filled by waitpid | [`castobject`](#castobject----on--off-default-on) |
 | a reused stack slot is assigned a value of an incompatible type | [`stackviews`](#stackviews----on--off-default-off) |
 | two object views of one frame address become unrelated local variables | [`stackviews`](#stackviews----on--off-default-off) |
+| a saved register is listed as a local variable in the variables report | [`hideframekinds`](#hideframekinds----on--off-default-off) |
+| a Microsoft x64 shadow-space slot is listed as a local variable in the variables report | [`hideframekinds`](#hideframekinds----on--off-default-off) |
 | a budget-stopped function prints an empty body | [`budgetgoto`](#budgetgoto----on--off-default-off) |
 | decompilation failed warning with no recovered code | [`budgetgoto`](#budgetgoto----on--off-default-off) |
 | spurious uninitialized local (xStack_N) returned after storing through a pointer to a local | [`stackalias`](#stackalias----on--off-default-off-destructive-opt-in) |
@@ -493,6 +495,8 @@ Three tiers:
 | goto into the middle of a loop that has two entrances | [`irreduciblesplit`](#irreduciblesplit----on--off-default-off) |
 | a loop with two entry points rendered with goto labels | [`irreduciblesplit`](#irreduciblesplit----on--off-default-off) |
 | irreducible region left as goto-shaped control flow | [`irreduciblesplit`](#irreduciblesplit----on--off-default-off) |
+| a libc or by-name table with more parameters reshapes a DWARF signature it should only fill | [`protorank`](#protorank----on--off-default-off) |
+| a debug signature with fewer parameters loses to the arity of a table | [`protorank`](#protorank----on--off-default-off) |
 | call result spilled to a temp used exactly once: v5 = f(); if (v5 < 0) | [`foldcallret`](#foldcallret----on--off-default-on) |
 | single-use call return not inlined into its use site | [`foldcallret`](#foldcallret----on--off-default-on) |
 | flip off to force every call output into a named temporary (ghidra style) | [`foldcallret`](#foldcallret----on--off-default-on) |
@@ -569,6 +573,8 @@ Three tiers:
 | a local takes the most specific type one stray use proposes | [`lvarvote`](#lvarvote----on--off-default-off) |
 | a call result declared long and dereferenced as *(T *)(v1 + k) | [`ptrfromlocal`](#ptrfromlocal----on--off-default-off) |
 | a pointer loaded from a structure is declared long and cast at every use | [`ptrfromlocal`](#ptrfromlocal----on--off-default-off) |
+| a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast | [`ptrfromscaled`](#ptrfromscaled----on--off-default-off) |
+| a[i] over a 4 byte array prints as a byte offset on an -O2 loop | [`ptrfromscaled`](#ptrfromscaled----on--off-default-off) |
 | a string parameter is declared unsigned long and every call site passes it to strlen or printf | [`charptr`](#charptr----on--off-default-off) |
 | a buffer indexed one byte at a time is declared void * | [`charptr`](#charptr----on--off-default-off) |
 | two functions take the same string and one says char * and the other unsigned long | [`charptr`](#charptr----on--off-default-off) |
@@ -877,8 +883,6 @@ Three tiers:
 | __cxa_begin_catch never appears in the pseudocode | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
 | _Unwind_Resume never appears although the binary calls it | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
 | a c++ function with try/catch shows only the normal return | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
-| a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
-| the thrown type appears only in the typeinfo argument of __cxa_throw | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
 | a rust string literal prints glued to the next literal | [`strcodelen`](#strcodelen----on--off-default-on) |
 | a &str pointer alone shows several literals run together | [`strcodelen`](#strcodelen----on--off-default-on) |
 | rust string symbol names concatenate two messages | [`strcodelen`](#strcodelen----on--off-default-on) |
@@ -1061,6 +1065,9 @@ Three tiers:
 | __imp_exit is not marked no-return | [`nameladder`](#nameladder----on--off-default-on) |
 | a flirt-named memcpy_0 has no memcpy prototype | [`nameladder`](#nameladder----on--off-default-on) |
 | a mach-o or coff name with a leading underscore misses its libc prototype | [`nameladder`](#nameladder----on--off-default-on) |
+| a project wrapper around exit or abort leaves a dead fall-through after each call | [`noretrules`](#noretrules----off---default-off) |
+| a caller of a wrapper family prints a goto or while(true) loop after the wrapper call | [`noretrules`](#noretrules----off---default-off) |
+| a wrapper named like __x_chk_fail is not treated as no-return | [`noretrules`](#noretrules----off---default-off) |
 | a char array literal appears at an address inside a function's code | [`codestrings`](#codestrings----on--off-default-on) |
 | instruction bytes print as a four-character string literal | [`codestrings`](#codestrings----on--off-default-on) |
 | a function pointer argument renders as a short garbage string | [`codestrings`](#codestrings----on--off-default-on) |
@@ -1130,6 +1137,8 @@ Three tiers:
 | go runtime passes do not run on a go binary whose buildinfo section was stripped | [`sourcelang`](#sourcelang----auto--c--rust--go--swift-default-auto) |
 | unlace decompile on a large c++ .so needs ~750 MB for one function | [`lazyfuncs`](#lazyfuncs----on--off-default-off) |
 | read symbols dominates a single-function run on an entry-dense image | [`lazyfuncs`](#lazyfuncs----on--off-default-off) |
+| a -g binary names a stack local but its declaration is at the wrong frame offset | [`dwarf_cfa_calib`](#dwarf_cfa_calib----on--off-default-off) |
+| a DWARF local is missing from a frame-pointer function while its slot is accessed | [`dwarf_cfa_calib`](#dwarf_cfa_calib----on--off-default-off) |
 | objective-c methods render as sub_<addr> instead of -[Class sel] | [`objc`](#objc----on--off-default-on) |
 | __objc_ metadata present but classes and selectors unnamed in a mach-o | [`objc`](#objc----on--off-default-on) |
 | a message send renders as sub_<addr>(obj) through an __objc_stubs entry | [`objc`](#objc----on--off-default-on) |
@@ -1602,6 +1611,8 @@ Three tiers:
 | a function crashes or prints a wrong value and no pass is named for it | [`irverify`](#irverify----on--off-default-off) |
 | a pass leaves an op, varnode or block link stale and the damage shows up only in a later pass | [`irverify`](#irverify----on--off-default-off) |
 | a read has no dominating definition after heritage and the output has a value from nowhere | [`irverify`](#irverify----on--off-default-off) |
+| a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
+| the thrown type appears only in the typeinfo argument of __cxa_throw | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
 | a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
 | a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
 
@@ -2793,6 +2804,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P8/goto-quality · ghidra · structure-recovery · original-unlace-irreducible-split
 - **Example:** `option irreduciblesplit on`
 
+### `protorank` -- on | off, default `off`
+
+- **Symptoms:** a libc or by-name table with more parameters reshapes a DWARF signature it should only fill; a debug signature with fewer parameters loses to the arity of a table.
+- **What it does:** Rank each load-time function prototype by where it came from (DWARF or C++ debug signature above a by-name or address-keyed signature table) and let the rank decide how a second source merges into it. A better source takes the prototype's shape, a worse one only fills the slots the better one leaves unknown, and sources of equal rank merge slot by slot as before. Without this option every parked prototype merges slot by slot whatever its source, so a weaker table can reshape a stronger debug signature.
+- **When to flip:** Off by default: the rank order is a judgement call, since a debug signature with fewer parameters than a table is not always the better one. Flip on to test whether a DWARF signature should win the arity of a libc or by-name table. Measure on a binary with debug info (ls.debug) before any default flip; the effect on decbench is not measured yet. Off, no rank is consulted and output is unchanged.
+- **Where / provenance:** P4/prototype-source · unlace · type-inference · 1285
+- **Example:** `option protorank on`
+
 ### `foldcallret` -- on | off, default `on`
 
 - **Symptoms:** call result spilled to a temp used exactly once: v5 = f(); if (v5 < 0); single-use call return not inlined into its use site; flip off to force every call output into a named temporary (ghidra style).
@@ -2960,6 +2979,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Turn on for stripped code where a pointer a callee returns or a structure member holds prints as `long v1` with every access cast (`*(unsigned long *)(v1 + 0x10)`): on twelve DecBench O2-noinline binaries 53% of these expression casts are on such call results and loaded words. Leave off to keep upstream's integer declaration of those values.
 - **Where / provenance:** P5/type-propagation · unlace · type-inference · unlace-ptrfromlocal
 - **Example:** `option ptrfromlocal on`
+
+### `ptrfromscaled` -- on | off, default `off`
+
+- **Symptoms:** a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast; a[i] over a 4 byte array prints as a byte offset on an -O2 loop.
+- **What it does:** Let the parameter pointer walk (ptrfromuse) pass through an INT_ADD whose variable addend is a scaled index: INT_LEFT(x, c) with 0 < c < 64, or INT_MULT(x, k) with k above 1. Then base + (i << 2) and base + i * 24 are subscripts of base, so the walk reaches the LOAD or STORE the sum feeds and can offer the void * candidate. Upstream treats a variable addend as neutral and never sees that use.
+- **When to flip:** Turn on for -O2 code where a pointer parameter is indexed by a scaled value and prints as long (a[i] over a 4 or 8 byte element, or s[i].b over a struct array). Leave off to keep the walk unchanged. Measure on a decbench sweep before a default decision.
+- **Where / provenance:** P5/type-propagation · unlace · type-inference · unlace-ptrfromscaled
+- **Example:** `option ptrfromscaled on`
 
 ### `charptr` -- on | off, default `off`
 
@@ -3669,14 +3696,6 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P2/flow-classification · unlace · new-analysis · ida95-44
 - **Example:** `--option itaniumeh on`
 
-### `itaniumthrowfold` -- on | off, default `off`
-
-- **Symptoms:** a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p; the thrown type appears only in the typeinfo argument of __cxa_throw.
-- **What it does:** Print a C++ throw of a fresh object as `throw T(args)`. Itanium compiles `throw T(a);` to `p = __cxa_allocate_exception(sizeof T)`, a call of the constructor `T::T(p, a)`, and `__cxa_throw(p, &typeinfo for T, dtor)`. With this option on, the throw prints as `throw T(a)` and the allocate and constructor statements are dropped. The fold needs the object to be a fresh allocation whose constructor call sits in the same basic block, with nothing else reading the object in between, and the constructor's name to spell its class (`T::T` or `ns::T::T`); a stripped or mangled constructor name folds nothing. The constructor's arguments after the object keep their own order.
-- **When to flip:** Off by default: the fold removes two statements and prints the constructor's arguments inside the throw, a readability judgement. Turn ON to read a throw as the C++ it came from. Turn OFF to see the allocate, the constructor and the `throw *p` the binary has.
-- **Where / provenance:** P9/readability-rewrites · unlace · presentation-default · unlace-1313
-- **Example:** `option itaniumthrowfold on`
-
 ### `strcodelen` -- on | off, default `on`
 
 - **Symptoms:** a rust string literal prints glued to the next literal; a &str pointer alone shows several literals run together; rust string symbol names concatenate two messages.
@@ -4085,6 +4104,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/external-refinement · unlace · correctness-fix · unlace-nameladder
 - **Example:** `--option nameladder off`
 
+### `noretrules` -- off | <path>, default `off`
+
+- **Symptoms:** a project wrapper around exit or abort leaves a dead fall-through after each call; a caller of a wrapper family prints a goto or while(true) loop after the wrapper call; a wrapper named like __x_chk_fail is not treated as no-return.
+- **What it does:** Give the no-return pass a rename rule file for this run (a `name ptn rpl` file: ptn is a regex, searched in each function name, and the first match is replaced by rpl, as IDA's noret.cfg does with PCRE2). A function whose renamed name is a listed no-return name counts as no-return, so a wrapper family around exit or abort is recognized. The file is read at load file, and it sets the same rule file as --noret-rules, so it overrides UNLACE_NORET_RULES and the flag. off clears it.
+- **When to flip:** Off (default: the shipped data/NoReturnRenames rules only). Set a file when a binary calls its own wrappers, such as __memcpy_chk_fail or a project's die_*, that end in exit or abort, and a caller shows a spurious goto or while(true) after the call. A rule that misses leaves the function returning, as before.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-i1151
+- **Example:** `option noretrules ./noret-rules.txt`
+
 ### `codestrings` -- on | off, default `on`
 
 - **Symptoms:** a char array literal appears at an address inside a function's code; instruction bytes print as a four-character string literal; a function pointer argument renders as a short garbage string.
@@ -4244,6 +4271,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** Off (default) is Ghidra's whole-inventory commit. On builds a Function only for the selection and for what its p-code reads (call and tail targets, code addresses taken as values): `unlace decompile <big c++ .so> <fn>` drops 30-38% of peak and 33-42% of the time on entry-dense images, byte-identical over 102 sampled functions across six images. Gains track entry density (a Go binary moves 2%); a whole-binary surface still materializes everything it walks.
 - **Where / provenance:** P1/code-data-partition · unlace · speed · unlace-lazyfuncs
 - **Example:** `option lazyfuncs on`
+
+### `dwarf_cfa_calib` -- on | off, default `off`
+
+- **Symptoms:** a -g binary names a stack local but its declaration is at the wrong frame offset; a DWARF local is missing from a frame-pointer function while its slot is accessed.
+- **What it does:** Calibrate DWARF stack locals onto the stack slots the decompiler resolved: when the .eh_frame CFA of a frame-pointer function is RBP plus k, a nonzero k is applied as a shift to every DW_OP_fbreg local, but only if the unshifted offsets land on no resolved slot and the shifted ones land on at least two. The function is then decompiled again with the shifted locals.
+- **When to flip:** Off (default) keeps every DW_OP_fbreg local at call_frame_cfa plus fbreg. On shifts them for a frame-pointer function whose locals would otherwise miss their slots; leaf functions are never shifted.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · 1279
+- **Example:** `option dwarf_cfa_calib on`
 
 ### `objc` -- on | off, default `on`
 
@@ -5248,6 +5283,14 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **When to flip:** Off by default. Flip on when a pass corrupts the IR and the damage shows up far from its cause (a crash, a wrong value or a missing statement), to name the pass that first left a link or a definition broken. Read the warning as the first broken invariant, not a proof of a bug in that pass: a false positive names the pass that precedes the check.
 - **Where / provenance:** P9/warning-style · unlace · opt-in-tool · unlace-1255
 - **Example:** `option irverify on`
+
+### `itaniumthrowfold` -- on | off, default `off`
+
+- **Symptoms:** a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p; the thrown type appears only in the typeinfo argument of __cxa_throw.
+- **What it does:** Print a C++ throw of a fresh object as `throw T(args)`. Itanium compiles `throw T(a);` to `p = __cxa_allocate_exception(sizeof T)`, a call of the constructor `T::T(p, a)`, and `__cxa_throw(p, &typeinfo for T, dtor)`. With this option on, the throw prints as `throw T(a)` and the allocate and constructor statements are dropped. The fold needs the object to be a fresh allocation whose constructor call sits in the same basic block, with nothing else reading the object in between, and the constructor's name to spell its class (`T::T` or `ns::T::T`); a stripped or mangled constructor name folds nothing. The constructor's arguments after the object keep their own order.
+- **When to flip:** Off by default: the fold removes two statements and prints the constructor's arguments inside the throw, a readability judgement. Turn ON to read a throw as the C++ it came from. Turn OFF to see the allocate, the constructor and the `throw *p` the binary has.
+- **Where / provenance:** P9/readability-rewrites · unlace · presentation-default · unlace-1313
+- **Example:** `option itaniumthrowfold on`
 
 ### `sysveightbyte` -- on | off, default `off`
 

@@ -5908,14 +5908,17 @@ pub(crate) fn bootstrap_wasm_bytes(
     Ok(program)
 }
 
-/// The file's bytes when it is a Lua `luac` chunk and the caller names a Lua
-/// language. Opt-in: a chunk loads through this route only with an explicit
-/// `Lua:` target, so every default load keeps its existing route.
+/// The file's bytes when it is a Lua `luac` chunk and the Lua route is switched
+/// on (`UNLACE_LUA`). A named target, if any, must be a Lua language.
 fn file_lua_chunk(path: &str, target: &str) -> Option<Vec<u8>> {
     use std::io::Read;
-    let language = unlace_analysis::loadimage_object::explicit_language_target(target)?;
-    if !language.starts_with("Lua:") {
+    if !unlace_analysis::loadimage_lua::lua_route_enabled() {
         return None;
+    }
+    if let Some(language) = unlace_analysis::loadimage_object::explicit_language_target(target) {
+        if !language.starts_with("Lua:") {
+            return None;
+        }
     }
     let mut head = [0u8; 4];
     std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
@@ -5939,7 +5942,7 @@ pub(crate) fn bootstrap_lua_bytes(
     let language = lua_language(chunk.header.version);
     let requested =
         unlace_analysis::loadimage_object::explicit_language_target(target).unwrap_or("");
-    if requested != language {
+    if !requested.is_empty() && requested != language {
         return Err(UnlaceError::lowlevel(format!(
             "this Lua chunk decodes only as {language}, not {requested}"
         )));

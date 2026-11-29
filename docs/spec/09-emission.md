@@ -6712,7 +6712,6 @@ called from `print_c`, `print_c_with_provenance` and `print_c_with_srcmap`. The
 structured printer's own passes that change the rendered text inside
 `doc_function_full` are not yet traced, so a statement they drop is not attributed.
 Output is unchanged with the variable set.
-||||||| a49947cd2a
 
 ## (unlace) Part macros (`partmacro`) -- `option partmacro`, default off
 
@@ -6731,6 +6730,12 @@ A step is taken only when the part still lies inside the value it reads: a byte 
 top of an arithmetic shift keeps its cast, since its bits are sign fill. The fold stops
 at the first step that would leave the window, and the macro names the part of the
 value it has reached.
+
+A part of an `&`-masked value folds through the mask when the constant keeps every byte the part
+reads: `(uint1)((x & 0xff00) >> 8)` reads `BYTE1(x)`, and `LOBYTE(x & 0xffff0000)` is not folded,
+since the mask clears the byte. The fold names the masked operand's source, not the masked value, so
+a mask whose bytes are all ones in the part is redundant and the source is printed. A mask that
+clears any byte of the part keeps the `&`.
 
 The printer pushes the macro as a one-argument function call from
 `op_subpiece_ir`, after the struct-member, byte-array and bit-cast arms, so those keep

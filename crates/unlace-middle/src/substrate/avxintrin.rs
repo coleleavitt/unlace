@@ -230,7 +230,7 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
 /// (`_mm_cvtepi32_epi8`, `_mm256_cvtepi32_epi8`), so `src` is the source vector's size.
 /// Both keep the vector kind `i` on input and output, so the printed types agree.
 fn conversion(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
-    if let Some(named) = float_convert(m, ext, size) {
+    if let Some(named) = float_convert(m, ext, size, src) {
         return Some(named);
     }
     let bits = |c: char| match c {
@@ -287,36 +287,47 @@ fn conversion(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
     Some(format!("_mm{w}_{sat}i{sb}_epi{db}"))
 }
 
-/// The same-width float conversions: `vcvtdq2ps` (int32 to float) and `vcvtps2dq` /
-/// `vcvttps2dq` (float to int32, rounded or truncated). The AVX and AVX2 forms only, at 128
-/// and 256 bits, where source and result share one width. The mixed-width forms
-/// (`vcvtpd2ps`, `vcvtps2pd`) change the width and are not named here.
-fn float_convert(m: &str, ext: &str, size: i32) -> Option<String> {
-    if !matches!(ext, "avx" | "avx2") {
+/// The float conversions between the 32-bit integer, single and double lanes: `vcvtdq2ps`,
+/// `vcvtps2dq`, `vcvttps2dq`, `vcvtdq2pd`, `vcvtps2pd`, `vcvtpd2ps` and `vcvtpd2dq`, AVX
+/// forms only. The prefix is the wider of the result and the source (so `vcvtpd2ps`
+/// from a ymm source is `_mm256_cvtpd_ps` and the same op into an xmm is `_mm_cvtpd_ps`).
+/// The sizes come from the call, not the name, so `size` is the result's bytes and `src`
+/// the source's (a memory source is 8 bytes and still names the xmm form).
+fn float_convert(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
+    if !matches!(ext, "avx") || size <= 0 {
         return None;
     }
-    let w = match size {
+    let w = match size.max(src) {
         16 => "",
         32 => "256",
         _ => return None,
     };
-    let (src, dst) = match m {
+    let (from, to) = match m {
         "cvtdq2ps" => ("cvtepi32", "ps"),
         "cvtps2dq" => ("cvtps", "epi32"),
         "cvttps2dq" => ("cvttps", "epi32"),
+        "cvtdq2pd" => ("cvtepi32", "pd"),
+        "cvtps2pd" => ("cvtps", "pd"),
+        "cvtpd2ps" => ("cvtpd", "ps"),
+        "cvtpd2dq" => ("cvtpd", "epi32"),
         _ => return None,
     };
-    Some(format!("_mm{w}_{src}_{dst}"))
+    Some(format!("_mm{w}_{from}_{to}"))
 }
 
 /// The element kind of a conversion's input when it differs from its result's
-/// (`_mm256_cvtepi32_ps` takes integers, `_mm256_cvttps_epi32` floats). `None` for every
+/// (`_mm256_cvtepi32_ps` takes integers, `_mm256_cvtpd_ps` doubles). `None` for every
 /// other intrinsic, whose operands share the result's kind (see `element_kind`).
 pub fn input_element_kind(intrinsic: &str) -> Option<u8> {
-    if intrinsic.contains("_cvtepi32_ps") {
+    const INT: [&str; 2] = ["_cvtepi32_ps", "_cvtepi32_pd"];
+    const SINGLE: [&str; 3] = ["_cvtps_epi32", "_cvttps_epi32", "_cvtps_pd"];
+    const DOUBLE: [&str; 2] = ["_cvtpd_ps", "_cvtpd_epi32"];
+    if INT.iter().any(|s| intrinsic.contains(s)) {
         Some(b'i')
-    } else if intrinsic.contains("_cvtps_epi32") || intrinsic.contains("_cvttps_epi32") {
+    } else if SINGLE.iter().any(|s| intrinsic.contains(s)) {
         Some(b'f')
+    } else if DOUBLE.iter().any(|s| intrinsic.contains(s)) {
+        Some(b'd')
     } else {
         None
     }

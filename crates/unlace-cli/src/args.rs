@@ -32,6 +32,32 @@ pub(crate) fn take_global_image(argv: &mut Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Remove a global `--noret-rules FILE` from `argv` and record it as an
+/// invocation variable ([`crate::loadtime::invocation`]): the user rename-rule
+/// file of the no-return pass, tried before the shipped rules.
+pub(crate) fn take_global_noret_rules(argv: &mut Vec<String>) -> Result<(), String> {
+    let mut i = 0;
+    while i < argv.len() {
+        let value = if argv[i] == "--noret-rules" {
+            let value = argv
+                .get(i + 1)
+                .cloned()
+                .ok_or("--noret-rules requires a value")?;
+            argv.drain(i..i + 2);
+            value
+        } else if let Some(value) = argv[i].strip_prefix("--noret-rules=") {
+            let value = value.to_string();
+            argv.remove(i);
+            value
+        } else {
+            i += 1;
+            continue;
+        };
+        crate::loadtime::set_invocation_var(unlace_decomp::loadoptions::NORET_RULES_ENV, &value);
+    }
+    Ok(())
+}
+
 pub(crate) fn report(result: Result<i32, String>) -> i32 {
     match result {
         Ok(status) => status,

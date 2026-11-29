@@ -498,6 +498,13 @@ pub(crate) fn summary(doc: &Document) -> String {
     for (k, v) in &inv.version_info {
         let _ = writeln!(out, "# version-info {k} {v}");
     }
+    for r in &inv.resources {
+        let _ = writeln!(
+            out,
+            "# resource {} {} {} {:#x} {}",
+            r.type_id, r.name_id, r.language, r.rva, r.size
+        );
+    }
     let _ = writeln!(out, "# kind\tname\tversion\tevidence");
     for c in &inv.components {
         let _ = writeln!(

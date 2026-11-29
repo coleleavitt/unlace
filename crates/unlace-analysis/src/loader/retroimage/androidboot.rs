@@ -1,18 +1,23 @@
 //! Android boot image (`boot.img`, AOSP header versions 0-2): the kernel is
 //! mapped as the module at its `kernel_addr`, entered at its first byte. The
 //! language comes from the kernel's own header: an arm64 `Image` (`ARM\x64` at
-//! 0x38) or an ARM `zImage` (0x016f2818 at 0x24). The ramdisk and second-stage
-//! loader are not mapped and are named in the notes. Header fields are read as
-//! little-endian; every offset and size is checked before use.
+//! 0x38) or an ARM `zImage` (0x016f2818 at 0x24). The ramdisk is named as an
+//! unmapped range, and the kernel command line at 0x40 is kept as text; neither
+//! is decoded. The second-stage loader is not mapped and is named in the notes.
+//! Header fields are read as little-endian; every offset and size is checked
+//! before use.
 
 use object::SectionKind;
 use unlace_base::error::UnlaceResult;
 
-use super::{Bytes, MAX_MODULE, RetroImage, RetroSection, invalid};
+use super::{Bytes, MAX_MODULE, RetroImage, RetroRange, RetroSection, invalid};
 
 const FORMAT: &str = "Android boot image";
 const MAGIC: &[u8] = b"ANDROID!";
 const HEADER_SIZE: u64 = 0x660;
+/// The kernel command line: a 512-byte, NUL-terminated field at 0x40.
+const COMMAND_LINE_AT: u64 = 0x40;
+const COMMAND_LINE_SIZE: u64 = 512;
 pub const LANGUAGE_ARM64: &str = "AARCH64:LE:64:v8A";
 pub const LANGUAGE_ARM32: &str = "ARM:LE:32:v7";
 
@@ -38,6 +43,15 @@ fn kernel_language(kernel: &[u8]) -> Option<&'static str> {
 
 fn align_up(value: u64, align: u64) -> Option<u64> {
     value.checked_add(align - 1).map(|v| v & !(align - 1))
+}
+
+/// The kernel command line as text. Only printable text is kept: an empty
+/// field, invalid UTF-8 or a control byte yields nothing.
+fn command_line(file: Bytes<'_>) -> Option<String> {
+    let raw = file.slice(COMMAND_LINE_AT, COMMAND_LINE_SIZE)?;
+    let len = raw.iter().position(|&byte| byte == 0).unwrap_or(raw.len());
+    let text = std::str::from_utf8(&raw[..len]).ok()?;
+    (!text.is_empty() && text.chars().all(|c| !c.is_control())).then(|| text.to_owned())
 }
 
 pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
@@ -77,13 +91,22 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
     if kernel_end > bytes.len() as u64 {
         return Err(bad("kernel runs past the end of the file"));
     }
+    let mut unmapped = Vec::new();
     if ramdisk_size > 0 {
-        let ramdisk_end = align_up(kernel_end, page_size)
-            .and_then(|at| at.checked_add(ramdisk_size))
+        let ramdisk_offset =
+            align_up(kernel_end, page_size).ok_or_else(|| bad("ramdisk offset overflows"))?;
+        let ramdisk_end = ramdisk_offset
+            .checked_add(ramdisk_size)
             .ok_or_else(|| bad("ramdisk size overflows"))?;
         if ramdisk_end > bytes.len() as u64 {
             return Err(bad("ramdisk runs past the end of the file"));
         }
+        unmapped.push(RetroRange {
+            name: ".ramdisk".into(),
+            address: ramdisk_addr,
+            size: ramdisk_size,
+            file_range: Some((ramdisk_offset, ramdisk_size)),
+        });
     }
     if kernel_addr + kernel_size > 1 << 32 {
         return Err(bad("kernel does not fit the 32-bit address space"));
@@ -94,11 +117,6 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
     let language = kernel_language(kernel)
         .ok_or_else(|| bad("kernel is neither an arm64 Image nor an ARM zImage"))?;
     let mut notes = Vec::new();
-    if ramdisk_size > 0 {
-        notes.push(format!(
-            "the ramdisk ({ramdisk_size:#x} bytes at {ramdisk_addr:#x}) is not mapped"
-        ));
-    }
     if second_size > 0 {
         notes.push(format!(
             "the second-stage loader ({second_size:#x} bytes) is not mapped"
@@ -119,6 +137,8 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
         }],
         symbols: Vec::new(),
         tracked: Vec::new(),
+        unmapped,
+        command_line: command_line(file),
         notes,
     })
 }

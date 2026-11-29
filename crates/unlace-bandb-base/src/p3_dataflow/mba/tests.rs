@@ -368,3 +368,40 @@ fn non_linear_shape_is_refused() {
     let f = Expr::And(Box::new(Expr::Add(x(), y())), x());
     assert!(!f.is_linear());
 }
+
+#[test]
+fn enumeration_proves_what_the_circuit_gives_up_on() {
+    // A product is no circuit, so the bit-serial proof gives up.
+    let p = Expr::Prod(x(), y());
+    let q = Expr::Prod(y(), x());
+    assert_eq!(prove_equal(&p, &q, 2, 8), None);
+    assert_eq!(enum_equal(&p, &q, 2, 8), Some(true));
+}
+
+#[test]
+fn enumeration_agrees_with_the_circuit_where_both_answer() {
+    // (x ^ y) + 2 * (x & y) == x + y, and == x ^ y is refuted at x = y = 1.
+    let f = Expr::Add(
+        Box::new(Expr::Xor(x(), y())),
+        Box::new(Expr::Mul(and(x(), y()), 2)),
+    );
+    assert_eq!(enum_equal(&f, &Expr::Add(x(), y()), 2, 4), Some(true));
+    assert_eq!(enum_equal(&f, &Expr::Xor(x(), y()), 2, 4), Some(false));
+}
+
+#[test]
+fn enumeration_refutes_a_near_miss_at_any_width() {
+    // x * x and x * y differ at x = 1, y = 0, a boundary value.
+    let p = Expr::Prod(x(), x());
+    let q = Expr::Prod(x(), y());
+    assert_eq!(enum_equal(&p, &q, 2, 8), Some(false));
+    assert_eq!(enum_equal(&p, &q, 2, 64), Some(false));
+}
+
+#[test]
+fn wide_equal_products_are_not_proved() {
+    // Equal at 64 bits, but more than 16 input bits: testing proves nothing.
+    let p = Expr::Prod(x(), y());
+    let q = Expr::Prod(y(), x());
+    assert_eq!(enum_equal(&p, &q, 2, 64), None);
+}

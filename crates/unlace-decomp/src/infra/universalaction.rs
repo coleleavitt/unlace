@@ -1520,6 +1520,10 @@ pub fn universal_sched_hooked(
                 rules: oppool2_rules,
             },
             act!(ActionDeterminedBranch::boxed("unreachable")),
+            // (unlace) option `sccp` (default off): sever the branches sparse
+            // conditional constant propagation proves constant, then the
+            // unreachable collector below removes the blocks they leave.
+            act!(crate::sccpfold::ActionSccpFold::boxed("unreachable")),
             act!(ActionUnreachable::boxed("unreachable")),
             act!(ActionNodeJoin::boxed("nodejoin")),
             act!(Box::new(crate::condexe::ActionConditionalExe::new(
@@ -1859,6 +1863,11 @@ pub fn universal_sched_hooked(
             // docstring it is the last deoptimization, so return tails are already
             // structured early returns and only true cross-jump tails remain.
             act!(crate::crossjumpreverter::ActionCrossJumpReverter::boxed(
+                "blockrecovery"
+            )),
+            // (unlace) #1355 diagnostic census of goto-to-guarded-arm sites
+            // (option `guardgotosites`, default-OFF; prints counts, no output change).
+            act!(crate::guardgotosites::ActionGuardGotoSites::boxed(
                 "blockrecovery"
             )),
             // (unlace) angr structurer ITE region-dedup (option `dedupitetail`,

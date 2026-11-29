@@ -51,6 +51,38 @@ fn classify_matches_the_vote_and_names_each_gap() {
 }
 
 #[test]
+fn pointer_bit_absorbs_integer_facts() {
+    assert_eq!(Solved::from_bits(POINTER), Solved::Pointer);
+    assert_eq!(
+        Solved::from_bits(POINTER | SIGNED | UNSIGNED),
+        Solved::Pointer
+    );
+    assert_eq!(Solved::from_bits(SIGNED | UNSIGNED), Solved::Conflict);
+}
+
+#[test]
+fn memory_access_and_ptr_base_demand_pointer() {
+    assert_eq!(reader_demand(OpCode::CPUI_LOAD, 1), Some(POINTER));
+    assert_eq!(reader_demand(OpCode::CPUI_STORE, 1), Some(POINTER));
+    assert_eq!(reader_demand(OpCode::CPUI_LOAD, 0), None);
+    assert_eq!(reader_demand(OpCode::CPUI_PTRADD, 0), Some(POINTER));
+    assert_eq!(reader_demand(OpCode::CPUI_PTRADD, 1), None);
+}
+
+#[test]
+fn pointer_class_is_checked_against_the_vote() {
+    assert_eq!(classify(Solved::Pointer, Evidence::None), ShadowKind::Agree);
+    assert_eq!(
+        classify(Solved::Pointer, Evidence::Veto),
+        ShadowKind::VoteVetoed
+    );
+    assert_eq!(
+        classify(Solved::Pointer, Evidence::Unsigned),
+        ShadowKind::Flip
+    );
+}
+
+#[test]
 fn summary_line_counts_each_kind() {
     let row = |solved, vote| ShadowRow {
         high: HighVariableId(1),

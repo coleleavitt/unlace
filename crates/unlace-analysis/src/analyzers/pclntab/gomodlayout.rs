@@ -18,8 +18,8 @@
 //! | 1.21 - 1.25 | `inittasks`                    | 37    | 44        | 47        | 66      |
 //! | 1.26        | `epclntab`                     | 37    | 45        | 48        | 67      |
 //!
-//! `ftab` (16), `minpc`/`maxpc` (20, 21) and `text`/`etext` (22, 23) have not
-//! moved since go1.16. The build-info version picks the row; without one,
+//! `ftab` (16), `minpc`/`maxpc` (20, 21) and `text`/`etext` (22, 23) have not moved since go1.16.
+//! `rodata` (types + 2, go1.18+) is the base the stack objects' `gcdataoff` offsets from. The build-info version picks the row; without one,
 //! every row is tried newest first and the first that validates wins.
 
 use object::read::{Object, ObjectSection};
@@ -98,6 +98,8 @@ pub(crate) struct Moduledata {
     pub filetab: u64,
     /// `gofunc` (go1.18+), three words after `types`: `types, etypes, rodata, gofunc`.
     pub gofunc: Option<u64>,
+    /// `rodata` (go1.18+, word types + 2): the base that stack objects' `gcdataoff` offsets from.
+    pub rodata: Option<u64>,
 }
 
 /// The `moduledata` whose `pcHeader` is `header_vma`, read with the row for
@@ -136,9 +138,10 @@ pub(crate) fn locate(
         let mut at = base.next_multiple_of(ptr_size);
         while at + ptr_size <= base + size {
             if word(img, at) == Some(header_vma)
-                && let Some(md) = rows.iter().find_map(|l| read(img, at, l, ptr_size, word)) {
-                    return Some(md);
-                }
+                && let Some(md) = rows.iter().find_map(|l| read(img, at, l, ptr_size, word))
+            {
+                return Some(md);
+            }
             at += ptr_size;
         }
     }
@@ -180,6 +183,11 @@ fn read(
         itablinks: slice(l.itablinks)?,
         cutab: w(CUTAB)?,
         filetab: w(FILETAB)?,
+        rodata: if l.since_minor >= 18 {
+            w(l.types + 2).filter(|&g| g != 0)
+        } else {
+            None
+        },
         gofunc: if l.since_minor >= 18 {
             w(l.types + 3).filter(|&g| g != 0)
         } else {

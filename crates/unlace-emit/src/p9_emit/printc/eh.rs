@@ -370,20 +370,46 @@ impl PrintC {
             self.eh_open_pad = outer;
         }
         self.emit.close_brace_indent(self.lang().kw_close_curly, id);
-        for (k, &(pad, handler)) in clauses.iter().enumerate() {
+        // (unlace `catchsplit`) A handler that dispatches on the selector prints one
+        // `catch` per clause; otherwise the pad's clauses merge into one header.
+        let split_on = arch.unlace_options.get::<crate::catchsplit::CatchSplit>().0;
+        // (unlace `catchsplit`) The setup condition block a split catch repeats first.
+        let mut items: Vec<(String, Option<BlockId>, Vec<BlockId>)> = Vec::new();
+        for &(pad, handler) in clauses {
+            let arms = if split_on {
+                crate::catchsplit::split(fd, pad, handler)
+            } else {
+                None
+            };
+            match arms {
+                Some((arms, cond)) => {
+                    items.extend(arms.into_iter().map(|a| (a.header, cond, a.blocks)));
+                }
+                None => items.push((Self::eh_catch_header(fd, pad), None, handler.to_vec())),
+            }
+        }
+        let last = items.len().saturating_sub(1);
+        for (k, (header, cond, blocks)) in items.iter().enumerate() {
             self.emit.spaces(1, 0);
-            let header = Self::eh_catch_header(fd, pad);
-            self.emit.print(&header, SyntaxHighlight::KeywordColor);
+            self.emit.print(header, SyntaxHighlight::KeywordColor);
             let id = self.emit.open_brace_indent(
                 self.lang().kw_open_curly,
                 to_emit_brace(self.options.brace_ifelse),
             );
-            for &h in handler {
+            if let Some(c) = cond {
+                self.context.push_mod();
+                self.context.set_mod(modifiers::NO_BRANCH);
+                let b = self.emit.begin_block(0);
+                self.emit_block(fd, arch, *c);
+                self.emit.end_block(b);
+                self.context.pop_mod();
+            }
+            for &h in blocks {
                 let b = self.emit.begin_block(0);
                 self.emit_block(fd, arch, h);
                 self.emit.end_block(b);
             }
-            if keep_open && k + 1 == clauses.len() {
+            if keep_open && k == last {
                 self.eh_open_catch.push(id);
             } else {
                 self.emit.close_brace_indent(self.lang().kw_close_curly, id);

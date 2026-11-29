@@ -1530,15 +1530,17 @@ affine by `ActionStackPtrFlow` (§6.5). Everything below consumes the
 `(stack, offset)` Varnodes those links produce.
 
 **Frame slot kinds** (`FrameSlotKind`, `crates/unlace-middle/src/substrate/funcdata.rs`). Each
-slot that `record_frame_layout_pass` folds into the frame union is tagged by its stack-space
-offset: negative offsets are `Local`, the word `[0, ptr_size)` holding the return address is
-`ReturnAddress`, the Microsoft x64 region above it is `ShadowSpace` once a shadow size is given,
-and anything else is `StackArg`. `classify_with_layout` also tags `SavedRegister` for offsets in
-a saved-register set, which wins over the sign rule. The recorder passes an empty set and no
-shadow size, because `Funcdata` carries neither the saved-register set nor the calling convention
-yet, so only `Local`, `ReturnAddress` and `StackArg` are produced today. The tag is data only;
-it changes no printed output and needs no option. Filling in the other two kinds is the follow-up
-for issue #1339.
+slot that `record_frame_layout_pass` folds into the frame union is tagged by `classify_with_layout`
+from its stack-space offset, the callee-saved stash offsets, and the shadow size. Negative offsets
+are `Local`; the word `[0, ptr_size)` holding the return address is `ReturnAddress`; a stash
+offset is `SavedRegister` and wins over the sign rule; on Microsoft x64 (a PE image on
+`x86:LE:64`) the 32 bytes above the return address are `ShadowSpace`; anything else is `StackArg`.
+
+The stash offsets come from `crates/unlace-bandb-core/src/p6_variables/prologuesaves.rs`: a STORE
+whose value is an input varnode of a callee-saved register (the prototype's UNAFFECTED effects in
+the register space) and whose address resolves to the frame. The tags are data only. With option
+`hideframekinds` (default off) the `variables` report omits `SavedRegister` and `ShadowSpace` slots;
+the slots stay in the frame and the printed C is unchanged.
 
 **Keeping non-locals out** (`crates/unlace-bandb/src/p4_calls/coreaction_protos.rs
 (ActionRestrictLocal)` → `funcdata_spacebase.rs (Funcdata::restrict_local)`,
@@ -3086,6 +3088,14 @@ rather than promoted to a spurious local (`funcdata_spacebase.rs
 stack pointer gets a `PTRSUB(sp, #0)` spliced in so the type system renders
 `&local` instead of the bare register (`funcdata_spacebase.rs
 (Funcdata::annotate_raw_stack_ptr)`).
+A stack address passed to a call as an argument is an alias, so the slot behind it
+keeps its per-call INDIRECT and a pre-call store is not folded into a post-call
+read (`tests/stages/callarg-alias-field*.toml`). Such reproducers must match the
+compiler spec: `x86:LE:64:default:default` is the Windows ABI (first argument
+in `RCX`), so SysV bytes that pass the address in `RDI` never escape it there.
+With option `callargalias` on (default off) the aliased range stops at the next mapped
+stack symbol above the pointer: a heuristic, since the callee's access extent is not in
+the binary. Off, the upstream alias test decides.
 
 **What counts as a pointer escaping (unlace `cookiescramble.rs`, always on).**
 The escape sites `gather_additive_base` records are the *non-additive* uses of
@@ -4604,6 +4614,18 @@ tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 **User variable directives.** `split`, `map` and `noprop` are in the `--assert` grammar and are stored in a project as verbatim rows, so a project written today keeps its meaning when the stages land. No stage applies them yet: each one is reported on its own row with the reason `parsed, but no engine stage applies it yet`, and the output of the run is unchanged. A directive is never dropped silently.
 
 
+## DWARF stack-local calibration (option `dwarf_cfa_calib`, default off)
+
+A `DW_OP_fbreg` local is parked at `call_frame_cfa + fbreg`. For a frame-pointer
+x86-64 function, the `.eh_frame` CFA rule `CFA = RBP + k` (read by
+`analyzers::dwarf::dwarfcfarule`) gives a candidate shift `k`. With the option on,
+the console decompiles once, collects the stack-space varnodes that decompile reads or
+writes as the observed slots, and applies `k` only when the unshifted offsets land on no
+such symbol and the shifted offsets land on at least two
+(`analyzers::dwarf::dwarfcfacalib::choose_delta`). A shift is applied by re-seeding
+the parked locals and decompiling again. Only scalar `DW_TAG_variable` locals shift: parameters and
+aggregate (struct, union, array) locals keep their raw offsets.
+
 ### (unlace) `straightenpairs` -- two aligned stack words as one 8-byte hint
 
 Option `straightenpairs` (default **off**, issue #1170). The stack-layout merge
@@ -4615,7 +4637,9 @@ of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
 `join`). The join runs only in the non-overlapping branch, before
 `attempt_join`.
 
-The Hex-Rays callback this mirrors also requires the joined type to read back as
-one whole at the use's offset. unlace does not check that yet: the predicate
-sees no use, so the option is a reading of alignment and adjacency. Measure on
-the run lane before flipping it on by default.
+The join is taken only where an 8-byte LOAD or STORE of a direct frame address
+starts at the lower word, so one access covers both halves. The offsets are
+recorded in `wide_stack_accesses` (`crates/unlace-bandb-core/src/p6_variables/funcdata_spacebase.rs`)
+from `stackranges::frame_address`, with no index term. An 8-byte CALL argument
+does not count yet, so a pair passed whole to a call is not joined. Measure
+before flipping the option on by default.

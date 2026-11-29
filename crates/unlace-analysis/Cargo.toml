@@ -29,6 +29,7 @@ memchr.workspace = true
 smallvec.workspace = true
 flirt-sig.workspace = true
 memmap2 = "0.9"
+regex.workspace = true
 
 [dev-dependencies]
 unlace-slacomp.workspace = true

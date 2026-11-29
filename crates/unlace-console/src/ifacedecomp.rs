@@ -154,6 +154,24 @@ pub struct IfaceDecompData {
         String,
         Vec<(unlace_base::address::Address, unlace_base::types::uint4)>,
     >,
+    /// (unlace `--assert noprop`) The instruction addresses whose definition is not
+    /// copied forward, keyed by function name; re-seeded onto each decompile's
+    /// prior names (`PriorNames::noprop`).
+    pub pending_noprop: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeSet<unlace_base::address::Address>,
+    >,
+    /// (unlace `--assert split`) The split instances per function name, as (storage,
+    /// defining instruction); re-seeded onto each decompile's prior names.
+    pub pending_splits: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeSet<(unlace_base::address::Address, unlace_base::address::Address)>,
+    >,
+    /// (unlace `--assert map`) The forced merges per function name, as two instance keys.
+    pub pending_maps: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeSet<((unlace_base::address::Address, unlace_base::address::Address), (unlace_base::address::Address, unlace_base::address::Address))>,
+    >,
     /// The `override indirect <callsite> <callee>` commands given, keyed by
     /// function name, as `(call site, callee as typed)`: what a refusal after
     /// the decompile is reported against. The facts themselves are parked on
@@ -400,6 +418,9 @@ impl IfaceDecompData {
         self.pending_prototypes.clear();
         self.pending_prototype_entries.clear();
         self.pending_flow_overrides.clear();
+        self.pending_noprop.clear();
+        self.pending_splits.clear();
+        self.pending_maps.clear();
         self.pending_callee_overrides.clear();
         self.pending_proto_overrides.clear();
         self.pending_param_maps.clear();
@@ -2498,6 +2519,7 @@ decomp_command!(
         // (`add_symbol`'s overlap arm), and the hand-mapped symbols come first.
         // A DWARF local the previous decompile already mapped stays as a
         // directive left it: carried as a Symbol, or as a name and type.
+        let dwarf_base = mapped_symbols.len();
         let dwarf_locals = prog.dwarf_locals_for(entry.get_offset());
         let reserved_names = dwarf_locals
             .iter()
@@ -2576,6 +2598,21 @@ decomp_command!(
             carried
         };
         let prior_names = dcp_mut(status)?.local_names_for_rebuild();
+        let noprop = dcp_mut(status)?
+            .pending_noprop
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
+        let splits = dcp_mut(status)?
+            .pending_splits
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
+        let maps = dcp_mut(status)?
+            .pending_maps
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
         let (check_lines, expected) = {
             let dcp = dcp_mut(status)?;
             let pending = std::mem::take(&mut dcp.pending_local_checks);
@@ -2709,15 +2746,20 @@ decomp_command!(
         // whole-binary loop (`project::decompile_targets`) run the identical
         // pipeline — including the FormatStringAnalyzer half-B override /
         // re-decompile loop, which used to live only here.
+        let mut prior_names = prior_names;
+        prior_names.noprop = noprop;
+        prior_names.splits = splits;
+        prior_names.maps = maps;
         *prog
             .arch_mut()
             .unlace_tables
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = prior_names;
         prog.arch_mut().unlace_record_names = true;
-        let step = crate::decompile_step::decompile_one_prefollowed(
+        let entry_off = entry.get_offset();
+        let mut step = crate::decompile_step::decompile_one_prefollowed(
             prog.arch_mut(),
             &name,
-            entry,
+            entry.clone(),
             size,
             &crate::decompile_step::DecompileSeed {
                 purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
@@ -2732,12 +2774,53 @@ decomp_command!(
             &proto_overrides,
             prefollowed,
         );
+        // (unlace `dwarf_cfa_calib`) Calibrate the DWARF stack locals onto the slots the
+        // first decompile resolved, then decompile again with them shifted. Off (the
+        // default) the shift is 0 and the first decompile stands.
+        let cfa_shift = crate::engine::dwarf_cfa_shift(&prog, entry_off, &step.result);
+        if cfa_shift != 0 {
+            prog.shift_dwarf_locals(entry_off, cfa_shift);
+            let shifted = prog.dwarf_locals_for(entry_off);
+            prog.shift_dwarf_locals(entry_off, -cfa_shift);
+            mapped_symbols.truncate(dwarf_base);
+            for (local_name, ty, addr, flags) in shifted {
+                if mapped_before.iter().any(|(mapped, size)| {
+                    crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
+                }) {
+                    continue;
+                }
+                mapped_symbols.push((local_name, ty, addr, flags));
+            }
+            step = crate::decompile_step::decompile_one_prefollowed(
+                prog.arch_mut(),
+                &name,
+                entry.clone(),
+                size,
+                &crate::decompile_step::DecompileSeed {
+                    purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
+                    mapped_symbols: &mapped_symbols,
+                    usepoint_symbols: &usepoint_symbols,
+                    dynamic_symbols: &dynamic_symbols,
+                    object_assertions: &object_assertions,
+                    pending_proto: pending_proto.as_ref(),
+                    flow_overrides: &flow_overrides,
+                    mapped_params: &mapped_params,
+                },
+                &proto_overrides,
+                None,
+            );
+        }
         *prog
             .arch_mut()
             .unlace_tables
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = Default::default();
         prog.arch_mut().unlace_record_names = false;
         let result = step.result;
+        if let Ok(fd) = &result {
+            for warning in unlace_decomp::stablenames::unmatched_directives(fd) {
+                status.out(&format!("warning: {warning}\n"));
+            }
+        }
         if !step.discovered.is_empty() {
             status.out("Re-decompiling with format-string varargs typing\n");
         }
@@ -3978,6 +4061,81 @@ decomp_command!(
 );
 
 decomp_command!(
+    /// (unlace `--assert`) `noprop <addr>`: the definition at this instruction is not
+    /// copied forward by propagation (`RulePropagateCopy` declines its COPY). The
+    /// address is stashed by function name, like `override flow`.
+    IfcNoprop,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        if dcp_mut(status)?.fd.is_none() {
+            return Err(IfaceError::execution("No function selected"));
+        }
+        let dcp = dcp_mut(status)?;
+        let prog = dcp.conf.as_ref().expect("conf present when fd present");
+        let (addr, _size) = parse_input_code_address(prog, s).map_err(IfaceError::parse)?;
+        let fname = dcp.fd.as_ref().expect("fd present").get_name().to_string();
+        dcp.pending_noprop.entry(fname).or_default().insert(addr);
+        status.out("Successfully added noprop\n");
+        Ok(())
+    }
+);
+
+decomp_command!(
+    /// (unlace `--assert`) `split local <addr> <storage>`: the instance of <storage> that
+    /// the instruction at <addr> defines is kept out of merges. Stashed by function name.
+    IfcSplitLocal,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        if dcp_mut(status)?.fd.is_none() {
+            return Err(IfaceError::execution("No function selected"));
+        }
+        let dcp = dcp_mut(status)?;
+        let prog = dcp.conf.as_ref().expect("conf present when fd present");
+        let (addr, _size) = parse_input_code_address(prog, s).map_err(IfaceError::parse)?;
+        s.skip_ws();
+        let storage_token = s.read_token();
+        if storage_token.is_empty() {
+            return Err(IfaceError::parse("Missing storage"));
+        }
+        let storage = crate::assertions::parse_storage(prog, &storage_token)
+            .map_err(IfaceError::parse)?;
+        let fname = dcp.fd.as_ref().expect("fd present").get_name().to_string();
+        dcp.pending_splits.entry(fname).or_default().insert((storage, addr));
+        status.out("Successfully added split\n");
+        Ok(())
+    }
+);
+
+decomp_command!(
+    /// (unlace `--assert`) `map local <symbol> <target>`: the printed local <symbol> is
+    /// merged onto <target>, forced but never across two live variables. Both are keyed
+    /// by storage and defining instruction. Stashed by function name.
+    IfcMapLocal,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        s.skip_ws();
+        let first = s.read_token();
+        s.skip_ws();
+        let second = s.read_token();
+        if first.is_empty() || second.is_empty() {
+            return Err(IfaceError::parse("map local needs two local names"));
+        }
+        let maxduplicates = unlace_decomp::dynamichashmax::MAX_DUPLICATES;
+        let dcp = dcp_mut(status)?;
+        dcp.local_symbol_fd(&first)?;
+        dcp.local_symbol_fd(&second)?;
+        let (Some(fd), arch) = (dcp.fd.as_mut(), dcp.conf.as_ref().map(|p| p.arch())) else {
+            return Err(IfaceError::execution("no function selected"));
+        };
+        let from = crate::hightarget::printed_instance_key(fd, &first, maxduplicates, arch)
+            .map_err(IfaceError::execution)?;
+        let to = crate::hightarget::printed_instance_key(fd, &second, maxduplicates, arch)
+            .map_err(IfaceError::execution)?;
+        let fname = fd.get_name().to_string();
+        dcp.pending_maps.entry(fname).or_default().insert((from, to));
+        status.out("Successfully added map\n");
+        Ok(())
+    }
+);
+
+decomp_command!(
     /// (unlace) `override indirect <callsite> <name|address>`: the indirect call
     /// at `<callsite>` goes to that function ([`crate::calleeoverride`]).
     /// Not a C++ command, so [`crate::console::register_unlace_commands`]
@@ -4953,6 +5111,9 @@ pub fn register_decomp_commands(status: &mut IfaceStatus) {
     status.register_com(Box::new(IfcRetype), &["retype"]);
     status.register_com(Box::new(IfcRemove), &["remove"]);
     status.register_com(Box::new(IfcIsolate), &["isolate"]);
+    status.register_com(Box::new(IfcNoprop), &["noprop"]);
+    status.register_com(Box::new(IfcSplitLocal), &["split", "local"]);
+    status.register_com(Box::new(IfcMapLocal), &["map", "local"]);
     status.register_com(Box::new(IfcLockPrototype), &["prototype", "lock"]);
     status.register_com(Box::new(IfcUnlockPrototype), &["prototype", "unlock"]);
     status.register_com(Box::new(IfcCommentInstr), &["comment", "instruction"]);

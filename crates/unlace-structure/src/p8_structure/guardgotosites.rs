@@ -41,17 +41,40 @@ pub struct GuardedArmSite {
     pub guard_is_single_block: bool,
 }
 
+/// What one candidate `if` arm said about a jump.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArmVerdict {
+    /// The arm holds the target and no loop or switch lies between them.
+    Site { guard_is_single_block: bool },
+    /// The arm holds the target, but a loop or a switch lies between them.
+    RefusedLoopOrSwitch,
+}
+
+/// One jump and every `if` arm verdict it earned.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JumpRecord {
+    pub jump: BlockId,
+    pub target: BlockId,
+    /// One entry per `if` ancestor of the target whose arm holds the target and
+    /// does not hold the jump, innermost first.
+    pub arms: Vec<(BlockId, i32, ArmVerdict)>,
+}
+
 /// The census of one function's structured tree.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuardedArmCensus {
     /// Jumps in the tree (plain gotos and one-statement `if` gotos).
     pub jumps: usize,
-    /// Jumps with a target inside an arm of an `if` they are not inside.
-    pub candidates: usize,
-    /// Candidates refused because a loop or a switch lies between the target and its arm.
+    /// Jumps with at least one arm verdict (a site or a refusal).
+    pub jumps_with_arm: usize,
+    /// Jumps with at least one site that passes the refusals.
+    pub jumps_with_site: usize,
+    /// Arm verdicts over all jumps, refused or not.
+    pub arm_verdicts: usize,
+    /// Arm verdicts refused because a loop or a switch lies between target and arm.
     pub refused_loop_or_switch: usize,
-    /// Candidates that pass the refusals, one entry each.
-    pub sites: Vec<GuardedArmSite>,
+    /// Every jump in tree order, with its arm verdicts (for the trace).
+    pub records: Vec<JumpRecord>,
 }
 
 /// Count the guarded-arm sites in the structured tree of `data`. Read-only.
@@ -63,7 +86,22 @@ pub fn census(data: &Funcdata) -> GuardedArmCensus {
         stack.extend(graph.block(id).get_list().iter().copied());
         if let Some(target) = jump_target(graph, id) {
             out.jumps += 1;
-            classify(graph, id, target, &mut out);
+            let rec = classify(graph, id, target);
+            let sites = rec
+                .arms
+                .iter()
+                .filter(|(_, _, v)| matches!(v, ArmVerdict::Site { .. }))
+                .count();
+            let refused = rec.arms.len() - sites;
+            out.arm_verdicts += rec.arms.len();
+            out.refused_loop_or_switch += refused;
+            if !rec.arms.is_empty() {
+                out.jumps_with_arm += 1;
+            }
+            if sites > 0 {
+                out.jumps_with_site += 1;
+            }
+            out.records.push(rec);
         }
     }
     out
@@ -93,8 +131,9 @@ fn within(graph: &BlockGraph, root: BlockId, inner: BlockId) -> bool {
     false
 }
 
-/// Record every `if` arm that holds `target` and does not hold `jump`.
-fn classify(graph: &BlockGraph, jump: BlockId, target: BlockId, out: &mut GuardedArmCensus) {
+/// Record a verdict for every `if` arm that holds `target` and does not hold `jump`.
+fn classify(graph: &BlockGraph, jump: BlockId, target: BlockId) -> JumpRecord {
+    let mut arms = Vec::new();
     let mut child = target;
     while let Some(anc) = graph.block(child).get_parent() {
         let node = graph.block(anc);
@@ -102,23 +141,20 @@ fn classify(graph: &BlockGraph, jump: BlockId, target: BlockId, out: &mut Guarde
             && node.get_list().len() >= 2
             && node.get_block(0) != child;
         if is_arm && !within(graph, child, jump) {
-            out.candidates += 1;
             let arm = if node.get_block(1) == child { 1 } else { 2 };
-            if loop_or_switch_between(graph, target, child) {
-                out.refused_loop_or_switch += 1;
+            let verdict = if loop_or_switch_between(graph, target, child) {
+                ArmVerdict::RefusedLoopOrSwitch
             } else {
                 let cond = node.get_block(0);
-                out.sites.push(GuardedArmSite {
-                    jump,
-                    guard_if: anc,
-                    arm,
-                    target,
+                ArmVerdict::Site {
                     guard_is_single_block: graph.block(cond).get_type() == BlockType::Copy,
-                });
-            }
+                }
+            };
+            arms.push((anc, arm, verdict));
         }
         child = anc;
     }
+    JumpRecord { jump, target, arms }
 }
 
 /// Does a loop or a switch lie on the path from `target` up to and including `arm`?
@@ -180,15 +216,26 @@ impl Action for ActionGuardGotoSites {
             return 0; // not structured
         }
         let c = census(data);
-        let single = c.sites.iter().filter(|s| s.guard_is_single_block).count();
         eprintln!(
-            "guardgotosites: jumps={} candidates={} refused_loop_or_switch={} sites={} single_block_guard={}",
-            c.jumps,
-            c.candidates,
-            c.refused_loop_or_switch,
-            c.sites.len(),
-            single
+            "guardgotosites: jumps={} jumps_with_arm={} jumps_with_site={} arm_verdicts={} refused_loop_or_switch={}",
+            c.jumps, c.jumps_with_arm, c.jumps_with_site, c.arm_verdicts, c.refused_loop_or_switch
         );
+        if std::env::var_os("UNLACE_GUARDGOTO_TRACE").is_some() {
+            for r in &c.records {
+                if r.arms.is_empty() {
+                    eprintln!(
+                        "guardgotosites trace: jump {:?} -> {:?}: no if arm holds the target",
+                        r.jump, r.target
+                    );
+                }
+                for (anc, arm, v) in &r.arms {
+                    eprintln!(
+                        "guardgotosites trace: jump {:?} -> {:?}: if {:?} arm {arm}: {v:?}",
+                        r.jump, r.target, anc
+                    );
+                }
+            }
+        }
         0
     }
 }

@@ -562,6 +562,7 @@ pub(crate) fn decode_result(body: &[u8]) -> Option<FuncResult> {
             addresses,
             split_piece,
             storage,
+            frame_kind: None,
         });
     }
     let nt = r.u32()? as usize;

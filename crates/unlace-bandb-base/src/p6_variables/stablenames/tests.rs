@@ -87,3 +87,26 @@ fn stronger_evidence_wins_before_place_and_a_taken_number_moves_on() {
     assert_eq!(assigned.get(&HighVariableId(2)), Some(&4));
     assert_eq!(assigned.get(&HighVariableId(0)), None);
 }
+#[test]
+fn an_instance_matches_only_its_storage_and_defining_instruction() {
+    let key = (7u64, 0x5275u64);
+    assert!(key_matches(true, &7, &0x5275, &key));
+    assert!(!key_matches(true, &8, &0x5275, &key), "another storage");
+    assert!(
+        !key_matches(true, &7, &0x5293, &key),
+        "another defining instruction"
+    );
+    assert!(
+        !key_matches(false, &7, &0x5275, &key),
+        "an unwritten varnode is no instance"
+    );
+}
+
+#[test]
+fn only_the_keys_no_instance_satisfies_are_unmatched() {
+    let keys = [(1u64, 2u64), (3, 4), (5, 6)];
+    let held = |key: &(u64, u64)| key.0 != 3;
+    let unmatched = unmatched_keys(&keys, held);
+    assert_eq!(unmatched, vec![&(3, 4)]);
+    assert!(unmatched_keys(&keys, |_: &(u64, u64)| true).is_empty());
+}

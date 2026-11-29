@@ -626,12 +626,6 @@ fn is_import(arch: &Architecture, entry: &Address) -> bool {
 /// How many of EAX, ECX and EDX the callee at `entry` reads before writing
 /// them: the arguments it takes in registers.
 pub fn argument_registers(arch: &Architecture, entry: &Address) -> u8 {
-    let opt = arch.unlace_options.get::<CalleeRegInputs>();
-    if opt.on && opt.x64 {
-        return x64_register_inputs(arch, entry)
-            .and_then(|inputs| crate::x64abi::classify(u16::from(inputs)))
-            .map_or(0, |model| model.count);
-    }
     callee_register_inputs(arch, entry).map_or(0, |inputs| (inputs & ARGUMENTS).count_ones() as u8)
 }
 
@@ -650,7 +644,7 @@ pub fn callee_register_inputs(arch: &Architecture, entry: &Address) -> Option<u8
     if is_import(arch, entry) {
         return None;
     }
-    cached_walk(arch, entry, &REGISTERS)
+    cached_walk(arch, entry)
 }
 
 /// The tracked registers a non-Windows x86-32 callee at `entry` reads before
@@ -670,25 +664,15 @@ fn regparm_register_inputs(arch: &Architecture, entry: &Address) -> Option<u8> {
     if is_import(arch, entry) {
         return None;
     }
-    cached_walk(arch, entry, &REGISTERS)
+    cached_walk(arch, entry)
 }
 
-/// The tracked registers a 64-bit x86 callee at `entry` reads before writing, as
-/// bits in [`crate::x64abi::REGISTERS`] order, for option `calleereginputs x64`.
-/// Only the count is used ([`argument_registers`]): no call model is named.
-fn x64_register_inputs(arch: &Architecture, entry: &Address) -> Option<u8> {
-    if !arch.archid.starts_with("x86:LE:64:") || entry.is_invalid() || is_import(arch, entry) {
-        return None;
-    }
-    cached_walk(arch, entry, &crate::x64abi::REGISTERS)
-}
-
-fn cached_walk(arch: &Architecture, entry: &Address, names: &[&str]) -> Option<u8> {
+fn cached_walk(arch: &Architecture, entry: &Address) -> Option<u8> {
     let off = entry.get_offset();
     if let Some(hit) = arch.unlace_callee_reginputs.borrow().get(&off) {
         return *hit;
     }
-    let found = walk(arch, entry, names);
+    let found = walk(arch, entry);
     arch.unlace_callee_reginputs.borrow_mut().insert(off, found);
     found
 }
@@ -871,9 +855,9 @@ pub fn step(
     s
 }
 
-fn registers(arch: &Architecture, names: &[&str]) -> Option<Regs> {
+fn registers(arch: &Architecture) -> Option<Regs> {
     let translate = arch.translate();
-    let tracked = names
+    let tracked = REGISTERS
         .iter()
         .map(|r| translate.get_register_data(r).ok())
         .collect::<Option<Vec<_>>>()?;
@@ -888,9 +872,9 @@ fn registers(arch: &Architecture, names: &[&str]) -> Option<Regs> {
 
 /// The registers the paths from `entry` read before writing, each path keeping
 /// its own written bytes; a path ends at a call, a return or an indirect jump.
-fn walk(arch: &Architecture, entry: &Address, names: &[&str]) -> Option<u8> {
+fn walk(arch: &Architecture, entry: &Address) -> Option<u8> {
     let space = entry.get_space()?.clone();
-    let regs = registers(arch, names)?;
+    let regs = registers(arch)?;
     let translate = arch.translate();
     let mut read = 0u8;
     let mut seen = std::collections::HashSet::new();
@@ -938,16 +922,13 @@ pub struct CalleeRegInputs {
     pub on: bool,
     pub custom: bool,
     pub regparm: bool,
-    pub x64: bool,
 }
 
 impl CalleeRegInputs {
-    /// The option's token: `off`, `on`, `custom`, `regparm` or `x64`.
+    /// The option's token: `off`, `on`, `custom` or `regparm`.
     pub fn as_str(self) -> &'static str {
         if self.regparm {
             "regparm"
-        } else if self.x64 {
-            "x64"
         } else if self.custom {
             "custom"
         } else if self.on {
@@ -967,7 +948,6 @@ impl crate::optionset::UnlaceOption for CalleeRegInputs {
             on: true,
             custom: false,
             regparm: false,
-            x64: false,
         }
     }
 
@@ -976,20 +956,18 @@ impl crate::optionset::UnlaceOption for CalleeRegInputs {
             on: true,
             custom: CUSTOM_DEFAULT,
             regparm: false,
-            x64: false,
         }
     }
 
     fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
-        let (on, custom, regparm, x64) = match value.trim().to_ascii_lowercase().as_str() {
-            "regparm" => (true, false, true, false),
-            "x64" => (true, false, false, true),
-            "custom" => (true, true, false, false),
-            "" | "on" => (true, false, false, false),
-            "off" => (false, false, false, false),
+        let (on, custom, regparm) = match value.trim().to_ascii_lowercase().as_str() {
+            "regparm" => (true, false, true),
+            "custom" => (true, true, false),
+            "" | "on" => (true, false, false),
+            "off" => (false, false, false),
             _ => {
                 return Err(unlace_base::error::UnlaceError::parse(
-                    "Must specify off, on, custom, regparm or x64",
+                    "Must specify off, on, custom or regparm",
                 ));
             }
         };
@@ -997,7 +975,6 @@ impl crate::optionset::UnlaceOption for CalleeRegInputs {
             on,
             custom,
             regparm,
-            x64,
         };
         Ok((
             mode,

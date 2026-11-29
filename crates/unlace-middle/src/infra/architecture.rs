@@ -1753,20 +1753,25 @@ impl Architecture {
         pieces: crate::fspec::PrototypePieces,
     ) {
         if let Some((sid, _)) = self.symboltab.find_function_across_scopes(addr) {
+            self.unlace_tables
+                .get_mut::<crate::protorank::ProtoRanks>()
+                .forget(sid);
             self.symboltab.set_function_proto_pieces(sid, pieces);
         }
     }
 
     /// (unlace) Park a load-time prototype like
-    /// [`Self::set_function_prototype_pieces_at`], merged slot by slot with the
-    /// one already parked there (`protomerge::merge`).
+    /// [`Self::set_function_prototype_pieces_at`], merged with the one already parked
+    /// there. `rank` says where the prototype came from: without `option protorank`
+    /// the merge is slot by slot (`protomerge::merge`), with it the rank decides.
     pub fn merge_function_prototype_pieces_at(
         &mut self,
         addr: &Address,
+        rank: crate::protorank::ProtoRank,
         pieces: crate::fspec::PrototypePieces,
     ) {
         if let Some((sid, _)) = self.symboltab.find_function_across_scopes(addr) {
-            self.merge_function_proto_pieces(sid, pieces);
+            self.merge_function_proto_pieces(sid, rank, pieces);
         }
     }
 
@@ -1774,23 +1779,42 @@ impl Architecture {
     pub fn merge_function_prototype_pieces(
         &mut self,
         name: &str,
+        rank: crate::protorank::ProtoRank,
         pieces: crate::fspec::PrototypePieces,
     ) {
         if let Ok(sid) = self.query_global_function(name) {
-            self.merge_function_proto_pieces(sid, pieces);
+            self.merge_function_proto_pieces(sid, rank, pieces);
         }
     }
 
     fn merge_function_proto_pieces(
         &mut self,
         sid: crate::database::SymbolId,
+        rank: crate::protorank::ProtoRank,
         pieces: crate::fspec::PrototypePieces,
     ) {
-        let merged = match self.symboltab.function_proto_pieces_of(sid) {
-            Some(old) => (self.pass_hooks().protomerge_merge)(old, pieces),
-            None => pieces,
+        let protomerge = self.pass_hooks().protomerge_merge;
+        let ranked = self
+            .unlace_options
+            .get::<crate::protorank::ProtoRankMerge>()
+            .0;
+        let prior = self
+            .unlace_tables
+            .get::<crate::protorank::ProtoRanks>()
+            .rank_of(sid);
+        let (merged_rank, merged) = match self.symboltab.function_proto_pieces_of(sid) {
+            None => (rank, pieces),
+            Some(old) => match (ranked, prior) {
+                (true, Some(old_rank)) => {
+                    crate::protorank::merge_by_rank(old_rank, old, rank, pieces, protomerge)
+                }
+                _ => (rank, protomerge(old, pieces)),
+            },
         };
         self.symboltab.set_function_proto_pieces(sid, merged);
+        self.unlace_tables
+            .get_mut::<crate::protorank::ProtoRanks>()
+            .set_rank(sid, merged_rank);
     }
 
     /// Commit a Go DWARF declaration and its verified input roles as one symbol record.
@@ -2163,6 +2187,7 @@ impl Architecture {
         ctx.windows_cspec =
             (self.pass_hooks().fastfailnoreturn_archid_is_windows)(self.get_description()); // (unlace) pebnames
         ctx.image_windows_user = self.image_windows_user;
+        ctx.x86_64_image = self.archid.starts_with("x86:LE:64");
         ctx.aapcs64_va_list = self.archid.starts_with("AARCH64:")
             && !self.archid.contains(":AppleSilicon:")
             && !self.image_apple

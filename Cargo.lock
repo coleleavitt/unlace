@@ -1297,6 +1297,7 @@ dependencies = [
  "msvc-demangler",
  "object",
  "pdb",
+ "regex",
  "rustc-demangle",
  "smallvec",
  "undname",

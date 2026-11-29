@@ -115,6 +115,7 @@ fn piece(row: &VarInfo, off: i64, size: i64, type_name: String) -> VarInfo {
         addresses: Vec::new(),
         split_piece: false,
         storage: Vec::new(),
+        frame_kind: None,
     }
 }
 

@@ -160,6 +160,7 @@ pub fn register_locals(arch: &Architecture, fd: &Funcdata, reported: &[VarInfo])
                 addresses: Vec::new(),
                 split_piece: false,
                 storage: Vec::new(),
+                frame_kind: None,
             }
         })
         .collect()

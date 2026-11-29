@@ -1087,6 +1087,25 @@ tier = "core"
 symptoms = ["an AArch64 function that tags a pointer (irg, addg) decompiles to return a0", "stg, st2g or stzg leave no trace in the output of MTE-hardened AArch64 code", "DataMemoryBarrier(2,3) or DataSynchronizationBarrier(3,3,0) where the source called __dmb or __dsb", "WaitForInterrupt() or Yield() where the source called __wfi or __yield"]
 
 [[option]]
+option = "riscvcsr"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P2"
+subphase = "csr-user-ops"
+strength = "HARD"
+rewind = "P2"
+issue = "1179"
+summary = "On RISC-V, lift each CSR access (csrr, csrw, csrrw, csrrs, csrs, csrrc, csrc) as one user op named riscv_read_csr, riscv_write_csr, riscv_read_write_csr, riscv_read_set_csr, riscv_set_csr, riscv_read_clear_csr or riscv_clear_csr, with the CSR number as its first operand, instead of leaving the csreg reads and writes that riscv.csr.sinc emits. The rewrite groups one instruction's ops and classifies them by their reads and writes of the csreg space. Off leaves every CSR access as its csreg reads and writes."
+use_when = "Flip on to read RISC-V firmware or kernel code that touches control and status registers (interrupt enable, floating-point control, counters), where the csr names are the point of the code. Off is the default and keeps the lifted csreg reads and writes."
+example = "option riscvcsr on"
+source_decompiler = "ida"
+inspiration = "IDA riscv_read_csr, riscv_write_csr and the other riscv_*_csr names"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = ["a csrr or csrs on RISC-V decompiles to reads and writes of a register-like csreg value instead of one named call", "the CSR number of a csrrw or csrc is missing from the output", "a csrr whose result is discarded still leaves a csreg write in the emitted code"]
+
+[[option]]
 option = "barrierintrinsics"
 values = ["on", "off"]
 default = "off"
@@ -2341,6 +2360,25 @@ tier = "transform"
 symptoms = ["a reused stack slot is assigned a value of an incompatible type", "two object views of one frame address become unrelated local variables"]
 
 [[option]]
+option = "hideframekinds"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P6"
+subphase = "frame-kinds"
+strength = "HARD"
+rewind = "P6"
+issue = "#1339"
+summary = "Leave callee-saved stash and Microsoft x64 shadow-space frame slots out of the variables report."
+use_when = "Enable when the variables report lists a saved register (rbx, rsi, rdi, r12-r15 entry values) or the Win64 home area as a local. Default off: the slots are still recovered and kept in the frame, only the report omits them."
+example = "option hideframekinds on"
+source_decompiler = "unlace"
+inspiration = "Unlace #1339: frame slot kinds"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = ["a saved register is listed as a local variable in the variables report", "a Microsoft x64 shadow-space slot is listed as a local variable in the variables report"]
+
+[[option]]
 option = "budgetgoto"
 values = ["on", "off"]
 default = "off"
@@ -3196,6 +3234,25 @@ tier = "transform"
 symptoms = ["more gotos than angr on a function forced to virtualize several edges", "goto cut at an awkward edge where a dominance/post-dominator ordering exposes more structure"]
 
 [[option]]
+option = "domemit"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1261"
+summary = "Second opinion for the region structurer: when its result has gotos, re-run it with the components visited in dominator postorder and keep whichever of the two results has fewer goto blocks."
+use_when = "Set ON (with regionstructure on) to try a dominator-ordered structuring of a goto-heavy function and keep it only when it contains fewer gotos. Default OFF: byte-identical to the region structurer's list-order result."
+example = "option domemit on"
+source_decompiler = "unlace"
+inspiration = "Dominator-walk structuring (Ramsey, Beyond Relooper) as a goto-count second opinion"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = ["a goto-heavy function where a dominator-ordered walk would fold more of the structure", "the region walk leaves gotos that a dominator walk could place differently"]
+
+[[option]]
 option = "regionifthenfalse"
 values = ["on", "off"]
 default = "off"
@@ -3585,7 +3642,7 @@ subphase = "goto-quality"
 strength = "HARD"
 rewind = "P8"
 issue = "original-unlace-irreducible-split"
-summary = "Make an irreducible loop region reducible before structuring, so it prints as a `while`/`do` loop instead of a `goto`. A strongly connected region of the block graph with two or more entry blocks has no natural loop header; the pass duplicates one entry block for an external predecessor, so that predecessor enters a private copy that flows into the same successors. The region loses one entry per split and becomes a natural loop once one entry is left. Regions are searched recursively: a single-entry region is reducible, so its back edges are set aside and a multi-entry loop nested inside it is found. An entry with one out-edge is duplicated with `Funcdata::node_split_through` (the primitive `returndupcalls` drives); an entry ending in a two-way conditional branch with `Funcdata::node_split_through_cbranch`, whose copy keeps the branch and both out-edges. Each primitive refuses a call, a tied output, and a value read outside the two blocks except through a successor's MULTIEQUAL (or a merge the one-successor form inserts); an entry that fails a check is skipped and the next one is tried. At most 16 splits per function, each logged (`irreduciblesplit:`). Ported from original unlace (origin/master `unlace-struct` `irreducible.rs` and `node_split.rs`), which duplicates every multi-predecessor entry block; this port is narrower on purpose because `node_split_through` is the only entry-duplication primitive main has."
+summary = "Make an irreducible loop region reducible before structuring, so it prints as a `while`/`do` loop instead of a `goto`. A strongly connected region of the block graph with two or more entry blocks has no natural loop header; the pass duplicates one entry block for an external predecessor, so that predecessor enters a private copy that flows into the same successors. The region loses one entry per split and becomes a natural loop once one entry is left. Regions are searched recursively: a single-entry region is reducible, so its back edges are set aside and a multi-entry loop nested inside it is found. An entry with one out-edge is duplicated with `Funcdata::node_split_through` (the primitive `returndupcalls` drives); an entry ending in a two-way conditional branch with `Funcdata::node_split_through_cbranch`, whose copy keeps the branch and both out-edges; an entry ending in an indirect BRANCHIND with two or more out-edges (a switch dispatch) with `Funcdata::node_split_through_switch`, whose copy keeps the BRANCHIND, its out-edges and a copy of its jump table. A switch dispatch whose defined value is read by its case bodies is refused, so that form rarely fires on loop-carried switches. Each primitive refuses a call, a tied output, and a value read outside the two blocks except through a successor's MULTIEQUAL (or a merge the one-successor form inserts); an entry that fails a check is skipped and the next one is tried. At most 16 splits per function, each logged (`irreduciblesplit:`). Ported from original unlace (origin/master `unlace-struct` `irreducible.rs` and `node_split.rs`), which duplicates every multi-predecessor entry block; this port takes one-way, two-way and switch entries, and leaves entries of other shapes goto-shaped."
 use_when = "A loop with two entrances, such as a branch that jumps into the middle of a loop body from two places, renders with a `goto` into the loop where the source has one `while`. Off by default: duplicating a block copies code, so it is a judgement call. Flip on to test whether the copies recover a loop the structurer would otherwise leave goto-shaped. The effect has not been measured yet: before a default flip, measure goto count and GED on decbench cases with irreducible loops (the `irreducible` fixture and `tests/datatests` cases that print a goto into a loop). When off the pass returns at once and output is byte-identical to before."
 example = "option irreduciblesplit on"
 source_decompiler = "ghidra"
@@ -3593,6 +3650,25 @@ inspiration = "original unlace origin/master unlace-struct irreducible.rs + node
 change_kind = "structure-recovery"
 tier = "transform"
 symptoms = ["goto into the middle of a loop that has two entrances", "a loop with two entry points rendered with goto labels", "irreducible region left as goto-shaped control flow"]
+
+[[option]]
+option = "protorank"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P4"
+subphase = "prototype-source"
+strength = "HARD"
+rewind = "P4"
+issue = "1285"
+summary = "Rank each load-time function prototype by where it came from (DWARF or C++ debug signature above a by-name or address-keyed signature table) and let the rank decide how a second source merges into it. A better source takes the prototype's shape, a worse one only fills the slots the better one leaves unknown, and sources of equal rank merge slot by slot as before. Without this option every parked prototype merges slot by slot whatever its source, so a weaker table can reshape a stronger debug signature."
+use_when = "Off by default: the rank order is a judgement call, since a debug signature with fewer parameters than a table is not always the better one. Flip on to test whether a DWARF signature should win the arity of a libc or by-name table. Measure on a binary with debug info (ls.debug) before any default flip; the effect on decbench is not measured yet. Off, no rank is consulted and output is unchanged."
+example = "option protorank on"
+source_decompiler = "unlace"
+inspiration = "original unlace origin/master signature.rs SignatureRank (merge, merge_same_rank)"
+change_kind = "type-inference"
+tier = "transform"
+symptoms = ["a libc or by-name table with more parameters reshapes a DWARF signature it should only fill", "a debug signature with fewer parameters loses to the arity of a table"]
 
 [[option]]
 option = "foldcallret"
@@ -4315,6 +4391,25 @@ inspiration = "Hex-Rays types a pointer from its loads instead of casting each u
 change_kind = "type-inference"
 tier = "transform"
 symptoms = ["a call result declared long and dereferenced as *(T *)(v1 + k)", "a pointer loaded from a structure is declared long and cast at every use"]
+
+[[option]]
+option = "ptrfromscaled"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P5"
+subphase = "type-propagation"
+strength = "HARD"
+rewind = "P5"
+issue = "unlace-ptrfromscaled"
+summary = "Let the parameter pointer walk (ptrfromuse) pass through an INT_ADD whose variable addend is a scaled index: INT_LEFT(x, c) with 0 < c < 64, or INT_MULT(x, k) with k above 1. Then base + (i << 2) and base + i * 24 are subscripts of base, so the walk reaches the LOAD or STORE the sum feeds and can offer the void * candidate. Upstream treats a variable addend as neutral and never sees that use."
+use_when = "Turn on for -O2 code where a pointer parameter is indexed by a scaled value and prints as long (a[i] over a 4 or 8 byte element, or s[i].b over a struct array). Leave off to keep the walk unchanged. Measure on a decbench sweep before a default decision."
+example = "option ptrfromscaled on"
+source_decompiler = "unlace"
+inspiration = "Original unlace type_infer detect_array_strides (issue #1356): an INT_ADD addend of the form idx * K or idx << K marks an array subscript."
+change_kind = "type-inference"
+tier = "transform"
+symptoms = ["a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast", "a[i] over a 4 byte array prints as a byte offset on an -O2 loop"]
 
 [[option]]
 option = "charptr"
@@ -6084,6 +6179,25 @@ tier = "analysis"
 symptoms = ["j_printf gets no printf prototype", "__imp_exit is not marked no-return", "a flirt-named memcpy_0 has no memcpy prototype", "a mach-o or coff name with a leading underscore misses its libc prototype"]
 
 [[option]]
+option = "noretrules"
+values = ["off", "<path>"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-i1151"
+summary = "Give the no-return pass a rename rule file for this run (a `name ptn rpl` file: ptn is a regex, searched in each function name, and the first match is replaced by rpl, as IDA's noret.cfg does with PCRE2). A function whose renamed name is a listed no-return name counts as no-return, so a wrapper family around exit or abort is recognized. The file is read at load file, and it sets the same rule file as --noret-rules, so it overrides UNLACE_NORET_RULES and the flag. off clears it."
+use_when = "Off (default: the shipped data/NoReturnRenames rules only). Set a file when a binary calls its own wrappers, such as __memcpy_chk_fail or a project's die_*, that end in exit or abort, and a caller shows a spurious goto or while(true) after the call. A rule that misses leaves the function returning, as before."
+example = "option noretrules ./noret-rules.txt"
+source_decompiler = "unlace"
+inspiration = "IDA 9.5 noret.cfg reader (sub_511080, sub_512400): PCRE2 patterns compiled as /ptn/x with substitute_extended and replace=rpl"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["a project wrapper around exit or abort leaves a dead fall-through after each call", "a caller of a wrapper family prints a goto or while(true) loop after the wrapper call", "a wrapper named like __x_chk_fail is not treated as no-return"]
+
+[[option]]
 option = "codestrings"
 values = ["on", "off"]
 default = "on"
@@ -6654,6 +6768,25 @@ tier = "analysis"
 symptoms = ["unlace decompile on a large c++ .so needs ~750 MB for one function", "read symbols dominates a single-function run on an entry-dense image"]
 
 [[option]]
+option = "dwarf_cfa_calib"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "1279"
+summary = "Calibrate DWARF stack locals onto the stack slots the decompiler resolved: when the .eh_frame CFA of a frame-pointer function is RBP plus k, a nonzero k is applied as a shift to every DW_OP_fbreg local, but only if the unshifted offsets land on no resolved slot and the shifted ones land on at least two. The function is then decompiled again with the shifted locals."
+use_when = "Off (default) keeps every DW_OP_fbreg local at call_frame_cfa plus fbreg. On shifts them for a frame-pointer function whose locals would otherwise miss their slots; leaf functions are never shifted."
+example = "option dwarf_cfa_calib on"
+source_decompiler = "unlace"
+inspiration = "unlace calibrate_dwarf_offsets (archived)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["a -g binary names a stack local but its declaration is at the wrong frame offset", "a DWARF local is missing from a frame-pointer function while its slot is accessed"]
+
+[[option]]
 option = "objc"
 values = ["on", "off"]
 default = "on"
@@ -7146,6 +7279,25 @@ inspiration = "Merge::mergeByDatatype (merge.cc:359-401); FuncProto::hasEffect; 
 change_kind = "presentation-default"
 tier = "transform"
 symptoms = ["one local in a callee-saved register holds unrelated values around different calls", "a variable kept across one call is reused for a different value kept across a later call", "a pointer and a count share one declared local in rbx or x19"]
+
+[[option]]
+option = "callargalias"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P6"
+subphase = "stack-alias"
+strength = "HARD"
+rewind = "P6"
+issue = "unlace-871"
+summary = "A stack slot that a call's pointer argument may reach stays aliased, so the per-call INDIRECT on it is kept, up to the next mapped stack symbol above that pointer. A heuristic: the callee's access extent is not in the binary, so the pointed-to object is taken to end at the next mapped local symbol. OFF, the default, is the upstream alias test."
+use_when = "Turn ON for a call that receives the address of a struct whose unmapped fields are read after the call, where the read otherwise folds to a value stored before the call. The bound is a guess: check the output before relying on it."
+example = "option callargalias on"
+source_decompiler = "unlace"
+inspiration = "Funcdata::syncVarnodesWithSymbol unmapped alias test; RuleIndirectCollapse (issue 871)"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = ["a field read after a call folds to the value stored before the call", "a struct passed by address loses a store the callee may read"]
 
 [[option]]
 option = "coalescecap"
@@ -7737,6 +7889,25 @@ tier = "analysis"
 symptoms = ["a variable declared inside a loop or if block of a -g binary is an anonymous vN", "a clang -O0 binary names the wrong stack slot after a DWARF local", "a -O1 spilled variable has no name although DWARF describes its slot", "an -O2 variable kept in a register is an anonymous vN although DWARF names it", "an inlined function's locals have no names", "a regparm function reads registers it never names and its callers pass stack values"]
 
 [[option]]
+option = "dwarfbreglocals"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "GH-1304"
+summary = "Enables naming DWARF locals the plain frame-relative form does not state: a DW_OP_bregN on the frame-base register, or a DW_OP_call_frame_cfa displacement, is a stack local at the same slot the fbreg form would give; a DW_OP_implicit_value local is recorded as a DWARF constant header comment with its value. Both are added beside the dwarfscopes locals and drawn from their own name set, so default output is unchanged. A variable whose value is a register's own content (DW_OP_bregN 0; DW_OP_stack_value, clang -O2) names that register like a DW_OP_regN local. Entry values, other stack_value computations and implicit pointers are not recorded."
+use_when = "Off by default: the new locals are measured only on the fixtures that carry them. Flip on for a -O2 or -Og binary whose spilled locals are addressed through the stack pointer, or whose constant locals print as anonymous values. Flip off to compare against the plain frame-relative import."
+example = "option dwarfbreglocals on"
+source_decompiler = "unlace"
+inspiration = "DWARF 5 section 2.5 location descriptions (gimli Operation)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["a -O2 local spilled through the stack pointer is an anonymous vN although DWARF names it", "a DWARF constant local prints as an unexplained value or is missing from the output"]
+
+[[option]]
 option = "dwarfglobaltypes"
 values = ["on", "off"]
 default = "off"
@@ -8117,6 +8288,25 @@ tier = "transform"
 symptoms = ["an os_log call prints a stack buffer address and a byte count instead of its arguments", "_os_log_impl(0x100000000,...,&v1,8) with v1 = 0x4000100 before it", "the first argument of _os_log_impl or _os_log_internal is a raw image address"]
 
 [[option]]
+option = "spsolvewrite"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P4"
+subphase = "extrapop"
+strength = "HARD"
+rewind = "P2"
+issue = "spsolve"
+summary = "x86-32 ELF images only, under the same gate as `spsolve`: after the whole-function stack-pointer solve, record the stack-pointer delta it pins at each instruction that sets the stack pointer to something the walk cannot read (an alignment mask, a runtime reservation), and flow the function again once when that changes the record. The next solve reads the record back: each recorded instruction's stack pointer is a known constant instead of an unknown, so the pops that depended on it can be read."
+use_when = "Off by default. Turn on only to inspect the stack-pointer deltas the solve pins for a function whose stack pointer stays a variable after `spsolve`; the printed output is the same either way."
+example = "option spsolvewrite on"
+source_decompiler = "unlace"
+inspiration = "IDA's add_func_auto_stkpnt, which writes a solved function's stack points back per instruction and locks the function's range"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = ["a 32-bit ELF function keeps a `// esp` variable after an alignment mask, and a call after it pops the wrong amount"]
+
+[[option]]
 option = "sppin"
 values = ["addr:delta[,addr:delta...]"]
 default = "off"
@@ -8383,6 +8573,25 @@ tier = "transform"
 symptoms = ["a go function that defers prints raw runtime.deferproc calls with no sign of the defer", "a go function with recover() in a deferred closure does not say it recovers", "a deferred call's target is not named where the function starts"]
 
 [[option]]
+option = "godeferexit"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "warning-style"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-1280-go-defer"
+summary = "(unlace `godeferexit`) Print a Go function's deferred calls at its exits. Go runs the defers a frame registered when it returns, last registered first. With the option on, a function on a Go image that calls runtime.deferproc with a constant funcval prints one `name(...);` statement line before each return that the registration reaches: its block dominates the return's block, or it sits earlier in the return's own block. The raw runtime.deferproc call still prints. Opaque funcvals are not named, and open-coded defers call no deferproc so they get no line."
+use_when = "Off by default: it adds statement lines before returns, which a diff against the default output shows. Turn on for a Go binary to see what runs at each exit without reading the defer chain. Calls are named with the argument list elided."
+example = "option godeferexit on"
+source_decompiler = "unlace"
+inspiration = "Go cmd/compile defer lowering (deferreturn runs the frame's defers at each exit); the archived unlace driver's go_defer_sites"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = ["a go function that defers shows its deferred call only at the registration and not at the exits", "a deferred call that runs on every return prints in one place only"]
+
+[[option]]
 option = "condcallpush"
 values = ["on", "off"]
 default = "on"
@@ -8459,6 +8668,25 @@ tier = "transform"
 symptoms = ["a struct copy prints as memcpy(d,s,0x18) where both sides have the same struct type", "a by-value struct assignment or return reads as a memcpy call", "memcpy(&v1,a0,sizeof) copies one whole record into a local of that record type"]
 
 [[option]]
+option = "itaniumthrowfold"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "readability-rewrites"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-1313"
+summary = "Print a C++ throw of a fresh object as `throw T(args)`. Itanium compiles `throw T(a);` to `p = __cxa_allocate_exception(sizeof T)`, a call of the constructor `T::T(p, a)`, and `__cxa_throw(p, &typeinfo for T, dtor)`. With this option on, the throw prints as `throw T(a)` and the allocate and constructor statements are dropped. The fold needs the object to be a fresh allocation whose constructor call sits in the same basic block, with nothing else reading the object in between, and the constructor's name to spell its class (`T::T` or `ns::T::T`); a stripped or mangled constructor name folds nothing. The constructor's arguments after the object keep their own order."
+use_when = "Off by default: the fold removes two statements and prints the constructor's arguments inside the throw, a readability judgement. Turn ON to read a throw as the C++ it came from. Turn OFF to see the allocate, the constructor and the `throw *p` the binary has."
+example = "option itaniumthrowfold on"
+source_decompiler = "unlace"
+inspiration = "C++ source spells a throw of a fresh object as one expression; the binary splits it into an allocation, a constructor call and the throw"
+change_kind = "presentation-default"
+tier = "core"
+symptoms = ["a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p", "the thrown type appears only in the typeinfo argument of __cxa_throw"]
+
+[[option]]
 option = "sysveightbyte"
 values = ["on", "off"]
 default = "off"
@@ -8495,3 +8723,41 @@ inspiration = "Known-bits transfer functions (tristate numbers, Vishwanathan et 
 change_kind = "new-analysis"
 tier = "transform"
 symptoms = ["a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow", "a shift or mask keeps a bit that a known-zero input bit has already cleared", "a rule that tests a non-zero mask misses a fold that the known bits prove"]
+
+[[option]]
+option = "lua"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P1"
+subphase = "environment-binding"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-1263"
+summary = "A Lua luac chunk (a file that opens with the ESC Lua signature) loads through its flat image: the prototypes and string constants are laid out by the chunk loader, instructions stay raw and decode as the Lua processor of the chunk's version, and each function is named from the chunk. Off (the default) keeps the chunk on its existing route, so default output does not change. Inert on every input that is not a Lua chunk, and on an explicit target that is not a Lua language."
+use_when = "Turn on to decompile a Lua bytecode chunk compiled by luac 5.1 to 5.4. Decode quality is unmeasured: the instruction decode has not been checked against a real chunk yet."
+example = "option lua on"
+source_decompiler = "unlace"
+inspiration = "The Lua 5.x dumper and the lundump reader"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = ["a luac chunk decompiles as an unrecognised object or as raw bytes", "unlace functions on a luac chunk lists no Lua functions"]
+
+[[option]]
+option = "catchsplit"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P9"
+subphase = "readability-rewrites"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-1313"
+summary = "Print a landing pad's handler as one catch per clause. A pad with several catch clauses reaches one handler that tests eh_selector() against each clause's selector value, and the merged header reads catch (A | B | ...), which is not C++. With this option on, each selector test's equal arm becomes the body of its own catch (T), the arm left after the last test becomes catch (...), and the setup blocks before the tests (the eh_exception() the bodies read) go in front of each body. A handler the printer cannot match to the pad's clause table (a test whose selector is not a typed catch of the pad, a selector read left in a body, a pad with no catch-all) keeps the merged header."
+use_when = "Off by default: the split changes the catch structure of the output and the setup block is repeated in each catch, a readability judgement. Turn ON to read a multi-clause try as the C++ catch list it came from. Turn OFF to see the merged catch (A | B | ...) header."
+example = "option catchsplit on"
+source_decompiler = "unlace"
+inspiration = "C++ source has one catch per clause; the binary dispatches on the selector in one landing pad"
+change_kind = "presentation-default"
+tier = "core"
+symptoms = ["a multi-clause try prints catch (MyErr ", " Other ", " ...) with the selector tests inside the handler", "a catch-all and a typed catch share one header"]

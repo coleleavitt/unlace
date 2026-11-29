@@ -526,6 +526,12 @@ walk (`unlace_ptrfromuse::pointer_from_local_use`) to a pointer-width value a `C
 and the walk finds a memory-base use and no refusing use, a `void *` candidate is folded by
 `type_order` (`folds_over`). A pointer, float or composite vote keeps its type.
 
+With `option ptrfromscaled on` (default off), the `ptrfromuse` walk passes through an `INT_ADD`
+whose variable addend is a scaled index (`INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
+k > 1), so `base + (i << 2)` reaches the LOAD or STORE it feeds and the parameter can be a pointer.
+Upstream treats that variable addend as neutral. A constant offset added to the scaled index
+(`base + (i * 24 + 8)`) is looked through, so the walk still reaches the LOAD or STORE.
+
 With `option lvarvote on` (default off), a local whose votes disagree is decided by a weighted
 ballot instead of the `type_order` fold. `get_local_type` collects one vote per op that writes the
 Varnode (its output type) and one per op that reads it (its `input_type_local`). When every vote is
@@ -4573,6 +4579,18 @@ highs take part in the solve, since they carry facts to the named highs they pri
 
 The shadow compares each named high's class with `typeround::vote_for` and
 classifies the pair as `Agree`, `VoteVetoed`, `SolverMissed`, `VoteMissed`, or
+`Flip`. It changes no declaration and no output, and takes no option. A flip
+decision waits for a measurement of these counts over the corpus. Pointer-ness is
+not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
+as `Conflict`.
+
+(unlace) **A float value carried by a bit-copy.** `global_read` and `argument_vote` in `crates/unlace-bandb-core/src/p5_types/floatreg.rs` follow a value through `COPY` and through `SUBPIECE(x, 0)` of an `INT_ZEXT` of a same-width source (`movq xmm0, rax` is `xmm0 = zext(rax)`, and a double the call takes from `xmm0` is `SUBPIECE(xmm0, 0)`). Both ops copy the source's bits unchanged, so the float vote reaches the register's real source. A `SUBPIECE` at any other offset, or one whose source width differs, stops the walk.
+||||||| 391191adc8
+`Flip`. It changes no declaration and no output, and takes no option. A flip
+decision waits for a measurement of these counts over the corpus. Pointer-ness is
+not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
+as `Conflict`.
+
 `Flip`. A class that holds a pointer fact is `Solved::Pointer` and absorbs the integer
 facts that join it; the pointer class agrees with a vote that names no signedness and
 flips against one that does. It changes no declaration and no output, and takes no

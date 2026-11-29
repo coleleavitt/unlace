@@ -91,7 +91,6 @@ pub(super) fn map_descriptor(img: &GoImage, t: &GoType) -> Option<MapDescriptor>
 
 #[cfg(test)]
 mod tests {
-    use super::super::descriptor_stride;
     use super::super::layout::GoImage;
     use super::super::{GoType, KIND_INT, KIND_MAP};
     use super::{MapDescriptor, MapSlots, map_descriptor};
@@ -212,37 +211,6 @@ mod tests {
             map_descriptor(&img, &map_type(0x1000)),
             None,
             "the 112-byte record runs past the image"
-        );
-    }
-
-    #[test]
-    fn stride_is_the_type_base_plus_the_map_record() {
-        let mut img = GoImage::from_spans(Vec::new());
-        img.word_size = 8;
-        img.swiss_maps = true;
-        assert_eq!(
-            descriptor_stride(&img, &map_type(0x1000)),
-            Some(112),
-            "64-bit swiss: 48 + 64"
-        );
-        img.swiss_maps = false;
-        assert_eq!(
-            descriptor_stride(&img, &map_type(0x1000)),
-            Some(88),
-            "64-bit old buckets: 48 + 40"
-        );
-        img.word_size = 4;
-        img.swiss_maps = true;
-        assert_eq!(
-            descriptor_stride(&img, &map_type(0x1000)),
-            Some(64),
-            "32-bit swiss: 32 + 32"
-        );
-        img.swiss_maps = false;
-        assert_eq!(
-            descriptor_stride(&img, &map_type(0x1000)),
-            Some(56),
-            "32-bit old buckets: 32 + 24"
         );
     }
 }

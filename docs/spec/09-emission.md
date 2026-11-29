@@ -5316,9 +5316,12 @@ and they print as `_mm_cvtepi32_epi8` (xmm source) or `_mm256_cvtepi32_epi8`
 AVX2, 128 and 256 bits) are named. Their input and result differ in element
 kind, so the input kind comes from a second table (`vector_userop_in_kinds`), and
 the input operand takes that kind while the result keeps the user-op's kind. The
-mixed-width float conversions (`vcvtpd2ps`, `vcvtps2pd`) still print
-unnamed: their result width differs from the source, and the kind table is built
-at one size, so they need the call's own sizes.
+mixed-width float conversions (`vcvtpd2ps`, `vcvtps2pd`, `vcvtdq2pd`, `vcvtpd2dq`) are
+named too. Their prefix is the wider of the source and the result (`vcvtpd2ps` from
+a ymm source is `_mm256_cvtpd_ps`, into an xmm `_mm_cvtpd_ps`), so the printer
+passes both sizes (`intrinsic_sized`). The kind table is still built at one size, but
+the kind does not depend on width, and each operand's type comes from its own size.
+The `vcvttpd2dq` form is not in the AVX SLEIGH spec and stays unnamed.
 
 The FMA family is the one place where the argument order changes. SLEIGH passes
 the instruction's operands `(a, b, c)` in encoding order, and the form number
@@ -6201,9 +6204,7 @@ where `p` is the object the first argument points to, read the way a load
 through that pointer is printed (`printc/ (push_throw_call)`). A call of
 `__cxa_rethrow` with no argument prints as a bare `throw`. The module is
 `crates/unlace-emit/src/p9_emit/itaniumthrow.rs` and reuses the `msvceh`
-throw token and argument printing. The allocate and construct calls that
-precede the throw still print as calls: the `throw T(...)` form that folds them
-into the throw is not done, so the thrown type stays in the `typeinfo` argument.
+throw token and argument printing. The allocate and construct calls that precede the throw print as calls by default. With `itaniumthrowfold` on (default off), `printc/ (push_itanium_throw_fold)` prints the throw as `throw T(args)` and drops the `__cxa_allocate_exception` and constructor statements, when the object is a fresh allocation whose constructor call sits in the same basic block with nothing else reading the object in between, and the constructor's name spells its class (`T::T` or `ns::T::T`). The pairing is `crates/unlace-emit/src/p9_emit/itaniumthrowfold.rs`; a stripped or mangled constructor name folds nothing.
 With `itaniumeh` off the calls print as calls.
 
 ### Apple unified-logging calls (`oslog`)
@@ -6271,7 +6272,7 @@ cells) and keep the raw form.
 
 ### Go defer chain header (`godefer`)
 
-The exit order of deferred calls is planned by `p9_emit/godefer_exits.rs`: each function exit runs the registered defers last registered first. That planner is not wired into the printer yet, so the body still prints the raw `runtime.deferproc` call and no deferred call moves to an exit.
+`option godeferexit` (default off, Go images only) prints, before each `return` that a registration reaches, one statement line per deferred call that runs there, last registered first (`p9_emit/godefer_exits.rs`). A registration reaches a return when its block dominates the return block, or sits earlier in the return's own block. The raw `runtime.deferproc` call still prints; the lines are added before the return from `emit_statement` and `emit_block_if_return`. A return that reaches the expression printer without a statement line (a ctree return) gets its deferred calls inline, as `/* defer name(...) */` before the keyword.
 
 `option godefer` (default off, Go images only) prints the defer chain of a function in its header comment, after the prototype's preceding comments and before the header warnings. The function calls `runtime.deferproc` at each registration on the non-open-coded path, `runtime.deferreturn` at exit and `runtime.gorecover` for `recover()`. A function with at least one `deferproc` call gets `/* Go defer chain detected */`, or `/* Go panic recovery: defer/recover chain detected */` when it also calls `gorecover`, then one `/* defer <name>(...) */` line per distinct constant funcval, named by the function symbol at that address and `sub_<addr>` otherwise, a `/* defer <opaque funcval>(...) */` line when a funcval is not a constant, and `/* recover() */` when the frame recovers. Lines print as plain block comments, not warning slugs, and do not change the body. The registration and unwind calls keep their raw form. Open-coded defers (Go 1.14 and later) call no `deferproc` and are not named. Option off, or any non-Go image, prints the function exactly as before, so no datatest moves.
 

@@ -880,14 +880,6 @@ fn terminates_current(
         let Some(b) = bytes_at(file, at, insn.len as usize) else {
             return false;
         };
-        let imm_arg = if wide {
-            matches!(b, [0xba, _, _, _, _] | [0x31 | 0x33, 0xd2])
-        } else {
-            matches!(
-                b,
-                [0x6a, _] | [0x68, _, _, _, _] | [0xc7, 0x44, 0x24, 0x04, _, _, _, _]
-            )
-        };
         if !handle {
             let minus_one = if wide {
                 matches!(
@@ -912,32 +904,44 @@ fn terminates_current(
         } else if insn.flow.is_call {
             return x86_call_slot(file, at, insn.len, wide).is_some_and(|s| current.contains(&s));
         }
-        // The exit code is a value, not a constraint: TerminateProcess on the
-        // current process never returns whatever code it is given. A plain
-        // register pushed as the second argument (i386 `push ecx`..`push edi`)
-        // leaves the handle slot alone, so it is accepted after the handle.
-        // A register stored or pushed as the second argument: GCC stores it with
-        // `mov [esp+4], reg` (89 /r, reg not esp), MSVC pushes it.
-        let exit_code_reg = !wide
-            && matches!(
-                b,
-                [0x51..=0x57]
-                    | [
-                        0x89,
-                        0x44 | 0x4c | 0x54 | 0x5c | 0x6c | 0x74 | 0x7c,
-                        0x24,
-                        0x04
-                    ]
-            );
-        // A load into a register other than eax (`mov edx, [ebp+8]`, 8b /r with a
-        // non-zero reg field) sits between the handle store and the code store in
-        // GCC output; it cannot change eax, so it is allowed after the handle.
-        let other_load = !wide && handle && matches!(b, [0x8b, m, ..] if (m >> 3) & 7 != 0);
-        if !imm_arg && !exit_code_reg && !other_load {
+        if !argument_filler(b, wide, handle) {
             return false;
         }
     }
     false
+}
+
+/// Can the instruction `b` sit between the process-handle argument and the call
+/// without breaking the rule? The exit code is a value, not a constraint:
+/// TerminateProcess on the current process never returns whatever code it is
+/// given, so any plain store of the second argument is accepted:
+/// - an immediate (`push imm`, `mov [esp+4], imm`, `mov edx, imm`);
+/// - i386: a register pushed (`push ecx`..`push edi`) or stored as
+///   `[esp+4]` (`mov [esp+4], reg`, GCC's form), on either side of the handle store;
+/// - i386 only, after the handle: a load into a register other than eax
+///   (`mov edx, [ebp+8]`, 8b /r with a non-zero reg field). It cannot change eax.
+fn argument_filler(b: &[u8], wide: bool, handle: bool) -> bool {
+    let imm_arg = if wide {
+        matches!(b, [0xba, _, _, _, _] | [0x31 | 0x33, 0xd2])
+    } else {
+        matches!(
+            b,
+            [0x6a, _] | [0x68, _, _, _, _] | [0xc7, 0x44, 0x24, 0x04, _, _, _, _]
+        )
+    };
+    let exit_code_reg = !wide
+        && matches!(
+            b,
+            [0x51..=0x57]
+                | [
+                    0x89,
+                    0x44 | 0x4c | 0x54 | 0x5c | 0x6c | 0x74 | 0x7c,
+                    0x24,
+                    0x04
+                ]
+        );
+    let other_load = !wide && handle && matches!(b, [0x8b, m, ..] if (m >> 3) & 7 != 0);
+    imm_arg || exit_code_reg || other_load
 }
 
 /// The slot an x86 `[notrack] call [rip+disp32]` / `call [abs32]` at `vma` reads.

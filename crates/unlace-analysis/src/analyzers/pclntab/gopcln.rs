@@ -28,12 +28,13 @@
 use std::collections::BTreeSet;
 
 use object::read::{Object, ObjectSymbol};
+use unlace_decomp::dtype::type_metatype;
 
 use super::{
     GoVer, ImageBytes, MAGIC_GO_1_18, MAGIC_GO_1_20, PcHeader, exec_end, functab_end,
     gostackobjects, rd_ptr, rd_u32, recover_go_header,
 };
-use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, CommentFact, Phase};
+use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, CommentFact, LocalFact, Phase};
 
 const PCDATA_INLTREEINDEX: u32 = 2;
 const FUNCDATA_INLTREE: u8 = 3;
@@ -65,6 +66,8 @@ struct Tables {
     filetab: u64,
     /// `moduledata.gofunc` (go1.18+); without it no inline tree is read.
     gofunc: Option<u64>,
+    /// `moduledata.rodata` (go1.18+): the base of the stack objects' GC bitmaps.
+    rodata: Option<u64>,
 }
 
 /// The fields of one `_func` this module reads.
@@ -172,6 +175,9 @@ fn collect(ctx: &AnalysisCtx, lines: bool) -> AnalysisOutput {
             ..f
         };
         let facts = function_facts(&img, &t, &f, lines);
+        if !lines {
+            stack_locals(ctx, &img, &t, &f, &mut out);
+        }
         if lines {
             for (addr, text) in facts.lines.into_iter().take(budget) {
                 budget -= 1;
@@ -233,12 +239,14 @@ fn tables(file: &object::File, img: &ImageBytes) -> Option<Tables> {
             .find(|s| matches!(s.name(), Ok("go:func.*" | "go.func.*")))
             .map(|s| s.address())
     });
+    let rodata = md.and_then(|m| m.rodata);
     Some(Tables {
         h,
         layout,
         cutab,
         filetab,
         gofunc,
+        rodata,
     })
 }
 
@@ -500,15 +508,80 @@ fn stack_objects(img: &ImageBytes, t: &Tables, f: &FuncRec) -> Option<String> {
     if objects.is_empty() {
         return None;
     }
-    let mut parts: Vec<String> = objects
-        .iter()
-        .take(MAX_SHOWN_OBJECTS)
-        .map(|o| format!("frame {:+} size {} ptrdata {}", o.off, o.size, o.ptrdata))
-        .collect();
+    let mut parts: Vec<String> = Vec::new();
+    for o in objects.iter().take(MAX_SHOWN_OBJECTS) {
+        let mut text = format!("frame {:+} size {} ptrdata {}", o.off, o.size, o.ptrdata);
+        if let Some(slots) = object_slots(img, t, o).filter(|s| !s.is_empty()) {
+            let list: Vec<String> = slots.iter().map(|p| format!("{p:+}")).collect();
+            text.push_str(&format!(" pointers {}", list.join(",")));
+        }
+        parts.push(text);
+    }
     if objects.len() > MAX_SHOWN_OBJECTS {
         parts.push(format!("+{} more", objects.len() - MAX_SHOWN_OBJECTS));
     }
     Some(format!("stack objects: {}", parts.join("; ")))
+}
+
+/// The frame offsets of the pointer words of one stack object, read from its GC
+/// bitmap at `moduledata.rodata + gcdataoff` through [`gostackobjects::pointer_words`].
+/// `None` when the image has no `rodata`, the bitmap is out of the image, or the
+/// object is a GC program (negative `ptrdata`).
+fn object_slots(img: &ImageBytes, t: &Tables, o: &gostackobjects::StackObject) -> Option<Vec<i64>> {
+    if o.ptrdata == 0 {
+        return Some(Vec::new());
+    }
+    let base = t.rodata?;
+    let ps = usize::from(t.h.ptr_size);
+    let words = usize::try_from(o.ptrdata).ok()?.div_ceil(ps);
+    let bits = img.read(base.checked_add(u64::from(o.gcdataoff))?, words.div_ceil(8))?;
+    let found = gostackobjects::pointer_words(bits, o.ptrdata, t.h.ptr_size)?;
+    Some(
+        found
+            .iter()
+            .map(|&w| i64::from(o.off) + i64::from(w) * ps as i64)
+            .collect(),
+    )
+}
+
+/// Each Go stack object below the frame's var pointer (negative `off`) becomes a
+/// named local at its frame slot, so the decompiler renders `go_obj_<n>` where it
+/// would print a bare stack offset. The frame offset is the stack-space offset: the
+/// var pointer is `CFA - 8` and unlace's x86-64 stack space puts `call_frame_cfa`
+/// at 8, so `fbreg = off - 8` and `8 + fbreg = off`. amd64 only.
+fn stack_locals(
+    ctx: &AnalysisCtx<'_>,
+    img: &ImageBytes,
+    t: &Tables,
+    f: &FuncRec,
+    out: &mut AnalysisOutput,
+) {
+    if ctx.arch.archid != "x86:LE:64:default:golang" {
+        return;
+    }
+    let Some(at) = funcdata(img, t, f, FUNCDATA_STACKOBJECTS) else {
+        return;
+    };
+    let Some(objects) = gostackobjects::read(img, at, t.h.ptr_size, t.h.end) else {
+        return;
+    };
+    let types = ctx.arch.types();
+    for (i, o) in objects.iter().enumerate() {
+        if o.off >= 0 || o.size <= 0 {
+            continue;
+        }
+        let Ok(ty) = types.get_base(o.size, type_metatype::TYPE_UNKNOWN) else {
+            continue;
+        };
+        out.locals.push(LocalFact {
+            func_addr: f.entry,
+            name: format!("go_obj_{i}"),
+            type_: ty,
+            stack_offset: i64::from(o.off),
+            cfa_rbp_delta: None,
+            cfa_shiftable: false,
+        });
+    }
 }
 
 /// The header position, the inlined-call markers and (`lines`) the

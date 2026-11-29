@@ -1676,16 +1676,6 @@ at the match (01 §1.4).
   a frame or funclet convention as an argument and no spec model states one, so
   a second, whole-image piece of evidence is required.
 
-  (unlace `calleereginputs x64`, default off) The `x64` value counts the register
-arguments of a direct call to a 64-bit x86 callee. The callee's opening paths are
-walked as on x86-32, over RDI, RSI, RDX, RCX, R8 and R9, and the registers read before
-written are classified by `x64abi.rs` (`classify`): a System V prefix must start at RDI,
-a Microsoft x64 prefix at RCX and name no RDI or RSI, and anything else names no
-convention and counts zero. The count (`argument_registers`) is the only output: it
-sets `callee_arg_registers`, which the stack-argument sharing rule reads. No call model
-is named, so a call with register parameters prints as before. Measured: see the PR
-that added the option; nothing else in the pipeline reads the count.
-
   (unlace `calleereginputs custom`) The `custom` value adds the callee-saved
   registers EBX, ESI and EDI as custom arguments where a two-sided rule holds,
   and it acts only in a whole-binary callee-first run (`decompile-all`,
@@ -2030,8 +2020,9 @@ that added the option; nothing else in the pipeline reads the count.
   `option spsolvewrite on` (default off) also records, on the function's
   override, the stack-pointer delta the solve pins at each instruction that
   sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
-  and flows the function again once when that changes the record. Nothing reads
-  the record yet, so the output is unchanged.
+  and flows the function again once when that changes the record. The next
+  solve reads the record back: each recorded instruction's stack pointer is a
+  known constant instead of an unknown, so the system has fewer unknowns.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared
@@ -11196,5 +11187,13 @@ turning off both options preserves the original flow for auditing. Similar
 application names and explicit type-assertion panics are outside this list.
 
 ### (unlace) SysV AMD64 eightbyte classes — `option sysveightbyte`, default off
+
+`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. It is a pure function with no caller yet and changes no output; a later change wires it into the x86-64 prototype model behind an option, default off until the datatest corpus shows no changed assertion.
+
+## Source-ranked load-time prototypes (`option protorank`, #1285)
+
+Every load-time prototype parked on a function (by-name and address-keyed signature tables, MSVC signatures, C++ DWARF) merges through `Architecture::merge_function_prototype_pieces`. Without the option the merge is the slot merge (`protomerge::merge`) whatever the source. With `option protorank on` each parked prototype carries a rank in the `ProtoRanks` architecture table: DWARF is `DebugInfo`, the by-name, address-keyed and MSVC tables are `Library`. The merge is `merge_by_rank`: a better rank takes the shape of the prototype, a worse rank only fills slots the better one leaves unknown (an undefined type of the same size, an empty name, an open return type) and never changes arity, and equal ranks merge through the slot merge. A prototype set without a rank (`set_function_prototype_pieces_at`: a callee's recovered types, a console assertion) forgets its rank, so the next merge is the slot merge. Shipped off; the rank order is a judgement call.
+||||||| d8f0b4b853
+`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. It is a pure function with no caller yet and changes no output; a later change wires it into the x86-64 prototype model behind an option, default off until the datatest corpus shows no changed assertion.
 
 `sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. With `option sysveightbyte on`, the `x86:LE:64:default:gcc` model marks its input and output lists, and a struct or union trial of 1 to 16 bytes is placed by its classes: each INTEGER eightbyte takes the next free general register, each SSE eightbyte the next free xmm register, and the pieces join into one storage address (`sysveightbyte.rs (assign)`). A MEMORY class, a shape the flattening does not handle, or a class whose registers ran out keeps the model's own placement, which sends the aggregate to the stack. Off by default; it changes output only where a struct is passed or returned in registers.

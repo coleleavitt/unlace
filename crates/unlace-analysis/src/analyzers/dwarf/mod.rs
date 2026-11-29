@@ -305,6 +305,9 @@ struct DieSnap {
     /// (unlace `dwarfbreglocals`) The classified form of a location the plain
     /// frame-relative form does not state.
     classified_location: Option<dwarflocation::Location>,
+    /// (unlace `dwarfbreglocals`) A variable whose value is a register's own content
+    /// (`DW_OP_bregN 0; DW_OP_stack_value`): the register and the PC its range starts at.
+    stack_value_reg: Option<(u16, Option<u64>)>,
     /// (unlace `dwarfscopes`) A parameter whose location at the function's entry
     /// is a single register.
     entry_register: Option<u16>,
@@ -361,6 +364,7 @@ impl DieSnap {
             frame_base: None,
             reg_location: None,
             classified_location: None,
+            stack_value_reg: None,
             entry_register: None,
             indirect_parameter: false,
             register_indirect_parameter: None,
@@ -580,6 +584,8 @@ fn snapshot_unit_with_go(
             });
             if dwarfscopes::enabled() {
                 snap.reg_location = dwarfscopes::register_location(dwarf, unit, &loc);
+                snap.stack_value_reg =
+                    dwarfscopes::stack_value_register_location(dwarf, unit, &loc);
                 snap.classified_location = classified_location(
                     dwarf,
                     unit,
@@ -1503,6 +1509,7 @@ fn collect_fbreg_locals(
     regs: &mut Vec<crate::pass::RegLocalFact>,
     breg_out: &mut Vec<crate::pass::LocalFact>,
     consts: &mut Vec<crate::pass::ConstLocalFact>,
+    stack_regs: &mut Vec<crate::pass::RegLocalFact>,
 ) {
     let base = dwarfscopes::frame_base_offset(sub.frame_base, cfa);
     let base_reg = match sub.frame_base {
@@ -1550,6 +1557,23 @@ fn collect_fbreg_locals(
                 Some(dwarflocation::Location::ImplicitValue(bytes)) => Some(bytes.clone()),
                 _ => None,
             };
+            if breg.is_none()
+                && constant.is_none()
+                && child.tag == gimli::DW_TAG_variable
+                && ty.get_size() > 0
+                && let Some((dwarf_reg, lo)) = child.stack_value_reg
+            {
+                let unique = breg_names.unique(&name);
+                stack_regs.push(crate::pass::RegLocalFact {
+                    func_addr,
+                    name: unique,
+                    type_: ty,
+                    dwarf_reg,
+                    reg: String::new(),
+                    start: lo.unwrap_or(func_addr),
+                });
+                continue;
+            }
             if breg.is_some() || constant.is_some() {
                 let unique = breg_names.unique(&name);
                 if let Some(stack_offset) = breg {
@@ -1558,6 +1582,8 @@ fn collect_fbreg_locals(
                         name: unique.clone(),
                         type_: ty.clone(),
                         stack_offset,
+                        cfa_rbp_delta: None,
+                        cfa_shiftable: false,
                     });
                 }
                 if let Some(value) = constant {
@@ -1578,6 +1604,14 @@ fn collect_fbreg_locals(
                 name: unique.clone(),
                 type_: ty.clone(),
                 stack_offset,
+                cfa_rbp_delta: None,
+                cfa_shiftable: child.tag == gimli::DW_TAG_variable
+                    && !matches!(
+                        ty.get_metatype(),
+                        type_metatype::TYPE_STRUCT
+                            | type_metatype::TYPE_UNION
+                            | type_metatype::TYPE_ARRAY
+                    ),
             });
         }
         if let Some((dwarf_reg, lo)) = reg {
@@ -1821,6 +1855,7 @@ impl DwarfPass {
                                     &mut out.dwarf_reg_locals,
                                     &mut out.dwarf_breg_locals,
                                     &mut out.dwarf_const_locals,
+                                    &mut out.dwarf_stack_value_regs,
                                 );
                             }
                         }
@@ -1929,7 +1964,11 @@ impl DwarfPass {
         }
         decls.finish(&linkage_imports, &mut out.dwarf_decl_prototypes);
         let arch = ctx.file.architecture();
-        for list in [&mut out.dwarf_reg_locals, &mut out.dwarf_param_regs] {
+        for list in [
+            &mut out.dwarf_reg_locals,
+            &mut out.dwarf_param_regs,
+            &mut out.dwarf_stack_value_regs,
+        ] {
             list.retain_mut(|r| match dwarfscopes::register_name(arch, r.dwarf_reg) {
                 Some(name) => {
                     r.reg = name;
@@ -1937,6 +1976,24 @@ impl DwarfPass {
                 }
                 None => false,
             });
+        }
+        // (unlace `dwarf_cfa_calib`) Each local carries its function's CFA-RBP constant
+        // (x86-64 only). The unwind table is read only when the pass parks stack locals.
+        if !out.locals.is_empty()
+            && matches!(
+                object::Object::architecture(ctx.file),
+                object::Architecture::X86_64
+            )
+        {
+            let deltas: std::collections::BTreeMap<u64, i64> =
+                dwarfcfarule::cfa_rules_of_file(ctx.file)
+                    .into_iter()
+                    .filter(|(_, rule)| rule.reg == dwarfcfarule::X86_64_DWARF_RBP)
+                    .map(|(pc, rule)| (pc, rule.offset))
+                    .collect();
+            for local in out.locals.iter_mut().filter(|local| local.cfa_shiftable) {
+                local.cfa_rbp_delta = deltas.get(&local.func_addr).copied();
+            }
         }
         out
     }

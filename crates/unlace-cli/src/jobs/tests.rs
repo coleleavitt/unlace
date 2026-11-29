@@ -51,6 +51,7 @@ pub(super) fn sample_result() -> FuncResult {
                         ranges: vec![(0x401004, 0x401010), (0x401020, 0x401024)],
                     },
                 ],
+                frame_kind: None,
             },
             VarInfo {
                 name: "local_18".into(),
@@ -63,6 +64,7 @@ pub(super) fn sample_result() -> FuncResult {
                 addresses: Vec::new(),
                 split_piece: false,
                 storage: Vec::new(),
+                frame_kind: None,
             },
             // (unlace `reglocals`) A local outside the frame: its `kind` is
             // carried by `is_param` and `stack_offset` alone.
@@ -77,6 +79,7 @@ pub(super) fn sample_result() -> FuncResult {
                 addresses: vec![0x40100c],
                 split_piece: false,
                 storage: Vec::new(),
+                frame_kind: None,
             },
         ],
         // (unlace `structdefs`) One recovered type definition, so the frame

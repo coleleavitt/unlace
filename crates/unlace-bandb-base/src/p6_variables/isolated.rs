@@ -61,6 +61,33 @@ pub fn holds(fd: &Funcdata, high: HighVariableId) -> bool {
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).
+/// Is `high` an instance a `split` directive keeps out of merges: one of its instances
+/// has the storage the directive names and is defined or used at its instruction
+/// ([`PriorNames::splits`]). A split is refused the same way an isolated local is.
+pub fn split_holds(fd: &Funcdata, high: HighVariableId) -> bool {
+    let splits = &fd.unlace_prior_names().splits;
+    if splits.is_empty() {
+        return false;
+    }
+    let Some(h) = fd.high_bank().get(high) else {
+        return false;
+    };
+    (0..h.num_instances()).any(|i| {
+        let vn = h.get_instance(i);
+        fd.vbank().get(vn).is_some_and(|v| {
+            !v.is_free()
+                && v.is_written()
+                && splits.contains(&(v.get_addr().clone(), fd.vn_use_point(vn)))
+        })
+    })
+}
+
+/// The isolated-local hook: an isolated local, or a split instance, is not merged.
+fn holds_or_split(fd: &Funcdata, high: HighVariableId) -> bool {
+    holds(fd, high) || split_holds(fd, high)
+}
+
+/// Fill this pass's hooks ([`crate::passhooks`]).
 pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
-    hooks.isolated_holds = Some(holds);
+    hooks.isolated_holds = Some(holds_or_split);
 }

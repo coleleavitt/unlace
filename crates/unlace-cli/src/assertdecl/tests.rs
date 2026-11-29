@@ -5,11 +5,20 @@ fn one(spec: &str) -> Directive {
 }
 
 #[test]
-fn split_map_noprop_parse_and_are_reported_unapplied() {
-    for spec in ["split 0x1000 RDI", "map v2 v3", "noprop 0x1004"] {
-        let d = one(spec);
-        assert!(console_form(&d, Some("f")).is_err(), "{spec}");
-    }
+fn split_and_map_are_console_lines() {
+    let split = console_form(&one("split 0x1000 RDI"), Some("f")).expect("split binds");
+    assert_eq!(split.line, "split local 0x1000 RDI");
+    assert_eq!(split.slot, Slot::Function);
+    let map = console_form(&one("map v2 v3"), Some("f")).expect("map binds");
+    assert_eq!(map.line, "map local v2 v3");
+    assert_eq!(map.slot, Slot::Symbol);
+}
+
+#[test]
+fn noprop_is_a_function_scoped_console_line() {
+    let d = one("noprop 0x1004");
+    let form = console_form(&d, Some("f")).expect("noprop binds to the function");
+    assert_eq!(form.line, "noprop 0x1004");
 }
 
 #[test]

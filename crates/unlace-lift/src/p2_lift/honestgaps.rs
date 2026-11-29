@@ -17,6 +17,9 @@
 //!   `Funcdata::seed_dwarf_register_locals`, so the name the debug
 //!   information gave simply does not appear.
 //!
+//! * `mapreject`: a local (a console `map addr` or a DWARF stack local) that the
+//!   local scope refused to map at its stack address; the reason is the symbol
+//!   table's own error.
 //! * `withheldproto`: a prototype the load decided not to apply. A library
 //!   signature that declares a `float` or `double` is held back on a target
 //!   whose convention does not return a `double` whole (the libc tables, a
@@ -71,6 +74,12 @@ pub fn instruction_name(explain: &str) -> String {
     } else {
         format!("`{insn}`")
     }
+}
+
+/// The header warning for a local the local scope refused to map at its stack
+/// address, with the reason the symbol table gave.
+pub fn unmapped_local_text(name: &str, reason: &str) -> String {
+    format!("mapreject: local {name} not mapped at its stack address: {reason}")
 }
 
 /// The header warning for a DWARF register local that was not bound: no write

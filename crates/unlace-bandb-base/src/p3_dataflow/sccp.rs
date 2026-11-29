@@ -8,9 +8,10 @@
 //! equality-only `condconst` and `ActionDeterminedBranch` cannot see.
 //!
 //! This module is the solver only. It works on a plain graph of values, blocks
-//! and terminators, so it needs no `Funcdata`. The caller builds the graph from
-//! the function, reads the dead edges back with [`SccpSolution::dead_edges`], and
-//! removes them with the existing dead-edge repair. Nothing calls it yet.
+//! and terminators, so it needs no `Funcdata`. `unlace-bandb`'s `sccpfold`
+//! lowers the function to that graph, reads the dead edges back with
+//! [`SccpSolution::dead_edges`], and removes them with the existing dead-edge
+//! repair (option `sccp`, default off).
 //!
 //! Lattice values only move up (`Top` to `Const` to `Bottom`) and reachability
 //! only grows, so the fixpoint loop terminates. A work budget bounds the number
@@ -52,10 +53,13 @@ pub enum SccpDef {
     Copy(usize),
     /// One `(predecessor block, value)` pair per incoming edge.
     Phi(Vec<(usize, usize)>),
-    /// `eval` applied to the input values once all of them are constant.
+    /// `eval` applied to the input values once all of them are constant, then
+    /// ANDed with `mask` (the output width), so a result wraps as it does in the
+    /// op's own size.
     Op {
         inputs: Vec<usize>,
         eval: fn(&[u64]) -> u64,
+        mask: u64,
     },
 }
 
@@ -240,7 +244,7 @@ fn eval_def(
             .iter()
             .filter(|&&(pred, _)| executable.contains(&(pred, value.block)))
             .fold(SccpLat::Top, |acc, &(_, s)| acc.meet(values[s])),
-        SccpDef::Op { inputs, eval } => {
+        SccpDef::Op { inputs, eval, mask } => {
             let mut args = Vec::with_capacity(inputs.len());
             let mut any_top = false;
             for &s in inputs {
@@ -253,7 +257,7 @@ fn eval_def(
             if any_top {
                 SccpLat::Top
             } else {
-                SccpLat::Const(eval(&args))
+                SccpLat::Const(eval(&args) & *mask)
             }
         }
     }

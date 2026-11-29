@@ -304,6 +304,8 @@ Three tiers:
 | return (int)v1 >> 8 & 0xff; over an unsigned int status filled by waitpid | [`castobject`](#castobject----on--off-default-on) |
 | a reused stack slot is assigned a value of an incompatible type | [`stackviews`](#stackviews----on--off-default-off) |
 | two object views of one frame address become unrelated local variables | [`stackviews`](#stackviews----on--off-default-off) |
+| a budget-stopped function prints an empty body | [`budgetgoto`](#budgetgoto----on--off-default-off) |
+| decompilation failed warning with no recovered code | [`budgetgoto`](#budgetgoto----on--off-default-off) |
 | spurious uninitialized local (xStack_N) returned after storing through a pointer to a local | [`stackalias`](#stackalias----on--off-default-off-destructive-opt-in) |
 | store through a take-address-of-local pointer dropped as dead so the later read is garbage | [`stackalias`](#stackalias----on--off-default-off-destructive-opt-in) |
 | every function-pointer call in a /guard:cf PE prints as (*__guard_dispatch_icall_fptr)(...) | [`guarddispatch`](#guarddispatch----on--off-default-on) |
@@ -706,6 +708,9 @@ Three tiers:
 | a peel check compares sp + N with sp + M | [`opaqueoffset`](#opaqueoffset----off--on-default-off) |
 | a goto into a loop whose guard compares two stack-relative addresses | [`opaqueoffset`](#opaqueoffset----off--on-default-off) |
 | a compare of two stack-relative addresses is printed as a test | [`opaqueoffset`](#opaqueoffset----off--on-default-off) |
+| a join keeps a branch whose constant comes only from a dead arm | [`sccp`](#sccp----off--on-default-off) |
+| a branch on a value that is constant on every live path is printed | [`sccp`](#sccp----off--on-default-off) |
+| a guard that a dead phi input decides is printed as a test | [`sccp`](#sccp----off--on-default-off) |
 | callee result handed to the next call as its argument is lost | [`callresultuse`](#callresultuse----off--on--all-default-off) |
 | objective-c receiver or argument that is the previous message's result is dropped | [`callresultuse`](#callresultuse----off--on--all-default-off) |
 | retained object passed to a message and then released loses the message's receiver | [`callresultuse`](#callresultuse----off--on--all-default-off) |
@@ -1469,6 +1474,8 @@ Three tiers:
 | a vector-returning function is void or undefined32 | [`vectorabi`](#vectorabi----on--off-default-on) |
 | x86-64 xmm parameter wider than 8 bytes is lost | [`vectorabi`](#vectorabi----on--off-default-on) |
 | char[32] locals for vector values | [`vectorabi`](#vectorabi----on--off-default-on) |
+| a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
+| a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
 | vector code prints ghidra user-op names such as vpaddd_avx2 | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | fma prints as vfmadd132ps_fma with the instruction's operand order | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | avx-512 arithmetic prints as vaddps_avx512f | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
@@ -2262,6 +2269,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Enable when a frame address is passed with incompatible declared pointee types, or when separate byte-definition families need lifetime-scoped name/type assertions. Shared backing keeps old pointers and simultaneous views at the same address, retains escaped frame writes, and preserves byte-copy semantics for reinterpreted accesses. Fixed and bounded indexed byte extents can share a backing object. Unbounded indices and explicit user-locked layouts retain their existing mapping. Complete leaf-callee bodies can refine frame read and write barriers; unresolved effects remain conservative.
 - **Where / provenance:** P6/alias-facets · unlace · opt-in-tool · #810
 - **Example:** `option stackviews on`
+
+### `budgetgoto` -- on | off, default `off`
+
+- **Symptoms:** a budget-stopped function prints an empty body; decompilation failed warning with no recovered code.
+- **What it does:** On a per-function budget stop, print the recovered flow as goto-structured blocks under the failure warning instead of an empty body.
+- **When to flip:** Enable when a function hits the decompile budget and the empty body hides what was recovered; the fallback lists each basic block with Block_ labels and explicit gotos, unstructured and unsimplified.
+- **Where / provenance:** P9/warning-style · unlace · opt-in-tool · #1278
+- **Example:** `option budgetgoto on`
 
 ### `stackalias` -- on | off, default `off` (destructive opt-in)
 
@@ -3158,6 +3173,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Enable on compiled code whose loop guards or peel checks compare two stack-relative addresses, when a peeled loop prints as a goto into the loop. Leave off to keep the comparison visible, or to match the binary's control-flow graph block for block.
 - **Where / provenance:** P3/simplification-quiescence · unlace · structure-recovery · unlace-opaque-offset
 - **Example:** `option opaqueoffset on`
+
+### `sccp` -- off | on, default `off`
+
+- **Symptoms:** a join keeps a branch whose constant comes only from a dead arm; a branch on a value that is constant on every live path is printed; a guard that a dead phi input decides is printed as a test.
+- **What it does:** Sever the conditional branches that sparse conditional constant propagation proves constant on every executable path. The solver (`unlace_bandb_base::sccp`, after Wegman and Zadeck) keeps a Top, constant or Bottom value for every SSA value together with the CFG edges that can execute: a branch on a constant takes only its arm, and a phi meets only the inputs that arrive over an executable edge. A value that is constant once a dead arm is discounted therefore folds, which the equality-only `condconst` and `determinedbranch` cannot see. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. The solve covers copies, phis, integer arithmetic and unsigned integer comparisons, each wrapped to its own width. A LOAD, a call result or a function input stays unknown, a function with a switch is left alone, and the action stands down during jump-table recovery.
+- **When to flip:** Enable on compiled code where a join keeps a branch whose condition is the same constant on every path that reaches it, or where a constant reaches a join only through an arm another constant branch kills. Leave off to keep the branch visible, or to match the binary's control-flow graph block for block.
+- **Where / provenance:** P3/simplification-quiescence · unlace · structure-recovery · unlace-sccp
+- **Example:** `option sccp on`
 
 ### `callresultuse` -- off | on | all, default `off`
 
@@ -4782,6 +4805,14 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **When to flip:** On by default: `__m256 addv(__m256 a0,__m256 a1) { return _mm256_add_ps(a0,a1); }`. Turn it off for the cspec's scalar-only float model.
 - **Where / provenance:** P4/input-prototype · unlace · correctness-fix · ida95-46
 - **Example:** `--option vectorabi off`
+
+### `sysveightbyte` -- on | off, default `off`
+
+- **Symptoms:** a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register; a struct of two doubles returned by value is not split across xmm0 and xmm1.
+- **What it does:** Assign SysV AMD64 struct and union arguments and returns by psABI eightbyte class (section 3.2.3). Each eightbyte of a 1-to-16-byte aggregate takes the next free register of its class: INTEGER eightbytes in the general registers, SSE eightbytes in the xmm registers, and the pieces join into one storage address. An aggregate the classifier marks MEMORY, or one whose registers run out, keeps the model's own placement. Applies to `x86:LE:64:default:gcc` only.
+- **When to flip:** Off by default until a datatest run shows 0 changed assertions. Turn it on for x86-64 code that passes or returns a small struct by value, such as `struct { long a; double b; }` split across RDI and XMM0.
+- **Where / provenance:** P4/input-prototype · unlace · correctness-fix · GH-1359
+- **Example:** `option sysveightbyte on`
 
 ### `avxintrinsics` -- on | off, default `on`
 

@@ -686,19 +686,20 @@ fn cmd_push(args: &Args) -> Result<i32, String> {
             ));
         }
     }
-    let hostname = match &policy {
-        Some(p) if p.anonymize => privacy::ANONYMOUS.to_string(),
-        _ => args.hostname.clone().unwrap_or_else(|| "unlace".into()),
-    };
     let mode = args.mode.unwrap_or(push_mode::OVERRIDE_IF_BETTER);
     let base = std::path::Path::new(binary)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "input".into());
+    let (input_path, hostname) = privacy::sent_names(
+        policy.as_ref(),
+        &base,
+        args.hostname.as_deref().unwrap_or("unlace"),
+    );
     let push = PushMd {
         flags: mode,
-        idb: format!("{base}.unlace"),
-        input_path: base,
+        idb: format!("{input_path}.unlace"),
+        input_path,
         input_md5: inv.input_md5,
         hostname,
         contents: named

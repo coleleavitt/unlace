@@ -9,7 +9,8 @@
 //!
 //! This is unlace's own line format, not a copy of IDA's file: the rule names
 //! and the duplicate-name and invalid-entry checks follow IDA's error strings.
-//! Nothing reads a rule file yet; `noreturn_known` wiring is the next step (issue #1151).
+//! The shipped rules are `data/NoReturnRenames`; a user file given with
+//! `--noret-rules` is tried before them (`loader::noreturn`).
 
 use std::collections::BTreeSet;
 

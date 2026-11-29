@@ -332,6 +332,23 @@ fn random_cfg(rng: &mut ShapeRng) -> Vec<Vec<usize>> {
         .collect()
 }
 
+/// Whether every CFG node is reachable from the entry. The replay takes the tree's first leaf as
+/// the entry, so a node the CFG never reaches (the structurer may place it first) is not checked.
+fn all_reachable(cfg: &[Vec<usize>]) -> bool {
+    let mut seen = vec![false; cfg.len()];
+    let mut stack = vec![0usize];
+    seen[0] = true;
+    while let Some(at) = stack.pop() {
+        for &next in &cfg[at] {
+            if !seen[next] {
+                seen[next] = true;
+                stack.push(next);
+            }
+        }
+    }
+    seen.iter().all(|&s| s)
+}
+
 /// Builds the CFG as a graph of `Copy` leaves (one per node) and returns the copy-original
 /// id of each leaf mapped back to its CFG index, so a structured tree can be read back.
 fn lower_cfg(
@@ -547,6 +564,9 @@ fn random_cfgs_keep_control_flow() {
     let (mut structured, mut checked) = (0usize, 0usize);
     for seed in 0u64..400 {
         let cfg = random_cfg(&mut seeded_rng(seed));
+        if !all_reachable(&cfg) {
+            continue;
+        }
         let (mut g, root, origin) = lower_cfg(&cfg);
         let structured_ok = {
             let mut st = RegionStructurer::new(&mut g, root);

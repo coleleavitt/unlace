@@ -4,7 +4,9 @@
 //! checker enumerates every assignment of the rule's variables at each width in
 //! a range and compares both sides, the bounded way Alive2 checks rewrites. All
 //! values in one check share one width, and shifts by an amount `>= width`
-//! yield 0 (Sar yields the sign fill), following pcode.
+//! yield 0 (Sar yields the sign fill), following pcode. Constants are truncated
+//! to that width, so a rule must not rely on a constant keeping its value at
+//! small widths (e.g. `8` at width 1 is 0).
 //!
 //! This is a test-side oracle: no decompiler pass calls it, so default output is
 //! unchanged. It does not model floating point, memory, or SSA well-formedness.
@@ -288,7 +290,14 @@ mod tests {
                 un(UnOp::Neg, v(0)),
                 bin(BinOp::Add, un(UnOp::Not, v(0)), k(1)),
             ),
-            rule("shr_by_width_is_zero", 1, bin(BinOp::Shr, v(0), k(8)), k(0)),
+            // Constants are truncated to the check width, so `k(8)` would become 0 at
+            // width 1. All-ones is 2^w - 1 >= w for every w >= 1, so it is always out of range.
+            rule(
+                "shr_by_width_is_zero",
+                1,
+                bin(BinOp::Shr, v(0), un(UnOp::Not, k(0))),
+                k(0),
+            ),
             rule("ult_self_is_false", 1, bin(BinOp::Ult, v(0), v(0)), k(0)),
             rule(
                 "eq_xor_ne_is_one",

@@ -6830,3 +6830,7 @@ Nothing changes when the option is off.
 ## fsreadintrin (default off)
 
 A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.
+
+## dtorcall (default off)
+
+A call to an Itanium-mangled destructor (`_ZN3DogD1Ev`, `D0`, `D1`, `D2`) prints as a receiver call, `recv->~Dog();`, where the receiver is the first argument. With the option off the callee keeps its mangled spelling. The name is read by `itanium_dtor_class` in `printc/calls.rs`; only a nested name of plain identifiers is taken.

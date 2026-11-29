@@ -1465,6 +1465,28 @@ tier = "transform"
 symptoms = "a stack canary reads as `*(long *)(v2 + 0x28)`|an fs_offset local appears with no declaration meaning|a gs read at a constant offset prints as a raw pointer cast"
 
 [[settable]]
+option = "dtorcall"
+values = "on|off"
+default = "off"
+live_field = "dtor_call"
+live_true = "on"
+live_false = "off"
+destructive = false
+phase = "P9"
+subphase = "naming-policy"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-dtorcall"
+summary = "Print a call to an Itanium-mangled C++ destructor (`_ZN3DogD1Ev`, D0/D1/D2) as a receiver call, `this->~Dog()`, instead of the raw mangled callee. The first argument is the receiver. Only a nested name of plain identifiers is read; other shapes keep their spelling."
+use_when = "Off by default. Turn on for C++ output where a destructor call should read as a method call. Leave it off to keep the callee spelled as the binary names it."
+example = "option dtorcall on"
+source_decompiler = "unlace"
+inspiration = "a try/finally cleanup that calls the complete destructor printed the raw ABI symbol, and the upstream test test_try_finally_renders_cxx_destructor_cleanup expects the method form"
+change_kind = "presentation-option"
+tier = "transform"
+symptoms = "a destructor call prints as the raw symbol _ZN3DogD1Ev|a cleanup calls a mangled destructor name instead of a method|the receiver of a destructor call is printed as a separate argument"
+
+[[settable]]
 option = "partialaccess"
 values = "on|off"
 default = "on"

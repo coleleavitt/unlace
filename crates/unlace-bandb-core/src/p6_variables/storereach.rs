@@ -1463,6 +1463,39 @@ pub fn pointer_pieces(
 
 type Pieces = Option<Vec<(uintb, Option<intb>)>>;
 
+/// Is `vn` a value a dynamically allocated stack pointer makes: a non-constant
+/// ADD or SUB of stack pointers, through COPY and CAST? A `p = n >= 16 ?
+/// alloca(..) : buf` arm writes no frame slot, so a MULTIEQUAL need not resolve
+/// it to bound the frame window of its other arms.
+fn dynamic_arm(fd: &Funcdata, mut vn: VarnodeId) -> bool {
+    for _ in 0..4 {
+        let Some(op) = fd
+            .vbank()
+            .get(vn)
+            .and_then(|v| v.get_def())
+            .and_then(|d| fd.obank().get(d))
+        else {
+            return false;
+        };
+        match op.code() {
+            OpCode::CPUI_COPY | OpCode::CPUI_CAST => match op.get_in(0) {
+                Some(next) => vn = next,
+                None => return false,
+            },
+            OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB => {
+                let constant = |i: int4| {
+                    op.get_in(i)
+                        .and_then(|v| fd.vbank().get(v))
+                        .is_some_and(|v| v.is_constant())
+                };
+                return !constant(0) && !constant(1);
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
 fn pieces_within(
     fd: &Funcdata,
     vn: VarnodeId,
@@ -1501,7 +1534,7 @@ fn pieces_step(
                     continue;
                 }
                 let Some(found) = pieces_within(fd, input, sb, depth + 1, memo) else {
-                    if comes_from(fd, input, sb) {
+                    if comes_from(fd, input, sb) && !dynamic_arm(fd, input) {
                         return None;
                     }
                     continue;

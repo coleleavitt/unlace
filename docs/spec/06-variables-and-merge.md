@@ -1077,7 +1077,11 @@ copies, casts, extensions and integer arithmetic, is named `len` (`i < len`, `i 
 and the pointer local a `LOAD` or `STORE` address adds a counter-derived index to,
 through a `PTRADD` or an `INT_ADD`, is named `buf` (`buf[i]`). Neither is a loop
 counter, so neither moves a counter's name; a bound or base that is also a counter,
-or a local that is not a pointer, names nothing. The option is off by default because it renames locals that other
+or a local that is not a pointer, names nothing. A local that a `COPY` of a
+callee-saved register writes (`rbx`, `r12`..`r15`, `rbp`, AArch64 `x19`..`x28`,
+the register named through the translator, lower-cased) is named `saved_<reg>`
+(`saved_rbx = rbx`); it ranks below a loop bound and an array base and above the
+local's type. The option is off by default because it renames locals that other
 features' stage assertions and CLI tests spell as `vN`.
 
 **A local is named from the fields and the type it meets (`flownames`,

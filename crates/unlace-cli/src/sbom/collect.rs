@@ -7,8 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::sync::LazyLock;
 
+use object::read::pe::{PeFile32, PeFile64};
 use object::{Object, ObjectKind, ObjectSection};
 use regex::Regex;
+
+use unlace_analysis::pe_resources::{PeResourceEntry, resource_entries};
 
 use super::{pever, purl};
 
@@ -92,7 +95,23 @@ pub(crate) struct Inventory {
     pub main: Option<MainModule>,
     /// PE version-resource strings (`ProductName`, `FileVersion`, ...).
     pub version_info: BTreeMap<String, String>,
+    /// PE resource-directory leaves: type, name, language, data RVA and size.
+    pub resources: Vec<PeResourceEntry>,
     pub components: Vec<Component>,
+}
+
+/// The PE resource leaves of `bytes`, read at the width its headers declare.
+/// Empty for a non-PE or unreadable image.
+fn pe_resource_list(bytes: &[u8]) -> Vec<PeResourceEntry> {
+    match object::FileKind::parse(bytes) {
+        Ok(object::FileKind::Pe32) => PeFile32::parse(bytes)
+            .map(|pe| resource_entries(&pe, bytes))
+            .unwrap_or_default(),
+        Ok(object::FileKind::Pe64) => PeFile64::parse(bytes)
+            .map(|pe| resource_entries(&pe, bytes))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
 }
 
 const MAX_LIBS: usize = 4096;
@@ -128,6 +147,7 @@ pub(crate) fn collect(bytes: &[u8]) -> Result<Inventory, String> {
         object::BinaryFormat::Pe => {
             pe_imports(&file, &mut comps);
             inv.version_info = pever::string_table(bytes);
+            inv.resources = pe_resource_list(bytes);
         }
         _ => {}
     }

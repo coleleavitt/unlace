@@ -4706,6 +4706,8 @@ A read-only, deterministic classifier. It names a packer when a section carries 
 
 The report also counts a PE image's TLS callbacks (each one adds a hypothesis: they are a common unpack-stub or anti-debug hook). A Mach-O section is writable when its segment's initial protection grants write. Nothing is unpacked or executed.
 
+The report ends with an LLM-ready goal prompt: a self-contained summary of the packer signature, the ranked hypotheses and the unsupported steps, with the goal and a rule not to execute the sample. `--json` carries it as `llm_goal_prompt`.
+
 ## `unlace unpack` — statically unpack a UPX-, NEOLite- or PKLITE-packed executable
 
 ```bash

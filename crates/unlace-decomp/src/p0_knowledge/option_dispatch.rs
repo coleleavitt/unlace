@@ -424,6 +424,7 @@ unlace_options! { self, p1;
     "strcodelen" => registered!(crate::analysisgates::Strcodelen),
     "mba" => registered!(crate::mba::Mba),
     "egraph" => registered!(crate::egraph::Egraph),
+    "nzmknown" => registered!(crate::nzmknown::NzmKnown),
     "mbawide" => registered!(crate::mba::MbaWide),
     "mbaoracle" => registered!(crate::mba::MbaOracle),
     "pairlocal" => registered!(crate::pairphi::PairLocal),

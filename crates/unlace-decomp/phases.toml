@@ -10217,3 +10217,22 @@ inspiration = "System V AMD64 ABI section 3.2.3 (eightbyte classes and the post-
 change_kind = "correctness-fix"
 tier = "core"
 symptoms = "a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register|a struct of two doubles returned by value is not split across xmm0 and xmm1"
+
+[[settable]]
+option = "nzmknown"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "unlace-1276"
+summary = "Refine the non-zero mask that calc_nz_mask gives an integer add, subtract, and, or, xor or constant left shift by intersecting it with the known-bits transfer over the op's inputs (substrate/knownbits.rs). A constant input is exact; any other input is known zero exactly where its own non-zero mask is zero. The refined mask is never wider than the local rule's."
+use_when = "Off by default and not yet measured on a corpus. Turn it on to see whether the narrower non-zero masks let the rules that read them (booleanmask, flagcompare, bitfield and mask folds) fire where the local rule leaves them out. Leave it off on any output that must match the baseline; it can change printed output."
+example = "option nzmknown on"
+source_decompiler = "unlace"
+inspiration = "Known-bits transfer functions (tristate numbers, Vishwanathan et al. CGO 2022) applied to the non-zero mask"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow|a shift or mask keeps a bit that a known-zero input bit has already cleared|a rule that tests a non-zero mask misses a fold that the known bits prove"

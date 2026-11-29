@@ -2937,6 +2937,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-egraph
 - **Example:** `--option egraph on`
 
+### `nzmknown` -- on | off, default `off`
+
+- **Symptoms:** a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow; a shift or mask keeps a bit that a known-zero input bit has already cleared; a rule that tests a non-zero mask misses a fold that the known bits prove.
+- **What it does:** Refine the non-zero mask that calc_nz_mask gives an integer add, subtract, and, or, xor or constant left shift by intersecting it with the known-bits transfer over the op's inputs (substrate/knownbits.rs). A constant input is exact; any other input is known zero exactly where its own non-zero mask is zero. The refined mask is never wider than the local rule's.
+- **When to flip:** Off by default and not yet measured on a corpus. Turn it on to see whether the narrower non-zero masks let the rules that read them (booleanmask, flagcompare, bitfield and mask folds) fire where the local rule leaves them out. Leave it off on any output that must match the baseline; it can change printed output.
+- **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1276
+- **Example:** `option nzmknown on`
+
 ### `mbawide` -- on | off, default `off`
 
 - **Symptoms:** obfuscated arithmetic over seven or more inputs that option mba leaves as xor and and soup; a linear mba whose terms share a boolean function over more than six variables; a sum of conjunctions over many variables where a plain linear combination is expected.

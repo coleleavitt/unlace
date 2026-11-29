@@ -1496,7 +1496,7 @@ every frame range a stack write in the function touches
 (`heritage.rs (guard_alloca_stores)`), whether or not the frame resolves, so no
 store to the frame is reordered past it. The discovery walk sets
 `merged_index` only on STOREs it reaches through both a MULTIEQUAL and a
-non-constant ADD; `frame_unresolved` counts STOREs of every width. One whose pointer may be either, by path,
+non-constant ADD. One whose pointer may be either, by path,
 keeps its guard here; chapter 06 withdraws it when the final layout still has a
 pointer the checks cannot follow (`storereach.rs (indexes_own_array)`). Once the pass is renamed and the new
 windows are analyzed, `stackstoreguard.rs (prune_indexed)` removes each

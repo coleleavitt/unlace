@@ -6,8 +6,19 @@
 
 /// The `unlace slice` entry point, wired in the command table.
 pub fn run(argv: &[String]) -> i32 {
+    if argv.iter().any(|a| a == "-h" || a == "--help") {
+        eprintln!("{HELP}");
+        return 0;
+    }
     crate::args::report(query(argv))
 }
+
+const HELP: &str = "usage: unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]
+
+Prints the backward program slice (default) or, with --forward, the forward slice of one value
+at the point 0xaddr of <func>, as [unlace slice] lines on stderr, then the decompiled C as
+unlace decompile prints it. The value is named by its offset and size in its address space
+(ram:0x10:8, or 0x10:8 for any space). The point must read or define the value.";
 
 const USAGE: &str = "usage: unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]";
 

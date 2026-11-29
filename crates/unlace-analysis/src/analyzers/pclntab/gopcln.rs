@@ -28,12 +28,13 @@
 use std::collections::BTreeSet;
 
 use object::read::{Object, ObjectSymbol};
+use unlace_decomp::dtype::type_metatype;
 
 use super::{
     GoVer, ImageBytes, MAGIC_GO_1_18, MAGIC_GO_1_20, PcHeader, exec_end, functab_end,
     gostackobjects, rd_ptr, rd_u32, recover_go_header,
 };
-use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, CommentFact, Phase};
+use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, CommentFact, LocalFact, Phase};
 
 const PCDATA_INLTREEINDEX: u32 = 2;
 const FUNCDATA_INLTREE: u8 = 3;
@@ -174,6 +175,9 @@ fn collect(ctx: &AnalysisCtx, lines: bool) -> AnalysisOutput {
             ..f
         };
         let facts = function_facts(&img, &t, &f, lines);
+        if !lines {
+            stack_locals(ctx, &img, &t, &f, &mut out);
+        }
         if lines {
             for (addr, text) in facts.lines.into_iter().take(budget) {
                 budget -= 1;
@@ -538,6 +542,44 @@ fn object_slots(img: &ImageBytes, t: &Tables, o: &gostackobjects::StackObject) -
             .map(|&w| i64::from(o.off) + i64::from(w) * ps as i64)
             .collect(),
     )
+}
+
+/// Each Go stack object below the frame's var pointer (negative `off`) becomes a
+/// named local at its frame slot, so the decompiler renders `go_obj_<n>` where it
+/// would print a bare stack offset. The frame offset is the stack-space offset: the
+/// var pointer is `CFA - 8` and unlace's x86-64 stack space puts `call_frame_cfa`
+/// at 8, so `fbreg = off - 8` and `8 + fbreg = off`. amd64 only.
+fn stack_locals(
+    ctx: &AnalysisCtx<'_>,
+    img: &ImageBytes,
+    t: &Tables,
+    f: &FuncRec,
+    out: &mut AnalysisOutput,
+) {
+    if ctx.arch.archid != "x86:LE:64:default:golang" {
+        return;
+    }
+    let Some(at) = funcdata(img, t, f, FUNCDATA_STACKOBJECTS) else {
+        return;
+    };
+    let Some(objects) = gostackobjects::read(img, at, t.h.ptr_size, t.h.end) else {
+        return;
+    };
+    let types = ctx.arch.types();
+    for (i, o) in objects.iter().enumerate() {
+        if o.off >= 0 || o.size <= 0 {
+            continue;
+        }
+        let Ok(ty) = types.get_base(o.size, type_metatype::TYPE_UNKNOWN) else {
+            continue;
+        };
+        out.locals.push(LocalFact {
+            func_addr: f.entry,
+            name: format!("go_obj_{i}"),
+            type_: ty,
+            stack_offset: i64::from(o.off),
+        });
+    }
 }
 
 /// The header position, the inlined-call markers and (`lines`) the

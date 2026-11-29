@@ -2491,22 +2491,39 @@ impl Funcdata {
     /// and re-apply the `namelock|typelock` attributes (`IfcMapaddress`'s fd-local
     /// form).  The unlace console rebuilds the `Funcdata` on `decompile` (C++ reuses
     /// the same `fd`), so the `map addr` symbols are carried across here.
+    ///
+    /// Returns the `(name, reason)` of each spec the local scope refused, so the
+    /// caller can report it (unlace `honestgaps`); an accepted spec is not returned.
     pub fn seed_mapped_symbols(
         &mut self,
         specs: &[(String, std::rc::Rc<crate::dtype::Datatype>, Address, uint4)],
-    ) {
+    ) -> Vec<(String, String)> {
         use crate::varnode::varnode_flags;
         let invalid = Address::new_invalid();
-        if let Some(lm) = self.localmap.as_mut() {
-            for (name, ct, addr, flags) in specs {
-                if let Ok(sym) = lm.add_symbol(name, std::rc::Rc::clone(ct), addr, &invalid) {
-                    // Re-apply the locks the console set (namelock|typelock and any
-                    // inherited global property bits carried in `flags`).
-                    let lock = flags & (varnode_flags::namelock | varnode_flags::typelock);
-                    lm.set_attribute(sym, lock);
+        let mut rejected = Vec::new();
+        match self.localmap.as_mut() {
+            Some(lm) => {
+                for (name, ct, addr, flags) in specs {
+                    match lm.add_symbol(name, std::rc::Rc::clone(ct), addr, &invalid) {
+                        Ok(sym) => {
+                            // Re-apply the locks the console set (namelock|typelock and any
+                            // inherited global property bits carried in `flags`).
+                            let lock = flags & (varnode_flags::namelock | varnode_flags::typelock);
+                            lm.set_attribute(sym, lock);
+                        }
+                        Err(err) => rejected.push((name.clone(), err.to_string())),
+                    }
                 }
             }
+            None => {
+                rejected.extend(
+                    specs
+                        .iter()
+                        .map(|(name, _, _, _)| (name.clone(), "no local scope".to_string())),
+                );
+            }
         }
+        rejected
     }
 
     /// (unlace `dwarfscopes`) Map each DWARF register local `(name, type, storage,

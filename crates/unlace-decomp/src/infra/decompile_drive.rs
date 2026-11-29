@@ -2833,7 +2833,12 @@ fn decompile_func_full_with_objects_inner(
                 .cloned();
         }
         // Re-seed the console-mapped symbols (lost when the IR is rebuilt).
-        fd.seed_mapped_symbols(mapped_symbols);
+        let rejected_symbols = fd.seed_mapped_symbols(mapped_symbols);
+        if arch.unlace_options.get::<crate::honestgaps::HonestGaps>().0 {
+            for (name, reason) in rejected_symbols {
+                fd.warning_header(&crate::honestgaps::unmapped_local_text(&name, &reason));
+            }
+        }
         // Re-seed the usepoint-scoped console symbols (the register-storage
         // `type varnode %REG(pc)` symbols, e.g. retstruct's `tmp`) WITH their use
         // address so `linkSymbol`'s usepoint query binds them at the scoped read.

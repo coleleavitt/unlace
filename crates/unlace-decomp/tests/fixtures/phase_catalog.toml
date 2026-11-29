@@ -8402,6 +8402,25 @@ tier = "transform"
 symptoms = ["a 32-bit ELF function keeps a `// esp` variable after an alignment mask, and a call after it pops the wrong amount"]
 
 [[option]]
+option = "spsolveloop"
+values = ["on", "off"]
+default = "off"
+destructive_as_default = false
+phase = "P4"
+subphase = "extrapop"
+strength = "HARD"
+rewind = "P2"
+issue = "spsolve"
+summary = "x86-32 ELF images only, under the same gate as `spsolve`: a loop whose back edge moves the stack pointer by a constant per trip (a stack-probe loop with `sub $0x1000,%esp`) starts from a fresh stack pointer, and its back edge takes no equation, so the whole-function solve is no longer infeasible because of it. Off by default: the loop's stack pointer after the loop is then unknown rather than the first trip's."
+use_when = "Off by default. Turn on to see whether a function whose stack-probe loop made the solve infeasible (trace line: the system has no solution) solves once the loop is unknown; compare the printed output with the default."
+example = "option spsolveloop on"
+source_decompiler = "unlace"
+inspiration = "IDA's stack-pointer tracking treats a probe loop's stack change as unknown per iteration rather than as a constant"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = ["a 32-bit ELF function with a stack-probe loop keeps a `// esp` variable and its calls after the loop show no pops"]
+
+[[option]]
 option = "sppin"
 values = ["addr:delta[,addr:delta...]"]
 default = "off"

@@ -7373,7 +7373,12 @@ every other binary's pass list is byte-identical to before the pass existed):
   record's spelling. A named map type's `pkgPath` is read past its map record,
   whose size follows the Go version: the swiss-table record from go1.24
   (`GoImage::swiss_maps`, set from the build-info version), the old buckets
-  record before (`GoImage::map_record`). A pointer record genuinely starts with
+  record before (`GoImage::map_record`). The map descriptor's struct view
+  (`gotypes/maptype.rs`, `map_descriptor`) reads the key, element, bucket or
+  group, hasher and slot fields from that record; typing does not use it yet.
+  The go1.27 descriptor walk steps a map by the type base plus that record
+  (`descriptor_stride`), not a fixed eleven words, which matched only the old
+  layout on 64-bit. A pointer record genuinely starts with
   `*`; an extra-star name was already stripped by the record reader. The
   `gonewtype` client maps the symbol back to the interned record by
   dropping the directory part of a named type's own qualifier, before any
@@ -7620,6 +7625,8 @@ every other binary's pass list is byte-identical to before the pass existed):
   `stack objects: frame <off> size <n> ptrdata <n>; ...`, at most eight objects
   and then `+N more`. The frame offsets are not yet applied to the stack
   variables and `gcdataoff` is not resolved, so the clause is a comment only.
+  `gostackobjects::pointer_words` decodes a GC bitmap slice into pointer word
+  indices (one bit per word, LSB first) and is not wired into any pass yet.
   With `lines`, a second pass (`gopcln_lines`) also comments `<file>:<line>`
   at each PC where the position changes, the Go counterpart of `dwarf_lines`.
   Both passes run at the commit point, only when the option is on

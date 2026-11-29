@@ -4483,8 +4483,9 @@ fn fn_budget(arch: &Architecture) -> Option<std::time::Duration> {
 const MEMORY_ONLY_HORIZON: std::time::Duration = std::time::Duration::from_secs(365 * 24 * 3600);
 
 /// (unlace decompile-all watchdog) The per-function error for a budgeted drive
-/// whose memory limit tripped or whose deadline has passed: whatever the
-/// cut-off pipeline left behind is never printed.
+/// whose memory limit tripped or whose deadline has passed. By default the
+/// cut-off pipeline's state is not printed; under the opt-in `budgetgoto`
+/// option the console's `print C` renders the recovered flow as goto blocks.
 fn budget_error(arch: &Architecture) -> Option<UnlaceError> {
     let deadline = arch.unlace_fn_deadline?;
     if let Some(mib) = crate::fnmemory::tripped_limit_mib() {

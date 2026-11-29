@@ -1710,7 +1710,7 @@ symptoms = "'\\0' <= c where the source tests c >= 0|c + '\\x01' where the sourc
 [[settable]]
 option = "partmacro"
 values = "on|off"
-default = "off"
+default = "on"
 destructive = false
 phase = "P9"
 subphase = "part-macro"

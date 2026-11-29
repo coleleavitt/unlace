@@ -219,7 +219,7 @@ crate::unlace_flag!(
     PartMacro,
     "partmacro",
     "IDA-style part macros for truncations and whole-byte shifts of integers",
-    unset: false,
+    unset: true,
     shipped: false
 );
 

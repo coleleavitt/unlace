@@ -446,7 +446,6 @@ fn aggressive_carries_every_default_off_option() {
         // and no measurement yet. Preset membership waits on a sweep for each.
         "riscvcsr",
         "domemit",
-        "guardgotodup",
         "protorank",
         "dwarf_cfa_calib",
         "spsolvewrite",

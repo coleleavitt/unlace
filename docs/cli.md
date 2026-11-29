@@ -6225,7 +6225,7 @@ the matcher accepts each only where the call goes to that name). Functions that
 nothing tells apart are reported as a `collision:` line and left out of the
 `.sig`; they stay in the `.pat`. Names that share a pattern and CRC in the `.pat` are also listed as a `collision in` line before the `.sig` is built; the `.pat` itself is written unchanged. Functions with the same bytes and the same name
 are written once. The exit status is 0 when the files were written, 1 when an
-input cannot be read or no function is left to write, and 2 on a usage error.
+input cannot be read or no library module is left to write (it prints `NO LIBRARY MODULES ARE FOUND`), and 2 on a usage error.
 
 Functions below `--min-size BYTES` (default 32) are not counted by `--validate` or
 `--collect-names`; they still go in the `.pat` and `.sig`, so the default output is

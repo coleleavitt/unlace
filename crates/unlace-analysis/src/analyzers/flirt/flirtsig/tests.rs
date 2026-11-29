@@ -159,7 +159,12 @@ fn a_short_function_at_the_end_of_its_section_matches() {
 #[test]
 fn nothing_to_write_and_an_unknown_processor_are_errors() {
     let twins = [func("one", 1, 0, None), func("two", 1, 0, None)];
-    assert!(build_sig(&twins, &BTreeSet::new(), TARGET, "x").is_err());
+    assert_eq!(
+        build_sig(&twins, &BTreeSet::new(), TARGET, "x")
+            .err()
+            .as_deref(),
+        Some(NO_LIBRARY_MODULES)
+    );
     let avr = Target {
         architecture: Architecture::Avr,
         ..TARGET

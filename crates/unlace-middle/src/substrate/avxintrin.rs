@@ -78,6 +78,9 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
     };
     let mm = |op: &str, ty: &str| format!("_mm{w}_{op}_{ty}");
     let ident = |n: usize| (0..n).collect::<Vec<_>>();
+    if let Some(named) = compress(mnem, ext, size) {
+        return Some(named);
+    }
     if let Some(rest) = fma(mnem) {
         return Some(rest_fma(rest, w));
     }
@@ -394,6 +397,26 @@ fn fma(mnem: &str) -> Option<(&str, &str, &str)> {
         }
     }
     None
+}
+
+/// The masked register forms of `vcompresspd` and `vcompressps` (AVX-512F and VL). The
+/// SLEIGH call passes the merge base (the old destination, zeroed under `{z}`), the mask and
+/// the source, so the order is `(src, k, a)` and the name is `_mm<W>_mask_compress_<ty>`.
+/// The store forms share the SLEIGH name with two operands, so the printer's arity check
+/// leaves them unnamed.
+fn compress(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usize>)> {
+    let ty = match (mnem, ext) {
+        ("vcompresspd", "avx512f" | "avx512vl") => "pd",
+        ("vcompressps", "avx512f" | "avx512vl") => "ps",
+        _ => return None,
+    };
+    let w = match size {
+        16 => "",
+        32 => "256",
+        64 => "512",
+        _ => return None,
+    };
+    Some((format!("_mm{w}_mask_compress_{ty}"), vec![0, 1, 2]))
 }
 
 /// `vf<kind><form><ty>(a, b, c)`: 132 is `a*c + b`, 213 is `b*a + c` and 231 is

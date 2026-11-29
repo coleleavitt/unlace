@@ -53,8 +53,8 @@ use unlace_decomp::loadoptions::LoadOptions;
 use unlace_decomp::memoryspecs::IntoSpecRoot;
 use unlace_decomp::options::register_option_elements;
 use unlace_decomp::raw_arch::RawBinaryArchitectureCapability;
-use unlace_decomp::sleigh_arch::{LanguageDatabase, SleighArchitecture, register_sleigh_arch_ids};
 use unlace_decomp::unlace_savedb::RestoredDb;
+use unlace_decomp::sleigh_arch::{LanguageDatabase, SleighArchitecture, register_sleigh_arch_ids};
 use unlace_decomp::xml_arch::XmlArchitectureCapability;
 
 use unlace_num::opcodes::OpCode;

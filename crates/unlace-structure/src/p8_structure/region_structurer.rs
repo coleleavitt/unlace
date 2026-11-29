@@ -815,11 +815,11 @@ impl<'a> RegionStructurer<'a> {
     /// nothing when the shape does not fit.
     fn try_join_orphans(&mut self) -> UnlaceResult<bool> {
         use crate::block::BlockType;
-        let n = self.size();
+        let comps: Vec<BlockId> = (0..self.size()).map(|i| self.component(i)).collect();
+        let n = comps.len();
         if n < 2 {
             return Ok(false);
         }
-        let comps: Vec<BlockId> = (0..n).map(|i| self.component(i)).collect();
         let is_goto = |this: &Self, bl: BlockId| {
             let b = this.graph.block(bl);
             match b.get_type() {

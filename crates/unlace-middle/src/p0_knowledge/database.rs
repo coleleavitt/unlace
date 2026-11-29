@@ -2202,6 +2202,41 @@ impl Database {
     }
 }
 
+impl Database {
+    /// Store a Symbol that a save-state decoder built (C++ `Scope::addSymbolInternal`
+    /// on a symbol that `Symbol::decode` filled in).
+    pub(crate) fn insert_decoded_symbol(
+        &mut self,
+        scope: ScopeId,
+        sym: Symbol,
+    ) -> UnlaceResult<SymbolId> {
+        self.unlace_gen += 1;
+        let sid = self.symbols.insert(sym);
+        self.add_symbol_internal(scope, sid)?;
+        Ok(sid)
+    }
+
+    /// Map a decoded Symbol at `addr` over `uselimit` (C++ `MapEntry::decode` followed
+    /// by `Scope::addMap`).
+    pub(crate) fn add_decoded_map(
+        &mut self,
+        scope: ScopeId,
+        sym: SymbolId,
+        addr: Address,
+        uselimit: RangeList,
+    ) -> UnlaceResult<EntryRef> {
+        let mut entry = SymbolEntry::new_unintegrated(sym);
+        entry.addr = addr;
+        entry.uselimit = uselimit;
+        self.add_map(scope, entry)
+    }
+
+    /// C++ `Database::idByNameHash` (the `scopeidbyname` attribute of `<db>`).
+    pub(crate) fn set_id_by_name_hash(&mut self, val: bool) {
+        self.id_by_name_hash = val;
+    }
+}
+
 // ===========================================================================
 // Database: high-level symbol factories  (Scope::addSymbol/addFunction/...)
 // ===========================================================================

@@ -4587,6 +4587,9 @@ const SHAPE_DEPTH: u8 = 8;
 /// Marshaling element `<coretypes>` (C++ `ELEM_CORETYPES`, type.cc:48).
 pub const ELEM_CORETYPES: unlace_base::marshal::ElementId =
     unlace_base::marshal::ElementId::new("coretypes", 41);
+/// Marshaling element `<typegrp>` (C++ `ELEM_TYPEGRP`, type.cc:69).
+pub const ELEM_TYPEGRP: unlace_base::marshal::ElementId =
+    unlace_base::marshal::ElementId::new("typegrp", 62);
 /// Marshaling element `<def>` — a typedef (C++ `ELEM_DEF`, type.cc:50).
 pub const ELEM_DEF: unlace_base::marshal::ElementId =
     unlace_base::marshal::ElementId::new("def", 43);
@@ -4623,6 +4626,7 @@ pub const ATTRIB_VARLENGTH: unlace_base::marshal::AttributeId =
 pub fn register_type_wire_ids(reg: &mut unlace_base::marshal::IdRegistry) {
     reg.register_element(&crate::typequal::ELEM_QUALIFIED);
     reg.register_element(&ELEM_CORETYPES);
+    reg.register_element(&ELEM_TYPEGRP);
     reg.register_element(&ELEM_DEF);
     reg.register_element(&ELEM_TYPEREF);
     reg.register_attribute(&ATTRIB_ALIGNMENT);
@@ -6165,6 +6169,17 @@ impl TypeFactoryImpl {
         }
         decoder.close_element(elem_id)?;
         self.cache_core_types()
+    }
+
+    /// Parse a `<typegrp>` element of named data-types into this factory (C++
+    /// `TypeFactory::decode`, type.cc:5106).
+    pub fn decode_typegrp(&self, decoder: &mut dyn Decoder) -> UnlaceResult<()> {
+        let elem_id = decoder.open_element_id(&ELEM_TYPEGRP)?;
+        while decoder.peek_element()? != 0 {
+            self.decode_type_no_ref(decoder, false)?;
+        }
+        decoder.close_element(elem_id)?;
+        Ok(())
     }
 
     /// Decode a full type element, dispatching on the `metatype` attribute

@@ -53,6 +53,7 @@ use unlace_decomp::loadoptions::LoadOptions;
 use unlace_decomp::memoryspecs::IntoSpecRoot;
 use unlace_decomp::options::register_option_elements;
 use unlace_decomp::raw_arch::RawBinaryArchitectureCapability;
+use unlace_decomp::unlace_savedb::RestoredDb;
 use unlace_decomp::sleigh_arch::{LanguageDatabase, SleighArchitecture, register_sleigh_arch_ids};
 use unlace_decomp::xml_arch::XmlArchitectureCapability;
 
@@ -4857,7 +4858,7 @@ fn entry_name_rank(name: &str) -> (bool, bool, bool, usize) {
 /// Build the marshaling [`IdRegistry`] the console bootstrap needs (the same
 /// per-module id registration the `decompile_e2e` gate's `build_registry` does:
 /// translate + sleigh-arch + loadimage-xml + option element ids).
-fn build_registry() -> IdRegistry {
+pub(crate) fn build_registry() -> IdRegistry {
     let mut registry = IdRegistry::with_base_ids();
     register_translate_ids(&mut registry);
     register_sleigh_arch_ids(&mut registry);
@@ -4984,6 +4985,7 @@ fn attr(el: &Element, name: &str) -> Option<String> {
 fn build_engine_and_init(
     sleigh: &mut SleighArchitecture,
     db: Cow<'_, LanguageDatabase>,
+    coretypes: Option<Rc<Element>>,
 ) -> UnlaceResult<()> {
     // buildSpecFile -> the resolved .sla; buildTranslator (decode the .sla).
     let specs = sleigh.build_spec_file(&db)?;
@@ -4997,6 +4999,12 @@ fn build_engine_and_init(
     // The loader is handed to the translator as a dummy first; the real opened
     // image replaces it after init (mirrors corpus_bootstrap.rs / the e2e gate).
     sleigh.build_translator(Box::new(NullLoad), &sla)?;
+    if let Some(el) = coretypes {
+        sleigh
+            .base_mut()
+            .ok_or_else(|| UnlaceError::lowlevel("no Architecture base after build_translator"))?
+            .set_coretypes_element(el);
+    }
 
     // Apply the active language's `.ldefs` `<truncate_space>` records (C++
     // `Architecture::restoreFromSpec` -> `SleighArchitecture::modifySpaces`,
@@ -5104,6 +5112,27 @@ pub(crate) fn bootstrap_xml_image(
     arch_id: &str,
     languages: &(impl Languages + ?Sized),
 ) -> UnlaceResult<ConsoleProgram> {
+    bootstrap_xml_savefile(binaryimage, arch_id, languages, None).map(|(prog, _)| prog)
+}
+
+/// The XML parts of a save file beside its `<binaryimage>`.
+pub struct SaveFileParts {
+    /// The `<coretypes>` that replace the default core types.
+    pub coretypes: Option<Rc<Element>>,
+    /// The `<save_state>` to restore after the image opens.
+    pub save_state: Rc<Element>,
+}
+
+/// The XML bootstrap behind [`bootstrap_xml_image`] and the save-file restore. With
+/// `save` set, the `<coretypes>` replace the default core types, the `<save_state>` is
+/// restored, and the loader symbols are not read (C++ `restoreXml` never calls
+/// `readLoaderSymbols`; the symbols come from the saved `<db>`).
+pub(crate) fn bootstrap_xml_savefile(
+    binaryimage: Rc<Element>,
+    arch_id: &str,
+    languages: &(impl Languages + ?Sized),
+    save: Option<SaveFileParts>,
+) -> UnlaceResult<(ConsoleProgram, RestoredDb)> {
     let registry = build_registry();
 
     // capa->buildArchitecture(filename,target,...)
@@ -5127,7 +5156,8 @@ pub(crate) fn bootstrap_xml_image(
 
     // buildSpecFile -> buildTranslator -> the Architecture::init tail (shared
     // by both the XML and ELF frontends).
-    build_engine_and_init(arch.sleigh_mut(), db)?;
+    let coretypes = save.as_ref().and_then(|parts| parts.coretypes.clone());
+    build_engine_and_init(arch.sleigh_mut(), db, coretypes)?;
 
     // postSpecFile: open the corpus image against the engine spaces.
     let manager_ptr: *const AddrSpaceManager = arch.sleigh().base().unwrap().manage();
@@ -5135,6 +5165,16 @@ pub(crate) fn bootstrap_xml_image(
     // borrow is released before any &mut use of `arch` (same shape as the e2e
     // gate / corpus_bootstrap.rs).
     arch.open_image(unsafe { &*manager_ptr }, &registry)?;
+    let restored = match &save {
+        Some(parts) => {
+            let base = arch
+                .sleigh_mut()
+                .base_mut()
+                .ok_or_else(|| UnlaceError::lowlevel("no Architecture base after open"))?;
+            crate::savefile::restore_save_state(base, &parts.save_state, &registry)?
+        }
+        None => RestoredDb::default(),
+    };
 
     // Read the loader symbols (the readLoaderSymbols hook) from the opened image
     // BEFORE handing it to the engine: the LoadImageXml exposes name+address.
@@ -5191,8 +5231,10 @@ pub(crate) fn bootstrap_xml_image(
     // C++ `conf->readLoaderSymbols("::")` (testfunction.cc:160 / consolemain.cc:104):
     // install the binaryimage symbols as FunctionSymbols so a CALL to one resolves
     // to its callee name at flow-analysis time.
-    prog.read_loader_symbols()?;
-    Ok(prog)
+    if save.is_none() {
+        prog.read_loader_symbols()?;
+    }
+    Ok((prog, restored))
 }
 
 /// The ARM/Thumb decode mode is [`ArmIsa`], and its environment variable
@@ -5278,7 +5320,7 @@ fn build_sleigh_for_loader(
         }
         sleigh = retry;
     }
-    build_engine_and_init(&mut sleigh, db)?;
+    build_engine_and_init(&mut sleigh, db, None)?;
     Ok(sleigh)
 }
 
@@ -5518,7 +5560,7 @@ pub(crate) fn bootstrap_raw_image(
             "No sleigh specification for architecture {target}"
         )));
     }
-    build_engine_and_init(raw.sleigh_mut(), db)?;
+    build_engine_and_init(raw.sleigh_mut(), db, None)?;
 
     let code_space = default_code_space(raw.sleigh())?;
     let word_size = u64::from(code_space.get_word_size());

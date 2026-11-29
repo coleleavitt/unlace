@@ -1375,6 +1375,16 @@ impl ScopeLocal {
         &self.db
     }
 
+    /// Mutable access to the owned local database (the save-state decoder fills it).
+    pub(crate) fn database_mut(&mut self) -> &mut crate::database::Database {
+        &mut self.db
+    }
+
+    /// Set the `lock=` attribute of a restored `<localdb>` (C++ `rangeLocked`).
+    pub(crate) fn set_range_locked(&mut self, locked: bool) {
+        self.range_locked = locked;
+    }
+
     /// The local scope id within the owned database.
     pub fn scope_id(&self) -> crate::database::ScopeId {
         self.scope

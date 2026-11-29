@@ -938,6 +938,19 @@ impl<'a> RegionStructurer<'a> {
                         "[rs] STRANDED: {} components remain (round {rounds})",
                         self.size()
                     );
+                    for i in 0..self.size().min(12) {
+                        let c = self.component(i);
+                        let b = self.graph.block(c);
+                        eprintln!(
+                            "[rs]   comp#{} type={:?} sizeout={} sizein={} addr=0x{:x} absorbable={}",
+                            b.get_index(),
+                            b.get_type(),
+                            b.size_out(),
+                            b.size_in(),
+                            self.component_addr(c).unwrap_or(0),
+                            self.absorbable(c),
+                        );
+                    }
                 }
                 set_fail("stranded");
                 return Ok(false);

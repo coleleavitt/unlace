@@ -405,6 +405,7 @@ unlace_options! { self, p1;
     "itaniumeh" => registered!(crate::itaniumeh::ItaniumEh),
     "vexzeroupper" => registered!(crate::coreoptions::VexZeroUpper),
     "vectorabi" => registered!(crate::coreoptions::VectorAbi),
+    "sysveightbyte" => registered!(crate::coreoptions::SysvEightbyte),
     "syscallnames" => registered!(crate::syscallnames::SyscallNames),
     "neonintrin" => registered!(crate::neonintrin::NeonIntrin),
     "lanefuse" => registered!(crate::coreoptions::LaneFuse),

@@ -471,7 +471,7 @@ declare_hooks! {
     /// `sysveightbyte::model`.
     sysveightbyte_model: fn(&Rc<ProtoModel>, &AddrSpaceManager) -> Rc<ProtoModel>;
     /// `sysveightbyte::assign`.
-    sysveightbyte_assign: fn(&ParamListStandard, &Rc<Datatype>, &dyn TypeFactory, &mut [i32], &mut ParameterPieces, &AddrSpaceManager, bool) -> UnlaceResult<Option<AssignActionResponse>>;
+    sysveightbyte_assign: fn(&ParamListStandard, &Rc<Datatype>, &dyn TypeFactory, &mut [i32], &mut ParameterPieces, &AddrSpaceManager) -> UnlaceResult<Option<AssignActionResponse>>;
     /// `narrowext::mark`.
     narrowext_mark: fn(&mut Funcdata, OpId);
     /// `nulterminator::close_at_terminator`.

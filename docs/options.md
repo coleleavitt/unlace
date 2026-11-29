@@ -1469,6 +1469,8 @@ Three tiers:
 | a vector-returning function is void or undefined32 | [`vectorabi`](#vectorabi----on--off-default-on) |
 | x86-64 xmm parameter wider than 8 bytes is lost | [`vectorabi`](#vectorabi----on--off-default-on) |
 | char[32] locals for vector values | [`vectorabi`](#vectorabi----on--off-default-on) |
+| a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
+| a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
 | vector code prints ghidra user-op names such as vpaddd_avx2 | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | fma prints as vfmadd132ps_fma with the instruction's operand order | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | avx-512 arithmetic prints as vaddps_avx512f | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
@@ -4782,6 +4784,14 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **When to flip:** On by default: `__m256 addv(__m256 a0,__m256 a1) { return _mm256_add_ps(a0,a1); }`. Turn it off for the cspec's scalar-only float model.
 - **Where / provenance:** P4/input-prototype · unlace · correctness-fix · ida95-46
 - **Example:** `--option vectorabi off`
+
+### `sysveightbyte` -- on | off, default `off`
+
+- **Symptoms:** a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register; a struct of two doubles returned by value is not split across xmm0 and xmm1.
+- **What it does:** Assign SysV AMD64 struct and union arguments and returns by psABI eightbyte class (section 3.2.3). Each eightbyte of a 1-to-16-byte aggregate takes the next free register of its class: INTEGER eightbytes in the general registers, SSE eightbytes in the xmm registers, and the pieces join into one storage address. An aggregate the classifier marks MEMORY, or one whose registers run out, keeps the model's own placement. Applies to `x86:LE:64:default:gcc` only.
+- **When to flip:** Off by default until a datatest run shows 0 changed assertions. Turn it on for x86-64 code that passes or returns a small struct by value, such as `struct { long a; double b; }` split across RDI and XMM0.
+- **Where / provenance:** P4/input-prototype · unlace · correctness-fix · GH-1359
+- **Example:** `option sysveightbyte on`
 
 ### `avxintrinsics` -- on | off, default `on`
 

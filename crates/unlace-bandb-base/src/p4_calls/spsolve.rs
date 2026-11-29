@@ -1404,14 +1404,20 @@ fn spread(data: &Funcdata, verdicts: &mut [Verdict], pinned: &[bool]) {
 /// plants it. `sp` and `size` are the stack pointer's storage. Returns `true`
 /// when calls that do not return were found and a restart was requested.
 pub fn settle(data: &mut Funcdata, sp: &Address, size: int4) -> bool {
-    if !data
+    let option = data
         .get_arch()
         .unlace_options
         .get::<crate::coreoptions::SpSolve>()
-        .0
-        || data.is_jumptable_recovery_on()
-        || data.num_calls() == 0
-    {
+        .0;
+    if unlace_base::env::var_os("UNLACE_SPSOLVE_TRACE").is_some() {
+        eprintln!(
+            "spsolve settle: {} option={option} jumptable={} calls={}",
+            data.get_name(),
+            data.is_jumptable_recovery_on(),
+            data.num_calls()
+        );
+    }
+    if !option || data.is_jumptable_recovery_on() || data.num_calls() == 0 {
         return false;
     }
     let solved = solve_calls(data, sp, size);

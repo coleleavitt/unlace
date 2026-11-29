@@ -7,32 +7,16 @@
 //! is, but it keeps `Merge::merge`'s intersection check: two variables that are live at
 //! the same time stay apart.
 
-use unlace_base::address::Address;
-
 use crate::funcdata::Funcdata;
 use crate::merge::Merge;
-use crate::stablenames::FuncdataStablenamesExt;
+use crate::stablenames::{FuncdataStablenamesExt, InstanceKey, high_holding};
 
 /// Force each mapped pair onto one variable, in the order the directives gave.
 pub fn apply(merge: &mut Merge, fd: &mut Funcdata) {
-    let pairs: Vec<((Address, Address), (Address, Address))> =
+    let pairs: Vec<(InstanceKey, InstanceKey)> =
         fd.unlace_prior_names().maps.iter().cloned().collect();
     for (from, to) in pairs {
-        let find = |key: &(Address, Address)| {
-            fd.high_bank().iter().find_map(|(high, h)| {
-                let hit = (0..h.num_instances()).any(|i| {
-                    let vn = h.get_instance(i);
-                    fd.vbank().get(vn).is_some_and(|v| {
-                        !v.is_free()
-                            && v.is_written()
-                            && v.get_addr() == &key.0
-                            && fd.vn_use_point(vn) == key.1
-                    })
-                });
-                hit.then_some(high)
-            })
-        };
-        let (Some(a), Some(b)) = (find(&from), find(&to)) else {
+        let (Some(a), Some(b)) = (high_holding(fd, &from), high_holding(fd, &to)) else {
             continue;
         };
         let _ = merge.merge(fd, a, b, false);

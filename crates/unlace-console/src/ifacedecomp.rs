@@ -2816,6 +2816,11 @@ decomp_command!(
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = Default::default();
         prog.arch_mut().unlace_record_names = false;
         let result = step.result;
+        if let Ok(fd) = &result {
+            for warning in unlace_decomp::stablenames::unmatched_directives(fd) {
+                status.out(&format!("warning: {warning}\n"));
+            }
+        }
         if !step.discovered.is_empty() {
             status.out("Re-decompiling with format-string varargs typing\n");
         }

@@ -35,7 +35,6 @@ pub mod narrowext; // (unlace) a narrow integer argument or return value is exte
 pub mod noreturnretuse;
 pub mod pltlocal; // (unlace) a call through a PLT stub bound to the image's own definition calls that definition
 pub mod protomerge;
-pub mod protorank; // (unlace #1285) a prototype's source rank decides which merge applies
 pub mod retinputhalf;
 pub mod retpushedhalf;
 pub mod returnpair;

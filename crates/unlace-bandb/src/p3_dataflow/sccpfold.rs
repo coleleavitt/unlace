@@ -314,7 +314,16 @@ impl Action for ActionSccpFold {
         };
         let dead = solution.dead_edges(&graph);
         eprintln!("SCCP ok blocks={} dead={}", blocks.len(), dead.len());
+        let fname = data.get_name().to_string();
         for (from, to) in dead {
+            let lat = match graph.terms[from] {
+                unlace_bandb_base::sccp::SccpTerm::Branch { cond, .. } => solution.values[cond],
+                _ => unlace_bandb_base::sccp::SccpLat::Top,
+            };
+            eprintln!(
+                "SCCP edge fn={} from={} to={} cond={:?}",
+                fname, from, to, lat
+            );
             let (bb, target) = (blocks[from], blocks[to]);
             let slot = {
                 let flow = data.bblocks_ref().block(bb);

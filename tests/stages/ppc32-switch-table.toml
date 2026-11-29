@@ -45,3 +45,13 @@ commands = [
     'print C',
     'quit',
 ]
+
+[[match]]
+name = 'ppc32 #1: a switch is recovered in both passes'
+count = 2
+literal = 'switch ('
+
+[[match]]
+name = 'ppc32 #2: the default arm is present in both passes'
+count = 2
+literal = 'default:'

@@ -250,25 +250,27 @@ pub fn split(
     pad: u64,
     handler: &[BlockId],
 ) -> Option<(Vec<CatchArm>, Option<BlockId>)> {
-    let [top] = handler else {
-        return None;
-    };
+    // The handler is its last block; the blocks before it are setup the catches repeat.
+    let (&top, pre) = handler.split_last()?;
     if std::env::var_os("UNLACE_CATCHSPLIT_DEBUG").is_some() {
-        debug_shape(fd, *top, 0);
+        for &b in handler {
+            debug_shape(fd, b, 0);
+        }
     }
     let sb = fd.sblocks_ref();
-    let (setup, mut cur): (Vec<BlockId>, BlockId) = match sb.block(*top).get_type() {
-        BlockType::If => (Vec::new(), *top),
+    let (own, mut cur): (Vec<BlockId>, BlockId) = match sb.block(top).get_type() {
+        BlockType::If => (Vec::new(), top),
         BlockType::Ls => {
-            let n = sb.block(*top).get_size();
+            let n = sb.block(top).get_size();
             if n < 2 {
                 return None;
             }
-            let setup: Vec<BlockId> = (0..n - 1).map(|i| sb.block(*top).get_block(i)).collect();
-            (setup, sb.block(*top).get_block(n - 1))
+            let own: Vec<BlockId> = (0..n - 1).map(|i| sb.block(top).get_block(i)).collect();
+            (own, sb.block(top).get_block(n - 1))
         }
         _ => return None,
     };
+    let setup: Vec<BlockId> = pre.iter().copied().chain(own).collect();
     if setup
         .iter()
         .any(|&s| sb.block(s).get_type() == BlockType::If)

@@ -290,6 +290,8 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
             .unwrap_or(0);
     }
     Ok(RetroImage {
+        unmapped: Vec::new(),
+        command_line: None,
         format: FORMAT,
         language: machine.language,
         base: text_address,

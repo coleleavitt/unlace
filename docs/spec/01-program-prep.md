@@ -2259,8 +2259,11 @@ relocation program) is skipped and reported on stderr rather than guessed.
   32-bit address space. The language comes from the kernel's own header: an
   arm64 `Image` (`ARM\x64` at 0x38) is `AARCH64:LE:64:v8A`, an ARM `zImage`
   (0x016f2818 at 0x24) is `ARM:LE:32:v7`, and any other kernel is refused. The
-  ramdisk and second-stage loader are not mapped; each is named in a note. The
-  command line is not surfaced. A page size that is not a power of two, or a
+  ramdisk is an unmapped range: program metadata at `ramdisk_addr` with its
+  file bytes named, never decoded. The second-stage loader is not mapped and is
+  named in a note. The kernel command line at 0x40 (512 bytes, NUL-terminated)
+  is kept as the program's command line when it is printable text, and the
+  console reports it on load. A page size that is not a power of two, or a
   kernel or ramdisk that runs past the file, is refused.
 - **PEF** (`pef.rs`): the tag `Joy!peff` with architecture `pwpc`; a CFM-68K
   fragment is refused. Each instantiated section (code, data,

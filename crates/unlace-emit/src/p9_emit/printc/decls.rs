@@ -407,6 +407,21 @@ impl PrintC {
         }
     }
 
+    /// (unlace `itaniumthrowfold`) Is `high` the allocation a folded throw absorbed? Its
+    /// statement is gone, so its declaration is too.
+    fn folded_allocation_high(&self, fd: &Funcdata, high: crate::context::HighVariableId) -> bool {
+        if self.itanium_throw_folds.is_empty() {
+            return false;
+        }
+        let Some(vn) = decl_rep_varnode(fd, high) else {
+            return false;
+        };
+        let Some(def) = fd.vbank().get(vn).and_then(|v| v.get_def()) else {
+            return false;
+        };
+        self.itanium_throw_folds.values().any(|f| f.alloc_op == def)
+    }
+
     /// Emit one `<type> <name>;  // <storage>` declaration per named local
     /// HighVariable, in the order `declorder` picks, returning `true` if any were emitted (C++
     /// `emitLocalVarDecls` + `emitVarDeclStatement`, printc.cc:2652).  The W4
@@ -951,6 +966,10 @@ impl PrintC {
             }
         }
         for (high, name) in &decls {
+            // (unlace `itaniumthrowfold`) A folded throw's allocation has no statement left.
+            if self.folded_allocation_high(fd, *high) {
+                continue;
+            }
             // C++ `emitVarDecl(sym)` always writes the declared symbol's id
             // (prettyprint.cc:154 `writeUnsignedInteger(ATTRIB_SYMREF, sym->getId())`),
             // and Ghidra's `ClangVariableDecl.decode` does a REQUIRED read of `symref`:

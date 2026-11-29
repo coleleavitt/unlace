@@ -4633,3 +4633,12 @@ The Hex-Rays callback this mirrors also requires the joined type to read back as
 one whole at the use's offset. unlace does not check that yet: the predicate
 sees no use, so the option is a reading of alignment and adjacency. Measure on
 the run lane before flipping it on by default.
+
+## 6.6 Directed merges: split and map
+
+Two `--assert` directives override the merge decision for one named variable. Both key the instance, not the printed name, so they survive the rebuild that a second decompile makes.
+
+- `split <addr> <storage>` (console `split local`) names the instance of `<storage>` defined or used at `<addr>`. The merge refuses to join that instance with another variable through the same isolated-variable test an isolated local uses (`isolated::split_holds`). Nothing else about the variable changes.
+- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction. The next decompile forces the first onto the second before the adjacent merge (`mapmerge::apply`). `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
+
+Nothing yet checks that a `split` or `map` matched an instance: the outcome reports it applied either way. That check, and a run that shows each directive firing on a real binary, are open work.

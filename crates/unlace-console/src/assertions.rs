@@ -436,7 +436,7 @@ fn data_addr(prog: &ConsoleProgram, vma: u64) -> Result<Address, String> {
 /// Parse a storage token (`%RDI`, `[stack,-0x18,8]`, `s0x10`) through the
 /// console's own machine-address grammar, so `--assert` and the console spell
 /// storage the same way.
-fn parse_storage(prog: &ConsoleProgram, tok: &str) -> Result<Address, String> {
+pub(crate) fn parse_storage(prog: &ConsoleProgram, tok: &str) -> Result<Address, String> {
     let mut s = crate::interface::CommandStream::new(tok);
     crate::ifacedecomp::parse_machaddr(prog, &mut s, false).map(|(addr, _size)| addr)
 }
@@ -1511,7 +1511,9 @@ fn seed_one(
             seed.noprop.push(at);
             Ok(())
         }
-        Body::Split { .. } | Body::Map { .. } => Err(unapplied(body)),
+        Body::Split { .. } | Body::Map { .. } => {
+            Err("split and map are applied by the console decompile command, not the project batch path".into())
+        }
         _ => Err("internal: not a function-scoped directive".into()),
     }
 }

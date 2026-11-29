@@ -5658,9 +5658,13 @@ constant itself or the result of one COPY from it; any other operand keeps the S
 rewrite is keyed on the user-op name and is tried after `acleintrinsics`, so on an AArch64 image
 it has no effect. On MIPS, `SYNC(stype)` prints as `_sync(stype)`; on RISC-V,
 `sfence.vma rs1,rs2` prints as `_sfence(rs1, rs2)`. The operands stay as arguments in both
-cases. Not named: MIPS `synci`, which lifts to no user op at all, and the RISC-V `fence`
-forms, whose user op drops the predecessor and successor sets, so a full fence cannot be
-told apart from the others. Only the spelling of the call changes.
+cases. MIPS `synci` now lifts to a user op `synciCache(addr)` (the spec change in
+`mips32Instructions.sinc`, default output gains this call in every mode), which prints as
+`_synci(addr)`. RISC-V `fence pred,succ` now passes its predecessor and successor sets, so a
+full fence (`rw,rw` or `iorw,iorw`) prints as `atomic_thread_fence()`. With the option off the
+RISC-V fence keeps its `fence()` spelling and drops those operands, so only the MIPS `synci`
+call changes default output. Other fences keep the generic spelling when on. Only the
+spelling of the call changes, not the flow.
 
 ### Rust formatting macros
 

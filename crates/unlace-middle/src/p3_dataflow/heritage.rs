@@ -6507,6 +6507,15 @@ impl Heritage {
                 if let Some(ov) = out_vn {
                     let marked = fd.vbank().get(ov).map(|v| v.is_mark()).unwrap_or(false);
                     if marked {
+                        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+                            eprintln!(
+                                "[walk-skip] fn={} code={:?} traversals={} dynamic={}",
+                                fd.get_name(),
+                                fd.obank().get(op).map(|o| o.code()),
+                                cur_traversals,
+                                cur_traversals & stacknode_flags::dynamic_stack != 0
+                            );
+                        }
                         continue; // Don't revisit Varnodes
                     }
                 }
@@ -6595,6 +6604,48 @@ impl Heritage {
                             );
                         }
                     }
+                    OpCode::CPUI_INT_SUB => {
+                        // (unlace) `sp - n` with a variable n is alloca's stack
+                        // adjustment, a stack pointer that moves by a dynamic amount;
+                        // a constant subtrahend is left to the ADD form.
+                        let slot = fd
+                            .obank()
+                            .get(op)
+                            .expect("discover: stale op")
+                            .get_slot(cur_vn);
+                        if slot != 0 {
+                            continue;
+                        }
+                        let other_vn = fd.obank().get(op).and_then(|o| o.get_in(1));
+                        let other_is_const = other_vn
+                            .and_then(|v| fd.vbank().get(v))
+                            .is_some_and(|v| v.is_constant());
+                        let ov = match out_vn {
+                            Some(v) if !other_is_const => v,
+                            _ => continue,
+                        };
+                        let moves_sp = fd.vbank().get(ov).is_some_and(|v| {
+                            *v.get_addr() == sp_addr && v.get_size() == stack_pointer.size as int4
+                        });
+                        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+                            eprintln!(
+                                "[walk-sub] fn={} moves_sp={} traversals={}",
+                                fd.get_name(),
+                                moves_sp,
+                                cur_traversals
+                            );
+                        }
+                        let dynamic = if moves_sp {
+                            stacknode_flags::dynamic_stack
+                        } else {
+                            0
+                        };
+                        descend_into!(
+                            ov,
+                            cur_offset,
+                            cur_traversals | stacknode_flags::nonconstant_index | dynamic
+                        );
+                    }
                     OpCode::CPUI_INT_OR => {
                         // (unlace) `p | c` with constant `c` lies in `[p, p+c]` (absent
                         // wraparound): GCC reads a spilled int's low byte through
@@ -6644,6 +6695,14 @@ impl Heritage {
                             Some(v) => v,
                             None => continue,
                         };
+                        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+                            eprintln!(
+                                "[walk-multi] fn={} traversals={} dynamic={}",
+                                fd.get_name(),
+                                cur_traversals,
+                                cur_traversals & stacknode_flags::dynamic_stack != 0
+                            );
+                        }
                         descend_into!(ov, cur_offset, cur_traversals | stacknode_flags::multiequal);
                     }
                     OpCode::CPUI_LOAD => {

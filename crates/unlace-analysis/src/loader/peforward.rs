@@ -9,12 +9,8 @@
 //! [`MAX_HOPS`] times, and a visited set stops a cycle. The target DLL is never
 //! opened, so a chain that leaves the image ends at its last in-image hop.
 //!
-//! Not wired yet. The import-name commit (`unlace-console` engine, the
-//! `import_slot_names` loop) has no rename path for a slot `pe_iat` already
-//! named, and no option gates the result. Those are the next steps.
-
-// Unwired until the forwarder option lands; see the module comment.
-#![allow(dead_code)]
+//! Consumed by the default-off `peforwardnames` pass (`analyzers/peforwardnames.rs`),
+//! which annotates the references to each affected import slot.
 
 use object::FileKind;
 use object::read::pe::{ExportTarget, ImageNtHeaders, PeFile, PeFile32, PeFile64};

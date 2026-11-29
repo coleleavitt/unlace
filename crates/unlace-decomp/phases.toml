@@ -7370,6 +7370,25 @@ tier = "analysis"
 symptoms = "a stripped static binary lists libc functions as sub_<addr>|unlace cannot use flirt .sig signatures|memcpy and printf in a static binary have no names"
 
 [[settable]]
+option = "peforwardnames"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "SOFT"
+rewind = "P1"
+issue = "unlace-pe-forwarder-names"
+summary = "Annotate each reference to a PE import slot whose imported name the image itself exports as a name forwarder. The slot's name is looked up in the image's own export table, the forwarder chain is followed inside the image (at most five hops, cycles stopped), and each reference from a function gets the comment forwarded to the landing symbol. The slot is not renamed and no symbol moves scope; only the comment is added. A Listing consumer: needs --option listing on."
+use_when = "Off by default. Turn on for a PE DLL that re-exports names it imports, to see where a call reaches a forwarder's final target. Nothing changes on an image without in-image forwarders."
+example = "--option peforwardnames on"
+source_decompiler = "unlace"
+inspiration = "Windows loader forwarder chains (kernel32 to KernelBase to ntdll), as followed by origin/master build_forward_chain"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a call through a PE import slot shows the name the image imports, not the symbol a forwarder in the same image lands on|a PE DLL that forwards its exports to another symbol in the same image has no note of the landing name"
+
+[[settable]]
 option = "syscallwrappers"
 values = "on|off"
 default = "on"

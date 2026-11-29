@@ -1,0 +1,44 @@
+# unlace #871: Windows-ABI twin of callarg-alias-field.toml. The struct address escapes in
+# RCX (mov rcx,rsp); the call's INDIRECT on the field slot at rsp+8 must survive so the read
+# after the call does not fold to the 0 stored before it.
+#
+# Bytes (hand-assembled x86-64 Win64, no compiler): sub rsp,0x18; mov qword [rsp+8],0;
+# mov rcx,rsp; call ext; mov eax,[rsp+8]; add rsp,0x18; ret. ext at 0x100020 is a bare ret.
+
+[image]
+arch = 'x86:LE:64:default:default'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'esc' },
+    { space = 'ram', offset = '0x100020', name = 'ext' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '4883ec1848c7442408000000004889e1e80b0000008b4424084883c418c3cccc'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100020'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'parse line extern int4 ext(int4 *p);',
+    'lo fu esc',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'CALLARG #1: the callee is passed a local stack address'
+count = 1
+regex = 'ext\(v\w*\);'
+
+[[match]]
+name = 'CALLARG #2: the field read after the call does not fold to the value stored before it'
+count = 0
+literal = 'return 0;'

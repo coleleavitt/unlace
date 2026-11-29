@@ -3063,6 +3063,11 @@ rather than promoted to a spurious local (`funcdata_spacebase.rs
 stack pointer gets a `PTRSUB(sp, #0)` spliced in so the type system renders
 `&local` instead of the bare register (`funcdata_spacebase.rs
 (Funcdata::annotate_raw_stack_ptr)`).
+A stack address passed to a call as an argument is an alias, so the slot behind it
+keeps its per-call INDIRECT and a pre-call store is not folded into a post-call
+read (`tests/stages/callarg-alias-field*.toml`). Such reproducers must match the
+compiler spec: `x86:LE:64:default:default` is the Windows ABI (first argument
+in `RCX`), so SysV bytes that pass the address in `RDI` never escape it there.
 
 **What counts as a pointer escaping (unlace `cookiescramble.rs`, always on).**
 The escape sites `gather_additive_base` records are the *non-additive* uses of

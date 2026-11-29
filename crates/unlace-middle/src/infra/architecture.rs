@@ -422,6 +422,9 @@ pub struct Architecture {
         std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
     /// (unlace `vectorabi`) The vector user-ops and their element kinds, built once.
     pub vector_userop_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
+    /// (unlace `vectorabi`) The input element kinds of the user-ops that take a different kind
+    /// on input than on result, built once.
+    pub vector_userop_in_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
 
     /// (unlace) The unlace passes' architecture-wide tables ([`crate::archstate`]): the
     /// compiled `<segmentop>` definitions, call mechanisms and jump assists, built while the
@@ -1133,6 +1136,7 @@ impl Architecture {
             vector_models: std::cell::RefCell::new(Vec::new()),
             sysv_models: std::cell::RefCell::new(Vec::new()),
             vector_userop_kinds: std::cell::OnceCell::new(),
+            vector_userop_in_kinds: std::cell::OnceCell::new(),
 
             fpu_emu_evidence: false,
             unlace_states: Default::default(),
@@ -2338,6 +2342,19 @@ impl Architecture {
         } else {
             Rc::new(Vec::new())
         };
+        ctx.vector_userop_in_kinds = Rc::clone(self.vector_userop_in_kinds.get_or_init(|| {
+            let mut all: Vec<(unlace_base::types::uint4, u8)> = self
+                .userops
+                .named_ops()
+                .filter_map(|(i, nm)| {
+                    let (intr, _) =
+                        (self.pass_hooks().avxintrin_intrinsic)(std::str::from_utf8(nm).ok()?, 32)?;
+                    Some((i, crate::avxintrin::input_element_kind(&intr)?))
+                })
+                .collect();
+            all.sort_unstable();
+            Rc::new(all)
+        }));
         ctx.vector_fp = if self.unlace_options.get::<crate::coreoptions::VectorAbi>().0
             && self.archid == "x86:LE:64:default:gcc"
         {

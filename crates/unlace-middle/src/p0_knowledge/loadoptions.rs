@@ -117,6 +117,8 @@ pub struct LoadOptions {
     pub goabi: bool,
     /// `cil`: load a managed .NET assembly from its CIL method bodies.
     pub cil: bool,
+    /// `lua`: load a Lua `luac` chunk through its flat image.
+    pub lua: bool,
     /// `symbolnamechars`: how symbol-name characters are sanitized.
     pub symbolnamechars: NameChars,
     /// `libctypes`: the named libc aggregate types.
@@ -194,6 +196,7 @@ impl Default for LoadOptions {
             kernelcache_boot: KernelcacheBoot::default(),
             goabi: true,
             cil: true,
+            lua: false,
             symbolnamechars: NameChars::default(),
             libctypes: LibcTypesLayout::Streams,
             calltargettype: true,
@@ -252,6 +255,7 @@ impl LoadOptions {
             kernelcache_boot: read::kernelcache_boot(vars),
             goabi: read::goabi(vars),
             cil: read::cil(vars),
+            lua: read::lua(vars),
             symbolnamechars: read::symbolnamechars(vars),
             libctypes: read::libctypes(vars),
             calltargettype: read::calltargettype(vars),
@@ -509,6 +513,10 @@ pub mod read {
         v.toggle(crate::cil::CIL_ENV, true)
     }
 
+    pub fn lua(v: &Vars<'_>) -> bool {
+        v.toggle(crate::luachunk::LUA_ENV, false)
+    }
+
     pub fn symbolnamechars(v: &Vars<'_>) -> NameChars {
         match v.var(crate::symbolnamechars::SYMBOLNAMECHARS_ENV) {
             Ok(value) => NameChars::parse(&value).unwrap_or_default(),
@@ -717,6 +725,10 @@ pub mod env {
 
     pub fn cil() -> bool {
         read::cil(&Vars::process())
+    }
+
+    pub fn lua() -> bool {
+        read::lua(&Vars::process())
     }
 
     pub fn symbolnamechars() -> NameChars {

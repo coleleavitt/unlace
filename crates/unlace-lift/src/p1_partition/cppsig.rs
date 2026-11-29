@@ -91,6 +91,17 @@ impl crate::optionset::UnlaceOption for CppSigMode {
 }
 
 crate::unlace_flag!(
+    /// (unlace `cppstlnames`) Name the `this` of a standard-library container member
+    /// by the canonical spelling the demangled scope gives (`std::vector<int>`).
+    /// See the `cppsig` analyzer's `stl_this_class`.
+    CppStlNames,
+    "cppstlnames",
+    "C++ standard container names",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace `cppclassargs`) Keep the template arguments of a demangled class
     /// name on the `this` of its member functions. See the `cppsig` analyzer's
     /// `this_class`.

@@ -1949,6 +1949,11 @@ impl ScopeLocal {
             {
                 cur.absorb(&next);
                 cur_end = cur_end.max(next_end);
+            } else if let Some(joined) =
+                crate::straightenpairs::join(state.straighten_pairs, &cur, &next, types)?
+            {
+                cur = joined;
+                cur_end = cur_end.max(next_end);
             } else if cur.attempt_join(&next) {
                 cur_end = cur_end.max(next_end);
             } else {
@@ -3188,6 +3193,9 @@ pub struct MapState {
     /// (unlace `stackstoreguard`) The sorted signed offsets where an open range
     /// absorbs every unlocked hint that starts inside a hint it already absorbed.
     absorbing_bases: Vec<intb>,
+    /// (unlace `straightenpairs`) Join aligned adjacent 4-byte scalar words into
+    /// one 8-byte hint during restructure. Off unless the option is on.
+    pub straighten_pairs: bool,
     /// (unlace `arrayextent`) The arrays `extend_unbounded` lengthened, settled
     /// once the hints are sorted.
     extended: Vec<Extended>,
@@ -3225,6 +3233,7 @@ impl MapState {
             checker: AliasChecker::new(),
             terminator_stores: std::collections::BTreeMap::new(),
             absorbing_bases: Vec::new(),
+            straighten_pairs: false,
             extended: Vec::new(),
             stated_sizes: std::collections::BTreeMap::new(),
             unproven_indexes: Vec::new(),

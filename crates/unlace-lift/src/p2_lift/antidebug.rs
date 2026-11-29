@@ -171,7 +171,11 @@ fn warning_enabled(data: &Funcdata) -> bool {
 /// on the roster. SLEIGH emits `rdtsc()` for an inline `RDTSC` instruction: it
 /// is a userop, not a call, so it has no call spec and the userop name is the
 /// only callee name there is.
-pub fn userop_probe_site(data: &Funcdata, op: OpId) -> Option<(AntiDebugKind, String)> {
+pub fn userop_probe_site(
+    data: &Funcdata,
+    op: OpId,
+    userop_name: Option<&str>,
+) -> Option<(AntiDebugKind, String)> {
     if !warning_enabled(data) {
         return None;
     }
@@ -179,8 +183,7 @@ pub fn userop_probe_site(data: &Funcdata, op: OpId) -> Option<(AntiDebugKind, St
     if call.code() != OpCode::CPUI_CALLOTHER {
         return None;
     }
-    let index = u32::try_from(data.vbank().get(call.get_in(0)?)?.get_offset()).ok()?;
-    let name = std::str::from_utf8(data.get_arch().userops.get_op(index)?.get_name()).ok()?;
+    let name = userop_name?;
     let kind = classify_anti_debug(name)?;
     Some((kind, name.to_string()))
 }
@@ -210,8 +213,8 @@ fn buffer_site(data: &mut Funcdata, op: OpId, site: Option<(AntiDebugKind, Strin
 }
 
 /// Buffer the warning for a CALLOTHER that is an inline anti-debug userop.
-pub fn warn_userop_probe(data: &mut Funcdata, op: OpId) {
-    let site = userop_probe_site(data, op);
+pub fn warn_userop_probe(data: &mut Funcdata, op: OpId, userop_name: Option<&str>) {
+    let site = userop_probe_site(data, op, userop_name);
     buffer_site(data, op, site);
 }
 

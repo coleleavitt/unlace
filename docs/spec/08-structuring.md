@@ -1360,14 +1360,17 @@ block `e` for one external in-edge. An entry with one out-edge uses `Funcdata::n
 primitive `returndupcalls` drives): the copy keeps the entry's out-edge and takes that predecessor. An
 entry ending in a two-way CBRANCH uses `Funcdata::node_split_through_cbranch`: the copy keeps the
 conditional branch and both out-edges in order, and each successor gains one MULTIEQUAL input for the
-copy. The region loses an entry per split and becomes a natural loop once one is left. *Bounds/failure:*
+copy. The region loses an entry per split and becomes a natural loop once one is left. An entry ending in an indirect BRANCHIND with two or more out-edges (a switch dispatch) uses
+`Funcdata::node_split_through_switch`: the copy keeps the BRANCHIND and its out-edges in order, and
+gets its own copy of each jump table that dispatched through the original, linked to the clone.
+*Bounds/failure:*
 `e` must have at least two in-edges. Both primitives refuse a call, a tied output, a non-BRANCH/CBRANCH
 branch, and a value read outside the two blocks except through a successor's MULTIEQUAL; the
 single-successor form may also route such a value through the merge it inserts, which the two-successor
 form does not. A refused entry is skipped for the next candidate. At most `MAX_IRREDUCIBLE_SPLITS` = 16
 splits per function, each logged `irreduciblesplit:`. *Scope:* original unlace (`origin/master`,
 `unlace-struct/src/node_split.rs`) duplicates every multi-predecessor entry block, including entries with
-several out-edges; main has no primitive for that, so this port takes one- and two-way entries and leaves
+several out-edges; main has no primitive for that, so this port takes one-way, two-way and switch (BRANCHIND) entries and leaves
 the rest goto-shaped. Off by default because the copy grows the code.
 
 ### loopbreak_recovery — `goto` → `break;` (Ghidra `scopeBreak`, angr-surfaced)

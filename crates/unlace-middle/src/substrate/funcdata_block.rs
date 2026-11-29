@@ -3236,7 +3236,7 @@ impl Funcdata {
         inedge: int4,
         calls: bool,
     ) -> UnlaceResult<BlockId> {
-        self.node_split_through_impl(b, inedge, calls, false)
+        self.node_split_through_impl(b, inedge, calls, false, false)
     }
 
     /// (unlace, `irreduciblesplit`) [`Self::node_split_through`] for a block that ends in a
@@ -3251,7 +3251,22 @@ impl Funcdata {
         b: BlockId,
         inedge: int4,
     ) -> UnlaceResult<BlockId> {
-        self.node_split_through_impl(b, inedge, false, true)
+        self.node_split_through_impl(b, inedge, false, true, false)
+    }
+
+    /// (unlace, `irreduciblesplit`) [`Self::node_split_through`] for a block whose last op is an
+    /// indirect BRANCHIND with two or more out-edges, a switch dispatch. The clone keeps the
+    /// BRANCHIND and every out-edge in their original order, and gets its own copy of the jump
+    /// table that dispatches through it, so each case target gains one in-edge and the same
+    /// MULTIEQUAL input as in the two-way form. Calls are refused, a tied output is refused, and so
+    /// is a value the block defines that is read outside the two blocks except through a successor's
+    /// MULTIEQUAL. When a condition fails nothing changes and an error is returned.
+    pub fn node_split_through_switch(
+        &mut self,
+        b: BlockId,
+        inedge: int4,
+    ) -> UnlaceResult<BlockId> {
+        self.node_split_through_impl(b, inedge, false, false, true)
     }
 
     /// Shared body of [`Self::node_split_through`] (one out-edge) and
@@ -3262,6 +3277,7 @@ impl Funcdata {
         inedge: int4,
         calls: bool,
         cbranch: bool,
+        switch: bool,
     ) -> UnlaceResult<BlockId> {
         let (size_in, succs): (int4, Vec<BlockId>) = {
             let blk = self.bblocks_ref().block(b);
@@ -3277,6 +3293,18 @@ impl Funcdata {
             if succs.len() != 2 || succs[0] == succs[1] || !ends_cbranch {
                 return Err(UnlaceError::lowlevel(
                     "nodesplit-through: not a two-way branch",
+                ));
+            }
+        } else if switch {
+            let ends_indirect = self
+                .bb_ops(b)
+                .last()
+                .and_then(|&op| self.obank().get(op))
+                .is_some_and(|o| o.code() == OpCode::CPUI_BRANCHIND);
+            let distinct: std::collections::BTreeSet<BlockId> = succs.iter().copied().collect();
+            if succs.len() < 2 || distinct.len() != succs.len() || !ends_indirect {
+                return Err(UnlaceError::lowlevel(
+                    "nodesplit-through: not an indirect branch with distinct targets",
                 ));
             }
         } else if succs.len() != 1 {
@@ -3314,7 +3342,9 @@ impl Funcdata {
                 return Err(UnlaceError::lowlevel("nodesplit-through: stale op"));
             };
             let branch_ok =
-                o.code() == OpCode::CPUI_BRANCH || (cbranch && o.code() == OpCode::CPUI_CBRANCH);
+                o.code() == OpCode::CPUI_BRANCH
+                    || (cbranch && o.code() == OpCode::CPUI_CBRANCH)
+                    || (switch && o.code() == OpCode::CPUI_BRANCHIND);
             if o.is_branch() && !branch_ok {
                 return Err(UnlaceError::lowlevel(
                     "nodesplit-through: conditional branch",
@@ -3360,7 +3390,12 @@ impl Funcdata {
         let mut cloner = CloneBlockOps::new();
         cloner.calls = calls;
         cloner.cbranch = cbranch;
+        cloner.switch = switch;
+        let orig_indirect = self.bb_ops(b).last().copied();
         cloner.clone_block(self, b, bprime, inedge)?;
+        if switch {
+            self.clone_switch_jump_table(orig_indirect, &cloner)?;
+        }
 
         for (&succ, &slot) in succs.iter().zip(slots.iter()) {
             let newslot = self.bblocks_ref().block(succ).size_in() - 1;
@@ -3392,6 +3427,42 @@ impl Funcdata {
         }
         self.structure_reset();
         Ok(bprime)
+    }
+
+    /// (unlace, `irreduciblesplit`) Give the cloned BRANCHIND of a switch split its own copy of
+    /// each jump table that dispatched through the original. The copy is linked to the clone and
+    /// keeps the case list, so the clone dispatches to the same targets in the same out-edge order.
+    fn clone_switch_jump_table(
+        &mut self,
+        orig_indirect: Option<OpId>,
+        cloner: &CloneBlockOps,
+    ) -> UnlaceResult<()> {
+        let Some(orig) = orig_indirect else {
+            return Ok(());
+        };
+        let Some(&clone_op) = cloner.orig_to_clone.get(&orig) else {
+            return Err(UnlaceError::lowlevel(
+                "nodesplit-through: switch has no clone",
+            ));
+        };
+        let opaddr = self
+            .obank()
+            .get(clone_op)
+            .expect("cloneSwitchJumpTable: stale clone")
+            .get_addr()
+            .clone();
+        let copies: Vec<crate::jumptable::JumpTable> = self
+            .jumpvec_ref()
+            .iter()
+            .filter(|jt| jt.get_indirect_op() == Some(orig))
+            .map(|jt| {
+                let mut copy = crate::jumptable::JumpTable::new_clone(jt);
+                copy.set_indirect_op_addr(clone_op, opaddr.clone());
+                copy
+            })
+            .collect();
+        self.jumpvec_mut().extend(copies);
+        Ok(())
     }
 
     /// (unlace) After [`Self::node_split_through`] split `b` into `b` and `bprime`,
@@ -4889,6 +4960,9 @@ struct CloneBlockOps {
     /// (unlace, `irreduciblesplit`) Clone a two-way CBRANCH as well; its condition is cloned like
     /// any input, and the clone keeps the original out-edge order.
     cbranch: bool,
+    /// (unlace, `irreduciblesplit`) Clone a BRANCHIND too (a switch dispatch); the caller copies
+    /// its jump table to the clone.
+    switch: bool,
 }
 
 impl CloneBlockOps {
@@ -4898,6 +4972,7 @@ impl CloneBlockOps {
             orig_to_clone: std::collections::BTreeMap::new(),
             calls: false,
             cbranch: false,
+            switch: false,
         }
     }
 
@@ -4920,7 +4995,9 @@ impl CloneBlockOps {
             if opc == OpCode::CPUI_BRANCH {
                 return Ok(None);
             }
-            if !(self.cbranch && opc == OpCode::CPUI_CBRANCH) {
+            if !(self.cbranch && opc == OpCode::CPUI_CBRANCH)
+                && !(self.switch && opc == OpCode::CPUI_BRANCHIND)
+            {
                 return Err(UnlaceError::lowlevel(
                     "Cannot duplicate 2-way or n-way branch in nodeplit",
                 ));

@@ -90,6 +90,11 @@ unlace_options! { self, p1;
         self.print_mut().options.warn_caveats = caveats;
         Ok(msg)
     },
+    "fsreadintrin" => {
+        let value = on_or_off(p1)?;
+        self.print_mut().options.fs_read_intrin = value;
+        Ok(format!("Segment-base reads as intrinsics turned {}", if value { "on" } else { "off" }))
+    },
     "partialaccess" => {
         let value = on_or_off(p1)?;
         self.print_mut().options.partial_access = value;
@@ -166,6 +171,7 @@ unlace_options! { self, p1;
     "fieldtype" => registered!(crate::coreoptions::FieldType),
     "chkstkdarwin" => registered!(crate::coreoptions::ChkstkDarwin),
     "spsolve" => registered!(crate::coreoptions::SpSolve),
+    "spsolvewrite" => registered!(crate::coreoptions::SpSolveWrite),
     "sppin" => {
         let pins = crate::spsolve::parse_stack_pins(p1)?;
         let count = pins.len();
@@ -273,6 +279,7 @@ unlace_options! { self, p1;
     "pairparam" => registered!(crate::borrowcompare::PairParams),
     "pairbranch" => registered!(crate::borrowcompare::PairBranch),
     "armpairparam" => registered!(crate::armpairparam::ArmPairParams),
+    "straightenpairs" => registered!(crate::straightenpairs::StraightenPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
     "narrowret" => registered!(crate::narrowret::NarrowRet),
@@ -425,6 +432,7 @@ unlace_options! { self, p1;
     "strcodelen" => registered!(crate::analysisgates::Strcodelen),
     "mba" => registered!(crate::mba::Mba),
     "egraph" => registered!(crate::egraph::Egraph),
+    "nzmknown" => registered!(crate::nzmknown::NzmKnown),
     "mbawide" => registered!(crate::mba::MbaWide),
     "mbaoracle" => registered!(crate::mba::MbaOracle),
     "pairlocal" => registered!(crate::pairphi::PairLocal),
@@ -597,6 +605,11 @@ unlace_options! { self, p1;
         self.load_options_mut().cil = crate::options::on_or_off(p1)?;
         Ok(msg)
     },
+    "lua" => {
+        let msg = crate::luachunk::lua_message(p1)?;
+        self.load_options_mut().lua = crate::options::on_or_off(p1)?;
+        Ok(msg)
+    },
     "dyldcrossrefs" => {
         let msg = crate::dyldcache::dyldcrossrefs_message(p1)?;
         self.load_options_mut().dyldcrossrefs = crate::options::on_or_off(p1)?;
@@ -623,7 +636,9 @@ unlace_options! { self, p1;
     "irverify" => registered!(crate::irverifyopt::IrVerifyPasses),
     "cppsig" => registered!(crate::cppsig::CppSigMode),
     "cppclassargs" => registered!(crate::cppsig::CppClassArgs),
+    "cppstlnames" => registered!(crate::cppsig::CppStlNames),
     "dwarfglobaltypes" => registered!(crate::analysisgates::Dwarfglobaltypes),
+    "dwarfbreglocals" => registered!(crate::analysisgates::Dwarfbreglocals),
     "dwarfdecls" => registered!(crate::analysisgates::Dwarfdecls),
     "dwarfenumtypedef" => {
         let (val, msg) = <crate::analysisgates::DwarfEnumTypedef as crate::optionset::UnlaceOption>::parse(p1)?;
@@ -658,6 +673,7 @@ unlace_options! { self, p1;
     "objectview" => {
         registered!(crate::analysisgates::Objectview)
     },
+    "apihash" => registered!(crate::analysisgates::ApiHash),
     "noreturn_disc" => {
         registered!(crate::analysisgates::NoreturnDisc)
     },

@@ -639,6 +639,7 @@ pub fn unlace_live_value(conf: &Architecture, option: &str) -> Option<Cow<'stati
         }
         "dyldcrossrefs" => on_off(unlace_decomp::dyldcache::dyldcrossrefs_enabled()),
         "cil" => on_off(unlace_decomp::cil::cil_enabled()),
+        "lua" => on_off(unlace_decomp::luachunk::lua_enabled()),
         // (unlace `symbolnamechars`) Three-valued, so it reports its own token.
         "symbolnamechars" => conf
             .unlace_options

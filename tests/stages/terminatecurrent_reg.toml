@@ -1,0 +1,57 @@
+# A TerminateProcess(GetCurrentProcess(), code) wrapper whose exit code is a
+# register, not an immediate, still never returns (noreturn_propagate, unlace#837).
+#
+# The fixture is terminatecurrent_reg_i686.exe (mingw -O2, stripped, source
+# terminatecurrent_reg_i686.c beside it). sub_4014b0 is fastfail_reg: it stores
+# the GetCurrentProcess() result as arg 0 and the exit code, loaded from its
+# argument, as arg 1 (GCC order: handle store, then code store, then the call),
+# then calls TerminateProcess through its IAT slot. sub_401510 calls it when its
+# argument is negative.
+#
+# Pass 1 (Listing on): the call through the TerminateProcess slot with the
+# current process ends its path, so sub_4014b0 is concluded no-return and its
+# call in sub_401510 prints // no-return. Pass 2 (option noreturn_propagate off)
+# keeps the call returning. Stage: P1 no-return propagation.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'harness_stub' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'clear architecture',
+    'load file crates/unlace-analysis/tests/fixtures/terminatecurrent_reg_i686.exe',
+    'option listing on',
+    'read symbols',
+    'load function sub_401510',
+    'decompile',
+    'print C',
+    'clear architecture',
+    'load file crates/unlace-analysis/tests/fixtures/terminatecurrent_i686.exe',
+    'option listing on',
+    'option noreturn_propagate off',
+    'read symbols',
+    'load function sub_401510',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'TERMINATECURRENT_REG #1: the register-coded TerminateProcess wrapper is no-return'
+count = 1
+regex = 'sub_4014b0\(a1\); // no-return'
+
+[[match]]
+name = 'TERMINATECURRENT_REG #2: both passes call the wrapper'
+min = 2
+max = 99
+regex = 'sub_4014b0\('

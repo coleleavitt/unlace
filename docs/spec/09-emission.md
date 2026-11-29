@@ -5311,9 +5311,14 @@ the AVX-512F and AVX-512BW forms always read a 512-bit source
 `_mm512_cvtusepi32_epi16`), and the VL forms read a 128- or 256-bit source under
 one SLEIGH name, so the printer passes the widest input's size (`intrinsic_sized`)
 and they print as `_mm_cvtepi32_epi8` (xmm source) or `_mm256_cvtepi32_epi8`
-(ymm source). The VL mask forms take the same prefix. The float conversions (`vcvt*`) are not named yet: their
-source and result differ in element kind, and the kind table gives one kind per
-user-op, so a name would mistype one operand.
+(ymm source). The VL mask forms take the same prefix. The same-width float conversions (`vcvtdq2ps` → `_mm256_cvtepi32_ps`,
+`vcvtps2dq` → `_mm256_cvtps_epi32`, `vcvttps2dq` → `_mm256_cvttps_epi32`, AVX and
+AVX2, 128 and 256 bits) are named. Their input and result differ in element
+kind, so the input kind comes from a second table (`vector_userop_in_kinds`), and
+the input operand takes that kind while the result keeps the user-op's kind. The
+mixed-width float conversions (`vcvtpd2ps`, `vcvtps2pd`) still print
+unnamed: their result width differs from the source, and the kind table is built
+at one size, so they need the call's own sizes.
 
 The FMA family is the one place where the argument order changes. SLEIGH passes
 the instruction's operands `(a, b, c)` in encoding order, and the form number
@@ -5658,9 +5663,13 @@ constant itself or the result of one COPY from it; any other operand keeps the S
 rewrite is keyed on the user-op name and is tried after `acleintrinsics`, so on an AArch64 image
 it has no effect. On MIPS, `SYNC(stype)` prints as `_sync(stype)`; on RISC-V,
 `sfence.vma rs1,rs2` prints as `_sfence(rs1, rs2)`. The operands stay as arguments in both
-cases. Not named: MIPS `synci`, which lifts to no user op at all, and the RISC-V `fence`
-forms, whose user op drops the predecessor and successor sets, so a full fence cannot be
-told apart from the others. Only the spelling of the call changes.
+cases. MIPS `synci` now lifts to a user op `synciCache(addr)` (the spec change in
+`mips32Instructions.sinc`, default output gains this call in every mode), which prints as
+`_synci(addr)`. RISC-V `fence pred,succ` now passes its predecessor and successor sets, so a
+full fence (`rw,rw` or `iorw,iorw`) prints as `atomic_thread_fence()`. With the option off the
+RISC-V fence keeps its `fence()` spelling and drops those operands, so only the MIPS `synci`
+call changes default output. Other fences keep the generic spelling when on. Only the
+spelling of the call changes, not the flow.
 
 ### Rust formatting macros
 
@@ -6811,3 +6820,7 @@ one block list, one discriminant, one destination, distinct case values. The pri
 `crates/unlace-emit/src/p9_emit/printc/cmovswitch.rs`; the first test of a run becomes the
 `StmtKind::CmovSwitch` node and the rest become empty sequences, so the list keeps one child per block.
 Nothing changes when the option is off.
+
+## fsreadintrin (default off)
+
+A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.

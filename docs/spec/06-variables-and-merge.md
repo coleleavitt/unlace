@@ -4602,3 +4602,20 @@ Off, no op is added and the phi keeps the stack pointer's storage name. Stage
 tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 
 **User variable directives.** `split`, `map` and `noprop` are in the `--assert` grammar and are stored in a project as verbatim rows, so a project written today keeps its meaning when the stages land. No stage applies them yet: each one is reported on its own row with the reason `parsed, but no engine stage applies it yet`, and the output of the run is unchanged. A directive is never dropped silently.
+
+
+### (unlace) `straightenpairs` -- two aligned stack words as one 8-byte hint
+
+Option `straightenpairs` (default **off**, issue #1170). The stack-layout merge
+(`crates/unlace-middle/src/p6_variables/varmap.rs`, `ScopeLocal::restructure`)
+keeps one `RangeHint` per stack word. With the option on, two adjacent 4-byte
+hints at `sstart` and `sstart + 4`, with `sstart` on an 8-byte boundary, both
+fixed, unlocked, and of unknown or integer metatype, join into one 8-byte hint
+of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
+`join`). The join runs only in the non-overlapping branch, before
+`attempt_join`.
+
+The Hex-Rays callback this mirrors also requires the joined type to read back as
+one whole at the use's offset. unlace does not check that yet: the predicate
+sees no use, so the option is a reading of alignment and adjacency. Measure on
+the run lane before flipping it on by default.

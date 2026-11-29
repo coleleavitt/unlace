@@ -6079,7 +6079,7 @@ moves.
   below the CFA, EBP on i386 8 below, x29 on AArch64 16 below, s0 on RISC-V at
   the CFA; any other register base (an `-fomit-frame-pointer` RSP) moves with
   the body, so that function gets no DWARF stack locals. Every clang -O0 local
-  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfscopes`,
+  used to be placed 16 bytes off and named the wrong slot. (unlace `dwarfbreglocals`, default off) A local whose location is not the plain frame-relative form is classified by `dwarflocation::classify`. A `DW_OP_bregN` on the frame-base register, or a `DW_OP_call_frame_cfa` displacement, names the same stack slot the fbreg form would, and is added as a stack local (`dwarf_breg_locals`). A `DW_OP_implicit_value` local is recorded in `dwarf_const_locals` and surfaces as a `DWARF constant <name> = 0x<bytes>` function-header comment. The commit reads both only when the option is on, and both draw names from their own set, so default locals keep their names. Entry values, `stack_value` computations and implicit pointers are not recorded. (unlace `dwarfscopes`,
   default on, a load-time env bridge `UNLACE_DWARFSCOPES`) Locals nested in
   `DW_TAG_lexical_block` scopes at any depth are collected in document order
   like direct children, and a variable whose location is a location list takes
@@ -6827,6 +6827,13 @@ moves.
   parameter is put in front (IDA's `func_has_stkframe_hole` test, read off the
   function's own epilogue): `_Z2mkii` reads `mk(void *rethidden,int a1,int a2)`
   instead of the shifted `mk(int a0,int a1)`.
+- **Standard container spelling** (`cppstlnames`, `on|off`, default `off`;
+  `crates/unlace-analysis/src/analyzers/demangle/stl.rs` `recognize_stl`, read by
+  `cppsig.rs` `stl_this_class`). With the option on, the `this` of a member of a
+  recognised `std` container (`vector`, `map`, `shared_ptr`, ...) is the canonical
+  spelling of its scope (`std::vector<int>`), taken from the demangled name alone.
+  Anything else keeps the `cppclassargs` or bare-class record. No layout check
+  confirms the container yet.
 - **Template class spelling** (`cppclassargs`, `on|off`, default `off`;
   `crates/unlace-analysis/src/analyzers/demangle/cppsig.rs` `this_class`). The
   `this` of a demangled member function is typed by the class it belongs to. The
@@ -15382,8 +15389,9 @@ the process handle is the current one (`terminates_current`): reading the
 contiguous instructions before the call backward (at most four), the `-1`
 pseudo-handle stored as the first argument (`push -1`, `mov dword [esp],-1`,
 `or rcx,-1`, `mov rcx,-1`), or eax/rax stored as it (`push eax`, `mov
-[esp],eax`, `mov rcx,rax`) after a `call [GetCurrentProcess]` with only constant
-argument stores in between. The CRT's `__invoke_watson` and
+[esp],eax`, `mov rcx,rax`) after a `call [GetCurrentProcess]` with only argument stores and loads into other registers in between.
+The exit code is not checked: an immediate, or on i386 a register pushed or
+stored as `[esp+4]`, may sit on either side of the handle store. The CRT's `__invoke_watson` and
 `__report_gsfailure` end that way and keep a cookie check and a `ret` behind the
 call, so the reachability rule concludes them
 (`tests/stages/terminatecurrent.toml`).
@@ -15855,6 +15863,7 @@ caller-declared-entry precedence.
 
 (unlace) **`LC_DATA_IN_CODE` runs are data to the Listing** (`crates/unlace-analysis/src/loader/machodataincode.rs (data_in_code_ranges)`, always on). clang lays an x86-64 switch's jump table and a Thumb `tbb`/`tbh` table into `__text` after the dispatch, and ARM literal pools between functions, and records each run as a `data_in_code_entry` (`offset`, `length`, `kind` 1 to 5: data, 8/16/32-bit jump table, absolute 32-bit jump table). The Listing build cuts those ranges out of the executable ranges the walk decodes (`listing/mod.rs`), so a table's bytes are neither decoded as instructions nor reach the gap and prologue sweeps; the jump-table readers take their own executable ranges and still read the tables. In a linked image `offset` is a file offset from the Mach-O header and is placed through the section holding it; in an `MH_OBJECT` it is a pre-link address. A table with an entry of any other kind is ignored whole (a dyld-cache image's `dataoff` names another sub-cache file).
 
+(unlace) **API-hash loop hint** (`crates/unlace-decomp/src/infra/apihash/`, option `apihash`, default off). Malware resolves imports at run time by hashing export names (ROR13, DJB2, CRC32) and comparing against a constant. The seed runs on each function's fresh p-code, before the pipeline. It builds a reduced block graph (blocks, successors, and the shift, or and multiply operations, with constant operands) and flags a loop header, a reachable block that dominates one of its predecessors, whose own operations hold a multiply by 33 (DJB2) or a rotate idiom (ROR13). Each finding is a warning on the function. With the option off the seed returns before reading any block, so output is unchanged. The hash constant is not recovered, so findings are not resolved to API names.
 
 ## 1.9 eBPF BTF map typing (`btf_types`)
 

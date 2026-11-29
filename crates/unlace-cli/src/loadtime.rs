@@ -43,6 +43,7 @@ fn binding(name: &str) -> Option<(&'static str, Encoding)> {
         ),
         "goabi" => (goabi::GOABI_ENV, DefaultOn),
         "cil" => (unlace_decomp::cil::CIL_ENV, DefaultOn),
+        "lua" => (unlace_decomp::luachunk::LUA_ENV, DefaultOff),
         "symbolnamechars" => (symbolnamechars::SYMBOLNAMECHARS_ENV, SymbolNameChars),
         "libctypes" => (libctypes::LIBCTYPES_ENV, LibcTypes),
         "dwarfscopes" => (

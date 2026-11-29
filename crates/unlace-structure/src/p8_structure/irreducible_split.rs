@@ -11,8 +11,9 @@
 //! searched in turn, so a multi-entry loop nested in a reducible outer loop is found.
 //!
 //! The duplication is the existing [`Funcdata::node_split_through`] primitive for an entry with one
-//! out-edge, or [`Funcdata::node_split_through_cbranch`] for an entry ending in a two-way
-//! conditional branch (both primitives are also driven by other passes). Each inherits its safety
+//! out-edge, [`Funcdata::node_split_through_cbranch`] for an entry ending in a two-way conditional
+//! branch, or [`Funcdata::node_split_through_switch`] for a switch dispatch (an indirect BRANCHIND
+//! with two or more out-edges). The first two are also driven by other passes. Each inherits its safety
 //! checks: no call, no tied output, and no output read outside the two blocks except through a
 //! successor's MULTIEQUALs or a merge it inserts. An entry that fails a check is left alone and the
 //! next candidate is tried. Each split is logged as an `irreduciblesplit:` warning, and the pass
@@ -235,9 +236,13 @@ fn split_at_entries(data: &mut Funcdata, members: &BTreeSet<BlockId>, entries: &
             continue;
         }
         let split = match size_out {
+            0 => continue,
             1 => data.node_split_through(e, inedge, false),
-            2 => data.node_split_through_cbranch(e, inedge),
-            _ => continue,
+            2 => match data.node_split_through_cbranch(e, inedge) {
+                Ok(bprime) => Ok(bprime),
+                Err(_) => data.node_split_through_switch(e, inedge),
+            },
+            _ => data.node_split_through_switch(e, inedge),
         };
         if split.is_ok() {
             return true;

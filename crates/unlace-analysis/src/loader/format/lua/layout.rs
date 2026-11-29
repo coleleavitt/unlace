@@ -52,6 +52,10 @@ pub struct LuaLayout {
     pub functions: Vec<LuaFunctionLayout>,
     /// Every distinct string constant, in first-use order.
     pub strings: Vec<LuaStringLayout>,
+    /// One past the last code byte placed; the code region spans [LUA_CODE_BASE, code_end).
+    pub code_end: u64,
+    /// One past the last string byte placed; the pool spans [LUA_STRING_BASE, string_end).
+    pub string_end: u64,
     string_index: BTreeMap<Vec<u8>, u64>,
 }
 
@@ -76,6 +80,8 @@ impl LuaLayout {
             ordinal: 0,
         };
         place(&chunk.main, 0, &mut cursor, &mut layout)?;
+        layout.code_end = cursor.code;
+        layout.string_end = cursor.strings;
         Ok(layout)
     }
 

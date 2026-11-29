@@ -5860,6 +5860,12 @@ summary = "Extend the `ptrfromuse` walk from function inputs to a pointer-width 
 use_when = "Turn on for stripped code where a pointer a callee returns or a structure member holds prints as `long v1` with every access cast (`*(unsigned long *)(v1 + 0x10)`): on twelve DecBench O2-noinline binaries 53% of these expression casts are on such call results and loaded words. Leave off to keep upstream's integer declaration of those values."
 example = "option ptrfromlocal on"
 
+source_decompiler = "unlace"
+inspiration = "Hex-Rays types a pointer from its loads instead of casting each use (notes/ida-gap/hexrays-ctree-printer.md row 1)"
+change_kind = "type-inference"
+tier = "transform"
+symptoms = "a call result declared long and dereferenced as *(T *)(v1 + k)|a pointer loaded from a structure is declared long and cast at every use"
+
 [[settable]]
 option = "ptrfromscaled"
 values = "on|off"
@@ -5878,11 +5884,6 @@ inspiration = "Original unlace type_infer detect_array_strides (issue #1356): an
 change_kind = "type-inference"
 tier = "transform"
 symptoms = "a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast|a[i] over a 4 byte array prints as a byte offset on an -O2 loop"
-source_decompiler = "unlace"
-inspiration = "Hex-Rays types a pointer from its loads instead of casting each use (notes/ida-gap/hexrays-ctree-printer.md row 1)"
-change_kind = "type-inference"
-tier = "transform"
-symptoms = "a call result declared long and dereferenced as *(T *)(v1 + k)|a pointer loaded from a structure is declared long and cast at every use"
 
 [[settable]]
 option = "charptr"

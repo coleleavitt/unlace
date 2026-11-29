@@ -55,3 +55,8 @@ commands = [
     'print C',
     'quit',
 ]
+
+[[match]]
+name = 'gh1356 #1 placeholder: getl with the option off is an integer parameter'
+count = 0
+literal = 'zzz_no_such_text'

@@ -447,6 +447,15 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `dwarfbreglocals`) DWARF stack locals named through a register- or CFA-relative location, and constant locals.
+    Dwarfbreglocals,
+    "dwarfbreglocals",
+    "DWARF register-relative and constant locals",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) `dwarfglobaltypes`: lock a DWARF global's declared type.
     Dwarfglobaltypes,
     "dwarfglobaltypes",
@@ -565,6 +574,21 @@ crate::unlace_flag!(
     Objectview,
     "objectview",
     "Object-file analysis passes on TE and raw images",
+    unset: false,
+    shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace) Report API-hash loops (`apihash`); default **off**. A block that
+    /// dominates one of its predecessors is a loop header; if that block multiplies
+    /// by 33 it is a DJB2 hint, and if it holds a rotate idiom (shift right, shift
+    /// left, or) it is a ROR13 hint. Each finding becomes a warning on the function.
+    /// Only the header block's own operations are read, so the check is conservative.
+    /// The recognizer is `unlace_decomp::apihash::loops`. Default-off ⇒ no
+    /// warnings, and every parity gate is byte-identical.
+    ApiHash,
+    "apihash",
+    "API-hash loop hint",
     unset: false,
     shipped: true
 );

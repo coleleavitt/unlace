@@ -1676,6 +1676,16 @@ at the match (01 §1.4).
   a frame or funclet convention as an argument and no spec model states one, so
   a second, whole-image piece of evidence is required.
 
+  (unlace `calleereginputs x64`, default off) The `x64` value counts the register
+arguments of a direct call to a 64-bit x86 callee. The callee's opening paths are
+walked as on x86-32, over RDI, RSI, RDX, RCX, R8 and R9, and the registers read before
+written are classified by `x64abi.rs` (`classify`): a System V prefix must start at RDI,
+a Microsoft x64 prefix at RCX and name no RDI or RSI, and anything else names no
+convention and counts zero. The count (`argument_registers`) is the only output: it
+sets `callee_arg_registers`, which the stack-argument sharing rule reads. No call model
+is named, so a call with register parameters prints as before. Measured: see the PR
+that added the option; nothing else in the pipeline reads the count.
+
   (unlace `calleereginputs custom`) The `custom` value adds the callee-saved
   registers EBX, ESI and EDI as custom arguments where a two-sided rule holds,
   and it acts only in a whole-binary callee-first run (`decompile-all`,
@@ -2017,6 +2027,11 @@ at the match (01 §1.4).
   no analysis has recorded a callee's `RET n` in its prototype, and a callee
   that pops its arguments is described with `option extrapop <n> <name>`. `option spsolve off` restores the planted constants and the
   decoded fall-throughs.
+  `option spsolvewrite on` (default off) also records, on the function's
+  override, the stack-pointer delta the solve pins at each instruction that
+  sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
+  and flows the function again once when that changes the record. Nothing reads
+  the record yet, so the output is unchanged.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared

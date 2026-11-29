@@ -171,6 +171,7 @@ unlace_options! { self, p1;
     "fieldtype" => registered!(crate::coreoptions::FieldType),
     "chkstkdarwin" => registered!(crate::coreoptions::ChkstkDarwin),
     "spsolve" => registered!(crate::coreoptions::SpSolve),
+    "spsolvewrite" => registered!(crate::coreoptions::SpSolveWrite),
     "sppin" => {
         let pins = crate::spsolve::parse_stack_pins(p1)?;
         let count = pins.len();
@@ -278,6 +279,7 @@ unlace_options! { self, p1;
     "pairparam" => registered!(crate::borrowcompare::PairParams),
     "pairbranch" => registered!(crate::borrowcompare::PairBranch),
     "armpairparam" => registered!(crate::armpairparam::ArmPairParams),
+    "straightenpairs" => registered!(crate::straightenpairs::StraightenPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
     "narrowret" => registered!(crate::narrowret::NarrowRet),
@@ -319,6 +321,7 @@ unlace_options! { self, p1;
     "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
+    "domemit" => registered!(crate::region_structurer::DomEmit),
     "regionifthenfalse" => registered!(crate::region_structurer::RegionIfThenFalse),
     "outline" => registered!(crate::outline::OutlineOption),
     "condfold" => registered!(crate::condfold::CondFold),
@@ -472,6 +475,7 @@ unlace_options! { self, p1;
     "callbacktype" => registered!(crate::callbacktype::CallbackTypeMode),
     "cortexmpriv" => registered!(crate::cortexmpriv::Cortexmpriv),
     "acleintrinsics" => registered!(crate::memtag::AcleIntrinsics),
+    "riscvcsr" => registered!(crate::riscvcsr::RiscvCsr),
     "barrierintrinsics" => registered!(crate::printc::BarrierIntrinsics),
     "dedupvardecls" => registered!(crate::dedupvardecls::DedupVarDecls),
     "renumberlocals" => registered!(crate::renumberlocals::RenumberLocals),
@@ -603,6 +607,11 @@ unlace_options! { self, p1;
         self.load_options_mut().cil = crate::options::on_or_off(p1)?;
         Ok(msg)
     },
+    "lua" => {
+        let msg = crate::luachunk::lua_message(p1)?;
+        self.load_options_mut().lua = crate::options::on_or_off(p1)?;
+        Ok(msg)
+    },
     "dyldcrossrefs" => {
         let msg = crate::dyldcache::dyldcrossrefs_message(p1)?;
         self.load_options_mut().dyldcrossrefs = crate::options::on_or_off(p1)?;
@@ -629,7 +638,9 @@ unlace_options! { self, p1;
     "irverify" => registered!(crate::irverifyopt::IrVerifyPasses),
     "cppsig" => registered!(crate::cppsig::CppSigMode),
     "cppclassargs" => registered!(crate::cppsig::CppClassArgs),
+    "cppstlnames" => registered!(crate::cppsig::CppStlNames),
     "dwarfglobaltypes" => registered!(crate::analysisgates::Dwarfglobaltypes),
+    "dwarfbreglocals" => registered!(crate::analysisgates::Dwarfbreglocals),
     "dwarfdecls" => registered!(crate::analysisgates::Dwarfdecls),
     "dwarfenumtypedef" => {
         let (val, msg) = <crate::analysisgates::DwarfEnumTypedef as crate::optionset::UnlaceOption>::parse(p1)?;
@@ -664,6 +675,7 @@ unlace_options! { self, p1;
     "objectview" => {
         registered!(crate::analysisgates::Objectview)
     },
+    "apihash" => registered!(crate::analysisgates::ApiHash),
     "noreturn_disc" => {
         registered!(crate::analysisgates::NoreturnDisc)
     },

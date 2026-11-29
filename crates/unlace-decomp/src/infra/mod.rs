@@ -4,6 +4,7 @@
 //! `lib.rs` so public paths (`unlace_decomp::<module>`) are unchanged.
 
 pub mod analyzesigs;
+pub mod apihash;
 #[cfg(test)]
 mod bandb_tests;
 pub mod callgraph;

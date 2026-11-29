@@ -69,6 +69,16 @@
 //! still hold with each pop fixed at its value ([`verified`]). That is the
 //! check on the pops that `spread` copies between calls of one callee.
 //!
+//! # The write-back
+//!
+//! An unknown of an instruction that sets the stack pointer to something the
+//! walk cannot read ([`Var::Free`]) that the system pins is that instruction's
+//! stack-pointer delta: the stack pointer after it, relative to the entry stack
+//! pointer. With `option spsolvewrite` on those deltas are recorded on the
+//! function's override ([`Override::insert_stack_writeback`]), and the function
+//! is flowed again once when that changes the record. Nothing reads the record
+//! yet, so the output does not change.
+//!
 //! # What it will not do
 //!
 //! * A call that ends its block and whose callee's code is not available (an
@@ -1107,9 +1117,14 @@ fn is_pop(v: Rat, slot: i64) -> bool {
     v.d == 1 && v.n > 0 && v.n % slot == 0 && v.n <= MAX_POP
 }
 
-/// The verdict for every call spec of `data`, or `None` when the model is
-/// consistent as it stands or the system has no solution.
-fn solve_calls(data: &Funcdata, sp: &Address, size: int4) -> Option<Vec<Verdict>> {
+/// The verdict for every call spec of `data` and the stack-pointer deltas the
+/// solve pins at its free instructions, or `None` when the model is consistent
+/// as it stands or the system has no solution.
+fn solve_calls(
+    data: &Funcdata,
+    sp: &Address,
+    size: int4,
+) -> Option<(Vec<Verdict>, Vec<(Address, int4)>)> {
     let mut tracker = Tracker {
         data,
         reg: sp.get_space()?.clone(),
@@ -1134,7 +1149,12 @@ fn solve_calls(data: &Funcdata, sp: &Address, size: int4) -> Option<Vec<Verdict>
     tracker.vars.clear();
     tracker.var_of.clear();
     let mut eqs = tracker.equations(true)?;
-    let Tracker { sites, vars, .. } = tracker;
+    let Tracker {
+        sites,
+        vars,
+        var_of,
+        ..
+    } = tracker;
     let calls: Vec<(usize, usize, Site)> = vars
         .iter()
         .enumerate()
@@ -1182,8 +1202,10 @@ fn solve_calls(data: &Funcdata, sp: &Address, size: int4) -> Option<Vec<Verdict>
             _ => {}
         }
     }
-    if let Some(pops) =
-        eliminate_signed(&eqs, &nonneg).and_then(|solved| read_pops(data, &calls, &solved, size))
+    let solved = eliminate_signed(&eqs, &nonneg);
+    if let Some(pops) = solved
+        .as_deref()
+        .and_then(|solved| read_pops(data, &calls, solved, size))
     {
         for (i, extra) in pops {
             if verdicts[i] == Verdict::Keep {
@@ -1196,10 +1218,38 @@ fn solve_calls(data: &Funcdata, sp: &Address, size: int4) -> Option<Vec<Verdict>
     if !verified(&eqs, &calls, &verdicts, &nonneg) {
         return None;
     }
-    verdicts
+    let writeback = solved
+        .map(|solved| stack_writeback(data, &var_of, &vars, &solved))
+        .unwrap_or_default();
+    Some((verdicts, writeback))
+}
+
+/// The stack-pointer deltas the solve pins at the instructions that set the
+/// stack pointer to something the walk cannot read: the value of such an
+/// unknown is the stack pointer after its instruction, relative to the entry
+/// stack pointer. Only whole values that fit the stack pointer are kept, sorted
+/// by address.
+fn stack_writeback(
+    data: &Funcdata,
+    var_of: &HashMap<OpId, u32>,
+    vars: &[Var],
+    solved: &[Option<Rat>],
+) -> Vec<(Address, int4)> {
+    let mut out: Vec<(Address, int4)> = var_of
         .iter()
-        .any(|v| *v != Verdict::Keep)
-        .then_some(verdicts)
+        .filter(|(_, v)| matches!(vars.get(**v as usize), Some(Var::Free)))
+        .filter_map(|(op, v)| {
+            let value = solved.get(*v as usize).copied().flatten()?;
+            if value.d != 1 {
+                return None;
+            }
+            let delta = int4::try_from(value.n).ok()?;
+            let at = data.obank().get(*op)?.get_addr().clone();
+            Some((at, delta))
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }
 
 /// Do the equations still hold with every pop the verdicts state fixed at its
@@ -1309,8 +1359,22 @@ pub fn settle(data: &mut Funcdata, sp: &Address, size: int4) -> bool {
     {
         return false;
     }
-    let verdicts = solve_calls(data, sp, size);
+    let solved = solve_calls(data, sp, size);
+    let (verdicts, writeback) = match solved {
+        Some((verdicts, writeback)) => (Some(verdicts), writeback),
+        None => (None, Vec::new()),
+    };
     let mut restart = false;
+    if data
+        .get_arch()
+        .unlace_options
+        .get::<crate::coreoptions::SpSolveWrite>()
+        .0
+    {
+        for (at, delta) in writeback {
+            restart |= data.get_override_mut().insert_stack_writeback(at, delta);
+        }
+    }
     for i in 0..data.num_calls() {
         let fc = data.get_call_specs(i);
         let model = fc.get_extra_pop();

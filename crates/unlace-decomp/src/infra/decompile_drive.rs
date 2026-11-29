@@ -413,6 +413,14 @@ impl FlowEnvironment for ArchFlowEnv {
     /// (unlace `octeoneffects`) Upstream's ll/sc/sync fixups, registered at
     /// bootstrap like `cortexmpriv`'s, replace their Octeon operation only under
     /// `off`.
+    fn userop_name(&self, userop_index: unlace_base::types::uintb) -> Option<String> {
+        let id = u32::try_from(userop_index).ok()?;
+        self.arch()
+            .userops
+            .get_op(id)
+            .map(|uo| String::from_utf8_lossy(uo.get_name()).into_owned())
+    }
+
     fn is_injected_userop(&self, userop_index: unlace_base::types::uintb) -> bool {
         // C++ `glb->userops.getOp(in0)->getType() == UserPcodeOp::injected`.
         //
@@ -2923,6 +2931,8 @@ fn decompile_func_full_with_objects_inner(
         crate::calleememory::seed(arch, &mut fd);
         // (unlace `honestgaps`) The prototypes the load withheld that this function meets.
         crate::honestgaps::seed(arch, &mut fd);
+        // (unlace `apihash`) Hash loops in the fresh p-code, reported behind the option.
+        crate::apihash::seed(arch, &mut fd);
         // (unlace `evmselectors`) The Solidity dispatcher entries the option names.
         crate::evmselectornames::seed(arch, &mut fd);
         // Report a pass panic as a per-function failure at the driver boundary.

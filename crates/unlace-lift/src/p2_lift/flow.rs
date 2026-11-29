@@ -218,6 +218,12 @@ pub trait FlowEnvironment {
     /// queued onto `injectlist` and replaced by its callother-fixup p-code in
     /// `inject_pcode` (e.g. the MIPS `setISAMode` no-op that, once injected as a
     /// dead COPY, is dead-code-eliminated).
+    /// (unlace `antidebug`) The name of user-op `userop_index`, when the
+    /// environment has a user-op table. The W3 shell has none.
+    fn userop_name(&self, _userop_index: uintb) -> Option<String> {
+        None
+    }
+
     fn is_injected_userop(&self, _userop_index: uintb) -> bool {
         false
     }
@@ -1980,7 +1986,8 @@ following this call as a branch"
                     if self.env.is_injected_userop(index) {
                         self.injectlist.push(curop);
                     }
-                    crate::antidebug::warn_userop_probe(&mut self.data, curop);
+                    let uname = self.env.userop_name(index);
+                    crate::antidebug::warn_userop_probe(&mut self.data, curop, uname.as_deref());
                 }
                 _ => {}
             }
@@ -2580,6 +2587,9 @@ truncating the fall-through here"
                 insn_ops.insert(0, first);
             }
             (self.data.hooks().retpushedhalf_observe_instruction)(&mut self.data, &insn_ops);
+            if flowoverride == crate::overrides::flow_type::NONE {
+                super::riscvcsr::rewrite(&mut self.data, &mut insn_ops);
+            }
             if flowoverride == crate::overrides::flow_type::NONE {
                 super::atomicxadd::observe(&mut self.data, &insn_ops);
             }

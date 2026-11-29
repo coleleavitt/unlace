@@ -209,7 +209,7 @@ impl PrintC {
             .into_iter()
             .find(|&(reg, _)| {
                 arch.translate().get_register_data(reg).is_ok_and(|r| {
-                    r.size == base.get_size()
+                    i64::from(r.size) == i64::from(base.get_size())
                         && r.offset == base.get_offset()
                         && r.space.as_ref().map(|s| s.get_index())
                             == Some(base.get_space().get_index())

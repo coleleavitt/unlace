@@ -253,6 +253,10 @@ pub struct Override {
     /// pointer has on entry to the instruction at the address. Recorded only; no
     /// pass reads them yet.
     stack_pins: BTreeMap<Address, int4>,
+    /// (unlace `spsolvewrite`) The stack-pointer delta the whole-function solve
+    /// pins at each instruction that sets the stack pointer to something unreadable.
+    /// Recorded only; no pass reads it yet.
+    stack_writeback: BTreeMap<Address, int4>,
     /// (unlace `formatstring`) Call points whose prototype override is a resolved
     /// format string, installed with an open tail it sheds after P4.
     format_calls: BTreeSet<Address>,
@@ -287,6 +291,7 @@ impl Override {
         self.msvc_cookie_calls.clear();
         self.no_return_calls.clear();
         self.stack_pins.clear();
+        self.stack_writeback.clear();
         self.format_calls.clear();
         self.persist_calls_off = false;
         self.outputtypelock.clear();
@@ -450,6 +455,17 @@ impl Override {
     /// (unlace `stkpnt`) Every stack-pointer pin, in address order.
     pub fn stack_pins(&self) -> impl Iterator<Item = (&Address, &int4)> {
         self.stack_pins.iter()
+    }
+
+    /// (unlace `spsolvewrite`) Record the stack-pointer delta the solve gives the
+    /// instruction at `addr`; `true` when that changes what is recorded there.
+    pub fn insert_stack_writeback(&mut self, addr: Address, delta: int4) -> bool {
+        self.stack_writeback.insert(addr, delta) != Some(delta)
+    }
+
+    /// (unlace `spsolvewrite`) Every recorded write-back delta, in address order.
+    pub fn stack_writeback(&self) -> impl Iterator<Item = (&Address, &int4)> {
+        self.stack_writeback.iter()
     }
 
     /// Has the late `/GS` recognizer seeded this exact call site?

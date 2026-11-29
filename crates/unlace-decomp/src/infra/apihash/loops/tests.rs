@@ -1,5 +1,5 @@
+use super::super::HashAlgo;
 use super::*;
-use crate::analyzers::apihash::HashAlgo;
 
 fn block(id: u32, succ: &[u32], ops: Vec<HashOp>) -> HashBlock {
     HashBlock {

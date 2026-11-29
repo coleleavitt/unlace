@@ -59,6 +59,7 @@ pub mod loader;
 pub mod loadimage_cil;
 pub mod loadimage_class;
 pub mod loadimage_dex;
+pub mod loadimage_lua;
 pub mod loadimage_mz;
 pub mod loadimage_object;
 pub mod loadimage_te;

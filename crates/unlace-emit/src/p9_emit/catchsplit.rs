@@ -94,6 +94,22 @@ fn block_reads_exception(fd: &Funcdata, blk: BlockId) -> bool {
     false
 }
 
+/// Debug aid: appends one line to the file named by `UNLACE_CATCHSPLIT_DEBUG` (stderr is
+/// not visible through the CLI's decompile).
+fn debug_line(line: &str) {
+    let Some(path) = std::env::var_os("UNLACE_CATCHSPLIT_DEBUG") else {
+        return;
+    };
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
 /// Debug aid (`UNLACE_CATCHSPLIT_DEBUG`): the handler's block tree with each leaf's op codes.
 fn debug_shape(fd: &Funcdata, blk: BlockId, depth: usize) {
     let sb = fd.sblocks_ref();
@@ -116,14 +132,14 @@ fn debug_shape(fd: &Funcdata, blk: BlockId, depth: usize) {
             cur = fd.bb_op_next(op);
         }
     }
-    eprintln!(
+    debug_line(&format!(
         "{:indent$}{:?} size={} ops:{}",
         "",
         ty,
         n,
         ops,
         indent = depth * 2
-    );
+    ));
     if depth < 4 {
         for i in 0..n {
             debug_shape(fd, sb.block(blk).get_block(i), depth + 1);
@@ -252,10 +268,9 @@ pub fn split(
 ) -> Option<(Vec<CatchArm>, Option<BlockId>)> {
     // The handler is its last block; the blocks before it are setup the catches repeat.
     let (&top, pre) = handler.split_last()?;
-    if std::env::var_os("UNLACE_CATCHSPLIT_DEBUG").is_some() {
-        for &b in handler {
-            debug_shape(fd, b, 0);
-        }
+    debug_line(&format!("split pad={pad:#x} handler={}", handler.len()));
+    for &b in handler {
+        debug_shape(fd, b, 0);
     }
     let sb = fd.sblocks_ref();
     let (own, mut cur): (Vec<BlockId>, BlockId) = match sb.block(top).get_type() {
@@ -281,6 +296,7 @@ pub fn split(
     let mut tests: Vec<(i64, BlockId)> = Vec::new();
     while sb.block(cur).get_type() == BlockType::If {
         let Some((k, eq, ne)) = selector_test(fd, cur) else {
+            debug_line(&format!("test fails at {:?}", sb.block(cur).get_type()));
             break;
         };
         tests.push((k, eq));
@@ -289,6 +305,11 @@ pub fn split(
             return None;
         }
     }
+    debug_line(&format!(
+        "tests={} rest_reads={}",
+        tests.len(),
+        reads_selector(fd, cur)
+    ));
     if tests.is_empty() || reads_selector(fd, cur) {
         return None;
     }

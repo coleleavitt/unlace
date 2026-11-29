@@ -428,6 +428,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Source-line comments from eBPF `.BTF.ext` line info (`btf_lines`);
+    /// default **off** — it adds `file:line` comments to the output.
+    BtfLines,
+    "btf_lines",
+    "BPF .BTF.ext source-line comment pass",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Drop the parameters a `DW_CC_nocall` DWARF subprogram no longer
     /// receives (option `dwarfnocall`).
     Dwarfnocall,
@@ -489,6 +499,16 @@ crate::unlace_flag!(
     DwarfOnDemand,
     "dwarfondemand",
     "DWARF on-demand type import",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace) `dwarflambda`: a DWARF lambda's operator() takes the enclosing function as
+    /// its scope; the loader reads `UNLACE_DWARFLAMBDA`.
+    DwarfLambda,
+    "dwarflambda",
+    "DWARF lambda scopes",
     unset: false,
     shipped: false
 );

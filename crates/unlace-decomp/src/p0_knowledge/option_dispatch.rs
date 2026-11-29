@@ -281,6 +281,7 @@ unlace_options! { self, p1;
     "pairbranch" => registered!(crate::borrowcompare::PairBranch),
     "armpairparam" => registered!(crate::armpairparam::ArmPairParams),
     "straightenpairs" => registered!(crate::straightenpairs::StraightenPairs),
+    "registerpairs" => registered!(crate::registerpairs::RegisterPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
     "narrowret" => registered!(crate::narrowret::NarrowRet),
@@ -455,6 +456,7 @@ unlace_options! { self, p1;
     "alloca" => registered!(crate::alloca::AllocaCalls),
     "boolbyte" => registered!(crate::boolbyte::BoolByte),
     "charbyte" => registered!(crate::charbyte::CharByte),
+    "objwiden" => registered!(crate::objectwiden::ObjectWiden),
     "castarith" => registered!(crate::coreoptions::CastArith),
     "castindex" => registered!(crate::coreoptions::CastIndex),
     "ptrfromuse" => registered!(crate::ptrfromuse::PtrFromUseMode),
@@ -637,6 +639,7 @@ unlace_options! { self, p1;
         registered!(crate::analysisgates::DwarfLines)
     },
     "btf_types" => registered!(crate::analysisgates::BtfTypes),
+    "btf_lines" => registered!(crate::analysisgates::BtfLines),
     "dwarfnocall" => registered!(crate::analysisgates::Dwarfnocall),
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),
@@ -652,6 +655,12 @@ unlace_options! { self, p1;
     "dwarfenumtypedef" => {
         let (val, msg) = <crate::analysisgates::DwarfEnumTypedef as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().dwarfenumtypedef = val.0;
+        self.unlace_options.set(val);
+        Ok(msg)
+    },
+    "dwarflambda" => {
+        let (val, msg) = <crate::analysisgates::DwarfLambda as crate::optionset::UnlaceOption>::parse(p1)?;
+        self.load_options_mut().dwarflambda = val.0;
         self.unlace_options.set(val);
         Ok(msg)
     },

@@ -139,6 +139,19 @@ Two `--assert` directives override the merge decision for one named variable. Bo
 
 A `split` or `map` that matches no instance is reported as a console warning (`stablenames::directive_report`) after the decompile, since it changed nothing. A run shows whether each one fires on a real binary.
 
+### (unlace) `registerpairs` -- two 4-byte registers as one 8-byte value
+
+Option `registerpairs` (default **off**, issue #1170). The default merge refuses
+two partial pieces of one value (`merge_test_required`, piece-size rule). With
+the option on, the two halves of a `PIECE` whose output is 8 bytes may merge:
+`MergeContext::register_pair_joinable` answers for such a pair, the rule is
+skipped for that pair only, and `Merge::merge_register_pairs` (run after
+`merge_adjacent` in `ActionMergeAdjacent`) merges it through the existing
+piece-group merge. The size test is `registerpairs::is_pair_sizes`. Unit tests
+cover the size test and the piece rule on a mock context.
+
+Measure before flipping the option on by default.
+
 
 ## 6.x Address and arithmetic guard (phi and COPY)
 

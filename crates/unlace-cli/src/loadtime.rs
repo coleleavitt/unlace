@@ -55,6 +55,7 @@ fn binding(name: &str) -> Option<(&'static str, Encoding)> {
             DefaultOn,
         ),
         "dwarfondemand" => (loadoptions::DWARFONDEMAND_ENV, DefaultOff),
+        "dwarflambda" => (loadoptions::DWARFLAMBDA_ENV, DefaultOff),
         "calltargettype" => (calltargettype::CALLTARGETTYPE_ENV, DefaultOn),
         "macho-arm64e" => (macho_arm64e::MACHO_ARM64E_ENV, DefaultOn),
         "sourcelang" => (sourcelang::SOURCELANG_ENV, SourceLang),

@@ -4364,6 +4364,12 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
                 .get::<unlace_decomp::analysisgates::BtfTypes>()
                 .0
         }
+        // Default-OFF (adds comment lines): gated by `btf_lines`.
+        "btf_lines" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::BtfLines>()
+                .0
+        }
         "cvftrace" => {
             arch.unlace_options
                 .get::<unlace_decomp::analysisgates::CvfTrace>()

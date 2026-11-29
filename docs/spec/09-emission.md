@@ -2618,7 +2618,7 @@ prints as `vget[q]_lane_<t>(v, n)`. At `all`, the flow walk also runs `fuse_neon
   becomes one built-in (`vaddq_s32`; integer lanes print signed);
 - a run of lane COPYs of one scalar covering a register becomes `vdup[q]_n_s<bits>`.
 
-(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(..)` when a `keccak256` user op computes the slot (a def-chain walk of at most six ops; `array(..)` when the hash preimage is one 32-byte word), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
+(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(key, slot)` when a `keccak256` user op computes the slot from a 64-byte preimage whose two words are stored in the hash's own block (a def-chain walk of at most six ops; `mapping(..)` with the slot operand otherwise, `array(..)` when the hash preimage is one 32-byte word), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
 
 (unlace `wideconst`, default on) A constant wider than 64 bits that the lifter built from
 pieces prints as one hexadecimal literal (`crates/unlace-emit/src/p9_emit/wideconst.rs`).
@@ -5311,7 +5311,12 @@ the AVX-512F and AVX-512BW forms always read a 512-bit source
 `_mm512_cvtusepi32_epi16`), and the VL forms read a 128- or 256-bit source under
 one SLEIGH name, so the printer passes the widest input's size (`intrinsic_sized`)
 and they print as `_mm_cvtepi32_epi8` (xmm source) or `_mm256_cvtepi32_epi8`
-(ymm source). The VL mask forms take the same prefix. The same-width float conversions (`vcvtdq2ps` → `_mm256_cvtepi32_ps`,
+(ymm source). The VL mask forms take the same prefix. The masked register forms of
+`vcompresspd` and `vcompressps` (AVX-512F and VL) print as `_mm<W>_mask_compress_<ty>`:
+the SLEIGH call passes the merge base, the mask and the source, so the order is
+`(src, k, a)`. Under `{z}` the merge base is zero, so the zeroing form prints with a
+zero `src` argument. The store forms keep the raw name, because they share the SLEIGH
+name with two operands. The same-width float conversions (`vcvtdq2ps` → `_mm256_cvtepi32_ps`,
 `vcvtps2dq` → `_mm256_cvtps_epi32`, `vcvttps2dq` → `_mm256_cvttps_epi32`, AVX and
 AVX2, 128 and 256 bits) are named. Their input and result differ in element
 kind, so the input kind comes from a second table (`vector_userop_in_kinds`), and

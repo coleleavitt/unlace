@@ -1238,7 +1238,13 @@ impl PrintC {
                 crate::printlanguage::SyntaxHighlight::funcname_color,
                 op_key(op),
             ));
-            self.push_vn_ir(fd, arch, access.slot, op);
+            if let Some((key, base)) = access.mapping_args {
+                self.push_vn_ir(fd, arch, key, op);
+                self.push_op(&tokens::COMMA, Some(op_key(op)));
+                self.push_vn_ir(fd, arch, base, op);
+            } else {
+                self.push_vn_ir(fd, arch, access.slot, op);
+            }
         }
         if let Some(value) = access.value {
             self.push_vn_ir(fd, arch, value, op);

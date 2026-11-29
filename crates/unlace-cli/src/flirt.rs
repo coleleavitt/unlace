@@ -19,7 +19,7 @@ use std::path::Path;
 use unlace_analysis::flirt::flirtpat::{
     FuncPattern, Target, pattern_collisions, patterns_from_object, write_pat,
 };
-use unlace_analysis::flirt::flirtsig::build_sig;
+use unlace_analysis::flirt::flirtsig::{NO_LIBRARY_MODULES, build_sig};
 use unlace_analysis::flirt::flirtvalidate::validate_sig;
 use unlace_analysis::flirt::inspect::{SigSummary, summarize_sig};
 use unlace_analysis::protos::til::{Til, is_til};
@@ -45,7 +45,9 @@ pub fn run(argv: &[String]) -> i32 {
         Some("make") => match make(&argv[1..]) {
             Ok(()) => 0,
             Err((status, e)) => {
-                eprintln!("unlace flirt make: {e}");
+                if !e.is_empty() {
+                    eprintln!("unlace flirt make: {e}");
+                }
                 if status == 2 {
                     usage();
                 }
@@ -202,7 +204,14 @@ fn make(argv: &[String]) -> Result<(), (i32, String)> {
     }
 
     let Some(sig) = sig else { return Ok(()) };
-    let built = built.map_err(|e| (1, e))?;
+    let built = match built {
+        Ok(built) => built,
+        Err(e) if e == NO_LIBRARY_MODULES => {
+            eprintln!("{NO_LIBRARY_MODULES}");
+            return Err((1, String::new()));
+        }
+        Err(e) => return Err((1, e)),
+    };
     for c in &built.collisions {
         eprintln!(
             "unlace flirt make: collision: {} are not told apart; left out of {sig}",

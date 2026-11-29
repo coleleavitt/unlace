@@ -1,5 +1,5 @@
 use super::*;
-use crate::block::{BlockKind, FlowBlock};
+use crate::block::{BlockKind, BlockType, FlowBlock};
 
 fn graph(n: usize, edges: &[(usize, usize)]) -> (BlockGraph, BlockId, Vec<BlockId>) {
     let mut g = BlockGraph::new();
@@ -302,4 +302,286 @@ fn shape_lowering_reaches_every_block_with_at_most_two_exits() {
             assert!(outs <= 2, "seed {seed}: block {b} has {outs} exits");
         }
     }
+}
+
+/// (unlace, #1257) Seeded random CFG for the structurer replay: node 0 is the entry, the last
+/// node returns, and every other node jumps to one block or branches to two distinct blocks.
+fn random_cfg(rng: &mut ShapeRng) -> Vec<Vec<usize>> {
+    let n = 3 + rng.below(6) as usize;
+    (0..n)
+        .map(|i| {
+            if i == n - 1 {
+                return Vec::new();
+            }
+            let pick = |rng: &mut ShapeRng| loop {
+                let j = rng.below(n as u64) as usize;
+                if j != i {
+                    return j;
+                }
+            };
+            let first = pick(rng);
+            if rng.below(2) == 0 {
+                return vec![first];
+            }
+            let mut second = pick(rng);
+            while second == first {
+                second = pick(rng);
+            }
+            vec![first, second]
+        })
+        .collect()
+}
+
+/// Builds the CFG as a graph of `Copy` leaves (one per node) and returns the copy-original
+/// id of each leaf mapped back to its CFG index, so a structured tree can be read back.
+fn lower_cfg(
+    cfg: &[Vec<usize>],
+) -> (
+    BlockGraph,
+    BlockId,
+    std::collections::BTreeMap<BlockId, usize>,
+) {
+    let mut g = BlockGraph::new();
+    let root = g.arena.insert(FlowBlock::new_kind(BlockKind::Graph));
+    g.root = Some(root);
+    let leaves: Vec<BlockId> = (0..cfg.len()).map(|_| g.new_block(root)).collect();
+    for (i, outs) in cfg.iter().enumerate() {
+        for &j in outs {
+            g.add_edge(leaves[i], leaves[j]);
+        }
+    }
+    let mut origin = std::collections::BTreeMap::new();
+    for (i, &leaf) in leaves.iter().enumerate() {
+        let original = g.arena.insert(FlowBlock::new_kind(BlockKind::Graph));
+        *g.block_mut(leaf).kind_mut() = BlockKind::Copy {
+            copy: Some(original),
+        };
+        origin.insert(original, i);
+    }
+    (g, root, origin)
+}
+
+/// How a replay ended. `Unsupported` marks a structured tree the replay does not model
+/// (gotos, switches, do-while, infinite loops, short-circuit conditions); such trees are skipped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stop {
+    Return,
+    Limit,
+    Done,
+    Unsupported,
+}
+
+const TRACE_LIMIT: usize = 64;
+
+/// Replays the CFG itself: one decision per two-way node, taken from `stream` in CFG orientation.
+fn run_cfg(cfg: &[Vec<usize>], stream: &[usize]) -> (Vec<usize>, Stop) {
+    let mut trace = Vec::new();
+    let mut at = 0;
+    let mut cursor = 0;
+    loop {
+        trace.push(at);
+        if trace.len() == TRACE_LIMIT {
+            return (trace, Stop::Limit);
+        }
+        match cfg[at].len() {
+            0 => return (trace, Stop::Return),
+            1 => at = cfg[at][0],
+            _ => {
+                at = cfg[at][stream[cursor]];
+                cursor += 1;
+            }
+        }
+    }
+}
+
+/// Replays a structured tree against the same CFG and decision stream. Whether a branch enters
+/// its then-clause is decided by the CFG target, not by the edge order the structurer left, so
+/// the replay does not depend on how negated conditions were oriented.
+struct Replay<'a> {
+    g: &'a BlockGraph,
+    cfg: &'a [Vec<usize>],
+    origin: &'a std::collections::BTreeMap<BlockId, usize>,
+    stream: &'a [usize],
+    trace: Vec<usize>,
+    cursor: usize,
+}
+
+impl Replay<'_> {
+    fn leaf(&mut self, id: BlockId) -> Result<usize, Stop> {
+        let g = self.g;
+        if g.block(id).get_type() != BlockType::Copy {
+            return Err(Stop::Unsupported);
+        }
+        let at = match g.block(id).get_copy().and_then(|c| self.origin.get(&c)) {
+            Some(&at) => at,
+            None => return Err(Stop::Unsupported),
+        };
+        self.trace.push(at);
+        if self.trace.len() == TRACE_LIMIT {
+            return Err(Stop::Limit);
+        }
+        Ok(at)
+    }
+
+    fn decide(&mut self) -> Result<usize, Stop> {
+        let v = self.stream.get(self.cursor).copied().ok_or(Stop::Limit)?;
+        self.cursor += 1;
+        Ok(v)
+    }
+
+    /// CFG index of the first leaf a subtree executes.
+    fn front(&self, id: BlockId) -> Result<usize, Stop> {
+        let g = self.g;
+        let mut at = id;
+        loop {
+            match g.block(at).get_type() {
+                BlockType::Copy => {
+                    return g
+                        .block(at)
+                        .get_copy()
+                        .and_then(|c| self.origin.get(&c).copied())
+                        .ok_or(Stop::Unsupported);
+                }
+                BlockType::Ls | BlockType::If | BlockType::WhileDo
+                    if g.block(at).get_size() > 0 =>
+                {
+                    at = g.block(at).get_block(0);
+                }
+                _ => return Err(Stop::Unsupported),
+            }
+        }
+    }
+
+    /// Index of the CFG successor that leads into `entry`, if the head has one.
+    fn true_index(&self, head: usize, entry: usize) -> Result<usize, Stop> {
+        if self.cfg[head].len() != 2 {
+            return Err(Stop::Unsupported);
+        }
+        self.cfg[head]
+            .iter()
+            .position(|&next| next == entry)
+            .ok_or(Stop::Unsupported)
+    }
+
+    fn exec(&mut self, id: BlockId) -> Result<(), Stop> {
+        let g = self.g;
+        match g.block(id).get_type() {
+            BlockType::Copy => {
+                let at = self.leaf(id)?;
+                match self.cfg[at].len() {
+                    0 => Err(Stop::Return),
+                    1 => Ok(()),
+                    _ => Err(Stop::Unsupported),
+                }
+            }
+            BlockType::Ls => {
+                for i in 0..g.block(id).get_size() {
+                    self.exec(g.block(id).get_block(i))?;
+                }
+                Ok(())
+            }
+            BlockType::If => {
+                if let BlockKind::If {
+                    gototarget: Some(_),
+                    ..
+                } = g.block(id).kind()
+                {
+                    return Err(Stop::Unsupported);
+                }
+                let n = g.block(id).get_size();
+                if n != 2 && n != 3 {
+                    return Err(Stop::Unsupported);
+                }
+                let head = self.leaf(g.block(id).get_block(0))?;
+                let body = g.block(id).get_block(1);
+                let entry = self.front(body)?;
+                let true_index = self.true_index(head, entry)?;
+                if self.decide()? == true_index {
+                    self.exec(body)
+                } else if n == 3 {
+                    self.exec(g.block(id).get_block(2))
+                } else {
+                    Ok(())
+                }
+            }
+            BlockType::WhileDo => {
+                if g.block(id).get_size() != 2 {
+                    return Err(Stop::Unsupported);
+                }
+                let head = g.block(id).get_block(0);
+                let body = g.block(id).get_block(1);
+                let entry = self.front(body)?;
+                loop {
+                    let at = self.leaf(head)?;
+                    let true_index = self.true_index(at, entry)?;
+                    if self.decide()? != true_index {
+                        return Ok(());
+                    }
+                    self.exec(body)?;
+                }
+            }
+            _ => Err(Stop::Unsupported),
+        }
+    }
+}
+
+/// The four decision streams each CFG is replayed under (CFG orientation).
+fn decision_streams(seed: u64) -> Vec<(&'static str, Vec<usize>)> {
+    let mut rng = seeded_rng(seed ^ 0xD15C_0DE);
+    vec![
+        ("all-true", vec![1; TRACE_LIMIT]),
+        ("all-false", vec![0; TRACE_LIMIT]),
+        ("alternating", (0..TRACE_LIMIT).map(|k| k % 2).collect()),
+        (
+            "pseudo-random",
+            (0..TRACE_LIMIT).map(|_| rng.below(2) as usize).collect(),
+        ),
+    ]
+}
+
+/// (unlace, #1257) Random CFGs, structured by the region structurer, must replay to the same
+/// block trace as the CFG under every decision stream. Structured trees with gotos or other
+/// constructs the replay does not model are skipped, not counted as passes.
+#[test]
+fn random_cfgs_keep_control_flow() {
+    let (mut structured, mut checked) = (0usize, 0usize);
+    for seed in 0u64..400 {
+        let cfg = random_cfg(&mut seeded_rng(seed));
+        let (mut g, root, origin) = lower_cfg(&cfg);
+        let structured_ok = {
+            let mut st = RegionStructurer::new(&mut g, root);
+            st.structure(None).unwrap()
+        };
+        if !structured_ok || g.block(root).get_size() != 1 {
+            continue;
+        }
+        structured += 1;
+        let top = g.block(root).get_block(0);
+        for (name, stream) in decision_streams(seed) {
+            let want = run_cfg(&cfg, &stream);
+            let mut replay = Replay {
+                g: &g,
+                cfg: &cfg,
+                origin: &origin,
+                stream: &stream,
+                trace: Vec::new(),
+                cursor: 0,
+            };
+            let got = match replay.exec(top) {
+                Ok(()) => Stop::Done,
+                Err(stop) => stop,
+            };
+            if got == Stop::Unsupported {
+                continue;
+            }
+            checked += 1;
+            assert_eq!(
+                (replay.trace.clone(), got),
+                want,
+                "seed {seed} stream {name} cfg {cfg:?}"
+            );
+        }
+    }
+    eprintln!("random CFGs: {structured}/400 structured, {checked} replays checked");
+    assert!(checked > 0, "no structured CFG could be replayed");
 }

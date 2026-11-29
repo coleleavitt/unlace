@@ -37,5 +37,5 @@ commands = [
 
 [[match]]
 name = 'default off: no min or max call is printed'
-max = 0
+count = 0
 regex = '(min|max)\('

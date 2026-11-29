@@ -1,4 +1,5 @@
 use super::*;
+use crate::loader::retroimage::RetroRange;
 
 const PAGE: usize = 2048;
 
@@ -32,7 +33,49 @@ fn maps_an_arm64_kernel_at_its_load_address() {
     assert_eq!((image.base, image.entry), (0x8008_0000, 0x8008_0000));
     assert_eq!(image.module, kernel);
     assert_eq!(image.sections[0].file_range, Some((PAGE as u64, 0x40)));
-    assert_eq!(image.notes.len(), 1);
+    assert!(image.notes.is_empty());
+    assert_eq!(image.command_line, None);
+}
+
+#[test]
+fn names_the_ramdisk_as_an_unmapped_range() {
+    let kernel = arm64_kernel();
+    let bytes = boot_image(&kernel, 16);
+    let image = parse("boot.img", &bytes).unwrap_or_else(|error| panic!("{}", error.explain()));
+    assert_eq!(
+        image.unmapped,
+        vec![RetroRange {
+            name: ".ramdisk".into(),
+            address: 0x8800_0000,
+            size: 16,
+            file_range: Some((2 * PAGE as u64, 16)),
+        }]
+    );
+    assert_eq!(
+        image.module, kernel,
+        "the ramdisk is not part of the module"
+    );
+}
+
+#[test]
+fn keeps_a_printable_command_line() {
+    let mut bytes = boot_image(&arm64_kernel(), 0);
+    let line = b"console=ttyS0 androidboot.hardware=x";
+    bytes[0x40..0x40 + line.len()].copy_from_slice(line);
+    let image = parse("boot.img", &bytes).unwrap_or_else(|error| panic!("{}", error.explain()));
+    assert_eq!(
+        image.command_line.as_deref(),
+        Some("console=ttyS0 androidboot.hardware=x")
+    );
+    assert!(image.unmapped.is_empty());
+}
+
+#[test]
+fn drops_a_command_line_with_control_bytes() {
+    let mut bytes = boot_image(&arm64_kernel(), 0);
+    bytes[0x40] = 0x01;
+    let image = parse("boot.img", &bytes).unwrap_or_else(|error| panic!("{}", error.explain()));
+    assert_eq!(image.command_line, None);
 }
 
 #[test]

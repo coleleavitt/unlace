@@ -2259,8 +2259,11 @@ relocation program) is skipped and reported on stderr rather than guessed.
   32-bit address space. The language comes from the kernel's own header: an
   arm64 `Image` (`ARM\x64` at 0x38) is `AARCH64:LE:64:v8A`, an ARM `zImage`
   (0x016f2818 at 0x24) is `ARM:LE:32:v7`, and any other kernel is refused. The
-  ramdisk and second-stage loader are not mapped; each is named in a note. The
-  command line is not surfaced. A page size that is not a power of two, or a
+  ramdisk is an unmapped range: program metadata at `ramdisk_addr` with its
+  file bytes named, never decoded. The second-stage loader is not mapped and is
+  named in a note. The kernel command line at 0x40 (512 bytes, NUL-terminated)
+  is kept as the program's command line when it is printable text, and the
+  console reports it on load. A page size that is not a power of two, or a
   kernel or ramdisk that runs past the file, is refused.
 - **PEF** (`pef.rs`): the tag `Joy!peff` with architecture `pwpc`; a CFM-68K
   fragment is refused. Each instantiated section (code, data,
@@ -7373,7 +7376,12 @@ every other binary's pass list is byte-identical to before the pass existed):
   record's spelling. A named map type's `pkgPath` is read past its map record,
   whose size follows the Go version: the swiss-table record from go1.24
   (`GoImage::swiss_maps`, set from the build-info version), the old buckets
-  record before (`GoImage::map_record`). A pointer record genuinely starts with
+  record before (`GoImage::map_record`). The map descriptor's struct view
+  (`gotypes/maptype.rs`, `map_descriptor`) reads the key, element, bucket or
+  group, hasher and slot fields from that record; typing does not use it yet.
+  The go1.27 descriptor walk steps a map by the type base plus that record
+  (`descriptor_stride`), not a fixed eleven words, which matched only the old
+  layout on 64-bit. A pointer record genuinely starts with
   `*`; an extra-star name was already stripped by the record reader. The
   `gonewtype` client maps the symbol back to the interned record by
   dropping the directory part of a named type's own qualifier, before any

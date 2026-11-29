@@ -117,7 +117,7 @@ fn debug_shape(fd: &Funcdata, blk: BlockId, depth: usize) {
         }
     }
     eprintln!(
-        "{:indent$}{:?} size={} ops:{}",
+        "[unlace target] catchsplit-shape {:indent$}{:?} size={} ops:{}",
         "",
         ty,
         n,

@@ -374,7 +374,7 @@ impl PrintC {
         // `catch` per clause; otherwise the pad's clauses merge into one header.
         let split_on = arch.unlace_options.get::<crate::catchsplit::CatchSplit>().0;
         eprintln!(
-            "catchsplit-probe: split_on={split_on} clauses={} handler_lens={:?}",
+        eprintln!("[unlace target] catchsplit-probe split_on={split_on} clauses={} handler_lens={:?}", clauses.len(), clauses.iter().map(|c| c.1.len()).collect::<Vec<_>>());
             clauses.len(),
             clauses.iter().map(|c| c.1.len()).collect::<Vec<_>>()
         );

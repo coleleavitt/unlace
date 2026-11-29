@@ -45,6 +45,8 @@ pub const SWIFTTYPES_ENV: &str = "UNLACE_SWIFTTYPES";
 pub const DWARFSCOPES_ENV: &str = "UNLACE_DWARFSCOPES";
 /// Carries `dwarfenumtypedef` to the DWARF type mapper, which runs at `load file`.
 pub const DWARFENUMTYPEDEF_ENV: &str = "UNLACE_DWARFENUMTYPEDEF";
+/// Carries `dwarfondemand` to the DWARF pass, which runs at `load file`.
+pub const DWARFONDEMAND_ENV: &str = "UNLACE_DWARFONDEMAND";
 /// The decode lanes the discovery walk runs (`--jobs`); unset is one.
 pub const DECODE_JOBS_ENV: &str = "UNLACE_DECODE_JOBS";
 /// The `--slice` fat Mach-O slice override.
@@ -172,6 +174,8 @@ pub struct LoadOptions {
     pub dwarfscopes: bool,
     /// `dwarfenumtypedef`: name an anonymous DWARF enumeration after its typedef.
     pub dwarfenumtypedef: bool,
+    /// `dwarfondemand`: import only the DWARF DIEs a definition or a declaration reaches.
+    pub dwarfondemand: bool,
     /// The discovery walk's decode lanes (`--jobs`); `None` runs one.
     pub decode_jobs: Option<usize>,
     /// `UNLACE_ARM_ISA` (`--isa`): the ARM/Thumb decode mode of a 32-bit ARM
@@ -218,6 +222,7 @@ impl Default for LoadOptions {
             ruststdsigs: RustStdSigs::Off,
             dwarfscopes: true,
             dwarfenumtypedef: true,
+            dwarfondemand: false,
             decode_jobs: None,
             arm_isa: Ok(None),
         }
@@ -275,6 +280,7 @@ impl LoadOptions {
             ruststdsigs: read::ruststdsigs(vars),
             dwarfscopes: read::dwarfscopes(vars),
             dwarfenumtypedef: read::dwarfenumtypedef(vars),
+            dwarfondemand: read::dwarfondemand(vars),
             decode_jobs: read::decode_jobs(vars),
             arm_isa: read::arm_isa(vars),
         }
@@ -582,6 +588,10 @@ pub mod read {
         on_unless_off(v, super::DWARFENUMTYPEDEF_ENV)
     }
 
+    pub fn dwarfondemand(v: &Vars<'_>) -> bool {
+        v.toggle(super::DWARFONDEMAND_ENV, false)
+    }
+
     pub fn objcivars(v: &Vars<'_>) -> bool {
         match v.var(crate::objcivars::OBJCIVARS_ENV) {
             Ok(value) => !matches!(
@@ -763,6 +773,10 @@ pub mod env {
 
     pub fn dwarfenumtypedef() -> bool {
         read::dwarfenumtypedef(&Vars::process())
+    }
+
+    pub fn dwarfondemand() -> bool {
+        read::dwarfondemand(&Vars::process())
     }
 
     pub fn objcivars() -> bool {

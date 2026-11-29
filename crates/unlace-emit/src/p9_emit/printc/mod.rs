@@ -656,6 +656,7 @@ mod bytearray;
 mod calls;
 mod castctx;
 mod casts;
+mod cmovswitch;
 mod constants;
 mod decls;
 mod document;

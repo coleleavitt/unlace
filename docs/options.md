@@ -1479,8 +1479,6 @@ Three tiers:
 | a vector-returning function is void or undefined32 | [`vectorabi`](#vectorabi----on--off-default-on) |
 | x86-64 xmm parameter wider than 8 bytes is lost | [`vectorabi`](#vectorabi----on--off-default-on) |
 | char[32] locals for vector values | [`vectorabi`](#vectorabi----on--off-default-on) |
-| a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
-| a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
 | vector code prints ghidra user-op names such as vpaddd_avx2 | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | fma prints as vfmadd132ps_fma with the instruction's operand order | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
 | avx-512 arithmetic prints as vaddps_avx512f | [`avxintrinsics`](#avxintrinsics----on--off-default-on) |
@@ -1550,6 +1548,8 @@ Three tiers:
 | a function crashes or prints a wrong value and no pass is named for it | [`irverify`](#irverify----on--off-default-off) |
 | a pass leaves an op, varnode or block link stale and the damage shows up only in a later pass | [`irverify`](#irverify----on--off-default-off) |
 | a read has no dominating definition after heritage and the output has a value from nowhere | [`irverify`](#irverify----on--off-default-off) |
+| a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
+| a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
 
 ## Toggleable transforms
 
@@ -2939,6 +2939,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-egraph
 - **Example:** `--option egraph on`
 
+### `nzmknown` -- on | off, default `off`
+
+- **Symptoms:** a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow; a shift or mask keeps a bit that a known-zero input bit has already cleared; a rule that tests a non-zero mask misses a fold that the known bits prove.
+- **What it does:** Refine the non-zero mask that calc_nz_mask gives an integer add, subtract, and, or, xor or constant left shift by intersecting it with the known-bits transfer over the op's inputs (substrate/knownbits.rs). A constant input is exact; any other input is known zero exactly where its own non-zero mask is zero. The refined mask is never wider than the local rule's.
+- **When to flip:** Off by default and not yet measured on a corpus. Turn it on to see whether the narrower non-zero masks let the rules that read them (booleanmask, flagcompare, bitfield and mask folds) fire where the local rule leaves them out. Leave it off on any output that must match the baseline; it can change printed output.
+- **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1276
+- **Example:** `option nzmknown on`
+
 ### `mbawide` -- on | off, default `off`
 
 - **Symptoms:** obfuscated arithmetic over seven or more inputs that option mba leaves as xor and and soup; a linear mba whose terms share a boolean function over more than six variables; a sum of conjunctions over many variables where a plain linear combination is expected.
@@ -2946,6 +2954,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Off by default. Turn it on together with mba for obfuscated code whose linear MBA spans more than six inputs, such as a sum of and/or/xor terms over seven or more variables. Its coefficient pass costs 2^n evaluations per candidate, so it stays off for ordinary code.
 - **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1139
 - **Example:** `--option mbawide on`
+
+### `mbaoracle` -- on | off, default `off`
+
+- **Symptoms:** obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup; a nonlinear mba whose tree has more than three leaves and a short simplest form; products of bitwise terms over four or more variables that hide a plain sum or product.
+- **What it does:** Simplify nonlinear mixed boolean-arithmetic (MBA) over four to six leaves, which option mba handles only up to three, by a checked-in table of simplest forms. The table maps the value fingerprint of the tree (its values on the 0/1 points of its leaves, then on 16 fixed full-width probes, hashed to one key) to the cheapest expression found with that function. A hit is a candidate that must have fewer ops, agree on 64 pseudo-random full-width inputs and be proven equal at the tree's width (the bit-serial proof, or the exhaustive check at small widths), the same gates as the closed forms. A missing or wrong table entry only misses; it cannot change the output. Needs option mba on.
+- **When to flip:** Off by default. Turn it on together with mba for obfuscated code whose nonlinear MBA reads as xor, and, or and multiply soup over four to six inputs. The table covers the small expressions its generator enumerates (tools/mba_oracle_gen.py), so a tree with a longer simplest form is left alone.
+- **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1136
+- **Example:** `--option mbaoracle on`
 
 ### `pairlocal` -- on | off, default `off`
 
@@ -4827,14 +4843,6 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **Where / provenance:** P4/input-prototype · unlace · correctness-fix · ida95-46
 - **Example:** `--option vectorabi off`
 
-### `sysveightbyte` -- on | off, default `off`
-
-- **Symptoms:** a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register; a struct of two doubles returned by value is not split across xmm0 and xmm1.
-- **What it does:** Assign SysV AMD64 struct and union arguments and returns by psABI eightbyte class (section 3.2.3). Each eightbyte of a 1-to-16-byte aggregate takes the next free register of its class: INTEGER eightbytes in the general registers, SSE eightbytes in the xmm registers, and the pieces join into one storage address. An aggregate the classifier marks MEMORY, or one whose registers run out, keeps the model's own placement. Applies to `x86:LE:64:default:gcc` only.
-- **When to flip:** Off by default until a datatest run shows 0 changed assertions. Turn it on for x86-64 code that passes or returns a small struct by value, such as `struct { long a; double b; }` split across RDI and XMM0.
-- **Where / provenance:** P4/input-prototype · unlace · correctness-fix · GH-1359
-- **Example:** `option sysveightbyte on`
-
 ### `avxintrinsics` -- on | off, default `on`
 
 - **Symptoms:** vector code prints ghidra user-op names such as vpaddd_avx2; fma prints as vfmadd132ps_fma with the instruction's operand order; avx-512 arithmetic prints as vaddps_avx512f.
@@ -5010,6 +5018,14 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **When to flip:** Off by default. Flip on when a pass corrupts the IR and the damage shows up far from its cause (a crash, a wrong value or a missing statement), to name the pass that first left a link or a definition broken. Read the warning as the first broken invariant, not a proof of a bug in that pass: a false positive names the pass that precedes the check.
 - **Where / provenance:** P9/warning-style · unlace · opt-in-tool · unlace-1255
 - **Example:** `option irverify on`
+
+### `sysveightbyte` -- on | off, default `off`
+
+- **Symptoms:** a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register; a struct of two doubles returned by value is not split across xmm0 and xmm1.
+- **What it does:** Assign SysV AMD64 struct and union arguments and returns by psABI eightbyte class (section 3.2.3). Each eightbyte of a 1-to-16-byte aggregate takes the next free register of its class: INTEGER eightbytes in the general registers, SSE eightbytes in the xmm registers, and the pieces join into one storage address. An aggregate the classifier marks MEMORY, or one whose registers run out, keeps the model's own placement. Applies to x86:LE:64:default:gcc only.
+- **When to flip:** Off by default until a datatest run shows 0 changed assertions. Turn it on for x86-64 code that passes or returns a small struct by value, such as struct { long a; double b; } split across RDI and XMM0.
+- **Where / provenance:** P4/input-prototype · unlace · correctness-fix · GH-1359
+- **Example:** `option sysveightbyte on`
 
 ## Programmatic use
 

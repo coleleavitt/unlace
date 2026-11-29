@@ -215,7 +215,41 @@ fn crypto_gfni_and_renamed_avx512_tags() {
         intrinsic("vpmadd52luq_avx512_ifma", 64),
         Some(("_mm512_madd52lo_epu64".into(), vec![0, 1, 2]))
     );
-    // Deferred families keep their SLEIGH names.
-    assert_eq!(intrinsic("vpermt2d_avx512f", 64), None);
+    assert_eq!(
+        intrinsic("vpermt2d_avx512f", 64),
+        Some(("_mm512_permutex2var_epi32".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpermi2d_avx512f", 64),
+        Some(("_mm512_permutex2var_epi32".into(), vec![1, 0, 2]))
+    );
+    assert_eq!(intrinsic("vpermi2d_avx512f_mask", 64), None);
+    assert_eq!(
+        intrinsic("vpermt2d_avx512f_mask", 64),
+        Some(("_mm512_mask_permutex2var_epi32".into(), vec![0, 1, 2, 3, 4]))
+    );
+    assert_eq!(
+        intrinsic("vpermi2b_avx512_vbmi", 64),
+        Some(("_mm512_permutex2var_epi8".into(), vec![1, 0, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpexpandd_avx512f", 64),
+        Some(("_mm512_expand_epi32".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vexpandps_avx512vl", 32),
+        Some(("_mm256_expand_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vaddph_avx512fp16", 64),
+        Some(("_mm512_add_ph".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vsqrtph_avx512fp16", 16),
+        Some(("_mm_sqrt_ph".into(), vec![0]))
+    );
+    assert_eq!(element_kind("_mm512_add_ph"), b'h');
+    assert_eq!(vector_type_name(64, b'h').as_deref(), Some("__m512h"));
+    // Deferred families keep their SLEIGH names (no valid Intel call from the spec's operands).
     assert_eq!(intrinsic("vgatherdps_avx512f", 64), None);
 }

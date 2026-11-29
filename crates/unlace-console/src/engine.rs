@@ -4354,6 +4354,12 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
                 .get::<unlace_decomp::analysisgates::DwarfLines>()
                 .0
         }
+        // Default-OFF (changes the output): gated by `btf_types`.
+        "btf_types" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::BtfTypes>()
+                .0
+        }
         "cvftrace" => {
             arch.unlace_options
                 .get::<unlace_decomp::analysisgates::CvfTrace>()
@@ -4416,6 +4422,11 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
         "flirt" => {
             arch.unlace_options
                 .get::<unlace_decomp::coreoptions::Flirt>()
+                .0
+        }
+        "peforwardnames" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::PeForwardNames>()
                 .0
         }
         "syscallwrappers" => {

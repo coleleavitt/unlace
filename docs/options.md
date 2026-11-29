@@ -779,6 +779,7 @@ Three tiers:
 | _os_log_impl(0x100000000,...,&v1,8) with v1 = 0x4000100 before it | [`oslog`](#oslog----on--off-default-on) |
 | the first argument of _os_log_impl or _os_log_internal is a raw image address | [`oslog`](#oslog----on--off-default-on) |
 | a 32-bit ELF function keeps a `// esp` variable after an alignment mask, and a call after it pops the wrong amount | [`spsolvewrite`](#spsolvewrite----on--off-default-off) |
+| a 32-bit ELF function with a stack-probe loop keeps a `// esp` variable and its calls after the loop show no pops | [`spsolveloop`](#spsolveloop----on--off-default-off) |
 | a 32-bit function's stack offsets after one call are wrong by a fixed amount, and the solve leaves the pop unknown | [`sppin`](#sppin----addrdeltaaddrdelta-default-off) |
 | a user knows the stack delta at one instruction and wants the solve to use it | [`sppin`](#sppin----addrdeltaaddrdelta-default-off) |
 | a 32-bit ELF function declares a `// esp` variable and writes call arguments through it, e.g. *(int *)&v6[-8] = v3; | [`spsolve`](#spsolve----on--off-default-on-destructive-opt-in) |
@@ -3475,6 +3476,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Off by default. Turn on only to inspect the stack-pointer deltas the solve pins for a function whose stack pointer stays a variable after `spsolve`; the printed output is the same either way.
 - **Where / provenance:** P4/extrapop · unlace · new-analysis · spsolve
 - **Example:** `option spsolvewrite on`
+
+### `spsolveloop` -- on | off, default `off`
+
+- **Symptoms:** a 32-bit ELF function with a stack-probe loop keeps a `// esp` variable and its calls after the loop show no pops.
+- **What it does:** x86-32 ELF images only, under the same gate as `spsolve`: a loop whose back edge moves the stack pointer by a constant per trip (a stack-probe loop with `sub $0x1000,%esp`) starts from a fresh stack pointer, and its back edge takes no equation, so the whole-function solve is no longer infeasible because of it. Off by default: the loop's stack pointer after the loop is then unknown rather than the first trip's.
+- **When to flip:** Off by default. Turn on to see whether a function whose stack-probe loop made the solve infeasible (trace line: the system has no solution) solves once the loop is unknown; compare the printed output with the default.
+- **Where / provenance:** P4/extrapop · unlace · new-analysis · spsolve
+- **Example:** `option spsolveloop on`
 
 ### `sppin` -- addr:delta[,addr:delta...], default `off`
 

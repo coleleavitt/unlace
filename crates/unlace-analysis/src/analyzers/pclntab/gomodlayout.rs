@@ -19,8 +19,7 @@
 //! | 1.26        | `epclntab`                     | 37    | 45        | 48        | 67      |
 //!
 //! `ftab` (16), `minpc`/`maxpc` (20, 21) and `text`/`etext` (22, 23) have not moved since go1.16.
-//! `gcdata` is 33 up to go1.19 and 35 from go1.20 (`covctrs` is inserted before
-//! `types`, so `gcdata` sits just before `gcbss`). The build-info version picks the row; without one,
+//! `rodata` (types + 2, go1.18+) is the base the stack objects' `gcdataoff` offsets from. The build-info version picks the row; without one,
 //! every row is tried newest first and the first that validates wins.
 
 use object::read::{Object, ObjectSection};
@@ -34,7 +33,6 @@ struct Layout {
     typelinks: u64,
     itablinks: u64,
     hasmain: u64,
-    gcdata: u64,
 }
 
 const CUTAB: u64 = 4;
@@ -47,7 +45,6 @@ const LAYOUTS: [Layout; 5] = [
     Layout {
         since_minor: 26,
         types: 37,
-        gcdata: 35,
         typelinks: 45,
         itablinks: 48,
         hasmain: 67,
@@ -55,7 +52,6 @@ const LAYOUTS: [Layout; 5] = [
     Layout {
         since_minor: 21,
         types: 37,
-        gcdata: 35,
         typelinks: 44,
         itablinks: 47,
         hasmain: 66,
@@ -63,7 +59,6 @@ const LAYOUTS: [Layout; 5] = [
     Layout {
         since_minor: 20,
         types: 37,
-        gcdata: 35,
         typelinks: 44,
         itablinks: 47,
         hasmain: 63,
@@ -71,7 +66,6 @@ const LAYOUTS: [Layout; 5] = [
     Layout {
         since_minor: 18,
         types: 35,
-        gcdata: 33,
         typelinks: 42,
         itablinks: 45,
         hasmain: 61,
@@ -79,7 +73,6 @@ const LAYOUTS: [Layout; 5] = [
     Layout {
         since_minor: 16,
         types: 35,
-        gcdata: 33,
         typelinks: 40,
         itablinks: 43,
         hasmain: 59,
@@ -105,8 +98,8 @@ pub(crate) struct Moduledata {
     pub filetab: u64,
     /// `gofunc` (go1.18+), three words after `types`: `types, etypes, rodata, gofunc`.
     pub gofunc: Option<u64>,
-    /// `gcdata` (word 33 or 35 by row): the base that stack objects' `gcdataoff` offsets from.
-    pub gcdata: Option<u64>,
+    /// `rodata` (go1.18+, word types + 2): the base that stack objects' `gcdataoff` offsets from.
+    pub rodata: Option<u64>,
 }
 
 /// The `moduledata` whose `pcHeader` is `header_vma`, read with the row for
@@ -190,7 +183,11 @@ fn read(
         itablinks: slice(l.itablinks)?,
         cutab: w(CUTAB)?,
         filetab: w(FILETAB)?,
-        gcdata: w(l.gcdata).filter(|&g| g != 0),
+        rodata: if l.since_minor >= 18 {
+            w(l.types + 2).filter(|&g| g != 0)
+        } else {
+            None
+        },
         gofunc: if l.since_minor >= 18 {
             w(l.types + 3).filter(|&g| g != 0)
         } else {

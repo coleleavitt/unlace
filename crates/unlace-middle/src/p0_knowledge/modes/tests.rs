@@ -440,6 +440,17 @@ fn aggressive_carries_every_default_off_option() {
         "cmovswitch",
         "sysveightbyte",
         "nzmknown",
+        // Default-off options added after the list above, with no preset entry
+        // and no measurement yet. Preset membership waits on a sweep for each.
+        "riscvcsr",
+        "domemit",
+        "guardgotodup",
+        "protorank",
+        "dwarf_cfa_calib",
+        "spsolvewrite",
+        "itaniumthrowfold",
+        "lua",
+        "itaniumcatchsplit",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

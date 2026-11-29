@@ -1832,16 +1832,6 @@ impl Heritage {
                 }
                 Vec::new()
             };
-            if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-                eprintln!(
-                    "[indexed callsite] fn={} guard_stack_indexed={} add_indirects={} level={} stack_effects={}",
-                    fd.get_name(),
-                    guard_stack_indexed,
-                    add_indirects,
-                    level,
-                    stack_effects
-                );
-            }
             if high_ptr_possible && level < LEVEL_FULL && !stack_effects {
                 if guard_stack_indexed {
                     self.guard_indexed_stores(fd, addr, size, write, &mut guarded_stores);
@@ -3588,9 +3578,6 @@ impl Heritage {
             return;
         }
         let stores = self.alloca_stores(fd, addr);
-        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-            eprintln!("[alloca] fn={} stores={}", fd.get_name(), stores.len());
-        }
         if stores.is_empty() {
             return;
         }
@@ -6476,9 +6463,6 @@ impl Heritage {
             let sp_input = match fd.find_varnode_input(stack_pointer.size as int4, &sp_addr) {
                 Some(v) => v,
                 None => {
-                    if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-                        eprintln!("[walk-start] fn={} no stack input", fd.get_name());
-                    }
                     continue;
                 }
             };
@@ -6488,13 +6472,6 @@ impl Heritage {
                 .expect("sp_input vn")
                 .descend_iter()
                 .collect();
-            if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-                eprintln!(
-                    "[walk-start] fn={} descend={}",
-                    fd.get_name(),
-                    descend.len()
-                );
-            }
             path.push(StackNode {
                 vn: sp_input,
                 offset: 0,
@@ -6518,28 +6495,10 @@ impl Heritage {
                 if let Some(ov) = out_vn {
                     let marked = fd.vbank().get(ov).map(|v| v.is_mark()).unwrap_or(false);
                     if marked {
-                        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-                            eprintln!(
-                                "[walk-skip] fn={} code={:?} traversals={} dynamic={}",
-                                fd.get_name(),
-                                fd.obank().get(op).map(|o| o.code()),
-                                cur_traversals,
-                                cur_traversals & stacknode_flags::dynamic_stack != 0
-                            );
-                        }
                         continue; // Don't revisit Varnodes
                     }
                 }
                 let code = fd.obank().get(op).expect("discover: stale op").code();
-                if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-                    eprintln!(
-                        "[walk-op] fn={} code={:?} offset={:#x} traversals={}",
-                        fd.get_name(),
-                        code,
-                        cur_offset,
-                        cur_traversals
-                    );
-                }
 
                 // Helper to push the next node onto the path (or flag unknown
                 // stack storage if the output has no further descendants but
@@ -6673,14 +6632,6 @@ impl Heritage {
                             Some(v) => v,
                             None => continue,
                         };
-                        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
-                            eprintln!(
-                                "[walk-multi] fn={} traversals={} dynamic={}",
-                                fd.get_name(),
-                                cur_traversals,
-                                cur_traversals & stacknode_flags::dynamic_stack != 0
-                            );
-                        }
                         descend_into!(ov, cur_offset, cur_traversals | stacknode_flags::multiequal);
                     }
                     OpCode::CPUI_LOAD => {

@@ -10,14 +10,16 @@
 //! conflict by evidence instead: a candidate with no unknown parts ranks ahead of
 //! one with them, then the candidate most of the votes support wins, where a vote
 //! supports every candidate it converts to without loss, then the candidate's own
-//! vote count, then the first vote seen.
+//! vote count, then the first vote seen. The ballot also prefers a pointer when any
+//! pointer evidence competes, and gives an integer the signedness most same-width
+//! integer votes state.
 //!
 //! With the option on, `weighted_pick` runs over the same votes the fold sees. It
 //! returns `None` when every vote is `type_order`-equal, so a local whose uses agree
-//! keeps the fold's type exactly. The signed/unsigned split and the pointer-first
-//! preference of the original ballot are not ported here: signedness is still
-//! decided by `typevote` and by the propagation, and a pointer vote competes on
-//! support like any other.
+//! keeps the fold's type exactly. The original ballot's `not_pointer` evidence hint is
+//! not carried here (it is derived from the uses, not from the votes), so a pointer
+//! vote wins whenever one competes, and the signedness majority is taken over the
+//! same-width integer votes alone.
 //!
 //! Gated by the registered option [`LvarVote`] (option `lvarvote on|off`, shipped
 //! `off`); with the option off nothing in this module is reachable.
@@ -56,11 +58,15 @@ pub fn weighted_pick(votes: &[Rc<Datatype>]) -> Option<Rc<Datatype>> {
     }
     let penalty = |g: usize| u32::from(votes[g].get_metatype() == type_metatype::TYPE_UNKNOWN);
     let best = groups.iter().map(|&(g, _)| penalty(g)).min()?;
-    let class: Vec<(usize, i32)> = groups
+    let mut class: Vec<(usize, i32)> = groups
         .iter()
         .copied()
         .filter(|&(g, _)| penalty(g) == best)
         .collect();
+    // Pointer-first: when any pointer group competes, only pointer groups stay in the ballot.
+    if class.iter().any(|&(g, _)| is_pointer(&votes[g])) {
+        class.retain(|&(g, _)| is_pointer(&votes[g]));
+    }
     let support = |g: usize| -> i32 {
         class
             .iter()
@@ -71,7 +77,47 @@ pub fn weighted_pick(votes: &[Rc<Datatype>]) -> Option<Rc<Datatype>> {
     let &(winner, _) = class
         .iter()
         .max_by_key(|&&(g, n)| (support(g), n, std::cmp::Reverse(g)))?;
-    Some(Rc::clone(&votes[winner]))
+    Some(apply_sign(votes, winner))
+}
+
+/// Is this vote a pointer? The pointer-first preference keys on it.
+fn is_pointer(t: &Datatype) -> bool {
+    t.get_metatype() == type_metatype::TYPE_PTR
+}
+
+/// The signed/unsigned majority (original ballot `apply_sign`): an integer winner takes the
+/// signedness that most same-width integer votes state. A tie, or a winner that is not an
+/// integer, keeps the winner's own type.
+fn apply_sign(votes: &[Rc<Datatype>], winner: usize) -> Rc<Datatype> {
+    let won = &votes[winner];
+    let size = won.get_size();
+    let (mut signed, mut unsigned) = (0i32, 0i32);
+    for t in votes.iter().filter(|t| t.get_size() == size) {
+        match t.get_metatype() {
+            type_metatype::TYPE_INT => signed += 1,
+            type_metatype::TYPE_UINT => unsigned += 1,
+            _ => {}
+        }
+    }
+    let want = match won.get_metatype() {
+        type_metatype::TYPE_INT | type_metatype::TYPE_UINT => {
+            if unsigned > signed {
+                type_metatype::TYPE_UINT
+            } else if signed > unsigned {
+                type_metatype::TYPE_INT
+            } else {
+                return Rc::clone(won);
+            }
+        }
+        _ => return Rc::clone(won),
+    };
+    if won.get_metatype() == want {
+        return Rc::clone(won);
+    }
+    votes
+        .iter()
+        .find(|t| t.get_size() == size && t.get_metatype() == want)
+        .map_or_else(|| Rc::clone(won), Rc::clone)
 }
 
 /// Does a vote for `from` also support `to`? The same type does; two integral types of
@@ -87,4 +133,58 @@ fn compatible(to: &Datatype, from: &Datatype) -> bool {
         )
     };
     integral(to) && integral(from) && to.get_size() == from.get_size()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use super::weighted_pick;
+    use crate::dtype::{Datatype, type_metatype};
+
+    fn ty(size: i32, metatype: type_metatype) -> Rc<Datatype> {
+        Rc::new(Datatype::new(size, metatype))
+    }
+
+    #[test]
+    fn agreeing_votes_keep_the_folds_type() {
+        let votes = [
+            ty(4, type_metatype::TYPE_INT),
+            ty(4, type_metatype::TYPE_INT),
+        ];
+        assert!(weighted_pick(&votes).is_none());
+    }
+
+    #[test]
+    fn a_competing_pointer_vote_wins_over_integers() {
+        let votes = [
+            ty(4, type_metatype::TYPE_INT),
+            ty(4, type_metatype::TYPE_INT),
+            ty(4, type_metatype::TYPE_PTR),
+        ];
+        let won = weighted_pick(&votes).expect("votes disagree");
+        assert_eq!(won.get_metatype(), type_metatype::TYPE_PTR);
+    }
+
+    #[test]
+    fn signedness_follows_the_same_width_majority() {
+        let votes = [
+            ty(4, type_metatype::TYPE_UINT),
+            ty(4, type_metatype::TYPE_INT),
+            ty(4, type_metatype::TYPE_UINT),
+        ];
+        let won = weighted_pick(&votes).expect("votes disagree");
+        assert_eq!(won.get_metatype(), type_metatype::TYPE_UINT);
+    }
+
+    #[test]
+    fn a_signed_majority_keeps_an_int_winner() {
+        let votes = [
+            ty(4, type_metatype::TYPE_INT),
+            ty(4, type_metatype::TYPE_UINT),
+            ty(4, type_metatype::TYPE_INT),
+        ];
+        let won = weighted_pick(&votes).expect("votes disagree");
+        assert_eq!(won.get_metatype(), type_metatype::TYPE_INT);
+    }
 }

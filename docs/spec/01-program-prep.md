@@ -9731,7 +9731,8 @@ both
   is that compiler's runtime (libgcc, libstdc++; compiler-rt, libc++) (`analyzers/flirt/cruntime.rs`).
   The order does not change the arbitration, which scores candidates rather than taking the first. When
   signature files were given and none is that runtime, the pass reports the compiler and its release on stderr.
-  A signature header records no release, so a release mismatch inside the family is not reported.
+  A signature header records a release only in its library name (`libgcc 15.2.0`); when it does, a family file
+  built for another release is reported on stderr too, and a file without one is not. Whether the packs IDA ships name a release is not measured.
   `unlace flirt make` names the four GCC `crtstuff.c` helpers (`deregister_tm_clones`, `register_tm_clones`,
   `__do_global_dtors_aux`, `frame_dummy`; `flirtpat::CRT_HELPERS`) from their local symbols, so a signature built from a
   `crtbeginS.o`, `crtbegin.o` or `crtbeginT.o` names them in a stripped image. Any other local-only function still yields no pattern.

@@ -174,3 +174,92 @@ pub fn unify_struct_shapes<'a>(
     }
     aliases
 }
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use unlace_decomp::dtype::{Datatype, DatatypeKind, TypeField, type_metatype};
+
+    use super::*;
+
+    /// A named scalar of `size` bytes, as the lowering of a primitive TPI record.
+    fn prim(name: &str, size: i32) -> Rc<Datatype> {
+        let mut ty = Datatype::new_with_align(size, size, type_metatype::TYPE_INT);
+        ty.name = name.to_string();
+        Rc::new(ty)
+    }
+
+    fn int4() -> Rc<Datatype> {
+        prim("int", 4)
+    }
+
+    /// A struct named `name` whose fields are `(field name, offset, field type)`.
+    fn strct(name: &str, fields: &[(&str, i32, Rc<Datatype>)]) -> Datatype {
+        let mut ty = Datatype::new_with_align(0, 1, type_metatype::TYPE_STRUCT);
+        ty.name = name.to_string();
+        ty.kind = DatatypeKind::Struct {
+            field: fields
+                .iter()
+                .map(|(fname, off, ft)| TypeField::new(0, *off, *fname, Rc::clone(ft)))
+                .collect(),
+            bitfield: Vec::new(),
+        };
+        ty
+    }
+
+    #[test]
+    fn struct_name_is_not_part_of_the_shape() {
+        let a = strct("Alpha", &[("x", 0, int4()), ("y", 4, int4())]);
+        let b = strct("Beta", &[("x", 0, int4()), ("y", 4, int4())]);
+        assert_eq!(shape_hash(&a), shape_hash(&b));
+    }
+
+    #[test]
+    fn field_name_offset_and_type_are_part_of_the_shape() {
+        let base = strct("S", &[("x", 0, int4()), ("y", 4, int4())]);
+        let renamed = strct("S", &[("x", 0, int4()), ("z", 4, int4())]);
+        let moved = strct("S", &[("x", 0, int4()), ("y", 8, int4())]);
+        let retyped = strct("S", &[("x", 0, int4()), ("y", 4, prim("short", 2))]);
+        let h = shape_hash(&base);
+        assert_ne!(h, shape_hash(&renamed));
+        assert_ne!(h, shape_hash(&moved));
+        assert_ne!(h, shape_hash(&retyped));
+    }
+
+    #[test]
+    fn field_order_is_part_of_the_shape() {
+        let ab = strct("S", &[("a", 0, int4()), ("b", 4, int4())]);
+        let ba = strct("S", &[("b", 4, int4()), ("a", 0, int4())]);
+        assert_ne!(shape_hash(&ab), shape_hash(&ba));
+    }
+
+    #[test]
+    fn canon_keeps_the_first_name_for_a_shape() {
+        let first = strct("First", &[("x", 0, int4())]);
+        let second = strct("Second", &[("x", 0, int4())]);
+        let mut canon = ShapeCanon::default();
+        assert_eq!(canon.canonical_name(&first), "First");
+        assert_eq!(canon.canonical_name(&second), "First");
+    }
+
+    #[test]
+    fn unify_reports_later_same_shape_names_as_aliases() {
+        let m0 = strct("Vec3_m0", &[("x", 0, int4()), ("y", 4, int4())]);
+        let m1 = strct("Vec3_m1", &[("x", 0, int4()), ("y", 4, int4())]);
+        let other = strct("Pair", &[("x", 0, int4())]);
+        let aliases = unify_struct_shapes([(0, &m0), (1, &m1), (1, &other)]);
+        assert_eq!(aliases.len(), 1);
+        assert_eq!(aliases[0].module_index, 1);
+        assert_eq!(aliases[0].original_name, "Vec3_m1");
+        assert_eq!(aliases[0].canonical_name, "Vec3_m0");
+        assert_eq!(aliases[0].hash, shape_hash(&m0));
+    }
+
+    #[test]
+    fn same_name_same_shape_is_not_an_alias() {
+        let a = strct("Dup", &[("x", 0, int4())]);
+        let b = strct("Dup", &[("x", 0, int4())]);
+        assert!(unify_struct_shapes([(0, &a), (1, &b)]).is_empty());
+    }
+}

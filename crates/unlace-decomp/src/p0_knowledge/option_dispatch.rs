@@ -669,6 +669,7 @@ unlace_options! { self, p1;
         registered!(crate::analysisgates::FastFuncdisc)
     },
     "lazyfuncs" => registered!(crate::analysisgates::Lazyfuncs),
+    "dwarf_cfa_calib" => registered!(crate::analysisgates::DwarfCfaCalib),
     "mapglobalsyms" => {
         registered!(crate::mapglobalsyms::Mapglobalsyms)
     },

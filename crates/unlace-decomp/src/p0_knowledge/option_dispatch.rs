@@ -323,6 +323,7 @@ unlace_options! { self, p1;
     "regionlooprefine" => registered!(crate::region_structurer::RegionLoopRefine),
     "regionedgeorder" => registered!(crate::region_structurer::RegionEdgeOrder),
     "domemit" => registered!(crate::region_structurer::DomEmit),
+    "regionorphanjoin" => registered!(crate::region_structurer::RegionOrphanJoin),
     "regionifthenfalse" => registered!(crate::region_structurer::RegionIfThenFalse),
     "outline" => registered!(crate::outline::OutlineOption),
     "condfold" => registered!(crate::condfold::CondFold),

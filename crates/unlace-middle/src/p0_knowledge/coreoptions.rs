@@ -30,7 +30,7 @@ crate::unlace_flag!(
     Sccp,
     "sccp",
     "Sparse conditional constant propagation over the branches",
-    unset: false,
+    unset: true,
     shipped: false
 );
 

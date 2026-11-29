@@ -9541,7 +9541,7 @@ symptoms = "a peel check compares sp + N with sp + M|a goto into a loop whose gu
 [[settable]]
 option = "sccp"
 values = "off|on"
-default = "off"
+default = "on"
 destructive = false
 phase = "P3"
 subphase = "simplification-quiescence"

@@ -5,8 +5,8 @@
 # live-value match. Editing a row here is the one edit point; the codegen makes
 # any drift a build failure. DO NOT hand-edit the generated Rust.
 #
-# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=77
-# (tiers: 16 core / 37 transform / 24 analysis).
+# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=78
+# (tiers: 16 core / 38 transform / 24 analysis).
 
 # ---------------------------------------------------------------------------
 # groupTable: every action/rule GROUP name -> its dominant stage (39 rows).
@@ -1482,6 +1482,25 @@ inspiration = "Hex-Rays prints a pointer minus a member offset of a known struct
 change_kind = "presentation-default"
 tier = "transform"
 symptoms = "(item *)&p[-1] where the source has container_of(p, struct item, node)|a list or embedded-member pointer is cast to its struct with a negative index or offset|CONTAINING_RECORD(Entry, T, Links) prints as (T *)((char *)Entry - 0x10)"
+
+[[settable]]
+option = "stringhashcase"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "literal-format"
+strength = "HARD"
+rewind = "P9"
+issue = "orig-unlace-string-hash-switch"
+summary = "Name the string a switch case constant hashes to, in a comment after the label: `case 0x3610a686: /* \"hello\" */`. A switch on a string compiles to a switch on the hash of the string, so each case prints a bare hash. With the option on, a case constant that equals the hash of a string in the binary's string table (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, or the Java string hash) prints that string beside it. The case value and the code are unchanged, and the match is a guess until the hash loop is recognised in lowered p-code."
+use_when = "Turn on to read a switch on a string (Swift, Go, Java, or a hashed keyword table) with the strings it names. Leave off when the switch is over integers, because a constant that happens to equal the hash of some string in the binary would be annotated wrongly."
+example = "option stringhashcase on"
+source_decompiler = "unlace"
+inspiration = "the archived unlace string_hash_switch pass named the case strings of a hashed switch (crates/unlace-passes/src/string_hash_switch.rs on origin/master)"
+change_kind = "presentation-default"
+tier = "transform"
+symptoms = "a switch on a string prints bare hash constants as its case labels|a case label is a 32-bit or 64-bit value that is the hash of a string in the binary|the case list of a hashed keyword table reads as magic numbers"
 
 [[settable]]
 option = "postinc"
@@ -9034,6 +9053,25 @@ tier = "transform"
 symptoms = "a peel check compares sp + N with sp + M|a goto into a loop whose guard compares two stack-relative addresses|a compare of two stack-relative addresses is printed as a test"
 
 [[settable]]
+option = "sccp"
+values = "off|on"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "unlace-sccp"
+summary = "Sever the conditional branches that sparse conditional constant propagation proves constant on every executable path. The solver (`unlace_bandb_base::sccp`, after Wegman and Zadeck) keeps a Top, constant or Bottom value for every SSA value together with the CFG edges that can execute: a branch on a constant takes only its arm, and a phi meets only the inputs that arrive over an executable edge. A value that is constant once a dead arm is discounted therefore folds, which the equality-only `condconst` and `determinedbranch` cannot see. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. The solve covers copies, phis, integer arithmetic and unsigned integer comparisons, each wrapped to its own width. A LOAD, a call result or a function input stays unknown, a function with a switch is left alone, and the action stands down during jump-table recovery."
+use_when = "Enable on compiled code where a join keeps a branch whose condition is the same constant on every path that reaches it, or where a constant reaches a join only through an arm another constant branch kills. Leave off to keep the branch visible, or to match the binary's control-flow graph block for block."
+example = "option sccp on"
+source_decompiler = "unlace"
+inspiration = "Wegman and Zadeck, sparse conditional constant propagation (1991); the unlace solver in crates/unlace-bandb-base/src/p3_dataflow/sccp.rs"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "a join keeps a branch whose constant comes only from a dead arm|a branch on a value that is constant on every live path is printed|a guard that a dead phi input decides is printed as a test"
+
+[[settable]]
 option = "callresultuse"
 values = "off|on|all"
 default = "off"
@@ -9915,3 +9953,22 @@ inspiration = "Hex-Rays microcode structure-copy recognition (hexx64 sub_4C8BB0 
 change_kind = "presentation-default"
 tier = "transform"
 symptoms = "a struct copy prints as memcpy(d,s,0x18) where both sides have the same struct type|a by-value struct assignment or return reads as a memcpy call|memcpy(&v1,a0,sizeof) copies one whole record into a local of that record type"
+
+[[settable]]
+option = "sysveightbyte"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P4"
+subphase = "input-prototype"
+strength = "HARD"
+rewind = "P4"
+issue = "GH-1359"
+summary = "Assign SysV AMD64 struct and union arguments and returns by psABI eightbyte class (section 3.2.3). Each eightbyte of a 1-to-16-byte aggregate takes the next free register of its class: INTEGER eightbytes in the general registers, SSE eightbytes in the xmm registers, and the pieces join into one storage address. An aggregate the classifier marks MEMORY, or one whose registers run out, keeps the model's own placement. Applies to x86:LE:64:default:gcc only."
+use_when = "Off by default until a datatest run shows 0 changed assertions. Turn it on for x86-64 code that passes or returns a small struct by value, such as struct { long a; double b; } split across RDI and XMM0."
+example = "option sysveightbyte on"
+source_decompiler = "unlace"
+inspiration = "System V AMD64 ABI section 3.2.3 (eightbyte classes and the post-merger rules); archived unlace passes sysv_eightbyte.rs"
+change_kind = "correctness-fix"
+tier = "core"
+symptoms = "a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register|a struct of two doubles returned by value is not split across xmm0 and xmm1"

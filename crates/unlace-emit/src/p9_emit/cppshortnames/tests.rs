@@ -126,3 +126,15 @@ fn a_lambda_closure_class_prints_as_lambda() {
     assert_eq!(short_lambda("main"), "main");
     assert_eq!(short_lambda("f::{lambda(int)#1"), "f::{lambda(int)#1");
 }
+
+#[test]
+fn a_lambda_symbol_with_its_signature_keeps_the_signature() {
+    assert_eq!(
+        short_lambda("main::{lambda(int)#1}::operator()(int) const"),
+        "main::lambda::operator()(int) const"
+    );
+    assert_eq!(
+        short_lambda("apply_scaled::{lambda(int)#1}::operator()(int) const"),
+        "apply_scaled::lambda::operator()(int) const"
+    );
+}

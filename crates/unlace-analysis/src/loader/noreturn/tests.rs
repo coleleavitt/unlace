@@ -848,3 +848,30 @@ fn rename_rule_counts_a_wrapper_as_its_replacement() {
         false
     ));
 }
+
+#[test]
+fn shipped_rules_name_the_fortify_failure_wrappers() {
+    let (exact, wildcard) = sets();
+    let rules = parse_rules(NORET_RENAMES).unwrap();
+    assert!(renamed_hit(
+        "__memcpy_chk_fail",
+        &rules,
+        &exact,
+        &wildcard,
+        false
+    ));
+    assert!(renamed_hit(
+        "__explicit_bzero_chk_fail",
+        &rules,
+        &exact,
+        &wildcard,
+        false
+    ));
+    assert!(!renamed_hit(
+        "__memcpy_chk",
+        &rules,
+        &exact,
+        &wildcard,
+        false
+    ));
+}

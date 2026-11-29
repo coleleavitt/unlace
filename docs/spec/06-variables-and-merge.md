@@ -1084,7 +1084,11 @@ copies, casts, extensions and integer arithmetic, is named `len` (`i < len`, `i 
 and the pointer local a `LOAD` or `STORE` address adds a counter-derived index to,
 through a `PTRADD` or an `INT_ADD`, is named `buf` (`buf[i]`). Neither is a loop
 counter, so neither moves a counter's name; a bound or base that is also a counter,
-or a local that is not a pointer, names nothing. The option is off by default because it renames locals that other
+or a local that is not a pointer, names nothing. A local that a `COPY` of a
+callee-saved register writes (`rbx`, `r12`..`r15`, `rbp`, AArch64 `x19`..`x28`,
+the register named through the translator, lower-cased) is named `saved_<reg>`
+(`saved_rbx = rbx`); it ranks below a loop bound and an array base and above the
+local's type. The option is off by default because it renames locals that other
 features' stage assertions and CLI tests spell as `vN`.
 
 **A local is named from the fields and the type it meets (`flownames`,
@@ -1526,12 +1530,15 @@ affine by `ActionStackPtrFlow` (§6.5). Everything below consumes the
 `(stack, offset)` Varnodes those links produce.
 
 **Frame slot kinds** (`FrameSlotKind`, `crates/unlace-middle/src/substrate/funcdata.rs`). Each
-slot that `record_frame_layout_pass` folds into the frame union is tagged by its
-stack-space offset alone: negative offsets are `Local`, the word `[0, ptr_size)` holding
-the return address is `ReturnAddress`, and anything at or above it is `StackArg`. The tag is
-data only; it changes no printed output and needs no option. Saved-register and
-Microsoft x64 shadow-space kinds are not produced yet: they need the saved-register set and
-the calling convention on `Funcdata`, which main does not carry.
+slot that `record_frame_layout_pass` folds into the frame union is tagged by its stack-space
+offset: negative offsets are `Local`, the word `[0, ptr_size)` holding the return address is
+`ReturnAddress`, the Microsoft x64 region above it is `ShadowSpace` once a shadow size is given,
+and anything else is `StackArg`. `classify_with_layout` also tags `SavedRegister` for offsets in
+a saved-register set, which wins over the sign rule. The recorder passes an empty set and no
+shadow size, because `Funcdata` carries neither the saved-register set nor the calling convention
+yet, so only `Local`, `ReturnAddress` and `StackArg` are produced today. The tag is data only;
+it changes no printed output and needs no option. Filling in the other two kinds is the follow-up
+for issue #1339.
 
 **Keeping non-locals out** (`crates/unlace-bandb/src/p4_calls/coreaction_protos.rs
 (ActionRestrictLocal)` → `funcdata_spacebase.rs (Funcdata::restrict_local)`,

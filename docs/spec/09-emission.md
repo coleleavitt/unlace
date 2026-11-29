@@ -2618,7 +2618,7 @@ prints as `vget[q]_lane_<t>(v, n)`. At `all`, the flow walk also runs `fuse_neon
   becomes one built-in (`vaddq_s32`; integer lanes print signed);
 - a run of lane COPYs of one scalar covering a register becomes `vdup[q]_n_s<bits>`.
 
-(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(..)` when a `keccak256` user op computes the slot (a def-chain walk of at most six ops), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
+(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(..)` when a `keccak256` user op computes the slot (a def-chain walk of at most six ops; `array(..)` when the hash preimage is one 32-byte word), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
 
 (unlace `wideconst`, default on) A constant wider than 64 bits that the lifter built from
 pieces prints as one hexadecimal literal (`crates/unlace-emit/src/p9_emit/wideconst.rs`).
@@ -3210,7 +3210,7 @@ name's group instead of every high of the function, and finds the same first
 sibling it found before. With the other GH-1034 fixes in, serde-hkx's 174 KB
 deserializer drops from 238 s to 152 s, nearly all of it in these walks.
 
-**(unlace) renumberlocals — Hex-Rays-style synthetic local numbering.** The naming pass gives an unnamed local the default spelling `v<N>` (`p6_variables/varmap.rs (pick_default_number)`), numbered in the order the naming pass met it, so a function can read `v3, v7, v12`. With `renumberlocals on` (default off; a readability choice, so it ships behind an option), `printc/ (PrintC::emit_local_var_decls)` renumbers those spellings before the sign plan and the collapses run: every declared synthetic name, taken in collection order, becomes `v1`, `v2`, ... in turn (`p9_emit/renumberlocals.rs (renumber_synthetic_locals)`). A spelling in the function's occupied set (parameters, call names) or a global the function references is skipped, and names that are not `v<digits>` are unchanged. Each renamed high is recorded in the local name overrides, so body references follow its declaration. The order is the collection order of the declarations, an approximation of first appearance; the Hex-Rays rules for the sole returned local (`result`) and for argument-register carriers are not implemented.
+**(unlace) renumberlocals — Hex-Rays-style synthetic local numbering.** The naming pass gives an unnamed local the default spelling `v<N>` (`p6_variables/varmap.rs (pick_default_number)`), numbered in the order the naming pass met it, so a function can read `v3, v7, v12`. With `renumberlocals on` (default off; a readability choice, so it ships behind an option), `printc/ (PrintC::emit_local_var_decls)` renumbers those spellings before the sign plan and the collapses run: every declared synthetic name, taken in collection order, becomes `v1`, `v2`, ... in turn (`p9_emit/renumberlocals.rs (renumber_synthetic_locals)`). A spelling in the function's occupied set (parameters, call names) or a global the function references is skipped, and names that are not `v<digits>` are unchanged. Each renamed high is recorded in the local name overrides, so body references follow its declaration. The order is the collection order of the declarations, an approximation of first appearance; the sole returned local is named `result` (`sole_returned_high`), and an argument-register carrier (`a0` to `a7`) in a function with no parameters is named `v0` (`renumber_with_carriers`).
 
 **(angr) dedupvardecls — collapsing duplicate declarations.** unlace's
 declaration emitter walks HighVariables, not the upstream symbol table (which
@@ -3593,7 +3593,7 @@ printing so overlapping windows never repeat it.
 
 ### Non-null parameter comments (`nonnullparam`)
 
-With `option nonnullparam on` the printer adds a `/* non-null: <p> is dereferenced before any branch */` comment above the first statement that dereferences a parameter in the entry block, before any conditional branch or indirect jump. The scan walks the function's live operations in address order, follows `COPY` chains from a parameter, and matches the parameter to the prototype input whose storage the varnode is (so a callee-saved register read on entry is skipped). It reports each parameter once. The comment is added to the print-time comment database only: it attaches to the statement that carries the operation and changes no printed code. The option is off by default, because the inference assumes the dereference traps on NULL. Implementation: `crates/unlace-emit/src/p9_emit/nonnullparamhint.rs`, hooked from `PrintC::setup_comments`.
+With `option nonnullparam on` the printer adds a `/* non-null: <p> is dereferenced before any branch */` comment above the first statement that dereferences a parameter in the entry block, before any conditional branch or indirect jump. The scan walks the function's live operations in address order, follows `COPY` chains from a parameter, and matches the parameter to the prototype input whose storage the varnode is (so a callee-saved register read on entry is skipped). It reports each parameter once. The comment is added to the print-time comment database only and changes no printed code. The printer keys comments by address, so the hint anchors on the statement that prints the value the load produces: the load's output is followed through implied temporaries to the op that prints it (`statement_root`), since a load can sit in an earlier statement than its use. The option is off by default, because the inference assumes the dereference traps on NULL. Implementation: `crates/unlace-emit/src/p9_emit/nonnullparamhint.rs`, hooked from `PrintC::setup_comments`.
 
 ## 9.5 Pointer & array notation
 
@@ -5291,6 +5291,17 @@ argument when the op has no result. The table covers:
   fourth argument, and its masked forms take the merge source first, as the
   Intel `_mm512_mask_ternarylogic_epi32(src, k, a, b, c, imm)` does.
 
+The AES, carry-less multiply, GFNI, VBMI multishift and SHA families are named
+the same way: `vaesenc_vaes` → `_mm256_aesenc_epi128` (the 128-bit form keeps
+the AES-NI name `_mm_aesenc_si128`), `vpclmulqdq` → `_mm512_clmulepi64_epi128`,
+`vgf2p8affineqb_avx512f` → `_mm512_gf2p8affine_epi64_epi8` (data first, matrix
+second, immediate last, as Intel's `(x, A, b)`), `vpmultishiftqb_avx512_vbmi` →
+`_mm512_multishift_epi64_epi8`, and the legacy SSE SHA forms `sha256rnds2_sha` →
+`_mm_sha256rnds2_epu32` (16-byte results only). The VNNI, IFMA, BITALG and
+VPOPCNTDQ forms are tagged `_avx512_vnni`, `_avx512_ifma`, `_avx512_bitalg` and
+`_avx512_vpopcntdq` in the spec, and the name split reads that tag whole; before
+this the earlier `_avx512` arms never matched those names.
+
 The element-pair conversions are named from the element pair, as IDA 9.5's
 avxlifter names them (`vpmovsxbw` → `_mm256_cvtepi8_epi16`, `vpmovzxdq` →
 `_mm256_cvtepu32_epi64`; the width comes from the result). The truncating and
@@ -5318,10 +5329,11 @@ is unaffected. Changes 0/675 datatest assertions; the stage test
 check. Pinned by `tests/stages/avxintrinsics.toml`.
 
 Not done (the rest of IDA's avxlifter): AVX-512 compress and expand, gather and
-scatter, the k-mask ops, FP16, VNNI, IFMA, BF16, popcnt, permutex2var (a
+scatter, the k-mask ops, FP16, BF16, permutex2var (a
 merge-masked `vpermi2` writes its index operand, so the generic `_mask`
-rewrite would order its arguments wrongly), multishift, GFNI, VAES, CLMUL and
-SHA, which keep their SLEIGH names; vector datatypes (`__m256`), re-fusing
+rewrite would order its arguments wrongly), and the float16 conversions
+(`vcvtph2ps` and `vcvtps2ph`, whose source and result differ in element kind),
+which keep their SLEIGH names; vector datatypes (`__m256`), re-fusing
 the per-lane SLEIGH bodies of VEX float ops into one vector op, folding
 AVX-512 `conditionalAssign` mask chains into `_mask_`/`_maskz_` forms, and a
 vector-register calling convention. A trial cspec with `YMM0`-`YMM7` input
@@ -6244,6 +6256,8 @@ cells) and keep the raw form.
 
 ### Go defer chain header (`godefer`)
 
+The exit order of deferred calls is planned by `p9_emit/godefer_exits.rs`: each function exit runs the registered defers last registered first. That planner is not wired into the printer yet, so the body still prints the raw `runtime.deferproc` call and no deferred call moves to an exit.
+
 `option godefer` (default off, Go images only) prints the defer chain of a function in its header comment, after the prototype's preceding comments and before the header warnings. The function calls `runtime.deferproc` at each registration on the non-open-coded path, `runtime.deferreturn` at exit and `runtime.gorecover` for `recover()`. A function with at least one `deferproc` call gets `/* Go defer chain detected */`, or `/* Go panic recovery: defer/recover chain detected */` when it also calls `gorecover`, then one `/* defer <name>(...) */` line per distinct constant funcval, named by the function symbol at that address and `sub_<addr>` otherwise, a `/* defer <opaque funcval>(...) */` line when a funcval is not a constant, and `/* recover() */` when the frame recovers. Lines print as plain block comments, not warning slugs, and do not change the body. The registration and unwind calls keep their raw form. Open-coded defers (Go 1.14 and later) call no `deferproc` and are not named. Option off, or any non-Go image, prints the function exactly as before, so no datatest moves.
 
 ## (unlace) Printing through the C syntax tree
@@ -6710,7 +6724,6 @@ called from `print_c`, `print_c_with_provenance` and `print_c_with_srcmap`. The
 structured printer's own passes that change the rendered text inside
 `doc_function_full` are not yet traced, so a statement they drop is not attributed.
 Output is unchanged with the variable set.
-||||||| a49947cd2a
 
 ## (unlace) Part macros (`partmacro`) -- `option partmacro`, default off
 
@@ -6729,6 +6742,12 @@ A step is taken only when the part still lies inside the value it reads: a byte 
 top of an arithmetic shift keeps its cast, since its bits are sign fill. The fold stops
 at the first step that would leave the window, and the macro names the part of the
 value it has reached.
+
+A part of an `&`-masked value folds through the mask when the constant keeps every byte the part
+reads: `(uint1)((x & 0xff00) >> 8)` reads `BYTE1(x)`, and `LOBYTE(x & 0xffff0000)` is not folded,
+since the mask clears the byte. The fold names the masked operand's source, not the masked value, so
+a mask whose bytes are all ones in the part is redundant and the source is printed. A mask that
+clears any byte of the part keeps the `&`.
 
 The printer pushes the macro as a one-argument function call from
 `op_subpiece_ir`, after the struct-member, byte-array and bit-cast arms, so those keep
@@ -6774,4 +6793,4 @@ With `option renumberlocals on`, the printer spells the synthetic locals (the un
 
 The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
 
-Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`), called from `PrintC::emit_local_var_decls`.
+Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`, `renumber_with_carriers`), called from `PrintC::emit_local_var_decls`. The carrier rule (added with #1243) applies only when the prototype declares no parameter names, so `main(void)` gets `v0` for its `a2`; the first such carrier takes `v0`, and any later carrier keeps its register name.

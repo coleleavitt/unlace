@@ -47,6 +47,7 @@ pub mod memtag; // (unlace) lift the AArch64 memory-tagging instructions with th
 pub mod mipsunaligned; // (unlace) lift a MIPS lwl/lwr-style unaligned pair as one whole access
 pub mod msvcftol; // (unlace) MSVC __ftol family call-fixup: recover the x87 (ST0) argument
 pub mod msvcimportcall; // (unlace `msvcsig`) a call through an import slot with a locked MSVC prototype is direct from the flow on
+pub mod msvcsplit; // (unlace) MSVC try-range split scoring: epilog and after-call cut candidates, lowest test-build score wins (unwired)
 pub mod msvcstrappend; // (unlace) collapse an inlined MSVC std::string push_back/append diamond into one call
 pub mod noreturn_externmatch; // (unlace) angr incorrect-duplication-chcon: name-matched extern no-return
 pub mod noreturnextern; // (unlace) angr tail-tail-bytes-ret-dup: undefined-extern name-based no-return
@@ -59,6 +60,7 @@ pub mod ptrauthtrap; // (unlace) drop the arm64e pointer-auth failure checks
 pub mod pushimmediateret; // (unlace) recover a one-store push-immediate/ret tail transfer as a branch
 pub mod rawswitch; // (unlace `rawswitch`) recover an x86-64 jump table from its cmp/ja/lea/movslq/jmp instructions
 pub mod retpolinethunk; // (unlace) a retpoline thunk recognized by its body is `call *%reg`
+pub mod riscvcsr; // (unlace `riscvcsr`) classify a RISC-V CSR instruction as one of the seven csr user-op forms
 pub mod sparcstructret;
 pub mod stackprobeloop;
 pub mod stringhashswitch; // (unlace) hash functions and a hash-to-string table for switches on a string hash

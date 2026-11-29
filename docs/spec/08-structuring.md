@@ -1391,6 +1391,10 @@ here — loop construction already tags back-edge gotos). *Failure:* an edge
 whose target is not exactly the innermost loop successor is left a real
 goto. Flipped on by DIV-10.
 
+### loopexitmerge — a goto out of an infinite loop folds into its breaks (default off)
+
+`crates/unlace-ctree/src/loopexitmerge.rs`, run as a `Rewritten` row of the printer's tree schedule (option `loopexitmerge`, default off). An infinite loop qualifies when every `break` of its body sits in one arm of an `if (c)` and its body holds exactly one goto, in the other arm, and both arms are pure control (gotos, nested ifs with no pre-test statement, sequences and labels). The goto becomes a `break`, and `if (c') goto T;` is inserted right after the loop, with `c' = c` for a goto in the then arm and `c' = !c` otherwise. The arms write nothing, so `c` still holds its exit value after the loop: the break path falls through to the rest unchanged and the goto path reaches `T` as before. Not done: arms that print a statement, a condition with a pre-test statement, and loops with more than one goto in the goto arm. The rewrite is not yet measured on the decbench corpus, so it ships off.
+
 ### gotonext — jumps to where control goes anyway (Ghidra `gotoPrints`)
 
 `crates/unlace-structure/src/p8_structure/gotonext.rs

@@ -23,13 +23,6 @@ macro_rules! unlace_options {
         impl UnlaceOptionDispatch for Architecture {
             /// Validate and apply a named unlace option to its live configuration.
             fn dispatch_unlace_option(&mut $this, name: &str, $value: &str) -> UnlaceResult<String> {
-                macro_rules! on_off {
-                    ($field:ident, $label:literal) => {{
-                        let val = on_or_off($value)?;
-                        $this.$field = val;
-                        Ok(format!(concat!($label, " turned {}"), if val { "on" } else { "off" }))
-                    }};
-                }
                 macro_rules! registered {
                     ($option:ty) => {{
                         let (val, msg) =
@@ -404,6 +397,7 @@ unlace_options! { self, p1;
     "flownames" => registered!(crate::flownames::FlowNames),
     "declorder" => registered!(crate::declorder::DeclOrder),
     "cppshortnames" => registered!(crate::cppshortnames::CppShortNames),
+    "cpplambda" => registered!(crate::cppshortnames::CppLambda),
     "castwiden" => registered!(crate::castwiden::CastWidenMode),
     "ptrdepthcap" => registered!(crate::coreaction_infertypes::Ptrdepthcap),
     "calltargettype" => registered!(crate::coreoptions::CallTargetType),

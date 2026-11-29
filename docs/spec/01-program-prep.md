@@ -9034,7 +9034,7 @@ both
   `NSLog(CFSTR("Reachability Flag Status: …"))` is what was written. The printer
   reads an entry's seeded string through a `char` element whatever the
   reference's type (`cfstring_char` in
-  `crates/unlace-emit/src/p9_emit/printc.rs`), at both the constant
+  `crates/unlace-emit/src/p9_emit/printc/`), at both the constant
   arm and the global-symbol arm, so the entry's own type is free to say what the
   value is: the commit declares `struct __CFString` at the entry size and a
   pointer to it named `CFStringRef`
@@ -15116,6 +15116,15 @@ cooperate, each subsuming the last's blind spot; all of them emit the same
 the call site, dead fall-through never decoded — is inherited from the engine's
 flow layer (`crates/unlace-lift/src/p2_lift/flow.rs`), never
 re-implemented per pass.
+
+**Rename rules** (`UNLACE_NORET_RULES`, `crates/unlace-analysis/src/loader/noretrules.rs`,
+the `cfg/noret.cfg` analog) are a user file read at load, one `name ptn rpl` rule per
+line, `#` for comments. A function whose name matches `ptn` (a glob, `*` for any run of
+characters) counts as `rpl` for the Known name match, so one rule names a family of
+wrappers around `exit` or `abort`. The first matching rule in file order wins. The
+function keeps its own installed name; only the no-return match uses `rpl`. A file that
+does not parse (an invalid line, a duplicated rule name, a pattern that matches every name)
+is reported on stderr and gives no rules. Unset, the pass is unchanged.
 
 **Known names** (`noreturn_known`,
 `crates/unlace-analysis/src/loader/noreturn.rs (NoReturnKnownPass)`, the

@@ -32,6 +32,7 @@ and design docs summarized here.
 | 2026-07-04 | `6b270a3e` | decbench campaign: whole-binary benchmark loop (mine/triage/rescore) driving feature work from real-binary regressions vs Ghidra/angr. |
 | 2026-07-05 | `b255b3d4` | Ghidra integration Phase 1: kuna as stock Ghidra's decompiler core (wire protocol + extension). |
 | 2026-07-16→28 | `cdaa35bc`, `9d308212` | `unlace decompile-project` whole-binary export; WASM browser build; the project site + in-browser decompiler at coleleavitt.github.io/unlace. |
+| 2026-11-27 | `448c3f149f` | Processor specs synced to upstream master `da1389b1a8` (processor modules only: the upstream commits are on the cef869af04..da1389b1a8 range; the vendored datatests and the decompiler C++ commits are not synced). `GHIDRA_REV` stays `cef869af04` until team upsync lands the decompiler side. |
 
 ## The Rust port: how it was verified
 

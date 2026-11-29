@@ -14,7 +14,7 @@
 //! HighVariable — faithful to upstream Ghidra, whose `goal_width` phi likewise
 //! carries all-register-`EAX` inputs tagged `hv=goal_width`.
 //!
-//! The BUG was purely in unlace's printer (`p9_emit/printc.rs`, `push_vn_explicit_ir`
+//! The BUG was purely in unlace's printer (`p9_emit/printc/`, `push_vn_explicit_ir`
 //! unnamed-location tail): it rendered each member of that mixed high by the
 //! member's *own* storage, so the register members leaked a raw `EAX`/`RAX` (and
 //! `unique` members a `Unique<hex>`) — e.g. `EAX = (dat_215120 * 0xbb) / 200;`
@@ -35,12 +35,7 @@ use unlace_console::ifacedecomp::{
 };
 use unlace_console::ifaceterm::ConsoleCommands;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 fn fixture() -> PathBuf {
     repo_root().join("crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64")

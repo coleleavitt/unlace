@@ -255,7 +255,7 @@ pub struct Override {
     stack_pins: BTreeMap<Address, int4>,
     /// (unlace `spsolvewrite`) The stack-pointer delta the whole-function solve
     /// pins at each instruction that sets the stack pointer to something unreadable.
-    /// Recorded only; no pass reads it yet.
+    /// The next solve reads it back as known stack pointers (`spsolve.rs`).
     stack_writeback: BTreeMap<Address, int4>,
     /// (unlace `formatstring`) Call points whose prototype override is a resolved
     /// format string, installed with an open tail it sheds after P4.

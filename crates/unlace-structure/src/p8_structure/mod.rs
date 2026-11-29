@@ -18,6 +18,7 @@ pub mod gotonext;
 pub mod gotoreduce;
 pub mod gotosink;
 pub mod guardedloop;
+pub mod guardgotosites;
 pub mod ifelseflatten;
 pub mod ifnoexit;
 pub mod irreducible_split;

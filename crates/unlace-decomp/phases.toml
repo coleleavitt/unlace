@@ -6021,6 +6021,25 @@ live_true = "on"
 live_false = "off"
 
 [[settable]]
+option = "objwiden"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P5"
+subphase = "type-propagation"
+strength = "HARD"
+rewind = "P5"
+issue = "i1246"
+summary = "Retype a whole global or frame object from its recorded accesses: an object read or written past its declared size, or through a variable index, takes an array, an array of structs, or a struct with fld_N members and _BYTE filler, instead of one member per access. Off by default; the pure rules are in p5_types/objectwiden.rs and nothing calls them yet, so turning this on changes nothing until the collection step is wired."
+use_when = "Flip on, once wired, when a global table or a frame buffer is read element by element and the printed code shows raw offset arithmetic past the first declared member. Default OFF: the object's type is a judgement about the whole object, and it stays off until the datatests and the stage corpus show no change with it off."
+example = "option objwiden on"
+source_decompiler = "ida"
+inspiration = "Hex-Rays object widening (sub_27BC20 and its access recorder sub_27E790), as ported from origin/master unlace-passes object_widen"
+change_kind = "type-inference"
+tier = "transform"
+symptoms = "a global table is printed as a single member with offset arithmetic past it|a frame buffer read by index is printed as many scalar slots"
+
+[[settable]]
 option = "castarith"
 values = "on|off"
 default = "on"

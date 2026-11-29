@@ -4281,6 +4281,28 @@ tier = "transform"
 symptoms = "an 8-byte stack local prints as two int locals at adjacent offsets|a long long local is split into a low and a high int in the same stack frame"
 
 [[settable]]
+option = "registerpairs"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P6"
+subphase = "register-pair-join"
+strength = "HINT"
+rewind = "P6"
+issue = "1170"
+summary = "Merge the two 4-byte halves of a register pair (PIECE of two 4-byte registers into an 8-byte value) into one whole value, so the 64-bit value prints as one variable instead of two."
+use_when = "Off by default. The merge joins the halves only where a PIECE of two 4-byte registers builds an 8-byte output, and only when the two halves are partial pieces of that value. Turn it on for 32-bit targets whose 64-bit values sit in register pairs (ARM32 r0:r1, x86 edx:eax) and compare the output: a PIECE built from two unrelated values is joined too if its output is 8 bytes."
+example = "option registerpairs on"
+live_field = "register_pairs"
+live_true = "on"
+live_false = "off"
+source_decompiler = "unlace"
+inspiration = "Hex-Rays straighten lvar pairs (sub_4A4E50): an adjacent register pair of lvar entries joins into one typed record"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "a 64-bit value in a register pair prints as two int variables|a long long held in edx and eax prints as two separate locals"
+
+[[settable]]
 option = "pairbranch"
 values = "on|off"
 default = "off"

@@ -285,6 +285,8 @@ fn aggressive_carries_every_default_off_option() {
     const UNEVALUATED: &[&str] = &[
         // `ptrfromlocal` (Hex-Rays printer survey row 1) is measured in its own sweep.
         "ptrfromlocal",
+        // `ptrfromscaled` (issue #1356) is measured in its own run-lane sweep before a preset or default decision.
+        "ptrfromscaled",
         // `lvarvote` (issue #1244) changes only conflicting locals; its preset membership waits on a decbench sweep.
         "lvarvote",
         // `charnum`, `constright` and `signeddec` (the Hex-Rays printer survey,

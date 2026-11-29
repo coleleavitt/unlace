@@ -526,6 +526,11 @@ walk (`unlace_ptrfromuse::pointer_from_local_use`) to a pointer-width value a `C
 and the walk finds a memory-base use and no refusing use, a `void *` candidate is folded by
 `type_order` (`folds_over`). A pointer, float or composite vote keeps its type.
 
+With `option ptrfromscaled on` (default off), the `ptrfromuse` walk passes through an `INT_ADD`
+whose variable addend is a scaled index (`INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
+k > 1), so `base + (i << 2)` reaches the LOAD or STORE it feeds and the parameter can be a pointer.
+Upstream treats that variable addend as neutral.
+
 With `option lvarvote on` (default off), a local whose votes disagree is decided by a weighted
 ballot instead of the `type_order` fold. `get_local_type` collects one vote per op that writes the
 Varnode (its output type) and one per op that reads it (its `input_type_local`). When every vote is

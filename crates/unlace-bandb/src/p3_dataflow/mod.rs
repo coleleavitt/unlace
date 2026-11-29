@@ -28,6 +28,8 @@ mod ruleaction_7_ptrflow_tests;
 #[cfg(test)]
 mod ruleaction_7_tests;
 pub mod ruleaction_8;
+#[cfg(test)]
+mod ruleequiv;
 pub mod sccpfold;
 pub mod stackbytecopy;
 pub mod stackeffects;

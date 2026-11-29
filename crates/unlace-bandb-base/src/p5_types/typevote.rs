@@ -136,7 +136,7 @@ fn trace_signedness_witness(size: i32, v: &Votes, chosen: type_metatype) {
         return;
     }
     let bits = (size.clamp(1, 8) as u32) * 8;
-    let witness: u64 = 1u64 << (bits - 1);
+    let witness: u64 = crate::typewitness::signedness_witness(bits).unwrap_or(1u64 << (bits - 1));
     let signed = ((witness << (64 - bits)) as i64) >> (64 - bits);
     let side = if chosen == type_metatype::TYPE_UINT {
         "uint"

@@ -160,6 +160,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `sysveightbyte`) Assign SysV x86-64 struct and union arguments
+    /// and returns by psABI eightbyte classification (`sysveightbyte`).
+    SysvEightbyte,
+    "sysveightbyte",
+    "SysV x86-64 eightbyte classification of struct arguments and returns",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) `ud2` or `int3 int3` after an x86 call marks the call no-return
     /// (option `trapaftercall`).
     TrapAfterCall,
@@ -364,6 +374,16 @@ crate::unlace_flag!(
     StackViews,
     "stackviews",
     "Shared stack-object views",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace `budgetgoto`) On a budget stop, print the recovered flow as goto-structured
+    /// blocks under the failure warning instead of an empty body.
+    BudgetGoto,
+    "budgetgoto",
+    "Goto-structured fallback on budget stop",
     unset: false,
     shipped: false
 );

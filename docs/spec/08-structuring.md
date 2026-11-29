@@ -2046,3 +2046,9 @@ Nothing in the default pipeline calls it yet, so it changes no output. Wiring it
 region structurer as the goto-free fallback for regions the fixed schemas reject (today
 those fall back to CollapseStructure and emit gotos) is the remaining step, and it will
 ship behind a default-off option with its row here.
+
+The refinement step (`reachingconditions/refine.rs`) is also pure and unwired. It factors the
+conjuncts shared by every term out of a node's disjunction, `OR_i (C AND R_i) = C AND OR_i R_i`,
+so a condition prints once per shared guard. It also groups nodes whose condition is a single
+`CaseEq` on one selector with distinct values, and such a group is mutually exclusive and can
+be emitted as one `switch`. Neither changes output until the region structurer calls it.

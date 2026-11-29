@@ -68,6 +68,18 @@ pub struct RetroSymbol {
     pub code: bool,
 }
 
+/// A named range the container holds that is not mapped into the module. It is
+/// program metadata only: the bytes are never decoded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RetroRange {
+    pub name: String,
+    /// Address the container places the range at.
+    pub address: u64,
+    pub size: u64,
+    /// `(file offset, size)` of the bytes the file holds for the range.
+    pub file_range: Option<(u64, u64)>,
+}
+
 /// One loaded container.
 #[derive(Clone, Debug)]
 pub struct RetroImage {
@@ -86,6 +98,11 @@ pub struct RetroImage {
     pub symbols: Vec<RetroSymbol>,
     /// Registers the container fixes for the whole image (`gp`, the TOC).
     pub tracked: Vec<(&'static str, u64)>,
+    /// Ranges the container names but does not map into the module (an Android
+    /// ramdisk). Program metadata only.
+    pub unmapped: Vec<RetroRange>,
+    /// The kernel command line the container carries, when it is printable text.
+    pub command_line: Option<String>,
     /// What the loader could not honor, one sentence each.
     pub notes: Vec<String>,
 }

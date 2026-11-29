@@ -2846,10 +2846,11 @@ decomp_command!(
             .unlace_tables
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = Default::default();
         prog.arch_mut().unlace_record_names = false;
-        let result = step.result;
-        if let Ok(fd) = &result {
-            for warning in unlace_decomp::stablenames::unmatched_directives(fd) {
-                status.out(&format!("warning: {warning}\n"));
+        let mut result = step.result;
+        if let Ok(fd) = &mut result {
+            crate::assertions::record_split_map_outcomes(&mut prog, &name, true, fd);
+            for line in unlace_decomp::stablenames::directive_report(fd) {
+                status.out(&format!("{line}\n"));
             }
         }
         if !step.discovered.is_empty() {

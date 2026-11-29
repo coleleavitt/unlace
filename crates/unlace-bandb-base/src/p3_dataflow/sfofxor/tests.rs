@@ -1,5 +1,5 @@
-//! Tests for `RuleSfOfXor` (unlace `floatidentity`): the zero and one constant
-//! folds, the negation folds, the `x + (+0.0)` decline and the option gate.
+//! Tests for `RuleSfOfXor` (unlace `sfofxor`): the SF xor OF flag pair folds to a signed
+//! less-than, the structural near-misses decline, and the option gate.
 
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};

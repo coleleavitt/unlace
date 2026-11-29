@@ -112,6 +112,16 @@ fn add_sub_exact_on_constants_and_keep_known_low_bit() {
     assert_eq!(s.one & 1, 0);
 }
 
+/// A non-zero mask alone refines a constant add, an and, and a shift: bits the mask rules out stay
+/// known zero through the transfer.
+#[test]
+fn from_nz_mask_refines_add_and_shift() {
+    let x = KnownBits::from_nz_mask(0xF0, 1);
+    assert_eq!(x.add(KnownBits::constant(4, 1), 1).nz_mask(1), 0xF4);
+    assert_eq!(x.and(KnownBits::constant(0x3C, 1)).nz_mask(1), 0x30);
+    assert_eq!(KnownBits::from_nz_mask(0x0F, 1).shl(4).nz_mask(1), 0xF0);
+}
+
 #[test]
 fn constants_and_nz_mask() {
     let k = KnownBits::constant(0x1_00FF, 2);

@@ -43,6 +43,7 @@ pub mod memoryguard;
 pub mod minmax;
 pub mod mulblob; // (unlace) keep a widened multiply operand a value, not an aggregate
 pub mod multiregargs;
+pub mod nzmknown; // (unlace `nzmknown`) known-bits refinement of the nonzero masks
 pub mod octeoneffects;
 pub mod opaquearms;
 pub mod opaqueimplied;

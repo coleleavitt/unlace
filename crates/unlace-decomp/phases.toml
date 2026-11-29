@@ -5,8 +5,8 @@
 # live-value match. Editing a row here is the one edit point; the codegen makes
 # any drift a build failure. DO NOT hand-edit the generated Rust.
 #
-# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=77
-# (tiers: 16 core / 37 transform / 24 analysis).
+# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=78
+# (tiers: 16 core / 38 transform / 24 analysis).
 
 # ---------------------------------------------------------------------------
 # groupTable: every action/rule GROUP name -> its dominant stage (39 rows).
@@ -9915,3 +9915,22 @@ inspiration = "Hex-Rays microcode structure-copy recognition (hexx64 sub_4C8BB0 
 change_kind = "presentation-default"
 tier = "transform"
 symptoms = "a struct copy prints as memcpy(d,s,0x18) where both sides have the same struct type|a by-value struct assignment or return reads as a memcpy call|memcpy(&v1,a0,sizeof) copies one whole record into a local of that record type"
+
+[[settable]]
+option = "nzmknown"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "unlace-1276"
+summary = "Refine the non-zero mask that calc_nz_mask gives an integer add, subtract, and, or, xor or constant left shift by intersecting it with the known-bits transfer over the op's inputs (substrate/knownbits.rs). A constant input is exact; any other input is known zero exactly where its own non-zero mask is zero. The refined mask is never wider than the local rule's."
+use_when = "Off by default and not yet measured on a corpus. Turn it on to see whether the narrower non-zero masks let the rules that read them (booleanmask, flagcompare, bitfield and mask folds) fire where the local rule leaves them out. Leave it off on any output that must match the baseline; it can change printed output."
+example = "option nzmknown on"
+source_decompiler = "unlace"
+inspiration = "Known-bits transfer functions (tristate numbers, Vishwanathan et al. CGO 2022) applied to the non-zero mask"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow|a shift or mask keeps a bit that a known-zero input bit has already cleared|a rule that tests a non-zero mask misses a fold that the known bits prove"

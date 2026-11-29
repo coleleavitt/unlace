@@ -33,6 +33,15 @@ impl KnownBits {
         }
     }
 
+    /// The known-bits view of a value whose non-zero mask is `nz`: a bit outside `nz` is known
+    /// zero, every other bit is unknown. This is how a varnode's `nzm` enters the transfers.
+    pub fn from_nz_mask(nz: u64, size: i32) -> KnownBits {
+        KnownBits {
+            zero: !nz & calc_mask(size),
+            one: 0,
+        }
+    }
+
     /// Possibly-one bits: the `nzm` view of this value.
     pub fn nz_mask(&self, size: i32) -> u64 {
         !self.zero & calc_mask(size)

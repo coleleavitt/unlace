@@ -5740,7 +5740,10 @@ pub(crate) fn bootstrap_image(
     } {
         let _load = enter_load(options, from_env);
         bootstrap_cil(path, image, languages)
-    } else if let Some(bytes) = file_lua_chunk(path, target) {
+    } else if let Some(bytes) = {
+        let _load = enter_load(options, from_env);
+        file_lua_chunk(path, target)
+    } {
         let _load = enter_load(options, from_env);
         bootstrap_lua_bytes(path, &bytes, target, languages)
     } else if let Some(bytes) = file_wasm_module(path) {
@@ -5909,10 +5912,10 @@ pub(crate) fn bootstrap_wasm_bytes(
 }
 
 /// The file's bytes when it is a Lua `luac` chunk and the Lua route is switched
-/// on (`UNLACE_LUA`). A named target, if any, must be a Lua language.
+/// on (the `lua` option). A named target, if any, must be a Lua language.
 fn file_lua_chunk(path: &str, target: &str) -> Option<Vec<u8>> {
     use std::io::Read;
-    if !unlace_analysis::loadimage_lua::lua_route_enabled() {
+    if !unlace_decomp::luachunk::lua_enabled() {
         return None;
     }
     if let Some(language) = unlace_analysis::loadimage_object::explicit_language_target(target) {

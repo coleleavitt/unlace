@@ -313,7 +313,10 @@ fn classify_use(data: &Funcdata, op: OpId, vn: VarnodeId) -> Use {
                 .map(|v| v.is_constant())
                 .unwrap_or(false);
             if !other_const {
-                return Use::Neutral;
+                return match out {
+                    Some(o) if is_scaled_index(data, other_vn) => Use::Forward(o),
+                    _ => Use::Neutral,
+                };
             }
             match const_base_evidence(data, op, other_vn) {
                 // A named global object: the constant IS the base, so `vn` is a
@@ -376,6 +379,31 @@ fn classify_use(data: &Funcdata, op: OpId, vn: VarnodeId) -> Use {
                 Use::Neutral
             }
         }
+    }
+}
+
+/// Is `vn` an element-scaled index: `INT_MULT(x, #k)` with k > 1 or
+/// `INT_LEFT(x, #c)` with 0 < c < 64?  Such an addend is the subscript, so the
+/// other operand of the `INT_ADD` is the base.
+fn is_scaled_index(data: &Funcdata, vn: VarnodeId) -> bool {
+    let Some(def) = data
+        .vbank()
+        .get(vn)
+        .and_then(|v| v.get_def())
+        .and_then(|d| data.obank().get(d))
+    else {
+        return false;
+    };
+    let const_at = |slot: int4| {
+        def.get_in(slot)
+            .and_then(|c| data.vbank().get(c))
+            .filter(|c| c.is_constant())
+            .map(|c| c.get_offset())
+    };
+    match def.code() {
+        OpCode::CPUI_INT_MULT => const_at(1).or_else(|| const_at(0)).is_some_and(|k| k > 1),
+        OpCode::CPUI_INT_LEFT => const_at(1).is_some_and(|c| c > 0 && c < 64),
+        _ => false,
     }
 }
 

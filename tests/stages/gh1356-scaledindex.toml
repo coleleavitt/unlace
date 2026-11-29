@@ -1,0 +1,107 @@
+# Scaled index addressing (issue #1356): `base + (i << k)` and `base + i*K` used directly by a
+# load or store, with no phi in between.
+#
+#   struct S { long a, b, c; };
+#   long getl(long *a, long i) { return a[i]; }
+#   void setl(long *a, long i, long v) { a[i] = v; }
+#   long gets24(struct S *s, long i) { return s[i].b; }
+#   int geti(int *a, long i) { return a[i]; }
+#
+# gcc -O2 -fno-asynchronous-unwind-tables -fcf-protection=none, x86-64.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401000', name = 'getl' },
+    { space = 'ram', offset = '0x401010', name = 'setl' },
+    { space = 'ram', offset = '0x401020', name = 'gets24' },
+    { space = 'ram', offset = '0x401030', name = 'geti' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+readonly = true
+hex = '488b04f7c366662e0f1f840000000000488914f7c366662e0f1f840000000000488d0476488b44c708c3660f1f4400008b04b7c3'
+
+[script]
+commands = [
+    'lo fu getl',
+    'decompile',
+    'print C',
+    'lo fu setl',
+    'decompile',
+    'print C',
+    'lo fu gets24',
+    'decompile',
+    'print C',
+    'lo fu geti',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'P01 param_1[param_2]'
+count = 0
+literal = 'param_1[param_2]'
+
+[[match]]
+name = 'P02 param_2 * 8'
+count = 0
+literal = 'param_2 * 8'
+
+[[match]]
+name = 'P03 << 3'
+count = 0
+literal = '<< 3'
+
+[[match]]
+name = 'P04 * 0x18'
+count = 0
+literal = '* 0x18'
+
+[[match]]
+name = 'P05 [param_2].'
+count = 0
+literal = '[param_2].'
+
+[[match]]
+name = 'P06 param_2 * 4'
+count = 0
+literal = 'param_2 * 4'
+
+[[match]]
+name = 'P07 << 2'
+count = 0
+literal = '<< 2'
+
+[[match]]
+name = 'P08 + 8)'
+count = 0
+literal = '+ 8)'
+
+[[match]]
+name = 'P09 *(long *)'
+count = 0
+literal = '*(long *)'
+
+[[match]]
+name = 'P10 *(int4 *)'
+count = 0
+literal = '*(int4 *)'
+
+[[match]]
+name = 'P11 param_2 * 3'
+count = 0
+literal = 'param_2 * 3'
+
+[[match]]
+name = 'P12 *(int8 *)'
+count = 0
+literal = '*(int8 *)'
+
+[[match]]
+name = 'P13 param_2 * 0x18'
+count = 0
+literal = 'param_2 * 0x18'

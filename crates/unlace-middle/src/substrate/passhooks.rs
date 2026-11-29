@@ -34,8 +34,8 @@ use crate::database::SymbolEntry;
 use crate::dtype::{Datatype, TypeFactory};
 use crate::fasthash::{FxHashMap, FxHashSet};
 use crate::fspec::{
-    Extension, FuncCallSpecs, FuncProto, ParamActive, ParamEntry, ParamListStandard, ParamTrial,
-    ParameterPieces, ProtoModel, PrototypePieces, Widen,
+    AssignActionResponse, Extension, FuncCallSpecs, FuncProto, ParamActive, ParamEntry,
+    ParamListStandard, ParamTrial, ParameterPieces, ProtoModel, PrototypePieces, Widen,
 };
 use crate::funcdata::Funcdata;
 use crate::funcdata_block::HeadOperand;
@@ -468,6 +468,10 @@ declare_hooks! {
     inputrefinement_span_straddles_join: fn((usize, usize), usize, usize, usize) -> bool;
     /// `inputstorage::assign`.
     inputstorage_assign: fn(&ParamListStandard, &PrototypePieces, &dyn TypeFactory, &mut Vec<ParameterPieces>, &AddrSpaceManager, &mut [i32]) -> UnlaceResult<()>;
+    /// `sysveightbyte::model`.
+    sysveightbyte_model: fn(&Rc<ProtoModel>, &AddrSpaceManager) -> Rc<ProtoModel>;
+    /// `sysveightbyte::assign`.
+    sysveightbyte_assign: fn(&ParamListStandard, &Rc<Datatype>, &dyn TypeFactory, &mut [i32], &mut ParameterPieces, &AddrSpaceManager) -> UnlaceResult<Option<AssignActionResponse>>;
     /// `narrowext::mark`.
     narrowext_mark: fn(&mut Funcdata, OpId);
     /// `nulterminator::close_at_terminator`.

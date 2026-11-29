@@ -75,6 +75,8 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
         });
     }
     Ok(RetroImage {
+        unmapped: Vec::new(),
+        command_line: None,
         format: FORMAT,
         language: LANGUAGE,
         base: t_addr,

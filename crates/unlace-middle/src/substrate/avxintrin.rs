@@ -44,8 +44,11 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
                 .collect(),
         ));
     }
-    let (mnem, ext) = name.rsplit_once('_')?;
+    let (mnem, ext) = split_userop(name)?;
     if let Some(named) = vnni_ifma_popcnt(mnem, ext, size) {
+        return Some(named);
+    }
+    if let Some(named) = crypto_gfni(mnem, ext, size) {
         return Some(named);
     }
     if !matches!(
@@ -324,11 +327,11 @@ fn fma(mnem: &str) -> Option<(&str, &str, &str)> {
     for kind in ["maddsub", "msubadd", "nmadd", "nmsub", "madd", "msub"] {
         if let Some(r) = rest.strip_prefix(kind)
             && r.len() == 5
-                && matches!(&r[..3], "132" | "213" | "231")
-                && matches!(&r[3..], "ps" | "pd" | "ss" | "sd")
-            {
-                return Some((kind, &r[..3], &r[3..]));
-            }
+            && matches!(&r[..3], "132" | "213" | "231")
+            && matches!(&r[3..], "ps" | "pd" | "ss" | "sd")
+        {
+            return Some((kind, &r[..3], &r[3..]));
+        }
     }
     None
 }
@@ -345,21 +348,22 @@ fn rest_fma((kind, form, ty): (&str, &str, &str), w: &str) -> (String, Vec<usize
     (format!("_mm{w}_f{kind}_{ty}"), order)
 }
 
-/// The AVX-512 VNNI, IFMA and popcount user-ops. The spec tags them `_avx512` or
-/// `_avxifma`, which the extension list in `intrinsic_sized` does not admit, so they are
-/// matched here by their exact pair.
+/// The AVX-512 VNNI, IFMA, BITALG and VPOPCNTDQ user-ops. The spec tags them
+/// `_avx512_vnni`, `_avx512_ifma`, `_avx512_bitalg` and `_avx512_vpopcntdq` (the
+/// older `_avx512` and `_avxifma` tags are still accepted), which the extension list in
+/// `intrinsic_sized` does not admit, so they are matched here by their exact pair.
 fn vnni_ifma_popcnt(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usize>)> {
     let (op, ty, args) = match (mnem, ext) {
-        ("vpopcntb", "avx512") => ("popcnt", "epi8", 1),
-        ("vpopcntw", "avx512") => ("popcnt", "epi16", 1),
-        ("vpopcntd", "avx512") => ("popcnt", "epi32", 1),
-        ("vpopcntq", "avx512") => ("popcnt", "epi64", 1),
-        ("vpdpbusd", "avx512") => ("dpbusd", "epi32", 3),
-        ("vpdpbusds", "avx512") => ("dpbusds", "epi32", 3),
-        ("vpdpwssd", "avx512") => ("dpwssd", "epi32", 3),
-        ("vpdpwssds", "avx512") => ("dpwssds", "epi32", 3),
-        ("vpmadd52luq", "avx512" | "avxifma") => ("madd52lo", "epu64", 3),
-        ("vpmadd52huq", "avx512" | "avxifma") => ("madd52hi", "epu64", 3),
+        ("vpopcntb", "avx512" | "avx512_bitalg") => ("popcnt", "epi8", 1),
+        ("vpopcntw", "avx512" | "avx512_bitalg") => ("popcnt", "epi16", 1),
+        ("vpopcntd", "avx512" | "avx512_vpopcntdq") => ("popcnt", "epi32", 1),
+        ("vpopcntq", "avx512" | "avx512_vpopcntdq") => ("popcnt", "epi64", 1),
+        ("vpdpbusd", "avx512" | "avx512_vnni") => ("dpbusd", "epi32", 3),
+        ("vpdpbusds", "avx512" | "avx512_vnni") => ("dpbusds", "epi32", 3),
+        ("vpdpwssd", "avx512" | "avx512_vnni") => ("dpwssd", "epi32", 3),
+        ("vpdpwssds", "avx512" | "avx512_vnni") => ("dpwssds", "epi32", 3),
+        ("vpmadd52luq", "avx512" | "avx512_ifma" | "avxifma") => ("madd52lo", "epu64", 3),
+        ("vpmadd52huq", "avx512" | "avx512_ifma" | "avxifma") => ("madd52hi", "epu64", 3),
         _ => return None,
     };
     let w = match size {
@@ -369,6 +373,76 @@ fn vnni_ifma_popcnt(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usi
         _ => return None,
     };
     Some((format!("_mm{w}_{op}_{ty}"), (0..args).collect()))
+}
+
+/// Splits a user-op name into its mnemonic and extension tag. Most tags are one
+/// word after the last `_` (`vaddps_avx512f`), but the AVX-512 subset tags carry their
+/// own underscore (`vpdpbusd_avx512_vnni`, `vpmultishiftqb_avx512_vbmi`), so a name with
+/// `_avx512_` in it splits there.
+fn split_userop(name: &str) -> Option<(&str, &str)> {
+    match name.find("_avx512_") {
+        Some(i) => Some((&name[..i], &name[i + 1..])),
+        None => name.rsplit_once('_'),
+    }
+}
+
+/// The AES, carry-less multiply, GFNI, VBMI multishift and SHA user-ops. The vector
+/// AES and carry-less forms are named by the result width, like the other AVX ops,
+/// except that the 128-bit AES form keeps the AES-NI name (`_mm_aesenc_si128`).
+/// The GFNI and multishift forms are element-typed (`_epi8`, `_epi64_epi8`) and so
+/// are the SHA forms (`_epu32`), so every operand of each keeps the integer kind. The SHA
+/// extensions are legacy SSE and exist only at 128 bits.
+fn crypto_gfni(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usize>)> {
+    let ident = |n: usize| (0..n).collect::<Vec<_>>();
+    if ext == "sha" {
+        if size != 16 {
+            return None;
+        }
+        let (name, n) = match mnem {
+            "sha256rnds2" => ("_mm_sha256rnds2_epu32", 3),
+            "sha256msg1" => ("_mm_sha256msg1_epu32", 2),
+            "sha256msg2" => ("_mm_sha256msg2_epu32", 2),
+            "sha1nexte" => ("_mm_sha1nexte_epu32", 2),
+            "sha1msg1" => ("_mm_sha1msg1_epu32", 2),
+            "sha1msg2" => ("_mm_sha1msg2_epu32", 2),
+            "sha1rnds4" => ("_mm_sha1rnds4_epu32", 3),
+            _ => return None,
+        };
+        return Some((name.to_string(), ident(n)));
+    }
+    let w = match size {
+        16 => "",
+        32 => "256",
+        64 => "512",
+        _ => return None,
+    };
+    let (name, n) = match (ext, mnem) {
+        ("vaes", "vaesenc" | "vaesenclast" | "vaesdec" | "vaesdeclast") => {
+            let op = mnem.strip_prefix('v')?;
+            let name = if size == 16 {
+                format!("_mm_{op}_si128")
+            } else {
+                format!("_mm{w}_{op}_epi128")
+            };
+            (name, 2)
+        }
+        ("vpclmulqdq", "vpclmulqdq") => {
+            let name = if size == 16 {
+                "_mm_clmulepi64_si128".to_string()
+            } else {
+                format!("_mm{w}_clmulepi64_epi128")
+            };
+            (name, 3)
+        }
+        ("vgf2p8mulb", "avx512f" | "avx512vl") => (format!("_mm{w}_gf2p8mul_epi8"), 2),
+        ("vgf2p8affineqb", "avx512f" | "avx512vl") => (format!("_mm{w}_gf2p8affine_epi64_epi8"), 3),
+        ("vgf2p8affineinvqb", "avx512f" | "avx512vl") => {
+            (format!("_mm{w}_gf2p8affineinv_epi64_epi8"), 3)
+        }
+        ("vpmultishiftqb", "avx512_vbmi") => (format!("_mm{w}_multishift_epi64_epi8"), 2),
+        _ => return None,
+    };
+    Some((name, ident(n)))
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).

@@ -833,6 +833,12 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
 /// C++ `ActionInferTypes::buildLocaltypes` (coreaction.cc:5262): seed each live
 /// Varnode's temp type from local info.  (The type-locked SymbolEntry piece path
 /// is a W4 surface — absent symbols fall through to the plain `getLocalType`.)
+fn bitcopy_source_dbg(data: &Funcdata, vn: VarnodeId) -> bool {
+    let Some(d) = data.vbank().get(vn).and_then(|v| v.get_def()) else { return false };
+    let Some(o) = data.obank().get(d) else { return false };
+    o.code() == OpCode::CPUI_SUBPIECE
+}
+
 fn build_localtypes(data: &mut Funcdata) {
     let order: Vec<VarnodeId> = data.vbank().iter_loc().collect();
     let mut elem_cache = crate::elemptr::Cache::default();
@@ -1044,6 +1050,10 @@ fn build_localtypes(data: &mut Funcdata) {
         } else {
             crate::zextreturn::unsigned_return_vote(data, vn, &ct).unwrap_or(ct)
         };
+        if std::env::var_os("UNLACE_DBG_BITCOPY").is_some() && data.vbank().get(vn).is_some_and(|v| v.descend_iter().any(|r| data.obank().get(r).is_some_and(|o| o.code() == OpCode::CPUI_CALL)) && v.get_size() == 8) {
+            let desc: Vec<String> = data.vbank().get(vn).map(|v| v.descend_iter().map(|r| format!("{:?}", data.obank().get(r).map(|o| o.code()))).collect()).unwrap_or_default();
+            eprintln!("ZEXTSUB {:?} ct={:?}/{} from_seed={} needs_block={} desc={:?}", vn, ct.get_metatype(), ct.get_size(), from_seed, needs_block, desc);
+        }
         let v = data
             .vbank_mut()
             .get_mut(vn)
@@ -1811,7 +1821,7 @@ fn propagate_subpiece(
 }
 
 /// C++ `TypeOpSubpiece::computeByteOffsetForComposite` (typeop.cc:2197).
-fn compute_byte_offset_for_composite_subpiece(data: &Funcdata, op: OpId) -> Option<int4> {
+pub(crate) fn compute_byte_offset_for_composite_subpiece(data: &Funcdata, op: OpId) -> Option<int4> {
     let o = data.obank().get(op)?;
     let out = o.get_out()?;
     let in0 = o.get_in(0)?;

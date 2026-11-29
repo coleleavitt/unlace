@@ -302,12 +302,33 @@ fn global_read(data: &Funcdata, vn: VarnodeId) -> Option<(Address, int4)> {
             return Some((node.get_addr().clone(), node.get_size()));
         }
         let def = data.obank().get(node.get_def()?)?;
-        if def.code() != OpCode::CPUI_COPY {
-            return None;
-        }
-        cur = def.get_in(0)?;
+        cur = match def.code() {
+            OpCode::CPUI_COPY => def.get_in(0)?,
+            OpCode::CPUI_SUBPIECE => bitcopy_source(data, cur)?,
+            _ => return None,
+        };
     }
     None
+}
+
+/// The source of a value that is the low `size` bytes of a zero-extension of a `size`-byte
+/// source: `movq xmm0, rax` is `xmm0 = zext(rax)` and a double the call takes from `xmm0` is
+/// `SUBPIECE(xmm0, 0)`. The two ops copy the source's bits unchanged.
+fn bitcopy_source(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
+    let sub = data.vbank().get(vn)?.get_def()?;
+    let so = data.obank().get(sub)?;
+    if so.code() != OpCode::CPUI_SUBPIECE
+        || crate::coreaction_infertypes::compute_byte_offset_for_composite_subpiece(data, sub)? != 0
+    {
+        return None;
+    }
+    let zdef = data.vbank().get(so.get_in(0)?)?.get_def()?;
+    let zo = data.obank().get(zdef)?;
+    if zo.code() != OpCode::CPUI_INT_ZEXT {
+        return None;
+    }
+    let src = zo.get_in(0)?;
+    (data.vbank().get(src)?.get_size() == data.vbank().get(vn)?.get_size()).then_some(src)
 }
 
 /// The most Varnodes the walk over one global's values in one function visits:
@@ -726,6 +747,7 @@ pub fn argument_vote(
             .is_none_or(|o| {
                 matches!(o.code(), OpCode::CPUI_COPY | OpCode::CPUI_MULTIEQUAL)
                     || (o.code() == OpCode::CPUI_INDIRECT && !o.is_indirect_creation())
+                    || (o.code() == OpCode::CPUI_SUBPIECE && bitcopy_source(data, v).is_some())
             });
         made && !member.is_type_lock()
             && member.descend_iter().all(|r| {

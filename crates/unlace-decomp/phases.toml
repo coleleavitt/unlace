@@ -5,8 +5,8 @@
 # live-value match. Editing a row here is the one edit point; the codegen makes
 # any drift a build failure. DO NOT hand-edit the generated Rust.
 #
-# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=77
-# (tiers: 16 core / 37 transform / 24 analysis).
+# Counts (asserted in tests): group=39, subphase=40, surface=98, settable=78
+# (tiers: 16 core / 38 transform / 24 analysis).
 
 # ---------------------------------------------------------------------------
 # groupTable: every action/rule GROUP name -> its dominant stage (39 rows).
@@ -1484,6 +1484,25 @@ tier = "transform"
 symptoms = "(item *)&p[-1] where the source has container_of(p, struct item, node)|a list or embedded-member pointer is cast to its struct with a negative index or offset|CONTAINING_RECORD(Entry, T, Links) prints as (T *)((char *)Entry - 0x10)"
 
 [[settable]]
+option = "stringhashcase"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "literal-format"
+strength = "HARD"
+rewind = "P9"
+issue = "orig-unlace-string-hash-switch"
+summary = "Name the string a switch case constant hashes to, in a comment after the label: `case 0x3610a686: /* \"hello\" */`. A switch on a string compiles to a switch on the hash of the string, so each case prints a bare hash. With the option on, a case constant that equals the hash of a string in the binary's string table (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, or the Java string hash) prints that string beside it. The case value and the code are unchanged, and the match is a guess until the hash loop is recognised in lowered p-code."
+use_when = "Turn on to read a switch on a string (Swift, Go, Java, or a hashed keyword table) with the strings it names. Leave off when the switch is over integers, because a constant that happens to equal the hash of some string in the binary would be annotated wrongly."
+example = "option stringhashcase on"
+source_decompiler = "unlace"
+inspiration = "the archived unlace string_hash_switch pass named the case strings of a hashed switch (crates/unlace-passes/src/string_hash_switch.rs on origin/master)"
+change_kind = "presentation-default"
+tier = "transform"
+symptoms = "a switch on a string prints bare hash constants as its case labels|a case label is a 32-bit or 64-bit value that is the hash of a string in the binary|the case list of a hashed keyword table reads as magic numbers"
+
+[[settable]]
 option = "postinc"
 values = "on|off"
 default = "on"
@@ -2934,7 +2953,7 @@ subphase = "flow-classification"
 strength = "HINT"
 rewind = "P2"
 issue = "unlace-1214"
-summary = "Name a call to a well-known anti-debugging API, instead of letting it pass unremarked through the C. The callee is recognised by the name the flow pass recorded for a direct call: `IsDebuggerPresent`, `CheckRemoteDebuggerPresent`, `NtQueryInformationProcess`, `NtSetInformationThread` (debugger checks), `ptrace` (a self-trace), `rdtsc`, `GetTickCount`, `GetTickCount64` and `QueryPerformanceCounter` (timing probes), and `OutputDebugStringA`/`W` (a debugger-channel side effect). `warn` buffers one warning per such call site and changes nothing else: no statement, type or control-flow edge moves. The roster is the one the archived master's `anti_debug_detect` pass carried, which was declared there and never called."
+summary = "Name a call to a well-known anti-debugging API, instead of letting it pass unremarked through the C. The callee is recognised by the name the flow pass recorded for a direct call, by the import symbol an indirect call through a named slot goes through, or by the p-code userop name of an inline instruction (`rdtsc()`): `IsDebuggerPresent`, `CheckRemoteDebuggerPresent`, `NtQueryInformationProcess`, `NtSetInformationThread` (debugger checks), `ptrace` (a self-trace), `rdtsc`, `GetTickCount`, `GetTickCount64` and `QueryPerformanceCounter` (timing probes), and `OutputDebugStringA`/`W` (a debugger-channel side effect). `warn` buffers one warning per such call site and changes nothing else: no statement, type or control-flow edge moves. The roster is the one the archived master's `anti_debug_detect` pass carried, which was declared there and never called."
 use_when = "Off by default: the call is a fact about the binary, but reading it as evasion is a judgement about intent, and a licence check or a cheat detector calls the same APIs. Set `warn` when triaging code you suspect of resisting a debugger, to see where the probes are before reading the logic around them. The warning is a reviewable signal that evasion logic is present, not proof that the binary is malicious. It is structurally inert on every call whose callee name is off the roster, so it has no effect on the datatest corpus, which carries no such calls under the default."
 example = "option antidebug warn"
 source_decompiler = "unlace"
@@ -3614,6 +3633,44 @@ inspiration = "archived unlace origin/master taint_engine.rs (propagate_taint) a
 change_kind = "opt-in-tool"
 tier = "core"
 symptoms = "a value from recv or getenv reaches system or popen with no warning|an input-controlled argument to execl or execve is not flagged|a command sink fed by a network read needs a manual trace"
+
+[[settable]]
+option = "ctcheck"
+values = "off|on|<name>[,<name>...]"
+default = "off"
+destructive = false
+phase = "P4"
+subphase = "output-prototype"
+strength = "HARD"
+rewind = "P4"
+issue = "unlace#1309"
+summary = "Report a secret value that reaches a conditional branch, a memory address or a shift amount: a constant-time violation candidate. Secret sources are the function's parameters whose name contains `key`, `secret`, `nonce` or `priv`, plus any parameter names listed in the value (`option ctcheck iv,token`). Taint flows forward over the live ops as in `taintcheck`. A tainted input at a conditional branch, a LOAD or STORE address, or a shift amount gets a warning comment at that op, for example `ctcheck: secret parameter key reaches a conditional branch (report only)`. The check changes no code or types, only adds warnings, and runs at the P4 prototype warnings step after `taintcheck`. Memory is not tracked, and the seed is the parameter's entry value only. Ported in spirit from the archived research decompiler's `ct_violation.rs`."
+use_when = "Off by default: the check is report-only and unmeasured on a corpus, so it is not in the aggressive preset. Turn ON to triage a cryptographic routine for secret-dependent branches, table lookups or shifts. Pass parameter names to mark secrets the name heuristic misses. A hit is a candidate for review: the check does not prove a timing leak, and memory is not modelled."
+example = "option ctcheck on"
+source_decompiler = "unlace"
+inspiration = "archived unlace origin/master ct_violation.rs (detect_ct_violations)"
+change_kind = "opt-in-tool"
+tier = "core"
+symptoms = "a branch on a key or nonce parameter is not flagged|a table lookup indexed by a secret parameter is not flagged|a shift by a secret parameter amount is not flagged"
+
+[[settable]]
+option = "deflatten"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P4"
+subphase = "output-prototype"
+strength = "HARD"
+rewind = "P4"
+issue = "unlace#1307"
+summary = "Report a flattened (OLLVM / Themida) dispatcher: a loop head whose compare chain tests one state variable against constants, with case blocks that loop back to it. For each state constant the warning names the case block it selects, and a second warning names the default block the chain falls to. Detection walks the chain along the true and false edges, and returns nothing for an ambiguous shape. The check changes no block, op or varnode, and only adds warnings at the P4 prototype warnings step. The CFG rewrite that would remove the dispatcher is not done."
+use_when = "Off by default. Turn ON to find the dispatcher of a control-flow-flattened function and read its state-to-case map before trusting the structured C of that function. Not measured on real OLLVM or Themida samples yet. Switch-style dispatchers (a single BRANCHIND on the state) are not reported."
+example = "option deflatten on"
+source_decompiler = "unlace"
+inspiration = "OLLVM and Themida control-flow flattening; unlace #1307 detection half (detect_flattened_dispatch, #1418 and #1606)"
+change_kind = "opt-in-tool"
+tier = "core"
+symptoms = "a function prints as one loop over a state variable with a long if-else chain|the state constants of a flattened function are not listed|the case block for a state value is unknown when reading a flattened function"
 
 [[settable]]
 option = "varargsave"
@@ -4685,6 +4742,25 @@ tier = "transform"
 symptoms = "one source loop emitted as multiple nested infinite loops|early continues emitted as retry loops|accept and fork retries obscure a server's main loop|goto label_N; inside a while loop where label_N: is the loop condition|a do-while body jumps to an empty label in front of the loop test"
 
 [[settable]]
+option = "loopexitmerge"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "gh-loopexitmerge"
+summary = "Merge a loop's second exit into its breaks: an infinite loop whose every break sits in one arm of an if and whose one goto sits in the other, with both arms holding only gotos and ifs, has the goto turned into a break and an if that re-tests the condition printed right after the loop. The arms write nothing, so the condition still holds its exit value there. Runs on the finished C tree before the labels are set."
+use_when = "A loop's goto exit and its break exits test the same condition and the code after the loop re-tests it (the SAILR jump-threading shape). Off by default: the rewrite is not yet measured on the decbench corpus; flip it on to measure."
+example = "option loopexitmerge on"
+source_decompiler = "unlace"
+inspiration = "Phoenix/SAILR loop-exit merge (archived unlace-struct loop_exit_merge.rs, merge_loop_exits)"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "goto out of while(1) where the loop also breaks on the same condition|code after a loop re-tests the loop's own exit condition|goto label_N; after a while(1) loop that exits by break on the same test"
+
+[[settable]]
 option = "regionlooprefine"
 values = "on|off"
 default = "on"
@@ -4721,6 +4797,25 @@ inspiration = "angr SAILR phoenix._last_resort_refinement (crossing/secondary/ot
 change_kind = "structure-recovery"
 tier = "transform"
 symptoms = "more gotos than angr on a function forced to virtualize several edges|goto cut at an awkward edge where a dominance/post-dominator ordering exposes more structure"
+
+[[settable]]
+option = "regionifthenfalse"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1230"
+summary = "Region structurer if-then with a false-edge clause: a 2-out condition whose FALSE successor is a single-in/single-out clause that reconverges to the TRUE successor is folded into if (!cond) { clause } (Ghidra ruleBlockIf i == 0 arm). The condition is negated by swapping edges and recording the CBRANCH flip. Without it the clause is virtualized to a goto. Default OFF: byte-identical to the true-clause-only schema."
+use_when = "Set ON (with regionstructure on) when a function renders with gotos to a clause reached only on the false edge of a branch. Default OFF until the run lane measures the goto count against the baseline."
+example = "option regionifthenfalse on"
+source_decompiler = "ghidra"
+inspiration = "Ghidra CollapseStructure::ruleBlockIf (blockaction.cc) i == 0 arm"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "goto to an if-clause reached only on the false branch|one-armed if rendered as a goto around the body"
 
 [[settable]]
 option = "condfold"
@@ -4800,6 +4895,25 @@ symptoms = "if (c) goto label_N; ... label_N: where an if around the skipped sta
 live_field = "goto_sink"
 live_true = "on"
 live_false = "off"
+
+[[settable]]
+option = "guardgotosites"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1355"
+summary = "Diagnostic census of the goto sites the ported condition_dup pass would rewrite: a jump (goto L, or if (c) goto L) whose target L lies in one arm of an if that the jump is outside of. A site is refused when a loop or a switch lies between L and that arm. Prints one stderr line per function with the counts (jumps, candidates, refused, sites, sites whose guard is one basic block). It changes no tree and no output, so it is for measuring before a transform is written."
+use_when = "Turn ON to measure how many guarded-arm goto sites a corpus holds before deciding whether to port the condition_dup rewrite (issue 1355). Read the stderr lines, not the C output. Default OFF; no output changes either way."
+example = "option guardgotosites on"
+source_decompiler = "unlace"
+inspiration = "origin/master unlace-struct condition_dup.rs (HirFunction goto-into-if-arm duplication)"
+change_kind = "diagnostic"
+tier = "analysis"
+symptoms = "goto L inside an if arm reached from outside the arm|goto label_N; where the label sits inside a sibling if branch"
 
 [[settable]]
 option = "gotochain"
@@ -5639,7 +5753,7 @@ subphase = "naming-policy"
 strength = "HARD"
 rewind = "P6"
 issue = "contextnames"
-summary = "Name a numbered local from its shape when no declaration names it: a loop counter after its loop's nesting depth (`i`, `j`, `k`, `m`, `n`), the local the function returns `result`, the local a counter is compared with (`len`), and a pointer a load or store indexes by a counter (`buf`). `unlace_contextnames` finds the loops on the basic-block graph -- a back edge enters a block that dominates its source, and a loop's body is every block that reaches that source without passing the head -- and takes as a counter an integer local that the head's phi joins from outside the loop with an initial value and, on every back edge, with itself plus or minus one (through copies and casts); a pointer that walks a buffer, and a value that steps by anything else (`len -= 12`, `v += a2 * a3`), are not counters. The result is the one local that every `return` of a non-constant value returns. Both are evidence for the `libcnames` alias walk, which numbers every local exactly as with the option off and only then prints the name, so `v4` stays the same variable in every mode, a directive may name the local by either spelling, a clash takes `_2`, `_3`, ... in evidence order (a second loop at the same depth prints `i_2`), and no spelling repeats a name another variable, the scope or a callee holds. A loop counter outranks a library argument name (a counter passed as `read`'s `nbytes` stays `i`), the result of a library call outranks a loop counter (`len = strlen(s)` counted down stays `len`), `result` is weaker than a loop counter, a loop bound and an array base are weaker than `result`, and a local's type is the weakest evidence of all; evidence an option prints is preferred to library evidence only a directive may use. Naming a local after the parameter it is passed to is upstream's `lookForFuncParamNames` for a locked callee prototype (DWARF, `--assert prototype`) and `libcnames` for the built-in library tables; this option adds neither."
+summary = "Name a numbered local from its shape when no declaration names it: a loop counter after its loop's nesting depth (`i`, `j`, `k`, `m`, `n`), the local the function returns `result`, the local a counter is compared with (`len`), and a pointer a load or store indexes by a counter (`buf`). `unlace_contextnames` finds the loops on the basic-block graph -- a back edge enters a block that dominates its source, and a loop's body is every block that reaches that source without passing the head -- and takes as a counter an integer local that the head's phi joins from outside the loop with an initial value and, on every back edge, with itself plus or minus one (through copies and casts); a pointer that walks a buffer, and a value that steps by anything else (`len -= 12`, `v += a2 * a3`), are not counters. The result is the one local that every `return` of a non-constant value returns. Both are evidence for the `libcnames` alias walk, which numbers every local exactly as with the option off and only then prints the name, so `v4` stays the same variable in every mode, a directive may name the local by either spelling, a clash takes `_2`, `_3`, ... in evidence order (a second loop at the same depth prints `i_2`), and no spelling repeats a name another variable, the scope or a callee holds. A loop counter outranks a library argument name (a counter passed as `read`'s `nbytes` stays `i`), the result of a library call outranks a loop counter (`len = strlen(s)` counted down stays `len`), `result` is weaker than a loop counter, a loop bound and an array base are weaker than `result`, a copy of a callee-saved register is named `saved_<reg>` below an array base, and a local's type is the weakest evidence of all; evidence an option prints is preferred to library evidence only a directive may use. Naming a local after the parameter it is passed to is upstream's `lookForFuncParamNames` for a locked callee prototype (DWARF, `--assert prototype`) and `libcnames` for the built-in library tables; this option adds neither."
 use_when = "Turn on for readable loops in stripped code: `for (v5 = 0; ...; v5 += 1)` prints `for (i = 0; ...; i += 1)` and the accumulated return value prints `result`. Off by default because it renames locals that other features' stage assertions and CLI tests spell as `vN`."
 example = "option contextnames on"
 source_decompiler = "unlace"
@@ -6525,6 +6639,25 @@ tier = "transform"
 symptoms = "obfuscated arithmetic over seven or more inputs that option mba leaves as xor and and soup|a linear mba whose terms share a boolean function over more than six variables|a sum of conjunctions over many variables where a plain linear combination is expected"
 
 [[settable]]
+option = "mbaoracle"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "unlace-1136"
+summary = "Simplify nonlinear mixed boolean-arithmetic (MBA) over four to six leaves, which option mba handles only up to three, by a checked-in table of simplest forms. The table maps the value fingerprint of the tree (its values on the 0/1 points of its leaves, then on 16 fixed full-width probes, hashed to one key) to the cheapest expression found with that function. A hit is a candidate that must have fewer ops, agree on 64 pseudo-random full-width inputs and be proven equal at the tree's width (the bit-serial proof, or the exhaustive check at small widths), the same gates as the closed forms. A missing or wrong table entry only misses; it cannot change the output. Needs option mba on."
+use_when = "Off by default. Turn it on together with mba for obfuscated code whose nonlinear MBA reads as xor, and, or and multiply soup over four to six inputs. The table covers the small expressions its generator enumerates (tools/mba_oracle_gen.py), so a tree with a longer simplest form is left alone."
+example = "--option mbaoracle on"
+source_decompiler = "unlace"
+inspiration = "IDA 9.5 gooMBA (goomba.so MBA oracle: sub_40F80 fingerprint lookup, sub_42E40 index build); the table comes from enumerated small expressions, not from an msynth corpus"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = ["obfuscated arithmetic over four to six inputs that option mba leaves as xor, and, or and multiply soup","a nonlinear mba whose tree has more than three leaves and a short simplest form","products of bitwise terms over four or more variables that hide a plain sum or product"]
+
+[[settable]]
 option = "pairlocal"
 values = "on|off"
 default = "off"
@@ -7034,6 +7167,24 @@ change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = "no /* file:line */ source-location comments in the output|want each instruction annotated with its dwarf source line"
 [[settable]]
+option = "btf_types"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-analysis-btf"
+summary = "Run the BTF map-typing pass: read the .BTF section of an eBPF object and give each .maps definition its declared struct type (map type, key, value and max_entries as pointer-to-array fields), so the flow shows the map's shape. DISABLED by default (it changes the output). Inert without a .BTF section or outside .maps datasecs; a type with no unlace form (unions, bitfields, function types) declines just that map."
+use_when = "Off (default). Flip on to see eBPF map definitions with their declared struct types instead of untyped data."
+example = "option btf_types on"
+source_decompiler = "unlace"
+inspiration = "Linux kernel BTF (libbpf btf.c, .maps datasecs)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "eBPF map definitions print as untyped data|want the declared map struct and its key and value types"
+[[settable]]
 option = "dwarfnocall"
 values = "on|off"
 default = "on"
@@ -7275,6 +7426,25 @@ inspiration = "IDA FLIRT library function recognition (AU_LIBF rounds, version-1
 change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = "a stripped static binary lists libc functions as sub_<addr>|unlace cannot use flirt .sig signatures|memcpy and printf in a static binary have no names"
+
+[[settable]]
+option = "peforwardnames"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "SOFT"
+rewind = "P1"
+issue = "unlace-pe-forwarder-names"
+summary = "Annotate each reference to a PE import slot whose imported name the image itself exports as a name forwarder. The slot's name is looked up in the image's own export table, the forwarder chain is followed inside the image (at most five hops, cycles stopped), and each reference from a function gets the comment forwarded to the landing symbol. The slot is not renamed and no symbol moves scope; only the comment is added. A Listing consumer: needs --option listing on."
+use_when = "Off by default. Turn on for a PE DLL that re-exports names it imports, to see where a call reaches a forwarder's final target. Nothing changes on an image without in-image forwarders."
+example = "--option peforwardnames on"
+source_decompiler = "unlace"
+inspiration = "Windows loader forwarder chains (kernel32 to KernelBase to ntdll), as followed by origin/master build_forward_chain"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a call through a PE import slot shows the name the image imports, not the symbol a forwarder in the same image lands on|a PE DLL that forwards its exports to another symbol in the same image has no note of the landing name"
 
 [[settable]]
 option = "syscallwrappers"
@@ -8506,6 +8676,24 @@ change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = "stripped windows pe functions stay FUN_<addr> although a matching .pdb exists|pdb symbol names not applied to a pe|a .pdb beside the exe is ignored|windows function names need unlace_pdb_path to be set by hand"
 [[settable]]
+option = "pdbunify"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "unlace-analysis-pdbunify"
+summary = "Give same-shape structs one name across the PE siblings of an image. With pdbtypes on, the image's directory is searched for other PE files (.dll and .exe, at most 64, each at most 256 MiB) whose own fingerprint-matched .pdb is found; their struct types are read and the first name a shape gets (siblings in file-name order) becomes its canonical name. The image's struct types, locals, register locals and prototypes are then renamed to the canonical name wherever the shape hash matches. Layouts are not changed; only the names move. DISABLED by default: it changes which name the printed C uses for a struct the image shares with a sibling, so it is a judgement call (the image adopts a sibling's name), and it is inert unless pdbtypes is on and at least one sibling has a matching .pdb."
+use_when = "Off by default. Flip on when a set of Windows DLLs built from the same headers each declare the same struct under a different module-local name, and the printed output should use one name for it. Flip off to keep each module's own struct name."
+example = "option pdbunify on"
+source_decompiler = "unlace"
+inspiration = "Ghidra PdbApplicator cross-module type handling (unlace design: sibling-first canonical names by structural shape hash)"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "the same struct has two names in sibling dlls with matching pdb files|a struct name from a sibling dll appears in the output of this image|struct names differ between windows binaries built from the same headers"
+[[settable]]
 option = "pdbtypes"
 values = "on|off"
 default = "off"
@@ -9306,6 +9494,25 @@ tier = "analysis"
 symptoms = "a global described by DWARF as a struct renders as raw offsets off its address|a DWARF-typed pointer global is a long or undefined8|a -g binary's globals have names but not types"
 
 [[settable]]
+option = "dwarfondemand"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "1169"
+summary = "Import only the DWARF DIEs a unit's definitions and declarations reach. The eager import snapshots every DIE of every unit and builds the types of all of them. With the option on, the DWARF pass keeps the DIEs reachable from a defined subprogram, a CU-level variable with a static address, or a declaration-only subprogram (following DW_AT_type, specification and abstract-origin links, discriminants and children); the import loop, the declared-prototype pass and the type builder then see only that set. The per-unit snapshot is still built in full, so the memory saving is not realized yet, and the output is not yet measured to be equal to the eager import: C++ qualified names walk parent DIEs that the filter can drop. A load-time env bridge (UNLACE_DWARFONDEMAND): set it before the image is loaded."
+use_when = "Off by default. Turn on to measure the import time of a multi-GB -g binary, and compare its output with the default before relying on it. Leave off for exports."
+example = "option dwarfondemand on"
+source_decompiler = "unlace"
+inspiration = "unlace-internal: a reachability bound on the eager DWARF import"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "loading a multi-GB -g binary spends its time importing DWARF types no function uses|a -g binary's DWARF import takes minutes before the first function decompiles"
+
+[[settable]]
 option = "dwarfdecls"
 values = "on|off"
 default = "on"
@@ -9667,6 +9874,25 @@ tier = "transform"
 symptoms = "an os_log call prints a stack buffer address and a byte count instead of its arguments|_os_log_impl(0x100000000,...,&v1,8) with v1 = 0x4000100 before it|the first argument of _os_log_impl or _os_log_internal is a raw image address"
 
 [[settable]]
+option = "sppin"
+values = "addr:delta[,addr:delta...]"
+default = "off"
+destructive = false
+phase = "P4"
+subphase = "extrapop"
+strength = "HARD"
+rewind = "P2"
+issue = "1150"
+summary = "Pin the stack-pointer delta at an instruction address for the x86-32 stack solve (`option spsolve`). Each pin is one fixed equation: the stack pointer entering the instruction at that address is the entry one plus the delta, added before elimination. Values are `addr:delta[,addr:delta...]`, with hexadecimal addresses and signed decimal deltas; `off` or an empty value clears them. The pin acts only where the solve reaches the instruction and only through call pops and no-return verdicts, so a pin that needs no call to move is inert. Only x86-32 ELF functions go through the solve, so pins there are inert too."
+use_when = "Off by default. Use it when the solve lands on the wrong pop for one call and the stack offsets after that call are wrong: pin the stack pointer at the instruction after the call to the value the code really has, and the solve must agree with it or refuse."
+example = "option sppin 0x401020:-8"
+source_decompiler = "unlace"
+inspiration = "IDA's stack-pointer tracking lets the user fix the stack delta at an address (the sp-change marker); the constraint form matches the sp-delta system of classical stack-height analysis"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "a 32-bit function's stack offsets after one call are wrong by a fixed amount, and the solve leaves the pop unknown|a user knows the stack delta at one instruction and wants the solve to use it"
+
+[[settable]]
 option = "spsolve"
 values = "on|off"
 default = "on"
@@ -9687,6 +9913,25 @@ symptoms = "a 32-bit ELF function declares a `// esp` variable and writes call a
 live_field = "sp_solve"
 live_true = "on"
 live_false = "off"
+
+[[settable]]
+option = "cmovswitch"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "condition-form"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-cmovswitch"
+summary = "C output only: print a run of three or more compare-and-assign tests on one value and one destination, in one list, with distinct case values, as one switch: `if (x == 0) r = a; if (x == 1) r = b; if (x == 2) r = c;` prints `switch (x) { case 0: r = a; break; ... }`. This is the cmov cascade a compiler emits for a small dense switch. A rewrite of the C syntax tree (`docs/architecture/ctree.md`)."
+use_when = "Off by default until a decbench case shows the cascade on main. Turn it on for a switch that gcc -O2 lowered to a cmov cascade, such as switch (x % 4)."
+example = "option cmovswitch on"
+source_decompiler = "unlace"
+inspiration = "archived unlace cmov_switch.rs (issue #1353)"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "a run of if (x == K) r = valK; tests on one value|a compiler cmov cascade for a small dense switch"
 
 [[settable]]
 option = "boolreturn"
@@ -9782,6 +10027,25 @@ inspiration = "Backlog issue 10 (tests sharing one exit print as separate ifs or
 change_kind = "structure-recovery"
 tier = "transform"
 symptoms = "if (a) goto L; if (b) goto L; where the source wrote one if over both conditions joined by or|several adjacent ifs each return the same constant"
+
+[[settable]]
+option = "evmselectors"
+values = "off|on|<file>"
+default = "off"
+destructive = false
+phase = "P2"
+subphase = "decode-error-policy"
+strength = "HARD"
+rewind = "P2"
+issue = "unlace-1258-evmselectors"
+summary = "Name each public function of a solc contract at its dispatcher branch. Every public function is reached through the dispatcher at the start of the runtime code, `DUPn; PUSH4 <selector>; EQ; PUSH <target>; JUMPI`, where the selector is the first four bytes of keccak-256 of the canonical signature, so the output shows a bare jump or a `sub_` label where a reader wants the function name. With `on`, each dispatcher entry whose selector matches the built-in ERC-20 and ERC-721 signatures gets `evmselectors: 0x<selector> dispatches to <signature>` as a warning at its JUMPI. A path names a TOML file that lists `signatures = [\"name(args)\", ...]`; those are matched first, the built-in list after. The file is read when the option is set, and a file that cannot be read or parsed is an error. Inert unless the image has an `evmstack` space."
+use_when = "Off by default. Turn on with a file of the contract's own signatures (from its ABI) to read which dispatcher branch is which function; `on` alone names the ERC-20 and ERC-721 functions only. Measure before changing the default: the warning is a naming hint, so it changes the text of every function on a dispatcher."
+example = "option evmselectors ./signatures.toml"
+source_decompiler = "unlace"
+inspiration = "original unlace lifter crates/unlace-lift-evm/src/solidity.rs (analyse: PUSH4 EQ dispatcher scan, names from a (signature, selector) table)"
+change_kind = "opt-in-tool"
+tier = "core"
+symptoms = "every public function of a solc contract prints as a bare jump or sub_ label|a dispatcher branch does not say which function it selects|a reader cannot tell which function an EVM dispatcher entry is"
 
 [[settable]]
 option = "honestgaps"

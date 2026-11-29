@@ -58,10 +58,38 @@ fn get_func_histories_replies_each_key_with_its_rows() {
 fn dispatch_answers_unknown_and_unimplemented_packets_with_fail() {
     let h = InMemoryHandler::new();
     let s = session(true, u32::MAX);
-    for id in [Packet::ShowPushes.as_u8(), 99] {
+    for id in [99] {
         let reply = dispatch(&Frame::new(id, Vec::new()), &s, &h).unwrap();
         assert_eq!(reply.id, Packet::RpcFail.as_u8());
     }
+}
+
+#[test]
+fn show_pushes_lists_each_batch_with_its_functions() {
+    use crate::messages::{FuncInfoAndPattern, PatternId};
+    let db = crate::db::SqliteStore::open_in_memory().unwrap();
+    let admin = session(true, u32::MAX);
+    let push = PushMd {
+        contents: vec![FuncInfoAndPattern {
+            info: FuncInfo {
+                name: "f".into(),
+                size: 1,
+                metadata: vec![1],
+            },
+            pattern: PatternId::md5([7; 16]),
+        }],
+        ..PushMd::default()
+    };
+    db.push(&admin, &push).unwrap();
+    let reply = dispatch(
+        &Frame::new(Packet::ShowPushes.as_u8(), Vec::new()),
+        &admin,
+        &db,
+    )
+    .unwrap();
+    assert_eq!(reply.id, Packet::ShowPushesResult.as_u8());
+    let mut pos = 0;
+    assert_eq!(read_vuint32(&reply.payload, &mut pos).unwrap(), 1);
 }
 
 #[test]

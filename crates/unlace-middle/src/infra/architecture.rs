@@ -1802,13 +1802,13 @@ impl Architecture {
             .unlace_tables
             .get::<crate::protorank::ProtoRanks>()
             .rank_of(sid);
-        let (merged, merged_rank) = match self.symboltab.function_proto_pieces_of(sid) {
-            None => (pieces, rank),
+        let (merged_rank, merged) = match self.symboltab.function_proto_pieces_of(sid) {
+            None => (rank, pieces),
             Some(old) => match (ranked, prior) {
                 (true, Some(old_rank)) => {
                     crate::protorank::merge_by_rank(old_rank, old, rank, pieces, protomerge)
                 }
-                _ => (protomerge(old, pieces), rank),
+                _ => (rank, protomerge(old, pieces)),
             },
         };
         self.symboltab.set_function_proto_pieces(sid, merged);

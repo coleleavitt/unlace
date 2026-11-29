@@ -4862,6 +4862,25 @@ tier = "transform"
 symptoms = "more gotos than angr on a function forced to virtualize several edges|goto cut at an awkward edge where a dominance/post-dominator ordering exposes more structure"
 
 [[settable]]
+option = "domemit"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+issue = "1261"
+summary = "Second opinion for the region structurer: when its result has gotos, re-run it with the components visited in dominator postorder and keep whichever of the two results has fewer goto blocks."
+use_when = "Set ON (with regionstructure on) to try a dominator-ordered structuring of a goto-heavy function and keep it only when it contains fewer gotos. Default OFF: byte-identical to the region structurer's list-order result."
+example = "option domemit on"
+source_decompiler = "unlace"
+inspiration = "Dominator-walk structuring (Ramsey, Beyond Relooper) as a goto-count second opinion"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "a goto-heavy function where a dominator-ordered walk would fold more of the structure|the region walk leaves gotos that a dominator walk could place differently"
+
+[[settable]]
 option = "regionifthenfalse"
 values = "on|off"
 default = "off"

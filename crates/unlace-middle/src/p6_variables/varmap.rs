@@ -860,7 +860,7 @@ impl AliasChecker {
         self.add_base
             .iter()
             .zip(self.alias.iter())
-            .filter(|(_, &start)| start >= self.local_boundary)
+            .filter(|(_, start)| **start >= self.local_boundary)
             .map(|(ab, &start)| (ab.base, start))
             .collect()
     }

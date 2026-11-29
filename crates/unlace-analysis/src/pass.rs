@@ -212,6 +212,9 @@ pub struct LocalFact {
     /// (unlace `dwarf_cfa_calib`) The owning function's `.eh_frame` `CFA = RBP + k` constant
     /// (x86-64 only); `None` when the function has no frame-pointer rule.
     pub cfa_rbp_delta: Option<i64>,
+    /// (unlace `dwarf_cfa_calib`) Whether this local may be shifted: a scalar `DW_TAG_variable`
+    /// (not a parameter, not an aggregate). The archived driver kept those raw.
+    pub cfa_shiftable: bool,
 }
 
 /// (unlace `dwarfbreglocals`) A DWARF local whose value the location states

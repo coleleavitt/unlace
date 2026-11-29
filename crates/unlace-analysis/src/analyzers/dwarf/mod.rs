@@ -1559,6 +1559,7 @@ fn collect_fbreg_locals(
                         type_: ty.clone(),
                         stack_offset,
                         cfa_rbp_delta: None,
+                        cfa_shiftable: false,
                     });
                 }
                 if let Some(value) = constant {
@@ -1580,6 +1581,13 @@ fn collect_fbreg_locals(
                 type_: ty.clone(),
                 stack_offset,
                 cfa_rbp_delta: None,
+                cfa_shiftable: child.tag == gimli::DW_TAG_variable
+                    && !matches!(
+                        ty.get_metatype(),
+                        type_metatype::TYPE_STRUCT
+                            | type_metatype::TYPE_UNION
+                            | type_metatype::TYPE_ARRAY
+                    ),
             });
         }
         if let Some((dwarf_reg, lo)) = reg {
@@ -1954,7 +1962,7 @@ impl DwarfPass {
                     .filter(|(_, rule)| rule.reg == dwarfcfarule::X86_64_DWARF_RBP)
                     .map(|(pc, rule)| (pc, rule.offset))
                     .collect();
-            for local in out.locals.iter_mut() {
+            for local in out.locals.iter_mut().filter(|local| local.cfa_shiftable) {
                 local.cfa_rbp_delta = deltas.get(&local.func_addr).copied();
             }
         }

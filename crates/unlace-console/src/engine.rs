@@ -625,6 +625,9 @@ pub struct ConsoleProgram {
     /// typelock|namelock stack symbol — the same path the console `map addr` directive
     /// uses. Real-ELF DWARF path only (empty on the XML datatest path).
     dwarf_locals: Vec<(u64, String, Rc<unlace_decomp::dtype::Datatype>, i64)>,
+    /// (unlace `dwarf_cfa_calib`) Parallel to `dwarf_locals`: whether each local may take the
+    /// CFA-RBP shift (scalar variables only; parameters and aggregates stay raw).
+    dwarf_local_shiftable: Vec<bool>,
     /// (unlace `dwarf_cfa_calib`) The per-FDE `CFA = RBP + k` constant from `.eh_frame`,
     /// keyed by function entry (x86-64 only). Read by the calibration in `IfcDecompile`.
     dwarf_cfa_deltas: std::collections::BTreeMap<u64, i64>,
@@ -5398,6 +5401,7 @@ fn empty_program(
         pending_entry_thumb: None,
         analysis_code_space: None,
         dwarf_locals: Vec::new(),
+        dwarf_local_shiftable: Vec::new(),
         dwarf_cfa_deltas: Default::default(),
         libctypes_glibc: false,
         libctypes_refused: false,
@@ -9486,6 +9490,8 @@ fn commit_analysis_output(
         if let Some(delta) = fact.cfa_rbp_delta {
             prog.dwarf_cfa_deltas.insert(fact.func_addr, delta);
         }
+        prog.dwarf_local_shiftable
+            .push(fact.cfa_shiftable && fact.cfa_rbp_delta.is_some());
         prog.dwarf_locals
             .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
     }
@@ -10004,8 +10010,9 @@ impl ConsoleProgram {
     /// (unlace `dwarf_cfa_calib`) Move every parked local of `func_addr` by `shift`. The
     /// caller moves them back once the shifted locals have been read.
     pub(crate) fn shift_dwarf_locals(&mut self, func_addr: u64, shift: i64) {
-        for (addr, _, _, off) in self.dwarf_locals.iter_mut() {
-            if *addr == func_addr {
+        let shiftable = &self.dwarf_local_shiftable;
+        for (index, (addr, _, _, off)) in self.dwarf_locals.iter_mut().enumerate() {
+            if *addr == func_addr && shiftable.get(index).copied().unwrap_or(false) {
                 *off = off.wrapping_add(shift);
             }
         }
@@ -10016,8 +10023,16 @@ impl ConsoleProgram {
     pub(crate) fn dwarf_local_offsets(&self, func_addr: u64) -> Vec<(String, i64)> {
         self.dwarf_locals
             .iter()
-            .filter(|(addr, _, _, _)| *addr == func_addr)
-            .map(|(_, name, _, off)| (name.clone(), *off))
+            .enumerate()
+            .filter(|(index, (addr, _, _, _))| {
+                *addr == func_addr
+                    && self
+                        .dwarf_local_shiftable
+                        .get(*index)
+                        .copied()
+                        .unwrap_or(false)
+            })
+            .map(|(_, (_, name, _, off))| (name.clone(), *off))
             .collect()
     }
 }

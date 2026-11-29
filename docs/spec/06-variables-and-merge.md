@@ -4613,8 +4613,8 @@ the console decompiles once, collects the stack-space varnodes that decompile re
 writes as the observed slots, and applies `k` only when the unshifted offsets land on no
 such symbol and the shifted offsets land on at least two
 (`analyzers::dwarf::dwarfcfacalib::choose_delta`). A shift is applied by re-seeding
-the parked locals and decompiling again. Leaf functions and aggregate records keep
-their raw offsets in this version.
+the parked locals and decompiling again. Only scalar `DW_TAG_variable` locals shift: parameters and
+aggregate (struct, union, array) locals keep their raw offsets.
 
 ### (unlace) `straightenpairs` -- two aligned stack words as one 8-byte hint
 

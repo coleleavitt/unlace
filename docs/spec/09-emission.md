@@ -6782,3 +6782,14 @@ With `option renumberlocals on`, the printer spells the synthetic locals (the un
 The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
 
 Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`, `renumber_with_carriers`), called from `PrintC::emit_local_var_decls`. The carrier rule (added with #1243) applies only when the prototype declares no parameter names, so `main(void)` gets `v0` for its `a2`; the first such carrier takes `v0`, and any later carrier keeps its register name.
+
+## Cmov cascade as a switch (`option cmovswitch`, default off)
+
+(unlace `cmovswitch`) A compiler lowers a small dense `switch` to a `cmp`/`cmov` cascade, which
+structures as a run of `if (x == K) dst = valK;` tests. With `option cmovswitch on`, C output
+prints such a run as one `switch (x) { case K: dst = valK; break; ... }`. The run rules are in
+`crates/unlace-structure/src/p8_structure/cmovswitch.rs` (`find_cmov_run`): at least three tests in
+one block list, one discriminant, one destination, distinct case values. The printer side is
+`crates/unlace-emit/src/p9_emit/printc/cmovswitch.rs`; the first test of a run becomes the
+`StmtKind::CmovSwitch` node and the rest become empty sequences, so the list keeps one child per block.
+Nothing changes when the option is off.

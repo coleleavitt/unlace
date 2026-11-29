@@ -61,7 +61,7 @@ type BuiltinRewrite = fn(&mut PrintC, &Funcdata, &Architecture);
 /// the structural rewrites, each named after the option or print form it applies; the rows of
 /// `rewritten` settle what the printer reads back from the finished tree (the `try` forms of
 /// lists, the switch arms, the label lines).
-const BUILTIN_REWRITES: [(&str, CMaturity, BuiltinRewrite); 15] = [
+const BUILTIN_REWRITES: [(&str, CMaturity, BuiltinRewrite); 16] = [
     ("statements", CMaturity::Built, |p, fd, _| {
         if let Some(tree) = p.ctree.as_mut() {
             crate::ctreebuild::split_statements(fd, tree);
@@ -97,6 +97,11 @@ const BUILTIN_REWRITES: [(&str, CMaturity, BuiltinRewrite); 15] = [
         "nestedand",
         CMaturity::Statements,
         PrintC::ctree_nested_ands,
+    ),
+    (
+        "cmovswitch",
+        CMaturity::Statements,
+        PrintC::ctree_cmov_switches,
     ),
     ("listtries", CMaturity::Rewritten, |p, fd, _| {
         p.ctree_list_tries(fd)
@@ -312,6 +317,10 @@ impl PrintC {
                 for child in children {
                     self.emit_ctree_arm(fd, arch, child);
                 }
+                true
+            }
+            StmtKind::CmovSwitch { disc, op, arms } => {
+                self.emit_cmov_switch(fd, arch, blk, disc, op, &arms);
                 true
             }
             StmtKind::Opaque => false,

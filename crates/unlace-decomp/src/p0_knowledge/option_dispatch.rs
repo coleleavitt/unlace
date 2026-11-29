@@ -754,6 +754,7 @@ unlace_options! { self, p1;
     "pdbtypes" => registered!(crate::analysisgates::Pdbtypes),
     "pdblines" => registered!(crate::analysisgates::Pdblines),
     "boolreturn" => registered!(crate::ctree::Boolreturn),
+    "cmovswitch" => registered!(crate::ctree::Cmovswitch),
     "noretfirst" => registered!(crate::ctree::Noretfirst),
     "nestedand" => registered!(crate::ctree::Nestedand),
     "condcallpush" => registered!(crate::condcallpush::CondCallPush),

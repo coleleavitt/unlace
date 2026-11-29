@@ -12,6 +12,9 @@
 //! typing BPF helper and map arguments is a later, option-gated step.
 
 use super::le::read_u32;
+use object::{Object, ObjectSection};
+
+pub mod ext;
 
 pub const BTF_MAGIC: u16 = 0xEB9F;
 const HEADER_LEN: usize = 24;
@@ -217,6 +220,15 @@ impl Btf {
         }
         read_string(&self.strings, name_off)
     }
+}
+
+/// Read the `.BTF` section of an object file. `Ok(None)` when the object has no such section.
+pub fn from_file(file: &object::File<'_>) -> Result<Option<Btf>, BtfError> {
+    let Some(sec) = file.section_by_name(".BTF") else {
+        return Ok(None);
+    };
+    let data = sec.data().map_err(|_| BtfError::SectionOutOfRange)?;
+    Btf::parse(data).map(Some)
 }
 
 pub fn is_btf(bytes: &[u8]) -> bool {

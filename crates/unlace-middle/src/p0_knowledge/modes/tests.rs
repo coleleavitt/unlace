@@ -452,7 +452,15 @@ fn aggressive_carries_every_default_off_option() {
         "spsolvewrite",
         "itaniumthrowfold",
         "lua",
-        "itaniumcatchsplit",
+        // `regionorphanjoin` (P8 goto quality) reorders region joins for goto
+        // quality; its preset membership waits on a goto-quality corpus sweep.
+        "regionorphanjoin",
+        // `godeferexit` (P9 warning style) prints Go deferred calls at returns; its
+        // preset membership waits on a Go corpus sweep and a speed measurement.
+        "godeferexit",
+        // `catchsplit` (issue unlace-1313) splits a multi-clause catch header per
+        // clause; its preset membership waits on a C++ corpus sweep.
+        "catchsplit",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

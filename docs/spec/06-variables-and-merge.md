@@ -151,3 +151,8 @@ piece-group merge. The size test is `registerpairs::is_pair_sizes`. Unit tests
 cover the size test and the piece rule on a mock context.
 
 Measure before flipping the option on by default.
+
+
+## 6.x Address and arithmetic guard (phi and COPY)
+
+A phi (`MULTIEQUAL`) merge refuses a pair where one HighVariable is used as a `LOAD` or `STORE` address and the other is defined by pure integer arithmetic, through `COPY` chains (`Merge::phi_address_arith_conflict`). That guard is unconditional. The COPY merge in `Merge::merge_opcode` applies the same test only when option `copyaddrarith` is on (default off, issue unlace-1224). Both checks are structural, so they hold when both types are `Unknown`.

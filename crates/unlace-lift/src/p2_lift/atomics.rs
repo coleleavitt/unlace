@@ -1640,29 +1640,6 @@ impl Action for ActionLlscLoop {
         let blocks: Vec<BlockId> = (0..data.bblocks_get_size())
             .map(|i| data.bblocks_get_block(i))
             .collect();
-        if unlace_base::env::var_os("FIX581_DUMP").is_some() {
-            for &b in &blocks {
-                let g = data.bblocks_ref().block(b);
-                let ins: Vec<_> = (0..g.size_in())
-                    .map(|i| format!("{:?}", g.get_in(i)))
-                    .collect();
-                let outs: Vec<_> = (0..g.size_out())
-                    .map(|i| format!("{:?}", g.get_out(i)))
-                    .collect();
-                eprintln!("FIX581 block {b:?} in={ins:?} out={outs:?}");
-                for op in block_ops(data, b) {
-                    if let Some(o) = data.obank().get(op) {
-                        eprintln!(
-                            "FIX581   {:?} out={:?} nin={} flip={}",
-                            o.code(),
-                            o.get_out().is_some(),
-                            o.num_input(),
-                            o.is_boolean_flip()
-                        );
-                    }
-                }
-            }
-        }
         let mut changed = 0;
         for block in blocks {
             if fold_loop(data, block).is_some() || fold_pair_loop(data, block).is_some() {

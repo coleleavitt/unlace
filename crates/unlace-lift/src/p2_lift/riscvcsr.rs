@@ -148,7 +148,7 @@ fn same_loc(fd: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
 }
 
 /// Whether the op-list reads `out` only in ops that write register x0 (offset 0), and
-/// at least one reads it: the read is then the copy csrw lowers to, and is dead.
+/// at least one reads it, or no op reads a temporary: the read is then dead.
 fn feeds_only_x0(fd: &Funcdata, ops: &[OpId], out: VarnodeId) -> bool {
     let mut readers = 0usize;
     for &id in ops {
@@ -169,7 +169,11 @@ fn feeds_only_x0(fd: &Funcdata, ops: &[OpId], out: VarnodeId) -> bool {
             return false;
         }
     }
-    readers > 0
+    if readers == 0 {
+        // A temporary no op of the instruction reads never leaves it: the read is dead.
+        return in_space(fd, Some(out), "unique");
+    }
+    true
 }
 
 /// The last op of the instruction that defines the location of `vn`.

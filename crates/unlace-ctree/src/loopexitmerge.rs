@@ -101,6 +101,7 @@ fn kind_name(tree: &CTree, id: StmtId) -> &'static str {
         StmtKind::Return { .. } => "return",
         StmtKind::Try { .. } => "try",
         StmtKind::JavaTry => "javatry",
+        StmtKind::CmovSwitch { .. } => "cmovswitch",
         StmtKind::Label { .. } => "label",
         StmtKind::Opaque => "opaque",
     }

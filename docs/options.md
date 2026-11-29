@@ -839,6 +839,8 @@ Three tiers:
 | __cxa_begin_catch never appears in the pseudocode | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
 | _Unwind_Resume never appears although the binary calls it | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
 | a c++ function with try/catch shows only the normal return | [`itaniumeh`](#itaniumeh----on--catch--off-default-on) |
+| a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
+| the thrown type appears only in the typeinfo argument of __cxa_throw | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
 | a rust string literal prints glued to the next literal | [`strcodelen`](#strcodelen----on--off-default-on) |
 | a &str pointer alone shows several literals run together | [`strcodelen`](#strcodelen----on--off-default-on) |
 | rust string symbol names concatenate two messages | [`strcodelen`](#strcodelen----on--off-default-on) |
@@ -3466,6 +3468,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** On (default) shows what a C++ (or Rust) function does when a call throws: its catch clauses, cleanups and rethrows. Off shows only the normal path, as upstream Ghidra and IDA do for Itanium code.
 - **Where / provenance:** P2/flow-classification · unlace · new-analysis · ida95-44
 - **Example:** `--option itaniumeh on`
+
+### `itaniumthrowfold` -- on | off, default `off`
+
+- **Symptoms:** a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p; the thrown type appears only in the typeinfo argument of __cxa_throw.
+- **What it does:** Print a C++ throw of a fresh object as `throw T(args)`. Itanium compiles `throw T(a);` to `p = __cxa_allocate_exception(sizeof T)`, a call of the constructor `T::T(p, a)`, and `__cxa_throw(p, &typeinfo for T, dtor)`. With this option on, the throw prints as `throw T(a)` and the allocate and constructor statements are dropped. The fold needs the object to be a fresh allocation whose constructor call sits in the same basic block, with nothing else reading the object in between, and the constructor's name to spell its class (`T::T` or `ns::T::T`); a stripped or mangled constructor name folds nothing. The constructor's arguments after the object keep their own order.
+- **When to flip:** Off by default: the fold removes two statements and prints the constructor's arguments inside the throw, a readability judgement. Turn ON to read a throw as the C++ it came from. Turn OFF to see the allocate, the constructor and the `throw *p` the binary has.
+- **Where / provenance:** P9/readability-rewrites · unlace · presentation-default · unlace-1313
+- **Example:** `option itaniumthrowfold on`
 
 ### `strcodelen` -- on | off, default `on`
 

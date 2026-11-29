@@ -526,6 +526,8 @@ pub struct PrintC {
     java_new: std::collections::HashMap<OpId, crate::javanew::NewInit>,
     /// (unlace `javanew`) A constructor's `this(...)` / `super(...)` calls.
     java_ctor_calls: std::collections::HashMap<OpId, crate::javanew::CtorCall>,
+    /// (unlace `itaniumthrowfold`) This function's `__cxa_throw` calls that print as `throw T(args)`.
+    itanium_throw_folds: std::collections::HashMap<OpId, crate::itaniumthrowfold::ThrowFold>,
     /// (unlace `javatry`) This function's catch clauses, in java-language output.
     java_catches: Option<crate::javatry::CatchTable>,
     /// (unlace) The userop index of Dalvik's `throwException`, in java-language

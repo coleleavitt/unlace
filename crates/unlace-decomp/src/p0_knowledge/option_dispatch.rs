@@ -403,6 +403,7 @@ unlace_options! { self, p1;
     "calltargettype" => registered!(crate::coreoptions::CallTargetType),
     "floatglobals" => registered!(crate::coreoptions::FloatGlobalsOn),
     "itaniumeh" => registered!(crate::itaniumeh::ItaniumEh),
+    "itaniumthrowfold" => registered!(crate::itaniumthrowfold::ItaniumThrowFold),
     "vexzeroupper" => registered!(crate::coreoptions::VexZeroUpper),
     "vectorabi" => registered!(crate::coreoptions::VectorAbi),
     "syscallnames" => registered!(crate::syscallnames::SyscallNames),

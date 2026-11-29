@@ -927,6 +927,8 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
         notes.push(format!("{} modules laid out as one image", parsed.modules));
     }
     Ok(RetroImage {
+        unmapped: Vec::new(),
+        command_line: None,
         format: FORMAT,
         language,
         base,

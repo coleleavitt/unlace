@@ -100,6 +100,40 @@ pub fn renumber_with_result<'a, K: Copy + Eq>(
     mapping
 }
 
+/// Whether `name` is the spelling of an argument register (`a0` through `a7`), the
+/// name a register-storage local carries when the prototype has no parameter to hold it.
+pub fn is_argument_register_name(name: &str) -> bool {
+    name.strip_prefix('a')
+        .is_some_and(|digits| matches!(digits, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7"))
+}
+
+/// [`renumber_with_result`] plus the argument-register carrier rule: in a function with no
+/// parameters, the first local spelled as an argument register is printed `v0`, and the rest
+/// are numbered from `v1` as before. `no_params` is true when the prototype declares no
+/// parameter names. A carrier is left alone when `v0` is reserved or taken.
+pub fn renumber_with_carriers<'a, K: Copy + Eq>(
+    locals: &[(K, &'a str)],
+    sole_returned: Option<K>,
+    no_params: bool,
+    reserved: &BTreeSet<String>,
+    taken: &dyn Fn(&str) -> bool,
+) -> BTreeMap<String, String> {
+    let mut mapping = BTreeMap::new();
+    let v0_free = !reserved.contains("v0") && !taken("v0");
+    let mut v0_used = false;
+    let mut rest: Vec<(K, &'a str)> = Vec::new();
+    for &(high, name) in locals {
+        if no_params && v0_free && !v0_used && is_argument_register_name(name) {
+            v0_used = true;
+            mapping.insert(name.to_owned(), "v0".to_owned());
+        } else {
+            rest.push((high, name));
+        }
+    }
+    mapping.extend(renumber_with_result(&rest, sole_returned, reserved, taken));
+    mapping
+}
+
 /// (unlace) The `renumberlocals on|off` option.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OptionRenumberLocals;

@@ -2259,8 +2259,11 @@ relocation program) is skipped and reported on stderr rather than guessed.
   32-bit address space. The language comes from the kernel's own header: an
   arm64 `Image` (`ARM\x64` at 0x38) is `AARCH64:LE:64:v8A`, an ARM `zImage`
   (0x016f2818 at 0x24) is `ARM:LE:32:v7`, and any other kernel is refused. The
-  ramdisk and second-stage loader are not mapped; each is named in a note. The
-  command line is not surfaced. A page size that is not a power of two, or a
+  ramdisk is an unmapped range: program metadata at `ramdisk_addr` with its
+  file bytes named, never decoded. The second-stage loader is not mapped and is
+  named in a note. The kernel command line at 0x40 (512 bytes, NUL-terminated)
+  is kept as the program's command line when it is printable text, and the
+  console reports it on load. A page size that is not a power of two, or a
   kernel or ramdisk that runs past the file, is refused.
 - **PEF** (`pef.rs`): the tag `Joy!peff` with architecture `pwpc`; a CFM-68K
   fragment is refused. Each instantiated section (code, data,
@@ -7373,7 +7376,12 @@ every other binary's pass list is byte-identical to before the pass existed):
   record's spelling. A named map type's `pkgPath` is read past its map record,
   whose size follows the Go version: the swiss-table record from go1.24
   (`GoImage::swiss_maps`, set from the build-info version), the old buckets
-  record before (`GoImage::map_record`). A pointer record genuinely starts with
+  record before (`GoImage::map_record`). The map descriptor's struct view
+  (`gotypes/maptype.rs`, `map_descriptor`) reads the key, element, bucket or
+  group, hasher and slot fields from that record; typing does not use it yet.
+  The go1.27 descriptor walk steps a map by the type base plus that record
+  (`descriptor_stride`), not a fixed eleven words, which matched only the old
+  layout on 64-bit. A pointer record genuinely starts with
   `*`; an extra-star name was already stripped by the record reader. The
   `gonewtype` client maps the symbol back to the interned record by
   dropping the directory part of a named type's own qualifier, before any
@@ -7620,6 +7628,8 @@ every other binary's pass list is byte-identical to before the pass existed):
   `stack objects: frame <off> size <n> ptrdata <n>; ...`, at most eight objects
   and then `+N more`. The frame offsets are not yet applied to the stack
   variables and `gcdataoff` is not resolved, so the clause is a comment only.
+  `gostackobjects::pointer_words` decodes a GC bitmap slice into pointer word
+  indices (one bit per word, LSB first) and is not wired into any pass yet.
   With `lines`, a second pass (`gopcln_lines`) also comments `<file>:<line>`
   at each PC where the position changes, the Go counterpart of `dwarf_lines`.
   Both passes run at the commit point, only when the option is on
@@ -9726,7 +9736,8 @@ both
   is that compiler's runtime (libgcc, libstdc++; compiler-rt, libc++) (`analyzers/flirt/cruntime.rs`).
   The order does not change the arbitration, which scores candidates rather than taking the first. When
   signature files were given and none is that runtime, the pass reports the compiler and its release on stderr.
-  A signature header records no release, so a release mismatch inside the family is not reported.
+  A signature header records a release only in its library name (`libgcc 15.2.0`); when it does, a family file
+  built for another release is reported on stderr too, and a file without one is not. Whether the packs IDA ships name a release is not measured.
   `unlace flirt make` names the four GCC `crtstuff.c` helpers (`deregister_tm_clones`, `register_tm_clones`,
   `__do_global_dtors_aux`, `frame_dummy`; `flirtpat::CRT_HELPERS`) from their local symbols, so a signature built from a
   `crtbeginS.o`, `crtbegin.o` or `crtbeginT.o` names them in a stripped image. Any other local-only function still yields no pattern.
@@ -15117,14 +15128,17 @@ the call site, dead fall-through never decoded — is inherited from the engine'
 flow layer (`crates/unlace-lift/src/p2_lift/flow.rs`), never
 re-implemented per pass.
 
-**Rename rules** (`UNLACE_NORET_RULES`, `crates/unlace-analysis/src/loader/noretrules.rs`,
-the `cfg/noret.cfg` analog) are a user file read at load, one `name ptn rpl` rule per
-line, `#` for comments. A function whose name matches `ptn` (a glob, `*` for any run of
-characters) counts as `rpl` for the Known name match, so one rule names a family of
-wrappers around `exit` or `abort`. The first matching rule in file order wins. The
-function keeps its own installed name; only the no-return match uses `rpl`. A file that
-does not parse (an invalid line, a duplicated rule name, a pattern that matches every name)
-is reported on stderr and gives no rules. Unset, the pass is unchanged.
+**Rename rules** (`crates/unlace-analysis/src/loader/noretrules.rs`, the `cfg/noret.cfg`
+analog) are one `name ptn rpl` rule per line, `#` for comments. A function whose name
+matches `ptn` (a glob, `*` for any run of characters) counts as `rpl` for the Known name
+match, so one rule names a family of wrappers around `exit` or `abort`. The rules in
+effect are the user file of `--noret-rules FILE` or `UNLACE_NORET_RULES` (the flag wins;
+read at load, tried first) and the shipped `crates/unlace-analysis/data/NoReturnRenames`, which is always
+tried after it. The first matching rule in that order wins. The function keeps its own
+installed name; only the no-return match uses `rpl`. A user file that does not parse (an
+invalid line, a duplicated rule name, a pattern that matches every name) is reported on
+stderr and its rules are dropped; the shipped file is parsed at build time. Shipped
+rules: `__*_chk_fail` (`__chk_fail`) and `__*_fortify_fail` (`__fortify_fail_abort`).
 
 **Known names** (`noreturn_known`,
 `crates/unlace-analysis/src/loader/noreturn.rs (NoReturnKnownPass)`, the
@@ -15835,3 +15849,13 @@ caller-declared-entry precedence.
 (unlace) **`__eh_frame` FDE starts on Mach-O** (`crates/unlace-analysis/src/analyzers/entry/machoehframe.rs (MachoEhFrameStartsPass)`, option `machoehframe`, default-on). A Mach-O describes most functions' unwinding in `__unwind_info` and falls back to a DWARF FDE in `__TEXT,__eh_frame` for a function the compact encoding cannot describe (a variable stack adjustment, an unusual register save). Each FDE's `pcBegin` is a function start, exactly as on ELF, where the always-on discovery already reads `.eh_frame` (oracle 3); the pass runs that same walk (`scan_eh_frame_starts`, now accepting a Mach-O's `__eh_frame`) and keeps the starts that lie in an executable section and carry no symbol. Like `__unwind_info` the section lives in `__TEXT` and survives the strip of `LC_FUNCTION_STARTS`; unlike it, every FDE is a real function start with no folding, and the pass is cheap, so it is on by default, as IDA's Mach-O loader runs its `eh_frame` parse on every load. On an image that keeps `LC_FUNCTION_STARTS` it adds nothing.
 
 (unlace) **`LC_DATA_IN_CODE` runs are data to the Listing** (`crates/unlace-analysis/src/loader/machodataincode.rs (data_in_code_ranges)`, always on). clang lays an x86-64 switch's jump table and a Thumb `tbb`/`tbh` table into `__text` after the dispatch, and ARM literal pools between functions, and records each run as a `data_in_code_entry` (`offset`, `length`, `kind` 1 to 5: data, 8/16/32-bit jump table, absolute 32-bit jump table). The Listing build cuts those ranges out of the executable ranges the walk decodes (`listing/mod.rs`), so a table's bytes are neither decoded as instructions nor reach the gap and prologue sweeps; the jump-table readers take their own executable ranges and still read the tables. In a linked image `offset` is a file offset from the Mach-O header and is placed through the section holding it; in an `MH_OBJECT` it is a pre-link address. A table with an entry of any other kind is ignored whole (a dyld-cache image's `dataoff` names another sub-cache file).
+
+
+## 1.9 eBPF BTF map typing (`btf_types`)
+
+The `btftypes` pass (`crates/unlace-analysis/src/analyzers/btftypes/`) reads the
+`.BTF` section (`loader/btf.rs`) of an eBPF object and types each `.maps` datasec
+var as a typed data fact at its section offset, so a map definition carries the
+struct it was declared with. The pass is default-OFF (`--option btf_types on`)
+because it changes the output. Without the option nothing is read. The
+`.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.

@@ -4609,8 +4609,8 @@ tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 A `DW_OP_fbreg` local is parked at `call_frame_cfa + fbreg`. For a frame-pointer
 x86-64 function, the `.eh_frame` CFA rule `CFA = RBP + k` (read by
 `analyzers::dwarf::dwarfcfarule`) gives a candidate shift `k`. With the option on,
-the console decompiles once, collects the stack symbols the decompiled scope holds
-that are not DWARF locals, and applies `k` only when the unshifted offsets land on no
+the console decompiles once, collects the stack-space varnodes that decompile reads or
+writes as the observed slots, and applies `k` only when the unshifted offsets land on no
 such symbol and the shifted offsets land on at least two
 (`analyzers::dwarf::dwarfcfacalib::choose_delta`). A shift is applied by re-seeding
 the parked locals and decompiling again. Leaf functions and aggregate records keep

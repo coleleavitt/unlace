@@ -1558,6 +1558,7 @@ fn collect_fbreg_locals(
                         name: unique.clone(),
                         type_: ty.clone(),
                         stack_offset,
+                        cfa_rbp_delta: None,
                     });
                 }
                 if let Some(value) = constant {
@@ -1578,6 +1579,7 @@ fn collect_fbreg_locals(
                 name: unique.clone(),
                 type_: ty.clone(),
                 stack_offset,
+                cfa_rbp_delta: None,
             });
         }
         if let Some((dwarf_reg, lo)) = reg {
@@ -1938,19 +1940,23 @@ impl DwarfPass {
                 None => false,
             });
         }
-        // (unlace `dwarf_cfa_calib`) The CFA-RBP constants are read only when the pass
-        // parks stack locals, so a binary without them pays nothing.
+        // (unlace `dwarf_cfa_calib`) Each local carries its function's CFA-RBP constant
+        // (x86-64 only). The unwind table is read only when the pass parks stack locals.
         if !out.locals.is_empty()
             && matches!(
                 object::Object::architecture(ctx.file),
                 object::Architecture::X86_64
             )
         {
-            out.cfa_rbp_deltas = dwarfcfarule::cfa_rules_of_file(ctx.file)
-                .into_iter()
-                .filter(|(_, rule)| rule.reg == dwarfcfarule::X86_64_DWARF_RBP)
-                .map(|(pc, rule)| (pc, rule.offset))
-                .collect();
+            let deltas: std::collections::BTreeMap<u64, i64> =
+                dwarfcfarule::cfa_rules_of_file(ctx.file)
+                    .into_iter()
+                    .filter(|(_, rule)| rule.reg == dwarfcfarule::X86_64_DWARF_RBP)
+                    .map(|(pc, rule)| (pc, rule.offset))
+                    .collect();
+            for local in out.locals.iter_mut() {
+                local.cfa_rbp_delta = deltas.get(&local.func_addr).copied();
+            }
         }
         out
     }

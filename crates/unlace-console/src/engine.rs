@@ -9482,8 +9482,10 @@ fn commit_analysis_output(
     //    symbol across the IR rebuild. `stack_offset` is already in stack-space
     //    coordinates (`call_frame_cfa + fbreg`); the Address is built lazily at
     //    lookup so it binds the live stack space.
-    prog.dwarf_cfa_deltas.extend(out.cfa_rbp_deltas.clone());
     for fact in out.locals {
+        if let Some(delta) = fact.cfa_rbp_delta {
+            prog.dwarf_cfa_deltas.insert(fact.func_addr, delta);
+        }
         prog.dwarf_locals
             .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
     }
@@ -10047,16 +10049,19 @@ pub(crate) fn dwarf_cfa_shift(
     let Ok(fd) = result else {
         return 0;
     };
-    let Some(scope) = fd.get_scope_local() else {
+    let Some(stack) = prog.arch().manage().get_stack_space() else {
         return 0;
     };
-    let dwarf_names: std::collections::BTreeSet<&str> =
-        raw.iter().map(|(name, _)| name.as_str()).collect();
-    let observed: std::collections::BTreeSet<i64> = scope
-        .mapped_symbol_specs()
-        .into_iter()
-        .filter(|(name, _, _, _)| !dwarf_names.contains(name.as_str()))
-        .map(|(_, _, addr, _)| addr.get_offset() as i64)
+    // The observed slots: stack-space varnodes the decompile reads or writes (a defining
+    // op, or at least one use). Their offsets are the space's unsigned wrap, the same
+    // two's-complement encoding the parked DWARF offsets are read in.
+    let observed: std::collections::BTreeSet<i64> = fd
+        .vbank()
+        .iter_loc()
+        .filter_map(|id| fd.vbank().get(id))
+        .filter(|vn| vn.get_space().get_index() == stack.get_index())
+        .filter(|vn| vn.get_def().is_some() || vn.descend_iter().next().is_some())
+        .map(|vn| vn.get_offset() as i64)
         .collect();
     let offsets: Vec<i64> = raw.iter().map(|(_, off)| *off).collect();
     unlace_analysis::analyzers::dwarf::dwarfcfacalib::choose_delta(&offsets, &observed, Some(cfi))

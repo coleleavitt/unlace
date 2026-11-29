@@ -209,6 +209,9 @@ pub struct LocalFact {
     /// The stack offset in unlace stack-space coordinates (`call_frame_cfa + fbreg`),
     /// signed; the commit wraps it to the unsigned stack address.
     pub stack_offset: i64,
+    /// (unlace `dwarf_cfa_calib`) The owning function's `.eh_frame` `CFA = RBP + k` constant
+    /// (x86-64 only); `None` when the function has no frame-pointer rule.
+    pub cfa_rbp_delta: Option<i64>,
 }
 
 /// (unlace `dwarfbreglocals`) A DWARF local whose value the location states
@@ -519,9 +522,6 @@ pub struct AnalysisOutput {
     pub symbols: Vec<SymFact>,
     /// Unique AMD64 Go function-table entry of the blocking status receive helper.
     pub go_chanrecv2: Option<u64>,
-    /// (unlace `dwarf_cfa_calib`) Per-FDE `CFA = RBP + k` constant (x86-64 only), keyed by
-    /// FDE start. Filled only when the DWARF pass parks stack locals.
-    pub cfa_rbp_deltas: std::collections::BTreeMap<u64, i64>,
     /// Named, sized data globals (the symbol-table / DWARF data objects). Mapped
     /// into the global scope with an `undefined<size>` type so a memory access of
     /// the object renders its NAME (`max_width`) not `dat_<addr>`. See

@@ -171,10 +171,12 @@ pub fn output_type_local(data: &Funcdata, op: OpId) -> Rc<Datatype> {
                 return t;
             }
         }
-        // (unlace `bitidioms`, `helperroles`) `abs`/`labs` return a signed
-        // integer, `strcpy` its `char *` destination.
+        // (unlace `bitidioms`, `helperroles`, `minmax`) `abs`/`labs`, `min` and
+        // `max` return a signed integer, `strcpy` its `char *` destination.
         if (in0_off == crate::userop::BUILTIN_ABS as u64
-            || in0_off == crate::userop::BUILTIN_LABS as u64)
+            || in0_off == crate::userop::BUILTIN_LABS as u64
+            || in0_off == crate::userop::BUILTIN_MIN as u64
+            || in0_off == crate::userop::BUILTIN_MAX as u64)
             && let Some(Ok(t)) = arch
                 .types()
                 .map(|t| t.get_base(out_size, type_metatype::TYPE_INT))
@@ -463,8 +465,8 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
         }
     }
 
-    // (unlace `bitidioms`, `helperroles`) `abs`/`labs` take a signed integer,
-    // `strcpy` two `char *`.
+    // (unlace `bitidioms`, `helperroles`, `minmax`) `abs`/`labs` take a signed
+    // integer, `min`/`max` two signed integers, `strcpy` two `char *`.
     if opcode == OpCode::CPUI_CALLOTHER && slot >= 1 {
         let id = o
             .get_in(0)
@@ -474,6 +476,13 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
             if (id == Some(crate::userop::BUILTIN_ABS as u64)
                 || id == Some(crate::userop::BUILTIN_LABS as u64))
                 && slot == 1
+                && let Ok(t) = tlst.get_base(in_size, type_metatype::TYPE_INT)
+            {
+                return t;
+            }
+            if (id == Some(crate::userop::BUILTIN_MIN as u64)
+                || id == Some(crate::userop::BUILTIN_MAX as u64))
+                && (slot == 1 || slot == 2)
                 && let Ok(t) = tlst.get_base(in_size, type_metatype::TYPE_INT)
             {
                 return t;

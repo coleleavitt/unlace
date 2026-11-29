@@ -94,6 +94,24 @@ fn shift_and_arithmetic_transfers_are_sound() {
     }
 }
 
+/// Constants stay exact through add and sub, and a known low bit survives an unknown high part.
+#[test]
+fn add_sub_exact_on_constants_and_keep_known_low_bit() {
+    let c = KnownBits::constant;
+    assert_eq!(c(0x05, 1).add(c(0x03, 1), 1), c(0x08, 1));
+    assert_eq!(c(0xFF, 1).add(c(0x01, 1), 1), c(0x00, 1));
+    assert_eq!(c(0x05, 1).sub(c(0x03, 1), 1), c(0x02, 1));
+    assert_eq!(c(0x00, 1).sub(c(0x01, 1), 1), c(0xFF, 1));
+    // Bit 0 is known one on the left, unknown above it; adding 1 makes bit 0 a known zero.
+    let a = KnownBits {
+        zero: 0,
+        one: 0b0001,
+    };
+    let s = a.add(c(0x01, 1), 1);
+    assert_eq!(s.zero & 1, 1);
+    assert_eq!(s.one & 1, 0);
+}
+
 #[test]
 fn constants_and_nz_mask() {
     let k = KnownBits::constant(0x1_00FF, 2);

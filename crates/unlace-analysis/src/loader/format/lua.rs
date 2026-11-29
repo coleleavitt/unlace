@@ -7,6 +7,8 @@
 //! the bytes left before anything is stored for it, nesting is capped, and a
 //! malformed or truncated chunk is an error, never a panic.
 
+pub mod layout;
+
 /// The four bytes every chunk opens with: ESC and "Lua".
 pub const LUA_SIGNATURE: &[u8; 4] = b"\x1bLua";
 

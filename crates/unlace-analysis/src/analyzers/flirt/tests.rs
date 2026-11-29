@@ -318,3 +318,21 @@ fn branch_out_of_a_function_is_variable_in_its_pattern() {
     assert_eq!(&near.bytes[2..6], &[None::<u8>; 4]);
     assert_eq!(near.refs, vec![(2, "g".to_string())]);
 }
+
+#[test]
+fn callee_named_resolves_a_reference_free_signature_at_its_target() {
+    // A reference to a function no listing names resolves through that
+    // function's own reference-free signature (`callee_named`), not through
+    // the listing.
+    let signature = tiny();
+    let matchers = [Matcher::new(&signature, Endian::Little)];
+    let bytes = code();
+    let image = Image {
+        spans: vec![(0x1000, &bytes)],
+        x86_fields: true,
+        pads: X86_PADS,
+    };
+    assert!(callee_named(&matchers, &image, 0x1000, "myfunc"));
+    assert!(!callee_named(&matchers, &image, 0x1000, "othername"));
+    assert!(!callee_named(&matchers, &image, 0x3000, "myfunc"));
+}

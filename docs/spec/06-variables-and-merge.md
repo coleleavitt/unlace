@@ -469,18 +469,22 @@ slot's joins of about 187 inputs. A trim that renumbers a block's ops clears
 the cached tests, so a re-test pass could scan those instances again for every
 input; single joins took 3 to 30 s. None of this changes a test's answer.
 
+A MULTIEQUAL's forced merge also trims an input whose high would put a pointer
+and a scalar in one variable: one high is dereferenced as an address (input 1
+of a LOAD/STORE) and the other is defined by pure integer arithmetic
+(`INT_MULT`, shifts, `INT_DIV`/`INT_REM`, `INT_AND`/`INT_OR`/`INT_XOR`, through
+COPY chains; `INT_ADD` is excluded because it is also pointer advance). The
+check (`merge.rs (phi_address_arith_conflict)`) runs in `merge_op` beside the
+required test, against the output's high and against each earlier input's high:
+the output has no uses yet when `merge_marker` reaches it, so the conflict is
+usually between two inputs. It is structural, so it holds when both types are
+`Unknown`: a merged variable declared a scalar would be read as a pointer at
+runtime. It is a correctness guard and ships unconditional.
+
 **Copy and speculative merges.** After the forced merges and explicit/implied
 marking (below), three passes fuse variables to reduce clutter:
 
 - `coreaction_cleanup.rs (ActionMergeCopy)` → `merge.rs (Merge::merge_opcode)`
-  over COPY, and over MULTIEQUAL (the phi merge), where a pair is refused when
-  one HighVariable is dereferenced as an address (a LOAD/STORE address input)
-  and the other is defined by pure integer arithmetic (`INT_MULT`, shifts,
-  `INT_DIV`/`INT_REM`, `INT_AND`/`INT_OR`/`INT_XOR`, through COPY chains;
-  `INT_ADD` is excluded because it is also pointer advance). The check is
-  structural (`merge.rs (phi_address_arith_conflict)`), so it holds when both
-  types are `Unknown`: a merged variable declared a scalar would be read as a
-  pointer at runtime. It is a strict correctness guard and ships unconditional.
   over COPY: a COPY's output and input merge whenever the required rung and
   the cover allow — still a non-speculative merge (only the required tests
   gate it), and the assignment then disappears (marked internal below).
@@ -549,7 +553,10 @@ marking (below), three passes fuse variables to reduce clutter:
   (`phiarm.rs (loop_carried)`, `phiarm.rs (loop_head)`), so the value a loop
   counter holds at its exit, and the value a loop starts from (a value computed
   after one loop that enters the next on its entry edge, gcc's `zero_pad` shape
-  in openssh), stay the loop variable instead of a second one. The pair (arm value, join output) is
+  in openssh), stay the loop variable instead of a second one. An input defined in a block that
+  strictly dominates the join (`p = get(); if (!p) p = other();`) is not an arm either: it is
+  the join variable reassigned on one path (`phiarm.rs (dominating_input)`). The pair (arm
+  value, join output) is
   recorded, and `phiarm.rs (keeps_apart)`, asked by `Merge::merge` and
   `Merge::merge_test`, refuses any later merge that would join the two again,
   so a later forced merge trims instead and `ActionMergeCopy` does not undo the
@@ -1077,7 +1084,11 @@ copies, casts, extensions and integer arithmetic, is named `len` (`i < len`, `i 
 and the pointer local a `LOAD` or `STORE` address adds a counter-derived index to,
 through a `PTRADD` or an `INT_ADD`, is named `buf` (`buf[i]`). Neither is a loop
 counter, so neither moves a counter's name; a bound or base that is also a counter,
-or a local that is not a pointer, names nothing. The option is off by default because it renames locals that other
+or a local that is not a pointer, names nothing. A local that a `COPY` of a
+callee-saved register writes (`rbx`, `r12`..`r15`, `rbp`, AArch64 `x19`..`x28`,
+the register named through the translator, lower-cased) is named `saved_<reg>`
+(`saved_rbx = rbx`); it ranks below a loop bound and an array base and above the
+local's type. The option is off by default because it renames locals that other
 features' stage assertions and CLI tests spell as `vN`.
 
 **A local is named from the fields and the type it meets (`flownames`,
@@ -1519,12 +1530,15 @@ affine by `ActionStackPtrFlow` (§6.5). Everything below consumes the
 `(stack, offset)` Varnodes those links produce.
 
 **Frame slot kinds** (`FrameSlotKind`, `crates/unlace-middle/src/substrate/funcdata.rs`). Each
-slot that `record_frame_layout_pass` folds into the frame union is tagged by its
-stack-space offset alone: negative offsets are `Local`, the word `[0, ptr_size)` holding
-the return address is `ReturnAddress`, and anything at or above it is `StackArg`. The tag is
-data only; it changes no printed output and needs no option. Saved-register and
-Microsoft x64 shadow-space kinds are not produced yet: they need the saved-register set and
-the calling convention on `Funcdata`, which main does not carry.
+slot that `record_frame_layout_pass` folds into the frame union is tagged by its stack-space
+offset: negative offsets are `Local`, the word `[0, ptr_size)` holding the return address is
+`ReturnAddress`, the Microsoft x64 region above it is `ShadowSpace` once a shadow size is given,
+and anything else is `StackArg`. `classify_with_layout` also tags `SavedRegister` for offsets in
+a saved-register set, which wins over the sign rule. The recorder passes an empty set and no
+shadow size, because `Funcdata` carries neither the saved-register set nor the calling convention
+yet, so only `Local`, `ReturnAddress` and `StackArg` are produced today. The tag is data only;
+it changes no printed output and needs no option. Filling in the other two kinds is the follow-up
+for issue #1339.
 
 **Keeping non-locals out** (`crates/unlace-bandb/src/p4_calls/coreaction_protos.rs
 (ActionRestrictLocal)` → `funcdata_spacebase.rs (Funcdata::restrict_local)`,
@@ -1542,6 +1556,15 @@ push slot as a dead local assignment of the parameter. The same
 mechanism (`crates/unlace-middle/src/p6_variables/varmap.rs
 (ScopeLocal::mark_not_mapped)`) later excludes an unaliased return-value
 staging slot (`funcdata_spacebase.rs (Funcdata::check_unaliased_return)`).
+
+**Saved slots that escape.** A saved-register COPY does not mark its slot not-mapped when a
+direct pointer lands inside it. A direct pointer is a stack-pointer-derived value with a constant
+offset and no variable index (`Funcdata::direct_alias_offsets`, `slot_holds_direct_alias`).
+Compilers that allocate a local by pushing a register (`push {r7,lr}`) pass the address of that
+slot to a callee, so the slot holds a variable and stays mapped. A pointer built with a variable
+index (an array access) does not count. The change renames what prints for such slots and is not
+an option: the old exclusion let a callee write through the pointer while the caller still
+propagated the old value across the call.
 
 `savedregisterspills.rs (ActionRestrictLocalSavedLanes)` handles the
 split-lane case the exact-width pass cannot see: SLEIGH may represent a

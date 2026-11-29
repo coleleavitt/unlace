@@ -1,10 +1,12 @@
 //! (unlace #1276, from the archived Rocq `KnownBits.v`) The known-bits value domain: an abstract
 //! value is a pair of masks, `zero` (bits known to be 0) and `one` (bits known to be 1). The
 //! non-zero mask (`nzm`, `calc_nz_mask`) is the `!zero` half of this domain; this module adds the
-//! known-one half and the bitwise transfers. `and`, `or` and `xor` are exact per bit, so each
-//! result is the best abstraction of the operation (every forced bit is recorded). Nothing reads
-//! this domain yet; the transfers are proved sound and optimal by the tests below, so a later
-//! pass can use them behind an option.
+//! known-one half and the transfers. `and`, `or` and `xor` are exact per bit, so each result is
+//! the best abstraction of the operation. `shl` by a constant is exact too. `add` and `sub` use
+//! the tristate-number transfer (carries through the sum of the unknown masks): sound, exact when
+//! both inputs are constants, and a bit stays known below the first position where an unknown
+//! carry can reach. Nothing reads this domain yet; the tests below check these transfers, so a
+//! later pass can use them behind an option.
 
 use unlace_base::address::calc_mask;
 
@@ -67,6 +69,57 @@ impl KnownBits {
         KnownBits {
             zero: (self.zero & other.zero) | (self.one & other.one),
             one: (self.zero & other.one) | (self.one & other.zero),
+        }
+    }
+
+    /// `a << k` for a constant `k`: the vacated low bits are known 0 and the rest shift up.
+    pub fn shl(self, k: u32) -> KnownBits {
+        if k >= 64 {
+            return KnownBits {
+                zero: u64::MAX,
+                one: 0,
+            };
+        }
+        KnownBits {
+            zero: (self.zero << k) | ((1u64 << k) - 1),
+            one: self.one << k,
+        }
+    }
+
+    /// `a + b` over `size` bytes: the tristate-number transfer. Every unknown bit of either
+    /// input makes the sum's unknown mask, and the carry chain through those masks decides how
+    /// far the unknown spreads, so a bit stays known below the first possible carry. Sound.
+    pub fn add(self, other: KnownBits, size: i32) -> KnownBits {
+        let m = calc_mask(size);
+        let (av, am) = (self.one & m, !(self.zero | self.one) & m);
+        let (bv, bm) = (other.one & m, !(other.zero | other.one) & m);
+        let sv = av.wrapping_add(bv);
+        let sm = am.wrapping_add(bm);
+        let sigma = sm.wrapping_add(sv);
+        let mu = (sigma ^ sv) | am | bm;
+        Self::from_value_and_unknown(sv, mu, m)
+    }
+
+    /// `a - b` over `size` bytes: the same transfer as `add`, with the borrow chain in place of
+    /// the carry chain. Sound, and exact when both inputs are constants.
+    pub fn sub(self, other: KnownBits, size: i32) -> KnownBits {
+        let m = calc_mask(size);
+        let (av, am) = (self.one & m, !(self.zero | self.one) & m);
+        let (bv, bm) = (other.one & m, !(other.zero | other.one) & m);
+        let dv = av.wrapping_sub(bv);
+        let alpha = dv.wrapping_add(am);
+        let beta = dv.wrapping_sub(bm);
+        let mu = (alpha ^ beta) | am | bm;
+        Self::from_value_and_unknown(dv, mu, m)
+    }
+
+    /// Pack a value and an unknown mask into the two-mask form, restricted to `m`.
+    fn from_value_and_unknown(value: u64, unknown: u64, m: u64) -> KnownBits {
+        let unknown = unknown & m;
+        let one = value & m & !unknown;
+        KnownBits {
+            zero: m & !value & !unknown,
+            one,
         }
     }
 }

@@ -5,7 +5,8 @@
 //! one gets `HELO_RESULT` (protocol 5 and later) or an empty `RPC_OK`. Each command in 14..=48 is gated
 //! by its [`auth_mask`]: the admin bit needs an admin session, and the decompile and telemetry feature
 //! bits need the session to hold them. `PULL_MD`, `PUSH_MD`, `GET_POP`, `SHOW_HISTORY`, `DUMP_MD`,
-//! `GET_LUMINA_INFO` and `GET_LUMINA_STATS` are served; every other packet gets `RPC_FAIL`.
+//! `GET_FUNC_HISTORIES`, `GET_LUMINA_INFO` and `GET_LUMINA_STATS` are served; every other packet gets
+//! `RPC_FAIL`.
 
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -134,6 +135,15 @@ pub trait Handler: Send + Sync {
     /// The stored functions in insertion order (`DUMP_MD`).
     fn dump_md(&self, _session: &Session, _max_entries: u32) -> io::Result<Vec<FuncRecord>> {
         unsupported("DUMP_MD")
+    }
+
+    /// The history rows of each requested function key, newest first (`GET_FUNC_HISTORIES`).
+    fn get_func_histories(
+        &self,
+        _session: &Session,
+        _keys: &[[u8; 16]],
+    ) -> io::Result<Vec<Vec<HistoryRecord>>> {
+        unsupported("GET_FUNC_HISTORIES")
     }
 }
 
@@ -376,6 +386,27 @@ fn read_count_arg(payload: &[u8], default: u32) -> io::Result<u32> {
     read_vuint32(payload, &mut pos)
 }
 
+/// A count followed by that many 16-byte function keys; an empty payload is no keys.
+fn read_key_list(payload: &[u8]) -> io::Result<Vec<[u8; 16]>> {
+    if payload.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut pos = 0;
+    let count = read_vuint32(payload, &mut pos)?.min(MAX_QUERY_ITEMS);
+    let mut keys = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let end = pos + 16;
+        let bytes = payload
+            .get(pos..end)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "short function key"))?;
+        let mut key = [0u8; 16];
+        key.copy_from_slice(bytes);
+        keys.push(key);
+        pos = end;
+    }
+    Ok(keys)
+}
+
 /// A filtered listing's row limit: an empty or zero count means `DEFAULT_QUERY_ITEMS`.
 fn read_query_limit(payload: &[u8]) -> io::Result<u32> {
     let n = read_count_arg(payload, 0)?;
@@ -461,6 +492,23 @@ fn dispatch<H: Handler + ?Sized>(
             let max = read_query_limit(&frame.payload)?;
             let rows = handler.dump_md(session, max)?;
             records_frame(Packet::DumpMdResult, &rows)
+        }
+        Some(Packet::GetFuncHistories) => {
+            let keys = read_key_list(&frame.payload)?;
+            let rows = handler.get_func_histories(session, &keys)?;
+            let mut out = Vec::new();
+            write_vuint32(&mut out, rows.len() as u32);
+            for (key, history) in keys.iter().zip(rows) {
+                out.extend_from_slice(key);
+                write_vuint32(&mut out, history.len() as u32);
+                for row in &history {
+                    write_u64_split(&mut out, row.id);
+                    write_u64_split(&mut out, row.timestamp);
+                    write_cstring(&mut out, &row.username)?;
+                    write_record(&mut out, &row.func)?;
+                }
+            }
+            Ok(Frame::new(Packet::GetFuncHistoriesResult.as_u8(), out))
         }
         Some(p) => {
             Ok(RpcFail::new(format!("{} is not implemented by this server", p.name())).to_frame())

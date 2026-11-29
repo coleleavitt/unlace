@@ -16,7 +16,6 @@
 use std::rc::Rc;
 
 use super::protomerge;
-use crate::dtype::{Datatype, type_metatype};
 use crate::fspec::PrototypePieces;
 
 /// Where a prototype came from, lowest trust first.
@@ -113,6 +112,7 @@ fn fill_unknown(old: &PrototypePieces, new: &PrototypePieces) -> PrototypePieces
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dtype::{Datatype, type_metatype};
 
     fn dt(size: i32, meta: type_metatype) -> Rc<Datatype> {
         Rc::new(Datatype::new(size, meta))

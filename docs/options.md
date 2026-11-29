@@ -351,6 +351,8 @@ Three tiers:
 | a 64-bit compare on 32-bit ARM prints as an SBORROW4 or CONCAT44 chain over two register parameters | [`armpairparam`](#armpairparam----on--off-default-on) |
 | an 8-byte stack local prints as two int locals at adjacent offsets | [`straightenpairs`](#straightenpairs----on--off-default-off) |
 | a long long local is split into a low and a high int in the same stack frame | [`straightenpairs`](#straightenpairs----on--off-default-off) |
+| a 64-bit value in a register pair prints as two int variables | [`registerpairs`](#registerpairs----on--off-default-off) |
+| a long long held in edx and eax prints as two separate locals | [`registerpairs`](#registerpairs----on--off-default-off) |
 | a long long compare on i386 prints as branches over four int parameters that compare the high words before the low words | [`pairbranch`](#pairbranch----on--off-default-off) |
 | a long long equality prints as a0 == a2 && a1 == a3 over four int parameters | [`pairbranch`](#pairbranch----on--off-default-off) |
 | a strlen-like loop function prints void and its counter is declared with the return register's storage | [`retindexuse`](#retindexuse----off--bpf--bpfsass--on-default-bpfsass) |
@@ -567,6 +569,8 @@ Three tiers:
 | a parameter, global or struct field holding a function pointer is declared void * and its call does not compile | [`calltargettype`](#calltargettype----on--off-default-on) |
 | a DWARF function-pointer parameter or field prints void * | [`calltargettype`](#calltargettype----on--off-default-on) |
 | called object is not a function or function pointer when the output is compiled | [`calltargettype`](#calltargettype----on--off-default-on) |
+| a global table is printed as a single member with offset arithmetic past it | [`objwiden`](#objwiden----on--off-default-off) |
+| a frame buffer read by index is printed as many scalar slots | [`objwiden`](#objwiden----on--off-default-off) |
 | a parameter is declared long or unsigned long and is only ever dereferenced | [`ptrfromuse`](#ptrfromuse----off--byte--void-default-void) |
 | every use of an argument is *(T *)(a0 + k) but the argument is not a pointer | [`ptrfromuse`](#ptrfromuse----off--byte--void-default-void) |
 | one function takes T *a0 and its sibling takes long a0 for the same kind of argument | [`ptrfromuse`](#ptrfromuse----off--byte--void-default-void) |
@@ -982,6 +986,8 @@ Three tiers:
 | want each instruction annotated with its dwarf source line | [`dwarf_lines`](#dwarf_lines----on--off-default-off) |
 | eBPF map definitions print as untyped data | [`btf_types`](#btf_types----on--off-default-off) |
 | want the declared map struct and its key and value types | [`btf_types`](#btf_types----on--off-default-off) |
+| no file:line comments on eBPF instructions | [`btf_lines`](#btf_lines----on--off-default-off) |
+| want the BPF source line of each instruction from .BTF.ext | [`btf_lines`](#btf_lines----on--off-default-off) |
 | a clang -O2 static function's dwarf prototype names a parameter the body never reads | [`dwarfnocall`](#dwarfnocall----on--off-default-on) |
 | a parameter renders under the name of the one before it | [`dwarfnocall`](#dwarfnocall----on--off-default-on) |
 | callers of an optimized static function pass an undefined extra argument | [`dwarfnocall`](#dwarfnocall----on--off-default-on) |
@@ -1300,6 +1306,9 @@ Three tiers:
 | rust unwrap_failed or expect_failed location argument is an unnamed address | [`panicloc`](#panicloc----on--off-default-on) |
 | a luac chunk decompiles as an unrecognised object or as raw bytes | [`lua`](#lua----on--off-default-off) |
 | unlace functions on a luac chunk lists no Lua functions | [`lua`](#lua----on--off-default-off) |
+| a -g C++ lambda prints as a bare operator() with no class or scope | [`dwarflambda`](#dwarflambda----on--off-default-off) |
+| a call to a lambda body prints as operator()(&f, 3) with no lambda name | [`dwarflambda`](#dwarflambda----on--off-default-off) |
+| cpplambda does nothing on a -g build with lambdas | [`dwarflambda`](#dwarflambda----on--off-default-off) |
 | comparison constant off by one versus upstream ghidra (x <= 9 vs x < 10) | [`compareform`](#compareform----canonical--original-default-original) |
 | need the analysis-canonical compare form to diff against upstream ghidra output | [`compareform`](#compareform----canonical--original-default-original) |
 | &base[index] rendering unwanted; consumer expects raw pointer arithmetic | [`arraynotation`](#arraynotation----on--off-default-on) |
@@ -2063,7 +2072,7 @@ The control surface: each of these can make output worse on the wrong source sha
 ### `evmstorage` -- on | off, default `off`
 
 - **Symptoms:** sload and sstore print as raw sload(0) and sstore(0,v1) calls; contract state reads as slot arithmetic; a mapping slot prints as an opaque keccak result.
-- **What it does:** Print an EVM storage access as a storage access instead of a raw `sload(0)` or `sstore(0,v1)` call. The EVM spec lowers `SLOAD` and `SSTORE` to the user ops `sload(slot)` and `sstore(slot, value)`, so contract state reads as slot arithmetic. With the option on, a constant slot prints as `storage[0x0]` (a fixed state variable), a slot that a `keccak256` user op computes prints as `mapping(v5)` (a mapping or dynamic-array element, the Solidity layout `keccak(key . slot)`), any other computed slot prints as `storage(v3)`, and an `sstore` prints as an assignment to the same spelling. `evmstorage.rs` reads the slot operand's def chain (at most six ops) for the hash, a dataflow test in place of the original lifter's eight-instruction SHA3 window. The hash test is a heuristic: a slot that adds a hash to an unrelated value is read as hashed, so the printed slot operand stays visible for the reader to check. Printing only; the lifted operations are unchanged.
+- **What it does:** Print an EVM storage access as a storage access instead of a raw `sload(0)` or `sstore(0,v1)` call. The EVM spec lowers `SLOAD` and `SSTORE` to the user ops `sload(slot)` and `sstore(slot, value)`, so contract state reads as slot arithmetic. With the option on, a constant slot prints as `storage[0x0]` (a fixed state variable), a slot that a `keccak256` user op computes prints as `mapping(v1, v5)` when the 64-byte preimage's key and slot words are stored in the hash's own block (the Solidity layout `keccak(key . slot)`), else `mapping(v5)`; a one-word preimage prints as `array(v5)` (a dynamic array base); any other computed slot prints as `storage(v3)`, and an `sstore` prints as an assignment to the same spelling. `evmstorage.rs` reads the slot operand's def chain (at most six ops) for the hash, a dataflow test in place of the original lifter's eight-instruction SHA3 window. The hash test is a heuristic: a slot that adds a hash to an unrelated value is read as hashed, so the printed slot operand stays visible for the reader to check. Printing only; the lifted operations are unchanged.
 - **When to flip:** Off by default: the output of every corpus unit is unchanged. Turn on for a solc storage layout read by hand, to see which storage words are fixed and which are mapping elements; expect a false `mapping` where a hash feeds an arithmetic slot.
 - **Where / provenance:** P9/literal-format · unlace · presentation-default · unlace-evm-storage-slots
 - **Example:** `option evmstorage on`
@@ -2483,6 +2492,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Off by default. The join needs an 8-byte LOAD or STORE of the pair's frame address to start at the lower word, so one access covers both halves; an 8-byte CALL argument does not count yet. Turn it on for a binary whose 8-byte locals print as two int locals, then compare the output.
 - **Where / provenance:** P6/word-pair-join · unlace · new-analysis · 1170
 - **Example:** `option straightenpairs on`
+
+### `registerpairs` -- on | off, default `off`
+
+- **Symptoms:** a 64-bit value in a register pair prints as two int variables; a long long held in edx and eax prints as two separate locals.
+- **What it does:** Merge the two 4-byte halves of a register pair (PIECE of two 4-byte registers into an 8-byte value) into one whole value, so the 64-bit value prints as one variable instead of two.
+- **When to flip:** Off by default. The merge joins the halves only where a PIECE of two 4-byte registers builds an 8-byte output, and only when the two halves are partial pieces of that value. Turn it on for 32-bit targets whose 64-bit values sit in register pairs (ARM32 r0:r1, x86 edx:eax) and compare the output: a PIECE built from two unrelated values is joined too if its output is 8 bytes.
+- **Where / provenance:** P6/register-pair-join · unlace · new-analysis · 1170
+- **Example:** `option registerpairs on`
 
 ### `pairbranch` -- on | off, default `off`
 
@@ -2972,6 +2989,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P5/type-propagation · unlace · type-inference · GH-869
 - **Example:** `option calltargettype off`
 
+### `objwiden` -- on | off, default `off`
+
+- **Symptoms:** a global table is printed as a single member with offset arithmetic past it; a frame buffer read by index is printed as many scalar slots.
+- **What it does:** Retype a whole global or frame object from its recorded accesses: an object read or written past its declared size, or through a variable index, takes an array, an array of structs, or a struct with fld_N members and _BYTE filler, instead of one member per access. Off by default; the pure rules are in p5_types/objectwiden.rs and nothing calls them yet, so turning this on changes nothing until the collection step is wired.
+- **When to flip:** Flip on, once wired, when a global table or a frame buffer is read element by element and the printed code shows raw offset arithmetic past the first declared member. Default OFF: the object's type is a judgement about the whole object, and it stays off until the datatests and the stage corpus show no change with it off.
+- **Where / provenance:** P5/type-propagation · ida · type-inference · i1246
+- **Example:** `option objwiden on`
+
 ### `ptrfromuse` -- off | byte | void, default `void`
 
 - **Symptoms:** a parameter is declared long or unsigned long and is only ever dereferenced; every use of an argument is *(T *)(a0 + k) but the argument is not a pointer; one function takes T *a0 and its sibling takes long a0 for the same kind of argument; an argument dereferenced at offset 0 gets a pointer type but one dereferenced at +8 does not.
@@ -2983,7 +3008,7 @@ The control surface: each of these can make output worse on the wrong source sha
 ### `lvarvote` -- on | off, default `off`
 
 - **Symptoms:** a local is declared with a type most of its uses contradict; a local takes the most specific type one stray use proposes.
-- **What it does:** Type a local whose reads and writes disagree by a weighted vote instead of the most specific type: each op that writes or reads the Varnode votes for its own type; an unknown type ranks behind a known one; the type most of the votes support wins (same-width integers support each other, signedness being decided separately), then the most votes, then the first vote seen. A local whose votes all agree keeps the type it had.
+- **What it does:** Type a local whose reads and writes disagree by a weighted vote instead of the most specific type: each op that writes or reads the Varnode votes for its own type; an unknown type ranks behind a known one; a competing pointer vote wins, otherwise the type most of the votes support wins (same-width integers support each other), then the most votes, then the first vote seen; an integer winner takes the signedness most same-width integer votes state. A local whose votes all agree keeps the type it had.
 - **When to flip:** Off by default (byte-identical output). Turn on to see whether a local should take the type most of its uses agree on rather than the most specific one a single stray use proposes. Only locals whose votes conflict change. Measure on decbench before any default change.
 - **Where / provenance:** P5/type-propagation · unlace · type-inference · unlace-lvarvote
 - **Example:** `option lvarvote on`
@@ -3928,6 +3953,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-btf
 - **Example:** `option btf_types on`
 
+### `btf_lines` -- on | off, default `off`
+
+- **Symptoms:** no file:line comments on eBPF instructions; want the BPF source line of each instruction from .BTF.ext.
+- **What it does:** Run the BTF line-info comment pass: read the .BTF.ext line table of an eBPF object and attach each instruction's file:line as an instruction comment (the BPF counterpart of dwarf_lines). DISABLED by default (it adds comment lines to the output). Inert without a .BTF.ext line table; an instruction with no owning function-info record is skipped.
+- **When to flip:** Off (default). Flip on to annotate each eBPF instruction with its source file:line from .BTF.ext.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-btf
+- **Example:** `option btf_lines on`
+
 ### `dwarfnocall` -- on | off, default `on`
 
 - **Symptoms:** a clang -O2 static function's dwarf prototype names a parameter the body never reads; a parameter renders under the name of the one before it; callers of an optimized static function pass an undefined extra argument; a constant argument folded away by the compiler still appears in the prototype.
@@ -4003,7 +4036,7 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 ### `apihash` -- on | off, default `off`
 
 - **Symptoms:** a stripped loader's hash loop shows as an ordinary loop with no hint; functions that resolve imports by hash carry no marker.
-- **What it does:** Report the API-hash loops in each function: a loop header that multiplies by 33 is a DJB2 hint, and one that holds a rotate idiom (shift right, shift left, or) is a ROR13 hint. Each finding is a warning on the function naming the algorithm and the header block. The loop check reads only the header block's own operations, so it misses a rotate split across blocks. The recognizer does not yet recover the hash constant, so a finding cannot be resolved to an API name.
+- **What it does:** Report the API-hash loops in each function: a loop header that multiplies by 33 is a DJB2 hint, and one that holds a rotate idiom (shift right, shift left, or) is a ROR13 hint. Each finding is a warning on the function naming the algorithm and the header block. The loop check reads only the header block's own operations, so it misses a rotate split across blocks. Each 32-bit constant that an equality compare uses is also tried against the API roster and the global symbol names under each hash algorithm; a match is reported as a warning naming the symbol.
 - **When to flip:** Off by default. Turn on to triage shellcode or a malware loader that resolves its imports by hash: the warning marks the functions that do it. The warning is a hint, not a name, so confirm against the hash constant.
 - **Where / provenance:** P1/analysis-hint · unlace · new-analysis · unlace-apihash-loops
 - **Example:** `option apihash on`
@@ -4631,6 +4664,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** Turn on to decompile a Lua bytecode chunk compiled by luac 5.1 to 5.4. Decode quality is unmeasured: the instruction decode has not been checked against a real chunk yet.
 - **Where / provenance:** P1/environment-binding · unlace · analysis-enablement · unlace-1263
 - **Example:** `option lua on`
+
+### `dwarflambda` -- on | off, default `off`
+
+- **Symptoms:** a -g C++ lambda prints as a bare operator() with no class or scope; a call to a lambda body prints as operator()(&f, 3) with no lambda name; cpplambda does nothing on a -g build with lambdas.
+- **What it does:** Name a DWARF C++ lambda's call operator after the function it is declared in. GCC gives a lambda's closure class no DW_AT_name and names its call operator operator(), so a -g binary prints the function as a bare operator() with no scope; the symbol-table name of the same function carries the closure as a brace group that cpplambda can rename, but the DWARF name carries none. On, a nameless class type that declares an operator() member is read as a closure and spelled lambda under the function that declares it, so the DWARF name reads run::lambda::operator(). Off keeps the bare operator(). A load-time env bridge (UNLACE_DWARFLAMBDA): set it before the image is loaded.
+- **When to flip:** Off by default: the name changes for every -g C++ lambda, and the call sites print the new scope. Turn ON when a -g build prints a lambda as operator() with no class to read it by. Turn OFF to keep the bare operator() name.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-dwarflambda
+- **Example:** `option dwarflambda on`
 
 ## Core rendering defaults
 

@@ -147,6 +147,31 @@ fn same_loc(fd: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
     }
 }
 
+/// Whether the op-list reads `out` only in ops that write register x0 (offset 0), and
+/// at least one reads it: the read is then the copy csrw lowers to, and is dead.
+fn feeds_only_x0(fd: &Funcdata, ops: &[OpId], out: VarnodeId) -> bool {
+    let mut readers = 0usize;
+    for &id in ops {
+        let Some(op) = fd.obank().get(id) else {
+            return false;
+        };
+        let reads =
+            (0..op.num_input()).any(|slot| op.get_in(slot).is_some_and(|vn| same_loc(fd, vn, out)));
+        if !reads {
+            continue;
+        }
+        readers += 1;
+        let x0 = op.get_out().is_some_and(|o| {
+            in_space(fd, Some(o), "register")
+                && fd.vbank().get(o).is_some_and(|v| v.get_offset() == 0)
+        });
+        if !x0 {
+            return false;
+        }
+    }
+    readers > 0
+}
+
 /// The last op of the instruction that defines the location of `vn`.
 fn def_in(fd: &Funcdata, ops: &[OpId], vn: VarnodeId) -> Option<OpId> {
     ops.iter().copied().rev().find(|&id| {
@@ -209,10 +234,11 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
             csr_vn = csr_vn.or(Some(vn));
             // A read whose result goes to x0 is the copy csrw lowers to: it is dead,
             // so it stays as it lifted.
-            let to_x0 = in_space(fd, out, "register")
-                && out
-                    .and_then(|o| fd.vbank().get(o))
-                    .is_some_and(|v| v.get_offset() == 0);
+            let to_x0 = out.is_some_and(|o| feeds_only_x0(fd, ops, o))
+                || (in_space(fd, out, "register")
+                    && out
+                        .and_then(|o| fd.vbank().get(o))
+                        .is_some_and(|v| v.get_offset() == 0));
             if !to_x0 {
                 if read_op.is_some() {
                     return false;

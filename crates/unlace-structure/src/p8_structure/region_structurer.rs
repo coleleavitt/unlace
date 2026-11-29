@@ -1182,6 +1182,9 @@ impl<'a> RegionStructurer<'a> {
             if self.try_if_then_true_clause(bl)? {
                 return Ok(true);
             }
+            if self.orphan_join && self.try_if_then_exit_clause(bl)? {
+                return Ok(true);
+            }
             if self.if_then_false && self.try_if_then_false_clause(bl)? {
                 return Ok(true);
             }
@@ -1275,6 +1278,31 @@ impl<'a> RegionStructurer<'a> {
     /// is the after-if path).  Mirrors Ghidra `ruleBlockIf`'s `i == 1` (true-edge)
     /// arm, which needs no `negateCondition`.  The false-clause arm (`i == 0`,
     /// needing the data-flow condition flip) is deferred to a later increment.
+    /// (unlace #1261, `regionorphanjoin`) If-then whose true clause is an exit: a 2-out
+    /// decision whose true successor has one in-edge and no out-edges (a return or no-return
+    /// arm). Folds it as `if (cond) { exit-arm }`, with the false successor as the fall-through,
+    /// so the arm no longer needs a goto that would orphan it.
+    fn try_if_then_exit_clause(&mut self, bl: BlockId) -> UnlaceResult<bool> {
+        let b = self.graph.block(bl);
+        if b.size_out() != 2 || b.is_switch_out() {
+            return Ok(false);
+        }
+        if b.get_out(0) == bl || b.get_out(1) == bl {
+            return Ok(false); // no loops
+        }
+        if b.is_goto_out(0) || b.is_goto_out(1) || !b.is_decision_out(1) {
+            return Ok(false);
+        }
+        let clause = b.get_true_out();
+        let cb = self.graph.block(clause);
+        if cb.size_in() != 1 || cb.size_out() != 0 || cb.is_switch_out() {
+            return Ok(false);
+        }
+        let graph_id = self.graph_id;
+        self.graph.new_block_if(graph_id, bl, clause);
+        Ok(true)
+    }
+
     fn try_if_then_true_clause(&mut self, bl: BlockId) -> UnlaceResult<bool> {
         let b = self.graph.block(bl);
         if b.size_out() != 2 || b.is_switch_out() {

@@ -1301,13 +1301,23 @@ pub fn answer_frame(
 
 /// Every decline condition for a base, in one place.
 fn accepts(data: &mut Funcdata, base: VarnodeId, e: &Evidence) -> bool {
+    let ok = accepts_inner(data, base, e);
+    if unlace_base::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+        eprintln!(
+            "[structsynth accepts] base={:?} slots={} ok={}",
+            base,
+            e.slots.len(),
+            ok
+        );
+    }
+    ok
+}
+
+fn accepts_inner(data: &mut Funcdata, base: VarnodeId, e: &Evidence) -> bool {
     let Some(v) = data.vbank().get(base) else {
+        dbg_why("no vbank entry");
         return false;
     };
-
-    // A record is synthesized over a parameter, under `locals` over a pointer a
-    // call returned, and under `nest` over what a record's pointer fields hold
-    // ([`nest`]).
     if !v.is_input()
         && !(data
             .get_arch()
@@ -1316,26 +1326,31 @@ fn accepts(data: &mut Funcdata, base: VarnodeId, e: &Evidence) -> bool {
             .locals()
             && is_local_base(data, base, e))
     {
+        dbg_why("not input and not a local base");
         return false;
     }
-    // A user/DWARF/declared type is authoritative.
     if v.is_type_lock() {
+        dbg_why("type locked");
         return false;
     }
-    // Never wrap a frame slot or a global: the stack layout is recovered by its
-    // own machinery and a global's type is program-wide.
     if v.is_spacebase() || v.is_persist() || v.get_space().get_type() == spacetype::IPTR_SPACEBASE {
+        dbg_why("spacebase/persist");
         return false;
     }
     let Some(ct) = vn_type(data, base) else {
+        dbg_why("no vn_type");
         return false;
     };
-    // (unlace `elfmain`) A `main`'s runtime `argv`/`envp` is the vector, however
-    // few of its elements the body reads.
+    dbg_why(&format!(
+        "ct is_ptr={}",
+        ct.get_metatype() == type_metatype::TYPE_PTR
+    ));
     if crate::elfmaindecl::took_runtime_type(data, base, &ct) {
+        dbg_why("took runtime type");
         return false;
     }
     if crate::inputhints::took_hint_type(data, base, &ct) {
+        dbg_why("took hint type");
         return false;
     }
     let lone = data.unlace_calleevote_closed() && !pointee_is_given(data, base, &ct, e);
@@ -1343,7 +1358,22 @@ fn accepts(data: &mut Funcdata, base: VarnodeId, e: &Evidence) -> bool {
         && crate::structheadless::admits(data, base, &ct)
         && !(crate::structheadless::is_headless(e.slots.keys())
             && points_past(data, &[base], e.extent()));
-    accepts_record(data, &ct, e, lone, headless)
+    let r = accepts_record(data, &ct, e, lone, headless);
+    dbg_why(&format!(
+        "accepts_record={} dyn={} int={} phi={} slots={}",
+        r,
+        e.dynamic_offset,
+        e.integer_use,
+        e.phi_reached,
+        e.slots.len()
+    ));
+    r
+}
+
+fn dbg_why(s: &str) {
+    if unlace_base::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+        eprintln!("[structsynth why] {s}");
+    }
 }
 
 /// Does `locals` measure `base`: a value a call returned, alone in its

@@ -9398,6 +9398,25 @@ tier = "analysis"
 symptoms = "a global described by DWARF as a struct renders as raw offsets off its address|a DWARF-typed pointer global is a long or undefined8|a -g binary's globals have names but not types"
 
 [[settable]]
+option = "dwarfondemand"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P1"
+subphase = "external-refinement"
+strength = "HARD"
+rewind = "P1"
+issue = "1169"
+summary = "Import only the DWARF DIEs a unit's definitions and declarations reach. The eager import snapshots every DIE of every unit and builds the types of all of them. With the option on, the DWARF pass keeps the DIEs reachable from a defined subprogram, a CU-level variable with a static address, or a declaration-only subprogram (following DW_AT_type, specification and abstract-origin links, discriminants and children); the import loop, the declared-prototype pass and the type builder then see only that set. The per-unit snapshot is still built in full, so the memory saving is not realized yet, and the output is not yet measured to be equal to the eager import: C++ qualified names walk parent DIEs that the filter can drop. A load-time env bridge (UNLACE_DWARFONDEMAND): set it before the image is loaded."
+use_when = "Off by default. Turn on to measure the import time of a multi-GB -g binary, and compare its output with the default before relying on it. Leave off for exports."
+example = "option dwarfondemand on"
+source_decompiler = "unlace"
+inspiration = "unlace-internal: a reachability bound on the eager DWARF import"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "loading a multi-GB -g binary spends its time importing DWARF types no function uses|a -g binary's DWARF import takes minutes before the first function decompiles"
+
+[[settable]]
 option = "dwarfdecls"
 values = "on|off"
 default = "on"

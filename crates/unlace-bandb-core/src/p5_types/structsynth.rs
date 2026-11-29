@@ -1117,6 +1117,18 @@ fn synthesize(data: &mut Funcdata) -> bool {
         return false;
     };
     let raw = collect(data);
+    if unlace_base::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+        eprintln!("[structsynth collect] bases={}", raw.len());
+        for (_b, e) in raw.iter() {
+            eprintln!(
+                "[structsynth collect] slots={} dyn={} int={} phi={}",
+                e.slots.len(),
+                e.dynamic_offset,
+                e.integer_use,
+                e.phi_reached
+            );
+        }
+    }
     let nests = data
         .get_arch()
         .unlace_options
@@ -1845,6 +1857,16 @@ impl Action for ActionStructSynth {
             || self.fired
         {
             return 0;
+        }
+        if unlace_base::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+            eprintln!(
+                "[structsynth apply] requested={} fired={} started={} exceeded={} infer_settled={}",
+                self.requested,
+                self.fired,
+                data.has_type_recovery_started(),
+                data.is_type_recovery_exceeded(),
+                data.unlace_infertypes_settled()
+            );
         }
         if !self.requested && wants_settle_pass(data) {
             self.requested = true;

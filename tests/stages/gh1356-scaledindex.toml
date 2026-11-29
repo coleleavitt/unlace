@@ -58,10 +58,9 @@ commands = [
 
 # Measured on the run lane (branch fix/1356-ptrfromscaled-wire, 2026-11-29).
 # Off: the subscripted parameter is an integer and the access is raw arithmetic.
-# On: it is a void pointer and the access is indexing.  gets24 stays int8 with the
-# option on (its constant +8 sits between the base and the scaled index); it is not
-# asserted here so a later fix is not locked in by this file.  geti is typed upstream
-# in both passes and is a control.
+# On: it is a void pointer and the access is indexing.  gets24 (base + (i * 24 + 8):
+# the constant is added before the base) is void * with the option on, int8 off.
+# geti is typed upstream in both passes and is a control.
 
 [[match]]
 name = 'gh1356 #1 off: getl parameter is an integer and the load is raw arithmetic'
@@ -87,6 +86,21 @@ literal = 'return ((unsigned long *)a0)[a1];'
 name = 'gh1356 #5 on: setl parameter is a void pointer'
 count = 1
 literal = 'void setl(void *a0,int8 a1,unsigned long a2)'
+
+[[match]]
+name = 'gh1356 #7 off: gets24 is an integer parameter with the +8 folded in'
+count = 1
+literal = 'unsigned long gets24(int8 a0,int8 a1)'
+
+[[match]]
+name = 'gh1356 #8 on: gets24 parameter is a void pointer'
+count = 1
+literal = 'unsigned long gets24(void *a0,int8 a1)'
+
+[[match]]
+name = 'gh1356 #9 on: and the load keeps the constant as a field offset'
+count = 1
+literal = 'return *(unsigned long *)((int8)a0 + a1 * 0x18 + 8);'
 
 [[match]]
 name = 'gh1356 #6 control: geti is typed uint4 * in both passes'

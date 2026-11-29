@@ -418,6 +418,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Type eBPF `.maps` definitions from `.BTF` (`btf_types`); default
+    /// **off** — it changes the decompiled output.
+    BtfTypes,
+    "btf_types",
+    "BPF BTF map type recovery pass",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Drop the parameters a `DW_CC_nocall` DWARF subprogram no longer
     /// receives (option `dwarfnocall`).
     Dwarfnocall,

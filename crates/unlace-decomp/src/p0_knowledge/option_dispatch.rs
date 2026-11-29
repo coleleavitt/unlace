@@ -316,6 +316,7 @@ unlace_options! { self, p1;
     "gotoreduce" => registered!(crate::gotoreduce::GotoReduceMode),
     "ifelseflatten" => registered!(crate::ifelseflatten::FlattenIfelse),
     "crossjumprevert" => registered!(crate::crossjumpreverter::RevertCrossJumps),
+    "guardgotosites" => registered!(crate::guardgotosites::GuardGotoSites),
     "dedupitetail" => registered!(crate::dedupitetail::DedupIteTail),
     "iteregion" => registered!(crate::iteregion::Iteregion),
     "iteexpr" => registered!(crate::iteregion::Iteexpr),
@@ -600,6 +601,7 @@ unlace_options! { self, p1;
     "dwarf_lines" => {
         registered!(crate::analysisgates::DwarfLines)
     },
+    "btf_types" => registered!(crate::analysisgates::BtfTypes),
     "dwarfnocall" => registered!(crate::analysisgates::Dwarfnocall),
     "godwarfsig" => registered!(crate::analysisgates::Godwarfsig),
     "goitabcalls" => registered!(crate::goitabcalls::GoItabCalls),

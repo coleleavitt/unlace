@@ -427,6 +427,7 @@ unlace_options! { self, p1;
     "floatglobals" => registered!(crate::coreoptions::FloatGlobalsOn),
     "itaniumeh" => registered!(crate::itaniumeh::ItaniumEh),
     "itaniumthrowfold" => registered!(crate::itaniumthrowfold::ItaniumThrowFold),
+    "itaniumcatchsplit" => registered!(crate::itaniumcatchsplit::ItaniumCatchSplit),
     "vexzeroupper" => registered!(crate::coreoptions::VexZeroUpper),
     "vectorabi" => registered!(crate::coreoptions::VectorAbi),
     "sysveightbyte" => registered!(crate::coreoptions::SysvEightbyte),

@@ -60,6 +60,7 @@ mod gostringindex;
 mod gozerorecord;
 pub mod halfstore;
 pub mod infloopstyle;
+pub mod itaniumcatchsplit; // (unlace `itaniumcatchsplit`) one catch per clause of a landing pad
 pub mod itaniumthrow; // (unlace `itaniumeh`) an Itanium `__cxa_throw` prints as `throw`
 pub mod itaniumthrowfold; // (unlace `itaniumthrowfold`) `throw T(args)` from the allocate, construct and throw calls
 pub mod javanew; // (unlace) `new T(args)` from an allocation and its <init> call

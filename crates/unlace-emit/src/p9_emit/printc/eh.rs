@@ -370,20 +370,38 @@ impl PrintC {
             self.eh_open_pad = outer;
         }
         self.emit.close_brace_indent(self.lang().kw_close_curly, id);
-        for (k, &(pad, handler)) in clauses.iter().enumerate() {
+        // (unlace `itaniumcatchsplit`) A handler that dispatches on the selector prints one
+        // `catch` per clause; otherwise the pad's clauses merge into one header.
+        let split_on = arch
+            .unlace_options
+            .get::<crate::itaniumcatchsplit::ItaniumCatchSplit>()
+            .0;
+        let mut items: Vec<(String, Vec<BlockId>)> = Vec::new();
+        for &(pad, handler) in clauses {
+            let arms = if split_on {
+                crate::itaniumcatchsplit::split(fd, pad, handler)
+            } else {
+                None
+            };
+            match arms {
+                Some(arms) => items.extend(arms.into_iter().map(|a| (a.header, a.blocks))),
+                None => items.push((Self::eh_catch_header(fd, pad), handler.to_vec())),
+            }
+        }
+        let last = items.len().saturating_sub(1);
+        for (k, (header, blocks)) in items.iter().enumerate() {
             self.emit.spaces(1, 0);
-            let header = Self::eh_catch_header(fd, pad);
-            self.emit.print(&header, SyntaxHighlight::KeywordColor);
+            self.emit.print(header, SyntaxHighlight::KeywordColor);
             let id = self.emit.open_brace_indent(
                 self.lang().kw_open_curly,
                 to_emit_brace(self.options.brace_ifelse),
             );
-            for &h in handler {
+            for &h in blocks {
                 let b = self.emit.begin_block(0);
                 self.emit_block(fd, arch, h);
                 self.emit.end_block(b);
             }
-            if keep_open && k + 1 == clauses.len() {
+            if keep_open && k == last {
                 self.eh_open_catch.push(id);
             } else {
                 self.emit.close_brace_indent(self.lang().kw_close_curly, id);

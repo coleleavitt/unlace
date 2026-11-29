@@ -70,6 +70,8 @@ pub struct PackerReport {
     pub unsupported_steps: Vec<String>,
     /// Suggested next commands for the analyst or agent.
     pub suggested_commands: Vec<String>,
+    /// A self-contained prompt for an LLM or agent, built from the evidence above.
+    pub llm_goal_prompt: String,
 }
 
 /// Classify `bytes` (one binary) and return the evidence.
@@ -132,6 +134,13 @@ pub fn analyze(bytes: &[u8]) -> Result<PackerReport, String> {
     let (unsupported_steps, suggested_commands) =
         recovery_handoff(detected.as_deref(), high_entropy_exec, entry_in_text);
 
+    let llm_goal_prompt = build_llm_prompt(
+        detected.as_deref(),
+        &format!("{:?}", file.architecture()).to_ascii_lowercase(),
+        &hypotheses,
+        &unsupported_steps,
+    );
+
     Ok(PackerReport {
         detected_signature: detected,
         format: format!("{:?}", file.format()).to_ascii_lowercase(),
@@ -147,6 +156,7 @@ pub fn analyze(bytes: &[u8]) -> Result<PackerReport, String> {
         hypotheses,
         unsupported_steps,
         suggested_commands,
+        llm_goal_prompt,
     })
 }
 
@@ -190,6 +200,39 @@ fn section_access<'a>(
         ),
         _ => (false, false, false),
     }
+}
+
+/// Compose a self-contained prompt an analyst can hand to an LLM or agent. It
+/// restates the evidence and the goal, and tells the reader not to run the sample.
+/// Deterministic.
+fn build_llm_prompt(
+    detected: Option<&str>,
+    arch: &str,
+    hypotheses: &[String],
+    unsupported: &[String],
+) -> String {
+    let packer = detected.unwrap_or("none detected (signature-based)");
+    let mut p = String::new();
+    p.push_str("You are assisting with reverse engineering a binary. ");
+    p.push_str(&format!(
+        "Architecture: {arch}. Packer signature: {packer}. "
+    ));
+    p.push_str("Deterministic evidence (ranked hypotheses): ");
+    for (i, h) in hypotheses.iter().enumerate() {
+        p.push_str(&format!("({}) {h}; ", i + 1));
+    }
+    if !unsupported.is_empty() {
+        p.push_str("unlace cannot automatically: ");
+        for u in unsupported {
+            p.push_str(u);
+            p.push(' ');
+        }
+    }
+    p.push_str(
+        "Goal: propose the next concrete steps to unpack/deobfuscate and recover readable C. ",
+    );
+    p.push_str("Do NOT execute the sample; reason only from the evidence and propose commands.");
+    p
 }
 
 /// Ranked hypotheses from the evidence. Deterministic.
@@ -356,6 +399,9 @@ pub fn render_text(r: &PackerReport) -> String {
             flag(s.exec),
         ));
     }
+    out.push_str("\n## LLM-ready goal prompt\n\n");
+    out.push_str(&r.llm_goal_prompt);
+    out.push('\n');
     out
 }
 

@@ -240,6 +240,11 @@ pub use unlace_analysis::loadimage_object::ObjectSectionMetadata as ProgramSecti
 pub struct ProgramImageMetadata {
     pub entry: Option<u64>,
     pub sections: Vec<ProgramSectionMetadata>,
+    /// Ranges the container names but does not map (an Android ramdisk): program
+    /// metadata, never decoded.
+    pub unmapped: Vec<ProgramSectionMetadata>,
+    /// The container's kernel command line, when it is printable text.
+    pub command_line: Option<String>,
 }
 
 /// Which loader produced the program. Capability follows the container, not
@@ -5868,6 +5873,8 @@ pub(crate) fn bootstrap_wasm_bytes(
     let image_metadata = ProgramImageMetadata {
         entry: image.entry,
         sections: loader.section_metadata(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
     sleigh.base_mut().unwrap().set_loader(Box::new(loader));
 
@@ -5963,6 +5970,8 @@ pub(crate) fn bootstrap_cil(
     program.image_metadata = Some(ProgramImageMetadata {
         entry: image.entry,
         sections: Vec::new(),
+        unmapped: Vec::new(),
+        command_line: None,
     });
     Ok(program)
 }
@@ -6066,6 +6075,8 @@ pub(crate) fn bootstrap_mz_bytes(
     program.image_metadata = Some(ProgramImageMetadata {
         entry: Some(entry),
         sections: Vec::new(),
+        unmapped: Vec::new(),
+        command_line: None,
     });
     program.mz_evidence = Some(evidence);
     let mapped = program.sections();
@@ -6402,6 +6413,8 @@ pub(crate) fn bootstrap_te_bytes(
     let image_metadata = ProgramImageMetadata {
         entry: Some(entry),
         sections: loader.section_metadata(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
     sleigh.base_mut().unwrap().set_loader(Box::new(loader));
     let input_context_paints = install_input_isa(
@@ -6902,6 +6915,8 @@ pub(crate) fn bootstrap_object(
     let image_metadata = ProgramImageMetadata {
         entry: loader.image_entry(),
         sections: loader.section_metadata().to_vec(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
 
     // (unlace `sourcelang`) Record the loader's source-language verdict on the
@@ -7127,6 +7142,9 @@ pub(crate) fn bootstrap_object(
     prog.arch_mut().globalref_ranges = std::rc::Rc::new(globalref_ranges);
     // (unlace `cstringconst`) ... and the sections that hold only string literals.
     prog.arch_mut().cstring_ranges = std::rc::Rc::new(cstring_ranges);
+    // (unlace `stringhashcase`) The string-hash table the C case-label comment reads. Built
+    // from the file again here; empty when it cannot be read, so a load never fails on it.
+    prog.arch_mut().string_hash_pool = std::rc::Rc::new(string_hash_pool_of(path));
 
     // NB: the analysis-pass facts are committed later, gated, in
     // `commit_analysis_passes` (called from `IfcReadSymbols`), after the per-pass
@@ -9884,4 +9902,33 @@ fn trace_entry_sources(id: &str, out: &unlace_analysis::pass::AnalysisOutput) {
     {
         eprintln!("entry-source: {id} function 0x{:x} {}", sym.addr, sym.name);
     }
+}
+
+/// (unlace `stringhashcase`) The `hash -> string` table over the object's strings, hashed under
+/// every family in `stringhashswitch`. The strings are the ones `unlace strings` finds (minimum
+/// length 5, the `strings(1)` termination rule). Empty when the file cannot be read or parsed.
+fn string_hash_pool_of(path: &str) -> std::collections::BTreeMap<u64, String> {
+    let Ok(bytes) = std::fs::read(path) else {
+        return std::collections::BTreeMap::new();
+    };
+    let Ok(file) = unlace_analysis::loadimage_object::parse_object(&bytes) else {
+        return std::collections::BTreeMap::new();
+    };
+    let query = unlace_analysis::strings::stringinv::Query {
+        min_len: 5,
+        ascii: true,
+        utf8: false,
+        utf16: false,
+        section: None,
+        termination: unlace_analysis::strings::stringinv::Termination::Any,
+    };
+    let inventory = unlace_analysis::strings::stringinv::inventory(&file, &query);
+    let strings: std::collections::BTreeMap<u64, String> = inventory
+        .strings
+        .into_iter()
+        .map(|found| (found.addr, found.text))
+        .collect();
+    unlace_decomp::stringhashswitch::StringHashTable::from_strings(&strings)
+        .table()
+        .clone()
 }

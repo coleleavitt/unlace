@@ -3,7 +3,8 @@
 //!
 //! A SUBPIECE of a 2-, 4- or 8-byte integer into a 1-, 2- or 4-byte integer at an aligned
 //! byte offset is a part of that value, and so is the truncation of a right shift by a whole
-//! number of bytes (`(uint1)(x >> 8)`). Nested parts fold into the most direct one: the
+//! number of bytes (`(uint1)(x >> 8)`), and of an `&` whose constant keeps every byte the part
+//! reads (`(uint1)((x & 0xff00) >> 8)` reads `BYTE1(x)`). Nested parts fold into the most direct one: the
 //! SUBPIECE of a SUBPIECE reads a byte of the outer value, so `LOBYTE(HIWORD(x))` is `BYTE2(x)`.
 //! A part is named only when it lies inside the value it is read from after folding, so an
 //! arithmetic shift never prints a sign fill as a part. C output only. The macros are spelled
@@ -23,7 +24,9 @@ use unlace_num::opcodes::OpCode;
 pub fn macro_name(src_size: i32, offset: u64, width: i32) -> Option<String> {
     let width_u = u64::try_from(width).ok()?;
     let src_u = u64::try_from(src_size).ok()?;
-    if !matches!(width, 1 | 2 | 4) || !offset.is_multiple_of(width_u) || offset.checked_add(width_u)? > src_u
+    if !matches!(width, 1 | 2 | 4)
+        || !offset.is_multiple_of(width_u)
+        || offset.checked_add(width_u)? > src_u
     {
         return None;
     }
@@ -39,6 +42,21 @@ pub fn macro_name(src_size: i32, offset: u64, width: i32) -> Option<String> {
         _ => return None,
     };
     Some(name)
+}
+
+/// Whether `mask` keeps every byte of the `width`-byte part at byte `offset`, so an `&` with
+/// it leaves the bits the part reads unchanged. A part that reaches past the eighth byte is never kept.
+pub fn mask_keeps_part(mask: u64, offset: u64, width: i32) -> bool {
+    let Ok(width) = u64::try_from(width) else {
+        return false;
+    };
+    let Some(end) = offset.checked_add(width) else {
+        return false;
+    };
+    if end > 8 {
+        return false;
+    }
+    (offset..end).all(|byte| (mask >> (8 * byte)) & 0xff == 0xff)
 }
 
 /// The constant value of `vn` when it is a constant.
@@ -75,6 +93,23 @@ pub fn recognize(fd: &Funcdata, op: OpId) -> Option<(VarnodeId, String)> {
                     break;
                 };
                 (source, bytes)
+            }
+            OpCode::CPUI_INT_AND => {
+                let Some(in0) = inner.get_in(0) else {
+                    break;
+                };
+                let Some(in1) = inner.get_in(1) else {
+                    break;
+                };
+                let (source, mask) = match (constant(fd, in1), constant(fd, in0)) {
+                    (Some(mask), _) => (in0, mask),
+                    (None, Some(mask)) => (in1, mask),
+                    (None, None) => break,
+                };
+                if !mask_keeps_part(mask, offset, width) {
+                    break;
+                }
+                (source, 0)
             }
             OpCode::CPUI_INT_RIGHT | OpCode::CPUI_INT_SRIGHT => {
                 let Some(source) = inner.get_in(0) else {

@@ -117,6 +117,21 @@ fn listings_read_the_funcs_and_history_tables() {
 }
 
 #[test]
+fn func_histories_list_the_requested_keys_newest_first() {
+    let db = SqliteStore::open_in_memory().unwrap();
+    let s = session();
+    db.push(&s, &push_of("first", vec![1], push_mode::OVERRIDE))
+        .unwrap();
+    db.push(&s, &push_of("second", vec![2], push_mode::OVERRIDE))
+        .unwrap();
+    let got = db.get_func_histories(&s, &[[5; 16], [9; 16]]).unwrap();
+    assert_eq!(got.len(), 2);
+    let names: Vec<&str> = got[0].iter().map(|r| r.func.info.name.as_str()).collect();
+    assert_eq!(names, ["second", "first"]);
+    assert!(got[1].is_empty());
+}
+
+#[test]
 fn an_empty_key_is_a_bad_pattern() {
     let db = SqliteStore::open_in_memory().unwrap();
     let mut p = push_of("f", vec![], push_mode::OVERRIDE);

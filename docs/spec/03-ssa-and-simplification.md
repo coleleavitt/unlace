@@ -2186,7 +2186,7 @@ DWARF-typed `r` in `(r->flags & 0x81) == 0x80`. The printed C reads the
 whole declared field there, which faults only for an object shorter than its
 declared type. `narrowload.xml` pins the narrow spellings, the declared
 parameter's whole-field compare, and the narrow read through a call's result
-and a loop's phi. `decompile_all_cli.rs`'s
+and a loop's phi. `decompile_all_cli/`'s
 `a_narrow_read_round_trips_through_the_printed_c` and
 `a_narrow_read_of_a_declared_record_round_trips_through_the_printed_c` (the
 `-g` builds) run the printed functions on objects that end at a page boundary.
@@ -3558,7 +3558,7 @@ repeated null checks. Folding a test the compiler duplicated into two
 predecessors can decide one copy only, which can leave a goto where the
 copies used to merge.
 
-**Stack-address equality** (`option addrcompare`, default **off**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. Ordering comparisons are not folded, since their result depends on wrap-around of the frame base; neither are addresses from different bases or global addresses, which are not classified yet.
+**Stack-address equality** (`option addrcompare`, default **off**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space; that is a judgement, not a proof, and it is why the whole fold stays behind the option. Addresses from different bases or global addresses are not classified yet.
 
 ## 3.5 unlace peephole rewrites
 

@@ -985,10 +985,10 @@ impl PatternExpression {
         };
         let prepared =
             prepared.get_or_init(|| crate::expressionplan::ExpressionPlan::new(self).map(Box::new));
-        if let Some(plan) = prepared {
-            if plan.applies_to(self) {
-                return plan.get_value(walker);
-            }
+        if let Some(plan) = prepared
+            && plan.applies_to(self)
+        {
+            return plan.get_value(walker);
         }
         self.evaluate(&mut |value| value.get_value(walker))
     }
@@ -1730,13 +1730,12 @@ impl TokenPattern {
 /// C++ static `TokenPattern::buildSingle(int4 startbit,int4 endbit,uintm
 /// byteval)`: a mask/value pattern within a single word.  bit 0 is the MOST
 /// significant bit of the word.
-fn build_single(mut startbit: i32, mut endbit: i32, mut byteval: u32) -> PatternBlock {
+fn build_single(mut startbit: i32, endbit: i32, mut byteval: u32) -> PatternBlock {
     let mut offset = 0;
     let size = endbit - startbit + 1;
     while startbit >= 8 {
         offset += 1;
         startbit -= 8;
-        endbit -= 8;
     }
     // shift count in [0,32) for valid fields
     let mut mask: u32 = (!0u32).wshl((32 - size) as u32);
@@ -1787,11 +1786,10 @@ fn build_little_block(
     bitend %= 8;
     bitstart %= 8;
 
-    let block: PatternBlock;
-    if startbit == endbit {
+    let block: PatternBlock = if startbit == endbit {
         startbit += 7 - bitend;
         let e = endbit + 7 - bitstart;
-        block = build_single(startbit, e, value as u32);
+        build_single(startbit, e, value as u32)
     } else {
         let mut blk = build_single(startbit, startbit + (7 - bitstart), value as u32);
         value = value.wshr((8 - bitstart) as u32); // Cut off bits we just encoded
@@ -1804,8 +1802,8 @@ fn build_little_block(
         }
         let tmpblock = build_single(endbit + (7 - bitend), endbit + 7, value as u32);
         blk = blk.intersect(&tmpblock);
-        block = blk;
-    }
+        blk
+    };
     block
 }
 
@@ -2192,6 +2190,16 @@ enum Comparison {
     GreaterEqual,
 }
 
+/// A token range whose maximum wrapped through i64 (a full-width 64-bit field has max -1)
+/// is a wrapping interval, not an empty one.
+fn value_in_token_range(value: i64, min: i64, max: i64) -> bool {
+    if min <= max {
+        value >= min && value <= max
+    } else {
+        value >= min || value <= max
+    }
+}
+
 /// Shared body of the six `ValExpressEquation` subclasses' `genPattern`: for
 /// every combination of rhs leaf values and every lhs value passing the
 /// comparison, OR in `buildPattern(lhs,lhsval,semval,cur)`.
@@ -2215,7 +2223,7 @@ fn gen_comparison(
         let val = rhs.get_sub_value_root(&cur)?;
         match cmp {
             Comparison::Equal => {
-                if val >= lhsmin && val <= lhsmax {
+                if value_in_token_range(val, lhsmin, lhsmax) {
                     let p = build_equation_pattern(lhs, val, &semval, &cur)?;
                     result = Some(match result {
                         None => p,

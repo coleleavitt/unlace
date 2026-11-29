@@ -20,19 +20,12 @@
 //! vendored `.ldefs` (not the built `.sla`), so this gate does NOT require
 //! compiled into the `.sla` cache on first use. The vendored description files are required.
 
-use std::path::PathBuf;
-
 use unlace_base::marshal::IdRegistry;
 use unlace_decomp::sleigh_arch::{LanguageDatabase, SleighArchitecture, register_sleigh_arch_ids};
 use unlace_sleigh::loadimage_xml::register_loadimage_xml_ids;
 use unlace_sleigh::translate::register_translate_ids;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 /// The same per-module id registration the console bootstrap's `build_registry`
 /// does (minus the option elements, which language resolution does not need).
@@ -91,7 +84,7 @@ fn every_elf_language_id_resolves_in_the_database() {
 
 /// Multi-format-loader PR-2 gate: every SLEIGH language id the **PE / Mach-O /
 /// COFF** loaders produce (`PeFormat`/`MachOFormat`/`CoffFormat::compiler_model`
-/// + `compose_language_id`) must resolve in the SLEIGH database — **or** its
+/// plus `compose_language_id`) must resolve in the SLEIGH database — **or** its
 /// §2.2 default-model fallback must, since the engine retries with the fallback
 /// before erroring. This proves the per-format compiler-model tokens
 /// (`windows` / `gcc` / `default`) are real, vendored ids and that no format ever
@@ -113,7 +106,8 @@ fn every_object_format_language_id_resolves_in_the_database() {
         sleigh.resolve_architecture(db, id).is_ok() && sleigh.language_index() >= 0
     };
 
-    let suites: &[(&str, Vec<(String, Option<String>)>, &[&str])] = &[
+    type Suite<'a> = (&'a str, Vec<(String, Option<String>)>, &'a [&'a str]);
+    let suites: &[Suite] = &[
         (
             "PE",
             unlace_analysis::loadimage_object::pe_language_ids(),

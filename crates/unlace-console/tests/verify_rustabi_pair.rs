@@ -39,12 +39,7 @@ use unlace_console::ifacedecomp::{
 };
 use unlace_console::ifaceterm::ConsoleCommands;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 fn fixture(name: &str) -> PathBuf {
     repo_root()
@@ -210,13 +205,8 @@ fn declared_locals(code: &str) -> Vec<String> {
         }
         let ident = name.split_whitespace().last().unwrap_or("");
         let ident = ident.split('[').next().unwrap_or("");
-        if last.is_empty()
-            && ident.starts_with('v')
-            && ident[1..].chars().all(|c| c.is_ascii_digit())
-        {
-            out.push(ident.to_string());
-        } else if ident.starts_with('v')
-            && ident.len() > 1
+        if ident.starts_with('v')
+            && (last.is_empty() || ident.len() > 1)
             && ident[1..].chars().all(|c| c.is_ascii_digit())
         {
             out.push(ident.to_string());

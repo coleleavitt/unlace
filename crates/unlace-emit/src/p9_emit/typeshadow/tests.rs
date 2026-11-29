@@ -49,3 +49,22 @@ fn classify_matches_the_vote_and_names_each_gap() {
         ShadowKind::Flip
     );
 }
+
+#[test]
+fn summary_line_counts_each_kind() {
+    let row = |solved, vote| ShadowRow {
+        high: HighVariableId(1),
+        solved,
+        vote,
+    };
+    let report = ShadowReport {
+        rows: vec![
+            row(Solved::Signed, Evidence::Signed),
+            row(Solved::Unsigned, Evidence::Signed),
+        ],
+    };
+    assert_eq!(
+        summary_line("f", &report),
+        "typeshadow: f rows=2 agree=1 vote_vetoed=0 solver_missed=0 vote_missed=0 flip=1"
+    );
+}

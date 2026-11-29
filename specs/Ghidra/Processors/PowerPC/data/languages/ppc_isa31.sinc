@@ -873,9 +873,6 @@ VSw6w3: w_vsb6_10 is w_vsb6_10 & w_x3_3=1 { export w_vsb6_10; }
 	*:16 t1 = VSw21w26;
 }
 
-:scv w_x5_11 is $(NOTVLE) & w_x0_4=1 & w_x12_31=278528 & w_x5_11 {
-	local a0:8 = w_x5_11; p31_scv(a0);
-}
 
 :setbc w_r21_25,CRBw16 is $(NOTVLE) & w_x0_15=768 & w_x26_31=31 & w_r21_25 & CRBw16 {
 	local t1:1 = CRBw16 == 1;

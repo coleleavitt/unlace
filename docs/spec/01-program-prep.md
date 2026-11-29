@@ -9736,6 +9736,8 @@ both
   is that compiler's runtime (libgcc, libstdc++; compiler-rt, libc++) (`analyzers/flirt/cruntime.rs`).
   The order does not change the arbitration, which scores candidates rather than taking the first. When
   signature files were given and none is that runtime, the pass reports the compiler and its release on stderr.
+  `tools/flirt_crt_packs.sh` builds the glibc and libgcc packs from the host's `libc.a` and `libgcc.a` into
+  `$XDG_CACHE_HOME/unlace/flirt` (not committed). Their header library names carry the release (`glibc-2.43`, `libgcc-15.3.0`).
   A signature header records a release only in its library name (`libgcc 15.2.0`); when it does, a family file
   built for another release is reported on stderr too, and a file without one is not. Whether the packs IDA ships name a release is not measured.
   `unlace flirt make` names the four GCC `crtstuff.c` helpers (`deregister_tm_clones`, `register_tm_clones`,

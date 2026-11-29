@@ -51,10 +51,11 @@ impl PrintC {
         let bb = sb.block(leaf).get_copy()?;
         let br = fd.bb_op_tail(bb)?;
         let o = fd.obank().get(br)?;
-        let pad = table.site_at(o.get_addr().get_offset())?.pad;
-        if pad == 0 {
-            return None;
-        }
+        let pad = table
+            .site_at(o.get_addr().get_offset())
+            .map(|s| s.pad)
+            .filter(|&p| p != 0)
+            .or_else(|| self.eh_if_target(fd, blk).filter(|&p| table.is_pad(p)))?;
         let mut negated = false;
         let mut vn = o.get_in(1);
         for _ in 0..3 {
@@ -255,7 +256,73 @@ impl PrintC {
         format!("catch ({})", types.join(" | "))
     }
 
+    /// (unlace `msvceh`) Does the condition of the exceptional-edge `if` `blk` print
+    /// nothing: one block holding only the edge's own `eh_unwinding()` test? An
+    /// MSVC try with several catch funclets gives its call one such edge per
+    /// handler, each the else of the one before.
+    fn eh_bare_edge(&self, fd: &Funcdata, blk: BlockId) -> bool {
+        let sb = fd.sblocks_ref();
+        let cond = sb.block(blk).get_block(0);
+        let (Some(front), Some(exit)) = (sb.get_front_leaf(cond), sb.get_exit_leaf(cond)) else {
+            return false;
+        };
+        let Some(bb) = (front == exit).then(|| sb.block(exit).get_copy()).flatten() else {
+            return false;
+        };
+        let mut cur = fd.bb_op_head(bb);
+        while let Some(op) = cur {
+            let Some(o) = fd.obank().get(op) else {
+                return false;
+            };
+            if !o.is_marker()
+                && !matches!(
+                    o.code(),
+                    OpCode::CPUI_CALLOTHER
+                        | OpCode::CPUI_BOOL_NEGATE
+                        | OpCode::CPUI_COPY
+                        | OpCode::CPUI_CBRANCH
+                )
+            {
+                return false;
+            }
+            if o.code() == OpCode::CPUI_CALLOTHER
+                && !o
+                    .get_in(0)
+                    .and_then(|v| fd.vbank().get(v))
+                    .is_some_and(|v| {
+                        v.is_constant()
+                            && v.get_offset() == crate::userop::BUILTIN_EH_UNWINDING as u64
+                    })
+            {
+                return false;
+            }
+            cur = fd.bb_op_next(op);
+        }
+        true
+    }
+
+    /// (unlace `msvceh`) The catch clauses after the first of a `try` whose normal
+    /// arm is `normal`: each bare exceptional edge (`eh_bare_edge`) the normal arm
+    /// opens with adds its pad and handler, and the normal arm moves to its else.
+    /// Returns the extra clauses and the normal arm left over.
+    pub(super) fn eh_try_chain(
+        &self,
+        fd: &Funcdata,
+        mut normal: Option<BlockId>,
+    ) -> (Vec<(u64, BlockId)>, Option<BlockId>) {
+        let mut more = Vec::new();
+        while let Some(n) = normal
+            && self.eh_bare_edge(fd, n)
+            && let Some((_, next, pad, handler)) = self.eh_try_match(fd, n)
+        {
+            more.push((pad, handler));
+            normal = next;
+        }
+        (more, normal)
+    }
+
     /// (unlace `itaniumeh`) Emit `try { <cond statements> } catch (..) { <pad> }`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn emit_eh_try(
         &mut self,
         fd: &Funcdata,
@@ -266,6 +333,23 @@ impl PrintC {
         handler: &[BlockId],
         keep_open: bool,
     ) {
+        self.emit_eh_try_clauses(fd, arch, cond, normal, &[(pad, handler)], keep_open);
+    }
+
+    /// (unlace `msvceh`) Emit `try { <cond statements> } catch (..) { .. } ..`, one
+    /// `catch` per `(pad, handler)` clause; only the last stays open on `keep_open`.
+    pub(super) fn emit_eh_try_clauses(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        cond: BlockId,
+        normal: Option<BlockId>,
+        clauses: &[(u64, &[BlockId])],
+        keep_open: bool,
+    ) {
+        let Some(&(pad, _)) = clauses.first() else {
+            return;
+        };
         self.emit.tag_line();
         self.emit.print("try", SyntaxHighlight::KeywordColor);
         let id = self.emit.open_brace_indent(
@@ -286,22 +370,24 @@ impl PrintC {
             self.eh_open_pad = outer;
         }
         self.emit.close_brace_indent(self.lang().kw_close_curly, id);
-        self.emit.spaces(1, 0);
-        let header = Self::eh_catch_header(fd, pad);
-        self.emit.print(&header, SyntaxHighlight::KeywordColor);
-        let id = self.emit.open_brace_indent(
-            self.lang().kw_open_curly,
-            to_emit_brace(self.options.brace_ifelse),
-        );
-        for &h in handler {
-            let b = self.emit.begin_block(0);
-            self.emit_block(fd, arch, h);
-            self.emit.end_block(b);
-        }
-        if keep_open {
-            self.eh_open_catch.push(id);
-        } else {
-            self.emit.close_brace_indent(self.lang().kw_close_curly, id);
+        for (k, &(pad, handler)) in clauses.iter().enumerate() {
+            self.emit.spaces(1, 0);
+            let header = Self::eh_catch_header(fd, pad);
+            self.emit.print(&header, SyntaxHighlight::KeywordColor);
+            let id = self.emit.open_brace_indent(
+                self.lang().kw_open_curly,
+                to_emit_brace(self.options.brace_ifelse),
+            );
+            for &h in handler {
+                let b = self.emit.begin_block(0);
+                self.emit_block(fd, arch, h);
+                self.emit.end_block(b);
+            }
+            if keep_open && k + 1 == clauses.len() {
+                self.eh_open_catch.push(id);
+            } else {
+                self.emit.close_brace_indent(self.lang().kw_close_curly, id);
+            }
         }
     }
 }

@@ -549,7 +549,10 @@ marking (below), three passes fuse variables to reduce clutter:
   (`phiarm.rs (loop_carried)`, `phiarm.rs (loop_head)`), so the value a loop
   counter holds at its exit, and the value a loop starts from (a value computed
   after one loop that enters the next on its entry edge, gcc's `zero_pad` shape
-  in openssh), stay the loop variable instead of a second one. The pair (arm value, join output) is
+  in openssh), stay the loop variable instead of a second one. An input defined in a block that
+  strictly dominates the join (`p = get(); if (!p) p = other();`) is not an arm either: it is
+  the join variable reassigned on one path (`phiarm.rs (dominating_input)`). The pair (arm
+  value, join output) is
   recorded, and `phiarm.rs (keeps_apart)`, asked by `Merge::merge` and
   `Merge::merge_test`, refuses any later merge that would join the two again,
   so a later forced merge trims instead and `ActionMergeCopy` does not undo the

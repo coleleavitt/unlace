@@ -8590,6 +8590,25 @@ tier = "transform"
 symptoms = "one local in a callee-saved register holds unrelated values around different calls|a variable kept across one call is reused for a different value kept across a later call|a pointer and a count share one declared local in rbx or x19"
 
 [[settable]]
+option = "callargalias"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P6"
+subphase = "stack-alias"
+strength = "HARD"
+rewind = "P6"
+issue = "unlace-871"
+summary = "A stack slot that a call's pointer argument may reach stays aliased, so the per-call INDIRECT on it is kept, up to the next mapped stack symbol above that pointer. A heuristic: the callee's access extent is not in the binary, so the pointed-to object is taken to end at the next mapped local symbol. OFF, the default, is the upstream alias test."
+use_when = "Turn ON for a call that receives the address of a struct whose unmapped fields are read after the call, where the read otherwise folds to a value stored before the call. The bound is a guess: check the output before relying on it."
+example = "option callargalias on"
+source_decompiler = "unlace"
+inspiration = "Funcdata::syncVarnodesWithSymbol unmapped alias test; RuleIndirectCollapse (issue 871)"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = "a field read after a call folds to the value stored before the call|a struct passed by address loses a store the callee may read"
+
+[[settable]]
 option = "coalescecap"
 values = "on|off"
 default = "off"

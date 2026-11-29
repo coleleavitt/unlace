@@ -5,6 +5,7 @@
 
 pub mod calleesaved;
 pub mod coalescecap;
+pub mod callargalias;
 pub mod merge;
 pub mod phiarm;
 pub mod typemerge;

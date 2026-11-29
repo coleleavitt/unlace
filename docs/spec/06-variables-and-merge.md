@@ -3068,6 +3068,9 @@ keeps its per-call INDIRECT and a pre-call store is not folded into a post-call
 read (`tests/stages/callarg-alias-field*.toml`). Such reproducers must match the
 compiler spec: `x86:LE:64:default:default` is the Windows ABI (first argument
 in `RCX`), so SysV bytes that pass the address in `RDI` never escape it there.
+With option `callargalias` on (default off) the aliased range stops at the next mapped
+stack symbol above the pointer: a heuristic, since the callee's access extent is not in
+the binary. Off, the upstream alias test decides.
 
 **What counts as a pointer escaping (unlace `cookiescramble.rs`, always on).**
 The escape sites `gather_additive_base` records are the *non-additive* uses of

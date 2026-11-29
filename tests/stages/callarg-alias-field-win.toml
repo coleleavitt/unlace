@@ -27,6 +27,7 @@ hex = 'c3'
 [script]
 commands = [
     'parse line extern int4 ext(int4 *p);',
+    'option callargalias on',
     'lo fu esc',
     'decompile',
     'print C',

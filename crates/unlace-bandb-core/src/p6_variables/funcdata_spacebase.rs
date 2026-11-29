@@ -955,11 +955,26 @@ impl FuncdataSpacebaseExt for Funcdata {
             _ => return false,
         };
         let mut update_occurred = false;
-        // (unlace #871) Call-argument pointers, gathered once per sync.
-        let mut escapes = if unmapped_alias_check {
+        // (unlace #871) Option `callargalias`: call-argument pointers, and the mapped
+        // stack symbols that bound them, gathered once per sync. Off, nothing is gathered.
+        let callarg_alias = self
+            .get_arch()
+            .unlace_options
+            .get::<unlace_middle::callargalias::CallArgAlias>()
+            .0;
+        let mut escapes = if unmapped_alias_check && callarg_alias {
             self.build_alias_checker_deferred()
         } else {
             None
+        };
+        let mapped: Vec<uintb> = match (self.get_scope_local(), escapes.is_some()) {
+            (Some(sl), true) => sl
+                .database()
+                .scope_space_local_var_specs(sl.scope_id(), space.get_index() as usize)
+                .into_iter()
+                .map(|(_, _, addr, _)| addr.get_offset())
+                .collect(),
+            _ => Vec::new(),
         };
 
         // Iterate the location set restricted to the stack space, grouped by
@@ -1072,8 +1087,8 @@ impl FuncdataSpacebaseExt for Funcdata {
                                 let first = ex_addr.get_offset();
                                 let last = spc
                                     .wrap_offset(first.wrapping_add((ex_size.max(1) - 1) as uintb));
-                                !call_escape_aliased(self, checker, first)
-                                    && !call_escape_aliased(self, checker, last)
+                                !call_escape_aliased(self, checker, &mapped, first)
+                                    && !call_escape_aliased(self, checker, &mapped, last)
                             }
                             _ => true,
                         };
@@ -2144,13 +2159,23 @@ fn reaches_call_argument(fd: &Funcdata, base: VarnodeId) -> bool {
 fn call_escape_aliased(
     fd: &Funcdata,
     checker: &mut crate::varmap::AliasChecker,
+    mapped: &[uintb],
     offset: uintb,
 ) -> bool {
     let mut access = fd.alias_gather_access();
     checker
         .local_pointers(&mut access)
         .into_iter()
-        .any(|(base, start)| start <= offset && reaches_call_argument(fd, base))
+        .any(|(base, start)| {
+            // The object ends at the next mapped stack symbol above its start.
+            let limit = mapped
+                .iter()
+                .copied()
+                .filter(|&m| m > start)
+                .min()
+                .unwrap_or(uintb::MAX);
+            start <= offset && offset < limit && reaches_call_argument(fd, base)
+        })
 }
 
 /// Can a pointer reach the stack slot at `offset`: a local or a parameter alias.

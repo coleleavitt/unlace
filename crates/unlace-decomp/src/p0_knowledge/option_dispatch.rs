@@ -329,6 +329,7 @@ unlace_options! { self, p1;
     "phiarm" => registered!(crate::phiarm::PhiArmSplit),
     "calleesaved" => registered!(crate::calleesaved::CalleeSavedSplit),
     "coalescecap" => registered!(crate::coalescecap::CoalesceCap),
+    "callargalias" => registered!(crate::callargalias::CallArgAlias),
     "impliedrefs" => {
         let (val, msg) = crate::impliedrefs::OptionImpliedRefs.apply(p1)?;
         self.max_implied_ref = val;

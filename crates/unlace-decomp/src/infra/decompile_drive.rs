@@ -2839,6 +2839,15 @@ fn decompile_func_full_with_objects_inner(
                 fd.warning_header(&crate::honestgaps::unmapped_local_text(&name, &reason));
             }
         }
+        if arch.unlace_options.get::<crate::honestgaps::HonestGaps>().0 {
+            for text in arch
+                .unlace_tables
+                .get::<crate::honestgaps::RejectedMappings>()
+                .lookup(entry_addr.get_offset())
+            {
+                fd.warning_header(&text);
+            }
+        }
         // Re-seed the usepoint-scoped console symbols (the register-storage
         // `type varnode %REG(pc)` symbols, e.g. retstruct's `tmp`) WITH their use
         // address so `linkSymbol`'s usepoint query binds them at the scoped read.

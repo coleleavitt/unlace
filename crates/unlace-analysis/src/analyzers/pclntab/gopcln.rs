@@ -570,8 +570,17 @@ fn stack_locals(
         if o.off >= 0 || o.size <= 0 {
             continue;
         }
-        let Ok(ty) = types.get_base(o.size, type_metatype::TYPE_UNKNOWN) else {
-            continue;
+        // A size with no base type of its own is an array of bytes instead, so the
+        // local keeps its extent rather than dropping out of the frame.
+        let ty = match types.get_base(o.size, type_metatype::TYPE_UNKNOWN) {
+            Ok(ty) => ty,
+            Err(_) => match types
+                .get_base(1, type_metatype::TYPE_UNKNOWN)
+                .and_then(|byte| types.get_type_array(o.size, byte))
+            {
+                Ok(array) => array,
+                Err(_) => continue,
+            },
         };
         out.locals.push(LocalFact {
             func_addr: f.entry,

@@ -1114,9 +1114,7 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
         // Callee-saved stash slots from the prologue, and the Microsoft x64 shadow region
         // (32 bytes above the return address), both needed to tag the recorded slots.
         let saved = crate::prologuesaves::callee_saved_stash_offsets(self);
-        let shadow: i64 = if self.get_arch().image_windows_user
-            && self.get_arch().archid.starts_with("x86:LE:64")
-        {
+        let shadow: i64 = if self.get_arch().image_windows_user && self.get_arch().x86_64_image {
             32
         } else {
             0

@@ -17,4 +17,6 @@ mod calltransport_tests;
 #[cfg(test)]
 mod nulterminator_tests;
 #[cfg(test)]
+mod ptrscalarphi_tests;
+#[cfg(test)]
 mod registerepochs_tests;

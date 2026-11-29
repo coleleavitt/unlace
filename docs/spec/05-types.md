@@ -1945,7 +1945,11 @@ member is passed that way all the time, and refusing it was measured to cost
 index and nothing else (`return a[2];`) is indistinguishable from a getter and
 does become a one-field record; its C is still exact. The same closed function also gets
 one more propagation pass when it has such a candidate and its main loop would
-end on the pass that first typed it (`wants_settle_pass`): the plateau flag is
+end on the pass that first typed it (`wants_settle_pass`). A candidate of two or
+more fields asks for that pass too, closed or not: an open function (an exported
+entry, a function reached through a pointer) whose two-field record is typed by its
+first pass alone otherwise never settles, and `ccw_mixed` (`prefersplit.toml`) is
+that case: the plateau flag is
 set only by a pass that changes nothing, and a short getter's loop ends before a
 second pass runs, so without it the synthesizer is never offered the function at
 all. A one-field record answers only for its own shape in the ledger below, and

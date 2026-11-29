@@ -2877,7 +2877,10 @@ fn concrete_cas(e: &Expr, env: &CasEnv, width: i32) -> Option<u64> {
 fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
     let (pass, status) = data.get_arch().atomic_userops.monitor?;
     let userops = data.get_arch().atomic_userops.clone();
-    let (h1, h2, s, f) = cas_blocks(data, p)?;
+    let Some((h1, h2, s, f)) = cas_blocks(data, p) else {
+        eprintln!("FIX581 no shape {:?}", p);
+        return None;
+    };
     let (h1_ops, h2_ops, p_ops, s_ops, f_ops) = (
         body(data, h1),
         body(data, h2),
@@ -2891,7 +2894,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
     let n4 = n3 + s_ops.len();
     let ops: Vec<OpId> = [h1_ops, h2_ops, p_ops, s_ops, f_ops].concat();
     if ops.len() > MAX_OPS {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let codes: Vec<Option<OpCode>> = ops
         .iter()
@@ -2904,7 +2910,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
         .filter(|&i| codes[i] == Some(OpCode::CPUI_STORE))
         .collect();
     let &[l0, l1] = &loads[..] else {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     };
     let s_stores: Vec<usize> = stores
         .iter()
@@ -2913,11 +2922,17 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
         .collect();
     let f_stores: Vec<usize> = stores.iter().copied().filter(|&i| i >= n4).collect();
     if l1 >= n1 || stores.len() != 4 || s_stores.len() != 2 || f_stores.len() != 2 {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let w = storage(data, data.obank().get(ops[l0])?.get_out()?)?.size;
     if !matches!(w, 4 | 8) || storage(data, data.obank().get(ops[l1])?.get_out()?)?.size != w {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let big = data
         .get_arch()
@@ -2925,7 +2940,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
         .get_default_data_space()
         .is_some_and(|sp| sp.is_big_endian());
     if big {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let width = 2 * w;
     let pointer = storage(data, data.obank().get(ops[l0])?.get_in(1)?)?;
@@ -2984,7 +3002,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
         match op.code() {
             OpCode::CPUI_LOAD => {
                 if index != l0 && index != l1 {
-                    return None;
+                    {
+                        eprintln!("FIX581 reject {}", line!());
+                        return None;
+                    }
                 }
                 let at = eval.read(&path.state, op.get_in(1)?)?;
                 let out = storage(data, op.get_out()?)?;
@@ -3001,7 +3022,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
                         vec![b.clone(), Expr::Const(w as u64, size)],
                     );
                     if at != next {
-                        return None;
+                        {
+                            eprintln!("FIX581 reject {}", line!());
+                            return None;
+                        }
                     }
                     w as u64
                 };
@@ -3009,12 +3033,18 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
             }
             OpCode::CPUI_STORE => {
                 if index < n3 {
-                    return None;
+                    {
+                        eprintln!("FIX581 reject {}", line!());
+                        return None;
+                    }
                 }
                 let at = eval.read(&path.state, op.get_in(1)?)?;
                 let value = eval.read(&path.state, op.get_in(2)?)?;
                 if value.size(width) != w {
-                    return None;
+                    {
+                        eprintln!("FIX581 reject {}", line!());
+                        return None;
+                    }
                 }
                 if index < n4 {
                     values_s.push((at, value));
@@ -3032,7 +3062,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
                         Expr::Const(u64::from(id == pass), out.size),
                     );
                 } else if op.get_out().is_some() || !userops.ordering.contains(&id) {
-                    return None;
+                    {
+                        eprintln!("FIX581 reject {}", line!());
+                        return None;
+                    }
                 }
             }
             OpCode::CPUI_BRANCH
@@ -3048,21 +3081,30 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
     }
     let cond = p_cond?;
     if !cond.has_old() {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let mut leaves = Vec::new();
     starts(&cond, &mut leaves);
     leaves.sort_by_key(|s| s.offset);
     leaves.dedup();
     let &[lo_s, hi_s] = &leaves[..] else {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     };
     if lo_s.space != hi_s.space
         || lo_s.size != w
         || hi_s.size != w
         || hi_s.offset != lo_s.offset + w as u64
     {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let m = mask(w);
     let vals = [0u64, 1, m, 0x5555_5555_5555_5555 & m];
@@ -3092,7 +3134,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
                 let c = concrete_cas(&cond, &env, width)?;
                 let to_s = successor(data, p, c != 0)? == s;
                 if to_s != (ol == el && oh == eh) {
-                    return None;
+                    {
+                        eprintln!("FIX581 reject {}", line!());
+                        return None;
+                    }
                 }
             }
         }
@@ -3105,21 +3150,33 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
         vec![base.clone(), Expr::Const(w as u64, size)],
     );
     let [(a0, d0), (a1, d1)] = &values_s[..] else {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     };
     if *a0 != base || *a1 != next || d0.has_old() || d1.has_old() {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let new_pair = Expr::Op(OpCode::CPUI_PIECE, width, vec![d1.clone(), d0.clone()]);
     let [(b0, g0), (b1, g1)] = &values_f[..] else {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     };
     if *b0 != base
         || *b1 != next
         || *g0 != eval.subpiece(Expr::Old, 0, w)
         || *g1 != eval.subpiece(Expr::Old, w as u64, w)
     {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let expected = Expr::Op(
         OpCode::CPUI_PIECE,
@@ -3136,7 +3193,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
             .any(|leaf| written.iter().any(|x| x.overlaps(*leaf)))
     };
     if tainted(&base) || tainted(&expected) || tainted(&new_pair) {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let order = c11_order(data, &ops);
     let (builtin, operands) = spelled(
@@ -3148,7 +3208,10 @@ fn fold_pair_cas(data: &mut Funcdata, p: BlockId) -> Option<()> {
         |e| buildable(&prefix, e, true),
     );
     if !buildable(&prefix, &base, true) || !operands.iter().all(|e| buildable(&prefix, e, true)) {
-        return None;
+        {
+            eprintln!("FIX581 reject {}", line!());
+            return None;
+        }
     }
     let mut marks: Vec<OpId> = Vec::new();
     let mut monitors: Vec<(OpId, u64, i32)> = Vec::new();

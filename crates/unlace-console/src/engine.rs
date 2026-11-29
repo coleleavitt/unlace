@@ -623,6 +623,9 @@ pub struct ConsoleProgram {
     /// typelock|namelock stack symbol — the same path the console `map addr` directive
     /// uses. Real-ELF DWARF path only (empty on the XML datatest path).
     dwarf_locals: Vec<(u64, String, Rc<unlace_decomp::dtype::Datatype>, i64)>,
+    /// (unlace `dwarf_cfa_calib`) The per-FDE `CFA = RBP + k` constant from `.eh_frame`,
+    /// keyed by function entry (x86-64 only). Read by the calibration in `IfcDecompile`.
+    dwarf_cfa_deltas: std::collections::BTreeMap<u64, i64>,
     /// (unlace `libctypes glibc`) Did the load-time `libctypes` pass install the
     /// published glibc x86-64 field layouts on THIS image?
     ///
@@ -3167,12 +3170,7 @@ impl ConsoleProgram {
             return Vec::new();
         };
         let flags = varnode_flags::typelock | varnode_flags::namelock;
-        let locals = self
-            .dwarf_locals
-            .iter()
-            .filter(|(addr, _, _, _)| *addr == func_addr)
-            .map(|(_, name, ty, off)| (name.clone(), Rc::clone(ty), *off))
-            .collect();
+        let locals = self.dwarf_locals_shifted(func_addr);
         crate::dwarfstack::coalesce(
             self.arch().types(),
             func_addr,
@@ -5387,6 +5385,7 @@ fn empty_program(
         pending_entry_thumb: None,
         analysis_code_space: None,
         dwarf_locals: Vec::new(),
+        dwarf_cfa_deltas: Default::default(),
         libctypes_glibc: false,
         libctypes_refused: false,
         libctypes_streams: false,
@@ -9400,6 +9399,7 @@ fn commit_analysis_output(
     //    symbol across the IR rebuild. `stack_offset` is already in stack-space
     //    coordinates (`call_frame_cfa + fbreg`); the Address is built lazily at
     //    lookup so it binds the live stack space.
+    prog.dwarf_cfa_deltas.extend(out.cfa_rbp_deltas.clone());
     for fact in out.locals {
         prog.dwarf_locals
             .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
@@ -9867,4 +9867,82 @@ fn trace_entry_sources(id: &str, out: &unlace_analysis::pass::AnalysisOutput) {
     {
         eprintln!("entry-source: {id} function 0x{:x} {}", sym.addr, sym.name);
     }
+}
+
+impl ConsoleProgram {
+    /// (unlace `dwarf_cfa_calib`) The parked DWARF locals of `func_addr` as `(name, type,
+    /// stack offset)`. The offsets are the stored ones, so they carry a temporary shift
+    /// while the calibration re-seeds a function (see `shift_dwarf_locals`).
+    pub(crate) fn dwarf_locals_shifted(
+        &self,
+        func_addr: u64,
+    ) -> Vec<(String, Rc<unlace_decomp::dtype::Datatype>, i64)> {
+        self.dwarf_locals
+            .iter()
+            .filter(|(addr, _, _, _)| *addr == func_addr)
+            .map(|(_, name, ty, off)| (name.clone(), Rc::clone(ty), *off))
+            .collect()
+    }
+
+    /// (unlace `dwarf_cfa_calib`) Move every parked local of `func_addr` by `shift`. The
+    /// caller moves them back once the shifted locals have been read.
+    pub(crate) fn shift_dwarf_locals(&mut self, func_addr: u64, shift: i64) {
+        for (addr, _, _, off) in self.dwarf_locals.iter_mut() {
+            if *addr == func_addr {
+                *off = off.wrapping_add(shift);
+            }
+        }
+    }
+
+    /// (unlace `dwarf_cfa_calib`) The raw `(name, stack offset)` of each parked local of
+    /// `func_addr`.
+    pub(crate) fn dwarf_local_offsets(&self, func_addr: u64) -> Vec<(String, i64)> {
+        self.dwarf_locals
+            .iter()
+            .filter(|(addr, _, _, _)| *addr == func_addr)
+            .map(|(_, name, _, off)| (name.clone(), *off))
+            .collect()
+    }
+}
+
+/// (unlace `dwarf_cfa_calib`) The shift for `func_addr`'s DWARF locals: 0 unless the option
+/// is on, the function has a nonzero `.eh_frame` CFA-RBP constant, and the resolved stack
+/// symbols corroborate it (`choose_delta`). The observed slots are the decompiled scope's
+/// stack symbols that are not DWARF locals themselves.
+pub(crate) fn dwarf_cfa_shift(
+    prog: &ConsoleProgram,
+    func_addr: u64,
+    result: &unlace_base::error::UnlaceResult<unlace_decomp::funcdata::Funcdata>,
+) -> i64 {
+    if !prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::DwarfCfaCalib>()
+        .0
+    {
+        return 0;
+    }
+    let Some(cfi) = prog.dwarf_cfa_deltas.get(&func_addr).copied() else {
+        return 0;
+    };
+    let raw = prog.dwarf_local_offsets(func_addr);
+    if raw.is_empty() {
+        return 0;
+    }
+    let Ok(fd) = result else {
+        return 0;
+    };
+    let Some(scope) = fd.get_scope_local() else {
+        return 0;
+    };
+    let dwarf_names: std::collections::BTreeSet<&str> =
+        raw.iter().map(|(name, _)| name.as_str()).collect();
+    let observed: std::collections::BTreeSet<i64> = scope
+        .mapped_symbol_specs()
+        .into_iter()
+        .filter(|(name, _, _, _)| !dwarf_names.contains(name.as_str()))
+        .map(|(_, _, addr, _)| addr.get_offset() as i64)
+        .collect();
+    let offsets: Vec<i64> = raw.iter().map(|(_, off)| *off).collect();
+    unlace_analysis::analyzers::dwarf::dwarfcfacalib::choose_delta(&offsets, &observed, Some(cfi))
 }

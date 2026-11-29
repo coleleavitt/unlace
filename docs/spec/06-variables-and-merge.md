@@ -4602,3 +4602,16 @@ Off, no op is added and the phi keeps the stack pointer's storage name. Stage
 tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 
 **User variable directives.** `split`, `map` and `noprop` are in the `--assert` grammar and are stored in a project as verbatim rows, so a project written today keeps its meaning when the stages land. No stage applies them yet: each one is reported on its own row with the reason `parsed, but no engine stage applies it yet`, and the output of the run is unchanged. A directive is never dropped silently.
+
+
+## DWARF stack-local calibration (option `dwarf_cfa_calib`, default off)
+
+A `DW_OP_fbreg` local is parked at `call_frame_cfa + fbreg`. For a frame-pointer
+x86-64 function, the `.eh_frame` CFA rule `CFA = RBP + k` (read by
+`analyzers::dwarf::dwarfcfarule`) gives a candidate shift `k`. With the option on,
+the console decompiles once, collects the stack symbols the decompiled scope holds
+that are not DWARF locals, and applies `k` only when the unshifted offsets land on no
+such symbol and the shifted offsets land on at least two
+(`analyzers::dwarf::dwarfcfacalib::choose_delta`). A shift is applied by re-seeding
+the parked locals and decompiling again. Leaf functions and aggregate records keep
+their raw offsets in this version.

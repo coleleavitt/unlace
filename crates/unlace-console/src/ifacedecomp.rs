@@ -2498,6 +2498,7 @@ decomp_command!(
         // (`add_symbol`'s overlap arm), and the hand-mapped symbols come first.
         // A DWARF local the previous decompile already mapped stays as a
         // directive left it: carried as a Symbol, or as a name and type.
+        let dwarf_base = mapped_symbols.len();
         let dwarf_locals = prog.dwarf_locals_for(entry.get_offset());
         let reserved_names = dwarf_locals
             .iter()
@@ -2714,10 +2715,11 @@ decomp_command!(
             .unlace_tables
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = prior_names;
         prog.arch_mut().unlace_record_names = true;
-        let step = crate::decompile_step::decompile_one_prefollowed(
+        let entry_off = entry.get_offset();
+        let mut step = crate::decompile_step::decompile_one_prefollowed(
             prog.arch_mut(),
             &name,
-            entry,
+            entry.clone(),
             size,
             &crate::decompile_step::DecompileSeed {
                 purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
@@ -2732,6 +2734,42 @@ decomp_command!(
             &proto_overrides,
             prefollowed,
         );
+        // (unlace `dwarf_cfa_calib`) Calibrate the DWARF stack locals onto the slots the
+        // first decompile resolved, then decompile again with them shifted. Off (the
+        // default) the shift is 0 and the first decompile stands.
+        let cfa_shift = crate::engine::dwarf_cfa_shift(&prog, entry_off, &step.result);
+        if cfa_shift != 0 {
+            prog.shift_dwarf_locals(entry_off, cfa_shift);
+            let shifted = prog.dwarf_locals_for(entry_off);
+            prog.shift_dwarf_locals(entry_off, -cfa_shift);
+            mapped_symbols.truncate(dwarf_base);
+            for (local_name, ty, addr, flags) in shifted {
+                if mapped_before.iter().any(|(mapped, size)| {
+                    crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
+                }) {
+                    continue;
+                }
+                mapped_symbols.push((local_name, ty, addr, flags));
+            }
+            step = crate::decompile_step::decompile_one_prefollowed(
+                prog.arch_mut(),
+                &name,
+                entry.clone(),
+                size,
+                &crate::decompile_step::DecompileSeed {
+                    purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
+                    mapped_symbols: &mapped_symbols,
+                    usepoint_symbols: &usepoint_symbols,
+                    dynamic_symbols: &dynamic_symbols,
+                    object_assertions: &object_assertions,
+                    pending_proto: pending_proto.as_ref(),
+                    flow_overrides: &flow_overrides,
+                    mapped_params: &mapped_params,
+                },
+                &proto_overrides,
+                None,
+            );
+        }
         *prog
             .arch_mut()
             .unlace_tables

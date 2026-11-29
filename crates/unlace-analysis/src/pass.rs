@@ -508,6 +508,9 @@ pub struct AnalysisOutput {
     pub symbols: Vec<SymFact>,
     /// Unique AMD64 Go function-table entry of the blocking status receive helper.
     pub go_chanrecv2: Option<u64>,
+    /// (unlace `dwarf_cfa_calib`) Per-FDE `CFA = RBP + k` constant (x86-64 only), keyed by
+    /// FDE start. Filled only when the DWARF pass parks stack locals.
+    pub cfa_rbp_deltas: std::collections::BTreeMap<u64, i64>,
     /// Named, sized data globals (the symbol-table / DWARF data objects). Mapped
     /// into the global scope with an `undefined<size>` type so a memory access of
     /// the object renders its NAME (`max_width`) not `dat_<addr>`. See

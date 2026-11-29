@@ -11,8 +11,30 @@ use unlace_base::address::sign_extend;
 use unlace_base::space::spacetype;
 use unlace_num::opcodes::OpCode;
 
+use crate::context::VarnodeId;
 use crate::fspec::effect_type;
 use crate::funcdata::Funcdata;
+
+/// Follow COPY and CAST links from `value` back to the input varnode that holds the register's
+/// entry value. A push usually stores a temporary copy of the register, not the input itself.
+fn entry_value(fd: &Funcdata, mut value: VarnodeId) -> Option<VarnodeId> {
+    for _ in 0..32 {
+        let vn = fd.vbank().get(value)?;
+        if vn.is_input() {
+            return Some(value);
+        }
+        let def = vn.get_def().and_then(|id| fd.obank().get(id))?;
+        if !matches!(def.code(), OpCode::CPUI_COPY | OpCode::CPUI_CAST) || def.num_input() != 1 {
+            return None;
+        }
+        let input = def.get_in(0)?;
+        if fd.vbank().get(input)?.get_size() != vn.get_size() {
+            return None;
+        }
+        value = input;
+    }
+    None
+}
 
 /// Frame offsets (stack-space coordinates, sign-extended) of every STORE whose value is a
 /// callee-saved register's entry value. Sorted and without duplicates.
@@ -47,12 +69,12 @@ pub fn callee_saved_stash_offsets(fd: &Funcdata) -> Vec<i64> {
         let (Some(pointer), Some(value)) = (op.get_in(1), op.get_in(2)) else {
             continue;
         };
-        let Some(vn) = fd.vbank().get(value) else {
+        let Some(root) = entry_value(fd, value) else {
             continue;
         };
-        if !vn.is_input() {
+        let Some(vn) = fd.vbank().get(root) else {
             continue;
-        }
+        };
         let stashes_entry_value = saved.iter().any(|(space, offset, size)| {
             Rc::ptr_eq(space, vn.get_space())
                 && *offset == vn.get_offset()

@@ -17,6 +17,9 @@
 //!   `Funcdata::seed_dwarf_register_locals`, so the name the debug
 //!   information gave simply does not appear.
 //!
+//! * `mapreject`: a local (a console `map addr` or a DWARF stack local) that the
+//!   local scope refused to map at its stack address; the reason is the symbol
+//!   table's own error.
 //! * `withheldproto`: a prototype the load decided not to apply. A library
 //!   signature that declares a `float` or `double` is held back on a target
 //!   whose convention does not return a `double` whole (the libc tables, a
@@ -73,6 +76,12 @@ pub fn instruction_name(explain: &str) -> String {
     }
 }
 
+/// The header warning for a local the local scope refused to map at its stack
+/// address, with the reason the symbol table gave.
+pub fn unmapped_local_text(name: &str, reason: &str) -> String {
+    format!("mapreject: local {name} not mapped at its stack address: {reason}")
+}
+
 /// The header warning for a DWARF register local that was not bound: no write
 /// of its register reaching its range could carry it.
 pub fn unbound_debug_local_text(name: &str, start: u64) -> String {
@@ -127,6 +136,38 @@ impl WithheldPrototypes {
     pub fn is_empty(&self) -> bool {
         self.at.is_empty() && self.named.is_empty()
     }
+}
+
+/// The stack locals a re-decompile did not map because they overlap a mapping
+/// the previous decompile made, per function entry. The drive names each one as a
+/// `mapreject:` warning when `honestgaps` is on.
+#[derive(Default)]
+pub struct RejectedMappings {
+    pub at: BTreeMap<u64, Vec<String>>,
+}
+
+impl RejectedMappings {
+    /// Forget the notes of the function at `entry` before it is decompiled again.
+    pub fn reset(&mut self, entry: u64) {
+        self.at.remove(&entry);
+    }
+
+    /// Note one local not mapped in the function at `entry`.
+    pub fn record(&mut self, entry: u64, text: String) {
+        self.at.entry(entry).or_default().push(text);
+    }
+
+    /// The notes of the function at `entry`.
+    pub fn lookup(&self, entry: u64) -> Vec<String> {
+        self.at.get(&entry).cloned().unwrap_or_default()
+    }
+}
+
+/// The warning for a stack local a re-decompile did not map at its address.
+pub fn overlapped_mapping_text(name: &str, start: u64) -> String {
+    format!(
+        "mapreject: local {name} at stack 0x{start:x} not re-mapped: it overlaps a mapping from the previous decompile"
+    )
 }
 
 /// The warning naming a withheld prototype.

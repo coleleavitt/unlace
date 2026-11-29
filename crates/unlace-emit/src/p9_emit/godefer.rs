@@ -9,9 +9,7 @@
 //! defers (Go 1.14 and later) call no deferproc and get no line.
 
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
-use unlace_base::address::Address;
 use unlace_num::opcodes::OpCode;
 
 use crate::architecture::Architecture;
@@ -32,9 +30,9 @@ pub(crate) fn header_lines(fd: &Funcdata, arch: &Architecture) -> Vec<String> {
     if !arch.unlace_options.get::<GoDefer>().0 || !arch.source_lang().is_go() {
         return Vec::new();
     }
-    let Some(space) = fd.get_address().get_space().map(Rc::clone) else {
+    if fd.get_address().get_space().is_none() {
         return Vec::new();
-    };
+    }
     let mut registered = false;
     let mut recover = false;
     let mut opaque = false;
@@ -52,10 +50,13 @@ pub(crate) fn header_lines(fd: &Funcdata, arch: &Architecture) -> Vec<String> {
         match fd.get_call_specs(index).get_name() {
             "runtime.deferproc" => {
                 registered = true;
-                match op
-                    .get_in(2)
-                    .and_then(|vn| fd.vbank().get(vn))
-                    .filter(|vn| vn.is_constant() && vn.get_offset() != 0)
+                match (if op.num_input() < 2 {
+                    None
+                } else {
+                    op.get_in(op.num_input() - 1)
+                })
+                .and_then(|vn| fd.vbank().get(vn))
+                .filter(|vn| vn.is_constant() && vn.get_offset() != 0)
                 {
                     Some(funcval) => {
                         targets.insert(funcval.get_offset());
@@ -76,10 +77,7 @@ pub(crate) fn header_lines(fd: &Funcdata, arch: &Architecture) -> Vec<String> {
         "Go defer chain detected".to_string()
     }];
     for addr in targets {
-        let name = arch
-            .symboltab
-            .function_display_name_across_scopes(&Address::new(Rc::clone(&space), addr))
-            .unwrap_or_else(|| format!("sub_{addr:X}"));
+        let name = super::godefer_exits::deferred_call_name(fd, arch, addr);
         lines.push(format!("defer {name}(...)"));
     }
     if opaque {

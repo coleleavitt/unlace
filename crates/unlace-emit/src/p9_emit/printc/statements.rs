@@ -30,9 +30,10 @@ impl PrintC {
                 sblocks_basic_tail(fd, bb)
             };
             if let Some(inst) = last
-                && fd.obank().get(inst).map(|o| o.is_branch()).unwrap_or(false) {
-                    self.emit_expression_ir(fd, arch, inst);
-                }
+                && fd.obank().get(inst).map(|o| o.is_branch()).unwrap_or(false)
+            {
+                self.emit_expression_ir(fd, arch, inst);
+            }
             return;
         }
         let mut separator = false;
@@ -83,11 +84,11 @@ impl PrintC {
             // Skip ops whose output is an implied varnode (inlined elsewhere).
             if let Some(out) = o.get_out()
                 && fd.vbank().get(out).map(|v| v.is_implied()).unwrap_or(false)
-                    && !(self.out_lang == crate::lang::OutLang::C
-                        && crate::stackbytes::assignment(fd, inst).is_some())
-                {
-                    continue;
-                }
+                && !(self.out_lang == crate::lang::OutLang::C
+                    && crate::stackbytes::assignment(fd, inst).is_some())
+            {
+                continue;
+            }
             if separator {
                 if self.context.is_set(modifiers::COMMA_SEPARATE) {
                     self.emit
@@ -132,10 +133,30 @@ impl PrintC {
         }
     }
 
+    /// (unlace `godeferexit`) Print the deferred calls that run at the `RETURN` `ret`, one
+    /// statement line each, before the return. Each line ends its own line, so the return
+    /// keeps its statement indent.
+    pub(super) fn emit_exit_calls(&mut self, fd: &Funcdata, arch: &Architecture, ret: OpId) {
+        self.godefer_exit_done.insert(ret);
+        for call in super::super::godefer_exits::exit_call_lines(fd, arch, ret) {
+            self.emit.print(call.as_str(), SyntaxHighlight::NoColor);
+            self.emit
+                .print(self.lang().kw_semicolon, SyntaxHighlight::NoColor);
+            self.emit.tag_line();
+        }
+    }
+
     /// C++ `PrintC::emitStatement` (printc.cc:2361).
     pub(super) fn emit_statement(&mut self, fd: &Funcdata, arch: &Architecture, inst: OpId) {
         // C++ `emit->beginStatement(inst)`: the statement's root op — `opref =
         // inst->getTime()`, the `<ast>` `<seqnum uniq>` a client clicks to.
+        if fd
+            .obank()
+            .get(inst)
+            .is_some_and(|o| o.code() == OpCode::CPUI_RETURN)
+        {
+            self.emit_exit_calls(fd, arch, inst);
+        }
         let stmt_markup = self.op_markup(fd, inst);
         let id = self.emit.begin_statement(&stmt_markup);
         self.emit_expression_ir(fd, arch, inst);
@@ -278,26 +299,28 @@ impl PrintC {
         // INT_ADD(x, -c), so this restores the source's subtraction form.
         if opc == OpCode::CPUI_INT_ADD
             && let Some(v) = fd.vbank().get(in1)
-                && v.is_constant() && fd.vn_high_display_format(in1) == 0 {
-                    let ct = fd.vn_type_read_facing(in1, op);
-                    let sz = v.get_size();
-                    let mask = calc_mask(sz);
-                    let val = v.get_offset() & mask;
-                    let topbit = (mask >> 1) + 1;
-                    if ct.get_metatype() == crate::dtype::type_metatype::TYPE_INT
-                        && !ct.is_char_print()
-                        && !ct.is_enum_type()
-                        && (val & topbit) != 0
-                        && val != topbit
-                    {
-                        let mag = (!val).wrapping_add(1) & mask;
-                        self.push_op(&tokens::MINUSEQUAL, Some(op_key(op)));
-                        let (lhs, lhs_op) = self.inplace_target(fd, (in0, op), (out, stmt));
-                        self.push_vn_explicit_ir(fd, arch, lhs, lhs_op);
-                        self.push_constant_ir_fmt_sign(mag, sz, op, 0, true);
-                        return true;
-                    }
-                }
+            && v.is_constant()
+            && fd.vn_high_display_format(in1) == 0
+        {
+            let ct = fd.vn_type_read_facing(in1, op);
+            let sz = v.get_size();
+            let mask = calc_mask(sz);
+            let val = v.get_offset() & mask;
+            let topbit = (mask >> 1) + 1;
+            if ct.get_metatype() == crate::dtype::type_metatype::TYPE_INT
+                && !ct.is_char_print()
+                && !ct.is_enum_type()
+                && (val & topbit) != 0
+                && val != topbit
+            {
+                let mag = (!val).wrapping_add(1) & mask;
+                self.push_op(&tokens::MINUSEQUAL, Some(op_key(op)));
+                let (lhs, lhs_op) = self.inplace_target(fd, (in0, op), (out, stmt));
+                self.push_vn_explicit_ir(fd, arch, lhs, lhs_op);
+                self.push_constant_ir_fmt_sign(mag, sz, op, 0, true);
+                return true;
+            }
+        }
         self.push_op(tok, Some(op_key(op)));
         let (lhs, lhs_op) = self.inplace_target(fd, (in0, op), (out, stmt));
         self.push_vn_explicit_ir(fd, arch, lhs, lhs_op);

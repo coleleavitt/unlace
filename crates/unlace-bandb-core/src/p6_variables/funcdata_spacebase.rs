@@ -691,6 +691,9 @@ impl FuncdataSpacebaseExt for Funcdata {
             .unlace_options
             .get::<unlace_middle::straightenpairs::StraightenPairs>()
             .0;
+        if state.straighten_pairs {
+            state.wide_access = wide_stack_accesses(self);
+        }
         self.gather_varnodes(&space, &mut state);
         // gatherOpen(*fd): the open/array references the alias checker finds.
         let unbounded = self.gather_open(&space, &mut state, bounds.as_ref());
@@ -2209,4 +2212,42 @@ pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.build_alias_checker_deferred = Some(Funcdata::build_alias_checker_deferred);
     hooks.stack_slot_aliased = Some(stack_slot_aliased);
     hooks.scope_local_mark_not_mapped = Some(Funcdata::scope_local_mark_not_mapped);
+}
+
+/// (unlace `straightenpairs`) The signed frame offsets where an 8-byte LOAD or
+/// STORE of a direct frame address starts: the pointer resolves to a frame
+/// address with no index term, and the accessed value is 8 bytes.
+fn wide_stack_accesses(fd: &Funcdata) -> std::collections::BTreeSet<i64> {
+    let mut out = std::collections::BTreeSet::new();
+    for code in [OpCode::CPUI_LOAD, OpCode::CPUI_STORE] {
+        let ops: Vec<OpId> = fd.obank().iter_code(code).collect();
+        for id in ops {
+            let Some(op) = fd.obank().get(id) else {
+                continue;
+            };
+            let size = match code {
+                OpCode::CPUI_LOAD => op
+                    .get_out()
+                    .and_then(|v| fd.vbank().get(v))
+                    .map(|v| v.get_size()),
+                _ => op
+                    .get_in(2)
+                    .and_then(|v| fd.vbank().get(v))
+                    .map(|v| v.get_size()),
+            };
+            if size != Some(8) {
+                continue;
+            }
+            let Some(ptr) = op.get_in(1) else {
+                continue;
+            };
+            let Some(frame) = crate::stackranges::frame_address(fd, ptr) else {
+                continue;
+            };
+            if frame.terms.is_empty() {
+                out.insert(frame.offset);
+            }
+        }
+    }
+    out
 }

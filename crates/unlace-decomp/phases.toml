@@ -3843,6 +3843,28 @@ live_true = "on"
 live_false = "off"
 
 [[settable]]
+option = "hideframekinds"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P6"
+subphase = "frame-kinds"
+strength = "HARD"
+rewind = "P6"
+issue = "#1339"
+summary = "Leave callee-saved stash and Microsoft x64 shadow-space frame slots out of the variables report."
+use_when = "Enable when the variables report lists a saved register (rbx, rsi, rdi, r12-r15 entry values) or the Win64 home area as a local. Default off: the slots are still recovered and kept in the frame, only the report omits them."
+example = "option hideframekinds on"
+source_decompiler = "unlace"
+inspiration = "Unlace #1339: frame slot kinds"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = "a saved register is listed as a local variable in the variables report|a Microsoft x64 shadow-space slot is listed as a local variable in the variables report"
+live_field = "hide_frame_kinds"
+live_true = "on"
+live_false = "off"
+
+[[settable]]
 option = "budgetgoto"
 values = "on|off"
 default = "off"

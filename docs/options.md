@@ -2267,6 +2267,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P6/alias-facets · unlace · opt-in-tool · #810
 - **Example:** `option stackviews on`
 
+### `hideframekinds` -- on | off, default `off`
+
+- **Symptoms:** a saved register is listed as a local variable in the variables report; a Microsoft x64 shadow-space slot is listed as a local variable in the variables report.
+- **What it does:** Leave callee-saved stash and Microsoft x64 shadow-space frame slots out of the variables report.
+- **When to flip:** Enable when the variables report lists a saved register (rbx, rsi, rdi, r12-r15 entry values) or the Win64 home area as a local. Default off: the slots are still recovered and kept in the frame, only the report omits them.
+- **Where / provenance:** P6/frame-kinds · unlace · opt-in-tool · #1339
+- **Example:** `option hideframekinds on`
+
 ### `budgetgoto` -- on | off, default `off`
 
 - **Symptoms:** a budget-stopped function prints an empty body; decompilation failed warning with no recovered code.

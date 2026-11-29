@@ -697,10 +697,22 @@ fn partial_copy_shadow_reads_zero_above_bit_63_of_a_wide_constant() {
 
 #[test]
 fn frame_slot_kind_offset_rule_without_layout() {
-    assert_eq!(FrameSlotKind::classify(-8, 8), FrameSlotKind::Local);
-    assert_eq!(FrameSlotKind::classify(0, 8), FrameSlotKind::ReturnAddress);
-    assert_eq!(FrameSlotKind::classify(7, 8), FrameSlotKind::ReturnAddress);
-    assert_eq!(FrameSlotKind::classify(8, 8), FrameSlotKind::StackArg);
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(-8, 8, &[], 0),
+        FrameSlotKind::Local
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(0, 8, &[], 0),
+        FrameSlotKind::ReturnAddress
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(7, 8, &[], 0),
+        FrameSlotKind::ReturnAddress
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(8, 8, &[], 0),
+        FrameSlotKind::StackArg
+    );
 }
 
 #[test]

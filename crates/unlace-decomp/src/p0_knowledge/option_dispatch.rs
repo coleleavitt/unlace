@@ -233,6 +233,7 @@ unlace_options! { self, p1;
     "readonlycalls" => registered!(crate::heritage::ReadonlyCalls),
     "persistcalls" => registered!(crate::heritage::PersistCalls),
     "stackviews" => registered!(crate::coreoptions::StackViews),
+    "hideframekinds" => registered!(crate::coreoptions::HideFrameKinds),
     "budgetgoto" => registered!(crate::coreoptions::BudgetGoto),
     "memsetrecover" => registered!(crate::memsetsequence::MemsetRecover),
     "rodatastring" => registered!(crate::rodatastring::RodataString),

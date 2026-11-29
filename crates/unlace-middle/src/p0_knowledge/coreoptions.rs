@@ -368,6 +368,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `hideframekinds`) Leave callee-saved stash and Microsoft x64 shadow-space frame
+    /// slots out of the `variables` report.
+    HideFrameKinds,
+    "hideframekinds",
+    "Hide saved-register and shadow-space frame slots",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace `budgetgoto`) On a budget stop, print the recovered flow as goto-structured
     /// blocks under the failure warning instead of an empty body.
     BudgetGoto,

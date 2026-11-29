@@ -206,11 +206,19 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
             csr_writer = Some(id);
             csr_vn = csr_vn.or(out);
         } else if let Some(vn) = csr_in {
-            if read_op.is_some() {
-                return false;
-            }
-            read_op = Some(id);
             csr_vn = csr_vn.or(Some(vn));
+            // A read whose result goes to x0 is the copy csrw lowers to: it is dead,
+            // so it stays as it lifted.
+            let to_x0 = in_space(fd, out, "register")
+                && out
+                    .and_then(|o| fd.vbank().get(o))
+                    .is_some_and(|v| v.get_offset() == 0);
+            if !to_x0 {
+                if read_op.is_some() {
+                    return false;
+                }
+                read_op = Some(id);
+            }
         }
     }
     if read_op.is_none() && csr_writer.is_none() {
@@ -239,6 +247,7 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
     let old_value: Vec<VarnodeId> = read_op
         .and_then(|r| fd.obank().get(r))
         .and_then(|o| o.get_out())
+        .filter(|&o| !in_space(fd, Some(o), "register"))
         .into_iter()
         .collect();
     let (mode, combining) = match csr_writer {
@@ -274,15 +283,7 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
                 })
         }),
         (None, None) => None,
-    }
-    .map(
-        |vn| match (mode, def_in(f, ops, vn).and_then(|d| f.obank().get(d))) {
-            (CsrWrite::Clear, Some(def)) if def.code() == OpCode::CPUI_INT_NEGATE => {
-                def.get_in(0).unwrap_or(vn)
-            }
-            _ => vn,
-        },
-    );
+    };
     if let Some(r) = read_op {
         let read_id = fd.new_constant(4, u64::from(builtin(CsrForm::Read)));
         let csr_const = fd.new_constant(4, csr_number);

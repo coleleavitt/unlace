@@ -154,6 +154,13 @@ pub struct IfaceDecompData {
         String,
         Vec<(unlace_base::address::Address, unlace_base::types::uint4)>,
     >,
+    /// (unlace `--assert noprop`) The instruction addresses whose definition is not
+    /// copied forward, keyed by function name; re-seeded onto each decompile's
+    /// prior names (`PriorNames::noprop`).
+    pub pending_noprop: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeSet<unlace_base::address::Address>,
+    >,
     /// The `override indirect <callsite> <callee>` commands given, keyed by
     /// function name, as `(call site, callee as typed)`: what a refusal after
     /// the decompile is reported against. The facts themselves are parked on
@@ -400,6 +407,7 @@ impl IfaceDecompData {
         self.pending_prototypes.clear();
         self.pending_prototype_entries.clear();
         self.pending_flow_overrides.clear();
+        self.pending_noprop.clear();
         self.pending_callee_overrides.clear();
         self.pending_proto_overrides.clear();
         self.pending_param_maps.clear();
@@ -2575,6 +2583,11 @@ decomp_command!(
             carried
         };
         let prior_names = dcp_mut(status)?.local_names_for_rebuild();
+        let noprop = dcp_mut(status)?
+            .pending_noprop
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
         let (check_lines, expected) = {
             let dcp = dcp_mut(status)?;
             let pending = std::mem::take(&mut dcp.pending_local_checks);
@@ -2708,6 +2721,8 @@ decomp_command!(
         // whole-binary loop (`project::decompile_targets`) run the identical
         // pipeline — including the FormatStringAnalyzer half-B override /
         // re-decompile loop, which used to live only here.
+        let mut prior_names = prior_names;
+        prior_names.noprop = noprop;
         *prog
             .arch_mut()
             .unlace_tables
@@ -3968,6 +3983,25 @@ decomp_command!(
 );
 
 decomp_command!(
+    /// (unlace `--assert`) `noprop <addr>`: the definition at this instruction is not
+    /// copied forward by propagation (`RulePropagateCopy` declines its COPY). The
+    /// address is stashed by function name, like `override flow`.
+    IfcNoprop,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        if dcp_mut(status)?.fd.is_none() {
+            return Err(IfaceError::execution("No function selected"));
+        }
+        let dcp = dcp_mut(status)?;
+        let prog = dcp.conf.as_ref().expect("conf present when fd present");
+        let (addr, _size) = parse_input_code_address(prog, s).map_err(IfaceError::parse)?;
+        let fname = dcp.fd.as_ref().expect("fd present").get_name().to_string();
+        dcp.pending_noprop.entry(fname).or_default().insert(addr);
+        status.out("Successfully added noprop\n");
+        Ok(())
+    }
+);
+
+decomp_command!(
     /// (unlace) `override indirect <callsite> <name|address>`: the indirect call
     /// at `<callsite>` goes to that function ([`crate::calleeoverride`]).
     /// Not a C++ command, so [`crate::console::register_unlace_commands`]
@@ -4942,6 +4976,7 @@ pub fn register_decomp_commands(status: &mut IfaceStatus) {
     status.register_com(Box::new(IfcRetype), &["retype"]);
     status.register_com(Box::new(IfcRemove), &["remove"]);
     status.register_com(Box::new(IfcIsolate), &["isolate"]);
+    status.register_com(Box::new(IfcNoprop), &["noprop"]);
     status.register_com(Box::new(IfcLockPrototype), &["prototype", "lock"]);
     status.register_com(Box::new(IfcUnlockPrototype), &["prototype", "unlock"]);
     status.register_com(Box::new(IfcCommentInstr), &["comment", "instruction"]);

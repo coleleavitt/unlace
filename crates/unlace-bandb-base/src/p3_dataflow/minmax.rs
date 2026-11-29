@@ -111,6 +111,42 @@ impl Rule for RuleMinMax {
     }
 
     fn apply_op(&mut self, op: OpId, data: &mut Funcdata) -> int4 {
+        {
+            let def_code = |vn: VarnodeId| -> String {
+                match data.vbank().get(vn).and_then(|v| v.get_def()) {
+                    Some(d) => format!("{:?}", data.obank().get(d).map(|o| o.code())),
+                    None => "nodef".to_string(),
+                }
+            };
+            if let Some(o) = data.obank().get(op) {
+                let (x, y) = (o.get_in(0), o.get_in(1));
+                let code = o.code();
+                if matches!(code, OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB) {
+                    let xs = x.map(|v| def_code(v)).unwrap_or_default();
+                    let ys = y.map(|v| def_code(v)).unwrap_or_default();
+                    let mut inner = String::new();
+                    if let Some(yv) = y {
+                        if let Some(d) = data.vbank().get(yv).and_then(|v| v.get_def()) {
+                            if let Some(od) = data.obank().get(d) {
+                                for k in 0..od.num_input() {
+                                    if let Some(iv) = od.get_in(k) {
+                                        inner.push_str(&format!(" [{}]", def_code(iv)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    eprintln!(
+                        "MINMAXDBG {:?} in0={} in1={} y-inputs={} opmatch={}",
+                        code,
+                        xs,
+                        ys,
+                        inner,
+                        minmax_call(data, op).is_some()
+                    );
+                }
+            }
+        }
         if !data.get_arch().unlace_options.get::<MinMax>().0 {
             return 0;
         }

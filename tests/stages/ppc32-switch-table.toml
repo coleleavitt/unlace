@@ -1,0 +1,47 @@
+# PowerPC 32-bit switch-table recovery (issue #1155, PPC switch-table shape).
+#
+# Two hand-written 8-case switches, assembled for PowerPC32 big-endian with
+# zig cc (powerpc-linux-musl, static, nostdlib, entry _start). Bytes are
+# inlined below, so no binary fixture is committed.
+#
+#   sw_abs (0x200d4): non-PIC shape. cmplwi/bgt bound check, lis/addi table
+#     base (.Ltab_abs in .rodata at 0x100b4), slwi, lwzx absolute entries,
+#     mtctr, bctr.
+#   sw_pic (0x2013c): PIC shape. bcl/mflr base, addis/addi to the table at
+#     0x201b0 inside .text, slwi, lwzx relative entries, add to the base,
+#     mtctr, bctr.
+#
+# Each case loads a distinct constant (100..107 for sw_abs, 200..207 for
+# sw_pic) and branches to one shared blr. The default loads -1.
+#
+# Pass 1 decompiles sw_abs, pass 2 decompiles sw_pic.  Expected: each pass
+# recovers one switch over the case values 0..7 with a default.
+
+[image]
+arch = 'PowerPC:BE:32:default'
+symbols = [
+    { space = 'ram', offset = '0x200d4', name = 'sw_abs' },
+    { space = 'ram', offset = '0x2013c', name = 'sw_pic' },
+    { space = 'ram', offset = '0x201d0', name = '_start' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100b4'
+hex = '000200f4000200fc000201040002010c000201140002011c000201240002012c'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x200d4'
+hex = '280300074181005c3d200001392900b45460103a7c09002e7c0903a64e8004203860006448000040386000654800003838600066480000303860006748000028386000684800002038600069480000183860006a480000103860006b480000083860ffff4e8000202803000741810068429f00057d2802a63d290000392900685460103a7c09002e7c004a147c0903a64e800420386000c848000040386000c948000038386000ca48000030386000cb48000028386000cc48000020386000cd48000018386000ce48000010386000cf480000083860ffff4e800020ffffffb8ffffffc0ffffffc8ffffffd0ffffffd8ffffffe0ffffffe8fffffff0386000014bffff014bffff6548000000'
+
+[script]
+commands = [
+    'lo fu sw_abs',
+    'decompile',
+    'print C',
+    'lo fu sw_pic',
+    'decompile',
+    'print C',
+    'quit',
+]

@@ -13,7 +13,6 @@
 //! detection-driven `auto` path over a genuine Go image (the
 //! `verify_go_morestack` pattern, same hermetic build recipe).
 
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use unlace_console::engine::{ConsoleProgram, bootstrap_from_object};
@@ -22,12 +21,7 @@ use unlace_console::ifacedecomp::{
 };
 use unlace_console::ifaceterm::ConsoleCommands;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 /// `true` if a runnable `go` toolchain is on PATH.
 fn go_available() -> bool {
@@ -246,19 +240,15 @@ fn program_store_count(code: &str) -> usize {
     // Phantom thunk-register locals (`unsigned long *v5; // r11`).
     let mut bufvars: Vec<String> = Vec::new();
     for l in &lines {
-        if let Some((decl, comment)) = l.split_once("//") {
-            if comment.contains("r11") && decl.trim_end().ends_with(';') {
-                if let Some(tok) = decl
+        if let Some((decl, comment)) = l.split_once("//")
+            && comment.contains("r11") && decl.trim_end().ends_with(';')
+                && let Some(tok) = decl
                     .trim_end()
                     .trim_end_matches(';')
-                    .split(|c: char| !c.is_alphanumeric() && c != '_')
-                    .filter(|t| !t.is_empty())
-                    .last()
+                    .split(|c: char| !c.is_alphanumeric() && c != '_').rfind(|t| !t.is_empty())
                 {
                     bufvars.push(tok.to_string());
                 }
-            }
-        }
     }
     let mut n = 0;
     for (i, l) in lines.iter().enumerate() {

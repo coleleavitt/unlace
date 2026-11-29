@@ -7,6 +7,7 @@
 //!      the committed C++ `decomp_test_dbg` (under `decompiler/cpp/`) with
 //!      `UNLACE_DUMP=1`, slicing the `===UNLACE_DUMP_BEGIN===..===UNLACE_DUMP_MID===`
 //!      block,
+//!
 //! then **byte-compares** the two and reports how many match.
 //!
 //! ## What this gate establishes (the honest measurement)
@@ -14,7 +15,7 @@
 //! The W10 measurement (recorded as LOSS-130) discovered the dominant parity
 //! blocker is **NOT** in the printer.  The PrintC RPN body *engine* (push_op /
 //! push_atom / op_binary / op_unary / emit_op / emit_atom / parentheses) is now
-//! ported and unit-tested byte-faithfully (see `printc.rs` tests).  But the
+//! ported and unit-tested byte-faithfully (see `printc/` tests).  But the
 //! merged tree's **decompilation passes** (heritage / simplification / merge /
 //! type + proto recovery / block structuring) are seam stubs: after the
 //! universalAction pipeline runs, the IR reaching the printer is *raw lifted
@@ -67,12 +68,7 @@ const FIXTURES: &[(&str, &str)] = &[
     ("condexesub", "func"),
 ];
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 // ===========================================================================
 // Datatest XML parsing (subset of decompile_e2e).

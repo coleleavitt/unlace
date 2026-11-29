@@ -14,7 +14,7 @@
 //! two symbol tables and the engine installs each as a named `undefined<size>`
 //! global (DIV-76, GH-184) at the `read symbols` commit.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use unlace_console::engine::bootstrap_from_object;
 use unlace_console::ifacedecomp::{
@@ -22,12 +22,7 @@ use unlace_console::ifacedecomp::{
 };
 use unlace_console::ifaceterm::ConsoleCommands;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 fn fixture() -> PathBuf {
     repo_root().join("crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64")
@@ -43,7 +38,7 @@ fn faillog() -> PathBuf {
 
 /// Bootstrap `bin`, commit the analysis facts, run `load_cmd` + decompile, and
 /// return the captured C.
-fn decompile_bin(bin: &PathBuf, load_cmd: &str) -> String {
+fn decompile_bin(bin: &Path, load_cmd: &str) -> String {
     let root = repo_root();
     let specs = root.join("specs");
     let spec_roots = vec![specs.to_str().unwrap().to_string()];

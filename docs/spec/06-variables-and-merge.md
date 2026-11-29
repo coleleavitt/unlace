@@ -1394,7 +1394,7 @@ have and dropped. `unlace-console/src/assertions.rs (expected_locals)` records,
 per local a batch touched, the name it must be declared under and the type the
 last `type` gave it, and `assertions.rs (check_printed)` finds each in the C the
 replay printed by the declaration the printer emitted for it
-(`p9_emit/printc.rs (declared_locals)`): the declaration of the HighVariable
+(`p9_emit/printc/ (declared_locals)`): the declaration of the HighVariable
 the replay gave the directive to (`stablenames.rs (directive_targets)`),
 else one the naming pass gave the expected name and no other directive took; a
 parameter is read from the signature. A replay records a local printed under
@@ -1422,7 +1422,7 @@ name, so a directive naming it answered `No symbol named: score_1` (and the
 shared one `More than one symbol named: dup (2)`), although the output and the
 "applied as" note offered exactly that edit. When an identifier resolves to no
 local, or to more than one, `unlace-console/src/hightarget.rs (resolve_shown)` prints the
-function with a printer of its own (`printc.rs (declarations_of)`), after
+function with a printer of its own (`printc/ (declarations_of)`), after
 giving each local the batch has renamed so far its new name, so it reads the
 names the next decompile shows, and takes the one local declared under the
 identifier: a local the batch renamed through the Symbol the earlier directive
@@ -1542,6 +1542,15 @@ push slot as a dead local assignment of the parameter. The same
 mechanism (`crates/unlace-middle/src/p6_variables/varmap.rs
 (ScopeLocal::mark_not_mapped)`) later excludes an unaliased return-value
 staging slot (`funcdata_spacebase.rs (Funcdata::check_unaliased_return)`).
+
+**Saved slots that escape.** A saved-register COPY does not mark its slot not-mapped when a
+direct pointer lands inside it. A direct pointer is a stack-pointer-derived value with a constant
+offset and no variable index (`Funcdata::direct_alias_offsets`, `slot_holds_direct_alias`).
+Compilers that allocate a local by pushing a register (`push {r7,lr}`) pass the address of that
+slot to a callee, so the slot holds a variable and stays mapped. A pointer built with a variable
+index (an array access) does not count. The change renames what prints for such slots and is not
+an option: the old exclusion let a callee write through the pointer while the caller still
+propagated the old value across the call.
 
 `savedregisterspills.rs (ActionRestrictLocalSavedLanes)` handles the
 split-lane case the exact-width pass cannot see: SLEIGH may represent a
@@ -1695,7 +1704,7 @@ register-resident DWARF local as a miss. `extract_variables` appends a fourth
 section,
 `crates/unlace-emit/src/p9_emit/reglocals.rs
 (register_locals)`: the declarations the printer emitted for the function
-(`printc.rs (DeclaredLocal)`), in declaration order, minus every declaration whose
+(`printc/ (DeclaredLocal)`), in declaration order, minus every declaration whose
 printed name a parameter or frame row already carries and every one that is
 stack storage. That is a HighVariable bound to a stack Symbol, with stack
 storage only, with only the address constants of a frame object, or with a

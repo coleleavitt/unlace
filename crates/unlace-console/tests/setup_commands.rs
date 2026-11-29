@@ -11,7 +11,6 @@
 //! resolves, a volatile range is set, a context default is painted, a comment is
 //! recorded.
 
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use unlace_console::engine::{ConsoleProgram, bootstrap_from_file};
@@ -24,12 +23,7 @@ use unlace_console::interface::IfaceStatus;
 use unlace_decomp::dtype::type_metatype;
 use unlace_decomp::varnode::varnode_flags;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 /// Bootstrap the 8051 `boolless` corpus into a [`ConsoleProgram`].
 fn boot_program() -> ConsoleProgram {
@@ -262,7 +256,7 @@ fn comment_instr_records_a_comment() {
 // commit reported "passing 3/675 -> 19/675" datatests under `UNLACE_ENGINE=rust`,
 // but every one of those 19 passes is a `min="0" max="0"` NEGATIVE match that
 // the empty-body PrintC stub satisfies vacuously — the W9-emit RPN/Emit seam
-// (`printc.rs` emits `/* WARNING: body emission is the W9-emit RPN/Emit seam */`
+// (`printc/` emits `/* WARNING: body emission is the W9-emit RPN/Emit seam */`
 // as the whole function body, see LOSS-130).  None of the 19 demonstrate
 // oracle-matching C; the corresponding `min="1"` POSITIVE assertions all FAIL.
 //

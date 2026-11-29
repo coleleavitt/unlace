@@ -34,8 +34,8 @@
 //! (`push rbp; mov rsp,rbp; mov edi,-0x14(rbp); ...`) is byte-for-byte the SAME
 //! mnemonic shape as `h0..h23`, so it matches a function-start fingerprint shared by
 //! >= 4 discovered functions; and it disassembles into a valid subroutine (a clean
-//! `ret`, 11 instructions). It is emitted as a discovered `entries` fact →
-//! registered as `sub_13ae`.
+//! > `ret`, 11 instructions). It is emitted as a discovered `entries` fact →
+//! > registered as `sub_13ae`.
 //!
 //! The assertions (the before/after):
 //!  - **flags ON** (`--option listing on --option aif on`): the gap-walk runs over
@@ -62,12 +62,7 @@ use unlace_console::ifacedecomp::{
 };
 use unlace_console::ifaceterm::ConsoleCommands;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+use unlace_testkit::repo_root;
 
 fn fixture() -> PathBuf {
     repo_root().join("crates/unlace-analysis/tests/fixtures/aif_gap_x86_64")

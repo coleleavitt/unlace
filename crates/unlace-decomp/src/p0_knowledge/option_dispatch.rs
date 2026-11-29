@@ -302,6 +302,7 @@ unlace_options! { self, p1;
     "guardarm" => registered!(crate::ifnoexit::GuardArm),
     "loopcondhoist" => registered!(crate::ifnoexit::LoopCondHoist),
     "loopcontinue" => registered!(crate::loopcontinue::LoopContinue),
+    "loopexitmerge" => registered!(crate::loopexitmerge::LoopExitMerge),
     "postinc" => registered!(crate::coreoptions::PostIncrement),
     "containerof" => registered!(crate::containerof::ContainerOf),
     "stringhashcase" => registered!(crate::stringhashcase::StringHashCase),

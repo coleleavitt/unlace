@@ -2513,6 +2513,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P8/goto-quality · unlace · structure-recovery · server-main-nested-retry-loops
 - **Example:** `option loopcontinue on`
 
+### `loopexitmerge` -- on | off, default `off`
+
+- **Symptoms:** goto out of while(1) where the loop also breaks on the same condition; code after a loop re-tests the loop's own exit condition; goto label_N; after a while(1) loop that exits by break on the same test.
+- **What it does:** Merge a loop's second exit into its breaks: an infinite loop whose every break sits in one arm of an if and whose one goto sits in the other, with both arms holding only gotos and ifs, has the goto turned into a break and an if that re-tests the condition printed right after the loop. The arms write nothing, so the condition still holds its exit value there. Runs on the finished C tree before the labels are set.
+- **When to flip:** A loop's goto exit and its break exits test the same condition and the code after the loop re-tests it (the SAILR jump-threading shape). Off by default: the rewrite is not yet measured on the decbench corpus; flip it on to measure.
+- **Where / provenance:** P8/goto-quality · unlace · structure-recovery · inspired by the SAILR loop-exit merge
+- **Example:** `option loopexitmerge on`
+
 ### `regionlooprefine` -- on | off, default `on`
 
 - **Symptoms:** goto-heavy multi-exit loop where angr recovers a clean while/for with break/continue; irreducible or multi-latch loop falls back to raw gotos instead of folding; secondary loop exits rendered as gotos rather than break statements.

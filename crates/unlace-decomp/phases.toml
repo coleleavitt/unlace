@@ -4704,6 +4704,24 @@ tier = "transform"
 symptoms = "one source loop emitted as multiple nested infinite loops|early continues emitted as retry loops|accept and fork retries obscure a server's main loop|goto label_N; inside a while loop where label_N: is the loop condition|a do-while body jumps to an empty label in front of the loop test"
 
 [[settable]]
+option = "loopexitmerge"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P8"
+subphase = "goto-quality"
+strength = "HARD"
+rewind = "P8"
+summary = "Merge a loop's second exit into its breaks: an infinite loop whose every break sits in one arm of an if and whose one goto sits in the other, with both arms holding only gotos and ifs, has the goto turned into a break and an if that re-tests the condition printed right after the loop. The arms write nothing, so the condition still holds its exit value there. Runs on the finished C tree before the labels are set."
+use_when = "A loop's goto exit and its break exits test the same condition and the code after the loop re-tests it (the SAILR jump-threading shape). Off by default: the rewrite is not yet measured on the decbench corpus; flip it on to measure."
+example = "option loopexitmerge on"
+source_decompiler = "unlace"
+inspiration = "Phoenix/SAILR loop-exit merge (archived unlace-struct loop_exit_merge.rs, merge_loop_exits)"
+change_kind = "structure-recovery"
+tier = "transform"
+symptoms = "goto out of while(1) where the loop also breaks on the same condition|code after a loop re-tests the loop's own exit condition|goto label_N; after a while(1) loop that exits by break on the same test"
+
+[[settable]]
 option = "regionlooprefine"
 values = "on|off"
 default = "on"

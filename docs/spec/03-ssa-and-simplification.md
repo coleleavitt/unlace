@@ -4305,6 +4305,9 @@ definitions gives up the same way. Two sides with the same base decide `==` and
 The rule runs when either this option or `opaquepredicate` is on; the
 `CBRANCH` identical-arms proof still needs `opaquepredicate`.
 
+**sccp** —
+`crates/unlace-bandb/src/p3_dataflow/sccpfold.rs` (`ActionSccpFold`, group `unreachable`, run right after `ActionDeterminedBranch`), over the solver in `crates/unlace-bandb-base/src/p3_dataflow/sccp.rs`. With `option sccp on` (default off) the function is lowered to a graph of its values, blocks and terminators. Copies, phis, and the integer arithmetic and comparisons (`INT_ADD` through `INT_LESSEQUAL`, `INT_2COMP`, `INT_NEGATE`, `INT_ZEXT`) become operations evaluated on unsigned values and wrapped to their output width; every other output, such as a LOAD, a call result or a function input, is unknown. A CBRANCH takes only the arm its constant condition selects, and a phi meets only the inputs that arrive over an executable edge. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. A function with a block that has more than two successors, or two without a CBRANCH, is left unchanged, as is any function during jump-table recovery. A constant that reaches a join only through a dead arm is caught, which `condconst` and `ActionDeterminedBranch` cannot see. Not yet done: the symbolic base-plus-offset lattice from issue #1347 (the comparison-level part is `opaqueoffset`), and the datatest and speed measurement before any default change.
+
 **opaquepredicate** —
 `crates/unlace-bandb/src/p3_dataflow/opaquepredicate.rs
 (RuleOpaquePredicate)`, oppool1, fires on INT_EQUAL, INT_NOTEQUAL, INT_LESS,

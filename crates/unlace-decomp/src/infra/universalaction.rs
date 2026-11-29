@@ -1520,6 +1520,10 @@ pub fn universal_sched_hooked(
                 rules: oppool2_rules,
             },
             act!(ActionDeterminedBranch::boxed("unreachable")),
+            // (unlace) option `sccp` (default off): sever the branches sparse
+            // conditional constant propagation proves constant, then the
+            // unreachable collector below removes the blocks they leave.
+            act!(crate::sccpfold::ActionSccpFold::boxed("unreachable")),
             act!(ActionUnreachable::boxed("unreachable")),
             act!(ActionNodeJoin::boxed("nodejoin")),
             act!(Box::new(crate::condexe::ActionConditionalExe::new(

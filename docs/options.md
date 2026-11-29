@@ -706,6 +706,9 @@ Three tiers:
 | a peel check compares sp + N with sp + M | [`opaqueoffset`](#opaqueoffset----off--on-default-off) |
 | a goto into a loop whose guard compares two stack-relative addresses | [`opaqueoffset`](#opaqueoffset----off--on-default-off) |
 | a compare of two stack-relative addresses is printed as a test | [`opaqueoffset`](#opaqueoffset----off--on-default-off) |
+| a join keeps a branch whose constant comes only from a dead arm | [`sccp`](#sccp----off--on-default-off) |
+| a branch on a value that is constant on every live path is printed | [`sccp`](#sccp----off--on-default-off) |
+| a guard that a dead phi input decides is printed as a test | [`sccp`](#sccp----off--on-default-off) |
 | callee result handed to the next call as its argument is lost | [`callresultuse`](#callresultuse----off--on--all-default-off) |
 | objective-c receiver or argument that is the previous message's result is dropped | [`callresultuse`](#callresultuse----off--on--all-default-off) |
 | retained object passed to a message and then released loses the message's receiver | [`callresultuse`](#callresultuse----off--on--all-default-off) |
@@ -3158,6 +3161,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** Enable on compiled code whose loop guards or peel checks compare two stack-relative addresses, when a peeled loop prints as a goto into the loop. Leave off to keep the comparison visible, or to match the binary's control-flow graph block for block.
 - **Where / provenance:** P3/simplification-quiescence · unlace · structure-recovery · unlace-opaque-offset
 - **Example:** `option opaqueoffset on`
+
+### `sccp` -- off | on, default `off`
+
+- **Symptoms:** a join keeps a branch whose constant comes only from a dead arm; a branch on a value that is constant on every live path is printed; a guard that a dead phi input decides is printed as a test.
+- **What it does:** Sever the conditional branches that sparse conditional constant propagation proves constant on every executable path. The solver (`unlace_bandb_base::sccp`, after Wegman and Zadeck) keeps a Top, constant or Bottom value for every SSA value together with the CFG edges that can execute: a branch on a constant takes only its arm, and a phi meets only the inputs that arrive over an executable edge. A value that is constant once a dead arm is discounted therefore folds, which the equality-only `condconst` and `determinedbranch` cannot see. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. The solve covers copies, phis, integer arithmetic and unsigned integer comparisons, each wrapped to its own width. A LOAD, a call result or a function input stays unknown, a function with a switch is left alone, and the action stands down during jump-table recovery.
+- **When to flip:** Enable on compiled code where a join keeps a branch whose condition is the same constant on every path that reaches it, or where a constant reaches a join only through an arm another constant branch kills. Leave off to keep the branch visible, or to match the binary's control-flow graph block for block.
+- **Where / provenance:** P3/simplification-quiescence · unlace · structure-recovery · unlace-sccp
+- **Example:** `option sccp on`
 
 ### `callresultuse` -- off | on | all, default `off`
 

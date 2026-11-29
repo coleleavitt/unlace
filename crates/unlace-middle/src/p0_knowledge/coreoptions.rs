@@ -24,6 +24,17 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `sccp`) Sever the conditional branches that sparse conditional
+    /// constant propagation proves constant on every executable path
+    /// (`unlace-bandb`, `p3_dataflow/sccpfold.rs`).
+    Sccp,
+    "sccp",
+    "Sparse conditional constant propagation over the branches",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) `option ptrauthtrap`: cut the branch into each arm64e
     /// pointer-auth failure trap whose guard is the return-address bit test.
     /// Default on.

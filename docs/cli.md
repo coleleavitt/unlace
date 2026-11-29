@@ -3344,6 +3344,17 @@ apply to `unlace functions` — which never spawns a pool — exactly as they do
   side and misses it on the other will move the document for reasons that have
   nothing to do with the lanes.
 
+## `unlace slice` — the program slice of one value at one point
+
+`unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]`
+decompiles the function, then asks the console for the backward slice (default) or the forward slice
+(`--forward`) of one value at the point `0xaddr`. The value is named by its offset and size in its
+address space (`ram:0x10:8`, or `0x10:8` for any space). The slice is over the decompiled SSA def-use
+graph and reports the ops and values it reaches on stderr as `[unlace slice]` lines. The C output is
+printed exactly as `unlace decompile` prints it, so the subcommand does not change decompile output.
+The point must be an op that reads or defines the value; otherwise the command reports no matching
+varnode.
+
 ## `unlace map` — which instructions a span came from, and what an address printed
 
 ```bash

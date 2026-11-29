@@ -138,6 +138,38 @@ impl WithheldPrototypes {
     }
 }
 
+/// The stack locals a re-decompile did not map because they overlap a mapping
+/// the previous decompile made, per function entry. The drive names each one as a
+/// `mapreject:` warning when `honestgaps` is on.
+#[derive(Default)]
+pub struct RejectedMappings {
+    pub at: BTreeMap<u64, Vec<String>>,
+}
+
+impl RejectedMappings {
+    /// Forget the notes of the function at `entry` before it is decompiled again.
+    pub fn reset(&mut self, entry: u64) {
+        self.at.remove(&entry);
+    }
+
+    /// Note one local not mapped in the function at `entry`.
+    pub fn record(&mut self, entry: u64, text: String) {
+        self.at.entry(entry).or_default().push(text);
+    }
+
+    /// The notes of the function at `entry`.
+    pub fn lookup(&self, entry: u64) -> Vec<String> {
+        self.at.get(&entry).cloned().unwrap_or_default()
+    }
+}
+
+/// The warning for a stack local a re-decompile did not map at its address.
+pub fn overlapped_mapping_text(name: &str, start: u64) -> String {
+    format!(
+        "mapreject: local {name} at stack 0x{start:x} not re-mapped: it overlaps a mapping from the previous decompile"
+    )
+}
+
 /// The warning naming a withheld prototype.
 pub fn withheld_prototype_text(name: &str, cause: WithheldCause) -> String {
     match cause {

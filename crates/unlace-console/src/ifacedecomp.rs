@@ -170,7 +170,10 @@ pub struct IfaceDecompData {
     /// (unlace `--assert map`) The forced merges per function name, as two instance keys.
     pub pending_maps: std::collections::BTreeMap<
         String,
-        std::collections::BTreeSet<((unlace_base::address::Address, unlace_base::address::Address), (unlace_base::address::Address, unlace_base::address::Address))>,
+        std::collections::BTreeSet<(
+            (unlace_base::address::Address, unlace_base::address::Address),
+            (unlace_base::address::Address, unlace_base::address::Address),
+        )>,
     >,
     /// The `override indirect <callsite> <callee>` commands given, keyed by
     /// function name, as `(call site, callee as typed)`: what a refusal after
@@ -2529,10 +2532,24 @@ decomp_command!(
             .iter()
             .map(|(name, _, _, _)| name.clone())
             .collect();
+        prog.arch_mut()
+            .unlace_tables
+            .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+            .reset(entry.get_offset());
         for (mut name, ty, addr, flags) in dwarf_locals {
             if mapped_before.iter().any(|(mapped, size)| {
                 crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
             }) {
+                prog.arch_mut()
+                    .unlace_tables
+                    .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                    .record(
+                        entry.get_offset(),
+                        unlace_decomp::honestgaps::overlapped_mapping_text(
+                            &name,
+                            addr.get_offset(),
+                        ),
+                    );
                 continue;
             }
             if ty.get_name().starts_with("dwarf_stack_") {
@@ -2783,10 +2800,24 @@ decomp_command!(
             let shifted = prog.dwarf_locals_for(entry_off);
             prog.shift_dwarf_locals(entry_off, -cfa_shift);
             mapped_symbols.truncate(dwarf_base);
+            prog.arch_mut()
+                .unlace_tables
+                .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                .reset(entry_off);
             for (local_name, ty, addr, flags) in shifted {
                 if mapped_before.iter().any(|(mapped, size)| {
                     crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
                 }) {
+                    prog.arch_mut()
+                        .unlace_tables
+                        .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                        .record(
+                            entry_off,
+                            unlace_decomp::honestgaps::overlapped_mapping_text(
+                                &local_name,
+                                addr.get_offset(),
+                            ),
+                        );
                     continue;
                 }
                 mapped_symbols.push((local_name, ty, addr, flags));
@@ -4095,10 +4126,13 @@ decomp_command!(
         if storage_token.is_empty() {
             return Err(IfaceError::parse("Missing storage"));
         }
-        let storage = crate::assertions::parse_storage(prog, &storage_token)
-            .map_err(IfaceError::parse)?;
+        let storage =
+            crate::assertions::parse_storage(prog, &storage_token).map_err(IfaceError::parse)?;
         let fname = dcp.fd.as_ref().expect("fd present").get_name().to_string();
-        dcp.pending_splits.entry(fname).or_default().insert((storage, addr));
+        dcp.pending_splits
+            .entry(fname)
+            .or_default()
+            .insert((storage, addr));
         status.out("Successfully added split\n");
         Ok(())
     }
@@ -4129,7 +4163,10 @@ decomp_command!(
         let to = crate::hightarget::printed_instance_key(fd, &second, maxduplicates, arch)
             .map_err(IfaceError::execution)?;
         let fname = fd.get_name().to_string();
-        dcp.pending_maps.entry(fname).or_default().insert((from, to));
+        dcp.pending_maps
+            .entry(fname)
+            .or_default()
+            .insert((from, to));
         status.out("Successfully added map\n");
         Ok(())
     }

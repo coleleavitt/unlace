@@ -149,6 +149,16 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `sysveightbyte`) Assign SysV x86-64 struct and union arguments
+    /// and returns by psABI eightbyte classification (`sysveightbyte`).
+    SysvEightbyte,
+    "sysveightbyte",
+    "SysV x86-64 eightbyte classification of struct arguments and returns",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) `ud2` or `int3 int3` after an x86 call marks the call no-return
     /// (option `trapaftercall`).
     TrapAfterCall,

@@ -5003,7 +5003,7 @@ prefix of bits that first reached that state (kept with each state) plus the
 inputs of the current bit, so the refuting leaves are reported with the bits
 above the differing one zero. None differing at any bit is a proof at that
 width. More than 1024 states, a product, or a
-multiplier too wide means no proof and no rewrite.
+multiplier too wide means no proof from the circuit. Then, when the leaves hold at most 16 bits in all (`n * bits <= 16`), every input is walked and the two words compared directly, which is a proof at that width with no circuit to build (`enum_equal`). The egraph takes the same enumeration when the circuit gives no answer, and records that rewrite as proved. Wider, `enum_equal` tries each leaf at its boundary values (0, 1, all ones, the top bit, all ones less one, and the top bit cleared) in every combination for up to four leaves, then 256 pseudo-random inputs. A differing input refutes the candidate; agreement proves nothing, so a wide candidate that the circuit cannot settle stays refused.
 
 The replacement is applied only when it has fewer ops than the tree and 64
 pseudo-random full-width evaluations agree with it. The new ops go before the

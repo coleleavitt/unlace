@@ -20,7 +20,7 @@
 //! When a vote weighs two readings of a variable (signed against unsigned, or a
 //! float against an integer), it keeps the witness that separates them: a value
 //! read both ways, found by `typewitness`. Each witness goes into a run-wide
-//! ledger (a thread-local `LEDGER`, one decompile run per process in the CLI) with the function, the high
+//! ledger (`VOTE_RECORDS`, one per thread) with the function, the high
 //! variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE` prints each one.
 //! It changes nothing.
 //!
@@ -130,9 +130,9 @@ fn trace_on() -> bool {
 }
 
 thread_local! {
-    /// The ambiguous votes of this thread's decompile run, in the order they were
-    /// made. Only written: `UNLACE_TYPEVOTE_TRACE` prints each one as it lands.
-    static LEDGER: std::cell::RefCell<Vec<VoteRecord>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The run-wide ledger of ambiguous votes (one per decompiler thread).
+    pub(crate) static VOTE_RECORDS: std::cell::RefCell<Vec<VoteRecord>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// One ambiguous vote: the function and high variable it types, its width in
@@ -312,7 +312,7 @@ impl Action for ActionTypeVote {
                     witness: w,
                 };
                 trace_witness(&rec);
-                LEDGER.with(|ledger| ledger.borrow_mut().push(rec));
+                VOTE_RECORDS.with(|r| r.borrow_mut().push(rec));
             }
             for i in instances {
                 if let Some(n) = data.vbank_mut().get_mut(i) {

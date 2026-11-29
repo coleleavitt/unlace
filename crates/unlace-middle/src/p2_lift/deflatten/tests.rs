@@ -115,7 +115,16 @@ fn two_link_dispatcher(loop_back_c2: bool) -> (Funcdata, [BlockId; 4]) {
     let default = mk_block(&mut fd);
 
     let ram = ram_space(&fd);
-    let state = fd.new_varnode(4, &Address::new(ram, 0x2000), None);
+    let state = {
+        let vn = fd.new_varnode(4, &Address::new(ram, 0x2000), None);
+        fd.vbank_mut()
+            .set_input(vn, &mut |_: &mut crate::varnode::VarnodeBank,
+                                 _: VarnodeId,
+                                 _: VarnodeId| {
+                Ok(())
+            })
+            .unwrap()
+    };
 
     fd.bblocks_mut().add_edge(entry, head);
 

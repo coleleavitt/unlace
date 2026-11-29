@@ -45,6 +45,8 @@ pub const SWIFTTYPES_ENV: &str = "UNLACE_SWIFTTYPES";
 pub const DWARFSCOPES_ENV: &str = "UNLACE_DWARFSCOPES";
 /// Carries `dwarfenumtypedef` to the DWARF type mapper, which runs at `load file`.
 pub const DWARFENUMTYPEDEF_ENV: &str = "UNLACE_DWARFENUMTYPEDEF";
+/// Carries `dwarfondemand` to the DWARF pass, which runs at `load file`.
+pub const DWARFONDEMAND_ENV: &str = "UNLACE_DWARFONDEMAND";
 /// The decode lanes the discovery walk runs (`--jobs`); unset is one.
 pub const DECODE_JOBS_ENV: &str = "UNLACE_DECODE_JOBS";
 /// The `--slice` fat Mach-O slice override.
@@ -58,6 +60,8 @@ pub const PDB_SYMSRV_ENV: &str = "unlace_pdb_symsrv";
 pub const FID_DB_ENV: &str = "unlace_fid_db";
 /// The FLIRT `.sig` files, or directories of them, to match.
 pub const FLIRT_SIGS_ENV: &str = "UNLACE_FLIRT_SIGS";
+/// The no-return rename rule file (`name ptn rpl` lines, see `loader::noretrules`).
+pub const NORET_RULES_ENV: &str = "UNLACE_NORET_RULES";
 /// `off` skips the Objective-C metadata pass at load.
 pub const LOAD_OBJC_ENV: &str = "UNLACE_LOAD_OBJC";
 /// `off` skips the string-literal pass at load.
@@ -113,6 +117,8 @@ pub struct LoadOptions {
     pub goabi: bool,
     /// `cil`: load a managed .NET assembly from its CIL method bodies.
     pub cil: bool,
+    /// `lua`: load a Lua `luac` chunk through its flat image.
+    pub lua: bool,
     /// `symbolnamechars`: how symbol-name characters are sanitized.
     pub symbolnamechars: NameChars,
     /// `libctypes`: the named libc aggregate types.
@@ -141,6 +147,8 @@ pub struct LoadOptions {
     pub fid_db: Option<PathBuf>,
     /// FLIRT `.sig` files, or directories whose `*.sig` files are all taken.
     pub flirt_sigs: Vec<PathBuf>,
+    /// The no-return rename rule file, whose rules name a wrapper a listed no-return function counts as.
+    pub noret_rules: Option<PathBuf>,
     /// The Go toolchain release, which picks the `runtime.g` layout. The
     /// bootstrap takes it from the image's build info, else from here.
     pub go_version: Option<(u16, u16)>,
@@ -168,6 +176,8 @@ pub struct LoadOptions {
     pub dwarfscopes: bool,
     /// `dwarfenumtypedef`: name an anonymous DWARF enumeration after its typedef.
     pub dwarfenumtypedef: bool,
+    /// `dwarfondemand`: import only the DWARF DIEs a definition or a declaration reaches.
+    pub dwarfondemand: bool,
     /// The discovery walk's decode lanes (`--jobs`); `None` runs one.
     pub decode_jobs: Option<usize>,
     /// `UNLACE_ARM_ISA` (`--isa`): the ARM/Thumb decode mode of a 32-bit ARM
@@ -186,6 +196,7 @@ impl Default for LoadOptions {
             kernelcache_boot: KernelcacheBoot::default(),
             goabi: true,
             cil: true,
+            lua: false,
             symbolnamechars: NameChars::default(),
             libctypes: LibcTypesLayout::Streams,
             calltargettype: true,
@@ -200,6 +211,7 @@ impl Default for LoadOptions {
             pdb_symsrv: None,
             fid_db: None,
             flirt_sigs: Vec::new(),
+            noret_rules: None,
             go_version: None,
             load_objc: true,
             load_strings: true,
@@ -213,6 +225,7 @@ impl Default for LoadOptions {
             ruststdsigs: RustStdSigs::Off,
             dwarfscopes: true,
             dwarfenumtypedef: true,
+            dwarfondemand: false,
             decode_jobs: None,
             arm_isa: Ok(None),
         }
@@ -242,6 +255,7 @@ impl LoadOptions {
             kernelcache_boot: read::kernelcache_boot(vars),
             goabi: read::goabi(vars),
             cil: read::cil(vars),
+            lua: read::lua(vars),
             symbolnamechars: read::symbolnamechars(vars),
             libctypes: read::libctypes(vars),
             calltargettype: read::calltargettype(vars),
@@ -256,6 +270,7 @@ impl LoadOptions {
             pdb_symsrv: read::pdb_symsrv(vars),
             fid_db: read::fid_db(vars),
             flirt_sigs: read::flirt_sigs(vars),
+            noret_rules: read::noret_rules(vars),
             go_version: read::go_version(vars),
             load_objc: read::load_objc(vars),
             load_strings: read::load_strings(vars),
@@ -269,6 +284,7 @@ impl LoadOptions {
             ruststdsigs: read::ruststdsigs(vars),
             dwarfscopes: read::dwarfscopes(vars),
             dwarfenumtypedef: read::dwarfenumtypedef(vars),
+            dwarfondemand: read::dwarfondemand(vars),
             decode_jobs: read::decode_jobs(vars),
             arm_isa: read::arm_isa(vars),
         }
@@ -497,6 +513,10 @@ pub mod read {
         v.toggle(crate::cil::CIL_ENV, true)
     }
 
+    pub fn lua(v: &Vars<'_>) -> bool {
+        v.toggle(crate::luachunk::LUA_ENV, false)
+    }
+
     pub fn symbolnamechars(v: &Vars<'_>) -> NameChars {
         match v.var(crate::symbolnamechars::SYMBOLNAMECHARS_ENV) {
             Ok(value) => NameChars::parse(&value).unwrap_or_default(),
@@ -576,6 +596,10 @@ pub mod read {
         on_unless_off(v, super::DWARFENUMTYPEDEF_ENV)
     }
 
+    pub fn dwarfondemand(v: &Vars<'_>) -> bool {
+        v.toggle(super::DWARFONDEMAND_ENV, false)
+    }
+
     pub fn objcivars(v: &Vars<'_>) -> bool {
         match v.var(crate::objcivars::OBJCIVARS_ENV) {
             Ok(value) => !matches!(
@@ -622,6 +646,10 @@ pub mod read {
         v.var_os(FLIRT_SIGS_ENV)
             .map(|list| std::env::split_paths(&list).collect())
             .unwrap_or_default()
+    }
+
+    pub fn noret_rules(v: &Vars<'_>) -> Option<PathBuf> {
+        path(v, NORET_RULES_ENV)
     }
 
     fn load_pass(v: &Vars<'_>, name: &str) -> bool {
@@ -699,6 +727,10 @@ pub mod env {
         read::cil(&Vars::process())
     }
 
+    pub fn lua() -> bool {
+        read::lua(&Vars::process())
+    }
+
     pub fn symbolnamechars() -> NameChars {
         read::symbolnamechars(&Vars::process())
     }
@@ -755,6 +787,10 @@ pub mod env {
         read::dwarfenumtypedef(&Vars::process())
     }
 
+    pub fn dwarfondemand() -> bool {
+        read::dwarfondemand(&Vars::process())
+    }
+
     pub fn objcivars() -> bool {
         read::objcivars(&Vars::process())
     }
@@ -789,6 +825,10 @@ pub mod env {
 
     pub fn flirt_sigs() -> Vec<PathBuf> {
         read::flirt_sigs(&Vars::process())
+    }
+
+    pub fn noret_rules() -> Option<PathBuf> {
+        read::noret_rules(&Vars::process())
     }
 
     pub fn load_objc() -> bool {

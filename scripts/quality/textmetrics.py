@@ -106,7 +106,7 @@ def measure(body: str) -> dict[str, int]:
         role = var.role if var.role is not None else _engine_register_input(name)
         if role in FLAG_REGISTERS:
             flag_vars.add(name)
-        elif role == "temp":
+        elif role in ("temp", "tmp"):
             counts["leaked_temps"] += 1
         elif role is not None and _REGISTER_NAME.fullmatch(role):
             counts["register_carriers"] += 1

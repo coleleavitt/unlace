@@ -114,6 +114,16 @@ pub struct PriorNames {
     /// The storage and width of each isolated stack local and parameter
     /// (`crate::isolated`).
     pub isolated: BTreeSet<(Address, int4)>,
+    /// The instruction addresses whose definition propagation must not copy
+    /// forward (`noprop <addr>`, `crate::p3_dataflow::ruleaction_3`). Not part of
+    /// [`PriorNames::is_empty`]: a directive alone does not change numbering.
+    pub noprop: BTreeSet<Address>,
+    /// (unlace `--assert split`) Each split instance: its storage and the instruction
+    /// that defines or uses it. Kept out of merges (see `isolated::split_holds`).
+    pub splits: BTreeSet<(Address, Address)>,
+    /// (unlace `--assert map`) Each forced merge: two instance keys (storage, defining
+    /// instruction), merged in the order given (see `mapmerge`).
+    pub maps: BTreeSet<((Address, Address), (Address, Address))>,
 }
 
 /// Each varnode's matched local, by an index into the names seen so far.
@@ -443,6 +453,16 @@ pub fn assign_numbers(
                 .map(|(i, count)| (count, i, place.clone(), *high)),
         );
     }
+    assign_by_evidence(options)
+}
+
+/// The assignment behind [`assign_numbers`], over (evidence, number, place, local) options:
+/// strongest evidence first, then the lower number, then the smaller place. Only options with the
+/// same place fall back to the local's id, so SSA renumbering cannot reorder two locals whose places
+/// differ.
+fn assign_by_evidence<P: Ord>(
+    mut options: Vec<((usize, usize), int4, Option<P>, HighVariableId)>,
+) -> BTreeMap<HighVariableId, int4> {
     options.sort_by(|a, b| {
         b.0.cmp(&a.0)
             .then(a.1.cmp(&b.1))
@@ -905,6 +925,9 @@ pub fn carry(fd: &Funcdata) -> PriorNames {
     if prior.is_empty() && fd.unlace_directive_symbols().is_empty() {
         return PriorNames {
             isolated,
+            noprop: prior.noprop.clone(),
+            splits: prior.splits.clone(),
+            maps: prior.maps.clone(),
             ..Default::default()
         };
     }
@@ -933,6 +956,9 @@ pub fn carry(fd: &Funcdata) -> PriorNames {
             .collect(),
         merged_names: Default::default(),
         isolated,
+        noprop: prior.noprop.clone(),
+        splits: prior.splits.clone(),
+        maps: prior.maps.clone(),
     };
     for (name, (op, shape, place)) in fd.unlace_name_snapshot().iter().cloned() {
         record(&mut next.ops, op, &name);

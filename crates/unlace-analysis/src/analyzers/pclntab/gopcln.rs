@@ -65,6 +65,8 @@ struct Tables {
     filetab: u64,
     /// `moduledata.gofunc` (go1.18+); without it no inline tree is read.
     gofunc: Option<u64>,
+    /// `moduledata.rodata` (go1.18+): the base of the stack objects' GC bitmaps.
+    rodata: Option<u64>,
 }
 
 /// The fields of one `_func` this module reads.
@@ -233,12 +235,14 @@ fn tables(file: &object::File, img: &ImageBytes) -> Option<Tables> {
             .find(|s| matches!(s.name(), Ok("go:func.*" | "go.func.*")))
             .map(|s| s.address())
     });
+    let rodata = md.and_then(|m| m.rodata);
     Some(Tables {
         h,
         layout,
         cutab,
         filetab,
         gofunc,
+        rodata,
     })
 }
 
@@ -500,15 +504,40 @@ fn stack_objects(img: &ImageBytes, t: &Tables, f: &FuncRec) -> Option<String> {
     if objects.is_empty() {
         return None;
     }
-    let mut parts: Vec<String> = objects
-        .iter()
-        .take(MAX_SHOWN_OBJECTS)
-        .map(|o| format!("frame {:+} size {} ptrdata {}", o.off, o.size, o.ptrdata))
-        .collect();
+    let mut parts: Vec<String> = Vec::new();
+    for o in objects.iter().take(MAX_SHOWN_OBJECTS) {
+        let mut text = format!("frame {:+} size {} ptrdata {}", o.off, o.size, o.ptrdata);
+        if let Some(slots) = object_slots(img, t, o).filter(|s| !s.is_empty()) {
+            let list: Vec<String> = slots.iter().map(|p| format!("{p:+}")).collect();
+            text.push_str(&format!(" pointers {}", list.join(",")));
+        }
+        parts.push(text);
+    }
     if objects.len() > MAX_SHOWN_OBJECTS {
         parts.push(format!("+{} more", objects.len() - MAX_SHOWN_OBJECTS));
     }
     Some(format!("stack objects: {}", parts.join("; ")))
+}
+
+/// The frame offsets of the pointer words of one stack object, read from its GC
+/// bitmap at `moduledata.rodata + gcdataoff` through [`gostackobjects::pointer_words`].
+/// `None` when the image has no `rodata`, the bitmap is out of the image, or the
+/// object is a GC program (negative `ptrdata`).
+fn object_slots(img: &ImageBytes, t: &Tables, o: &gostackobjects::StackObject) -> Option<Vec<i64>> {
+    if o.ptrdata == 0 {
+        return Some(Vec::new());
+    }
+    let base = t.rodata?;
+    let ps = usize::from(t.h.ptr_size);
+    let words = usize::try_from(o.ptrdata).ok()?.div_ceil(ps);
+    let bits = img.read(base.checked_add(u64::from(o.gcdataoff))?, words.div_ceil(8))?;
+    let found = gostackobjects::pointer_words(bits, o.ptrdata, t.h.ptr_size)?;
+    Some(
+        found
+            .iter()
+            .map(|&w| i64::from(o.off) + i64::from(w) * ps as i64)
+            .collect(),
+    )
 }
 
 /// The header position, the inlined-call markers and (`lines`) the

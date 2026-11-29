@@ -1150,6 +1150,14 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
         let specs = sl
             .database()
             .scope_space_local_var_specs(sl.scope_id(), space.get_index() as usize);
+        // Callee-saved stash slots from the prologue, and the Microsoft x64 shadow region
+        // (32 bytes above the return address), both needed to tag the recorded slots.
+        let saved = crate::prologuesaves::callee_saved_stash_offsets(self);
+        let shadow: i64 = if self.get_arch().image_windows_user && self.get_arch().x86_64_image {
+            32
+        } else {
+            0
+        };
         let mut slots = Vec::new();
         for (name, ct, addr, category) in specs {
             if category != crate::database::symbol_category::NO_CATEGORY {
@@ -1160,7 +1168,12 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
                 space.get_addr_size() as i32 * 8 - 1,
             );
             let size = ct.get_size();
-            let kind = crate::funcdata::FrameSlotKind::classify(off, space.get_addr_size() as i64);
+            let kind = crate::funcdata::FrameSlotKind::classify_with_layout(
+                off,
+                space.get_addr_size() as i64,
+                &saved,
+                shadow,
+            );
             slots.push((
                 off,
                 crate::funcdata::FrameSlot {

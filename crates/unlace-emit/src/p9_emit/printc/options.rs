@@ -65,6 +65,9 @@ pub struct PrintCOptions {
     /// `&dat_<addr>` rather than `(T *)0x<addr>` (`option globalref`).  See
     /// [`crate::globalref`].
     pub global_ref: bool,
+    /// (unlace) A LOAD through the FS/GS segment base plus a constant prints as
+    /// `__readfsqword(0x28)` (`option fsreadintrin`, default off). See `vnpush.rs`.
+    pub fs_read_intrin: bool,
     /// How function-declaration braces are formatted (C++ `option_brace_func`).
     pub brace_func: BraceStyle,
     /// How if/else-block braces are formatted (C++ `option_brace_ifelse`).
@@ -110,8 +113,9 @@ impl PrintCOptions {
             bytearray_c: false,
             partial_access: true, // (unlace) `option partialaccess off` restores `name._<off>_<size>_`
             header_carries_types: false,
-            struct_defs: false, // (unlace) no upstream equivalent; opt-in
-            global_ref: true,   // (unlace) no upstream equivalent
+            struct_defs: false,    // (unlace) no upstream equivalent; opt-in
+            global_ref: true,      // (unlace) no upstream equivalent
+            fs_read_intrin: false, // (unlace) fsreadintrin; default off
             brace_func: BraceStyle::NextLine, // (unlace) DIV-34; upstream Emit::skip_line
             brace_ifelse: BraceStyle::SameLine, // Emit::same_line
             brace_loop: BraceStyle::SameLine, // Emit::same_line

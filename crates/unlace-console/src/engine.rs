@@ -62,10 +62,12 @@ use unlace_num::pcoderaw::VarnodeData;
 use unlace_analysis::flirt::rustprofiles::{
     ImageReport as RustProfileReport, Request as RustProfileRequest,
 };
+use unlace_analysis::loader::format::lua::LuaChunk;
 use unlace_analysis::loadimage_cil::image::CilLoadImage;
 use unlace_analysis::loadimage_cil::{
     CIL_BASE, CIL_LANGUAGE, CLI_PROBE_LEN, CilImage, has_cli_header, is_cil_image,
 };
+use unlace_analysis::loadimage_lua::{LuaLoadImage, lua_language};
 use unlace_analysis::loadimage_mz::{MZ_LANGUAGE, MzImage, is_mz_dos_image};
 use unlace_analysis::loadimage_object::{ObjectLoadImage, PE_MACHINES, is_arm32_language};
 use unlace_analysis::loadimage_te::{TE_PROBE_LEN, TeLoadImage, is_te_image};
@@ -240,6 +242,11 @@ pub use unlace_analysis::loadimage_object::ObjectSectionMetadata as ProgramSecti
 pub struct ProgramImageMetadata {
     pub entry: Option<u64>,
     pub sections: Vec<ProgramSectionMetadata>,
+    /// Ranges the container names but does not map (an Android ramdisk): program
+    /// metadata, never decoded.
+    pub unmapped: Vec<ProgramSectionMetadata>,
+    /// The container's kernel command line, when it is printable text.
+    pub command_line: Option<String>,
 }
 
 /// Which loader produced the program. Capability follows the container, not
@@ -618,6 +625,12 @@ pub struct ConsoleProgram {
     /// typelock|namelock stack symbol — the same path the console `map addr` directive
     /// uses. Real-ELF DWARF path only (empty on the XML datatest path).
     dwarf_locals: Vec<(u64, String, Rc<unlace_decomp::dtype::Datatype>, i64)>,
+    /// (unlace `dwarf_cfa_calib`) Parallel to `dwarf_locals`: whether each local may take the
+    /// CFA-RBP shift (scalar variables only; parameters and aggregates stay raw).
+    dwarf_local_shiftable: Vec<bool>,
+    /// (unlace `dwarf_cfa_calib`) The per-FDE `CFA = RBP + k` constant from `.eh_frame`,
+    /// keyed by function entry (x86-64 only). Read by the calibration in `IfcDecompile`.
+    dwarf_cfa_deltas: std::collections::BTreeMap<u64, i64>,
     /// (unlace `libctypes glibc`) Did the load-time `libctypes` pass install the
     /// published glibc x86-64 field layouts on THIS image?
     ///
@@ -3162,12 +3175,7 @@ impl ConsoleProgram {
             return Vec::new();
         };
         let flags = varnode_flags::typelock | varnode_flags::namelock;
-        let locals = self
-            .dwarf_locals
-            .iter()
-            .filter(|(addr, _, _, _)| *addr == func_addr)
-            .map(|(_, name, ty, off)| (name.clone(), Rc::clone(ty), *off))
-            .collect();
+        let locals = self.dwarf_locals_shifted(func_addr);
         crate::dwarfstack::coalesce(
             self.arch().types(),
             func_addr,
@@ -4349,6 +4357,12 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
                 .get::<unlace_decomp::analysisgates::DwarfLines>()
                 .0
         }
+        // Default-OFF (changes the output): gated by `btf_types`.
+        "btf_types" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::BtfTypes>()
+                .0
+        }
         "cvftrace" => {
             arch.unlace_options
                 .get::<unlace_decomp::analysisgates::CvfTrace>()
@@ -4411,6 +4425,11 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
         "flirt" => {
             arch.unlace_options
                 .get::<unlace_decomp::coreoptions::Flirt>()
+                .0
+        }
+        "peforwardnames" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::PeForwardNames>()
                 .0
         }
         "syscallwrappers" => {
@@ -5382,6 +5401,8 @@ fn empty_program(
         pending_entry_thumb: None,
         analysis_code_space: None,
         dwarf_locals: Vec::new(),
+        dwarf_local_shiftable: Vec::new(),
+        dwarf_cfa_deltas: Default::default(),
         libctypes_glibc: false,
         libctypes_refused: false,
         libctypes_streams: false,
@@ -5722,6 +5743,12 @@ pub(crate) fn bootstrap_image(
     } {
         let _load = enter_load(options, from_env);
         bootstrap_cil(path, image, languages)
+    } else if let Some(bytes) = {
+        let _load = enter_load(options, from_env);
+        file_lua_chunk(path, target)
+    } {
+        let _load = enter_load(options, from_env);
+        bootstrap_lua_bytes(path, &bytes, target, languages)
     } else if let Some(bytes) = file_wasm_module(path) {
         let _load = enter_load(options, from_env);
         bootstrap_wasm_bytes(path, &bytes, target, languages)
@@ -5868,6 +5895,8 @@ pub(crate) fn bootstrap_wasm_bytes(
     let image_metadata = ProgramImageMetadata {
         entry: image.entry,
         sections: loader.section_metadata(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
     sleigh.base_mut().unwrap().set_loader(Box::new(loader));
 
@@ -5879,6 +5908,67 @@ pub(crate) fn bootstrap_wasm_bytes(
     program.analysis_code_space = Some(code_space);
     program.loader_data_objects = loader_data_objects;
     program.pending_analysis = vec![("wasm", facts)];
+    program.read_loader_symbols()?;
+    apply_readonly_ranges(&mut program, &readonly_ranges);
+    program.arch_mut().litpool_const = Rc::new(litpool_const);
+    Ok(program)
+}
+
+/// The file's bytes when it is a Lua `luac` chunk and the Lua route is switched
+/// on (the `lua` option). A named target, if any, must be a Lua language.
+fn file_lua_chunk(path: &str, target: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if !unlace_decomp::luachunk::lua_enabled() {
+        return None;
+    }
+    if let Some(language) = unlace_analysis::loadimage_object::explicit_language_target(target) {
+        if !language.starts_with("Lua:") {
+            return None;
+        }
+    }
+    let mut head = [0u8; 4];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if !unlace_analysis::loader::format::lua::is_lua_chunk(&head) {
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
+/// Bootstrap a Lua chunk. Its prototypes and string constants are one flat image
+/// (`unlace_analysis::loadimage_lua`); instructions stay raw and decode as the
+/// Lua processor of the chunk's own version.
+pub(crate) fn bootstrap_lua_bytes(
+    path: &str,
+    bytes: &[u8],
+    target: &str,
+    languages: &(impl Languages + ?Sized),
+) -> UnlaceResult<ConsoleProgram> {
+    let chunk = LuaChunk::parse(bytes)
+        .map_err(|error| UnlaceError::lowlevel(format!("Lua chunk: {error}")))?;
+    let language = lua_language(chunk.header.version);
+    let requested =
+        unlace_analysis::loadimage_object::explicit_language_target(target).unwrap_or("");
+    if !requested.is_empty() && requested != language {
+        return Err(UnlaceError::lowlevel(format!(
+            "this Lua chunk decodes only as {language}, not {requested}"
+        )));
+    }
+    let registry = build_registry();
+    let mut loader = LuaLoadImage::new(path, &chunk)
+        .map_err(|error| UnlaceError::lowlevel(format!("Lua chunk: {error}")))?;
+    let mut sleigh = build_sleigh_for_loader(path, "", languages, &registry, language, None)?;
+    let code_space = default_code_space(&sleigh)?;
+    loader.attach_to_space(Rc::clone(&code_space));
+    let readonly_ranges = loader_readonly_ranges(&loader, sleigh.base().unwrap().manage());
+    let litpool_const =
+        unlace_decomp::litpoolconst::code_const_ranges(&LoadImage::get_segments(&loader), &[]);
+    let symbols = read_loader_symbols_generic(&loader);
+    sleigh.base_mut().unwrap().set_loader(Box::new(loader));
+
+    let description = sleigh.base().unwrap().get_description().to_string();
+    let mut program = empty_program(sleigh, registry, ProgramContainer::Raw, description);
+    program.symbols = SymbolStream::from_loader(symbols);
+    program.analysis_code_space = Some(code_space);
     program.read_loader_symbols()?;
     apply_readonly_ranges(&mut program, &readonly_ranges);
     program.arch_mut().litpool_const = Rc::new(litpool_const);
@@ -5963,6 +6053,8 @@ pub(crate) fn bootstrap_cil(
     program.image_metadata = Some(ProgramImageMetadata {
         entry: image.entry,
         sections: Vec::new(),
+        unmapped: Vec::new(),
+        command_line: None,
     });
     Ok(program)
 }
@@ -6066,6 +6158,8 @@ pub(crate) fn bootstrap_mz_bytes(
     program.image_metadata = Some(ProgramImageMetadata {
         entry: Some(entry),
         sections: Vec::new(),
+        unmapped: Vec::new(),
+        command_line: None,
     });
     program.mz_evidence = Some(evidence);
     let mapped = program.sections();
@@ -6402,6 +6496,8 @@ pub(crate) fn bootstrap_te_bytes(
     let image_metadata = ProgramImageMetadata {
         entry: Some(entry),
         sections: loader.section_metadata(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
     sleigh.base_mut().unwrap().set_loader(Box::new(loader));
     let input_context_paints = install_input_isa(
@@ -6902,6 +6998,8 @@ pub(crate) fn bootstrap_object(
     let image_metadata = ProgramImageMetadata {
         entry: loader.image_entry(),
         sections: loader.section_metadata().to_vec(),
+        unmapped: Vec::new(),
+        command_line: None,
     };
 
     // (unlace `sourcelang`) Record the loader's source-language verdict on the
@@ -7127,6 +7225,9 @@ pub(crate) fn bootstrap_object(
     prog.arch_mut().globalref_ranges = std::rc::Rc::new(globalref_ranges);
     // (unlace `cstringconst`) ... and the sections that hold only string literals.
     prog.arch_mut().cstring_ranges = std::rc::Rc::new(cstring_ranges);
+    // (unlace `stringhashcase`) The string-hash table the C case-label comment reads. Built
+    // from the file again here; empty when it cannot be read, so a load never fails on it.
+    prog.arch_mut().string_hash_pool = std::rc::Rc::new(string_hash_pool_of(path));
 
     // NB: the analysis-pass facts are committed later, gated, in
     // `commit_analysis_passes` (called from `IfcReadSymbols`), after the per-pass
@@ -8845,8 +8946,11 @@ fn commit_analysis_output(
             *first = Rc::clone(st);
         }
         let name = pieces.name.clone();
-        prog.arch_mut()
-            .merge_function_prototype_pieces(&name, pieces);
+        prog.arch_mut().merge_function_prototype_pieces(
+            &name,
+            unlace_decomp::protorank::ProtoRank::Library,
+            pieces,
+        );
     }
 
     // 5c. Library prototypes bound by ENTRY ADDRESS. Same
@@ -8860,8 +8964,11 @@ fn commit_analysis_output(
     //     C++ streams below so DWARF ground truth still wins over both.
     for (addr, pieces) in out.prototypes_at {
         let a = Address::new(Rc::clone(code_space), addr);
-        prog.arch_mut()
-            .merge_function_prototype_pieces_at(&a, pieces);
+        prog.arch_mut().merge_function_prototype_pieces_at(
+            &a,
+            unlace_decomp::protorank::ProtoRank::Library,
+            pieces,
+        );
     }
     let held: Vec<_> = out
         .arm_float_prototypes
@@ -8953,8 +9060,11 @@ fn commit_analysis_output(
             }
             msvc_applied.insert(addr);
         }
-        prog.arch_mut()
-            .merge_function_prototype_pieces_at(&a, pieces);
+        prog.arch_mut().merge_function_prototype_pieces_at(
+            &a,
+            unlace_decomp::protorank::ProtoRank::Library,
+            pieces,
+        );
     }
     let space_index = code_space.get_index();
     for (addr, decl) in msvc_byval {
@@ -8984,8 +9094,11 @@ fn commit_analysis_output(
     //     global by-name query never reaches). Empty when the gate is off.
     for (addr, pieces) in out.cpp_dwarf.prototypes {
         let a = Address::new(Rc::clone(code_space), addr);
-        prog.arch_mut()
-            .merge_function_prototype_pieces_at(&a, pieces);
+        prog.arch_mut().merge_function_prototype_pieces_at(
+            &a,
+            unlace_decomp::protorank::ProtoRank::DebugInfo,
+            pieces,
+        );
     }
 
     // 5f. (unlace `vtabletypes`) The typed vtables, after every prototype source
@@ -9386,6 +9499,11 @@ fn commit_analysis_output(
     //    coordinates (`call_frame_cfa + fbreg`); the Address is built lazily at
     //    lookup so it binds the live stack space.
     for fact in out.locals {
+        if let Some(delta) = fact.cfa_rbp_delta {
+            prog.dwarf_cfa_deltas.insert(fact.func_addr, delta);
+        }
+        prog.dwarf_local_shiftable
+            .push(fact.cfa_shiftable && fact.cfa_rbp_delta.is_some());
         prog.dwarf_locals
             .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
     }
@@ -9484,7 +9602,19 @@ fn commit_analysis_output(
     // 8b. (unlace `dwarfscopes`) Register-held DWARF locals, parked on the
     //     architecture by function entry and mapped by the decompile at the
     //     use point of the value the register holds at `start`.
-    for fact in out.dwarf_reg_locals {
+    // (unlace `dwarfbreglocals`) A variable whose value is a register's own content
+    // joins the register locals only when the option is on.
+    let stack_value_regs = if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Dwarfbreglocals>()
+        .0
+    {
+        out.dwarf_stack_value_regs.clone()
+    } else {
+        Vec::new()
+    };
+    for fact in out.dwarf_reg_locals.into_iter().chain(stack_value_regs) {
         let Ok(vd) = prog.arch().get_register_varnode(fact.reg.as_bytes()) else {
             continue;
         };
@@ -9542,6 +9672,38 @@ fn commit_analysis_output(
         );
     }
 
+    // 8c. (unlace `dwarfbreglocals`) DWARF stack locals named through a register-
+    //     or CFA-relative location join the locals of `dwarfscopes`; a DWARF
+    //     constant (`DW_OP_implicit_value`) is recorded as a function-header
+    //     comment with its value. Both come from the DWARF pass and are read
+    //     only when the option is on.
+    if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Dwarfbreglocals>()
+        .0
+    {
+        for fact in out.dwarf_breg_locals {
+            prog.dwarf_locals
+                .push((fact.func_addr, fact.name, fact.type_, fact.stack_offset));
+        }
+        for fact in out.dwarf_const_locals {
+            let fad = Address::new(Rc::clone(code_space), fact.func_addr);
+            let hex: String = fact
+                .value
+                .iter()
+                .rev()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let text = format!("DWARF constant {} = 0x{hex}", fact.name);
+            prog.arch_mut().commentdb.add_comment_no_duplicate(
+                unlace_decomp::comment::comment_type::HEADER,
+                &fad,
+                &fad,
+                &text,
+            );
+        }
+    }
     crate::fidproto::apply(prog, code_space, out.fid_prototypes);
 
     // 10. (unlace `thunknames`) A renamed jump thunk takes its target's prototype,
@@ -9852,4 +10014,123 @@ fn trace_entry_sources(id: &str, out: &unlace_analysis::pass::AnalysisOutput) {
     {
         eprintln!("entry-source: {id} function 0x{:x} {}", sym.addr, sym.name);
     }
+}
+
+impl ConsoleProgram {
+    /// (unlace `dwarf_cfa_calib`) The parked DWARF locals of `func_addr` as `(name, type,
+    /// stack offset)`. The offsets are the stored ones, so they carry a temporary shift
+    /// while the calibration re-seeds a function (see `shift_dwarf_locals`).
+    pub(crate) fn dwarf_locals_shifted(
+        &self,
+        func_addr: u64,
+    ) -> Vec<(String, Rc<unlace_decomp::dtype::Datatype>, i64)> {
+        self.dwarf_locals
+            .iter()
+            .filter(|(addr, _, _, _)| *addr == func_addr)
+            .map(|(_, name, ty, off)| (name.clone(), Rc::clone(ty), *off))
+            .collect()
+    }
+
+    /// (unlace `dwarf_cfa_calib`) Move every parked local of `func_addr` by `shift`. The
+    /// caller moves them back once the shifted locals have been read.
+    pub(crate) fn shift_dwarf_locals(&mut self, func_addr: u64, shift: i64) {
+        let shiftable = &self.dwarf_local_shiftable;
+        for (index, (addr, _, _, off)) in self.dwarf_locals.iter_mut().enumerate() {
+            if *addr == func_addr && shiftable.get(index).copied().unwrap_or(false) {
+                *off = off.wrapping_add(shift);
+            }
+        }
+    }
+
+    /// (unlace `dwarf_cfa_calib`) The raw `(name, stack offset)` of each parked local of
+    /// `func_addr`.
+    pub(crate) fn dwarf_local_offsets(&self, func_addr: u64) -> Vec<(String, i64)> {
+        self.dwarf_locals
+            .iter()
+            .enumerate()
+            .filter(|(index, (addr, _, _, _))| {
+                *addr == func_addr
+                    && self
+                        .dwarf_local_shiftable
+                        .get(*index)
+                        .copied()
+                        .unwrap_or(false)
+            })
+            .map(|(_, (_, name, _, off))| (name.clone(), *off))
+            .collect()
+    }
+}
+
+/// (unlace `dwarf_cfa_calib`) The shift for `func_addr`'s DWARF locals: 0 unless the option
+/// is on, the function has a nonzero `.eh_frame` CFA-RBP constant, and the resolved stack
+/// symbols corroborate it (`choose_delta`). The observed slots are the decompiled scope's
+/// stack symbols that are not DWARF locals themselves.
+pub(crate) fn dwarf_cfa_shift(
+    prog: &ConsoleProgram,
+    func_addr: u64,
+    result: &unlace_base::error::UnlaceResult<unlace_decomp::funcdata::Funcdata>,
+) -> i64 {
+    if !prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::DwarfCfaCalib>()
+        .0
+    {
+        return 0;
+    }
+    let Some(cfi) = prog.dwarf_cfa_deltas.get(&func_addr).copied() else {
+        return 0;
+    };
+    let raw = prog.dwarf_local_offsets(func_addr);
+    if raw.is_empty() {
+        return 0;
+    }
+    let Ok(fd) = result else {
+        return 0;
+    };
+    let Some(stack) = prog.arch().manage().get_stack_space() else {
+        return 0;
+    };
+    // The observed slots: stack-space varnodes the decompile reads or writes (a defining
+    // op, or at least one use). Their offsets are the space's unsigned wrap, the same
+    // two's-complement encoding the parked DWARF offsets are read in.
+    let observed: std::collections::BTreeSet<i64> = fd
+        .vbank()
+        .iter_loc()
+        .filter_map(|id| fd.vbank().get(id))
+        .filter(|vn| vn.get_space().get_index() == stack.get_index())
+        .filter(|vn| vn.get_def().is_some() || vn.descend_iter().next().is_some())
+        .map(|vn| vn.get_offset() as i64)
+        .collect();
+    let offsets: Vec<i64> = raw.iter().map(|(_, off)| *off).collect();
+    unlace_analysis::analyzers::dwarf::dwarfcfacalib::choose_delta(&offsets, &observed, Some(cfi))
+}
+
+/// (unlace `stringhashcase`) The `hash -> string` table over the object's strings, hashed under
+/// every family in `stringhashswitch`. The strings are the ones `unlace strings` finds (minimum
+/// length 5, the `strings(1)` termination rule). Empty when the file cannot be read or parsed.
+fn string_hash_pool_of(path: &str) -> std::collections::BTreeMap<u64, String> {
+    let Ok(bytes) = std::fs::read(path) else {
+        return std::collections::BTreeMap::new();
+    };
+    let Ok(file) = unlace_analysis::loadimage_object::parse_object(&bytes) else {
+        return std::collections::BTreeMap::new();
+    };
+    let query = unlace_analysis::strings::stringinv::Query {
+        min_len: 5,
+        ascii: true,
+        utf8: false,
+        utf16: false,
+        section: None,
+        termination: unlace_analysis::strings::stringinv::Termination::Any,
+    };
+    let inventory = unlace_analysis::strings::stringinv::inventory(&file, &query);
+    let strings: std::collections::BTreeMap<u64, String> = inventory
+        .strings
+        .into_iter()
+        .map(|found| (found.addr, found.text))
+        .collect();
+    unlace_decomp::stringhashswitch::StringHashTable::from_strings(&strings)
+        .table()
+        .clone()
 }

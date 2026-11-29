@@ -5,7 +5,8 @@
 //! `__cxa_rethrow()`. With `itaniumeh` on, a direct call of `__cxa_throw` with its
 //! three arguments prints as `throw *p` (the object the first argument points to,
 //! as a load through it would print) and `__cxa_rethrow` as a bare `throw`. The
-//! allocate and construct calls before the throw stay as written.
+//! allocate and construct calls before the throw stay as written unless
+//! `itaniumthrowfold` folds them into the throw (`itaniumthrowfold.rs`).
 
 use unlace_num::opcodes::OpCode;
 
@@ -19,6 +20,11 @@ use super::msvcthrow::Throw;
 /// version suffix.
 pub fn is_cxa_throw_callee(name: &str) -> bool {
     name.split('@').next().map(|n| n.trim_start_matches('_')) == Some("cxa_throw")
+}
+
+/// `__cxa_allocate_exception`, spelled as `is_cxa_throw_callee` spells `__cxa_throw`.
+pub fn is_cxa_allocate_callee(name: &str) -> bool {
+    name.split('@').next().map(|n| n.trim_start_matches('_')) == Some("cxa_allocate_exception")
 }
 
 /// `__cxa_rethrow`, spelled as `is_cxa_throw_callee` spells `__cxa_throw`.

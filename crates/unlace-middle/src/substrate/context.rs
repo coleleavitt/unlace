@@ -991,6 +991,9 @@ pub struct ArchContext {
     pub image_windows_user: bool,
     /// (unlace `vaargaapcs`) An AArch64 image outside Apple and Windows: its va_list is the AAPCS64 struct.
     pub aapcs64_va_list: bool,
+    /// (unlace `hideframekinds`) The image is x86-64 (`x86:LE:64` archid): with `image_windows_user`
+    /// the Microsoft x64 shadow region is the 32 bytes above the return address.
+    pub x86_64_image: bool,
     /// AArch64 integer division returns zero for a zero divisor.
     pub go_keep_divide_checks: bool,
     /// Attempt conversion of `whiledo` loops to `for` loops (C++
@@ -1065,6 +1068,10 @@ pub struct ArchContext {
     /// name, and the `lanefuse` built-ins) with their element kind; their
     /// operands and results take the Intel vector types.
     pub vector_userops: Rc<Vec<(unlace_base::types::uint4, u8)>>,
+    /// (unlace `vectorabi`) The vector user-ops whose input element kind differs from their
+    /// result's (`vcvtdq2ps`: integer input, float result), sorted by id. Consulted only for
+    /// ids that are also in `vector_userops`.
+    pub vector_userop_in_kinds: Rc<Vec<(unlace_base::types::uint4, u8)>>,
     /// (unlace `vectorabi`) The default model widened with the vector entries,
     /// used for a function whose body holds vector operations.
     pub vector_fp: Option<Rc<crate::fspec::ProtoModel>>,
@@ -1299,6 +1306,7 @@ impl ArchContext {
             syscall_regs_userops: Vec::new(),
             windows_cspec: false,
             aapcs64_va_list: false,
+            x86_64_image: false,
             image_windows_user: false,
 
             go_keep_divide_checks: false,
@@ -1324,6 +1332,7 @@ impl ArchContext {
             // installs them (see `Architecture::dynreloc_const`).
             dynreloc_const: Rc::new(Vec::new()),
             vector_userops: Rc::new(Vec::new()),
+            vector_userop_in_kinds: Rc::new(Vec::new()),
             vector_fp: None,
             // (unlace) No executable read-only ranges until a real object load
             // installs them (see `Architecture::litpool_const`).

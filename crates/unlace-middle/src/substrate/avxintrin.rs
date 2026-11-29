@@ -20,6 +20,11 @@ pub fn intrinsic(name: &str, size: i32) -> Option<(String, Vec<usize>)> {
 /// `intrinsic` with the widest vector input's size as well: `size` is the result's bytes
 /// and `src` the source operand's, which the VL narrowings name their width by.
 pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<usize>)> {
+    // The merge-masked vpermi2 writes its index operand, not its first table, so the
+    // generic `_mask` rewrite would order its arguments wrongly: its masked forms keep the SLEIGH name.
+    if name.starts_with("vpermi2") && (name.ends_with("_mask") || name.ends_with("_maskz")) {
+        return None;
+    }
     // The `lanefuse` masked forms: `(src, k, operands...)` / `(k, operands...)`.
     if let Some(base) = name.strip_suffix("_maskz") {
         let (intr, order) = intrinsic_sized(base, size, src)?;
@@ -44,7 +49,16 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
                 .collect(),
         ));
     }
-    let (mnem, ext) = name.rsplit_once('_')?;
+    let (mnem, ext) = split_userop(name)?;
+    if let Some(named) = vnni_ifma_popcnt(mnem, ext, size) {
+        return Some(named);
+    }
+    if let Some(named) = crypto_gfni(mnem, ext, size) {
+        return Some(named);
+    }
+    if let Some(named) = permute_expand_fp16(mnem, ext, size) {
+        return Some(named);
+    }
     if !matches!(
         ext,
         "avx" | "avx2" | "fma" | "avx512f" | "avx512bw" | "avx512dq" | "avx512vl" | "avx512cd"
@@ -216,6 +230,9 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
 /// (`_mm_cvtepi32_epi8`, `_mm256_cvtepi32_epi8`), so `src` is the source vector's size.
 /// Both keep the vector kind `i` on input and output, so the printed types agree.
 fn conversion(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
+    if let Some(named) = float_convert(m, ext, size, src) {
+        return Some(named);
+    }
     let bits = |c: char| match c {
         'b' => Some(8u32),
         'w' => Some(16),
@@ -270,6 +287,52 @@ fn conversion(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
     Some(format!("_mm{w}_{sat}i{sb}_epi{db}"))
 }
 
+/// The float conversions between the 32-bit integer, single and double lanes: `vcvtdq2ps`,
+/// `vcvtps2dq`, `vcvttps2dq`, `vcvtdq2pd`, `vcvtps2pd`, `vcvtpd2ps` and `vcvtpd2dq`, AVX
+/// forms only. The prefix is the wider of the result and the source (so `vcvtpd2ps`
+/// from a ymm source is `_mm256_cvtpd_ps` and the same op into an xmm is `_mm_cvtpd_ps`).
+/// The sizes come from the call, not the name, so `size` is the result's bytes and `src`
+/// the source's (a memory source is 8 bytes and still names the xmm form).
+fn float_convert(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
+    if !matches!(ext, "avx") || size <= 0 {
+        return None;
+    }
+    let w = match size.max(src) {
+        16 => "",
+        32 => "256",
+        _ => return None,
+    };
+    let (from, to) = match m {
+        "cvtdq2ps" => ("cvtepi32", "ps"),
+        "cvtps2dq" => ("cvtps", "epi32"),
+        "cvttps2dq" => ("cvttps", "epi32"),
+        "cvtdq2pd" => ("cvtepi32", "pd"),
+        "cvtps2pd" => ("cvtps", "pd"),
+        "cvtpd2ps" => ("cvtpd", "ps"),
+        "cvtpd2dq" => ("cvtpd", "epi32"),
+        _ => return None,
+    };
+    Some(format!("_mm{w}_{from}_{to}"))
+}
+
+/// The element kind of a conversion's input when it differs from its result's
+/// (`_mm256_cvtepi32_ps` takes integers, `_mm256_cvtpd_ps` doubles). `None` for every
+/// other intrinsic, whose operands share the result's kind (see `element_kind`).
+pub fn input_element_kind(intrinsic: &str) -> Option<u8> {
+    const INT: [&str; 2] = ["_cvtepi32_ps", "_cvtepi32_pd"];
+    const SINGLE: [&str; 3] = ["_cvtps_epi32", "_cvttps_epi32", "_cvtps_pd"];
+    const DOUBLE: [&str; 2] = ["_cvtpd_ps", "_cvtpd_epi32"];
+    if INT.iter().any(|s| intrinsic.contains(s)) {
+        Some(b'i')
+    } else if SINGLE.iter().any(|s| intrinsic.contains(s)) {
+        Some(b'f')
+    } else if DOUBLE.iter().any(|s| intrinsic.contains(s)) {
+        Some(b'd')
+    } else {
+        None
+    }
+}
+
 /// The element kind of an intrinsic's vectors: `b'f'` for `_ps`/`_ss`,
 /// `b'd'` for `_pd`/`_sd`, `b'i'` for the integer forms.
 pub fn element_kind(intrinsic: &str) -> u8 {
@@ -277,6 +340,8 @@ pub fn element_kind(intrinsic: &str) -> u8 {
         b'f'
     } else if intrinsic.ends_with("_pd") || intrinsic.ends_with("_sd") {
         b'd'
+    } else if intrinsic.ends_with("_ph") {
+        b'h'
     } else {
         b'i'
     }
@@ -294,6 +359,7 @@ pub fn vector_type_name(size: i32, kind: u8) -> Option<String> {
     let suffix = match kind {
         b'f' => "",
         b'd' => "d",
+        b'h' => "h",
         _ => "i",
     };
     Some(format!("__m{bits}{suffix}"))
@@ -321,11 +387,11 @@ fn fma(mnem: &str) -> Option<(&str, &str, &str)> {
     for kind in ["maddsub", "msubadd", "nmadd", "nmsub", "madd", "msub"] {
         if let Some(r) = rest.strip_prefix(kind)
             && r.len() == 5
-                && matches!(&r[..3], "132" | "213" | "231")
-                && matches!(&r[3..], "ps" | "pd" | "ss" | "sd")
-            {
-                return Some((kind, &r[..3], &r[3..]));
-            }
+            && matches!(&r[..3], "132" | "213" | "231")
+            && matches!(&r[3..], "ps" | "pd" | "ss" | "sd")
+        {
+            return Some((kind, &r[..3], &r[3..]));
+        }
     }
     None
 }
@@ -340,6 +406,150 @@ fn rest_fma((kind, form, ty): (&str, &str, &str), w: &str) -> (String, Vec<usize
     };
     let w = if matches!(ty, "ss" | "sd") { "" } else { w };
     (format!("_mm{w}_f{kind}_{ty}"), order)
+}
+
+/// The AVX-512 VNNI, IFMA, BITALG and VPOPCNTDQ user-ops. The spec tags them
+/// `_avx512_vnni`, `_avx512_ifma`, `_avx512_bitalg` and `_avx512_vpopcntdq` (the
+/// older `_avx512` and `_avxifma` tags are still accepted), which the extension list in
+/// `intrinsic_sized` does not admit, so they are matched here by their exact pair.
+fn vnni_ifma_popcnt(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usize>)> {
+    let (op, ty, args) = match (mnem, ext) {
+        ("vpopcntb", "avx512" | "avx512_bitalg") => ("popcnt", "epi8", 1),
+        ("vpopcntw", "avx512" | "avx512_bitalg") => ("popcnt", "epi16", 1),
+        ("vpopcntd", "avx512" | "avx512_vpopcntdq") => ("popcnt", "epi32", 1),
+        ("vpopcntq", "avx512" | "avx512_vpopcntdq") => ("popcnt", "epi64", 1),
+        ("vpdpbusd", "avx512" | "avx512_vnni") => ("dpbusd", "epi32", 3),
+        ("vpdpbusds", "avx512" | "avx512_vnni") => ("dpbusds", "epi32", 3),
+        ("vpdpwssd", "avx512" | "avx512_vnni") => ("dpwssd", "epi32", 3),
+        ("vpdpwssds", "avx512" | "avx512_vnni") => ("dpwssds", "epi32", 3),
+        ("vpmadd52luq", "avx512" | "avx512_ifma" | "avxifma") => ("madd52lo", "epu64", 3),
+        ("vpmadd52huq", "avx512" | "avx512_ifma" | "avxifma") => ("madd52hi", "epu64", 3),
+        _ => return None,
+    };
+    let w = match size {
+        16 => "",
+        32 => "256",
+        64 => "512",
+        _ => return None,
+    };
+    Some((format!("_mm{w}_{op}_{ty}"), (0..args).collect()))
+}
+
+/// Splits a user-op name into its mnemonic and extension tag. Most tags are one
+/// word after the last `_` (`vaddps_avx512f`), but the AVX-512 subset tags carry their
+/// own underscore (`vpdpbusd_avx512_vnni`, `vpmultishiftqb_avx512_vbmi`), so a name with
+/// `_avx512_` in it splits there.
+fn split_userop(name: &str) -> Option<(&str, &str)> {
+    match name.find("_avx512_") {
+        Some(i) => Some((&name[..i], &name[i + 1..])),
+        None => name.rsplit_once('_'),
+    }
+}
+
+/// The AES, carry-less multiply, GFNI, VBMI multishift and SHA user-ops. The vector
+/// AES and carry-less forms are named by the result width, like the other AVX ops,
+/// except that the 128-bit AES form keeps the AES-NI name (`_mm_aesenc_si128`).
+/// The GFNI and multishift forms are element-typed (`_epi8`, `_epi64_epi8`) and so
+/// are the SHA forms (`_epu32`), so every operand of each keeps the integer kind. The SHA
+/// extensions are legacy SSE and exist only at 128 bits.
+fn crypto_gfni(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usize>)> {
+    let ident = |n: usize| (0..n).collect::<Vec<_>>();
+    if ext == "sha" {
+        if size != 16 {
+            return None;
+        }
+        let (name, n) = match mnem {
+            "sha256rnds2" => ("_mm_sha256rnds2_epu32", 3),
+            "sha256msg1" => ("_mm_sha256msg1_epu32", 2),
+            "sha256msg2" => ("_mm_sha256msg2_epu32", 2),
+            "sha1nexte" => ("_mm_sha1nexte_epu32", 2),
+            "sha1msg1" => ("_mm_sha1msg1_epu32", 2),
+            "sha1msg2" => ("_mm_sha1msg2_epu32", 2),
+            "sha1rnds4" => ("_mm_sha1rnds4_epu32", 3),
+            _ => return None,
+        };
+        return Some((name.to_string(), ident(n)));
+    }
+    let w = match size {
+        16 => "",
+        32 => "256",
+        64 => "512",
+        _ => return None,
+    };
+    let (name, n) = match (ext, mnem) {
+        ("vaes", "vaesenc" | "vaesenclast" | "vaesdec" | "vaesdeclast") => {
+            let op = mnem.strip_prefix('v')?;
+            let name = if size == 16 {
+                format!("_mm_{op}_si128")
+            } else {
+                format!("_mm{w}_{op}_epi128")
+            };
+            (name, 2)
+        }
+        ("vpclmulqdq", "vpclmulqdq") => {
+            let name = if size == 16 {
+                "_mm_clmulepi64_si128".to_string()
+            } else {
+                format!("_mm{w}_clmulepi64_epi128")
+            };
+            (name, 3)
+        }
+        ("vgf2p8mulb", "avx512f" | "avx512vl") => (format!("_mm{w}_gf2p8mul_epi8"), 2),
+        ("vgf2p8affineqb", "avx512f" | "avx512vl") => (format!("_mm{w}_gf2p8affine_epi64_epi8"), 3),
+        ("vgf2p8affineinvqb", "avx512f" | "avx512vl") => {
+            (format!("_mm{w}_gf2p8affineinv_epi64_epi8"), 3)
+        }
+        ("vpmultishiftqb", "avx512_vbmi") => (format!("_mm{w}_multishift_epi64_epi8"), 2),
+        _ => return None,
+    };
+    Some((name, ident(n)))
+}
+
+/// The packed FP16 arithmetic, the integer two-table permutes and the expand forms.
+/// FP16 is element kind `h` (`__m512h`). Two-table permutes name the same intrinsic
+/// for the `t` and `i` forms, with the index operand first for `vpermi2` and second
+/// for `vpermt2`. Expand takes one source operand in the unmasked form, and its
+/// two-operand (masked) form does not match the arity, so the printer keeps the SLEIGH name.
+fn permute_expand_fp16(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usize>)> {
+    let w = match size {
+        16 => "",
+        32 => "256",
+        64 => "512",
+        _ => return None,
+    };
+    if ext == "avx512fp16" {
+        let op = mnem.strip_prefix('v')?.strip_suffix("ph")?;
+        let n = match op {
+            "add" | "sub" | "mul" | "div" | "max" | "min" => 2,
+            "sqrt" => 1,
+            _ => return None,
+        };
+        return Some((format!("_mm{w}_{op}_ph"), (0..n).collect()));
+    }
+    let (order, elem): ([usize; 3], &str) = match (mnem, ext) {
+        ("vpermt2d", "avx512f" | "avx512vl") => ([0, 1, 2], "epi32"),
+        ("vpermt2q", "avx512f" | "avx512vl") => ([0, 1, 2], "epi64"),
+        ("vpermt2w", "avx512bw" | "avx512vl") => ([0, 1, 2], "epi16"),
+        ("vpermt2b", "avx512_vbmi" | "avx512vl") => ([0, 1, 2], "epi8"),
+        ("vpermi2d", "avx512f" | "avx512vl") => ([1, 0, 2], "epi32"),
+        ("vpermi2q", "avx512f" | "avx512vl") => ([1, 0, 2], "epi64"),
+        ("vpermi2w", "avx512bw" | "avx512vl") => ([1, 0, 2], "epi16"),
+        ("vpermi2b", "avx512_vbmi" | "avx512vl") => ([1, 0, 2], "epi8"),
+        _ => {
+            let suffix = match mnem {
+                "vexpandps" => "ps",
+                "vexpandpd" => "pd",
+                "vpexpandd" => "epi32",
+                "vpexpandq" => "epi64",
+                _ => return None,
+            };
+            if !matches!(ext, "avx512f" | "avx512vl") {
+                return None;
+            }
+            return Some((format!("_mm{w}_expand_{suffix}"), vec![0]));
+        }
+    };
+    Some((format!("_mm{w}_permutex2var_{elem}"), order.to_vec()))
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).

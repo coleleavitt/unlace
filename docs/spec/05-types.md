@@ -526,6 +526,11 @@ walk (`unlace_ptrfromuse::pointer_from_local_use`) to a pointer-width value a `C
 and the walk finds a memory-base use and no refusing use, a `void *` candidate is folded by
 `type_order` (`folds_over`). A pointer, float or composite vote keeps its type.
 
+With `option ptrfromscaled on` (default off), the `ptrfromuse` walk passes through an `INT_ADD`
+whose variable addend is a scaled index (`INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
+k > 1), so `base + (i << 2)` reaches the LOAD or STORE it feeds and the parameter can be a pointer.
+Upstream treats that variable addend as neutral.
+
 With `option lvarvote on` (default off), a local whose votes disagree is decided by a weighted
 ballot instead of the `type_order` fold. `get_local_type` collects one vote per op that writes the
 Varnode (its output type) and one per op that reads it (its `input_type_local`). When every vote is
@@ -533,9 +538,10 @@ Varnode (its output type) and one per op that reads it (its `input_type_local`).
 (`crates/unlace-bandb-core/src/p5_types/lvarvote.rs`) groups equal votes and ranks the groups: an
 unknown type loses to a known one; then the group the most votes support (a vote supports the groups it
 converts to without loss, so two integers of one width support each other); then the group's own vote
-count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The
-signed/unsigned majority and the pointer-first preference of the original ballot are not ported, so
-signedness stays with `typevote` and propagation.
+count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
+class, only pointer groups stay in the ballot. Its `not_pointer` evidence hint is not carried (it comes from the
+uses, not the votes), so any competing pointer vote wins. The signed/unsigned majority is ported too: an integer
+winner takes the signedness most same-width integer votes state, and a tie keeps the winner's own type.
 
 When `ptrfromuse` is `byte` or `void` (shipped `void`),
 `crates/unlace-bandb-core/src/p5_types/ptrfromuse.rs
@@ -4548,12 +4554,16 @@ reads hang on it. Merge copies added after type inference start untyped, so a
 parameter printed `unsigned int a1` read as `(unsigned int)a1 >> 0x18`; voted,
 it reads `a1 >> 0x18`. The variables left undefined are union pieces,
 odd-sized (3, 5, 6, 7 byte) values and returned values. When a variable gets
-both signed and unsigned votes, `UNLACE_TYPEVOTE_TRACE=1` prints the witness
-that separates the two readings: the sign bit of its width, which reads
-negative signed and large positive unsigned, with the side the vote chose. That
-witness is fixed by construction, not searched, and the dump changes no output.
-Searching the candidate widths for a witness, and explaining a choice made by
-another pass, are not yet done.
+both signed and unsigned votes, or a float and an integer reading, the vote keeps
+the witness that separates the two readings. `p5_types/typewitness.rs` finds it
+by scanning edge values of the width (zero, one, the sign bit and its neighbours,
+all ones) for the first value on which the readings disagree: the sign bit for
+signed against unsigned, and the bit pattern of one for a float against a signed
+integer (a denormal float against the integer one). Each witness is filed in a
+run ledger (`VOTE_RECORDS`, one per thread, in `typevote.rs`) with the function, the
+high variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
+output. Explaining a choice made by another pass (an MBA candidate or a type
+pass), and writing the ledger into the printed output, are not yet done.
 
 ### Signedness shadow solve (`typeshadow.rs`, measure only)
 
@@ -4561,6 +4571,7 @@ another pass, are not yet done.
 high carries a set of signedness facts: a signed comparison, division, remainder,
 arithmetic shift, `SEXT`, or carry intrinsic demands signed of the value it reads;
 an unsigned comparison, division, remainder, logical shift, or `ZEXT` demands unsigned.
+A load or store address, and the base of `PTRADD` or `PTRSUB`, demands pointer.
 `COPY`, `MULTIEQUAL`, and same-width `+ - * & | ^ 2COMP NEGATE` join the highs of their
 operands and result, and each connected class takes the union of its facts. Unnamed
 highs take part in the solve, since they carry facts to the named highs they print into.
@@ -4571,3 +4582,31 @@ classifies the pair as `Agree`, `VoteVetoed`, `SolverMissed`, `VoteMissed`, or
 decision waits for a measurement of these counts over the corpus. Pointer-ness is
 not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
 as `Conflict`.
+
+(unlace) **A float value carried by a bit-copy.** `global_read` and `argument_vote` in `crates/unlace-bandb-core/src/p5_types/floatreg.rs` follow a value through `COPY` and through `SUBPIECE(x, 0)` of an `INT_ZEXT` of a same-width source (`movq xmm0, rax` is `xmm0 = zext(rax)`, and a double the call takes from `xmm0` is `SUBPIECE(xmm0, 0)`). Both ops copy the source's bits unchanged, so the float vote reaches the register's real source. A `SUBPIECE` at any other offset, or one whose source width differs, stops the walk.
+||||||| 391191adc8
+`Flip`. It changes no declaration and no output, and takes no option. A flip
+decision waits for a measurement of these counts over the corpus. Pointer-ness is
+not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
+as `Conflict`.
+
+`Flip`. A class that holds a pointer fact is `Solved::Pointer` and absorbs the integer
+facts that join it; the pointer class agrees with a vote that names no signedness and
+flips against one that does. It changes no declaration and no output, and takes no
+option. With `UNLACE_TYPESHADOW` set, `typeshadow::trace_report` prints one count line
+per function to stderr (`summary_line`), called from `PrintC::emit_function_body`. A
+flip decision waits for a measurement of these counts over the corpus. A pointer
+compared unsigned and offset by a signed index reads as `Pointer`, not `Conflict`; the
+index's signedness is not recovered. Whether this beats the vote is the open measurement.
+
+
+## PDB cross-module struct names (`pdbunify`, default off)
+
+With `pdbtypes` on and `pdbunify` on, the `pdbtypes` pass also reads the PE siblings beside the image
+(the other `.dll` and `.exe` files in its directory: at most 64, each at most 256 MiB, in file-name order).
+Each sibling whose own `.pdb` passes the fingerprint gate contributes its complete struct types. The first
+name a structural shape hash gets is the canonical name for that shape (`shape_hash` in
+`analyzers/pdb/pdbshape.rs`: field names, offsets and nested shapes count, the struct's own name does not).
+The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
+name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
+judgement call and ships default off. Without `pdbtypes` it does nothing.

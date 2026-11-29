@@ -26,3 +26,60 @@ fn skips_reserved_and_taken_spellings() {
     let map = renumber_synthetic_locals(["v9"], &reserved, &|name: &str| name == "v2");
     assert_eq!(map.get("v9").map(String::as_str), Some("v3"));
 }
+
+#[test]
+fn sole_returned_synthetic_local_is_named_result() {
+    let locals = [(1u32, "v7"), (2, "score"), (3, "v3")];
+    let map = renumber_with_result(&locals, Some(1), &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("v7").map(String::as_str), Some("result"));
+    assert_eq!(map.get("v3").map(String::as_str), Some("v1"));
+    assert_eq!(map.get("score"), None);
+}
+
+#[test]
+fn returned_name_that_is_not_synthetic_keeps_numbering() {
+    let locals = [(1u32, "score"), (2, "v3")];
+    let map = renumber_with_result(&locals, Some(1), &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("v3").map(String::as_str), Some("v1"));
+    assert_eq!(map.get("score"), None);
+}
+
+#[test]
+fn result_is_skipped_when_reserved() {
+    let reserved: BTreeSet<String> = ["result".to_owned()].into_iter().collect();
+    let locals = [(1u32, "v7")];
+    let map = renumber_with_result(&locals, Some(1), &reserved, &|_: &str| false);
+    assert_eq!(map.get("v7").map(String::as_str), Some("v1"));
+}
+
+#[test]
+fn argument_register_carrier_in_no_param_function_is_v0() {
+    let locals = [(1u32, "a2"), (2, "v5")];
+    let map = renumber_with_carriers(&locals, None, true, &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("a2").map(String::as_str), Some("v0"));
+    assert_eq!(map.get("v5").map(String::as_str), Some("v1"));
+}
+
+#[test]
+fn argument_register_carrier_keeps_name_when_function_has_params() {
+    let locals = [(1u32, "a2"), (2, "v5")];
+    let map = renumber_with_carriers(&locals, None, false, &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("a2"), None);
+    assert_eq!(map.get("v5").map(String::as_str), Some("v1"));
+}
+
+#[test]
+fn only_the_first_argument_register_carrier_takes_v0() {
+    let locals = [(1u32, "a2"), (2, "a3")];
+    let map = renumber_with_carriers(&locals, None, true, &BTreeSet::new(), &|_: &str| false);
+    assert_eq!(map.get("a2").map(String::as_str), Some("v0"));
+    assert_eq!(map.get("a3"), None);
+}
+
+#[test]
+fn carrier_is_left_alone_when_v0_is_reserved() {
+    let reserved: BTreeSet<String> = ["v0".to_owned()].into_iter().collect();
+    let locals = [(1u32, "a2")];
+    let map = renumber_with_carriers(&locals, None, true, &reserved, &|_: &str| false);
+    assert_eq!(map.get("a2"), None);
+}

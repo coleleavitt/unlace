@@ -7,6 +7,7 @@ pub mod coreaction_cleanup;
 pub mod fputruncviews;
 pub mod globalorder;
 pub mod loadorder;
+pub mod mapmerge;
 pub mod savedregisterspills;
 pub mod stackalias;
 pub mod stackloadcover;
@@ -16,5 +17,7 @@ pub mod stackvalueorder;
 mod calltransport_tests;
 #[cfg(test)]
 mod nulterminator_tests;
+#[cfg(test)]
+mod ptrscalarphi_tests;
 #[cfg(test)]
 mod registerepochs_tests;

@@ -1726,6 +1726,22 @@ at the match (01 §1.4).
   does not cross a worker process. EAX and EDX as custom inputs (the
   Borland/Delphi EAX,EDX,ECX register convention) are not covered by `custom`.
 
+  (unlace `calleereginputs regparm`, default off) The `regparm` value keeps
+  everything `on` does and adds GCC's `regparm(N)` convention on x86-32 outside
+  Windows, where the default model is `__cdecl` and a static function GCC
+  compiles with `-mregparm` or `__attribute__((regparm(N)))` takes its leading
+  parameters in EAX, EDX and ECX, in that order. A direct call with no declared
+  prototype whose callee (not an import, under a model whose extrapop is known)
+  reads, on the same entry-read walk and cache as above, exactly EAX takes the
+  spec's `__regparm1`, exactly EAX and EDX `__regparm2`, and exactly EAX, EDX and
+  ECX `__regparm3` (`calleereginputs.rs (regparm_model_name,
+  regparm_register_inputs)`). Any other set keeps the default: ECX or EDX
+  without EAX is no `regparm` order, and a callee-saved read is as often a
+  frame convention. The value is off by default because, unlike the Windows
+  case, nothing in the image corroborates the pick: a `__cdecl` callee that
+  reads a register it was never passed (a hand-written stub, a value left
+  live across a tail call) would gain parameters its callers never load.
+
   A register the callee reads is an argument whatever the caller's own data
   flow says, and the trial scoring that would let it veto the stack slots
   behind it is told so (`calleereginputs.rs (reads_register)`). Taken
@@ -1946,6 +1962,13 @@ at the match (01 §1.4).
   the call spec already carries, and the pass never changes it
   (`spsolve.rs (stated)`).
 
+  A user pin (`Override::stack_pin`, kept per function on its override) is
+  one more equation: where the walk reaches the instruction at the pinned
+  address, the stack pointer entering it must equal the entry one plus the
+  pinned delta. The pins take part in the same solve, so they hold only on the
+  x86-32 ELF path that the pass runs on. Nothing sets a pin yet; the option
+  that does is not in the tree.
+
   With every call unknown at zero the system usually holds; then only the
   proven extrapops are applied and nothing else changes. Otherwise each
   remaining call is one of two kinds (`spsolve.rs (classify)`). Code of
@@ -1994,6 +2017,12 @@ at the match (01 §1.4).
   no analysis has recorded a callee's `RET n` in its prototype, and a callee
   that pops its arguments is described with `option extrapop <n> <name>`. `option spsolve off` restores the planted constants and the
   decoded fall-throughs.
+  `option spsolvewrite on` (default off) also records, on the function's
+  override, the stack-pointer delta the solve pins at each instruction that
+  sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
+  and flows the function again once when that changes the record. The next
+  solve reads the record back: each recorded instruction's stack pointer is a
+  known constant instead of an unknown, so the system has fewer unknowns.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared
@@ -2562,7 +2591,7 @@ classified:
   `EDX`; `__thiscall` in `ECX`), so when the declared list places every parameter on
   the stack while the direct callee's own entry reads `r` of `EAX`, `ECX` and `EDX`
   before writing them (the entry-read walk of `unlace_calleereginputs`, x86-32
-  Windows), its stack arguments are at most the declared parameters after the first
+  Windows, and elsewhere under `calleereginputs regparm`), its stack arguments are at most the declared parameters after the first
   `r`, and a slot above them is not one. GCC passes a static function's arguments in
   registers while its debug information lists them as ordinary parameters: wine's
   `MSVCRT_longjmp` calls `msvcrt_local_unwind2` (frame, trylevel and ebp in `EAX`,
@@ -10989,6 +11018,8 @@ shipped `auto`).
 
 **(unlace) Taint from an input source to a command sink — `option taintcheck`, default off, `crates/unlace-bandb/src/p4_calls/taintcheck.rs`.** A report-only check, ported from the archived research decompiler's `propagate_taint`. The return value of a call to a listed input source (`recv`, `recvfrom`, `read`, `fread`, `fgets`, `getenv`, `gets`) is tainted. Taint then flows forward over the live ops, flow-insensitively: an op with any tainted input taints its output, and each tainted value keeps the first source it traces to, bounded at 64 rounds. A call to a listed command sink (`system`, `popen`, `execl`, `execle`, `execlp`, `execv`, `execve`, `execvp`) that takes a tainted argument gets a warning comment at the call from `ActionPrototypeWarnings`, the same point as the x87depth warnings. Slot 0 of a CALL is the target address and is never an argument. The pure reachability core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a buffer an input call fills is not tainted, and a hit is a candidate for review rather than a proven flow. The check changes no code or type, only adds warnings, so it is off in the aggressive preset and listed as unevaluated in `modes.rs`.
 
+**(unlace) Constant-time violation check — `option ctcheck`, default off, `crates/unlace-bandb/src/p4_calls/ctcheck.rs`.** A report-only check, modelled on the archived research decompiler's `ct_violation.rs`. The secret sources are the function's parameters whose name contains `key`, `secret`, `nonce` or `priv` (case-insensitive), plus any parameter names listed in the option value (`option ctcheck iv,token`; a list implies `on`). Each seed is the parameter's entry varnode, found with `find_input` at the prototype's address and size. Taint then flows forward over the live ops exactly as in `taintcheck`, bounded at 64 rounds. A tainted value at a sink gets a warning comment from `ActionPrototypeWarnings`, after `taintcheck`: input 1 of a `CBRANCH` (a secret-dependent branch), input 1 of a `LOAD` or `STORE` (a secret-dependent memory address), or input 1 of `INT_LEFT`, `INT_RIGHT` or `INT_SRIGHT` (a secret-dependent shift amount). The pure core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a secret stored and read back is not followed, and a hit is a candidate for review rather than a proven timing leak. The check changes no code or type, only adds warnings, so it is off in the aggressive preset.
+
 ### (unlace) The SysV x86-64 vector calling convention — `option vectorabi`, default on
 
 `crates/unlace-bandb-base/src/p4_calls/vectorabi.rs (model)`. The
@@ -11155,6 +11186,14 @@ leaves the no-return decision to the existing `gonoreturn` analysis facts, so
 turning off both options preserves the original flow for auditing. Similar
 application names and explicit type-assertion panics are outside this list.
 
-### SysV AMD64 eightbyte classes (leaf)
+### (unlace) SysV AMD64 eightbyte classes — `option sysveightbyte`, default off
 
 `sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. It is a pure function with no caller yet and changes no output; a later change wires it into the x86-64 prototype model behind an option, default off until the datatest corpus shows no changed assertion.
+
+## Source-ranked load-time prototypes (`option protorank`, #1285)
+
+Every load-time prototype parked on a function (by-name and address-keyed signature tables, MSVC signatures, C++ DWARF) merges through `Architecture::merge_function_prototype_pieces`. Without the option the merge is the slot merge (`protomerge::merge`) whatever the source. With `option protorank on` each parked prototype carries a rank in the `ProtoRanks` architecture table: DWARF is `DebugInfo`, the by-name, address-keyed and MSVC tables are `Library`. The merge is `merge_by_rank`: a better rank takes the shape of the prototype, a worse rank only fills slots the better one leaves unknown (an undefined type of the same size, an empty name, an open return type) and never changes arity, and equal ranks merge through the slot merge. A prototype set without a rank (`set_function_prototype_pieces_at`: a callee's recovered types, a console assertion) forgets its rank, so the next merge is the slot merge. Shipped off; the rank order is a judgement call.
+||||||| d8f0b4b853
+`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. It is a pure function with no caller yet and changes no output; a later change wires it into the x86-64 prototype model behind an option, default off until the datatest corpus shows no changed assertion.
+
+`sysveightbyte.rs (classify_aggregate)` is the psABI section 3.2.3 classifier for a struct or union passed or returned by value on x86-64 System V: each 8-byte eightbyte gets INTEGER, SSE, SSEUP, X87, X87UP, COMPLEX_X87, NO_CLASS or MEMORY, and the post-merger rules (a) to (d) apply. An aggregate over 64 bytes, an unaligned field, a field past the end, or nesting deeper than 32 is MEMORY. With `option sysveightbyte on`, the `x86:LE:64:default:gcc` model marks its input and output lists, and a struct or union trial of 1 to 16 bytes is placed by its classes: each INTEGER eightbyte takes the next free general register, each SSE eightbyte the next free xmm register, and the pieces join into one storage address (`sysveightbyte.rs (assign)`). A MEMORY class, a shape the flattening does not handle, or a class whose registers ran out keeps the model's own placement, which sends the aggregate to the stack. Off by default; it changes output only where a struct is passed or returned in registers.

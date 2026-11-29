@@ -174,7 +174,12 @@ impl PrintC {
         // (unlace `itaniumeh`) `if (eh_unwinding()) { pad } [else { normal }]`: the `Try`
         // statement the tree made of it (`ctree_rewrite`).
         if let Some((cond, normal, pad, handler)) = self.try_form(fd, blk) {
-            self.emit_eh_try(fd, arch, cond, normal, pad, &[handler], false);
+            let (more, normal) = self.eh_try_chain(fd, normal);
+            let first = [handler];
+            let rest: Vec<[BlockId; 1]> = more.iter().map(|&(_, h)| [h]).collect();
+            let mut clauses: Vec<(u64, &[BlockId])> = vec![(pad, &first[..])];
+            clauses.extend(more.iter().zip(&rest).map(|(&(p, _), h)| (p, &h[..])));
+            self.emit_eh_try_clauses(fd, arch, cond, normal, &clauses, false);
             return;
         }
         match self.ite_form(fd, arch, blk) {
@@ -448,11 +453,11 @@ impl PrintC {
         // Would emit_any_label_statement print a `label_xxx:` line?
         if !fd.sblocks_ref().block(body).is_label_bump_up()
             && let Some(front) = fd.sblocks_ref().get_front_leaf(body)
-                && fd.sblocks_ref().block(front).is_unstructured_target()
-                    && !self.goto_rewrites.labels.contains(&front)
-                {
-                    return false;
-                }
+            && fd.sblocks_ref().block(front).is_unstructured_target()
+            && !self.goto_rewrites.labels.contains(&front)
+        {
+            return false;
+        }
         let Some(under) = fd.sblocks_ref().block(body).get_copy() else {
             return false;
         };
@@ -473,11 +478,11 @@ impl PrintC {
             }
             if let Some(out) = o.get_out()
                 && fd.vbank().get(out).map(|v| v.is_implied()).unwrap_or(false)
-                    && !(self.out_lang == crate::lang::OutLang::C
-                        && crate::stackbytes::assignment(fd, inst).is_some())
-                {
-                    continue;
-                }
+                && !(self.out_lang == crate::lang::OutLang::C
+                    && crate::stackbytes::assignment(fd, inst).is_some())
+            {
+                continue;
+            }
             printed += 1;
             if printed > 1 {
                 return false;
@@ -650,6 +655,13 @@ impl PrintC {
         }
         if operation.code() == OpCode::CPUI_NEW
             && self.java_new.values().any(|pair| pair.new_op == op)
+        {
+            return true;
+        }
+        if self
+            .itanium_throw_folds
+            .values()
+            .any(|fold| fold.alloc_op == op || fold.ctor_op == op)
         {
             return true;
         }

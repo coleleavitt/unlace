@@ -2190,6 +2190,16 @@ enum Comparison {
     GreaterEqual,
 }
 
+/// A token range whose maximum wrapped through i64 (a full-width 64-bit field has max -1)
+/// is a wrapping interval, not an empty one.
+fn value_in_token_range(value: i64, min: i64, max: i64) -> bool {
+    if min <= max {
+        value >= min && value <= max
+    } else {
+        value >= min || value <= max
+    }
+}
+
 /// Shared body of the six `ValExpressEquation` subclasses' `genPattern`: for
 /// every combination of rhs leaf values and every lhs value passing the
 /// comparison, OR in `buildPattern(lhs,lhsval,semval,cur)`.
@@ -2213,7 +2223,7 @@ fn gen_comparison(
         let val = rhs.get_sub_value_root(&cur)?;
         match cmp {
             Comparison::Equal => {
-                if val >= lhsmin && val <= lhsmax {
+                if value_in_token_range(val, lhsmin, lhsmax) {
                     let p = build_equation_pattern(lhs, val, &semval, &cur)?;
                     result = Some(match result {
                         None => p,

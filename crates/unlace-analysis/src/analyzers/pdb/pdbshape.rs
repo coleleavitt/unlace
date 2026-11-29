@@ -11,8 +11,9 @@
 //! (a single [`super::pdbtypes`] load reads one PDB), so it changes no output.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
-use unlace_decomp::dtype::{Datatype, DatatypeKind};
+use unlace_decomp::dtype::{Datatype, DatatypeKind, TypeField};
 
 /// Recursion bound for nested field shapes, as the original `hash_type` depth.
 const MAX_DEPTH: u8 = 32;
@@ -173,4 +174,204 @@ pub fn unify_struct_shapes<'a>(
         }
     }
     aliases
+}
+
+/// Canonical struct name per shape hash over `structs`, the first name seen winning.
+/// Unnamed structs are skipped: they have no name to share.
+pub fn canonical_shape_names<'a>(
+    structs: impl IntoIterator<Item = &'a Datatype>,
+) -> BTreeMap<u64, String> {
+    let mut canon = ShapeCanon::default();
+    for ty in structs {
+        if matches!(ty.kind, DatatypeKind::Struct { .. }) && !ty.get_name().is_empty() {
+            canon.canonical_name(ty);
+        }
+    }
+    canon.by_hash
+}
+
+/// `ty` with every struct whose shape hash is in `canon` renamed to that entry, at any
+/// depth. Only names move: the result has the same `shape_hash` as `ty`.
+pub fn rename_struct_shapes(ty: &Rc<Datatype>, canon: &BTreeMap<u64, String>) -> Rc<Datatype> {
+    rename_datatype(ty, canon, MAX_DEPTH)
+}
+
+fn rename_datatype(ty: &Rc<Datatype>, canon: &BTreeMap<u64, String>, depth: u8) -> Rc<Datatype> {
+    if depth == 0 {
+        return Rc::clone(ty);
+    }
+    let kind = match &ty.kind {
+        DatatypeKind::Struct { field, bitfield } => DatatypeKind::Struct {
+            field: rename_fields(field, canon, depth - 1),
+            bitfield: bitfield
+                .iter()
+                .map(|b| {
+                    let mut renamed = b.clone();
+                    renamed.field_type = rename_datatype(&b.field_type, canon, depth - 1);
+                    renamed
+                })
+                .collect(),
+        },
+        DatatypeKind::Union { field } => DatatypeKind::Union {
+            field: rename_fields(field, canon, depth - 1),
+        },
+        DatatypeKind::Pointer {
+            ptrto,
+            spaceid,
+            truncate,
+            wordsize,
+        } => DatatypeKind::Pointer {
+            ptrto: rename_datatype(ptrto, canon, depth - 1),
+            spaceid: spaceid.clone(),
+            truncate: truncate
+                .as_ref()
+                .map(|t| rename_datatype(t, canon, depth - 1)),
+            wordsize: *wordsize,
+        },
+        DatatypeKind::Array { arrayof, arraysize } => DatatypeKind::Array {
+            arrayof: rename_datatype(arrayof, canon, depth - 1),
+            arraysize: *arraysize,
+        },
+        _ => return Rc::clone(ty),
+    };
+    let mut out = (**ty).clone();
+    out.kind = kind;
+    if matches!(ty.kind, DatatypeKind::Struct { .. }) {
+        if let Some(name) = canon.get(&shape_hash(ty)) {
+            out.name = name.clone();
+            out.display_name = name.clone();
+        }
+    }
+    Rc::new(out)
+}
+
+fn rename_fields(field: &[TypeField], canon: &BTreeMap<u64, String>, depth: u8) -> Vec<TypeField> {
+    field
+        .iter()
+        .map(|f| {
+            TypeField::new(
+                f.ident,
+                f.offset,
+                f.name.clone(),
+                rename_datatype(&f.field_type, canon, depth),
+            )
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use unlace_decomp::dtype::{Datatype, DatatypeKind, TypeField, type_metatype};
+
+    use super::*;
+
+    /// A named scalar of `size` bytes, as the lowering of a primitive TPI record.
+    fn prim(name: &str, size: i32) -> Rc<Datatype> {
+        let mut ty = Datatype::new_with_align(size, size, type_metatype::TYPE_INT);
+        ty.name = name.to_string();
+        Rc::new(ty)
+    }
+
+    fn int4() -> Rc<Datatype> {
+        prim("int", 4)
+    }
+
+    /// A struct named `name` whose fields are `(field name, offset, field type)`.
+    fn strct(name: &str, fields: &[(&str, i32, Rc<Datatype>)]) -> Datatype {
+        let mut ty = Datatype::new_with_align(0, 1, type_metatype::TYPE_STRUCT);
+        ty.name = name.to_string();
+        ty.kind = DatatypeKind::Struct {
+            field: fields
+                .iter()
+                .map(|(fname, off, ft)| TypeField::new(0, *off, *fname, Rc::clone(ft)))
+                .collect(),
+            bitfield: Vec::new(),
+        };
+        ty
+    }
+
+    #[test]
+    fn struct_name_is_not_part_of_the_shape() {
+        let a = strct("Alpha", &[("x", 0, int4()), ("y", 4, int4())]);
+        let b = strct("Beta", &[("x", 0, int4()), ("y", 4, int4())]);
+        assert_eq!(shape_hash(&a), shape_hash(&b));
+    }
+
+    #[test]
+    fn field_name_offset_and_type_are_part_of_the_shape() {
+        let base = strct("S", &[("x", 0, int4()), ("y", 4, int4())]);
+        let renamed = strct("S", &[("x", 0, int4()), ("z", 4, int4())]);
+        let moved = strct("S", &[("x", 0, int4()), ("y", 8, int4())]);
+        let retyped = strct("S", &[("x", 0, int4()), ("y", 4, prim("short", 2))]);
+        let h = shape_hash(&base);
+        assert_ne!(h, shape_hash(&renamed));
+        assert_ne!(h, shape_hash(&moved));
+        assert_ne!(h, shape_hash(&retyped));
+    }
+
+    #[test]
+    fn field_order_is_part_of_the_shape() {
+        let ab = strct("S", &[("a", 0, int4()), ("b", 4, int4())]);
+        let ba = strct("S", &[("b", 4, int4()), ("a", 0, int4())]);
+        assert_ne!(shape_hash(&ab), shape_hash(&ba));
+    }
+
+    #[test]
+    fn canon_keeps_the_first_name_for_a_shape() {
+        let first = strct("First", &[("x", 0, int4())]);
+        let second = strct("Second", &[("x", 0, int4())]);
+        let mut canon = ShapeCanon::default();
+        assert_eq!(canon.canonical_name(&first), "First");
+        assert_eq!(canon.canonical_name(&second), "First");
+    }
+
+    #[test]
+    fn unify_reports_later_same_shape_names_as_aliases() {
+        let m0 = strct("Vec3_m0", &[("x", 0, int4()), ("y", 4, int4())]);
+        let m1 = strct("Vec3_m1", &[("x", 0, int4()), ("y", 4, int4())]);
+        let other = strct("Pair", &[("x", 0, int4())]);
+        let aliases = unify_struct_shapes([(0, &m0), (1, &m1), (1, &other)]);
+        assert_eq!(aliases.len(), 1);
+        assert_eq!(aliases[0].module_index, 1);
+        assert_eq!(aliases[0].original_name, "Vec3_m1");
+        assert_eq!(aliases[0].canonical_name, "Vec3_m0");
+        assert_eq!(aliases[0].hash, shape_hash(&m0));
+    }
+
+    #[test]
+    fn rename_reaches_nested_structs_and_keeps_the_hash() {
+        let inner = Rc::new(strct("Inner_m1", &[("x", 0, int4())]));
+        let outer = strct("Outer_m1", &[("p", 0, int4()), ("in", 4, inner)]);
+        let mut canon = BTreeMap::new();
+        canon.insert(
+            shape_hash(&strct("Inner_m0", &[("x", 0, int4())])),
+            "Inner_m0".to_string(),
+        );
+        let outer = Rc::new(outer);
+        let renamed = rename_struct_shapes(&outer, &canon);
+        assert_eq!(renamed.get_name(), "Outer_m1");
+        assert_eq!(shape_hash(&renamed), shape_hash(&outer));
+        match &renamed.kind {
+            DatatypeKind::Struct { field, .. } => {
+                assert_eq!(field[1].field_type.get_name(), "Inner_m0")
+            }
+            _ => panic!("renamed type is not a struct"),
+        }
+    }
+
+    #[test]
+    fn rename_with_no_matching_shape_is_identity_on_names() {
+        let a = Rc::new(strct("Lonely", &[("x", 0, int4())]));
+        let renamed = rename_struct_shapes(&a, &BTreeMap::new());
+        assert_eq!(renamed.get_name(), "Lonely");
+    }
+
+    #[test]
+    fn same_name_same_shape_is_not_an_alias() {
+        let a = strct("Dup", &[("x", 0, int4())]);
+        let b = strct("Dup", &[("x", 0, int4())]);
+        assert!(unify_struct_shapes([(0, &a), (1, &b)]).is_empty());
+    }
 }

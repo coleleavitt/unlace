@@ -12,6 +12,7 @@ impl PrintC {
             Some(r) => r,
             None => return,
         };
+        crate::typeshadow::trace_report(fd);
         // Drop any pending-brace fire log from a previous function so the
         // per-registration `pend_fired` record cannot accumulate across a
         // load-once/decompile-many run (generations are globally unique, so this
@@ -27,6 +28,14 @@ impl PrintC {
         {
             self.java_new = crate::javanew::pairs(fd);
             self.java_ctor_calls = crate::javanew::ctor_calls(fd);
+        }
+        if self.out_lang == crate::lang::OutLang::C
+            && arch
+                .unlace_options
+                .get::<crate::itaniumthrowfold::ItaniumThrowFold>()
+                .0
+        {
+            self.itanium_throw_folds = crate::itaniumthrowfold::pairs(fd);
         }
         let c_switch = matches!(self.lang().forms.switch, crate::lang::SwitchForm::CSwitch);
         self.switch_plans = if arch
@@ -84,6 +93,7 @@ impl PrintC {
         self.void_tail_return = None;
         self.java_new.clear();
         self.java_ctor_calls.clear();
+        self.itanium_throw_folds.clear();
         self.goto_rewrites = Default::default();
         self.switch_plans = Default::default();
         self.label_names.clear();

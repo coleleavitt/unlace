@@ -10665,6 +10665,25 @@ tier = "analysis"
 symptoms = "a -g C++ lambda prints as a bare operator() with no class or scope|a call to a lambda body prints as operator()(&f, 3) with no lambda name|cpplambda does nothing on a -g build with lambdas"
 
 [[settable]]
+option = "copyaddrarith"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P6"
+subphase = "copy-merge"
+strength = "HARD"
+rewind = "P6"
+issue = "unlace-1224"
+summary = "Keep a COPY merge from joining a value that a load or store dereferences as an address with a value that pure integer arithmetic defines. The phi merge already refuses that pair; this applies the same structural test to the COPY merge pass. Off by default, because it changes which variables merge on every binary that copies an address into a computed scalar."
+use_when = "Off by default. Flip on when a variable printed as a scalar is dereferenced elsewhere in the function, and the merged declaration is a plain integer where the source had a pointer."
+example = "option copyaddrarith on"
+source_decompiler = "unlace"
+inspiration = "unlace-1224: the phi guard landed in #1376; the COPY merge path was left out because it changes more output."
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = "a variable that is dereferenced as a pointer is declared as a plain integer after a copy|a scalar computed by shifts or masks is merged into a variable used as a load address"
+
+[[settable]]
 option = "typewitness"
 values = "on|off"
 default = "off"

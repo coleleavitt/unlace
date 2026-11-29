@@ -149,6 +149,10 @@ pub trait MergeContext: HighContext {
     fn fpu_trunc_views_enabled(&self) -> bool {
         false
     }
+    /// `copyaddrarith` (issue unlace-1224): the COPY merge also refuses an address/arithmetic pair.
+    fn copy_addr_arith_guard(&self) -> bool {
+        false
+    }
     fn fpu_trunc_view_highs(&self, _a: HighVariableId, _b: HighVariableId) -> bool {
         false
     }
@@ -1702,6 +1706,12 @@ impl Merge {
                     }
                     let h1 = ctx.vn_high(vn1).expect("merge_opcode: vn1 no high");
                     let h2 = ctx.vn_high(vn2).expect("merge_opcode: vn2 no high");
+                    if opc == OpCode::CPUI_COPY
+                        && ctx.copy_addr_arith_guard()
+                        && Self::phi_address_arith_conflict(&*ctx, h1, h2)
+                    {
+                        continue;
+                    }
                     if Self::merge_test_required(ctx, h1, h2)
                         && !(ctx.pass_hooks().fputruncviews_keeps_highs_apart)(ctx, h1, h2)
                         && !(ctx.pass_hooks().globalvalue_keeps_apart)(ctx, h1, h2)

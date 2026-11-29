@@ -5360,6 +5360,18 @@ crate::unlace_flag!(
     shipped: true
 );
 
+crate::unlace_flag!(
+    /// (unlace `copyaddrarith`, issue unlace-1224) Keep a COPY merge from joining a
+    /// value dereferenced as an address with a pure integer arithmetic result, the
+    /// same test the phi merge already applies (`Merge::phi_address_arith_conflict`).
+    /// Default off.
+    CopyAddrArith,
+    "copyaddrarith",
+    "copy merge address guard",
+    unset: false,
+    shipped: false
+);
+
 /// \brief A helper describing the number of bytes in a machine instruction and
 /// the starting p-code op (C++ `struct FlowInfo::VisitStat`, `flow.hh:77`).
 #[derive(Debug, Clone)]

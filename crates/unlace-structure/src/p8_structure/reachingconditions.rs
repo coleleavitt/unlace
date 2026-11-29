@@ -361,5 +361,8 @@ pub fn compute_reaching_conditions(
     }
 }
 
+/// Post-sweep refinement: common-conjunct factoring and switch-group detection.
+pub mod refine;
+
 #[cfg(test)]
 mod tests;

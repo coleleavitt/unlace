@@ -4237,8 +4237,19 @@ impl Action for ActionInferTypes {
         // a full pass has run and changed nothing.  A function whose first pass
         // is already at the fixpoint is settled too -- a lattice that never
         // needed to move is still decided.
-        if crate::floatreg::with_moved_memo(|| crate::coreaction_infertypes::run_infer_types(data))
-        {
+        let moved = crate::floatreg::with_moved_memo(|| {
+            crate::coreaction_infertypes::run_infer_types(data)
+        });
+        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+            eprintln!(
+                "[infertypes] fn={} pass={} moved={} exceeded={}",
+                data.get_name(),
+                self.localcount,
+                moved,
+                data.is_type_recovery_exceeded()
+            );
+        }
+        if moved {
             self.localcount += 1;
             data.set_unlace_infertypes_settled(false);
         } else {

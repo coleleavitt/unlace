@@ -1117,6 +1117,18 @@ fn synthesize(data: &mut Funcdata) -> bool {
         return false;
     };
     let raw = collect(data);
+    if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+        for (_b, e) in raw.iter() {
+            eprintln!(
+                "[structsynth collect] fn={} slots={} dyn={} int={} phi={}",
+                data.get_name(),
+                e.slots.len(),
+                e.dynamic_offset,
+                e.integer_use,
+                e.phi_reached
+            );
+        }
+    }
     let nests = data
         .get_arch()
         .unlace_options
@@ -1131,7 +1143,16 @@ fn synthesize(data: &mut Funcdata) -> bool {
         .0;
     for (base, e) in by_creation(data, &raw) {
         let mut e = e.pruned();
-        if !accepts(data, *base, &e) {
+        let ok = accepts(data, *base, &e);
+        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+            eprintln!(
+                "[structsynth accept] fn={} slots={} ok={}",
+                data.get_name(),
+                e.slots.len(),
+                ok
+            );
+        }
+        if !ok {
             continue;
         }
         if field_type {
@@ -1823,7 +1844,20 @@ impl Action for ActionStructSynth {
         {
             return 0;
         }
-        if !self.requested && wants_settle_pass(data) {
+        let want = !self.requested && wants_settle_pass(data);
+        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+            eprintln!(
+                "[structsynth apply] fn={} want={} requested={} fired={} started={} exceeded={} infer_settled={}",
+                data.get_name(),
+                want,
+                self.requested,
+                self.fired,
+                data.has_type_recovery_started(),
+                data.is_type_recovery_exceeded(),
+                data.unlace_infertypes_settled()
+            );
+        }
+        if want {
             self.requested = true;
             self.base.count += 1;
             return 0;

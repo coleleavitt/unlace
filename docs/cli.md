@@ -170,6 +170,7 @@ settings, and hands them to a child process through that child's environment.
 | `UNLACE_OBJCIVARS`, `UNLACE_OBJCSDK`, `UNLACE_SWIFTTYPES`, `UNLACE_CODESTRINGS` | `objcivars`, `objcsdk`, `swifttypes`, `codestrings` |
 | `UNLACE_LOAD_OBJC`, `UNLACE_LOAD_STRINGS`, `UNLACE_LOAD_MMAP` | `off` skips the Objective-C or string pass at load, or copies a thin Mach-O instead of mapping it |
 | `unlace_pdb_path`, `unlace_pdb_symsrv`, `unlace_fid_db`, `UNLACE_FLIRT_SIGS` | the `.pdb` file and symbol store, the `.fid` database, the FLIRT `.sig` files |
+| `UNLACE_NORET_RULES` | the no-return rename rule file (`name ptn rpl` lines), see the spec chapter 01 "Rename rules" |
 | `UNLACE_ARM_ISA` | the ARM/Thumb decode mode of a 32-bit ARM load that names none; read once into `LoadOptions::arm_isa` at each environment-mode load, and an unrecognized value fails each load that reads it |
 
 Trace, debug and fault-injection variables (`UNLACE_*_TRACE`, `UNLACE_*_DEBUG`,
@@ -4703,7 +4704,7 @@ unlace identify-packer ./app --json       # one JSON object
 
 A read-only, deterministic classifier. It names a packer when a section carries a known packer's section name (UPX, ASPack, Themida/WinLicense, MPRESS, Enigma, VMProtect, PEtite, FSG, NsPack, MEW), then ranks hypotheses from per-section Shannon entropy (7.0 bits/byte or more reads as compressed or encrypted), executable high-entropy sections, and whether the entry point lies in a writable section or outside `.text`/`__text`. The report lists every section with its entropy and access bits, the unsupported recovery steps, and the next commands to run. `unlace unpack` does the actual UPX, NEOLite and PKLITE unpacking.
 
-Not yet reported: TLS callbacks, and the Mach-O write bit (the section record does not carry it, so a Mach-O section is never reported writable). Nothing is unpacked or executed.
+The report also counts a PE image's TLS callbacks (each one adds a hypothesis: they are a common unpack-stub or anti-debug hook). A Mach-O section is writable when its segment's initial protection grants write. Nothing is unpacked or executed.
 
 ## `unlace unpack` — statically unpack a UPX-, NEOLite- or PKLITE-packed executable
 

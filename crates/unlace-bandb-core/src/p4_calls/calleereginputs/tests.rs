@@ -257,3 +257,35 @@ fn the_inputs_choose_thiscall_fastcall_or_nothing() {
         "EDI read: a register capture"
     );
 }
+
+#[test]
+fn a_store_of_ecx_through_another_pointer_reads_this() {
+    let f = fx();
+    let spill = (
+        OpCode::CPUI_STORE,
+        None,
+        vec![vn(&f.cst, 3, 8), vn(&f.reg, ESI, 4), vn(&f.reg, ECXO, 4)],
+    );
+    assert_eq!(step(&[spill], &f.regs, [0; 6]).read & ECX, ECX);
+}
+
+#[test]
+fn the_inputs_choose_a_regparm_count_or_nothing() {
+    assert_eq!(regparm_model_name(1), Some("__regparm1"));
+    assert_eq!(regparm_model_name(1 | EDX), Some("__regparm2"));
+    assert_eq!(regparm_model_name(1 | EDX | ECX), Some("__regparm3"));
+    assert_eq!(regparm_model_name(0), None);
+    assert_eq!(regparm_model_name(EDX), None, "EDX without EAX");
+    assert_eq!(regparm_model_name(1 | ECX), None, "ECX skips EDX");
+    assert_eq!(regparm_model_name(1 | (1 << 3)), None, "EBX read");
+}
+
+#[test]
+fn regparm_parses_and_round_trips() {
+    use crate::optionset::UnlaceOption;
+    let (mode, _) = CalleeRegInputs::parse("regparm").unwrap();
+    assert!(mode.on && mode.regparm && !mode.custom);
+    assert_eq!(mode.as_str(), "regparm");
+    assert!(!CalleeRegInputs::shipped().regparm);
+    assert!(CalleeRegInputs::parse("bogus").is_err());
+}

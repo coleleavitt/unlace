@@ -60,8 +60,6 @@ define pcodeop invalidateTLB;
 	prefetchInstructionCacheBlockLockSetX(ea);
 }
 
-@include "isel.sinc"
-
 #mfapidi r0,r1  #FIXME
 :mfapidi D,A    is $(NOTVLE) & OP=31 & D & A & XOP_1_10=275
 { 

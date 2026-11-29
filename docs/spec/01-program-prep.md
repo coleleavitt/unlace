@@ -7620,6 +7620,8 @@ every other binary's pass list is byte-identical to before the pass existed):
   `stack objects: frame <off> size <n> ptrdata <n>; ...`, at most eight objects
   and then `+N more`. The frame offsets are not yet applied to the stack
   variables and `gcdataoff` is not resolved, so the clause is a comment only.
+  `gostackobjects::pointer_words` decodes a GC bitmap slice into pointer word
+  indices (one bit per word, LSB first) and is not wired into any pass yet.
   With `lines`, a second pass (`gopcln_lines`) also comments `<file>:<line>`
   at each PC where the position changes, the Go counterpart of `dwarf_lines`.
   Both passes run at the commit point, only when the option is on

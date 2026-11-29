@@ -7,6 +7,7 @@
 
 use super::modifiers;
 use super::*;
+use crate::block::BlockType;
 use crate::ctree::{CTree, ExprKind, StmtId, StmtKind};
 
 /// One cmov test read from the tree.

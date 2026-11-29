@@ -4581,3 +4581,15 @@ per function to stderr (`summary_line`), called from `PrintC::emit_function_body
 flip decision waits for a measurement of these counts over the corpus. A pointer
 compared unsigned and offset by a signed index reads as `Pointer`, not `Conflict`; the
 index's signedness is not recovered. Whether this beats the vote is the open measurement.
+
+
+## PDB cross-module struct names (`pdbunify`, default off)
+
+With `pdbtypes` on and `pdbunify` on, the `pdbtypes` pass also reads the PE siblings beside the image
+(the other `.dll` and `.exe` files in its directory: at most 64, each at most 256 MiB, in file-name order).
+Each sibling whose own `.pdb` passes the fingerprint gate contributes its complete struct types. The first
+name a structural shape hash gets is the canonical name for that shape (`shape_hash` in
+`analyzers/pdb/pdbshape.rs`: field names, offsets and nested shapes count, the struct's own name does not).
+The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
+name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
+judgement call and ships default off. Without `pdbtypes` it does nothing.

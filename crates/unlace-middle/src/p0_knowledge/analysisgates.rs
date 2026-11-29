@@ -1014,6 +1014,17 @@ crate::unlace_flag!(
     shipped: false
 );
 
+crate::unlace_flag!(
+    /// (unlace `pdbunify`) Give same-shape structs one name across the PE siblings of
+    /// an image, with the sibling-first canonical name; default **off**. Read inside the
+    /// `pdbtypes` pass, so it does nothing without `pdbtypes`.
+    Pdbunify,
+    "pdbunify",
+    "PDB cross-module struct names",
+    unset: false,
+    shipped: false
+);
+
 /// (unlace `flowmode`) Paint ARM decode modes the flow proves (`on`), also past calls proven to return (`after_call`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlowMode {

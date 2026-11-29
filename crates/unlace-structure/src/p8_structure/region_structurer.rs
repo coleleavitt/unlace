@@ -84,10 +84,6 @@ use unlace_base::marshal::ElementId;
 /// range (the next free id after `tailcalljump` = 4101).
 pub const ELEM_REGIONSTRUCTURE: ElementId = ElementId::new("regionstructure", 4102);
 
-/// Guard cap on structuring rounds: `2*n^2 + 64`, computed in 64-bit (mirrors the
-/// [`unlace_guard_cap`](crate::regionid) caps).  The virtualize
-/// fallback removes one edge per round so the real bound is `O(edges)`; the cap is
-/// only a hang-guard turning a mis-port into a clean failure instead of a loop.
 thread_local! {
     /// (unlace #1261, `regionorphanjoin`) Set when the orphan-join finisher or the exit-arm
     /// if-then schema fired during the last region structuring call.
@@ -116,8 +112,11 @@ fn set_fail(reason: &'static str) {
 fn last_fail() -> &'static str {
     REGION_FAIL.with(|c| c.get())
 }
-}
 
+/// Guard cap on structuring rounds: `2*n^2 + 64`, computed in 64-bit (mirrors the
+/// [`unlace_guard_cap`](crate::regionid) caps).  The virtualize
+/// fallback removes one edge per round so the real bound is `O(edges)`; the cap is
+/// only a hang-guard turning a mis-port into a clean failure instead of a loop.
 fn round_cap(num_nodes: int4) -> i64 {
     let n = num_nodes as i64;
     2 * n * n + 64

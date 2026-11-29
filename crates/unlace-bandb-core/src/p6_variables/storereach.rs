@@ -297,6 +297,16 @@ fn widen_open_hints(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>, 
         let (Some(bl), Some(ptr), true) = (op.get_parent(), op.get_in(1), width > 1) else {
             continue;
         };
+        if std::env::var_os("UNLACE_STRUCTSYNTH_TRACE").is_some() {
+            eprintln!(
+                "[widen] fn={} width={} window={} through_walk={} plain={}",
+                fd.get_name(),
+                width,
+                store_window(fd, store, space).is_some(),
+                through_walk(fd, ptr, 0),
+                plain_index_base(fd, ptr, sb, space).is_some()
+            );
+        }
         let Some(kept_end) = kept_slots(fd, store, bl, space)
             .into_iter()
             .map(|(_, hi)| hi)

@@ -334,7 +334,6 @@ unlace_options! { self, p1;
     "ifelseflatten" => registered!(crate::ifelseflatten::FlattenIfelse),
     "crossjumprevert" => registered!(crate::crossjumpreverter::RevertCrossJumps),
     "guardgotosites" => registered!(crate::guardgotosites::GuardGotoSites),
-    "guardgotodup" => registered!(crate::guardgotosites::GuardGotoDup),
     "dedupitetail" => registered!(crate::dedupitetail::DedupIteTail),
     "iteregion" => registered!(crate::iteregion::Iteregion),
     "iteexpr" => registered!(crate::iteregion::Iteexpr),

@@ -1530,15 +1530,17 @@ affine by `ActionStackPtrFlow` (§6.5). Everything below consumes the
 `(stack, offset)` Varnodes those links produce.
 
 **Frame slot kinds** (`FrameSlotKind`, `crates/unlace-middle/src/substrate/funcdata.rs`). Each
-slot that `record_frame_layout_pass` folds into the frame union is tagged by its stack-space
-offset: negative offsets are `Local`, the word `[0, ptr_size)` holding the return address is
-`ReturnAddress`, the Microsoft x64 region above it is `ShadowSpace` once a shadow size is given,
-and anything else is `StackArg`. `classify_with_layout` also tags `SavedRegister` for offsets in
-a saved-register set, which wins over the sign rule. The recorder passes an empty set and no
-shadow size, because `Funcdata` carries neither the saved-register set nor the calling convention
-yet, so only `Local`, `ReturnAddress` and `StackArg` are produced today. The tag is data only;
-it changes no printed output and needs no option. Filling in the other two kinds is the follow-up
-for issue #1339.
+slot that `record_frame_layout_pass` folds into the frame union is tagged by `classify_with_layout`
+from its stack-space offset, the callee-saved stash offsets, and the shadow size. Negative offsets
+are `Local`; the word `[0, ptr_size)` holding the return address is `ReturnAddress`; a stash
+offset is `SavedRegister` and wins over the sign rule; on Microsoft x64 (a PE image on
+`x86:LE:64`) the 32 bytes above the return address are `ShadowSpace`; anything else is `StackArg`.
+
+The stash offsets come from `crates/unlace-bandb-core/src/p6_variables/prologuesaves.rs`: a STORE
+whose value is an input varnode of a callee-saved register (the prototype's UNAFFECTED effects in
+the register space) and whose address resolves to the frame. The tags are data only. With option
+`hideframekinds` (default off) the `variables` report omits `SavedRegister` and `ShadowSpace` slots;
+the slots stay in the frame and the printed C is unchanged.
 
 **Keeping non-locals out** (`crates/unlace-bandb/src/p4_calls/coreaction_protos.rs
 (ActionRestrictLocal)` → `funcdata_spacebase.rs (Funcdata::restrict_local)`,

@@ -124,10 +124,8 @@ impl LanedKey {
 }
 
 /// (unlace `stack_frame_recovery::FrameSlotKind`) What a recovered stack-frame slot holds.
-/// `classify` derives the kind from the stack-space offset alone; `classify_with_layout` also
-/// takes the saved-register offsets and the shadow-space size. Main does not yet carry either on
-/// `Funcdata`, so the frame recorder passes none and never produces `SavedRegister` or
-/// `ShadowSpace` today.
+/// Derived by `classify_with_layout` from the stack-space offset, the callee-saved stash
+/// offsets found in the prologue, and the caller-reserved shadow size (Microsoft x64 only).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameSlotKind {
     /// Callee-local storage below the return address (negative stack offset).
@@ -143,13 +141,6 @@ pub enum FrameSlotKind {
 }
 
 impl FrameSlotKind {
-    /// Classify a stack-space offset with no saved-register set and no shadow region:
-    /// below the return address is `Local`, the return-address word is `ReturnAddress`,
-    /// everything above is `StackArg`.
-    pub fn classify(offset: i64, ptr_size: i64) -> Self {
-        Self::classify_with_layout(offset, ptr_size, &[], 0)
-    }
-
     /// Classify a stack-space offset given the layout known so far. `saved` lists the offsets
     /// of callee-saved register stashes and wins over every other rule. `shadow_bytes` is the
     /// caller-reserved region above the return address (32 for Microsoft x64, 0 otherwise).

@@ -2187,6 +2187,7 @@ impl Architecture {
         ctx.windows_cspec =
             (self.pass_hooks().fastfailnoreturn_archid_is_windows)(self.get_description()); // (unlace) pebnames
         ctx.image_windows_user = self.image_windows_user;
+        ctx.x86_64_image = self.archid.starts_with("x86:LE:64");
         ctx.aapcs64_va_list = self.archid.starts_with("AARCH64:")
             && !self.archid.contains(":AppleSilicon:")
             && !self.image_apple

@@ -17,6 +17,15 @@
 //! `riscvcsr` option turns this on; the default leaves the csreg reads and writes as
 //! they lift.
 
+/// (unlace) With `UNLACE_RISCVCSR_TRACE` set, say on stderr each op the CSR rewrite sees.
+macro_rules! trace {
+    ($($arg:tt)*) => {
+        if unlace_base::env::var_os("UNLACE_RISCVCSR_TRACE").is_some() {
+            eprintln!("riscvcsr: {}", format_args!($($arg)*));
+        }
+    };
+}
+
 use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 use crate::userop::{
@@ -130,6 +139,18 @@ pub const fn name(form: CsrForm) -> &'static str {
     }
 }
 
+fn describe(fd: &Funcdata, vn: VarnodeId) -> String {
+    match fd.vbank().get(vn) {
+        Some(v) => format!(
+            "{}:{:#x}:{}",
+            v.get_space().get_name(),
+            v.get_offset(),
+            v.get_size()
+        ),
+        None => String::from("?"),
+    }
+}
+
 fn in_space(fd: &Funcdata, vn: Option<VarnodeId>, space: &str) -> bool {
     vn.and_then(|v| fd.vbank().get(v))
         .is_some_and(|v| v.get_space().get_name() == space)
@@ -216,6 +237,20 @@ fn combine(fd: &Funcdata, ops: &[OpId], writer: OpId) -> (CsrWrite, Option<OpId>
 pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
     if !fd.get_arch().unlace_options.get::<RiscvCsr>().0 {
         return false;
+    }
+    if unlace_base::env::var_os("UNLACE_RISCVCSR_TRACE").is_some() {
+        for &id in ops {
+            if let Some(op) = fd.obank().get(id) {
+                let outs = op.get_out().map_or(String::from("-"), |v| describe(fd, v));
+                let ins: Vec<String> = (0..op.num_input())
+                    .map(|slot| {
+                        op.get_in(slot)
+                            .map_or(String::from("-"), |v| describe(fd, v))
+                    })
+                    .collect();
+                trace!("{:?} out={} in=[{}]", op.code(), outs, ins.join(", "));
+            }
+        }
     }
     let mut csr_writer: Option<OpId> = None;
     let mut read_op: Option<OpId> = None;

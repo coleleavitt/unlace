@@ -7379,9 +7379,9 @@ every other binary's pass list is byte-identical to before the pass existed):
   record before (`GoImage::map_record`). The map descriptor's struct view
   (`gotypes/maptype.rs`, `map_descriptor`) reads the key, element, bucket or
   group, hasher and slot fields from that record; typing does not use it yet.
-  The go1.27 descriptor walk steps a map by the type base plus that record
-  (`descriptor_stride`), not a fixed eleven words, which matched only the old
-  layout on 64-bit. A pointer record genuinely starts with
+  The go1.27 descriptor walk keeps its eleven-word map stride (`descriptor_stride`),
+  which the go1.27 i386 stage fixture relies on; the ABI record size is not
+  yet confirmed for go1.27. A pointer record genuinely starts with
   `*`; an extra-star name was already stripped by the record reader. The
   `gonewtype` client maps the symbol back to the interned record by
   dropping the directory part of a named type's own qualifier, before any

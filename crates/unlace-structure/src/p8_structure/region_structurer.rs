@@ -293,6 +293,11 @@ fn run_region_structurer_with(
         .0;
     // SAILR P2 last-resort edge-virtualization ordering gate (`regionedgeorder`,
     // default-OFF opt-in).  Read while we still hold `&Funcdata`.
+    let orphan_join = data
+        .get_arch()
+        .unlace_options
+        .get::<crate::region_structurer::RegionOrphanJoin>()
+        .0;
     let edge_order = data
         .get_arch()
         .unlace_options
@@ -342,6 +347,7 @@ fn run_region_structurer_with(
         .with_loop_refine(loop_refine, cyclic_loops, bb_addr)
         .with_edge_order(edge_order)
         .with_dom_order(dom_order)
+        .with_orphan_join(orphan_join)
         .with_if_then_false(if_then_false);
     let ok = st.structure(deadline)?;
     let flips = if ok {
@@ -509,6 +515,9 @@ struct RegionStructurer<'a> {
     /// (unlace #1261, `domemit`) visit the components in dominator postorder rather than
     /// list order. Set only by the second opinion in `run_region_structurer_best`.
     dom_order: bool,
+    /// (unlace #1261, `regionorphanjoin`) finish a stranded round by joining goto-only orphans
+    /// into a flat list instead of failing. Off ⇒ the stranded exit is unchanged.
+    orphan_join: bool,
     /// The components in the order the schema matchers visit them this round. Refreshed at the
     /// top of each structuring round; `None` keeps list order.
     comp_order: Option<Vec<BlockId>>,
@@ -533,6 +542,7 @@ impl<'a> RegionStructurer<'a> {
             pending_inf_loops: std::collections::BTreeSet::new(),
             pending_body_addrs: std::collections::BTreeMap::new(),
             dom_order: false,
+            orphan_join: false,
             comp_order: None,
         }
     }
@@ -546,6 +556,12 @@ impl<'a> RegionStructurer<'a> {
     /// Attach the last-resort edge-virtualization ordering gate (`regionedgeorder`).
     fn with_edge_order(mut self, edge_order: bool) -> Self {
         self.edge_order = edge_order;
+        self
+    }
+
+    /// Attach the orphan-join finisher gate (`regionorphanjoin`, issue #1261).
+    fn with_orphan_join(mut self, orphan_join: bool) -> Self {
+        self.orphan_join = orphan_join;
         self
     }
 
@@ -791,6 +807,75 @@ impl<'a> RegionStructurer<'a> {
         self.graph.block(self.graph_id).get_block(i)
     }
 
+    /// (unlace #1261, `regionorphanjoin`) Finish a round the stranded check would fail: when
+    /// every live component has at most one out-edge, every out-edge falls through to the next
+    /// component in the chosen order, and the last component is an exit, join all of them into
+    /// one BlockList in that order. Goto targets orphaned by `new_block_if_goto` are reached by
+    /// their label, so the flat list expresses the same control flow. Returns `false` and changes
+    /// nothing when the shape does not fit.
+    fn try_join_orphans(&mut self) -> UnlaceResult<bool> {
+        use crate::block::BlockType;
+        let n = self.size();
+        if n < 2 {
+            return Ok(false);
+        }
+        let comps: Vec<BlockId> = (0..n).map(|i| self.component(i)).collect();
+        let is_goto = |this: &Self, bl: BlockId| {
+            let b = this.graph.block(bl);
+            match b.get_type() {
+                BlockType::Goto | BlockType::MultiGoto => true,
+                BlockType::If => b.get_if_goto_target().is_some(),
+                _ => false,
+            }
+        };
+        for &bl in &comps {
+            let sizeout = self.graph.block(bl).size_out();
+            if sizeout > 1 || (sizeout == 1 && !is_goto(&*self, bl)) {
+                return Ok(false);
+            }
+        }
+        let Some(start) = (0..n).find(|&i| self.graph.block(comps[i]).size_in() == 0) else {
+            return Ok(false);
+        };
+        let mut placed = vec![false; n];
+        let mut order: Vec<usize> = Vec::with_capacity(n);
+        let mut cur = start;
+        loop {
+            placed[cur] = true;
+            order.push(cur);
+            let blk = self.graph.block(comps[cur]);
+            if blk.size_out() == 0 {
+                break;
+            }
+            let next = blk.get_out(0);
+            match comps.iter().position(|&c| c == next) {
+                Some(j) if !placed[j] => cur = j,
+                _ => break,
+            }
+        }
+        for i in 0..n {
+            if !placed[i] {
+                order.push(i);
+            }
+        }
+        // Every component's fall-through must be the next one in the order, and the last
+        // component must leave the list (no out-edge), so the joined list has no exit edge.
+        for (k, &i) in order.iter().enumerate() {
+            let blk = self.graph.block(comps[i]);
+            if blk.size_out() == 1 && order.get(k + 1).map(|&j| comps[j]) != Some(blk.get_out(0)) {
+                return Ok(false);
+            }
+        }
+        let last = *order.last().unwrap_or(&start);
+        if self.graph.block(comps[last]).size_out() != 0 {
+            return Ok(false);
+        }
+        let nodes: Vec<BlockId> = order.iter().map(|&i| comps[i]).collect();
+        let graph_id = self.graph_id;
+        self.graph.new_block_list(graph_id, &nodes)?;
+        Ok(true)
+    }
+
     /// Recompute the visit order of the live components for this round (`domemit`, issue
     /// #1261). Edges are the out-edges between live components; the entry is the first
     /// component with no incoming edge. With the gate off this clears the order, so list
@@ -905,6 +990,9 @@ impl<'a> RegionStructurer<'a> {
             }
             self.refresh_component_order();
             if self.has_stranded_component() {
+                if self.orphan_join && self.try_join_orphans()? {
+                    continue;
+                }
                 if unlace_base::env::var_os("UNLACE_RS_DEBUG").is_some() {
                     eprintln!(
                         "[rs] STRANDED: {} components remain (round {rounds})",
@@ -3651,6 +3739,19 @@ crate::unlace_flag!(
     DomEmit,
     "domemit",
     "Region structurer dominator-postorder second opinion (keeps the result with fewer gotos)",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace #1261) Stranded-round finisher. When the structurer would fail with a
+    /// component that has neither in- nor out-edges (a goto target orphaned by
+    /// `new_block_if_goto`), and every live component is an exit or a goto block whose
+    /// fall-through is the next component, join them into one flat list instead of failing.
+    /// Default-OFF: OFF ⇒ the stranded exit is unchanged, byte-identical.
+    RegionOrphanJoin,
+    "regionorphanjoin",
+    "Region structurer: join goto-only orphans into a flat sequence instead of failing stranded",
     unset: false,
     shipped: false
 );

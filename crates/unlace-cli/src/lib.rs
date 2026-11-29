@@ -55,6 +55,7 @@ mod rust_signatures;
 mod sbom;
 mod sdktypes;
 mod skill;
+mod slicecmd;
 mod specs;
 mod strings;
 mod unpack;
@@ -71,6 +72,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("decompile-all", decompile_all::run),
     ("decompile-project", decompile_project::run),
     ("decompile-graph", decompile_graph::run),
+    ("slice", slicecmd::run),
     ("map", |args| args::report(map::main(args))),
     ("functions", decompile_all::run_functions),
     ("disassemble", disassemble::run),
@@ -122,6 +124,10 @@ fn run_cli() -> ExitCode {
     }
     let mut rest = args[2..].to_vec();
     if let Err(e) = args::take_global_image(&mut rest) {
+        eprintln!("error: {e}");
+        return ExitCode::from(2);
+    }
+    if let Err(e) = args::take_global_noret_rules(&mut rest) {
         eprintln!("error: {e}");
         return ExitCode::from(2);
     }

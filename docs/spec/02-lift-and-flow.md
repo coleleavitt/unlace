@@ -3965,7 +3965,7 @@ the function's own fall-through, so the extent runs to the end of that tail.
 
 ### String-hash switch tables
 
-A switch on a string compiles to `switch (hash(s))` whose case constants are the folded hashes of its literals. `stringhashswitch.rs` holds the hash functions such switches use (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, and the Java/Swift string hash) and builds a `hash -> string` table over a binary's string pool. The table is an annotation for case labels; no printer reads it yet and the discriminator loop is not matched, so the output of every function is unchanged. Recognising the hash loop in lowered p-code, and wiring the table into case printing behind an option, are the next steps.
+A switch on a string compiles to `switch (hash(s))` whose case constants are the folded hashes of its literals. `stringhashswitch.rs` holds the hash functions such switches use (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, and the Java/Swift string hash) and builds a `hash -> string` table over a binary's string pool. The table is an annotation for case labels. With `option stringhashcase on` the C printer names the string a case constant hashes to, in a comment after the label, from `Architecture::string_hash_pool` (filled at object load from the strings `unlace strings` finds). The option is off by default, so the output of every function is unchanged unless it is set. The discriminator loop is not matched yet, so the table is consulted for every case constant; recognising the hash loop in lowered p-code is the next step.
 
 ## 2.4 No-return at lift time
 

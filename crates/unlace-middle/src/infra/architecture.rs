@@ -364,6 +364,11 @@ pub struct Architecture {
     /// that hold only C string literals (a Mach-O `__cstring` section of type
     /// `S_CSTRING_LITERALS`). Empty without a section table.
     pub cstring_ranges: Rc<Vec<(u64, u64)>>,
+    /// (unlace `stringhashcase`) `hash -> string` over the binary's strings under every
+    /// string-hash family in `unlace-lift`'s `stringhashswitch`. Filled by the object
+    /// bootstrap; read by the C case-label printer only when `option stringhashcase` is on.
+    /// Empty on every other path, so it is inert by default.
+    pub string_hash_pool: Rc<std::collections::BTreeMap<u64, String>>,
     /// Infer pointers from likely-address constants (C++ `infer_pointers`).
     pub infer_pointers: bool,
     /// How many bits of alignment a function ptr has (C++ `funcptr_align`).
@@ -411,6 +416,9 @@ pub struct Architecture {
     pub unlace_call_returns: Vec<(u64, u64)>,
     /// (unlace `vectorabi`) The widened models, built once per default model.
     pub vector_models:
+        std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
+    /// (unlace `sysveightbyte`) The eightbyte-classifying models, built once per default model.
+    pub sysv_models:
         std::cell::RefCell<Vec<(Rc<crate::fspec::ProtoModel>, Rc<crate::fspec::ProtoModel>)>>,
     /// (unlace `vectorabi`) The vector user-ops and their element kinds, built once.
     pub vector_userop_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
@@ -1104,6 +1112,7 @@ impl Architecture {
             func_sizes: Rc::new(Vec::new()),
             globalref_ranges: Rc::new(Vec::new()),
             cstring_ranges: Rc::new(Vec::new()),
+            string_hash_pool: Rc::new(std::collections::BTreeMap::new()),
             infer_pointers: false,
             funcptr_align: 0,
             flowoptions: 0,
@@ -1122,6 +1131,7 @@ impl Architecture {
             unlace_settle_caller_reads: false,
             unlace_call_returns: Vec::new(),
             vector_models: std::cell::RefCell::new(Vec::new()),
+            sysv_models: std::cell::RefCell::new(Vec::new()),
             vector_userop_kinds: std::cell::OnceCell::new(),
 
             fpu_emu_evidence: false,
@@ -1934,6 +1944,27 @@ impl Architecture {
             .evalfp_current
             .clone()
             .or_else(|| self.evalfp_current_spec.clone());
+        if self
+            .unlace_options
+            .get::<crate::coreoptions::SysvEightbyte>()
+            .0
+            && self.archid == "x86:LE:64:default:gcc"
+        {
+            let mark = |model: &Rc<crate::fspec::ProtoModel>| {
+                if model.input().is_sysv_eightbyte() {
+                    return model.clone();
+                }
+                let mut built = self.sysv_models.borrow_mut();
+                if let Some((_, marked)) = built.iter().find(|(from, _)| Rc::ptr_eq(from, model)) {
+                    return marked.clone();
+                }
+                let marked = (self.pass_hooks().sysveightbyte_model)(model, self.manage());
+                built.push((model.clone(), marked.clone()));
+                marked
+            };
+            ctx.defaultfp = ctx.defaultfp.as_ref().map(&mark);
+            ctx.evalfp_current = ctx.evalfp_current.as_ref().map(&mark);
+        }
         // Carry the cspec's return-address storage (C++ `glb->defaultReturnAddr`)
         // so the per-function `Funcdata::testForReturnAddress` can detect a
         // BRANCHIND that is really a tail return through the return-address

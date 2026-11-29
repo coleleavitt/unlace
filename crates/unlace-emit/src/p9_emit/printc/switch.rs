@@ -136,6 +136,10 @@ impl PrintC {
                     signed,
                     firstop.or_else(|| self.any_op(fd, case.block)),
                 );
+                if let Some(comment) = crate::stringhashcase::label_comment(arch, val) {
+                    self.emit.spaces(1, 0);
+                    self.emit.print(&comment, SyntaxHighlight::NoColor);
+                }
             }
         }
     }

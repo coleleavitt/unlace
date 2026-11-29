@@ -1553,6 +1553,27 @@ impl UserOpManage {
             BUILTIN_BITFIELD_SET => {
                 UserPcodeOp::new_unspecialized(b"bitfield_set", BUILTIN_BITFIELD_SET as int4)
             }
+            BUILTIN_RISCV_READ_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_csr", BUILTIN_RISCV_READ_CSR as int4)
+            }
+            BUILTIN_RISCV_WRITE_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_write_csr", BUILTIN_RISCV_WRITE_CSR as int4)
+            }
+            BUILTIN_RISCV_READ_WRITE_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_write_csr", BUILTIN_RISCV_READ_WRITE_CSR as int4)
+            }
+            BUILTIN_RISCV_READ_SET_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_set_csr", BUILTIN_RISCV_READ_SET_CSR as int4)
+            }
+            BUILTIN_RISCV_SET_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_set_csr", BUILTIN_RISCV_SET_CSR as int4)
+            }
+            BUILTIN_RISCV_READ_CLEAR_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_read_clear_csr", BUILTIN_RISCV_READ_CLEAR_CSR as int4)
+            }
+            BUILTIN_RISCV_CLEAR_CSR => {
+                UserPcodeOp::new_unspecialized(b"riscv_clear_csr", BUILTIN_RISCV_CLEAR_CSR as int4)
+            }
             BUILTIN_STRCPY => {
                 let ptr_size = types.get_size_of_pointer();
                 let word_size = types.get_default_data_space_word_size();

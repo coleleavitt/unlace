@@ -95,6 +95,11 @@ unlace_options! { self, p1;
         self.print_mut().options.fs_read_intrin = value;
         Ok(format!("Segment-base reads as intrinsics turned {}", if value { "on" } else { "off" }))
     },
+    "dtorcall" => {
+        let value = on_or_off(p1)?;
+        self.print_mut().options.dtor_call = value;
+        Ok(format!("Destructor calls as receiver arrows turned {}", if value { "on" } else { "off" }))
+    },
     "partialaccess" => {
         let value = on_or_off(p1)?;
         self.print_mut().options.partial_access = value;

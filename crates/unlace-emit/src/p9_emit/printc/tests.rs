@@ -4275,3 +4275,18 @@ fn fs_read_intrinsic_spelling_takes_width_suffix() {
     );
     assert_eq!(segment_read_intrinsic("readfs", 16, 0x28), None);
 }
+
+#[test]
+fn itanium_dtor_class_reads_nested_destructor_names() {
+    use super::calls::itanium_dtor_class;
+    assert_eq!(itanium_dtor_class("_ZN3DogD1Ev").as_deref(), Some("Dog"));
+    assert_eq!(itanium_dtor_class("_ZN3DogD2Ev").as_deref(), Some("Dog"));
+    assert_eq!(itanium_dtor_class("_ZN3DogD0Ev").as_deref(), Some("Dog"));
+    assert_eq!(
+        itanium_dtor_class("_ZN3Foo3BarD1Ev").as_deref(),
+        Some("Bar")
+    );
+    assert_eq!(itanium_dtor_class("_ZN3DogC1Ev"), None);
+    assert_eq!(itanium_dtor_class("_ZN3DogD1Ev.cold"), None);
+    assert_eq!(itanium_dtor_class("main"), None);
+}

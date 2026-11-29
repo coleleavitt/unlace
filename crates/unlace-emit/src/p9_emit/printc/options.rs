@@ -68,6 +68,9 @@ pub struct PrintCOptions {
     /// (unlace) A LOAD through the FS/GS segment base plus a constant prints as
     /// `__readfsqword(0x28)` (`option fsreadintrin`, default off). See `vnpush.rs`.
     pub fs_read_intrin: bool,
+    /// (unlace) A call to an Itanium-mangled destructor prints as `recv->~Class();`
+    /// (`option dtorcall`, default off). See `calls.rs`.
+    pub dtor_call: bool,
     /// How function-declaration braces are formatted (C++ `option_brace_func`).
     pub brace_func: BraceStyle,
     /// How if/else-block braces are formatted (C++ `option_brace_ifelse`).
@@ -116,6 +119,7 @@ impl PrintCOptions {
             struct_defs: false,    // (unlace) no upstream equivalent; opt-in
             global_ref: true,      // (unlace) no upstream equivalent
             fs_read_intrin: false, // (unlace) fsreadintrin; default off
+            dtor_call: false,      // (unlace) dtorcall; default off
             brace_func: BraceStyle::NextLine, // (unlace) DIV-34; upstream Emit::skip_line
             brace_ifelse: BraceStyle::SameLine, // Emit::same_line
             brace_loop: BraceStyle::SameLine, // Emit::same_line

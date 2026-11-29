@@ -616,7 +616,7 @@ fn decode_localdb(
 mod tests {
     use std::rc::Rc;
 
-    use unlace_base::marshal::IdRegistry;
+    use unlace_base::marshal::{IdRegistry, XmlDecode};
     use unlace_base::space::{AddrSpace, AddrSpaceManager, addrspace_flags, spacetype};
 
     use super::*;

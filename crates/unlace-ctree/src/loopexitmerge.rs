@@ -136,6 +136,9 @@ fn plan(tree: &CTree, root: StmtId, loop_id: StmtId, body: StmtId) -> Option<Rew
     if total == 0 {
         return None;
     }
+    if trace {
+        two_if_census(tree, loop_id, body);
+    }
     let (loop_seq, loop_index) = locate(tree, root, loop_id)?;
     let mut branches = Vec::new();
     flow_ifs(tree, body, &mut branches);
@@ -217,6 +220,53 @@ fn plan(tree: &CTree, root: StmtId, loop_id: StmtId, body: StmtId) -> Option<Rew
         });
     }
     None
+}
+
+/// Trace-only census of the two-if form: a loop whose body holds a bare `if (c) break;` and a bare
+/// `if (d) goto L;` as separate statements. Reports whether the other statements of the body can
+/// write anything (conservative: any op, expression, loop or switch counts as a write). Nothing
+/// is rewritten; `UNLACE_LOOPEXIT_TRACE` prints one `loopexit2:` line per such loop.
+fn two_if_census(tree: &CTree, loop_id: StmtId, body: StmtId) {
+    let items = match &tree.stmt(body).kind {
+        StmtKind::Seq(list) => list.clone(),
+        _ => vec![body],
+    };
+    let mut break_if = None;
+    let mut goto_if = None;
+    for &item in &items {
+        if let StmtKind::If { then, els: None, .. } = tree.stmt(item).kind {
+            if breaks_in(tree, then) > 0 && gotos_in(tree, then).is_empty() {
+                break_if = Some(item);
+            } else if breaks_in(tree, then) == 0 && gotos_in(tree, then).len() == 1 {
+                goto_if = Some(item);
+            }
+        }
+    }
+    let (Some(break_if), Some(goto_if)) = (break_if, goto_if) else {
+        return;
+    };
+    let others_write = items
+        .iter()
+        .filter(|&&item| item != break_if && item != goto_if)
+        .any(|&item| may_write(tree, item));
+    eprintln!(
+        "loopexit2: loop {loop_id:?} two_if writes_free={} break_if={break_if:?} goto_if={goto_if:?}",
+        !others_write
+    );
+}
+
+/// Whether a statement can write a variable: any op, expression or loop/switch/try leaf, and any
+/// `pre` statement of an `if`, counts as a write.
+fn may_write(tree: &CTree, id: StmtId) -> bool {
+    match &tree.stmt(id).kind {
+        StmtKind::Seq(list) => list.iter().any(|&child| may_write(tree, child)),
+        StmtKind::If {
+            pre, then, els, ..
+        } => pre.is_some() || may_write(tree, *then) || els.is_some_and(|e| may_write(tree, e)),
+        StmtKind::Label { body } => may_write(tree, *body),
+        StmtKind::Goto { .. } | StmtKind::Return { .. } => false,
+        _ => true,
+    }
 }
 
 /// Apply one rewrite: the goto becomes a break, and the guard follows the loop in its sequence.

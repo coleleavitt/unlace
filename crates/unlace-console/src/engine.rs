@@ -62,10 +62,12 @@ use unlace_num::pcoderaw::VarnodeData;
 use unlace_analysis::flirt::rustprofiles::{
     ImageReport as RustProfileReport, Request as RustProfileRequest,
 };
+use unlace_analysis::loader::format::lua::LuaChunk;
 use unlace_analysis::loadimage_cil::image::CilLoadImage;
 use unlace_analysis::loadimage_cil::{
     CIL_BASE, CIL_LANGUAGE, CLI_PROBE_LEN, CilImage, has_cli_header, is_cil_image,
 };
+use unlace_analysis::loadimage_lua::{LuaLoadImage, lua_language};
 use unlace_analysis::loadimage_mz::{MZ_LANGUAGE, MzImage, is_mz_dos_image};
 use unlace_analysis::loadimage_object::{ObjectLoadImage, PE_MACHINES, is_arm32_language};
 use unlace_analysis::loadimage_te::{TE_PROBE_LEN, TeLoadImage, is_te_image};
@@ -5738,6 +5740,9 @@ pub(crate) fn bootstrap_image(
     } {
         let _load = enter_load(options, from_env);
         bootstrap_cil(path, image, languages)
+    } else if let Some(bytes) = file_lua_chunk(path, target) {
+        let _load = enter_load(options, from_env);
+        bootstrap_lua_bytes(path, &bytes, target, languages)
     } else if let Some(bytes) = file_wasm_module(path) {
         let _load = enter_load(options, from_env);
         bootstrap_wasm_bytes(path, &bytes, target, languages)
@@ -5897,6 +5902,64 @@ pub(crate) fn bootstrap_wasm_bytes(
     program.analysis_code_space = Some(code_space);
     program.loader_data_objects = loader_data_objects;
     program.pending_analysis = vec![("wasm", facts)];
+    program.read_loader_symbols()?;
+    apply_readonly_ranges(&mut program, &readonly_ranges);
+    program.arch_mut().litpool_const = Rc::new(litpool_const);
+    Ok(program)
+}
+
+/// The file's bytes when it is a Lua `luac` chunk and the caller names a Lua
+/// language. Opt-in: a chunk loads through this route only with an explicit
+/// `Lua:` target, so every default load keeps its existing route.
+fn file_lua_chunk(path: &str, target: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let language = unlace_analysis::loadimage_object::explicit_language_target(target)?;
+    if !language.starts_with("Lua:") {
+        return None;
+    }
+    let mut head = [0u8; 4];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if !unlace_analysis::loader::format::lua::is_lua_chunk(&head) {
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
+/// Bootstrap a Lua chunk. Its prototypes and string constants are one flat image
+/// (`unlace_analysis::loadimage_lua`); instructions stay raw and decode as the
+/// Lua processor of the chunk's own version.
+pub(crate) fn bootstrap_lua_bytes(
+    path: &str,
+    bytes: &[u8],
+    target: &str,
+    languages: &(impl Languages + ?Sized),
+) -> UnlaceResult<ConsoleProgram> {
+    let chunk = LuaChunk::parse(bytes)
+        .map_err(|error| UnlaceError::lowlevel(format!("Lua chunk: {error}")))?;
+    let language = lua_language(chunk.header.version);
+    let requested =
+        unlace_analysis::loadimage_object::explicit_language_target(target).unwrap_or("");
+    if requested != language {
+        return Err(UnlaceError::lowlevel(format!(
+            "this Lua chunk decodes only as {language}, not {requested}"
+        )));
+    }
+    let registry = build_registry();
+    let mut loader = LuaLoadImage::new(path, &chunk)
+        .map_err(|error| UnlaceError::lowlevel(format!("Lua chunk: {error}")))?;
+    let mut sleigh = build_sleigh_for_loader(path, "", languages, &registry, language, None)?;
+    let code_space = default_code_space(&sleigh)?;
+    loader.attach_to_space(Rc::clone(&code_space));
+    let readonly_ranges = loader_readonly_ranges(&loader, sleigh.base().unwrap().manage());
+    let litpool_const =
+        unlace_decomp::litpoolconst::code_const_ranges(&LoadImage::get_segments(&loader), &[]);
+    let symbols = read_loader_symbols_generic(&loader);
+    sleigh.base_mut().unwrap().set_loader(Box::new(loader));
+
+    let description = sleigh.base().unwrap().get_description().to_string();
+    let mut program = empty_program(sleigh, registry, ProgramContainer::Raw, description);
+    program.symbols = SymbolStream::from_loader(symbols);
+    program.analysis_code_space = Some(code_space);
     program.read_loader_symbols()?;
     apply_readonly_ranges(&mut program, &readonly_ranges);
     program.arch_mut().litpool_const = Rc::new(litpool_const);

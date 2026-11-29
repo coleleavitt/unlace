@@ -1,0 +1,61 @@
+# PowerPC 64-bit big-endian switch-table recovery (issue #1155, ppc64 shapes).
+#
+# Two hand-written 8-case PPC64 switches, assembled with
+#   zig cc -target powerpc64-linux-musl -static -nostdlib -Wl,-e,_start -o sw64asm.elf sw64.s
+# from the source in tests/stages/ppc64-switch-table.s.txt (kept as text so no binary
+# fixture is committed; bytes are inlined below).
+#
+#   sw_abs (0x1010198): non-PIC shape. cmpldi/bgt bound check, lis/addi table
+#     base (.Ltab_abs in .rodata at 0x1000158), sldi, ldx 64-bit absolute
+#     entries, mtctr, bctr.
+#   sw_pic (0x1010200): PIC shape. bcl/mflr base, addis/addi to the table at
+#     0x101026c inside .text, sldi, lwax 32-bit relative entries, add to
+#     the base, mtctr, bctr.
+#
+# Each case loads a distinct constant (100..107, 200..207). The default loads -1.
+# Pass 1 decompiles sw_abs, pass 2 decompiles sw_pic. Expected: one switch
+# with case 0..7 and a default in each pass.
+
+[image]
+arch = 'PowerPC:BE:64:default'
+symbols = [
+    { space = 'ram', offset = '0x1010198', name = 'sw_abs' },
+    { space = 'ram', offset = '0x1010200', name = 'sw_pic' },
+    { space = 'ram', offset = '0x1010298', name = '_start' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1000158'
+hex = '00000000010101b800000000010101c000000000010101c800000000010101d000000000010101d800000000010101e000000000010101e800000000010101f0'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1010198'
+hex = '282300074181005c3d2001003929015878601f247c09002a7c0903a64e8004203860006448000040386000654800003838600066480000303860006748000028386000684800002038600069480000183860006a480000103860006b480000083860ffff4e8000202823000741810068429f00057d2802a63d2900003929006c786017647c0902aa7c004a147c0903a64e800420386000c848000040386000c948000038386000ca48000030386000cb48000028386000cc48000020386000cd48000018386000ce48000010386000cf480000083860ffff4e80002060000000ffffffb4ffffffbcffffffc4ffffffccffffffd4ffffffdcffffffe4ffffffec386000014bfffefd600000004bffff5d6000000048000000'
+
+[script]
+commands = [
+    'lo fu sw_abs',
+    'decompile',
+    'print C',
+    'lo fu sw_pic',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'ppc64 #1: a switch is recovered in both passes'
+count = 2
+literal = 'switch('
+
+[[match]]
+name = 'ppc64 #2: the last case label is recovered in both passes'
+count = 2
+literal = 'case 7:'
+
+[[match]]
+name = 'ppc64 #3: the default arm is present in both passes'
+count = 2
+literal = 'default:'

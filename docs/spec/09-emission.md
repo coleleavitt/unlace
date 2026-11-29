@@ -5328,12 +5328,18 @@ is unaffected. Changes 0/675 datatest assertions; the stage test
 `gh9184-x86-fma-ymm256.xml` now accepts either spelling of its FMA sanity
 check. Pinned by `tests/stages/avxintrinsics.toml`.
 
-Not done (the rest of IDA's avxlifter): AVX-512 compress and expand, gather and
-scatter, the k-mask ops, FP16, BF16, permutex2var (a
-merge-masked `vpermi2` writes its index operand, so the generic `_mask`
-rewrite would order its arguments wrongly), and the float16 conversions
-(`vcvtph2ps` and `vcvtps2ph`, whose source and result differ in element kind),
-which keep their SLEIGH names; vector datatypes (`__m256`), re-fusing
+Not done (the rest of IDA's avxlifter): compress (the spec's compress call omits the source vector), gather and
+scatter (the spec's calls omit the base address and scale), BF16 (`vdpbf16ps`
+omits the accumulator, and the bf16 vector type is not modelled), scalar FP16,
+the float16 conversions (`vcvtph2ps` and `vcvtps2ph`, whose source and result
+differ in element kind), and the float permutes (`vpermt2ps`, `vpermi2pd`, which
+would mistype the integer index operand). The k-mask ops are not user-ops: they
+lift to inline p-code, so there is no call to name. Expand (`vexpand*`,
+`vpexpand*`) is named from its unmasked form; the masked form keeps the SLEIGH
+name. The two-table permutes (`vpermt2*`, `vpermi2*`) name the integer forms
+(`_mm512_permutex2var_epi32`), and a merge-masked `vpermi2` keeps its SLEIGH
+name. FP16 packed arithmetic (`vaddph` → `_mm512_add_ph`) uses element kind
+`h` (`__m512h`). vector datatypes (`__m256`), re-fusing
 the per-lane SLEIGH bodies of VEX float ops into one vector op, folding
 AVX-512 `conditionalAssign` mask chains into `_mask_`/`_maskz_` forms, and a
 vector-register calling convention. A trial cspec with `YMM0`-`YMM7` input

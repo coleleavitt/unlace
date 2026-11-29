@@ -556,12 +556,38 @@ fn decision_streams(seed: u64) -> Vec<(&'static str, Vec<usize>)> {
     ]
 }
 
+/// Names a structured subtree for failure messages: leaves are `n<cfg index>`.
+fn describe(
+    g: &BlockGraph,
+    id: BlockId,
+    origin: &std::collections::BTreeMap<BlockId, usize>,
+) -> String {
+    let b = g.block(id);
+    let name = match b.get_type() {
+        BlockType::Copy => {
+            return match b.get_copy().and_then(|c| origin.get(&c).copied()) {
+                Some(at) => format!("n{at}"),
+                None => "?".to_string(),
+            };
+        }
+        BlockType::Ls => "ls",
+        BlockType::If => "if",
+        BlockType::WhileDo => "while",
+        _ => "other",
+    };
+    let parts: Vec<String> = (0..b.get_size())
+        .map(|i| describe(g, b.get_block(i), origin))
+        .collect();
+    format!("{name}({})", parts.join(", "))
+}
+
 /// (unlace, #1257) Random CFGs, structured by the region structurer, must replay to the same
 /// block trace as the CFG under every decision stream. Structured trees with gotos or other
 /// constructs the replay does not model are skipped, not counted as passes.
 #[test]
 fn random_cfgs_keep_control_flow() {
     let (mut structured, mut checked) = (0usize, 0usize);
+    let mut failures = Vec::new();
     for seed in 0u64..400 {
         let cfg = random_cfg(&mut seeded_rng(seed));
         if !all_reachable(&cfg) {
@@ -595,13 +621,32 @@ fn random_cfgs_keep_control_flow() {
                 continue;
             }
             checked += 1;
-            assert_eq!(
-                (replay.trace.clone(), got),
-                want,
-                "seed {seed} stream {name} cfg {cfg:?}"
-            );
+            let have = (replay.trace.clone(), got);
+            if have != want {
+                failures.push(format!(
+                    "seed {seed} stream {name} cfg {cfg:?} tree {}: got {:?}, want {:?}",
+                    describe(&g, top, &origin),
+                    have,
+                    want
+                ));
+                break;
+            }
         }
     }
-    eprintln!("random CFGs: {structured}/400 structured, {checked} replays checked");
+    eprintln!(
+        "random CFGs: {structured}/400 structured, {checked} replays checked, {} mismatched",
+        failures.len()
+    );
     assert!(checked > 0, "no structured CFG could be replayed");
+    assert!(
+        failures.is_empty(),
+        "{} mismatches:\n{}",
+        failures.len(),
+        failures
+            .iter()
+            .take(8)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
 }

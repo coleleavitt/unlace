@@ -3187,10 +3187,7 @@ CRM_val: crmval is CRM [crmval = CRM+0;] {export *[const]:1 crmval;}
 #sc 		0x44 00 00 02
 :sc	LEV				is $(NOTVLE) & OP=17 & BITS_12_25=0 & LEV & BITS_2_4=0 & BIT_1=1 & BIT_0=0
 {
-	local lev:1 = LEV;
-	SRR0 = inst_next;
-	SRR1 = MSR;
-	syscall(lev);
+	syscall();
 }
 
 #slbia		0x7C 00 03 E4

@@ -753,6 +753,7 @@ unlace_options! { self, p1;
     "pdb" => registered!(crate::analysisgates::Pdb),
     "pdbtypes" => registered!(crate::analysisgates::Pdbtypes),
     "pdblines" => registered!(crate::analysisgates::Pdblines),
+    "pdbunify" => registered!(crate::analysisgates::Pdbunify),
     "boolreturn" => registered!(crate::ctree::Boolreturn),
     "noretfirst" => registered!(crate::ctree::Noretfirst),
     "nestedand" => registered!(crate::ctree::Nestedand),

@@ -48,7 +48,7 @@ pids_inside() {
 # Check one worktree. Prints the refusal and returns 1, or returns 0 when it may go.
 check() {
   local root="$1" lock unpushed inside
-  git -C "$main" worktree list --porcelain | grep -qx "worktree $root" \
+  git -C "$main" worktree list --porcelain | grep -x "worktree $root" >/dev/null \
     || { echo "unlace-wt-rm: REFUSED $root: not a worktree of $main"; return 1; }
   lock="$(git -C "$main" worktree list --porcelain | awk -v r="worktree $root" '$0==r{f=1;next} /^worktree /{f=0} f&&/^locked/{sub(/^locked ?/,""); print "locked:" $0}')"
   if [ -n "$lock" ]; then

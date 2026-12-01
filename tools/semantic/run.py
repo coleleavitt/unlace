@@ -35,13 +35,13 @@ REPO = HERE.parent.parent
 CONFIGS = {
     "x86_64-gcc": {
         "cc": ["gcc"],
-        "flags": ["-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
+        "flags": ["-march=x86-64", "-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
         "link": ["-no-pie"],
         "run": [],
     },
     "x86_64-clang": {
         "cc": ["clang"],
-        "flags": ["-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
+        "flags": ["-march=x86-64", "-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
         "link": ["-no-pie"],
         "run": [],
     },

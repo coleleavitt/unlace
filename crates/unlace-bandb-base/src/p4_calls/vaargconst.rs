@@ -415,6 +415,7 @@ pub fn rewrite(data: &mut Funcdata) {
                 .collect();
             let mut s = State::default();
             if sps.len() == 1
+                // determinism:allow: the set holds one value, so its order does not matter
                 && let Some(Some(v)) = sps.iter().next()
                 && matches!(v, Val::Sp(_))
             {

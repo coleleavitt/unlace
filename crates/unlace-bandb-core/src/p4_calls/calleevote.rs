@@ -159,7 +159,7 @@ pub struct Ledger {
     /// Function key -> the types its callers stated.
     pub stated: HashMap<(int4, uintb), Rc<CallerTypes>>,
     /// Functions whose callers are all known direct calls.
-    pub closed: HashSet<(int4, uintb)>,
+    pub closed: BTreeSet<(int4, uintb)>,
     /// Function key -> the statement the body the driver kept was printed with.
     applied: HashMap<(int4, uintb), Rc<CallerTypes>>,
     /// Caller offset -> the callees whose `sites` may hold a call it made, so

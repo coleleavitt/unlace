@@ -462,7 +462,7 @@ fn caller_args_round(
     let printed = slots.printed();
     let mut budget = printed * CALLER_ARGS_BUDGET_PCT / 100;
     let mut spent = 0usize;
-    let changed: std::collections::HashSet<u64> =
+    let changed: std::collections::BTreeSet<u64> =
         unlace_decomp::callerargs::decide(prog.arch_mut())
             .into_iter()
             .collect();
@@ -743,7 +743,7 @@ fn open_callee_votes(
     targets: &[FunctionEntry],
 ) -> BTreeMap<(i32, u64), Vec<u64>> {
     let mut expected = BTreeMap::new();
-    let mut closed = std::collections::HashSet::new();
+    let mut closed = std::collections::BTreeSet::new();
     for t in targets {
         let Some(key) = vote_key(t) else { continue };
         let Some(sites) = graph.direct_call_sites(key.1, open) else {
@@ -809,7 +809,7 @@ fn callee_vote_rounds(
         if changed.is_empty() {
             break;
         }
-        let changed: std::collections::HashSet<(i32, u64)> = changed.into_iter().collect();
+        let changed: std::collections::BTreeSet<(i32, u64)> = changed.into_iter().collect();
         let queue: Vec<(usize, (i32, u64))> = plan
             .iter()
             .filter_map(|&(index, _)| {
@@ -891,7 +891,7 @@ fn callee_vote_rounds(
         .recording = false;
 }
 
-type BudgetAdmission<K> = (std::collections::HashSet<K>, Vec<(usize, K)>);
+type BudgetAdmission<K> = (std::collections::BTreeSet<K>, Vec<(usize, K)>);
 
 /// (unlace `calleevote`) Split this round's candidates -- one `(charge, key)` pair
 /// per function the decision changed, charged the lines its first decompile
@@ -905,13 +905,13 @@ type BudgetAdmission<K> = (std::collections::HashSet<K>, Vec<(usize, K)>);
 ///
 /// Ties go to the lower (space, address) key, so admission is a function of the
 /// program and not of the order the plan visits it.
-fn admit_within_budget<K: Ord + std::hash::Hash>(
+fn admit_within_budget<K: Ord>(
     mut queue: Vec<(usize, K)>,
     budget: &mut usize,
     spent: &mut usize,
 ) -> BudgetAdmission<K> {
     queue.sort_unstable();
-    let mut admitted = std::collections::HashSet::new();
+    let mut admitted = std::collections::BTreeSet::new();
     let mut declined = Vec::new();
     for (charge, key) in queue {
         if charge <= CALLEE_VOTE_MAX_LINES || charge <= *budget {

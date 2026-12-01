@@ -158,4 +158,9 @@ regex = '^\s*uint8 v2 \[16\]; // stack - 0x80$'
 [[match]]
 name = 'INDEXEDSTOREGUARD-A64 #9: m8 stores through the frame array buf, not a scalar'
 count = 1
-regex = '^\s*int8 v1 \[4\]; // '
+regex = '^\s*int8 v\d+ \[4\]; // '
+
+[[match]]
+name = 'INDEXEDSTOREGUARD-A64 #10: m8 returns the sum read back from buf after the indexed store, not the stale arguments'
+count = 0
+literal = 'return (a1 + a0) * 3;'

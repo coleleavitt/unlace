@@ -1331,9 +1331,11 @@ fn without_variable_sources(output: &str) -> String {
             if let Some((name, source)) = content
                 .strip_prefix("  // ")
                 .and_then(|s| s.split_once(": "))
-                && parameters.contains(name) && storage(source) {
-                    return None;
-                }
+                && parameters.contains(name)
+                && storage(source)
+            {
+                return None;
+            }
             if let Some(captures) = declaration.captures(content) {
                 let decl = &captures["decl"];
                 let statement = matches!(

@@ -379,9 +379,9 @@ pub fn printed_ops(data: &Funcdata, bb: BlockId) -> Vec<OpId> {
                     .get(outvn)
                     .map(|v| v.is_implied())
                     .unwrap_or(false)
-                {
-                    continue;
-                }
+            {
+                continue;
+            }
             out.push(o);
         }
     }

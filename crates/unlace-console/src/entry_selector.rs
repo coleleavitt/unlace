@@ -41,25 +41,27 @@ impl EntrySelector {
     pub fn parse(token: &str) -> Self {
         if let Some((section, offset)) = token.split_once('+')
             && section.starts_with('.')
-                && let Some(offset) = parse_number(offset) {
-                    return Self::SectionOffset {
-                        section: section.to_string(),
-                        offset,
-                    };
-                }
+            && let Some(offset) = parse_number(offset)
+        {
+            return Self::SectionOffset {
+                section: section.to_string(),
+                offset,
+            };
+        }
         if let Some((section_index, offset)) = token.split_once(':')
             && let (Ok(section_index), Some(offset)) =
                 (section_index.parse::<usize>(), parse_number(offset))
-            {
-                return Self::SectionIndexOffset {
-                    section_index,
-                    offset,
-                };
-            }
+        {
+            return Self::SectionIndexOffset {
+                section_index,
+                offset,
+            };
+        }
         if (token.starts_with("0x") || token.starts_with("0X"))
-            && let Some(value) = parse_number(token) {
-                return Self::Numeric(value);
-            }
+            && let Some(value) = parse_number(token)
+        {
+            return Self::Numeric(value);
+        }
         Self::Name(token.to_string())
     }
 

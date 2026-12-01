@@ -491,10 +491,12 @@ pub fn score_parameter(
 ) -> int4 {
     use type_metatype::*;
     if let Some(p) = proto
-        && p.input_locked && p.num_params > param_slot {
-            // cast: paramSlot is a valid parameter index (the > check guards it).
-            return score_locked_type(ct, &p.param_types[param_slot as usize]);
-        }
+        && p.input_locked
+        && p.num_params > param_slot
+    {
+        // cast: paramSlot is a valid parameter index (the > check guards it).
+        return score_locked_type(ct, &p.param_types[param_slot as usize]);
+    }
     let meta = ct.get_metatype();
     if meta == TYPE_ARRAY || meta == TYPE_STRUCT || meta == TYPE_UNION || meta == TYPE_CODE {
         return -1; // Vaguely unlikely thing to pass as a param
@@ -510,9 +512,10 @@ pub fn score_return_type(ct: &Rc<Datatype>, proto: Option<&LockedProtoFacts>) ->
     use type_metatype::*;
     if let Some(p) = proto
         && p.output_locked
-            && let Some(out) = &p.output_type {
-                return score_locked_type(ct, out);
-            }
+        && let Some(out) = &p.output_type
+    {
+        return score_locked_type(ct, out);
+    }
     let meta = ct.get_metatype();
     if meta == TYPE_ARRAY || meta == TYPE_STRUCT || meta == TYPE_UNION || meta == TYPE_CODE {
         return -1; // Vaguely unlikely thing to return from a function
@@ -558,12 +561,13 @@ pub fn deref_pointer(
             sub_type = next;
         }
         if let Some(st) = &sub_type
-            && st.get_size() == vn_size {
-                return Ok(DerefResult {
-                    score: 10,
-                    res_type: Some(Rc::clone(st)),
-                });
-            }
+            && st.get_size() == vn_size
+        {
+            return Ok(DerefResult {
+                score: 10,
+                res_type: Some(Rc::clone(st)),
+            });
+        }
         if max_length != 0 && ptrto.get_size() != 0 && (vn_size % ptrto.get_size()) == 0 {
             let arr = typegrp.get_type_array(vn_size / ptrto.get_size(), ptrto)?;
             return Ok(DerefResult {
@@ -603,7 +607,7 @@ pub fn score_truncation(
     result_base: Option<&Rc<Datatype>>,
 ) -> UnlaceResult<(int4, Option<Rc<Datatype>>)> {
     use type_metatype::*;
-    
+
     let mut ct_out: Option<Rc<Datatype>> = Some(Rc::clone(ct));
     let score: int4 = if ct.get_metatype() == TYPE_UNION {
         // ct = 0;  // Don't recurse a data-type from truncation of a union
@@ -618,9 +622,10 @@ pub fn score_truncation(
             if field.offset == offset && field.field_type.get_size() == vn_size {
                 score_local = 10;
                 if let Some(base) = result_base
-                    && Rc::ptr_eq(base, ct) {
-                        score_local += 5;
-                    }
+                    && Rc::ptr_eq(base, ct)
+                {
+                    score_local += 5;
+                }
                 break;
             }
         }

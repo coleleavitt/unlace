@@ -724,9 +724,10 @@ pub fn decide_ledger_with(
                 }
                 _ => {
                     if let Some(void_ptr) = pointers
-                        && let Some(t) = crate::callerptr::pointer_vote(&sites, j, p, void_ptr) {
-                            inputs.push(t);
-                        }
+                        && let Some(t) = crate::callerptr::pointer_vote(&sites, j, p, void_ptr)
+                    {
+                        inputs.push(t);
+                    }
                 }
             }
         }
@@ -1025,9 +1026,7 @@ fn meets_an_address_constant(data: &Funcdata, family: &[VarnodeId]) -> bool {
                 | OpCode::CPUI_INT_LESS
                 | OpCode::CPUI_INT_LESSEQUAL
                 | OpCode::CPUI_INT_SLESS
-                | OpCode::CPUI_INT_SLESSEQUAL => {
-                    meets(false)
-                }
+                | OpCode::CPUI_INT_SLESSEQUAL => meets(false),
                 OpCode::CPUI_INT_ADD => {
                     if meets(true) {
                         return true;
@@ -1053,9 +1052,10 @@ fn meets_an_address_constant(data: &Funcdata, family: &[VarnodeId]) -> bool {
                 continue;
             }
             if let Some(out) = o.get_out()
-                && seen.insert(out) {
-                    work.push(out);
-                }
+                && seen.insert(out)
+            {
+                work.push(out);
+            }
         }
     }
     false

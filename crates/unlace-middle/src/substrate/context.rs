@@ -1872,9 +1872,10 @@ impl ArchContext {
         let start = entry.get_offset();
         for e in gq.entries_starting_at(space_index, start) {
             if let Some(ct) = &e.symbol_type
-                && let Some(proto) = ct.get_code_prototype() {
-                    return Some(std::rc::Rc::clone(proto));
-                }
+                && let Some(proto) = ct.get_code_prototype()
+            {
+                return Some(std::rc::Rc::clone(proto));
+            }
         }
         None
     }
@@ -1887,9 +1888,8 @@ impl ArchContext {
             .effective_global_query(entry)
             .filter(|gq| gq.has_extra_pop)?;
         let space_index = entry.get_space()?.get_index();
-        
-        gq
-            .entries_starting_at(space_index, entry.get_offset())
+
+        gq.entries_starting_at(space_index, entry.get_offset())
             .find(|e| e.is_function)
             .and_then(|e| e.func_extra_pop)
     }
@@ -1944,7 +1944,7 @@ impl ArchContext {
     pub fn function_name_at(&self, entry: &Address) -> Option<String> {
         let query = self.effective_global_query(entry)?;
         let space_index = entry.get_space()?.get_index();
-        
+
         query
             .entries_starting_at(space_index, entry.get_offset())
             .find(|e| e.is_function)
@@ -2041,32 +2041,29 @@ impl ArchContext {
             // would return for an undeclared loader symbol.
             if let Some(ct) = &e.symbol_type
                 && ct.get_metatype() == crate::dtype::type_metatype::TYPE_CODE
-                    && let Some(proto) = ct.get_code_prototype() {
-                        // A declared callee already carries its model/params; but the
-                        // parked inject id (call-fixup) lives on the FunctionSymbol,
-                        // not the type — re-apply it so `deindirect` sees an inline
-                        // (inject-bearing) callee even for a typed prototype.
-                        if e.func_inject_id >= 0 && proto.get_inject_id() < 0 {
-                            let mut p = crate::fspec::FuncProto::new();
-                            p.copy(proto);
-                            p.set_inject_id(e.func_inject_id);
-                            if e.func_no_return {
-                                p.set_no_return(true);
-                            }
-                            return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
-                        }
-                        if e.func_no_return && !proto.is_no_return() {
-                            let mut p = crate::fspec::FuncProto::new();
-                            p.copy(proto);
-                            p.set_no_return(true);
-                            return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
-                        }
-                        return Some((
-                            e.symbol_name.clone(),
-                            entry_addr,
-                            std::rc::Rc::clone(proto),
-                        ));
+                && let Some(proto) = ct.get_code_prototype()
+            {
+                // A declared callee already carries its model/params; but the
+                // parked inject id (call-fixup) lives on the FunctionSymbol,
+                // not the type — re-apply it so `deindirect` sees an inline
+                // (inject-bearing) callee even for a typed prototype.
+                if e.func_inject_id >= 0 && proto.get_inject_id() < 0 {
+                    let mut p = crate::fspec::FuncProto::new();
+                    p.copy(proto);
+                    p.set_inject_id(e.func_inject_id);
+                    if e.func_no_return {
+                        p.set_no_return(true);
                     }
+                    return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
+                }
+                if e.func_no_return && !proto.is_no_return() {
+                    let mut p = crate::fspec::FuncProto::new();
+                    p.copy(proto);
+                    p.set_no_return(true);
+                    return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
+                }
+                return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::clone(proto)));
+            }
             // Default (void, unlocked) proto on the default model — the shape the
             // C++ funcsym's `getFuncProto` carries after `setInternal(defaultfp,
             // void)`.  A model IS required: the deindirect proto-merge compares
@@ -2075,9 +2072,10 @@ impl ArchContext {
             // (hand-built fixtures), fall back to a bare proto.
             let mut proto = crate::fspec::FuncProto::new();
             if let (Some(model), Some(types)) = (self.default_fp(), self.types())
-                && let Ok(void) = types.get_type_void() {
-                    proto.set_internal(std::rc::Rc::clone(model), void);
-                }
+                && let Ok(void) = types.get_type_void()
+            {
+                proto.set_internal(std::rc::Rc::clone(model), void);
+            }
             // C++ `IfcFixupApply`'s `setInjectId` also marks the funcsym proto
             // inline; carry that so `deindirect`'s `isInline()` test triggers the
             // restart that re-flows and injects the call-fixup at the now-direct

@@ -208,11 +208,11 @@ impl ConditionalExecution {
             None => return false,
         };
         self.cbranch = Some(cbranch);
-        fd
-            .obank()
+        fd.obank()
             .get(cbranch)
             .expect("testIBlock: stale cbranch")
-            .code() == OpCode::CPUI_CBRANCH
+            .code()
+            == OpCode::CPUI_CBRANCH
     }
 
     /// Find \b initblock, based on \b iblock (C++
@@ -1220,7 +1220,7 @@ impl MultiPredicate {
             .block(base_block)
             .get_in(1 - self.zero_slot);
         let zb_sizeout = fd.bblocks_ref().block(zero_block).size_out();
-        
+
         let cond_block = if zb_sizeout == 1 {
             if fd.bblocks_ref().block(zero_block).size_in() != 1 {
                 return false;
@@ -1255,11 +1255,11 @@ impl MultiPredicate {
             None => return false,
         };
         self.cbranch = Some(cbranch);
-        fd
-            .obank()
+        fd.obank()
             .get(cbranch)
             .expect("discoverCbranch: stale cbranch")
-            .code() == OpCode::CPUI_CBRANCH
+            .code()
+            == OpCode::CPUI_CBRANCH
     }
 
     /// Does the \b condBlock \b true outgoing edge flow to the block that sets

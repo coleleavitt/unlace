@@ -106,18 +106,17 @@ pub fn materialize(data: &mut Funcdata, address: &Address, step: i32, ops: &[OpI
                 if matches!(
                     op.code(),
                     OpCode::CPUI_CALL | OpCode::CPUI_BRANCH | OpCode::CPUI_CBRANCH
-                )
-                    && let Some(vn) = op.get_in(0).filter(|&vn| {
-                        data.vbank()
-                            .get(vn)
-                            .is_some_and(|v| v.get_addr().get_offset() == record.symbol)
-                    }) {
-                        data.vbank_mut()
-                            .get_mut(vn)
-                            .unwrap()
-                            .set_synthetic_literal(false);
-                        found = true;
-                    }
+                ) && let Some(vn) = op.get_in(0).filter(|&vn| {
+                    data.vbank()
+                        .get(vn)
+                        .is_some_and(|v| v.get_addr().get_offset() == record.symbol)
+                }) {
+                    data.vbank_mut()
+                        .get_mut(vn)
+                        .unwrap()
+                        .set_synthetic_literal(false);
+                    found = true;
+                }
             }
             if !found {
                 data.warning(
@@ -299,16 +298,16 @@ pub fn materialize(data: &mut Funcdata, address: &Address, step: i32, ops: &[OpI
                     continue;
                 }
                 if let Some(out) = op.get_out()
-                    && let Some(types) = data.get_arch().types_rc() {
-                        let size = data.vbank().get(out).unwrap().get_size();
-                        if let Ok(ty) = types.get_base(size, crate::dtype::type_metatype::TYPE_UINT)
-                        {
-                            data.vbank_mut()
-                                .get_mut(out)
-                                .unwrap()
-                                .update_type_locked(ty, true, true);
-                        }
+                    && let Some(types) = data.get_arch().types_rc()
+                {
+                    let size = data.vbank().get(out).unwrap().get_size();
+                    if let Ok(ty) = types.get_base(size, crate::dtype::type_metatype::TYPE_UINT) {
+                        data.vbank_mut()
+                            .get_mut(out)
+                            .unwrap()
+                            .update_type_locked(ty, true, true);
                     }
+                }
             }
         }
     }
@@ -330,15 +329,16 @@ fn emit(
         .expect("symbolic expression");
     let out = data.new_unique_out(size, op).expect("symbolic output");
     if code != OpCode::CPUI_LOAD
-        && let Some(types) = data.get_arch().types_rc() {
-            let meta = crate::dtype::type_metatype::TYPE_UINT;
-            if let Ok(ty) = types.get_base(size, meta) {
-                data.vbank_mut()
-                    .get_mut(out)
-                    .unwrap()
-                    .update_type_locked(ty, true, true);
-            }
+        && let Some(types) = data.get_arch().types_rc()
+    {
+        let meta = crate::dtype::type_metatype::TYPE_UINT;
+        if let Ok(ty) = types.get_base(size, meta) {
+            data.vbank_mut()
+                .get_mut(out)
+                .unwrap()
+                .update_type_locked(ty, true, true);
         }
+    }
     data.obank_mut().insert_before_dead(op, before);
     out
 }

@@ -260,9 +260,10 @@ fn walk_block(data: &Funcdata, block: BlockId, state: &mut State, sp: Key, out: 
                 ) {
                     out.stores.entry(block).or_default().push((*at, size, val));
                     if let Val::Off { at: field, .. } = val
-                        && field == *at {
-                            out.steps.push((block, *at, id));
-                        }
+                        && field == *at
+                    {
+                        out.steps.push((block, *at, id));
+                    }
                 }
                 continue;
             }
@@ -415,9 +416,10 @@ pub fn rewrite(data: &mut Funcdata) {
             let mut s = State::default();
             if sps.len() == 1
                 && let Some(Some(v)) = sps.iter().next()
-                    && matches!(v, Val::Sp(_)) {
-                        s.vals.insert(sp, *v);
-                    }
+                && matches!(v, Val::Sp(_))
+            {
+                s.vals.insert(sp, *v);
+            }
             s
         };
         walk_block(data, b, &mut state, sp, &mut walk);

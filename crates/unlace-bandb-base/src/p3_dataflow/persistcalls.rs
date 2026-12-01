@@ -612,14 +612,15 @@ fn walk(fd: &Funcdata, op: OpId, addr: &Address, size: int4, back: bool) -> bool
 
 fn push(fd: &Funcdata, op: OpId, kind: u8, events: &mut Vec<Event>) {
     if let Some(o) = fd.obank().get(op)
-        && let Some(bl) = o.get_parent() {
-            events.push((
-                fd.bblocks_ref().block(bl).get_index() as usize,
-                o.get_seq_num().get_order(),
-                kind,
-                op,
-            ));
-        }
+        && let Some(bl) = o.get_parent()
+    {
+        events.push((
+            fd.bblocks_ref().block(bl).get_index() as usize,
+            o.get_seq_num().get_order(),
+            kind,
+            op,
+        ));
+    }
 }
 
 fn num_blocks(fd: &Funcdata) -> usize {

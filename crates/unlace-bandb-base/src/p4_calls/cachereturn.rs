@@ -200,14 +200,14 @@ fn stack_rooted(data: &Funcdata, vn: VarnodeId, depth: usize) -> bool {
     }
     if let Some(sp) = crate::spillargtrial::stack_pointer_storage(data)
         && !node.is_constant()
-            && sp
-                .space
-                .as_ref()
-                .is_some_and(|s| node.get_space().get_index() == s.get_index())
-            && node.get_addr().get_offset() == sp.offset
-        {
-            return true;
-        }
+        && sp
+            .space
+            .as_ref()
+            .is_some_and(|s| node.get_space().get_index() == s.get_index())
+        && node.get_addr().get_offset() == sp.offset
+    {
+        return true;
+    }
     let Some(o) = node.get_def().and_then(|d| data.obank().get(d)) else {
         return false;
     };

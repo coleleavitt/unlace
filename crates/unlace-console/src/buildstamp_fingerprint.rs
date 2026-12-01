@@ -108,10 +108,9 @@ fn workspace_dependencies(path: &Path) -> io::Result<BTreeMap<String, String>> {
                     *package = Some(toml_string(value)?.ok_or_else(|| {
                         invalid_data("workspace dependency package must be a string")
                     })?);
-                } else if key == "path"
-                    && package.is_none() {
-                        *package = package_at_path(manifest_dir, value)?;
-                    }
+                } else if key == "path" && package.is_none() {
+                    *package = package_at_path(manifest_dir, value)?;
+                }
             }
             continue;
         }
@@ -168,10 +167,9 @@ fn manifest_dependencies(
                         toml_string(value)?
                             .ok_or_else(|| invalid_data("dependency package must be a string"))?,
                     );
-                } else if key == "path"
-                    && package.is_none() {
-                        *package = package_at_path(manifest_dir, value)?;
-                    }
+                } else if key == "path" && package.is_none() {
+                    *package = package_at_path(manifest_dir, value)?;
+                }
             }
             continue;
         }
@@ -206,9 +204,10 @@ fn insert_dependency(
     workspace_dependencies: &BTreeMap<String, String>,
 ) {
     if let Some(package) = package.or_else(|| workspace_dependencies.get(alias).cloned())
-        && package.starts_with("unlace-") {
-            result.insert(package);
-        }
+        && package.starts_with("unlace-")
+    {
+        result.insert(package);
+    }
 }
 
 fn dependency_section(header: &str) -> bool {

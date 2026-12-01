@@ -38,9 +38,10 @@ pub fn writer_symbols(symbols: &[(u64, Option<String>)]) -> BTreeMap<u64, Writer
         .collect();
     for (address, name) in symbols {
         if let Some(method) = entries.get_mut(address)
-            && *method != classify(name.as_deref()) {
-                *method = None;
-            }
+            && *method != classify(name.as_deref())
+        {
+            *method = None;
+        }
     }
     entries
         .into_iter()

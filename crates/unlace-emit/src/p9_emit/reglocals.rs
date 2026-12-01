@@ -49,9 +49,9 @@ fn frame_object(
             .symbol_storage(symbol)
             .iter()
             .any(|(address, _)| in_stack(address))
-        {
-            return true;
-        }
+    {
+        return true;
+    }
     let mut off_stack = false;
     for i in 0..h.num_instances() {
         let Some(v) = fd.vbank().get(h.get_instance(i)) else {

@@ -727,9 +727,10 @@ impl SplitVarnode {
     fn find_definition_point(&mut self, data: &Funcdata) -> bool {
         // If one but not both is constant
         if let Some(hi) = self.hi
-            && vn_is_constant(data, hi) {
-                return false;
-            }
+            && vn_is_constant(data, hi)
+        {
+            return false;
+        }
         let lo = self.lo.expect("find_definition_point: lo");
         if vn_is_constant(data, lo) {
             return false;
@@ -1988,7 +1989,7 @@ impl AddForm {
                     if op_code(data, loadd_op) != OpCode::CPUI_INT_ADD {
                         return false;
                     }
-                    
+
                     let othervn = if op_get_in(data, loadd_op, 0) == lo1 {
                         op_get_in(data, loadd_op, 1)
                     } else if op_get_in(data, loadd_op, 1) == lo1 {
@@ -3389,7 +3390,8 @@ impl LessThreeWay {
             && hieqfalse == lolessfalse
             && Some(hilessfalse) == self.hieqbl
             && Some(hieqtrue) == self.lolessbl
-            && otherwise_empty(data, self.hieqbool.expect("cbf: hieqbool")) && otherwise_empty(data, self.lolessbool.expect("cbf: lolessbool"))
+            && otherwise_empty(data, self.hieqbool.expect("cbf: hieqbool"))
+            && otherwise_empty(data, self.lolessbool.expect("cbf: lolessbool"))
     }
 
     fn check_op_form(&mut self, data: &Funcdata) -> bool {
@@ -5253,9 +5255,10 @@ impl RuleDoubleLoad {
                 }
                 _ => {
                     if let Some(outvn) = op_get_out(data, curop)
-                        && vn_space_index(data, outvn) == spc {
-                            return None;
-                        }
+                        && vn_space_index(data, outvn) == spc
+                    {
+                        return None;
+                    }
                 }
             }
         }

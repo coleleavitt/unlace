@@ -104,9 +104,9 @@ impl Request {
                 && known
                     .insert(symbol.address(), name.to_owned())
                     .is_some_and(|old| old != name)
-                {
-                    conflicting.insert(symbol.address());
-                }
+            {
+                conflicting.insert(symbol.address());
+            }
         }
         known.retain(|address, _| !conflicting.contains(address));
         let mut result = ImageReport {

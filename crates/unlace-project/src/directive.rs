@@ -113,9 +113,10 @@ pub fn typedef_name(decl: &str) -> String {
     let first = words.next().unwrap_or("");
     if matches!(first, "struct" | "union" | "enum")
         && let Some(tag) = words.next()
-            && !d.trim_start().starts_with("typedef") {
-                return format!("{first} {tag}");
-            }
+        && !d.trim_start().starts_with("typedef")
+    {
+        return format!("{first} {tag}");
+    }
     if first == "typedef" {
         // a function-pointer typedef names the identifier after `(*`
         if let Some(at) = d.find("(*") {

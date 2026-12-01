@@ -1998,10 +1998,11 @@ impl<'p, 'l, 's> Parser<'p, 'l, 's> {
             if prec == PREC_CMP {
                 // %nonassoc: do not allow another comparison operator to chain.
                 if let Some((next_prec, _)) = self.peek_binop()
-                    && next_prec == PREC_CMP {
-                        self.failed = true;
-                        return None;
-                    }
+                    && next_prec == PREC_CMP
+                {
+                    self.failed = true;
+                    return None;
+                }
             }
         }
         Some(lhs)

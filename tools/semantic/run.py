@@ -56,6 +56,7 @@ CONFIGS = {
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HEADER = re.compile(r"^// Function: (\S+) @ (0x[0-9a-fA-F]+)(.*)$")
 BY_ADDRESS = re.compile(r"^(?:dat|DAT|sub|FUN|PTR|ptr|LAB|lab)_([0-9a-fA-F]+)$")
+MAIN_DECL = re.compile(r"^[A-Za-z_][^;{}#\n]*\bmain\s*\([^;{}]*\)\s*;[^\n]*\n", re.MULTILINE)
 SHF_WRITE, SHF_ALLOC, SHT_NOBITS, SHT_SYMTAB = 1, 2, 8, 2
 
 
@@ -267,6 +268,13 @@ def run_case(args, cfg_name, opt, case):
             row(fn, "decomp", "decompile-project: " + first_error(out + err))
         return rows
     chunks = split_project(c_file.read_text())
+    # main is decompiled only to give the functions under test their callers, and no
+    # tested function calls it. Its recovered prototype (`unsigned long main(unsigned
+    # long a0,char *a1)`, eight parameters on aarch64) is not a declaration C allows for
+    # main, and clang and zig cc reject the whole header for it.
+    header = proj / "orig.h"
+    if header.exists():
+        header.write_text(MAIN_DECL.sub("", header.read_text()))
 
     for fn in funcs:
         code, rest = chunks.get(fn, ("", "not in the export"))

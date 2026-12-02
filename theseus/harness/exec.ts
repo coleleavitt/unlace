@@ -78,10 +78,12 @@ async function globalBytes(binary: string, addr: number): Promise<{ bytes: Uint8
   return { bytes: out, relocated };
 }
 
-function errorClass(stderr: string): string {
+/** The compiler's first error as a class; `local` holds the names of the case's own functions (renamed from sub_ addresses), which are one class however they are named. */
+function errorClass(stderr: string, local: Set<string> = new Set()): string {
   const first = stderr.split("\n").find((l) => /error:/.test(l)) ?? stderr.split("\n")[0] ?? "";
   const msg = first.replace(/^.*?error:\s*/, "");
-  const ident = msg.match(/[‘'`]([A-Za-z_]\w*)[’'`]/)?.[1];
+  const named = msg.match(/[‘'`]([A-Za-z_]\w*)[’'`]/)?.[1];
+  const ident = named && local.has(named) ? "local_function" : named;
   const kind = msg
     .replace(/[‘'`][^’'`]*[’'`]/g, "X")
     .replace(/\d+/g, "N")
@@ -94,7 +96,7 @@ function errorClass(stderr: string): string {
   // Name the identifier only when it is something unlace emits by name (a helper macro, a core type, an
   // intrinsic, a function it calls without declaring), not one of its variables.
   if (ident && /implicit_declaration/.test(kind)) return `${kind}:${ident.replace(/^(_mm\d*_|__builtin_)\w+$/, "$1*")}`;
-  return ident && /^[A-Z][A-Z0-9_]+$|^(undefined|float|int|uint|xunknown)\d*$/.test(ident) ? `${kind}:${ident}` : kind;
+  return ident && /^[A-Z][A-Z0-9_]+$|^(undefined|float|int|uint|xunknown)\d*$|^local_function$/.test(ident) ? `${kind}:${ident}` : kind;
 }
 
 export async function execCase(unlace: string, c: CorpusCase, scratch: string, env: Record<string, string>): Promise<ExecResult> {
@@ -120,12 +122,14 @@ export async function execCase(unlace: string, c: CorpusCase, scratch: string, e
     header = header.replace(re, to);
   };
   rename(own, c.function);
+  const local = new Set([c.function]);
   const symbolsOf = c.unstripped ? (await info(c.unstripped)).symbols : [];
   for (const callee of new Set(code.match(/\bsub_[0-9a-f]+\b/g) ?? [])) {
     const addr = parseInt(callee.slice(4), 16);
     const sym = symbolsOf.find((s) => s.func && s.addr === addr);
     if (!sym) return { status: "skipped", detail: `calls ${callee}, which has no name to link against` };
     rename(callee, sym.name);
+    local.add(sym.name);
   }
   writeFileSync(join(dir, "u", cFile), code);
   writeFileSync(join(dir, "u", hFile), header);
@@ -144,7 +148,7 @@ export async function execCase(unlace: string, c: CorpusCase, scratch: string, e
 
   const cflags = ["-O0", "-w", "-fno-strict-aliasing", ...(c.exec.cflags ?? [])];
   const cu = await run(["cc", "-c", ...cflags, "-I", join(dir, "u"), join(dir, "u", cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
-  if (!cu.ok) return { status: "build_error", detail: cu.output, errorClass: errorClass(cu.output) };
+  if (!cu.ok) return { status: "build_error", detail: cu.output, errorClass: errorClass(cu.output, local) };
   const ch = await run(["cc", "-c", ...cflags, join(dir, "harness.c"), "-o", join(dir, "harness.o")], { cwd: dir, tail: 30 });
   if (!ch.ok) return { status: "skipped", detail: `the harness does not build:\n${ch.output}` };
   const cd = await run(["cc", "-c", "-w", join(dir, "data.c"), "-o", join(dir, "data.o")], { cwd: dir, tail: 30 });

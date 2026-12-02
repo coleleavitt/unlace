@@ -15,23 +15,10 @@
   },
   {
     "thread": "T03",
-    "root_cause": "At O0 a loop with an early return whose head test is not a constant-stepped induction variable (`while (p) {...; p = p->next;}`, `while (s[i])`, `while ((c = getc(f)) != EOF)`) failed `loopcondhoist counted`'s is_counted_head, so the deferred ruleBlockIfNoExit scan folded the head first and printed `while( true ) { if (!C) return X; if (hit) break; ... }`.",
-    "c_source": "#include <stddef.h>\nstruct node { int key; int val; struct node *next; };\n__attribute__((noinline, noipa)) int lookup(struct node *p, int k) {\n    while (p != NULL) {\n        if (p->key == k)\n            return p->val;\n        p = p->next;\n    }\n    return -1;\n}\nint main(void){ struct node n={1,2,0}; return lookup(&n,1); }\n",
-    "function": "lookup",
-    "opt": "O0"
-  },
-  {
-    "thread": "T03",
-    "root_cause": "At O0 a loop with an early return whose head test is not a constant-stepped induction variable (`while (p) {...; p = p->next;}`, `while (s[i])`, `while ((c = getc(f)) != EOF)`) failed `loopcondhoist counted`'s is_counted_head, so the deferred ruleBlockIfNoExit scan folded the head first and printed `while( true ) { if (!C) return X; if (hit) break; ... }`.",
-    "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) int findnl(FILE *f, int lim) {\n    int c, n = 0;\n    while ((c = getc(f)) != EOF) {\n        if (c == '\\n')\n            return n;\n        n++;\n        if (n > lim) n = 0;\n    }\n    return -1;\n}\nint main(void){ return findnl(stdin, 5); }\n",
-    "function": "findnl",
-    "opt": "O0"
-  },
-  {
-    "thread": "T03",
-    "root_cause": "At O0 a loop with an early return whose head test is not a constant-stepped induction variable (`while (p) {...; p = p->next;}`, `while (s[i])`, `while ((c = getc(f)) != EOF)`) failed `loopcondhoist counted`'s is_counted_head, so the deferred ruleBlockIfNoExit scan folded the head first and printed `while( true ) { if (!C) return X; if (hit) break; ... }`.",
-    "c_source": "__attribute__((noinline, noipa)) int idx(const char *s, char c) {\n    int i = 0;\n    while (s[i] != 0) {\n        if (s[i] == c)\n            return i;\n        i++;\n    }\n    return -1;\n}\nint main(void){ return idx(\"abc\", 'b'); }\n",
-    "function": "idx",
-    "opt": "O0"
+    "root_cause": "In clang -O2 rotated loops (`for (; *s; s++) { ...early returns...; }` with a second, shared `return -4` exit), CollapseStructure's deferred ruleBlockIfNoExit scan folds the loop's official exit block (store + `return 0`) into the bottom-test tail, so the tail has one out-edge, ruleBlockDoWhile can never match, and the loop prints as `while( true ) { ...; if (!c) { *out = v; return 0; } } return -4;`.",
+    "c_source": "__attribute__((noinline, noipa)) int parse_int(const char *s, int base, int *out) {\n    int value = 0;\n    int neg = 0;\n    if (*s == '-') { neg = 1; s++; }\n    if (!*s) return -1;\n    for (; *s; s++) {\n        int c = *s, d;\n        if (c >= '0' && c <= '9') d = c - '0';\n        else if (c >= 'a' && c <= 'z') d = c - 'a' + 10;\n        else return -3;\n        if (d >= base) return -4;\n        if (value > (0x7fffffff - d) / base) return -4;\n        value = value * base + d;\n    }\n    *out = neg ? -value : value;\n    return 0;\n}\nint main(void){ int v; return parse_int(\"123\", 10, &v); }\n",
+    "function": "parse_int",
+    "opt": "O2",
+    "compiler": "clang"
   }
 ]

@@ -163,15 +163,26 @@ loop-head candidate is byte-identical, and the scan still terminates on the same
 fixpoint because each fold strictly reduces the component count.
 
 The default, `loopcondhoist counted`, defers only a head whose exit test reads
-the loop's own variable (`ifnoexit.rs (is_counted_head)`): an operand of the
+an induction variable (`ifnoexit.rs (is_counted_head)`): an operand of the
 head's comparison is, through copies and casts, a MULTIEQUAL of the head
-however it is updated (`i++`, `p = p->next`), a load addressed through one
-(`*p`, `p->f`, `s[i]`), or the result of a call the head makes
-(`while ((c = getc(f)) != EOF)`). Those are the `for`/`while` conditions of a
-counted loop, a list walk and a read loop. A head that tests a value computed
-from a variable, such as Ghidra's `promotecompare` datatest
+stepped by a constant, or a load through one (`*p`, `p[k]`). That is the `for`
+condition of a counted loop or a pointer walk. A head that tests a value
+computed from a variable, such as Ghidra's `promotecompare` datatest
 (`10 <= (uint1)(c - 0x30)`), keeps upstream's order. `off` keeps upstream's
 order everywhere.
+
+The same hazard hits a bottom-tested loop. When clang -O2 rotates
+`for (; *s; s++) { ...; if (bad) return -4; ... }`, the tail tests `*s` and
+leaves to the loop's official exit block (`LoopBody::find_exit` prefers a
+tail's exit), which stores the result and returns. Folding that exit into the
+tail drops the tail to one out-edge: the exit block has been absorbed, so
+`rule_block_do_while` can never match, and the loop leaves through its other
+exit, as `while( true ) { ...; if (!c) { *out = v; return 0; } } return -4;`.
+So `on` and `counted` both also defer a live loop tail whose two out-edges are
+the back edge to its head and the loop's exit block
+(`blockaction.rs (ifnoexit_is_exiting_tail)`). The other exits fold first,
+the body collapses, and the loop prints as
+`do { ... } while (c); *out = v; return 0;`.
 
 **`loopcontinue` — preserve secondary latches before greedy loop folding.**
 A single-entry natural loop can have several back-edges to the same head:

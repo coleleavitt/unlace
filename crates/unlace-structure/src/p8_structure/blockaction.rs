@@ -2775,11 +2775,53 @@ impl<'a> CollapseStructure<'a> {
         false
     }
 
+    /// Resolve a recorded loop block to its current top-level component.
+    fn ifnoexit_resolve(&self, mut bl: BlockId) -> BlockId {
+        while self.graph.block(bl).get_parent() != Some(self.graph_id) {
+            bl = match self.graph.block(bl).get_parent() {
+                Some(p) => p,
+                None => break,
+            };
+        }
+        bl
+    }
+
+    /// (unlace, `option loopcondhoist`) Is `bl` the bottom test of a live
+    /// loop: a tail with one out-edge back to the loop's head and the other to
+    /// the loop's official exit block?  Folding that exit into the tail as
+    /// `if (!C) { EXIT; return; }` drops the tail to one out-edge, so the loop
+    /// loses its only structured exit and `rule_block_do_while` can never
+    /// match; the loop then leaves through whatever exit remains, as
+    /// `while( true ) { ...; if (!C) { EXIT; return; } } <other exit>`.
+    fn ifnoexit_is_exiting_tail(&self, bl: BlockId) -> bool {
+        let b = self.graph.block(bl);
+        if b.size_out() != 2 {
+            return false;
+        }
+        let (o0, o1) = (b.get_out(0), b.get_out(1));
+        self.loopbody.iter().any(|lb| {
+            let (Some(head), Some(exit)) = (lb.get_head(), lb.get_exit_block()) else {
+                return false;
+            };
+            let head = self.ifnoexit_resolve(head);
+            let exit = self.ifnoexit_resolve(exit);
+            if head == exit || exit == bl {
+                return false;
+            }
+            ((o0 == head && o1 == exit) || (o0 == exit && o1 == head))
+                && lb.tails.iter().any(|&t| self.ifnoexit_resolve(t) == bl)
+        })
+    }
+
     /// (unlace, `option loopcondhoist`) Does the first deferred scan skip `bl`?
     /// `on` skips every live loop head; `counted` only one whose exit test
     /// reads an induction variable ([`crate::ifnoexit::is_counted_head`]).
+    /// Both skip a loop's bottom test ([`Self::ifnoexit_is_exiting_tail`]).
     fn ifnoexit_defers_head(&self, bl: BlockId) -> bool {
         use crate::ifnoexit::HoistScope;
+        if self.loop_cond_hoist != HoistScope::Off && self.ifnoexit_is_exiting_tail(bl) {
+            return true;
+        }
         match self.loop_cond_hoist {
             HoistScope::Off => false,
             HoistScope::All => self.ifnoexit_is_loop_head(bl),

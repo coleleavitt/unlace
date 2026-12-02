@@ -174,16 +174,47 @@ fn strip_copies(data: &crate::funcdata::Funcdata, mut v: VarnodeId) -> VarnodeId
     v
 }
 
+/// Whether `phi` (a MULTIEQUAL output) is stepped by a constant on some
+/// incoming edge: one input is `phi + k`, `phi - k` or `phi + k*size`.
+fn is_induction_phi(data: &crate::funcdata::Funcdata, phi: VarnodeId) -> bool {
+    use unlace_num::opcodes::OpCode::*;
+    let Some(m) = data
+        .vbank()
+        .get(phi)
+        .and_then(|n| n.get_def())
+        .and_then(|d| data.obank().get(d))
+    else {
+        return false;
+    };
+    (0..m.num_input()).any(|i| {
+        let Some(x) = m.get_in(i) else { return false };
+        let x = strip_copies(data, x);
+        let Some(step) = data
+            .vbank()
+            .get(x)
+            .and_then(|n| n.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            return false;
+        };
+        if !matches!(step.code(), CPUI_INT_ADD | CPUI_INT_SUB | CPUI_PTRADD) {
+            return false;
+        }
+        let (Some(a), Some(b)) = (step.get_in(0), step.get_in(1)) else {
+            return false;
+        };
+        let konst = |v: VarnodeId| data.vbank().get(v).is_some_and(|n| n.is_constant());
+        let is_phi = |v: VarnodeId| strip_copies(data, v) == phi;
+        (is_phi(a) && konst(b)) || (step.code() == CPUI_INT_ADD && konst(a) && is_phi(b))
+    })
+}
+
 /// (unlace `loopcondhoist counted`) Whether basic block `bb` ends in a
-/// comparison that reads a loop-carried variable of a loop it heads: an
-/// operand of the CBRANCH's comparison is (through copies and casts) a
-/// MULTIEQUAL of `bb`, or a load through one (`*p`, `p[k]`, `p->f`).  Such a
-/// head test is the `for`/`while` condition of a counted loop, a pointer walk
-/// or a list walk (`while (p) { ...; p = p->next; }`); the result of a call
-/// made in `bb` itself (`while ((c = getc(f)) != EOF)`) is accepted too, so
-/// that is the test
-/// `ruleBlockWhileDo` must keep.  A test of a value computed from the variable
-/// (`(uint1)(c - 0x30) < 10`) is not accepted.
+/// comparison that reads an induction variable of a loop it heads: an operand
+/// of the CBRANCH's comparison is (through copies and casts) a MULTIEQUAL of
+/// `bb` stepped by a constant, or a load through one (`*p`, `p[k]`). Such a
+/// head test is the `for` condition of a counted loop or pointer walk, so it
+/// is the test `ruleBlockWhileDo` must keep.
 pub fn is_counted_head(data: &crate::funcdata::Funcdata, bb: BlockId) -> bool {
     use unlace_num::opcodes::OpCode::*;
     let Some(br) = data.bb_op_tail(bb).and_then(|t| data.obank().get(t)) else {
@@ -224,73 +255,37 @@ pub fn is_counted_head(data: &crate::funcdata::Funcdata, bb: BlockId) -> bool {
     ) {
         return false;
     }
-    // A loop-carried variable of this head: a MULTIEQUAL of `bb`.  Its update
-    // need not be a constant step (`p = p->next`, `i += k`, `n /= 2`); what
-    // matters is that the test reads the variable itself, as a `while (C)`
-    // condition does, rather than a value derived from it.
     let head_iv = |v: VarnodeId| {
         let v = strip_copies(data, v);
-        def(v).is_some_and(|o| o.code() == CPUI_MULTIEQUAL && o.get_parent() == Some(bb))
+        def(v).is_some_and(|o| {
+            o.code() == CPUI_MULTIEQUAL && o.get_parent() == Some(bb) && is_induction_phi(data, v)
+        })
     };
+    let konst = |v: VarnodeId| data.vbank().get(v).is_some_and(|n| n.is_constant());
     (0..cmp.num_input()).any(|i| {
         let Some(v) = cmp.get_in(i) else { return false };
         if head_iv(v) {
             return true;
         }
-        // `*iv`, `iv->f` or `base[iv]`: the test reads the element it indexes.
+        // `*iv` or `iv[k]`: a pointer walk tests the element it points at.
         let Some(ld) = def(strip_copies(data, v)) else {
             return false;
         };
-        // `while ((c = f()) != X)`: the head calls and tests the result.
-        if matches!(ld.code(), CPUI_CALL | CPUI_CALLIND) && ld.get_parent() == Some(bb) {
-            return true;
-        }
         if ld.code() != CPUI_LOAD {
             return false;
         }
-        let Some(addr) = ld.get_in(1) else {
+        let Some(mut addr) = ld.get_in(1) else {
             return false;
         };
-        address_reads_head_iv(data, addr, &head_iv, 4)
-    })
-}
-
-/// Whether the address `addr` is formed from a loop-carried variable that
-/// `head_iv` accepts: `*p`, `p->f`, `base[i]` and `base[i*k + c]`, seen
-/// through copies, casts and pointer/integer arithmetic to `depth` levels.
-fn address_reads_head_iv(
-    data: &crate::funcdata::Funcdata,
-    addr: VarnodeId,
-    head_iv: &dyn Fn(VarnodeId) -> bool,
-    depth: u32,
-) -> bool {
-    use unlace_num::opcodes::OpCode::*;
-    let addr = strip_copies(data, addr);
-    if head_iv(addr) {
-        return true;
-    }
-    if depth == 0 {
-        return false;
-    }
-    let Some(o) = data
-        .vbank()
-        .get(addr)
-        .and_then(|n| n.get_def())
-        .and_then(|d| data.obank().get(d))
-    else {
-        return false;
-    };
-    if !matches!(
-        o.code(),
-        CPUI_PTRADD | CPUI_PTRSUB | CPUI_INT_ADD | CPUI_INT_MULT | CPUI_INT_LEFT
-    ) {
-        return false;
-    }
-    (0..o.num_input()).any(|i| {
-        o.get_in(i).is_some_and(|x| {
-            !data.vbank().get(x).is_some_and(|n| n.is_constant())
-                && address_reads_head_iv(data, x, head_iv, depth - 1)
-        })
+        addr = strip_copies(data, addr);
+        if let Some(o) = def(addr)
+            && matches!(o.code(), CPUI_PTRADD | CPUI_PTRSUB | CPUI_INT_ADD)
+            && let (Some(a), Some(b)) = (o.get_in(0), o.get_in(1))
+            && konst(b)
+        {
+            addr = a;
+        }
+        head_iv(addr)
     })
 }
 

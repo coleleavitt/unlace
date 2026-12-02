@@ -3511,11 +3511,16 @@ pub fn print_c_prototype(arch: &mut Architecture, fd: &Funcdata) -> String {
 /// is a macro and the constant an object of the same name. <math.h>'s object
 /// macro `NAN` would turn `NAN(x)` into a call of a constant, so it is undefined
 /// first, and the constant comes from here rather than from a later <math.h>.
+/// `FLOAT_ABS` prints as `ABS(x)`, the absolute value at the operand's own
+/// float width.
 pub const RECOMPILE_FLOAT_NAMES: &str = "#undef NAN\n\
      #define NAN(x) __builtin_isnan(x)\n\
      static const float NAN __attribute__((unused)) = __builtin_nanf(\"\");\n\
      #undef INFINITY\n\
-     #define INFINITY __builtin_inff()\n";
+     #define INFINITY __builtin_inff()\n\
+     #undef ABS\n\
+     #define ABS(x) _Generic((x), float: __builtin_fabsf, long double: __builtin_fabsl, \
+     default: __builtin_fabs)(x)\n";
 
 /// (unlace) The generated recompile prelude for a `unlace decompile-project` `.h`:
 /// C typedefs for the architecture's interned **core** scalar types (`uint4`,

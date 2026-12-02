@@ -1912,6 +1912,20 @@ Different sources, changed low slices, wider floats, incompatible types and
 other unary operations decline. These are strict value-correctness repairs
 with no inference option; they add no floating-status or exception model.
 
+**Sign masks read from read-only memory.** (unlace) SSE has no sign-bit
+instruction, so `fabs(x)` and `-x` are `andps`/`andpd` or `xorps`/`xorpd`
+with a 16-byte mask the compiler parks in `.rodata`. The lift reads the mask
+whole and takes each lane with a `SUBPIECE`, and with `option readonly` off
+that lane is never folded to a constant, so the C++ classifier
+(`TypeOp::floatSignManipulation`, which wants a constant in slot 1) left
+`x & dat_2010`. `ruleaction_8.rs (float_sign_manipulation)` also accepts, in
+either slot, a mask that `floatpoolconst.rs (read_only_bits)` resolves through
+`COPY` and constant-offset `SUBPIECE` to an unwritten read-only RAM Varnode,
+reading the lane's bytes from the image in the space's byte order. Read-only
+bytes cannot change at run time, so the fold is a fact and needs no option.
+`RuleFloatSign` and `RuleFloatSignCleanup` remove the mask's slot, whichever
+it is, and the op prints as `ABS(x)` or `-x`.
+
 **One-destination switches.** `crates/unlace-bandb-core/src/p3_dataflow/ruleaction_4.rs
 (RuleSwitchSingle)` rewrites a BRANCHIND whose block has one out-edge and
 whose recovered jump table is labelled into a BRANCH to the table's first

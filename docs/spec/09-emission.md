@@ -4578,6 +4578,9 @@ and `decompile_drive.rs (RECOMPILE_FLOAT_NAMES)` serves both spellings of
 function-like macro `__builtin_isnan(x)`, and a NaN constant (`NAN`, `-NAN`)
 is a `static const float NAN` of the same name, which that macro does not
 expand; an infinite constant (`INFINITY`, `-INFINITY`) is `__builtin_inff()`.
+`FLOAT_ABS` prints as `ABS(x)`, which the prelude defines with `_Generic` as
+`__builtin_fabsf`, `__builtin_fabsl` or `__builtin_fabs` by the operand's type,
+so a `float` stays a `float`.
 `<math.h>`'s object macro `NAN` is undefined first, since it would make
 `NAN(x)` a call of a constant, so the constant comes from the prelude rather
 than from a later `<math.h>`. An x86 target's prelude includes `<immintrin.h>`, and an AArch64

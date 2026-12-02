@@ -266,6 +266,11 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     lines.push(fingerprintLine(fp));
     return { match: fp === null, fingerprint: fp, report: lines.join("\n") };
   },
+  // The bench is generated, not customer data: workers may see a thread's cases.
+  ownCases(ids) {
+    const all: BenchCase[] = readFileSync(join(BENCH, "manifest.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    return all.filter((c) => ids.includes(c.id)).map((c) => ({ id: c.id, input: c, features: c.features }));
+  },
   repro: {
     schema: {
       c_source: { type: "string", description: "A complete C file (headers, the function, optionally main). The function must be non-static and marked __attribute__((noinline, noipa))." },

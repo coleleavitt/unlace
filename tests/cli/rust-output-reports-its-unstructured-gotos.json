@@ -41,5 +41,5 @@
     ]
   },
   "notes": "The two-entry loop in this fixture keeps one residual goto, which Rust cannot spell, so the body panics where the binary jumps. The run still succeeds on purpose -- the rest of the body is a translation -- so the note on stderr and the per-function unstructured_gotos count are the only way a consumer learns the render is lossy there.",
-  "probe_id": "p-5988c7bfd825"
+  "probe_id": "p-5a05dee553e6"
 }

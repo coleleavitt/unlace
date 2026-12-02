@@ -40,5 +40,5 @@
     ]
   },
   "notes": "cmp3 takes three arguments and is cast into qsort's two-argument slot; it forwards the third to memcmp in a tail call. Parking the slot drops the third argument at the direct call. cmp3 keeps its three parameters and, since the direct call prints its result, returns memcmp's int.",
-  "probe_id": "p-7119c2ccb19e"
+  "probe_id": "p-9ff30e1d08ef"
 }

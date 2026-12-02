@@ -40,5 +40,5 @@
     ]
   },
   "notes": "x86-64 -fno-plt: fwd5 jumps through five's GOT slot and is redone once five is filed. With passthrough off the tail call passes four of five's arguments (the caller writes r8 itself), so the check refuses it and the caller is redone with five's body copied in; the refused call's warning must not survive as a `// tail-call` on that body. The default accepts the call (gottailcall-fwd-registers-*).",
-  "probe_id": "p-41e964368ea8"
+  "probe_id": "p-a552befe8081"
 }

@@ -35,5 +35,5 @@
     ]
   },
   "notes": "zext_arg passes a 32-bit int (an arithmetic shift reads it signed) to sinkl(long) after `mov edi,edi`, so the binary zero-extends it; the trimmed argument used to print as the int itself and C sign-extended it into the long parameter. sext_arg's movsxd keeps its signed widening.",
-  "probe_id": "p-196f10b8a8f0"
+  "probe_id": "p-3fe940ad199f"
 }

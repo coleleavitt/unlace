@@ -42,5 +42,5 @@
     ]
   },
   "notes": "DEFAULT: main passes &cfg, a frame record whose first member is a char *, as a char **. add writes a node through it whose word stores a char * would split into characters, and drop reads past the first member, so neither takes char **; advance(&cursor) does. mkpipe keeps the int * pipe declares.",
-  "probe_id": "a-e5b5383d6f39"
+  "probe_id": "a-b89142cca1db"
 }

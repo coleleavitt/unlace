@@ -37,5 +37,5 @@
     ]
   },
   "notes": "cbb is called with truth values and also through a packed table entry with x + 5; the pointer sits at an unaligned address, so its callers cannot all be listed and the parameter stays int.",
-  "probe_id": "p-ebef0c298050"
+  "probe_id": "p-c8aebcaae6ab"
 }

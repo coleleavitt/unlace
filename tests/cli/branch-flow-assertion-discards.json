@@ -66,5 +66,5 @@
     ]
   },
   "notes": "The assertion ledger must not report `applied` for a flow override the pipeline REFUSED -- it is the surface an agent reads to decide whether its assertion took. Companion to rejected-flow-override-exits, which pins the same run's text surface.",
-  "probe_id": "a-7f42e0ef2180"
+  "probe_id": "a-f8cb3810b130"
 }

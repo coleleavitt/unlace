@@ -14,7 +14,7 @@
   "repeat": 1,
   "target": {
     "binary_rel": "crates/unlace-analysis/tests/fixtures/neolite_packed_pe_i386.exe",
-    "binary_sha256": "18903a09ce759dd33e8ddcc5ec5b11ebf0420ec080b37a01279667fc48e94725",
+    "binary_sha256": "13ddb7a8cd3e262a870cbb3daadf44654c2af1557af1217840d98e8b7b474185",
     "binary_size": 3584,
     "binary_source": "in-repo",
     "in_repo_path": "crates/unlace-analysis/tests/fixtures/neolite_packed_pe_i386.exe",

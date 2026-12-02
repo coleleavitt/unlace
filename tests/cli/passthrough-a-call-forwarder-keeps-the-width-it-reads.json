@@ -38,5 +38,5 @@
     ]
   },
   "notes": "use_send calls send_open, which calls lookup, which calls by_id: each forwards rdi by a call, so use_send and send_open gain the struct pointer. send_open and lookup read esi themselves, so the argument stays the int they read; by_id's push %rsi for a variadic %d reads all of rsi and must not widen it to unsigned long two calls up.",
-  "probe_id": "p-b4e02b47a9c0"
+  "probe_id": "p-6998f3c2d889"
 }

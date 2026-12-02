@@ -1270,6 +1270,33 @@ fn propagate_type_edge(data: &mut Funcdata, op: OpId, inslot: int4, outslot: int
     false
 }
 
+/// The type a COPY, MULTIEQUAL or INDIRECT carries from `invn` to its other
+/// side (C++ `TypeOpCopy`/`TypeOpMulti`/`TypeOpIndirect::propagateType`,
+/// typeop.cc:412, 1953, 2007). A spacebase-flagged input (a stack pointer
+/// register value, `Funcdata::spacebase`) carries a pointer to an unknown byte
+/// instead of its own type. (unlace) Only the raw spacebase pointer, or a
+/// non-pointer, is replaced: a stack pointer value already resolved to a pointer
+/// to a local (`PTRSUB(sp, -0x38)` typed `int8 *`) keeps that type, as it does
+/// through PTRSUB and INT_ADD (`propagate_add_in2_out`). Without this, `p = n >=
+/// 16 ? alloca(n * 8) : buf` merged in the stack pointer register itself (x86
+/// `mov rsp, rax`) types `p` as a byte pointer, and the layout gives `buf` a
+/// byte array where the A64 build of the same function gets `int8 buf[4]`.
+fn carried_through_marker(
+    data: &Funcdata,
+    invn_is_spacebase: bool,
+    alttype: Rc<Datatype>,
+) -> Option<Rc<Datatype>> {
+    let resolved_pointer = alttype.get_metatype() == type_metatype::TYPE_PTR
+        && alttype
+            .get_ptr_to()
+            .is_some_and(|to| to.get_metatype() != type_metatype::TYPE_SPACEBASE);
+    if invn_is_spacebase && !resolved_pointer {
+        spacebase_pointer(data, alttype.get_size())
+    } else {
+        Some(crate::typequal::unqualified_value(alttype))
+    }
+}
+
 /// Build a spacebase code-pointer type `getTypePointer(altSize, getBase(1,UNKNOWN),
 /// defaultDataSpace.wordSize)` — the shared `invn->isSpacebase()` arm of COPY /
 /// MULTIEQUAL / INDIRECT / compare propagation.
@@ -1446,11 +1473,7 @@ fn propagate_type(
             if inslot != -1 && outslot != -1 {
                 return None; // Must propagate input <-> output
             }
-            if invn_is_spacebase {
-                spacebase_pointer(data, alttype.get_size())
-            } else {
-                Some(crate::typequal::unqualified_value(alttype))
-            }
+            carried_through_marker(data, invn_is_spacebase, alttype)
         }
         OpCode::CPUI_INDIRECT => {
             let is_creation = data
@@ -1467,11 +1490,7 @@ fn propagate_type(
             if inslot != -1 && outslot != -1 {
                 return None;
             }
-            if invn_is_spacebase {
-                spacebase_pointer(data, alttype.get_size())
-            } else {
-                Some(crate::typequal::unqualified_value(alttype))
-            }
+            carried_through_marker(data, invn_is_spacebase, alttype)
         }
         // TypeOpEqual / TypeOpNotEqual / TypeOpIntLess / TypeOpIntLessEqual all
         // dispatch to `propagateAcrossCompare` (typeop.cc:947, 1011, 1087, 1111).

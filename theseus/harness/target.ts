@@ -297,6 +297,21 @@ async function evaluateProgram(c: CorpusCase, build: Build, scratch: string, hin
   return { d, report };
 }
 
+/**
+ * A reference decompiles the function that contains an address, and IDA counts a
+ * compiler's cold block (`f.cold`, often just `call abort`) as part of its parent:
+ * for such an address its output is the parent, a different unit from unlace's.
+ * When the reference's own name says another address, the judge is told so
+ * instead of getting a function to compare with.
+ */
+function sameFunction(text: string | undefined, address: string, who: string): string | undefined {
+  if (!text) return text;
+  const head = text.split("\n").find((l) => /\(/.test(l) && !/^\s*\/\//.test(l)) ?? "";
+  const named = head.match(/\b(?:sub|FUN)_0*([0-9A-Fa-f]+)\s*\(/)?.[1];
+  if (!named || parseInt(named, 16) === parseInt(address, 16)) return text;
+  return `(${who} decompiled ${address} as part of sub_${named.toLowerCase()}, a different function; nothing to compare with)`;
+}
+
 /** Every oracle for one case on one build. */
 async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: CheckHint): Promise<{ d: Divergence | null; report: string[] }> {
   if (c.whole) return evaluateProgram(c, build, scratch, hint);
@@ -313,7 +328,7 @@ async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: Che
   const tests = c.exec ? await execCase(build.artifact, c, scratch, SPECS_ENV) : undefined;
   if (tests && tests.status !== "skipped") report.push("", `--- tests ---`, tests.status, tests.detail.slice(0, 1500));
   if (tests?.status === "build_error") return { d: recompileFailure(tests), report };
-  const refs = { ida: refText(c.refs?.ida, c.address), ghidra: refText(c.refs?.ghidra, c.address) };
+  const refs = { ida: sameFunction(refText(c.refs?.ida, c.address), c.address, "IDA"), ghidra: sameFunction(refText(c.refs?.ghidra, c.address), c.address, "Ghidra") };
   const v = await judge(ROOT, { source: c.source, context: c.context, language: c.language, compiler: c.compiler, opt: c.opt, tests }, { ...refs, unlace: out.text }, hint);
   report.push("", "--- judge ---", `${v.judgement}: ${v.aspect} / ${v.category}`, v.evidence);
   return { d: divergence(v, tests), report };

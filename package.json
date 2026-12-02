@@ -1,0 +1,8 @@
+{
+  "name": "unlace-theseus",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "theseus": "link:theseus"
+  }
+}

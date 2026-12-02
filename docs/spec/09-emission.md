@@ -4913,7 +4913,9 @@ directly at another start, width or type — `sigemptyset((sigset_t
 an `unsigned int *` use would change what a compare on the direct read means once
 the header declares the global; and for a pointer to code. An `undefinedN` direct
 read is accepted against an unsigned integer of the same size, since that is the
-C type the export's prelude defines it as. A `void *` constant needs one more
+C type the export's prelude defines it as, and an unknown read or pointee is
+the same object as the type the surface declares it as (`spelled_alike`: a
+one-byte unknown is `char` under `realtypes`). A `void *` constant needs one more
 thing: the declared object's pointer must convert to `void *` exactly as the
 cast did, which C does for an argument (including a `void *` operand of a
 `repstring` copy, fill or compare builtin, 03-ssa §3.5), a returned value, a copy

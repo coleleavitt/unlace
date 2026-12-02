@@ -3619,6 +3619,54 @@ an `unsigned char` multiplied by `0x1000001`. So `int z32m(int a0) { return a0
 * 3; }` beside a caller that sign-extended it now reads `unsigned long
 z32m(int a0) { return (unsigned int)(a0 * 3); }`.
 
+### A constant address of program data is a pointer without a Symbol (`dataret.rs`)
+
+`ActionConstantPtr::isPointer` lets a returned constant be a pointer
+(`return out;` for a `static char out[N]`), and lets the constant term of a sum
+typed a pointer be its base (`out[i]` as `i + 0x4020`), but both arms end at
+the global Symbol that covers the address, and a stripped image has none for
+most of its data. The constant kept the integer type the RETURN or the add
+votes: `unsigned long func0(..) { ...; return 0x4040; }`, with
+`*(char *)(v5 + 0x4020)` in the body. A caller that dereferences the result of
+the printed function, compiled, crashes.
+
+This is a correction, not an option, and it adds no name of its own:
+`globalref` (09-emission §9.9) names the address once the constant has a
+pointer type. Two places supply that type, only for a pointer-width constant in
+a section of program data (`Architecture::globalref_ranges`) that passes
+`isPointer`'s mask filter (`bit_transitions >= 3`) and is not type-locked:
+
+- `crates/unlace-bandb-core/src/p5_types/dataret.rs (returned_address_vote)`,
+  a candidate in `build_localtypes` after the `zextreturn` vote, over an
+  integer or unknown fold, for a constant every reader of which hands it,
+  through copies and joins, to a RETURN, when the output is not locked and
+  `infer_pointers` is on. The pointee is the one the function already uses
+  the address at: another constant of that value typed a pointer to a sized
+  type, else the one sized type the direct accesses that start there agree on
+  (beside unknown ones of a single size), else that unknown, else `void`.
+- `dataret.rs (added_base_type)`, `isPointer`'s INT_ADD arm without the
+  Symbol: an INT_ADD term, up a chain of at most four sums, to the first sum
+  that is a pointer to a sized type (typed so, or the address its only reader
+  loads or stores through, or the operand of a CAST to a pointer), with no
+  other term on the way a pointer. `coreaction_render.rs
+  (type_unanchored_bases)` asks it of every constant in each of
+  `ActionConstantPtr`'s four passes, before the checked flag (the sum may be
+  typed only after the first check): the constant takes that pointer type,
+  locked, and becomes the first input, so `RulePtrArith` builds the `PTRADD`
+  the printer subscripts (`dat_4020[v5]`, `&dat_4020[(long)v2 - a1]`).
+
+Address sums rebuilt after the last pass (clang -O3's split vector loads)
+keep an integer constant that a CAST turns into the pointer. For those,
+`globalref.rs (Plan::decide_sum_term)` asks the same question at print time.
+It names the global behind a cast to the constant's own integer type, so the
+byte arithmetic stays exact: `*(unsigned long *)(v14 * 8 + (long)&dat_3d50)`.
+
+`globalref` reads a one-byte unknown pointee or direct access as the type the
+surface spells it as (`globalref.rs (spelled_alike)`): the header declares by
+text, so an `undefined1` access is the same `char` object a `char *` names.
+A constant a few bytes below an object (`xs - 1`) is named on its own,
+`&dat_401f[n]`, as Ghidra names `&DAT_0010401f`.
+
 ### A C++ virtual call goes through a named slot of its class (`vtabletypes.rs`)
 
 (unlace `vtabletypes`, default on.) An Itanium virtual call is two loads and a

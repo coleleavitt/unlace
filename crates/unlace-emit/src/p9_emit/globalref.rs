@@ -39,6 +39,7 @@ use unlace_num::opcodes::OpCode;
 
 use crate::architecture::Architecture;
 use crate::context::{OpId, VarnodeId};
+use crate::coreaction_infertypes::dataret::added_base_type;
 use crate::dtype::{Datatype, TypeFactory, type_metatype};
 use crate::elemptr::{GlobalVerdict, Obj};
 use crate::funcdata::Funcdata;
@@ -107,14 +108,28 @@ impl Seen {
     /// same object as an unsigned one of its size, as [`same_object`] reads a
     /// direct access -- the undefined words a copy reads where a callee's
     /// parameter reads the elements `elemptr` gave it -- and the typed one names it.
+    #[cfg(test)]
     fn merge(prev: Option<Seen>, to: Rc<Datatype>, sized: bool) -> Seen {
+        Seen::merge_spelled(prev, to, sized, &|_, _| false)
+    }
+
+    /// [`Seen::merge`], where `spelled(a, b)` says that the unknown `a` is
+    /// declared exactly as `b` on this surface (a one-byte unknown that is
+    /// `char` where `b` is `char`): the typed one names it.
+    fn merge_spelled(
+        prev: Option<Seen>,
+        to: Rc<Datatype>,
+        sized: bool,
+        spelled: &dyn Fn(&Rc<Datatype>, &Rc<Datatype>) -> bool,
+    ) -> Seen {
         let is_void = to.get_metatype() == type_metatype::TYPE_VOID;
-        let unknown_of = |a: &Datatype, b: &Datatype| {
-            sized
+        let unknown_of = |a: &Rc<Datatype>, b: &Rc<Datatype>| {
+            (sized
                 && a.get_metatype() == type_metatype::TYPE_UNKNOWN
                 && b.get_metatype() == type_metatype::TYPE_UINT
                 && a.get_size() == b.get_size()
-                && a.get_size() > 1
+                && a.get_size() > 1)
+                || spelled(a, b)
         };
         match prev {
             None | Some(Seen::Void(_)) if is_void => Seen::Void(to),
@@ -148,6 +163,9 @@ pub struct Plan {
     /// (unlace `elemptr`) The addresses this function indexes with a computed
     /// value: a constant that is the base of a `PTRADD` whose index is not.
     indexed: HashSet<u64>,
+    /// (unlace `dataret`) Integer constants that are the base term of a sum the
+    /// function uses as a pointer (`dataret::added_base_type`).
+    sums: HashSet<VarnodeId>,
     /// Every global this function's C names, by address.
     pub minted: BTreeMap<u64, Minted>,
 }
@@ -166,6 +184,8 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
     let mut direct = Vec::new();
     let mut pointees: BTreeMap<u64, Seen> = BTreeMap::new();
     let mut indexed = HashSet::new();
+    let mut sums = HashSet::new();
+    let rt = crate::printc::RealTypeCtx::from_arch(arch, crate::lang::OutLang::C);
     let elem_held = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
         fd.unlace_elemptr_verdicts()
     } else {
@@ -182,6 +202,13 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                     continue;
                 };
                 let ct = v.get_type_read_facing(op);
+                let ct = match added_base_type(fd, vn, op) {
+                    Some(ptr) if ct.get_metatype() != type_metatype::TYPE_PTR => {
+                        sums.insert(vn);
+                        ptr
+                    }
+                    _ => Rc::clone(ct),
+                };
                 if ct.get_metatype() != type_metatype::TYPE_PTR {
                     if reads_as_number(code) {
                         numeric.insert(off);
@@ -201,10 +228,11 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                 let seen = pointees.remove(&off);
                 pointees.insert(
                     off,
-                    Seen::merge(
+                    Seen::merge_spelled(
                         seen,
                         to,
                         arch.unlace_options.get::<crate::elemptr::ElemPtr>().0,
+                        &|a, b| spelled_alike(a, b, &rt),
                     ),
                 );
             }
@@ -245,6 +273,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
         direct,
         pointees,
         indexed,
+        sums,
         minted: BTreeMap::new(),
     }
 }
@@ -379,11 +408,12 @@ impl Plan {
         let array = self.indexed.contains(&off)
             && !unknown
             && !self.direct.iter().any(|d| overlaps(d, off, size));
-        if let Some(d) = self
-            .direct
-            .iter()
-            .find(|d| overlaps(d, off, size) && !same_object(d, off, size, &decl_type))
-        {
+        let rt = crate::printc::RealTypeCtx::from_arch(arch, crate::lang::OutLang::C);
+        if let Some(d) = self.direct.iter().find(|d| {
+            overlaps(d, off, size)
+                && !same_object(d, off, size, &decl_type)
+                && !same_declaration(d, off, size, &decl_type, &rt)
+        }) {
             if self.trace {
                 eprintln!(
                     "[globalref-direct] {} 0x{off:x} decl={}:{} direct=0x{:x}:{}:{}",
@@ -403,6 +433,24 @@ impl Plan {
             array,
         });
         Ok(())
+    }
+
+    /// (unlace `dataret`) Decide whether the integer constant `vn`, the base term
+    /// of a sum the function uses as a pointer, names a global: the address to
+    /// name behind a cast to the constant's own integer type, or `None`.
+    pub fn decide_sum_term(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        op: OpId,
+        off: uintb,
+    ) -> Option<u64> {
+        if !self.on || !self.sums.contains(&vn) {
+            return None;
+        }
+        let ptr = added_base_type(fd, vn, op)?;
+        self.decide(fd, arch, vn, op, off, &ptr)
     }
 
     /// (unlace `elemptr`) Is the global this function names at `addr` an array,
@@ -508,6 +556,28 @@ fn same_object(d: &Direct, off: u64, size: u64, ty: &Rc<Datatype>) -> bool {
             && ty.get_metatype() == type_metatype::TYPE_UINT
             && ty.get_size() == d.ty.get_size()
             && ty.get_size() > 1)
+}
+
+/// Is the direct access `d`, of unknown type, a read or write of exactly the
+/// object `off` names, where this surface declares both types alike? The
+/// header declares an object by its text, so a one-byte unknown that `rt`
+/// spells `char` is the `char` a pointer names there.
+fn same_declaration(
+    d: &Direct,
+    off: u64,
+    size: u64,
+    ty: &Rc<Datatype>,
+    rt: &crate::printc::RealTypeCtx,
+) -> bool {
+    d.start == off && d.size == size && spelled_alike(&d.ty, ty, rt)
+}
+
+/// Is the unknown `a` declared exactly as `b` on the surface `rt`?
+fn spelled_alike(a: &Rc<Datatype>, b: &Rc<Datatype>, rt: &crate::printc::RealTypeCtx) -> bool {
+    a.get_metatype() == type_metatype::TYPE_UNKNOWN
+        && a.get_size() == b.get_size()
+        && crate::printc::declaration_text(a, "x", rt.clone())
+            == crate::printc::declaration_text(b, "x", rt.clone())
 }
 
 fn same_type(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {

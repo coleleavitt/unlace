@@ -3512,7 +3512,8 @@ pub fn print_c_prototype(arch: &mut Architecture, fd: &Funcdata) -> String {
 /// macro `NAN` would turn `NAN(x)` into a call of a constant, so it is undefined
 /// first, and the constant comes from here rather than from a later <math.h>.
 /// `FLOAT_ABS` prints as `ABS(x)`, the absolute value at the operand's own
-/// float width.
+/// float width; `FLOAT_SQRT`, `FLOAT_CEIL`, `FLOAT_FLOOR` and `FLOAT_ROUND`
+/// likewise print as `SQRT(x)`, `CEIL(x)`, `FLOOR(x)` and `ROUND(x)`.
 pub const RECOMPILE_FLOAT_NAMES: &str = "#undef NAN\n\
      #define NAN(x) __builtin_isnan(x)\n\
      static const float NAN __attribute__((unused)) = __builtin_nanf(\"\");\n\
@@ -3520,7 +3521,19 @@ pub const RECOMPILE_FLOAT_NAMES: &str = "#undef NAN\n\
      #define INFINITY __builtin_inff()\n\
      #undef ABS\n\
      #define ABS(x) _Generic((x), float: __builtin_fabsf, long double: __builtin_fabsl, \
-     default: __builtin_fabs)(x)\n";
+     default: __builtin_fabs)(x)\n\
+     #undef SQRT\n\
+     #define SQRT(x) _Generic((x), float: __builtin_sqrtf, long double: __builtin_sqrtl, \
+     default: __builtin_sqrt)(x)\n\
+     #undef CEIL\n\
+     #define CEIL(x) _Generic((x), float: __builtin_ceilf, long double: __builtin_ceill, \
+     default: __builtin_ceil)(x)\n\
+     #undef FLOOR\n\
+     #define FLOOR(x) _Generic((x), float: __builtin_floorf, long double: __builtin_floorl, \
+     default: __builtin_floor)(x)\n\
+     #undef ROUND\n\
+     #define ROUND(x) _Generic((x), float: __builtin_roundf, long double: __builtin_roundl, \
+     default: __builtin_round)(x)\n";
 
 /// The recompile prelude's copy, fill and compare builtins (`repstring`,
 /// `copyrun`): `builtin_memcpy`, `builtin_memset` and `builtin_memcmp` take the

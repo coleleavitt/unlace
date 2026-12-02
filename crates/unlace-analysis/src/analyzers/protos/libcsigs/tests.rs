@@ -41,6 +41,31 @@ fn table_names_are_unique() {
     }
 }
 
+/// glibc 2.38's C2x-mode headers redirect `strtol`, `sscanf` and the rest to
+/// `__isoc23_X`, so a binary built against them imports only the alias. Each
+/// alias is its base function's signature unchanged.
+#[test]
+fn isoc23_aliases_carry_their_base_signature() {
+    for base in ["fscanf", "scanf", "sscanf", "strtol", "strtoul"] {
+        let get = |want: &str| {
+            &super::super::LIBC
+                .iter()
+                .chain(LIBC_EXT)
+                .find(|(n, _)| *n == want)
+                .expect(want)
+                .1
+        };
+        let (alias, base_sig) = (get(&format!("__isoc23_{base}")), get(base));
+        let kind = std::mem::discriminant::<Ty>;
+        assert_eq!(alias.vararg, base_sig.vararg, "{base}");
+        assert_eq!(kind(&alias.ret), kind(&base_sig.ret), "{base}");
+        assert_eq!(alias.params.len(), base_sig.params.len(), "{base}");
+        for (a, b) in alias.params.iter().zip(base_sig.params) {
+            assert_eq!(kind(a), kind(b), "{base}");
+        }
+    }
+}
+
 #[test]
 fn vararg_slots_are_the_slot_past_the_fixed_parameters() {
     for (name, sig) in LIBC_EXT {

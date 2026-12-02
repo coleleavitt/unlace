@@ -16,6 +16,49 @@ use super::{
     rewrite_cookie_literal_returns_with_edits, stack_storage_contains,
 };
 
+/// A body that tests a value with `NAN(x)` and names a NaN and an infinite
+/// constant (`-NAN`, `-INFINITY`) compiles against the prelude's float names
+/// and computes what the source did, under GCC and Clang, C89 and C11.
+#[test]
+fn the_float_names_serve_the_nan_test_and_the_constants_in_one_body() {
+    use std::process::Command;
+    let source = format!(
+        "{}\nint classify(double a) {{\n  if (NAN(a)) return 1;\n  if (a == -INFINITY) return 2;\n  \
+         double n = -NAN;\n  return NAN(n) ? 0 : 3;\n}}\n\
+         int main(void) {{\n  return classify(0.0 / 0.0) != 1 || classify(-1.0 / 0.0) != 2 \
+         || classify(1.0) != 0;\n}}\n",
+        super::RECOMPILE_FLOAT_NAMES
+    );
+    let name = format!("unlace-float-names-{}", std::process::id());
+    let stem = std::env::temp_dir().join(name);
+    let file = stem.with_extension("c");
+    let executable = stem.with_extension("exe");
+    std::fs::write(&file, source).unwrap();
+    for compiler in ["gcc", "clang"] {
+        if Command::new(compiler).arg("--version").output().is_err() {
+            continue;
+        }
+        for standard in ["-std=gnu89", "-std=c11"] {
+            let built = Command::new(compiler)
+                .args([standard, "-Wall", "-Werror", "-O0"])
+                .arg(&file)
+                .arg("-o")
+                .arg(&executable)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "{compiler} {standard}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let run = Command::new(&executable).output().unwrap();
+            assert!(run.status.success(), "{compiler} {standard}");
+        }
+    }
+    let _ = std::fs::remove_file(file);
+    let _ = std::fs::remove_file(executable);
+}
+
 #[test]
 fn aggregate_stack_storage_accepts_only_fully_contained_pieces() {
     assert!(stack_storage_contains(-88, 32, -88, 8));

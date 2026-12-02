@@ -1,7 +1,7 @@
 [
   {
     "thread": "T07",
-    "root_cause": "The printer prints some idioms and builtins as calls with no CALL behind them: memset/memcpy for zero fills and piece copies, the abs/labs/strlen/strcpy/alloca user ops, NAN(x) for the unordered-compare test, and the fused SSE/AVX _mm_* intrinsics. callprototypes only declares CALL targets, and the recompile prelude declared none of these, so the recompiled C called undeclared functions.",
+    "root_cause": "The printer prints some idioms and builtins as calls with no CALL behind them: memset/memcpy for zero fills and piece copies, the abs/labs/strlen/strcpy/alloca user ops, NAN(x) for the unordered-compare test, and the fused SSE/AVX _mm_* intrinsics. It also prints NaN and infinite constants as NAN/-NAN/INFINITY. callprototypes only declares CALL targets, and the recompile prelude declared none of these, so the recompiled C called undeclared functions.",
     "case_id": "humaneval/077-c-clang-O0"
   }
 ]

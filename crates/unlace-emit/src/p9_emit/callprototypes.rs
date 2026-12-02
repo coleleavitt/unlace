@@ -108,7 +108,10 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
 const PRINTED_LIBRARY_CALLS: [(&str, &str); 6] = [
     ("abs", "int abs(int);"),
     ("labs", "long labs(long);"),
-    ("memcpy", "void *memcpy(void *, const void *, __SIZE_TYPE__);"),
+    (
+        "memcpy",
+        "void *memcpy(void *, const void *, __SIZE_TYPE__);",
+    ),
     ("memset", "void *memset(void *, int, __SIZE_TYPE__);"),
     ("strcpy", "char *strcpy(char *, const char *);"),
     ("strlen", "__SIZE_TYPE__ strlen(const char *);"),

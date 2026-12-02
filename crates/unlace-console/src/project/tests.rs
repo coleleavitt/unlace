@@ -361,7 +361,10 @@ fn a_printed_library_call_is_declared_unless_the_binary_declares_it() {
     );
     let header = super::build_header("fresh", "", "", std::slice::from_ref(&zero_fill)).unwrap();
     assert!(header.contains("extern int abs(int);"), "{header}");
-    assert!(header.contains("extern void *memset(void *, int, __SIZE_TYPE__);"), "{header}");
+    assert!(
+        header.contains("extern void *memset(void *, int, __SIZE_TYPE__);"),
+        "{header}"
+    );
 
     // Another function calls `abs` through the binary's import.
     let mut import = streamed("void other(void);", "int");

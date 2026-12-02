@@ -4506,11 +4506,16 @@ the `rdx:rax` pair ends `return *(unsigned __int128 *)v1;`, `SUB168(x,8)`
 reads one), which a struct cannot hold, so with the struct no such body
 compiled (tools/semantic `noreturn.checked_div`, `conversions.mul_hi`).
 
-The prelude also gives meaning to the names a body prints as calls that are
-not functions: `alloca(n)` (the stack-allocation builtin) is
-`__builtin_alloca(n)`, and `NAN(x)` (the unordered-compare operand test,
-true for a NaN) is `__builtin_isnan(x)`, replacing `<math.h>`'s constant
-`NAN`. An x86 target's prelude includes `<immintrin.h>`, and an AArch64
+The prelude also gives meaning to the names a body prints that C does not
+declare: `alloca(n)` (the stack-allocation builtin) is `__builtin_alloca(n)`,
+and `decompile_drive.rs (RECOMPILE_FLOAT_NAMES)` serves both spellings of
+`NAN`. The unordered-compare operand test `NAN(x)` (true for a NaN) is the
+function-like macro `__builtin_isnan(x)`, and a NaN constant (`NAN`, `-NAN`)
+is a `static const float NAN` of the same name, which that macro does not
+expand; an infinite constant (`INFINITY`, `-INFINITY`) is `__builtin_inff()`.
+`<math.h>`'s object macro `NAN` is undefined first, since it would make
+`NAN(x)` a call of a constant, so the constant comes from the prelude rather
+than from a later `<math.h>`. An x86 target's prelude includes `<immintrin.h>`, and an AArch64
 target's `<arm_neon.h>`, each only on a host of that family, so a fused
 vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are
 declared. `<immintrin.h>` reaches `<stdlib.h>` through `<mm_malloc.h>`,

@@ -3504,6 +3504,19 @@ pub fn print_c_prototype(arch: &mut Architecture, fd: &Funcdata) -> String {
     arch.with_print(|printer, arch| printer.doc_prototype(fd, arch))
 }
 
+/// The recompile prelude's floating-point names. The printer spells `NAN` two
+/// ways: `NAN(x)`, the unordered-compare operand test (true for a NaN), and a
+/// bare `NAN` or `-NAN`, a NaN constant; an infinite constant is `INFINITY` or
+/// `-INFINITY`. A function-like macro does not expand a bare name, so the test
+/// is a macro and the constant an object of the same name. <math.h>'s object
+/// macro `NAN` would turn `NAN(x)` into a call of a constant, so it is undefined
+/// first, and the constant comes from here rather than from a later <math.h>.
+pub const RECOMPILE_FLOAT_NAMES: &str = "#undef NAN\n\
+     #define NAN(x) __builtin_isnan(x)\n\
+     static const float NAN __attribute__((unused)) = __builtin_nanf(\"\");\n\
+     #undef INFINITY\n\
+     #define INFINITY __builtin_inff()\n";
+
 /// (unlace) The generated recompile prelude for a `unlace decompile-project` `.h`:
 /// C typedefs for the architecture's interned **core** scalar types (`uint4`,
 /// `int8`, `float8`, …, spelled per standard C — 8-byte integers always use
@@ -3522,11 +3535,9 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // `va_start(ap,..)`/`va_arg(ap,T)` (option `vaarg`) and the `va_list ap;` a
     // body declares for them.
     out.push_str("#include <stdarg.h>\n");
-    // The two builtins a body prints as calls that are not functions: the
-    // stack allocation (`alloca(n)`) and the unordered-compare operand test
-    // (`NAN(x)`, true for a NaN; <math.h>'s `NAN` is a constant instead).
+    // The stack allocation a body prints as a call that is not a function.
     out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
-    out.push_str("#undef NAN\n#define NAN(x) __builtin_isnan(x)\n");
+    out.push_str(RECOMPILE_FLOAT_NAMES);
     // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
     // `vaddq_s32`) and names their vector types (`__m128`, `int32x4_t`); the
     // header that declares them only exists on a host of the target's family.

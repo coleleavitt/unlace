@@ -198,6 +198,32 @@ fn while_do_loop_collapses_no_gotos() {
     assert_fully_collapsed(&g, root);
 }
 
+/// The deferred scan skips a loop's head (under `loopcondhoist on`) and the tail
+/// whose two out-edges are the back edge and the loop's exit; `counted` keeps
+/// only the tail when no head reads an induction variable.
+#[test]
+fn ifnoexit_deferred_holds_heads_and_bottom_tests() {
+    use crate::ifnoexit::HoistScope;
+    // entry(0) -> 1(head) -> 2(tail) ; 2 -> 1(back) ; 2 -> 3(exit)
+    let (mut g, root, b) = build_graph(4);
+    g.set_start_block(root, b[0]);
+    g.add_edge(b[0], b[1]);
+    g.add_edge(b[1], b[2]);
+    g.add_edge(b[2], b[1]);
+    g.add_edge(b[2], b[3]);
+    label_loops_and_doms(&mut g, root);
+    let deferred = |g: &mut BlockGraph, scope| {
+        let mut cs = CollapseStructure::new(g, root).with_ifnoexit_options(false, scope);
+        cs.order_loop_bodies();
+        cs.ifnoexit_deferred().into_iter().collect::<Vec<_>>()
+    };
+    let mut both = vec![b[1], b[2]];
+    both.sort();
+    assert_eq!(deferred(&mut g, HoistScope::All), both);
+    assert_eq!(deferred(&mut g, HoistScope::Counted), vec![b[2]]);
+    assert!(deferred(&mut g, HoistScope::Off).is_empty());
+}
+
 // ---------------------------------------------------------------------------
 // BlockDoWhile — ruleBlockDoWhile (self loop)
 // ---------------------------------------------------------------------------

@@ -934,16 +934,7 @@ impl FuncdataSpacebaseExt for Funcdata {
 
         // Iterate the location set restricted to the stack space, grouped by
         // (size, addr) — each group is one syncVarnodesWithSymbol run.
-        let all: Vec<VarnodeId> = self
-            .vbank()
-            .iter_loc()
-            .filter(|vn| {
-                self.vbank()
-                    .get(*vn)
-                    .and_then(|v| v.get_addr().get_space().map(|s| s.get_index()))
-                    == Some(space.get_index())
-            })
-            .collect();
+        let all: Vec<VarnodeId> = self.vbank().iter_loc_space(&space).collect();
 
         // Group consecutive (size, offset) exemplars.  beginLoc/endLoc in C++
         // walks one (size,addr) block per outer step; here we resolve the symbol
@@ -1124,16 +1115,7 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
             None => return,
         };
         let types = types_rc.as_ref();
-        let vlist: Vec<VarnodeId> = self
-            .vbank()
-            .iter_loc()
-            .filter(|vn| {
-                self.vbank()
-                    .get(*vn)
-                    .and_then(|v| v.get_addr().get_space().map(|s| s.get_index()))
-                    == Some(space.get_index())
-            })
-            .collect();
+        let vlist: Vec<VarnodeId> = self.vbank().iter_loc_space(space).collect();
         for vn in vlist {
             let v = match self.vbank().get(vn) {
                 Some(v) => v,

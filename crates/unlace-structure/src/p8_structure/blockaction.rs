@@ -2753,28 +2753,6 @@ impl<'a> CollapseStructure<'a> {
         }
     }
 
-    /// (unlace, `option loopcondhoist`) Is `bl` the *current* collapsed-graph node
-    /// of a live loop head?  Mirrors `LoopBody::update`'s head resolution (walk
-    /// the recorded head up to the top-level component) without mutating.
-    fn ifnoexit_is_loop_head(&self, bl: BlockId) -> bool {
-        for lb in self.loopbody.iter() {
-            let mut head = match lb.get_head() {
-                Some(h) => h,
-                None => continue,
-            };
-            while self.graph.block(head).get_parent() != Some(self.graph_id) {
-                head = match self.graph.block(head).get_parent() {
-                    Some(p) => p,
-                    None => break,
-                };
-            }
-            if head == bl {
-                return true;
-            }
-        }
-        false
-    }
-
     /// Resolve a recorded loop block to its current top-level component.
     fn ifnoexit_resolve(&self, mut bl: BlockId) -> BlockId {
         while self.graph.block(bl).get_parent() != Some(self.graph_id) {
@@ -2786,55 +2764,65 @@ impl<'a> CollapseStructure<'a> {
         bl
     }
 
-    /// (unlace, `option loopcondhoist`) Is `bl` the bottom test of a live
-    /// loop: a tail with one out-edge back to the loop's head and the other to
-    /// the loop's official exit block?  Folding that exit into the tail as
-    /// `if (!C) { EXIT; return; }` drops the tail to one out-edge, so the loop
-    /// loses its only structured exit and `rule_block_do_while` can never
-    /// match; the loop then leaves through whatever exit remains, as
+    /// (unlace, `option loopcondhoist`) The components the first deferred scan
+    /// skips. `on` skips every live loop head; `counted` only one whose exit
+    /// test reads an induction variable ([`crate::ifnoexit::is_counted_head`]).
+    /// Both skip a loop's bottom test: a tail with one out-edge back to the
+    /// loop's head and the other to the loop's official exit block.  Folding
+    /// that exit into the tail as `if (!C) { EXIT; return; }` drops the tail to
+    /// one out-edge, so the loop loses its only structured exit and
+    /// `rule_block_do_while` can never match; the loop then leaves through
+    /// whatever exit remains, as
     /// `while( true ) { ...; if (!C) { EXIT; return; } } <other exit>`.
-    fn ifnoexit_is_exiting_tail(&self, bl: BlockId) -> bool {
-        let b = self.graph.block(bl);
-        if b.size_out() != 2 {
-            return false;
+    ///
+    /// Heads and tails resolve to their current top-level components, so the
+    /// set holds until a rule changes the graph.
+    fn ifnoexit_deferred(&self) -> std::collections::BTreeSet<BlockId> {
+        use crate::ifnoexit::HoistScope;
+        let mut deferred = std::collections::BTreeSet::new();
+        if self.loop_cond_hoist == HoistScope::Off {
+            return deferred;
         }
-        let (o0, o1) = (b.get_out(0), b.get_out(1));
-        self.loopbody.iter().any(|lb| {
-            let (Some(head), Some(exit)) = (lb.get_head(), lb.get_exit_block()) else {
-                return false;
+        for lb in self.loopbody.iter() {
+            let Some(head) = lb.get_head() else {
+                continue;
             };
             let head = self.ifnoexit_resolve(head);
+            let defers_head = match self.loop_cond_hoist {
+                HoistScope::Off => false,
+                HoistScope::All => true,
+                HoistScope::Counted => {
+                    !self.exitleaf_facts.counted_heads.is_empty()
+                        && self
+                            .graph
+                            .get_exit_leaf(head)
+                            .and_then(|leaf| self.graph.block(leaf).get_copy())
+                            .is_some_and(|bb| self.exitleaf_facts.counted_heads.contains(&bb))
+                }
+            };
+            if defers_head {
+                deferred.insert(head);
+            }
+            let Some(exit) = lb.get_exit_block() else {
+                continue;
+            };
             let exit = self.ifnoexit_resolve(exit);
-            if head == exit || exit == bl {
-                return false;
+            if head == exit {
+                continue;
             }
-            ((o0 == head && o1 == exit) || (o0 == exit && o1 == head))
-                && lb.tails.iter().any(|&t| self.ifnoexit_resolve(t) == bl)
-        })
-    }
-
-    /// (unlace, `option loopcondhoist`) Does the first deferred scan skip `bl`?
-    /// `on` skips every live loop head; `counted` only one whose exit test
-    /// reads an induction variable ([`crate::ifnoexit::is_counted_head`]).
-    /// Both skip a loop's bottom test ([`Self::ifnoexit_is_exiting_tail`]).
-    fn ifnoexit_defers_head(&self, bl: BlockId) -> bool {
-        use crate::ifnoexit::HoistScope;
-        if self.loop_cond_hoist != HoistScope::Off && self.ifnoexit_is_exiting_tail(bl) {
-            return true;
-        }
-        match self.loop_cond_hoist {
-            HoistScope::Off => false,
-            HoistScope::All => self.ifnoexit_is_loop_head(bl),
-            HoistScope::Counted => {
-                !self.exitleaf_facts.counted_heads.is_empty()
-                    && self
-                        .graph
-                        .get_exit_leaf(bl)
-                        .and_then(|leaf| self.graph.block(leaf).get_copy())
-                        .is_some_and(|bb| self.exitleaf_facts.counted_heads.contains(&bb))
-                    && self.ifnoexit_is_loop_head(bl)
+            for &t in lb.tails.iter() {
+                let tail = self.ifnoexit_resolve(t);
+                let b = self.graph.block(tail);
+                if tail == exit || b.size_out() != 2 {
+                    continue;
+                }
+                let (o0, o1) = (b.get_out(0), b.get_out(1));
+                if (o0 == head && o1 == exit) || (o0 == exit && o1 == head) {
+                    deferred.insert(tail);
+                }
             }
         }
+        deferred
     }
 
     /// Attempt to apply BlockIf where the body does not exit (C++
@@ -3343,9 +3331,10 @@ impl<'a> CollapseStructure<'a> {
             // collapses to a single back-edge clause and the head test hoists
             // into the `while` header on its own.
             if self.loop_cond_hoist != crate::ifnoexit::HoistScope::Off {
+                let deferred = self.ifnoexit_deferred();
                 while index < self.size() {
                     let bl = self.block_at(index);
-                    if !self.ifnoexit_defers_head(bl) && self.rule_block_if_no_exit(bl) {
+                    if !deferred.contains(&bl) && self.rule_block_if_no_exit(bl) {
                         fullchange = true;
                         break;
                     }

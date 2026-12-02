@@ -2302,6 +2302,21 @@ impl VarnodeBank {
         out
     }
 
+    /// Varnode ids whose storage is in the space with `space`'s index, in
+    /// location order (C++ `beginLoc(spaceid)`..`endLoc(spaceid)`): the location
+    /// set orders by space index first, so they are one contiguous run.
+    pub fn iter_loc_space(&self, space: &Rc<AddrSpace>) -> impl Iterator<Item = VarnodeId> + '_ {
+        let index = space.get_index();
+        let begin = LocProbe::Lower(LocKey::new(
+            AddrKey::of(&Address::new(Rc::clone(space), 0)),
+            0,
+            flag_class_of(varnode_flags::input),
+            SeqKey::of(&(SeqNum::default())),
+        ));
+        self.iter_loc_probe(begin, LocProbe::End)
+            .take_while(move |&id| self.arena[id].get_space().get_index() == index)
+    }
+
     /// Varnode ids of a given size and starting address in location order
     /// (C++ `beginLoc(int4,const Address&)`..`endLoc(int4,const Address&)`).
     pub fn iter_loc_size_addr(

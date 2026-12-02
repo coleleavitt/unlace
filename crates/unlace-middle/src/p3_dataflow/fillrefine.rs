@@ -100,9 +100,6 @@ pub fn split_fill(
     {
         return false;
     }
-    if call_sees_unnamed(fd, addr, size) {
-        return false;
-    }
     let mut by_instruction: BTreeMap<u64, Vec<VarnodeId>> = BTreeMap::new();
     for &vn in writevars {
         let Some(def) = fd.vbank().get(vn).and_then(|v| v.get_def()) else {
@@ -144,11 +141,14 @@ pub fn split_fill(
             fields.extend(defs);
         }
     }
+    // The call scan walks every op, so it runs last, on a range that is
+    // otherwise cleared and then filled.
     !clears.is_empty()
         && !fields.is_empty()
         && fields
             .iter()
             .all(|&field| clears.iter().any(|&clear| comes_before(fd, clear, field)))
+        && !call_sees_unnamed(fd, addr, size)
 }
 
 /// Whether a call in `fd` sees the stack range `addr..addr+size` through memory

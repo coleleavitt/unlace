@@ -518,6 +518,35 @@ fn iter_loc_addr_range_matches_loc_order_filter_at_boundaries() {
     );
 }
 
+/// `iter_loc_space` yields exactly the location-order run a filter of the whole
+/// set by space index yields, from offset 0 to the top of the space.
+#[test]
+fn iter_loc_space_matches_loc_order_filter() {
+    let m = build_manager();
+    let mut bank = VarnodeBank::new(&m, 0).unwrap();
+    let sp = space(&m, 2);
+    let _unique = bank.create(4, Address::new(space(&m, 1), 0x10), dt(4));
+    let zero = bank.create(1, Address::new(Rc::clone(&sp), 0), dt(1));
+    let wide = bank.create(8, Address::new(Rc::clone(&sp), 0x100), dt(8));
+    let narrow = bank.create(1, Address::new(Rc::clone(&sp), 0x100), dt(1));
+    let top = bank.create(
+        8,
+        Address::new(Rc::clone(&sp), 0xffff_ffff_ffff_fff0),
+        dt(8),
+    );
+    let _register = bank.create(4, Address::new(space(&m, 3), 0), dt(4));
+
+    let expected: Vec<VarnodeId> = bank
+        .iter_loc()
+        .filter(|&id| bank.get(id).unwrap().get_space().get_index() == sp.get_index())
+        .collect();
+    let actual: Vec<VarnodeId> = bank.iter_loc_space(&sp).collect();
+
+    assert_eq!(actual, expected);
+    assert_eq!(actual, vec![zero, narrow, wide, top]);
+    assert!(bank.iter_loc_space(&space(&m, 0)).next().is_none());
+}
+
 /// Definition-order iteration: inputs first, then written (by seqnum).
 #[test]
 fn def_order_inputs_then_written() {

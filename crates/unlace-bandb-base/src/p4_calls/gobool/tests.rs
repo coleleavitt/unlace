@@ -4,6 +4,8 @@
 //   - `GoBoolMode`: parse vocabulary, u8 round-trip, default.
 //   - `produces_boolean`: the genuine 0/1 producers, and the near-misses.
 //   - `live`: off/auto/always against the ArchContext source-language fact.
+//   - `stale_low`: the concatenation shapes of any width, through copies and
+//     extensions, over a boolean or a constant; `boolean_constant`.
 //   - `RuleGoBoolReturn::apply_op` is inert on a function with no matching op
 //     (the end-to-end rewrite is pinned by `tests/stages/unlace-gobool.toml` and
 //     the corpus measurement).
@@ -98,6 +100,82 @@ fn live_follows_mode_and_language() {
         let fd = build_fd(mode, lang);
         assert_eq!(live(&fd), want, "{mode:?}/{lang:?}");
     }
+}
+
+/// A `size`-byte value defined by a new (uninserted) `opc` over `ins`.
+fn def(fd: &mut Funcdata, opc: OpCode, ins: &[VarnodeId], size: int4) -> VarnodeId {
+    let ram = Rc::clone(fd.get_arch().manage().get_space_by_name("ram").unwrap());
+    let op = fd.new_op(ins.len() as int4, Address::new(ram, 0x1000));
+    fd.op_set_opcode_code(op, opc);
+    for (slot, vn) in ins.iter().enumerate() {
+        fd.op_set_input(op, *vn, slot as int4).unwrap();
+    }
+    fd.new_unique_out(size, op).unwrap()
+}
+
+/// A four-byte running count, the value whose stale bytes the return keeps.
+fn count(fd: &mut Funcdata) -> VarnodeId {
+    let a = fd.new_constant(4, 7);
+    let b = fd.new_constant(4, 9);
+    def(fd, OpCode::CPUI_INT_ADD, &[a, b], 4)
+}
+
+#[test]
+fn a_stale_concatenation_of_any_width_returns_its_boolean() {
+    let mut fd = build_fd(GoBoolMode::Always, SourceLang::C);
+    // gcc: `setle al` over the count still in eax -> PIECE(SUB(count,1), count <= 1).
+    let n = count(&mut fd);
+    let one = fd.new_constant(4, 1);
+    let hi = def(&mut fd, OpCode::CPUI_SUBPIECE, &[n, one], 3);
+    let two = fd.new_constant(4, 2);
+    let lo = def(&mut fd, OpCode::CPUI_INT_SLESS, &[n, two], 1);
+    let piece = def(&mut fd, OpCode::CPUI_PIECE, &[hi, lo], 4);
+    assert_eq!(stale_low(&fd, piece), Some(Low::Bool(lo)));
+    // Through a copy, and extended to the 8-byte register.
+    let copy = def(&mut fd, OpCode::CPUI_COPY, &[piece], 4);
+    let wide = def(&mut fd, OpCode::CPUI_INT_ZEXT, &[copy], 8);
+    assert_eq!(stale_low(&fd, wide), Some(Low::Bool(lo)));
+    // A low byte that is not a boolean, or a high part that is not the rest.
+    let add = def(&mut fd, OpCode::CPUI_INT_ADD, &[lo, lo], 1);
+    let not_bool = def(&mut fd, OpCode::CPUI_PIECE, &[hi, add], 4);
+    assert_eq!(stale_low(&fd, not_bool), None);
+    let half = def(&mut fd, OpCode::CPUI_SUBPIECE, &[n, one], 2);
+    let wide_lo = def(&mut fd, OpCode::CPUI_PIECE, &[half, lo], 3);
+    let outer = def(&mut fd, OpCode::CPUI_PIECE, &[hi, wide_lo], 6);
+    assert_eq!(stale_low(&fd, outer), None);
+}
+
+#[test]
+fn a_stale_concatenation_over_a_constant_is_that_constant() {
+    let mut fd = build_fd(GoBoolMode::Always, SourceLang::C);
+    // clang: `mov al, 1` into a register it never cleared.
+    let n = count(&mut fd);
+    let wide = def(&mut fd, OpCode::CPUI_INT_ZEXT, &[n], 8);
+    let one = fd.new_constant(4, 1);
+    let hi = def(&mut fd, OpCode::CPUI_SUBPIECE, &[wide, one], 7);
+    let c1 = fd.new_constant(1, 1);
+    let piece = def(&mut fd, OpCode::CPUI_PIECE, &[hi, c1], 8);
+    assert_eq!(stale_low(&fd, piece), Some(Low::Const(1)));
+    let c2 = fd.new_constant(1, 2);
+    let two = def(&mut fd, OpCode::CPUI_PIECE, &[hi, c2], 8);
+    assert_eq!(stale_low(&fd, two), None);
+    // The same concatenation folded to `(x & ~0xff) | 1`.
+    let mask = fd.new_constant(8, 0xffff_ffff_ffff_ff00);
+    let and = def(&mut fd, OpCode::CPUI_INT_AND, &[wide, mask], 8);
+    let c = fd.new_constant(8, 1);
+    let or = def(&mut fd, OpCode::CPUI_INT_OR, &[and, c], 8);
+    assert_eq!(stale_low(&fd, or), Some(Low::Const(1)));
+    let other = fd.new_constant(8, 0xffff_ffff_ffff_0000);
+    let and = def(&mut fd, OpCode::CPUI_INT_AND, &[wide, other], 8);
+    let or = def(&mut fd, OpCode::CPUI_INT_OR, &[and, c], 8);
+    assert_eq!(stale_low(&fd, or), None);
+    // A copied `0`/`1` is a boolean constant; a copied `2` is not.
+    let k = fd.new_constant(4, 1);
+    let copied = def(&mut fd, OpCode::CPUI_COPY, &[k], 4);
+    assert!(boolean_constant(&fd, copied));
+    let k = fd.new_constant(4, 2);
+    let copied = def(&mut fd, OpCode::CPUI_COPY, &[k], 4);
+    assert!(!boolean_constant(&fd, copied));
 }
 
 #[test]

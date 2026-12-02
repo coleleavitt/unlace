@@ -11020,6 +11020,19 @@ stage-test bytechunk); `off` keeps the faithful concatenation. Pinned by
 `tests/stages/gobool-c-default.toml` (the same bytes on a C image under the
 shipped `auto`).
 
+C compilers leave the same shape at any return width, so the concatenation is
+`PIECE(staleN-1, low1)` of whatever width the RETURN reads. It may reach the
+RETURN, or an input of the phi the RETURN reads, through a `COPY` or as the
+`ZEXT` to the 8-byte register of a 32-bit write. gcc -O3's `setle %al` over a
+count still in `%eax` is `PIECE(stale3, bool1)`, printed as
+`return CONCAT31((undefined3)(v >> 8),v <= 1);` from an `unsigned int`
+function. clang's `mov $1,%al` into a register it never cleared is the
+concatenation over a constant, `PIECE(stale7, 1)`, which the rules may fold to
+`(x & 0xffffffffffffff00) | 1`. Such a constant low byte (`0` or `1`) is
+narrowed to the constant only when another RETURN of the function returns a
+boolean low byte, since nothing else says the high bytes are stale. With every
+return narrowed, the return type recovers as `bool`.
+
 **(unlace) Taint from an input source to a command sink — `option taintcheck`, default off, `crates/unlace-bandb/src/p4_calls/taintcheck.rs`.** A report-only check, ported from the archived research decompiler's `propagate_taint`. The return value of a call to a listed input source (`recv`, `recvfrom`, `read`, `fread`, `fgets`, `getenv`, `gets`) is tainted. Taint then flows forward over the live ops, flow-insensitively: an op with any tainted input taints its output, and each tainted value keeps the first source it traces to, bounded at 64 rounds. A call to a listed command sink (`system`, `popen`, `execl`, `execle`, `execlp`, `execv`, `execve`, `execvp`) that takes a tainted argument gets a warning comment at the call from `ActionPrototypeWarnings`, the same point as the x87depth warnings. Slot 0 of a CALL is the target address and is never an argument. The pure reachability core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a buffer an input call fills is not tainted, and a hit is a candidate for review rather than a proven flow. The check changes no code or type, only adds warnings, so it is off in the aggressive preset and listed as unevaluated in `modes.rs`.
 
 ### (unlace) The SysV x86-64 vector calling convention — `option vectorabi`, default on

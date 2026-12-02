@@ -108,6 +108,68 @@ fn the_string_builtins_compile_and_fill_copy_and_compare() {
     let _ = std::fs::remove_file(executable);
 }
 
+/// The functional p-code forms the printer falls back to (`CONCAT31(h,l)`,
+/// `SUB41(x,1)`, `SEXT14(x)`, `CARRY4(x,y)`, ...) compile against the prelude
+/// and compute the p-code op, reading each operand's bits at its own width (a
+/// `float` lane keeps its encoding), under GCC and Clang, C89 and C11.
+#[test]
+fn the_pcode_helpers_compute_the_op_at_the_operand_widths() {
+    use std::process::Command;
+    let source = format!(
+        "{}\nint check(int h, signed char c, unsigned int u3) {{\n  \
+         if (CONCAT31(h >> 8, h >= 1) != 0x1201u) return 1;\n  \
+         if (CONCAT13(c, 0x123456) != 0xff123456u) return 2;\n  \
+         if (CONCAT44(1, -1) != 0x1ffffffffULL) return 3;\n  \
+         if (CONCAT21(u3, 7) != 0x345607u) return 4;\n  \
+         if (SUB41(0x12345678, 2) != 0x34) return 5;\n  \
+         if (SUB84(0x1122334455667788ULL, 4) != 0x11223344u) return 6;\n  \
+         if (ZEXT14(c) != 0xffu || SEXT14(c) != -1 || SEXT34(u3) != 0x123456) return 7;\n  \
+         if (SEXT38(0x800000) != -0x800000LL || ZEXT38(0xff800000u) != 0x800000ULL) return 8;\n  \
+         if (!CARRY4(0xffffffffu, 1) || CARRY4(1, 2) || !CARRY1(0x80, 0x80)) return 9;\n  \
+         if (!SCARRY4(0x7fffffff, 1) || SCARRY4(-1, 1) || !SCARRY1(0x7f, 1)) return 10;\n  \
+         if (!SBORROW4((int)0x80000000u, 1) || SBORROW4(5, 7) || !SBORROW8(0, (long long)(1ULL << 63))) \
+         return 11;\n  \
+         {{ float a = 1.0f, b = 2.0f; double d = 1.0;\n  \
+         if (CONCAT44(a, b) != 0x3f80000040000000ULL || SUB84(d, 4) != 0x3ff00000u) return 13; }}\n  \
+         {{ static char cell; if (SUB84((unsigned long long)&cell, 0) \
+         != (unsigned int)(unsigned long long)&cell) return 14; }}\n\
+         #if defined(__SIZEOF_INT128__)\n  \
+         if (SUB168(CONCAT88(5, 9), 8) != 5 || SEXT816(-2LL) != -2) return 12;\n\
+         #endif\n  \
+         return 0;\n}}\n\
+         int main(void) {{ return check(0x1234, -1, 0x123456); }}\n",
+        super::recompile_pcode_helpers()
+    );
+    let name = format!("unlace-pcode-helpers-{}", std::process::id());
+    let stem = std::env::temp_dir().join(name);
+    let file = stem.with_extension("c");
+    let executable = stem.with_extension("exe");
+    std::fs::write(&file, source).unwrap();
+    for compiler in ["gcc", "clang"] {
+        if Command::new(compiler).arg("--version").output().is_err() {
+            continue;
+        }
+        for standard in ["-std=gnu89", "-std=c11"] {
+            let built = Command::new(compiler)
+                .args([standard, "-Wall", "-Werror", "-O0"])
+                .arg(&file)
+                .arg("-o")
+                .arg(&executable)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "{compiler} {standard}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let run = Command::new(&executable).output().unwrap();
+            assert_eq!(run.status.code(), Some(0), "{compiler} {standard}");
+        }
+    }
+    let _ = std::fs::remove_file(file);
+    let _ = std::fs::remove_file(executable);
+}
+
 #[test]
 fn aggregate_stack_storage_accepts_only_fully_contained_pieces() {
     assert!(stack_storage_contains(-88, 32, -88, 8));

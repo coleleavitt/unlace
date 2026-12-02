@@ -10205,6 +10205,37 @@ both
   the site override still replaces it, so the slots before the format lose
   their declared types (a known limit).
 
+  The conversions follow the format only when the format is the callee's last
+  named parameter, and on x86-64 System V the callee itself says whether it
+  is (`analyzers/formatstring/fmtvastart.rs (named_general_slots)`). Its
+  `va_start` stores the `va_list`'s `gp_offset`, eight times the number of
+  named general-register parameters, and `fp_offset`, 48 plus sixteen times
+  the number of named vector-register parameters (ABI 3.5.7): clang as one
+  eight-byte constant (`movabs $0x3000000010,%rax; mov %rax,(%rsp)`), gcc as
+  two four-byte words beside each other. Every function of the image the pass
+  admits ran it. When the count names general slots after the format, the
+  conversions follow them, and each such slot is an untyped word, as wide as
+  the site's block last wrote it, unless the callee writes all of its register
+  before reading any of it on the straight-line path from its entry
+  (`fmtvastart.rs (written_before_read)`): the incoming value is dead there
+  and the slot is no argument of the call, so it is left out of the site's
+  list with its storage reserved (`PrototypePieces::input_storage`), and the
+  call prints as the source wrote it. glibc's clang fortify path replaces
+  `printf` with the static wrapper `_ZL6printfPKcU17pass_object_size1z`,
+  `printf(const char *fmt pass_object_size(1), ...)`, whose hidden
+  object-size parameter takes `rsi`, and `mov %rdi,%rsi` overwrites it before
+  anything reads it, so clang passes nothing there. Typed with the conversions
+  right after the format, its sites printed their arguments one slot early
+  and dropped the last one, and a `decompile-all` then found a callee's result
+  read by no caller and made the callee `void`, dead loop body and all (#1842,
+  `rec_score` of the semantic suite's clang `structs` case); typed with the
+  slot as a word, the caller's own incoming `rsi` became the argument and
+  `main` a function of two parameters. A body with no such pair, or with two
+  that disagree, states nothing and the format stays the last named
+  parameter. Named vector-register parameters are not placed: a `double`
+  named before the format still has the format's floating conversions
+  assigned from `xmm0`.
+
   A parked override is consumed at flow time, so a function that has one never
   adopts IR that was followed before the park.
 

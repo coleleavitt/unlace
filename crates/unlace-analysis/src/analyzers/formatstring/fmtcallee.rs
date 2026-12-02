@@ -36,7 +36,10 @@
 //! agree on the slot, or the callee is dropped. On x86-64 System V a site whose
 //! `AL` folds to a constant must pass exactly as many vector registers as the
 //! format has floating conversions. The site's override is the argument slots
-//! before the format as untyped words, the format as `char *`, then the
+//! before the format as untyped words, the format as `char *`, the named
+//! general-register slots after the format as untyped words where the
+//! callee's own `va_start` says there are some ([`super::fmtvastart`]: the
+//! hidden object-size parameter of glibc's clang fortify wrapper), then the
 //! format's conversions; its return is left to recovery. An untyped slot is
 //! as wide as the call's own block last wrote it (a 32-bit `int` level passed
 //! in `edi` is four bytes, so it prints without a widening cast), and a full
@@ -45,9 +48,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
+use unlace_base::types::int4;
 use unlace_decomp::dtype::{Datatype, type_metatype};
 use unlace_decomp::formatstring::VarargAbi;
-use unlace_decomp::fspec::{ProtoModel, PrototypePieces};
+use unlace_decomp::fspec::{ParameterPieces, ProtoModel, PrototypePieces};
 use unlace_num::opcodes::OpCode;
 
 use crate::listing::{Listing, RefKind};
@@ -58,6 +62,11 @@ use super::{Spec, apply};
 
 /// How many leading argument slots may hold the format.
 const FORMAT_SLOTS: usize = 4;
+
+/// How many general-register argument slots the storage probe names: the
+/// format's candidates and the named slots a `va_start` may place after it
+/// (six on x86-64 System V).
+const GENERAL_SLOTS: usize = 6;
 
 /// How many instructions of a callee's entry the `AL` test looks at.
 const PROLOGUE_INSNS: usize = 24;
@@ -121,6 +130,23 @@ pub(super) fn infer(inp: &Inputs, lifts: &mut LiftCache) -> Vec<FormatSiteFact> 
     };
     let mut out = Vec::new();
     for (callee, (name, is_output)) in &callees {
+        let named = sysv
+            .as_ref()
+            .filter(|_| inp.listing.function_at(*callee).is_some())
+            .and_then(|_| super::fmtvastart::named_general_slots(inp, *callee, lifts))
+            .map(|n| (n as usize).min(slot_keys.len()));
+        let dead: Vec<bool> = slot_keys
+            .iter()
+            .take(named.unwrap_or(0))
+            .map(|(key, _)| super::fmtvastart::written_before_read(inp, *callee, key, lifts))
+            .collect();
+        if inp.dbg
+            && let Some(n) = named
+        {
+            eprintln!(
+                "fmtcallee: {name}: va_start names {n} general register(s), dead at entry: {dead:?}"
+            );
+        }
         let mut sites: Vec<FormatSiteFact> = Vec::new();
         let mut slots: HashSet<usize> = HashSet::new();
         for edge in inp.listing.refs_to(*callee) {
@@ -155,19 +181,27 @@ pub(super) fn infer(inp: &Inputs, lifts: &mut LiftCache) -> Vec<FormatSiteFact> 
                     continue;
                 }
             }
+            let mut width_at = |key: &Key| {
+                fmtstatic::written_width(inp.ctx, inp.listing, edge.from, key, lifts)
+                    .unwrap_or(key.2)
+            };
             let widths: Vec<u32> = slot_keys[..slot]
                 .iter()
-                .map(|(key, _)| {
-                    fmtstatic::written_width(inp.ctx, inp.listing, edge.from, key, lifts)
-                        .unwrap_or(key.2)
-                })
+                .map(|(key, _)| width_at(key))
                 .collect();
-            let Some(pieces) = site_pieces(inp, name, &slot_keys[slot].1, &widths, &specs) else {
+            let hidden = named.filter(|&n| n > slot + 1).map_or(0, |n| n - slot - 1);
+            let after: Vec<(u32, bool)> = slot_keys[slot + 1..slot + 1 + hidden]
+                .iter()
+                .zip(dead.iter().skip(slot + 1))
+                .map(|((key, _), &dead)| (width_at(key), dead))
+                .collect();
+            let Some(pieces) = site_pieces(inp, name, &slot_keys[slot].1, &widths, &after, &specs)
+            else {
                 continue;
             };
             if inp.dbg {
                 eprintln!(
-                    "fmtcallee:   {name} site {:#x}: format {fmt:?} at slot {slot}",
+                    "fmtcallee:   {name} site {:#x}: format {fmt:?} at slot {slot}, {hidden} named slot(s) after it",
                     edge.from
                 );
             }
@@ -330,7 +364,7 @@ fn al_at(inp: &Inputs, site: u64, al: &Key, lifts: &mut LiftCache) -> Option<u64
     })
 }
 
-/// The storage of the first [`FORMAT_SLOTS`] pointer-sized argument slots.
+/// The storage of the first [`GENERAL_SLOTS`] pointer-sized argument slots.
 fn slot_keys(inp: &Inputs) -> Option<Vec<(Key, Rc<Datatype>)>> {
     let types = inp.ctx.arch.types();
     let (_, word_size) = inp.ctx.arch.data_org();
@@ -340,8 +374,8 @@ fn slot_keys(inp: &Inputs) -> Option<Vec<(Key, Rc<Datatype>)>> {
     let probe = PrototypePieces {
         name: String::new(),
         outtype: Some(types.get_type_void().ok()?),
-        intypes: vec![Rc::clone(&char_ptr); FORMAT_SLOTS],
-        innames: vec![String::new(); FORMAT_SLOTS],
+        intypes: vec![Rc::clone(&char_ptr); GENERAL_SLOTS],
+        innames: vec![String::new(); GENERAL_SLOTS],
         first_var_arg_slot: -1,
         output_storage: None,
         input_storage: Vec::new(),
@@ -368,7 +402,7 @@ fn format_at(
     slot_keys: &[(Key, Rc<Datatype>)],
     lifts: &mut LiftCache,
 ) -> Option<(usize, u64, String)> {
-    for (slot, (key, _)) in slot_keys.iter().enumerate() {
+    for (slot, (key, _)) in slot_keys.iter().take(FORMAT_SLOTS).enumerate() {
         let Some(vma) =
             fmtstatic::resolve_at(inp.ctx, inp.listing, site, key, inp.gettext, lifts, false)
         else {
@@ -386,29 +420,67 @@ fn format_at(
 }
 
 /// The override for one site: an untyped value of each width in `widths` for
-/// the slots before the format, the format, then its conversions; no return
-/// type.
+/// the slots before the format, the format, one of each width in `after` for
+/// the named slots behind it, then its conversions; no return type. A slot in
+/// `after` the callee never reads (`dead`) is left out of the list, with its
+/// storage reserved so the conversions keep the registers the full list
+/// gives them.
 fn site_pieces(
     inp: &Inputs,
     name: &str,
     format: &Rc<Datatype>,
     widths: &[u32],
+    after: &[(u32, bool)],
     specs: &[Spec],
 ) -> Option<PrototypePieces> {
     let types = inp.ctx.arch.types();
     let (_, word_size) = inp.ctx.arch.data_org();
-    let mut fixed: Vec<Rc<Datatype>> = Vec::with_capacity(widths.len() + 1);
+    let word = |width: u32| {
+        types
+            .get_base(width as i32, type_metatype::TYPE_UNKNOWN)
+            .ok()
+    };
+    let mut full: Vec<Rc<Datatype>> = Vec::with_capacity(widths.len() + 1 + after.len());
     for width in widths {
-        fixed.push(
-            types
-                .get_base(*width as i32, type_metatype::TYPE_UNKNOWN)
-                .ok()?,
-        );
+        full.push(word(*width)?);
     }
-    fixed.push(Rc::clone(format));
+    full.push(Rc::clone(format));
+    let hole = full.len();
+    for (width, _) in after {
+        full.push(word(*width)?);
+    }
     let mut pieces =
-        apply::build_override_pieces(name, None, &fixed, specs, types, word_size, inp.abi)
+        apply::build_override_pieces(name, None, &full, specs, types, word_size, inp.abi)
             .ok()??;
+    if after.iter().any(|(_, dead)| *dead) {
+        let assigned = fmtstatic::assign(inp.model, &pieces, inp.ctx.arch)?;
+        let kept: Vec<usize> = (0..pieces.intypes.len())
+            .filter(|&i| !(hole..hole + after.len()).contains(&i) || !after[i - hole].1)
+            .collect();
+        let intypes: Vec<Rc<Datatype>> = kept
+            .iter()
+            .map(|&i| Rc::clone(&pieces.intypes[i]))
+            .collect();
+        let input_storage = kept
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| **i >= hole)
+            .map(|(j, &i)| {
+                let slot = &assigned[i + 1];
+                (
+                    j as int4,
+                    ParameterPieces {
+                        addr: slot.addr.clone(),
+                        type_: Some(Rc::clone(&pieces.intypes[i])),
+                        flags: 0,
+                    },
+                )
+            })
+            .collect();
+        pieces.innames = vec![String::new(); intypes.len()];
+        pieces.intypes = intypes;
+        pieces.input_storage = input_storage;
+    }
     if unlace_decomp::armfloatargs::applies(inp.ctx.arch)
         && !unlace_decomp::armfloatargs::base_inputs(inp.ctx.arch, &mut pieces)
     {

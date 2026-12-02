@@ -13,6 +13,7 @@
 //      aspect and a category. That pair is the fingerprint.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
 import { caseById, type CorpusCase, sample } from "./corpus.ts";
@@ -50,17 +51,24 @@ interface Decompiled {
   error?: string;
 }
 
+let decompiles = 0;
+
 async function decompile(unlace: string, binary: string, address: string): Promise<Decompiled> {
+  // The JSON goes to a file: unlace's notes on stderr (a Rust body's unstructured gotos) would otherwise follow it and spoil the parse.
+  const out = join(tmpdir(), `theseus-decompile-${process.pid}-${decompiles++}.json`);
+  const cmd = [unlace, "decompile", binary, address, "--addr", "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"];
   // A kept build may come from a worktree that is gone, and unlace finds its specs through the checkout it was built in.
-  const r = await run([unlace, "decompile", binary, address, "--addr", "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"], { cwd: "/tmp", tail: 100_000, env: SPECS_ENV });
+  const r = await run(["sh", "-c", `"$@" > ${out}`, "sh", ...cmd], { cwd: "/tmp", tail: 40, env: SPECS_ENV });
   try {
-    const j = JSON.parse(r.output.slice(r.output.indexOf("{")));
+    const j = JSON.parse(readFileSync(out, "utf8"));
     const f = j.functions?.[0];
     if (j.error || !f) return { ok: false, text: r.output.slice(-2000), error: String(j.error ?? "no function") };
     if (f.error) return { ok: false, text: f.code ?? "", error: String(f.error) };
     return { ok: true, text: f.code };
   } catch {
     return { ok: false, text: r.output.slice(-2000), error: r.output.split("\n").filter(Boolean).slice(-3).join(" ") || "no output" };
+  } finally {
+    rmSync(out, { force: true });
   }
 }
 
@@ -207,6 +215,20 @@ function recompileFailure(t: ExecResult): Divergence {
 }
 
 /**
+ * unlace's contract for Rust output is that it parses (docs/spec/09-emission.md,
+ * "syn::parse_file validity, not rustc compilation"). rustfmt runs rustc's own
+ * parser; its first parse error, as a class, is the defect.
+ */
+async function rustParseError(text: string): Promise<{ label: string; output: string } | null> {
+  const r = await run(["rustfmt", "--edition", "2024", "--emit", "stdout"], { cwd: "/tmp", input: new TextEncoder().encode(text), tail: 60 });
+  if (r.ok) return null;
+  const first = r.output.split("\n").find((l) => /^error(\[E\d+\])?:/.test(l));
+  if (!first) return null; // rustfmt's own failures (error[internal]) are not parse errors
+  const label = first.replace(/^error(\[E\d+\])?:\s*/, "").replace(/`[^`]*`/g, "X").replace(/[^A-Za-z_ ]/g, " ").trim().split(/\s+/).slice(0, 8).join("_").toLowerCase();
+  return { label: `rust_parse_${label}`, output: r.output };
+}
+
+/**
  * A compiler error as a class. Quoted names become X, except the kinds unlace
  * prints for a whole class of output (dat_/sub_/struct_ names, Ghidra-style
  * piece members, p-code helpers); numbers become N, but "expected 0" (a
@@ -281,6 +303,13 @@ async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: Che
   const out = await decompile(build.artifact, c.binary, c.address);
   const report = [`--- unlace (this build) ---`, out.text];
   if (!out.ok) return { d: failure(out), report: [...report, "", `unlace failed: ${out.error}`] };
+  if (c.language === "rust") {
+    const bad = await rustParseError(out.text);
+    if (bad) {
+      report.push("", "--- rustc's parser (rustfmt) on unlace's Rust ---", bad.output);
+      return { d: { step: "rust_parse", label: bad.label, pieceIndex: 0, pieceCount: 0, legacyText: null, portText: bad.output.slice(0, 2000), relation: "recompile_fails", legacyLen: 0, portLen: 0, firstDiffByte: 0 }, report };
+    }
+  }
   const tests = c.exec ? await execCase(build.artifact, c, scratch, SPECS_ENV) : undefined;
   if (tests && tests.status !== "skipped") report.push("", `--- tests ---`, tests.status, tests.detail.slice(0, 1500));
   if (tests?.status === "build_error") return { d: recompileFailure(tests), report };

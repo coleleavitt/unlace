@@ -503,9 +503,11 @@ pub fn head_compare_operand(
                 }
                 continue;
             }
-            // `movzx eax, byte [rax]` writes all of `rax`; the byte `al` the
-            // compare reads is the low byte of what was extended.
+            // `movzx eax, byte [rax]` writes all of `rax`; outside the home
+            // storage, the byte `al` a compare reads is the low byte of what was
+            // extended.
             if let Some((o, p, false)) = prior
+                && !candidate
                 && v.get_size() == size
                 && let Some(inner) = extended_from_wider(data, o, space, off, size)
             {
@@ -610,8 +612,8 @@ fn extended_low_bytes(
 }
 
 /// The input of `op` when `op` zero- or sign-extends a value of at least `sz`
-/// bytes into storage whose low `sz` bytes are the location at `off` in space
-/// `space`: that location is the input's low `sz` bytes.
+/// bytes into little-endian storage whose low bytes are the location at `off` in
+/// space `space`: that location is the input's low `sz` bytes.
 fn extended_from_wider(
     data: &Funcdata,
     op: OpId,

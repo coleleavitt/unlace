@@ -3655,11 +3655,12 @@ space that nothing writes before the branch is the operand, as is the output of 
 load of that size. A wider location whose low bytes were last written by a zero or
 sign extension is followed into what was extended, so gcc -O0's
 `movzwl -4(%rbp),%eax ; cmp $0xea60,%eax` over an `unsigned short` reads the
-two-byte load. A location of the value's size whose last writer is a zero or sign
-extension into wider storage at the same low offset is followed into what was
-extended, when that is at least as wide (`movzx eax, byte [rax]` writes `RAX`;
-the `AL` a later `movsx eax,al` reads is the loaded byte). Every path must reach
-the same operand, or the install reads the home storage.
+two-byte load. Outside the home storage, a location of the value's size whose
+last writer is a zero or sign extension into wider storage at the same low offset
+is followed into what was extended, when that is at least as wide
+(`movzx eax, byte [rax]` writes `RAX`; the `AL` a later `movsx eax,al` reads is
+the loaded byte). Every path must reach the same operand, or the install reads the
+home storage.
 
 The compared value need not have home storage. gcc -O0 reads a `char` selector
 with `movzx eax, byte [rax] ; movsx eax,al` and the compares simplify to compares
@@ -3738,7 +3739,16 @@ record. `loweredswitchexact.rs (install_keeps_statements)` computes the
 blocks reachable now but not after the head's edges are replaced by edges to the
 case bodies and default, and requires every op in them to be a branch or to write
 a value read only inside them; a store, call, return, indirect branch or a value
-read elsewhere (a phi input at the join included) keeps the compare tree.
+read elsewhere (a phi input at the join included) keeps the compare tree. A
+value read elsewhere is not a statement when simplification put it there
+(`loweredswitchexact.rs (hoisted_expression)`): the op writes a temporary, has
+no effect beyond its output (no load, phi or `INDIRECT`), and reads only
+constants, function inputs, values defined outside the deleted blocks, or other
+such temporaries. Raw p-code never carries a temporary across an instruction.
+gcc -O0 compiles `return a << (b & 31);` and `return a >> (b & 31);` in two case
+bodies of `switch (op)` over 0, 2, 3, 4, 6, 8, 10 and 14, and CSE computes the
+shared `(char)b` once in the bodies' common dominator, a compare block of the
+tree; the restart lifts both bodies again and the expression returns to them.
 
 Detection judges statements on the simplified graph, where a register a compare
 block loads for a case body has been propagated into its reader: gcc -Os puts

@@ -303,6 +303,9 @@ pub fn install_keeps_statements(data: &Funcdata, head: BlockId, targets: &[Block
                 Some(out) => out,
                 None => continue,
             };
+            if hoisted_expression(data, &removed, op, 0) {
+                continue;
+            }
             for reader in out.descend_iter() {
                 let parent = data.obank().get(reader).and_then(|r| r.get_parent());
                 if !parent.is_some_and(|p| removed.contains(&p)) {
@@ -466,7 +469,7 @@ fn carried_into(
         if *o.get_addr() != at {
             break;
         }
-        if k != pos && !(0..o.num_input()).any(|i| reads_temp(data, o.get_in(i), &temps)) {
+        if k != pos && !reads_temp(data, op, &temps) {
             continue;
         }
         let out = data.vbank().get(o.get_out()?)?;
@@ -489,14 +492,24 @@ fn carried_into(
     Some(writes)
 }
 
-/// Is `vn` one of the temporaries in `temps`?
-fn reads_temp(data: &Funcdata, vn: Option<VarnodeId>, temps: &[(uintb, int4)]) -> bool {
-    let v = match vn.and_then(|v| data.vbank().get(v)) {
-        Some(v) => v,
+/// Does `op` read one of the temporaries in `temps`?
+fn reads_temp(data: &Funcdata, op: OpId, temps: &[(uintb, int4)]) -> bool {
+    let o = match data.obank().get(op) {
+        Some(o) => o,
         None => return false,
     };
-    let space = v.get_addr().get_space().map(|s| s.get_type());
-    space == Some(spacetype::IPTR_INTERNAL) && temps.contains(&(v.get_offset(), v.get_size()))
+    for i in 0..o.num_input() {
+        let v = match o.get_in(i).and_then(|v| data.vbank().get(v)) {
+            Some(v) => v,
+            None => continue,
+        };
+        let space = v.get_addr().get_space().map(|s| s.get_type());
+        let key = (v.get_offset(), v.get_size());
+        if space == Some(spacetype::IPTR_INTERNAL) && temps.contains(&key) {
+            return true;
+        }
+    }
+    false
 }
 
 /// The last op of `before` whose output overlaps the `sz` bytes at `off` in
@@ -580,6 +593,62 @@ fn fold_raw(data: &Funcdata, before: &[OpId], vn: VarnodeId, depth: u32) -> Opti
         _ => return None,
     };
     Some(r & mask)
+}
+
+/// True when `op` is an expression simplification placed in a deleted block, not
+/// code of the block: it writes a temporary and computes, from constants, inputs
+/// and values defined outside `removed`, what its readers can compute again.
+///
+/// A temporary never crosses an instruction in raw p-code, so one read in another
+/// block was put there by simplification. gcc -O0 compiles `a << (b & 31)` and
+/// `a >> (b & 31)` in two case bodies; CSE computes the shared `(char)b` once, in
+/// their common dominator, which is a compare block of the tree. The restart
+/// lifts the bodies again and the expression returns to them.
+fn hoisted_expression(
+    data: &Funcdata,
+    removed: &BTreeSet<BlockId>,
+    op: OpId,
+    depth: u32,
+) -> bool {
+    let o = match data.obank().get(op) {
+        Some(o) => o,
+        None => return false,
+    };
+    let temp = o
+        .get_out()
+        .and_then(|v| data.vbank().get(v))
+        .and_then(|v| v.get_addr().get_space().map(|s| s.get_type()));
+    if depth > 8 || temp != Some(spacetype::IPTR_INTERNAL) || !recomputable_op(o.code()) {
+        return false;
+    }
+    (0..o.num_input()).all(|i| {
+        let v = match o.get_in(i).and_then(|v| data.vbank().get(v)) {
+            Some(v) => v,
+            None => return false,
+        };
+        let def = match v.get_def() {
+            Some(d) if v.is_written() => d,
+            _ => return true,
+        };
+        match data.obank().get(def).and_then(|d| d.get_parent()) {
+            Some(p) if removed.contains(&p) => hoisted_expression(data, removed, def, depth + 1),
+            Some(_) => true,
+            None => false,
+        }
+    })
+}
+
+/// Ops whose value depends only on their inputs.
+fn recomputable_op(code: OpCode) -> bool {
+    !deleted_op_is_statement(code)
+        && !matches!(
+            code,
+            OpCode::CPUI_LOAD
+                | OpCode::CPUI_MULTIEQUAL
+                | OpCode::CPUI_INDIRECT
+                | OpCode::CPUI_CBRANCH
+                | OpCode::CPUI_BRANCH
+        )
 }
 
 fn deleted_op_is_statement(code: OpCode) -> bool {

@@ -1086,6 +1086,58 @@ fn a_compare_of_a_widened_register_reads_the_narrow_register() {
 }
 
 #[test]
+fn a_compare_of_a_sign_extended_loaded_byte_reads_the_load() {
+    // gcc -O0 `movzx eax, byte [rax] ; movsx eax,al ; cmp eax,5` over a `char`
+    // recorded as the loaded temporary: AL is the low byte of what the
+    // `movzx` extended into RAX.
+    let mut fd = build_fd();
+    let bl = new_block(&mut fd, 0x1000);
+    let spc = fd.new_constant(8, 2);
+    let ptr = free(&mut fd, "ram", 0x0, 8);
+    let loaded = op(
+        &mut fd,
+        bl,
+        0x0fe0,
+        OpCode::CPUI_LOAD,
+        &[spc, ptr],
+        ("unique", 0x300, 1),
+    );
+    let val = free(&mut fd, "unique", 0x300, 1);
+    op(
+        &mut fd,
+        bl,
+        0x0fe0,
+        OpCode::CPUI_INT_ZEXT,
+        &[val],
+        ("ram", 0x0, 8),
+    );
+    let al = free(&mut fd, "ram", 0x0, 1);
+    op(
+        &mut fd,
+        bl,
+        0x0ff0,
+        OpCode::CPUI_INT_SEXT,
+        &[al],
+        ("ram", 0x0, 4),
+    );
+    let eax = free(&mut fd, "ram", 0x0, 4);
+    op(
+        &mut fd,
+        bl,
+        0x0ff0,
+        OpCode::CPUI_INT_ZEXT,
+        &[eax],
+        ("ram", 0x0, 8),
+    );
+    let cb = cmp_jz(&mut fd, bl, 0x0);
+    let home = addr(&fd, "unique", 0x300);
+    assert_eq!(
+        head_compare_operand(&fd, bl, cb, &home, 1),
+        Some(HeadOperand::Value(loaded))
+    );
+}
+
+#[test]
 fn two_compares_of_different_registers_have_no_single_operand() {
     let mut fd = build_fd();
     let bl = new_block(&mut fd, 0x1000);

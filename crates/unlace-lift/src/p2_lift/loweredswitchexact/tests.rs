@@ -461,6 +461,50 @@ fn a_value_used_only_inside_the_deleted_blocks_is_not_a_statement() {
     assert!(install_keeps_statements(&fd, head, &targets));
 }
 
+/// `B1: t = SUBPIECE(x, 0); if (V == 2) -> A else D`, with `A` reading the
+/// temporary `t` (CSE's shared `(char)b` of two case bodies). `x` is a function
+/// input, or with `from_deleted` a value `B1` itself writes to `ram:0x10`.
+fn temp_in_spine(fd: &mut Funcdata, from_deleted: bool) -> (BlockId, Vec<BlockId>) {
+    let v = switch_var(fd, 4);
+    let b0 = new_block(fd, 0x1000);
+    let b1 = new_block(fd, 0x1100);
+    let a = new_block(fd, 0x2000);
+    let b = new_block(fd, 0x2100);
+    let d = new_block(fd, 0x3000);
+    cmp_branch(fd, b0, 0x1000, OpCode::CPUI_INT_EQUAL, v, 1);
+    edges(fd, b0, b1, b);
+    let x = if from_deleted {
+        let k = fd.new_constant(4, 0x8a);
+        write_ram(fd, b1, 0x1100, OpCode::CPUI_COPY, &[k], 0x10, 4);
+        let tail = fd.bb_op_tail(b1).unwrap();
+        fd.obank().get(tail).unwrap().get_out().unwrap()
+    } else {
+        let at = ram(fd, 0x38);
+        fd.new_varnode(4, &at, None)
+    };
+    let zero = fd.new_constant(4, 0);
+    let t = write_temp(fd, b1, 0x1100, OpCode::CPUI_SUBPIECE, &[x, zero], 1);
+    cmp_branch(fd, b1, 0x1101, OpCode::CPUI_INT_EQUAL, v, 2);
+    edges(fd, b1, d, a);
+    let mask = fd.new_constant(1, 0x1f);
+    write_temp(fd, a, 0x2000, OpCode::CPUI_INT_AND, &[t, mask], 1);
+    (b0, vec![a, b, d])
+}
+
+#[test]
+fn a_temporary_simplification_put_in_a_deleted_block_is_not_a_statement() {
+    let mut fd = build_fd();
+    let (head, targets) = temp_in_spine(&mut fd, false);
+    assert!(install_keeps_statements(&fd, head, &targets));
+}
+
+#[test]
+fn a_temporary_computed_from_a_deleted_blocks_value_is_a_lost_statement() {
+    let mut fd = build_fd();
+    let (head, targets) = temp_in_spine(&mut fd, true);
+    assert!(!install_keeps_statements(&fd, head, &targets));
+}
+
 #[test]
 fn a_store_or_call_in_a_deleted_block_is_a_lost_statement() {
     for code in [OpCode::CPUI_STORE, OpCode::CPUI_CALL] {

@@ -1024,8 +1024,8 @@ fn recover_cascade(
     // (`loweredswitchvalue`).
     let vspc = vn_space(data, swvar)?;
     let st = vspc.get_type();
-    let loaded = st == spacetype::IPTR_INTERNAL
-        && vn_def(data, swvar).is_some_and(|d| op_code(data, d) == OpCode::CPUI_LOAD);
+    let def_is_load = vn_def(data, swvar).map(|d| op_code(data, d)) == Some(OpCode::CPUI_LOAD);
+    let loaded = st == spacetype::IPTR_INTERNAL && def_is_load;
     if st != spacetype::IPTR_PROCESSOR && st != spacetype::IPTR_SPACEBASE && !loaded {
         return None;
     }

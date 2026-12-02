@@ -1,7 +1,15 @@
 [
   {
     "thread": "T06",
-    "root_cause": "gcc -O0 lowers these switches to a compare tree, and loweredswitch recorded it, but the install's raw-p-code guard read x86 SLEIGH's shift flag terms (`CF = (!(31!=0) & CF)|…`, `OF = (!(31==1) & OF)|…`, from `shr edx,31` for `n / 2`) as reads of flags the deleted compares wrote and declined; separately, a `switch (*s)` on a char compares the 1-byte LOAD temporary, which recover_cascade rejected as unstable storage.",
+    "root_cause": "gcc -O0 lowers a sparse int `switch (op)` (cases 0,2,3,4,6,8,10,14) to a binary-search compare tree, and loweredswitch recovers it exactly. CSE puts the shared `(char)b` of the `a << (b & 31)` and `a >> (b & 31)` bodies in their common dominator, a compare block, as a temporary. install_keeps_statements counted that temporary's readers in the bodies as a statement the install would lose, and declined.",
+    "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) int dispatch(int op, int a, int b) {\n    switch (op) {\n    case 0: return a + b;\n    case 2: return a - b;\n    case 3: return a & b;\n    case 4: return a | b;\n    case 6: return a ^ b;\n    case 8: return a << (b & 31);\n    case 10: return a >> (b & 31);\n    case 14: return a * b;\n    default: return -1;\n    }\n}\nint main(int c, char **v) { printf(\"%d\\n\", dispatch(c, c + 1, c + 2)); return 0; }\n",
+    "function": "dispatch",
+    "opt": "O0",
+    "compiler": "gcc"
+  },
+  {
+    "thread": "T06",
+    "root_cause": "gcc -O0 lowers a sparse int `switch (op)` (cases 0,2,3,4,6,8,10,14) to a binary-search compare tree, and loweredswitch recovers it exactly. CSE puts the shared `(char)b` of the `a << (b & 31)` and `a >> (b & 31)` bodies in their common dominator, a compare block, as a temporary. install_keeps_statements counted that temporary's readers in the bodies as a statement the install would lose, and declined.",
     "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) int op(int c, int n) {\n    switch (c) {\n    case 'a': n += 1; break;\n    case 'b': n -= 1; break;\n    case 'c': n *= 2; break;\n    case 'd': n /= 2; break;\n    case 'e': n %= 7; break;\n    case 'f': n = 0; break;\n    case 'g': printf(\"%d\\n\", n); break;\n    case 'h': n += 5; break;\n    default: break;\n    }\n    return n;\n}\nint main(int c, char **v) { return op(v[0][0], c); }\n",
     "function": "op",
     "opt": "O0",
@@ -9,7 +17,7 @@
   },
   {
     "thread": "T06",
-    "root_cause": "gcc -O0 lowers these switches to a compare tree, and loweredswitch recorded it, but the install's raw-p-code guard read x86 SLEIGH's shift flag terms (`CF = (!(31!=0) & CF)|…`, `OF = (!(31==1) & OF)|…`, from `shr edx,31` for `n / 2`) as reads of flags the deleted compares wrote and declined; separately, a `switch (*s)` on a char compares the 1-byte LOAD temporary, which recover_cascade rejected as unstable storage.",
+    "root_cause": "gcc -O0 lowers a sparse int `switch (op)` (cases 0,2,3,4,6,8,10,14) to a binary-search compare tree, and loweredswitch recovers it exactly. CSE puts the shared `(char)b` of the `a << (b & 31)` and `a >> (b & 31)` bodies in their common dominator, a compare block, as a temporary. install_keeps_statements counted that temporary's readers in the bodies as a statement the install would lose, and declined.",
     "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) int count_ops(const char *s) {\n    int n = 0;\n    for (; *s; s++) {\n        switch (*s) {\n        case '+': n += 1; break;\n        case '-': n -= 1; break;\n        case '*': n *= 2; break;\n        case '/': n /= 2; break;\n        case '%': n %= 7; break;\n        case ',': n = 0; break;\n        case '.': printf(\"%d\\n\", n); break;\n        default: break;\n        }\n    }\n    return n;\n}\nint main(int c, char **v) { return count_ops(v[0]); }\n",
     "function": "count_ops",
     "opt": "O0",

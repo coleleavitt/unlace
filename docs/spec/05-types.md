@@ -374,7 +374,20 @@ pass with inference live.
    and marks the pass "changed".
 
 The transfer functions are the heart. COPY/MULTIEQUAL/INDIRECT propagate
-identity (input↔output only); the unsigned comparisons propagate input↔input;
+identity (input↔output only), except from an input flagged `spacebase` (a
+stack pointer register value, `Funcdata::spacebase`), which upstream turns into
+a pointer to an unknown byte so the `TypeSpacebase` pointer does not spread.
+*(unlace)* That replacement is made only when the input's type is the raw
+spacebase pointer (its pointee `TYPE_SPACEBASE`) or no pointer at all
+(`crates/unlace-bandb-core/src/p5_types/coreaction_infertypes.rs
+(carried_through_marker)`); a stack pointer value `PTRSUB` already resolved to a
+pointer to a local keeps that type, as it does through PTRSUB and INT_ADD
+(`propagate_add_in2_out`). The case is `p = n >= 16 ? alloca(n * 8) : buf` when
+clang merges `p` in the stack pointer register itself (`mov rsp, rax`): the
+MULTIEQUAL output used to be typed `undefined1 *`, which made the stack layout
+read the indexed store `p[j & 3] = 3` as a byte array at `buf` and split `buf`
+into two scalars, while the A64 build of the same function, merged in `x0`, got
+`int8 buf[4]`. The unsigned comparisons propagate input↔input;
 the *signed* comparisons propagate only `TYPE_INT` ("only propagate signed
 things" — a pointer compared signed must not become signed); `INT_ADD`
 propagates a pointer across the add while accounting for the constant offset;

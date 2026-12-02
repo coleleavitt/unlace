@@ -1,0 +1,158 @@
+# A double passed to a call in xmm0 through a whole-register write is dropped
+# from the call (#1834). `movq %rdi,%xmm0` is one 16-byte INT_ZEXT write of
+# XMM0 in ia.sinc, and so is the `pxor %xmm0,%xmm0` under gcc's long-to-double
+# `cvtsi2sd`; the SysV float slot inside it, XMM0_Qa, is 8 bytes, so heritage
+# characterizes the range as ContainedBy and only upstream's
+# Heritage::guardCallOverlappingInput (heritage.cc:1210) can register the
+# argument trial. unlace runs that guard under `option calloverlap`, whose
+# default `auto` admitted only a narrow general slot on a truncated 32-bit
+# target: the 16-byte write had no reader, dead-code removal deleted it, and
+# ActionActiveParam::build_input_from_trials later filled the model gap with a
+# fresh free XMM0_Qa read that the next heritage pass made a function input.
+# gcc -O2 printed `sink();` and gcc -O0, where every double constant travels
+# `mov $c,%rax; movq %rax,%xmm0`, printed `fc(a0,2.0f)` with a0 the caller's
+# own incoming xmm0.
+#
+# Stage: P3 heritage call guarding, option calloverlap. `auto` now also runs
+# the input guard for the one floating-point ABI slot at the low end of a
+# wider named register. Pass 1 (off) pins the bug, pass 2 (the default auto)
+# pins the fix, pass 3 (full) shows the opt-in guards give the same arguments.
+#
+# Bytes: gcc 15 -O2 -fno-optimize-sibling-calls -fcf-protection=none of
+#
+#     void sink(double);
+#     int fc(double, float);
+#     void f_movq(long x) { double d; __builtin_memcpy(&d, &x, 8); sink(d); }
+#     void f_cvt(long x) { sink((double)x); }
+#     int f_fc(long x) { double d; __builtin_memcpy(&d, &x, 8); return fc(d, 2.0f); }
+#
+# relocated by hand: the callees at 0x1070 (sink) and 0x1080 (fc) are bare
+# RETs with no symbol, so the calls recover their arguments from trials, and
+# 0x2000 holds the 2.0f constant f_fc's `movss` loads.
+#
+#     1000  48 83 ec 08              SUB      RSP,0x8
+#     1004  66 48 0f 6e c7           MOVQ     XMM0,RDI
+#     1009  e8 62 00 00 00           CALL     0x1070
+#     100e  48 83 c4 08              ADD      RSP,0x8
+#     1012  c3                       RET
+#     1020  48 83 ec 08              SUB      RSP,0x8
+#     1024  66 0f ef c0              PXOR     XMM0,XMM0
+#     1028  f2 48 0f 2a c7           CVTSI2SD XMM0,RDI
+#     102d  e8 3e 00 00 00           CALL     0x1070
+#     1032  48 83 c4 08              ADD      RSP,0x8
+#     1036  c3                       RET
+#     1040  48 83 ec 08              SUB      RSP,0x8
+#     1044  f3 0f 10 0d b4 0f 00 00  MOVSS    XMM1,[0x2000]
+#     104c  66 48 0f 6e c7           MOVQ     XMM0,RDI
+#     1051  e8 2a 00 00 00           CALL     0x1080
+#     1056  48 83 c4 08              ADD      RSP,0x8
+#     105a  c3                       RET
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x1000', name = 'f_movq' },
+    { space = 'ram', offset = '0x1020', name = 'f_cvt' },
+    { space = 'ram', offset = '0x1040', name = 'f_fc' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1000'
+hex = '4883ec0866480f6ec7e8620000004883c408c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1020'
+hex = '4883ec08660fefc0f2480f2ac7e83e0000004883c408c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1040'
+hex = '4883ec08f30f100db40f000066480f6ec7e82a0000004883c408c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1070'
+hex = 'c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1080'
+hex = 'c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x2000'
+readonly = true
+hex = '00000040'
+
+[script]
+commands = [
+    'option calloverlap off',
+    'lo fu f_movq',
+    'decompile',
+    'print C',
+    'lo fu f_cvt',
+    'decompile',
+    'print C',
+    'lo fu f_fc',
+    'decompile',
+    'print C',
+    'option calloverlap auto',
+    'lo fu f_movq',
+    'decompile',
+    'print C',
+    'lo fu f_cvt',
+    'decompile',
+    'print C',
+    'lo fu f_fc',
+    'decompile',
+    'print C',
+    'option calloverlap full',
+    'lo fu f_movq',
+    'decompile',
+    'print C',
+    'lo fu f_cvt',
+    'decompile',
+    'print C',
+    'lo fu f_fc',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #1: off, the movq-fed call and the pxor/cvtsi2sd-fed call are emitted with no argument'
+count = 2
+literal = 'sub_1070();'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #2: off, the movq-fed first argument is the incoming xmm0 of the caller itself'
+count = 1
+literal = 'void f_fc(float8 a0)'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #3: auto and full, the movq source reaches the call as its argument'
+count = 2
+literal = 'sub_1070(a0);'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #4: auto and full, f_movq keeps its own parameter'
+count = 2
+literal = 'void f_movq(unsigned long a0)'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #5: auto and full, the converted long reaches the call through the pxor-zeroed xmm0'
+count = 2
+literal = 'sub_1070((float8)a0);'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #6: auto and full, the double comes from the movq source and the float from the movss load'
+count = 2
+literal = 'void f_fc(unsigned long a0)'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #7: every pass, the movss-loaded float is the second argument'
+count = 3
+literal = 'sub_1080(a0,dat_2000);'

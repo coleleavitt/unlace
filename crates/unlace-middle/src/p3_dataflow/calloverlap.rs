@@ -27,9 +27,12 @@
 //! * [`LEVEL_OFF`] — both branches inert; byte-identical to what unlace shipped
 //!   before this option for a single partially covered ABI entry. Complete
 //!   multi-slot register ranges are partitioned by `unlace_multiregargs`.
-//! * [`LEVEL_AUTO`] (the default) — both guards, but only for a named
-//!   eight-byte register's low four-byte general ABI slot on a truncated 32-bit
-//!   address target, including e500 GPRs.
+//! * [`LEVEL_AUTO`] (the default) — both guards for a named eight-byte
+//!   register's low four-byte general ABI slot on a truncated 32-bit address
+//!   target, including e500 GPRs, and the input guard for the one
+//!   floating-point ABI slot at the low end of a wider named register (x86-64
+//!   `XMM0_Qa` inside an `XMM0` that `movq`, `pxor` or `movdqa` wrote whole,
+//!   #1834).
 //! * [`LEVEL_IN`] — the input guard only.  Recovers the dropped argument but
 //!   leaves the call's return value unrecovered.
 //! * [`LEVEL_FULL`] — both upstream partial-range guards. Complete register partitions
@@ -93,7 +96,8 @@ impl OptionCallOverlap {
         match p1 {
             "auto" => Ok((
                 LEVEL_AUTO,
-                "Partial-range call overlap guards limited to narrow scalar ABI registers"
+                "Partial-range call overlap guards limited to narrow scalar ABI registers and \
+                 low floating-point argument slots"
                     .to_string(),
             )),
             "off" => Ok((
@@ -120,7 +124,13 @@ impl OptionCallOverlap {
     }
 }
 
-/// Whether a call has one low-word scalar ABI slot inside this physical register.
+/// Whether `calloverlap auto` guards this physical register at a call.  The
+/// range is a named register whose contained ABI slots (of the side asked
+/// about) are one named exclusion entry at its justified low end, and that
+/// slot is either a four-byte general slot inside an eight-byte register on a
+/// truncated 32-bit address target (both sides) or a floating-point slot
+/// (input side: the x86-64 `XMM0_Qa` inside an `XMM0` that `movq`, `pxor` or
+/// `movdqa` wrote whole).
 #[doc(hidden)]
 pub fn auto_register(
     manager: &unlace_base::space::AddrSpaceManager,
@@ -132,13 +142,6 @@ pub fn auto_register(
     use crate::dtype::type_class;
     use unlace_num::pcoderaw::VarnodeData;
 
-    if size != 8
-        || !manager
-            .get_default_data_space()
-            .is_some_and(|s| s.is_truncated() && s.get_addr_size() == 4)
-    {
-        return false;
-    }
     let Some(space) = addr.get_space() else {
         return false;
     };
@@ -163,11 +166,11 @@ pub fn auto_register(
     } else {
         proto.get_biggest_contained_input_param(addr, size, &mut slot)
     };
+    let slot_size = slot.size as int4;
     if !found
-        || slot.size != 4
-        || addr.justified_contain(size, &slot.get_addr(), 4, false) != 0
+        || addr.justified_contain(size, &slot.get_addr(), slot_size, false) != 0
         || lookup
-            .get_exact_register_name(space, slot.offset, 4)
+            .get_exact_register_name(space, slot.offset, slot_size)
             .is_empty()
     {
         return false;
@@ -183,14 +186,29 @@ pub fn auto_register(
         .iter()
         .filter(|e| e.contained_by(addr, size))
         .peekable();
-    contained.peek().is_some()
-        && contained.all(|e| {
-            e.get_type() == type_class::TYPECLASS_GENERAL
-                && e.is_exclusion()
-                && e.get_join_record().is_none()
-                && e.get_base() == slot.offset
-                && e.get_size() == 4
-        })
+    let Some(class) = contained.peek().map(|e| e.get_type()) else {
+        return false;
+    };
+    if !contained.all(|e| {
+        e.get_type() == class
+            && e.is_exclusion()
+            && e.get_join_record().is_none()
+            && e.get_base() == slot.offset
+            && e.get_size() == slot_size
+    }) {
+        return false;
+    }
+    match class {
+        type_class::TYPECLASS_GENERAL => {
+            size == 8
+                && slot_size == 4
+                && manager
+                    .get_default_data_space()
+                    .is_some_and(|s| s.is_truncated() && s.get_addr_size() == 4)
+        }
+        type_class::TYPECLASS_FLOAT => !output,
+        _ => false,
+    }
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).

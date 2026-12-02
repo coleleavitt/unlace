@@ -42,6 +42,8 @@ export interface CorpusCase {
   refs?: { ida?: string; ghidra?: string };
   /** Sampling strata: dataset, language, compiler, opt and shape flags. */
   features: Record<string, boolean>;
+  /** The case is the whole program: every function decompiled into one project and compiled (`address` is empty). */
+  whole?: boolean;
 }
 
 /** The datasets to sample: THESEUS_DATASET_LIST (comma-separated), else every directory with a manifest. */

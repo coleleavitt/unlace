@@ -1,0 +1,102 @@
+// The corpus: every dataset's functions in one case format.
+//
+// An ingest script (theseus/ingest/<dataset>.ts) writes
+// <datasets>/<dataset>/manifest.jsonl, one CorpusCase per line, plus the
+// binaries and the reference outputs it names. The target reads every
+// manifest under the datasets root and samples across them.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+/** Where the datasets live: THESEUS_DATASETS, else ~/.cache/theseus/datasets. */
+export const DATASETS = process.env.THESEUS_DATASETS ?? join(homedir(), ".cache", "theseus", "datasets");
+
+export interface CorpusCase {
+  /** Unique across datasets: "<dataset>/<rest>". */
+  id: string;
+  dataset: string;
+  /** The stripped binary unlace and the references decompile. */
+  binary: string;
+  /** The function's entry in `binary`, "0x…". */
+  address: string;
+  /** The function's source name, when known. */
+  function?: string;
+  /** The same binary with its symbols, when there is one: names for the callees and globals. */
+  unstripped?: string;
+  language: "c" | "cpp" | "rust" | "go" | "unknown";
+  compiler?: string;
+  opt?: string;
+  /** Function size in bytes, when known. */
+  size?: number;
+  /** The function's source text, when known. */
+  source?: string;
+  /** Declarations the source needs (headers, types, helpers), when known. */
+  context?: string;
+  /**
+   * A test the decompiled function must pass. `harness` is a C translation unit
+   * that declares `function` with its source prototype, calls it and exits 0 on
+   * success; the target links it with unlace's recompiled output.
+   */
+  exec?: { harness: string; cflags?: string[]; ldflags?: string[]; timeout_ms?: number };
+  /** JSON files mapping "0x…" addresses to IDA's and Ghidra's output for `binary`. */
+  refs?: { ida?: string; ghidra?: string };
+  /** Sampling strata: dataset, language, compiler, opt and shape flags. */
+  features: Record<string, boolean>;
+}
+
+/** The datasets to sample: THESEUS_DATASET_LIST (comma-separated), else every directory with a manifest. */
+export function datasetNames(): string[] {
+  const listed = process.env.THESEUS_DATASET_LIST?.split(",").map((s) => s.trim()).filter(Boolean);
+  if (listed?.length) return listed;
+  if (!existsSync(DATASETS)) return [];
+  return readdirSync(DATASETS).filter((d) => existsSync(join(DATASETS, d, "manifest.jsonl"))).sort();
+}
+
+const cache = new Map<string, CorpusCase[]>();
+
+export function loadDataset(name: string): CorpusCase[] {
+  let cases = cache.get(name);
+  if (!cases) {
+    const path = join(DATASETS, name, "manifest.jsonl");
+    cases = existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as CorpusCase) : [];
+    cache.set(name, cases);
+  }
+  return cases;
+}
+
+export function allCases(): CorpusCase[] {
+  return datasetNames().flatMap(loadDataset);
+}
+
+export function caseById(id: string): CorpusCase | undefined {
+  return loadDataset(id.split("/")[0]!).find((c) => c.id === id);
+}
+
+/**
+ * n cases: first up to three per boosted stratum, then the rest spread evenly
+ * over the datasets, each dataset's order shuffled by the seed.
+ */
+export function sample(n: number, seed: number, boost: string[][]): CorpusCase[] {
+  let x = seed >>> 0 || 1;
+  const rand = () => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 4294967296;
+  const shuffle = <T>(xs: T[]) => xs.map((c) => [rand(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+  const byDataset = datasetNames().map((d) => shuffle(loadDataset(d)));
+  const picked = new Set<CorpusCase>();
+  for (const stratum of boost) {
+    const hits = byDataset.flat().filter((c) => stratum.every((f) => c.features[f]) && !picked.has(c));
+    for (const c of hits.slice(0, 3)) picked.add(c);
+  }
+  for (let round = 0; picked.size < n; round++) {
+    let added = false;
+    for (const cases of byDataset) {
+      const c = cases[round];
+      if (c && !picked.has(c)) {
+        picked.add(c);
+        added = true;
+        if (picked.size >= n) break;
+      }
+    }
+    if (!added && byDataset.every((cases) => round >= cases.length)) break;
+  }
+  return [...picked].slice(0, n);
+}

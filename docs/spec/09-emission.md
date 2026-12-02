@@ -4504,7 +4504,30 @@ larger unsigned integer, each carrying a sizeof-divergence note),
 byte-array struct. A body computes with a 16-byte value (a function returning
 the `rdx:rax` pair ends `return *(unsigned __int128 *)v1;`, `SUB168(x,8)`
 reads one), which a struct cannot hold, so with the struct no such body
-compiled (tools/semantic `noreturn.checked_div`, `conversions.mul_hi`). The non-printer half of
+compiled (tools/semantic `noreturn.checked_div`, `conversions.mul_hi`).
+
+The prelude also gives meaning to the names a body prints as calls that are
+not functions: `alloca(n)` (the stack-allocation builtin) is
+`__builtin_alloca(n)`, and `NAN(x)` (the unordered-compare operand test,
+true for a NaN) is `__builtin_isnan(x)`, replacing `<math.h>`'s constant
+`NAN`. An x86 target's prelude includes `<immintrin.h>`, and an AArch64
+target's `<arm_neon.h>`, each only on a host of that family, so a fused
+vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are
+declared. `<immintrin.h>` reaches `<stdlib.h>` through `<mm_malloc.h>`,
+whose prototypes would collide with the recovered ones of the calls the
+header declares, so the prelude defines that header's include guard (GCC's
+`_MM_MALLOC_H_INCLUDED`, Clang's `__MM_MALLOC_H`) first. The C library
+functions the printer itself spells as calls, with no `CALL` behind them
+(`memset` for a zero fill and `memcpy` for a piece copy, the `abs`, `labs`,
+`strlen` and `strcpy` builtins), are declared per function:
+`callprototypes.rs (printed_library_calls)` finds them in the printed body,
+outside literals and comments, and `project.rs` adds each one's
+library declaration (`void *memset(void *, int, __SIZE_TYPE__);`) to the
+function's call declarations unless one of those already names it. The
+header keeps the binary's own declaration of such a name over the library
+one (`project.rs (build_header_with_names)`).
+
+The non-printer half of
 the export (section enumeration, one-instruction disassembly, raw image
 bytes, named data symbols for the `.asm`/`README.md` artifacts) lives on the
 console engine, `crates/unlace-console/src/engine.rs

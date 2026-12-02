@@ -1164,7 +1164,12 @@ pub fn decompile_pulled(
                     } else {
                         Default::default()
                     };
-                    let call_declarations = calls.declarations;
+                    let mut call_declarations = calls.declarations;
+                    if want_proto
+                        && prog.arch().print().out_lang() == unlace_decomp::lang::OutLang::C
+                    {
+                        printed_library_declarations(&code, &mut call_declarations);
+                    }
                     let callwide_prototypes = calls.callwide_prototypes;
                     let field_calls =
                         unlace_decomp::callprototypes::field_declarations(prog.arch(), &fd);
@@ -1580,6 +1585,20 @@ fn typedef_names(types: &str) -> BTreeSet<String> {
     out
 }
 
+/// Add a declaration for each C library function the printed body `code`
+/// spells as a call on its own (`memset` for a zero fill, `abs` for the
+/// builtin) that no declaration in `declarations` already names.
+fn printed_library_declarations(code: &str, declarations: &mut Vec<String>) {
+    for (name, text) in unlace_decomp::callprototypes::printed_library_calls(code) {
+        if !declarations
+            .iter()
+            .any(|d| declarator_name(d.trim().trim_end_matches(';')) == name)
+        {
+            declarations.push(text.to_string());
+        }
+    }
+}
+
 /// The identifier a C declarator declares — `X` in `struct X X`, `mystr` in
 /// `char *mystr`, but also `buf` in `char buf[8]` and `fn` in `int (*fn)(void)`,
 /// which do not END in their own name. `field_decl_text` composes all four
@@ -1881,6 +1900,15 @@ pub fn build_header_with_names(
         let name = declarator_name(declaration.trim().trim_end_matches(';'));
         if !own.contains(&name) {
             calls.entry(name).or_default().insert(declaration.trim());
+        }
+    }
+    // A library function one body spells as a call on its own and another
+    // calls through the binary's import: the import's declaration is the one
+    // the binary has evidence for.
+    let library = unlace_decomp::callprototypes::is_printed_library_declaration;
+    for declarations in calls.values_mut() {
+        if declarations.iter().any(|d| !library(d)) {
+            declarations.retain(|d| !library(d));
         }
     }
     if !calls.is_empty() {

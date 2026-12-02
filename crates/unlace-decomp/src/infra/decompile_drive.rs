@@ -3522,6 +3522,29 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // `va_start(ap,..)`/`va_arg(ap,T)` (option `vaarg`) and the `va_list ap;` a
     // body declares for them.
     out.push_str("#include <stdarg.h>\n");
+    // The two builtins a body prints as calls that are not functions: the
+    // stack allocation (`alloca(n)`) and the unordered-compare operand test
+    // (`NAN(x)`, true for a NaN; <math.h>'s `NAN` is a constant instead).
+    out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
+    out.push_str("#undef NAN\n#define NAN(x) __builtin_isnan(x)\n");
+    // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
+    // `vaddq_s32`) and names their vector types (`__m128`, `int32x4_t`); the
+    // header that declares them only exists on a host of the target's family.
+    // <immintrin.h> brings in <stdlib.h> through <mm_malloc.h> (GCC's guard
+    // `_MM_MALLOC_H_INCLUDED`, Clang's `__MM_MALLOC_H`), whose prototypes would
+    // collide with the recovered ones of the calls below; the body never names
+    // `_mm_malloc`, so that header is kept out.
+    if arch.archid.starts_with("x86:") {
+        out.push_str(
+            "#if defined(__x86_64__) || defined(__i386__)\n\
+             #define _MM_MALLOC_H_INCLUDED\n\
+             #define __MM_MALLOC_H\n\
+             #include <immintrin.h>\n\
+             #endif\n",
+        );
+    } else if arch.archid.starts_with("AARCH64:") {
+        out.push_str("#if defined(__aarch64__)\n#include <arm_neon.h>\n#endif\n");
+    }
     out.push_str(&crate::partmacro::prelude(arch));
     // A recovered aggregate can hold target pointers, and a host that compiles
     // this header for a different data model sizes them differently and moves

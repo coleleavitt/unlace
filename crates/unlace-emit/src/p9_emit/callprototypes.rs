@@ -98,6 +98,83 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
     })
 }
 
+/// The C library functions the printer itself spells as calls, with the
+/// declaration the project header gives each: an idiom the body prints as a
+/// call (a zero fill as `memset`, a piece copy as `memcpy`) or a builtin user
+/// op (`abs`, `labs`, `strlen`, `strcpy`). None of them is a `CALL` with a
+/// prototype, so [`declarations`] does not see them. `__SIZE_TYPE__` is the
+/// compiler's own `size_t`, so the declaration matches the builtin on any data
+/// model.
+const PRINTED_LIBRARY_CALLS: [(&str, &str); 6] = [
+    ("abs", "int abs(int);"),
+    ("labs", "long labs(long);"),
+    ("memcpy", "void *memcpy(void *, const void *, __SIZE_TYPE__);"),
+    ("memset", "void *memset(void *, int, __SIZE_TYPE__);"),
+    ("strcpy", "char *strcpy(char *, const char *);"),
+    ("strlen", "__SIZE_TYPE__ strlen(const char *);"),
+];
+
+/// Whether `declaration` is one [`printed_library_calls`] gives: a header that
+/// also has the binary's own declaration of the name keeps that one.
+pub fn is_printed_library_declaration(declaration: &str) -> bool {
+    PRINTED_LIBRARY_CALLS
+        .iter()
+        .any(|(_, text)| *text == declaration.trim())
+}
+
+/// The `(name, declaration)` of each C library function
+/// [`PRINTED_LIBRARY_CALLS`] lists that `code` (a printed C body) calls,
+/// outside string and character literals and comments. Without a declaration
+/// the recompiled body calls an undeclared function.
+pub fn printed_library_calls(code: &str) -> Vec<(&'static str, &'static str)> {
+    let called = called_identifiers(code);
+    PRINTED_LIBRARY_CALLS
+        .iter()
+        .filter(|(name, _)| called.contains(name))
+        .copied()
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
+
+/// Every identifier `code` follows with `(`, skipping literals and comments.
+fn called_identifiers(code: &str) -> BTreeSet<&str> {
+    let bytes = code.as_bytes();
+    let mut called = BTreeSet::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' || b == b'\'' {
+            i += 1;
+            while i < bytes.len() && bytes[i] != b {
+                i += if bytes[i] == b'\\' { 2 } else { 1 };
+            }
+            i += 1;
+        } else if code[i..].starts_with("//") {
+            i = code[i..].find('\n').map_or(bytes.len(), |n| i + n);
+        } else if code[i..].starts_with("/*") {
+            i = code[i + 2..].find("*/").map_or(bytes.len(), |n| i + n + 4);
+        } else if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let after = code[i..].trim_start_matches([' ', '\t']);
+            if after.starts_with('(') {
+                called.insert(&code[start..i]);
+            }
+        } else if b.is_ascii_digit() {
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    called
+}
+
 /// Project-only dependencies; ordinary per-function type inventories stay local.
 pub fn type_definitions(arch: &Architecture, fd: &Funcdata) -> Vec<crate::funcreport::TypeInfo> {
     if !arch.print().options.struct_defs() || arch.print().out_lang() != crate::lang::OutLang::C {

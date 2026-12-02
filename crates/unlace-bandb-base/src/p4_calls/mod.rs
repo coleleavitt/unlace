@@ -60,5 +60,6 @@ pub mod vectorabi; // (unlace `vectorabi`) SysV x86-64 vector arguments and retu
 pub mod x87free;
 pub mod x87intrinsic; // (unlace) the MSVC x87 one-operand intrinsics' ST0 model
 pub mod x87return;
+pub mod x87sysvreturn; // (unlace) an x86-64 `long double` comes back in ST0
 pub mod zerofillreturn; // (unlace) the zero a narrow write leaves in a returned q register's upper half is no part of the value
 pub mod zeroidiomuse; // (unlace) a self-cancelling `xor r,r` is not a competing use of the value it eats

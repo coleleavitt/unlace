@@ -4825,7 +4825,15 @@ impl Architecture {
                         paramrange.insert_range(spc, first, last);
                     }
                 }
-                "output" => self.decode_pentry_list(child, &mut model, false)?,
+                // (unlace `x87sysvreturn`) An x86-64 `long double` returns in ST0.
+                "output" => {
+                    let hook = crate::architecture::default_pass_hooks().x87sysvreturn_output;
+                    let extended = hook(child, &|nm| self.translate.probe_register_varnode(nm));
+                    match extended {
+                        Some(list) => self.decode_pentry_list(&Rc::new(list), &mut model, false)?,
+                        None => self.decode_pentry_list(child, &mut model, false)?,
+                    }
+                }
                 // else if (subId == ELEM_UNAFFECTED) { ... effectlist.back().decode(unaffected) }
                 "unaffected" => {
                     self.decode_effect_block(

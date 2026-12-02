@@ -4412,6 +4412,21 @@ asking for a name the language does not define is an error the host reports
 (§0's probe seam), and every non-x86 language would take that path on every
 decoded prototype.
 
+(unlace) A second addition at model-decode time: the **x86-64 `long double`
+return** (`crates/unlace-bandb-base/src/p4_calls/x87sysvreturn.rs`). The System
+V AMD64 psABI (and mingw-w64) returns a value of class X87 on top of the x87
+stack, but the vendored x86-64 `<output>` lists name only `XMM0`/`XMM1` and
+`RAX`/`RDX`. Return recovery never offered `ST0`, so `long double sum(..)`
+printed `void` and dead-code removal took every operation that computed the
+result. An `<output>` list with a float `XMM0_Qa` entry and no `ST0` entry, on a
+language whose `ST0` is the ten-byte x87 register, gains a
+`<pentry minsize="10" maxsize="10" metatype="float">` for `ST0` after its last
+`<pentry>`. The trial is used only where a value reaches `ST0` at a return;
+`x87depth` retires it where the x87 stack is provably empty there, and
+`x87return` types the value as the ten-byte float. The i386 specs already list
+`ST0` and are left alone. Only the callee side is covered: calls do not kill
+`ST0`, so a caller does not yet read a `long double` callee's result.
+
 ### The spacebase placeholder
 
 A call that may take stack arguments cannot find them until the caller's

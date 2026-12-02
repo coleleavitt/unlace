@@ -46,7 +46,8 @@ function references(binary: string, address: string): { ida?: string; ghidra?: s
 }
 
 async function decompile(unlace: string, binary: string, address: string): Promise<{ ok: boolean; text: string }> {
-  const r = await run([unlace, "decompile", binary, address, "--addr", "--max-fn-seconds", "60"], { cwd: "/tmp", tail: 400 });
+  // A kept build may come from a worktree that is gone, and unlace finds its specs through the checkout it was built in.
+  const r = await run([unlace, "decompile", binary, address, "--addr", "--max-fn-seconds", "60"], { cwd: "/tmp", tail: 400, env: { UNLACE_SPECS: join(ROOT, "specs") } });
   return { ok: r.ok && r.output.trim() !== "", text: r.output };
 }
 

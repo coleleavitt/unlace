@@ -4,7 +4,7 @@
 // <datasets>/<dataset>/manifest.jsonl, one CorpusCase per line, plus the
 // binaries and the reference outputs it names. The target reads every
 // manifest under the datasets root and samples across them.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -52,16 +52,19 @@ export function datasetNames(): string[] {
   return readdirSync(DATASETS).filter((d) => existsSync(join(DATASETS, d, "manifest.jsonl"))).sort();
 }
 
-const cache = new Map<string, CorpusCase[]>();
+const cache = new Map<string, { mtime: number; cases: CorpusCase[] }>();
 
+/** A dataset's cases, read again when an ingest rewrites its manifest (references land after the cases). */
 export function loadDataset(name: string): CorpusCase[] {
-  let cases = cache.get(name);
-  if (!cases) {
-    const path = join(DATASETS, name, "manifest.jsonl");
-    cases = existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as CorpusCase) : [];
-    cache.set(name, cases);
+  const path = join(DATASETS, name, "manifest.jsonl");
+  if (!existsSync(path)) return [];
+  const mtime = statSync(path).mtimeMs;
+  let entry = cache.get(name);
+  if (!entry || entry.mtime !== mtime) {
+    entry = { mtime, cases: readFileSync(path, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as CorpusCase) };
+    cache.set(name, entry);
   }
-  return cases;
+  return entry.cases;
 }
 
 export function allCases(): CorpusCase[] {

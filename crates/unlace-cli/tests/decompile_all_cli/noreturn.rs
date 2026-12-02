@@ -17,6 +17,8 @@ use super::*;
 fn decompile_all_listing_default_collapses_noreturn_wrapper() {
     let bin = noreturn_fixture();
     let sleigh = specs();
+    // `noreturnfde` concludes `my_die` from its unwind extent with or without the
+    // Listing, so it is off in every pass: they compare the Listing's consumers.
     let base = [
         "decompile-all",
         bin.as_str(),
@@ -27,6 +29,9 @@ fn decompile_all_listing_default_collapses_noreturn_wrapper() {
         sleigh.as_str(),
         "--mode",
         "reliable",
+        "--option",
+        "noreturnfde",
+        "off",
     ];
 
     // Pass 1: reliable has no listing override, so the driver fallback fires.
@@ -134,7 +139,9 @@ fn decompile_all_error_nonzero_does_not_absorb_next_function() {
     // OFF: err_fatal's flow walks past `call error(2)` into the following functions.
     // `funcboundflow` (default-on, DIV-67) is a SECOND, name-independent bound that
     // stops the same overrun at `compute`'s entry, so it must also be off to expose
-    // the pre-fix overrun this test isolates.
+    // the pre-fix overrun this test isolates, and so must `noreturnfde`, which
+    // concludes err_fatal no-return from its unwind extent and so ends the absorbed
+    // `compute` at its call to err_fatal.
     let off = code(&[
         "--option",
         "noreturn_known",
@@ -144,6 +151,9 @@ fn decompile_all_error_nonzero_does_not_absorb_next_function() {
         "off",
         "--option",
         "fdeflowbound",
+        "off",
+        "--option",
+        "noreturnfde",
         "off",
     ]);
     // ON (default): the CALL_RETURN prune stops err_fatal at the no-return call.
@@ -183,7 +193,7 @@ fn unlace_decompile_single_error_nonzero_does_not_absorb_next_function() {
     // `err_warn` belongs to `compute_warn`, a DIFFERENT function — it appears in err_fatal's
     // output ONLY if the flow overran past `call error(2)`.  `funcboundflow` (default-on,
     // DIV-67) is a second, name-independent bound at `compute`'s entry, so it too must be
-    // off to expose the pre-fix overrun.
+    // off to expose the pre-fix overrun, as must `noreturnfde` (see above).
     let off = code(&[
         "--option",
         "noreturn_known",
@@ -193,6 +203,9 @@ fn unlace_decompile_single_error_nonzero_does_not_absorb_next_function() {
         "off",
         "--option",
         "fdeflowbound",
+        "off",
+        "--option",
+        "noreturnfde",
         "off",
     ]);
     let on = code(&[]);

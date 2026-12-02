@@ -42,10 +42,12 @@ pub(super) fn near_branches(bitness: u32, address: u64, code: &[u8]) -> Vec<Near
     out
 }
 
-/// One decoded instruction: its length and, for a near branch, the offset of
-/// its 32-bit displacement.
-struct Insn {
-    len: usize,
+/// One decoded instruction: its length, its opcode byte (`0F` for the two- and
+/// three-byte maps) and, for a near branch, the offset of its 32-bit
+/// displacement.
+pub(crate) struct Insn {
+    pub(crate) len: usize,
+    pub(crate) op: u8,
     disp: Option<usize>,
 }
 
@@ -89,7 +91,7 @@ const REL32: Shape = Shape {
 
 /// The length of `code` (x86 instruction) from its first byte, or `None` for
 /// an encoding this decoder does not know.
-fn decode(bitness: u32, code: &[u8]) -> Option<Insn> {
+pub(crate) fn decode(bitness: u32, code: &[u8]) -> Option<Insn> {
     let long = bitness == 64;
     let mut p = 0;
     let (mut opsize16, mut addr32) = (false, false);
@@ -136,7 +138,7 @@ fn decode(bitness: u32, code: &[u8]) -> Option<Insn> {
     if p > code.len() || p > 15 {
         return None;
     }
-    Some(Insn { len: p, disp })
+    Some(Insn { len: p, op, disp })
 }
 
 /// The length of the ModRM byte at `at` with the SIB and displacement it

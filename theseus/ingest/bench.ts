@@ -1,11 +1,11 @@
-// The generated bench (theseus/bench in the example): 240 functions of generated C,
+// The generated bench (theseus/bench/build.ts): 240 functions of generated C,
 // gcc and clang at -O0 and -O2, with IDA's and Ghidra's outputs already computed.
-//   BENCH=/tmp/theseus-decomp/bench bun theseus/ingest/bench.ts
+//   bun theseus/ingest/bench.ts            (BENCH: the bench builder's --out, default .theseus/bench)
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CorpusCase, writeManifest } from "./common.ts";
 
-const BENCH = process.env.BENCH ?? "/tmp/theseus-decomp/bench";
+const BENCH = process.env.BENCH ?? ".theseus/bench";
 
 interface BenchCase {
   id: string;

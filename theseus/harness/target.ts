@@ -308,7 +308,8 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     const rustFiles = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").filter((p) => p.endsWith(".rs") && existsSync(join(checkout, p))))];
     for (const f of rustFiles) {
       const fmt = ["rustfmt", "--edition", "2024", "--config", "style_edition=2024", "--check"];
-      const mine = await run([...fmt, f], { cwd: checkout, tail: 400 });
+      // Both through stdin: on a file path rustfmt also checks every module the file declares.
+      const mine = await run(["sh", "-c", `${fmt.join(" ")} < ${f}`], { cwd: checkout, tail: 400 });
       const theirs = await run(["sh", "-c", `git show main:${f} 2>/dev/null | ${fmt.join(" ")}`], { cwd: checkout, tail: 400 });
       const hunks = (o: string) => o.split("\n").filter((l) => l.startsWith("Diff in")).length;
       if (hunks(mine.output) > hunks(theirs.output)) {

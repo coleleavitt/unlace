@@ -547,7 +547,9 @@ fn frame_untracked(
             return true;
         };
         if n.is_constant()
-            || n.get_addr().get_space().is_none_or(|s| !Rc::ptr_eq(s, &stack))
+            || n.get_addr()
+                .get_space()
+                .is_none_or(|s| !Rc::ptr_eq(s, &stack))
             || guarded.contains(&(n.get_offset(), n.get_size()))
         {
             return true;
@@ -559,9 +561,7 @@ fn frame_untracked(
         n.get_def()
             .and_then(|d| op(data, d))
             .and_then(|d| d.get_parent())
-            .is_some_and(|b| {
-                b != head && b != body && data.bblocks_ref().dominates(head, Some(b))
-            })
+            .is_some_and(|b| b != head && b != body && data.bblocks_ref().dominates(head, Some(b)))
     })
 }
 

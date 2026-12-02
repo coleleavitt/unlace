@@ -16,7 +16,11 @@
 # Assert #5 holds in both passes: helper_local is a <redacted>
 # placeholder in the image's own symbol table, and only the .symbols
 # file names it. `exporttrie` is off so the names come from the target's
-# own symbol table (exporttrie covers the import names).
+# own symbol table (exporttrie covers the import names). The call carries
+# its argument (`_helper_local(a0)`, the source's `helper_local(a)`) since
+# #1834: the caller's unread incoming x8, the model's hiddenret slot in
+# front of x0, no longer refuses the callee-body argument plan, whose
+# refusal keeps to the register's own resource class.
 
 [image]
 arch = 'AARCH64:LE:64:v8A'
@@ -80,4 +84,4 @@ regex = '^  callee_add\(\); // jump-as-call'
 [[match]]
 name = 'dyldcrossrefs #5: the local symbols file names the redacted helper'
 count = 2
-literal = '_helper_local();'
+literal = '_helper_local(a0);'

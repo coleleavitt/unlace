@@ -1116,6 +1116,18 @@ register there is, so no dead one follows the run and the rule declines rather
 than inventing an argument per register. An import, a thunk, and a body past the
 decode budget answer neither and decline the same way.
 
+A register the callee does not consume does not break the run, with one
+exception: in front of the run, a register the caller wrote refuses the plan,
+since the promoted value would print in its position and nothing in the output
+would say so. The refusal keeps to the register's own resource class
+(`calleearitybody.rs (plan_from_body)`, the `class` of each `BodyTrial`): the
+model assigns the general and floating-point positions on their own, so a
+written float register the callee ignores stands in front of no integer
+argument. x86-64 SysV lists `xmm0`..`xmm7` before `rdi`, and `movdqu
+(%rsi),%xmm1; movups %xmm1,(%rdi); jmp use` copies a struct through `xmm1`,
+whose trial `option calloverlap` registers (#1834) and use scoring leaves
+inactive; `use` still takes `rdi`.
+
 Everything else is the reconciliation's, unchanged: register storage only, real
 Varnodes only, all-or-nothing, never subtractive, and only a call that recovered
 **nothing at all** — a site with a partial list is the extension's. It
@@ -11004,6 +11016,11 @@ definition (a comparison, carry/borrow, boolean-logic or float-predicate
 opcode), any other 7+1 concatenation is left alone, and the dead
 concatenation is collected by ordinary dead-code elimination — the stale
 bytes' content is deliberately replaced by zero, the declared reading. The
+`ZEXT` output is created at the concatenation's own storage, the return
+register, never in a unique: the output storage `updateOutputTypes` records is
+the `RETURN` varnode's address, and a unique there read as a return wider than
+any declared slot, so `callbacktype` refused a C `xor eax,eax; setg al`
+callback the `void *` of its `pthread_create` slot. The
 narrow then cascades: the return type recovers as `bool`, and on the measured
 stripped go1.22 hello-world 57 functions change (CONCAT71-carrying functions
 64 → 34; the remainder are mid-function assignments outside a `RETURN`, which

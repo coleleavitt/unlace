@@ -41,5 +41,5 @@
     ]
   },
   "notes": "OFF: `report` reads three fields of its record and passes it to `peek_used`, which stays `void *`; `same`'s one caller passes strings and it stays `long`; the one-field getter `get_cap` prints raw offset arithmetic. `by_used` is the qsort callback control, kept to calleevote alone by `callbacktype off`.",
-  "probe_id": "a-9cd2e1983e98"
+  "probe_id": "a-12c6c5d65316"
 }

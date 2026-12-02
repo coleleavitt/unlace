@@ -35,5 +35,5 @@
     ]
   },
   "notes": "rdx here is a join of a real `a % d` and the high half of a 16-byte rax:rdx struct return, and `sub_401020` reads it past a jump table -- past the bounded entry probe. Its recovered prototype carries the parameter, so the argument stays.",
-  "probe_id": "p-9ab2d24e0e8b"
+  "probe_id": "p-199c3f274729"
 }

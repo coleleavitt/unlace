@@ -93,15 +93,14 @@ fn sample(
 }
 
 #[test]
-fn auto_excludes_high_words_float_slots_and_multiple_slots() {
-    use type_class::{TYPECLASS_FLOAT as FLOAT, TYPECLASS_GENERAL as GENERAL};
+fn auto_excludes_high_words_and_multiple_slots() {
+    use type_class::TYPECLASS_GENERAL as GENERAL;
     for big in [false, true] {
         let low = if big { 0x24 } else { 0x20 };
         let high = if big { 0x20 } else { 0x24 };
         for (slots, expected) in [
             (vec![(low, GENERAL)], true),
             (vec![(high, GENERAL)], false),
-            (vec![(low, FLOAT)], false),
             (vec![(low, GENERAL), (high, GENERAL)], false),
         ] {
             let (manager, proto, addr) = sample(big, true, &slots);
@@ -112,6 +111,34 @@ fn auto_excludes_high_words_float_slots_and_multiple_slots() {
             assert!(!auto_register(&manager, &proto, &memory, 8, false));
             let (manager, proto, addr) = sample(big, false, &slots);
             assert!(!auto_register(&manager, &proto, &addr, 8, false));
+        }
+    }
+}
+
+/// The input side of a float slot at the low end of a wider named register is
+/// guarded on every target (#1834: x86-64 `movq %rdi,%xmm0` before a call);
+/// a high-end slot, two slots and the output side are not.
+#[test]
+fn auto_registers_a_low_float_input_slot_on_any_target() {
+    use type_class::{TYPECLASS_FLOAT as FLOAT, TYPECLASS_GENERAL as GENERAL};
+    for big in [false, true] {
+        let low = if big { 0x24 } else { 0x20 };
+        let high = if big { 0x20 } else { 0x24 };
+        for truncated in [false, true] {
+            let (manager, proto, addr) = sample(big, truncated, &[(low, FLOAT)]);
+            assert!(auto_register(&manager, &proto, &addr, 8, false));
+            assert!(!auto_register(&manager, &proto, &addr, 8, true));
+            assert!(!auto_register(&manager, &proto, &(&addr + 8), 8, false));
+            let memory = Address::new(manager.get_default_data_space().unwrap().clone(), 0x20);
+            assert!(!auto_register(&manager, &proto, &memory, 8, false));
+            for slots in [
+                vec![(high, FLOAT)],
+                vec![(low, FLOAT), (high, FLOAT)],
+                vec![(low, FLOAT), (high, GENERAL)],
+            ] {
+                let (manager, proto, addr) = sample(big, truncated, &slots);
+                assert!(!auto_register(&manager, &proto, &addr, 8, false));
+            }
         }
     }
 }

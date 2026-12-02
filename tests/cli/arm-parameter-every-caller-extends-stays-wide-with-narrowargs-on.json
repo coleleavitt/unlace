@@ -40,5 +40,5 @@
     ]
   },
   "notes": "With narrowargs on (the body rule alone) the parameters the callers extend keep the register width: the AAPCS has the caller extend them, so the callee's body holds no evidence.",
-  "probe_id": "p-f681bb9c36b0"
+  "probe_id": "p-567e57757b73"
 }

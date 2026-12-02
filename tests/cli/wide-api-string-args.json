@@ -37,5 +37,5 @@
     ]
   },
   "notes": "Desired: a wide (UTF-16LE) string argument renders in full. The recorded acceptance is LoadLibraryW(L\"ntdll.dll\") on crackmes.one 65acadf3eef082e477ff5ede sub_140002530, which is dataset-only; this vendors the same shape as a synthesized PE32+ (widestrings_x86_64.py regenerates it). Without `widestrings` the call renders LoadLibraryW(\"n\"). The ASCII clause is the control.",
-  "probe_id": "a-59094337ab21"
+  "probe_id": "a-9cb75fd8673b"
 }

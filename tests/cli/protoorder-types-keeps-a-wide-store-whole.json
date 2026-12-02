@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "a-85dd44893ca1",
+  "probe_id": "a-10dcdf5708b8",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -28,12 +28,14 @@
       "eq": 0
     },
     "stdout_matches": [
-      "\\(\\(unsigned long \\*\\)a0\\)\\[2\\] = 0x2020726174737575;"
+      "int fill\\(struct_\\d+ \\*a0,int a1\\)",
+      "a0->field_0x10 = 0x2020726174737575;"
     ],
     "stdout_absent": [
       "a0\\[0x10\\] = 0x75;",
+      "field_0x10 = 0x75;",
       "int fill\\(unsigned char \\*a0"
     ]
   },
-  "notes": "DEFAULT on x86-64: peek's recovered parameter is unsigned char *; fill writes eight and four bytes through the buffer it hands peek. Taking peek's type as a vote made fill's parameter a byte pointer and SplitDatatype printed the eight-byte store as eight byte stores. The vote is refused because the caller writes wider than the pointee, and ptrfromuse's default declares fill's own parameter void *."
+  "notes": "DEFAULT on x86-64: peek's recovered parameter is unsigned char *; fill writes eight and four bytes through the buffer it hands peek. Taking peek's type as a vote made fill's parameter a byte pointer and split the eight-byte store into eight byte stores. The vote is refused because the caller writes wider than the pointee; structheadless (closed since d14ddec36a) names the parameter struct_N *."
 }

@@ -39,5 +39,5 @@
     ]
   },
   "notes": "One hoisted `lea` materializes `cleanup` for both the `signal` registration and the program's own `set_hook`, so the image shows ONE address-taking instruction for TWO uses and counting instructions cannot tell them apart. The body's second use of the same address is what refuses `signal`'s `void (*)(int)` on a routine that takes nothing.",
-  "probe_id": "p-d1dfcd1b94f5"
+  "probe_id": "p-1ee2e5246aff"
 }

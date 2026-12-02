@@ -2557,6 +2557,11 @@ impl Heritage {
                 }
                 return;
             }
+            // (unlace) A float register the variadic call's caller counts out
+            // carries no argument ([`crate::varargretreg::uncounted_float_register`]).
+            if (fd.hooks().varargretreg_uncounted_float_register)(fd, fc, trans_addr, size) {
+                return;
+            }
             if overlap_level >= crate::p3_dataflow::calloverlap::LEVEL_IN
                 || (overlap_level == super::calloverlap::LEVEL_AUTO
                     && (fd.hooks().calloverlap_auto_register)(

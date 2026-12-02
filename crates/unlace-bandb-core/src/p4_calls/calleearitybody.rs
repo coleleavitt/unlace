@@ -78,6 +78,7 @@ use unlace_num::opcodes::OpCode;
 
 use crate::calleedeadarg::CalleeEntryDead;
 use crate::context::{OpId, VarnodeId};
+use crate::dtype::type_class;
 use crate::fspec::{FuncCallSpecs, ParamEntry};
 use crate::funcdata::Funcdata;
 
@@ -113,6 +114,13 @@ pub struct BodyTrial {
     /// Is the Varnode standing at this trial a constant the caller materialized?
     /// Never scratch, however the trial scored.
     pub caller_constant: bool,
+    /// The resource class of the model entry holding the trial (general,
+    /// floating-point, ...).  The model assigns each class its positions on
+    /// its own, so a written register the callee does not consume stands in
+    /// front of the arguments of its own class only: x86-64 SysV `movdqu
+    /// (%rsi),%xmm1; movups %xmm1,(%rdi); jmp use` copies a struct through
+    /// `xmm1` and still passes `rdi` as the first argument.
+    pub class: type_class,
 }
 
 /// A call site that finalized with an empty argument list and no sibling to
@@ -149,6 +157,11 @@ pub fn capture_lone_call(fc: &FuncCallSpecs, data: &Funcdata) -> Option<PendingB
         return None;
     }
     let active = fc.active_input();
+    let model_entries = fc
+        .proto()
+        .has_model()
+        .then(|| fc.proto().input_param_entries())
+        .unwrap_or_default();
     let mut trials: Vec<BodyTrial> = Vec::new();
     let mut swift_self = false;
     for i in 0..active.get_num_trials() {
@@ -193,6 +206,7 @@ pub fn capture_lone_call(fc: &FuncCallSpecs, data: &Funcdata) -> Option<PendingB
                 vn = Some(v);
             }
         }
+        let class = entry_class(&model_entries, &addr, size);
         trials.push(BodyTrial {
             addr,
             size,
@@ -201,6 +215,7 @@ pub fn capture_lone_call(fc: &FuncCallSpecs, data: &Funcdata) -> Option<PendingB
             caller_checked,
             caller_active,
             caller_constant,
+            class,
         });
     }
     if !trials
@@ -246,6 +261,7 @@ pub fn plan_from_body(
     }
     let mut picked: Vec<int4> = Vec::new();
     let mut claimed: Vec<(Address, int4)> = Vec::new();
+    let mut blocked: Vec<type_class> = Vec::new();
     for (i, t) in trials.iter().enumerate() {
         // The register section is what the callee-body decode answers for; a
         // caller-relative stack slot ends the walk.
@@ -254,18 +270,23 @@ pub fn plan_from_body(
         }
         if !live.proves_input(&t.addr, t.size) {
             // A register the callee does not consume is not an argument, so it
-            // does not break the run.  Before the run it is different: skipping
-            // a register the caller DID write would print the next argument in
-            // its position, and nothing in the output would say so.  An EMPTY
-            // one is fine -- the unreferenced float-register fillers
-            // `build_trial_map` synthesizes on SysV sit in front of the first
-            // integer argument and there is nothing to print at them.
-            if picked.is_empty() && t.vn.is_some() {
-                return None;
+            // does not break the run.  Before the run of its class it is
+            // different: skipping a register the caller DID write would print
+            // the next argument of that class in its position, and nothing in
+            // the output would say so.  An EMPTY one is fine -- the
+            // unreferenced float-register fillers `build_trial_map` synthesizes
+            // on SysV sit in front of the first integer argument and there is
+            // nothing to print at them -- and so is a written register of
+            // another class, whose positions the model assigns on their own.
+            if t.vn.is_some() && !picked.iter().any(|&j| trials[j as usize].class == t.class) {
+                blocked.push(t.class);
             }
             continue;
         }
         t.vn?; // all or nothing: a claimed register with no value here aborts
+        if blocked.contains(&t.class) {
+            return None;
+        }
         picked.push(i as int4);
         claimed.push((t.addr.clone(), t.size));
     }
@@ -298,6 +319,15 @@ fn overlaps(a: &Address, asz: int4, b: &Address, bsz: int4) -> bool {
     }
     let (ao, bo) = (a.get_offset(), b.get_offset());
     ao < bo.wrapping_add(bsz as u64) && bo < ao.wrapping_add(asz as u64)
+}
+
+/// The resource class of the model entry holding `[addr, addr + size)`, general
+/// when no entry does.
+fn entry_class(entries: &[ParamEntry], addr: &Address, size: int4) -> type_class {
+    entries
+        .iter()
+        .find(|e| e.justified_contain(addr, size) >= 0)
+        .map_or(type_class::TYPECLASS_GENERAL, ParamEntry::get_type)
 }
 
 /// The prototype model's input locations as plain `(address, size)` pairs.

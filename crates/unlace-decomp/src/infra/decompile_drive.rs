@@ -3522,6 +3522,147 @@ pub const RECOMPILE_FLOAT_NAMES: &str = "#undef NAN\n\
      #define ABS(x) _Generic((x), float: __builtin_fabsf, long double: __builtin_fabsl, \
      default: __builtin_fabs)(x)\n";
 
+/// The recompile prelude's p-code helper macros: the functional forms the
+/// printer falls back to for an op with no C spelling, named with the operand
+/// sizes (`castctx.rs (func_operator_name)`): `CONCATab(hi,lo)` (an `a`-byte
+/// high part over a `b`-byte low part), `SUBab(x,off)` (the `b` bytes of an
+/// `a`-byte value from byte `off`), `ZEXTab(x)`/`SEXTab(x)` (an `a`-byte value
+/// extended to `b` bytes), and `CARRYa`, `SCARRYa`, `SBORROWa` (the carry and
+/// signed overflow of an `a`-byte add, and the signed overflow of a subtract).
+/// Every operand is first read at its own width, so a wider C value (an
+/// `undefined3` held in an `unsigned int`, a sign-extended `char`) contributes
+/// only its own bytes. Sizes are 1..8 and 16; a form with a 9..16-byte value
+/// needs `unsigned __int128` and is defined only where the compiler has it.
+pub fn recompile_pcode_helpers() -> String {
+    // The C type that holds `n` bytes, unsigned and signed.
+    fn unsigned(n: u32) -> &'static str {
+        match n {
+            1 => "unsigned char",
+            2 => "unsigned short",
+            3 | 4 => "unsigned int",
+            5..=8 => "unsigned long long",
+            _ => "unsigned __int128",
+        }
+    }
+    fn signed(n: u32) -> &'static str {
+        match n {
+            1 => "signed char",
+            2 => "short",
+            3 | 4 => "int",
+            5..=8 => "long long",
+            _ => "__int128",
+        }
+    }
+    // `e` truncated to `n` bytes, unsigned.
+    fn trunc(e: &str, n: u32) -> String {
+        if matches!(n, 1 | 2 | 4 | 8 | 16) {
+            format!("(({})({e}))", unsigned(n))
+        } else {
+            format!("(({})({e}) & 0x{:x}ULL)", unsigned(n), (1u64 << (8 * n)) - 1)
+        }
+    }
+    // The operand `x` read as an `n`-byte unsigned value: its bits, so a
+    // `float` lane keeps its encoding rather than converting its value.
+    fn read(x: &str, n: u32) -> String {
+        trunc(&format!("UNLACE_BITS({x})"), n)
+    }
+    let sizes = [1u32, 2, 3, 4, 5, 6, 7, 8, 16];
+    let mut narrow = String::new();
+    let mut wide = String::new();
+    let mut define = |wide_form: bool, text: String| {
+        if wide_form {
+            wide.push_str(&text);
+        } else {
+            narrow.push_str(&text);
+        }
+    };
+    for &a in &sizes {
+        for &b in &sizes {
+            if a + b <= 16 {
+                let t = unsigned(a + b);
+                define(
+                    a + b > 8,
+                    format!(
+                        "#define CONCAT{a}{b}(h,l) (({t})((({t}){}) << {}) | ({t}){})\n",
+                        read("h", a),
+                        8 * b,
+                        read("l", b)
+                    ),
+                );
+            }
+            if b < a {
+                define(
+                    a > 8,
+                    format!(
+                        "#define SUB{a}{b}(x,off) {}\n",
+                        trunc(&format!("{} >> (8 * (off))", read("x", a)), b)
+                    ),
+                );
+            }
+            if a < b {
+                define(
+                    b > 8,
+                    format!("#define ZEXT{a}{b}(x) (({}){})\n", unsigned(b), read("x", a)),
+                );
+                // Move the value's sign bit to the top of a wide signed type,
+                // then shift back arithmetically.
+                let (w, bits) = if b > 8 { (16, 128) } else { (8, 64) };
+                let shift = bits - 8 * a;
+                let value = if shift == 0 {
+                    format!("(({})({}))", signed(w), read("x", a))
+                } else {
+                    format!(
+                        "(({})(({}){} << {shift}) >> {shift})",
+                        signed(w),
+                        unsigned(w),
+                        read("x", a)
+                    )
+                };
+                define(b > 8, format!("#define SEXT{a}{b}(x) (({}){value})\n", signed(b)));
+            }
+        }
+        let wide_form = a > 8;
+        let (w, top) = (unsigned(if wide_form { 16 } else { 8 }), 8 * a - 1);
+        let x = format!("(({w}){})", read("x", a));
+        let y = format!("(({w}){})", read("y", a));
+        define(
+            wide_form,
+            format!(
+                "#define CARRY{a}(x,y) ({} < {})\n",
+                trunc(&format!("{x} + {y}"), a),
+                read("x", a)
+            ),
+        );
+        define(
+            wide_form,
+            format!(
+                "#define SCARRY{a}(x,y) ((int)((((({x} + {y}) ^ {x}) & (({x} + {y}) ^ {y})) >> {top}) & 1))\n"
+            ),
+        );
+        define(
+            wide_form,
+            format!(
+                "#define SBORROW{a}(x,y) ((int)(((({x} ^ {y}) & ({x} ^ ({x} - {y}))) >> {top}) & 1))\n"
+            ),
+        );
+    }
+    // A `float` or `double` operand is read as its bits. The inner selections
+    // give each call an argument of its own type whichever branch is taken, so
+    // an integer or pointer operand also compiles, and is read as it is.
+    const BITS: &str = "static __inline__ unsigned int unlace_float_bits(float f) \
+         { unsigned int u; __builtin_memcpy(&u, &f, sizeof u); return u; }\n\
+         static __inline__ unsigned long long unlace_double_bits(double d) \
+         { unsigned long long u; __builtin_memcpy(&u, &d, sizeof u); return u; }\n\
+         #define UNLACE_BITS(x) _Generic((x), \
+         float: unlace_float_bits(_Generic((x), float: (x), default: 0.0f)), \
+         double: unlace_double_bits(_Generic((x), double: (x), default: 0.0)), \
+         default: (x))\n";
+    format!(
+        "/* p-code helpers: CONCATab, SUBab, ZEXTab, SEXTab, CARRYa, SCARRYa, SBORROWa */\n\
+         {BITS}{narrow}#if defined(__SIZEOF_INT128__)\n{wide}#endif\n"
+    )
+}
+
 /// (unlace) The generated recompile prelude for a `unlace decompile-project` `.h`:
 /// C typedefs for the architecture's interned **core** scalar types (`uint4`,
 /// `int8`, `float8`, …, spelled per standard C — 8-byte integers always use
@@ -3543,6 +3684,7 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // The stack allocation a body prints as a call that is not a function.
     out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
     out.push_str(RECOMPILE_FLOAT_NAMES);
+    out.push_str(&recompile_pcode_helpers());
     // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
     // `vaddq_s32`) and names their vector types (`__m128`, `int32x4_t`); the
     // header that declares them only exists on a host of the target's family.

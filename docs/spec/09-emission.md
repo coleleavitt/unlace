@@ -4583,7 +4583,19 @@ expand; an infinite constant (`INFINITY`, `-INFINITY`) is `__builtin_inff()`.
 so a `float` stays a `float`.
 `<math.h>`'s object macro `NAN` is undefined first, since it would make
 `NAN(x)` a call of a constant, so the constant comes from the prelude rather
-than from a later `<math.h>`. An x86 target's prelude includes `<immintrin.h>`, and an AArch64
+than from a later `<math.h>`.
+`decompile_drive.rs (recompile_pcode_helpers)` defines the functional forms
+the printer falls back to for an op with no C spelling, each named with its
+operand sizes (`castctx.rs (func_operator_name)`): `CONCATab(h,l)`,
+`SUBab(x,off)`, `ZEXTab(x)`, `SEXTab(x)`, `CARRYa(x,y)`, `SCARRYa(x,y)` and
+`SBORROWa(x,y)`, for sizes 1 to 8 and 16 (a form with a value of 9 to 16
+bytes only where the compiler has `unsigned __int128`). Each operand is read
+as its bits at its own width: a wider C value (an `undefined3` held in an
+`unsigned int`, a sign-extended `char`) gives only its own bytes, and a
+`float` or `double` operand (`CONCAT44(v17,v18)` of two float lanes) gives
+its encoding, not its value converted to an integer. Without them a body
+that prints `return CONCAT31((undefined3)(v >> 8),v <= 1);` did not compile.
+An x86 target's prelude includes `<immintrin.h>`, and an AArch64
 target's `<arm_neon.h>`, each only on a host of that family, so a fused
 vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are
 declared. `<immintrin.h>` reaches `<stdlib.h>` through `<mm_malloc.h>`,

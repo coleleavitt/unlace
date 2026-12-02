@@ -1539,6 +1539,12 @@ pub struct CollapseStructure<'a> {
     /// (unlace, `option noretfirst`) break a two-eligible-arm `ruleBlockIfNoExit`
     /// tie toward the arm that ends in a no-return call.
     noret_first: bool,
+    /// (unlace, `option loopcondhoist`) The last stall of the deferred scan held
+    /// back a loop head (see [`Self::ifnoexit_held`]).
+    ifnoexit_held_last: bool,
+    /// (unlace, `option loopcondhoist`) `select_goto` found nothing after a
+    /// hold, so holding is off for the rest of this collapse.
+    ifnoexit_hold_off: bool,
 }
 
 impl<'a> CollapseStructure<'a> {
@@ -1567,6 +1573,8 @@ impl<'a> CollapseStructure<'a> {
             guard_arm: false,
             loop_cond_hoist: crate::ifnoexit::HoistScope::Off,
             noret_first: false,
+            ifnoexit_held_last: false,
+            ifnoexit_hold_off: false,
         }
     }
 
@@ -2825,6 +2833,59 @@ impl<'a> CollapseStructure<'a> {
         deferred
     }
 
+    /// (unlace, `option loopcondhoist`) The deferred blocks the fallback pass
+    /// still holds back: the head or a tail of a loop that contains a loop that
+    /// has not collapsed yet.  Such an inner loop waits for `select_goto` to
+    /// pick its `break`; folding the outer head's exit before that drops the
+    /// head to one out-edge for good, and the outer loop prints as
+    /// `while( true ) { if (!C) <leave>; ... }`.  The inner loop's structure does
+    /// not depend on the outer head's exit arm, so stalling until the goto is
+    /// chosen loses no fold.
+    fn ifnoexit_held(
+        &self,
+        deferred: &std::collections::BTreeSet<BlockId>,
+    ) -> std::collections::BTreeSet<BlockId> {
+        let mut held = std::collections::BTreeSet::new();
+        if deferred.is_empty() {
+            return held;
+        }
+        for lb in self.loopbody.iter() {
+            let Some(head) = lb.get_head() else {
+                continue;
+            };
+            let head = self.ifnoexit_resolve(head);
+            let live = lb.tails.iter().any(|&t| self.ifnoexit_resolve(t) != head)
+                || (0..self.graph.block(head).size_out())
+                    .any(|i| self.graph.block(head).get_out(i) == head);
+            if !live {
+                continue;
+            }
+            let mut container = lb.immed_container;
+            let mut guard = 0;
+            while let Some(ci) = container {
+                guard += 1;
+                if guard > self.loopbody.len() {
+                    break;
+                }
+                let outer = &self.loopbody[ci];
+                if let Some(oh) = outer.get_head() {
+                    let oh = self.ifnoexit_resolve(oh);
+                    if oh != head {
+                        for b in std::iter::once(oh)
+                            .chain(outer.tails.iter().map(|&t| self.ifnoexit_resolve(t)))
+                        {
+                            if b != head && deferred.contains(&b) {
+                                held.insert(b);
+                            }
+                        }
+                    }
+                }
+                container = outer.immed_container;
+            }
+        }
+        held
+    }
+
     /// Attempt to apply BlockIf where the body does not exit (C++
     /// `CollapseStructure::ruleBlockIfNoExit`, `blockaction.cc:1481`).
     fn rule_block_if_no_exit(&mut self, bl: BlockId) -> bool {
@@ -3330,6 +3391,7 @@ impl<'a> CollapseStructure<'a> {
             // Give the non-heads a pass first: once a body block folds, the body
             // collapses to a single back-edge clause and the head test hoists
             // into the `while` header on its own.
+            let mut held = std::collections::BTreeSet::new();
             if self.loop_cond_hoist != crate::ifnoexit::HoistScope::Off {
                 let deferred = self.ifnoexit_deferred();
                 while index < self.size() {
@@ -3341,10 +3403,14 @@ impl<'a> CollapseStructure<'a> {
                     index += 1;
                 }
                 index = 0;
+                if !fullchange && !self.ifnoexit_hold_off {
+                    held = self.ifnoexit_held(&deferred);
+                }
             }
+            self.ifnoexit_held_last = false;
             while !fullchange && index < self.size() {
                 let bl = self.block_at(index);
-                if self.rule_block_if_no_exit(bl) {
+                if !held.contains(&bl) && self.rule_block_if_no_exit(bl) {
                     fullchange = true;
                     break;
                 }
@@ -3355,6 +3421,7 @@ impl<'a> CollapseStructure<'a> {
                 index += 1;
             }
             if !fullchange {
+                self.ifnoexit_held_last = !held.is_empty();
                 break;
             }
         }
@@ -3392,9 +3459,21 @@ impl<'a> CollapseStructure<'a> {
 
         self.collapse_conditions()?;
 
+        self.ifnoexit_held_last = false;
+        self.ifnoexit_hold_off = false;
         let mut isolated_count = self.collapse_internal(None)?;
         while isolated_count < self.size() {
-            let targetbl = self.select_goto()?;
+            let targetbl = match self.select_goto() {
+                Ok(t) => t,
+                // (unlace, `option loopcondhoist`) A held loop head was the only
+                // fold left: release it and fold as upstream does.
+                Err(_) if self.ifnoexit_held_last && !self.ifnoexit_hold_off => {
+                    self.ifnoexit_hold_off = true;
+                    self.finaltrace = false;
+                    None
+                }
+                Err(e) => return Err(e),
+            };
             isolated_count = self.collapse_internal(targetbl)?;
         }
         Ok(())

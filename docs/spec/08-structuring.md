@@ -166,10 +166,30 @@ The default, `loopcondhoist counted`, defers only a head whose exit test reads
 an induction variable (`ifnoexit.rs (is_counted_head)`): an operand of the
 head's comparison is, through copies and casts, a MULTIEQUAL of the head
 stepped by a constant, or a load through one (`*p`, `p[k]`). That is the `for`
-condition of a counted loop or a pointer walk. A head that tests a value
-computed from a variable, such as Ghidra's `promotecompare` datatest
-(`10 <= (uint1)(c - 0x30)`), keeps upstream's order. `off` keeps upstream's
-order everywhere.
+condition of a counted loop or a pointer walk. The step may read the
+MULTIEQUAL through an INDIRECT or a latch MULTIEQUAL whose inputs all carry it
+(a body that stores through a pointer on some paths). At -O0 a counter can
+also stay a frame slot that is never promoted: the head LOADs it, and a STORE
+in a block the head dominates writes back a LOAD of the same address stepped
+by a constant (`ifnoexit.rs (is_memory_counter)`). One arithmetic step over
+the variable counts too, so `for (i = 2; i * i <= n; i++)` is deferred. So
+does a loop-carried loaded value compared directly with a constant: a
+MULTIEQUAL of the head whose every input is a LOAD, which is how clang -O0
+rotates `if (*s) do { ... } while (s[-1]);` into a head test. A head
+that tests a value computed from a variable, such as Ghidra's `promotecompare`
+datatest (`10 <= (uint1)(c - 0x30)`), keeps upstream's order. `off` keeps
+upstream's order everywhere.
+
+When the first pass finds nothing, the unrestricted pass still holds back a
+deferred head or tail of a loop that contains a loop that has not collapsed
+yet (`blockaction.rs (ifnoexit_held)`). That inner loop is waiting for
+`select_goto` to pick its `break`
+(`for (j...) if (a[i] == b[j]) { found = 1; break; }`). Folding the outer
+head's exit first would leave the outer loop as
+`while( true ) { if (n <= i) return r; ... }`, and the inner loop's structure
+does not depend on that exit arm. So the scan stops and lets `select_goto` run.
+If `select_goto` then finds nothing, holding is switched off for the rest of
+the collapse and the head folds as upstream does.
 
 The same hazard hits a bottom-tested loop. When clang -O2 rotates
 `for (; *s; s++) { ...; if (bad) return -4; ... }`, the tail tests `*s` and

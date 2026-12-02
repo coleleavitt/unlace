@@ -204,15 +204,131 @@ fn is_induction_phi(data: &crate::funcdata::Funcdata, phi: VarnodeId) -> bool {
             return false;
         };
         let konst = |v: VarnodeId| data.vbank().get(v).is_some_and(|n| n.is_constant());
-        let is_phi = |v: VarnodeId| strip_copies(data, v) == phi;
+        let is_phi = |v: VarnodeId| holds_value(data, v, phi, 3);
         (is_phi(a) && konst(b)) || (step.code() == CPUI_INT_ADD && konst(a) && is_phi(b))
     })
+}
+
+/// The (base, offset) a LOAD or STORE address resolves to: `base + k` for a
+/// constant `k`, through copies and casts.
+fn address_key(data: &crate::funcdata::Funcdata, addr: VarnodeId) -> (VarnodeId, u64) {
+    use unlace_num::opcodes::OpCode::*;
+    let addr = strip_copies(data, addr);
+    if let Some(o) = data
+        .vbank()
+        .get(addr)
+        .and_then(|n| n.get_def())
+        .and_then(|d| data.obank().get(d))
+        && matches!(o.code(), CPUI_INT_ADD | CPUI_PTRSUB)
+        && let (Some(a), Some(b)) = (o.get_in(0), o.get_in(1))
+        && let Some(k) = data.vbank().get(b).filter(|n| n.is_constant())
+    {
+        return (strip_copies(data, a), k.get_offset());
+    }
+    (addr, 0)
+}
+
+/// The space constant and address key of a LOAD or STORE.
+fn access_key(
+    data: &crate::funcdata::Funcdata,
+    op: &crate::op::PcodeOp,
+) -> Option<(u64, (VarnodeId, u64))> {
+    let space = data.vbank().get(op.get_in(0)?)?.get_offset();
+    Some((space, address_key(data, op.get_in(1)?)))
+}
+
+/// (unlace `loopcondhoist counted`) Whether `v`, a LOAD in loop head `head`,
+/// reads a counter kept in memory: a STORE in a block `head` dominates writes
+/// the same address with a LOAD of it stepped by a constant (`i++` on a frame
+/// slot the function never promotes to a register, as at -O0 once the body
+/// stores through a pointer).
+fn is_memory_counter(data: &crate::funcdata::Funcdata, head: BlockId, v: VarnodeId) -> bool {
+    use unlace_num::opcodes::OpCode::*;
+    let def = |v: VarnodeId| {
+        data.vbank()
+            .get(v)
+            .and_then(|n| n.get_def())
+            .and_then(|d| data.obank().get(d))
+    };
+    let Some(key) = def(v).and_then(|ld| access_key(data, ld)) else {
+        return false;
+    };
+    let konst = |v: VarnodeId| data.vbank().get(v).is_some_and(|n| n.is_constant());
+    let reads_key = |v: VarnodeId| {
+        def(strip_copies(data, v))
+            .is_some_and(|o| o.code() == CPUI_LOAD && access_key(data, o) == Some(key))
+    };
+    (0..data.bblocks_get_size()).any(|i| {
+        let b = data.bblocks_get_block(i);
+        if !data.bblocks_ref().dominates(head, Some(b)) {
+            return false;
+        }
+        data.bb_ops_iter(b).any(|o| {
+            let Some(st) = data.obank().get(o) else {
+                return false;
+            };
+            if st.code() != CPUI_STORE || access_key(data, st) != Some(key) {
+                return false;
+            }
+            let Some(step) = st.get_in(2).map(|x| strip_copies(data, x)).and_then(def) else {
+                return false;
+            };
+            if !matches!(step.code(), CPUI_INT_ADD | CPUI_INT_SUB) {
+                return false;
+            }
+            let (Some(a), Some(b)) = (step.get_in(0), step.get_in(1)) else {
+                return false;
+            };
+            (reads_key(a) && konst(b)) || (step.code() == CPUI_INT_ADD && konst(a) && reads_key(b))
+        })
+    })
+}
+
+/// Whether `v` carries the value of `phi` unchanged: through copies and casts,
+/// an INDIRECT over it (a store or call the variable may alias, as an O0 stack
+/// slot does), or a MULTIEQUAL whose every input carries it (the latch of a body
+/// whose paths only some of which hold such a store).
+fn holds_value(data: &crate::funcdata::Funcdata, v: VarnodeId, phi: VarnodeId, depth: u32) -> bool {
+    use unlace_num::opcodes::OpCode::*;
+    let v = strip_copies(data, v);
+    if v == phi {
+        return true;
+    }
+    if depth == 0 {
+        return false;
+    }
+    let Some(o) = data
+        .vbank()
+        .get(v)
+        .and_then(|n| n.get_def())
+        .and_then(|d| data.obank().get(d))
+    else {
+        return false;
+    };
+    match o.code() {
+        CPUI_INDIRECT => o
+            .get_in(0)
+            .is_some_and(|x| holds_value(data, x, phi, depth - 1)),
+        CPUI_MULTIEQUAL => {
+            o.num_input() > 0
+                && (0..o.num_input()).all(|i| {
+                    o.get_in(i)
+                        .is_some_and(|x| holds_value(data, x, phi, depth - 1))
+                })
+        }
+        _ => false,
+    }
 }
 
 /// (unlace `loopcondhoist counted`) Whether basic block `bb` ends in a
 /// comparison that reads an induction variable of a loop it heads: an operand
 /// of the CBRANCH's comparison is (through copies and casts) a MULTIEQUAL of
-/// `bb` stepped by a constant, or a load through one (`*p`, `p[k]`). Such a
+/// `bb` stepped by a constant (also when the step reads it through an INDIRECT
+/// or a latch MULTIEQUAL), a LOAD in `bb` of a memory slot that a dominated
+/// STORE steps by a constant ([`is_memory_counter`]), one arithmetic step over
+/// either (`i * i`, `i + k`), a MULTIEQUAL of `bb` over loads compared with a
+/// constant (`if (*s) do { ... } while (s[-1]);` rotated to a head test), or a
+/// load through an induction variable (`*p`, `p[k]`). Such a
 /// head test is the `for` condition of a counted loop or pointer walk, so it
 /// is the test `ruleBlockWhileDo` must keep.
 pub fn is_counted_head(data: &crate::funcdata::Funcdata, bb: BlockId) -> bool {
@@ -258,13 +374,49 @@ pub fn is_counted_head(data: &crate::funcdata::Funcdata, bb: BlockId) -> bool {
     let head_iv = |v: VarnodeId| {
         let v = strip_copies(data, v);
         def(v).is_some_and(|o| {
-            o.code() == CPUI_MULTIEQUAL && o.get_parent() == Some(bb) && is_induction_phi(data, v)
+            (o.code() == CPUI_MULTIEQUAL && o.get_parent() == Some(bb) && is_induction_phi(data, v))
+                || (o.code() == CPUI_LOAD
+                    && o.get_parent() == Some(bb)
+                    && is_memory_counter(data, bb, v))
         })
     };
     let konst = |v: VarnodeId| data.vbank().get(v).is_some_and(|n| n.is_constant());
+    // `i * i`, `i * k`, `i + k`, `i << k`: one arithmetic step over the
+    // induction variable, each operand the variable or a constant.
+    let iv_expr = |v: VarnodeId| {
+        let Some(o) = def(strip_copies(data, v)) else {
+            return false;
+        };
+        if !matches!(
+            o.code(),
+            CPUI_INT_MULT | CPUI_INT_ADD | CPUI_INT_SUB | CPUI_INT_LEFT
+        ) {
+            return false;
+        }
+        let (Some(a), Some(b)) = (o.get_in(0), o.get_in(1)) else {
+            return false;
+        };
+        (head_iv(a) || head_iv(b)) && (head_iv(a) || konst(a)) && (head_iv(b) || konst(b))
+    };
+    // A loop-carried loaded value tested directly against a constant: the
+    // MULTIEQUAL of `bb` merges the load before the loop with the load at its
+    // bottom (`if (*s) do { ... } while (s[-1]);`, rotated to a head test).
+    let loaded_phi = |v: VarnodeId| {
+        let v = strip_copies(data, v);
+        def(v).is_some_and(|o| {
+            o.code() == CPUI_MULTIEQUAL
+                && o.get_parent() == Some(bb)
+                && (0..o.num_input()).all(|i| {
+                    o.get_in(i)
+                        .and_then(|x| def(strip_copies(data, x)))
+                        .is_some_and(|l| l.code() == CPUI_LOAD)
+                })
+        })
+    };
+    let against_const = (0..cmp.num_input()).any(|i| cmp.get_in(i).is_some_and(konst));
     (0..cmp.num_input()).any(|i| {
         let Some(v) = cmp.get_in(i) else { return false };
-        if head_iv(v) {
+        if head_iv(v) || iv_expr(v) || (against_const && loaded_phi(v)) {
             return true;
         }
         // `*iv` or `iv[k]`: a pointer walk tests the element it points at.

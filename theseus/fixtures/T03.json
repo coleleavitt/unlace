@@ -20,5 +20,32 @@
     "function": "parse_int",
     "opt": "O2",
     "compiler": "clang"
+  },
+  {
+    "thread": "T03",
+    "root_cause": "O0 loops whose exit leads to a return still printed as `while( true ) { if (!C) <exit>; ... }`, because the deferred if-no-exit scan folded the head first. is_counted_head missed four head shapes: counters kept in a never-promoted frame slot, `i * i` tests, induction steps read through an INDIRECT or latch MULTIEQUAL, and clang's rotated `if (*s) do {...} while (s[-1])` (a head MULTIEQUAL of loads). Separately, the scan's unrestricted fallback folded a deferred outer head while an inner loop was still waiting for select_goto to pick its `break`.",
+    "case_id": "humaneval/034-c-clang-O0"
+  },
+  {
+    "thread": "T03",
+    "root_cause": "O0 loops whose exit leads to a return still printed as `while( true ) { if (!C) <exit>; ... }`, because the deferred if-no-exit scan folded the head first. is_counted_head missed four head shapes: counters kept in a never-promoted frame slot, `i * i` tests, induction steps read through an INDIRECT or latch MULTIEQUAL, and clang's rotated `if (*s) do {...} while (s[-1])` (a head MULTIEQUAL of loads). Separately, the scan's unrestricted fallback folded a deferred outer head while an inner loop was still waiting for select_goto to pick its `break`.",
+    "case_id": "humaneval/054-c-gcc-O0"
+  },
+  {
+    "thread": "T03",
+    "root_cause": "O0 loops whose exit leads to a return still printed as `while( true ) { if (!C) <exit>; ... }`, because the deferred if-no-exit scan folded the head first. is_counted_head missed four head shapes: counters kept in a never-promoted frame slot, `i * i` tests, induction steps read through an INDIRECT or latch MULTIEQUAL, and clang's rotated `if (*s) do {...} while (s[-1])` (a head MULTIEQUAL of loads). Separately, the scan's unrestricted fallback folded a deferred outer head while an inner loop was still waiting for select_goto to pick its `break`.",
+    "case_id": "humaneval/127-c-gcc-O0"
+  },
+  {
+    "thread": "T03",
+    "root_cause": "O0 loops whose exit leads to a return still printed as `while( true ) { if (!C) <exit>; ... }`, because the deferred if-no-exit scan folded the head first. is_counted_head missed four head shapes: counters kept in a never-promoted frame slot, `i * i` tests, induction steps read through an INDIRECT or latch MULTIEQUAL, and clang's rotated `if (*s) do {...} while (s[-1])` (a head MULTIEQUAL of loads). Separately, the scan's unrestricted fallback folded a deferred outer head while an inner loop was still waiting for select_goto to pick its `break`.",
+    "case_id": "humaneval/019-c-clang-O0"
+  },
+  {
+    "thread": "T03",
+    "root_cause": "O0 loops whose exit leads to a return still printed as `while( true ) { if (!C) <exit>; ... }`, because the deferred if-no-exit scan folded the head first. is_counted_head missed four head shapes: counters kept in a never-promoted frame slot, `i * i` tests, induction steps read through an INDIRECT or latch MULTIEQUAL, and clang's rotated `if (*s) do {...} while (s[-1])` (a head MULTIEQUAL of loads). Separately, the scan's unrestricted fallback folded a deferred outer head while an inner loop was still waiting for select_goto to pick its `break`.",
+    "c_source": "#include <stdlib.h>\n__attribute__((noinline, noipa)) int h(int *l, int size, int *out) {\n    int found, i, j;\n    for (i = 0; i < size; i++) {\n        found = 0;\n        for (j = 0; j < 5; j++) {\n            if (l[i] == out[j]) { found = 1; break; }\n        }\n        if (!found) out[0] = 3;\n    }\n    return 1;\n}\nint main(){int a[2]={1,2},b[2];return h(a,2,b);}\n",
+    "function": "h",
+    "opt": "O0"
   }
 ]

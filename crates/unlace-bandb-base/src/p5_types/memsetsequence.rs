@@ -329,14 +329,14 @@ pub fn detect_fill_run(data: &Funcdata, move_ops: &mut Vec<WriteNode>) -> Option
             break;
         }
         // slot holds the COPY byte-size
-        expect = mo.offset + mo.slot as u64;
+        expect = mo.offset.wrapping_add(mo.slot as u64);
         last_idx = i as i64;
     }
     // A memset is a RUN: require at least 2 COPYs
     if last_idx < 1 {
         return None;
     }
-    let total_bytes: int4 = (expect - run_start) as int4;
+    let total_bytes: int4 = expect.wrapping_sub(run_start) as int4;
     // ...and a minimum fill footprint
     if total_bytes < MemsetSequence::MINIMUM_FILL_BYTES {
         return None;

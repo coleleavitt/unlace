@@ -1913,6 +1913,27 @@ without a budget, and the console/parity paths set one only through
 unprobed SLEIGH work, assembly/JSON construction, total project time, or
 memory.
 
+(unlace) **Where a large function's time goes.** A function that runs past
+the budget is a large one whose main loop runs many passes, as upstream's
+does; it is not one that restarts. The main loop repeats until a whole pass
+changes nothing, and each pass runs heritage, dead-code removal, type
+propagation and the rule pools over the whole function; each flow round that meets an indirect jump runs the
+`jumptable` sub-pipeline over everything flow has reached. Two unlace
+mechanisms repeat larger units: a function whose final layout spoils the stack
+store guard is analyzed again from scratch without it (chapter 06), and each
+region-structurer round tries every live loop head (chapter 08). So per-pass
+work stays linear in the function where upstream's is. A pass that tests many
+candidates against the same unchanged graph builds its index once for the
+round or scan (`region_structurer.rs (RegionStructurer::components_by_addr)`,
+`blockaction.rs (CollapseStructure::ifnoexit_deferred)`). A walk of one space's
+Varnodes reads that space's run of the location set
+(`crates/unlace-middle/src/substrate/varnode.rs (VarnodeBank::iter_loc_space)`)
+instead of filtering every Varnode. A block walk that stops at the first
+operation that is not a phi follows the block's operation links instead of
+collecting the block first (`coreaction_render.rs (ActionMultiCse,
+ActionShadowVar)`). A test that walks every operation runs after the cheap tests
+that can already refuse (`fillrefine.rs (split_fill)`, chapter 03).
+
 (unlace) **Synthesized structures across a batch.** With `structsynth` on, a
 function decompiled later can measure more of a record that an earlier one has
 already named. The layout ledger then mints the larger layout beside the older

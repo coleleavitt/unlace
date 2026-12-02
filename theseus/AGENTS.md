@@ -13,3 +13,4 @@ the rules curator later groups the notes into "Rules learned from review".
 ## Rules learned from review
 
 ## Notes from review
+- T05: Close. The logic is right, the unit test covers the class, and the structsynth tests pass (68 of 68; I ran them, since run_tests only runs the datatests). One thing: rustfmt wants a space in `let add_term =|indexed` (make it `let add_term = |indexed`), per unlace's rule to format before committing. Also wrap the new docs/spec/05-types.md paragraph so no line runs past the others. Resubmit with only those two changes.

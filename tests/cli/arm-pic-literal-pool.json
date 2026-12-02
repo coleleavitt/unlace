@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "a-c4023f6a8eab",
+  "probe_id": "a-057b7689f53a",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -8,7 +8,7 @@
     "{{BIN}}",
     "--json",
     "--filter",
-    "unlace picpool prompt"
+    "kuna picpool prompt"
   ],
   "cwd": "{{WORK}}",
   "env": {

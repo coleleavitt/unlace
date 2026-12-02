@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "p-9e317243e787",
+  "probe_id": "p-c467a50de020",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -29,10 +29,10 @@
       "eq": 0
     },
     "stdout_matches": [
-      "\"name\": \"keep_float\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_18\",\\s*\"type\": \"double\",\\s*\"kind\": \"stack\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -24,\\s*\"size\": 8,"
+      "\"name\": \"keep_float\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_18\",\\s*\"type\": \"double\",\\s*\"kind\": \"stack\",\\s*\"frame_kind\": \"Local\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -24,\\s*\"size\": 8,"
     ],
     "stdout_absent": [
-      "\"name\": \"keep_float\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_18\",\\s*\"type\": \"undefined12\",\\s*\"kind\": \"stack\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -24,\\s*\"size\": 12,"
+      "\"name\": \"keep_float\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_18\",\\s*\"type\": \"undefined12\",\\s*\"kind\": \"stack\",\\s*\"frame_kind\": \"Local\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -24,\\s*\"size\": 12,"
     ]
   },
   "notes": "ON: clang -O0 keep_float spills double d to stack - 0x18, and the C declares double v1; // stack - 0x18 | stack - 0x28 | stack - 0x30 | xmm0_qa | xmm1_qa. The frame layout reports the 12-byte span local_18 undefined12 at -24; it is split at the declaration, so local_18 is reported as double, 8 bytes, at -24, and the remaining 4 bytes stay undefined4."

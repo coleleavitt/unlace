@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "p-e85ed49d00c2",
+  "probe_id": "p-8a7d8ce2a8aa",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -29,10 +29,10 @@
       "eq": 0
     },
     "stdout_matches": [
-      "\"name\": \"clamp_delta\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_10\",\\s*\"type\": \"long\",\\s*\"kind\": \"stack\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -16,"
+      "\"name\": \"clamp_delta\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_10\",\\s*\"type\": \"long\",\\s*\"kind\": \"stack\",\\s*\"frame_kind\": \"Local\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -16,"
     ],
     "stdout_absent": [
-      "\"name\": \"clamp_delta\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_10\",\\s*\"type\": \"undefined8\",\\s*\"kind\": \"stack\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -16,"
+      "\"name\": \"clamp_delta\",(?:(?!\"variables\":)[\\s\\S])*\"variables\": \\[(?:(?!\"code\":)[\\s\\S])*?\"name\": \"local_10\",\\s*\"type\": \"undefined8\",\\s*\"kind\": \"stack\",\\s*\"frame_kind\": \"Local\",\\s*\"arg_index\": null,\\s*\"stack_offset\": -16,"
     ]
   },
   "notes": "ON: gcc -O0 clamp_delta keeps its long in rax and spills it to stack - 0x10; the C declares long v1; // rax | stack - 0x10. The frame row local_10 at -16 is reported at the type the C declares there, long, instead of undefined8."

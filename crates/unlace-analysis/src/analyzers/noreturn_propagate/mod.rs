@@ -914,7 +914,7 @@ fn terminates_current(
 }
 
 /// The slot an x86 `[notrack] call [rip+disp32]` / `call [abs32]` at `vma` reads.
-fn x86_call_slot(file: &object::File, vma: u64, len: u32, wide: bool) -> Option<u64> {
+pub(crate) fn x86_call_slot(file: &object::File, vma: u64, len: u32, wide: bool) -> Option<u64> {
     let bytes = bytes_at(file, vma, len as usize)?;
     let op = if bytes.first() == Some(&0x3e) {
         &bytes[1..]

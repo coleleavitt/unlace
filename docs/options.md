@@ -626,6 +626,10 @@ Three tiers:
 | static CRT _exit, abort or terminate not marked no-return on a PE | [`noreturntrap`](#noreturntrap----on--off-default-on) |
 | a no-return routine called from one site followed by int3 stays returning | [`noreturntrap`](#noreturntrap----on--off-default-on) |
 | dead SEH epilogue printed after a call to abort | [`noreturntrap`](#noreturntrap----on--off-default-on) |
+| stripped Rust panic helper (sub_xxx) called mid-function is treated as returning | [`noreturnfde`](#noreturnfde----on--off-default-on) |
+| fake do-while loop or goto around a call to a panic helper | [`noreturnfde`](#noreturnfde----on--off-default-on) |
+| fdeflowbound truncates a helper's own flow but its callers still fall through after calling it | [`noreturnfde`](#noreturnfde----on--off-default-on) |
+| unwrap/expect/bounds-check failure path flows into the next statement | [`noreturnfde`](#noreturnfde----on--off-default-on) |
 | rust or go string argument renders as a raw rodata address beside its length instead of the literal text | [`fatstr`](#fatstr----off--auto--always-default-auto) |
 | takes_str(&DAT_00102000, 15) where the 15 bytes at that address are plainly the string | [`fatstr`](#fatstr----off--auto--always-default-auto) |
 | string literals recovered on C binaries but never on rust or go ones | [`fatstr`](#fatstr----off--auto--always-default-auto) |
@@ -2970,6 +2974,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** On by default, a no-op unless the Listing is built and noreturn_disc is on. On a statically linked MSVC or clang-cl PE it concludes the CRT's _exit, and through it abort, unexpected, _inconsistency and CallUnexpected (each jumps into terminate's code, which ends in abort), no-return, so their callers stop printing the int3 pad as a call through swi(3) and the dead epilogue after abort(). Flip off to require three sealed or fall-through-less call sites again, or when a hand-written routine ends in call f ; int3 although f returns.
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-noreturntrap
 - **Example:** `option noreturntrap off`
+
+### `noreturnfde` -- on | off, default `on`
+
+- **Symptoms:** stripped Rust panic helper (sub_xxx) called mid-function is treated as returning; fake do-while loop or goto around a call to a panic helper; fdeflowbound truncates a helper's own flow but its callers still fall through after calling it; unwrap/expect/bounds-check failure path flows into the next statement.
+- **What it does:** REMOVES CODE: conclude a function no-return when its own .eh_frame FDE extent closes every path it can take. GCC and LLVM emit nothing after a call they know does not return, so when such a call ends a function its FDE ends right after the call. A function whose walk from its entry reaches no return, never leaves its extent except through such a sealed call or a call or jump to a known no-return function, and ends at least one path that way, cannot return; every caller then stops its flow at the call. Rust's panic helpers in a stripped binary are the shape: nameless, called through .got slots, so neither the Known list nor the Listing's call graph reached them, and every caller kept a fall-through edge into the code after the call that structured into loops and gotos. The pass decodes the extents itself, so it runs without the Listing, in fast mode too. x86 and x86-64 ELF only.
+- **When to flip:** On by default. On a stripped Rust or C++ ELF it concludes the panic, unwrap, bounds-check and allocation-failure helpers (and any C function whose last act is a call to a noreturn-declared callee) no-return, which removes the fake loops and gotos their callers grew. Flip off when a hand-written routine's FDE ends right after a call that returns into the next function's bytes, or to see the fall-through flow fdeflowbound cuts.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-noreturnfde
+- **Example:** `option noreturnfde off`
 
 ### `fatstr` -- off | auto | always, default `auto`
 

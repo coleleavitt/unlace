@@ -33,7 +33,7 @@
 //! directories).
 
 pub mod autotil;
-mod flirtbranch;
+pub(crate) mod flirtbranch;
 pub mod flirtpat;
 pub mod flirtsig;
 pub mod inspect;

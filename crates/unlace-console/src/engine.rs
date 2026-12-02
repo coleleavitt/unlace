@@ -3670,6 +3670,26 @@ impl ConsoleProgram {
                         self.arch(),
                     ));
                 }
+                // (unlace `noreturnfde`) A function whose own unwind extent closes
+                // every path is no-return. The pass decodes the extents itself, so it
+                // runs with or without the Listing; its facts seed the Listing
+                // consumers' terminal set below.
+                if self
+                    .arch()
+                    .unlace_options
+                    .get::<unlace_decomp::analysisgates::Noreturnfde>()
+                    .0
+                {
+                    let extents = flow_extents(&merged.fde_bodies, &merged.owned_tails);
+                    let out = unlace_analysis::passes::run_noreturn_fde(
+                        &bytes,
+                        self.arch(),
+                        &extents,
+                        &noreturn_seed_addrs,
+                    );
+                    noreturn_seed_addrs.extend(out.noreturn.iter().map(|fact| fact.addr));
+                    merged.merge(out);
+                }
                 // Deferred Listing build + consumer/fast-inventory run, gated
                 // on the matching option. The call-fixup seed list is the names
                 // the load-time pass flagged resolved to addresses via the
@@ -3816,16 +3836,7 @@ impl ConsoleProgram {
         // A PE function's `.pdata` record can be one chunk of a chained function,
         // so only the other images' extents bound flow.
         if !self.arch().get_description().contains("windows") {
-            let mut extents = fde_bodies.clone();
-            for &(owner, tail) in &owned_tails {
-                if let Some(extent) = extents
-                    .iter_mut()
-                    .find(|e| e.0 == owner.0 && e.1 == owner.1)
-                {
-                    extent.1 = extent.1.max(tail.1);
-                }
-            }
-            self.arch_mut().unlace_fde_extents = Rc::new(extents);
+            self.arch_mut().unlace_fde_extents = Rc::new(flow_extents(&fde_bodies, &owned_tails));
         }
         unlace_analysis::entry::fdeinterior::suppress_interior_entries(
             &mut merged.entries,
@@ -9829,6 +9840,23 @@ mod symbolstream_tests;
 /// function symbol, a load-time or Listing-consumer pass commits, with the pass
 /// id, so an inventory entry can be traced to its source. A value that parses
 /// as a hex address (`0x4024d0`) restricts the trace to that address.
+/// (unlace `fdeflowbound`) The unwind extents flow is bounded by: `bodies` sorted,
+/// each owner's extent run over the `.cold` tail that starts where it ends
+/// (`functails`), since flow falls into that tail.
+fn flow_extents(
+    bodies: &[(u64, u64)],
+    owned_tails: &[((u64, u64), (u64, u64))],
+) -> Vec<(u64, u64)> {
+    let mut extents = bodies.to_vec();
+    extents.sort_unstable();
+    for &(owner, tail) in owned_tails {
+        if let Some(extent) = extents.iter_mut().find(|e| **e == owner) {
+            extent.1 = extent.1.max(tail.1);
+        }
+    }
+    extents
+}
+
 fn trace_entry_sources(id: &str, out: &unlace_analysis::pass::AnalysisOutput) {
     static WANT: std::sync::OnceLock<Option<Option<u64>>> = std::sync::OnceLock::new();
     let want = WANT.get_or_init(|| {

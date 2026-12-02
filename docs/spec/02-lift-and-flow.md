@@ -4002,7 +4002,10 @@ single-function extent, fall-through to an address at or past the extent's end
 is truncated the way `funcboundflow` truncates at a foreign entry, with its own
 warning. A declared extent (`--define-function S-E`) still wins. Under `functails`
 (chapter 01) a `.cold` tail that starts exactly where the function's extent ends is
-the function's own fall-through, so the extent runs to the end of that tail.
+the function's own fall-through, so the extent runs to the end of that tail. The cut
+holds only inside the function; `noreturnfde` (chapter 01, §1.7) carries the same
+extent to its callers, concluding the function no-return when every path through
+the extent ends that way.
 
 ### String-hash switch tables
 

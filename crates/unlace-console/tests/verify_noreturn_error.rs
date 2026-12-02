@@ -79,6 +79,12 @@ fn decompile(func: &str, mode: Mode) -> String {
     // The live-CLI ordering: `option` lines precede `read symbols` (the deferred
     // commit). Build the Listing (`listing on`) and keep `noreturn_propagate` on
     // in BOTH modes; toggle only `noreturn_known`.
+    // (unlace `noreturnfde`) The wrapper's FDE ends right after its no-return call,
+    // so the unwind-extent rule (default on) concludes it in every mode. Turn it off
+    // so the modes isolate the Listing consumers this test compares.
+    prog.arch_mut()
+        .set_unlace_option("noreturnfde", "off")
+        .expect("noreturnfde flips off");
     prog.arch_mut()
         .set_unlace_option("listing", "on")
         .expect("listing flips on");
@@ -171,8 +177,8 @@ fn error_zero_status_wrapper_is_not_concluded() {
 /// capability over the name-list / evidence-count seams.
 #[test]
 fn discovered_consumer_does_not_fix_single_site_error_wrapper() {
-    // Bootstrap with listing on + noreturn_disc on, but BOTH propagate and error
-    // off, so only the discovered consumer is armed.
+    // Bootstrap with listing on + noreturn_disc on, but propagate, error and
+    // noreturnfde off, so only the discovered consumer is armed.
     let root = repo_root();
     let specs = root.join("specs");
     let spec_roots = vec![specs.to_str().unwrap().to_string()];
@@ -191,6 +197,9 @@ fn discovered_consumer_does_not_fix_single_site_error_wrapper() {
     prog.arch_mut()
         .set_unlace_option("noreturn_known", "off")
         .expect("known off");
+    prog.arch_mut()
+        .set_unlace_option("noreturnfde", "off")
+        .expect("noreturnfde off");
     prog.commit_pending_analysis().expect("commit");
 
     let cmds: Vec<String> = [

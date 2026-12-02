@@ -15109,7 +15109,7 @@ indistinguishable from one the caller's own `--count` ended.
 ## 1.7 The no-return family
 
 Whether a call falls through decides the CFG of every caller, so no-return facts
-are program-prep facts, computed before any function is decompiled. Five analyzers
+are program-prep facts, computed before any function is decompiled. Six analyzers
 cooperate, each subsuming the last's blind spot; all of them emit the same
 `NoReturnFact` through the same commit arm (address-resolved
 `set_function_no_return`, §1.1), and the flow consequence — an artificial halt at
@@ -15324,6 +15324,82 @@ stripped x86-64 binaries and 110 stripped non-x86-64 binaries of the decbench
 corpus on which the Listing is built, the two tallies conclude the *same* 581
 callees no-return: the arm's entire marginal output there is decode-failure votes
 that never reach the threshold on their own.
+
+**(unlace) A function its own unwind extent closes is no-return — `option
+noreturnfde`, default on, `crates/unlace-analysis/src/analyzers/noreturn_fde/mod.rs
+(conclude)`.** GCC and LLVM emit nothing after a call they know does not return,
+so when such a call is a function's last act its `.eh_frame` FDE ends right after
+the call, and padding or the next function follows. `fdeflowbound` (chapter 02)
+already cuts the function's own flow there, but the fact stopped at the function:
+its callers still fell through after every call to it. On a stripped Rust ELF that
+is every panic, `unwrap`, bounds-check and allocation-failure helper, and the rules
+above miss all of them:
+
+- they are nameless, so the Known list does not name them;
+- the binary calls them through `.got` slots (`call [rip+slot]`, the slot an
+  `R_X86_64_RELATIVE` to the helper), and the Listing walk records no target for
+  such a call, so the propagation's last-instruction rule finds no terminal callee
+  and the tally finds no call sites (the slot proof in `listing/gotcall.rs` feeds
+  only the reference index of `unlace xrefs`);
+- the walk models `ud2` (which rustc's LLVM also places after some no-return
+  calls) as an unresolved computed jump, which both propagation rules read as
+  "returns";
+- `fast`, which `auto` picks for every input of 2 MiB or more, turns the Listing
+  off, so none of its consumers runs.
+
+The fall-through edge after each call ran into whatever code followed, and the
+structurer built loops and gotos out of it: bpf-linker's `sub_19d90` printed `if
+(a4) goto label_19da7; do { a0 = NULL; sub_27f78(); a2 = v2; label_19da7: ; } while
+(CARRY8(a2,a1));` where IDA prints `if (!a4 || CARRY8(a2,a1)) sub_27f78(0);`.
+
+The pass walks each single-function extent `fdeflowbound` bounds flow with (the
+`fdeinterior` bodies, an owner's extent run over the `.cold` tail that starts where
+it ends, withheld cold parts skipped) from its entry, decoding through the engine's
+translator. A path ends *closed* at a call whose fall-through is at or past the
+extent's end, at a call or jump to a no-return entry the load-time passes flagged,
+or at a call through a `.got` slot they flagged. A `ud2` ends a path without
+closing it; an `int3` continues to its fall-through and ends the path where that
+leaves the extent. A RETURN, a jump out of the extent to anything else (a tail call
+returns when its target does), any computed jump (the walk reads no jump tables),
+another instruction whose fall-through leaves the extent, or an undecodable byte
+answers "returns". The function is concluded no-return when no path answers
+"returns" and at least one closed. Go's `runtime.mcall` is left out, as
+`noreturn_propagate` leaves it out: it switches to the scheduler stack and never
+returns there, but its caller resumes when the goroutine is scheduled again. The
+rule reads what the compiler believed about the callee rather than the callee
+itself, so it is a judgement call with its own option.
+
+Most functions return, and a SLEIGH walk of every extent cost more than the rest of
+a `fast` load: a one-function decompile of bpf-linker (2.1 MB, 3,447 extents) took
+2.5 s instead of 0.8 s, and of cbindgen (5.3 MB) 5 to 8 s instead of 1.4 to 2 s. So
+each extent is first swept linearly with the FLIRT length decoder
+(`flirtbranch.rs`), and one whose sweep meets a return opcode where an instruction
+starts is passed over without a walk. Only a return no path reaches makes that
+wrong, and the function is then merely left unconcluded. A sweep that meets an
+encoding the length decoder does not know (VEX, EVEX) leaves the decision to the
+walk. In an objdump model of bpf-linker the walks then decode 9,683 instructions
+instead of 158,318 (593 extents remain of 3,447), and no conclusion is lost. With
+the sweep the pass adds 0.085 s of CPU time to that bpf-linker decompile (0.375 s
+against 0.29 s, median of 10 runs each way) and 0.075 s to the cbindgen one (0.59 s
+against 0.515 s).
+
+It needs no Listing, so it runs in every mode, `fast` included. It runs at the
+commit point, before the Listing consumers, and its conclusions join their terminal
+set (`noreturn_seed_addrs`), so the propagation builds on them when the Listing is
+built. It is not a fixpoint itself: a call to a function it concludes closes no
+other walk in the same pass, which is the propagation's job. x86 and x86-64 ELF
+only.
+
+Measured with `decompile-all` in the default mode, before and after run side by
+side and counted over the functions both runs decompiled: bpf-linker's gotos fall
+from 6,884 to 6,060 (functions with one, 998 to 914; calls marked no-return, 1,780
+to 4,472), mitmproxy-linux-redirector's from 7,967 to 6,305 (777 to 700; 1,476 to
+4,436) and cbindgen's from 14,226 to 13,307 (2,126 to 1,995; 4,732 to 15,839).
+Every callee these runs newly mark no-return is one IDA 9.5 marks `FUNC_NORET`.
+greetd and agreety (under 2 MiB, so `reliable`, whose propagation already reaches
+their directly called helpers), dmesg, basename and truncate print the same gotos
+and no-return calls; bash concludes one more function, a signal handler that ends
+in `exit` or a store through null and `ud2`, which IDA marks no-return too.
 
 **Propagation fixpoint** (angr; `noreturn_propagate`,
 `crates/unlace-analysis/src/analyzers/noreturn_propagate/mod.rs

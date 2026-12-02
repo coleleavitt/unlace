@@ -39,5 +39,5 @@
     "stdout_is_json": true
   },
   "notes": "The image is a Rust 1.95.0 program whose `.comment` section was removed. The compiler commit in its standard library source paths (`/rustc/<commit>/library/...`) maps to the release, and the registry path of its one dependency names the crate and its version.",
-  "probe_id": "p-3f925479d946"
+  "probe_id": "p-8d7ff568e0ab"
 }

@@ -42,5 +42,5 @@
     ]
   },
   "notes": "Each handler is registered with `signal` from ONE hoisted `lea` whose second use lies past a carrier: `run_either` calls `quit_either` through a phi that may also hold `other`, and `keep_and_register` writes the register into the global `KEPT`, which that body never reads back. The use walk follows the phi and counts the global write, so neither gets `void (*)(int)`.",
-  "probe_id": "p-b799e90c6c28"
+  "probe_id": "p-14302dcc27ef"
 }

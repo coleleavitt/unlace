@@ -47,5 +47,5 @@
     ]
   },
   "notes": "ccmp and cw (clang -O2) write only al, bw (gcc -O2) is setg %al; ret: the rest of the register is the caller's, and declared they printed CONCAT31/CONCAT71 of an unset v1. They keep their own returns. zcmp (movzbl, then sub %al), zw (xor %eax,%eax, then setg %al) and iw (a 32-bit write) leave zero above the value on every path and take the slot's return.",
-  "probe_id": "p-38e256012a31"
+  "probe_id": "p-8bb7f69f0bbe"
 }

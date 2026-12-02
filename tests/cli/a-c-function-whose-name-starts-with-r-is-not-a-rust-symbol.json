@@ -38,5 +38,5 @@
     ]
   },
   "notes": "The image is a C program whose one helper is named `Runtime`; Mach-O spells that `_Runtime`, which shares its first two bytes with the Rust v0 mangling scheme without being a v0 path. Detecting the program as rustc off that prefix picked the Rust output language for the whole binary.",
-  "probe_id": "p-6eeeb4c398df"
+  "probe_id": "p-9b859954eaad"
 }

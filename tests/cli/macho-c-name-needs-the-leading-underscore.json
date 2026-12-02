@@ -35,5 +35,5 @@
     ]
   },
   "notes": "Mach-O stores `int main(void)` as `_main`, and the by-name selector matched the symbol table exactly, so the C spelling missed and the miss advised `--addr` `for a stripped binary` on an image whose symbols are all present. The name as given is still tried first, so an image carrying both spellings is unaffected.",
-  "probe_id": "p-52643e1f0e5a"
+  "probe_id": "p-b90aa2c13cd5"
 }

@@ -33,5 +33,5 @@
     ]
   },
   "notes": "DEFAULT. A redo is charged the lines the first decompile printed, and the pass may spend 5% of what the whole binary printed (CALLEE_VOTE_BUDGET_PCT, unlace-cli decompile_all.rs). This binary prints 2,275 lines, so the 113-line budget covers scan_long's 45 and both callees take the record. Its twin calleevote-leaves-a-long-callee-alone.json is the same program without the room.",
-  "probe_id": "p-188672227ea1"
+  "probe_id": "p-cf394aadf646"
 }

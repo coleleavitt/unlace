@@ -75,6 +75,23 @@ impl PrintC {
             None
         };
         self.ctree_rewrite(fd, arch);
+        let lang = self.lang();
+        if lang.forms.goto == crate::lang::GotoForm::Unrepresentable {
+            // A `try` whose `catch` stays open to the end of the body (`list_try_form`) cannot
+            // sit inside a region that closes before then.
+            let opens_catch = |list: BlockId| {
+                let items = fd.sblocks_ref().block(list).get_list();
+                self.list_try_form(fd, list, items)
+                    .is_some_and(|found| found.keep_open)
+            };
+            self.goto_plan = crate::rustgotoblocks::plan(
+                fd.sblocks_ref(),
+                sroot,
+                lang.caps.labeled_block_break,
+                lang.caps.labeled_loop_break,
+                &opens_catch,
+            );
+        }
         if !self.emit_ctree_body(fd, arch, sroot) {
             self.emit_block_graph(fd, arch, sroot);
         }
@@ -89,6 +106,9 @@ impl PrintC {
         self.label_names.clear();
         self.ctree = None;
         self.flipped_branches.clear();
+        debug_assert!(self.jump_scopes.is_empty(), "a goto region left open");
+        self.goto_plan = Default::default();
+        self.jump_scopes.clear();
     }
 
     /// Give every printed label a distinct name.  Block duplication (return
@@ -130,10 +150,14 @@ impl PrintC {
     /// C++ `PrintC::emitBlockGraph` (printc.cc:2895): emit each component block.
     pub(super) fn emit_block_graph(&mut self, fd: &Funcdata, arch: &Architecture, graph: BlockId) {
         let list: Vec<BlockId> = fd.sblocks_ref().block(graph).get_list().to_vec();
-        for blk in list {
+        let flat = self.begin_goto_flat(fd, graph, &list, None);
+        for k in 0..list.len() {
             let id = self.emit.begin_block(0);
-            self.emit_block(fd, arch, blk);
+            self.emit_list_entry(fd, arch, graph, &list, None, k);
             self.emit.end_block(id);
+        }
+        if flat {
+            self.end_goto_flat(fd);
         }
     }
 

@@ -158,12 +158,32 @@ impl PrintC {
         }) else {
             return false;
         };
-        for child in children {
+        self.emit_ctree_seq(fd, arch, sroot, children);
+        true
+    }
+
+    /// The statements of the sequence built from the list or graph `blk`.
+    fn emit_ctree_seq(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        blk: BlockId,
+        children: Vec<StmtId>,
+    ) {
+        let list = fd.sblocks_ref().block(blk).get_list().to_vec();
+        let flat = self.begin_goto_flat(fd, blk, &list, Some(&children));
+        let items = (children.len() == list.len()).then_some(children.as_slice());
+        for (k, &child) in children.iter().enumerate() {
             let id = self.emit.begin_block(0);
-            self.emit_ctree_arm(fd, arch, child);
+            match items {
+                Some(items) => self.emit_list_entry(fd, arch, blk, &list, Some(items), k),
+                None => self.emit_ctree_arm(fd, arch, child),
+            }
             self.emit.end_block(id);
         }
-        true
+        if flat {
+            self.end_goto_flat(fd);
+        }
     }
 
     /// `emit_block`'s tree path: the statement built from `blk`, when the walk models it.
@@ -265,11 +285,7 @@ impl PrintC {
         match stmt.kind {
             StmtKind::Label { body } => self.emit_label_node(fd, arch, blk, ty, body),
             StmtKind::Seq(children) if ty == BlockType::Graph => {
-                for child in children {
-                    let id = self.emit.begin_block(0);
-                    self.emit_ctree_arm(fd, arch, child);
-                    self.emit.end_block(id);
-                }
+                self.emit_ctree_seq(fd, arch, blk, children);
                 true
             }
             StmtKind::Seq(children) if children.is_empty() => true,

@@ -334,6 +334,7 @@ use crate::funcdata::Funcdata;
 use crate::prettyprint::{Emit, MarkupRef, SyntaxHighlight};
 use crate::printc::{PrintC, declarator_parts, display_format, to_emit_brace};
 use crate::printlanguage::modifiers;
+use crate::rustgotoblocks::{JumpScope, RegionKind};
 
 impl PrintC {
     /// `unsafe fn name(mut a0: T, ...) -> R`, the Rust counterpart of
@@ -478,15 +479,18 @@ impl PrintC {
             .unset_mod(modifiers::NO_BRANCH | modifiers::ONLY_BRANCH);
         self.emit_any_label_statement(fd, blk);
         self.emit.tag_line();
+        let label = self.emit_loop_label(fd, blk);
         self.emit.print("loop", SyntaxHighlight::KeywordColor);
         let id = self.emit.open_brace_indent(
             self.lang().kw_open_curly,
             to_emit_brace(self.options.brace_loop),
         );
+        self.jump_scopes.push(JumpScope::Loop(label));
         let body = fd.sblocks_ref().block(blk).get_block(0);
         let id1 = self.emit.begin_block(0);
         self.emit_block(fd, arch, body);
         self.emit.end_block(id1);
+        self.jump_scopes.pop();
         self.emit.close_brace_indent(self.lang().kw_close_curly, id);
         self.flush_eol_warnings();
         self.context.pop_mod();
@@ -504,11 +508,13 @@ impl PrintC {
             .unset_mod(modifiers::NO_BRANCH | modifiers::ONLY_BRANCH);
         self.emit_any_label_statement(fd, blk);
         self.emit.tag_line();
+        let label = self.emit_loop_label(fd, blk);
         self.emit.print("loop", SyntaxHighlight::KeywordColor);
         let id = self.emit.open_brace_indent(
             self.lang().kw_open_curly,
             to_emit_brace(self.options.brace_loop),
         );
+        self.jump_scopes.push(JumpScope::Loop(label));
         let body = fd.sblocks_ref().block(blk).get_block(0);
         self.context.push_mod();
         let id2 = self.emit.begin_block(0);
@@ -550,6 +556,7 @@ impl PrintC {
         self.emit
             .close_brace_indent(self.lang().kw_close_curly, idb);
 
+        self.jump_scopes.pop();
         self.emit.close_brace_indent(self.lang().kw_close_curly, id);
         self.flush_eol_warnings();
         self.context.pop_mod();
@@ -635,13 +642,15 @@ pub fn count_unstructured_gotos(code: &str) -> usize {
 }
 
 impl PrintC {
-    /// A jump the target language cannot express.
+    /// A goto in a language without one.
     ///
-    /// The structurer manufactures `goto`s as its escape hatch, and Rust has no
-    /// form for one that is neither a `break` nor a `continue`. Rather than emit
-    /// a `goto` into a document called Rust -- which is what the reference
-    /// implementation does -- unlace emits a comment naming the construct plus a
-    /// **diverging** `panic!`.
+    /// Inside a region the goto plan opened for its target ([`crate::rustgotoblocks`]) the goto
+    /// is `break 'label` out of the labeled block that ends where the target starts, or
+    /// `continue 'label` of the labeled loop that starts there.
+    ///
+    /// Anywhere else Rust has no form for it, and rather than emit a `goto` into a document
+    /// called Rust -- which is what the reference implementation does -- unlace emits a comment
+    /// naming the construct plus a **diverging** `panic!`.
     ///
     /// Diverging because `!` coerces to any type, so a jump in expression or
     /// value position still type-checks and the document still parses. Loud
@@ -653,6 +662,24 @@ impl PrintC {
     /// reports through [`count_unstructured_gotos`].
     #[doc(hidden)]
     pub fn emit_unrepresentable_goto(&mut self, fd: &Funcdata, target: BlockId) {
+        let leaf = fd.sblocks_ref().get_front_leaf(target);
+        let open = self.jump_scopes.iter().rev().find_map(|scope| match scope {
+            JumpScope::Region { region, label, .. } if Some(region.target) == leaf => {
+                Some((region.kind, label.clone()))
+            }
+            _ => None,
+        });
+        if let Some((kind, label)) = open {
+            let keyword = match kind {
+                RegionKind::Block => self.lang().kw_break,
+                RegionKind::Loop => self.lang().kw_continue,
+            };
+            self.emit.print(keyword, SyntaxHighlight::KeywordColor);
+            self.emit.spaces(1, 0);
+            self.emit
+                .print(&format!("'{label}"), SyntaxHighlight::NoColor);
+            return;
+        }
         let name = self.block_label_name(fd, target);
         self.emit.print(
             &format!("/* {UNSTRUCTURED_GOTO_NOTE}{name} */"),
@@ -663,6 +690,60 @@ impl PrintC {
             &format!("{UNSTRUCTURED_GOTO_MARKER}{name}\")"),
             SyntaxHighlight::NoColor,
         );
+    }
+
+    /// The loop `blk`'s label, printed before its keyword, when the goto plan gives it one: a
+    /// `break`/`continue` of its own leaves through a region.
+    fn emit_loop_label(&mut self, fd: &Funcdata, blk: BlockId) -> Option<String> {
+        if !self.goto_plan.loop_labeled(blk) {
+            return None;
+        }
+        let name = self.block_label_name(fd, blk);
+        let base = format!("loop_{}", name.strip_prefix("label_").unwrap_or(&name));
+        // Nested loops can share a head; an inner label would shadow the outer one.
+        let mut label = base.clone();
+        let mut n = 1;
+        while self
+            .jump_scopes
+            .iter()
+            .any(|scope| matches!(scope, JumpScope::Loop(Some(open)) if *open == label))
+        {
+            n += 1;
+            label = format!("{base}_{n}");
+        }
+        self.emit
+            .print(&format!("'{label}:"), SyntaxHighlight::NoColor);
+        self.emit.spaces(1, 0);
+        Some(label)
+    }
+
+    /// After the keyword of a `break`/`continue`: the label of its loop when a region of the goto
+    /// plan lies between them. Rust refuses an unlabeled one inside a labeled block (E0695), and
+    /// a region's `loop` would capture it.
+    #[doc(hidden)]
+    pub fn emit_exit_label(&mut self) {
+        let mut crossed = false;
+        let mut label = None;
+        for scope in self.jump_scopes.iter().rev() {
+            match scope {
+                JumpScope::Region { .. } => crossed = true,
+                JumpScope::Loop(own) => {
+                    if crossed {
+                        debug_assert!(
+                            own.is_some(),
+                            "an exit leaves an unlabeled loop through a region"
+                        );
+                        label = own.clone();
+                    }
+                    break;
+                }
+            }
+        }
+        if let Some(label) = label {
+            self.emit.spaces(1, 0);
+            self.emit
+                .print(&format!("'{label}"), SyntaxHighlight::NoColor);
+        }
     }
 }
 
@@ -693,11 +774,13 @@ impl PrintC {
         let indent;
         if fd.sblocks_ref().block(blk).has_overflow_syntax() {
             self.emit.tag_line();
+            let label = self.emit_loop_label(fd, blk);
             self.emit.print("loop", SyntaxHighlight::KeywordColor);
             indent = self.emit.open_brace_indent(
                 self.lang().kw_open_curly,
                 to_emit_brace(self.options.brace_loop),
             );
+            self.jump_scopes.push(JumpScope::Loop(label));
             self.context.push_mod();
             self.context.set_mod(modifiers::NO_BRANCH);
             self.emit_block(fd, arch, cond_block);
@@ -729,6 +812,7 @@ impl PrintC {
         } else {
             self.emit_comment_block_tree(fd, cond_block);
             self.emit.tag_line();
+            let label = self.emit_loop_label(fd, blk);
             self.emit.tag_op(
                 self.lang().kw_while,
                 SyntaxHighlight::KeywordColor,
@@ -770,12 +854,14 @@ impl PrintC {
                 self.lang().kw_open_curly,
                 to_emit_brace(self.options.brace_loop),
             );
+            self.jump_scopes.push(JumpScope::Loop(label));
             self.flush_eol_warnings();
         }
         self.context.set_mod(modifiers::NO_BRANCH);
         let id2 = self.emit.begin_block(0);
         self.emit_block(fd, arch, fd.sblocks_ref().block(blk).get_block(1));
         self.emit.end_block(id2);
+        self.jump_scopes.pop();
         self.emit
             .close_brace_indent(self.lang().kw_close_curly, indent);
         self.context.pop_mod();

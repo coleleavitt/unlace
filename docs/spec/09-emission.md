@@ -3942,8 +3942,12 @@ What differs, and why each is a language fact rather than a preference:
   identifier speller. The tag preserves this distinction for both constant
   and variable highlighting. C and Go null atoms keep their existing tags.
 - **What Rust cannot express** is marked, never silently emitted. The structurer
-  manufactures `goto`s as its escape hatch and Rust has no form for one that is
-  neither a `break` nor a `continue`; those render as a comment plus a **diverging**
+  manufactures `goto`s as its escape hatch, and Rust has no `goto`. A goto whose
+  target starts later in the same statement list or in an enclosing one prints as
+  `break` out of a labeled block, and one whose target starts earlier as
+  `continue` of a labeled loop (*Gotos as labeled blocks* below). Any other goto,
+  one into an `if` arm, a loop body or a `match` arm that does not hold it,
+  renders as a comment plus a **diverging**
   `panic!("unlace: unstructured goto to <label>")`. Diverging so the document still
   type-checks in any position, loud so a reader cannot mistake it for a
   translation, and greppable because that count over a whole-binary render IS the
@@ -3951,6 +3955,67 @@ What differs, and why each is a language fact rather than a preference:
   `ifelseflatten` and `crossjumprevert` reduce. A genuine switch fall-through gets
   the same treatment: resolving it needs the next arm's body duplicated, which is
   a block-graph edit and not a printing decision.
+
+**Gotos as labeled blocks (`rustgotoblocks`).** Before a Rust body prints,
+`p9_emit/rustgotoblocks.rs (plan)` places a labeled region for each goto it can
+lower. A region sits between statements, so the plan works on the statements a
+list prints in order: a top list (an `Ls` or `Graph` that is not an item of
+another list) with the `Ls` items it prints inline taken apart. A goto's target
+starts where its front leaf starts. The plan resolves each goto in the lowest
+such sequence that holds the goto and a statement starting with the target:
+
+- the goto is in an earlier statement: a labeled block opens before the first
+  statement holding a goto to that target and closes before the target's
+  statement, and each goto prints `break 'label_<addr>;`:
+
+  ```rust
+  'label_19d0b: {
+    ...
+    if a1 != core::ptr::null_mut() {
+      v2 = (*a1).field_0x8;
+      ...
+      if v1 & 1 != 0 {
+        break 'label_19d0b;
+      }
+    }
+    v2 = 0;
+    ...
+  }
+// label_19d0b:
+  (*a0).field_0x0 = v2;
+  ```
+
+- the goto is in the target's statement or a later one: `'label_<addr>: loop {`
+  opens before the target's statement, the loop ends after the last statement
+  holding such a goto with `break 'label_<addr>;`, and each goto prints
+  `continue 'label_<addr>;`;
+- no sequence holds both (a goto into an `if` arm, a loop body or a `match` arm
+  from outside it): the goto keeps the marker.
+
+The regions of one sequence must nest. A block whose start falls inside another
+region starts earlier, around it; a loop whose end falls inside another region
+ends later, around it. A block that crosses a loop it cannot contain drops the
+loop, and that loop's gotos keep the marker. An unlabeled `break` or `continue`
+inside a labeled block does not compile (E0695), and inside a region's `loop` it
+would belong to that loop, so the loop it leaves prints a label of its own,
+`'loop_<addr>:`, and the jump names it. A `break` with no loop around it (a C
+`switch` exit, which a `match` cannot express either) would be captured by a
+region's `loop`, so that region is dropped. No region holds a `try` whose
+`catch` stays open to the end of the body (`itaniumeh`): the region would close
+inside the `catch`.
+
+`printc/gotoregions.rs (PrintC::begin_goto_flat)` starts the sequence when a top
+list prints all of its items one for one, and
+`printc/gotoregions.rs (PrintC::emit_list_entry)` closes and opens the regions
+before each statement. An inline `Ls` prints its items in place only when it
+would print them one for one anyway: one that prints a `try`, or whose statement
+the syntax tree rewrote, prints whole, and the regions that open or close inside
+it are dropped. A goto prints as a jump only when the printer finds a region for
+its target open around it, so a region that does not print leaves its gotos
+marked rather than wrong. Only a language whose goto form is `Unrepresentable`
+(Rust) builds a plan; C, Go and Java print exactly as before.
+`unstructured_gotos` (below) still counts the markers, so it counts the gotos
+with neither form.
 
 The contract is **`syn::parse_file` validity, not `rustc` compilation**, and
 `unlace-console/tests/verify_outlang_rust_syntax.rs` enforces exactly that by

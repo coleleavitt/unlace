@@ -294,3 +294,274 @@ fn a_string_literal_cannot_fake_the_marker() {
     let rendered = "  v1 = \"panic!(\\\"unlace: unstructured goto to label_1157\\\")\";\n";
     assert_eq!(count_unstructured_gotos(rendered), 0);
 }
+
+/// Labeled-block lowering of the structurer's gotos (`rustgotoblocks`), on structured bodies
+/// whose leaves print nothing, so the text is the jumps, the labels and the regions around them.
+mod goto_lowering {
+    use super::*;
+    use crate::block::{BlockKind, FlowBlock, block_flags, edge_flags};
+    use crate::context::ArchContext;
+    use std::rc::Rc;
+    use unlace_base::address::Address;
+    use unlace_base::error::{UnlaceError, UnlaceResult};
+    use unlace_base::space::{
+        AddrSpace, AddrSpaceManager, ConstantSpace, UniqueSpace, addrspace_flags, spacetype,
+    };
+    use unlace_sleigh::globalcontext::ContextInternal;
+    use unlace_sleigh::loadimage::LoadImage;
+    use unlace_sleigh::sleigh::Sleigh;
+
+    struct NoImage;
+    impl LoadImage for NoImage {
+        fn get_file_name(&self) -> &str {
+            "none"
+        }
+        fn load_fill(&mut self, _ptr: &mut [u8], _addr: &Address) -> UnlaceResult<()> {
+            Err(UnlaceError::data_unavail("none"))
+        }
+        fn get_arch_type(&self) -> Vec<u8> {
+            Vec::new()
+        }
+        fn adjust_vma(&mut self, _adjust: i64) {}
+    }
+
+    /// A function body under construction: leaves over empty basic blocks, collapsed into
+    /// structured blocks in the function's own structure graph.
+    struct Body {
+        fd: Funcdata,
+        root: BlockId,
+    }
+
+    impl Body {
+        fn new() -> Body {
+            let mut manage = AddrSpaceManager::new();
+            manage.insert_space(Rc::new(ConstantSpace::new())).unwrap();
+            manage
+                .insert_space(Rc::new(UniqueSpace::new(1, 0, false)))
+                .unwrap();
+            let ram = Rc::new(AddrSpace::new(
+                spacetype::IPTR_PROCESSOR,
+                "ram",
+                false,
+                8,
+                1,
+                2,
+                addrspace_flags::hasphysical,
+                1,
+                1,
+            ));
+            manage.insert_space(Rc::clone(&ram)).unwrap();
+            let glb = Rc::new(ArchContext::new(manage));
+            let mut fd =
+                Funcdata::new("f", "f", glb, Address::new(ram, 0x1000), 0x1000, 0x20).unwrap();
+            let sb = fd.sblocks_mut();
+            let root = sb.arena.insert(FlowBlock::new_kind(BlockKind::Graph));
+            sb.root = Some(root);
+            Body { fd, root }
+        }
+
+        /// A leaf; its label is `LAB_<index>`.
+        fn leaf(&mut self, index: i32) -> BlockId {
+            let bbroot = self.fd.bblocks_root_pub();
+            let bb = self.fd.bblocks_mut().new_block_basic(bbroot);
+            let sb = self.fd.sblocks_mut();
+            let leaf = sb
+                .arena
+                .insert(FlowBlock::new_kind(BlockKind::Copy { copy: Some(bb) }));
+            sb.add_block(self.root, leaf);
+            sb.block_mut(leaf).set_index(index);
+            leaf
+        }
+
+        /// A goto block of type `gototype` jumping to `target`, which becomes a label.
+        fn jump(&mut self, index: i32, target: BlockId, gototype: u32) -> BlockId {
+            let source = self.leaf(index);
+            let sb = self.fd.sblocks_mut();
+            sb.add_edge(source, target);
+            sb.block_mut(target)
+                .set_flag(block_flags::f_unstructured_targ);
+            let g = sb.new_block_goto(self.root, source);
+            if let BlockKind::Goto { gototype: ty, .. } = sb.block_mut(g).kind_mut() {
+                *ty = gototype;
+            }
+            g
+        }
+
+        fn goto(&mut self, index: i32, target: BlockId) -> BlockId {
+            self.jump(index, target, block_flags::f_goto_goto)
+        }
+
+        /// `if cond { goto target }` as one if-goto block, falling through to `next`.
+        fn if_goto(&mut self, index: i32, next: BlockId, target: BlockId) -> BlockId {
+            let cond = self.leaf(index);
+            let sb = self.fd.sblocks_mut();
+            sb.add_edge(cond, next);
+            sb.add_edge(cond, target);
+            sb.set_out_edge_flag(cond, 1, edge_flags::f_goto_edge);
+            sb.block_mut(target)
+                .set_flag(block_flags::f_unstructured_targ);
+            sb.new_block_if_goto(self.root, cond).unwrap()
+        }
+
+        fn list(&mut self, items: &[BlockId]) -> BlockId {
+            self.fd
+                .sblocks_mut()
+                .new_block_list(self.root, items)
+                .unwrap()
+        }
+
+        fn if_then(&mut self, index: i32, body: BlockId) -> BlockId {
+            let cond = self.leaf(index);
+            self.fd.sblocks_mut().new_block_if(self.root, cond, body)
+        }
+
+        fn inf_loop(&mut self, body: BlockId) -> BlockId {
+            self.fd.sblocks_mut().new_block_inf_loop(self.root, body)
+        }
+
+        fn render(&self, lang: OutLang) -> String {
+            let arch = crate::architecture::Architecture::new(
+                "t",
+                Sleigh::new(Box::new(NoImage), Box::new(ContextInternal::new())),
+            );
+            let mut print = PrintC::new();
+            print.out_lang = lang;
+            print.set_output_stream();
+            print.emit_function_body(&self.fd, &arch);
+            print.emit_mut().output_str().to_string()
+        }
+    }
+
+    #[test]
+    fn forward_goto_in_the_same_list_breaks_a_labeled_block() {
+        let mut b = Body::new();
+        let first = b.leaf(1);
+        let target = b.leaf(4);
+        let jump = b.goto(2, target);
+        let skipped = b.leaf(3);
+        b.list(&[first, jump, skipped, target]);
+        let c = b.render(OutLang::C);
+        assert!(c.contains("goto LAB_00000004;") && !c.contains('\''), "{c}");
+        let out = b.render(OutLang::Rust);
+        assert_eq!(
+            out,
+            "\n'LAB_00000004: {\n  break 'LAB_00000004;\n}\n// LAB_00000004:"
+        );
+    }
+
+    #[test]
+    fn forward_goto_from_a_nested_if_breaks_the_enclosing_list_block() {
+        let mut b = Body::new();
+        let target = b.leaf(9);
+        let after = b.leaf(3);
+        let jump = b.if_goto(2, after, target);
+        let lead = b.leaf(1);
+        let inner = b.list(&[lead, jump, after]);
+        let outer_if = b.if_then(5, inner);
+        let skipped = b.leaf(6);
+        b.list(&[outer_if, skipped, target]);
+        let out = b.render(OutLang::Rust);
+        assert_eq!(
+            out,
+            "\n'LAB_00000009: {\n  if  {\n    if  {\n      break 'LAB_00000009;\n    }\n  }\n}\n// LAB_00000009:"
+        );
+    }
+
+    #[test]
+    fn forward_goto_into_an_inline_list_breaks_a_labeled_block() {
+        let mut b = Body::new();
+        let target = b.leaf(3);
+        let jump = b.goto(1, target);
+        let mid = b.leaf(2);
+        let tail = b.list(&[mid, target]);
+        b.list(&[jump, tail]);
+        let out = b.render(OutLang::Rust);
+        assert_eq!(
+            out,
+            "\n'LAB_00000003: {\n  break 'LAB_00000003;\n}\n// LAB_00000003:"
+        );
+    }
+
+    #[test]
+    fn crossing_blocks_nest() {
+        let mut b = Body::new();
+        let first = b.leaf(4);
+        let second = b.leaf(5);
+        let to_first = b.goto(1, first);
+        let to_second = b.goto(2, second);
+        let mid = b.leaf(3);
+        b.list(&[to_first, to_second, mid, first, second]);
+        let out = b.render(OutLang::Rust);
+        assert_eq!(
+            out,
+            "\n'LAB_00000005: {\n  'LAB_00000004: {\n    break 'LAB_00000004;\n    break 'LAB_00000005;\n  }\n// LAB_00000004:\n}\n// LAB_00000005:"
+        );
+    }
+
+    #[test]
+    fn backward_goto_continues_a_labeled_loop() {
+        let mut b = Body::new();
+        let lead = b.leaf(1);
+        let target = b.leaf(2);
+        let mid = b.leaf(3);
+        let back = b.goto(4, target);
+        let tail = b.leaf(5);
+        b.list(&[lead, target, mid, back, tail]);
+        let out = b.render(OutLang::Rust);
+        assert_eq!(
+            out,
+            "\n'LAB_00000002: loop {\n// LAB_00000002:\n  continue 'LAB_00000002;\n  break 'LAB_00000002;\n}"
+        );
+    }
+
+    #[test]
+    fn a_loop_exit_inside_a_region_names_its_loop() {
+        let mut b = Body::new();
+        let target = b.leaf(1);
+        let exit_to = b.leaf(9);
+        let exit = b.jump(2, exit_to, block_flags::f_break_goto);
+        let back = b.goto(3, target);
+        let body = b.list(&[target, exit, back]);
+        let lp = b.inf_loop(body);
+        b.list(&[lp, exit_to]);
+        let out = b.render(OutLang::Rust);
+        assert_eq!(
+            out,
+            "\n// LAB_00000001:\n'loop_LAB_00000001: loop {\n  'LAB_00000001: loop {\n// LAB_00000001:\n    break 'loop_LAB_00000001;\n    continue 'LAB_00000001;\n    break 'LAB_00000001;\n  }\n}\n// LAB_00000009:"
+        );
+    }
+
+    #[test]
+    fn a_loop_region_never_captures_a_break_with_no_loop() {
+        let mut b = Body::new();
+        let target = b.leaf(1);
+        let exit_to = b.leaf(9);
+        let exit = b.jump(2, exit_to, block_flags::f_break_goto);
+        let back = b.goto(3, target);
+        b.list(&[target, exit, back, exit_to]);
+        let out = b.render(OutLang::Rust);
+        assert_eq!(count_unstructured_gotos(&out), 1, "{out}");
+        assert_eq!(
+            out,
+            "\n// LAB_00000001:\nbreak;\n/* unlace: unstructured goto to LAB_00000001 */ \
+             panic!(\"unlace: unstructured goto to LAB_00000001\");\n// LAB_00000009:"
+        );
+    }
+
+    #[test]
+    fn goto_into_a_sibling_block_keeps_the_marker() {
+        let mut b = Body::new();
+        let target = b.leaf(3);
+        let jump = b.goto(1, target);
+        let lead = b.leaf(2);
+        let inner = b.list(&[lead, target]);
+        let sibling = b.if_then(4, inner);
+        b.list(&[jump, sibling]);
+        let out = b.render(OutLang::Rust);
+        assert_eq!(count_unstructured_gotos(&out), 1, "{out}");
+        assert_eq!(
+            out,
+            "\n/* unlace: unstructured goto to LAB_00000003 */ panic!(\"unlace: unstructured goto to LAB_00000003\");\nif  {\n// LAB_00000003:\n}"
+        );
+    }
+}

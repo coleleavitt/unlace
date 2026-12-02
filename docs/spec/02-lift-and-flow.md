@@ -3240,12 +3240,20 @@ When the model is not admitted the branch is truncated to a `CALLIND` carrying
 **Model 4 — the table matched from its instructions** (`rawswitch.rs
 (JumpModelRaw)`, unlace, `option rawswitch`, default on; x86-64 only). When
 `jumptable.rs (JumpTable::recover_addresses)` fails with every model above, the
-bytes before the BRANCHIND (up to 40, fewer where the image starts closer to
+bytes before the BRANCHIND (up to 64, fewer where the image starts closer to
 the jump) are matched backward against gcc's and clang's PIC dispatch: `cmp $N,%idx; ja default`, `lea table(%rip),%base` (before or after
-the pair), `movslq (%base,%idx,4),%dst`, `add %base,%dst`, `jmp *%dst` (with
-`notrack` or a REX prefix). The table's `N + 1` rows are offsets from its start;
+the pair), `movslq (%base,%idx,4),%row`, `add` of the row and the base in
+either register (gcc writes the row into the jump's register, clang adds it
+into the base's), `jmp *%dst` (with `notrack` or a REX prefix). clang `-O0`
+bounds the index before it spills and reloads it: `mov %s,slot(%rbp)`, `sub` or
+`cmp $N,%r`, `ja default`, then `mov slot(%rbp),%idx` before or after the `lea`.
+The reload must read the spill's slot, and the spilled register must hold the
+bounded value: it is the bounded register stored before the `sub`, or a
+register-to-register `mov` joins the two ahead of the bound (and ahead of the
+spill when the spill stores the copy). The spill, the bound and the copy may come
+in any order otherwise. The table's `N + 1` rows are offsets from its start;
 each target must lie within `0xffff` of the jump and there must be two distinct
-targets, else nothing is installed. The window reads at most 40 bytes back and
+targets, else nothing is installed. The window reads at most 64 bytes back and
 stops at the first unmapped byte, so a dispatch near the start of the image still
 matches. This is IDA's idiom matcher, and it is what the data flow cannot give
 when the index is a constant on the only path into the dispatch: zlib's

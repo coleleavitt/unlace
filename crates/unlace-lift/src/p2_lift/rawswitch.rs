@@ -11,6 +11,17 @@
 //!   jmp  *%rax                        (notrack, or a REX register)
 //! ```
 //!
+//! and clang `-O0` spills the index first and bounds the spilled register:
+//!
+//! ```text
+//!   mov  %rax,slot(%rbp) ; sub $N,%rax ; ja default
+//!   mov  slot(%rbp),%rcx ; lea table(%rip),%rax   (either order)
+//!   movslq (%rax,%rcx,4),%rcx ; add %rcx,%rax ; jmp *%rax
+//! ```
+//!
+//! where the row is added into the base's register rather than the base into
+//! the row's.
+//!
 //! The table holds `N + 1` offsets from its own start. The value-range models read
 //! the index from the data flow, which can make it a constant: zlib's
 //! `inflateBack` sets `state->mode = TYPE` just before its `switch (state->mode)`,
@@ -100,7 +111,8 @@ fn match_jmp(w: &Window, end: isize) -> Option<(isize, u8)> {
     Some((start, reg(modrm, rex_b)))
 }
 
-/// `add %base,%dst` (REX.W 01 or 03, register form) ending at `end`.
+/// `add %other,%dst` (REX.W 01 or 03, register form) ending at `end`: its
+/// start and the other register.
 fn match_add(w: &Window, end: isize, dst: u8) -> Option<(isize, u8)> {
     let (rex, op, modrm) = (w.at(end - 3)?, w.at(end - 2)?, w.at(end - 1)?);
     if rex & 0xf8 != 0x48 || modrm >> 6 != 3 {
@@ -195,20 +207,154 @@ pub fn match_dispatch(bytes: &[u8], jmp: uintb, len: usize) -> Option<RawTable> 
     if jstart != 0 {
         return None;
     }
-    let (astart, base) = match_add(&w, jstart, dst)?;
-    let (mstart, idx) = match_movslq(&w, astart, dst, base)?;
-    let (table, bound) = if let Some((lstart, table)) = match_lea(&w, mstart, base, jmp) {
-        // cmp ; ja ; lea
-        let jastart = match_ja(&w, lstart)?;
-        (table, match_cmp(&w, jastart, idx)?.1)
-    } else {
-        // lea ; cmp ; ja
-        let jastart = match_ja(&w, mstart)?;
-        let (cstart, bound) = match_cmp(&w, jastart, idx)?;
-        (match_lea(&w, cstart, base, jmp)?.1, bound)
-    };
+    // The row is added to the table base in either register: `movslq` writes
+    // the jump's register (gcc) or the one added into it (clang).
+    let (astart, other) = match_add(&w, jstart, dst)?;
+    let (mstart, idx, base) = match_movslq(&w, astart, dst, other)
+        .map(|(m, i)| (m, i, other))
+        .or_else(|| match_movslq(&w, astart, other, dst).map(|(m, i)| (m, i, dst)))?;
+    let (table, bound) = match_bounded(&w, mstart, base, idx, jmp)
+        .or_else(|| match_spilled(&w, mstart, base, idx, jmp))?;
     let rows = bound.checked_add(1)?;
     (2..=MAX_ROWS).contains(&rows).then_some(RawTable { table, rows })
+}
+
+/// The register-bound dispatch ending at `mstart`: its table and bound.
+fn match_bounded(
+    w: &Window,
+    mstart: isize,
+    base: u8,
+    idx: u8,
+    jmp: uintb,
+) -> Option<(uintb, uintb)> {
+    if let Some((lstart, table)) = match_lea(w, mstart, base, jmp) {
+        // cmp ; ja ; lea
+        let jastart = match_ja(w, lstart)?;
+        return Some((table, match_cmp(w, jastart, idx)?.1));
+    }
+    // lea ; cmp ; ja
+    let jastart = match_ja(w, mstart)?;
+    let (cstart, bound) = match_cmp(w, jastart, idx)?;
+    Some((match_lea(w, cstart, base, jmp)?.1, bound))
+}
+
+/// clang `-O0`'s dispatch ending at `mstart`, whose index goes through a stack
+/// slot: `mov %s,slot(%rbp)` and `sub` or `cmp $N,%r` (with a `mov` joining `r`
+/// and `s` when they differ), `ja`, then `mov slot(%rbp),%idx` and the `lea` in
+/// either order.
+fn match_spilled(
+    w: &Window,
+    mstart: isize,
+    base: u8,
+    idx: u8,
+    jmp: uintb,
+) -> Option<(uintb, uintb)> {
+    let (top, table, slot) = if let Some((lstart, table)) = match_lea(w, mstart, base, jmp) {
+        let (rstart, reg, slot) = match_rbp_mov(w, lstart, 0x8b)?;
+        (reg == idx).then_some((rstart, table, slot))?
+    } else {
+        let (rstart, reg, slot) = match_rbp_mov(w, mstart, 0x8b)?;
+        let (lstart, table) = match_lea(w, rstart, base, jmp)?;
+        (reg == idx).then_some((lstart, table, slot))?
+    };
+    let mut end = match_ja(w, top)?;
+    // Walk back over the spill, the bound and the copy, in whatever order
+    // the compiler placed them; `step` numbers them from the `ja` back.
+    let mut bound: Option<(usize, u8, uintb)> = None;
+    let mut spill: Option<(usize, u8)> = None;
+    let mut copy: Option<(usize, u8, u8)> = None;
+    for step in 0..3 {
+        if bound.is_none()
+            && let Some((start, r, n)) = match_bound(w, end)
+        {
+            bound = Some((step, r, n));
+            end = start;
+        } else if spill.is_none()
+            && let Some((start, s, at)) = match_rbp_mov(w, end, 0x89)
+            && at == slot
+        {
+            spill = Some((step, s));
+            end = start;
+        } else if copy.is_none()
+            && let Some((start, a, b)) = match_reg_copy(w, end)
+        {
+            copy = Some((step, a, b));
+            end = start;
+        } else {
+            break;
+        }
+        if let (Some(b), Some(s)) = (bound, spill)
+            && b.1 == s.1
+        {
+            break;
+        }
+    }
+    let ((bstep, r, n), (sstep, s)) = (bound?, spill?);
+    if s == r {
+        // The spilled register is the bounded one: it is stored before `sub`.
+        return (sstep > bstep).then_some((table, n));
+    }
+    // Otherwise a copy joins the two before the bound, and before the spill
+    // when the spill stores the copy.
+    let (cstep, src, dst) = copy?;
+    let joins = (src, dst) == (r, s) || (src, dst) == (s, r);
+    (joins && cstep > bstep && (dst != s || cstep > sstep)).then_some((table, n))
+}
+
+/// A 64-bit `mov` between a register and `disp(%rbp)` ending at `end` (`0x8b`
+/// loads, `0x89` stores): its start, register and displacement.
+fn match_rbp_mov(w: &Window, end: isize, op: u8) -> Option<(isize, u8, i32)> {
+    let form = |start: isize, mod_bits: u8| -> Option<(isize, u8)> {
+        let (rex, o, modrm) = (w.at(start)?, w.at(start + 1)?, w.at(start + 2)?);
+        (rex & 0xfb == 0x48 && o == op && modrm & 0xc7 == mod_bits)
+            .then(|| (start, reg(modrm >> 3, rex & 4 != 0)))
+    };
+    if let Some((start, r)) = form(end - 4, 0x45) {
+        return Some((start, r, w.at(end - 1)? as i8 as i32));
+    }
+    let (start, r) = form(end - 7, 0x85)?;
+    Some((start, r, w.i32_at(end - 4)?))
+}
+
+/// `sub` or `cmp $N,%r` ending at `end`: its start, `r` and `N`.
+fn match_bound(w: &Window, end: isize) -> Option<(isize, u8, uintb)> {
+    let with_rex = |start: isize| -> (isize, bool) {
+        match w.at(start - 1) {
+            Some(r) if r & 0xf0 == 0x40 => (start - 1, r & 1 != 0),
+            _ => (start, false),
+        }
+    };
+    let bounding = |modrm: u8| modrm >> 6 == 3 && matches!((modrm >> 3) & 7, 5 | 7);
+    if w.at(end - 3) == Some(0x83) && bounding(w.at(end - 2)?) {
+        let (start, rex_b) = with_rex(end - 3);
+        let n = w.at(end - 1)? as i8 as i64 as uintb;
+        return Some((start, reg(w.at(end - 2)?, rex_b), n));
+    }
+    if w.at(end - 6) == Some(0x81) && bounding(w.at(end - 5)?) {
+        let (start, rex_b) = with_rex(end - 6);
+        let n = w.i32_at(end - 4)? as i64 as uintb;
+        return Some((start, reg(w.at(end - 5)?, rex_b), n));
+    }
+    if matches!(w.at(end - 5), Some(0x2d | 0x3d)) {
+        let (start, _) = with_rex(end - 5);
+        return Some((start, 0, w.i32_at(end - 4)? as i64 as uintb));
+    }
+    None
+}
+
+/// A register-to-register `mov` (32- or 64-bit) ending at `end`: its start,
+/// source and destination.
+fn match_reg_copy(w: &Window, end: isize) -> Option<(isize, u8, u8)> {
+    let (op, modrm) = (w.at(end - 2)?, w.at(end - 1)?);
+    if !matches!(op, 0x89 | 0x8b) || modrm >> 6 != 3 {
+        return None;
+    }
+    let (start, rex) = match w.at(end - 3) {
+        Some(rex) if rex & 0xf0 == 0x40 => (end - 3, rex),
+        _ => (end - 2, 0),
+    };
+    let (r, m) = (reg(modrm >> 3, rex & 4 != 0), reg(modrm, rex & 1 != 0));
+    Some(if op == 0x89 { (start, r, m) } else { (start, m, r) })
 }
 
 /// The `rawswitch` model: a table matched from its instructions.
@@ -342,7 +488,7 @@ fn raw_destinations(fd: &Funcdata, indop: OpId) -> Option<Vec<uintb>> {
         return None;
     }
     let jmp = at.get_offset();
-    const BACK: uintb = 40;
+    const BACK: uintb = 64;
     let byte = |off: uintb| {
         arch.get_load_image_value(&Address::new(Rc::clone(&spc), off), 1)
             .ok()

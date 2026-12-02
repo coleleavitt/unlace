@@ -2399,10 +2399,14 @@ impl Action for ActionReturnRecovery {
                 };
                 if crate::passthrough::returns_tail_result(data, vn, &taddr, tsize)
                     || crate::cachereturn::returns_cached(data, &return_ops, slot, &taddr, tsize)
+                    || crate::allocreturn::returns_alloc(data, &return_ops, slot, &taddr, tsize)
                 {
                     active.get_trial_mut(i).mark_active();
                     self.base.count += 1;
                     continue;
+                }
+                for s in crate::allocreturn::take_debug() {
+                    data.warning_header(&s);
                 }
                 // ancestorReal.execute(op,slot,&trial,false) &&
                 //   data.ancestorOpUse(maxancestor,vn,op,trial,0,0)

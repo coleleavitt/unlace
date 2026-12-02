@@ -3,6 +3,7 @@
 //! Stage-aligned module group; declared flatly at the crate root via re-export in
 //! `lib.rs` so public paths (`unlace_decomp::<module>`) are unchanged.
 
+pub mod allocreturn; // (unlace) an allocation that escapes only through the RETURN is the return value
 pub mod callbacktype; // (unlace) a callback takes the prototype of the slot it is passed to
 pub mod calleearitylive; // (unlace) extend a partial argument list when the callee body agrees
 pub mod calleefilledarg; // (unlace) a register the callee loads itself is no slot, and no evidence about the slots after it

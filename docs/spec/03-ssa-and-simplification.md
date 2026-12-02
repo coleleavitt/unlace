@@ -4079,10 +4079,18 @@ because the direction flag is set does not match), store one element through
 the destination, and either load that element through the source (`movs`) or
 store a value defined before the loop (`stos`). Nothing outside the loop may
 read a value `B` computes. A destination in the function's own frame (the stack
-pointer plus a constant, through copies) is declined: the builtin is placed
-after heritage, so the frame locations it writes would have no definition at
-it, and the merge could fold a value stored into the buffer after the fill into
-a variable that held it before. A frame location heritage did guard the element
+pointer plus a constant, through copies) is declined unless the count enters as
+a constant and every varnode of the stack space that overlaps the bytes the loop
+writes is either a location heritage guards the element store for or is defined
+after the loop (in a block `H` dominates, other than `H` and `B`): the builtin
+is placed after heritage, so a frame location heritage tracks there would have
+no definition at it, and the merge could fold a value stored into the buffer
+after the fill into a variable that held it before. A buffer reached through
+LOADs and STOREs and written directly only after the fill (gcc's
+`int f[1000] = {0}; f[1] = 1;` zeroed by `rep stosq` from the adjusted stack
+pointer, then indexed) has no such location, and the builtin's call flag keeps
+the other accesses in order; a slot read directly after the fill without a
+later write (its input reaches the read) keeps the loop. A frame location heritage did guard the element
 store with (an `INDIRECT` on the store and a phi in `H`, for an address-taken
 local a heap destination might alias) is kept: the rewrite gives it an
 `INDIRECT` on the builtin, so a read of it after the loop still sees the write.
@@ -4147,7 +4155,11 @@ returned, which keeps its loop; the x86-64 file adds a gcc 15 `-O2` fill of a
 global `map address` names, which prints `builtin_memset(gfill,0,0x80)`.
 `unlace-cli/tests/repstring_round_trip.rs`
 compiles the printed x86-64 functions beside the source and checks they compute
-the same values.
+the same values. The recompile prelude
+(`decompile_drive.rs (RECOMPILE_STRING_BUILTINS)`) defines `builtin_memcpy`,
+`builtin_memset` and `builtin_memcmp` as the compiler's builtins and
+`builtin_memset16`/`32`/`64` as element loops, so a printed body that calls them
+builds.
 
 
 **Unrolled copies** (`option copyrun`, default **on**) —

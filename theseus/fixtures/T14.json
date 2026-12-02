@@ -1,0 +1,20 @@
+[
+  {
+    "thread": "T14",
+    "root_cause": "gcc zeroes a local array (`int map[256] = {0}`) with `rep stosq` from the adjusted stack pointer, and repstring declined every frame destination, so the fill printed as a store loop; the recompile prelude also never defined the builtin_mem* names the collapsed form prints.",
+    "c_source": "__attribute__((noinline, noipa)) int distinct(const unsigned char *s) {\n    int seen[256] = {0};\n    int n = 0;\n    for (; *s; s++) {\n        if (!seen[*s]) {\n            seen[*s] = 1;\n            n++;\n        }\n    }\n    return n;\n}\nint main(void) { return distinct((const unsigned char *)\"abcab\") != 3; }\n",
+    "function": "distinct",
+    "opt": "O1",
+    "compiler": "gcc"
+  },
+  {
+    "thread": "T14",
+    "root_cause": "gcc zeroes a local array (`int map[256] = {0}`) with `rep stosq` from the adjusted stack pointer, and repstring declined every frame destination, so the fill printed as a store loop; the recompile prelude also never defined the builtin_mem* names the collapsed form prints.",
+    "case_id": "humaneval/055-c-gcc-O1"
+  },
+  {
+    "thread": "T14",
+    "root_cause": "gcc zeroes a local array (`int map[256] = {0}`) with `rep stosq` from the adjusted stack pointer, and repstring declined every frame destination, so the fill printed as a store loop; the recompile prelude also never defined the builtin_mem* names the collapsed form prints.",
+    "case_id": "humaneval/016-c-gcc-O0"
+  }
+]

@@ -3522,6 +3522,21 @@ pub const RECOMPILE_FLOAT_NAMES: &str = "#undef NAN\n\
      #define ABS(x) _Generic((x), float: __builtin_fabsf, long double: __builtin_fabsl, \
      default: __builtin_fabs)(x)\n";
 
+/// The recompile prelude's copy, fill and compare builtins (`repstring`,
+/// `copyrun`): `builtin_memcpy`, `builtin_memset` and `builtin_memcmp` take the
+/// C library's arguments and are the compiler's builtins of those names;
+/// `builtin_memset16`/`32`/`64(dst, value, n)` store `value` into `n` elements
+/// of 2, 4 or 8 bytes.
+pub const RECOMPILE_STRING_BUILTINS: &str = "#define builtin_memcpy __builtin_memcpy\n\
+     #define builtin_memset __builtin_memset\n\
+     #define builtin_memcmp __builtin_memcmp\n\
+     static void __attribute__((unused)) builtin_memset16(void *d, unsigned short v, \
+     __SIZE_TYPE__ n) { unsigned short *p = d; while (n--) *p++ = v; }\n\
+     static void __attribute__((unused)) builtin_memset32(void *d, unsigned int v, \
+     __SIZE_TYPE__ n) { unsigned int *p = d; while (n--) *p++ = v; }\n\
+     static void __attribute__((unused)) builtin_memset64(void *d, unsigned long long v, \
+     __SIZE_TYPE__ n) { unsigned long long *p = d; while (n--) *p++ = v; }\n";
+
 /// (unlace) The generated recompile prelude for a `unlace decompile-project` `.h`:
 /// C typedefs for the architecture's interned **core** scalar types (`uint4`,
 /// `int8`, `float8`, …, spelled per standard C — 8-byte integers always use
@@ -3543,6 +3558,7 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // The stack allocation a body prints as a call that is not a function.
     out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
     out.push_str(RECOMPILE_FLOAT_NAMES);
+    out.push_str(RECOMPILE_STRING_BUILTINS);
     // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
     // `vaddq_s32`) and names their vector types (`__m128`, `int32x4_t`); the
     // header that declares them only exists on a host of the target's family.

@@ -62,6 +62,52 @@ fn the_float_names_serve_the_nan_test_and_the_constants_in_one_body() {
     let _ = std::fs::remove_file(executable);
 }
 
+/// A body that calls the copy, fill and compare builtins `repstring` prints
+/// compiles against the prelude and computes what the instructions did, under
+/// GCC and Clang, C89 and C11.
+#[test]
+fn the_string_builtins_compile_and_fill_copy_and_compare() {
+    use std::process::Command;
+    let source = format!(
+        "{}\nint run(void) {{\n  int a[8], b[8]; unsigned short h[4]; unsigned long long q[2];\n  \
+         builtin_memset(a,0,sizeof a);\n  builtin_memcpy(b,a,sizeof a);\n  \
+         builtin_memset32(a,7,8);\n  builtin_memset16(h,0x102,4);\n  \
+         builtin_memset64(q,0x1122334455667788ULL,2);\n  \
+         return builtin_memcmp(a,b,sizeof a) > 0 && b[7] == 0 && a[7] == 7 && h[3] == 0x102 \
+         && q[1] == 0x1122334455667788ULL;\n}}\n\
+         int main(void) {{\n  return !run();\n}}\n",
+        super::RECOMPILE_STRING_BUILTINS
+    );
+    let name = format!("unlace-string-builtins-{}", std::process::id());
+    let stem = std::env::temp_dir().join(name);
+    let file = stem.with_extension("c");
+    let executable = stem.with_extension("exe");
+    std::fs::write(&file, source).unwrap();
+    for compiler in ["gcc", "clang"] {
+        if Command::new(compiler).arg("--version").output().is_err() {
+            continue;
+        }
+        for standard in ["-std=gnu89", "-std=c11"] {
+            let built = Command::new(compiler)
+                .args([standard, "-Wall", "-Werror", "-O0"])
+                .arg(&file)
+                .arg("-o")
+                .arg(&executable)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "{compiler} {standard}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let run = Command::new(&executable).output().unwrap();
+            assert!(run.status.success(), "{compiler} {standard}");
+        }
+    }
+    let _ = std::fs::remove_file(file);
+    let _ = std::fs::remove_file(executable);
+}
+
 #[test]
 fn aggregate_stack_storage_accepts_only_fully_contained_pieces() {
     assert!(stack_storage_contains(-88, 32, -88, 8));

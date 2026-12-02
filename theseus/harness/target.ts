@@ -12,7 +12,8 @@
 //      unlace's, and says whether unlace's output is wrong or worse, naming the defect as an
 //      aspect and a category. That pair is the fingerprint.
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
 import { caseById, type CorpusCase, sample } from "./corpus.ts";
@@ -50,17 +51,24 @@ interface Decompiled {
   error?: string;
 }
 
+let decompiles = 0;
+
 async function decompile(unlace: string, binary: string, address: string): Promise<Decompiled> {
+  // The JSON goes to a file: unlace's notes on stderr (a Rust body's unstructured gotos) would otherwise follow it and spoil the parse.
+  const out = join(tmpdir(), `theseus-decompile-${process.pid}-${decompiles++}.json`);
+  const cmd = [unlace, "decompile", binary, address, "--addr", "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"];
   // A kept build may come from a worktree that is gone, and unlace finds its specs through the checkout it was built in.
-  const r = await run([unlace, "decompile", binary, address, "--addr", "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"], { cwd: "/tmp", tail: 100_000, env: SPECS_ENV });
+  const r = await run(["sh", "-c", `"$@" > ${out}`, "sh", ...cmd], { cwd: "/tmp", tail: 40, env: SPECS_ENV });
   try {
-    const j = JSON.parse(r.output.slice(r.output.indexOf("{")));
+    const j = JSON.parse(readFileSync(out, "utf8"));
     const f = j.functions?.[0];
     if (j.error || !f) return { ok: false, text: r.output.slice(-2000), error: String(j.error ?? "no function") };
     if (f.error) return { ok: false, text: f.code ?? "", error: String(f.error) };
     return { ok: true, text: f.code };
   } catch {
     return { ok: false, text: r.output.slice(-2000), error: r.output.split("\n").filter(Boolean).slice(-3).join(" ") || "no output" };
+  } finally {
+    rmSync(out, { force: true });
   }
 }
 
@@ -206,11 +214,102 @@ function recompileFailure(t: ExecResult): Divergence {
   return { step: "recompile", label: t.errorClass ?? "build_error", pieceIndex: 0, pieceCount: 0, legacyText: null, portText: t.detail.slice(0, 2000), relation: "recompile_fails", legacyLen: 0, portLen: 0, firstDiffByte: 0 };
 }
 
+/**
+ * unlace's contract for Rust output is that it parses (docs/spec/09-emission.md,
+ * "syn::parse_file validity, not rustc compilation"). rustfmt runs rustc's own
+ * parser; its first parse error, as a class, is the defect.
+ */
+async function rustParseError(text: string): Promise<{ label: string; output: string } | null> {
+  const r = await run(["rustfmt", "--edition", "2024", "--emit", "stdout"], { cwd: "/tmp", input: new TextEncoder().encode(text), tail: 60 });
+  if (r.ok) return null;
+  const first = r.output.split("\n").find((l) => /^error(\[E\d+\])?:/.test(l));
+  if (!first) return null; // rustfmt's own failures (error[internal]) are not parse errors
+  const label = first.replace(/^error(\[E\d+\])?:\s*/, "").replace(/`[^`]*`/g, "X").replace(/[^A-Za-z_ ]/g, " ").trim().split(/\s+/).slice(0, 8).join("_").toLowerCase();
+  return { label: `rust_parse_${label}`, output: r.output };
+}
+
+/**
+ * A compiler error as a class. Quoted names become X, except the kinds unlace
+ * prints for a whole class of output (dat_/sub_/struct_ names, Ghidra-style
+ * piece members, p-code helpers); numbers become N, but "expected 0" (a
+ * prototype with no parameters) stays apart from a real arity mismatch.
+ */
+function compileErrorClass(message: string): string {
+  return message
+    .replace(/;?\s*did you mean [‘'`][^’'`]*[’'`]\??/g, "")
+    .replace(/expected 0,/g, "expected none,")
+    .replace(/[‘'`]_\d+_\d+_[’'`]/g, " piece_member ")
+    .replace(/[‘'`](dat|sub|struct)_[0-9a-f]+[’'`]/g, (_, kind: string) => ` ${kind}_N `)
+    .replace(/[‘'`]([A-Z][A-Z0-9_]*)[’'`]/g, (_, name: string) => ` ${name.replace(/\d+/g, "N")} `)
+    .replace(/[‘'`][^’'`]*[’'`]/g, " X ")
+    .replace(/\d+/g, "N")
+    .replace(/[^A-Za-z_ ]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 10)
+    .join("_")
+    .toLowerCase();
+}
+
+/**
+ * A whole program: every function decompiled into one project, every file
+ * compiled. On traffic the most frequent class of compile error is the defect;
+ * with a thread's hint, the defect is that thread's class while any of it is left.
+ */
+async function evaluateProgram(c: CorpusCase, build: Build, scratch: string, hint?: CheckHint): Promise<{ d: Divergence | null; report: string[] }> {
+  const dir = join(scratch, `program-${judgeKey([build.id, c.id])}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const project = join(dir, "p");
+  const dp = await run([build.artifact, "decompile-project", c.binary, "-o", project, "--max-fn-seconds", "20"], { cwd: dir, env: SPECS_ENV, tail: 40 });
+  const files = existsSync(project) ? readdirSync(project).filter((f) => f.endsWith(".c")) : [];
+  if (!dp.ok || files.length === 0) {
+    rmSync(dir, { recursive: true, force: true });
+    return { d: failure({ ok: false, text: dp.output, error: `decompile-project failed: ${dp.output.split("\n").slice(-2).join(" ")}` }), report: [`--- unlace decompile-project ---`, dp.output] };
+  }
+  const functions = existsSync(join(project, "index.jsonl")) ? readFileSync(join(project, "index.jsonl"), "utf8").split("\n").filter(Boolean).length : 0;
+  const errors: string[] = [];
+  for (const f of files) {
+    const r = await run(["cc", "-fsyntax-only", "-w", "-std=gnu11", "-I", project, join(project, f)], { cwd: project, tail: 1_000_000 });
+    errors.push(...r.output.split("\n").filter((l) => / error: /.test(l)));
+  }
+  rmSync(dir, { recursive: true, force: true });
+  const head = `${c.id}: ${functions} functions decompiled into one project (${files.length} file${files.length === 1 ? "" : "s"}), compiled with cc -fsyntax-only -std=gnu11`;
+  if (errors.length === 0) return { d: null, report: [head, "no compile errors"] };
+  const byClass = new Map<string, string[]>();
+  for (const e of errors) {
+    const cls = compileErrorClass(e.replace(/^.*? error: /, ""));
+    byClass.set(cls, [...(byClass.get(cls) ?? []), e]);
+  }
+  const ranked = [...byClass].sort((a, b) => b[1].length - a[1].length);
+  const asked = hint?.fingerprint?.step === "project" ? hint.fingerprint.piece : undefined;
+  if (asked && !byClass.has(asked)) return { d: null, report: [head, `none of ${asked} is left; ${errors.length} other compile errors:`, ...ranked.slice(0, 10).map(([cls, es]) => `  ${String(es.length).padStart(5)}  ${cls}`)] };
+  const [top, examples] = asked ? [asked, byClass.get(asked)!] : ranked[0]!;
+  const report = [
+    head,
+    `${errors.length} compile errors in ${byClass.size} classes; the defect is ${asked ? "this thread's class" : "the most frequent"}:`,
+    ...ranked.slice(0, 10).map(([cls, es]) => `  ${String(es.length).padStart(5)}  ${cls}`),
+    "",
+    `examples of ${top}:`,
+    ...examples.slice(0, 5).map((e) => `  ${e.replace(/^.*\/p\//, "")}`),
+  ];
+  const d: Divergence = { step: "project", label: top, pieceIndex: 0, pieceCount: 0, legacyText: null, portText: report.slice(1).join("\n").slice(0, 2000), relation: "recompile_fails", legacyLen: 0, portLen: 0, firstDiffByte: 0 };
+  return { d, report };
+}
+
 /** Every oracle for one case on one build. */
 async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: CheckHint): Promise<{ d: Divergence | null; report: string[] }> {
+  if (c.whole) return evaluateProgram(c, build, scratch, hint);
   const out = await decompile(build.artifact, c.binary, c.address);
   const report = [`--- unlace (this build) ---`, out.text];
   if (!out.ok) return { d: failure(out), report: [...report, "", `unlace failed: ${out.error}`] };
+  if (c.language === "rust") {
+    const bad = await rustParseError(out.text);
+    if (bad) {
+      report.push("", "--- rustc's parser (rustfmt) on unlace's Rust ---", bad.output);
+      return { d: { step: "rust_parse", label: bad.label, pieceIndex: 0, pieceCount: 0, legacyText: null, portText: bad.output.slice(0, 2000), relation: "recompile_fails", legacyLen: 0, portLen: 0, firstDiffByte: 0 }, report };
+    }
+  }
   const tests = c.exec ? await execCase(build.artifact, c, scratch, SPECS_ENV) : undefined;
   if (tests && tests.status !== "skipped") report.push("", `--- tests ---`, tests.status, tests.detail.slice(0, 1500));
   if (tests?.status === "build_error") return { d: recompileFailure(tests), report };
@@ -358,10 +457,11 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
       cc = r.case!;
     }
     const { d, report } = await evaluate(cc, build, scratch, hint);
-    const refs = [`--- IDA 9.5 ---`, refText(cc.refs?.ida, cc.address) ?? "(not available)", "", `--- Ghidra 12.1 ---`, refText(cc.refs?.ghidra, cc.address) ?? "(not available)"];
-    const head = `${cc.id}: ${cc.language}${cc.compiler ? `, ${cc.compiler} -${cc.opt}` : ""}; ${cc.function ?? "function"} at ${cc.address} of ${cc.binary}`;
+    const refs = cc.whole ? [] : [`--- IDA 9.5 ---`, refText(cc.refs?.ida, cc.address) ?? "(not available)", "", `--- Ghidra 12.1 ---`, refText(cc.refs?.ghidra, cc.address) ?? "(not available)", ""];
+    const what = cc.whole ? "the whole program" : `${cc.function ?? "function"} at ${cc.address}`;
+    const head = `${cc.id}: ${cc.language}${cc.compiler ? `, ${cc.compiler} -${cc.opt}` : ""}; ${what} of ${cc.binary}`;
     const fp = d ? fingerprint(d) : null;
-    return { match: fp === null, fingerprint: fp, report: [head, "", ...(cc.source ? ["--- source ---", cc.source, ""] : []), ...refs, "", ...report, fingerprintLine(fp)].join("\n") };
+    return { match: fp === null, fingerprint: fp, report: [head, "", ...(cc.source ? ["--- source ---", cc.source, ""] : []), ...refs, ...report, fingerprintLine(fp)].join("\n") };
   },
   // The reach check: the branch against main on functions with tests, and on one whole program.
   async reach(main, branch, { scratch }) {

@@ -3558,7 +3558,11 @@ pub fn recompile_pcode_helpers() -> String {
         if matches!(n, 1 | 2 | 4 | 8 | 16) {
             format!("(({})({e}))", unsigned(n))
         } else {
-            format!("(({})({e}) & 0x{:x}ULL)", unsigned(n), (1u64 << (8 * n)) - 1)
+            format!(
+                "(({})({e}) & 0x{:x}ULL)",
+                unsigned(n),
+                (1u64 << (8 * n)) - 1
+            )
         }
     }
     // The operand `x` read as an `n`-byte unsigned value: its bits, so a
@@ -3602,7 +3606,11 @@ pub fn recompile_pcode_helpers() -> String {
             if a < b {
                 define(
                     b > 8,
-                    format!("#define ZEXT{a}{b}(x) (({}){})\n", unsigned(b), read("x", a)),
+                    format!(
+                        "#define ZEXT{a}{b}(x) (({}){})\n",
+                        unsigned(b),
+                        read("x", a)
+                    ),
                 );
                 // Move the value's sign bit to the top of a wide signed type,
                 // then shift back arithmetically.
@@ -3618,7 +3626,10 @@ pub fn recompile_pcode_helpers() -> String {
                         read("x", a)
                     )
                 };
-                define(b > 8, format!("#define SEXT{a}{b}(x) (({}){value})\n", signed(b)));
+                define(
+                    b > 8,
+                    format!("#define SEXT{a}{b}(x) (({}){value})\n", signed(b)),
+                );
             }
         }
         let wide_form = a > 8;

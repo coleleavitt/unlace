@@ -279,7 +279,9 @@ fn stale_low_at(data: &Funcdata, vn: VarnodeId, depth: u32) -> Option<Low> {
         }
         OpCode::CPUI_INT_OR => {
             let c = constant(p.get_in(1)?)?;
-            let and = data.obank().get(data.vbank().get(p.get_in(0)?)?.get_def()?)?;
+            let and = data
+                .obank()
+                .get(data.vbank().get(p.get_in(0)?)?.get_def()?)?;
             let mask = unlace_base::address::calc_mask(size) & !0xff;
             let masked = and.code() == OpCode::CPUI_INT_AND && constant(and.get_in(1)?)? == mask;
             (masked && c <= 1).then_some(Low::Const(c))
@@ -291,7 +293,9 @@ fn stale_low_at(data: &Funcdata, vn: VarnodeId, depth: u32) -> Option<Low> {
 /// Is `vn` the constant `0` or `1`, directly or as a copy?
 fn boolean_constant(data: &Funcdata, vn: VarnodeId) -> bool {
     let small = |vn: VarnodeId| {
-        data.vbank().get(vn).is_some_and(|v| v.is_constant() && v.get_offset() <= 1)
+        data.vbank()
+            .get(vn)
+            .is_some_and(|v| v.is_constant() && v.get_offset() <= 1)
     };
     if small(vn) {
         return true;

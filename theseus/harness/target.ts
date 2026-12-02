@@ -198,7 +198,7 @@ const target: Target = {
 
 local_check compiles a C program you write (c_source, with the function you name non-static and marked __attribute__((noinline, noipa))), strips it, decompiles the function with your build of unlace and with IDA 9.5, and asks the judge, showing you everything. A repro diverges when the judge names this thread's aspect and category; it matches when the judge finds unlace comparable or better.
 
-unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests): it pins Ghidra parity, and must stay green.`,
+unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests), which pins Ghidra parity, and the unit tests of every crate your change touches; all must stay green.`,
   paths: {
     legacy: [],
     // unlace's rules: a behavior change also updates its chapter of the live spec.
@@ -220,7 +220,17 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
   async test(checkout, cacheDir) {
     const r = await run(["cargo", "test", "-p", "unlace-harness", "--test", "parity", "datatests"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
     const lines = r.output.split("\n").filter((l) => /PARITY|FAIL|panicked|error|test result|assert/.test(l));
-    return { ok: r.ok, output: lines.slice(-40).join("\n") };
+    // The unit tests of every crate the change touches: a worker has no shell to run them.
+    const changed = await run(["git", "diff", "--name-only", "main...HEAD"], { cwd: checkout, tail: 10000 });
+    const dirty = await run(["git", "diff", "--name-only"], { cwd: checkout, tail: 10000 });
+    const crates = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").map((p) => p.match(/^crates\/([^/]+)\//)?.[1]).filter((c): c is string => !!c))];
+    let ok = r.ok;
+    for (const c of crates) {
+      const u = await run(["cargo", "test", "-p", c, "--lib"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
+      ok &&= u.ok;
+      lines.push(`unit tests of ${c}:`, ...u.output.split("\n").filter((l) => /FAILED|panicked|test result|assertion|left:|right:/.test(l)).slice(-12));
+    }
+    return { ok, output: lines.slice(-60).join("\n") };
   },
   cases(n, seed, { boost }) {
     const all: BenchCase[] = readFileSync(join(BENCH, "manifest.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));

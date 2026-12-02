@@ -267,9 +267,10 @@ fn decompile_one_prefollowed_once(
         .map(|site| (site, unlace_decomp::overrides::flow_type::CALL))
         .collect::<Vec<_>>();
     if let Some((site, _target)) = push_immediate_ret.as_ref()
-        && !seed.flow_overrides.iter().any(|(at, _)| at == site) {
-            flow_overrides.push((site.clone(), unlace_decomp::overrides::flow_type::BRANCH));
-        }
+        && !seed.flow_overrides.iter().any(|(at, _)| at == site)
+    {
+        flow_overrides.push((site.clone(), unlace_decomp::overrides::flow_type::BRANCH));
+    }
     flow_overrides.extend(seed.flow_overrides.iter().filter_map(|(site, kind)| {
         // RETURN on a raw RETURN link is the original instruction semantics,
         // not an override the engine can apply. Treat it as a clean veto.
@@ -400,22 +401,23 @@ fn decompile_one_prefollowed_once(
     };
     let mut discovered: Vec<(Address, PrototypePieces)> = Vec::new();
     if formatstring_mode.loop_pass()
-        && let Ok(fd) = &result {
-            for (callpoint, pieces) in extract_format_string_overrides(arch, fd) {
-                // Only the call-site overrides not already installed (a
-                // hand-typed `override prototype` at the same callpoint wins).
-                if !proto_overrides.iter().any(|(a, _)| a == &callpoint)
-                    && !discovered.iter().any(|(a, _)| a == &callpoint)
-                {
-                    discovered.push((callpoint, pieces));
-                }
-            }
-            if unlace_base::env::var_os("UNLACE_FMTSTATIC_DEBUG").is_some() {
-                for (at, _) in &discovered {
-                    eprintln!("fmtloop: site only the loop found {:#x}", at.get_offset());
-                }
+        && let Ok(fd) = &result
+    {
+        for (callpoint, pieces) in extract_format_string_overrides(arch, fd) {
+            // Only the call-site overrides not already installed (a
+            // hand-typed `override prototype` at the same callpoint wins).
+            if !proto_overrides.iter().any(|(a, _)| a == &callpoint)
+                && !discovered.iter().any(|(a, _)| a == &callpoint)
+            {
+                discovered.push((callpoint, pieces));
             }
         }
+        if unlace_base::env::var_os("UNLACE_FMTSTATIC_DEBUG").is_some() {
+            for (at, _) in &discovered {
+                eprintln!("fmtloop: site only the loop found {:#x}", at.get_offset());
+            }
+        }
+    }
     let redo_entry = entry.clone();
     let mut last_overrides: Vec<(Address, PrototypePieces)> = proto_overrides.to_vec();
     if !dropped.is_empty() || !discovered.is_empty() {
@@ -712,13 +714,14 @@ pub(crate) fn resolve_const_pointer(
             for slot in 0..op.num_input() {
                 if let Some(in_id) = op.get_in(slot)
                     && let Some(in_vn) = fd.vbank().get(in_id)
-                        && in_vn.is_constant() {
-                            let off = in_vn.get_offset();
-                            // Skip a zero base; sum the rest (PTRADD/INT_ADD).
-                            if off != 0 {
-                                acc = Some(acc.unwrap_or(0).wrapping_add(off));
-                            }
-                        }
+                    && in_vn.is_constant()
+                {
+                    let off = in_vn.get_offset();
+                    // Skip a zero base; sum the rest (PTRADD/INT_ADD).
+                    if off != 0 {
+                        acc = Some(acc.unwrap_or(0).wrapping_add(off));
+                    }
+                }
             }
             acc
         }
@@ -940,9 +943,10 @@ fn objc_retargets(arch: &mut Architecture, fd: &unlace_decomp::funcdata::Funcdat
             }
             let imp = Address::new(space, send.imp);
             if let Some(declared) = arch.symboltab.function_proto_pieces_across_scopes(&imp)
-                && declared.outtype.is_some() {
-                    pieces.outtype = declared.outtype.clone();
-                }
+                && declared.outtype.is_some()
+            {
+                pieces.outtype = declared.outtype.clone();
+            }
             pieces.name = send.label.clone();
             arch.unlace_objc_site_pieces.insert(site, pieces);
         }

@@ -141,9 +141,10 @@ pub(super) fn intern_aggregate(
         Err(_) => return None,
     };
     if let Some(t) = &existing
-        && !t.is_incomplete() {
-            return Some(Rc::clone(t));
-        }
+        && !t.is_incomplete()
+    {
+        return Some(Rc::clone(t));
+    }
 
     let shell = match existing {
         Some(t) => t,

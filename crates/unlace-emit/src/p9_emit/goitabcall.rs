@@ -219,9 +219,9 @@ fn field_table(fd: &Funcdata, arch: &Architecture, address: VarnodeId) -> Option
             && let Some(found) = ty
                 .get_ptr_to()
                 .and_then(|record| struct_field_interface(arch, &record, offset, MAX_NESTING))
-            {
-                return Some(found);
-            }
+        {
+            return Some(found);
+        }
         let Some((base, step)) = constant_offset(fd, vn) else {
             return receiver_field_interface(fd, arch, vn, offset);
         };
@@ -377,9 +377,10 @@ fn struct_field_interface(
     }
     if let Some(LangFacet::GoInterfaceFields { fields }) =
         arch.types().unlace_lang_facet(record.get_name())
-        && let Some((_, interface)) = fields.iter().find(|(at, _)| i64::from(*at) == offset) {
-            return Some(interface.clone());
-        }
+        && let Some((_, interface)) = fields.iter().find(|(at, _)| i64::from(*at) == offset)
+    {
+        return Some(interface.clone());
+    }
     let field = (0..record.num_depend())
         .filter_map(|i| record.get_field(i))
         .find(|field| {

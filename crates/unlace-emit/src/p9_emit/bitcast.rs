@@ -470,23 +470,24 @@ pub fn declared_member_type(fd: &Funcdata, id: VarnodeId) -> Option<Rc<Datatype>
         if let Some((_, offset, Some(ty))) =
             fd.get_arch()
                 .name_for_global_varnode(value.get_addr(), value.get_size(), &usepoint)
-            && ty.get_metatype() == type_metatype::TYPE_ARRAY {
-                let types = fd.get_arch().types()?;
-                return crate::stackviews::scalar_piece(types, ty, offset.max(0), value.get_size())
-                    .or_else(|| {
-                        crate::partialaccess::readable(value.get_type(), value.get_size())
-                            .then(|| Rc::clone(value.get_type()))
-                    })
-                    .or_else(|| {
-                        matches!(value.get_size(), 4 | 8)
-                            .then(|| {
-                                types
-                                    .get_base(value.get_size(), type_metatype::TYPE_UNKNOWN)
-                                    .ok()
-                            })
-                            .flatten()
-                    });
-            }
+            && ty.get_metatype() == type_metatype::TYPE_ARRAY
+        {
+            let types = fd.get_arch().types()?;
+            return crate::stackviews::scalar_piece(types, ty, offset.max(0), value.get_size())
+                .or_else(|| {
+                    crate::partialaccess::readable(value.get_type(), value.get_size())
+                        .then(|| Rc::clone(value.get_type()))
+                })
+                .or_else(|| {
+                    matches!(value.get_size(), 4 | 8)
+                        .then(|| {
+                            types
+                                .get_base(value.get_size(), type_metatype::TYPE_UNKNOWN)
+                                .ok()
+                        })
+                        .flatten()
+                });
+        }
     }
     let declared = crate::printc::declared_variable_type(fd, id)?;
     if !fd

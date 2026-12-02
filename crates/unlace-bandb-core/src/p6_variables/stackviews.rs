@@ -212,13 +212,14 @@ fn backing_type(
     for view in views {
         for i in 0..view.datatype.num_depend() {
             if let Some(field) = view.datatype.get_field(i)
-                && scalar(&field.field_type) {
-                    insert_view(
-                        &mut members,
-                        view.offset + field.offset,
-                        Rc::clone(&field.field_type),
-                    );
-                }
+                && scalar(&field.field_type)
+            {
+                insert_view(
+                    &mut members,
+                    view.offset + field.offset,
+                    Rc::clone(&field.field_type),
+                );
+            }
         }
     }
     for id in fd.vbank().loc_space_ids(space) {
@@ -231,13 +232,15 @@ fn backing_type(
         let offset = v.get_offset().wrapping_sub(start) as i32;
         if let Some(op) = v.get_def().and_then(|id| fd.obank().get(id))
             && matches!(op.code(), OpCode::CPUI_COPY | OpCode::CPUI_CAST)
-                && let Some(ty) = op
-                    .get_in(0)
-                    .and_then(|id| fd.vbank().get(id))
-                    .map(|v| Rc::clone(v.get_type()))
-                    && scalar(&ty) && ty.get_size() == v.get_size() {
-                        insert_view(&mut members, offset, ty);
-                    }
+            && let Some(ty) = op
+                .get_in(0)
+                .and_then(|id| fd.vbank().get(id))
+                .map(|v| Rc::clone(v.get_type()))
+            && scalar(&ty)
+            && ty.get_size() == v.get_size()
+        {
+            insert_view(&mut members, offset, ty);
+        }
         if matches!(v.get_size(), 1 | 2 | 4 | 8) {
             insert_view(
                 &mut members,
@@ -399,9 +402,10 @@ pub fn gather(fd: &mut Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             };
             for slot in 0..op.num_input() {
                 if op.get_in(slot) == Some(reference.base)
-                    && let Some(view) = declared_view(fd, call, slot) {
-                        insert_type(groups.entry(*offset).or_default(), view);
-                    }
+                    && let Some(view) = declared_view(fd, call, slot)
+                {
+                    insert_type(groups.entry(*offset).or_default(), view);
+                }
             }
         }
     }
@@ -417,23 +421,24 @@ pub fn gather(fd: &mut Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         if parent.get_name().starts_with("stack_views_") {
             for i in 0..parent.num_depend() {
                 if let Some(view) = parent.get_depend(i)
-                    && view.get_array_base().is_none() {
-                        let root = v
-                            .get_offset()
-                            .wrapping_sub(ty.get_partial_offset().unwrap_or(0) as u64);
-                        let placed = if view.get_name().starts_with("stack_slice_") {
-                            view.get_field(0)
-                                .map(|f| (f.offset, Rc::clone(&f.field_type)))
-                        } else {
-                            Some((0, view))
-                        };
-                        if let Some((offset, datatype)) = placed {
-                            insert_type(
-                                groups.entry(root.wrapping_add(offset as u64)).or_default(),
-                                datatype,
-                            );
-                        }
+                    && view.get_array_base().is_none()
+                {
+                    let root = v
+                        .get_offset()
+                        .wrapping_sub(ty.get_partial_offset().unwrap_or(0) as u64);
+                    let placed = if view.get_name().starts_with("stack_slice_") {
+                        view.get_field(0)
+                            .map(|f| (f.offset, Rc::clone(&f.field_type)))
+                    } else {
+                        Some((0, view))
+                    };
+                    if let Some((offset, datatype)) = placed {
+                        insert_type(
+                            groups.entry(root.wrapping_add(offset as u64)).or_default(),
+                            datatype,
+                        );
                     }
+                }
             }
             continue;
         }
@@ -441,9 +446,10 @@ pub fn gather(fd: &mut Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             insert_type(groups.entry(v.get_offset()).or_default(), Rc::clone(ty));
         } else if ty.get_metatype() == type_metatype::TYPE_UNKNOWN
             && matches!(ty.get_size(), 1 | 2 | 4 | 8)
-            && let Ok(raw) = factory.get_base(ty.get_size(), type_metatype::TYPE_UINT) {
-                insert_type(groups.entry(v.get_offset()).or_default(), raw);
-            }
+            && let Ok(raw) = factory.get_base(ty.get_size(), type_metatype::TYPE_UINT)
+        {
+            insert_type(groups.entry(v.get_offset()).or_default(), raw);
+        }
     }
     let hints = state.hints_mut().clone();
     extents.extend(groups.into_iter().map(|(at, types)| {
@@ -742,13 +748,13 @@ pub fn access_type(
             v.get_size(),
             &Address::new_invalid(),
         )
-            && let Some(ty) = global.symbol_type
-                && scalar(&ty)
-                    && ty.get_size() == v.get_size()
-                    && global.entry_addr == *v.get_addr()
-                {
-                    return Some(ty);
-                }
+        && let Some(ty) = global.symbol_type
+        && scalar(&ty)
+        && ty.get_size() == v.get_size()
+        && global.entry_addr == *v.get_addr()
+    {
+        return Some(ty);
+    }
     let high = v.get_high().and_then(|h| fd.high_bank().get(h));
     let from_high = high.and_then(|h| {
         h.unlace_symbol_type()

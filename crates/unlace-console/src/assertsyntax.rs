@@ -60,11 +60,12 @@ pub fn parse_function_spec(spec: &str) -> Result<FunctionSpec, String> {
             })?),
         };
     if let Some(end) = end
-        && end <= start {
-            return Err(format!(
-                "--define-function {spec:?}: end {end:#x} must be above start {start:#x}"
-            ));
-        }
+        && end <= start
+    {
+        return Err(format!(
+            "--define-function {spec:?}: end {end:#x} must be above start {start:#x}"
+        ));
+    }
     Ok(FunctionSpec {
         start,
         end,

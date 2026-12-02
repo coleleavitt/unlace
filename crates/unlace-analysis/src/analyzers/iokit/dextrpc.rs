@@ -310,9 +310,10 @@ impl<'a> Types<'a> {
         let mut fields = Vec::new();
         if c.super_name != c.name
             && let Some(sup) = self.class(&c.super_name, depth + 1)
-                && sup.get_size() <= size - IVARS {
-                    fields.push(TypeField::new(0, 0, "super", sup));
-                }
+            && sup.get_size() <= size - IVARS
+        {
+            fields.push(TypeField::new(0, 0, "super", sup));
+        }
         let ivars = opaque_ptr(self.t, &format!("{name}_IVars"), &self.void_ptr);
         fields.push(TypeField::new(
             fields.len() as i32,

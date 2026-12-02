@@ -944,9 +944,10 @@ pub fn analyze_extra_pop(data: &mut Funcdata, stackspace: &Rc<AddrSpace>, spcbas
         .or_else(|| data.get_arch().default_fp())
         .map(|m| m.get_extra_pop());
     if let Some(ep) = myfp_extrapop
-        && ep != EXTRAPOP_UNKNOWN {
-            return 0;
-        }
+        && ep != EXTRAPOP_UNKNOWN
+    {
+        return 0;
+    }
 
     let mut solver = StackSolver::new();
     // C++ wraps build() in try/catch and warns (`warningHeader`) on a malformed
@@ -965,17 +966,21 @@ pub fn analyze_extra_pop(data: &mut Funcdata, stackspace: &Rc<AddrSpace>, spcbas
         .unlace_options
         .get::<crate::stackexitanchor::StackExitAnchor>()
         .0
-        && let Some(var) = solver.inconsistent() {
-            let at = data
-                .vbank()
-                .get(solver.vnlist[var as usize])
-                .and_then(|v| v.get_def())
-                .and_then(|op| data.obank().get(op))
-                .map(|o| o.get_addr().clone());
-            if let Some(at) = at {
-                data.warning("Stack pointer deltas disagree around this point; the first path's value was kept", &at);
-            }
+        && let Some(var) = solver.inconsistent()
+    {
+        let at = data
+            .vbank()
+            .get(solver.vnlist[var as usize])
+            .and_then(|v| v.get_def())
+            .and_then(|op| data.obank().get(op))
+            .map(|o| o.get_addr().clone());
+        if let Some(at) = at {
+            data.warning(
+                "Stack pointer deltas disagree around this point; the first path's value was kept",
+                &at,
+            );
         }
+    }
 
     let invn = solver.vnlist[0];
     let mut changed: int4 = 0;

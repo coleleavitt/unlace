@@ -370,21 +370,23 @@ impl PrintC {
     pub(super) fn push_float_ir(&mut self, arch: &Architecture, val: uintb, sz: int4, op: OpId) {
         use unlace_num::float::floatclass;
         let force_scinote = self.context.is_set(modifiers::FORCE_SCINOTE);
-        if self.out_lang == crate::lang::OutLang::Go && matches!(sz, 4 | 8)
-            && let Some(format) = arch.translate().get_float_format(sz) {
-                let (_, class) = format.get_host_float(val);
-                if matches!(class, floatclass::infinity | floatclass::nan)
-                    || val == (1u64 << (sz * 8 - 1))
-                {
-                    self.push_go_call(&format!("math.Float{}frombits", sz * 8), op);
-                    self.push_atom(&Atom::syntax(
-                        format!("0x{val:x}"),
-                        TagType::Syntax,
-                        crate::printlanguage::SyntaxHighlight::const_color,
-                    ));
-                    return;
-                }
+        if self.out_lang == crate::lang::OutLang::Go
+            && matches!(sz, 4 | 8)
+            && let Some(format) = arch.translate().get_float_format(sz)
+        {
+            let (_, class) = format.get_host_float(val);
+            if matches!(class, floatclass::infinity | floatclass::nan)
+                || val == (1u64 << (sz * 8 - 1))
+            {
+                self.push_go_call(&format!("math.Float{}frombits", sz * 8), op);
+                self.push_atom(&Atom::syntax(
+                    format!("0x{val:x}"),
+                    TagType::Syntax,
+                    crate::printlanguage::SyntaxHighlight::const_color,
+                ));
+                return;
             }
+        }
         let tok = match arch.translate().get_float_format(sz) {
             None => format_float_token(FloatClass::Unknown, false, "", force_scinote),
             Some(format) => {
@@ -483,9 +485,10 @@ impl PrintC {
         // reads bytes the literal does not have. A parser table whose bytes happen
         // to escape as text ends at its first zero byte, and the table does not.
         if let Some(bound) = indexed
-            && bound.is_none_or(|b| b > chars_emitted as uintb) {
-                return false;
-            }
+            && bound.is_none_or(|b| b > chars_emitted as uintb)
+        {
+            return false;
+        }
         // (unlace emptystrconst) A zero-character literal names no byte of the
         // image, so it is strictly less informative than the address it would
         // displace -- unless the bytes there really are string data, which is
@@ -609,7 +612,8 @@ impl PrintC {
         let bigend = arch.translate().is_big_endian();
         let mut i: int4 = 0;
         let mut count = buffer.len() as int4;
-        if cut_at_bounded && char_type.get_size() == 1
+        if cut_at_bounded
+            && char_type.get_size() == 1
             && let Some(cut) = (1..buffer.len()).find(|&k| {
                 addr.get_space().is_some_and(|spc| {
                     bounded_char_array(
@@ -619,10 +623,11 @@ impl PrintC {
                     )
                     .is_some()
                 })
-            }) {
-                count = cut as int4;
-                is_trunc = false;
-            }
+            })
+        {
+            count = cut as int4;
+            is_trunc = false;
+        }
         while i < count {
             let mut skip: int4 = 1;
             let codepoint =

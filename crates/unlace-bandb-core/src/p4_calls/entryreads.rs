@@ -143,9 +143,10 @@ pub fn capture(data: &mut Funcdata) {
                             if slot.is_some_and(|k| declared_param(data, op, k)) {
                                 passed = passed.max(here);
                             } else if o.code() == OpCode::CPUI_CALL
-                                && let Some(c) = callee(data, op) {
-                                    to.push(c);
-                                }
+                                && let Some(c) = callee(data, op)
+                            {
+                                to.push(c);
+                            }
                             false
                         }
                     }
@@ -181,9 +182,10 @@ pub fn capture(data: &mut Funcdata) {
                 }
                 if follow
                     && let Some(out) = o.get_out()
-                        && !family.contains(&out) {
-                            family.push(out);
-                        }
+                    && !family.contains(&out)
+                {
+                    family.push(out);
+                }
             }
         }
         if width > 0 {

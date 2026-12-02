@@ -1098,7 +1098,6 @@ pub fn key_matches<A: PartialEq>(written: bool, storage: &A, use_point: &A, key:
     written && storage == &key.0 && use_point == &key.1
 }
 
-
 /// The high variable with an instance keyed `key`, if one does.
 pub fn high_holding(fd: &Funcdata, key: &InstanceKey) -> Option<HighVariableId> {
     fd.high_bank().iter().find_map(|(high, h)| {
@@ -1121,7 +1120,8 @@ pub fn instances_holding(fd: &Funcdata, key: &InstanceKey) -> usize {
                 .filter(|&i| {
                     let vn = h.get_instance(i);
                     fd.vbank().get(vn).is_some_and(|v| {
-                        !v.is_free() && key_matches(v.is_written(), v.get_addr(), &fd.vn_use_point(vn), key)
+                        !v.is_free()
+                            && key_matches(v.is_written(), v.get_addr(), &fd.vn_use_point(vn), key)
                     })
                 })
                 .count()
@@ -1136,13 +1136,20 @@ pub fn instances_holding(fd: &Funcdata, key: &InstanceKey) -> usize {
 pub fn directive_report(fd: &Funcdata) -> Vec<String> {
     let prior = fd.unlace_prior_names();
     let describe = |key: &InstanceKey| {
-        format!("storage 0x{:x} defined at 0x{:x}", key.0.get_offset(), key.1.get_offset())
+        format!(
+            "storage 0x{:x} defined at 0x{:x}",
+            key.0.get_offset(),
+            key.1.get_offset()
+        )
     };
     let mut out = Vec::new();
     for key in prior.splits.iter() {
         let n = instances_holding(fd, key);
         if n == 0 {
-            out.push(format!("warning: split {} matched no instance", describe(key)));
+            out.push(format!(
+                "warning: split {} matched no instance",
+                describe(key)
+            ));
         } else {
             out.push(format!("split {} matched {n} instance(s)", describe(key)));
         }
@@ -1151,7 +1158,10 @@ pub fn directive_report(fd: &Funcdata) -> Vec<String> {
         let (nf, nt) = (instances_holding(fd, from), instances_holding(fd, to));
         if nf == 0 || nt == 0 {
             let side = if nf == 0 { from } else { to };
-            out.push(format!("warning: map matched no instance for {}", describe(side)));
+            out.push(format!(
+                "warning: map matched no instance for {}",
+                describe(side)
+            ));
             continue;
         }
         match (high_holding(fd, from), high_holding(fd, to)) {

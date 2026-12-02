@@ -179,29 +179,29 @@ impl FuncdataSpacebaseExt for Funcdata {
                         // multiple descendants of an INT_ADD def.
                         if let Some(op) = def
                             && self.obank().get(op).map(|o| o.code()) == Some(OpCode::CPUI_INT_ADD)
-                            {
-                                self.split_uses(vn);
-                            }
+                        {
+                            self.split_uses(vn);
+                        }
                     } else {
                         // Mark all base registers (not just input).
                         if let Some(v) = self.vbank_mut().get_mut(vn) {
                             v.set_spacebase();
                         }
                         // Only set the type on the input spacebase register.
-                        if is_input
-                            && let Some(ptr) = ptr.clone() {
-                                let high = self.vbank().get(vn).and_then(|v| v.get_high());
-                                let changed = self
-                                    .vbank_mut()
-                                    .get_mut(vn)
-                                    .map(|v| v.update_type_locked(ptr, true, true))
-                                    .unwrap_or(false);
-                                if changed
-                                    && let Some(h) = high
-                                        && let Some(hh) = self.high_bank_mut().get_mut(h) {
-                                            hh.type_dirty();
-                                        }
+                        if is_input && let Some(ptr) = ptr.clone() {
+                            let high = self.vbank().get(vn).and_then(|v| v.get_high());
+                            let changed = self
+                                .vbank_mut()
+                                .get_mut(vn)
+                                .map(|v| v.update_type_locked(ptr, true, true))
+                                .unwrap_or(false);
+                            if changed
+                                && let Some(h) = high
+                                && let Some(hh) = self.high_bank_mut().get_mut(h)
+                            {
+                                hh.type_dirty();
                             }
+                        }
                     }
                 }
             }
@@ -229,31 +229,30 @@ impl FuncdataSpacebaseExt for Funcdata {
         // Only the TYPE_PTR -> TYPE_SPACEBASE case needs scope resolution.
         if ptrtype.get_metatype() == type_metatype::TYPE_PTR
             && let Some(ptrto) = ptrtype.get_ptr_to()
-                && ptrto.get_metatype() == type_metatype::TYPE_SPACEBASE {
-                    let word_size = ptrtype.get_word_size().unwrap_or(1);
-                    let new_off =
-                        unlace_base::space::AddrSpace::address_to_byte_int(off, word_size);
-                    // Select the symbol scope from the spacebase itself. Global
-                    // references must not be checked against the local stack map.
-                    let (sub_type, new_off2) = match self.spacebase_get_sub_type(&ptrto, new_off) {
-                        Some(r) => r,
-                        None => return false,
-                    };
-                    // subType is always Some here (TypeSpacebase::getSubType never
-                    // returns null), so only newoff must be zero.
-                    if new_off2 != 0 {
-                        return false;
-                    }
-                    let extra_b =
-                        unlace_base::space::AddrSpace::address_to_byte_int(extra, word_size);
-                    if extra_b < 0 || extra_b >= sub_type.get_size() as i64 {
-                        match crate::dtype::Datatype::test_for_array_slack(&sub_type, extra_b) {
-                            Ok(true) => {}
-                            _ => return false,
-                        }
-                    }
-                    return true;
+            && ptrto.get_metatype() == type_metatype::TYPE_SPACEBASE
+        {
+            let word_size = ptrtype.get_word_size().unwrap_or(1);
+            let new_off = unlace_base::space::AddrSpace::address_to_byte_int(off, word_size);
+            // Select the symbol scope from the spacebase itself. Global
+            // references must not be checked against the local stack map.
+            let (sub_type, new_off2) = match self.spacebase_get_sub_type(&ptrto, new_off) {
+                Some(r) => r,
+                None => return false,
+            };
+            // subType is always Some here (TypeSpacebase::getSubType never
+            // returns null), so only newoff must be zero.
+            if new_off2 != 0 {
+                return false;
+            }
+            let extra_b = unlace_base::space::AddrSpace::address_to_byte_int(extra, word_size);
+            if extra_b < 0 || extra_b >= sub_type.get_size() as i64 {
+                match crate::dtype::Datatype::test_for_array_slack(&sub_type, extra_b) {
+                    Ok(true) => {}
+                    _ => return false,
                 }
+            }
+            return true;
+        }
         // Non-spacebase: the pure method is fully faithful.
         ptrtype
             .is_ptrsub_matching(off, extra, multiplier)
@@ -876,9 +875,10 @@ impl FuncdataSpacebaseExt for Funcdata {
                     .unwrap_or(false);
                 if changed
                     && let Some(h) = high
-                        && let Some(hh) = self.high_bank_mut().get_mut(h) {
-                            hh.type_dirty();
-                        }
+                    && let Some(hh) = self.high_bank_mut().get_mut(h)
+                {
+                    hh.type_dirty();
+                }
             }
         }
     }
@@ -1051,9 +1051,10 @@ impl FuncdataSpacebaseExt for Funcdata {
                 if ov.entry_size >= ex_size {
                     if update_datatypes
                         && let Some(t) = &ov.sized_type
-                            && t.get_metatype() != crate::dtype::type_metatype::TYPE_UNKNOWN {
-                                ct = Some(Rc::clone(t));
-                            }
+                        && t.get_metatype() != crate::dtype::type_metatype::TYPE_UNKNOWN
+                    {
+                        ct = Some(Rc::clone(t));
+                    }
                 } else {
                     // Overlapping but not containing: drop typelock/namelock.
                     flags &= !(varnode_flags::typelock | varnode_flags::namelock);
@@ -1686,9 +1687,10 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
         if (fl & varnode_flags::addrtied) != 0 && !entry_is_join_piece {
             for &vn in group {
                 if let Some(v) = self.vbank_mut().get_mut(vn)
-                    && !v.is_free() {
-                        v.set_flags_pub(varnode_flags::addrtied);
-                    }
+                    && !v.is_free()
+                {
+                    v.set_flags_pub(varnode_flags::addrtied);
+                }
             }
         }
 
@@ -1731,9 +1733,10 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
                 if changed {
                     update_occurred = true;
                     if let Some(h) = high
-                        && let Some(hh) = self.high_bank_mut().get_mut(h) {
-                            hh.type_dirty();
-                        }
+                        && let Some(hh) = self.high_bank_mut().get_mut(h)
+                    {
+                        hh.type_dirty();
+                    }
                 }
             }
         }
@@ -1928,9 +1931,10 @@ impl FuncdataAliasExt for Funcdata {
                     OpCode::CPUI_COPY => {
                         nonadduse = true; // COPY is both a non-add use and part of an ADD chain.
                         if let Some(subvn) = o.get_out()
-                            && marked.insert(subvn) {
-                                vnqueue.push((subvn, indexvn));
-                            }
+                            && marked.insert(subvn)
+                        {
+                            vnqueue.push((subvn, indexvn));
+                        }
                     }
                     OpCode::CPUI_INT_SUB => {
                         if o.get_in(1) == Some(vn) {
@@ -1943,13 +1947,14 @@ impl FuncdataAliasExt for Funcdata {
                                     .get(ov)
                                     .map(|x| x.is_constant())
                                     .unwrap_or(false)
-                                {
-                                    indexvn = Some(ov);
-                                }
+                            {
+                                indexvn = Some(ov);
+                            }
                             if let Some(subvn) = o.get_out()
-                                && marked.insert(subvn) {
-                                    vnqueue.push((subvn, indexvn));
-                                }
+                                && marked.insert(subvn)
+                            {
+                                vnqueue.push((subvn, indexvn));
+                            }
                         }
                     }
                     OpCode::CPUI_INT_ADD | OpCode::CPUI_PTRADD => {
@@ -1964,19 +1969,21 @@ impl FuncdataAliasExt for Funcdata {
                                 .get(ov)
                                 .map(|x| x.is_constant())
                                 .unwrap_or(false)
-                            {
-                                indexvn = Some(ov);
-                            }
+                        {
+                            indexvn = Some(ov);
+                        }
                         if let Some(subvn) = o.get_out()
-                            && marked.insert(subvn) {
-                                vnqueue.push((subvn, indexvn));
-                            }
+                            && marked.insert(subvn)
+                        {
+                            vnqueue.push((subvn, indexvn));
+                        }
                     }
                     OpCode::CPUI_PTRSUB | OpCode::CPUI_SEGMENTOP => {
                         if let Some(subvn) = o.get_out()
-                            && marked.insert(subvn) {
-                                vnqueue.push((subvn, indexvn));
-                            }
+                            && marked.insert(subvn)
+                        {
+                            vnqueue.push((subvn, indexvn));
+                        }
                     }
                     _ => {
                         // (unlace) A stack-pointer scramble against a live value

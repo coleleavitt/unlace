@@ -303,9 +303,9 @@ pub(super) fn emit(
                     .filter(|e| img.charge(e.len() as u64))
                     && let Some(pieces) =
                         stub_prototype(&name, enc, file.architecture(), arch, tctx)
-                    {
-                        out.prototypes_at.push((stub_va, pieces));
-                    }
+                {
+                    out.prototypes_at.push((stub_va, pieces));
+                }
                 out.fid_names.push(FidMatch {
                     addr: stub_va,
                     name,
@@ -596,7 +596,9 @@ pub fn stubs(arch: object::Architecture, base: u64, data: &[u8]) -> Vec<(u64, u6
 fn stubs_arm64(base: u64, data: &[u8]) -> Vec<(u64, u64)> {
     let mut out = Vec::new();
     let words: Vec<u32> = data
-        .as_chunks::<4>().0.iter()
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
     for i in 0..words.len().saturating_sub(1) {

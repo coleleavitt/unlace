@@ -211,9 +211,10 @@ fn read_small_direct(
 /// mangled name outside the demangler's coverage, is returned unchanged.
 pub fn display_selector(raw: String) -> String {
     if (raw.starts_with("$s") || raw.starts_with("_$s"))
-        && let Some(name) = crate::demangle::swift::demangle_swift_name(&raw) {
-            return name;
-        }
+        && let Some(name) = crate::demangle::swift::demangle_swift_name(&raw)
+    {
+        return name;
+    }
     raw
 }
 

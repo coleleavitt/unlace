@@ -1857,10 +1857,7 @@ impl Architecture {
     /// Install the function locals a save file restored (C++ `<localdb>` of each
     /// `<function>`), replacing any earlier set.
     pub fn set_restored_locals(&mut self, locals: Vec<crate::unlace_savedb::RestoredLocals>) {
-        self.restored_locals = locals
-            .into_iter()
-            .map(|l| (l.entry.clone(), l))
-            .collect();
+        self.restored_locals = locals.into_iter().map(|l| (l.entry.clone(), l)).collect();
     }
 
     pub fn new_funcdata(&self, name: &str, addr: Address, size: int4) -> UnlaceResult<Funcdata> {

@@ -221,9 +221,15 @@ fn aggressive_carries_every_default_off_option() {
         // anyway, so preset membership would buy nothing there and has not been
         // measured on them. Flip it into the preset with that measurement.
         "lazyfuncs",
-        // `pdblines` is `dwarf_lines` for a `.pdb`: a comment per source
-        // line.
+        // `pdblines` is `dwarf_lines` for a `.pdb`, and `btf_lines` for an eBPF
+        // object's `.BTF.ext`: a comment per source line.
         "pdblines",
+        "btf_lines",
+        // `typewitness` prints a comment per weighed type vote and `spsolveloop`
+        // retries a failed x86-32 stack solve: both are aids for comparing with
+        // the default, not readings the preset should pick.
+        "typewitness",
+        "spsolveloop",
         // `libgccsigs` costs a SPARC32 caller that returns arithmetic on
         // the `__divdi3` quotient its low word or its whole return (see its
         // catalog row), so the preset must not turn it on.
@@ -463,6 +469,14 @@ fn aggressive_carries_every_default_off_option() {
         // `copyaddrarith` (issue unlace-1224) is a COPY-merge judgement; its preset
         // membership waits on a corpus sweep.
         "copyaddrarith",
+        // `registerpairs` (issue #1170) and `objwiden` (issue #1246) retype values
+        // and whole objects; preset membership waits on a corpus sweep for each.
+        "registerpairs",
+        "objwiden",
+        // `dtorcall` and `dwarflambda` respell C++ destructor calls and -g lambda
+        // names; preset membership waits on a C++ corpus sweep.
+        "dtorcall",
+        "dwarflambda",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

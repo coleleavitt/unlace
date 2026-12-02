@@ -625,9 +625,10 @@ impl UnlaceRegionIdentifier {
             g.all_edges(&mut edges);
             for (src, dst) in edges {
                 if let Some(en) = entry_node
-                    && dst == en {
-                        continue; // The entry node must never be merged INTO (RI l.253)
-                    }
+                    && dst == en
+                {
+                    continue; // The entry node must never be merged INTO (RI l.253)
+                }
                 if g.size_out(src)? == 1
                     && g.size_in(dst)? == 1
                     && src != dst
@@ -2096,12 +2097,13 @@ impl UnlaceRegionIdentifier {
                         }
                     } else if node.is_region()
                         && let Some(sub) = node.get_region()
-                            && !seen_regions.contains(&sub) {
-                                children_regions.push(sub);
-                                let sub_head = self.region_pool[sub.0 as usize].head.unwrap();
-                                children_blocks.push(self.pool.get(sub_head).get_addr());
-                                seen_regions.insert(sub);
-                            }
+                        && !seen_regions.contains(&sub)
+                    {
+                        children_regions.push(sub);
+                        let sub_head = self.region_pool[sub.0 as usize].head.unwrap();
+                        children_blocks.push(self.pool.get(sub_head).get_addr());
+                        seen_regions.insert(sub);
+                    }
                     // k_dummy: skip (never appears in region graphs).
                 }
                 if !children_blocks.is_empty() {

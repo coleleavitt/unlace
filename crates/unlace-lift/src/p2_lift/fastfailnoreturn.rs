@@ -165,9 +165,11 @@ where
                 .map(|n| n == SWI_USEROP)
                 .unwrap_or(false);
             if let Some(vector) = vector
-                && feeds_call && is_swi {
-                    return Some(vector);
-                }
+                && feeds_call
+                && is_swi
+            {
+                return Some(vector);
+            }
         }
         if curref.is_instruction_start() || pos == 0 {
             return None;

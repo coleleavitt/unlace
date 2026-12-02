@@ -11,6 +11,14 @@ from scripts.paths import repo_root
 
 SCHEMA_VERSION = 1
 
+# The crates that hold the phase folders (p0_knowledge .. p9_emit, substrate, infra) since the
+# crate split: unlace-decomp is the driver, the bands below it are crates of their own.
+PHASE_CRATES = [
+    "unlace-decomp", "unlace-middle", "unlace-lift", "unlace-structure",
+    "unlace-bandb-base", "unlace-bandb-core", "unlace-bandb", "unlace-emit",
+]
+PHASE_SRCS = [f"crates/{crate}/src" for crate in PHASE_CRATES]
+
 
 def git_sha(root: Path | None = None) -> str:
     root = root or repo_root()

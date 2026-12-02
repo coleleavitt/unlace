@@ -167,9 +167,10 @@ impl<'a> HalfwordTables<'a> {
             let key = key_of(out, data);
             invalidate(&mut vals, key);
             if let (Some(key), Some(val)) = (key, folded)
-                && vals.len() < MAX_TRACKED {
-                    vals.push((key, val));
-                }
+                && vals.len() < MAX_TRACKED
+            {
+                vals.push((key, val));
+            }
         }
         (Vec::new(), None)
     }
@@ -277,9 +278,10 @@ pub(super) fn guard_cases(
             }
         }
         if inclusive.is_none()
-            && let Some(range) = range_branch(ops, cur, from, translate, data) {
-                inclusive = Some(range.ok_or(None)?);
-            }
+            && let Some(range) = range_branch(ops, cur, from, translate, data)
+        {
+            inclusive = Some(range.ok_or(None)?);
+        }
         cur = prev;
     }
     Err(None)

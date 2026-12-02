@@ -97,9 +97,10 @@ pub fn constant_read(data: &Funcdata, vn: VarnodeId) -> Option<u64> {
         return None;
     }
     if let Some(def) = v.get_def()
-        && !data.obank().get(def)?.is_marker() {
-            return None;
-        }
+        && !data.obank().get(def)?.is_marker()
+    {
+        return None;
+    }
     let Some(found) = found else {
         glb.opaque_globals_wanted.set(true);
         return None;

@@ -327,9 +327,10 @@ fn named_snapshot(
     if let Some(name) = entry
         .attr_value(gimli::DW_AT_name)
         .and_then(|value| dwarf.attr_string(unit, value).ok())
-        && let Ok(name) = std::str::from_utf8(name.slice()) {
-            die.name = name.to_owned();
-        }
+        && let Ok(name) = std::str::from_utf8(name.slice())
+    {
+        die.name = name.to_owned();
+    }
     die
 }
 

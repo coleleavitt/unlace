@@ -135,9 +135,9 @@ pub fn goto_rewrites(
             && blk
                 .get_parent()
                 .is_none_or(|p| graph.block(p).get_type() != BlockType::Switch)
-            {
-                kept.extend(gotoedges.iter().filter_map(|&t| leaf(t)));
-            }
+        {
+            kept.extend(gotoedges.iter().filter_map(|&t| leaf(t)));
+        }
         let cases = blk.switch_caseblocks();
         if cases.iter().any(|c| c.gototype == block_flags::f_goto_goto) {
             let scope = plans.hosts.get(&id).copied().unwrap_or(id);

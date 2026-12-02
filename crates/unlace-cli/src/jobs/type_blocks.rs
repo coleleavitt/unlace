@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 
-type Definitions<'a> = std::collections::HashSet<&'a str>;
+type Definitions<'a> = std::collections::BTreeSet<&'a str>;
 
 pub(crate) fn merge_type_definitions(blocks: &[String], tag: &str) -> String {
     let Some(first) = blocks.first() else {

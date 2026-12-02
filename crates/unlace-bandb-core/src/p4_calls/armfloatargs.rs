@@ -504,7 +504,11 @@ fn plan_stated_inputs(
             {
                 partial = true
             }
-            None => if let Some(e) = entry_of(addr, *size) { missing.push((addr.clone(), *size, e)); },
+            None => {
+                if let Some(e) = entry_of(addr, *size) {
+                    missing.push((addr.clone(), *size, e));
+                }
+            }
         }
     }
     Some(StatedPlan {
@@ -1218,9 +1222,9 @@ pub fn prepare_inputs(data: &mut Funcdata) {
                 .get_arch()
                 .types()
                 .and_then(|t| t.get_base(size, type_metatype::TYPE_FLOAT).ok())
-            {
-                data.vn_update_type(vn, ty);
-            }
+        {
+            data.vn_update_type(vn, ty);
+        }
     }
 }
 

@@ -187,7 +187,7 @@ fn cmd_build(argv: &[String]) -> i32 {
 /// Keep the first record for each (full hash, specific hash, name), in input order.
 fn dedup_records(all: &mut Vec<FidRecord>) {
     let keep: Vec<_> = {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = std::collections::BTreeSet::new();
         all.iter()
             .map(|r| seen.insert((r.full_hash, r.specific_hash, r.name.as_str())))
             .collect()

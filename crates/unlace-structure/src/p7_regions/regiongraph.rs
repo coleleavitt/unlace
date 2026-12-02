@@ -376,13 +376,15 @@ impl UnlaceRegionGraph {
     /// Remove edge if present (C++ `removeEdge`).
     pub fn remove_edge(&mut self, a: UnlaceNodeId, b: UnlaceNodeId) {
         if let Some(adj) = self.node_mut(a)
-            && let Some(pos) = adj.succs.iter().position(|&x| x == b) {
-                adj.succs.remove(pos);
-            }
+            && let Some(pos) = adj.succs.iter().position(|&x| x == b)
+        {
+            adj.succs.remove(pos);
+        }
         if let Some(adj) = self.node_mut(b)
-            && let Some(pos) = adj.preds.iter().position(|&x| x == a) {
-                adj.preds.remove(pos);
-            }
+            && let Some(pos) = adj.preds.iter().position(|&x| x == a)
+        {
+            adj.preds.remove(pos);
+        }
     }
 
     /// In-degree (C++ `sizeIn`).

@@ -40,7 +40,6 @@ pub mod decompile_step;
 pub mod disasm;
 mod dwarfstack;
 pub mod engine;
-mod savefile;
 mod entry_selector;
 mod esprom;
 mod fidproto;
@@ -61,6 +60,7 @@ pub mod project_stream;
 mod qualifiedstorage;
 pub mod retcallchain;
 pub mod rulecompile;
+mod savefile;
 pub mod typelib;
 pub mod unify;
 

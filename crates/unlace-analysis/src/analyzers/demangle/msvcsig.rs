@@ -816,9 +816,10 @@ fn image_msvc_names(file: &object::File) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for sym in file.symbols().chain(file.dynamic_symbols()) {
         if let Ok(n) = sym.name()
-            && n.starts_with('?') {
-                names.push(n.to_string());
-            }
+            && n.starts_with('?')
+        {
+            names.push(n.to_string());
+        }
     }
     if let Ok(imports) = file.imports() {
         for i in imports {

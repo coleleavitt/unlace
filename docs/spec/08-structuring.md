@@ -154,13 +154,24 @@ the rule already requires be reached from nowhere else (`size_in() == 1`), so
 absorbing it into the break arm is semantics-preserving by the rule's own
 precondition; the body then collapses to a single back-edge clause and the head
 test hoists into the `while`/`for` header on the next cascade pass with no new
-machinery and no relocated statement. `loopcondhoist on` (default-off opt-in)
-therefore gives the non-heads one pass of the scan to themselves — skipping
-components that are live loop heads, resolved through the collapsed graph the
-same way `LoopBody::update` resolves a recorded head — and falls back to the
+machinery and no relocated statement. `loopcondhoist on` therefore gives the
+non-heads one pass of the scan to themselves — skipping components that are
+live loop heads, resolved through the collapsed graph the same way
+`LoopBody::update` resolves a recorded head — and falls back to the
 unrestricted upstream pass only when that finds nothing. A function with no
 loop-head candidate is byte-identical, and the scan still terminates on the same
 fixpoint because each fold strictly reduces the component count.
+
+The default, `loopcondhoist counted`, defers only a head whose exit test reads
+the loop's own variable (`ifnoexit.rs (is_counted_head)`): an operand of the
+head's comparison is, through copies and casts, a MULTIEQUAL of the head
+however it is updated (`i++`, `p = p->next`), a load addressed through one
+(`*p`, `p->f`, `s[i]`), or the result of a call the head makes
+(`while ((c = getc(f)) != EOF)`). Those are the `for`/`while` conditions of a
+counted loop, a list walk and a read loop. A head that tests a value computed
+from a variable, such as Ghidra's `promotecompare` datatest
+(`10 <= (uint1)(c - 0x30)`), keeps upstream's order. `off` keeps upstream's
+order everywhere.
 
 **`loopcontinue` — preserve secondary latches before greedy loop folding.**
 A single-entry natural loop can have several back-edges to the same head:

@@ -26,7 +26,7 @@
 //! the AES, DES and CRC tables are derived here from their definitions, and the
 //! unit tests pin each against its published first entries.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// What a signature matched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -502,7 +502,7 @@ fn alphabets(region: &Region, out: &mut Vec<Hit>) {
 /// match wholly inside a longer one dropped.
 pub(crate) fn scan(regions: &[Region], little_endian: bool) -> Vec<Hit> {
     let pats = patterns(little_endian);
-    let mut by_key: HashMap<[u8; 4], Vec<usize>> = HashMap::new();
+    let mut by_key: BTreeMap<[u8; 4], Vec<usize>> = BTreeMap::new();
     for (i, p) in pats.iter().enumerate() {
         let key = [p.bytes[0], p.bytes[1], p.bytes[2], p.bytes[3]];
         by_key.entry(key).or_default().push(i);

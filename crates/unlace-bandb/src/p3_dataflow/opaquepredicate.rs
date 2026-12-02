@@ -366,9 +366,9 @@ fn constant_result(data: &Funcdata, op: OpId) -> Option<bool> {
     if matches!(code, OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL)
         && let Some(equal) =
             prove_linear(data, in0, in1).or_else(|| prove_never_equal(data, in0, in1))
-        {
-            return Some(equal == (code == OpCode::CPUI_INT_EQUAL));
-        }
+    {
+        return Some(equal == (code == OpCode::CPUI_INT_EQUAL));
+    }
     let signed = matches!(code, OpCode::CPUI_INT_SLESS | OpCode::CPUI_INT_SLESSEQUAL);
     let low_bits = if signed {
         None

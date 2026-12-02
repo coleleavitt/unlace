@@ -28,7 +28,6 @@ crates/unlace-bandb/src/p4_calls/vaarg.rs members 2
 crates/unlace-bandb/src/p4_calls/vaarg.rs reads 3
 crates/unlace-bandb/src/p4_calls/vaarg.rs stores 1
 crates/unlace-bandb/src/p4_calls/vaarg.rs va 1
-crates/unlace-cli/src/jobs/synth.rs firsts 1
 crates/unlace-emit/src/p9_emit/stackversions.rs copies 1
 crates/unlace-emit/src/p9_emit/stackversions.rs versions 1
 crates/unlace-emit/src/p9_emit/printc/decls.rs groups 1

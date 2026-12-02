@@ -567,7 +567,7 @@ pub(super) fn image_loads(section: &object::Section) -> bool {
 
 /// (unlace `calleevote`) The function entries found stored so far.
 struct StoredScan {
-    wanted: std::collections::HashSet<u64>,
+    wanted: std::collections::BTreeSet<u64>,
     out: BTreeSet<u64>,
 }
 

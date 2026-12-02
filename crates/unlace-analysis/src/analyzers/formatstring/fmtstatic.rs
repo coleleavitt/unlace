@@ -297,8 +297,7 @@ impl AnalysisPass for FormatStringStaticPass {
             out.format_sites
                 .extend(super::fmtcallee::infer(&inputs, &mut lifts));
         }
-        out.format_sites
-            .sort_by_key(|a| (a.func, a.callpoint));
+        out.format_sites.sort_by_key(|a| (a.func, a.callpoint));
         out.format_sites
             .dedup_by(|a, b| a.func == b.func && a.callpoint == b.callpoint);
         out

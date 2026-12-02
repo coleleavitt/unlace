@@ -92,10 +92,10 @@ pub fn apply(
     }
     if let (Some((_, object)), Some(other)) = (original.first(), given.first())
         && object.name != other.selector
-            && !(datatype.is_none() && objects.iter().any(|object| object.name == newname))
-        {
-            return Err(format!("Ambiguous stack object name: {target}"));
-        }
+        && !(datatype.is_none() && objects.iter().any(|object| object.name == newname))
+    {
+        return Err(format!("Ambiguous stack object name: {target}"));
+    }
     let selected = original.first().map(|(index, _)| *index).or_else(|| {
         given.first().and_then(|assertion| {
             objects
@@ -108,14 +108,15 @@ pub fn apply(
     };
     let object = &objects[index];
     if let Some(ty) = &datatype
-        && (ty.is_incomplete() || ty.get_size() != object.size) {
-            return Err(format!(
-                "Stack object {} occupies {} bytes; the asserted type occupies {}",
-                object.name,
-                object.size,
-                ty.get_size()
-            ));
-        }
+        && (ty.is_incomplete() || ty.get_size() != object.size)
+    {
+        return Err(format!(
+            "Stack object {} occupies {} bytes; the asserted type occupies {}",
+            object.name,
+            object.size,
+            ty.get_size()
+        ));
+    }
     if !newname.is_empty() {
         let mut chars = newname.chars();
         if !chars
@@ -250,9 +251,9 @@ fn selected_view(fd: &Funcdata, call: OpId, use_: &UseAnchor, assertion: &Object
                             .map(|field| field.name == name)
                     })
                     .unwrap_or(false)
-                {
-                    return true;
-                }
+            {
+                return true;
+            }
         } else if !matches!(op.code(), OpCode::CPUI_COPY | OpCode::CPUI_CAST) {
             return false;
         }

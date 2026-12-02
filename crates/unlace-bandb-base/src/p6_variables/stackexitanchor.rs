@@ -75,9 +75,10 @@ pub fn record(data: &mut Funcdata, sb_addr: &Address) {
                     for k in 0..blk.size_in() {
                         let pred = blk.get_in(k);
                         if seen.insert(pred)
-                            && let Some(&(_, tail)) = last.get(&pred) {
-                                todo.push((Some(tail), pred, delta));
-                            }
+                            && let Some(&(_, tail)) = last.get(&pred)
+                        {
+                            todo.push((Some(tail), pred, delta));
+                        }
                     }
                     break;
                 };

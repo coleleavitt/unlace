@@ -59,50 +59,44 @@ impl FrameAddress {
                 && let Some(def) = vn
                     .get_def()
                     .and_then(|id| fd.obank().get(id).map(|op| (id, op)))
-                {
-                    let (id, operation) = def;
-                    let input = operation.get_in(0)?;
-                    match operation.code() {
-                        OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB => {
-                            self.add_scalar(fd, input, scale, id, budget)?;
-                            let factor = if operation.code() == OpCode::CPUI_INT_SUB {
-                                -1
-                            } else {
-                                1
-                            };
-                            return self.add_scalar(
-                                fd,
-                                operation.get_in(1)?,
-                                scale.checked_mul(factor)?,
-                                id,
-                                budget,
-                            );
-                        }
-                        OpCode::CPUI_INT_2COMP => {
-                            return self.add_scalar(fd, input, scale.checked_neg()?, id, budget);
-                        }
-                        OpCode::CPUI_INT_MULT => {
-                            let other = operation.get_in(1)?;
-                            let (input, constant) = if fd.vbank().get(other)?.is_constant() {
-                                (input, other)
-                            } else if fd.vbank().get(input)?.is_constant() {
-                                (other, input)
-                            } else {
-                                return None;
-                            };
-                            let constant = fd.vbank().get(constant)?;
-                            let factor = signed_constant(constant.get_offset(), self.pointer_size);
-                            return self.add_scalar(
-                                fd,
-                                input,
-                                scale.checked_mul(factor)?,
-                                id,
-                                budget,
-                            );
-                        }
-                        _ => (),
+            {
+                let (id, operation) = def;
+                let input = operation.get_in(0)?;
+                match operation.code() {
+                    OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB => {
+                        self.add_scalar(fd, input, scale, id, budget)?;
+                        let factor = if operation.code() == OpCode::CPUI_INT_SUB {
+                            -1
+                        } else {
+                            1
+                        };
+                        return self.add_scalar(
+                            fd,
+                            operation.get_in(1)?,
+                            scale.checked_mul(factor)?,
+                            id,
+                            budget,
+                        );
                     }
+                    OpCode::CPUI_INT_2COMP => {
+                        return self.add_scalar(fd, input, scale.checked_neg()?, id, budget);
+                    }
+                    OpCode::CPUI_INT_MULT => {
+                        let other = operation.get_in(1)?;
+                        let (input, constant) = if fd.vbank().get(other)?.is_constant() {
+                            (input, other)
+                        } else if fd.vbank().get(input)?.is_constant() {
+                            (other, input)
+                        } else {
+                            return None;
+                        };
+                        let constant = fd.vbank().get(constant)?;
+                        let factor = signed_constant(constant.get_offset(), self.pointer_size);
+                        return self.add_scalar(fd, input, scale.checked_mul(factor)?, id, budget);
+                    }
+                    _ => (),
                 }
+            }
             let mask = i64::try_from(vn.get_nz_mask()).ok()?;
             if mask as u64 & (1u64 << (8 * vn.get_size() - 1)) != 0
                 && vn.get_type().get_metatype() != crate::dtype::type_metatype::TYPE_UINT

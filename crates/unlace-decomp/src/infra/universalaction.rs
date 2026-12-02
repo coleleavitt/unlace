@@ -1524,7 +1524,9 @@ pub fn universal_sched_hooked(
             // conditional constant propagation proves constant, then the
             // unreachable collector below removes the blocks they leave.
             act!(crate::sccpfold::ActionSccpFold::boxed("unreachable")),
-            act!(crate::deflattenreport::ActionDeflattenReport::boxed("unreachable")),
+            act!(crate::deflattenreport::ActionDeflattenReport::boxed(
+                "unreachable"
+            )),
             act!(ActionUnreachable::boxed("unreachable")),
             act!(ActionNodeJoin::boxed("nodejoin")),
             act!(Box::new(crate::condexe::ActionConditionalExe::new(

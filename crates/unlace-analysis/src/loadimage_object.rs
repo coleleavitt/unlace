@@ -794,13 +794,9 @@ impl ObjectLoadImage {
         let fmt = crate::loader::format::detect(&file)?;
 
         let target = target.and_then(explicit_language_target);
-        if emit_diagnostics
-            && let Some(note) = target.and_then(|t| target_endian_note(&file, t)) {
-                unlace_base::notes::say_once(
-                    filename,
-                    &format!("[unlace target] {filename}: {note}"),
-                );
-            }
+        if emit_diagnostics && let Some(note) = target.and_then(|t| target_endian_note(&file, t)) {
+            unlace_base::notes::say_once(filename, &format!("[unlace target] {filename}: {note}"));
+        }
         let effective_arch = effective_architecture(&file, bytes);
         let archtype =
             language_id_for(&file, fmt.as_ref(), bytes, filename, effective_arch, target)?;

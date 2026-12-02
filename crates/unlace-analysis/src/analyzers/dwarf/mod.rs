@@ -1775,7 +1775,13 @@ impl DwarfPass {
             // The light reachability pass picks the DIEs the snapshot keeps; the exact
             // retain below trims them to the import set.
             let keep = on_demand.then(|| dwarfondemand::reachable_offsets(&unit));
-            let mut dies = snapshot_unit_filtered(&dwarf, &unit, abi, go_target.then_some(&mut go), keep.as_ref());
+            let mut dies = snapshot_unit_filtered(
+                &dwarf,
+                &unit,
+                abi,
+                go_target.then_some(&mut go),
+                keep.as_ref(),
+            );
             graft_foreign(&mut dies, &dwarf, abi, &mut foreign);
             if on_demand {
                 // (unlace `dwarfondemand`) Keep only the DIEs the definitions and the

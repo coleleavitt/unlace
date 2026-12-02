@@ -314,9 +314,10 @@ impl FuncdataUnionExt for Funcdata {
         };
         let slot = crate::dynamic::DynamicHash::get_slot_from_hash(hash);
         if let Some(res) = self.get_union_resolution(&sym_type, op, slot)
-            && res.get_field_num() == field_number {
-                return Ok(false);
-            }
+            && res.get_field_num() == field_number
+        {
+            return Ok(false);
+        }
         let vn = if slot < 0 {
             self.obank().get(op).and_then(|o| o.get_out())
         } else {
@@ -353,10 +354,10 @@ impl FuncdataUnionExt for Funcdata {
                     if dt
                         .get_partial_base()
                         .map(|p| Rc::ptr_eq(&p, &sym_type))
-                        .unwrap_or(false)
-                    => {
-                        unres_type = dt;
-                    }
+                        .unwrap_or(false) =>
+                {
+                    unres_type = dt;
+                }
                 _ => {}
             }
         }

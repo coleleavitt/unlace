@@ -7,7 +7,7 @@ fn program(language: &str) -> ConsoleProgram {
     let fixture = root.join(format!(
         "crates/unlace-analysis/tests/fixtures/dwarf_namespaces_{language}_x86_64"
     ));
-    
+
     bootstrap_from_object(
         fixture.to_str().unwrap(),
         "",

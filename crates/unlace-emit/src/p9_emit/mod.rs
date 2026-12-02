@@ -10,7 +10,6 @@ pub mod armconstantshift;
 pub mod armregistershift; // (unlace) defined C for ARM register-controlled LSL
 pub mod arraycoverwidth;
 pub mod arraynotation;
-pub mod riscvcsrmask; // (unlace riscvcsr) print the mask of riscv_clear_csr as the value csrc clears
 pub mod barrierintrinsics; // (unlace) PowerPC sync and isync user ops as the GCC/Clang barrier builtins
 pub mod bitcast;
 pub mod braceelide;
@@ -93,6 +92,7 @@ pub mod printc;
 pub mod printlanguage;
 pub mod renderfault; // (unlace) test-only: panic one function's render partway through
 pub mod renumberlocals;
+pub mod riscvcsrmask; // (unlace riscvcsr) print the mask of riscv_clear_csr as the value csrc clears
 pub mod rustarrayaddr;
 pub mod rustarraydecay;
 pub mod rustarrayindex;

@@ -377,10 +377,11 @@ fn dominators(
                 });
             }
             if let Some(ni) = new_idom
-                && idom.get(&bl) != Some(&ni) {
-                    idom.insert(bl, ni);
-                    changed = true;
-                }
+                && idom.get(&bl) != Some(&ni)
+            {
+                idom.insert(bl, ni);
+                changed = true;
+            }
         }
     }
     (rpo, idom)

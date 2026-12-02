@@ -116,6 +116,18 @@ fixes bd863992e6/f075abe9bc/cedef485ca, ENQCMD/CMPccXADD 26c01cde84),
 `hexagon.slaspec` (HMX 3bc22520bb). The same `slacomp` reproduces the other
 44 entries unchanged.
 
+On 2026-12-01 the 22 entries whose sources changed after 973ec49c3b were
+regenerated with `sleigh_opt` built from Ghidra `cef869af` (this README's
+recipe): `nds32be`/`nds32le`, `SparcV9_32`/`SparcV9_64`, `sh-1`,
+`SuperH4_be`/`SuperH4_le`, `x86`/`x86-16`/`x86-64`, `ARM8_le`,
+`mips32le`/`mips64be`, `AARCH64`, `riscv.ilp32d`, `z80`, `eBPF_le`, `hexagon`
+and the four Octeon languages. The changes are the 2026-11-27 upstream
+processor syncs (#1575: AArch64, ARM, Hexagon, RISC-V, x86, Z80 and the other
+processors), the x86 VPADD restore (578ef042fd) and vcompress forms
+(4643bd67be), and the MIPS/RISC-V barrier intrinsics (d64d1d5b31). The same
+`sleigh_opt` reproduces all 53 previous digests on the sources at 973ec49c3b,
+and `slacomp` matches it on all 53 current entries.
+
 `xml_ops.xml` is the same pinned C++ compiler's `-y` output for
 `snips/xml_ops.slaspec`. The CLI test compares XML output byte-for-byte in both
 single-file and recursive modes, including the `BUILD` and `INT_ADD` opcode

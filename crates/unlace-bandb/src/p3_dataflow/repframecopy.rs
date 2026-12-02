@@ -830,9 +830,9 @@ fn rep_move(fd: &Funcdata, sp: VarnodeId, head: BlockId) -> Option<RepMove> {
         if let Some(out) = op.get_out().and_then(|v| fd.vbank().get(v))
             && (out.get_addr().overlap(0, &sp_addr, sp_size) >= 0
                 || sp_addr.overlap(0, out.get_addr(), out.get_size()) >= 0)
-            {
-                return None;
-            }
+        {
+            return None;
+        }
     }
     let (&[load], &[store]) = (loads.as_slice(), stores.as_slice()) else {
         return None;

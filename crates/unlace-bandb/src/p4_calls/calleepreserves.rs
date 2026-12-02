@@ -195,9 +195,12 @@ fn body_departs_from_convention(
         });
     for &(idx, off, sz) in w.written_ranges() {
         if let Some((sidx, soff, ssz)) = stack_pointer
-            && idx == sidx && off < soff + ssz && soff < off + sz as u64 {
-                continue;
-            }
+            && idx == sidx
+            && off < soff + ssz
+            && soff < off + sz as u64
+        {
+            continue;
+        }
         if w.is_return_target(idx, off, sz) {
             continue;
         }

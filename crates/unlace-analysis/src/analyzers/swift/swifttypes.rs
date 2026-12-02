@@ -256,9 +256,10 @@ impl<'a> Types<'a> {
         for ctx in md.contexts.values() {
             if ctx.kind.is_nominal()
                 && let Some(p) = namer.path(ctx.addr, 0)
-                    && by_path.insert(p.clone(), ctx.addr).is_some() {
-                        ambiguous.insert(p);
-                    }
+                && by_path.insert(p.clone(), ctx.addr).is_some()
+            {
+                ambiguous.insert(p);
+            }
         }
         for p in &ambiguous {
             by_path.remove(p);
@@ -536,10 +537,9 @@ impl<'a> Types<'a> {
                     .imports
                     .get(&slot)
                     .is_some_and(|n| n.ends_with("_TtCs12_SwiftObject")));
-        if swift_root
-            && let Ok(word) = self.tf.get_base(8, type_metatype::TYPE_UINT) {
-                header.push(TypeField::new(1, 8, "refcounts".to_string(), word));
-            }
+        if swift_root && let Ok(word) = self.tf.get_base(8, type_metatype::TYPE_UINT) {
+            header.push(TypeField::new(1, 8, "refcounts".to_string(), word));
+        }
         header
     }
 
@@ -699,13 +699,13 @@ impl<'a> Types<'a> {
                         .ok()
                         .flatten()
                         .filter(|t| t.get_size() > 0)
-                    {
-                        return if inner.kind == Kind::Class {
-                            tf.get_type_pointer(self.ptr_size, t, 1).ok()
-                        } else {
-                            (t.get_size() as u32 <= hint).then_some(t)
-                        };
-                    }
+                {
+                    return if inner.kind == Kind::Class {
+                        tf.get_type_pointer(self.ptr_size, t, 1).ok()
+                    } else {
+                        (t.get_size() as u32 <= hint).then_some(t)
+                    };
+                }
                 if inner.kind == Kind::Class {
                     let st = match self.by_path.get(&full) {
                         Some(&addr) => self
@@ -1101,13 +1101,13 @@ impl<'a> Types<'a> {
                 && let Some((w, t)) = self
                     .local_witness_table(meta)
                     .and_then(|w| Some((w, self.table_struct_at(w)?)))
-                {
-                    out.swift_types.typed_data.push(TypedDataFact {
-                        addr: w,
-                        name: format!("{path}.value_witness_table"),
-                        type_: t,
-                    });
-                }
+            {
+                out.swift_types.typed_data.push(TypedDataFact {
+                    addr: w,
+                    name: format!("{path}.value_witness_table"),
+                    type_: t,
+                });
+            }
             // An accessor returns a `MetadataResponse`: the metadata and its
             // state, two words. The bodies `locate_metadata` admits compute the
             // address into the return register and never read the request.

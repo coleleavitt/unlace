@@ -158,10 +158,12 @@ impl UnitExtras {
                     .and_then(|value| value.udata_value())
             })
             .flatten();
-        if !self.metadata_only && kind == Some(18)
-            && let Some(element) = self.reference(entry, gimli::DwAt(0x2902)) {
-                self.channel_elements.insert(entry.offset().0, element);
-            }
+        if !self.metadata_only
+            && kind == Some(18)
+            && let Some(element) = self.reference(entry, gimli::DwAt(0x2902))
+        {
+            self.channel_elements.insert(entry.offset().0, element);
+        }
         let location = if entry.tag() == gimli::DW_TAG_formal_parameter {
             entry
                 .attr_value(gimli::DW_AT_location)
@@ -422,9 +424,10 @@ impl Facts {
             .filter(|die| die.tag == gimli::DW_TAG_subprogram && !die.declaration)
         {
             if let Some(entry) = die.low_pc
-                && !entries.insert(entry) {
-                    repeated.insert(entry);
-                }
+                && !entries.insert(entry)
+            {
+                repeated.insert(entry);
+            }
         }
         self.dies
             .iter()
@@ -676,9 +679,9 @@ impl Facts {
         }
         if unique
             && let Some((pieces, site)) = self.channel_status(arch, sub.low_pc?, name, &parameters)
-            {
-                return Some((pieces, Some(site), None, None));
-            }
+        {
+            return Some((pieces, Some(site), None, None));
+        }
         let receiver = method
             .filter(|_| unique && origin.is_none())
             .and_then(|method| self.pointer_receiver(sub, &parameters, method));
@@ -930,9 +933,10 @@ impl Facts {
         }
         if !int_error
             && let [Some((_, _, register)), None] = &outputs
-                && !storage_matches(arch, &assigned[0], register, pieces.outtype.as_ref()?) {
-                    return None;
-                }
+            && !storage_matches(arch, &assigned[0], register, pieces.outtype.as_ref()?)
+        {
+            return None;
+        }
         if let Some(pointer) = &error_pointer {
             if !goerror::storage_matches(arch, &assigned[0]) {
                 return None;
@@ -1171,9 +1175,10 @@ impl Facts {
             _ => return None,
         };
         if let Some(kind) = kind
-            && !kind_matches(kind, meta, size) {
-                return None;
-            }
+            && !kind_matches(kind, meta, size)
+        {
+            return None;
+        }
         Some(Scalar {
             size,
             meta,

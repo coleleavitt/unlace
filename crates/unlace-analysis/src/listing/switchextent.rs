@@ -146,9 +146,10 @@ impl<'a> FunctionTables<'a> {
                 };
                 invalidate(&mut vals, Some(key));
                 if let Some(val) = folded
-                    && vals.len() < MAX_TRACKED {
-                        vals.push((key, val));
-                    }
+                    && vals.len() < MAX_TRACKED
+                {
+                    vals.push((key, val));
+                }
             }
             at = at.wrapping_add(u64::from(len));
         }

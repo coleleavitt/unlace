@@ -99,8 +99,9 @@ fn refresh_placeholder_high_names(data: &mut Funcdata) {
             .filter(|info| !info.is_name_undefined)
             .map(|info| info.display_name);
         if let Some(name) = resolved
-            && let Some(h) = data.high_bank_mut().get_mut(high) {
-                h.set_unlace_name(name);
-            }
+            && let Some(h) = data.high_bank_mut().get_mut(high)
+        {
+            h.set_unlace_name(name);
+        }
     }
 }

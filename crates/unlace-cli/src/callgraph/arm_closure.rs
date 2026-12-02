@@ -63,7 +63,7 @@ pub(crate) struct ArmScan {
 ///   idiom, Thumb and A32), the literal plus that `pc` landing on it;
 /// - a direct `bl`/`blx`/`b.w` (Thumb-2) or `bl`/`b` (A32) to it.
 pub(crate) fn scan(file: &object::File, entries: &[u64]) -> ArmScan {
-    let mut wanted: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
+    let mut wanted: std::collections::BTreeMap<u64, u64> = std::collections::BTreeMap::new();
     for &e in entries {
         wanted.insert(e, e);
         wanted.insert(e | 1, e);
@@ -88,8 +88,8 @@ pub(crate) fn scan(file: &object::File, entries: &[u64]) -> ArmScan {
         }
     };
     let (mut movw, mut movt) = (
-        std::collections::HashSet::new(),
-        std::collections::HashSet::new(),
+        std::collections::BTreeSet::new(),
+        std::collections::BTreeSet::new(),
     );
     let mut loaded: Vec<(u64, Vec<u8>)> = Vec::new();
     for section in file.sections() {

@@ -591,7 +591,7 @@ pub fn peel_base_stride(
 ) -> Option<(VarnodeId, bool, Option<int4>)> {
     let mut indexed = false;
     let mut stride = None;
-    let add_term =|indexed: &mut bool, stride: &mut Option<int4>, term: Option<int4>| {
+    let add_term = |indexed: &mut bool, stride: &mut Option<int4>, term: Option<int4>| {
         *stride = match (*indexed, *stride, term) {
             (false, _, t) => t,
             (true, Some(a), Some(b)) => Some(gcd(a, b)),

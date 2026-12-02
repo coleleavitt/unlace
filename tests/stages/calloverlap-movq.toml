@@ -18,6 +18,30 @@
 # wider named register. Pass 1 (off) pins the bug, pass 2 (the default auto)
 # pins the fix, pass 3 (full) shows the opt-in guards give the same arguments.
 #
+# Two shapes the wider guard must leave alone, from the CLI round trips
+# (variadic_xmm_whole.rs, float_roundtrip.rs). z0 is gcc's `vr(k)` for
+# `float8 vr(int4 n, ...)`: `pxor %xmm0,%xmm0; xor %eax,%eax; jmp vr` says with
+# `al` that nothing travels in `xmm0`, so the whole-register write gets no
+# trial (varargretreg::uncounted_float_register). cp1 is gcc's `*d = *s;
+# use(d)` for a 16-byte struct: `movdqu (%rsi),%xmm1; movups %xmm1,(%rdi); jmp
+# use` copies the struct through `xmm1`, whose trial use scoring leaves
+# inactive, and the callee-body recovery still gives `use` its `rdi` argument
+# because a written float register stands in front of no integer position
+# (calleearitybody::plan_from_body). `use` is the fixture's own body:
+#
+#     1090  f3 0f 10 4f 04           MOVSS    XMM1,[RDI+0x4]
+#     1095  66 0f ef c0              PXOR     XMM0,XMM0
+#     1099  f2 0f 2a 07              CVTSI2SD XMM0,[RDI]
+#     109d  f2 0f 58 47 08           ADDSD    XMM0,[RDI+0x8]
+#     10a2  c3                       RET
+#     10a8  c3                       RET      (vr)
+#     10b0  66 0f ef c0              PXOR     XMM0,XMM0
+#     10b4  31 c0                    XOR      EAX,EAX
+#     10b6  e9 ed ff ff ff           JMP      0x10a8   (vr)
+#     10c0  f3 0f 6f 0e              MOVDQU   XMM1,[RSI]
+#     10c4  0f 11 0f                 MOVUPS   [RDI],XMM1
+#     10c7  e9 c4 ff ff ff           JMP      0x1090   (use)
+#
 # Bytes: gcc 15 -O2 -fno-optimize-sibling-calls -fcf-protection=none of
 #
 #     void sink(double);
@@ -54,6 +78,10 @@ symbols = [
     { space = 'ram', offset = '0x1000', name = 'f_movq' },
     { space = 'ram', offset = '0x1020', name = 'f_cvt' },
     { space = 'ram', offset = '0x1040', name = 'f_fc' },
+    { space = 'ram', offset = '0x10a8', name = 'vr' },
+    { space = 'ram', offset = '0x1090', name = 'use' },
+    { space = 'ram', offset = '0x10b0', name = 'z0' },
+    { space = 'ram', offset = '0x10c0', name = 'cp1' },
 ]
 
 [[image.bytes]]
@@ -83,12 +111,33 @@ hex = 'c3'
 
 [[image.bytes]]
 space = 'ram'
+offset = '0x1090'
+hex = 'f30f104f04660fefc0f20f2a07f20f584708c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x10a8'
+hex = 'c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x10b0'
+hex = '660fefc031c0e9edffffff'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x10c0'
+hex = 'f30f6f0e0f110fe9c4ffffff'
+
+[[image.bytes]]
+space = 'ram'
 offset = '0x2000'
 readonly = true
 hex = '00000040'
 
 [script]
 commands = [
+    'parse line extern float8 vr(int4 n, ...);',
     'option calloverlap off',
     'lo fu f_movq',
     'decompile',
@@ -107,6 +156,12 @@ commands = [
     'decompile',
     'print C',
     'lo fu f_fc',
+    'decompile',
+    'print C',
+    'lo fu z0',
+    'decompile',
+    'print C',
+    'lo fu cp1',
     'decompile',
     'print C',
     'option calloverlap full',
@@ -156,3 +211,13 @@ literal = 'void f_fc(unsigned long a0)'
 name = 'CALLOVERLAPMOVQ #7: every pass, the movss-loaded float is the second argument'
 count = 3
 literal = 'sub_1080(a0,dat_2000);'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #8: auto, a whole xmm0 the variadic caller counts out with al = 0 is no argument'
+count = 1
+literal = 'vr(a0); // tail-call'
+
+[[match]]
+name = 'CALLOVERLAPMOVQ #9: auto, a struct copied through xmm1 before a tail call leaves the callee its rdi argument'
+count = 1
+literal = 'use(a0);'

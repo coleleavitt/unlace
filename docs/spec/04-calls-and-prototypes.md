@@ -2323,6 +2323,14 @@ classified:
   that fail realism but are function inputs stay *inactive* (maybe a
   pass-through parameter); everything else is no-use.
 
+  (unlace `piecewithin`) A PIECE wider than the trial is followed into
+  whichever piece holds the trial's bytes whole, at the trial's offset in it.
+  Upstream follows a piece only when the whole piece fits in the trial, and
+  otherwise fails the trial. A 16-byte XMM register joined at a loop head is
+  built from a 12-byte low piece and a 4-byte high piece, so the 8-byte
+  `XMM0_Qa` return trial of `float f(..) { for (..) m += x[i]; m /= n; ..
+  return m; }` at gcc -O0 failed, and the function printed `void`.
+
   "Only role" is judged by `funcdata_varnode.rs (Funcdata::only_op_use)`, which
   walks every descendant of the value and classifies each use. A branch, a LOAD,
   a STORE, a non-matching call or a persistent output all mean *not exclusively

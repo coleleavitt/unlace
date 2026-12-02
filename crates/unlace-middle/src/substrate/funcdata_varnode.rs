@@ -3888,6 +3888,24 @@ impl AncestorRealistic {
                         self.state_stack.push(AncestorState::new(op, 0));
                         return AncestorCmd::EnterNode;
                     }
+                    // (unlace `piecewithin`) The trial lies wholly inside one
+                    // piece wider than it: follow that piece at the trial's
+                    // offset in it. Heritage joins a 16-byte XMM register at a
+                    // loop head from 12- and 4-byte pieces, and the 8-byte
+                    // `XMM0_Qa` return trial is the low 8 bytes of the 12.
+                    if state.offset + trial_size <= in1_size {
+                        let mut st = AncestorState::new(op, 1);
+                        st.offset = state.offset;
+                        self.state_stack.push(st);
+                        return AncestorCmd::EnterNode;
+                    } else if state.offset >= in1_size
+                        && state.offset - in1_size + trial_size <= in0_size
+                    {
+                        let mut st = AncestorState::new(op, 0);
+                        st.offset = state.offset - in1_size;
+                        self.state_stack.push(st);
+                        return AncestorCmd::EnterNode;
+                    }
                     let spbase = fd
                         .vbank()
                         .get(state_vn)

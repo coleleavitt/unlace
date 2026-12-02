@@ -1,7 +1,15 @@
 [
   {
     "thread": "T02",
-    "root_cause": "An x86-64 function returning `long double` leaves it in x87 ST0, but the vendored x86-64 cspec <output> lists only XMM0/XMM1/RAX/RDX, so return recovery never offered ST0: the prototype printed `void` and dead-code removal dropped the computation.",
+    "root_cause": "At gcc -O0, a float/double returned in XMM0 after a loop reaches the RETURN as SUBPIECE(PIECE(4-byte hi, 12-byte lo)) of the 16-byte XMM0 that heritage joins at the loop head. AncestorRealistic's PIECE arm only descends into a piece no wider than the 8-byte XMM0_Qa trial, so it failed the trial and the function printed `void`, dropping the returned value.",
+    "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) float stats(const float *xs, int n, float *var_out) {\n    float mean = 0.0f, sq = 0.0f;\n    for (int i = 0; i < n; i++) mean += xs[i];\n    mean /= n;\n    for (int i = 0; i < n; i++) sq += (xs[i] - mean) * (xs[i] - mean);\n    if (var_out) *var_out = sq / n;\n    return mean;\n}\nint main(void) { float a[3] = {1,2,3}; float v; printf(\"%f %f\\n\", stats(a, 3, &v), v); return 0; }\n",
+    "function": "stats",
+    "opt": "O0",
+    "compiler": "gcc"
+  },
+  {
+    "thread": "T02",
+    "root_cause": "At gcc -O0, a float/double returned in XMM0 after a loop reaches the RETURN as SUBPIECE(PIECE(4-byte hi, 12-byte lo)) of the 16-byte XMM0 that heritage joins at the loop head. AncestorRealistic's PIECE arm only descends into a piece no wider than the 8-byte XMM0_Qa trial, so it failed the trial and the function printed `void`, dropping the returned value.",
     "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) long double sum_ld(const long double *a, int n, int *cnt) {\n    long double s = 0.0L;\n    int c = 0;\n    for (int i = 0; i < n; i++) { s += a[i]; c++; }\n    *cnt = c;\n    return s;\n}\nint main(void) { long double a[3] = {1,2,3}; int c; printf(\"%Lf %d\\n\", sum_ld(a, 3, &c), c); return 0; }\n",
     "function": "sum_ld",
     "opt": "O0",

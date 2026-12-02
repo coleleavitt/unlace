@@ -5,6 +5,13 @@
 # main again. The pass stops after that heritage and the restart begins at
 # once, where upstream finishes the doomed pass first; the body and the IR
 # are the ones upstream's order leaves.
+#
+# The pinned signature and op counts moved with #1834: main's calls pass
+# the floats they load into xmm0 whole (`pxor`/`cvtsi2ss` for wrapabs,
+# `pxor`/`cvtsi2sd` for wrapnegd), so the xmm0 the body never read is no
+# longer a parameter of main (`int4 main(int4 argc)`, as upstream prints
+# it), and the live IR carries the recovered arguments instead of the dead
+# conversions (created 936 after main's own count moves).
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -23,7 +30,7 @@ commands = [
 [[match]]
 name = 'earlyrestart #1: main prints'
 count = 1
-regex = '^unsigned long main\(unsigned long a0,int4 a1\)$'
+regex = '^int4 main\(int4 argc\)$'
 
 [[match]]
 name = 'earlyrestart #2: the time-zone call prints'
@@ -33,9 +40,9 @@ literal = 'set_tz('
 [[match]]
 name = "earlyrestart #3: the live IR is upstream's"
 count = 1
-literal = 'Count - pcode = 100'
+literal = 'Count - pcode = 99'
 
 [[match]]
 name = "earlyrestart #4: the ops created after the restart are upstream's"
 count = 1
-literal = 'Count - created = 1053'
+literal = 'Count - created = 936'

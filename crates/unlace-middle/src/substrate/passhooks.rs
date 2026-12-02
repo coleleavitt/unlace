@@ -274,6 +274,8 @@ declare_hooks! {
     varargretreg_argument_in_own_output: fn(&Funcdata, &FuncCallSpecs, &Address, int4) -> bool;
     /// `varargretreg::counted_float_entry`.
     varargretreg_counted_float_entry: fn(&Funcdata, &FuncCallSpecs, &Address, int4) -> Option<Address>;
+    /// `varargretreg::uncounted_float_register`.
+    varargretreg_uncounted_float_register: fn(&Funcdata, &FuncCallSpecs, &Address, int4) -> bool;
     /// `voidret::planted_overlaps`.
     voidret_planted_overlaps: fn(&Funcdata, &Address, int4) -> bool;
     /// `haltloopguard::exitless_loops`.

@@ -30,9 +30,15 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         let name = call.fspec_printed_name(arch.unlace_name_style());
         let wide = crate::callwide::call_prototype(fd, call, &name)?;
         let proto = call.proto();
-        if wide.is_none()
-            && (!proto.has_store() || !proto.is_input_locked() || !proto.is_output_locked())
-        {
+        // A callee the image defines without a symbol prints under the name
+        // unlace made up for it (`sub_11b0`), which no header declares. Its
+        // prototype is the one recovered at this call, which is exactly what
+        // the body passes, so it is declared even when nothing locked it.
+        let entry = call.get_entry_address();
+        let unnamed = name == crate::database::unlace_function_name(entry)
+            || name == crate::database::ghidra_function_name(entry);
+        let locked = proto.has_store() && proto.is_input_locked() && proto.is_output_locked();
+        if wide.is_none() && !locked && !unnamed {
             continue;
         }
         let mut bytes = name.bytes();
@@ -52,12 +58,17 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         let mut snapshot = if let Some((snapshot, contract)) = wide {
             callwide_prototypes.push(contract);
             snapshot
+        } else if !locked {
+            let Some(snapshot) = call_site_prototype(arch, fd, op, proto, &name) else {
+                continue;
+            };
+            snapshot
         } else {
             let mut snapshot = crate::fspec::FuncProto::new();
             snapshot.copy(proto);
             snapshot
         };
-        if !has_wide_contract {
+        if !has_wide_contract && locked {
             let parked = fd.get_arch().callee_proto_pieces(call.get_entry_address());
             match parked.filter(|pieces| pieces.first_var_arg_slot >= 0) {
                 Some(pieces) => {
@@ -96,6 +107,40 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         declarations: declarations.into_iter().collect(),
         callwide_prototypes,
     })
+}
+
+/// The prototype a call site gives an unlocked callee: one parameter per
+/// argument the `CALL` passes and its result's type (`void` without one), each
+/// with the type the argument or result has here.
+fn call_site_prototype(
+    arch: &Architecture,
+    fd: &Funcdata,
+    op: &crate::op::PcodeOp,
+    proto: &crate::fspec::FuncProto,
+    name: &str,
+) -> Option<crate::fspec::FuncProto> {
+    let type_of = |vn| fd.vbank().get(vn).map(|v| v.get_type().clone());
+    let intypes = (1..op.num_input())
+        .map(|i| type_of(op.get_in(i)?))
+        .collect::<Option<Vec<_>>>()?;
+    let outtype = match op.get_out() {
+        Some(out) => type_of(out)?,
+        None => arch.types().get_type_void().ok()?,
+    };
+    let pieces = crate::fspec::PrototypePieces {
+        name: name.to_string(),
+        outtype: Some(outtype),
+        innames: vec![String::new(); intypes.len()],
+        intypes,
+        first_var_arg_slot: -1,
+        ..Default::default()
+    };
+    let mut snapshot = crate::fspec::FuncProto::new();
+    snapshot.copy(proto);
+    snapshot
+        .set_pieces(&pieces, None, arch.types(), arch.manage())
+        .ok()?;
+    Some(snapshot)
 }
 
 /// The C library functions the printer itself spells as calls, with the

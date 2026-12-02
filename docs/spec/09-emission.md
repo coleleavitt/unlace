@@ -4580,7 +4580,10 @@ is a `static const float NAN` of the same name, which that macro does not
 expand; an infinite constant (`INFINITY`, `-INFINITY`) is `__builtin_inff()`.
 `FLOAT_ABS` prints as `ABS(x)`, which the prelude defines with `_Generic` as
 `__builtin_fabsf`, `__builtin_fabsl` or `__builtin_fabs` by the operand's type,
-so a `float` stays a `float`.
+so a `float` stays a `float`; `FLOAT_SQRT`, `FLOAT_CEIL`, `FLOAT_FLOOR` and
+`FLOAT_ROUND` print as `SQRT(x)`, `CEIL(x)`, `FLOOR(x)` and `ROUND(x)`, defined
+the same way over `__builtin_sqrt`, `__builtin_ceil`, `__builtin_floor` and
+`__builtin_round`.
 `<math.h>`'s object macro `NAN` is undefined first, since it would make
 `NAN(x)` a call of a constant, so the constant comes from the prelude rather
 than from a later `<math.h>`.
@@ -4611,6 +4614,14 @@ library declaration (`void *memset(void *, int, __SIZE_TYPE__);`) to the
 function's call declarations unless one of those already names it. The
 header keeps the binary's own declaration of such a name over the library
 one (`project.rs (build_header_with_names)`).
+`callprototypes.rs (declarations)` declares a called function only when its
+prototype is locked, with one exception: a callee the image defines without a
+symbol prints under the name unlace made up for it (`sub_11b0`, `FUN_001011b0`),
+which no header can declare, so it is declared even unlocked, with the
+prototype the call site gives it (`call_site_prototype`: one parameter per
+argument the `CALL` passes, at that argument's type, and the result's type or
+`void`). A header that also prints that function's own prototype keeps it
+instead.
 
 The non-printer half of
 the export (section enumeration, one-instruction disassembly, raw image

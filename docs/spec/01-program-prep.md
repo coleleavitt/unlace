@@ -4946,7 +4946,10 @@ moves.
   (`seed_declared_libc_prototype`) is refused on ARM the same way. The signatures
   themselves are reduced from the platform's own C declarations (`gcc -aux-info`
   over the standard headers, GCC's builtin types for the FORTIFY `_chk` entry
-  points, the `<stdio.h>` `__REDIRECT` for the `__isoc99_*` aliases, and
+  points, the `<stdio.h>` `__REDIRECT` for the `__isoc99_*` aliases and, in
+  glibc 2.38's C2x mode, for the `__isoc23_*` ones (`__isoc23_strtol`,
+  `__isoc23_strtoul` and the `scanf`/`sscanf`/`fscanf` trio, each its base
+  function's signature unchanged, so the recompile header declares them), and
   `<cxxabi.h>`/`<unwind.h>` for the nine C++ exception-runtime entry points a
   landing pad calls: `__cxa_begin_catch`, `__cxa_end_catch`, `__cxa_throw`,
   `__cxa_rethrow`, `__cxa_allocate_exception`, `__cxa_free_exception`,

@@ -21,7 +21,10 @@
 //!   headers with `_GNU_SOURCE` + `_FORTIFY_SOURCE=2`, reduced to this module's
 //!   vocabulary by a fixed rule;
 //! * `__isoc99_{scanf,sscanf,fscanf}` from the `__REDIRECT` in `<stdio.h>`, which
-//!   *proves* them ABI-identical to the standard names they replace;
+//!   *proves* them ABI-identical to the standard names they replace, and
+//!   `__isoc23_{scanf,sscanf,fscanf,strtol,strtoul}` from the same `__REDIRECT`
+//!   in glibc 2.38's `<stdio.h>`/`<stdlib.h>` (C2x mode), each the standard
+//!   signature unchanged;
 //! * the FORTIFY `*_chk` family from GCC's own builtin types, checked with
 //!   `__builtin_types_compatible_p`;
 //! * `__stack_chk_fail{,_local}` from glibc `debug/stack_chk_fail{,_local}.c` (`void (void)`);
@@ -83,6 +86,30 @@ pub(super) const LIBC_EXT: &[(&str, Sig)] = &[
             ret: Ty::Int,
             params: &[Ty::VoidPtr],
             vararg: -1,
+        },
+    ),
+    (
+        "__isoc23_fscanf",
+        Sig {
+            ret: Ty::Int,
+            params: &[Ty::VoidPtr, Ty::CharPtr],
+            vararg: 2,
+        },
+    ),
+    (
+        "__isoc23_scanf",
+        Sig {
+            ret: Ty::Int,
+            params: &[Ty::CharPtr],
+            vararg: 1,
+        },
+    ),
+    (
+        "__isoc23_sscanf",
+        Sig {
+            ret: Ty::Int,
+            params: &[Ty::CharPtr, Ty::CharPtr],
+            vararg: 2,
         },
     ),
     (
@@ -816,6 +843,22 @@ pub(super) const LIBC_EXT: &[(&str, Sig)] = &[
         },
     ),
     // stdlib.h
+    (
+        "__isoc23_strtol",
+        Sig {
+            ret: Ty::Long,
+            params: &[Ty::CharPtr, Ty::CharPtrPtr, Ty::Int],
+            vararg: -1,
+        },
+    ),
+    (
+        "__isoc23_strtoul",
+        Sig {
+            ret: Ty::Size,
+            params: &[Ty::CharPtr, Ty::CharPtrPtr, Ty::Int],
+            vararg: -1,
+        },
+    ),
     (
         "_exit",
         Sig {

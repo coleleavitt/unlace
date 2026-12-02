@@ -460,7 +460,7 @@ impl BooleanMatch {
                         .get_in(1)
                         .expect("evaluate: null in");
                     let mut pair1 = Self::evaluate(o1in0, o2in0, depth - 1, vbank, obank);
-                    
+
                     let pair2 = if pair1 == uncorrelated {
                         // Try other possible pairing (commutative op)
                         pair1 = Self::evaluate(o1in0, o2in1, depth - 1, vbank, obank);
@@ -783,18 +783,18 @@ impl TermOrder {
                             if let Some(addop) = addop
                                 && obank.get(addop).expect("collect: stale op").code()
                                     == OpCode::CPUI_INT_ADD
-                                {
-                                    let addout = obank
-                                        .get(addop)
-                                        .expect("collect")
-                                        .get_out()
-                                        .expect("collect: no out");
-                                    if fd.lone_descend(addout).is_some() {
-                                        opstack.push(addop);
-                                        multstack.push(Some(subop));
-                                        continue;
-                                    }
+                            {
+                                let addout = obank
+                                    .get(addop)
+                                    .expect("collect")
+                                    .get_out()
+                                    .expect("collect: no out");
+                                if fd.lone_descend(addout).is_some() {
+                                    opstack.push(addop);
+                                    multstack.push(Some(subop));
+                                    continue;
                                 }
+                            }
                         }
                     }
                     self.terms.push(AdditiveEdge::new(curop, i, multop, obank));

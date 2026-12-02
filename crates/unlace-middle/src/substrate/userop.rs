@@ -1559,18 +1559,21 @@ impl UserOpManage {
             BUILTIN_RISCV_WRITE_CSR => {
                 UserPcodeOp::new_unspecialized(b"riscv_write_csr", BUILTIN_RISCV_WRITE_CSR as int4)
             }
-            BUILTIN_RISCV_READ_WRITE_CSR => {
-                UserPcodeOp::new_unspecialized(b"riscv_read_write_csr", BUILTIN_RISCV_READ_WRITE_CSR as int4)
-            }
-            BUILTIN_RISCV_READ_SET_CSR => {
-                UserPcodeOp::new_unspecialized(b"riscv_read_set_csr", BUILTIN_RISCV_READ_SET_CSR as int4)
-            }
+            BUILTIN_RISCV_READ_WRITE_CSR => UserPcodeOp::new_unspecialized(
+                b"riscv_read_write_csr",
+                BUILTIN_RISCV_READ_WRITE_CSR as int4,
+            ),
+            BUILTIN_RISCV_READ_SET_CSR => UserPcodeOp::new_unspecialized(
+                b"riscv_read_set_csr",
+                BUILTIN_RISCV_READ_SET_CSR as int4,
+            ),
             BUILTIN_RISCV_SET_CSR => {
                 UserPcodeOp::new_unspecialized(b"riscv_set_csr", BUILTIN_RISCV_SET_CSR as int4)
             }
-            BUILTIN_RISCV_READ_CLEAR_CSR => {
-                UserPcodeOp::new_unspecialized(b"riscv_read_clear_csr", BUILTIN_RISCV_READ_CLEAR_CSR as int4)
-            }
+            BUILTIN_RISCV_READ_CLEAR_CSR => UserPcodeOp::new_unspecialized(
+                b"riscv_read_clear_csr",
+                BUILTIN_RISCV_READ_CLEAR_CSR as int4,
+            ),
             BUILTIN_RISCV_CLEAR_CSR => {
                 UserPcodeOp::new_unspecialized(b"riscv_clear_csr", BUILTIN_RISCV_CLEAR_CSR as int4)
             }
@@ -1653,26 +1656,28 @@ impl UserOpManage {
 
         if let Some(&other_id) = self.useropmap.get(op.get_name())
             && let Some(Some(other)) = self.useroplist.get(other_id as usize)
-                && other.get_index() != ind {
-                    return Err(UnlaceError::lowlevel(format!(
-                        "Conflicting indices for userop name {}",
-                        String::from_utf8_lossy(op.get_name())
-                    )));
-                }
+            && other.get_index() != ind
+        {
+            return Err(UnlaceError::lowlevel(format!(
+                "Conflicting indices for userop name {}",
+                String::from_utf8_lossy(op.get_name())
+            )));
+        }
 
         while (self.useroplist.len() as int4) <= ind {
             self.useroplist.push(None);
         }
         if let Some(existing) = &self.useroplist[ind as usize]
-            && existing.get_name() != op.get_name() {
-                return Err(UnlaceError::lowlevel(format!(
-                    "User op {} has same index as {}",
-                    String::from_utf8_lossy(op.get_name()),
-                    String::from_utf8_lossy(existing.get_name())
-                )));
-            }
-            // We assume this registration customizes an existing userop; the
-            // old spec is replaced below (C++ `delete useroplist[ind]`).
+            && existing.get_name() != op.get_name()
+        {
+            return Err(UnlaceError::lowlevel(format!(
+                "User op {} has same index as {}",
+                String::from_utf8_lossy(op.get_name()),
+                String::from_utf8_lossy(existing.get_name())
+            )));
+        }
+        // We assume this registration customizes an existing userop; the
+        // old spec is replaced below (C++ `delete useroplist[ind]`).
         let name = op.get_name().to_vec();
         // Record segment ops in the per-space table (C++ dynamic_cast path).
         let segment_space_index = op

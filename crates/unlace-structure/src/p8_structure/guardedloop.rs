@@ -195,9 +195,10 @@ impl Compare<'_> {
             return false;
         }
         if let Operand::Var(cv) = c
-            && let Some(w) = self.init_of(cv) {
-                return !rhs && self.same_op(g, w, depth + 1);
-            }
+            && let Some(w) = self.init_of(cv)
+        {
+            return !rhs && self.same_op(g, w, depth + 1);
+        }
         let (g, c) = match (g, c) {
             (Operand::Const(x, xs), Operand::Const(y, ys)) => return x == y && xs == ys,
             (Operand::Var(g), Operand::Var(c)) => (g, c),

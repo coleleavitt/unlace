@@ -260,18 +260,23 @@ impl<'d> Code<'d> {
                 return seen_add.then(|| Value::Addr(adrp_page(pc, w).wrapping_add(addend)));
             }
             if let Some((rd, rn, imm)) = add_imm(w)
-                && rd == want && !seen_add && rn != 31 {
-                    want = rn;
-                    addend = imm;
-                    seen_add = true;
-                    continue;
-                }
+                && rd == want
+                && !seen_add
+                && rn != 31
+            {
+                want = rn;
+                addend = imm;
+                seen_add = true;
+                continue;
+            }
             if let Some((rt, rn, imm)) = ldr_imm(w)
-                && rt == want && !seen_add {
-                    return self
-                        .page_before(pc, rn)
-                        .map(|p| Value::Slot(p.wrapping_add(imm)));
-                }
+                && rt == want
+                && !seen_add
+            {
+                return self
+                    .page_before(pc, rn)
+                    .map(|p| Value::Slot(p.wrapping_add(imm)));
+            }
             return None;
         }
         None
@@ -530,13 +535,13 @@ impl CalleeNames<'_, '_, '_> {
         }
         if let (Some((rd, rn, imm)), Some((rt, rn2, 0))) = (add_imm(b), ldr_imm(c))
             && rd == r
-                && rn == r
-                && rn2 == r
-                && d & 0xffff_fc00 == 0xd71f_0800
-                && (d >> 5) & 31 == rt
-            {
-                return Some(page.wrapping_add(imm));
-            }
+            && rn == r
+            && rn2 == r
+            && d & 0xffff_fc00 == 0xd71f_0800
+            && (d >> 5) & 31 == rt
+        {
+            return Some(page.wrapping_add(imm));
+        }
         None
     }
 

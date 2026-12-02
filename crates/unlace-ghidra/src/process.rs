@@ -579,9 +579,10 @@ impl<R: Read + 'static, W: Write + 'static> GhidraProcess<R, W> {
             CommandKind::FlushNative => {
                 if let Some(slot) = cmd.slot
                     && let Some(session) = self.archlist[slot].as_mut()
-                        && let Some(arch) = session.architecture.as_mut() {
-                            arch.flush_remote_caches();
-                        }
+                    && let Some(arch) = session.architecture.as_mut()
+                {
+                    arch.flush_remote_caches();
+                }
                 cmd.res = 0;
                 Ok(())
             }
@@ -695,46 +696,47 @@ impl<R: Read + 'static, W: Write + 'static> GhidraProcess<R, W> {
                 // Register Value') reach ActionConstbase.  Cached in the
                 // provider until flushNative.
                 if let Some(remote) = &remote
-                    && let Some(wire_set) = remote.tracked_at(&addr) {
-                        // Write when the wire reports values OR a previous
-                        // epoch merged here (the revert case: the host STOPPED
-                        // reporting a value, so the pristine layer must be
-                        // written back — upstream stores nothing and rebuilds
-                        // per call; unlace's trackbase persists, hence the
-                        // explicit pristine base).
-                        if !wire_set.is_empty() || remote.has_pristine_tracked(&addr) {
-                            let session = self.archlist[slot].as_mut().expect("bound session");
-                            if let Some(arch) = session.architecture.as_mut() {
-                                let manager = arch.translate().manager_rc();
-                                let spc = std::rc::Rc::clone(
-                                    addr.get_space().expect("entry addr has a space"),
-                                );
-                                // Open upper bound via the Range helper (an
-                                // entry at the very top of its space must not
-                                // wrap the bound to 0).
-                                let upper = unlace_base::address::Range::new(
-                                    spc,
-                                    addr.get_offset(),
-                                    addr.get_offset(),
-                                )
-                                .get_last_addr_open(&manager);
-                                arch.with_context_db_mut(|db| {
-                                    // Merge wire-over-PRISTINE (captured on the
-                                    // first merge at this address), never over
-                                    // the previously-merged set.
-                                    let current = db.get_tracked_set(&addr).clone();
-                                    let mut merged = remote.pristine_tracked_for(&addr, current);
-                                    for w in &wire_set {
-                                        match merged.iter_mut().find(|t| t.loc == w.loc) {
-                                            Some(t) => t.val = w.val,
-                                            None => merged.push(w.clone()),
-                                        }
+                    && let Some(wire_set) = remote.tracked_at(&addr)
+                {
+                    // Write when the wire reports values OR a previous
+                    // epoch merged here (the revert case: the host STOPPED
+                    // reporting a value, so the pristine layer must be
+                    // written back — upstream stores nothing and rebuilds
+                    // per call; unlace's trackbase persists, hence the
+                    // explicit pristine base).
+                    if !wire_set.is_empty() || remote.has_pristine_tracked(&addr) {
+                        let session = self.archlist[slot].as_mut().expect("bound session");
+                        if let Some(arch) = session.architecture.as_mut() {
+                            let manager = arch.translate().manager_rc();
+                            let spc = std::rc::Rc::clone(
+                                addr.get_space().expect("entry addr has a space"),
+                            );
+                            // Open upper bound via the Range helper (an
+                            // entry at the very top of its space must not
+                            // wrap the bound to 0).
+                            let upper = unlace_base::address::Range::new(
+                                spc,
+                                addr.get_offset(),
+                                addr.get_offset(),
+                            )
+                            .get_last_addr_open(&manager);
+                            arch.with_context_db_mut(|db| {
+                                // Merge wire-over-PRISTINE (captured on the
+                                // first merge at this address), never over
+                                // the previously-merged set.
+                                let current = db.get_tracked_set(&addr).clone();
+                                let mut merged = remote.pristine_tracked_for(&addr, current);
+                                for w in &wire_set {
+                                    match merged.iter_mut().find(|t| t.loc == w.loc) {
+                                        Some(t) => t.val = w.val,
+                                        None => merged.push(w.clone()),
                                     }
-                                    *db.create_set(&addr, &upper) = merged;
-                                });
-                            }
+                                }
+                                *db.create_set(&addr, &upper) = merged;
+                            });
                         }
                     }
+                }
 
                 // Snapshot the render flags before taking `&mut Architecture`.
                 let (send_syntax_tree, send_c_code, send_param_measures, current_action) = {
@@ -1016,29 +1018,30 @@ impl<R: Read + 'static, W: Write + 'static> GhidraProcess<R, W> {
                 let mut warnings: Vec<String> = Vec::new();
                 if let (Some(bytes), Some(session)) =
                     (cmd.optionslist.take(), self.archlist[slot].as_mut())
-                    && let Some(arch) = session.architecture.as_mut() {
-                        // The upstream reset-then-apply contract
-                        // (ghidra_process.cc:435-445): Java delta-encodes the
-                        // list, so a previously-sent non-default option must
-                        // REVERT when the user sets it back to default.  Reset
-                        // to the registerProgram baseline (engine + printer
-                        // defaults, then the DIV-77 ghidra-mode preset layer),
-                        // then let the deltas land on it.
-                        arch.reset_wire_defaults();
-                        apply_ghidra_mode_defaults(arch);
-                        let manager = arch.translate().manager_rc();
-                        let mut decoder = PackedDecode::new(&manager);
-                        let outcome = decoder
-                            .ingest_stream(&bytes)
-                            .and_then(|_| OptionDatabase::new().decode_lenient(&mut decoder, arch));
-                        match outcome {
-                            Ok(w) => warnings = w,
-                            Err(e) => warnings.push(format!(
-                                "Warning: decompiler options not applied: {}",
-                                e.explain()
-                            )),
-                        }
+                    && let Some(arch) = session.architecture.as_mut()
+                {
+                    // The upstream reset-then-apply contract
+                    // (ghidra_process.cc:435-445): Java delta-encodes the
+                    // list, so a previously-sent non-default option must
+                    // REVERT when the user sets it back to default.  Reset
+                    // to the registerProgram baseline (engine + printer
+                    // defaults, then the DIV-77 ghidra-mode preset layer),
+                    // then let the deltas land on it.
+                    arch.reset_wire_defaults();
+                    apply_ghidra_mode_defaults(arch);
+                    let manager = arch.translate().manager_rc();
+                    let mut decoder = PackedDecode::new(&manager);
+                    let outcome = decoder
+                        .ingest_stream(&bytes)
+                        .and_then(|_| OptionDatabase::new().decode_lenient(&mut decoder, arch));
+                    match outcome {
+                        Ok(w) => warnings = w,
+                        Err(e) => warnings.push(format!(
+                            "Warning: decompiler options not applied: {}",
+                            e.explain()
+                        )),
                     }
+                }
                 for w in &warnings {
                     self.print_message(cmd.slot, w);
                 }
@@ -1148,15 +1151,16 @@ impl<R: Read + 'static, W: Write + 'static> GhidraProcess<R, W> {
             CommandKind::DecompileAt => {}
         }
         if let Some(slot) = cmd.slot
-            && let Some(session) = self.archlist[slot].as_ref() {
-                write_burst(self.client.borrow_mut().sout_mut(), BURST_MESSAGE_OPEN)?;
-                self.client
-                    .borrow_mut()
-                    .sout_mut()
-                    .write_all(session.warnings.as_bytes())
-                    .map_err(WireError::Io)?;
-                write_burst(self.client.borrow_mut().sout_mut(), BURST_MESSAGE_CLOSE)?;
-            }
+            && let Some(session) = self.archlist[slot].as_ref()
+        {
+            write_burst(self.client.borrow_mut().sout_mut(), BURST_MESSAGE_OPEN)?;
+            self.client
+                .borrow_mut()
+                .sout_mut()
+                .write_all(session.warnings.as_bytes())
+                .map_err(WireError::Io)?;
+            write_burst(self.client.borrow_mut().sout_mut(), BURST_MESSAGE_CLOSE)?;
+        }
         Ok(())
     }
 
@@ -1173,9 +1177,10 @@ impl<R: Read + 'static, W: Write + 'static> GhidraProcess<R, W> {
     /// routes here and ships on the 16/17 frame.
     fn print_message(&mut self, slot: Option<usize>, message: &str) {
         if let Some(slot) = slot
-            && let Some(session) = self.archlist[slot].as_mut() {
-                session.print_message(message);
-            }
+            && let Some(session) = self.archlist[slot].as_mut()
+        {
+            session.print_message(message);
+        }
     }
 }
 

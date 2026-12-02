@@ -588,9 +588,10 @@ fn mark_output_storage_addr_tied(data: &mut Funcdata) {
                         return true;
                     }
                     if let Some(nxt) = data.obank().get(d).and_then(|o| o.get_out())
-                        && !visited.contains(&nxt) {
-                            stack.push(nxt);
-                        }
+                        && !visited.contains(&nxt)
+                    {
+                        stack.push(nxt);
+                    }
                 }
             }
             false
@@ -797,9 +798,9 @@ fn base_explicit(data: &Funcdata, vn: crate::context::VarnodeId, mut maxref: int
             .get(high)
             .map(|h| h.num_instances() > 1)
             .unwrap_or(false)
-        {
-            return -1;
-        }
+    {
+        return -1;
+    }
     if v.is_addr_tied() {
         // addrtied: needs to be explicit (pointers may reference it), with two
         // exceptions (lone ZEXT into a wider addrtied, lone PIECE non-root).
@@ -855,14 +856,14 @@ fn base_explicit(data: &Funcdata, vn: crate::context::VarnodeId, mut maxref: int
         let dop = data.obank().get(def).unwrap();
         if dop.code() == OpCode::CPUI_PIECE
             && let Some(in0) = dop.get_in(0)
-                && data
-                    .vbank()
-                    .get(in0)
-                    .map(|x| x.is_proto_partial())
-                    .unwrap_or(false)
-                {
-                    return -1;
-                }
+            && data
+                .vbank()
+                .get(in0)
+                .map(|x| x.is_proto_partial())
+                .unwrap_or(false)
+        {
+            return -1;
+        }
     }
     if v.has_no_descend() {
         return -1; // Must have at least one descendant
@@ -882,12 +883,13 @@ fn base_explicit(data: &Funcdata, vn: crate::context::VarnodeId, mut maxref: int
         }
         // PTRSUB of a spacebase const/input -> always implicit: lift the maxref.
         if dcode == OpCode::CPUI_PTRSUB
-            && let Some(basevn) = data.obank().get(def).unwrap().get_in(0) {
-                let bv = data.vbank().get(basevn).expect("baseExplicit: ptrsub base");
-                if bv.is_spacebase() && (bv.is_constant() || bv.is_input()) {
-                    maxref = 1_000_000;
-                }
+            && let Some(basevn) = data.obank().get(def).unwrap().get_in(0)
+        {
+            let bv = data.vbank().get(basevn).expect("baseExplicit: ptrsub base");
+            if bv.is_spacebase() && (bv.is_constant() || bv.is_input()) {
+                maxref = 1_000_000;
             }
+        }
     }
     let mut desccount = 0;
     for op in v.descend_iter() {
@@ -976,10 +978,9 @@ fn process_multiplier(data: &mut Funcdata, vn: crate::context::VarnodeId, max: i
         let isaterm = v.is_explicit() || !v.is_written();
         if isaterm || (top.slotback <= top.slot) {
             // Trimming condition.
-            if isaterm
-                && !v.is_spacebase() {
-                    finalcount += 1; // Don't count space base
-                }
+            if isaterm && !v.is_spacebase() {
+                finalcount += 1; // Don't count space base
+            }
             if finalcount > max {
                 let m = data
                     .vbank_mut()
@@ -1773,9 +1774,10 @@ fn check_implied_cover(
                         scale: 1,
                     };
                     if let (Some(sp), Some(lp)) = (store_ptr, load_ptr)
-                        && is_possible_alias(data, sp, lp, span, 2) {
-                            return false;
-                        }
+                        && is_possible_alias(data, sp, lp, span, 2)
+                    {
+                        return false;
+                    }
                 }
             }
         }
@@ -2710,13 +2712,15 @@ fn build_func_param_name_recmap(
                 Some(v) => (v.is_implied(), v.is_written()),
                 None => continue,
             };
-            if is_implied && is_written
+            if is_implied
+                && is_written
                 && let Some(def) = data.vbank().get(vn).and_then(|v| v.get_def())
-                    && data.obank().get(def).map(|o| o.code()) == Some(OpCode::CPUI_CAST)
-                        && let Some(inner) = data.obank().get(def).and_then(|o| o.get_in(0)) {
-                            vn = inner;
-                            ct = None; // less preferred name (cast)
-                        }
+                && data.obank().get(def).map(|o| o.code()) == Some(OpCode::CPUI_CAST)
+                && let Some(inner) = data.obank().get(def).and_then(|o| o.get_in(0))
+            {
+                vn = inner;
+                ct = None; // less preferred name (cast)
+            }
             let high = match data.vbank().get(vn).and_then(|v| v.get_high()) {
                 Some(h) => h,
                 None => continue,
@@ -2744,9 +2748,9 @@ fn build_func_param_name_recmap(
                             .type_order(newt)
                             .map(|ord| ord <= 0)
                             .unwrap_or(false)
-                        {
-                            continue; // oldtype is more specified
-                        }
+                    {
+                        continue; // oldtype is more specified
+                    }
                     recmap.insert(
                         high,
                         OpRecommend {
@@ -3185,9 +3189,9 @@ fn name_local_highs_angr(data: &mut Funcdata) {
             if !v_input
                 && let Some(backing) =
                     crate::stackparamviews::backing_for_address(data, &v_addr, v_size)
-                {
-                    return Some(backing);
-                }
+            {
+                return Some(backing);
+            }
             let info = lm.query_container_for_link(&v_addr, &usepoint)?;
             if crate::stackviews::enabled(data)
                 && info.category == crate::database::symbol_category::FUNCTION_PARAMETER
@@ -3291,27 +3295,28 @@ fn name_local_highs_angr(data: &mut Funcdata) {
                 {
                     let other_high = data.vbank().get(other).and_then(|v| v.get_high());
                     if let Some(oh) = other_high
-                        && oh != high {
-                            // C++ `Merge::mergeAddrTied` (merge.cc:636-643) calls
-                            // `vn2->getHigh()->groupWith(off, vn1->getHigh())` for the
-                            // partial-field members of one symbol-mapped address: a tied
-                            // int8 `local` read as int4/int2 sub-accesses lands the SUB84/
-                            // SUB82 outputs in distinct HighVariables that nonetheless share
-                            // ONE `VariableGroup`.  Such a member is part of the symbol's
-                            // variable — the C++ `handleSymbolConflict` whole-cover member
-                            // the partial groups with — NOT a conflicting distinct variable.
-                            // So a same-group `otherVn` is NOT a conflict: the addr-tied
-                            // partial reuses the entry and renders `(int4)local`/`local._2_2_`
-                            // (the C++ `setSymbolEntry(entry)` outcome).  Only a genuinely
-                            // separate-group high at the entry's exact wider storage (the
-                            // zeroprop char-return overlapping the int4* `ptrint` param, which
-                            // `groupWith` never grouped) is a real conflict routed to `vN`.
-                            if data.high_bank().is_same_group(oh, high) {
-                                continue;
-                            }
-                            found = true;
-                            break;
+                        && oh != high
+                    {
+                        // C++ `Merge::mergeAddrTied` (merge.cc:636-643) calls
+                        // `vn2->getHigh()->groupWith(off, vn1->getHigh())` for the
+                        // partial-field members of one symbol-mapped address: a tied
+                        // int8 `local` read as int4/int2 sub-accesses lands the SUB84/
+                        // SUB82 outputs in distinct HighVariables that nonetheless share
+                        // ONE `VariableGroup`.  Such a member is part of the symbol's
+                        // variable — the C++ `handleSymbolConflict` whole-cover member
+                        // the partial groups with — NOT a conflicting distinct variable.
+                        // So a same-group `otherVn` is NOT a conflict: the addr-tied
+                        // partial reuses the entry and renders `(int4)local`/`local._2_2_`
+                        // (the C++ `setSymbolEntry(entry)` outcome).  Only a genuinely
+                        // separate-group high at the entry's exact wider storage (the
+                        // zeroprop char-return overlapping the int4* `ptrint` param, which
+                        // `groupWith` never grouped) is a real conflict routed to `vN`.
+                        if data.high_bank().is_same_group(oh, high) {
+                            continue;
                         }
+                        found = true;
+                        break;
+                    }
                 }
                 found
             };
@@ -3548,9 +3553,10 @@ fn name_local_highs_angr(data: &mut Funcdata) {
 
     for (high, rep_ty, number) in renamed_parts {
         if crate::stablenames::orphaned(data, number)
-            && let Some(lm) = data.get_scope_local_mut() {
-                lm.release_prior_number(number);
-            }
+            && let Some(lm) = data.get_scope_local_mut()
+        {
+            lm.release_prior_number(number);
+        }
         let name = with_prior_numbers(data, high, |data| {
             unlace_default_local_name(data, rep_ty.as_deref(), &mut base)
         });
@@ -3599,15 +3605,17 @@ fn retype_whole_variable(
     };
     for vn in instances.into_iter().chain(literals.iter().copied()) {
         if let Some(v) = data.vbank_mut().get_mut(vn)
-            && v.get_size() == ct.get_size() {
-                v.update_type_locked(ct.clone(), true, true);
-            }
+            && v.get_size() == ct.get_size()
+        {
+            v.update_type_locked(ct.clone(), true, true);
+        }
     }
     for vn in literals {
         if let Some(constant) = data.vbank().get(vn).and_then(|v| v.get_high())
-            && let Some(h) = data.high_bank_mut().get_mut(constant) {
-                h.type_dirty();
-            }
+            && let Some(h) = data.high_bank_mut().get_mut(constant)
+        {
+            h.type_dirty();
+        }
     }
     if let Some(h) = data.high_bank_mut().get_mut(high) {
         h.type_dirty();

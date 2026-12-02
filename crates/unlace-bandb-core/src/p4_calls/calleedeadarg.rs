@@ -1109,9 +1109,10 @@ impl unlace_sleigh::translate::PcodeEmit for EntryEmit {
     ) {
         if matches!(opc, OpCode::CPUI_BRANCH | OpCode::CPUI_CBRANCH)
             && let Some(sp) = vars.first().and_then(|v| v.space.as_ref())
-                && sp.get_type() == spacetype::IPTR_CONSTANT {
-                    self.internal_flow = true;
-                }
+            && sp.get_type() == spacetype::IPTR_CONSTANT
+        {
+            self.internal_flow = true;
+        }
         self.ops.push(RawOp {
             opc,
             out: outvar.cloned(),
@@ -1445,10 +1446,11 @@ fn walk<T: unlace_sleigh::translate::Translate + ?Sized>(
         // processed adds nothing: the earlier, more conservative pass recorded
         // at least every read-before-write this one would.
         if let Some(prev) = visited.get(&key)
-            && prev.is_subset(&frame.written) {
-                frame.pushed.flush(res);
-                continue;
-            }
+            && prev.is_subset(&frame.written)
+        {
+            frame.pushed.flush(res);
+            continue;
+        }
         visited.insert(key, frame.written.clone());
         if budget == 0 || res.cuts.len() > MAX_CUTS || frame.written.len() > MAX_WRITTEN_BYTES {
             res.complete = false;
@@ -1800,19 +1802,20 @@ fn step_instruction(
         // Writes, credited only for an instruction with no internal branching.
         if !emit.internal_flow
             && let Some(o) = &op.out
-                && let Some(sp) = o.space.as_ref()
-                    && sp.get_index() == res.reg_idx {
-                        let idx = res.reg_idx;
-                        for b in o.offset..o.offset + o.size as u64 {
-                            if cur.insert((idx, b)) && !targets.is_empty() {
-                                res.cond_written.insert((idx, b));
-                            }
-                        }
-                        if cur.len() > MAX_WRITTEN_BYTES {
-                            res.complete = false;
-                            return None;
-                        }
-                    }
+            && let Some(sp) = o.space.as_ref()
+            && sp.get_index() == res.reg_idx
+        {
+            let idx = res.reg_idx;
+            for b in o.offset..o.offset + o.size as u64 {
+                if cur.insert((idx, b)) && !targets.is_empty() {
+                    res.cond_written.insert((idx, b));
+                }
+            }
+            if cur.len() > MAX_WRITTEN_BYTES {
+                res.complete = false;
+                return None;
+            }
+        }
     }
     let mut next: Vec<Frame> = targets
         .into_iter()
@@ -1982,9 +1985,10 @@ pub fn seed_callee_entry_dead(arch: &mut crate::architecture::Architecture, data
                 .get::<crate::protoorder::CalleeTypes>()
                 .get(&key)
                 .is_some_and(|s| !s.inputs.is_empty())
-            && let Some(t) = reads_through_calls(arch, &e, reg_idx, &mut through_memo) {
-                data.unlace_set_callee_entry_through(&e, t);
-            }
+            && let Some(t) = reads_through_calls(arch, &e, reg_idx, &mut through_memo)
+        {
+            data.unlace_set_callee_entry_through(&e, t);
+        }
         // `argclobber` also needs what this callee can FORWARD, which is a walk
         // over the bodies it calls in turn and so cannot be answered at the
         // seam either.

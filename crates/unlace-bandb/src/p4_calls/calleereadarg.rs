@@ -255,9 +255,10 @@ pub fn capture(fc: &FuncCallSpecs, data: &Funcdata) -> Option<PendingReadArg> {
     });
     let own = data.unlace_callee_entry_dead(data.get_address());
     if let (Some(own), Some((a, s))) = (own, last.as_ref())
-        && own.proves_read(a, *s) {
-            return None;
-        }
+        && own.proves_read(a, *s)
+    {
+        return None;
+    }
     // A read that only stores the register is evidence only where callers mark
     // their variadic calls: the convention returns in a register that carries
     // no argument (x86-64 `al`). AArch64 gcc bounds a variadic callee's save to

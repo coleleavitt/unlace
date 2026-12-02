@@ -1145,9 +1145,10 @@ fn descend(
         .get::<unlace_decomp::analysisgates::Listing>()
         .0
         && arch.input_arm_isa_override
-        && let Some(context) = &mut walk_context {
-            context.seed_inventory_modes(seed_set.iter().copied(), &arch.arm_inventory_modes);
-        }
+        && let Some(context) = &mut walk_context
+    {
+        context.seed_inventory_modes(seed_set.iter().copied(), &arch.arm_inventory_modes);
+    }
     let mut frame_context = None;
     let mut frame_modes: Option<super::framemode::FrameModes> = None;
     let mut frame_reconciled = false;
@@ -1900,10 +1901,12 @@ fn descend(
                 && c.flow.is_computed
                 && c.flow.is_jump
                 && !c.flow.is_call
-                && let Some(p) = pool.as_ref() {
-                    let a32 = a32_tables.as_ref().map_or_else(
-                        switchtable::TableRead::default,
-                        |tables| {
+                && let Some(p) = pool.as_ref()
+            {
+                let a32 =
+                    a32_tables
+                        .as_ref()
+                        .map_or_else(switchtable::TableRead::default, |tables| {
                             let decoded = |at: u64| st.decoded.contains(&at);
                             tables.decoded_targets(
                                 translate,
@@ -1914,132 +1917,127 @@ fn descend(
                                 cap.ops(),
                                 len,
                             )
-                        },
-                    );
-                    let branch = cap
+                        });
+                let branch = cap
+                    .ops()
+                    .iter()
+                    .find(|o| o.opcode == OpCode::CPUI_BRANCHIND)
+                    .and_then(|o| o.ins.first());
+                let (mut cases, mut stated) = (a32.cases, a32.stated);
+                if let (Some(gap), Some(branch)) = (a32.gap, branch) {
+                    waiting
+                        .entry(gap)
+                        .or_default()
+                        .push((vma, mode, branch.clone()));
+                }
+                // A jump on a register or a loaded temporary; not a trap
+                // (`ud2`), which branches on what its own `CALLOTHER` yields.
+                if let Some(b) =
+                    branch.filter(|b| switchtable::key_of(b, data_space.as_ref()).is_some())
+                {
+                    let trap = cap
                         .ops()
                         .iter()
-                        .find(|o| o.opcode == OpCode::CPUI_BRANCHIND)
-                        .and_then(|o| o.ins.first());
-                    let (mut cases, mut stated) = (a32.cases, a32.stated);
-                    if let (Some(gap), Some(branch)) = (a32.gap, branch) {
+                        .any(|o| o.opcode == OpCode::CPUI_CALLOTHER && o.out.as_ref() == Some(b));
+                    if !trap {
+                        st.computed_jumps.insert(vma);
+                    }
+                }
+                let unpredicated = c.flows.is_empty();
+                let mut unbounded = false;
+                for &(base, kind) in &drefs {
+                    if unpredicated
+                        && kind == XrefKind::Data
+                        && stated.is_none()
+                        && a32.gap.is_none()
+                    {
+                        cases.extend(switchtable::targets(base, vma, p, &exec, None, max_entries));
+                    }
+                }
+                // The base is on an instruction of its own and the entries
+                // are displacements on every x86-64 compiler, so ask what the
+                // branch register holds when the operand carried nothing.
+                if unpredicated && cases.is_empty() && stated.is_none() && a32.gap.is_none() {
+                    let read = branch_cases(
+                        translate,
+                        &code_space,
+                        data_space.as_ref(),
+                        &st.decoded,
+                        vma,
+                        branch,
+                        p,
+                        &exec,
+                        &reach,
+                        thumb_tables.as_ref(),
+                    );
+                    if let (Some(gap), Some(branch)) = (read.gap, branch)
+                        && read.cases.is_empty()
+                        && read.stated.is_none()
+                    {
                         waiting
                             .entry(gap)
                             .or_default()
                             .push((vma, mode, branch.clone()));
                     }
-                    // A jump on a register or a loaded temporary; not a trap
-                    // (`ud2`), which branches on what its own `CALLOTHER` yields.
-                    if let Some(b) =
-                        branch.filter(|b| switchtable::key_of(b, data_space.as_ref()).is_some())
-                    {
-                        let trap = cap.ops().iter().any(|o| {
-                            o.opcode == OpCode::CPUI_CALLOTHER && o.out.as_ref() == Some(b)
-                        });
-                        if !trap {
-                            st.computed_jumps.insert(vma);
-                        }
+                    (cases, stated) = (read.cases, read.stated);
+                    unbounded = read.unbounded;
+                    if read.slot {
+                        st.computed_jumps.remove(&vma);
                     }
-                    let unpredicated = c.flows.is_empty();
-                    let mut unbounded = false;
-                    for &(base, kind) in &drefs {
-                        if unpredicated
-                            && kind == XrefKind::Data
-                            && stated.is_none()
-                            && a32.gap.is_none()
-                        {
-                            cases.extend(switchtable::targets(
-                                base,
-                                vma,
-                                p,
-                                &exec,
-                                None,
-                                max_entries,
-                            ));
-                        }
-                    }
-                    // The base is on an instruction of its own and the entries
-                    // are displacements on every x86-64 compiler, so ask what the
-                    // branch register holds when the operand carried nothing.
-                    if unpredicated && cases.is_empty() && stated.is_none() && a32.gap.is_none() {
-                        let read = branch_cases(
-                            translate,
-                            &code_space,
-                            data_space.as_ref(),
-                            &st.decoded,
-                            vma,
-                            branch,
-                            p,
-                            &exec,
-                            &reach,
-                            thumb_tables.as_ref(),
-                        );
-                        if let (Some(gap), Some(branch)) = (read.gap, branch)
-                            && read.cases.is_empty() && read.stated.is_none() {
-                                waiting
-                                    .entry(gap)
-                                    .or_default()
-                                    .push((vma, mode, branch.clone()));
-                            }
-                        (cases, stated) = (read.cases, read.stated);
-                        unbounded = read.unbounded;
-                        if read.slot {
-                            st.computed_jumps.remove(&vma);
-                        }
-                    }
-                    // A dispatch that names no address rendered nothing above,
-                    // and a row whose instruction column is blank does not say
-                    // which jump reached the case body.
-                    if !cases.is_empty() && text.is_empty() {
-                        text = assembly(translate, vma, &code_space);
-                    }
-                    // (unlace `calltable`) A table whose distinct targets are other
-                    // functions' entries (40% of a checked table, all of an
-                    // unchecked one) dispatches tail calls, not cases of this
-                    // function.
-                    if unbounded
-                        && arch
-                            .unlace_options
-                            .get::<unlace_decomp::analysisgates::Calltable>()
-                            .0
-                    {
-                        cases = calltable::call_table_run(cases, arm, |t| {
-                            st.decoded.contains(&t) && !st.funcs.contains(&t)
-                        });
-                    }
-                    let call_table = arch
+                }
+                // A dispatch that names no address rendered nothing above,
+                // and a row whose instruction column is blank does not say
+                // which jump reached the case body.
+                if !cases.is_empty() && text.is_empty() {
+                    text = assembly(translate, vma, &code_space);
+                }
+                // (unlace `calltable`) A table whose distinct targets are other
+                // functions' entries (40% of a checked table, all of an
+                // unchecked one) dispatches tail calls, not cases of this
+                // function.
+                if unbounded
+                    && arch
                         .unlace_options
                         .get::<unlace_decomp::analysisgates::Calltable>()
                         .0
-                        && calltable::is_call_table(&cases, stated.is_none(), |t| {
-                            st.funcs.contains(&t) && t != entry
-                        });
-                    if call_table {
-                        for t in cases.iter().copied().collect::<BTreeSet<u64>>() {
-                            st.file(vma, t, XrefKind::Call, &text);
-                            if st.funcs.insert(t) {
-                                func_queue.push_back(t);
-                            }
-                        }
-                    } else if !unbounded {
-                        st.take_switch(
-                            vma,
-                            entry,
-                            &cases,
-                            stated,
-                            max_entries,
-                            &text,
-                            &mut body_edges,
-                        );
-                        picpool.cases(vma, &cases);
-                        insn_queue.extend(cases.iter().map(|&target| (target, mode)));
-                        if let Some(branch) =
-                            branch.filter(|_| unpredicated && cases.is_empty() && stated.is_none())
-                        {
-                            pending.push((vma, mode, branch.clone()));
+                {
+                    cases = calltable::call_table_run(cases, arm, |t| {
+                        st.decoded.contains(&t) && !st.funcs.contains(&t)
+                    });
+                }
+                let call_table = arch
+                    .unlace_options
+                    .get::<unlace_decomp::analysisgates::Calltable>()
+                    .0
+                    && calltable::is_call_table(&cases, stated.is_none(), |t| {
+                        st.funcs.contains(&t) && t != entry
+                    });
+                if call_table {
+                    for t in cases.iter().copied().collect::<BTreeSet<u64>>() {
+                        st.file(vma, t, XrefKind::Call, &text);
+                        if st.funcs.insert(t) {
+                            func_queue.push_back(t);
                         }
                     }
+                } else if !unbounded {
+                    st.take_switch(
+                        vma,
+                        entry,
+                        &cases,
+                        stated,
+                        max_entries,
+                        &text,
+                        &mut body_edges,
+                    );
+                    picpool.cases(vma, &cases);
+                    insn_queue.extend(cases.iter().map(|&target| (target, mode)));
+                    if let Some(branch) =
+                        branch.filter(|_| unpredicated && cases.is_empty() && stated.is_none())
+                    {
+                        pending.push((vma, mode, branch.clone()));
+                    }
                 }
+            }
             // (unlace `calltable`) An indexed call through a table of function
             // pointers calls every entry of the table.
             if arch
@@ -2770,10 +2768,12 @@ fn branch_cases(
     };
     // (unlace) `thumbswitch`: a Thumb `tbb`/`tbh` reads offsets, not addresses.
     // See [`super::thumbswitch`].
-    if read.cases.is_empty() && read.stated.is_none()
-        && let Some(tables) = thumb_tables {
-            (read.cases, read.stated) = tables.targets(translate, code_space, exec, &decoded, vma);
-        }
+    if read.cases.is_empty()
+        && read.stated.is_none()
+        && let Some(tables) = thumb_tables
+    {
+        (read.cases, read.stated) = tables.targets(translate, code_space, exec, &decoded, vma);
+    }
     read
 }
 
@@ -2904,9 +2904,10 @@ fn data_refs(
     };
     for op in ops {
         if let Some(vn) = &op.out
-            && in_data_space(vn) {
-                out.push((vn.offset, XrefKind::Write));
-            }
+            && in_data_space(vn)
+        {
+            out.push((vn.offset, XrefKind::Write));
+        }
         if linked && is_return_address_sum(op, fall_through) {
             continue;
         }

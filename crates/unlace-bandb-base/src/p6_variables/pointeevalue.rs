@@ -98,19 +98,18 @@ fn used_as_address(ctx: &mut dyn MergeContext, value: HighVariableId) -> bool {
         if seen.len() > WALK_BOUND {
             return true;
         }
-        if member
-            && let Some(def) = ctx.vn_def(vn) {
-                let joined = match ctx.op_code(def) {
-                    OpCode::CPUI_COPY | OpCode::CPUI_INDIRECT => 1,
-                    OpCode::CPUI_MULTIEQUAL => ctx.op_num_input(def),
-                    _ => 0,
-                };
-                for i in 0..joined {
-                    if let Some(x) = ctx.op_in(def, i).filter(|&x| carries(ctx, x)) {
-                        stack.push((x, true));
-                    }
+        if member && let Some(def) = ctx.vn_def(vn) {
+            let joined = match ctx.op_code(def) {
+                OpCode::CPUI_COPY | OpCode::CPUI_INDIRECT => 1,
+                OpCode::CPUI_MULTIEQUAL => ctx.op_num_input(def),
+                _ => 0,
+            };
+            for i in 0..joined {
+                if let Some(x) = ctx.op_in(def, i).filter(|&x| carries(ctx, x)) {
+                    stack.push((x, true));
                 }
             }
+        }
         for op in ctx.vn_descend(vn) {
             if ctx.op_is_dead(op) {
                 continue;

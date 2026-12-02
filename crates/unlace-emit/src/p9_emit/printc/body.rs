@@ -544,9 +544,9 @@ impl PrintC {
                 .sblocks_ref()
                 .get_front_leaf(bl)
                 .and_then(|f| self.label_names.get(&f))
-            {
-                return name.clone();
-            }
+        {
+            return name.clone();
+        }
         self.address_label_name(fd, bl)
     }
 
@@ -705,20 +705,18 @@ impl PrintC {
                 self.commsorter.mark_last_emitted();
                 continue;
             }
-            if self.options.warn_inline && (tp & ct::WARNING) != 0
+            if self.options.warn_inline
+                && (tp & ct::WARNING) != 0
                 && let (Some(space), text_str) = (
                     addr.get_space().map(std::rc::Rc::clone),
                     String::from_utf8_lossy(&text),
-                ) {
-                    self.eol_warns.push((
-                        warning_slug(&text_str),
-                        space,
-                        addr.get_offset(),
-                        warning,
-                    ));
-                    self.commsorter.mark_last_emitted();
-                    continue;
-                }
+                )
+            {
+                self.eol_warns
+                    .push((warning_slug(&text_str), space, addr.get_offset(), warning));
+                self.commsorter.mark_last_emitted();
+                continue;
+            }
             self.emit_line_comment(-1, &text, &addr);
             if let Some(warning) = warning {
                 self.record_warning(warning, &String::from_utf8_lossy(&text));

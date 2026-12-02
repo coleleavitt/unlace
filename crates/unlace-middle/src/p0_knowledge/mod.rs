@@ -8,7 +8,6 @@ pub mod assert;
 pub mod atomicops;
 pub mod coreoptions;
 pub mod database;
-pub mod unlace_savedb;
 pub mod modes;
 pub mod octeonops;
 pub mod options;
@@ -16,6 +15,7 @@ pub mod overrides;
 pub mod phases;
 pub mod restartlog;
 pub mod stringmanage;
+pub mod unlace_savedb;
 // (unlace) i386-PIE PLT-stub decode option gate (angr test_decompiling_nl_i386_pie).
 pub mod ppc32picimports;
 // (unlace) x86-64 IFUNC (IRELATIVE) PLT-stub naming option gate (load-time, env-bridged).

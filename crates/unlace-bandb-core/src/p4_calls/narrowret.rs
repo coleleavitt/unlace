@@ -255,14 +255,15 @@ pub fn record(arch: &mut Architecture, entry: &Address, data: &Funcdata) {
         narrow_return(data)
     };
     if trace()
-        && let Some(s) = &stated {
-            let truth = if s.truth() { ", a truth value" } else { "" };
-            eprintln!(
-                "[narrowret] 0x{:x} returns {} bytes zero-extended{truth}",
-                entry.get_offset(),
-                s.size
-            );
-        }
+        && let Some(s) = &stated
+    {
+        let truth = if s.truth() { ", a truth value" } else { "" };
+        eprintln!(
+            "[narrowret] 0x{:x} returns {} bytes zero-extended{truth}",
+            entry.get_offset(),
+            s.size
+        );
+    }
     match stated {
         Some(s) => {
             arch.unlace_tables

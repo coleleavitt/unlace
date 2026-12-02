@@ -261,9 +261,10 @@ fn block_sets_up(data: &Funcdata, from: OpId, reg: &Address) -> bool {
         }
         if let Some(outid) = op.get_out()
             && let Some(out) = data.vbank().get(outid)
-                && overlaps(out.get_addr(), out.get_size(), reg, REGISTER_SIZE) {
-                    return true;
-                }
+            && overlaps(out.get_addr(), out.get_size(), reg, REGISTER_SIZE)
+        {
+            return true;
+        }
         cur = prev;
     }
     false

@@ -77,9 +77,10 @@ fn gather(fd: &Funcdata, space: &Rc<AddrSpace>) -> Vec<uintb> {
             };
             let mut follow = |next: Option<VarnodeId>, indexed: bool| {
                 if let Some(next) = next
-                    && seen.insert(next) {
-                        queue.push((next, indexed));
-                    }
+                    && seen.insert(next)
+                {
+                    queue.push((next, indexed));
+                }
             };
             let is_const = |slot: i32| {
                 o.get_in(slot)

@@ -350,23 +350,25 @@ impl FuncdataResolveFlowLocalExt for Funcdata {
                 return Ok(-1);
             }
         } else if o.is_call()
-            && let Some(idx) = self.get_call_specs_index(op) {
-                let fc = self.get_call_specs(idx);
-                let proto = fc.proto();
-                let param_type: Option<Rc<Datatype>> = if slot >= 1 && proto.is_input_locked() {
-                    proto
-                        .get_param(slot - 1)
-                        .and_then(|p| p.get_type().cloned())
-                } else if slot < 0 && proto.is_output_locked() {
-                    proto.get_output_type().cloned()
-                } else {
-                    None
-                };
-                if let Some(pt) = param_type
-                    && Rc::ptr_eq(&pt, parent) {
-                        return Ok(-1); // Function signature refers to parent directly
-                    }
+            && let Some(idx) = self.get_call_specs_index(op)
+        {
+            let fc = self.get_call_specs(idx);
+            let proto = fc.proto();
+            let param_type: Option<Rc<Datatype>> = if slot >= 1 && proto.is_input_locked() {
+                proto
+                    .get_param(slot - 1)
+                    .and_then(|p| p.get_type().cloned())
+            } else if slot < 0 && proto.is_output_locked() {
+                proto.get_output_type().cloned()
+            } else {
+                None
+            };
+            if let Some(pt) = param_type
+                && Rc::ptr_eq(&pt, parent)
+            {
+                return Ok(-1); // Function signature refers to parent directly
             }
+        }
         Ok(0) // In all other cases resolve to the component
     }
 
@@ -409,12 +411,12 @@ impl FuncdataResolveFlowLocalExt for Funcdata {
                     && let Some(ftype) = parent_union
                         .get_field(field_idx)
                         .map(|f| Rc::clone(&f.field_type))
-                    {
-                        let typegrp = self.get_arch().types_rc().ok_or_else(|| {
-                            UnlaceError::lowlevel("resolveInFlow: TypeFactory unavailable")
-                        })?;
-                        cur_type = typegrp.get_exact_piece(ftype, cur_off as int4, size)?;
-                    }
+                {
+                    let typegrp = self.get_arch().types_rc().ok_or_else(|| {
+                        UnlaceError::lowlevel("resolveInFlow: TypeFactory unavailable")
+                    })?;
+                    cur_type = typegrp.get_exact_piece(ftype, cur_off as int4, size)?;
+                }
                 cur_off = 0;
             } else if meta == type_metatype::TYPE_UNION {
                 let resolved = self.resolve_truncation(&cur, cur_off, op, slot)?;
@@ -464,11 +466,12 @@ impl FuncdataResolveFlowLocalExt for Funcdata {
         if have_cached.is_none() {
             let op_addr = self.obank().get(op).map(|o| o.get_addr().clone());
             if let Some(addr) = &op_addr
-                && let Some(res) = self.get_address_based_union_field(ct, addr, slot) {
-                    let res = res.clone();
-                    have_cached = Some(res.get_field_num());
-                    self.set_union_field(ct, op, slot, res);
-                }
+                && let Some(res) = self.get_address_based_union_field(ct, addr, slot)
+            {
+                let res = res.clone();
+                have_cached = Some(res.get_field_num());
+                self.set_union_field(ct, op, slot, res);
+            }
         }
         if let Some(field_num) = have_cached {
             if field_num >= 0 {

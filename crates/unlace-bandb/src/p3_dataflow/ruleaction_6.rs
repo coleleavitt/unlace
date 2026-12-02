@@ -314,26 +314,27 @@ impl Rule for RulePtraddUndo {
         // Resolve union/relptr in-flow.
         let dt = Some(data.vn_type_read_facing(basevn, op));
         if let Some(dt) = dt
-            && dt.get_metatype() == type_metatype::TYPE_PTR {
-                // Still a pointer; check the element size and zero index.
-                let word_size = dt.get_word_size().unwrap_or(1);
-                let ptrto_align = dt.get_ptr_to().map(|p| p.get_align_size()).unwrap_or(-1);
-                // cast: getAlignSize()/addressToByteInt return int4-range type sizes.
-                if ptrto_align
-                    == unlace_base::space::AddrSpace::address_to_byte_int(size as i64, word_size)
-                        as int4
-                {
-                    let ind_vn = in_vn(data, op, 1);
-                    let (ind_const, ind_off) = data
-                        .vbank()
-                        .get(ind_vn)
-                        .map(|v| (v.is_constant(), v.get_offset()))
-                        .unwrap_or((false, 1));
-                    if !ind_const || ind_off != 0 {
-                        return 0; // Correct size and non-zero index: leave the PTRADD.
-                    }
+            && dt.get_metatype() == type_metatype::TYPE_PTR
+        {
+            // Still a pointer; check the element size and zero index.
+            let word_size = dt.get_word_size().unwrap_or(1);
+            let ptrto_align = dt.get_ptr_to().map(|p| p.get_align_size()).unwrap_or(-1);
+            // cast: getAlignSize()/addressToByteInt return int4-range type sizes.
+            if ptrto_align
+                == unlace_base::space::AddrSpace::address_to_byte_int(size as i64, word_size)
+                    as int4
+            {
+                let ind_vn = in_vn(data, op, 1);
+                let (ind_const, ind_off) = data
+                    .vbank()
+                    .get(ind_vn)
+                    .map(|v| (v.is_constant(), v.get_offset()))
+                    .unwrap_or((false, 1));
+                if !ind_const || ind_off != 0 {
+                    return 0; // Correct size and non-zero index: leave the PTRADD.
                 }
             }
+        }
         data.op_undo_ptradd(op, false);
         1
     }
@@ -599,7 +600,8 @@ impl RulePtrsubUndo {
         // resolve the sub-type when that holds.
         let sub = if ptr_to_metatype == type_metatype::TYPE_SPACEBASE {
             let newoff = unlace_base::space::AddrSpace::address_to_byte_int(val, word_size);
-            data.spacebase_get_sub_type(&ptr_to, newoff).map(|(sub_type, residual)| ThumbSubTypeFact {
+            data.spacebase_get_sub_type(&ptr_to, newoff)
+                .map(|(sub_type, residual)| ThumbSubTypeFact {
                     metatype: sub_type.get_metatype(),
                     residual_offset: residual,
                 })
@@ -775,14 +777,13 @@ impl Rule for RuleAddUnsigned {
             .vbank()
             .get(constvn)
             .and_then(|v| v.unlace_symbol_entry())
-            && let Some(local) = data.get_scope_local() {
-                let s = local.database().symbol(sym);
-                if s.get_category() == crate::database::symbol_category::EQUATE
-                    && s.is_name_locked()
-                {
-                    return 0;
-                }
+            && let Some(local) = data.get_scope_local()
+        {
+            let s = local.database().symbol(sym);
+            if s.get_category() == crate::database::symbol_category::EQUATE && s.is_name_locked() {
+                return 0;
             }
+        }
         let negated_val = val.wrapping_neg() & mask;
         if dt.is_enum_type()
             && !dt.has_named_value(negated_val)
@@ -1226,10 +1227,9 @@ impl Rule for RuleExtensionPush {
         if (addcount + ptrcount) <= 1 {
             return 0;
         }
-        if addcount > 0
-            && data.lone_descend(invn).is_some() {
-                return 0;
-            }
+        if addcount > 0 && data.lone_descend(invn).is_some() {
+            return 0;
+        }
         // RulePushPtr::duplicateNeed(op, data);  -- STUB(W5-sibling/W6): the
         // extension-duplication helper lives in RulePushPtr (a different batch) and
         // We validated the full guard chain with real API; the commit is the stub.
@@ -1342,14 +1342,16 @@ impl RulePieceStructure {
                 sub_type = next;
             }
             if let Some(st) = &sub_type
-                && st.get_size() == vnsize && sub_offset == 0 {
-                    // Concrete sub-type matches the Varnode exactly.
-                    if !st.is_piece_structured() {
-                        // and the concrete sub-type is not structured itself:
-                        // don't split out the CONCAT forming the sub-type.
-                        return Ok((None, 0));
-                    }
+                && st.get_size() == vnsize
+                && sub_offset == 0
+            {
+                // Concrete sub-type matches the Varnode exactly.
+                if !st.is_piece_structured() {
+                    // and the concrete sub-type is not structured itself:
+                    // don't split out the CONCAT forming the sub-type.
+                    return Ok((None, 0));
                 }
+            }
             return Ok((Some(ct), base_offset));
         }
         Ok((Some(ct), 0))
@@ -1390,12 +1392,13 @@ impl RulePieceStructure {
         }
         let zerovn = data.new_constant(sz, 0);
         if let Some(c) = &cur
-            && c.get_size() == sz {
-                data.vbank_mut()
-                    .get_mut(zerovn)
-                    .expect("convertZextToPiece: stale zerovn")
-                    .update_type(std::rc::Rc::clone(c));
-            }
+            && c.get_size() == sz
+        {
+            data.vbank_mut()
+                .get_mut(zerovn)
+                .expect("convertZextToPiece: stale zerovn")
+                .update_type(std::rc::Rc::clone(c));
+        }
         data.op_set_opcode_code(zext, OpCode::CPUI_PIECE);
         data.op_insert_input(zext, zerovn, 0)?;
         // invn's union resolution transfer (inheritUnionField) — no unions in the

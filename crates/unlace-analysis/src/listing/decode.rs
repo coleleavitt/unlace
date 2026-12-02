@@ -107,9 +107,10 @@ impl PcodeEmit for OpCapture {
         // LOAD slot 1 would falsely turn the memory address into a callback.
         let Some(vn) = vars.get(2) else { return };
         if let Some(value) = self.scalar_origin(vn)
-            && super::xrefs::looks_like_address(value) {
-                self.stored_scalar_values.push(value);
-            }
+            && super::xrefs::looks_like_address(value)
+        {
+            self.stored_scalar_values.push(value);
+        }
     }
 }
 

@@ -181,15 +181,14 @@ fn rotate_source(
         if let (Some((x, n)), Some((y, m))) = (
             shift(l, OpCode::CPUI_INT_LEFT),
             shift(r, OpCode::CPUI_INT_RIGHT),
-        )
-            && x == y
-                && n > 0
-                && n < width
-                && n + m == width
-                && data.vbank().get(x).is_some_and(|v| v.get_size() == size)
-            {
-                return Some((x, n));
-            }
+        ) && x == y
+            && n > 0
+            && n < width
+            && n + m == width
+            && data.vbank().get(x).is_some_and(|v| v.get_size() == size)
+        {
+            return Some((x, n));
+        }
     }
     None
 }
@@ -295,8 +294,8 @@ fn unrotate(
         .map(|o| o.get_addr().clone())
         .ok_or_else(|| unlace_base::error::UnlaceError::lowlevel("unrotate: stale op"))?;
     let half = |code: OpCode,
-                    by: u64,
-                    data: &mut Funcdata|
+                by: u64,
+                data: &mut Funcdata|
      -> unlace_base::error::UnlaceResult<VarnodeId> {
         let s = data.new_op(2, at.clone());
         data.op_set_opcode_code(s, code);

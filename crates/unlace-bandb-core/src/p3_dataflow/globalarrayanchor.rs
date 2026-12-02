@@ -185,16 +185,16 @@ pub fn preserve_array_base(data: &Funcdata, root: OpId) -> bool {
                 .and_then(|v| v.get_def())
                 .and_then(|o| data.obank().get(o))
                 && shift.code() == OpCode::CPUI_INT_LEFT
-                    && let Some(amount) = shift
-                        .get_in(1)
-                        .and_then(|v| data.vbank().get(v))
-                        .filter(|v| v.is_constant())
-                    {
-                        coefficient = u32::try_from(amount.get_offset())
-                            .ok()
-                            .and_then(|shift| 1u64.checked_shl(shift))
-                            .unwrap_or(0);
-                    }
+                && let Some(amount) = shift
+                    .get_in(1)
+                    .and_then(|v| data.vbank().get(v))
+                    .filter(|v| v.is_constant())
+            {
+                coefficient = u32::try_from(amount.get_offset())
+                    .ok()
+                    .and_then(|shift| 1u64.checked_shl(shift))
+                    .unwrap_or(0);
+            }
             let mask = data
                 .vbank()
                 .get(id)
@@ -250,21 +250,23 @@ fn address_terms(data: &Funcdata, root: OpId) -> Option<SmallVec<[VarnodeId; 8]>
         if value.get_size() != width {
             return None;
         }
-        if !value.is_constant() && address_reader(data, id).is_some()
-            && let Some(op) = value.get_def().and_then(|id| data.obank().get(id)) {
-                match op.code() {
-                    OpCode::CPUI_INT_ADD => {
-                        pending.push(op.get_in(0)?);
-                        pending.push(op.get_in(1)?);
-                        continue;
-                    }
-                    OpCode::CPUI_COPY | OpCode::CPUI_CAST => {
-                        pending.push(op.get_in(0)?);
-                        continue;
-                    }
-                    _ => {}
+        if !value.is_constant()
+            && address_reader(data, id).is_some()
+            && let Some(op) = value.get_def().and_then(|id| data.obank().get(id))
+        {
+            match op.code() {
+                OpCode::CPUI_INT_ADD => {
+                    pending.push(op.get_in(0)?);
+                    pending.push(op.get_in(1)?);
+                    continue;
                 }
+                OpCode::CPUI_COPY | OpCode::CPUI_CAST => {
+                    pending.push(op.get_in(0)?);
+                    continue;
+                }
+                _ => {}
             }
+        }
         terms.push(id);
     }
     None

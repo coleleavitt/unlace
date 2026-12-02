@@ -185,9 +185,10 @@ fn unlace_is_zero_init(data: &Funcdata, vn: VarnodeId) -> bool {
         let def = vn_def(data, vn).expect("vn written");
         if op_code(data, def) == OpCode::CPUI_COPY
             && let Some(src) = op_in(data, def, 0)
-                && vn_is_constant(data, src) {
-                    return vn_offset(data, src) == 0;
-                }
+            && vn_is_constant(data, src)
+        {
+            return vn_offset(data, src) == 0;
+        }
     }
     false
 }
@@ -237,11 +238,13 @@ fn unlace_is_induction_phi(
                     cst = Some(a);
                 }
                 if let (Some(_self), Some(cst)) = (self_vn, cst)
-                    && vn_is_constant(data, cst) && vn_offset(data, cst) != 0 {
-                        add_idx = i;
-                        foundadd = Some(def);
-                        foundstep = vn_offset(data, cst);
-                    }
+                    && vn_is_constant(data, cst)
+                    && vn_offset(data, cst) != 0
+                {
+                    add_idx = i;
+                    foundadd = Some(def);
+                    foundstep = vn_offset(data, cst);
+                }
             }
         }
     }

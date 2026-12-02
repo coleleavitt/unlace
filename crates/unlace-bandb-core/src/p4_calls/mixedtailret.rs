@@ -294,14 +294,14 @@ fn value_width(data: &Funcdata, op: OpId) -> Option<int4> {
             .get_in(0)
             .and_then(|v| data.vbank().get(v))
             .filter(|v| v.is_constant())
-        {
-            let bits = 64 - c.get_offset().leading_zeros() as int4;
-            let need = [1, 2, 4, 8]
-                .into_iter()
-                .find(|w| bits <= w * 8)
-                .unwrap_or(8);
-            return Some(need.min(o.get_out().and_then(|v| data.vbank().get(v))?.get_size()));
-        }
+    {
+        let bits = 64 - c.get_offset().leading_zeros() as int4;
+        let need = [1, 2, 4, 8]
+            .into_iter()
+            .find(|w| bits <= w * 8)
+            .unwrap_or(8);
+        return Some(need.min(o.get_out().and_then(|v| data.vbank().get(v))?.get_size()));
+    }
     let vn = match o.code() {
         OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT => o.get_in(0)?,
         _ => o.get_out()?,
@@ -874,9 +874,10 @@ fn writer_before(data: &Funcdata, at: OpId, addr: &Address, size: int4) -> Optio
     while let Some(op) = cur {
         let o = data.obank().get(op)?;
         if let Some(v) = o.get_out().and_then(|v| data.vbank().get(v))
-            && overlaps(v.get_addr(), v.get_size(), addr, size) {
-                return Some((op, v.get_addr() == addr && v.get_size() == size));
-            }
+            && overlaps(v.get_addr(), v.get_size(), addr, size)
+        {
+            return Some((op, v.get_addr() == addr && v.get_size() == size));
+        }
         cur = data.op_previous_op(op);
     }
     None
@@ -927,15 +928,16 @@ fn condition_feeders(data: &Funcdata, bl: BlockId) -> Vec<OpId> {
     while let Some(op) = cur {
         let Some(o) = data.obank().get(op) else { break };
         if let Some(out) = o.get_out().and_then(storage)
-            && let Some(k) = wanted.iter().position(|w| *w == out) {
-                wanted.swap_remove(k);
-                feeders.push(op);
-                wanted.extend(
-                    (0..o.num_input())
-                        .filter_map(|i| o.get_in(i))
-                        .filter_map(storage),
-                );
-            }
+            && let Some(k) = wanted.iter().position(|w| *w == out)
+        {
+            wanted.swap_remove(k);
+            feeders.push(op);
+            wanted.extend(
+                (0..o.num_input())
+                    .filter_map(|i| o.get_in(i))
+                    .filter_map(storage),
+            );
+        }
         cur = data.op_previous_op(op);
     }
     feeders

@@ -440,17 +440,19 @@ fn ret_transfer_probes_do_not_change_another_functions_return_ip() {
                     inputs
                         .first()
                         .filter(|v| v.get_addr().is_constant() && v.size == 2),
-                ) {
-                    self.saved = Some((out.get_addr(), value.offset));
-                }
+                )
+            {
+                self.saved = Some((out.get_addr(), value.offset));
+            }
             if code == OpCode::CPUI_STORE
-                && let Some(value) = inputs.get(2) {
-                    self.pushed = self
-                        .saved
-                        .as_ref()
-                        .filter(|(at, _)| *at == value.get_addr())
-                        .map(|(_, n)| *n);
-                }
+                && let Some(value) = inputs.get(2)
+            {
+                self.pushed = self
+                    .saved
+                    .as_ref()
+                    .filter(|(at, _)| *at == value.get_addr())
+                    .map(|(_, n)| *n);
+            }
         }
     }
 

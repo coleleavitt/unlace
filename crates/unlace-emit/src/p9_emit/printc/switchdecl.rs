@@ -32,12 +32,14 @@ pub(super) fn lowered_switch_label_form(
         return None;
     }
     if let Some(ct) = switch_variable_type(fd, arch, op)
-        && ct.get_size() == sz && matches!(ct.get_metatype(), TYPE_INT | TYPE_UINT) {
-            return Some((
-                printed_integer_signedness(&ct, signed_text_byte) == Some(true),
-                None,
-            ));
-        }
+        && ct.get_size() == sz
+        && matches!(ct.get_metatype(), TYPE_INT | TYPE_UINT)
+    {
+        return Some((
+            printed_integer_signedness(&ct, signed_text_byte) == Some(true),
+            None,
+        ));
+    }
     let signed = jt.unlace_has_signed_labels();
     let cast = arch
         .types()
@@ -186,9 +188,11 @@ pub fn declared_variable_type(
         };
         for p in 0..proto.num_params() {
             if let Some(param) = proto.get_param(p)
-                && param.get_address() == *m.get_addr() && param.get_size() == m.get_size() {
-                    return param.get_type().cloned();
-                }
+                && param.get_address() == *m.get_addr()
+                && param.get_size() == m.get_size()
+            {
+                return param.get_type().cloned();
+            }
         }
     }
     if let Some(locked) = locked_scalar_local_type(fd, hid) {

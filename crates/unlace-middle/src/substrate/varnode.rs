@@ -850,9 +850,10 @@ impl Varnode {
     pub fn update_cover(&mut self, ctx: &dyn CoverContext, self_id: VarnodeId) {
         if (self.flags & varnode_flags::coverdirty) != 0 {
             if self.has_cover()
-                && let Some(cover) = self.cover.as_mut() {
-                    cover.rebuild(ctx, self_id);
-                }
+                && let Some(cover) = self.cover.as_mut()
+            {
+                cover.rebuild(ctx, self_id);
+            }
             self.clear_flags(varnode_flags::coverdirty);
         }
     }
@@ -1613,13 +1614,13 @@ impl Varnode {
         if self.is_written() {
             return false; // op-graph branch deferred to the op-aware caller
         }
-        if use_annotation && !self.is_free()
+        if use_annotation
+            && !self.is_free()
             && (self.flags & (varnode_flags::input | varnode_flags::typelock))
                 == (varnode_flags::input | varnode_flags::typelock)
-            {
-                return self.size == 1
-                    && self.get_type().get_metatype() == type_metatype::TYPE_BOOL;
-            }
+        {
+            return self.size == 1 && self.get_type().get_metatype() == type_metatype::TYPE_BOOL;
+        }
         false
     }
 

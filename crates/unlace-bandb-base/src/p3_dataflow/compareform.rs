@@ -219,9 +219,10 @@ fn restore_lessequal(op: OpId, data: &mut Funcdata) -> bool {
         .get(vn)
         .map(|s| (std::rc::Rc::clone(s.get_type()), s.get_flags()));
     if let Some((src_type, src_flags)) = src_info
-        && let Some(dst) = data.vbank_mut().get_mut(newvn) {
-            dst.copy_symbol_fields(src_type, src_flags);
-        }
+        && let Some(dst) = data.vbank_mut().get_mut(newvn)
+    {
+        dst.copy_symbol_fields(src_type, src_flags);
+    }
     data.op_set_input(op, newvn, i)
         .expect("restore_lessequal: opSetInput");
     data.obank_mut()

@@ -219,10 +219,10 @@ impl Action for ActionPrototypeTypes {
         };
         if let Some(evalfp) = evalfp
             && !data.get_func_proto().is_model_locked()
-                && !data.get_func_proto().has_matching_model(&evalfp)
-            {
-                data.get_func_proto_mut().set_model(Some(evalfp));
-            }
+            && !data.get_func_proto().has_matching_model(&evalfp)
+        {
+            data.get_func_proto_mut().set_model(Some(evalfp));
+        }
         // (unlace) Establish the local-variable discovery window from the (now-set)
         // proto model's stack ranges.  C++ runs `localmap->resetLocalWindow()` at
         // `Funcdata` construction (via `funcp.setScope`, funcdata.cc:70), where the
@@ -324,38 +324,38 @@ impl Action for ActionPrototypeTypes {
 
         let stack = data.get_arch().manage().get_stack_space().cloned();
         if let Some(stack) = stack
-            && data.bblocks_get_size() > 0 {
-                let top = data.bblocks_get_block(0);
-                for i in 0..stack.num_spacebase() {
-                    let full = stack.get_spacebase_full(i).expect("stack base register");
-                    let narrow = stack.get_spacebase(i).expect("logical stack base register");
-                    if full.size <= narrow.size {
-                        continue;
-                    }
-                    let input = data.new_varnode(narrow.size as int4, &narrow.get_addr(), None);
-                    let input = data.set_input_varnode(input).expect("stack base input");
-                    let high_addr = if full.get_addr().is_big_endian() {
-                        full.get_addr()
-                    } else {
-                        &full.get_addr() + i64::from(narrow.size)
-                    };
-                    let high =
-                        data.new_varnode((full.size - narrow.size) as int4, &high_addr, None);
-                    let high = data
-                        .set_input_varnode(high)
-                        .expect("physical stack upper input");
-                    let op = data.new_op(2, data.bblocks_block_start(top));
-                    data.new_varnode_out(full.size as int4, &full.get_addr(), op)
-                        .expect("full stack base output");
-                    data.op_set_opcode_code(op, OpCode::CPUI_PIECE);
-                    data.op_set_input(op, high, 0)
-                        .expect("physical stack upper bits");
-                    data.op_set_input(op, input, 1)
-                        .expect("logical stack address");
-                    data.op_insert_begin(op, top);
-                    self.base.count += 1;
+            && data.bblocks_get_size() > 0
+        {
+            let top = data.bblocks_get_block(0);
+            for i in 0..stack.num_spacebase() {
+                let full = stack.get_spacebase_full(i).expect("stack base register");
+                let narrow = stack.get_spacebase(i).expect("logical stack base register");
+                if full.size <= narrow.size {
+                    continue;
                 }
+                let input = data.new_varnode(narrow.size as int4, &narrow.get_addr(), None);
+                let input = data.set_input_varnode(input).expect("stack base input");
+                let high_addr = if full.get_addr().is_big_endian() {
+                    full.get_addr()
+                } else {
+                    &full.get_addr() + i64::from(narrow.size)
+                };
+                let high = data.new_varnode((full.size - narrow.size) as int4, &high_addr, None);
+                let high = data
+                    .set_input_varnode(high)
+                    .expect("physical stack upper input");
+                let op = data.new_op(2, data.bblocks_block_start(top));
+                data.new_varnode_out(full.size as int4, &full.get_addr(), op)
+                    .expect("full stack base output");
+                data.op_set_opcode_code(op, OpCode::CPUI_PIECE);
+                data.op_set_input(op, high, 0)
+                    .expect("physical stack upper bits");
+                data.op_set_input(op, input, 1)
+                    .expect("logical stack address");
+                data.op_insert_begin(op, top);
+                self.base.count += 1;
             }
+        }
 
         // Force locked inputs to exist as Varnodes.  Needed so a big locked input
         // exists even when only part is used (SUBPIECE can then be built off it).
@@ -781,9 +781,9 @@ impl Action for ActionDefaultParams {
                 if has_funcdata
                     && let Some(expop) =
                         arch.query_function_extra_pop(data.get_call_specs(i).get_entry_address())
-                    {
-                        data.get_call_specs_mut(i).proto_mut().set_extra_pop(expop);
-                    }
+                {
+                    data.get_call_specs_mut(i).proto_mut().set_extra_pop(expop);
+                }
             } else if arch
                 .callee_proto_model(data.get_call_specs(i).get_entry_address())
                 .is_some()
@@ -1499,7 +1499,7 @@ impl ActionParamDouble {
                     let vn1 = pd_input(data, op, slot);
                     let vn2 = pd_input(data, op, slot + 1);
                     let mut whole = unlace_bandb_base::double::SplitVarnode::empty();
-                    
+
                     let isslothi = if whole.in_hand_hi(data, vn1) {
                         if whole.get_lo() != Some(vn2) {
                             continue;
@@ -1744,9 +1744,10 @@ impl ActionActiveParam {
             .get_call_specs_mut(idx)
             .get_active_input()
             .is_fully_checked()
-            && let Some(ac) = aliascheck.as_mut() {
-                check_input_trial_use(idx, data, ac, held);
-            }
+            && let Some(ac) = aliascheck.as_mut()
+        {
+            check_input_trial_use(idx, data, ac, held);
+        }
         data.get_call_specs_mut(idx)
             .get_active_input()
             .finish_pass();
@@ -1844,11 +1845,12 @@ impl Action for ActionActiveParam {
                     ready.push(idx);
                     if !ctx.deadline_expired()
                         && let Some(entry) = crate::calleetrial::split_trial_callee(data, idx)
-                            && let Some(key) = crate::protoorder::stated_key(&entry)
-                                && self.contract_requested.insert(key) {
-                                    data.unlace_queue_callee_split_call(entry);
-                                    pause = true;
-                                }
+                        && let Some(key) = crate::protoorder::stated_key(&entry)
+                        && self.contract_requested.insert(key)
+                    {
+                        data.unlace_queue_callee_split_call(entry);
+                        pause = true;
+                    }
                 }
                 if pause {
                     self.ready_calls = Some(ready);
@@ -2149,8 +2151,7 @@ impl ActionReturnRecovery {
                 if let Some(retaddr) = retaddr {
                     let newop = data.new_op(2, retaddr);
                     data.op_set_opcode_code(newop, OpCode::CPUI_PIECE);
-                    if let Ok(newwhole) =
-                        data.new_varnode_out(hi_size + lo_size, &joinaddr, newop)
+                    if let Ok(newwhole) = data.new_varnode_out(hi_size + lo_size, &joinaddr, newop)
                     {
                         // Don't let the new whole cause additional heritage.
                         if let Some(v) = data.vbank_mut().get_mut(newwhole) {
@@ -2191,15 +2192,16 @@ impl ActionReturnRecovery {
                 }
             }
             if crate::hfareturn::per_register_members(data, &members)
-                && let Some(joined) = crate::hfareturn::join_members(data, retop, &members) {
-                    let mut finalparam = Vec::new();
-                    if let Some(in0) = data.obank().get(retop).and_then(|o| o.get_in(0)) {
-                        finalparam.push(in0);
-                    }
-                    finalparam.push(joined);
-                    let _ = data.op_set_all_input(retop, &finalparam);
-                    return;
+                && let Some(joined) = crate::hfareturn::join_members(data, retop, &members)
+            {
+                let mut finalparam = Vec::new();
+                if let Some(in0) = data.obank().get(retop).and_then(|o| o.get_in(0)) {
+                    finalparam.push(in0);
                 }
+                finalparam.push(joined);
+                let _ = data.op_set_all_input(retop, &finalparam);
+                return;
+            }
         }
         // Many-piece single-container concatenation (coreaction.cc:1915-1951):
         // walk the contiguous used trials, building a PIECE chain at the earliest

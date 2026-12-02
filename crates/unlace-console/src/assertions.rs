@@ -2031,7 +2031,9 @@ pub fn record_split_map_outcomes(
                         let key = (storage, at);
                         let n = unlace_decomp::stablenames::instances_holding(fd, &key);
                         if n == 0 {
-                            directive.rejected("the split matched no instance of that storage at that instruction")
+                            directive.rejected(
+                                "the split matched no instance of that storage at that instruction",
+                            )
                         } else {
                             directive.applied()
                         }
@@ -2068,4 +2070,3 @@ pub fn record_split_map_outcomes(
         prog.set_assertion_outcome(i, outcome);
     }
 }
-

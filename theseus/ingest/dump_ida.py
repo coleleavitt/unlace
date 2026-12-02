@@ -13,8 +13,9 @@ for line in open(addrs_path):
         if not ida_funcs.get_func(ea):
             ida_funcs.add_func(ea)
             ida_auto.auto_wait()
-        cf = ida_hexrays.decompile(ea)
-        out[hex(ea)] = str(cf) if cf else "// decompile failed"
+        hf = ida_hexrays.hexrays_failure_t()
+        cf = ida_hexrays.decompile(ea, hf)
+        out[hex(ea)] = str(cf) if cf else f"// decompile failed: {hf.desc()} (code {hf.code}) at {hex(hf.errea)}"
     except Exception as e:
         out[hex(ea)] = f"// error: {e}"
 json.dump(out, open(out_path, "w"))

@@ -13,7 +13,7 @@
 //      aspect and a category. That pair is the fingerprint.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
 import { caseById, type CorpusCase, sample } from "./corpus.ts";
 import { execCase, type ExecResult } from "./exec.ts";
@@ -70,6 +70,19 @@ function errorClass(error: string): string {
   if (budget) return `timeout_in_${budget[2] ?? budget[1]}`;
   if (/panicked at/.test(error)) return `panic_${(error.match(/panicked at ([\w/.-]+)/)?.[1] ?? "unknown").split("/").pop()}`;
   return error.replace(/0x[0-9a-f]+|\d+/g, "N").replace(/[^a-z_ ]/gi, " ").trim().split(/\s+/).slice(0, 4).join("_").toLowerCase() || "error";
+}
+
+/** The functions with tests the reach check runs: a fixed spread over the datasets, the same for every fix. */
+function reachCases(): CorpusCase[] {
+  const n = Number(process.env.THESEUS_REACH_CASES ?? 200);
+  return sample(100_000, 7, []).filter((c) => c.exec && c.function).slice(0, n);
+}
+
+async function inParallel<T>(items: T[], limit: number, job: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await job(items[next++]!);
+  }));
 }
 
 // ---- the judge ---------------------------------------------------------------
@@ -349,6 +362,63 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     const head = `${cc.id}: ${cc.language}${cc.compiler ? `, ${cc.compiler} -${cc.opt}` : ""}; ${cc.function ?? "function"} at ${cc.address} of ${cc.binary}`;
     const fp = d ? fingerprint(d) : null;
     return { match: fp === null, fingerprint: fp, report: [head, "", ...(cc.source ? ["--- source ---", cc.source, ""] : []), ...refs, "", ...report, fingerprintLine(fp)].join("\n") };
+  },
+  // The reach check: the branch against main on functions with tests, and on one whole program.
+  async reach(main, branch, { scratch }) {
+    const cases = reachCases();
+    const dir = join(ROOT, ".theseus", "reach");
+    mkdirSync(dir, { recursive: true });
+    const cachePath = join(dir, `${main.id}.json`);
+    const mainStatus: Record<string, string> = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, "utf8")) : {};
+    const status = async (build: Build, c: CorpusCase) => (await execCase(build.artifact, c, join(scratch, "reach"), SPECS_ENV)).status;
+    await inParallel(cases.filter((c) => !(c.id in mainStatus)), 8, async (c) => {
+      mainStatus[c.id] = await status(main, c);
+    });
+    writeFileSync(cachePath, JSON.stringify(mainStatus));
+    const branchStatus: Record<string, string> = {};
+    await inParallel(cases, 8, async (c) => {
+      branchStatus[c.id] = await status(branch, c);
+    });
+    const broken = cases.filter((c) => mainStatus[c.id] === "pass" && branchStatus[c.id] !== "pass");
+    const fixed = cases.filter((c) => mainStatus[c.id] !== "pass" && branchStatus[c.id] === "pass");
+    const count = (s: Record<string, string>) => cases.filter((c) => s[c.id] === "pass").length;
+    const lines = [
+      `- tests of ${cases.length} functions: main passes ${count(mainStatus)}, the branch ${count(branchStatus)}.`,
+      `- newly failing (${broken.length}): ${broken.map((c) => `${c.id} (${branchStatus[c.id]})`).join(", ") || "none"}`,
+      `- newly passing (${fixed.length}): ${fixed.map((c) => c.id).join(", ") || "none"}`,
+    ];
+    // One whole program: which functions print differently, and how.
+    const program = process.env.THESEUS_REACH_BINARY ?? "/usr/bin/dmesg";
+    if (existsSync(program)) {
+      const all = async (build: Build) => {
+        const out = join(scratch, `reach-${build.id}.json`);
+        mkdirSync(scratch, { recursive: true });
+        const cmd = [build.artifact, "decompile-all", program, "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"];
+        await run(["sh", "-c", `"$@" > ${out} 2>/dev/null`, "sh", ...cmd], { cwd: "/tmp", env: SPECS_ENV });
+        try {
+          const fns = JSON.parse(readFileSync(out, "utf8")).functions as { address: number; name: string; code?: string; error?: string }[];
+          return new Map(fns.map((f) => [f.address, f]));
+        } catch {
+          return undefined;
+        }
+      };
+      const mainPath = join(dir, `${main.id}.${basename(program)}.json`);
+      const before = existsSync(mainPath) ? new Map<number, { name: string; code?: string; error?: string }>(JSON.parse(readFileSync(mainPath, "utf8"))) : await all(main);
+      if (before && !existsSync(mainPath)) writeFileSync(mainPath, JSON.stringify([...before]));
+      const after = await all(branch);
+      if (before && after) {
+        const changed = [...before].filter(([a, f]) => after.has(a) && !f.error && !after.get(a)!.error && f.code !== after.get(a)!.code);
+        lines.push(`- ${basename(program)}, every function: ${changed.length} of ${before.size} print differently (functions that failed in either build: ${[...before].filter(([a, f]) => f.error || after.get(a)?.error).length}).`);
+        for (const [a, f] of changed.slice(0, 3)) {
+          const old = new Set((f.code ?? "").split("\n"));
+          const now = new Set((after.get(a)!.code ?? "").split("\n"));
+          const minus = [...old].filter((l) => !now.has(l)).slice(0, 4).map((l) => `-${l}`);
+          const plus = [...now].filter((l) => !old.has(l)).slice(0, 4).map((l) => `+${l}`);
+          lines.push("```diff", `@@ ${f.name}`, ...minus, ...plus, "```");
+        }
+      }
+    }
+    return { ok: broken.length === 0, report: lines.join("\n") };
   },
   // Every corpus is public (generated code, published datasets, the system's own programs): workers may see a thread's cases.
   ownCases(ids) {

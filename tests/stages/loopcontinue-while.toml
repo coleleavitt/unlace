@@ -13,8 +13,8 @@
 # XmlInitEncoding; the function sits at 0x407f50 and its jump table at
 # 0x40ee40.  Pass 1 is the default, pass 2 `option loopcontinue off`.
 # Pass 3 is the default in Rust, whose do-while is `loop { ..; if !(c)
-# { break; } }`: a `continue;` there would skip the test, so the jump keeps
-# its goto marker.
+# { break; } }`: a `continue;` there would skip the test, so the jump leaves
+# a labeled block that ends just before the test (`rustgotoblocks`).
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -87,6 +87,23 @@ count = 19
 literal = 'goto label_'
 
 [[match]]
-name = "LOOPCONTINUE-WHILE #5: Rust's loop-and-break do-while keeps the jump to its test as a goto marker"
+name = "LOOPCONTINUE-WHILE #5: Rust's loop-and-break do-while reaches its test by leaving a labeled block"
 count = 1
+regex = [
+    "^                  v1 = v1\\.wrapping_byte_offset\\(\\(\\(4 as i64\\) as isize\\)\\.wrapping_mul\\(1\\)\\);$",
+    "^                  break 'label_407fe6;$",
+]
+
+[[match]]
+name = 'LOOPCONTINUE-WHILE #6: the labeled block closes just before the test'
+count = 1
+regex = [
+    '^        }$',
+    '^// label_407fe6:$',
+    '^        if !\(2 <= i64::wrapping_sub\(a2 as i64,v1 as i64\)\) \{$',
+]
+
+[[match]]
+name = 'LOOPCONTINUE-WHILE #7: no jump to the test is left as a goto marker'
+count = 0
 literal = 'panic!("unlace: unstructured goto to label_407fe6")'

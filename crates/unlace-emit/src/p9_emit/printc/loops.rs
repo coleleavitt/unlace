@@ -404,10 +404,12 @@ impl PrintC {
             x if x == block_flags::f_break_goto => {
                 self.emit
                     .print(self.lang().kw_break, SyntaxHighlight::KeywordColor);
+                self.emit_exit_label();
             }
             x if x == block_flags::f_continue_goto => {
                 self.emit
                     .print(self.lang().kw_continue, SyntaxHighlight::KeywordColor);
+                self.emit_exit_label();
             }
             _ => match self.lang().forms.goto {
                 crate::lang::GotoForm::CGoto => {

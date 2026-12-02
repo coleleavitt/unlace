@@ -640,6 +640,14 @@ pub struct PrintC {
     /// (unlace `noretfirst`) `CBRANCH` ops whose condition prints negated, for an `if` whose
     /// arms the tree swapped.
     flipped_branches: std::collections::BTreeSet<OpId>,
+    /// (unlace `rustgotoblocks`) Where the labeled blocks and loops that carry this function's
+    /// gotos open, in a language without `goto`. Empty in C.
+    pub(crate) goto_plan: crate::rustgotoblocks::GotoPlan,
+    /// (unlace `rustgotoblocks`) The labeled regions and loops open around the statement being
+    /// printed, innermost last.
+    pub(crate) jump_scopes: Vec<crate::rustgotoblocks::JumpScope>,
+    /// (unlace `rustgotoblocks`) The flats being printed, innermost last.
+    goto_flats: Vec<gotoregions::FlatPrint>,
 }
 
 impl Default for PrintC {
@@ -660,6 +668,7 @@ mod document;
 mod eh;
 mod emit;
 mod expr;
+mod gotoregions;
 mod helpers;
 mod literals;
 mod loops;

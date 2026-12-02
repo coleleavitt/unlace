@@ -8155,6 +8155,34 @@ returns -- `int lo(int a,int b) { return (int)wide(a,b); }`, or `return
 mkp(a,b).a;` -- compiles to the same `jmp` or `call; ret` as a real forwarder,
 and is given the whole pair.
 
+**A parameter in a register pair.** Under `armpairparam` (default on) a 32-bit
+ARM callee's `long long` is recovered as one 8-byte parameter at the pair's
+first register (`crates/unlace-middle/src/p4_calls/armpairparam.rs`), and
+stated so. The convention's `<pentry>` list has one 4-byte entry per register,
+so none of the tests above took the 8-byte range: `general_purpose` finds no
+entry containing it, the list is no arity claim (the model assigns a `long
+long` a `join` storage, not the register range recovery found), and the
+callee's body reads the two words separately. Nothing was claimed for the pair,
+and the trial heritage registered for its second register matched no stated
+parameter, because a trial was looked up by the register a parameter starts
+at: `fwd_inc64` (`b inc64`, fixture `passthroughpair_le32`) came out `long long
+fwd_inc64(unsigned int a0) { return inc64(a0); }`, its `r1` half dropped. The
+pass reads such a parameter one register at a time (`pair_word_of`,
+`pair_words`): the second register of a stated pair is a word of that
+parameter, read on the callee's terms like a parameter of its size; the claim
+registers one trial per register, both or neither (`pair_claim`); the stated
+list `extension` walks names both registers in the parameter's place; and the
+extension hands the two forwarded registers over as one argument, `PIECE(hi,
+lo)` recorded as the parameter's 8 bytes (`concat_before`). `RuleDoubleInputPair`'s
+PIECE trigger then joins the function's own two inputs the way it joined the
+callee's, so `fwd_inc64` is `long long fwd_inc64(long long a0) { return
+inc64(a0); // tail-call }`, and `void fwd_take64(long long a0,long long *a1)`
+forwards a pair with the pointer after it, where the unclaimable pair had
+blocked the positional list and every argument was lost. Off, the forwarders
+keep their two `int`s. The witness is
+`crates/unlace-cli/tests/arm_pair_passthrough.rs` (a `b` forwarder, a `bl; pop
+{r4,pc}` passer and a void callee, built in the test), beside the probe above.
+
 A callee states a return at all only where its own body computed one. `protoorder`
 passes the callee's `Funcdata` to `recovered_output`, which asks
 `unlace_returnuncomputed::every_return_computes`: each live RETURN must hand back a

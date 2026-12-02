@@ -78,11 +78,19 @@ pub fn pair_slots(proto: &FuncProto, addr: &Address, size: int4) -> bool {
 /// order is `bejoin`'s evidence to decide, which a joined input would
 /// preempt.
 pub fn joined_pair(data: &Funcdata, addr: &Address, size: int4) -> bool {
+    !data.get_func_proto().is_input_locked()
+        && joined_pair_in(data, data.get_func_proto(), addr, size)
+}
+
+/// [`joined_pair`] for a callee's prototype `proto`: whether the option is on,
+/// `data` is a 32-bit ARM function, and `size` bytes at `addr` are an aligned
+/// register pair of `proto`'s input model. `passthrough` reads a callee's
+/// stated 8-byte register parameter by this.
+pub fn joined_pair_in(data: &Funcdata, proto: &FuncProto, addr: &Address, size: int4) -> bool {
     data.get_arch().unlace_options.get::<ArmPairParams>().0
         && size == 8
         && arm32(data)
-        && !data.get_func_proto().is_input_locked()
-        && pair_slots(data.get_func_proto(), addr, size)
+        && pair_slots(proto, addr, size)
 }
 
 /// Whether `data`'s language is 32-bit ARM: it names `r0`..`r3`, `lr` and

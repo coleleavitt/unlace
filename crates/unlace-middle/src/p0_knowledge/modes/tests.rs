@@ -368,13 +368,13 @@ fn aggressive_carries_every_default_off_option() {
         // a local speed measurement do not justify a broad preset flip.
         "stackaddrargtrial",
         "paramcopyhoist",
-        // `guardarm` / `loopcondhoist` land as opt-ins with their whole-O0
-        // bidirectional sweep already recorded in their catalog rows; preset
-        // membership makes them the default output, which is a DIV-recorded
-        // default change and gets its own PR (the 0/675 ablation and the speed
-        // number are the two things that PR has to add).
+        // `guardarm` lands as an opt-in with its whole-O0 bidirectional sweep
+        // already recorded in its catalog row; preset membership makes it the
+        // default output, which is a DIV-recorded default change and gets its
+        // own PR (the 0/675 ablation and the speed number are the two things
+        // that PR has to add). `loopcondhoist` has since shipped as
+        // `counted` by default, a multi-valued option outside this check.
         "guardarm",
-        "loopcondhoist",
         // `cmpmerge` moves 5/675 datatest assertions; a preset flip needs a
         // decbench sweep first.
         "cmpmerge",

@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use unlace_base::types::uint4;
 
-use crate::context::BlockId;
+use crate::context::{BlockId, VarnodeId};
 
 /// Per-`bblocks`-block facts the structuring graph cannot read for itself.
 #[derive(Debug, Clone, Default)]
@@ -33,6 +33,8 @@ pub struct ExitLeafFacts {
     /// every predecessor ends in a call.  A halt planted where a branch's
     /// fall-through reached the next function (`funcboundflow`) is not here.
     pub noreturn_call: std::collections::BTreeSet<BlockId>,
+    /// (unlace `loopcondhoist counted`) The blocks [`is_counted_head`] accepts.
+    pub counted_heads: std::collections::BTreeSet<BlockId>,
 }
 
 impl ExitLeafFacts {
@@ -108,7 +110,7 @@ impl OptionGuardArm {
     }
 }
 
-/// The `loopcondhoist on|off` ArchOption - defer a loop head in the
+/// The `loopcondhoist on|off|counted` ArchOption - defer a loop head in the
 /// `ruleBlockIfNoExit` scan so `ruleBlockWhileDo` keeps its head test.
 pub struct OptionLoopCondHoist;
 
@@ -116,12 +118,175 @@ impl OptionLoopCondHoist {
     /// The option name.
     pub const NAME: &'static str = "loopcondhoist";
 
-    /// Parse `on`/`off`, returning the bool value + a confirmation message.
-    pub fn apply(&self, p1: &str) -> unlace_base::error::UnlaceResult<(bool, String)> {
+    /// Parse `on`/`off`/`counted`, returning the scope + a confirmation message.
+    pub fn apply(&self, p1: &str) -> unlace_base::error::UnlaceResult<(HoistScope, String)> {
+        if p1 == "counted" {
+            return Ok((
+                HoistScope::Counted,
+                "If-no-exit loop-head deferral turned on for counted loops".to_string(),
+            ));
+        }
         let val = crate::options::on_or_off(p1)?;
-        let prop = if val { "on" } else { "off" };
-        Ok((val, format!("If-no-exit loop-head deferral turned {prop}")))
+        let (scope, prop) = if val {
+            (HoistScope::All, "on")
+        } else {
+            (HoistScope::Off, "off")
+        };
+        Ok((scope, format!("If-no-exit loop-head deferral turned {prop}")))
     }
+}
+
+/// Which live loop heads the deferred `ruleBlockIfNoExit` scan skips on its
+/// first pass (`loopcondhoist`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoistScope {
+    /// Upstream component order: no head is deferred.
+    Off,
+    /// Only heads whose exit test reads an induction variable (see
+    /// [`is_counted_head`]).
+    Counted,
+    /// Every live loop head.
+    All,
+}
+
+/// Look through value-preserving width changes and copies.
+fn strip_copies(data: &crate::funcdata::Funcdata, mut v: VarnodeId) -> VarnodeId {
+    use unlace_num::opcodes::OpCode::*;
+    for _ in 0..4 {
+        let Some(o) = data
+            .vbank()
+            .get(v)
+            .and_then(|n| n.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            break;
+        };
+        match o.code() {
+            CPUI_COPY | CPUI_CAST | CPUI_INT_ZEXT | CPUI_INT_SEXT | CPUI_SUBPIECE => {
+                match o.get_in(0) {
+                    Some(x) => v = x,
+                    None => break,
+                }
+            }
+            _ => break,
+        }
+    }
+    v
+}
+
+/// Whether `phi` (a MULTIEQUAL output) is stepped by a constant on some
+/// incoming edge: one input is `phi + k`, `phi - k` or `phi + k*size`.
+fn is_induction_phi(data: &crate::funcdata::Funcdata, phi: VarnodeId) -> bool {
+    use unlace_num::opcodes::OpCode::*;
+    let Some(m) = data
+        .vbank()
+        .get(phi)
+        .and_then(|n| n.get_def())
+        .and_then(|d| data.obank().get(d))
+    else {
+        return false;
+    };
+    (0..m.num_input()).any(|i| {
+        let Some(x) = m.get_in(i) else { return false };
+        let x = strip_copies(data, x);
+        let Some(step) = data
+            .vbank()
+            .get(x)
+            .and_then(|n| n.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            return false;
+        };
+        if !matches!(step.code(), CPUI_INT_ADD | CPUI_INT_SUB | CPUI_PTRADD) {
+            return false;
+        }
+        let (Some(a), Some(b)) = (step.get_in(0), step.get_in(1)) else {
+            return false;
+        };
+        let konst = |v: VarnodeId| data.vbank().get(v).is_some_and(|n| n.is_constant());
+        let is_phi = |v: VarnodeId| strip_copies(data, v) == phi;
+        (is_phi(a) && konst(b)) || (step.code() == CPUI_INT_ADD && konst(a) && is_phi(b))
+    })
+}
+
+/// (unlace `loopcondhoist counted`) Whether basic block `bb` ends in a
+/// comparison that reads an induction variable of a loop it heads: an operand
+/// of the CBRANCH's comparison is (through copies and casts) a MULTIEQUAL of
+/// `bb` stepped by a constant, or a load through one (`*p`, `p[k]`). Such a
+/// head test is the `for` condition of a counted loop or pointer walk, so it
+/// is the test `ruleBlockWhileDo` must keep.
+pub fn is_counted_head(data: &crate::funcdata::Funcdata, bb: BlockId) -> bool {
+    use unlace_num::opcodes::OpCode::*;
+    let Some(br) = data.bb_op_tail(bb).and_then(|t| data.obank().get(t)) else {
+        return false;
+    };
+    if br.code() != CPUI_CBRANCH {
+        return false;
+    }
+    let Some(mut cond) = br.get_in(1) else {
+        return false;
+    };
+    let def = |v: VarnodeId| {
+        data.vbank()
+            .get(v)
+            .and_then(|n| n.get_def())
+            .and_then(|d| data.obank().get(d))
+    };
+    for _ in 0..4 {
+        match def(cond) {
+            Some(o) if o.code() == CPUI_BOOL_NEGATE => match o.get_in(0) {
+                Some(x) => cond = x,
+                None => return false,
+            },
+            _ => break,
+        }
+    }
+    let Some(cmp) = def(cond) else {
+        return false;
+    };
+    if !matches!(
+        cmp.code(),
+        CPUI_INT_EQUAL
+            | CPUI_INT_NOTEQUAL
+            | CPUI_INT_LESS
+            | CPUI_INT_LESSEQUAL
+            | CPUI_INT_SLESS
+            | CPUI_INT_SLESSEQUAL
+    ) {
+        return false;
+    }
+    let head_iv = |v: VarnodeId| {
+        let v = strip_copies(data, v);
+        def(v).is_some_and(|o| {
+            o.code() == CPUI_MULTIEQUAL && o.get_parent() == Some(bb) && is_induction_phi(data, v)
+        })
+    };
+    let konst = |v: VarnodeId| data.vbank().get(v).is_some_and(|n| n.is_constant());
+    (0..cmp.num_input()).any(|i| {
+        let Some(v) = cmp.get_in(i) else { return false };
+        if head_iv(v) {
+            return true;
+        }
+        // `*iv` or `iv[k]`: a pointer walk tests the element it points at.
+        let Some(ld) = def(strip_copies(data, v)) else {
+            return false;
+        };
+        if ld.code() != CPUI_LOAD {
+            return false;
+        }
+        let Some(mut addr) = ld.get_in(1) else {
+            return false;
+        };
+        addr = strip_copies(data, addr);
+        if let Some(o) = def(addr)
+            && matches!(o.code(), CPUI_PTRADD | CPUI_PTRSUB | CPUI_INT_ADD)
+            && let (Some(a), Some(b)) = (o.get_in(0), o.get_in(1))
+            && konst(b)
+        {
+            addr = a;
+        }
+        head_iv(addr)
+    })
 }
 
 /// Monotone counter of `ActionBlockStructure::apply` invocations, so a trace
@@ -160,21 +325,22 @@ impl crate::optionset::UnlaceOption for GuardArm {
 
 /// (unlace) Defer a live loop head in `CollapseStructure`'s deferred
 /// `ruleBlockIfNoExit` scan while a non-head candidate remains (option
-/// `loopcondhoist`, default-off opt-in), so `ruleBlockWhileDo` keeps the
-/// loop's head test instead of emitting `while(true) { if (!C) ...; }`.
+/// `loopcondhoist`; `counted` by default, which defers only counted-loop
+/// heads), so `ruleBlockWhileDo` keeps the loop's head test instead of
+/// emitting `while(true) { if (!C) ...; }`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct LoopCondHoist(pub bool);
+pub struct LoopCondHoist(pub HoistScope);
 
 impl crate::optionset::UnlaceOption for LoopCondHoist {
     const NAME: &'static str = "loopcondhoist";
     crate::unlace_option_id!();
 
     fn unset() -> Self {
-        LoopCondHoist(false)
+        LoopCondHoist(HoistScope::Off)
     }
 
     fn shipped() -> Self {
-        LoopCondHoist(false)
+        LoopCondHoist(HoistScope::Counted)
     }
 
     fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {

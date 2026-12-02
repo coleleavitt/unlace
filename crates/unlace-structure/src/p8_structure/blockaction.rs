@@ -1535,7 +1535,7 @@ pub struct CollapseStructure<'a> {
     guard_arm: bool,
     /// (unlace, `option loopcondhoist`) defer a live loop head in the deferred
     /// `ruleBlockIfNoExit` scan while a non-head candidate is available.
-    loop_cond_hoist: bool,
+    loop_cond_hoist: crate::ifnoexit::HoistScope,
     /// (unlace, `option noretfirst`) break a two-eligible-arm `ruleBlockIfNoExit`
     /// tie toward the arm that ends in a no-return call.
     noret_first: bool,
@@ -1565,14 +1565,18 @@ impl<'a> CollapseStructure<'a> {
             dbg_ifne: crate::ifnoexit::trace_enabled(),
             dbg_apply: 0,
             guard_arm: false,
-            loop_cond_hoist: false,
+            loop_cond_hoist: crate::ifnoexit::HoistScope::Off,
             noret_first: false,
         }
     }
 
     /// (unlace) Install the `guardarm` / `loopcondhoist` verdicts.  Builder
     /// method; hand-built unit-test graphs keep the upstream-identical default.
-    pub fn with_ifnoexit_options(mut self, guard_arm: bool, loop_cond_hoist: bool) -> Self {
+    pub fn with_ifnoexit_options(
+        mut self,
+        guard_arm: bool,
+        loop_cond_hoist: crate::ifnoexit::HoistScope,
+    ) -> Self {
         self.guard_arm = guard_arm;
         self.loop_cond_hoist = loop_cond_hoist;
         self
@@ -2771,6 +2775,26 @@ impl<'a> CollapseStructure<'a> {
         false
     }
 
+    /// (unlace, `option loopcondhoist`) Does the first deferred scan skip `bl`?
+    /// `on` skips every live loop head; `counted` only one whose exit test
+    /// reads an induction variable ([`crate::ifnoexit::is_counted_head`]).
+    fn ifnoexit_defers_head(&self, bl: BlockId) -> bool {
+        use crate::ifnoexit::HoistScope;
+        match self.loop_cond_hoist {
+            HoistScope::Off => false,
+            HoistScope::All => self.ifnoexit_is_loop_head(bl),
+            HoistScope::Counted => {
+                !self.exitleaf_facts.counted_heads.is_empty()
+                    && self
+                        .graph
+                        .get_exit_leaf(bl)
+                        .and_then(|leaf| self.graph.block(leaf).get_copy())
+                        .is_some_and(|bb| self.exitleaf_facts.counted_heads.contains(&bb))
+                    && self.ifnoexit_is_loop_head(bl)
+            }
+        }
+    }
+
     /// Attempt to apply BlockIf where the body does not exit (C++
     /// `CollapseStructure::ruleBlockIfNoExit`, `blockaction.cc:1481`).
     fn rule_block_if_no_exit(&mut self, bl: BlockId) -> bool {
@@ -3276,10 +3300,10 @@ impl<'a> CollapseStructure<'a> {
             // Give the non-heads a pass first: once a body block folds, the body
             // collapses to a single back-edge clause and the head test hoists
             // into the `while` header on its own.
-            if self.loop_cond_hoist {
+            if self.loop_cond_hoist != crate::ifnoexit::HoistScope::Off {
                 while index < self.size() {
                     let bl = self.block_at(index);
-                    if !self.ifnoexit_is_loop_head(bl) && self.rule_block_if_no_exit(bl) {
+                    if !self.ifnoexit_defers_head(bl) && self.rule_block_if_no_exit(bl) {
                         fullchange = true;
                         break;
                     }
@@ -4263,6 +4287,11 @@ impl Action for ActionBlockStructure {
             }
             if data.bb_is_complex(bb) {
                 complex_blocks.insert(bb);
+            }
+            if loop_cond_hoist == crate::ifnoexit::HoistScope::Counted
+                && crate::ifnoexit::is_counted_head(data, bb)
+            {
+                exitleaf_facts.counted_heads.insert(bb);
             }
             if data.bblocks_ref().block(bb).is_switch_out()
                 && let Some(indop) = data.bb_op_tail(bb)

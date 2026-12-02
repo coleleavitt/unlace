@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn every_std_string_import_declares_its_this_and_the_mangled_parameters() {
+    let class = "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >";
+    for (name, sig) in CXX_STRING {
+        let dem = crate::demangle::demangle_raw(name)
+            .unwrap_or_else(|| panic!("{name} must demangle"));
+        assert!(dem.starts_with(&format!("{class}::")), "{name}: {dem}");
+        let open = dem.find('(').expect("a parameter list");
+        let close = dem.rfind(')').expect("a parameter list");
+        let inner = dem[open + 1..close].trim();
+        let mut depth = 0i32;
+        let mut declared = usize::from(!inner.is_empty());
+        for c in inner.chars() {
+            match c {
+                '<' | '(' => depth += 1,
+                '>' | ')' => depth -= 1,
+                ',' if depth == 0 => declared += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(sig.params.len(), declared + 1, "{name}: {dem}");
+        assert!(matches!(sig.params[0], Ty::VoidPtr), "{name}: `this` first");
+        assert_eq!(sig.vararg, -1, "{name}");
+    }
+}
+
+#[test]
 fn notype_call_imports_gain_prototypes_but_data_relocations_do_not() {
     use object::{
         Architecture, BinaryFormat, Endianness, RelocationFlags, SymbolFlags, SymbolScope, write,

@@ -27,6 +27,7 @@ pub mod taintcheck; // (unlace) report input-source data that reaches a command 
 pub mod vaarg; // (unlace) the x86-64 va_arg expansion as va_arg(ap, T)
 pub mod varargformat;
 pub mod varargforward; // (unlace) a declared parameter forwarded unchanged to a variadic call
+pub mod varargkilledhole; // (unlace) an empty register at a variadic call is a hole, not the end
 pub mod vastart; // (unlace) the x86-64 va_start prologue as va_start(ap, last)
 pub mod x87depth; // (unlace) x87 register-stack depth at each return
 pub mod zerocallregs; // (unlace) a register a -fzero-call-used-regs epilogue clears is no part of the return value

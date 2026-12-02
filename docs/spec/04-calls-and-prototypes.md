@@ -2681,7 +2681,17 @@ classified:
   holds an earlier call's result there. With `armfloatargs` on, the paths that
   skip a conditional return are also walked, separately, for that option's leaf
   rule alone; no answer described here reads them. A proven-dead register trial
-  is scored `no-use` like any other definitely-unused trial.
+  is scored `no-use` like any other definitely-unused trial, except at a call the
+  caller set up as variadic (SysV `xor %eax,%eax`;
+  `crates/unlace-bandb/src/p4_calls/varargkilledhole.rs (is_hole)`), where an
+  unlocked general-purpose register trial is scored inactive instead (as is one
+  `checkInputTrialUse` would score `no-use` for an unrealistic ancestor). There a
+  named parameter a static callee never reads (clang folds glibc's fortified
+  `sprintf(s, objsz, fmt, ...)` copy's constant `fmt` into its body) is a hole
+  before the variadic values, and `forceNoUse` would otherwise end the list at it:
+  `sprintf(r,9)` dropped `~crc`. As an inactive trial the hole is filled when a
+  later register is active, within the two-slot chain limit, giving
+  `sub_1290(p,9,v4,~v5)` as IDA prints it.
 
   The same walk records a second, narrower fact for `argclobber` to read: for
   each terminator that leaves the callee, what was written on the way to it, and
@@ -11087,7 +11097,14 @@ before the offset COPYs, turns those COPYs into indirect creations of it, and
 feeds every write of each pointer value to its field from one new indirect
 creation of it per field, so the `va_list` keeps every later reader. `last` is the prototype's parameter
 `gp_offset/8 + (fp_offset-48)/16 - 1`, or, before a prototype exists and with
-no named float argument, the integer argument register `gp_offset/8 - 1`. The
+no named float argument, the integer argument register `gp_offset/8 - 1`. When
+the body never reads that register (clang folds a constant named argument of a
+static variadic function into its body), the register's input is created for
+`va_start` to read, as `va_start(ap, last)` does in C, so the function's own
+input recovery keeps every named parameter and the unread ones before it
+(`inputparamgap`): `sub_1260(unsigned long a0,...)` with `va_start(v1)` becomes
+`sub_1260(a0,a1,a2,...)` with `va_start(v1,a2)`
+(`crates/unlace-bandb/src/p4_calls/vastart.rs (unread_last_named)`). The
 save area's slots lose their address-forced liveness and local mapping (as the
 stack-guard strip does for the canary slot), so dead-code removes the spills
 and the `al` test, and an unlocked prototype is marked variadic. Lua 5.4

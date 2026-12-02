@@ -6818,7 +6818,14 @@ moves.
   `libproto` also parks `void *(size_t[, ...])` / `void(void *[, size_t])` on the
   imported Itanium allocation functions (`_Znwm`, `_Znam`, `_ZdlPv`, `_ZdlPvm`,
   their `nothrow_t` and `align_val_t` forms and the 32-bit `j` spellings), so a
-  `T *p = operator new(n)` no longer needs a cast. On an i386 System V ELF a
+  `T *p = operator new(n)` no longer needs a cast. It also parks libstdc++'s
+  own declarations, `this` first, on the out-of-line `std::string` members
+  inlined string code imports (`reserve`, `_M_append`, `_M_create`,
+  `_M_mutate`, `_M_replace`, `_M_assign`, `_M_erase`, `swap`, `append`,
+  `assign`, `insert`, `replace`, `compare`, `find`; LP64 `m` spellings): g++
+  loads the length it passes to `_M_append` before its `max_size() - size() <
+  n` check, so the register also feeds a branch, `onlyOpUse` refuses it, and
+  without a declaration the call printed `_M_append(&s, p)`. On an i386 System V ELF a
   defined function whose last instruction is `ret $4` pops a hidden struct-return
   pointer the mangled parameter list never spells, so a `void *rethidden`
   parameter is put in front (IDA's `func_has_stkframe_hole` test, read off the

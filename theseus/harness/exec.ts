@@ -91,7 +91,9 @@ function errorClass(stderr: string): string {
     .slice(0, 5)
     .join("_")
     .toLowerCase();
-  // Name the identifier only when it is a helper macro or type unlace emits, not a variable.
+  // Name the identifier only when it is something unlace emits by name (a helper macro, a core type, an
+  // intrinsic, a function it calls without declaring), not one of its variables.
+  if (ident && /implicit_declaration/.test(kind)) return `${kind}:${ident.replace(/^(_mm\d*_|__builtin_)\w+$/, "$1*")}`;
   return ident && /^[A-Z][A-Z0-9_]+$|^(undefined|float|int|uint|xunknown)\d*$/.test(ident) ? `${kind}:${ident}` : kind;
 }
 

@@ -11,7 +11,7 @@
 # `pxor`/`cvtsi2sd` for wrapnegd), so the xmm0 the body never read is no
 # longer a parameter of main (`int4 main(int4 argc)`, as upstream prints
 # it), and the live IR carries the recovered arguments instead of the dead
-# conversions.
+# conversions (created 936 after main's own count moves).
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -45,4 +45,4 @@ literal = 'Count - pcode = 99'
 [[match]]
 name = "earlyrestart #4: the ops created after the restart are upstream's"
 count = 1
-literal = 'Count - created = 938'
+literal = 'Count - created = 936'

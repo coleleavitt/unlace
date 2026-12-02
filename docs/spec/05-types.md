@@ -400,9 +400,14 @@ width and every dynamic access proves the same element width. A base read at
 several widths is an object with several views; it keeps its storage type and the
 float access prints as its own cast (`*(double *)a0`) instead of re-typing the
 whole object and forcing every other access through a bit-cast. A dynamic access
-whose `PTRADD` scale is the same width is a float array and keeps the promotion;
-an unknown stride refuses it. The evidence is the base's own pointer family, not
-the function's op bank: the audit follows `COPY`, `CAST`, constant `INT_ADD`/
+steps a whole number of elements when its stride -- the greatest common divisor
+of its `PTRADD` scales and of the literal factors of its `INT_ADD(p, x * c)` /
+`INT_ADD(p, x << c)` terms -- is a multiple of the width: that is a float array
+and keeps the promotion (clang's unrolled column walk `b[k * n + j]` reads
+`p + n * 4`, `p + n * 8` and `p + n * 0xc` off one `float *` cursor). A stride
+that splits an element, or an unknown one, refuses it. The evidence is the
+base's own pointer family, not the function's op bank: the audit follows
+`COPY`, `CAST`, constant `INT_ADD`/
 `PTRSUB` and `PTRADD` forward from the base and peels each address back to prove
 it names the same base, so a function growing unrelated ops cannot change the
 answer and there is no whole-scan budget to hit. A family the walk cannot complete

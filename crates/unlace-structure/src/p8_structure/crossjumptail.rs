@@ -329,9 +329,11 @@ fn plan(
     let graph = data.sblocks_ref();
     let leaf = graph.get_front_leaf(jump_target(graph, g)?)?;
     if let Some(w) = innermost_loop(graph, g).filter(|_| gates.brk)
-        && !in_switch(graph, g, w) && flow_after(graph, w) == Some(leaf) {
-            return Some((w, 0, Plan::Break));
-        }
+        && !in_switch(graph, g, w)
+        && flow_after(graph, w) == Some(leaf)
+    {
+        return Some((w, 0, Plan::Break));
+    }
     if !gates.tails {
         return None;
     }
@@ -344,18 +346,21 @@ fn plan(
     let site = dest(graph, graph.block(g).get_parent()?, g, true);
     let carried = carrier(graph, g);
     if let Some((c, list, at)) = carried
-        && c != g && list == rl && k > at + 1 {
-            return Some((
-                rl,
-                k,
-                Plan::ElseArm {
-                    carrier: c,
-                    list,
-                    at,
-                    run_end: None,
-                },
-            ));
-        }
+        && c != g
+        && list == rl
+        && k > at + 1
+    {
+        return Some((
+            rl,
+            k,
+            Plan::ElseArm {
+                carrier: c,
+                list,
+                at,
+                run_end: None,
+            },
+        ));
+    }
     let rest_flow = carried.and_then(|(_, list, _)| {
         dest(graph, list, *graph.block(list).get_list().last()?, false).map(|(d, _)| d)
     });
@@ -379,18 +384,21 @@ fn plan(
             return Some((rl, k, Plan::Converged(m, mark)));
         }
         if let Some((c, list, at)) = carried
-            && after.is_some() && after == rest_flow && !contains(graph, list, members[k]) {
-                return Some((
-                    rl,
-                    k,
-                    Plan::ElseArm {
-                        carrier: c,
-                        list,
-                        at,
-                        run_end: Some(m),
-                    },
-                ));
-            }
+            && after.is_some()
+            && after == rest_flow
+            && !contains(graph, list, members[k])
+        {
+            return Some((
+                rl,
+                k,
+                Plan::ElseArm {
+                    carrier: c,
+                    list,
+                    at,
+                    run_end: Some(m),
+                },
+            ));
+        }
     }
     let w = graph.block(rl).get_parent()?;
     let continues = graph.block(w).get_type() != BlockType::DoWhile || gates.do_while_continue;
@@ -437,10 +445,11 @@ fn apply_once(data: &mut Funcdata, gates: Gates) -> Option<BlockId> {
         let graph = data.sblocks_ref();
         stack.extend(graph.block(id).get_list().iter().copied());
         if jump_target(graph, id).is_some()
-            && let Some(p) = plan(data, id, &header, gates) {
-                found = Some((id, p));
-                break;
-            }
+            && let Some(p) = plan(data, id, &header, gates)
+        {
+            found = Some((id, p));
+            break;
+        }
     }
     let (g, (rl, k, plan)) = found?;
     let graph = data.sblocks_mut();

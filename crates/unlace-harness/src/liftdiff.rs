@@ -346,16 +346,18 @@ fn goto_targets(body: &str) -> Option<Vec<i64>> {
     // First token is the (true) target short-header.
     let mut it = rest.split_whitespace();
     if let Some(t0) = it.next()
-        && let Some(s) = parse_short_header(t0) {
-            out.push(s);
-        }
+        && let Some(s) = parse_short_header(t0)
+    {
+        out.push(s);
+    }
     // A CBRANCH has `.. else Block_F:0x..` — find the token after `else`.
     if let Some(pos) = rest.find(" else ") {
         let after = &rest[pos + " else ".len()..];
         if let Some(t1) = after.split_whitespace().next()
-            && let Some(s) = parse_short_header(t1) {
-                out.push(s);
-            }
+            && let Some(s) = parse_short_header(t1)
+        {
+            out.push(s);
+        }
     }
     if out.is_empty() { None } else { Some(out) }
 }
@@ -372,9 +374,10 @@ pub fn parse_cpp_b2(text: &str, excluded_tracked: &mut usize) -> Result<StructMo
     // since the top graph has an invalid start/stop).
     // (Be tolerant: only consume if it parses as a bare integer.)
     if let Some(first) = lines.peek()
-        && first.trim().parse::<i64>().is_ok() {
-            lines.next();
-        }
+        && first.trim().parse::<i64>().is_ok()
+    {
+        lines.next();
+    }
 
     struct PendingBlock {
         index: i64,
@@ -423,14 +426,15 @@ pub fn parse_cpp_b2(text: &str, excluded_tracked: &mut usize) -> Result<StructMo
         }
         // An implied-goto line: `<addr>:   \t[ goto Block_N:0x.. ]`.
         if let Some(b) = cur.as_mut()
-            && let Some(open) = line.find("[ goto ") {
-                let inner = &line[open + 2..]; // `goto Block_N:0x.. ]`
-                let inner = inner.trim_end_matches(']').trim();
-                if let Some(t) = goto_targets(inner) {
-                    b.implied_target = t.into_iter().next();
-                }
-                continue;
+            && let Some(open) = line.find("[ goto ")
+        {
+            let inner = &line[open + 2..]; // `goto Block_N:0x.. ]`
+            let inner = inner.trim_end_matches(']').trim();
+            if let Some(t) = goto_targets(inner) {
+                b.implied_target = t.into_iter().next();
             }
+            continue;
+        }
         // An op line: `<addr>:<time>\t<body>`  (a literal TAB separates the
         // seqnum from the body).
         if let Some(tab) = line.find('\t') {

@@ -316,12 +316,13 @@ impl Planner<'_> {
             };
             let leaves_alike = graph.block(case.block).size_out() == 0 || case.isexit;
             if let Some(last) = last.filter(|&l| leaves_alike && !has_hidden_exit(self.fd, l))
-                && let Some(next) = self.mergeable(host, last, listed) {
-                    *listed = next;
-                    self.hosts.insert(last, host);
-                    self.splice(host, last, out, listed);
-                    continue;
-                }
+                && let Some(next) = self.mergeable(host, last, listed)
+            {
+                *listed = next;
+                self.hosts.insert(last, host);
+                self.splice(host, last, out, listed);
+                continue;
+            }
             out.push(PlannedCase { skip, ..arm });
         }
     }
@@ -520,9 +521,10 @@ fn fold_default(
         out.push(e);
     }
     if let Some(c) = code_arm.filter(|_| default_dropped)
-        && let Some(e) = out.iter_mut().find(|e| **e == arms[c]) {
-            e.as_default = true;
-        }
+        && let Some(e) = out.iter_mut().find(|e| **e == arms[c])
+    {
+        e.as_default = true;
+    }
     out
 }
 

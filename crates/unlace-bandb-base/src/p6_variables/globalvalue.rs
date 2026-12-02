@@ -131,9 +131,11 @@ fn read_sign_sensitively(ctx: &mut dyn MergeContext, value: HighVariableId) -> b
                     continue;
                 }
                 if let Some(out) = ctx.op_out(op)
-                    && ctx.vn_is_implied(out) && ctx.vn_high(out) != Some(value) {
-                        stack.push(out);
-                    }
+                    && ctx.vn_is_implied(out)
+                    && ctx.vn_high(out) != Some(value)
+                {
+                    stack.push(out);
+                }
             }
         }
     }

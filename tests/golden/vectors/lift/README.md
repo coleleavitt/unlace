@@ -62,6 +62,14 @@ so temporary aliasing is unchanged. `gh9203-condexe-loopcopy.txt` also gains the
 the RISC-V return-target fix (21ff9c1bdc: `ret` clears bit 0, `INT_NEGATE`/`INT_AND`
 before the `RETURN`). The new lines are the Rust runtime's output over `slacomp` specs.
 
+`condexesub.txt`, `lzcount.txt`, `ccmp.txt` and `gh9203-condexe-loopcopy.txt` were
+refreshed on 2026-12-01 after the 2026-11-27 upstream processor syncs (#1575: ARM,
+PowerPC, AArch64 and RISC-V). Only unique-space offsets changed (605 lines). The
+old-to-new offset map is one-to-one in each file (39, 5, 16 and 11 offsets), so the
+instructions, operations, registers, constants, widths and temporary aliasing are
+unchanged. The new lines are the Rust runtime's output over `slacomp` specs, which
+match the pinned C++ compiler on all 53 entries of `compiler.sha256`.
+
 ## Regeneration
 
 ```bash

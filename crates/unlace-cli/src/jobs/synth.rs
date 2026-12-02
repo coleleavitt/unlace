@@ -4,7 +4,7 @@
 //! worker when replay cannot settle. The parent module owns process lifetime
 //! and chunk scheduling.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use unlace_console::project::FuncResult;
@@ -72,8 +72,8 @@ pub(super) fn name_structs_serially(
     let held = base.held();
 
     // Every kept first and sweep decompile, with the answers it was given.
-    let mut firsts: HashMap<usize, KeptFirst> = HashMap::new();
-    let mut sweeps: HashMap<usize, (AnswerKey, FuncResult)> = HashMap::new();
+    let mut firsts: BTreeMap<usize, KeptFirst> = BTreeMap::new();
+    let mut sweeps: BTreeMap<usize, (AnswerKey, FuncResult)> = BTreeMap::new();
     let mut forced = 0usize;
     let mut round = 0;
     let plan = loop {
@@ -360,7 +360,7 @@ struct SynthPlan {
     sweep: Vec<Option<Vec<Option<String>>>>,
     stale: Vec<String>,
     table: Vec<u8>,
-    minted: HashMap<String, SynthRequest>,
+    minted: BTreeMap<String, SynthRequest>,
 }
 
 impl SynthPlan {

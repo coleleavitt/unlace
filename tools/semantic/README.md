@@ -90,7 +90,9 @@ as a corpus:
 - **Pinned compilers:** outcomes depend on the compiler's code generation, so the job pins its
   compiler versions (zig ships its own clang; gcc and clang come from a pinned image) and records
   them in `notes/semantic-results.md` with the baseline. A compiler bump re-saves the baseline in
-  its own commit.
+  its own commit. The x86-64 configurations also pass `-march=x86-64`: a distribution gcc may
+  default to a newer level (the ubuntu-26.04 runner's emits AVX2 and FMA), which would change
+  the code under test with the host.
 - **Per PR:** the x86_64-gcc subset (about 4 s) runs as `semantic-gcc` in `tests.yml`, with the same
   baseline rule, so a PR that breaks the meaning of emitted C fails where it is made.
 - **Option A/B:** `--option NAME VALUE` against the same baseline answers "does this default flip

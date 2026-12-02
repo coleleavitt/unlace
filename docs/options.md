@@ -69,9 +69,9 @@ Three tiers:
 | if (x < 10) { if (x > 20) ... } keeps the dead branch | [`rangefold`](#rangefold----on--off-default-on) |
 | x & 0xff kept on a value an earlier range check bounds below 256 | [`rangefold`](#rangefold----on--off-default-on) |
 | a range check repeated inside the branch of the same check | [`rangefold`](#rangefold----on--off-default-on) |
-| if (&a == &b) on two distinct locals prints as a live pointer test | [`addrcompare`](#addrcompare----on--off-default-off) |
-| a != test of two stack addresses keeps a compare the frame already decides | [`addrcompare`](#addrcompare----on--off-default-off) |
-| a pointer test between two local arrays prints as a live compare | [`addrcompare`](#addrcompare----on--off-default-off) |
+| if (&a == &b) on two distinct locals prints as a live pointer test | [`addrcompare`](#addrcompare----on--off-default-on) |
+| a != test of two stack addresses keeps a compare the frame already decides | [`addrcompare`](#addrcompare----on--off-default-on) |
+| a pointer test between two local arrays prints as a live compare | [`addrcompare`](#addrcompare----on--off-default-on) |
 | v = x + 3; if (0 <= x) v = x; return v >> 2; where the source divides by 4 | [`pow2select`](#pow2select----on--off-default-on) |
 | a signed remainder by a power of two prints as a select between x & m and -(-x & m) | [`pow2select`](#pow2select----on--off-default-on) |
 | (x + ((unsigned)(x >> 31) >> 30)) >> 2 instead of x / 4 | [`pow2select`](#pow2select----on--off-default-on) |
@@ -451,9 +451,9 @@ Three tiers:
 | if (c) goto label_N; ... label_N: where an if around the skipped statements would do | [`gotosink`](#gotosink----on--off-default-on) |
 | label_N: ... if (c) goto label_N; where a do-while would do | [`gotosink`](#gotosink----on--off-default-on) |
 | label_N: ... goto label_N; at the end of a statement run instead of a loop | [`gotosink`](#gotosink----on--off-default-on) |
-| goto label_A where label_A: is followed directly by goto label_B; | [`gotochain`](#gotochain----on--off-default-off) |
-| a label whose only statement is a goto to another label | [`gotochain`](#gotochain----on--off-default-off) |
-| two labels in a row, the first holding only a jump | [`gotochain`](#gotochain----on--off-default-off) |
+| goto label_A where label_A: is followed directly by goto label_B; | [`gotochain`](#gotochain----on--off-default-on) |
+| a label whose only statement is a goto to another label | [`gotochain`](#gotochain----on--off-default-on) |
+| two labels in a row, the first holding only a jump | [`gotochain`](#gotochain----on--off-default-on) |
 | goto to a label that only returns | [`gotoreduce`](#gotoreduce----off--return--on-default-on) |
 | label_N: return; shared tail after an if | [`gotoreduce`](#gotoreduce----off--return--on-default-on) |
 | more gotos than angr for the same function | [`gotoreduce`](#gotoreduce----off--return--on-default-on) |
@@ -1797,11 +1797,11 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · transform · rangefold
 - **Example:** `option rangefold off`
 
-### `addrcompare` -- on | off, default `off`
+### `addrcompare` -- on | off, default `on`
 
 - **Symptoms:** if (&a == &b) on two distinct locals prints as a live pointer test; a != test of two stack addresses keeps a compare the frame already decides; a pointer test between two local arrays prints as a live compare.
 - **What it does:** Fold an equality test between two stack addresses of one frame. Each address is the function's spacebase value, or a PTRSUB or INT_ADD of it with a constant, so both are one frame base plus a constant, and they are equal exactly when their offsets agree modulo the operand size. The == or != then becomes the constant it always has, and ActionDeterminedBranch removes a branch on it. Ordering comparisons, and addresses from different bases or global addresses, are not folded.
-- **When to flip:** Off by default: no datatest or real-binary measurement has run for this rule yet, so the default is not flipped. Flip on to see whether a test of two distinct local objects' addresses (IDA's optimize-away-address-comparisons) still prints as a live compare. The fold decides only tests whose outcome the frame fixes, so a function with no such compare is unchanged.
+- **When to flip:** On by default since the 2026-11-29 measurement: the datatest corpus matched the baseline (675/675) and the stage corpus showed no new failures. Turn it off to see the unfolded compare. The fold decides only tests whose outcome the frame fixes, so a function with no such compare is unchanged.
 - **Where / provenance:** P3/simplification-quiescence · unlace · transform · unlace#1168
 - **Example:** `option addrcompare on`
 
@@ -2733,7 +2733,7 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P8/goto-quality · unlace · structure-recovery · gotosink
 - **Example:** `option gotosink off`
 
-### `gotochain` -- on | off, default `off`
+### `gotochain` -- on | off, default `on`
 
 - **Symptoms:** goto label_A where label_A: is followed directly by goto label_B;; a label whose only statement is a goto to another label; two labels in a row, the first holding only a jump.
 - **What it does:** Retarget a goto to a label whose block is only an unconditional goto. When a label leaf holds no statement (its block only branches) and is immediately followed in its statement list by `goto L2;`, every unstructured `goto L1;` and `if (c) goto L1;` that names it is rewritten to `goto L2;` (chains followed transitively, with a cycle guard). The new target is labelled, and the old label is released once no goto, switch case or multi-goto edge still names it. Only plain gotos are retargeted: switch-case and multi-goto edges keep their label, so the output stays valid C.

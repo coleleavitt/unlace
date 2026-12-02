@@ -162,18 +162,17 @@ fn masks_a_derived_address(data: &Funcdata, family: &[VarnodeId]) -> bool {
                 | OpCode::CPUI_INT_SREM
                 | OpCode::CPUI_INT_LEFT
                 | OpCode::CPUI_INT_RIGHT
-                | OpCode::CPUI_INT_SRIGHT => {
-                    hops > 0
-                }
+                | OpCode::CPUI_INT_SRIGHT => hops > 0,
                 _ => false,
             };
             if !derived || hops + 1 >= HOP_CAP {
                 continue;
             }
             if let Some(out) = o.get_out()
-                && seen.insert(out) {
-                    work.push_back((out, hops + 1));
-                }
+                && seen.insert(out)
+            {
+                work.push_back((out, hops + 1));
+            }
         }
     }
     false
@@ -206,9 +205,10 @@ pub fn provably_a_pointer(data: &Funcdata, vn: VarnodeId) -> bool {
             return true;
         }
         if let Some(def) = node.get_def()
-            && declared_pointer_result(data, def) {
-                return true;
-            }
+            && declared_pointer_result(data, def)
+        {
+            return true;
+        }
         node.descend_iter()
             .any(|r| declared_pointer_argument(data, r, v))
     })
@@ -231,9 +231,10 @@ fn same_value(data: &Funcdata, vn: VarnodeId) -> Vec<VarnodeId> {
             && matches!(
                 o.code(),
                 OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_INDIRECT
-            ) {
-                next.extend(o.get_in(0));
-            }
+            )
+        {
+            next.extend(o.get_in(0));
+        }
         for r in node.descend_iter() {
             let Some(o) = data.obank().get(r) else {
                 continue;
@@ -304,9 +305,7 @@ fn dereferenced(data: &Funcdata, family: &[VarnodeId]) -> bool {
                 continue;
             };
             let carries = match o.code() {
-                OpCode::CPUI_LOAD | OpCode::CPUI_STORE => {
-                    o.get_in(1) == Some(v)
-                }
+                OpCode::CPUI_LOAD | OpCode::CPUI_STORE => o.get_in(1) == Some(v),
                 OpCode::CPUI_COPY | OpCode::CPUI_CAST => true,
                 OpCode::CPUI_INDIRECT | OpCode::CPUI_PTRSUB | OpCode::CPUI_PTRADD => {
                     o.get_in(0) == Some(v)
@@ -327,9 +326,10 @@ fn dereferenced(data: &Funcdata, family: &[VarnodeId]) -> bool {
                 continue;
             }
             if let Some(out) = o.get_out()
-                && seen.insert(out) {
-                    work.push_back((out, hops + 1));
-                }
+                && seen.insert(out)
+            {
+                work.push_back((out, hops + 1));
+            }
         }
     }
     false

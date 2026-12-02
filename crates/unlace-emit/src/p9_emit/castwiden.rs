@@ -230,12 +230,13 @@ pub fn plan(ic: &ImpliedCasts, p: &dyn PrintedForms, fd: &Funcdata, r: OpId, dep
             };
         }
         if ic.widen_literal()
-            && let Some(unsigned) = literal_suffix(p, fd, other, r, &w) {
-                return Plan {
-                    drop: Some(w.op),
-                    suffix: Some((other, unsigned)),
-                };
-            }
+            && let Some(unsigned) = literal_suffix(p, fd, other, r, &w)
+        {
+            return Plan {
+                drop: Some(w.op),
+                suffix: Some((other, unsigned)),
+            };
+        }
     }
     Plan::default()
 }

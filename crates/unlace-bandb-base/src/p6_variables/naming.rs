@@ -91,7 +91,7 @@ fn unlace_to_lower(s: &mut String) {
 /// more decimal digits and nothing else.
 pub fn unlace_is_generated_name(nm: &str) -> bool {
     let bytes = nm.as_bytes();
-    
+
     let start: usize = if nm.len() >= 6 && &nm[0..6] == "param_" {
         6
     } else if bytes.len() >= 2
@@ -182,9 +182,10 @@ pub fn unlace_storage_comment(view: &StorageView) -> String {
     // Split value -> its constituent register pieces ("rdx:rax").
     if spc.get_type() == spacetype::IPTR_JOIN
         && let Some(pieces) = &view.join_pieces
-            && !pieces.is_empty() {
-                return pieces.join(":");
-            }
+        && !pieces.is_empty()
+    {
+        return pieces.join(":");
+    }
 
     // A decompiler-internal temporary (unique space) with no machine register or
     // stack home: annotate it honestly so every local still carries a location.

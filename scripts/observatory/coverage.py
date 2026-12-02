@@ -1,5 +1,5 @@
 """Roll the cargo-llvm-cov per-file summary up into coverage.json: totals,
-per crate, per unlace-decomp phase folder, per file. Invoked by
+per crate, per phase folder (summed over the phase crates), per file. Invoked by
 scripts/coverage.sh; unit tests feed canned summaries."""
 import argparse
 import json
@@ -8,15 +8,14 @@ from pathlib import Path
 from scripts.observatory import common
 
 CRATES_PREFIX = "crates/"
-DECOMP_SRC = "crates/unlace-decomp/src/"
 
 
 def _bucket(path: str):
     crate = phase = None
     if path.startswith(CRATES_PREFIX):
         crate = path[len(CRATES_PREFIX) :].split("/", 1)[0]
-    if path.startswith(DECOMP_SRC):
-        top = path[len(DECOMP_SRC) :].split("/", 1)[0]
+    if crate in common.PHASE_CRATES and path.startswith(f"crates/{crate}/src/"):
+        top = path[len(f"crates/{crate}/src/") :].split("/", 1)[0]
         if top.endswith(".rs"):
             top = "(crate root)"
         phase = f"P{top[1]}" if top[0] == "p" and top[1:2].isdigit() else top

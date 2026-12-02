@@ -128,9 +128,10 @@ pub fn is_known_noreturn_name(name: &str) -> bool {
     // Namespace guard: skip class methods. Global (no namespace) is allowed; the
     // sole allowed non-global namespace is exactly `std`.
     if let Some(ns) = ns
-        && ns != "std" {
-            return false;
-        }
+        && ns != "std"
+    {
+        return false;
+    }
     let stripped = strip_leading_underscores(base);
     if stripped.is_empty() {
         return false;

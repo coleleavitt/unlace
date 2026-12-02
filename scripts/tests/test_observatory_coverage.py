@@ -39,7 +39,8 @@ class RollupTests(unittest.TestCase):
         self.assertEqual(data["totals"]["lines"], {"count": 200, "covered": 120, "percent": 60.0})
         self.assertTrue(data["meta"]["runsFailed"])
         crates = {row["name"]: row for row in data["crates"]}
-        self.assertEqual(crates["unlace-decomp"]["lines"]["count"], 160)
+        self.assertEqual(crates["unlace-middle"]["lines"]["count"], 150)
+        self.assertEqual(crates["unlace-decomp"]["lines"]["count"], 10)
         self.assertEqual(crates["unlace-cli"]["lines"]["percent"], 50.0)
         phases = {row["folder"]: row for row in data["phases"]}
         self.assertEqual(phases["P3"]["lines"]["covered"], 80)

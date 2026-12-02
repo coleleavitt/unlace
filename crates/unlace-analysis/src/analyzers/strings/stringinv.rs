@@ -291,7 +291,12 @@ fn utf8_text(bytes: &[u8]) -> String {
 /// Read a 2-byte fact back as text (low bytes only — the units are all in the
 /// 1-byte charset by construction).
 fn utf16_text(bytes: &[u8]) -> String {
-    bytes.as_chunks::<2>().0.iter().map(|u| u[0] as char).collect()
+    bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|u| u[0] as char)
+        .collect()
 }
 
 /// Enumerate the image's string literals.
@@ -361,9 +366,10 @@ fn inventory_with_ranges(
             continue;
         };
         if let Some(want) = &q.section
-            && !section_matches(region.name.as_deref(), want) {
-                continue;
-            }
+            && !section_matches(region.name.as_deref(), want)
+        {
+            continue;
+        }
         let Some(bytes) = region.slice(run.addr, run.visible_len) else {
             continue;
         };

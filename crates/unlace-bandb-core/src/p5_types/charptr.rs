@@ -317,9 +317,11 @@ fn walk_is_char(data: &Funcdata, start: VarnodeId) -> Evidence {
                 Use::ForwardOffset(next) => forward = Some((next, true)),
             }
             if let Some((next, off)) = forward
-                && hops + 1 < HOP_CAP && seen.insert(next) {
-                    work.push_back((next, hops + 1, off));
-                }
+                && hops + 1 < HOP_CAP
+                && seen.insert(next)
+            {
+                work.push_back((next, hops + 1, off));
+            }
         }
     }
     ev

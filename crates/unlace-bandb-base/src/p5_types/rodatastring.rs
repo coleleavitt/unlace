@@ -172,7 +172,8 @@ fn try_recover(root: OpId, data: &mut Funcdata) -> Option<StringSequence> {
         return None;
     }
     let str_len = sym_type.get_size();
-    if !(ArraySequence::MINIMUM_SEQUENCE_LENGTH..=ArraySequence::MAXIMUM_SEQUENCE_LENGTH).contains(&str_len)
+    if !(ArraySequence::MINIMUM_SEQUENCE_LENGTH..=ArraySequence::MAXIMUM_SEQUENCE_LENGTH)
+        .contains(&str_len)
     {
         return None;
     }

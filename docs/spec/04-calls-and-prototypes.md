@@ -2323,6 +2323,14 @@ classified:
   that fail realism but are function inputs stay *inactive* (maybe a
   pass-through parameter); everything else is no-use.
 
+  (unlace `piecewithin`) A PIECE wider than the trial is followed into
+  whichever piece holds the trial's bytes whole, at the trial's offset in it.
+  Upstream follows a piece only when the whole piece fits in the trial, and
+  otherwise fails the trial. A 16-byte XMM register joined at a loop head is
+  built from a 12-byte low piece and a 4-byte high piece, so the 8-byte
+  `XMM0_Qa` return trial of `float f(..) { for (..) m += x[i]; m /= n; ..
+  return m; }` at gcc -O0 failed, and the function printed `void`.
+
   "Only role" is judged by `funcdata_varnode.rs (Funcdata::only_op_use)`, which
   walks every descendant of the value and classifies each use. A branch, a LOAD,
   a STORE, a non-matching call or a persistent output all mean *not exclusively
@@ -4411,6 +4419,21 @@ by-name lookup: on a front-end that resolves register names by asking a host,
 asking for a name the language does not define is an error the host reports
 (§0's probe seam), and every non-x86 language would take that path on every
 decoded prototype.
+
+(unlace) A second addition at model-decode time: the **x86-64 `long double`
+return** (`crates/unlace-bandb-base/src/p4_calls/x87sysvreturn.rs`). The System
+V AMD64 psABI (and mingw-w64) returns a value of class X87 on top of the x87
+stack, but the vendored x86-64 `<output>` lists name only `XMM0`/`XMM1` and
+`RAX`/`RDX`. Return recovery never offered `ST0`, so `long double sum(..)`
+printed `void` and dead-code removal took every operation that computed the
+result. An `<output>` list with a float `XMM0_Qa` entry and no `ST0` entry, on a
+language whose `ST0` is the ten-byte x87 register, gains a
+`<pentry minsize="10" maxsize="10" metatype="float">` for `ST0` after its last
+`<pentry>`. The trial is used only where a value reaches `ST0` at a return;
+`x87depth` retires it where the x87 stack is provably empty there, and
+`x87return` types the value as the ten-byte float. The i386 specs already list
+`ST0` and are left alone. Only the callee side is covered: calls do not kill
+`ST0`, so a caller does not yet read a `long double` callee's result.
 
 ### The spacebase placeholder
 

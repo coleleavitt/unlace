@@ -76,6 +76,14 @@
 //! The argument is as wide as the callee's body reads it, so a parameter the
 //! callee recovered as `rdi` but reads as `edi` becomes the caller's `int`.
 //!
+//! A parameter the callee's model takes in an aligned register pair (a 32-bit
+//! ARM `long long` under `armpairparam`, stated as 8 bytes at the pair's first
+//! register) is read one register at a time: the second register is a word of
+//! that parameter ([`pair_word_of`]), the claim registers a trial per register,
+//! both or neither ([`pair_claim`]), and the extension hands the two forwarded
+//! registers over as one argument, `PIECE(hi, lo)` ([`concat_before`]), which
+//! `RuleDoubleInputPair` joins into one input the way it joined the callee's.
+//!
 //! Nothing is added for a callee that stated nothing: a single-function
 //! `unlace decompile`, a narrowed or sharded `decompile-all`, an import,
 //! `--option protoorder off`, and under `--option protoorder types` a callee
@@ -264,14 +272,16 @@ pub fn stated_width(
             .then_some(width);
     }
     let stated = data.unlace_protoorder_types(entry)?;
-    if stated.vararg_tail.iter().any(|a| a == addr) {
+    let (start, stated_size, stated_type) = match stated.inputs.iter().find(|(a, _, _)| a == addr) {
+        Some((a, s, t)) => (a, *s, t),
+        None => {
+            let (a, s, t) = pair_word_of(data, fc.proto(), &stated.inputs, addr, size)?;
+            (a, s / 2, t)
+        }
+    };
+    if stated.vararg_tail.iter().any(|a| a == start) {
         return None;
     }
-    let (stated_size, stated_type) = stated
-        .inputs
-        .iter()
-        .find(|(a, _, _)| a == addr)
-        .map(|(_, s, t)| (*s, t))?;
     if crate::armfloatargs::partial_float(data, stated_size, stated_type, size) {
         return None;
     }
@@ -326,6 +336,41 @@ pub fn stated_width(
         .then_some(width)
 }
 
+/// The stated parameter whose high word `[addr, addr+size)` is: an 8-byte
+/// register parameter the callee's model takes in an aligned register pair
+/// ([`crate::armpairparam::joined_pair_in`]), stated at the pair's first
+/// register, so the second register starts no parameter of its own. The word
+/// is read by the pass on the callee's terms like a parameter of its size.
+fn pair_word_of<'a>(
+    data: &Funcdata,
+    proto: &crate::fspec::FuncProto,
+    inputs: &'a [(Address, int4, std::rc::Rc<crate::dtype::Datatype>)],
+    addr: &Address,
+    size: int4,
+) -> Option<&'a (Address, int4, std::rc::Rc<crate::dtype::Datatype>)> {
+    inputs.iter().find(|(a, s, _)| {
+        *s == 2 * size
+            && crate::armpairparam::joined_pair_in(data, proto, a, *s)
+            && &(a + size as i64) == addr
+    })
+}
+
+/// The two words of the stated parameter `[addr, addr+size)` when the callee's
+/// model takes it in an aligned register pair, in register order.
+fn pair_words(
+    data: &Funcdata,
+    proto: &crate::fspec::FuncProto,
+    addr: &Address,
+    size: int4,
+) -> Option<[(Address, int4); 2]> {
+    crate::armpairparam::joined_pair_in(data, proto, addr, size).then(|| {
+        [
+            (addr.clone(), size / 2),
+            (addr + (size / 2) as i64, size / 2),
+        ]
+    })
+}
+
 /// Is `[addr, addr+size)` in a general-purpose input register of `proto`'s
 /// model? The body's own reads answer only for those, and for a register the
 /// callee's statement types as a float: a callee that only moves its `float` in
@@ -358,10 +403,12 @@ fn self_takes(data: &Funcdata, addr: &Address, size: int4) -> bool {
     }
 }
 
-/// The registers the callee at `entry` takes, in order: its `protoorder`
-/// statement, or, for a call of the function to itself, the argument registers
-/// of its model up to the first its own body does not read.
-fn stated_registers(data: &Funcdata, entry: &Address) -> Option<Vec<Address>> {
+/// The registers the callee of `fc` takes, in order: its `protoorder`
+/// statement, a parameter in a register pair as its two registers
+/// ([`pair_words`]), or, for a call of the function to itself, the argument
+/// registers of its model up to the first its own body does not read.
+fn stated_registers(data: &Funcdata, fc: &FuncCallSpecs) -> Option<Vec<Address>> {
+    let entry = fc.get_entry_address();
     if entry == data.get_address() {
         data.unlace_entry_reads()?;
         let proto = data.get_func_proto();
@@ -387,7 +434,10 @@ fn stated_registers(data: &Funcdata, entry: &Address) -> Option<Vec<Address>> {
         data.unlace_protoorder_types(entry)?
             .inputs
             .iter()
-            .map(|(a, _, _)| a.clone())
+            .flat_map(|(a, s, _)| match pair_words(data, fc.proto(), a, *s) {
+                Some(pair) => pair.into_iter().map(|(w, _)| w).collect(),
+                None => vec![a.clone()],
+            })
             .collect(),
     )
 }
@@ -785,71 +835,81 @@ fn claim_untouched_registers_mode(data: &mut Funcdata, pass: ClaimPass) {
         };
         let op = data.get_call_specs(idx).get_op();
         for (pos, (addr, stated_size)) in stated.iter().cloned().enumerate() {
-            let Some(size) = stated_width(data, data.get_call_specs(idx), &addr, stated_size)
-            else {
-                continue;
-            };
+            // The registers a claim of this parameter registers a trial for, each
+            // with its stated size and the width the callee takes: the register
+            // itself, or one per register of a pair ([`pair_claim`]).
+            let words: Vec<(Address, int4, int4)> =
+                match stated_width(data, data.get_call_specs(idx), &addr, stated_size) {
+                    Some(size) => vec![(addr.clone(), stated_size, size)],
+                    None => match pair_claim(data, idx, &addr, stated_size) {
+                        Some(pair) => pair.to_vec(),
+                        None => continue,
+                    },
+                };
             if !no_hole_before(data, &stated, pos, &claims) {
                 continue;
             }
-            if data
-                .get_call_specs(idx)
-                .active_input()
-                .which_trial(&addr, stated_size)
-                >= 0
+            if words
+                .iter()
+                .any(|(w, s, _)| data.get_call_specs(idx).active_input().which_trial(w, *s) >= 0)
             {
                 continue;
             }
             if after_go_stack_guard {
-                if size != 8
+                let [(_, _, size)] = words.as_slice() else {
+                    continue;
+                };
+                if *size != 8
                     || stated_size != 8
-                    || !general_purpose(data.get_call_specs(idx).proto(), &addr, size)
-                    || overlaps_claim(&claims, &addr, size)
-                    || register_touch(data, &addr, size, |v| {
+                    || !general_purpose(data.get_call_specs(idx).proto(), &addr, *size)
+                    || overlaps_claim(&claims, &addr, *size)
+                    || register_touch(data, &addr, *size, |v| {
                         v.is_written() || v.descend_iter().next().is_some()
                     })
                 {
                     continue;
                 }
-            } else {
-                let claimed = claims.iter().any(|c| c.addr == addr && c.size == size);
-                if !claimed && touched(data, &addr, stated_size) {
-                    continue;
-                }
-            }
-            let nin = data.obank().get(op).map(|o| o.num_input()).unwrap_or(0);
-            let vn = if pass == ClaimPass::Bootstrap {
-                match own_input_varnode(data, &addr, size) {
-                    Some(vn) => vn,
-                    None => {
-                        // The entry-time input at this storage is gone (dead code
-                        // removed the only read before the call site knew the
-                        // callee).  Recreate it as an input, which is the state
-                        // the pre-link claim saw.
-                        let vn = data.new_varnode(size, &addr, None);
-                        data.set_input_varnode(vn).unwrap_or(vn)
-                    }
-                }
-            } else {
-                data.new_varnode(size, &addr, None)
-            };
-            if data.op_insert_input(op, vn, nin).is_err() {
+            } else if words.iter().any(|(w, s, c)| {
+                let claimed = claims.iter().any(|k| k.addr == *w && k.size == *c);
+                !claimed && touched(data, w, *s)
+            }) {
                 continue;
             }
-            let ai = data.get_call_specs_mut(idx).get_active_input();
-            ai.register_trial(&addr, size);
-            let t = ai.get_num_trials() - 1;
-            ai.get_trial_mut(t).set_slot(nin);
-            match claims.iter_mut().find(|c| c.addr == addr && c.size == size) {
-                Some(c) => c.arg_owners.push(op),
-                None => claims.push(PassThroughClaim {
-                    addr,
-                    size,
-                    arg_owners: vec![op],
-                    ret_owners: Vec::new(),
-                    body_touches: false,
-                    beside_own: false,
-                }),
+            for (addr, _, size) in words {
+                let nin = data.obank().get(op).map(|o| o.num_input()).unwrap_or(0);
+                let vn = if pass == ClaimPass::Bootstrap {
+                    match own_input_varnode(data, &addr, size) {
+                        Some(vn) => vn,
+                        None => {
+                            // The entry-time input at this storage is gone (dead code
+                            // removed the only read before the call site knew the
+                            // callee).  Recreate it as an input, which is the state
+                            // the pre-link claim saw.
+                            let vn = data.new_varnode(size, &addr, None);
+                            data.set_input_varnode(vn).unwrap_or(vn)
+                        }
+                    }
+                } else {
+                    data.new_varnode(size, &addr, None)
+                };
+                if data.op_insert_input(op, vn, nin).is_err() {
+                    continue;
+                }
+                let ai = data.get_call_specs_mut(idx).get_active_input();
+                ai.register_trial(&addr, size);
+                let t = ai.get_num_trials() - 1;
+                ai.get_trial_mut(t).set_slot(nin);
+                match claims.iter_mut().find(|c| c.addr == addr && c.size == size) {
+                    Some(c) => c.arg_owners.push(op),
+                    None => claims.push(PassThroughClaim {
+                        addr,
+                        size,
+                        arg_owners: vec![op],
+                        ret_owners: Vec::new(),
+                        body_touches: false,
+                        beside_own: false,
+                    }),
+                }
             }
         }
     }
@@ -867,6 +927,23 @@ fn claim_untouched_registers_mode(data: &mut Funcdata, pass: ClaimPass) {
         claim_tail_return(data, &mut claims, ret);
     }
     data.unlace_set_passthrough_claims(claims);
+}
+
+/// The two registers of the 8-byte parameter `[addr, addr+size)` the callee of
+/// call `idx` takes in a register pair ([`pair_words`]), each with its stated
+/// size and the width the callee takes it at ([`stated_width`]), when the
+/// callee takes both. The pair is claimed whole or not at all: one word of a
+/// `long long` is no parameter.
+fn pair_claim(
+    data: &Funcdata,
+    idx: int4,
+    addr: &Address,
+    size: int4,
+) -> Option<[(Address, int4, int4); 2]> {
+    let fc = data.get_call_specs(idx);
+    let [lo, hi] = pair_words(data, fc.proto(), addr, size)?;
+    let claim = |(w, s): (Address, int4)| stated_width(data, fc, &w, s).map(|c| (w, s, c));
+    Some([claim(lo)?, claim(hi)?])
 }
 
 /// Is `vn`, read by a call, the function's own incoming register `addr:size`
@@ -2123,11 +2200,15 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     let Some(idx) = data.get_call_specs_index(p.op) else {
         return false;
     };
-    let (entry, current) = {
+    let (current, stated, pairs) = {
         let fc = data.get_call_specs(idx);
+        let Some(stated) = stated_registers(data, fc) else {
+            return false;
+        };
         (
-            fc.get_entry_address().clone(),
             fc.final_input_storage().to_vec(),
+            stated,
+            stated_pairs(data, fc),
         )
     };
     let nin = match data.obank().get(p.op) {
@@ -2137,9 +2218,6 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     if nin != current.len() as int4 + 1 || current.iter().any(|(a, _)| !is_register(a)) {
         return false;
     }
-    let Some(stated) = stated_registers(data, &entry) else {
-        return false;
-    };
     let have: Vec<Address> = current.iter().map(|(a, _)| a.clone()).collect();
     let offered: Vec<Address> = p.candidates.iter().map(|(a, _, _)| a.clone()).collect();
     let added: Vec<(Address, int4, VarnodeId)> = extension(&have, &stated, &offered)
@@ -2156,37 +2234,101 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
         return false;
     }
     let mut storage = current;
-    for (addr, width, vn) in added {
-        let Some(vsize) = data
-            .vbank()
-            .get(vn)
-            .filter(|v| {
-                (v.is_input() && *v.get_addr() == addr)
-                    || forwarded_own_input(data, vn, &addr, v.get_size())
-                    || crate::armfloatargs::is_forwarded_input(data, vn, &addr, width)
-                    || reassembled(data, vn, &addr, v.get_size())
-            })
-            .map(|v| v.get_size())
-        else {
+    let mut added = added.into_iter().peekable();
+    while let Some((addr, width, vn)) = added.next() {
+        let Some(first) = forwarded_argument(data, p.op, &addr, width, vn) else {
             return false;
         };
-        let arg = if width < vsize {
-            match truncate_before(data, vn, width, p.op) {
-                Some(v) => v,
-                None => return false,
-            }
+        // A parameter in a register pair is one argument, the two forwarded
+        // registers concatenated; `RuleDoubleInputPair` then joins the function's
+        // own inputs the way it joined the callee's. The pair is positional as a
+        // whole: without its second register the extension ends before it.
+        let Some(&(_, size)) = pairs.iter().find(|(a, s)| *a == addr && *s == 2 * width) else {
+            newparam.push(first);
+            storage.push((addr, width));
+            continue;
+        };
+        let second_addr = &addr + width as i64;
+        let Some((_, _, hvn)) = added.next_if(|(a, w, _)| *a == second_addr && *w == width) else {
+            break;
+        };
+        let Some(second) = forwarded_argument(data, p.op, &second_addr, width, hvn) else {
+            return false;
+        };
+        let (lo, hi) = if addr.is_big_endian() {
+            (second, first)
         } else {
-            vn
+            (first, second)
+        };
+        let Some(arg) = concat_before(data, hi, lo, p.op) else {
+            return false;
         };
         newparam.push(arg);
-        storage.push((addr, width));
+        storage.push((addr, size));
     }
-    if data.op_set_all_input(p.op, &newparam).is_err() {
+    if newparam.len() == nin as usize || data.op_set_all_input(p.op, &newparam).is_err() {
         return false;
     }
     data.get_call_specs_mut(idx)
         .set_final_input_storage(storage);
     true
+}
+
+/// The forwarded register `[addr, addr+width)` as the argument `op` takes: the
+/// function's own incoming Varnode `vn`, or its low `width` bytes when the
+/// callee reads fewer than the register holds ([`truncate_before`]). `None`
+/// when `vn` is no longer the function's untouched input in that storage.
+fn forwarded_argument(
+    data: &mut Funcdata,
+    op: OpId,
+    addr: &Address,
+    width: int4,
+    vn: VarnodeId,
+) -> Option<VarnodeId> {
+    let vsize = data
+        .vbank()
+        .get(vn)
+        .filter(|v| {
+            (v.is_input() && v.get_addr() == addr)
+                || forwarded_own_input(data, vn, addr, v.get_size())
+                || crate::armfloatargs::is_forwarded_input(data, vn, addr, width)
+                || reassembled(data, vn, addr, v.get_size())
+        })
+        .map(|v| v.get_size())?;
+    if width < vsize {
+        truncate_before(data, vn, width, op)
+    } else {
+        Some(vn)
+    }
+}
+
+/// The stated parameters of `fc`'s callee that its model takes in a register
+/// pair ([`pair_words`]), as `(first register, size)`.
+fn stated_pairs(data: &Funcdata, fc: &FuncCallSpecs) -> Vec<(Address, int4)> {
+    data.unlace_protoorder_types(fc.get_entry_address())
+        .map(|stated| {
+            stated
+                .inputs
+                .iter()
+                .filter(|(a, s, _)| pair_words(data, fc.proto(), a, *s).is_some())
+                .map(|(a, s, _)| (a.clone(), *s))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `PIECE(hi, lo)` inserted before `op`, its output a unique twice the size of
+/// `lo`: the two registers of a pair as the one value the callee takes.
+fn concat_before(data: &mut Funcdata, hi: VarnodeId, lo: VarnodeId, op: OpId) -> Option<VarnodeId> {
+    let size = data.vbank().get(lo)?.get_size();
+    let opaddr = data.obank().get(op)?.get_addr().clone();
+    let piece = data.new_op(2, opaddr);
+    data.op_set_opcode_code(piece, OpCode::CPUI_PIECE);
+    let out = data.new_unique_out(2 * size, piece).ok()?;
+    data.op_set_input(piece, hi, 0).ok()?;
+    data.op_set_input(piece, lo, 1).ok()?;
+    data.op_insert_before(piece, op);
+    Some(out)
 }
 
 /// Which of `offered` extend the argument list `have` along the callee's stated

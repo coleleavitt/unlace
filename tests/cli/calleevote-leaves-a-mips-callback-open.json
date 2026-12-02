@@ -36,5 +36,5 @@
     ]
   },
   "notes": "DEFAULT on MIPS32: get_c is called directly with a struct node * and its address, built by lui+addiu, goes to run, which calls it on a char buffer. The reference walk reads one instruction at a time, so off x86-64 no function has every caller known: get_c keeps void * and run keeps its integer second parameter.",
-  "probe_id": "a-0819f52de2be"
+  "probe_id": "a-5b27ebf000b6"
 }

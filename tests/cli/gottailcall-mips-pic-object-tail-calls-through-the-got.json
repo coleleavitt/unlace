@@ -39,5 +39,5 @@
     ]
   },
   "notes": "MIPS PIC object: g and tick tail-call through $t9 with f's and bump's prototypes; h's slot names the undefined ext, and the call keeps its argument instead of halt_missing(). fwd3 keeps three's body: three reads a2 only in its jr ra delay slot, which passthrough does not see, so a call would drop it.",
-  "probe_id": "p-acccde634ff6"
+  "probe_id": "p-6848dc30d4e0"
 }

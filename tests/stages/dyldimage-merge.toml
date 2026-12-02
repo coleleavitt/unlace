@@ -13,7 +13,10 @@
 # stays named (assert #3) and libcaller's local symbols are still read from
 # the .symbols file (assert #4). exporttrie is off, as in dyldcrossrefs (with it
 # on the island call reads callee_entry); before, the test passed only after a
-# file that had turned exporttrie off in the same process.
+# file that had turned exporttrie off in the same process. The call carries
+# its argument (`_helper_local(a0)`, the source's `helper_local(a)`) since
+# #1834: the caller's unread incoming x8, the model's hiddenret slot in
+# front of x0, no longer refuses the callee-body argument plan.
 
 [image]
 arch = 'AARCH64:LE:64:v8A'
@@ -68,4 +71,4 @@ literal = 'v1 = callee_add();'
 [[match]]
 name = "dyldimage merge #4: the caller's local symbols are read in both passes"
 count = 2
-literal = '_helper_local();'
+literal = '_helper_local(a0);'

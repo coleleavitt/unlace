@@ -950,12 +950,26 @@ Under `option calloverlap` two dedicated guards recover them. Its default
 named low four-byte general ABI slot, only when the default data space is
 truncated to four-byte addresses. For e500, this retains scalar arguments
 produced by arithmetic as well as moves, and makes the call define its scalar
-result. Argument trials still pass through normal use scoring. The output
-guard kills the surrounding bytes independently; it does not preserve unknown
-upper bits across a call or narrow other uses of the physical register.
-Floating-point slots, ambiguous contained entries, unnamed ranges, other
-address widths and memory ranges are excluded. `off` disables the partial-range
-guards; `in` and `full` retain their broader opt-in behavior.
+result. `auto` also applies the input guard to a named register whose only
+contained input slot is a floating-point slot at its justified low end, on
+every target (`crates/unlace-middle/src/p3_dataflow/calloverlap.rs
+(auto_register)`): x86-64 `movq %rdi,%xmm0` and gcc's `pxor %xmm0,%xmm0;
+cvtsi2sd %rdi,%xmm0` write all sixteen bytes of `XMM0` before a call, and the
+eight-byte `XMM0_Qa` inside them is the double the call passes. Without the
+trial the write has no reader and dies, and `ActionActiveParam` later fills the
+model gap with a free `XMM0_Qa` read that the next heritage pass can only make
+a function input, so the call printed `sink()` or passed the caller's own
+incoming `xmm0` (#1834). A float register the variadic call's caller counts out
+gets no such trial (`crates/unlace-bandb-base/src/p4_calls/varargretreg.rs
+(uncounted_float_register)`): `pxor %xmm0,%xmm0; xor %eax,%eax; jmp vr` says
+with `al` that nothing travels in `xmm0`, and a second register cleared and
+converted into past `al = 1` is not an argument either. Argument trials still
+pass through normal use scoring.
+The output guard kills the surrounding bytes independently; it does not
+preserve unknown upper bits across a call or narrow other uses of the physical
+register. Floating-point return slots, ambiguous contained entries, unnamed
+ranges, other address widths and memory ranges are excluded. `off` disables
+the partial-range guards; `in` and `full` retain their broader opt-in behavior.
 
 Trial scoring for this shape has one companion rule, `exclusivecallret.rs`
 (chapter 04, `ActionActiveParam`), which lets a call and a return on mutually

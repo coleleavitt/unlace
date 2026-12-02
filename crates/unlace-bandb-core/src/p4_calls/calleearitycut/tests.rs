@@ -4,6 +4,7 @@
 //! `tests/cli/bytecode-reader-call-site.json`.
 
 use super::*;
+use crate::dtype::type_class;
 
 use std::rc::Rc;
 use unlace_base::space::{AddrSpace, spacetype};
@@ -57,6 +58,7 @@ fn trial(sp: &Rc<AddrSpace>, off: u64, vn: u64) -> BodyTrial {
         caller_checked: true,
         caller_active: false,
         caller_constant: false,
+        class: type_class::TYPECLASS_GENERAL,
     }
 }
 
@@ -70,6 +72,7 @@ fn written(sp: &Rc<AddrSpace>, off: u64, vn: u64) -> BodyTrial {
         caller_checked: true,
         caller_active: true,
         caller_constant: false,
+        class: type_class::TYPECLASS_GENERAL,
     }
 }
 
@@ -83,6 +86,7 @@ fn barren(sp: &Rc<AddrSpace>, off: u64) -> BodyTrial {
         caller_checked: true,
         caller_active: false,
         caller_constant: false,
+        class: type_class::TYPECLASS_GENERAL,
     }
 }
 

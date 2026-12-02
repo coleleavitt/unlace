@@ -40,5 +40,5 @@
     ]
   },
   "notes": "Loader metadata in .dynstr, .interp and .note.ABI-tag must not become string literals. The ABI-tag address 0x3a0 is retained symbolically as &__abi_tag[0x14] (symbol base 0x38c). Source beside the fixture.",
-  "probe_id": "p-02aabaca0026"
+  "probe_id": "p-ffde08f82c39"
 }

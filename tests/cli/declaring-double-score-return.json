@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "a-cc4fdb4b53b3",
+  "probe_id": "a-75b5ee744e39",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -41,5 +41,5 @@
       "\\+\\s*log\\s*\\(|\\blog\\s*\\([^;\\n]*\\)\\s*\\+"
     ]
   },
-  "notes": "The authoritative a-cc4fdb4b53b3 two-assert acceptance, retargeted without changing cmd+expect identity to an in-repo PE twin. Like PolyMLP.exe, the twin carries a loop-fed XMM6 sum through post-log calls, divides it, copies it into ABI output XMM0, and then invokes a declared-void MSVC cookie checker."
+  "notes": "The authoritative a-75b5ee744e39 two-assert acceptance, retargeted without changing cmd+expect identity to an in-repo PE twin. Like PolyMLP.exe, the twin carries a loop-fed XMM6 sum through post-log calls, divides it, copies it into ABI output XMM0, and then invokes a declared-void MSVC cookie checker."
 }

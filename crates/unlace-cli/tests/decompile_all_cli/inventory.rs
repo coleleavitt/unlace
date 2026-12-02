@@ -242,6 +242,8 @@ fn fast_mode_matches_explicit_options_and_user_override_wins() {
         "fast must equal its five explicit option overrides"
     );
 
+    // `noreturnfde` needs no Listing and runs under `fast`; it is off here so the
+    // no-return marker shows only the Listing consumers the precedence check flips.
     let noreturn = noreturn_fixture();
     let base = [
         "decompile-all",
@@ -252,6 +254,9 @@ fn fast_mode_matches_explicit_options_and_user_override_wins() {
         "--no-vars",
         "--sleighpath",
         sp.as_str(),
+        "--option",
+        "noreturnfde",
+        "off",
     ];
     let mut fast_args = base.to_vec();
     fast_args.extend_from_slice(&["--mode", "fast"]);

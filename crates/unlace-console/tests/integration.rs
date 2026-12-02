@@ -108,6 +108,9 @@ mod verify_importvote;
 #[path = "verify_fdeflowbound.rs"]
 mod verify_fdeflowbound;
 
+#[path = "verify_noreturnfde.rs"]
+mod verify_noreturnfde;
+
 #[path = "verify_ehnote.rs"]
 mod verify_ehnote;
 

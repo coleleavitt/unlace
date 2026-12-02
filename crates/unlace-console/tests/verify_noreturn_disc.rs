@@ -76,6 +76,12 @@ fn decompile(func: &str, mode: Mode) -> String {
     // The live-CLI ordering: the `option` lines precede `read symbols` (the
     // deferred commit). Set the flags on the live arch BEFORE committing so the
     // deferred Listing build + consumer run see them on.
+    // (unlace `noreturnfde`) The wrapper's FDE ends right after its no-return call,
+    // so the unwind-extent rule (default on) concludes it in every mode. Turn it off
+    // so the modes isolate the Listing consumers this test compares.
+    prog.arch_mut()
+        .set_unlace_option("noreturnfde", "off")
+        .expect("noreturnfde flips off");
     if let Mode::On = mode {
         prog.arch_mut()
             .set_unlace_option("listing", "on")

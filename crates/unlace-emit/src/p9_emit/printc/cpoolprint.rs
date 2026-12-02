@@ -149,33 +149,34 @@ impl PrintC {
             None => Atom::with_op(keywords::KEYWORD_NEW, TagType::OpToken, hl, op_key(op)),
         };
         if let (2, Some(vn0), Some(vn1)) = (o.num_input(), vn0, vn1)
-            && fd.vbank().get(vn0).is_some_and(|v| !v.is_constant()) {
-                self.push_op(&tokens::NEW_OP, Some(op_key(op)));
-                self.push_atom(&keyword(SyntaxHighlight::keyword_color));
-                let name = match outvn {
-                    None => "<unused>".to_string(),
-                    Some(out) => {
-                        let mut dt = fd.vn_type_def_facing(out);
-                        while let Some(to) = Some(&dt)
-                            .filter(|t| t.get_metatype() == type_metatype::TYPE_PTR)
-                            .and_then(|t| t.get_ptr_to())
-                        {
-                            dt = to;
-                        }
-                        let (front, back) = super::declarator_parts(&dt, self.rt_ctx.clone());
-                        format!("{front}{back}")
+            && fd.vbank().get(vn0).is_some_and(|v| !v.is_constant())
+        {
+            self.push_op(&tokens::NEW_OP, Some(op_key(op)));
+            self.push_atom(&keyword(SyntaxHighlight::keyword_color));
+            let name = match outvn {
+                None => "<unused>".to_string(),
+                Some(out) => {
+                    let mut dt = fd.vn_type_def_facing(out);
+                    while let Some(to) = Some(&dt)
+                        .filter(|t| t.get_metatype() == type_metatype::TYPE_PTR)
+                        .and_then(|t| t.get_ptr_to())
+                    {
+                        dt = to;
                     }
-                };
-                self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
-                self.push_atom(&Atom::with_op(
-                    name,
-                    TagType::OpToken,
-                    SyntaxHighlight::type_color,
-                    op_key(op),
-                ));
-                self.push_vn_ir(fd, arch, vn1, op);
-                return;
-            }
+                    let (front, back) = super::declarator_parts(&dt, self.rt_ctx.clone());
+                    format!("{front}{back}")
+                }
+            };
+            self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
+            self.push_atom(&Atom::with_op(
+                name,
+                TagType::OpToken,
+                SyntaxHighlight::type_color,
+                op_key(op),
+            ));
+            self.push_vn_ir(fd, arch, vn1, op);
+            return;
+        }
         self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
         self.push_atom(&keyword(SyntaxHighlight::keyword_color));
         if let Some(vn) = vn0 {

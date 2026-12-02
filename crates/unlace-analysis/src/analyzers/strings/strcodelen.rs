@@ -94,9 +94,10 @@ fn x86_hits(vma: u64, code: &[u8], regions: &[RoRegion], out: &mut Vec<StringFac
             let disp = i32::from_le_bytes(code[i + 3..i + 7].try_into().expect("4 bytes"));
             let ptr = (vma + i as u64 + 7).wrapping_add(disp as i64 as u64);
             if let Some(len_reg) = next_arg(reg)
-                && let Some(len) = nearest_mov(code, i, 7, reg, len_reg) {
-                    push(regions, ptr, u64::from(len), out);
-                }
+                && let Some(len) = nearest_mov(code, i, 7, reg, len_reg)
+            {
+                push(regions, ptr, u64::from(len), out);
+            }
             i += 7;
             continue;
         }
@@ -105,9 +106,10 @@ fn x86_hits(vma: u64, code: &[u8], regions: &[RoRegion], out: &mut Vec<StringFac
         {
             let width = if code[i] == 0x41 { 6 } else { 5 };
             if let Some(len_reg) = next_arg(reg).filter(|_| regions.iter().any(|r| r.contains(ptr)))
-                && let Some(len) = nearest_mov(code, i, width, reg, len_reg) {
-                    push(regions, ptr, u64::from(len), out);
-                }
+                && let Some(len) = nearest_mov(code, i, width, reg, len_reg)
+            {
+                push(regions, ptr, u64::from(len), out);
+            }
             i += width;
             continue;
         }

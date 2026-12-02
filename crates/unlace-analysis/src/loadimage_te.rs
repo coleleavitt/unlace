@@ -634,7 +634,8 @@ impl LoadImage for TeLoadImage {
             let gap = self
                 .sections
                 .iter()
-                .filter(|&section| section.vma > cursor).map(|section| section.vma - cursor)
+                .filter(|&section| section.vma > cursor)
+                .map(|section| section.vma - cursor)
                 .min()
                 .unwrap_or((ptr.len() - written) as u64)
                 .min((ptr.len() - written) as u64) as usize;
@@ -741,12 +742,13 @@ fn validate_target(filename: &str, target: &str, bits: u8) -> UnlaceResult<()> {
         ));
     }
     if let Some(target_bits) = fields.next().and_then(|value| value.parse::<u8>().ok())
-        && target_bits != bits {
-            return Err(TeLoadImage::invalid(
-                filename,
-                &format!("target {target:?} is {target_bits}-bit but the TE machine is {bits}-bit"),
-            ));
-        }
+        && target_bits != bits
+    {
+        return Err(TeLoadImage::invalid(
+            filename,
+            &format!("target {target:?} is {target_bits}-bit but the TE machine is {bits}-bit"),
+        ));
+    }
     Ok(())
 }
 

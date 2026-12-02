@@ -169,21 +169,23 @@ fn collect_imports(f: &object::File, out: &mut BTreeSet<String>) {
             for sym in f.dynamic_symbols() {
                 if sym.is_undefined()
                     && let Ok(name) = sym.name()
-                        && !name.is_empty() {
-                            out.insert(name.to_string());
-                        }
+                    && !name.is_empty()
+                {
+                    out.insert(name.to_string());
+                }
             }
         }
         object::BinaryFormat::MachO => {
             for sym in f.symbols() {
                 if sym.is_undefined()
-                    && let Ok(name) = sym.name() {
-                        // Mach-O C symbols carry one leading underscore.
-                        let name = name.strip_prefix('_').unwrap_or(name);
-                        if !name.is_empty() {
-                            out.insert(name.to_string());
-                        }
+                    && let Ok(name) = sym.name()
+                {
+                    // Mach-O C symbols carry one leading underscore.
+                    let name = name.strip_prefix('_').unwrap_or(name);
+                    if !name.is_empty() {
+                        out.insert(name.to_string());
                     }
+                }
             }
         }
         object::BinaryFormat::Pe => {

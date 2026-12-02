@@ -106,20 +106,20 @@ impl Funcdata {
                 .obank()
                 .get(op)
                 .and_then(|operation| operation.get_out())
-            {
-                let projection = if matches!(
-                    t_op.get_opcode(),
-                    OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT | OpCode::CPUI_PIECE
-                ) {
-                    self.unlace_call_transport_projection_size(output)
-                } else {
-                    None
-                };
-                self.unlace_forget_call_transport(output);
-                if let Some(size) = projection {
-                    self.unlace_mark_call_transport_projection(output, size);
-                }
+        {
+            let projection = if matches!(
+                t_op.get_opcode(),
+                OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT | OpCode::CPUI_PIECE
+            ) {
+                self.unlace_call_transport_projection_size(output)
+            } else {
+                None
+            };
+            self.unlace_forget_call_transport(output);
+            if let Some(size) = projection {
+                self.unlace_mark_call_transport_projection(output, size);
             }
+        }
         self.obank_mut().change_opcode(op, t_op);
     }
     /// `data.opSetOpcode(op, opc)` taking a bare [`OpCode`] and resolving it
@@ -466,9 +466,10 @@ impl Funcdata {
             .unwrap_or(false);
         if is_equate
             && let Some(high) = self.vbank().get(dst).and_then(|v| v.get_high())
-                && let Some(h) = self.high_bank_mut().get_mut(high) {
-                    h.set_unlace_equate_symbol(sym);
-                }
+            && let Some(h) = self.high_bank_mut().get_mut(high)
+        {
+            h.set_unlace_equate_symbol(sym);
+        }
     }
 
     /// C++ `Varnode::copySymbolIfValid` (varnode.cc:528): copy symbol info from the
@@ -1708,22 +1709,23 @@ impl Funcdata {
             }
         };
         if let Some(oop) = other_op
-            && oop != used_copy {
-                let from = self
-                    .obank()
-                    .get(oop)
-                    .expect("build_copy_temp")
-                    .get_out()
-                    .expect("other out");
-                let to = self
-                    .obank()
-                    .get(used_copy)
-                    .expect("build_copy_temp")
-                    .get_out()
-                    .expect("used out");
-                self.total_replace(from, to)?;
-                self.op_destroy(oop);
-            }
+            && oop != used_copy
+        {
+            let from = self
+                .obank()
+                .get(oop)
+                .expect("build_copy_temp")
+                .get_out()
+                .expect("other out");
+            let to = self
+                .obank()
+                .get(used_copy)
+                .expect("build_copy_temp")
+                .get_out()
+                .expect("used out");
+            self.total_replace(from, to)?;
+            self.op_destroy(oop);
+        }
         Ok(self
             .obank()
             .get(used_copy)
@@ -1970,9 +1972,10 @@ impl Funcdata {
                 match op_ref.code() {
                     OpCode::CPUI_LOAD => {
                         if let Some(o) = this_out
-                            && self.vbank().get(o).unwrap().is_addr_tied() {
-                                return false;
-                            }
+                            && self.vbank().get(o).unwrap().is_addr_tied()
+                        {
+                            return false;
+                        }
                     }
                     OpCode::CPUI_STORE => {
                         if moving_load {
@@ -1982,9 +1985,10 @@ impl Funcdata {
                                 return false;
                             }
                             if let Some(o) = this_out
-                                && self.vbank().get(o).unwrap().is_addr_tied() {
-                                    return false;
-                                }
+                                && self.vbank().get(o).unwrap().is_addr_tied()
+                            {
+                                return false;
+                            }
                         }
                     }
                     OpCode::CPUI_INDIRECT | OpCode::CPUI_SEGMENTOP | OpCode::CPUI_CPOOLREF => {
@@ -3027,10 +3031,9 @@ impl Funcdata {
                         return Some(op);
                     }
                 }
-                OpCode::CPUI_RETURN
-                    if findreturn => {
-                        return Some(op);
-                    }
+                OpCode::CPUI_RETURN if findreturn => {
+                    return Some(op);
+                }
                 _ => {}
             }
         }

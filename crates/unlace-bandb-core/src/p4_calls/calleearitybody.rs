@@ -195,15 +195,17 @@ pub fn capture_lone_call(fc: &FuncCallSpecs, data: &Funcdata) -> Option<PendingB
             .map(|x| x.is_constant())
             .unwrap_or(false);
         let mut vn = None;
-        if !t.is_definitely_not_used() && !t.is_unref()
-            && let Some(v) = at_slot {
-                // The normal path would insert a truncating SUBPIECE here; the
-                // retry runs after the trials are gone, so an oversized Varnode
-                // is declined instead.
-                if data.vbank().get(v).map(|x| x.get_size()) == Some(size) {
-                    vn = Some(v);
-                }
+        if !t.is_definitely_not_used()
+            && !t.is_unref()
+            && let Some(v) = at_slot
+        {
+            // The normal path would insert a truncating SUBPIECE here; the
+            // retry runs after the trials are gone, so an oversized Varnode
+            // is declined instead.
+            if data.vbank().get(v).map(|x| x.get_size()) == Some(size) {
+                vn = Some(v);
             }
+        }
         let class = entry_class(&model_entries, &addr, size);
         trials.push(BodyTrial {
             addr,

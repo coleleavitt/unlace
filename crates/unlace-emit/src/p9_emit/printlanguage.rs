@@ -784,19 +784,19 @@ pub fn parentheses(top: &ReversePolish, op2: &OpToken, prev_token: Option<&OpTok
         TokenType::HiddenFunction => {
             // If there is an unresolved previous token.
             if stage == 0
-                && let Some(prev) = prev_token {
-                    // New token is printed next to the previous token.
-                    if prev.token_type != TokenType::Binary
-                        && prev.token_type != TokenType::UnaryPrefix
-                    {
-                        return false;
-                    }
-                    if prev.precedence < op2.precedence {
-                        return false;
-                    }
-                    // If precedence is equal, make sure we don't treat two tokens
-                    // as associative, i.e. we should have parentheses.
+                && let Some(prev) = prev_token
+            {
+                // New token is printed next to the previous token.
+                if prev.token_type != TokenType::Binary && prev.token_type != TokenType::UnaryPrefix
+                {
+                    return false;
                 }
+                if prev.precedence < op2.precedence {
+                    return false;
+                }
+                // If precedence is equal, make sure we don't treat two tokens
+                // as associative, i.e. we should have parentheses.
+            }
             true
         }
     }

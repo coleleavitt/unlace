@@ -116,9 +116,11 @@ fn main() -> ExitCode {
     // without -usesleighenv; honor it (unlace/run_tests.py sets it indirectly via
     // -sleighpath, but allow either).
     if let Ok(home) = std::env::var("SLEIGHHOME")
-        && !home.is_empty() && !spec_roots.contains(&home) {
-            spec_roots.push(home);
-        }
+        && !home.is_empty()
+        && !spec_roots.contains(&home)
+    {
+        spec_roots.push(home);
+    }
 
     if let Some(pass) = worker {
         worker_main(&spec_roots, pass);
@@ -191,10 +193,10 @@ fn gather_data_tests(dirname: &str, test_names: &[String]) -> Vec<String> {
             if matches!(
                 path.extension().and_then(|e| e.to_str()),
                 Some("xml" | "toml")
-            )
-                && let Some(s) = path.to_str() {
-                    all_xml.push(s.to_string());
-                }
+            ) && let Some(s) = path.to_str()
+            {
+                all_xml.push(s.to_string());
+            }
         }
     }
     all_xml.sort();

@@ -157,10 +157,7 @@ fn trip_count(fd: &Funcdata, block: BlockId) -> Option<usize> {
                 && fd
                     .get_arch()
                     .op_behavior(op.code())
-                    .is_some_and(|behavior| !behavior.is_special()) =>
-            {
-                
-            }
+                    .is_some_and(|behavior| !behavior.is_special()) => {}
             _ => return None,
         }
     }

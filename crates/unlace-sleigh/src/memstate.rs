@@ -799,9 +799,10 @@ impl MemoryBank for MemoryPageOverlay {
             // entirely overwritten below.  Zero-filled here.)
             let mut pageptr = vec![0u8; pagesize as usize];
             if size != pagesize
-                && let Some(underlie) = &self.underlie {
-                    underlie.borrow().get_page(addr, &mut pageptr, 0)?;
-                }
+                && let Some(underlie) = &self.underlie
+            {
+                underlie.borrow().get_page(addr, &mut pageptr, 0)?;
+            }
             self.page.insert(addr, pageptr);
         }
 

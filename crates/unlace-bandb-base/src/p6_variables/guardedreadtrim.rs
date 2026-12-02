@@ -53,9 +53,10 @@ pub fn guarded_block(data: &Funcdata, vn: VarnodeId, reads: &[OpId]) -> Option<B
             return None;
         }
         if let Some(out) = op.get_out().and_then(|v| data.vbank().get(v))
-            && value.characterize_overlap(out) != 0 {
-                return None;
-            }
+            && value.characterize_overlap(out) != 0
+        {
+            return None;
+        }
     }
     if !after_call {
         return None;

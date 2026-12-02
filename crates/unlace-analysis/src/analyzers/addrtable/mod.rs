@@ -469,14 +469,15 @@ fn emit_facts(
             continue;
         }
         if let (Some(types), Some(slot)) = (types, &slot)
-            && let Ok(type_) = types.get_type_array(t.len as int4, Rc::clone(slot)) {
-                out.typed_data.push(TypedDataFact {
-                    addr: t.addr,
-                    name,
-                    type_,
-                });
-                continue;
-            }
+            && let Ok(type_) = types.get_type_array(t.len as int4, Rc::clone(slot))
+        {
+            out.typed_data.push(TypedDataFact {
+                addr: t.addr,
+                name,
+                type_,
+            });
+            continue;
+        }
         out.data_objects.push(DataObjectFact {
             addr: t.addr,
             name,

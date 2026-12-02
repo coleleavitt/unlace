@@ -136,26 +136,27 @@ impl<'a> PltStubs<'a> {
                 && let Some(slot) = values
                     .load_jump(ops)
                     .filter(|&slot| in_range(self.mapped, slot))
-                {
-                    drefs.retain(|&(_, kind)| kind != XrefKind::Data);
-                    if !drefs.contains(&(slot, XrefKind::Read)) {
-                        drefs.push((slot, XrefKind::Read));
-                    }
-                    return released;
+            {
+                drefs.retain(|&(_, kind)| kind != XrefKind::Data);
+                if !drefs.contains(&(slot, XrefKind::Read)) {
+                    drefs.push((slot, XrefKind::Read));
                 }
+                return released;
+            }
             if chain.adds < MAX_ADDS
-                && let Some(value) = values.add_to(ops, &chain.reg) {
-                    chain.value = value;
-                    chain.adds += 1;
-                    hold(&mut chain.held, vma, drefs, text);
-                    released.extend(
-                        self.open
-                            .insert(next, chain)
-                            .into_iter()
-                            .flat_map(|c| c.held),
-                    );
-                    return released;
-                }
+                && let Some(value) = values.add_to(ops, &chain.reg)
+            {
+                chain.value = value;
+                chain.adds += 1;
+                hold(&mut chain.held, vma, drefs, text);
+                released.extend(
+                    self.open
+                        .insert(next, chain)
+                        .into_iter()
+                        .flat_map(|c| c.held),
+                );
+                return released;
+            }
             released = chain.held;
         }
         if let Some((reg, value)) = Values::new(self.data_space).single_write(ops) {

@@ -140,10 +140,9 @@ fn narrowable(data: &Funcdata, vn: VarnodeId, w: int4) -> bool {
                 | OpCode::CPUI_INT_2COMP => true,
                 _ => false,
             };
-            if follow
-                && let Some(out) = o.get_out().filter(|out| !family.contains(out)) {
-                    family.push(out);
-                }
+            if follow && let Some(out) = o.get_out().filter(|out| !family.contains(out)) {
+                family.push(out);
+            }
         }
     }
     true

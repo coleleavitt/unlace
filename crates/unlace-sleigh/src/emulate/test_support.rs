@@ -125,9 +125,10 @@ impl RegisterLookup for TestTranslator {
     fn get_register(&self, nm: &str) -> UnlaceResult<VarnodeStorage> {
         if let Some(num) = nm.strip_prefix('r')
             && let Ok(index) = num.parse::<u64>()
-                && index < 8 {
-                    return Ok(self.reg_storage(index));
-                }
+            && index < 8
+        {
+            return Ok(self.reg_storage(index));
+        }
         Err(UnlaceError::sleigh(format!("Unknown register name: {nm}")))
     }
 

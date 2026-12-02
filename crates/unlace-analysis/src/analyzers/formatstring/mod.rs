@@ -818,9 +818,7 @@ pub fn convert_to_format_argument_list(fmt: &str, is_output_type: bool) -> Optio
         );
         if !ok {
             // Java: if any substring contains '$', retry as a positional string.
-            let has_positional = format_str_argument_list
-                .iter()
-                .any(|s| s.contains(&'$'));
+            let has_positional = format_str_argument_list.iter().any(|s| s.contains(&'$'));
             if has_positional {
                 return analyze_format_string_with_parameters(&chars);
             }

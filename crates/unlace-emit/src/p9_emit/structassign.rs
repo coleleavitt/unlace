@@ -69,9 +69,9 @@ pub fn recover(
             .vbank()
             .get(out)
             .is_some_and(|v| v.descend_iter().next().is_some())
-        {
-            return None;
-        }
+    {
+        return None;
+    }
     let (dst, src, len) = (o.get_in(1)?, o.get_in(2)?, o.get_in(3)?);
     let len = fd.vbank().get(len)?;
     if !len.is_constant() {

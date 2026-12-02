@@ -274,9 +274,11 @@ impl LoadImageXml {
         self.chunk.retain(|key, bytes| {
             let end = key.get_offset().wadd(bytes.len() as u64).wsub(1);
             if let Some((last, last_end)) = &previous
-                && Rc::ptr_eq(addr_space(last), addr_space(key)) && *last_end >= end {
-                    return false;
-                }
+                && Rc::ptr_eq(addr_space(last), addr_space(key))
+                && *last_end >= end
+            {
+                return false;
+            }
             previous = Some((key.clone(), end));
             true
         });

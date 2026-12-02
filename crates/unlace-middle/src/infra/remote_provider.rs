@@ -594,11 +594,12 @@ pub fn decode_mapsym(
     // wire storage: Java maps an import slot as one byte, yet it is read as a
     // whole pointer.
     if rec.extern_ref.is_some()
-        && let Some(size) = rec.dtype.as_ref().map(|t| t.get_size()) {
-            for e in rec.entries.iter_mut().filter(|e| !e.addr.is_invalid()) {
-                e.size = size;
-            }
+        && let Some(size) = rec.dtype.as_ref().map(|t| t.get_size())
+    {
+        for e in rec.entries.iter_mut().filter(|e| !e.addr.is_invalid()) {
+            e.size = size;
         }
+    }
     Ok(rec)
 }
 
@@ -811,33 +812,35 @@ fn decode_localdb_params(
                             .find(|e| e.addr.is_invalid() && e.hash != 0);
                         let entry = mapped.or(dynamic);
                         if let (Some(e), Some(dt)) = (entry, rec.dtype.clone())
-                            && dt.get_size() > 0 && !rec.display_name.is_empty() {
-                                let first_use = e
-                                    .uselimit
-                                    .iter()
-                                    .next()
-                                    .map(|r| Address::new(r.get_space().clone(), r.get_first()))
-                                    .unwrap_or_else(Address::new_invalid);
-                                let is_dynamic = e.addr.is_invalid();
-                                locals.push(RemoteLocalVar {
-                                    name: rec.display_name,
-                                    dtype: dt,
-                                    // A dynamic entry has no storage address;
-                                    // its identity is (hash, first-use addr).
-                                    addr: if is_dynamic {
-                                        first_use.clone()
-                                    } else {
-                                        e.addr.clone()
-                                    },
-                                    hash: if is_dynamic { e.hash } else { 0 },
-                                    flags: rec.flags,
-                                    usepoint: if is_dynamic {
-                                        Address::new_invalid()
-                                    } else {
-                                        first_use
-                                    },
-                                });
-                            }
+                            && dt.get_size() > 0
+                            && !rec.display_name.is_empty()
+                        {
+                            let first_use = e
+                                .uselimit
+                                .iter()
+                                .next()
+                                .map(|r| Address::new(r.get_space().clone(), r.get_first()))
+                                .unwrap_or_else(Address::new_invalid);
+                            let is_dynamic = e.addr.is_invalid();
+                            locals.push(RemoteLocalVar {
+                                name: rec.display_name,
+                                dtype: dt,
+                                // A dynamic entry has no storage address;
+                                // its identity is (hash, first-use addr).
+                                addr: if is_dynamic {
+                                    first_use.clone()
+                                } else {
+                                    e.addr.clone()
+                                },
+                                hash: if is_dynamic { e.hash } else { 0 },
+                                flags: rec.flags,
+                                usepoint: if is_dynamic {
+                                    Address::new_invalid()
+                                } else {
+                                    first_use
+                                },
+                            });
+                        }
                     }
                 }
                 decoder.close_element(list_el)?;
@@ -1468,93 +1471,96 @@ impl RemoteScope {
                 func.display_name.clone()
             };
             if !func.entry.is_invalid()
-                && let Some(spc) = func.entry.get_space() {
-                    let key = (spc.get_index(), func.entry.get_offset());
-                    let mut pieces: Option<PrototypePieces> = None;
-                    if let Some(p) = &func.proto
-                        && p.is_input_locked() {
-                            let pc = p.to_pieces(&fname);
-                            // Park the locked signature as a TypeCode carrying
-                            // the HOST-DECLARED prototype model, so storage
-                            // assignment for a non-default-model callee
-                            // (__fastcall on x86-32, ...) uses the right
-                            // convention (the `parse line extern` shape).
-                            let model = self.model_by_name(&p.model);
-                            let parked = match &model {
-                                Some(m) => self.types.get_type_code_proto_model(&pc, Rc::clone(m)),
-                                None => self.types.get_type_code_proto(&pc),
-                            };
-                            if let Ok(tc) = parked {
-                                symbol_type = Some(tc);
-                            }
-                            if let Some(m) = model {
-                                st.callee_models.insert(key, m);
-                            }
-                            st.callee_pieces.push((key.0, key.1, pc.clone()));
-                            pieces = Some(pc);
-                        }
-                    // The host's committed parameter storage + convention,
-                    // carried verbatim so the echoed `<localdb>`/`<prototype>`
-                    // match the database (Java's `checkFullCommit`).  Only
-                    // meaningful for a locked signature — an unlocked one is
-                    // unlace's to recover.
-                    let mut param_storage: Vec<(int4, String, crate::fspec::ParameterPieces)> =
-                        Vec::new();
-                    let mut model_name: Option<String> = None;
-                    if let Some(p) = &func.proto
-                        && p.is_input_locked() {
-                            if !p.model.is_empty() {
-                                model_name = Some(p.model.clone());
-                            }
-                            // SLOT BASIS: the storage overrides address the
-                            // slots of the FuncProto store.  This counts the
-                            // model's hidden-return slot at input 0, matching
-                            // Java's cat-0 numbering even though `to_pieces`
-                            // omits the host's copy.  It COMPACTS OUT any
-                            // parameter with no decodable type
-                            // — so count in that same compacted basis, never
-                            // `rp.index`.  A host cat-0 parameter whose type
-                            // failed to decode would otherwise shift every
-                            // later `pieces` slot while these overrides stayed
-                            // absolute, and the resulting index/count disagreement
-                            // is exactly what Java's `checkFullCommit` reacts to
-                            // by force-rewriting the user's signature.
-                            let mut slot: int4 = 0;
-                            for rp in &p.params {
-                                let Some(dt) = rp.dtype.clone() else { continue };
-                                let this_slot = slot;
-                                slot += 1;
-                                if rp.storage.is_invalid() {
-                                    continue;
-                                }
-                                param_storage.push((
-                                    this_slot,
-                                    rp.name.clone(),
-                                    crate::fspec::ParameterPieces {
-                                        addr: rp.storage.clone(),
-                                        type_: Some(dt),
-                                        flags: crate::fspec::parameter_pieces_flags::TYPELOCK
-                                            | crate::fspec::parameter_pieces_flags::NAMELOCK,
-                                    },
-                                ));
-                            }
-                        }
-                    st.functions.insert(
-                        key,
-                        RemoteFunctionFacts {
-                            name: raw_name,
-                            display_name: fname,
-                            no_return: func_no_return,
-                            pieces,
-                            locals: func.locals.clone(),
-                            model: model_name,
-                            param_storage,
-                            scope_path: scope_path.clone(),
-                            scope_ids: scope_ids.clone(),
-                            inject_id: func_inject_id,
-                        },
-                    );
+                && let Some(spc) = func.entry.get_space()
+            {
+                let key = (spc.get_index(), func.entry.get_offset());
+                let mut pieces: Option<PrototypePieces> = None;
+                if let Some(p) = &func.proto
+                    && p.is_input_locked()
+                {
+                    let pc = p.to_pieces(&fname);
+                    // Park the locked signature as a TypeCode carrying
+                    // the HOST-DECLARED prototype model, so storage
+                    // assignment for a non-default-model callee
+                    // (__fastcall on x86-32, ...) uses the right
+                    // convention (the `parse line extern` shape).
+                    let model = self.model_by_name(&p.model);
+                    let parked = match &model {
+                        Some(m) => self.types.get_type_code_proto_model(&pc, Rc::clone(m)),
+                        None => self.types.get_type_code_proto(&pc),
+                    };
+                    if let Ok(tc) = parked {
+                        symbol_type = Some(tc);
+                    }
+                    if let Some(m) = model {
+                        st.callee_models.insert(key, m);
+                    }
+                    st.callee_pieces.push((key.0, key.1, pc.clone()));
+                    pieces = Some(pc);
                 }
+                // The host's committed parameter storage + convention,
+                // carried verbatim so the echoed `<localdb>`/`<prototype>`
+                // match the database (Java's `checkFullCommit`).  Only
+                // meaningful for a locked signature — an unlocked one is
+                // unlace's to recover.
+                let mut param_storage: Vec<(int4, String, crate::fspec::ParameterPieces)> =
+                    Vec::new();
+                let mut model_name: Option<String> = None;
+                if let Some(p) = &func.proto
+                    && p.is_input_locked()
+                {
+                    if !p.model.is_empty() {
+                        model_name = Some(p.model.clone());
+                    }
+                    // SLOT BASIS: the storage overrides address the
+                    // slots of the FuncProto store.  This counts the
+                    // model's hidden-return slot at input 0, matching
+                    // Java's cat-0 numbering even though `to_pieces`
+                    // omits the host's copy.  It COMPACTS OUT any
+                    // parameter with no decodable type
+                    // — so count in that same compacted basis, never
+                    // `rp.index`.  A host cat-0 parameter whose type
+                    // failed to decode would otherwise shift every
+                    // later `pieces` slot while these overrides stayed
+                    // absolute, and the resulting index/count disagreement
+                    // is exactly what Java's `checkFullCommit` reacts to
+                    // by force-rewriting the user's signature.
+                    let mut slot: int4 = 0;
+                    for rp in &p.params {
+                        let Some(dt) = rp.dtype.clone() else { continue };
+                        let this_slot = slot;
+                        slot += 1;
+                        if rp.storage.is_invalid() {
+                            continue;
+                        }
+                        param_storage.push((
+                            this_slot,
+                            rp.name.clone(),
+                            crate::fspec::ParameterPieces {
+                                addr: rp.storage.clone(),
+                                type_: Some(dt),
+                                flags: crate::fspec::parameter_pieces_flags::TYPELOCK
+                                    | crate::fspec::parameter_pieces_flags::NAMELOCK,
+                            },
+                        ));
+                    }
+                }
+                st.functions.insert(
+                    key,
+                    RemoteFunctionFacts {
+                        name: raw_name,
+                        display_name: fname,
+                        no_return: func_no_return,
+                        pieces,
+                        locals: func.locals.clone(),
+                        model: model_name,
+                        param_storage,
+                        scope_path: scope_path.clone(),
+                        scope_ids: scope_ids.clone(),
+                        inject_id: func_inject_id,
+                    },
+                );
+            }
             // FunctionSymbol::buildType: a function without a declared prototype
             // is still typed as code, which is what a constant pointer to it binds
             // to (ActionConstantPtr -> spacebaseConstant).

@@ -1256,7 +1256,7 @@ impl Action for ActionConstantPtr {
 }
 
 /// (unlace `dataret`) `isPointer`'s INT_ADD arm where no Symbol covers a program
-/// data address ([`crate::coreaction_infertypes::dataret::added_base_type`]): the constant is still the
+/// data address ([`crate::dataret::added_base_type`]): the constant is still the
 /// base of the pointer the sum is, and takes that pointer type, locked, as the
 /// sum's first input. Asked of every constant regardless of the checked flag,
 /// since the sum may be typed a pointer only after the first check; a typed
@@ -1282,7 +1282,7 @@ fn type_unanchored_bases(data: &mut Funcdata) -> i32 {
         let Some(op) = data.lone_descend(vn) else {
             continue;
         };
-        let Some(ptr) = crate::coreaction_infertypes::dataret::added_base_type(data, vn, op) else {
+        let Some(ptr) = crate::dataret::added_base_type(data, vn, op) else {
             continue;
         };
         let slot = data.obank().get(op).map_or(0, |o| o.get_slot(vn));

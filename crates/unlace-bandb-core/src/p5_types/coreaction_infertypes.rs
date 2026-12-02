@@ -55,10 +55,6 @@ use crate::dtype::{Datatype, TypeFactory, type_metatype};
 use crate::funcdata::Funcdata;
 use crate::typeop::type_op_info;
 
-/// (unlace) A constant address of program data is a pointer without a Symbol.
-#[path = "dataret.rs"]
-pub mod dataret;
-
 /// Resolve `op->outputTypeLocal()` / `op->inputTypeLocal(slot)` faithfully via the
 /// W6 typeop inst table (`getOutputLocal`/`getInputLocal`).  Falls back to a
 /// size-correct `TYPE_UNKNOWN` if the factory query fails (the C++ getBase never
@@ -1041,7 +1037,7 @@ fn build_localtypes(data: &mut Funcdata) {
         let ct = if from_seed {
             ct
         } else {
-            dataret::returned_address_vote(data, vn, &ct).unwrap_or(ct)
+            crate::dataret::returned_address_vote(data, vn, &ct).unwrap_or(ct)
         };
         let v = data
             .vbank_mut()

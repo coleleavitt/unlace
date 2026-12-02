@@ -1,17 +1,17 @@
 [
   {
     "thread": "T34",
-    "root_cause": "On stripped images, a returned static-buffer address (`return out;`) and the base constant of a pointer sum (`out[i]` as `i + 0x4020`, a table read `x*8 + 0x3d50`) only become pointers in ActionConstantPtr when a global Symbol covers the address. With none, they stayed integers: `unsigned long f() { return 0x4040; }`, `*(char *)(v5 + 0x4020)`. The globalref printer names only pointer-typed constants, and it also refused an address whose one-byte direct access was `undefined1` while a pointer named it `char`.",
+    "root_cause": "On stripped images, a returned static-buffer address (`return out;`) and the base constant of a pointer sum (`out[i]` as `i + 0x4020`, a table read `x*8 + 0x3d50`) only become pointers in ActionConstantPtr when a global Symbol covers the address. With none, they stayed integers, and globalref, which names only pointer-typed constants, printed `return 0x4040;` and `*(char *)(v5 + 0x4020)`. It also refused an address whose one-byte direct access was `undefined1` while a pointer named it `char`.",
     "case_id": "humaneval/118-c-clang-O2"
   },
   {
     "thread": "T34",
-    "root_cause": "On stripped images, a returned static-buffer address (`return out;`) and the base constant of a pointer sum (`out[i]` as `i + 0x4020`, a table read `x*8 + 0x3d50`) only become pointers in ActionConstantPtr when a global Symbol covers the address. With none, they stayed integers: `unsigned long f() { return 0x4040; }`, `*(char *)(v5 + 0x4020)`. The globalref printer names only pointer-typed constants, and it also refused an address whose one-byte direct access was `undefined1` while a pointer named it `char`.",
+    "root_cause": "On stripped images, a returned static-buffer address (`return out;`) and the base constant of a pointer sum (`out[i]` as `i + 0x4020`, a table read `x*8 + 0x3d50`) only become pointers in ActionConstantPtr when a global Symbol covers the address. With none, they stayed integers, and globalref, which names only pointer-typed constants, printed `return 0x4040;` and `*(char *)(v5 + 0x4020)`. It also refused an address whose one-byte direct access was `undefined1` while a pointer named it `char`.",
     "case_id": "humaneval/065-c-clang-O1"
   },
   {
     "thread": "T34",
-    "root_cause": "On stripped images, a returned static-buffer address (`return out;`) and the base constant of a pointer sum (`out[i]` as `i + 0x4020`, a table read `x*8 + 0x3d50`) only become pointers in ActionConstantPtr when a global Symbol covers the address. With none, they stayed integers: `unsigned long f() { return 0x4040; }`, `*(char *)(v5 + 0x4020)`. The globalref printer names only pointer-typed constants, and it also refused an address whose one-byte direct access was `undefined1` while a pointer named it `char`.",
+    "root_cause": "On stripped images, a returned static-buffer address (`return out;`) and the base constant of a pointer sum (`out[i]` as `i + 0x4020`, a table read `x*8 + 0x3d50`) only become pointers in ActionConstantPtr when a global Symbol covers the address. With none, they stayed integers, and globalref, which names only pointer-typed constants, printed `return 0x4040;` and `*(char *)(v5 + 0x4020)`. It also refused an address whose one-byte direct access was `undefined1` while a pointer named it `char`.",
     "c_source": "static char buf[16];\n__attribute__((noinline, noipa)) char *f(char c) { buf[0] = c; return buf; }\nint main(void) { return f(1)[0]; }\n",
     "function": "f",
     "opt": "O2"

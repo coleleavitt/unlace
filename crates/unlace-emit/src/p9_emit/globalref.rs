@@ -39,7 +39,7 @@ use unlace_num::opcodes::OpCode;
 
 use crate::architecture::Architecture;
 use crate::context::{OpId, VarnodeId};
-use crate::coreaction_infertypes::dataret::added_base_type;
+use crate::dataret::added_base_type;
 use crate::dtype::{Datatype, TypeFactory, type_metatype};
 use crate::elemptr::{GlobalVerdict, Obj};
 use crate::funcdata::Funcdata;

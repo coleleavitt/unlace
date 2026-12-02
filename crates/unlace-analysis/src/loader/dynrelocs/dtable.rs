@@ -150,7 +150,11 @@ impl<'a> ElfView<'a> {
         self.loads.iter().find_map(|&(base, filesz, offset)| {
             let delta = vaddr.checked_sub(base)?;
             (delta < filesz)
-                .then(|| usize::try_from(offset + delta).ok())
+                .then(|| {
+                    offset
+                        .checked_add(delta)
+                        .and_then(|o| usize::try_from(o).ok())
+                })
                 .flatten()
         })
     }
@@ -160,10 +164,16 @@ impl<'a> ElfView<'a> {
         let Some((offset, size)) = self.dynamic else {
             return Vec::new();
         };
+        let Some(end) = offset
+            .checked_add(size)
+            .and_then(|end| usize::try_from(end).ok())
+        else {
+            return Vec::new();
+        };
         let entry = 2 * self.word_size();
         let mut tags = Vec::new();
         let mut at = offset as usize;
-        while at + entry <= (offset + size) as usize {
+        while at.checked_add(entry).is_some_and(|next| next <= end) {
             let (Some(tag), Some(value)) = (self.word(at), self.word(at + self.word_size())) else {
                 break;
             };

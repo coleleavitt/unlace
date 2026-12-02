@@ -29,8 +29,8 @@
     "stdout_matches": [
       "unsigned long long fwd_wide\\(int a0,int a1\\)",
       "return wide\\(a0,a1\\); // tail-call",
-      "unsigned long long fwd_inc64\\(unsigned int a0,int a1\\)",
-      "return inc64\\(a0,a1\\); // tail-call",
+      "long long fwd_inc64\\(long long a0\\)",
+      "return inc64\\(a0\\); // tail-call",
       "int fwd_narrow\\(int a0,int a1\\)",
       "return narrow\\(a0,a1\\); // tail-call"
     ],
@@ -39,5 +39,5 @@
       "void fwd_inc64\\("
     ]
   },
-  "notes": "ARM32: fwd_wide and fwd_inc64 branch to a callee returning a 64-bit value in r1:r0; each hands back the pair, like fwd_narrow does its r0."
+  "notes": "ARM32: fwd_wide and fwd_inc64 branch to a callee returning a 64-bit value in r1:r0; each hands back the pair, like fwd_narrow does its r0. inc64 also takes the pair as one long long (armpairparam), and fwd_inc64 forwards it whole, not its r0 half."
 }

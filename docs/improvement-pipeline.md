@@ -197,8 +197,8 @@ The artifact checklist (every item, or the gates fail opaquely):
    including the provenance contract (§below): `summary`, `use_when`, `values`+`example`,
    `tier`, `symptoms`, `source_decompiler`, `inspiration`, `change_kind`.
 3. Option name registered in `src/p0_knowledge/options.rs` (`UNLACE_OPTION_NAMES`).
-4. **Bump the hard-coded catalog counts** (two places; grep the current total):
-   `src/p0_knowledge/phases/tests.rs` (count asserts) and
+4. **Recapture the catalog fixture.** `src/p0_knowledge/phases/tests.rs` reads its counts
+   from `phases.toml` (since 4c40c52eec), so the one captured artifact is
    `crates/unlace-decomp/tests/fixtures/phase_catalog.toml` (no count in `catalog_bytecompat.rs`):
    regenerate it with the console `openfile write`/`phase catalog` recapture, converted by
    `scripts/catalog_fixture_toml.py` (recipe in that file's header).

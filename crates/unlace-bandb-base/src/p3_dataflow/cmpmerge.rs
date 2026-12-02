@@ -321,23 +321,26 @@ fn merged(
 ) -> Option<Form> {
     let reuse = |vn: VarnodeId, positive: bool| positive.then_some(Form::Reuse(vn));
     if let (Some((v1, mut r1)), Some((v2, mut r2))) = (range_of(data, x), range_of(data, y))
-        && v1 == v2 && how != Combine::Xor && (px || r1.invert() == 0) && (py || r2.invert() == 0) {
-            let mut r = r1.clone();
-            let ok = match how {
-                Combine::Or => r.circle_union(&r2) == 0,
-                _ => r.intersect(&r2) == 0,
-            };
-            if ok && r.equals(&r1) {
-                return reuse(x, px);
-            }
-            if ok && r.equals(&r2) {
-                return reuse(y, py);
-            }
-            if ok
-                && let Some(f) = range_form(data, v1, &r) {
-                    return Some(f);
-                }
+        && v1 == v2
+        && how != Combine::Xor
+        && (px || r1.invert() == 0)
+        && (py || r2.invert() == 0)
+    {
+        let mut r = r1.clone();
+        let ok = match how {
+            Combine::Or => r.circle_union(&r2) == 0,
+            _ => r.intersect(&r2) == 0,
+        };
+        if ok && r.equals(&r1) {
+            return reuse(x, px);
         }
+        if ok && r.equals(&r2) {
+            return reuse(y, py);
+        }
+        if ok && let Some(f) = range_form(data, v1, &r) {
+            return Some(f);
+        }
+    }
     let (mut r1, mut r2) = pair(data, x, y)?;
     if !px {
         r1.mask = r1.all() & !r1.mask;

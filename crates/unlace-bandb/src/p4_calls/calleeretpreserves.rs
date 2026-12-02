@@ -465,9 +465,12 @@ pub(crate) fn body_is_a_body(
         });
     w.written_ranges().iter().any(|&(idx, off, sz)| {
         if let Some((sidx, soff, ssz)) = stack_pointer
-            && idx == sidx && off < soff + ssz && soff < off + sz as u64 {
-                return false;
-            }
+            && idx == sidx
+            && off < soff + ssz
+            && soff < off + sz as u64
+        {
+            return false;
+        }
         if w.is_return_target(idx, off, sz) {
             return false;
         }

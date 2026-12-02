@@ -917,7 +917,12 @@ fn write_probe_only_stops_at_unconditional_known_terminal_calls() {
     for (known, conditional) in [(true, false), (false, false), (true, true)] {
         let mut emit = ProbeEmit::default();
         if conditional {
-            emit.dump(&at, OpCode::CPUI_CBRANCH, None, std::slice::from_ref(&branch));
+            emit.dump(
+                &at,
+                OpCode::CPUI_CBRANCH,
+                None,
+                std::slice::from_ref(&branch),
+            );
         }
         emit.dump(&at, OpCode::CPUI_CALL, None, std::slice::from_ref(&target));
         let facts = emit.resolve_calls(&|_| known);

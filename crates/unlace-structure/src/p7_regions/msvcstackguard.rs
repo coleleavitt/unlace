@@ -401,9 +401,9 @@ pub fn cookie_check_op(
             .get(out)
             .map(|v| !v.has_no_descend())
             .unwrap_or(true)
-        {
-            return None;
-        }
+    {
+        return None;
+    }
     let mut found: Option<Vec<OpId>> = None;
     let mut budget = MAX_MATCH_STEPS;
     for j in 1..o.num_input() {

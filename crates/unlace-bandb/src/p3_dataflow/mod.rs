@@ -4,6 +4,7 @@
 //! `lib.rs` so public paths (`unlace_decomp::<module>`) are unchanged.
 
 pub mod coreaction_early;
+pub mod deflattenreport;
 #[cfg(test)]
 mod globalarrayanchor_tests;
 pub mod globalcallstore;
@@ -31,7 +32,6 @@ pub mod ruleaction_8;
 #[cfg(test)]
 mod ruleequiv;
 pub mod sccpfold;
-pub mod deflattenreport;
 pub mod stackbytecopy;
 pub mod stackeffects;
 #[cfg(test)]

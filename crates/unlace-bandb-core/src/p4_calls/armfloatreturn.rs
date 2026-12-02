@@ -374,10 +374,10 @@ fn partial_sources(
                 && op
                     .get_in(1)
                     .is_some_and(|v| single_write(data, v, whole, budget) == Some(true))
-                    && !sources.contains(&whole)
-                {
-                    sources.push(whole);
-                }
+                && !sources.contains(&whole)
+            {
+                sources.push(whole);
+            }
             true
         }
         _ => true,

@@ -102,16 +102,16 @@ pub fn reentry_edges(
                     .and_then(|v| data.vbank().get(v))
                     .and_then(|v| target(v.get_addr()))
                     .filter(|&to| old(to))
-                {
-                    edges.push((id, to));
-                }
+            {
+                edges.push((id, to));
+            }
             if !matches!(
                 op.code(),
                 OpCode::CPUI_BRANCH | OpCode::CPUI_BRANCHIND | OpCode::CPUI_RETURN
-            )
-                && let Some(to) = fallthru(id).filter(|&to| old(to)) {
-                    edges.push((id, to));
-                }
+            ) && let Some(to) = fallthru(id).filter(|&to| old(to))
+            {
+                edges.push((id, to));
+            }
             edges
         })
         .collect()

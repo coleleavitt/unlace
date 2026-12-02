@@ -217,9 +217,10 @@ impl Funcdata {
                 continue;
             }
             if let Some(h) = v.get_high()
-                && seen.insert(h) {
-                    order.push(h);
-                }
+                && seen.insert(h)
+            {
+                order.push(h);
+            }
         }
         enc.open_element(&ELEM_HIGHLIST);
         for high in order {

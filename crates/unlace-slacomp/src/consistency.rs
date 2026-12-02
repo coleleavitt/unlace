@@ -161,10 +161,11 @@ impl UniqueState {
         let mut result: Vec<u64> = Vec::new();
         let mut cursor = offset;
         if let Some(lk) = self.lesser_key(offset)
-            && Self::end_of(&self.recs[&lk]) > offset {
-                cursor = Self::end_of(&self.recs[&lk]);
-                result.push(lk);
-            }
+            && Self::end_of(&self.recs[&lk]) > offset
+        {
+            cursor = Self::end_of(&self.recs[&lk]);
+            result.push(lk);
+        }
         let end = offset + size as u64;
         // Walk lower_bound(offset).. while key < end.
         let keys: Vec<u64> = self.recs.range(offset..end).map(|(k, _)| *k).collect();
@@ -262,12 +263,14 @@ impl SleighCompile {
                     *ctstate.last_mut().unwrap() = oper + 1;
                     if let Some(subsym) =
                         self.operand_defining_subtable(cur, ctind as u32, oper as u32)
-                        && let std::collections::btree_map::Entry::Vacant(e) = cc.sizemap.entry(subsym) {
-                            e.insert(-1);
-                            path.push(subsym);
-                            state.push(0);
-                            ctstate.push(0);
-                        }
+                        && let std::collections::btree_map::Entry::Vacant(e) =
+                            cc.sizemap.entry(subsym)
+                    {
+                        e.insert(-1);
+                        path.push(subsym);
+                        state.push(0);
+                        ctstate.push(0);
+                    }
                 }
             }
         }
@@ -1077,9 +1080,10 @@ impl SleighCompile {
                         self.constructor_named_templ_handle(sym, ctidx, k)
                     };
                     if let Some(h) = h
-                        && !self.check_section_truncations(sym, ctidx, h, isbig, cc) {
-                            testresult = false;
-                        }
+                        && !self.check_section_truncations(sym, ctidx, h, isbig, cc)
+                    {
+                        testresult = false;
+                    }
                 }
             }
         }
@@ -1477,9 +1481,10 @@ impl SleighCompile {
         };
         let op = &t.get_opvec()[opidx];
         if let Some(out) = op.get_out()
-            && is_temp_too_big(out) {
-                return true;
-            }
+            && is_temp_too_big(out)
+        {
+            return true;
+        }
         for i in 0..op.num_input() {
             if is_temp_too_big(op.get_in(i)) {
                 return true;

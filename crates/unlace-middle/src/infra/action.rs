@@ -1688,9 +1688,10 @@ fn touch_neighbourhood(set: &mut crate::fasthash::FxHashSet<OpId>, data: &Funcda
                     .get_in(slot)
                     .and_then(|v| data.vbank().get(v))
                     .and_then(|v| v.get_def())
-                    && set.insert(d) {
-                        next.push(d);
-                    }
+                    && set.insert(d)
+                {
+                    next.push(d);
+                }
             }
             if let Some(v) = o.get_out().and_then(|v| data.vbank().get(v)) {
                 for d in v.descend_iter() {

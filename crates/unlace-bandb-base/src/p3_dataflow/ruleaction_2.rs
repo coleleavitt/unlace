@@ -771,7 +771,7 @@ impl Rule for RuleAndCompare {
         let subop = vn_def(data, subvn).expect("subop def");
         let basevn;
         let baseconst;
-        
+
         let andconst = match op_code(data, subop) {
             OpCode::CPUI_SUBPIECE => {
                 basevn = op_in(data, subop, 0);
@@ -1963,7 +1963,7 @@ impl Rule for RuleBitUndistribute {
                 // Test for full equality of shift operation
                 let s1 = op_in(data, vn_def(data, vn1).expect("vn1 def"), 1);
                 let s2 = op_in(data, vn_def(data, vn2).expect("vn2 def"), 1);
-                
+
                 let vnextra = if vn_constant(data, s1) && vn_constant(data, s2) {
                     if vn_offset(data, s1) != vn_offset(data, s2) {
                         return 0;

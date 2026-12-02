@@ -527,13 +527,16 @@ impl Printer {
         let mut extra_name = extra_name;
         let mut extra_index = extra_index;
         let private = entity.child_of_kind(Kind::PrivateDeclName).cloned();
-        if !has_name && overwrite_name.is_empty() && entity.kind == Kind::Constructor
-            && let Some(p) = &private {
-                self.print(p, false);
-                if !extra_name.is_empty() {
-                    self.s(".");
-                }
+        if !has_name
+            && overwrite_name.is_empty()
+            && entity.kind == Kind::Constructor
+            && let Some(p) = &private
+        {
+            self.print(p, false);
+            if !extra_name.is_empty() {
+                self.s(".");
             }
+        }
         if has_name || !overwrite_name.is_empty() {
             if !extra_name.is_empty() && multi_word {
                 self.s(extra_name);
@@ -596,22 +599,21 @@ impl Printer {
                 self.print_entity_type(&entity, &inner, generic_list.as_ref());
             }
         }
-        if !as_prefix_context
-            && let Some(pc) = postfix_context.take() {
-                if matches!(
-                    entity.kind,
-                    Kind::DefaultArgumentInitializer
-                        | Kind::Initializer
-                        | Kind::PropertyWrapperBackingInitializer
-                        | Kind::PropertyWrappedFieldInitAccessor
-                        | Kind::PropertyWrapperInitFromProjectedValue
-                ) {
-                    self.s(" of ");
-                } else {
-                    self.s(" in ");
-                }
-                self.print(&pc, false);
+        if !as_prefix_context && let Some(pc) = postfix_context.take() {
+            if matches!(
+                entity.kind,
+                Kind::DefaultArgumentInitializer
+                    | Kind::Initializer
+                    | Kind::PropertyWrapperBackingInitializer
+                    | Kind::PropertyWrappedFieldInitAccessor
+                    | Kind::PropertyWrapperInitFromProjectedValue
+            ) {
+                self.s(" of ");
+            } else {
+                self.s(" in ");
             }
+            self.print(&pc, false);
+        }
         postfix_context
     }
 
@@ -2525,11 +2527,12 @@ impl Printer {
                 self.s(" to ");
                 self.print_child(n, 1);
                 if let Some(list) = n.child(2)
-                    && !list.is_empty() {
-                        self.s(" with conditional requirements: ");
-                        let list = list.clone();
-                        self.print(&list, false);
-                    }
+                    && !list.is_empty()
+                {
+                    self.s(" with conditional requirements: ");
+                    let list = list.clone();
+                    self.print(&list, false);
+                }
                 None
             }
             PackProtocolConformance => {
@@ -2705,10 +2708,11 @@ impl Printer {
         self.s(prefix);
         self.print_child(n, 0);
         if matches!(n.kind, Kind::OutlinedCopy | Kind::OutlinedConsume)
-            && let Some(sig) = n.child(1) {
-                let sig = sig.clone();
-                self.print(&sig, false);
-            }
+            && let Some(sig) = n.child(1)
+        {
+            let sig = sig.clone();
+            self.print(&sig, false);
+        }
         None
     }
 }

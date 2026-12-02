@@ -1498,7 +1498,7 @@ impl AssignAction {
             if iter_type < 0 {
                 return Ok(RES_FAIL);
             }
-            
+
             let entry_idx = if iter_type == 0 {
                 iter_base = get_first_unused(iter_base, base_tiles, &tmp_status, entries);
                 if iter_base == base_tiles.len() {
@@ -2620,9 +2620,10 @@ impl ModelRule {
             return Ok(RES_FAIL);
         }
         if let Some(qual) = &self.qualifier
-            && !qual.filter(proto, pos) {
-                return Ok(RES_FAIL);
-            }
+            && !qual.filter(proto, pos)
+        {
+            return Ok(RES_FAIL);
+        }
         let mut tmp_status: Vec<int4> = status.to_vec();
         for precond in self.preconditions.iter() {
             precond.assign_address(

@@ -136,18 +136,19 @@ fn store_conversion_preserves_every_overlapping_byte_in_both_endiannesses() {
                 "big={big}, write=({write_off:x},{write_size}), effect=({effect_off:x},{effect_size})"
             );
             if let Some(marker) = data.obank().get(effect)
-                && !marker.is_dead() {
-                    assert_ne!(marker.code(), OpCode::CPUI_INDIRECT);
-                    let ops = data.bb_ops(block);
-                    assert!(
-                        ops.iter().position(|&op| op == store)
-                            < ops.iter().position(|&op| op == effect)
-                    );
-                    assert!(
-                        ops.iter().position(|&op| op == effect)
-                            < ops.iter().position(|&op| op == reader)
-                    );
-                }
+                && !marker.is_dead()
+            {
+                assert_ne!(marker.code(), OpCode::CPUI_INDIRECT);
+                let ops = data.bb_ops(block);
+                assert!(
+                    ops.iter().position(|&op| op == store)
+                        < ops.iter().position(|&op| op == effect)
+                );
+                assert!(
+                    ops.iter().position(|&op| op == effect)
+                        < ops.iter().position(|&op| op == reader)
+                );
+            }
         }
     }
 }

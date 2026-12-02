@@ -180,9 +180,10 @@ impl Funcdata {
                 .sblocks_ref()
                 .struct_last_op_with(Some(self.bblocks_ref()), bl);
             if let Some(op) = last_op
-                && self.obank().get(op).map(|o| o.code()) == Some(OpCode::CPUI_RETURN) {
-                    ret_terminated.insert(bl);
-                }
+                && self.obank().get(op).map(|o| o.code()) == Some(OpCode::CPUI_RETURN)
+            {
+                ret_terminated.insert(bl);
+            }
         }
         self.sblocks_mut().order_blocks(sroot, &ret_terminated);
     }
@@ -669,9 +670,10 @@ impl Funcdata {
             // Last chance initializer (loopDef->getParent(), slot).
             let loop_def = self.sblocks_ref().block(wd).get_loop_def();
             if let Some(ld) = loop_def
-                && let Some(ld_parent) = self.obank().get(ld).and_then(|o| o.get_parent()) {
-                    self.find_initializer(wd, ld_parent, slot);
-                }
+                && let Some(ld_parent) = self.obank().get(ld).and_then(|o| o.get_parent())
+            {
+                self.find_initializer(wd, ld_parent, slot);
+            }
         }
         if self.sblocks_ref().block(wd).get_initialize_op().is_some() {
             let new_init = self.while_test_terminal(wd, 1 - slot);
@@ -1040,9 +1042,9 @@ impl Funcdata {
                 .expect("bb_is_do_nothing: stale op")
                 .code()
                 == OpCode::CPUI_BRANCHIND
-            {
-                return false;
-            }
+        {
+            return false;
+        }
         self.bb_has_only_markers(bb)
     }
 
@@ -1312,9 +1314,10 @@ impl Funcdata {
     pub fn branch_remove_internal(&mut self, bb: BlockId, num: int4) -> UnlaceResult<()> {
         // No decision left.
         if self.bblocks_ref().block(bb).size_out() == 2
-            && let Some(lastop) = self.bb_op_tail(bb) {
-                self.op_destroy(lastop);
-            }
+            && let Some(lastop) = self.bb_op_tail(bb)
+        {
+            self.op_destroy(lastop);
+        }
         let bbout = self.bblocks_ref().block(bb).get_out(num);
         let blocknum = self.bblocks_ref().block(bbout).get_in_index(bb);
         // Sever (one) connection.
@@ -1493,19 +1496,18 @@ impl Funcdata {
                             .get(origvn)
                             .expect("pushMultiequals")
                             .is_addr_tied();
-                        if origvn_addr_tied
-                            && let Some(oo) = out_of_op {
-                                let same_addr =
-                                    self.vbank().get(oo).expect("pushMultiequals").get_addr()
-                                        == self
-                                            .vbank()
-                                            .get(origvn)
-                                            .expect("pushMultiequals")
-                                            .get_addr();
-                                if same_addr {
-                                    neednewunique = true;
-                                }
+                        if origvn_addr_tied && let Some(oo) = out_of_op {
+                            let same_addr =
+                                self.vbank().get(oo).expect("pushMultiequals").get_addr()
+                                    == self
+                                        .vbank()
+                                        .get(origvn)
+                                        .expect("pushMultiequals")
+                                        .get_addr();
+                            if same_addr {
+                                neednewunique = true;
                             }
+                        }
                         continue;
                     }
                 }
@@ -1701,9 +1703,10 @@ impl Funcdata {
                 .expect("blockRemoveInternal: stale op")
                 .code()
                 == OpCode::CPUI_BRANCHIND
-                && let Some(idx) = self.find_jump_table_index(op) {
-                    self.remove_jump_table(idx);
-                }
+            && let Some(idx) = self.find_jump_table_index(op)
+        {
+            self.remove_jump_table(idx);
+        }
         if !unreachable {
             self.push_multiequals(bb)?; // Make sure data flow is preserved
 
@@ -2270,9 +2273,10 @@ impl Funcdata {
                 continue;
             }
             if let Some(tail) = self.bb_op_tail(bl)
-                && self.obank().get(tail).map(|o| o.get_addr()) == Some(addr) {
-                    return Some(bl);
-                }
+                && self.obank().get(tail).map(|o| o.get_addr()) == Some(addr)
+            {
+                return Some(bl);
+            }
         }
         None
     }
@@ -2452,10 +2456,11 @@ impl Funcdata {
         // transparent peel ops that become dead, but stops at live Varnodes (so the
         // recovered switch variable's def survives).
         if let Some(cmp) = head_cmp
-            && self.obank().get(cmp).is_some() {
-                let mut scratch: Vec<OpId> = Vec::new();
-                self.op_destroy_recursive(cmp, &mut scratch);
-            }
+            && self.obank().get(cmp).is_some()
+        {
+            let mut scratch: Vec<OpId> = Vec::new();
+            self.op_destroy_recursive(cmp, &mut scratch);
+        }
 
         // Build the BRANCHIND at the head's branch address over the recovered
         // switch variable (falling back to a fresh free read of `var_addr` if the
@@ -2717,9 +2722,10 @@ impl Funcdata {
             // Reverse scan: the closest-preceding def reaches `op`.
             for &bop in ops[..upper].iter().rev() {
                 if let Some(out) = self.obank().get(bop).and_then(|o| o.get_out())
-                    && matches(self, out) {
-                        return Some(out);
-                    }
+                    && matches(self, out)
+                {
+                    return Some(out);
+                }
             }
             // Move to the immediate dominator and scan its whole block.
             match self.bblocks_ref().block(block).get_immed_dom() {
@@ -3007,9 +3013,10 @@ impl Funcdata {
         // the default model must be attached at construction time exactly as the C++
         // ctor does.
         if !partial.get_func_proto().has_model()
-            && let Some(defaultfp) = partial.get_arch().default_fp().cloned() {
-                partial.get_func_proto_mut().set_model(Some(defaultfp));
-            }
+            && let Some(defaultfp) = partial.get_arch().default_fp().cloned()
+        {
+            partial.get_func_proto_mut().set_model(Some(defaultfp));
+        }
         // The ctor's `localmap->resetLocalWindow()` follows `setScope`, so the
         // partial's local scope covers the model's stack window. Without it no
         // stack location is in scope, every one is marked unmapped-unaliased, and
@@ -3261,11 +3268,7 @@ impl Funcdata {
     /// MULTIEQUAL input as in the two-way form. Calls are refused, a tied output is refused, and so
     /// is a value the block defines that is read outside the two blocks except through a successor's
     /// MULTIEQUAL. When a condition fails nothing changes and an error is returned.
-    pub fn node_split_through_switch(
-        &mut self,
-        b: BlockId,
-        inedge: int4,
-    ) -> UnlaceResult<BlockId> {
+    pub fn node_split_through_switch(&mut self, b: BlockId, inedge: int4) -> UnlaceResult<BlockId> {
         self.node_split_through_impl(b, inedge, false, false, true)
     }
 
@@ -3341,10 +3344,9 @@ impl Funcdata {
             let Some(o) = self.obank().get(op) else {
                 return Err(UnlaceError::lowlevel("nodesplit-through: stale op"));
             };
-            let branch_ok =
-                o.code() == OpCode::CPUI_BRANCH
-                    || (cbranch && o.code() == OpCode::CPUI_CBRANCH)
-                    || (switch && o.code() == OpCode::CPUI_BRANCHIND);
+            let branch_ok = o.code() == OpCode::CPUI_BRANCH
+                || (cbranch && o.code() == OpCode::CPUI_CBRANCH)
+                || (switch && o.code() == OpCode::CPUI_BRANCHIND);
             if o.is_branch() && !branch_ok {
                 return Err(UnlaceError::lowlevel(
                     "nodesplit-through: conditional branch",
@@ -3645,7 +3647,7 @@ impl Funcdata {
                 _ => {
                     let s = self.sblocks_ref().sub_block(r, 0)?;
                     r = s
-                },
+                }
             }
         }
     }
@@ -4047,9 +4049,10 @@ impl Funcdata {
         let mut edges = Vec::new();
         for i in 0..n {
             if let Some(iv) = d.get_in(i)
-                && self.returndup_value_is_const(iv) {
-                    edges.push(i);
-                }
+                && self.returndup_value_is_const(iv)
+            {
+                edges.push(i);
+            }
         }
         edges
     }
@@ -4255,9 +4258,9 @@ impl Funcdata {
                 .get(jumpop)
                 .expect("spliceBlockBasic")
                 .is_branch()
-            {
-                self.op_destroy(jumpop);
-            }
+        {
+            self.op_destroy(jumpop);
+        }
 
         if !self.bb_empty_op(outbl) {
             // Check for MULTIEQUALs at the head of -outbl-.
@@ -4905,9 +4908,10 @@ impl Funcdata {
             return;
         }
         if let Some(li) = last_indirect
-            && let Some(o) = self.obank_mut().get_mut(li) {
-                o.set_no_indirect_collapse();
-            }
+            && let Some(o) = self.obank_mut().get_mut(li)
+        {
+            o.set_no_indirect_collapse();
+        }
     }
 
     /// C++ `ActionRestructureVarnode::protectSwitchPaths` (`coreaction.cc:2320`):

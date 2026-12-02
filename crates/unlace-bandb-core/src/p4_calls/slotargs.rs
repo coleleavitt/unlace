@@ -351,12 +351,11 @@ pub fn backed(data: &Funcdata, call_op: OpId, proto: &FuncProto) -> bool {
                 };
                 if let Some(slot) = slot
                     && walk.mark(slot, size, true)
-                        && let Some((reg, reg_size)) = stored_register(data, op_id, value)
-                            && proto.has_effect(&reg, reg_size)
-                                == crate::fspec::effect_type::UNAFFECTED
-                            {
-                                walk.saves.push((slot, size, reg, reg_size));
-                            }
+                    && let Some((reg, reg_size)) = stored_register(data, op_id, value)
+                    && proto.has_effect(&reg, reg_size) == crate::fspec::effect_type::UNAFFECTED
+                {
+                    walk.saves.push((slot, size, reg, reg_size));
+                }
                 continue;
             }
             _ => {}
@@ -389,11 +388,13 @@ pub fn backed(data: &Funcdata, call_op: OpId, proto: &FuncProto) -> bool {
             continue;
         }
         if let Some(o) = data.vbank().get(out)
-            && o.get_space().get_type() == spacetype::IPTR_PROCESSOR && !walk.saves.is_empty() {
-                let (written, wsize) = (o.get_addr().clone(), o.get_size());
-                walk.saves
-                    .retain(|(_, _, reg, size)| !overlaps(&written, wsize, reg, *size));
-            }
+            && o.get_space().get_type() == spacetype::IPTR_PROCESSOR
+            && !walk.saves.is_empty()
+        {
+            let (written, wsize) = (o.get_addr().clone(), o.get_size());
+            walk.saves
+                .retain(|(_, _, reg, size)| !overlaps(&written, wsize, reg, *size));
+        }
     }
     if let Some(at_entry) = entry {
         for &(slot, size, _, _) in &walk.saves {

@@ -1688,9 +1688,10 @@ fn carries_an_integer(data: &Funcdata, vn: VarnodeId) -> bool {
 fn reader_class(data: &Funcdata, call: OpId, slot: int4) -> Option<Class> {
     let fc = data.get_call_specs(data.get_call_specs_index(call)?);
     if let Some(param) = fc.proto().get_param(slot - 1)
-        && param.is_type_locked() {
-            return param.get_type().and_then(|t| class_of(t));
-        }
+        && param.is_type_locked()
+    {
+        return param.get_type().and_then(|t| class_of(t));
+    }
     stated_argument_type(data, fc, slot).and_then(|t| class_of(t))
 }
 

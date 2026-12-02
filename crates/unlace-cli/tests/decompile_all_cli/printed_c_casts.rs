@@ -1331,9 +1331,11 @@ fn without_variable_sources(output: &str) -> String {
             if let Some((name, source)) = content
                 .strip_prefix("  // ")
                 .and_then(|s| s.split_once(": "))
-                && parameters.contains(name) && storage(source) {
-                    return None;
-                }
+                && parameters.contains(name)
+                && storage(source)
+            {
+                return None;
+            }
             if let Some(captures) = declaration.captures(content) {
                 let decl = &captures["decl"];
                 let statement = matches!(
@@ -2164,7 +2166,8 @@ fn castsign_leaves_a_locked_declaration_alone() {
 /// line in the binary and the round trip when the map is refused.
 /// `structheadless` is held off: it gives `wide_cmp`'s `void *` a synthesized
 /// record for its two byte reads (0x11 and 0x13), so no subscript is left to
-/// check there.
+/// check there. `structsynth` is held off for the same reason: it gives
+/// `rd_via`'s `int *` a record for its reads at 0, 6 and 9.
 #[test]
 fn a_pointer_plus_whole_elements_round_trips_through_the_printed_c() {
     let fx = repo_root().join("crates/unlace-analysis/tests/fixtures");
@@ -2202,6 +2205,9 @@ fn a_pointer_plus_whole_elements_round_trips_through_the_printed_c() {
                 arm,
                 "--option",
                 "structheadless",
+                "off",
+                "--option",
+                "structsynth",
                 "off",
             ];
             let (stdout, stderr, ok) = run_unlace(&args);

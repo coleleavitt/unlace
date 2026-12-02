@@ -303,9 +303,10 @@ pub trait CastStrategy {
                 return false;
             }
             if let Some(lone) = ctx.vn_lone_descend(outvn)
-                && !ctx.op_inherits_sign(lone) {
-                    return false;
-                }
+                && !ctx.op_inherits_sign(lone)
+            {
+                return false;
+            }
         }
 
         ctx.vn_set_unsigned_print(vn);
@@ -836,16 +837,15 @@ impl CastStrategy for CastStrategyC {
                     }
                 }
             }
-            type_metatype::TYPE_CODE
-                if curbase.get_metatype() == type_metatype::TYPE_CODE => {
-                    // Don't cast between function pointer and generic code pointer
-                    if code_prototype_is_null(&reqbase) {
-                        return None;
-                    }
-                    if code_prototype_is_null(&curbase) {
-                        return None;
-                    }
+            type_metatype::TYPE_CODE if curbase.get_metatype() == type_metatype::TYPE_CODE => {
+                // Don't cast between function pointer and generic code pointer
+                if code_prototype_is_null(&reqbase) {
+                    return None;
                 }
+                if code_prototype_is_null(&curbase) {
+                    return None;
+                }
+            }
             _ => {}
         }
 
@@ -1142,16 +1142,15 @@ fn java_cast_standard(
                 }
             }
         }
-        type_metatype::TYPE_CODE
-            if curbase.get_metatype() == type_metatype::TYPE_CODE => {
-                // Don't cast between function pointer and generic code pointer
-                if code_prototype_is_null(reqbase) {
-                    return None;
-                }
-                if code_prototype_is_null(curbase) {
-                    return None;
-                }
+        type_metatype::TYPE_CODE if curbase.get_metatype() == type_metatype::TYPE_CODE => {
+            // Don't cast between function pointer and generic code pointer
+            if code_prototype_is_null(reqbase) {
+                return None;
             }
+            if code_prototype_is_null(curbase) {
+                return None;
+            }
+        }
         _ => {}
     }
 

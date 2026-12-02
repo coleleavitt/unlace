@@ -29,27 +29,28 @@ impl PrintC {
         // CALLOTHER; 0 otherwise.
         let mut size = 0i32;
         if let Some(o) = fd.obank().get(op)
-            && o.code() == OpCode::CPUI_CALLOTHER {
-                let userind = o
-                    .get_in(0)
-                    .and_then(|c| fd.vbank().get(c))
-                    .map(|cvn| cvn.get_offset())
-                    .unwrap_or(0);
-                let out_size = o
-                    .get_out()
+            && o.code() == OpCode::CPUI_CALLOTHER
+        {
+            let userind = o
+                .get_in(0)
+                .and_then(|c| fd.vbank().get(c))
+                .map(|cvn| cvn.get_offset())
+                .unwrap_or(0);
+            let out_size = o
+                .get_out()
+                .and_then(|x| fd.vbank().get(x))
+                .map(|x| x.get_size());
+            let in2_size = if o.num_input() > 2 {
+                o.get_in(2)
                     .and_then(|x| fd.vbank().get(x))
-                    .map(|x| x.get_size());
-                let in2_size = if o.num_input() > 2 {
-                    o.get_in(2)
-                        .and_then(|x| fd.vbank().get(x))
-                        .map(|x| x.get_size())
-                } else {
-                    None
-                };
-                if let Some(u) = arch.userops.get_op(userind as u32) {
-                    size = u.extract_annotation_size(out_size, in2_size);
-                }
+                    .map(|x| x.get_size())
+            } else {
+                None
+            };
+            if let Some(u) = arch.userops.get_op(userind as u32) {
+                size = u.extract_annotation_size(out_size, in2_size);
             }
+        }
 
         // entry = symScope->queryContainer(addr, size||1, op->getAddr()).  The
         // `map addr` global Symbol lives in the architecture's global scope, which
@@ -89,39 +90,41 @@ impl PrintC {
                     let composite = st.get_array_base().is_some_and(|elem| {
                         matches!(elem.get_metatype(), TYPE_ARRAY | TYPE_STRUCT | TYPE_UNION)
                     });
-                    if st.get_metatype() == TYPE_ARRAY && !composite
-                        && let Some(elem) = st.get_array_base() {
-                            let elsize = elem.get_align_size().max(1);
-                            if sym_off >= 0
-                                && (sym_off % elsize) == 0
-                                && size == elem.get_size()
-                                && st.get_size() >= elsize
-                            {
-                                let index = sym_off / elsize;
-                                self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
-                                self.push_atom(&Atom::with_op_vn(
-                                    name,
-                                    TagType::VarToken,
-                                    color,
-                                    op_key(op),
-                                    vn_key(vn),
-                                ));
-                                // C++ `pushPartialSymbol` ARRAY arm: the subscript
-                                // index renders via `push_integer(el, 0, (el < 0),
-                                // syntax, 0, op, 0)` (printc.cc:2132) — the
-                                // `val<=10 -> dec` / `mostNaturalBase` hex/dec rule,
-                                // not an unconditional decimal.
-                                let sign = index < 0;
-                                self.push_constant_ir_fmt_sign(
-                                    index as uintb,
-                                    0,
-                                    op,
-                                    display_format::NONE,
-                                    sign,
-                                );
-                                return;
-                            }
+                    if st.get_metatype() == TYPE_ARRAY
+                        && !composite
+                        && let Some(elem) = st.get_array_base()
+                    {
+                        let elsize = elem.get_align_size().max(1);
+                        if sym_off >= 0
+                            && (sym_off % elsize) == 0
+                            && size == elem.get_size()
+                            && st.get_size() >= elsize
+                        {
+                            let index = sym_off / elsize;
+                            self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
+                            self.push_atom(&Atom::with_op_vn(
+                                name,
+                                TagType::VarToken,
+                                color,
+                                op_key(op),
+                                vn_key(vn),
+                            ));
+                            // C++ `pushPartialSymbol` ARRAY arm: the subscript
+                            // index renders via `push_integer(el, 0, (el < 0),
+                            // syntax, 0, op, 0)` (printc.cc:2132) — the
+                            // `val<=10 -> dec` / `mostNaturalBase` hex/dec rule,
+                            // not an unconditional decimal.
+                            let sign = index < 0;
+                            self.push_constant_ir_fmt_sign(
+                                index as uintb,
+                                0,
+                                op,
+                                display_format::NONE,
+                                sign,
+                            );
+                            return;
                         }
+                    }
                     if self.push_partial_symbol_ir(
                         fd,
                         arch,
@@ -296,46 +299,46 @@ impl PrintC {
                 if !v.is_synthetic_literal()
                     && off != 0
                     && !crate::elemptr::reaches_element_pointer(fd, vn)
-                    && let Some(sub) = ct.get_ptr_to() {
-                        // (unlace `cfstrings`) An entry reads as its string whatever its type,
-                        // and so does a literal (unlace `cstringconst`).
-                        let sub = if sub.is_char_print() {
-                            Some(sub)
+                    && let Some(sub) = ct.get_ptr_to()
+                {
+                    // (unlace `cfstrings`) An entry reads as its string whatever its type,
+                    // and so does a literal (unlace `cstringconst`).
+                    let sub = if sub.is_char_print() {
+                        Some(sub)
+                    } else {
+                        cfstring_char(arch, off)
+                            .or_else(|| crate::cstringconst::literal_char(arch, off, ct.get_size()))
+                    };
+                    if let Some(sub) = sub {
+                        // point = op->getAddr() (the using op's address; used only
+                        // by a segmented resolver — flat spaces ignore it).
+                        let point = fd
+                            .obank()
+                            .get(op)
+                            .map(|o| o.get_addr().clone())
+                            .unwrap_or_default();
+                        // (unlace `elemptr`) A table indexed by a computed value
+                        // prints as a literal only when the index cannot run
+                        // past it.
+                        let bound = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
+                            crate::elemptr::literal_index_bound(fd, op, vn)
                         } else {
-                            cfstring_char(arch, off).or_else(|| {
-                                crate::cstringconst::literal_char(arch, off, ct.get_size())
-                            })
+                            None
                         };
-                        if let Some(sub) = sub {
-                            // point = op->getAddr() (the using op's address; used only
-                            // by a segmented resolver — flat spaces ignore it).
-                            let point = fd
-                                .obank()
-                                .get(op)
-                                .map(|o| o.get_addr().clone())
-                                .unwrap_or_default();
-                            // (unlace `elemptr`) A table indexed by a computed value
-                            // prints as a literal only when the index cannot run
-                            // past it.
-                            let bound = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
-                                crate::elemptr::literal_index_bound(fd, op, vn)
-                            } else {
-                                None
-                            };
-                            if self.push_ptr_char_constant_ir(
-                                arch,
-                                off,
-                                ct.get_size(),
-                                &sub,
-                                &point,
-                                op,
-                                vn,
-                                bound,
-                            ) {
-                                return;
-                            }
+                        if self.push_ptr_char_constant_ir(
+                            arch,
+                            off,
+                            ct.get_size(),
+                            &sub,
+                            &point,
+                            op,
+                            vn,
+                            bound,
+                        ) {
+                            return;
                         }
                     }
+                }
                 // C++ `pushConstant` TYPE_PTR/TYPE_PTRREL arm (printc.cc:1842-1880).
                 // After the `pushPtrCharConstant` string short-circuit (above) and
                 // the TYPE_CODE function-name sub-arm (a documented LOSS) fail, the
@@ -372,22 +375,23 @@ impl PrintC {
                                 || self.options.header_carries_types
                                 || to.get_metatype() == crate::dtype::type_metatype::TYPE_VOID)
                     })
-                    && let Some(expression) = self.named_globals.object_address(fd, arch, off) {
-                        if !self.options.nocasts {
-                            self.push_cast_open(&ct, op);
-                        }
-                        self.push_atom(&Atom::with_op_vn(
-                            expression,
-                            TagType::VarToken,
-                            crate::printlanguage::SyntaxHighlight::var_color,
-                            op_key(op),
-                            vn_key(vn),
-                        ));
-                        if !self.options.nocasts {
-                            self.push_cast_close(&ct);
-                        }
-                        return;
+                    && let Some(expression) = self.named_globals.object_address(fd, arch, off)
+                {
+                    if !self.options.nocasts {
+                        self.push_cast_open(&ct, op);
                     }
+                    self.push_atom(&Atom::with_op_vn(
+                        expression,
+                        TagType::VarToken,
+                        crate::printlanguage::SyntaxHighlight::var_color,
+                        op_key(op),
+                        vn_key(vn),
+                    ));
+                    if !self.options.nocasts {
+                        self.push_cast_close(&ct);
+                    }
+                    return;
+                }
                 if let Some(addr) = (!v.is_synthetic_literal())
                     .then(|| self.globalref.decide(fd, arch, vn, op, off, &ct))
                     .flatten()
@@ -414,18 +418,19 @@ impl PrintC {
             // (unlace `cstringconst`) A constant at the start of a literal that a
             // call takes as an argument its prototype does not declare a scalar
             // reads as the literal.
-            if !v.is_synthetic_literal() && self.out_lang == crate::lang::OutLang::C
+            if !v.is_synthetic_literal()
+                && self.out_lang == crate::lang::OutLang::C
                 && let Some(sub) = crate::cstringconst::call_literal_char(arch, fd, op, vn, off, sz)
-                {
-                    let point = fd
-                        .obank()
-                        .get(op)
-                        .map(|o| o.get_addr().clone())
-                        .unwrap_or_default();
-                    if self.push_ptr_char_constant_ir(arch, off, sz, &sub, &point, op, vn, None) {
-                        return;
-                    }
+            {
+                let point = fd
+                    .obank()
+                    .get(op)
+                    .map(|o| o.get_addr().clone())
+                    .unwrap_or_default();
+                if self.push_ptr_char_constant_ir(arch, off, sz, &sub, &point, op, vn, None) {
+                    return;
                 }
+            }
             // Integer path.  Inside `push_integer` (printc.cc:1376) the varnode
             // high's equate-Symbol format OVERRIDES the read-facing type's format
             // when present.  So: equate-Symbol format wins; otherwise the
@@ -570,43 +575,44 @@ impl PrintC {
                 // `PrintC::pushSymbolDetail`'s array branch).
                 if let Some(st) = &sym_type
                     && st.get_metatype() == crate::dtype::type_metatype::TYPE_ARRAY
-                        && let Some(elem) = st.get_array_base() {
-                            // C++ `TypeArray::getSubEntry` (type.cc:1430-1434)
-                            // strides by the element's *aligned* size, not its raw
-                            // size: e.g. a 10-byte `float10` occupies 16 bytes per
-                            // element, so `ldarr[1]` lives at byte offset 0x10.
-                            let elsize = elem.get_align_size().max(1);
-                            // The access maps to element `index` when it lies
-                            // within the array and the offset divides the element.
-                            if sym_off >= 0 && (sym_off % elsize) == 0 && st.get_size() > elsize {
-                                let index = sym_off / elsize;
-                                // `name[index]` via the subscript op-token.
-                                self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
-                                self.push_atom(&Atom::with_op_vn(
-                                    name,
-                                    TagType::VarToken,
-                                    crate::printlanguage::SyntaxHighlight::var_color,
-                                    op_key(op),
-                                    vn_key(vn),
-                                ));
-                                // C++ `pushPartialSymbol` ARRAY arm renders the index
-                                // via `push_integer(el, 0, (el < 0), syntax, 0, op, 0)`
-                                // (printc.cc:2132), so the subscript follows the
-                                // `val<=10 -> dec` / `mostNaturalBase` hex/dec rule —
-                                // not an unconditional decimal.  Without this an index
-                                // whose natural base is 16 (e.g. `arr[0xb]`) lost the
-                                // oracle's hex rendering.
-                                let sign = index < 0;
-                                self.push_constant_ir_fmt_sign(
-                                    index as uintb,
-                                    0,
-                                    op,
-                                    display_format::NONE,
-                                    sign,
-                                );
-                                return;
-                            }
-                        }
+                    && let Some(elem) = st.get_array_base()
+                {
+                    // C++ `TypeArray::getSubEntry` (type.cc:1430-1434)
+                    // strides by the element's *aligned* size, not its raw
+                    // size: e.g. a 10-byte `float10` occupies 16 bytes per
+                    // element, so `ldarr[1]` lives at byte offset 0x10.
+                    let elsize = elem.get_align_size().max(1);
+                    // The access maps to element `index` when it lies
+                    // within the array and the offset divides the element.
+                    if sym_off >= 0 && (sym_off % elsize) == 0 && st.get_size() > elsize {
+                        let index = sym_off / elsize;
+                        // `name[index]` via the subscript op-token.
+                        self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
+                        self.push_atom(&Atom::with_op_vn(
+                            name,
+                            TagType::VarToken,
+                            crate::printlanguage::SyntaxHighlight::var_color,
+                            op_key(op),
+                            vn_key(vn),
+                        ));
+                        // C++ `pushPartialSymbol` ARRAY arm renders the index
+                        // via `push_integer(el, 0, (el < 0), syntax, 0, op, 0)`
+                        // (printc.cc:2132), so the subscript follows the
+                        // `val<=10 -> dec` / `mostNaturalBase` hex/dec rule —
+                        // not an unconditional decimal.  Without this an index
+                        // whose natural base is 16 (e.g. `arr[0xb]`) lost the
+                        // oracle's hex rendering.
+                        let sign = index < 0;
+                        self.push_constant_ir_fmt_sign(
+                            index as uintb,
+                            0,
+                            op,
+                            display_format::NONE,
+                            sign,
+                        );
+                        return;
+                    }
+                }
                 // Scalar partial-cover access (C++ `pushSymbolDetail`,
                 // printlanguage.cc:256-258): when a Varnode reads only PART of a
                 // mapped SCALAR Symbol — `symboloff + vn->getSize() <=
@@ -730,32 +736,39 @@ impl PrintC {
         let mut size = v.get_size();
         let mut stack_pointer_storage = false;
         if let Some(h) = v.get_high()
-            && let Some(hv) = fd.high_bank().get(h) {
-                for i in 0..hv.num_instances() {
-                    let ivn = hv.get_instance(i);
-                    if let Some(iv) = fd.vbank().get(ivn)
-                        && iv.is_spacebase() && iv.is_input() && iv.is_unaffected() {
-                            loc = iv.get_addr().clone();
-                            size = iv.get_size();
-                            stack_pointer_storage = true;
-                            break;
-                        }
+            && let Some(hv) = fd.high_bank().get(h)
+        {
+            for i in 0..hv.num_instances() {
+                let ivn = hv.get_instance(i);
+                if let Some(iv) = fd.vbank().get(ivn)
+                    && iv.is_spacebase()
+                    && iv.is_input()
+                    && iv.is_unaffected()
+                {
+                    loc = iv.get_addr().clone();
+                    size = iv.get_size();
+                    stack_pointer_storage = true;
+                    break;
                 }
             }
-        if !stack_pointer_storage && !renders_as_global(&loc, size)
+        }
+        if !stack_pointer_storage
+            && !renders_as_global(&loc, size)
             && let Some(h) = v.get_high()
-                && let Some(hv) = fd.high_bank().get(h) {
-                    for i in 0..hv.num_instances() {
-                        let ivn = hv.get_instance(i);
-                        if let Some(iv) = fd.vbank().get(ivn)
-                            && iv.is_addr_tied() && renders_as_global(iv.get_addr(), iv.get_size())
-                            {
-                                loc = iv.get_addr().clone();
-                                size = iv.get_size();
-                                break;
-                            }
-                    }
+            && let Some(hv) = fd.high_bank().get(h)
+        {
+            for i in 0..hv.num_instances() {
+                let ivn = hv.get_instance(i);
+                if let Some(iv) = fd.vbank().get(ivn)
+                    && iv.is_addr_tied()
+                    && renders_as_global(iv.get_addr(), iv.get_size())
+                {
+                    loc = iv.get_addr().clone();
+                    size = iv.get_size();
+                    break;
                 }
+            }
+        }
         let name = match if stack_pointer_storage {
             unlace_storage_location_name(&loc)
         } else {
@@ -824,19 +837,21 @@ impl PrintC {
             .and_then(|o| o.get_in(1))
             .and_then(|v| fd.vbank().get(v))
             .is_some_and(|v| v.is_constant());
-        if !valueon && constant_offset && self.out_lang() == crate::lang::OutLang::C
+        if !valueon
+            && constant_offset
+            && self.out_lang() == crate::lang::OutLang::C
             && let Some(address) = loc
                 .as_ref()
                 .and_then(|loc| crate::callerstack::address(arch, fd, loc, ptr_size))
-            {
-                self.push_atom(&Atom::with_op(
-                    address,
-                    TagType::VarToken,
-                    crate::printlanguage::SyntaxHighlight::special_color,
-                    op_key(op),
-                ));
-                return;
-            }
+        {
+            self.push_atom(&Atom::with_op(
+                address,
+                TagType::VarToken,
+                crate::printlanguage::SyntaxHighlight::special_color,
+                op_key(op),
+            ));
+            return;
+        }
         let name = loc.and_then(|loc| unlace_unnamed_location_name(arch, &loc, ptr_size));
         let name = match name {
             Some(n) => n,
@@ -1123,10 +1138,11 @@ impl PrintC {
             let mut arrayvalue = false;
             // The '&' is dropped if the field is an array.
             if let Some(ft) = &fieldtype
-                && ft.get_metatype() == crate::dtype::type_metatype::TYPE_ARRAY {
-                    arrayvalue = valueon; // If printing value, use [0]
-                    valueon = true; // Don't print &
-                }
+                && ft.get_metatype() == crate::dtype::type_metatype::TYPE_ARRAY
+            {
+                arrayvalue = valueon; // If printing value, use [0]
+                valueon = true; // Don't print &
+            }
             let field_atom = Atom::field(
                 fieldname,
                 TagType::FieldToken,
@@ -1288,49 +1304,51 @@ impl PrintC {
             // off==0 + printing-ptr) so every other symbol reference renders
             // EXACTLY as before — the XML datatest corpus never reaches this branch
             // with a readonly char-array spacebase symbol.
-            if sym_off == 0 && !arrayvalue
-                && let Some(st) = &sym_type {
-                    // (unlace `cfstrings`) A `__cfstring` entry reads as its string.
-                    let cfstr = if valueon {
-                        None
-                    } else {
-                        cfstring_char(arch, in1const)
-                    };
-                    if (st.get_metatype() == crate::dtype::type_metatype::TYPE_ARRAY
-                        || cfstr.is_some())
-                        && let Some(elem) = cfstr.or_else(|| st.get_array_base())
-                            && elem.is_char_print() {
-                                let point = fd
-                                    .obank()
-                                    .get(op)
-                                    .map(|o| o.get_addr().clone())
-                                    .unwrap_or_default();
-                                if self.push_ptr_char_constant_ir(
-                                    arch,
-                                    in1const,
-                                    ptr_size,
-                                    &elem,
-                                    &point,
-                                    op,
-                                    in1.unwrap_or_default(),
-                                    None,
-                                ) {
-                                    return;
-                                }
-                            }
+            if sym_off == 0
+                && !arrayvalue
+                && let Some(st) = &sym_type
+            {
+                // (unlace `cfstrings`) A `__cfstring` entry reads as its string.
+                let cfstr = if valueon {
+                    None
+                } else {
+                    cfstring_char(arch, in1const)
+                };
+                if (st.get_metatype() == crate::dtype::type_metatype::TYPE_ARRAY || cfstr.is_some())
+                    && let Some(elem) = cfstr.or_else(|| st.get_array_base())
+                    && elem.is_char_print()
+                {
+                    let point = fd
+                        .obank()
+                        .get(op)
+                        .map(|o| o.get_addr().clone())
+                        .unwrap_or_default();
+                    if self.push_ptr_char_constant_ir(
+                        arch,
+                        in1const,
+                        ptr_size,
+                        &elem,
+                        &point,
+                        op,
+                        in1.unwrap_or_default(),
+                        None,
+                    ) {
+                        return;
+                    }
                 }
+            }
 
             if self.out_lang == crate::lang::OutLang::C
                 && let Some(address) =
                     spacebase_unnamed_address(arch, fd, op, &ct, in1const, ptr_size)
-                {
-                    match ptrsub_value_access(fd, op, valueon && !arrayvalue) {
-                        Some((value, write)) => self
-                            .named_globals
-                            .record_access(fd, arch, &address, value, write, !write, &name),
-                        None => self.named_globals.record(fd, arch, &address, &name),
-                    }
+            {
+                match ptrsub_value_access(fd, op, valueon && !arrayvalue) {
+                    Some((value, write)) => self
+                        .named_globals
+                        .record_access(fd, arch, &address, value, write, !write, &name),
+                    None => self.named_globals.record(fd, arch, &address, &name),
                 }
+            }
 
             if !valueon {
                 // EMIT  &name  (printc.cc:1095)
@@ -1354,42 +1372,42 @@ impl PrintC {
                     .is_some_and(|ty| ty.get_metatype() == crate::dtype::type_metatype::TYPE_CODE)
                     && let Some(address) =
                         spacebase_unnamed_address(arch, fd, op, &ct, in1const, ptr_size)
-                    {
-                        let point = fd
-                            .obank()
-                            .get(op)
-                            .map(|o| o.get_addr().clone())
-                            .unwrap_or_default();
-                        let prefix = if self.out_lang == crate::lang::OutLang::Rust {
-                            crate::rustfuncptr::prefix(
-                                fd,
-                                arch,
-                                &address,
-                                &point,
-                                &name,
-                                self.context.namespace_strategy(),
-                            )
-                        } else {
-                            crate::funcptrnames::prefix(
-                                fd,
-                                arch,
-                                &address,
-                                &point,
-                                &name,
-                                self.context.namespace_strategy(),
-                            )
-                        };
-                        if let Some(prefix) = prefix {
-                            for scope in prefix {
-                                self.push_op(&tokens::SCOPE, None);
-                                self.push_atom(&Atom::syntax(
-                                    scope,
-                                    TagType::Syntax,
-                                    crate::printlanguage::SyntaxHighlight::global_color,
-                                ));
-                            }
+                {
+                    let point = fd
+                        .obank()
+                        .get(op)
+                        .map(|o| o.get_addr().clone())
+                        .unwrap_or_default();
+                    let prefix = if self.out_lang == crate::lang::OutLang::Rust {
+                        crate::rustfuncptr::prefix(
+                            fd,
+                            arch,
+                            &address,
+                            &point,
+                            &name,
+                            self.context.namespace_strategy(),
+                        )
+                    } else {
+                        crate::funcptrnames::prefix(
+                            fd,
+                            arch,
+                            &address,
+                            &point,
+                            &name,
+                            self.context.namespace_strategy(),
+                        )
+                    };
+                    if let Some(prefix) = prefix {
+                        for scope in prefix {
+                            self.push_op(&tokens::SCOPE, None);
+                            self.push_atom(&Atom::syntax(
+                                scope,
+                                TagType::Syntax,
+                                crate::printlanguage::SyntaxHighlight::global_color,
+                            ));
                         }
                     }
+                }
                 // off == 0: pushSymbol(symbol, 0, op) — the bare name.
                 let atom = match in1 {
                     Some(vn) => Atom::with_op_vn(

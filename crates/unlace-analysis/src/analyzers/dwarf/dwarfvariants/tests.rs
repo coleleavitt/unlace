@@ -57,9 +57,10 @@ impl Tree {
         self.next += 1;
         d.parent = parent;
         if let Some(p) = parent
-            && let Some(pd) = self.dies.get_mut(&p) {
-                pd.children.push(off);
-            }
+            && let Some(pd) = self.dies.get_mut(&p)
+        {
+            pd.children.push(off);
+        }
         self.dies.insert(off, d);
         off
     }

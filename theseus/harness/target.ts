@@ -303,12 +303,25 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     const dirty = await run(["git", "diff", "--name-only"], { cwd: checkout, tail: 10000 });
     const crates = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").map((p) => p.match(/^crates\/([^/]+)\//)?.[1]).filter((c): c is string => !!c))];
     let ok = r.ok;
+    // unlace formats with rustfmt before every commit; a worker has no shell to run it.
+    // Only new differences count: main already differs from rustfmt in places.
+    const rustFiles = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").filter((p) => p.endsWith(".rs") && existsSync(join(checkout, p))))];
+    for (const f of rustFiles) {
+      const fmt = ["rustfmt", "--edition", "2024", "--config", "style_edition=2024", "--check"];
+      const mine = await run([...fmt, f], { cwd: checkout, tail: 400 });
+      const theirs = await run(["sh", "-c", `git show main:${f} 2>/dev/null | ${fmt.join(" ")}`], { cwd: checkout, tail: 400 });
+      const hunks = (o: string) => o.split("\n").filter((l) => l.startsWith("Diff in")).length;
+      if (hunks(mine.output) > hunks(theirs.output)) {
+        ok = false;
+        lines.push(`rustfmt: ${f} has ${hunks(mine.output)} differences from rustfmt, main has ${hunks(theirs.output)}; lay out your new code as rustfmt does:`, ...mine.output.split("\n").slice(0, 40));
+      }
+    }
     for (const c of crates) {
       const u = await run(["cargo", "test", "-p", c, "--lib"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
       ok &&= u.ok;
       lines.push(`unit tests of ${c}:`, ...u.output.split("\n").filter((l) => /FAILED|panicked|test result|assertion|left:|right:/.test(l)).slice(-12));
     }
-    return { ok, output: lines.slice(-60).join("\n") };
+    return { ok, output: lines.slice(-120).join("\n") };
   },
   cases(n, seed, { boost }) {
     return sample(n, seed, boost).map((c) => ({ id: c.id, input: c, features: c.features }));

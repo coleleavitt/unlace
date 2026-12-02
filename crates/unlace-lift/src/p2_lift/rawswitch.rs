@@ -354,7 +354,11 @@ fn match_reg_copy(w: &Window, end: isize) -> Option<(isize, u8, u8)> {
         _ => (end - 2, 0),
     };
     let (r, m) = (reg(modrm >> 3, rex & 4 != 0), reg(modrm, rex & 1 != 0));
-    Some(if op == 0x89 { (start, r, m) } else { (start, m, r) })
+    Some(if op == 0x89 {
+        (start, r, m)
+    } else {
+        (start, m, r)
+    })
 }
 
 /// The `rawswitch` model: a table matched from its instructions.

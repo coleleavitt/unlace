@@ -631,12 +631,6 @@ impl PrintC {
         }
     }
 
-    /// (unlace `partialaccess`) A plain store or copy of a width C has no scalar
-    /// for, into bytes no member names, as `memset`/`memcpy` of exactly those
-    /// bytes. The source is a constant whose bytes are all equal, the same kind
-    /// of piece, or a variable; a whole array variable takes a copy out of such a
-    /// piece the same way. Anything else (an intrinsic, an expression) declines
-    /// and the statement keeps its assignment.
     /// (unlace `partialaccess`) `v = CONCAT44(((T *)&v)[1], x)` as the store it is,
     /// `*(T *)&v = x` ([`crate::halfstore`]).
     pub(super) fn emit_half_store(&mut self, fd: &Funcdata, arch: &Architecture, op: OpId) -> bool {
@@ -683,9 +677,11 @@ impl PrintC {
         let Some(operation) = fd.obank().get(op) else {
             return false;
         };
-        let (Some(input), Some(output), Some(shift)) =
-            (operation.get_in(0), operation.get_out(), operation.get_in(1))
-        else {
+        let (Some(input), Some(output), Some(shift)) = (
+            operation.get_in(0),
+            operation.get_out(),
+            operation.get_in(1),
+        ) else {
             return false;
         };
         let (Some(iv), Some(ov), Some(sv)) = (
@@ -763,7 +759,8 @@ impl PrintC {
         };
         let size = ov.get_size();
         let types = arch.types();
-        let Some(value) = crate::partialaccess::padded_value_type(size, types.get_size_of_pointer())
+        let Some(value) =
+            crate::partialaccess::padded_value_type(size, types.get_size_of_pointer())
         else {
             return false;
         };
@@ -774,16 +771,12 @@ impl PrintC {
         {
             return false;
         }
-        let Some((name, walk, off)) = self
-            .piece_walk(fd, arch, out, op, -1, false)
-            .and_then(|(n, w)| match w.stack.last() {
-                Some(&PartialEntry::Unnamed(off, s)) if s == size && w.finalcast.is_none() => {
-                    Some((n, w, off))
-                }
-                _ => None,
-            })
-        else {
+        let Some((name, walk)) = self.piece_walk(fd, arch, out, op, -1, false) else {
             return false;
+        };
+        let off = match walk.stack.last() {
+            Some(&PartialEntry::Unnamed(off, s)) if s == size && walk.finalcast.is_none() => off,
+            _ => return false,
         };
         let key = Some(op_key(op));
         self.push_op(&tokens::FUNCTION_CALL, key);
@@ -803,6 +796,12 @@ impl PrintC {
         true
     }
 
+    /// (unlace `partialaccess`) A plain store or copy of a width C has no scalar
+    /// for, into bytes no member names, as `memset`/`memcpy` of exactly those
+    /// bytes. The source is a constant whose bytes are all equal, the same kind
+    /// of piece, or a variable; a whole array variable takes a copy out of such a
+    /// piece the same way. Anything else (an intrinsic, an expression) declines
+    /// and the statement keeps its assignment.
     pub(super) fn emit_wide_copy(&mut self, fd: &Funcdata, arch: &Architecture, op: OpId) -> bool {
         use crate::dtype::type_metatype;
         use crate::partialaccess::is_scalar_width;

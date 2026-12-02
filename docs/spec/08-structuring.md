@@ -179,10 +179,13 @@ tail drops the tail to one out-edge: the exit block has been absorbed, so
 `rule_block_do_while` can never match, and the loop leaves through its other
 exit, as `while( true ) { ...; if (!c) { *out = v; return 0; } } return -4;`.
 So `on` and `counted` both also defer a live loop tail whose two out-edges are
-the back edge to its head and the loop's exit block
-(`blockaction.rs (ifnoexit_is_exiting_tail)`). The other exits fold first,
+the back edge to its head and the loop's exit block. The other exits fold first,
 the body collapses, and the loop prints as
-`do { ... } while (c); *out = v; return 0;`.
+`do { ... } while (c); *out = v; return 0;`. The deferred components are
+collected once per scan, from the recorded loop bodies, by resolving each head,
+exit and tail to its current component (`blockaction.rs (ifnoexit_deferred)`):
+the scan folds nothing until it stops, so the set holds for all of it, and a
+scan costs one pass over the loop bodies instead of one per component.
 
 **`loopcontinue` — preserve secondary latches before greedy loop folding.**
 A single-entry natural loop can have several back-edges to the same head:
@@ -881,7 +884,12 @@ entries are virtualized); a structural false positive — a high-in-degree
 merge the natural-loop walk mistook for a head — is bailed on
 (`LoopRefineOutcome::Irreducible`) and left to the acyclic schemas. Because
 refinement only touches loops the base schemas already declined, reducible
-code is byte-identical with the flag off or on.
+code is byte-identical with the flag off or on. A head that refinement leaves
+unchanged changes nothing in the graph, so a round indexes the live components
+by front-leaf address once (`region_structurer.rs
+(RegionStructurer::components_by_addr)`) and every head it tries reads the
+region identifier's body through that index, instead of resolving every
+component's address again for each head.
 
 **Invariant.** The region structurer is byte-identical to `CollapseStructure`
 across the full datatest corpus (DIV-12's verification) and structurally

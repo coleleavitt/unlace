@@ -741,7 +741,7 @@ impl ActionMultiCse {
         target: OpId,
         input: VarnodeId,
     ) -> Option<OpId> {
-        for op in data.bb_ops(bl) {
+        for op in data.bb_ops_iter(bl) {
             if op == target {
                 break;
             }
@@ -798,7 +798,9 @@ impl ActionMultiCse {
         let mut vnlist: Vec<VarnodeId> = Vec::new();
         let mut targetop: Option<OpId> = None;
         let mut pairop: Option<OpId> = None;
-        for op in data.bb_ops(bl) {
+        let mut cur = data.bb_op_head(bl);
+        while let Some(op) = cur {
+            cur = data.bb_op_next(op);
             let opc = data.obank().get(op).map(|o| o.code());
             if opc == Some(OpCode::CPUI_COPY) {
                 continue;
@@ -932,7 +934,9 @@ impl Action for ActionShadowVar {
             let bl = data.bblocks_get_block(index);
             let startoffset = data.bblocks_block_start(bl).get_offset();
             let mut vnlist: Vec<VarnodeId> = Vec::new();
-            for op in data.bb_ops(bl) {
+            let mut cur = data.bb_op_head(bl);
+            while let Some(op) = cur {
+                cur = data.bb_op_next(op);
                 let Some(pcode) = data.obank().get(op) else {
                     continue;
                 };

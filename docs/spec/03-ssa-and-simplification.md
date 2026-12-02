@@ -446,6 +446,9 @@ argument), and a pointer into the range passed to a call that names no extent fo
 no constant argument from the range's size up to 0x1000 (`sendto(fd,&buf,0x28,...)`
 names 40 bytes; a code address is not a size). The printed call then shows the whole
 object, not its first field, so the pieces would be read as separate variables.
+This test walks every operation of the function, so it is made last, only for a
+range that is otherwise cleared and then filled; heritage asks about every
+candidate stack range on every pass.
 
 
 **Refinement pieces keep the store mark**

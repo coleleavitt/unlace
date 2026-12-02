@@ -479,6 +479,20 @@ impl<'a> RegionStructurer<'a> {
         self.bb_addr.get(&bb).copied()
     }
 
+    /// The live components by [`Self::component_addr`], each address's in
+    /// component order.
+    fn components_by_addr(&self) -> std::collections::BTreeMap<uintb, Vec<BlockId>> {
+        let mut by_addr: std::collections::BTreeMap<uintb, Vec<BlockId>> =
+            std::collections::BTreeMap::new();
+        for i in 0..self.size() {
+            let comp = self.component(i);
+            if let Some(a) = self.component_addr(comp) {
+                by_addr.entry(a).or_default().push(comp);
+            }
+        }
+        by_addr
+    }
+
     /// Attach the precomputed switch/jump-table maps (Inc 4 switch schema).
     fn with_switch_maps(
         mut self,
@@ -1619,6 +1633,9 @@ impl<'a> RegionStructurer<'a> {
             // true) lets the acyclic schemas re-collapse the freed body before the
             // next loop is considered.
             let ordered = self.order_loop_heads_innermost_first(&heads);
+            // A head that makes no progress leaves the graph as it was, so the
+            // components' addresses hold for every head this round tries.
+            let by_addr = self.components_by_addr();
             for &head in ordered.iter() {
                 // A switch-bodied loop is owned by `try_fold_switch_loop` (above):
                 // its case→head **continue** back-edges must stay structural so the
@@ -1629,7 +1646,7 @@ impl<'a> RegionStructurer<'a> {
                 if self.is_switch_bodied_loop_head(head) {
                     continue;
                 }
-                match self.refine_loop_edges(head)? {
+                match self.refine_loop_edges(head, &by_addr)? {
                     LoopRefineOutcome::Progressed => {
                         if dbg {
                             eprintln!(
@@ -2421,13 +2438,18 @@ impl<'a> RegionStructurer<'a> {
     /// Gated by `regionlooprefine` (the `self.loop_refine` flag), and only invoked
     /// on a loop the base cyclic schemas already declined to fold, so a reducible
     /// loop never reaches here and output is byte-identical with the flag off.
-    fn refine_loop_edges(&mut self, head: BlockId) -> UnlaceResult<LoopRefineOutcome> {
+    fn refine_loop_edges(
+        &mut self,
+        head: BlockId,
+        by_addr: &std::collections::BTreeMap<uintb, Vec<BlockId>>,
+    ) -> UnlaceResult<LoopRefineOutcome> {
         // Resolve the loop using the region identifier's projection if we have it
         // (the angr refined loop body + successor frontier, which absorbs the
         // dominated switch-case successors a structural natural-loop walk misses).
         // The loop is keyed by its head's basic-block start address.
         let head_addr = self.component_addr(head);
-        let ri_loop = head_addr.and_then(|a| self.cyclic_loops.get(&a).cloned());
+        let ri_loop = head_addr.and_then(|a| self.cyclic_loops.get(&a));
+        let has_ri_loop = ri_loop.is_some();
 
         // Build the live loop-body component set + exit-address set, either from the
         // RI projection (preferred) or the structural natural-loop walk (fallback,
@@ -2437,22 +2459,25 @@ impl<'a> RegionStructurer<'a> {
         let dbg = unlace_base::env::var_os("UNLACE_RS_DEBUG").is_some();
         let (in_body, exit_addrs): (
             std::collections::BTreeSet<BlockId>,
-            Option<std::collections::BTreeSet<uintb>>,
-        ) = match &ri_loop {
+            Option<&std::collections::BTreeSet<uintb>>,
+        ) = match ri_loop {
             Some(l) => {
                 let mut s = std::collections::BTreeSet::new();
-                let n = self.size();
-                for i in 0..n {
-                    let comp = self.component(i);
-                    if let Some(a) = self.component_addr(comp)
-                        && l.body.contains(&a)
-                    {
-                        s.insert(comp);
+                // Walk the smaller side: the body's addresses or the components'.
+                if l.body.len() < by_addr.len() {
+                    for a in l.body.iter() {
+                        s.extend(by_addr.get(a).into_iter().flatten().copied());
+                    }
+                } else {
+                    for (a, comps) in by_addr.iter() {
+                        if l.body.contains(a) {
+                            s.extend(comps.iter().copied());
+                        }
                     }
                 }
                 // `head` must be in the body set (it carries the head address).
                 s.insert(head);
-                (s, Some(l.exits.clone()))
+                (s, Some(&l.exits))
             }
             None => {
                 let body = self.natural_loop_body(head);
@@ -2516,13 +2541,13 @@ impl<'a> RegionStructurer<'a> {
         //     normal-exit is the post-order-earliest successor; lowest address is a
         //     deterministic, region-grounded surrogate).  Without RI data, fall
         //     back to the most-targeted exit (ties by index).
-        let normal_exit = self.choose_normal_exit_grounded(&exit_edges, &exit_addrs);
+        let normal_exit = self.choose_normal_exit_grounded(&exit_edges, exit_addrs);
 
         if dbg {
             eprintln!(
                 "[rs]     refine head=0x{:x} ri={} body={} latches={} exits={} mid={} head_xin={}",
                 head_addr.unwrap_or(0),
-                ri_loop.is_some(),
+                has_ri_loop,
                 in_body.len(),
                 latch_edges.len(),
                 exit_edges.len(),
@@ -2540,7 +2565,7 @@ impl<'a> RegionStructurer<'a> {
         // mistakes for a loop), refinement must not touch it — bail so the merge is
         // handled by the acyclic schemas / virtualize fallback instead.
         if self.head_extra_entries(head, &in_body) > 0 {
-            if ri_loop.is_none() {
+            if !has_ri_loop {
                 return Ok(LoopRefineOutcome::Irreducible);
             }
             let extra = self.head_extra_entry_edges(head, &in_body);
@@ -2619,7 +2644,7 @@ impl<'a> RegionStructurer<'a> {
     fn choose_normal_exit_grounded(
         &self,
         exit_edges: &[(BlockId, int4, BlockId)],
-        exit_addrs: &Option<std::collections::BTreeSet<uintb>>,
+        exit_addrs: Option<&std::collections::BTreeSet<uintb>>,
     ) -> Option<BlockId> {
         if let Some(addrs) = exit_addrs
             && !addrs.is_empty()

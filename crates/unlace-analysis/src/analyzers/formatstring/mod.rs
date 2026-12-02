@@ -68,6 +68,8 @@ pub mod fmtstatic;
 
 pub mod fmtcallee;
 
+mod fmtvastart;
+
 use std::rc::Rc;
 
 use unlace_base::error::UnlaceResult;

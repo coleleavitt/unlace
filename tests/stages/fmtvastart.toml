@@ -1,0 +1,68 @@
+# A format function whose named parameters run past the format (`option
+# formatcallees`, default on; program prep, the load-time `formatstring
+# static` resolver, `fmtvastart.rs`).
+#
+# The fixture (fortify_printf.c beside it, clang -O2 -march=x86-64 -fno-pie
+# -fcf-protection=none -fno-stack-protector -no-pie) calls printf through
+# glibc's clang fortify wrapper _ZL6printfPKcU17pass_object_size1z,
+# `printf(const char *fmt pass_object_size(1), ...)`: the hidden object-size
+# parameter takes rsi, after the format, and the variadic arguments start at
+# rdx. Both calls pass score's result in rcx, past the hidden slot:
+#
+#     4011ae  mov    $0x402004,%edi       "score:%d %ld\n"
+#     4011b3  mov    $0xc,%edx            12
+#     4011b8  mov    %rax,%rcx            score(&r)
+#     4011bb  xor    %eax,%eax
+#     4011bd  call   401200               the wrapper
+#
+# Typed with the conversions right after the format, the sites printed
+# `printf("score:%d %ld\n",a1,0xc)`: `%d` on the hidden slot, `%ld` on the
+# line, and score's result dropped; a `decompile-all` then found score's
+# result read by no caller and made score void, dead loop body and all
+# (#1842). The wrapper's own va_start stores gp_offset 0x10 and fp_offset
+# 0x30 (`movabs $0x3000000010,%rax; mov %rax,(%rsp)` at 0x40127a), two named
+# general registers, so the conversions follow the hidden slot. The wrapper
+# overwrites rsi before it reads it (`mov %rdi,%rsi` at 0x401207), so the
+# slot is dead there and clang passes nothing in it; the site leaves it out
+# of the argument list, with its storage reserved, and prints the call as the
+# source wrote it. Declaring it as a word made the caller's own incoming rsi
+# an argument, and `main` a function of two parameters.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'harness_stub' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'clear architecture',
+    'load file crates/unlace-analysis/tests/fixtures/fortify_printf_clang_O2',
+    'option listing on',
+    'read symbols',
+    'load function main',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'FMTVASTART #1: the conversions follow the dead hidden object-size slot, which is no argument'
+count = 1
+literal = 'printf("score:%d %ld\n",0xc,score(&v1));'
+
+[[match]]
+name = 'FMTVASTART #2: the second site passes the second result the same way'
+count = 1
+literal = 'printf("none:%d %ld\n",0xd,score(v2));'
+
+[[match]]
+name = 'FMTVASTART #3: main keeps its one parameter, the argc it builds the record from'
+count = 1
+regex = 'main\((int4|int8|long) a0\)'

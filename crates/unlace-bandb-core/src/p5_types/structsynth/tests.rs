@@ -89,6 +89,83 @@ fn float_pointee_requires_every_nested_stride_to_agree_without_truncation() {
     }
 }
 
+/// clang's unrolled column walk `b[k * n + j]` reads `p + n * 4`, `p + n * 8`
+/// and `p + n * 0xc` as `INT_ADD(p, INT_MULT(n, c))`: every factor a whole
+/// number of elements is still a float array; a factor that splits an element
+/// is not.
+#[test]
+fn a_multiplied_index_steps_whole_elements() {
+    for (factors, admit) in [
+        (vec![4u64, 8, 0xc], true),
+        (vec![0x10], true),
+        (vec![4, 6], false),
+        (vec![2], false),
+    ] {
+        use crate::context::ArchContext;
+        use unlace_base::address::Address;
+        use unlace_base::space::{
+            AddrSpace, AddrSpaceManager, ConstantSpace, UniqueSpace, spacetype,
+        };
+
+        let mut manage = AddrSpaceManager::new();
+        manage.insert_space(Rc::new(ConstantSpace::new())).unwrap();
+        manage
+            .insert_space(Rc::new(UniqueSpace::new(1, 0, false)))
+            .unwrap();
+        let ram = Rc::new(AddrSpace::new(
+            spacetype::IPTR_PROCESSOR,
+            "ram",
+            false,
+            8,
+            1,
+            2,
+            0,
+            1,
+            1,
+        ));
+        manage.insert_space(Rc::clone(&ram)).unwrap();
+        let mut data = Funcdata::new(
+            "f",
+            "f",
+            Rc::new(ArchContext::new(manage)),
+            Address::new(Rc::clone(&ram), 0x1000),
+            0x10000000,
+            0,
+        )
+        .unwrap();
+        let base = data.new_varnode(8, &Address::new(Rc::clone(&ram), 0x2000), None);
+        let base = data.set_input_varnode(base).unwrap();
+        let index = data.new_varnode(8, &Address::new(Rc::clone(&ram), 0x3000), None);
+        let index = data.set_input_varnode(index).unwrap();
+        let root = data.bblocks_ref().root.unwrap();
+        let block = data.bblocks_mut().new_block_basic(root);
+        for c in factors {
+            let at = || Address::new(Rc::clone(&ram), 0x1000);
+            let mult = data.new_op(2, at());
+            data.op_set_opcode_code(mult, OpCode::CPUI_INT_MULT);
+            data.op_set_input(mult, index, 0).unwrap();
+            let k = data.new_constant(8, c);
+            data.op_set_input(mult, k, 1).unwrap();
+            let term = data.new_unique_out(8, mult).unwrap();
+            data.op_insert_end(mult, block);
+            let add = data.new_op(2, at());
+            data.op_set_opcode_code(add, OpCode::CPUI_INT_ADD);
+            data.op_set_input(add, base, 0).unwrap();
+            data.op_set_input(add, term, 1).unwrap();
+            let addr = data.new_unique_out(8, add).unwrap();
+            data.op_insert_end(add, block);
+            let load = data.new_op(2, at());
+            data.op_set_opcode_code(load, OpCode::CPUI_LOAD);
+            let space = data.new_constant(4, ram.get_index() as u64);
+            data.op_set_input(load, space, 0).unwrap();
+            data.op_set_input(load, addr, 1).unwrap();
+            data.new_unique_out(4, load).unwrap();
+            data.op_insert_end(load, block);
+        }
+        assert_eq!(every_access_through(&data, base, 4), admit);
+    }
+}
+
 #[test]
 fn an_unproven_access_cannot_hide_beside_a_proven_access() {
     let (data, base) = indexed_access_family(&[], MAX_PEEL_DEPTH + 1);

@@ -581,7 +581,9 @@ fn peel(
 }
 
 /// The pointer root, whether any index is dynamic, and the common known stride.
-/// Every dynamic term must agree; an unknown or conflicting term stays unknown.
+/// The stride is the greatest common divisor of every dynamic term's scale: a
+/// `PTRADD` scale, or the literal factor of an `INT_ADD`'s `x * c` / `x << c`
+/// term.  One term of unknown scale makes the whole stride unknown.
 #[doc(hidden)]
 pub fn peel_base_stride(
     data: &Funcdata,
@@ -589,6 +591,14 @@ pub fn peel_base_stride(
 ) -> Option<(VarnodeId, bool, Option<int4>)> {
     let mut indexed = false;
     let mut stride = None;
+    let add_term =|indexed: &mut bool, stride: &mut Option<int4>, term: Option<int4>| {
+        *stride = match (*indexed, *stride, term) {
+            (false, _, t) => t,
+            (true, Some(a), Some(b)) => Some(gcd(a, b)),
+            _ => None,
+        };
+        *indexed = true;
+    };
     for _ in 0..MAX_PEEL_DEPTH {
         let v = data.vbank().get(vn)?;
         if v.is_input() || v.is_constant() {
@@ -598,9 +608,14 @@ pub fn peel_base_stride(
         match op.code() {
             OpCode::CPUI_COPY | OpCode::CPUI_CAST => {}
             OpCode::CPUI_INT_ADD | OpCode::CPUI_PTRSUB => {
-                if !data.vbank().get(op.get_in(1)?)?.is_constant() {
-                    indexed = true;
-                    stride = None;
+                let term = op.get_in(1)?;
+                if !data.vbank().get(term)?.is_constant() {
+                    let scale = if op.code() == OpCode::CPUI_INT_ADD {
+                        literal_scale(data, term)
+                    } else {
+                        None
+                    };
+                    add_term(&mut indexed, &mut stride, scale);
                 }
             }
             OpCode::CPUI_PTRADD => {
@@ -612,12 +627,7 @@ pub fn peel_base_stride(
                         .then(|| int4::try_from(scale.get_offset()).ok())
                         .flatten()
                         .filter(|size| *size > 0);
-                    stride = if !indexed || stride == term {
-                        term
-                    } else {
-                        None
-                    };
-                    indexed = true;
+                    add_term(&mut indexed, &mut stride, term);
                 }
             }
             _ => return Some((vn, indexed, stride)),
@@ -627,13 +637,38 @@ pub fn peel_base_stride(
     None
 }
 
+/// The literal factor of an index term `x * c` or `x << c`, when positive and
+/// within `int4`.
+fn literal_scale(data: &Funcdata, term: VarnodeId) -> Option<int4> {
+    let op = data.obank().get(data.vbank().get(term)?.get_def()?)?;
+    let c = data.vbank().get(op.get_in(1)?)?;
+    if !c.is_constant() {
+        return None;
+    }
+    let scale = match op.code() {
+        OpCode::CPUI_INT_MULT => c.get_offset(),
+        OpCode::CPUI_INT_LEFT if c.get_offset() < 31 => 1u64 << c.get_offset(),
+        _ => return None,
+    };
+    int4::try_from(scale).ok().filter(|s| *s > 0)
+}
+
+fn gcd(mut a: int4, mut b: int4) -> int4 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
 /// How many uses of a pointer family the width audit may visit before it
 /// declines.  The walk follows one base's own uses, so the budget is about the
 /// object's access count, not the function's size.
 const MAX_ACCESS_USES: u32 = 256;
 
 /// Does every `LOAD`/`STORE` reached through `base`'s pointer family access
-/// exactly `width` bytes at one element stride, with at least one such access?
+/// exactly `width` bytes, any dynamic index stepping a whole number of
+/// elements (`p[k * n]` is still an array of `width`), with at least one such
+/// access?
 ///
 /// This is the forward mirror of [`peel_base_stride`]: follow the same address
 /// ops (`COPY`, `CAST`, `INT_ADD`, `PTRSUB`, `PTRADD`) from the base and peel
@@ -693,7 +728,7 @@ pub fn every_access_through(data: &Funcdata, base: VarnodeId, width: int4) -> bo
                     if root != base {
                         return false;
                     }
-                    if indexed && stride != Some(width) {
+                    if indexed && !stride.is_some_and(|s| width > 0 && s % width == 0) {
                         return false;
                     }
                     any = true;

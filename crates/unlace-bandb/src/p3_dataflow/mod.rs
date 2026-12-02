@@ -4,6 +4,7 @@
 //! `lib.rs` so public paths (`unlace_decomp::<module>`) are unchanged.
 
 pub mod coreaction_early;
+pub mod floatpoolconst; // (unlace) read-only float literals fold to their value
 #[cfg(test)]
 mod globalarrayanchor_tests;
 pub mod globalcallstore;

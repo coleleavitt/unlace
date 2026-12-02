@@ -1,0 +1,18 @@
+[
+  {
+    "thread": "T06",
+    "root_cause": "gcc -O0 lowers these switches to a compare tree, and loweredswitch recorded it, but the install's raw-p-code guard read x86 SLEIGH's shift flag terms (`CF = (!(31!=0) & CF)|…`, `OF = (!(31==1) & OF)|…`, from `shr edx,31` for `n / 2`) as reads of flags the deleted compares wrote and declined; separately, a `switch (*s)` on a char compares the 1-byte LOAD temporary, which recover_cascade rejected as unstable storage.",
+    "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) int op(int c, int n) {\n    switch (c) {\n    case 'a': n += 1; break;\n    case 'b': n -= 1; break;\n    case 'c': n *= 2; break;\n    case 'd': n /= 2; break;\n    case 'e': n %= 7; break;\n    case 'f': n = 0; break;\n    case 'g': printf(\"%d\\n\", n); break;\n    case 'h': n += 5; break;\n    default: break;\n    }\n    return n;\n}\nint main(int c, char **v) { return op(v[0][0], c); }\n",
+    "function": "op",
+    "opt": "O0",
+    "compiler": "gcc"
+  },
+  {
+    "thread": "T06",
+    "root_cause": "gcc -O0 lowers these switches to a compare tree, and loweredswitch recorded it, but the install's raw-p-code guard read x86 SLEIGH's shift flag terms (`CF = (!(31!=0) & CF)|…`, `OF = (!(31==1) & OF)|…`, from `shr edx,31` for `n / 2`) as reads of flags the deleted compares wrote and declined; separately, a `switch (*s)` on a char compares the 1-byte LOAD temporary, which recover_cascade rejected as unstable storage.",
+    "c_source": "#include <stdio.h>\n__attribute__((noinline, noipa)) int count_ops(const char *s) {\n    int n = 0;\n    for (; *s; s++) {\n        switch (*s) {\n        case '+': n += 1; break;\n        case '-': n -= 1; break;\n        case '*': n *= 2; break;\n        case '/': n /= 2; break;\n        case '%': n %= 7; break;\n        case ',': n = 0; break;\n        case '.': printf(\"%d\\n\", n); break;\n        default: break;\n        }\n    }\n    return n;\n}\nint main(int c, char **v) { return count_ops(v[0]); }\n",
+    "function": "count_ops",
+    "opt": "O0",
+    "compiler": "gcc"
+  }
+]

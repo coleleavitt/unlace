@@ -110,9 +110,7 @@ use unlace_base::marshal::ElementId;
 
 /// Marshaling element `<loweredswitch>` (unlace).  ElementIds live in the 4000+
 /// range (C++ `ELEM_LOWEREDSWITCH = ElementId("loweredswitch",4019)`).
-pub const ELEM_LOWEREDSWITCH: ElementId = ElementId::new("loweredswitch", 4019);
-
-//===========================================================================
+pub const ELEM_LOWEREDSWITCH: ElementId = ElementId::new("loweredswitch", 4019);//===========================================================================
 // Side table: the recovered lowered-switch hint, keyed by function identity.
 //===========================================================================
 
@@ -1021,10 +1019,14 @@ fn recover_cascade(
         return None;
     }
 
-    // The switch variable must live in stable storage (register/stack).
+    // The switch variable must live in stable storage (register/stack), or be a
+    // value loaded from memory, which the install reads straight off its LOAD
+    // (`loweredswitchvalue`).
     let vspc = vn_space(data, swvar)?;
     let st = vspc.get_type();
-    if st != spacetype::IPTR_PROCESSOR && st != spacetype::IPTR_SPACEBASE {
+    let loaded = st == spacetype::IPTR_INTERNAL
+        && vn_def(data, swvar).is_some_and(|d| op_code(data, d) == OpCode::CPUI_LOAD);
+    if st != spacetype::IPTR_PROCESSOR && st != spacetype::IPTR_SPACEBASE && !loaded {
         return None;
     }
     if data

@@ -2410,6 +2410,13 @@ impl Funcdata {
             None
         };
         let read_head_operand = head_operand.is_some();
+        // A value recorded in a temporary (a loaded `char`) is read off its LOAD
+        // or not at all: a temporary holds nothing outside its instruction.
+        if !matches!(head_operand, Some(HeadOperand::Value(_)))
+            && var_addr.get_space().map(|s| s.get_type()) == Some(spacetype::IPTR_INTERNAL)
+        {
+            return Ok(None);
+        }
         let swvn = match head_operand {
             Some(_) => None,
             None => self.unlace_head_switch_var(cbranch, var_addr),

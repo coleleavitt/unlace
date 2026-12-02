@@ -26,7 +26,7 @@ use unlace_base::types::{int4, uintb};
 use unlace_num::opcodes::OpCode;
 
 use crate::block::{BlockType, block_get_start};
-use crate::context::{BlockId, VarnodeId};
+use crate::context::{BlockId, OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 use crate::p2_lift::loweredswitch::UnlaceLoweredSwitchRecord;
 
@@ -384,7 +384,9 @@ fn read_before_written(
             continue;
         }
         let mut rewritten = false;
-        for op in data.bb_ops(b) {
+        let mut carried: BTreeSet<OpId> = BTreeSet::new();
+        let ops = data.bb_ops(b);
+        for (pos, &op) in ops.iter().enumerate() {
             let o = match data.obank().get(op) {
                 Some(o) => o,
                 None => return true,
@@ -399,8 +401,12 @@ fn read_before_written(
                     && v.get_addr().get_space().map(|s| s.get_index()) == Some(space)
                     && vlo < hi
                     && lo < vlo.wrapping_add(v.get_size() as uintb)
+                    && !read_masked_off(data, &ops[..pos], op, i)
                 {
-                    return true;
+                    match carried_into(data, &ops, pos, space, lo, hi) {
+                        Some(writes) => carried.extend(writes),
+                        None => return true,
+                    }
                 }
             }
             match o.code() {
@@ -417,6 +423,7 @@ fn read_before_written(
                 if out.get_addr().get_space().map(|s| s.get_index()) == Some(space)
                     && olo <= lo
                     && hi <= olo.wrapping_add(out.get_size() as uintb)
+                    && !carried.contains(&op)
                 {
                     rewritten = true;
                     break;
@@ -433,6 +440,146 @@ fn read_before_written(
         stack.extend((0..blk.size_out()).map(|i| blk.get_out(i)));
     }
     false
+}
+
+/// The ops that write the location `[lo, hi)` of `space` back, when the read of
+/// it by `ops[pos]` reaches nothing else.
+///
+/// The read is followed through the instruction's temporaries to the end of the
+/// instruction; every op it reaches must write a temporary or the whole location.
+/// x86 SLEIGH keeps a flag a shift leaves undefined, `OF = (!one & OF) | ...`, so
+/// `shr edx,31` reads `OF` only to write it back: the location still holds the
+/// value it held before, and the write-back is not a new one.
+fn carried_into(
+    data: &Funcdata,
+    ops: &[OpId],
+    pos: usize,
+    space: int4,
+    lo: uintb,
+    hi: uintb,
+) -> Option<Vec<OpId>> {
+    let at = data.obank().get(ops[pos])?.get_addr().clone();
+    let mut temps: Vec<(uintb, int4)> = Vec::new();
+    let mut writes: Vec<OpId> = Vec::new();
+    for (k, &op) in ops.iter().enumerate().skip(pos) {
+        let o = data.obank().get(op)?;
+        if *o.get_addr() != at {
+            break;
+        }
+        if k != pos && !(0..o.num_input()).any(|i| reads_temp(data, o.get_in(i), &temps)) {
+            continue;
+        }
+        let out = data.vbank().get(o.get_out()?)?;
+        let ospace = out.get_addr().get_space()?;
+        let (olo, osize) = (out.get_offset(), out.get_size());
+        if ospace.get_type() == spacetype::IPTR_INTERNAL {
+            temps.push((olo, osize));
+        } else if ospace.get_index() == space
+            && olo <= lo
+            && hi <= olo.wrapping_add(osize as uintb)
+        {
+            writes.push(op);
+        } else {
+            return None;
+        }
+    }
+    if writes.is_empty() {
+        return None;
+    }
+    Some(writes)
+}
+
+/// Is `vn` one of the temporaries in `temps`?
+fn reads_temp(data: &Funcdata, vn: Option<VarnodeId>, temps: &[(uintb, int4)]) -> bool {
+    let v = match vn.and_then(|v| data.vbank().get(v)) {
+        Some(v) => v,
+        None => return false,
+    };
+    let space = v.get_addr().get_space().map(|s| s.get_type());
+    space == Some(spacetype::IPTR_INTERNAL) && temps.contains(&(v.get_offset(), v.get_size()))
+}
+
+/// The last op of `before` whose output overlaps the `sz` bytes at `off` in
+/// space `space`, with its position.
+fn last_writer(
+    data: &Funcdata,
+    before: &[OpId],
+    space: int4,
+    off: uintb,
+    sz: uintb,
+) -> Option<(usize, OpId)> {
+    for (p, &d) in before.iter().enumerate().rev() {
+        let out = match data.obank().get(d).and_then(|o| o.get_out()) {
+            Some(out) => data.vbank().get(out)?,
+            None => continue,
+        };
+        let ooff = out.get_offset();
+        if out.get_addr().get_space()?.get_index() == space
+            && ooff < off.wrapping_add(sz)
+            && off < ooff.wrapping_add(out.get_size() as uintb)
+        {
+            return Some((p, d));
+        }
+    }
+    None
+}
+
+/// True when input `slot` of `op` cannot affect its output: `op` is an
+/// `INT_AND`/`BOOL_AND` whose other input folds to zero over the raw p-code
+/// `before` it in its block.
+///
+/// x86 SLEIGH keeps the old flag beside a shift's new one,
+/// `CF = (!notzero & CF) | (notzero & newCF)`, so `shr edx,31` reads `CF` on
+/// raw p-code although its count is a nonzero constant.
+fn read_masked_off(data: &Funcdata, before: &[OpId], op: OpId, slot: int4) -> bool {
+    let o = match data.obank().get(op) {
+        Some(o) => o,
+        None => return false,
+    };
+    if !matches!(o.code(), OpCode::CPUI_INT_AND | OpCode::CPUI_BOOL_AND) || o.num_input() != 2 {
+        return false;
+    }
+    match o.get_in(1 - slot) {
+        Some(other) => fold_raw(data, before, other, 0) == Some(0),
+        None => false,
+    }
+}
+
+/// The value of `vn` when it is computed from constants alone by the raw ops of
+/// `before`: a read is matched to the last op there writing the same location.
+fn fold_raw(data: &Funcdata, before: &[OpId], vn: VarnodeId, depth: u32) -> Option<uintb> {
+    let v = data.vbank().get(vn)?;
+    let size = v.get_size();
+    if v.is_constant() {
+        return Some(v.get_offset() & calc_mask(size));
+    }
+    if depth > 8 {
+        return None;
+    }
+    let space = v.get_addr().get_space()?.get_index();
+    let (off, sz) = (v.get_offset(), size as uintb);
+    let (pos, def) = last_writer(data, before, space, off, sz)?;
+    let d = data.obank().get(def)?;
+    let out = data.vbank().get(d.get_out()?)?;
+    if out.get_offset() != off || out.get_size() != size {
+        return None;
+    }
+    let arg = |i: int4| fold_raw(data, &before[..pos], d.get_in(i)?, depth + 1);
+    let mask = calc_mask(size);
+    let r = match d.code() {
+        OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT => arg(0)?,
+        OpCode::CPUI_BOOL_NEGATE => (arg(0)? == 0) as uintb,
+        OpCode::CPUI_INT_NEGATE => !arg(0)?,
+        OpCode::CPUI_INT_AND | OpCode::CPUI_BOOL_AND => arg(0)? & arg(1)?,
+        OpCode::CPUI_INT_OR | OpCode::CPUI_BOOL_OR => arg(0)? | arg(1)?,
+        OpCode::CPUI_INT_XOR | OpCode::CPUI_BOOL_XOR => arg(0)? ^ arg(1)?,
+        OpCode::CPUI_INT_ADD => arg(0)?.wrapping_add(arg(1)?),
+        OpCode::CPUI_INT_SUB => arg(0)?.wrapping_sub(arg(1)?),
+        OpCode::CPUI_INT_EQUAL => (arg(0)? == arg(1)?) as uintb,
+        OpCode::CPUI_INT_NOTEQUAL => (arg(0)? != arg(1)?) as uintb,
+        _ => return None,
+    };
+    Some(r & mask)
 }
 
 fn deleted_op_is_statement(code: OpCode) -> bool {

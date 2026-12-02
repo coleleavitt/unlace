@@ -3655,8 +3655,21 @@ space that nothing writes before the branch is the operand, as is the output of 
 load of that size. A wider location whose low bytes were last written by a zero or
 sign extension is followed into what was extended, so gcc -O0's
 `movzwl -4(%rbp),%eax ; cmp $0xea60,%eax` over an `unsigned short` reads the
-two-byte load. Every path must reach the same operand, or the install reads the
-home storage.
+two-byte load. A location of the value's size whose last writer is a zero or sign
+extension into wider storage at the same low offset is followed into what was
+extended, when that is at least as wide (`movzx eax, byte [rax]` writes `RAX`;
+the `AL` a later `movsx eax,al` reads is the loaded byte). Every path must reach
+the same operand, or the install reads the home storage.
+
+The compared value need not have home storage. gcc -O0 reads a `char` selector
+with `movzx eax, byte [rax] ; movsx eax,al` and the compares simplify to compares
+of the loaded byte, a temporary. `loweredswitch.rs (recover_cascade)` records
+such a value when a `LOAD` defines it, named by that load
+(`loweredswitchvalue.rs (loaded_name)`; the restart lifts the instruction to the
+same load and temporary). The install reads it only off the load the head compare
+reaches, and declines when it finds none rather than read a temporary at the head;
+the verification takes an input with the same load name as the recorded value
+and leaves any other load output unjudged, as before.
 
 Whichever storage it reads, a named switch is then checked. Detection records a
 restart-stable *name* for the compared value
@@ -3737,8 +3750,18 @@ location a deleted raw block writes (temporaries aside) must, on every path from
 case body or the default, be written again (by an op, or by a call when the
 prototype model marks it killed by calls) before any op reads it, before a call or
 tail call that may take it as a parameter, and before a return that may return
-it. A declined record renders exactly as `option loweredswitch off` renders it, so
-the gate can only replace an inexact switch with the compiler's own tree.
+it. Two reads are not reads of the old value. One is an input of an `INT_AND` or
+`BOOL_AND` whose other input folds to zero from constants over the ops before it
+in its block (`loweredswitchexact.rs (read_masked_off)`). The other is a read
+that reaches, through the instruction's temporaries, only writes of the whole
+location in the same instruction (`loweredswitchexact.rs (carried_into)`): the
+location still holds its old value afterwards, so those writes do not count as
+writing it again. x86 SLEIGH keeps a shift's old flags in its p-code, as
+`CF = (!(count != 0) & CF) | ...` and `OF = (!(count == 1) & OF) | ...`, so
+`shr edx,31` (gcc -O0's `n / 2`) in a case body read the `CF` and `OF` the deleted
+compares wrote and declined every such cascade. A declined record renders exactly
+as `option loweredswitch off` renders it, so the gate can only replace an inexact
+switch with the compiler's own tree.
 
 Labels carry a signedness the install records from the compare tree before any
 type is inferred, and over a one- or two-byte selector a label with the sign bit

@@ -612,6 +612,95 @@ fn raw_load_in_spine(fd: &mut Funcdata, body_writes_first: bool) -> (BlockId, Ve
     (b0, vec![a, t, d])
 }
 
+/// `temp = code(inputs)` appended to `bl` at `off`, into a fresh temporary.
+fn write_temp(
+    fd: &mut Funcdata,
+    bl: BlockId,
+    off: u64,
+    code: OpCode,
+    inputs: &[VarnodeId],
+    size: int4,
+) -> VarnodeId {
+    let op = fd.new_op(inputs.len() as int4, ram(fd, off));
+    fd.op_set_opcode(op, TypeOp::new(code, 0, "op"));
+    for (i, &v) in inputs.iter().enumerate() {
+        fd.op_set_input(op, v, i as int4).unwrap();
+    }
+    let out = fd.new_unique_out(size, op).unwrap();
+    fd.op_insert_end(op, bl);
+    out
+}
+
+/// x86 SLEIGH's flags of `shr reg,31` in `bl` at `off`: `CF` (`ram:0x200`) keeps
+/// its old value only for a zero count, `OF` (`ram:0x201`) for a count other
+/// than one, `CF = (!(31 != 0) & CF) | 1` and `OF = (!(31 == 1) & OF)`.
+fn shift_flags(fd: &mut Funcdata, bl: BlockId, off: u64) {
+    let count = fd.new_constant(4, 31);
+    let zero = fd.new_constant(4, 0);
+    let notzero = write_temp(fd, bl, off, OpCode::CPUI_INT_NOTEQUAL, &[count, zero], 1);
+    let keep_cf = write_temp(fd, bl, off, OpCode::CPUI_BOOL_NEGATE, &[notzero], 1);
+    let at = ram(fd, 0x200);
+    let cf = fd.new_varnode(1, &at, None);
+    let old_cf = write_temp(fd, bl, off, OpCode::CPUI_INT_AND, &[keep_cf, cf], 1);
+    let set = fd.new_constant(1, 1);
+    write_ram(fd, bl, off, OpCode::CPUI_INT_OR, &[old_cf, set], 0x200, 1);
+    let count = fd.new_constant(4, 31);
+    let one = fd.new_constant(4, 1);
+    let is_one = write_temp(fd, bl, off, OpCode::CPUI_INT_EQUAL, &[count, one], 1);
+    let keep_of = write_temp(fd, bl, off, OpCode::CPUI_BOOL_NEGATE, &[is_one], 1);
+    let at = ram(fd, 0x201);
+    let of = fd.new_varnode(1, &at, None);
+    let old_of = write_temp(fd, bl, off, OpCode::CPUI_INT_AND, &[keep_of, of], 1);
+    write_ram(fd, bl, off, OpCode::CPUI_COPY, &[old_of], 0x201, 1);
+}
+
+/// A two-compare cascade whose deleted compare block writes `CF` and `OF`, and
+/// whose targets each run [`shift_flags`] and then, unless `of_read_after`, write
+/// `OF` (`add`) before leaving; with `of_read_after` a target reads `OF` first.
+fn flags_kept_by_a_shift(fd: &mut Funcdata, of_read_after: bool) -> (BlockId, Vec<BlockId>) {
+    let v = switch_var(fd, 4);
+    let b0 = new_block(fd, 0x1000);
+    let b1 = new_block(fd, 0x1100);
+    let a = new_block(fd, 0x2000);
+    let t = new_block(fd, 0x2100);
+    let d = new_block(fd, 0x3000);
+    cmp_branch(fd, b0, 0x1000, OpCode::CPUI_INT_EQUAL, v, 1);
+    edges(fd, b0, b1, a);
+    for flag in [0x200, 0x201] {
+        let z = fd.new_constant(4, 0);
+        write_ram(fd, b1, 0x1100, OpCode::CPUI_INT_EQUAL, &[z, z], flag, 1);
+    }
+    cmp_branch(fd, b1, 0x1101, OpCode::CPUI_INT_EQUAL, v, 2);
+    edges(fd, b1, d, t);
+    for (bl, off) in [(a, 0x2000), (t, 0x2100), (d, 0x3000)] {
+        shift_flags(fd, bl, off);
+        if of_read_after {
+            let at = ram(fd, 0x201);
+            let of = fd.new_varnode(1, &at, None);
+            write_ram(fd, bl, off + 4, OpCode::CPUI_COPY, &[of], 0x38, 1);
+        }
+        for flag in [0x200, 0x201] {
+            let z = fd.new_constant(1, 0);
+            write_ram(fd, bl, off + 8, OpCode::CPUI_COPY, &[z], flag, 1);
+        }
+    }
+    (b0, vec![a, t, d])
+}
+
+#[test]
+fn a_flag_a_shift_masks_off_or_writes_back_is_not_a_lost_value() {
+    let mut fd = build_fd();
+    let (head, targets) = flags_kept_by_a_shift(&mut fd, false);
+    assert!(raw_install_keeps_values(&fd, head, &targets));
+}
+
+#[test]
+fn a_flag_a_shift_writes_back_and_a_body_then_reads_is_a_lost_value() {
+    let mut fd = build_fd();
+    let (head, targets) = flags_kept_by_a_shift(&mut fd, true);
+    assert!(!raw_install_keeps_values(&fd, head, &targets));
+}
+
 #[test]
 fn a_register_a_deleted_block_loads_for_a_body_is_a_lost_value() {
     let mut fd = build_fd();

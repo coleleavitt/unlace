@@ -29,7 +29,9 @@ For each configuration (compiler + target), optimisation level and case:
    under test, and a decompile-all run settles some return types by what the callers read. The
    option is the default named explicitly: a run narrowed by `--functions` otherwise skips the
    callee-first order (`docs/cli.md`), and `main` would never see the parameter types the functions
-   under test recovered.
+   under test recovered. `main`'s own prototype is then removed from `orig.h`: no tested function
+   calls it, and a recovered `unsigned long main(unsigned long a0,char *a1)` is a declaration of
+   `main` that clang and zig cc reject, which would fail every function of the case.
 3. For each function the driver builds a translation unit: `#include "vector.h"`,
    `#include "orig.h"`, `#include "shim.h"` and that function's body from `orig.c`, compiled `-std=c11 -O0 -fwrapv
    -fno-strict-aliasing` (`--emit-opt` changes the level). Because the original is weak, linking

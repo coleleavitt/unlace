@@ -168,7 +168,7 @@ async function compileRepro(repro: Record<string, unknown>, scratch: string): Pr
   mkdirSync(dir, { recursive: true });
   const full = /\bmain\s*\(/.test(source) ? source : `${source}\n\nint main(void) { return 0; }\n`;
   writeFileSync(join(dir, "repro.c"), full);
-  const cc = await run([compiler, `-${opt}`, "-g", "-fno-omit-frame-pointer", "-w", "-o", "repro", "repro.c"], { cwd: dir });
+  const cc = await run([compiler, `-${opt}`, "-g", "-fno-omit-frame-pointer", "-w", "-o", "repro", "repro.c", "-lm"], { cwd: dir });
   if (!cc.ok) return { error: `the repro does not compile:\n${cc.output}`, source, compiler, opt };
   await run(["strip", "-o", "repro.stripped", "repro"], { cwd: dir });
   const nm = await run(["nm", "repro"], { cwd: dir, tail: 100000 });
@@ -200,8 +200,10 @@ local_check compiles a C program you write (c_source, with the function you name
 unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests): it pins Ghidra parity, and must stay green.`,
   paths: {
     legacy: [],
-    port: ["crates/"],
-    writable: /^crates\/.*\.(rs|toml)$/,
+    // unlace's rules: a behavior change also updates its chapter of the live spec.
+    port: ["crates/", "docs/spec/"],
+    writable: /^(crates\/.*\.(rs|toml)|docs\/spec\/.*\.md)$/,
+    code: ["crates/"],
     tests: "tests/",
     fixtures: "theseus/fixtures",
     hidden: ["theseus/harness/", "theseus.config.ts"],

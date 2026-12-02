@@ -8,7 +8,7 @@ the rules curator later groups the notes into "Rules learned from review".
 - Read unlace's AGENTS.md (repository root) before changing anything; its rules apply.
 - Fix the class of input, not the repro. No code may test for values taken from your repro.
 - Do not delete or weaken a test or an assertion to make it pass; the datatest corpus must stay at 675/675.
-- Only crates/ is yours to change.
+- Only crates/ and docs/spec/ are yours to change. A behavior change updates its docs/spec/ chapter in the same change (unlace's rule).
 
 ## Rules learned from review
 

@@ -2,13 +2,16 @@
 # Fetch what the nightly compares against: the most recent main-branch nightly's
 # results into PREV_DIR, and the unlace build that produced them into BASE_DIR
 # (unlace, specs/, LABEL). When that run left no build, the latest release stands in
-# as the speed baseline. Needs GH_TOKEN with actions:read.
+# as the speed baseline; when there is no release either, tonight's build in
+# BUILD_DIR (unlace, specs.tgz, LABEL) is its own baseline, so the first night can
+# leave the build the next one compares against. Needs GH_TOKEN with actions:read.
 #
-#   scripts/nightly/previous.sh PREV_DIR BASE_DIR
+#   scripts/nightly/previous.sh PREV_DIR BASE_DIR [BUILD_DIR]
 set -euo pipefail
 
 prev_dir=$1
 base_dir=$2
+build_dir=${3:-}
 repo=${GITHUB_REPOSITORY:?}
 mkdir -p "$prev_dir" "$base_dir"
 
@@ -27,6 +30,14 @@ if [ -n "$run" ]; then
   fi
 else
   echo "no previous nightly on main"
+fi
+
+if [ ! -x "$base_dir/unlace" ] && ! gh release view -R "$repo" --json tagName > /dev/null 2>&1 \
+  && [ -n "$build_dir" ]; then
+  echo "no release either: tonight's build is the speed baseline"
+  cp "$build_dir/unlace" "$base_dir/unlace"
+  tar -xzf "$build_dir/specs.tgz" -C "$base_dir"
+  echo "$(cat "$build_dir/LABEL"), no earlier build" > "$base_dir/LABEL"
 fi
 
 if [ ! -x "$base_dir/unlace" ]; then

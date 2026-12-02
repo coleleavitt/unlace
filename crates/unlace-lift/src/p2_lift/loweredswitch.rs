@@ -110,7 +110,9 @@ use unlace_base::marshal::ElementId;
 
 /// Marshaling element `<loweredswitch>` (unlace).  ElementIds live in the 4000+
 /// range (C++ `ELEM_LOWEREDSWITCH = ElementId("loweredswitch",4019)`).
-pub const ELEM_LOWEREDSWITCH: ElementId = ElementId::new("loweredswitch", 4019);//===========================================================================
+pub const ELEM_LOWEREDSWITCH: ElementId = ElementId::new("loweredswitch", 4019);
+
+//===========================================================================
 // Side table: the recovered lowered-switch hint, keyed by function identity.
 //===========================================================================
 

@@ -477,9 +477,7 @@ fn carried_into(
         let (olo, osize) = (out.get_offset(), out.get_size());
         if ospace.get_type() == spacetype::IPTR_INTERNAL {
             temps.push((olo, osize));
-        } else if ospace.get_index() == space
-            && olo <= lo
-            && hi <= olo.wrapping_add(osize as uintb)
+        } else if ospace.get_index() == space && olo <= lo && hi <= olo.wrapping_add(osize as uintb)
         {
             writes.push(op);
         } else {
@@ -604,12 +602,7 @@ fn fold_raw(data: &Funcdata, before: &[OpId], vn: VarnodeId, depth: u32) -> Opti
 /// `a >> (b & 31)` in two case bodies; CSE computes the shared `(char)b` once, in
 /// their common dominator, which is a compare block of the tree. The restart
 /// lifts the bodies again and the expression returns to them.
-fn hoisted_expression(
-    data: &Funcdata,
-    removed: &BTreeSet<BlockId>,
-    op: OpId,
-    depth: u32,
-) -> bool {
+fn hoisted_expression(data: &Funcdata, removed: &BTreeSet<BlockId>, op: OpId, depth: u32) -> bool {
     let o = match data.obank().get(op) {
         Some(o) => o,
         None => return false,

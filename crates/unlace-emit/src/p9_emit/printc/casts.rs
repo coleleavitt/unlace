@@ -475,6 +475,9 @@ impl PrintC {
                 }
             }
         }
+        if self.push_odd_piece_part(fd, arch, op) {
+            return;
+        }
         use crate::dtype::type_metatype;
         if fd
             .obank()

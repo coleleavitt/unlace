@@ -10,6 +10,7 @@ export { DATASETS, type CorpusCase };
 
 /** Scripts the references run: dump_ida.py and the Ghidra scripts next to this file. */
 const HERE = import.meta.dir;
+const GHIDRA_HEADLESS = process.env.GHIDRA_HEADLESS ?? "/usr/share/ghidra/support/analyzeHeadless";
 
 export function datasetDir(dataset: string): string {
   const dir = join(DATASETS, dataset);
@@ -100,7 +101,7 @@ export async function references(dataset: string, jobs: RefJob[], opts: { ida?: 
       mkdirSync(join(work, "proj"));
       for (const j of todo) symlinkSync(j.binary, join(inputs, basename(j.binary)));
       await run(
-        ["timeout", "14400", "/usr/share/ghidra/support/analyzeHeadless", join(work, "proj"), "p", "-import", inputs, "-recursive", "-scriptPath", HERE, "-postScript", "DumpDecompDir.java", refs, refs, "-deleteProject", "-max-cpu", "8"],
+        ["timeout", "14400", GHIDRA_HEADLESS, join(work, "proj"), "p", "-import", inputs, "-recursive", "-scriptPath", HERE, "-postScript", "DumpDecompDir.java", refs, refs, "-deleteProject", "-max-cpu", "8"],
         { cwd: work, tail: 50 },
       );
       rmSync(work, { recursive: true, force: true });

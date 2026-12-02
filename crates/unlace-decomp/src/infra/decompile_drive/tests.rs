@@ -18,15 +18,18 @@ use super::{
 
 /// A body that tests a value with `NAN(x)` and names a NaN and an infinite
 /// constant (`-NAN`, `-INFINITY`) compiles against the prelude's float names
-/// and computes what the source did, under GCC and Clang, C89 and C11.
+/// and computes what the source did, under GCC and Clang, C89 and C11. `ABS`
+/// (the printed `FLOAT_ABS`) keeps a `float` a `float`.
 #[test]
 fn the_float_names_serve_the_nan_test_and_the_constants_in_one_body() {
     use std::process::Command;
     let source = format!(
         "{}\nint classify(double a) {{\n  if (NAN(a)) return 1;\n  if (a == -INFINITY) return 2;\n  \
          double n = -NAN;\n  return NAN(n) ? 0 : 3;\n}}\n\
+         int absolute(float f, double d) {{\n  return sizeof(ABS(f)) == sizeof(float) \
+         && ABS(f) == 1.5f && ABS(d) == 2.5;\n}}\n\
          int main(void) {{\n  return classify(0.0 / 0.0) != 1 || classify(-1.0 / 0.0) != 2 \
-         || classify(1.0) != 0;\n}}\n",
+         || classify(1.0) != 0 || !absolute(-1.5f, -2.5);\n}}\n",
         super::RECOMPILE_FLOAT_NAMES
     );
     let name = format!("unlace-float-names-{}", std::process::id());

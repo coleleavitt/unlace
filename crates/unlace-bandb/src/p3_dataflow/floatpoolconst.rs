@@ -73,6 +73,73 @@ pub fn read_only_as_float(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
     float_evidence
 }
 
+/// The bits of `vn` when it is (a copy or a low-to-high lane of) an unwritten
+/// read-only RAM Varnode: the bytes in the image are its run-time value.
+///
+/// `fabs(x)` and `-x` on SSE are `andps`/`xorps` with a 16-byte mask the
+/// compiler parks in `.rodata`; the lift reads the mask whole and takes each
+/// lane with a `SUBPIECE`, so the scalar lane is a piece of the read, not a
+/// constant, and stays a global (`x & dat_2010`) when `option readonly` is off.
+/// Only the sign-bit classifier ([`crate::ruleaction_8`]) asks: an `INT_AND`
+/// or `INT_XOR` of a float value with these bits is a `FLOAT_ABS`/`FLOAT_NEG`
+/// whatever `option readonly` says, because read-only bytes cannot change.
+pub fn read_only_bits(data: &Funcdata, vn: VarnodeId) -> Option<(i32, u64)> {
+    let size = data.vbank().get(vn)?.get_size();
+    if !(1..=8).contains(&size) {
+        return None;
+    }
+    // Walk to the read, accumulating the byte offset (least significant first).
+    let mut cur = vn;
+    let mut lsb: i64 = 0;
+    for _ in 0..8 {
+        let v = data.vbank().get(cur)?;
+        let Some(def) = v.get_def() else {
+            if !v.is_read_only() || v.is_constant() {
+                return None;
+            }
+            let whole = v.get_size() as i64;
+            if lsb < 0 || lsb + size as i64 > whole {
+                return None;
+            }
+            let byte_off = if v.get_space().is_big_endian() {
+                whole - lsb - size as i64
+            } else {
+                lsb
+            };
+            let addr = v.get_addr() + byte_off;
+            let mut bytes = [0u8; 8];
+            data.get_arch()
+                .loader_fill(&mut bytes[..size as usize], &addr)
+                .ok()?;
+            let mut value: u64 = 0;
+            if v.get_space().is_big_endian() {
+                for b in &bytes[..size as usize] {
+                    value = (value << 8) | *b as u64;
+                }
+            } else {
+                for b in bytes[..size as usize].iter().rev() {
+                    value = (value << 8) | *b as u64;
+                }
+            }
+            return Some((size, value));
+        };
+        let o = data.obank().get(def)?;
+        match o.code() {
+            OpCode::CPUI_COPY => cur = o.get_in(0)?,
+            OpCode::CPUI_SUBPIECE => {
+                let k = data.vbank().get(o.get_in(1)?)?;
+                if !k.is_constant() {
+                    return None;
+                }
+                lsb += k.get_offset() as i64;
+                cur = o.get_in(0)?;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// Does the phi `op` merge in the floating-point result of an op?
 fn merges_float_result(data: &Funcdata, op: crate::context::OpId) -> bool {
     let Some(o) = data.obank().get(op) else {

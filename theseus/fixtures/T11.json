@@ -1,0 +1,17 @@
+[
+  {
+    "thread": "T11",
+    "root_cause": "SSE `fabs`/negation is `andps`/`xorps` with a 16-byte .rodata mask whose lane reaches the INT_AND/INT_XOR as a SUBPIECE of a read-only RAM read; with `option readonly` off it is never a constant, so floatSignManipulation (which wants a constant in slot 1) declined and the body printed `x & dat_2010` through two union bitcasts.",
+    "case_id": "humaneval/004-c-clang-O1"
+  },
+  {
+    "thread": "T11",
+    "root_cause": "SSE `fabs`/negation is `andps`/`xorps` with a 16-byte .rodata mask whose lane reaches the INT_AND/INT_XOR as a SUBPIECE of a read-only RAM read; with `option readonly` off it is never a constant, so floatSignManipulation (which wants a constant in slot 1) declined and the body printed `x & dat_2010` through two union bitcasts.",
+    "case_id": "humaneval/000-c-clang-O1"
+  },
+  {
+    "thread": "T11",
+    "root_cause": "SSE `fabs`/negation is `andps`/`xorps` with a 16-byte .rodata mask whose lane reaches the INT_AND/INT_XOR as a SUBPIECE of a read-only RAM read; with `option readonly` off it is never a constant, so floatSignManipulation (which wants a constant in slot 1) declined and the body printed `x & dat_2010` through two union bitcasts.",
+    "case_id": "humaneval/032-c-gcc-O3"
+  }
+]

@@ -7,7 +7,9 @@
 // build. Three oracles, in order:
 //   1. unlace fails on the function (an error, a timeout): a crash, keyed by its class.
 //   2. the case has tests: unlace's C is built and linked with the case's harness and run.
-//      It does not build (recompile_fails), or it fails the tests (tests_fail).
+//      It does not build (recompile_fails), or it fails the tests (tests_fail). When it
+//      passes them, a fuzzer calls it and the original function on many other inputs
+//      (fuzz.ts): a difference is a divergence too (diverges).
 //   3. a judge (a model) reads the source when there is one, the references' outputs and
 //      unlace's, and says whether unlace's output is wrong or worse, naming the defect as an
 //      aspect and a category. That pair is the fingerprint.
@@ -17,7 +19,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
 import { caseById, type CorpusCase, loadDataset, sample } from "./corpus.ts";
-import { execCase, type ExecResult } from "./exec.ts";
+import { buildUnit, execCase, type ExecResult } from "./exec.ts";
+import { type FuzzResult, fuzzCase } from "./fuzz.ts";
 
 /** The project root (this file is theseus/harness/target.ts): the judge's cache and the known categories live under its .theseus/. */
 const ROOT = join(import.meta.dir, "..", "..");
@@ -219,6 +222,11 @@ function failure(d: Decompiled): Divergence {
   return { step: "decompile", label: errorClass(d.error ?? d.text), pieceIndex: 0, pieceCount: 0, legacyText: null, portText: (d.error ?? d.text).slice(0, 2000), relation: "crash", legacyLen: -1, portLen: -1, firstDiffByte: -1 };
 }
 
+/** unlace's function passes the tests but computes something else than the original on another input. */
+function fuzzDivergence(f: FuzzResult): Divergence {
+  return { step: "fuzz", label: f.label ?? "differs", pieceIndex: 0, pieceCount: 0, legacyText: null, portText: f.detail.slice(0, 2000), relation: "diverges", legacyLen: 0, portLen: 0, firstDiffByte: 0 };
+}
+
 function recompileFailure(t: ExecResult): Divergence {
   return { step: "recompile", label: t.errorClass ?? "build_error", pieceIndex: 0, pieceCount: 0, legacyText: null, portText: t.detail.slice(0, 2000), relation: "recompile_fails", legacyLen: 0, portLen: 0, firstDiffByte: 0 };
 }
@@ -337,6 +345,11 @@ async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: Che
   const tests = c.exec ? await execCase(build.artifact, c, scratch, SPECS_ENV) : undefined;
   if (tests && tests.status !== "skipped") report.push("", `--- tests ---`, tests.status, tests.detail.slice(0, 1500));
   if (tests?.status === "build_error") return { d: recompileFailure(tests), report };
+  if (tests?.status === "pass") {
+    const f = await fuzzCase(c, scratch, (dir) => buildUnit(build.artifact, c, dir, SPECS_ENV));
+    report.push("", "--- the original and unlace's function on other inputs (fuzz.ts) ---", `${f.status}${f.label ? `: ${f.label}` : ""}`, f.detail.slice(0, 4000));
+    if (f.status === "diverges") return { d: fuzzDivergence(f), report };
+  }
   const refs = { ida: sameFunction(refText(c.refs?.ida, c.address), c.address, "IDA"), ghidra: sameFunction(refText(c.refs?.ghidra, c.address), c.address, "Ghidra") };
   const v = await judge(ROOT, { source: c.source, context: c.context, language: c.language, compiler: c.compiler, opt: c.opt, tests }, { ...refs, unlace: out.text }, hint);
   report.push("", "--- judge ---", `${v.judgement}: ${v.aspect} / ${v.category}`, v.evidence);
@@ -415,7 +428,7 @@ const target: Target = {
   name: "unlace-vs-ida-ghidra",
   description: `The port is unlace, a decompiler written in Rust (crates/). There is no legacy implementation to match byte for byte. Each production case is one function of a stripped binary from a corpus: generated C (bench), HumanEval and MBPP C functions with their tests, ExeBench functions with input/output examples, real projects with source (DecBench, Assemblage Rust), and the programs installed in /usr/bin (C, C++ and Rust, no source). IDA 9.5's and Ghidra 12.1's outputs for each case were computed once.
 
-The oracles, in order: unlace fails on the function (a crash, keyed by its class, e.g. decompile/timeout_in_infertypes); the case has tests and unlace's recompiled C does not build (recompile/<error class>, relation recompile_fails) or fails them (relation tests_fail); otherwise a judge (a model) reads the source when there is one, the references' outputs and unlace's, and decides whether unlace's output is wrong or worse. It names the defect as an aspect (the step: prototype, control_flow, types, expressions, memory_access, calls, variables, constants) and a category (the piece: a snake_case class such as switch_as_if_chain). unlace prints Rust for a Rust binary; that is not a defect by itself.
+The oracles, in order: unlace fails on the function (a crash, keyed by its class, e.g. decompile/timeout_in_infertypes); the case has tests and unlace's recompiled C does not build (recompile/<error class>, relation recompile_fails) or fails them (relation tests_fail), or passes them but computes something else than the original function on other inputs a fuzzer generates (relation diverges, step fuzz, the label naming what differed: return_value, buffer_<parameter>, crash, hang, output; the report shows the input and both results); otherwise a judge (a model) reads the source when there is one, the references' outputs and unlace's, and decides whether unlace's output is wrong or worse. It names the defect as an aspect (the step: prototype, control_flow, types, expressions, memory_access, calls, variables, constants) and a category (the piece: a snake_case class such as switch_as_if_chain). unlace prints Rust for a Rust binary; that is not a defect by itself.
 
 local_check decompiles a repro with your build and runs the same oracles, showing you everything. A repro is either a production case (case_id: these corpora are not private, so you may use the cases you are shown) or a program you write: c_source (the function non-static and marked __attribute__((noinline, noipa))) or rust_source (the function #[no_mangle] and #[inline(never)]), compiled, stripped, and also decompiled by IDA 9.5. A repro diverges when the oracles name this thread's aspect and category; it matches when they find nothing.
 

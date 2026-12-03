@@ -2370,7 +2370,10 @@ classified:
   otherwise fails the trial. A 16-byte XMM register joined at a loop head is
   built from a 12-byte low piece and a 4-byte high piece, so the 8-byte
   `XMM0_Qa` return trial of `float f(..) { for (..) m += x[i]; m /= n; ..
-  return m; }` at gcc -O0 failed, and the function printed `void`.
+  return m; }` at gcc -O0 failed, and the function printed `void`. The trial's
+  offset in a piece is carried back through a MULTIEQUAL, an INDIRECT and a
+  same-size COPY, whose inputs hold the same bytes; upstream restarts it at 0
+  there, so a PIECE further back would test the wrong bytes.
 
   "Only role" is judged by `funcdata_varnode.rs (Funcdata::only_op_use)`, which
   walks every descendant of the value and classifies each use. A branch, a LOAD,

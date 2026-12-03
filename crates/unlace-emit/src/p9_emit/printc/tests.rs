@@ -1244,6 +1244,41 @@ mod decompile_project_type_render {
         );
     }
 
+    /// An INCOMPLETE struct with a real width (a `libctypes` shell such as
+    /// `re_pattern_buffer`, 64 bytes aligned 8) keeps its `/* opaque */` forward
+    /// declaration and gains a storage-only body, so `re_pattern_buffer preg;`
+    /// has a size; a complete definition of the same name wins over it.
+    #[test]
+    fn sized_incomplete_struct_gets_a_storage_body() {
+        let shell = |name: &str| {
+            let mut s = Datatype::new_with_align(64, 8, type_metatype::TYPE_STRUCT);
+            s.name = name.to_string();
+            s.display_name = name.to_string();
+            s.id = Datatype::hash_name(name);
+            s.flags |= flags::type_incomplete;
+            s.kind = DatatypeKind::Struct {
+                field: vec![],
+                bitfield: vec![],
+            };
+            Rc::new(s)
+        };
+        let out = render_type_definitions(&[shell("re_pattern_buffer")], RealTypeCtx::OFF);
+        assert_eq!(
+            out,
+            "typedef struct re_pattern_buffer re_pattern_buffer; /* opaque */\n\n\
+             struct re_pattern_buffer {\n    unsigned char _opaque[64];\n} \
+             __attribute__((aligned(8)));\n\n"
+        );
+        let i4 = named(4, type_metatype::TYPE_INT, "int4");
+        let complete = struct_of("stat", 4, &[(0, "a", i4)]);
+        let out = render_type_definitions(&[shell("stat"), complete], RealTypeCtx::OFF);
+        assert!(
+            !out.contains("_opaque"),
+            "complete definition must win:\n{out}"
+        );
+        assert!(!out.contains("duplicate"), "{out}");
+    }
+
     /// Name sanitisation: non-identifier characters become `_` (with the
     /// `/* renamed from … */` note); a digit-first name gains a `_` prefix.
     #[test]

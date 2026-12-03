@@ -58,7 +58,8 @@ use crate::funcdata::Funcdata;
 use crate::langtypes::SpellCtx;
 use crate::options::on_or_off;
 use crate::printc::{
-    compose_enum_body, compose_type_body, compose_typedef_line, sanitize_type_name,
+    compose_enum_body, compose_opaque_storage_body, compose_type_body, compose_typedef_line,
+    sanitize_type_name,
 };
 
 /// Marshaling element `<structdefs>` (unlace 4000+ range; 4173 = the previous
@@ -245,7 +246,11 @@ pub fn definition_text(ct: &Rc<Datatype>, rt: SpellCtx) -> String {
                 "struct"
             };
             if ct.is_incomplete() {
-                format!("typedef {kw} {name} {name}; /* opaque */\n")
+                let mut text = format!("typedef {kw} {name} {name}; /* opaque */\n");
+                if let Some(body) = compose_opaque_storage_body(ct, &name) {
+                    text.push_str(&body);
+                }
+                text
             } else {
                 compose_type_body(ct, &name, rt)
             }

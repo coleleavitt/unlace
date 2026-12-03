@@ -4516,8 +4516,15 @@ compiles":
   self-referential or mutually recursive pointer field. unlace instead emits a
   `typedef struct <n> <n>;` tag+typedef forward declaration for every
   struct/union up front, then the bodies as plain `struct <n> { … };` in
-  dependency order; an incomplete (field-less) struct emits *only* the
-  forward declaration, annotated `/* opaque */`.
+  dependency order; an incomplete (field-less) struct emits the forward
+  declaration, annotated `/* opaque */`, and no members. When it still carries
+  a width above 1 (a `libctypes` shell, chapter [01](01-program-prep.md)) and
+  no complete definition of the name is printed, a storage-only body follows,
+  `struct <n> { unsigned char _opaque[N]; } __attribute__((aligned(A)));`
+  (`printc/ (compose_opaque_storage_body)`), so a local of that type has a size
+  (`re_pattern_buffer preg;` failed with "storage size of 'preg' isn't known").
+  A width of 0 (a DWARF forward declaration) or 1 (`DIR`'s placeholder) is no
+  width, and those keep the forward declaration alone.
 - **Explicit padding fields.** Struct field-offset gaps and trailing padding
   (the field extents vs `get_size()`) render as `undefined1 _pad<hexoff>[N];`
   members, so `sizeof(struct <n>)` under a recompile matches the decompiler's
@@ -4852,7 +4859,8 @@ function that never names it.
 `printc/ (render_type_definitions)` §9.7 builds the export's `.h` type block
 with, so a preamble line and a header line for one type are the same line: the
 forward-declaration block first, then bodies, an incomplete struct printing as
-`typedef struct FILE FILE; /* opaque */`, a padding gap as `undefined1
+`typedef struct FILE FILE; /* opaque */` (plus its storage-only body when it
+has a width), a padding gap as `undefined1
 _pad<hexoff>[N];`. It is emitted as whole lines rather than tokens, before
 `begin_function`, because a type definition has no `PcodeOp` or `Varnode` for
 the markup back-end to bind to. A `unlace decompile-project` export therefore

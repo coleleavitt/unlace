@@ -5168,14 +5168,20 @@ moves.
 
   *The shells stay incomplete, and the names are bare.* `type_incomplete` stays
   set on the sized shell so the project exporter declares it
-  `typedef struct FILE FILE; /* opaque */` rather than as a struct with a width
-  and no members. The names are the bare DWARF spelling (`stat`, not
+  `typedef struct FILE FILE; /* opaque */` rather than as a struct with
+  invented members. Because the width is known, the exporter follows that
+  forward declaration with a storage-only body, `struct re_pattern_buffer {
+  unsigned char _opaque[64]; } __attribute__((aligned(8)));` (chapter 09, §9.7),
+  so a local of the type (`regex_t regex;`, printed `re_pattern_buffer preg;`)
+  has a size; `DIR`, whose width 1 is a placeholder, keeps the forward
+  declaration alone. The names are the bare DWARF spelling (`stat`, not
   `struct stat`) because that is what the printer spells for a named base and
   what that same `typedef` makes valid C. What that buys in the header it spends
   in the body: the exported `.c` declares objects of a type its own `.h` calls
   incomplete, so `cc -fsyntax-only` over an exported `ls.c` gains 58 errors with
-  the option on (911 to 969) — 51 of them `invalid use of incomplete typedef`,
-  `storage size … isn't known` and `return type is an incomplete type`, the rest
+  the option on (911 to 969, measured before the storage-only body) — 51 of
+  them `invalid use of incomplete typedef`, `storage size … isn't known` and
+  `return type is an incomplete type`, the rest
   the type-name/function-name clash of §9.7 arriving in the body, which
   `build_header`'s fix does not reach. The exported body has never compiled; the
   header does, in both arms, and it is the header that carries the declarations

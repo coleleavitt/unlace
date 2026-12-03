@@ -244,6 +244,40 @@ pub(super) fn unsigned_c_int_of_size(size: int4) -> &'static str {
     }
 }
 
+/// (unlace) The storage-only body of an INCOMPLETE struct that still carries a
+/// real width: `struct <name> { unsigned char _opaque[N]; }
+/// __attribute__((aligned(A)));`, or `None` when the struct has no storage to
+/// give. The member is plain C, so the body needs no recompile prelude (the
+/// per-function `structdefs` preamble is also compiled without one).
+///
+/// A `libctypes` shell (`re_pattern_buffer`, `stat`, `termios`, ...) is a struct
+/// whose members are unknown but whose glibc x86-64 `sizeof`/`_Alignof` are.
+/// A body that only forward-declares it is enough for a pointer, but a local of
+/// that type (`regex_t regex;`, which prints `re_pattern_buffer preg;`) then
+/// fails with "storage size of 'preg' isn't known". The width and alignment are
+/// all a declaration needs, so the body states them and no member. A width of 1
+/// or less is no width: it is what a struct whose width is unknown carries (a
+/// DWARF forward declaration is 0, `libctypes`' `DIR` is the placeholder 1), so
+/// such a struct keeps the forward declaration alone.
+#[doc(hidden)]
+pub fn compose_opaque_storage_body(
+    ct: &std::rc::Rc<crate::dtype::Datatype>,
+    name: &str,
+) -> Option<String> {
+    use crate::dtype::DatatypeKind;
+    if !ct.is_incomplete() || !matches!(&ct.kind, DatatypeKind::Struct { .. }) {
+        return None;
+    }
+    let size = ct.get_size();
+    if size <= 1 {
+        return None;
+    }
+    let align = ct.get_alignment().max(1);
+    Some(format!(
+        "struct {name} {{\n    unsigned char _opaque[{size}];\n}} __attribute__((aligned({align})));\n"
+    ))
+}
+
 /// (unlace) Render ONE complete composite (struct/union) body definition —
 /// `struct <name> { … };` — as a pure function of the data-type.
 ///
@@ -460,7 +494,17 @@ pub fn render_type_definitions(
             out.push('\n');
         } else if is_composite(ct) {
             if ct.is_incomplete() {
-                continue; // forward-declared only (`/* opaque */`)
+                // Forward-declared only (`/* opaque */`), unless the struct has
+                // a width a local of its type needs and no complete definition
+                // of the name is printed.
+                if !complete_names.contains(name.as_ref())
+                    && let Some(body) = compose_opaque_storage_body(ct, &name)
+                    && defined.insert(name.to_string())
+                {
+                    out.push_str(&body);
+                    out.push('\n');
+                }
+                continue;
             }
             if !defined.insert(name.to_string()) {
                 out.push_str(&format!("/* duplicate type name skipped: {name} */\n"));

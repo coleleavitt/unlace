@@ -37,8 +37,10 @@
 //! 32-bit write. clang's `mov al, 1` into a register it never cleared is the
 //! concatenation over a constant, `PIECE(stale7, 1)`, which the rules may fold
 //! to `(x & ~0xff) | 1`. Such a constant low byte is narrowed to the constant
-//! only when another return of the function shows a boolean, since nothing
-//! else says the high bytes are stale.
+//! only when another return of the function leaves a boolean over stale bytes
+//! too, since nothing else says the high bytes are stale. A zero-extended
+//! comparison is no such evidence: a `long` function returns one as well, and
+//! gcc builds its `(x & ~0xff) | 1` with `xor dil,dil; or $1,%rdi`.
 
 use unlace_num::opcodes::OpCode;
 
@@ -48,6 +50,12 @@ use unlace_base::types::int4;
 use crate::action::{ActionGroupList, Rule};
 use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
+
+/// Whether the rule has narrowed a boolean over stale bytes in the function:
+/// the evidence [`returns_stale_boolean`] can no longer see once it is a `ZEXT`.
+#[derive(Default)]
+struct NarrowedStale(bool);
+crate::unlace_func_state!(NarrowedStale, keep_across_clear: false);
 
 /// The three-valued `gobool` gate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -215,11 +223,12 @@ impl Rule for RuleGoBoolReturn {
                     return 0;
                 };
                 data.op_insert_before(zext, op);
+                data.unlace_state_mut::<NarrowedStale>().0 = true;
                 out
             }
             // A constant low byte is a `return true`/`return false` only when
             // another return of the function shows the boolean result.
-            Some(Low::Const(c)) if returns_boolean(data) => data.new_constant(size, c),
+            Some(Low::Const(c)) if returns_stale_boolean(data) => data.new_constant(size, c),
             _ => return 0,
         };
         if data.op_set_input(op, value, 1).is_err() {
@@ -312,27 +321,18 @@ fn def_op(data: &Funcdata, vn: VarnodeId) -> Option<&crate::op::PcodeOp> {
     data.obank().get(data.vbank().get(vn)?.get_def()?)
 }
 
-/// Is `vn` a boolean in the low byte: a stale concatenation over a boolean
-/// definition, or the zero extension of a boolean definition (one this rule
-/// already rewrote)?
-fn boolean_low(data: &Funcdata, vn: VarnodeId) -> bool {
-    if matches!(stale_low(data, vn), Some(Low::Bool(_))) {
-        return true;
-    }
-    let Some(z) = def_op(data, vn) else {
-        return false;
-    };
-    let Some(lo) = z.get_in(0) else {
-        return false;
-    };
-    z.code() == OpCode::CPUI_INT_ZEXT
-        && data.vbank().get(lo).is_some_and(|l| l.get_size() == 1)
-        && def_op(data, lo).is_some_and(|d| produces_boolean(d.code()))
+/// Is `vn` a stale concatenation over a boolean definition?
+fn stale_boolean(data: &Funcdata, vn: VarnodeId) -> bool {
+    matches!(stale_low(data, vn), Some(Low::Bool(_)))
 }
 
-/// Does some RETURN of the function return a boolean in its low byte
-/// ([`boolean_low`]), directly or as an input of the phi it reads?
-fn returns_boolean(data: &Funcdata) -> bool {
+/// Does some RETURN of the function return a boolean over stale bytes
+/// ([`stale_boolean`]), directly or as an input of the phi it reads, or has the
+/// rule narrowed one already?
+fn returns_stale_boolean(data: &Funcdata) -> bool {
+    if data.unlace_state::<NarrowedStale>().0 {
+        return true;
+    }
     data.obank().iter_code(OpCode::CPUI_RETURN).any(|id| {
         let Some(o) = data.obank().get(id) else {
             return false;
@@ -340,12 +340,12 @@ fn returns_boolean(data: &Funcdata) -> bool {
         let Some(vn) = o.get_in(1).filter(|_| !o.is_dead()) else {
             return false;
         };
-        if boolean_low(data, vn) {
+        if stale_boolean(data, vn) {
             return true;
         }
         def_op(data, vn).is_some_and(|p| {
             p.code() == OpCode::CPUI_MULTIEQUAL
-                && (0..p.num_input()).any(|i| p.get_in(i).is_some_and(|x| boolean_low(data, x)))
+                && (0..p.num_input()).any(|i| p.get_in(i).is_some_and(|x| stale_boolean(data, x)))
         })
     })
 }
@@ -405,8 +405,11 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
         }
     }
     let has_bool = lows.iter().any(|(_, low, _)| matches!(low, Low::Bool(_)));
-    if lows.is_empty() || (!has_bool && !returns_boolean(data)) {
+    if lows.is_empty() || (!has_bool && !returns_stale_boolean(data)) {
         return 0;
+    }
+    if has_bool {
+        data.unlace_state_mut::<NarrowedStale>().0 = true;
     }
     for (slot, low, storage) in lows {
         let value = match low {

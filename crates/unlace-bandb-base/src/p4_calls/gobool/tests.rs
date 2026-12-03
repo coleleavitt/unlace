@@ -178,6 +178,52 @@ fn a_stale_concatenation_over_a_constant_is_that_constant() {
     assert!(!boolean_constant(&fd, copied));
 }
 
+/// A live RETURN of `value`, in a block of its own.
+fn ret(fd: &mut Funcdata, value: VarnodeId) -> OpId {
+    let root = fd.bblocks_root_pub();
+    let bl = fd.bblocks_mut().new_block_basic(root);
+    let ram = Rc::clone(fd.get_arch().manage().get_space_by_name("ram").unwrap());
+    let op = fd.new_op(2, Address::new(ram, 0x1100));
+    fd.op_set_opcode_code(op, OpCode::CPUI_RETURN);
+    let zero = fd.new_constant(8, 0);
+    fd.op_set_input(op, zero, 0).unwrap();
+    fd.op_set_input(op, value, 1).unwrap();
+    fd.op_insert_end(op, bl);
+    op
+}
+
+#[test]
+fn a_constant_low_byte_needs_a_boolean_over_stale_bytes_elsewhere() {
+    let mut fd = build_fd(GoBoolMode::Always, SourceLang::C);
+    let mut rule = RuleGoBoolReturn::with_group(true, "analysis");
+    // gcc -O2, `long f(long x, long c) { if (c) return (x & ~0xff) | 1; return
+    // x < 5; }`: `xor %dil,%dil; or $1,%rdi` and `xor %eax,%eax; setle %al`.
+    let n = count(&mut fd);
+    let x = def(&mut fd, OpCode::CPUI_INT_ZEXT, &[n], 8);
+    let mask = fd.new_constant(8, 0xffff_ffff_ffff_ff00);
+    let and = def(&mut fd, OpCode::CPUI_INT_AND, &[x, mask], 8);
+    let c = fd.new_constant(8, 1);
+    let or = def(&mut fd, OpCode::CPUI_INT_OR, &[and, c], 8);
+    let five = fd.new_constant(8, 5);
+    let lt = def(&mut fd, OpCode::CPUI_INT_SLESS, &[x, five], 1);
+    let zext = def(&mut fd, OpCode::CPUI_INT_ZEXT, &[lt], 8);
+    let kept = ret(&mut fd, or);
+    let compared = ret(&mut fd, zext);
+    // The zero-extended comparison says nothing about the other high bytes.
+    assert_eq!(rule.apply_op(kept, &mut fd), 0);
+    assert_eq!(fd.obank().get(kept).unwrap().get_in(1), Some(or));
+    // A comparison over stale bytes does, also once the rule has narrowed it.
+    let one = fd.new_constant(4, 1);
+    let hi = def(&mut fd, OpCode::CPUI_SUBPIECE, &[x, one], 7);
+    let piece = def(&mut fd, OpCode::CPUI_PIECE, &[hi, lt], 8);
+    fd.op_set_input(compared, piece, 1).unwrap();
+    assert_eq!(rule.apply_op(compared, &mut fd), 1);
+    assert_eq!(rule.apply_op(kept, &mut fd), 1);
+    let narrowed = fd.obank().get(kept).unwrap().get_in(1).unwrap();
+    let narrowed = fd.vbank().get(narrowed).unwrap();
+    assert!(narrowed.is_constant() && narrowed.get_offset() == 1);
+}
+
 #[test]
 fn apply_is_inert_without_a_matching_return() {
     let mut fd = build_fd(GoBoolMode::Always, SourceLang::Unknown);

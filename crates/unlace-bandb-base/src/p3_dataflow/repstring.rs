@@ -706,9 +706,11 @@ fn rewrite(data: &mut Funcdata, rep: &Rep) -> UnlaceResult<()> {
             Element::Copy { src_in, .. } => Some(src_in),
             _ => None,
         };
+        let stack = data.get_arch().manage().get_stack_space().cloned();
         for ptr in std::iter::once(rep.dst_in).chain(src_in) {
             if in_frame(data, ptr)
-                && let Some(start) = frame_offset(data, ptr)
+                && let Some(stack) = &stack
+                && let Some(start) = frame_offset(data, stack, ptr)
             {
                 data.unlace_state_mut::<crate::builtinframe::FrameExtents>()
                     .0

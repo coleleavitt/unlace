@@ -6,7 +6,9 @@ import ida_auto, ida_funcs, ida_hexrays, ida_pro, idc
 ida_auto.auto_wait()
 addrs_path, out_path = idc.ARGV[1], idc.ARGV[2]
 out = {}
-ok = ida_hexrays.init_hexrays_plugin()
+if not ida_hexrays.init_hexrays_plugin():
+    print("dump_ida: Hex-Rays is not available", file=sys.stderr)
+    ida_pro.qexit(1)
 for line in open(addrs_path):
     ea = int(line.strip(), 16)
     try:

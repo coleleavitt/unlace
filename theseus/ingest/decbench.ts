@@ -299,6 +299,7 @@ interface Binary extends ManifestBinary {
 /** The machine an ELF's header names, read with a range request so non-x86-64 builds are never downloaded. */
 async function machine(path: string): Promise<string> {
   const r = await fetch(`${HF}/${path}`, { headers: { Range: "bytes=0-19" } });
+  if (!r.ok) throw new Error(`cannot read the ELF header of ${path}: HTTP ${r.status}`);
   const b = new Uint8Array(await r.arrayBuffer());
   if (b[0] === 0x4d && b[1] === 0x5a) return "pe";
   if (!(b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46)) return "unknown";

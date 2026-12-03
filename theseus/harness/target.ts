@@ -154,7 +154,7 @@ const fence = (lang: string) => (lang === "rust" ? "rust" : lang === "cpp" ? "cp
 export async function judge(root: string, c: JudgeInput, outputs: { ida?: string; ghidra?: string; unlace: string }, hint?: CheckHint): Promise<Verdict> {
   const target = hint?.fingerprint ? `${hint.fingerprint.step}/${hint.fingerprint.piece}` : "";
   const testLine = c.tests && c.tests.status !== "skipped" ? `${c.tests.status}\n${c.tests.detail.slice(0, 1500)}` : "";
-  const key = judgeKey([c.source ?? "", c.compiler ?? "", c.opt ?? "", outputs.ida ?? "", outputs.ghidra ?? "", outputs.unlace, target, testLine]);
+  const key = judgeKey([JUDGE_MODEL, SYSTEM, c.source ?? "", c.compiler ?? "", c.opt ?? "", outputs.ida ?? "", outputs.ghidra ?? "", outputs.unlace, target, testLine]);
   const cachePath = join(root, ".theseus", "judge-cache.jsonl");
   if (existsSync(cachePath)) {
     for (const line of readFileSync(cachePath, "utf8").split("\n").filter(Boolean)) {
@@ -457,6 +457,7 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     // The unit tests of every crate the change touches: a worker has no shell to run them.
     const changed = await run(["git", "diff", "--name-only", "main...HEAD"], { cwd: checkout, tail: 10000 });
     const dirty = await run(["git", "diff", "--name-only"], { cwd: checkout, tail: 10000 });
+    if (!changed.ok || !dirty.ok) return { ok: false, output: `cannot list the changed files:\n${changed.output}\n${dirty.output}` };
     const crates = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").map((p) => p.match(/^crates\/([^/]+)\//)?.[1]).filter((c): c is string => !!c))];
     let ok = r.ok;
     // unlace formats with rustfmt before every commit; a worker has no shell to run it.

@@ -80,10 +80,12 @@ async function main() {
   await pool(chosen, 6, async (b) => {
     const copy = join(binDir, b.name);
     if (!existsSync(copy)) copyFileSync(join(SRC, b.name), copy);
-    const r = Bun.spawnSync([UNLACE, "functions", copy, "--json"], { stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([UNLACE, "functions", copy, "--json"], { stdout: "pipe", stderr: "pipe" });
+    const stdout = await new Response(proc.stdout).text();
+    await proc.exited;
     let funcs: { name: string; address_hex: string; size: number }[] = [];
     try {
-      funcs = JSON.parse(r.stdout.toString()).functions ?? [];
+      funcs = JSON.parse(stdout).functions ?? [];
     } catch {
       console.log(`${b.name}: no function list`);
       return;

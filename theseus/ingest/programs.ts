@@ -10,7 +10,10 @@ import { pool, writeManifest } from "./common.ts";
 
 const arg = (flag: string, fallback: number) => {
   const i = process.argv.indexOf(flag);
-  return i >= 0 ? Number(process.argv[i + 1]) : fallback;
+  if (i < 0) return fallback;
+  const v = Number(process.argv[i + 1]);
+  if (!Number.isFinite(v)) throw new Error(`${flag} needs a number, got ${process.argv[i + 1]}`);
+  return v;
 };
 const MAX = arg("--max", 150);
 const MIN_FNS = arg("--min-functions", 20);
@@ -28,9 +31,12 @@ console.log(`${seen.size} candidate binaries under ${DATASETS}`);
 
 const counted = await pool([...seen.values()], 8, async (c) => {
   const r = await run([UNLACE, "functions", c.binary], { cwd: "/tmp", tail: 100_000 });
+  if (!r.ok) console.log(`${c.binary}: unlace functions failed, left out: ${r.output.split("\n").slice(-1)[0]}`);
   return { c, functions: r.ok ? r.output.split("\n").filter((l) => /^0x[0-9a-f]+\t/.test(l)).length : 0 };
 });
-const fit = counted.filter((x) => x.functions >= MIN_FNS && x.functions <= MAX_FNS);
+const fit = counted
+  .filter((x) => x.functions >= MIN_FNS && x.functions <= MAX_FNS)
+  .sort((a, b) => (a.c.size ?? 0) - (b.c.size ?? 0) || a.c.binary.localeCompare(b.c.binary));
 // A spread over the source datasets, then by size, so one dataset does not fill the sample.
 const byDataset = new Map<string, typeof fit>();
 for (const x of fit) byDataset.set(x.c.dataset, [...(byDataset.get(x.c.dataset) ?? []), x]);

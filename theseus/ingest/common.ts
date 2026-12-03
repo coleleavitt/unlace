@@ -64,12 +64,18 @@ export interface RefJob {
 /**
  * IDA's and Ghidra's output for every job's addresses, written to
  * <dataset>/refs/<basename>.{ida,ghidra}.json and returned per binary.
- * A binary whose JSON already exists is not run again.
+ * A binary whose JSON already holds every address of its job is not run again.
  */
 export async function references(dataset: string, jobs: RefJob[], opts: { ida?: boolean; ghidra?: boolean; idaParallel?: number } = {}): Promise<Map<string, { ida?: string; ghidra?: string }>> {
   const refs = join(datasetDir(dataset), "refs");
   mkdirSync(refs, { recursive: true });
   const out = new Map<string, { ida?: string; ghidra?: string }>();
+  // A reference file from an earlier run is reused only if it has every address asked for now.
+  const covers = (json: string, j: RefJob) => {
+    if (!existsSync(json)) return false;
+    const have = JSON.parse(readFileSync(json, "utf8")) as Record<string, string>;
+    return j.addresses.every((a) => a in have);
+  };
   for (const j of jobs) {
     const name = basename(j.binary);
     writeFileSync(join(refs, `${name}.addrs`), j.addresses.join("\n") + "\n");
@@ -79,7 +85,7 @@ export async function references(dataset: string, jobs: RefJob[], opts: { ida?: 
     await pool(jobs, opts.idaParallel ?? 4, async (j) => {
       const name = basename(j.binary);
       const json = join(refs, `${name}.ida.json`);
-      if (!existsSync(json)) {
+      if (!covers(json, j)) {
         // IDA writes its database next to the input: work on a copy in a scratch directory.
         const work = mkdtempSync(join(tmpdir(), "theseus-ida-"));
         copyFileSync(j.binary, join(work, name));
@@ -93,7 +99,7 @@ export async function references(dataset: string, jobs: RefJob[], opts: { ida?: 
     // One analyzeHeadless run imports every binary; the script finds each program's
     // addresses and output by its name. Ghidra refuses project paths with a dot-prefixed
     // element, so the project and the import directory live under /tmp.
-    const todo = jobs.filter((j) => !existsSync(join(refs, `${basename(j.binary)}.ghidra.json`)));
+    const todo = jobs.filter((j) => !covers(join(refs, `${basename(j.binary)}.ghidra.json`), j));
     if (todo.length) {
       const work = mkdtempSync(join("/tmp", "theseus-ghidra-"));
       const inputs = join(work, "in");

@@ -49,7 +49,11 @@ export interface CorpusCase {
 /** The datasets to sample: THESEUS_DATASET_LIST (comma-separated), else every directory with a manifest. */
 export function datasetNames(): string[] {
   const listed = process.env.THESEUS_DATASET_LIST?.split(",").map((s) => s.trim()).filter(Boolean);
-  if (listed?.length) return listed;
+  if (listed?.length) {
+    const missing = listed.filter((d) => !existsSync(join(DATASETS, d, "manifest.jsonl")));
+    if (missing.length) throw new Error(`THESEUS_DATASET_LIST names datasets with no manifest under ${DATASETS}: ${missing.join(", ")}`);
+    return listed;
+  }
   if (!existsSync(DATASETS)) return [];
   return readdirSync(DATASETS).filter((d) => existsSync(join(DATASETS, d, "manifest.jsonl"))).sort();
 }
@@ -88,7 +92,7 @@ export function sample(n: number, seed: number, boost: string[][]): CorpusCase[]
   const byDataset = datasetNames().map((d) => shuffle(loadDataset(d)));
   const picked = new Set<CorpusCase>();
   for (const stratum of boost) {
-    const hits = byDataset.flat().filter((c) => stratum.every((f) => c.features[f]) && !picked.has(c));
+    const hits = shuffle(byDataset.flat().filter((c) => stratum.every((f) => c.features[f]) && !picked.has(c)));
     for (const c of hits.slice(0, 3)) picked.add(c);
   }
   for (let round = 0; picked.size < n; round++) {

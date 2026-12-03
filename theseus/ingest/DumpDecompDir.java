@@ -6,6 +6,7 @@ import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Program;
 import java.nio.file.*;
 import java.util.*;
 
@@ -17,26 +18,37 @@ public class DumpDecompDir extends GhidraScript {
         Path addrs = Paths.get(args[0], name + ".addrs");
         if (!Files.exists(addrs)) return;
         List<String> lines = Files.readAllLines(addrs);
+        // The addresses are the file's own (unlace's); Ghidra loads a position-independent ELF at
+        // its own image base and records the file's base, so shift by the difference.
+        long shift = 0;
+        String original = currentProgram.getOptions(Program.PROGRAM_INFO).getString("ELF Original Image Base", null);
+        if (original != null) shift = currentProgram.getImageBase().getOffset() - Long.decode(original);
         DecompInterface ifc = new DecompInterface();
-        ifc.openProgram(currentProgram);
         StringBuilder sb = new StringBuilder("{");
-        boolean first = true;
-        long base = currentProgram.getImageBase().getOffset();
-        for (String line : lines) {
-            if (line.isBlank()) continue;
-            long off = Long.decode(line.trim());
-            Address a = currentProgram.getImageBase().getNewAddress(off < base ? base + off : off);
-            Function f = getFunctionAt(a);
-            if (f == null) f = createFunction(a, null);
-            String c;
-            if (f == null) c = "// no function";
-            else {
-                DecompileResults r = ifc.decompileFunction(f, 120, monitor);
-                c = r.decompileCompleted() ? r.getDecompiledFunction().getC() : "// decompile failed: " + r.getErrorMessage();
+        try {
+            ifc.openProgram(currentProgram);
+            boolean first = true;
+            for (String line : lines) {
+                if (line.isBlank()) continue;
+                String c;
+                try {
+                    Address a = currentProgram.getImageBase().getNewAddress(Long.parseUnsignedLong(line.trim().replaceFirst("^0[xX]", ""), 16) + shift);
+                    Function f = getFunctionAt(a);
+                    if (f == null) f = createFunction(a, null);
+                    if (f == null) c = "// no function";
+                    else {
+                        DecompileResults r = ifc.decompileFunction(f, 120, monitor);
+                        c = r.decompileCompleted() ? r.getDecompiledFunction().getC() : "// decompile failed: " + r.getErrorMessage();
+                    }
+                } catch (Exception e) {
+                    c = "// error: " + e;
+                }
+                if (!first) sb.append(",");
+                first = false;
+                sb.append(quote(line.trim())).append(":").append(quote(c));
             }
-            if (!first) sb.append(",");
-            first = false;
-            sb.append(quote(line.trim())).append(":").append(quote(c));
+        } finally {
+            ifc.dispose();
         }
         sb.append("}");
         Files.writeString(Paths.get(args[1], name + ".ghidra.json"), sb.toString());

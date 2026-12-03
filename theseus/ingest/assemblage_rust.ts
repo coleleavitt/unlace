@@ -548,8 +548,9 @@ await pool(BUILDS, 4, async ([build, tar]) => {
         compiler: `${meta.Compiler_version.split("\n")[0]} (${meta.Codegen_backend})`,
         opt,
         size,
-        source,
-        context: [`// ${own}, lines ${item.firstLine}-${item.lastLine}`, ...(impl ? [impl] : [])].join("\n"),
+        // A closure's code is only part of the item that holds it, so the item is context, not its source.
+        source: closure ? undefined : source,
+        context: [`// ${own}, lines ${item.firstLine}-${item.lastLine}`, ...(impl ? [impl] : []), ...(closure ? [`// the closure is inside:\n${source}`] : [])].join("\n"),
         features,
       };
       (closure ? closures : picked).push(c);

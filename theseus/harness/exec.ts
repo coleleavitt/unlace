@@ -31,7 +31,7 @@ interface Segment {
   memsz: number;
 }
 
-const elfInfo = new Map<string, { segments: Segment[]; relocs: number[]; symbols: { addr: number; name: string; func: boolean }[] }>();
+const elfInfo = new Map<string, { segments: Segment[]; relocs: number[]; symbols: { addr: number; name: string; func: boolean }[]; file?: Buffer }>();
 
 async function info(binary: string) {
   let e = elfInfo.get(binary);
@@ -68,7 +68,7 @@ async function globalBytes(binary: string, addr: number): Promise<{ bytes: Uint8
   const nextSym = e.symbols.find((s) => s.addr > addr)?.addr ?? Infinity;
   const end = Math.min(addr + 4096, seg.vaddr + seg.memsz, nextSym);
   const len = Math.max(1, end - addr);
-  const file = readFileSync(binary);
+  const file = (e.file ??= readFileSync(binary));
   const out = new Uint8Array(len);
   for (let i = 0; i < len; i++) {
     const va = addr + i;
@@ -119,7 +119,7 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
   const files = existsSync(join(dir, "u")) ? readdirSync(join(dir, "u")) : [];
   const cFile = files.find((f) => f.endsWith(".c"));
   const hFile = files.find((f) => f.endsWith(".h"));
-  if (!dp.ok || !cFile || !hFile) return { status: "skipped", detail: `decompile-project failed:\n${dp.output}` };
+  if (!dp.ok || !cFile || !hFile) return { status: "build_error", detail: `decompile-project failed:\n${dp.output}`, errorClass: "decompile_project_failed" };
   let code = readFileSync(join(dir, "u", cFile), "utf8");
   let header = readFileSync(join(dir, "u", hFile), "utf8");
   const own = code.match(/\/\/ Function: (\S+) @/)?.[1];
@@ -169,19 +169,22 @@ export async function execCase(unlace: string, c: CorpusCase, scratch: string, e
   const dir = join(scratch, `exec-${createHash("sha256").update(`${unlace}\0${c.id}\0${options.join(" ")}`).digest("hex").slice(0, 16)}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const unit = await buildUnit(unlace, c, dir, env, options);
-  if ("status" in unit) return unit;
-  writeFileSync(join(dir, "harness.c"), c.exec.harness);
-  const ch = await run(["cc", "-c", ...cflagsOf(c), join(dir, "harness.c"), "-o", join(dir, "harness.o")], { cwd: dir, tail: 30 });
-  if (!ch.ok) return { status: "skipped", detail: `the harness does not build:\n${ch.output}` };
-  const link = await run(["cc", "-o", join(dir, "t"), unit.objects[0]!, join(dir, "harness.o"), ...unit.objects.slice(1), "-lm", ...(c.exec.ldflags ?? [])], { cwd: dir, tail: 30 });
-  if (!link.ok) {
-    // An unresolved name is the harness's gap (a helper it does not define), not unlace's.
-    if (/undefined reference/.test(link.output)) return { status: "skipped", detail: `link:\n${link.output}` };
-    return { status: "build_error", detail: link.output, errorClass: `link_${errorClass(link.output)}` };
+  try {
+    const unit = await buildUnit(unlace, c, dir, env, options);
+    if ("status" in unit) return unit;
+    writeFileSync(join(dir, "harness.c"), c.exec.harness);
+    const ch = await run(["cc", "-c", ...cflagsOf(c), join(dir, "harness.c"), "-o", join(dir, "harness.o")], { cwd: dir, tail: 30 });
+    if (!ch.ok) return { status: "skipped", detail: `the harness does not build:\n${ch.output}` };
+    const link = await run(["cc", "-o", join(dir, "t"), unit.objects[0]!, join(dir, "harness.o"), ...unit.objects.slice(1), "-lm", ...(c.exec.ldflags ?? [])], { cwd: dir, tail: 30 });
+    if (!link.ok) {
+      // An unresolved name is the harness's gap (a helper it does not define), not unlace's.
+      if (/undefined reference/.test(link.output)) return { status: "skipped", detail: `link:\n${link.output}` };
+      return { status: "build_error", detail: link.output, errorClass: `link_${errorClass(link.output)}` };
+    }
+    const seconds = String(Math.ceil((c.exec.timeout_ms ?? 10_000) / 1000));
+    const t = await run(["timeout", "-s", "KILL", seconds, join(dir, "t")], { cwd: dir, tail: 30 });
+    return t.ok ? { status: "pass", detail: "" } : { status: "fail", detail: t.output || "nonzero exit" };
+  } finally {
+    if (!process.env.THESEUS_KEEP_EXEC) rmSync(dir, { recursive: true, force: true });
   }
-  const seconds = String(Math.ceil((c.exec.timeout_ms ?? 10_000) / 1000));
-  const t = await run(["timeout", "-s", "KILL", seconds, join(dir, "t")], { cwd: dir, tail: 30 });
-  rmSync(dir, { recursive: true, force: true });
-  return t.ok ? { status: "pass", detail: "" } : { status: "fail", detail: t.output || "nonzero exit" };
 }

@@ -2365,16 +2365,15 @@ pub fn run_noreturn_fde(
     let view = crate::loader::relocrebase::rebased_view(&raw, bytes);
     let (file, _) = crate::loader::relocrebase::select(raw, bytes, &view);
     let known = known.iter().copied().collect();
-    let resuming = crate::pclntab::gomcall::mcall_entry(arch, &file);
-    let mut noreturn = crate::noreturn_fde::conclude(
+    let noreturn = crate::noreturn_fde::conclude(
         &file,
         arch.translate(),
         code_space,
         extents,
         &arch.unlace_withheld_cold,
         &known,
+        crate::pclntab::gomcall::mcall_entry(arch, &file),
     );
-    noreturn.retain(|fact| Some(fact.addr) != resuming);
     AnalysisOutput {
         noreturn,
         ..AnalysisOutput::default()

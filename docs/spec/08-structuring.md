@@ -170,8 +170,11 @@ condition of a counted loop or a pointer walk. The step may read the
 MULTIEQUAL through an INDIRECT or a latch MULTIEQUAL whose inputs all carry it
 (a body that stores through a pointer on some paths). At -O0 a counter can
 also stay a frame slot that is never promoted: the head LOADs it, and a STORE
-in a block the head dominates writes back a LOAD of the same address stepped
-by a constant (`ifnoexit.rs (is_memory_counter)`). One arithmetic step over
+in the head's loop writes back a LOAD of the same address stepped by a
+constant (`ifnoexit.rs (is_memory_counter)`). The loop is the head and every
+block it dominates from which a back edge into it is reached through blocks it
+dominates, so a store after the loop does not count, and a block no back edge
+enters is not searched at all. One arithmetic step over
 the variable counts too, so `for (i = 2; i * i <= n; i++)` is deferred. So
 does a loop-carried loaded value compared directly with a constant: a
 MULTIEQUAL of the head whose every input is a LOAD, which is how clang -O0

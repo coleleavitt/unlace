@@ -417,9 +417,14 @@ pub fn has_vector_run(data: &Funcdata, ops: &[OpId]) -> bool {
 }
 
 /// `vex` also stands for `lanefuse all`, which fuses legacy-SSE runs as if
-/// they were VEX-encoded.
-pub fn fuse(data: &mut Funcdata, ops: &[OpId], vex: bool) -> UnlaceResult<bool> {
-    let mut changed = fuse_userop_lanes(data, ops)?;
+/// they were VEX-encoded. `userop_name` names a SLEIGH user-op by its id.
+pub fn fuse(
+    data: &mut Funcdata,
+    ops: &[OpId],
+    vex: bool,
+    userop_name: &dyn Fn(u64) -> Option<String>,
+) -> UnlaceResult<bool> {
+    let mut changed = fuse_userop_lanes(data, ops, userop_name)?;
     let mut i = 0;
     while i < ops.len() {
         let Some((oi, run, end)) = run_at(data, ops, i, vex) else {
@@ -478,14 +483,28 @@ pub fn fuse(data: &mut Funcdata, ops: &[OpId], vex: bool) -> UnlaceResult<bool> 
     Ok(changed)
 }
 
-/// The SLEIGH user-op id a `CALLOTHER` calls, when it is a spec-defined two-operand op.
-fn lane_userop(data: &Funcdata, op: OpId) -> Option<u64> {
+/// The x86 spec's two-operand user-ops that it calls once per lane.
+const LANE_USEROPS: [&str; 2] = ["pavgb", "pavgw"];
+
+/// The SLEIGH user-op id a two-operand `CALLOTHER` calls, when it is one of
+/// [`LANE_USEROPS`].
+fn lane_userop(
+    data: &Funcdata,
+    op: OpId,
+    userop_name: &dyn Fn(u64) -> Option<String>,
+) -> Option<u64> {
     let o = data.obank().get(op)?;
     if o.code() != OpCode::CPUI_CALLOTHER || o.num_input() != 3 {
         return None;
     }
     let id = data.vbank().get(o.get_in(0)?)?;
-    (id.is_constant() && id.get_offset() < 0x1000_0000).then(|| id.get_offset())
+    if !id.is_constant() || id.get_offset() >= 0x1000_0000 {
+        return None;
+    }
+    let id = id.get_offset();
+    userop_name(id)
+        .is_some_and(|name| LANE_USEROPS.contains(&name.as_str()))
+        .then_some(id)
 }
 
 /// The operands of the two-operand user-op call `op`: its output and inputs 1 and 2.
@@ -505,16 +524,20 @@ fn userop_operands(data: &Funcdata, op: OpId) -> Option<(Slice, Slice, Slice)> {
 /// the printer names by its intrinsic (`_mm_avg_epu8`). The run is every lane
 /// of the register in order, each reading the matching slices of the same two
 /// sources.
-fn fuse_userop_lanes(data: &mut Funcdata, ops: &[OpId]) -> UnlaceResult<bool> {
+fn fuse_userop_lanes(
+    data: &mut Funcdata,
+    ops: &[OpId],
+    userop_name: &dyn Fn(u64) -> Option<String>,
+) -> UnlaceResult<bool> {
     let calls: Vec<OpId> = ops
         .iter()
         .copied()
-        .filter(|&op| lane_userop(data, op).is_some())
+        .filter(|&op| lane_userop(data, op, userop_name).is_some())
         .collect();
     let Some(&first) = calls.first() else {
         return Ok(false);
     };
-    let id = lane_userop(data, first);
+    let id = lane_userop(data, first, userop_name);
     let lane = data
         .obank()
         .get(first)
@@ -530,7 +553,7 @@ fn fuse_userop_lanes(data: &mut Funcdata, ops: &[OpId]) -> UnlaceResult<bool> {
     };
     for (k, &op) in calls.iter().enumerate() {
         let step = (lane as u64) * k as u64;
-        let same = lane_userop(data, op) == id
+        let same = lane_userop(data, op, userop_name) == id
             && data
                 .obank()
                 .get(op)
@@ -884,3 +907,6 @@ pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.lanefuse_mask_builtins = Some(mask_builtins);
     hooks.lanefuse_builtins = Some(builtins);
 }
+
+#[cfg(test)]
+mod tests;

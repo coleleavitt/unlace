@@ -286,6 +286,39 @@ fn getdelim_names_its_fourth_slot() {
     assert!(matches!(line.params[2], Ty::NamedPtr("FILE")));
 }
 
+/// glibc's `__isoc99_X` and `__isoc23_X` are `X` under another name, so where
+/// `X` names a pointee its aliases name the same one.
+#[test]
+fn an_isoc_alias_names_what_its_base_names() {
+    let named = |want: &str| {
+        LIBC_NAMED
+            .iter()
+            .chain(LIBC_EXT_NAMED.iter())
+            .find(|(n, _)| *n == want)
+            .map(|(_, sig)| sig)
+    };
+    let same = |a: &Ty, b: &Ty| match (a, b) {
+        (Ty::NamedPtr(x), Ty::NamedPtr(y)) => x == y,
+        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
+    };
+    for (name, _) in super::super::libcsigs::LIBC_EXT {
+        let Some(base) = name
+            .strip_prefix("__isoc99_")
+            .or_else(|| name.strip_prefix("__isoc23_"))
+        else {
+            continue;
+        };
+        let Some(base_sig) = named(base) else {
+            continue;
+        };
+        let alias = named(name).unwrap_or_else(|| panic!("{name} has no named retarget"));
+        assert_eq!(alias.params.len(), base_sig.params.len(), "{name}");
+        for (a, b) in alias.params.iter().zip(base_sig.params) {
+            assert!(same(a, b), "{name}");
+        }
+    }
+}
+
 /// `__uflow` is the type evidence a `-O2` reader loop has for its stream
 /// argument, and only this table carries it — so `libctypes off` stays exactly
 /// the shipped behavior.

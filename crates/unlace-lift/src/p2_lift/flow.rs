@@ -2654,7 +2654,9 @@ truncating the fall-through here"
                     {
                         self.data.unlace_vector_code = true;
                     }
-                    crate::lanefuse::fuse(&mut self.data, &ops, vex)?;
+                    crate::lanefuse::fuse(&mut self.data, &ops, vex, &|id| {
+                        self.env.userop_name(id)
+                    })?;
                     if !self.data.unlace_vector_code {
                         let vector = &self.data.get_arch().vector_userops;
                         self.data.unlace_vector_code = ops.iter().any(|&op| {

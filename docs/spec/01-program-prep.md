@@ -15453,37 +15453,23 @@ returns there, but its caller resumes when the goroutine is scheduled again. The
 rule reads what the compiler believed about the callee rather than the callee
 itself, so it is a judgement call with its own option.
 
-Most functions return, and a SLEIGH walk of every extent cost more than the rest of
-a `fast` load: a one-function decompile of bpf-linker (2.1 MB, 3,447 extents) took
-2.5 s instead of 0.8 s, and of cbindgen (5.3 MB) 5 to 8 s instead of 1.4 to 2 s. So
-each extent is first swept linearly with the FLIRT length decoder
-(`flirtbranch.rs`), and one whose sweep meets a return opcode where an instruction
-starts is passed over without a walk. Only a return no path reaches makes that
-wrong, and the function is then merely left unconcluded. A sweep that meets an
-encoding the length decoder does not know (VEX, EVEX) leaves the decision to the
-walk. In an objdump model of bpf-linker the walks then decode 9,683 instructions
-instead of 158,318 (593 extents remain of 3,447), and no conclusion is lost. With
-the sweep the pass adds 0.085 s of CPU time to that bpf-linker decompile (0.375 s
-against 0.29 s, median of 10 runs each way) and 0.075 s to the cbindgen one (0.59 s
-against 0.515 s).
+Most functions return, and a SLEIGH walk of every extent costs more than the rest
+of a `fast` load. So each extent is first swept linearly with the FLIRT length
+decoder (`crates/unlace-analysis/src/analyzers/flirt/flirtbranch.rs (decode)`),
+and one whose sweep meets a return opcode where an instruction starts is passed
+over without a walk. Only a return no path reaches makes that wrong, and the
+function is then merely left unconcluded. A sweep that meets an encoding the
+length decoder does not know (VEX, EVEX) leaves the decision to the walk.
 
 It needs no Listing, so it runs in every mode, `fast` included. It runs at the
 commit point, before the Listing consumers, and its conclusions join their terminal
 set (`noreturn_seed_addrs`), so the propagation builds on them when the Listing is
-built. It is not a fixpoint itself: a call to a function it concludes closes no
-other walk in the same pass, which is the propagation's job. x86 and x86-64 ELF
-only.
-
-Measured with `decompile-all` in the default mode, before and after run side by
-side and counted over the functions both runs decompiled: bpf-linker's gotos fall
-from 6,884 to 6,060 (functions with one, 998 to 914; calls marked no-return, 1,780
-to 4,472), mitmproxy-linux-redirector's from 7,967 to 6,305 (777 to 700; 1,476 to
-4,436) and cbindgen's from 14,226 to 13,307 (2,126 to 1,995; 4,732 to 15,839).
-Every callee these runs newly mark no-return is one IDA 9.5 marks `FUNC_NORET`.
-greetd and agreety (under 2 MiB, so `reliable`, whose propagation already reaches
-their directly called helpers), dmesg, basename and truncate print the same gotos
-and no-return calls; bash concludes one more function, a signal handler that ends
-in `exit` or a store through null and `ud2`, which IDA marks no-return too.
+built. It is a fixpoint of its own, because `fast` builds no Listing and runs no
+propagation: each round's conclusions join the no-return entries the next round's
+walks close paths at, and the rounds stop when one concludes nothing, so a caller
+that calls or tail-jumps to a function concluded here is concluded too. Each
+instruction is decoded once across the rounds. Go's `runtime.mcall` never joins
+them. x86 and x86-64 ELF only.
 
 **Propagation fixpoint** (angr; `noreturn_propagate`,
 `crates/unlace-analysis/src/analyzers/noreturn_propagate/mod.rs

@@ -9,7 +9,7 @@
 //! `ActionBlockStructure::apply` and handed over as a side table — the same
 //! shape as the existing `complex_blocks` / `switch_blocks` precomputes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use unlace_base::types::uint4;
 
@@ -240,11 +240,37 @@ fn access_key(
     Some((space, address_key(data, op.get_in(1)?)))
 }
 
+/// The blocks of the loop `head` heads: `head`, and each block it dominates
+/// from which a back edge into `head` is reached through blocks it dominates.
+/// Empty when no back edge enters `head`.
+fn loop_blocks(data: &crate::funcdata::Funcdata, head: BlockId) -> BTreeSet<BlockId> {
+    let graph = data.bblocks_ref();
+    let dominated_preds = |b: BlockId| {
+        let block = graph.block(b);
+        (0..block.size_in())
+            .map(|i| block.get_in(i))
+            .filter(|&p| graph.dominates(head, Some(p)))
+            .collect::<Vec<_>>()
+    };
+    let mut work = dominated_preds(head);
+    let mut body = BTreeSet::new();
+    if work.is_empty() {
+        return body;
+    }
+    body.insert(head);
+    while let Some(b) = work.pop() {
+        if body.insert(b) {
+            work.extend(dominated_preds(b));
+        }
+    }
+    body
+}
+
 /// (unlace `loopcondhoist counted`) Whether `v`, a LOAD in loop head `head`,
-/// reads a counter kept in memory: a STORE in a block `head` dominates writes
-/// the same address with a LOAD of it stepped by a constant (`i++` on a frame
-/// slot the function never promotes to a register, as at -O0 once the body
-/// stores through a pointer).
+/// reads a counter kept in memory: a STORE in the loop `head` heads writes the
+/// same address with a LOAD of it stepped by a constant (`i++` on a frame slot
+/// the function never promotes to a register, as at -O0 once the body stores
+/// through a pointer).
 fn is_memory_counter(data: &crate::funcdata::Funcdata, head: BlockId, v: VarnodeId) -> bool {
     use unlace_num::opcodes::OpCode::*;
     let def = |v: VarnodeId| {
@@ -261,11 +287,7 @@ fn is_memory_counter(data: &crate::funcdata::Funcdata, head: BlockId, v: Varnode
         def(strip_copies(data, v))
             .is_some_and(|o| o.code() == CPUI_LOAD && access_key(data, o) == Some(key))
     };
-    (0..data.bblocks_get_size()).any(|i| {
-        let b = data.bblocks_get_block(i);
-        if !data.bblocks_ref().dominates(head, Some(b)) {
-            return false;
-        }
+    loop_blocks(data, head).into_iter().any(|b| {
         data.bb_ops_iter(b).any(|o| {
             let Some(st) = data.obank().get(o) else {
                 return false;
@@ -503,3 +525,6 @@ impl crate::optionset::UnlaceOption for LoopCondHoist {
         Ok((LoopCondHoist(v), msg))
     }
 }
+
+#[cfg(test)]
+mod tests;

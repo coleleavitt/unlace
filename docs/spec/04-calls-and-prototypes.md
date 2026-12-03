@@ -4472,15 +4472,19 @@ asking for a name the language does not define is an error the host reports
 decoded prototype.
 
 (unlace) A second addition at model-decode time: the **x86-64 `long double`
-return** (`crates/unlace-bandb-base/src/p4_calls/x87sysvreturn.rs`). The System
-V AMD64 psABI (and mingw-w64) returns a value of class X87 on top of the x87
-stack, but the vendored x86-64 `<output>` lists name only `XMM0`/`XMM1` and
-`RAX`/`RDX`. Return recovery never offered `ST0`, so `long double sum(..)`
-printed `void` and dead-code removal took every operation that computed the
-result. An `<output>` list with a float `XMM0_Qa` entry and no `ST0` entry, on a
-language whose `ST0` is the ten-byte x87 register, gains a
+return** (`crates/unlace-bandb-base/src/p4_calls/x87sysvreturn.rs (output)`). The
+System V AMD64 psABI returns a value of class X87 on top of the x87 stack, but
+the vendored x86-64 `<output>` lists name only `XMM0`/`XMM1` and `RAX`/`RDX`.
+Return recovery never offered `ST0`, so `long double sum(..)` printed `void`
+and dead-code removal took every operation that computed the result. An
+`<output>` list with float `XMM0_Qa` and `XMM1_Qa` entries and no `ST0` entry,
+on a language whose `ST0` is the ten-byte x87 register, gains a
 `<pentry minsize="10" maxsize="10" metatype="float">` for `ST0` after its last
-`<pentry>`. The trial is used only where a value reaches `ST0` at a return;
+`<pentry>`. Only the System V convention returns floats in that pair. The
+Microsoft x64 models (`x86-64-win.cspec`, and `MSABI` in `x86-64-gcc.cspec`)
+return a float in `XMM0` alone and never in `ST0`: MSVC's `long double` is a
+`double`, and mingw-w64 returns its 80-bit one through a hidden pointer, so
+those models are left alone. The trial is used only where a value reaches `ST0` at a return;
 `x87depth` retires it where the x87 stack is provably empty there, and
 `x87return` types the value as the ten-byte float. The i386 specs already list
 `ST0` and are left alone. Only the callee side is covered: calls do not kill

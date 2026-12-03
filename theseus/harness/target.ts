@@ -452,8 +452,9 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     },
   },
   async test(checkout, cacheDir) {
-    const r = await run(["cargo", "test", "-p", "unlace-harness", "--test", "parity", "datatests"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
-    const lines = r.output.split("\n").filter((l) => /PARITY|FAIL|panicked|error|test result|assert/.test(l));
+    // The whole parity suite, as unlace's CI runs it: the datatests and the stage tests.
+    const r = await run(["cargo", "test", "-p", "unlace-harness", "--test", "parity"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
+    const lines = r.output.split("\n").filter((l) => /PARITY|FAIL|panicked|error|test result|assert|\[stage\]/.test(l));
     // The unit tests of every crate the change touches: a worker has no shell to run them.
     const changed = await run(["git", "diff", "--name-only", "main...HEAD"], { cwd: checkout, tail: 10000 });
     const dirty = await run(["git", "diff", "--name-only"], { cwd: checkout, tail: 10000 });
@@ -475,7 +476,7 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
       }
     }
     for (const c of crates) {
-      const u = await run(["cargo", "test", "-p", c, "--lib"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
+      const u = await run(["cargo", "test", "-p", c, "--lib", "--tests"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
       ok &&= u.ok;
       lines.push(`unit tests of ${c}:`, ...u.output.split("\n").filter((l) => /FAILED|panicked|test result|assertion|left:|right:/.test(l)).slice(-12));
     }

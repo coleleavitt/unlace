@@ -611,8 +611,9 @@ fn writes_slot(fd: &Funcdata, space: &Rc<AddrSpace>, slot: intb, width: intb) ->
 /// was stored from (`fmt = f(); if (fmt == 2)` at -O0), and a value copied
 /// into the array's own elements as well (`float t = ...; float a[3] = {t, t,
 /// u};`); a parameter spilled to its home slot and copied into the array is
-/// still an element. An op whose output is the value's own storage (its
-/// MULTIEQUAL, its INDIRECT at a call) does not read the value.
+/// still an element. An op that carries the value into its own storage (its
+/// MULTIEQUAL, its INDIRECT at a call, a COPY into the same storage) does not
+/// read it; one that computes from it there (`reg = reg + 1`) does.
 fn observed(fd: &Funcdata, space: &Rc<AddrSpace>, start: intb, slot: intb, elem: intb) -> bool {
     let bits = space.get_addr_size() as int4 * 8 - 1;
     let frame_slot = |vn: VarnodeId| {
@@ -657,10 +658,12 @@ fn observed(fd: &Funcdata, space: &Rc<AddrSpace>, start: intb, slot: intb, elem:
             };
             let out = op.get_out();
             let copy_out = out.filter(|_| op.code() == OpCode::CPUI_COPY);
-            let carries_src = matches!(op.code(), OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT)
-                && out
-                    .and_then(|out| fd.vbank().get(out))
-                    .is_some_and(|out| *out.get_addr() == src_addr);
+            let carries_src = matches!(
+                op.code(),
+                OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT | OpCode::CPUI_COPY
+            ) && out
+                .and_then(|out| fd.vbank().get(out))
+                .is_some_and(|out| *out.get_addr() == src_addr);
             use_op != def
                 && !copy_out
                     .and_then(frame_slot)

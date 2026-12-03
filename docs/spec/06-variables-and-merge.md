@@ -2417,10 +2417,11 @@ taken whole, unless it holds a register's entry value
 (`arrayextent.rs (holds_argument)`): that is the register save area of a
 variadic function whose `va_arg` reads the area through a pointer, and taking it
 made the saved registers live and gave the function five named parameters
-before its `...`. Two refinements of `observed` go with it. An op whose output
-is the copied value's own storage -- its MULTIEQUAL, its INDIRECT at a call --
-does not read the value, so an initializer copied from a global's bytes is not
-taken for a scalar the function reads elsewhere. And a slot the function reads
+before its `...`. Two refinements of `observed` go with it. An op that carries
+the copied value into its own storage -- its MULTIEQUAL, its INDIRECT at a
+call, a COPY into the same storage -- does not read the value, so an
+initializer copied from a global's bytes is not taken for a scalar the function
+reads elsewhere; an op that computes from it there (`reg = reg + 1`) does. And a slot the function reads
 but never writes itself is an element read at a constant index (every value in
 it reaches it only through the INDIRECTs and MULTIEQUALs that carry the slot
 from its entry value: a pointer wrote it, `arrayextent.rs (written)`):

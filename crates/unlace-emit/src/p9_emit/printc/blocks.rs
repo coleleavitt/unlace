@@ -562,6 +562,9 @@ impl PrintC {
             && !self.needs_storage_assignment(fd, m.else_op)
             && !self.converts_storage_load(fd, arch, m.true_op)
             && !self.converts_storage_load(fd, arch, m.else_op)
+            && (self.out_lang != crate::lang::OutLang::C
+                || (self.local_array_copy(fd, arch, m.true_op).is_none()
+                    && self.local_array_copy(fd, arch, m.else_op).is_none()))
         {
             Some(m)
         } else {

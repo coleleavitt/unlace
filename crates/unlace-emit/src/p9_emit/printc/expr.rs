@@ -26,6 +26,12 @@ impl PrintC {
             self.emit_storage_assignment_ir(fd, arch, op, assignment);
             return;
         }
+        if self.out_lang == crate::lang::OutLang::C
+            && let Some(assignment) = self.local_array_copy(fd, arch, op)
+        {
+            self.emit_storage_assignment_ir(fd, arch, op, assignment);
+            return;
+        }
         if self.emit_wide_copy(fd, arch, op) {
             return;
         }

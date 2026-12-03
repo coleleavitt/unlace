@@ -25,8 +25,10 @@
 // compares).
 //
 // Inputs: the arguments the dataset's own tests pass (recorded by linking the test
-// harness with a recorder in place of the function), boundary values, mutations of
-// the test inputs, then random values; a fixed seed per case. Undefined behaviour
+// harness with a recorder in place of the function), boundary values (among them the
+// source's own integer and floating-point literals and their neighbours, and its
+// strings and characters as a dictionary for strings), mutations of the test inputs,
+// then random values; a fixed seed per case. Undefined behaviour
 // makes a divergence meaningless, so every input first runs through the original
 // built with -fsanitize=undefined,address,float-cast-overflow -fno-sanitize-recover:
 // an input it reports (or that runs past the time limit) is dropped and counted.
@@ -64,6 +66,8 @@ export interface FuzzStats {
   compared: number;
   same: number;
   diverged: number;
+  /** Of the divergent inputs, those with a NaN or an infinity among their floating-point arguments. */
+  nan: number;
   unstable: number;
   /** Sanitizer reports by kind. */
   sanitizerKinds: Record<string, number>;
@@ -285,7 +289,32 @@ function passType(p: Param, kr: boolean): string {
   return p.buffer ? "void *" : kr && p.kind === FLOAT ? "double" : KINDS[p.kind]![1];
 }
 
-function driverSource(name: string, pl: Plan): string {
+/** The source's literals: integers, floating-point numbers, and strings and characters of at most 16 bytes. */
+export function literals(src: string): { ints: bigint[]; floats: number[]; words: string[] } {
+  const words = new Set<string>();
+  const unescape = (s: string) =>
+    s.replace(/\\(x[0-9a-fA-F]{1,2}|[0-7]{1,3}|.)/g, (_, e: string) =>
+      e[0] === "x" ? String.fromCharCode(parseInt(e.slice(1), 16)) : /^[0-7]/.test(e) ? String.fromCharCode(parseInt(e, 8)) : ({ n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v", e: "\x1b" } as Record<string, string>)[e] ?? e,
+    );
+  for (const m of src.matchAll(/"((?:\\.|[^"\\\n])*)"|'((?:\\.|[^'\\\n])+)'/g)) {
+    const w = unescape(m[1] ?? m[2]!);
+    if (w.length > 0 && w.length <= 16 && !w.includes("\0") && !/%/.test(w)) words.add(w);
+  }
+  const code = mask(src);
+  const ints = new Set<bigint>();
+  for (const m of code.matchAll(/(?<![\w.])(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)[uUlL]*(?![\w.])/g)) {
+    const v = BigInt(/^0[0-7]+$/.test(m[1]!) ? `0o${m[1]!.slice(1)}` : m[1]!);
+    if (v < 2n ** 63n) ints.add(v);
+  }
+  for (const w of words) if (w.length === 1) ints.add(BigInt(w.charCodeAt(0)));
+  const floats = new Set<number>();
+  for (const m of code.matchAll(/(?<![\w.])((?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)[fFlL]?(?![\w.])/g)) floats.add(Number(m[1]));
+  return { ints: [...ints].slice(0, 64), floats: [...floats].slice(0, 64), words: [...words].slice(0, 64) };
+}
+
+const cString = (s: string) => `"${[...new TextEncoder().encode(s)].map((b) => (b >= 0x20 && b < 0x7f && b !== 0x22 && b !== 0x5c && b !== 0x3f ? String.fromCharCode(b) : `\\${b.toString(8).padStart(3, "0")}`)).join("")}"`;
+
+function driverSource(name: string, pl: Plan, lits: ReturnType<typeof literals>): string {
   const n = pl.params.length;
   const retType = pl.retPtr ? "void *" : KINDS[pl.ret]![1];
   const types = n ? pl.params.map((p) => passType(p, pl.kr)).join(", ") : "void";
@@ -298,7 +327,13 @@ function driverSource(name: string, pl: Plan): string {
   return `#define FZ_NPARAMS ${n}
 #define FZ_RET ${KINDS[pl.ret]![0]}
 #define FZ_RET_PTR ${pl.retPtr}
+#define FZ_NINTS ${lits.ints.length}
+#define FZ_NFLOATS ${lits.floats.length}
+#define FZ_NWORDS ${lits.words.length}
 #include "${DRIVER}"
+static const long long fz_ints[FZ_NINTS + 1] = { ${lits.ints.map((v) => `${v}LL, `).join("")}0 };
+static const double fz_floats[FZ_NFLOATS + 1] = { ${lits.floats.map((v) => `${v}, `).join("")}0 };
+static const char *const fz_words[FZ_NWORDS + 1] = { ${lits.words.map((w) => `${cString(w)}, `).join("")}0 };
 static const struct fz_param fz_params[FZ_NPARAMS + 1] = { ${pl.params.map((p) => `{ "${p.name}", ${KINDS[p.kind]![0]}, ${p.buffer ? 1 : 0}, ${p.constant ? 1 : 0}, ${(p.rowElems ?? 0) * FZ_ELEMS}, ${p.ptrs ? 1 : 0} }, `).join("")}{ 0 } };
 extern ${retType} fz_fn_orig(${types}) __asm__("fz_orig_${name}");
 #ifdef FZ_DIFF
@@ -408,7 +443,7 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string
   };
   const pl = await plan(def, readFileSync(join(dir, "probe.s"), "utf8"), rows);
   if (typeof pl === "string") return skip(pl);
-  writeFileSync(join(dir, "case.c"), driverSource(name, pl));
+  writeFileSync(join(dir, "case.c"), driverSource(name, pl, literals(src)));
   writeFileSync(join(dir, "harness.c"), c.exec!.harness);
 
   // Every object, four compilers at a time: the original as the binary has it, a second build
@@ -471,20 +506,16 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string
   if (!sanLine) return skip(`the sanitizer pass failed:\n${san.output.slice(-2000)}`);
   const [generated, , timeout, sanitizer, seeds] = sanLine.slice(1).map(Number) as [number, number, number, number, number];
   const sanitizerKinds: Record<string, number> = {};
-  const sanitizerExamples: string[] = [];
-  for (const m of san.output.matchAll(/^FZ san (\d+) ([^\t\n]*)\t?(.*)$/gm)) {
-    sanitizerKinds[m[2]!] = Number(m[1]);
-    sanitizerExamples.push(m[3]!);
-  }
+  for (const m of san.output.matchAll(/^FZ san (\d+) ([^\t\n]*)/gm)) sanitizerKinds[m[2]!] = Number(m[1]);
 
   const diff = await run(["timeout", "-s", "KILL", String(seconds + 60), "./fz_diff", "inputs.bin", "1000", String(seconds), String(opts.examples ?? 1)], { cwd: dir, tail: 100_000 });
-  const diffLine = diff.output.match(/^FZ inputs (\d+) same (\d+) diverged (\d+) unstable (\d+) orig_timeout (\d+) writes_globals (\d+)/m);
+  const diffLine = diff.output.match(/^FZ inputs (\d+) same (\d+) diverged (\d+) unstable (\d+) orig_timeout (\d+) writes_globals (\d+) nan (\d+)/m);
   if (!diffLine) return skip(`the comparison failed:\n${diff.output.slice(-2000)}`);
-  const [compared, same, diverged, unstable, , writesGlobals] = diffLine.slice(1).map(Number) as [number, number, number, number, number, number];
+  const [compared, same, diverged, unstable, , writesGlobals, nan] = diffLine.slice(1).map(Number) as [number, number, number, number, number, number, number];
   const labels: Record<string, number> = {};
   for (const m of diff.output.matchAll(/^FZ label (\S+) (\d+)$/gm)) labels[m[1]!] = Number(m[2]);
   const examples = [...diff.output.matchAll(/^FZ example (\S+)\n([\s\S]*?)^FZ end$/gm)].map((m) => ({ label: m[1]!, text: m[2]!.trimEnd() }));
-  const stats: FuzzStats = { generated, sanitizer, timeout, seeds, compared, same, diverged, unstable, sanitizerKinds, labels, seconds: Math.round((performance.now() - t0) / 100) / 10 };
+  const stats: FuzzStats = { generated, sanitizer, timeout, seeds, compared, same, diverged, nan, unstable, sanitizerKinds, labels, seconds: Math.round((performance.now() - t0) / 100) / 10 };
   const summary = [
     `${generated} inputs generated (${seeds} from the dataset's tests); dropped: ${sanitizer} on which the original trips a sanitizer${sanitizer ? ` (${Object.entries(sanitizerKinds).map(([k, n]) => `${k}: ${n}`).join(", ")})` : ""}, ${timeout} past the time limit.`,
     `${compared} compared: ${same} the same, ${diverged} different, ${unstable} dropped because two builds of the original disagree.`,
@@ -494,7 +525,13 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string
   return {
     status: "diverges",
     label: examples[0]?.label ?? Object.keys(labels)[0],
-    detail: [`The decompiled function passes the tests but differs from the original on ${diverged} of ${compared} inputs (${Object.entries(labels).map(([k, n]) => `${k}: ${n}`).join(", ")}).`, "", ...examples.map((e) => e.text), "", ...summary].join("\n"),
+    detail: [
+      `The decompiled function passes the tests but differs from the original on ${diverged} of ${compared} inputs (${Object.entries(labels).map(([k, n]) => `${k}: ${n}`).join(", ")})${nan ? `; ${nan} of them have a NaN or an infinity among the arguments` : ""}.`,
+      "",
+      ...examples.map((e) => e.text),
+      "",
+      ...summary,
+    ].join("\n"),
     stats,
   };
 }

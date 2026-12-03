@@ -58,9 +58,13 @@ struct fz_param {
   int ptrs;     /* the buffer holds FZ_PTRS pointers, each to its own buffer of `kind`, then NULL */
 };
 
-/* The case's part, after this file. */
+/* The case's part, after this file: its parameters, its calls, and the source's literals
+   (integers, floating-point numbers, short strings and characters) as boundary values. */
 static const struct fz_param fz_params[FZ_NPARAMS + 1];
 static void fz_call(int which, union fz_val *a, union fz_val *r);
+static const long long fz_ints[FZ_NINTS + 1];
+static const double fz_floats[FZ_NFLOATS + 1];
+static const char *const fz_words[FZ_NWORDS + 1];
 
 /* A buffer's bytes: non-const and void buffers hold FZ_STRCAP bytes, other buffers FZ_ELEMS elements. */
 #define FZ_STRCAP 256
@@ -164,6 +168,8 @@ static void fz_range(int kind, long long *lo, long long *hi) {
   else { *lo = 0; *hi = (1LL << bits) - 1; }
 }
 
+static unsigned char fz_gen_char(int style);
+
 /*
  * After timeouts, inputs stay small, so that loops and recursion bounded by an argument
  * end in time: integers within fz_small (0: no bound), strings of at most 16 characters.
@@ -177,6 +183,8 @@ static long long fz_edge_int(int kind) {
     unsigned n = sizeof fz_int_edges / sizeof *fz_int_edges;
     unsigned long long r = fz_below(n + 4);
     long long x = r == n ? lo : r == n + 1 ? hi : r == n + 2 ? lo + 1 : r == n + 3 ? hi - 1 : fz_int_edges[r];
+    /* A third of the time, one of the source's own constants or a neighbour of it. */
+    if (FZ_NINTS && fz_below(3) == 0) x = fz_ints[fz_below(FZ_NINTS)] + (long long)fz_below(3) - 1;
     if (!fz_small || (x >= -fz_small && x <= fz_small)) return x;
   }
 }
@@ -185,7 +193,7 @@ static void fz_gen_int(int kind, union fz_val *v, int count_like) {
   long long x;
   unsigned r = fz_below(100);
   if (kind == FZ_BOOL) x = fz_below(2);
-  else if (FZ_ISCHAR(kind)) x = r < 60 ? 32 + (long long)fz_below(95) : r < 80 ? fz_edge_int(kind) : (long long)fz_below(256);
+  else if (FZ_ISCHAR(kind)) x = r < 60 ? 32 + (long long)fz_below(95) : r < 70 && FZ_NWORDS ? fz_gen_char(8) : r < 80 ? fz_edge_int(kind) : (long long)fz_below(256);
   else if (fz_small && fz_small < 64) x = (long long)fz_below(fz_small + 3) - 2;
   else if (r < (count_like ? 45u : 10u)) x = fz_below(FZ_ELEMS + 1);
   else if (r < (count_like ? 65u : 45u)) x = (long long)fz_below(117) - 16;
@@ -199,6 +207,11 @@ static void fz_gen_int(int kind, union fz_val *v, int count_like) {
 }
 
 static double fz_edge_float(int kind) {
+  if (FZ_NFLOATS && fz_below(3) == 0) {
+    double x = fz_floats[fz_below(FZ_NFLOATS)];
+    unsigned r = fz_below(4);
+    return r == 0 ? x : r == 1 ? -x : r == 2 ? x * (1 + 1e-6) : x * (1 - 1e-6);
+  }
   static const double edges[] = { 0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 1.5, -1.5, 2.0, 2.5, -2.5, 3.0, 10.0, 100.0, 0.1, 1e-7, 1e7, 3.14159265358979, 1e30, -1e30 };
   unsigned n = sizeof edges / sizeof *edges;
   unsigned r = fz_below(n + 8);
@@ -252,6 +265,10 @@ static unsigned char fz_gen_char(int style) {
   };
   if (style == 6) return 32 + fz_below(95);
   if (style == 7) return 1 + fz_below(255);
+  if (style == 8 && FZ_NWORDS) {
+    const char *w = fz_words[fz_below(FZ_NWORDS)];
+    return w[fz_below(strlen(w))];
+  }
   const char *s = sets[style];
   return s[fz_below(strlen(s))];
 }
@@ -263,9 +280,17 @@ static void fz_gen_string(unsigned char *buf, unsigned cap, int edge) {
   else n = r < 8 ? 0 : r < 18 ? 1 : r < 60 ? 2 + fz_below(7) : 9 + fz_below(56);
   if (fz_small && n > 16) n = 16;
   if (n >= cap) n = cap - 1;
-  int style = fz_below(8);
+  int style = fz_below(FZ_NWORDS ? 10 : 8);
   memset(buf, 0, cap);
-  if (edge && fz_below(2)) {
+  if (style == 9) {
+    /* The source's own strings and characters, run together with a little noise. */
+    unsigned i = 0;
+    while (i < n) {
+      const char *w = fz_words[fz_below(FZ_NWORDS)];
+      for (unsigned j = 0; w[j] && i < n; j++) buf[i++] = w[j];
+      if (i < n && fz_below(3) == 0) buf[i++] = fz_gen_char(fz_below(2) ? 1 : 6);
+    }
+  } else if (edge && fz_below(2)) {
     unsigned char ch = fz_gen_char(style);
     for (unsigned i = 0; i < n; i++) buf[i] = ch;
   } else if (style == 2 && fz_below(3) == 0 && n > 1) {
@@ -1021,6 +1046,8 @@ static void fz_show_difference(FILE *f, const char *label, const struct fz_input
   fprintf(f, "\nthe decompiled function "), fz_show_status(f, b);
   if (b->phase == 3 && !b->timeout) fprintf(f, ": "), fz_show_return(f, b);
   fprintf(f, "\n");
+  if (!strcmp(label, "return_value") && FZ_ISFLOAT(FZ_RET) && !FZ_RET_PTR && fz_get_float(FZ_RET, &a->o->ret) == 0 && fz_get_float(FZ_RET, &b->o->ret) == 0)
+    fprintf(f, "(only the sign of zero differs)\n");
   if (!strncmp(label, "buffer_", 7))
     for (int k = 0; k < FZ_NPARAMS; k++)
       if (fz_params[k].buffer && !fz_same_buffer(a->o, b->o, k)) fz_show_buffer_diff(f, in, a, b, k);
@@ -1256,6 +1283,31 @@ int main(int argc, char **argv) {
 #endif
 
 #ifdef FZ_DIFF
+/* Whether an input holds a NaN or an infinity, in a floating-point argument or buffer. */
+static int fz_has_nan(const struct fz_input *in) {
+  for (int k = 0; k < FZ_NPARAMS; k++) {
+    const struct fz_param *p = &fz_params[k];
+    if (!FZ_ISFLOAT(p->kind)) continue;
+    if (!p->buffer) {
+      double x = fz_get_float(p->kind, &in->a[k].v);
+      if (x != x || x - x != 0) return 1;
+      continue;
+    }
+    for (unsigned j = 0; j < (p->ptrs ? in->a[k].nsub : 1); j++) {
+      const unsigned char *b = p->ptrs ? in->a[k].sub[j].buf : in->a[k].buf;
+      unsigned len = p->ptrs ? in->a[k].sub[j].len : in->a[k].len;
+      for (unsigned i = 0; i + fz_size[p->kind] <= len; i += fz_size[p->kind]) {
+        union fz_val v;
+        memset(&v, 0, sizeof v);
+        memcpy(&v, b + i, fz_size[p->kind]);
+        double x = fz_get_float(p->kind, &v);
+        if (x != x || x - x != 0) return 1;
+      }
+    }
+  }
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc < 5) { fprintf(stderr, "usage: %s <inputs> <ms per call> <seconds> <examples>\n", argv[0]); return 2; }
   FILE *inputs = fopen(argv[1], "rb");
@@ -1267,7 +1319,7 @@ int main(int argc, char **argv) {
   struct fz_out *oa = fz_shared(), *ob = fz_shared(), *oc = fz_shared();
   int fa = memfd_create("fz-a", 0), fb = memfd_create("fz-b", 0), fc = memfd_create("fz-c", 0);
   struct fz_result a = { 0 }, b = { 0 }, c = { 0 };
-  int total = 0, same = 0, unstable = 0, orig_timeout = 0, globals = 0, diverged = 0, shown = 0;
+  int total = 0, same = 0, unstable = 0, orig_timeout = 0, globals = 0, diverged = 0, shown = 0, nans = 0;
   struct { char label[64]; int count; } labels[32];
   int nlabels = 0;
   struct fz_input in;
@@ -1291,6 +1343,7 @@ int main(int argc, char **argv) {
     fz_run(1, &in, b.timeout ? 5000 : ms, oc, fc, &c);
     if (*fz_difference(&a, &c, alt, sizeof alt)) { unstable++; fz_free_input(&in); continue; }
     diverged++;
+    nans += fz_has_nan(&in);
     int i = 0;
     while (i < nlabels && strcmp(labels[i].label, label)) i++;
     if (i == nlabels && nlabels < 32) snprintf(labels[nlabels].label, 64, "%s", label), labels[nlabels++].count = 0;
@@ -1303,7 +1356,7 @@ int main(int argc, char **argv) {
     }
     fz_free_input(&in);
   }
-  printf("FZ inputs %d same %d diverged %d unstable %d orig_timeout %d writes_globals %d\n", total, same, diverged, unstable, orig_timeout, globals);
+  printf("FZ inputs %d same %d diverged %d unstable %d orig_timeout %d writes_globals %d nan %d\n", total, same, diverged, unstable, orig_timeout, globals, nans);
   for (int i = 0; i < nlabels; i++) printf("FZ label %s %d\n", labels[i].label, labels[i].count);
   return 0;
 }

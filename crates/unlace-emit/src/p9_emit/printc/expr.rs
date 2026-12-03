@@ -32,6 +32,9 @@ impl PrintC {
         if self.emit_half_store(fd, arch, op) {
             return;
         }
+        if self.emit_odd_store(fd, arch, op) {
+            return;
+        }
         if self.options.bytearray_c && self.emit_bytearray_store(fd, arch, op) {
             return;
         }

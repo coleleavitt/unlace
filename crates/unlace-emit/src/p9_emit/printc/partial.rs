@@ -631,12 +631,6 @@ impl PrintC {
         }
     }
 
-    /// (unlace `partialaccess`) A plain store or copy of a width C has no scalar
-    /// for, into bytes no member names, as `memset`/`memcpy` of exactly those
-    /// bytes. The source is a constant whose bytes are all equal, the same kind
-    /// of piece, or a variable; a whole array variable takes a copy out of such a
-    /// piece the same way. Anything else (an intrinsic, an expression) declines
-    /// and the statement keeps its assignment.
     /// (unlace `partialaccess`) `v = CONCAT44(((T *)&v)[1], x)` as the store it is,
     /// `*(T *)&v = x` ([`crate::halfstore`]).
     pub(super) fn emit_half_store(&mut self, fd: &Funcdata, arch: &Architecture, op: OpId) -> bool {
@@ -666,6 +660,148 @@ impl PrintC {
         true
     }
 
+    /// (unlace `partialaccess`) A SUBPIECE of scalar width out of a 3, 5, 6, 7
+    /// or 9 to 15-byte piece of a variable, as the access of those bytes of
+    /// the variable itself (`v[0]` for the low byte of the three bytes of a
+    /// `char v[3]`) rather than a truncation of the zero-padded copy. Only on a
+    /// little-endian space, where the SUBPIECE offset is the memory offset.
+    pub(super) fn push_odd_piece_part(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+    ) -> bool {
+        if !self.options.partial_access || self.out_lang != crate::lang::OutLang::C {
+            return false;
+        }
+        let Some(operation) = fd.obank().get(op) else {
+            return false;
+        };
+        let (Some(input), Some(output), Some(shift)) = (
+            operation.get_in(0),
+            operation.get_out(),
+            operation.get_in(1),
+        ) else {
+            return false;
+        };
+        let (Some(iv), Some(ov), Some(sv)) = (
+            fd.vbank().get(input),
+            fd.vbank().get(output),
+            fd.vbank().get(shift),
+        ) else {
+            return false;
+        };
+        let width = ov.get_size();
+        let part = sv.get_offset() as int8;
+        if !sv.is_constant()
+            || !crate::partialaccess::is_scalar_width(width)
+            || crate::partialaccess::padded_value_type(iv.get_size(), 8).is_none()
+            || iv.get_addr().get_space().is_none_or(|s| s.is_big_endian())
+            || part + width as int8 > iv.get_size() as int8
+        {
+            return false;
+        }
+        let Some((_, walk)) = self.piece_walk(fd, arch, input, op, 0, true) else {
+            return false;
+        };
+        if !matches!(walk.stack.last(), Some(&PartialEntry::Unnamed(_, s)) if s == iv.get_size())
+            || walk.finalcast.is_some()
+        {
+            return false;
+        }
+        let Some((name, sym_off, Some(sym_type))) = iv
+            .get_high()
+            .and_then(|high| self.emitted_high_symbol(fd, high))
+        else {
+            return false;
+        };
+        self.push_partial_symbol_ir(
+            fd,
+            arch,
+            &name,
+            sym_type,
+            sym_off.max(0) as int8 + part,
+            width,
+            input,
+            op,
+            0,
+            true,
+        )
+    }
+
+    /// (unlace `partialaccess`) Open `&(T){`; the value and the closing brace
+    /// follow.
+    pub(super) fn push_compound_literal_open(&mut self, value: &str, op: OpId) {
+        self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
+        self.push_op(&tokens::COMPOUND_LITERAL, Some(op_key(op)));
+        self.push_atom(&Atom::syntax(
+            format!("({value})"),
+            TagType::TypeToken,
+            crate::printlanguage::SyntaxHighlight::type_color,
+        ));
+    }
+
+    /// (unlace `partialaccess`) A store of 3, 5, 6, 7 or 9 to 15 bytes into
+    /// bytes no member names, whatever computes the value, as
+    /// `memcpy(<bytes>, &(T){value}, size)`: `T` is the smallest unsigned type
+    /// that holds the value, and on a little-endian space its first `size`
+    /// bytes are the value. A float value (an x87 `long double`) declines, as
+    /// does a big-endian space; the statement keeps its token.
+    pub(super) fn emit_odd_store(&mut self, fd: &Funcdata, arch: &Architecture, op: OpId) -> bool {
+        if !self.options.partial_access || self.out_lang != crate::lang::OutLang::C {
+            return false;
+        }
+        let Some(out) = fd.obank().get(op).and_then(|o| o.get_out()) else {
+            return false;
+        };
+        let Some(ov) = fd.vbank().get(out) else {
+            return false;
+        };
+        let size = ov.get_size();
+        let types = arch.types();
+        let Some(value) =
+            crate::partialaccess::padded_value_type(size, types.get_size_of_pointer())
+        else {
+            return false;
+        };
+        if ov.is_annotation() && ov.is_volatile()
+            || ov.get_addr().get_space().is_none_or(|s| s.is_big_endian())
+            || ov.get_type().get_metatype() == type_metatype::TYPE_FLOAT
+            || crate::partialaccess::carries_float(fd, out, op)
+        {
+            return false;
+        }
+        let Some((name, walk)) = self.piece_walk(fd, arch, out, op, -1, false) else {
+            return false;
+        };
+        let off = match walk.stack.last() {
+            Some(&PartialEntry::Unnamed(off, s)) if s == size && walk.finalcast.is_none() => off,
+            _ => return false,
+        };
+        let key = Some(op_key(op));
+        self.push_op(&tokens::FUNCTION_CALL, key);
+        self.push_atom(&Atom::syntax(
+            "memcpy",
+            TagType::FuncToken,
+            crate::printlanguage::SyntaxHighlight::funcname_color,
+        ));
+        self.push_op(&tokens::COMMA, key);
+        self.push_op(&tokens::COMMA, key);
+        self.push_piece_address(arch, &name, &walk, off, out, op);
+        self.push_compound_literal_open(value, op);
+        self.stmt_op = Some(op);
+        self.op_push_ir(fd, arch, op, None);
+        self.stmt_op = None;
+        self.push_constant_ir_fmt_sign(size as uintb, 0, op, display_format::NONE, false);
+        true
+    }
+
+    /// (unlace `partialaccess`) A plain store or copy of a width C has no scalar
+    /// for, into bytes no member names, as `memset`/`memcpy` of exactly those
+    /// bytes. The source is a constant whose bytes are all equal, the same kind
+    /// of piece, or a variable; a whole array variable takes a copy out of such a
+    /// piece the same way. Anything else (an intrinsic, an expression) declines
+    /// and the statement keeps its assignment.
     pub(super) fn emit_wide_copy(&mut self, fd: &Funcdata, arch: &Architecture, op: OpId) -> bool {
         use crate::dtype::type_metatype;
         use crate::partialaccess::is_scalar_width;
@@ -852,6 +988,36 @@ impl PrintC {
                 ));
                 self.push_op(&tokens::COMMA, Some(op_key(op)));
             }
+            Piece::Load { value, offset, .. } => {
+                let key = Some(op_key(op));
+                self.push_op(&tokens::DEREFERENCE, key);
+                self.push_op(&tokens::TYPECAST, key);
+                self.push_atom(&Atom::syntax(
+                    &format!("{value} *"),
+                    TagType::TypeToken,
+                    crate::printlanguage::SyntaxHighlight::type_color,
+                ));
+                self.push_op(&tokens::FUNCTION_CALL, key);
+                self.push_atom(&Atom::syntax(
+                    "memcpy",
+                    TagType::FuncToken,
+                    crate::printlanguage::SyntaxHighlight::funcname_color,
+                ));
+                self.push_op(&tokens::COMMA, key);
+                self.push_op(&tokens::COMMA, key);
+                self.push_compound_literal_open(value, op);
+                self.push_constant_ir_fmt_sign(0, 0, op, display_format::NONE, false);
+                if *offset != 0 {
+                    self.push_op(&tokens::BINARY_PLUS, key);
+                    self.push_op(&tokens::TYPECAST, key);
+                    self.push_atom(&Atom::syntax(
+                        "char *",
+                        TagType::TypeToken,
+                        crate::printlanguage::SyntaxHighlight::type_color,
+                    ));
+                }
+                self.push_op(&tokens::ADDRESSOF, key);
+            }
             Piece::Pointer {
                 form,
                 pointee,
@@ -890,6 +1056,18 @@ impl PrintC {
                     display_format::NONE,
                     false,
                 );
+            }
+            Piece::Load { offset, size, .. } => {
+                if *offset != 0 {
+                    self.push_constant_ir_fmt_sign(
+                        *offset as uintb,
+                        0,
+                        op,
+                        display_format::NONE,
+                        false,
+                    );
+                }
+                self.push_constant_ir_fmt_sign(*size as uintb, 0, op, display_format::NONE, false);
             }
             Piece::Pointer {
                 form,

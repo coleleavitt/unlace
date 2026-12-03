@@ -16,7 +16,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
-import { caseById, type CorpusCase, sample } from "./corpus.ts";
+import { caseById, type CorpusCase, loadDataset, sample } from "./corpus.ts";
 import { execCase, type ExecResult } from "./exec.ts";
 
 /** The project root (this file is theseus/harness/target.ts): the judge's cache and the known categories live under its .theseus/. */
@@ -80,10 +80,19 @@ function errorClass(error: string): string {
   return error.replace(/0x[0-9a-f]+|\d+/g, "N").replace(/[^a-z_ ]/gi, " ").trim().split(/\s+/).slice(0, 4).join("_").toLowerCase() || "error";
 }
 
-/** The functions with tests the reach check runs: a fixed spread over the datasets, the same for every fix. */
+/** The functions with tests the reach check runs: a fixed spread over the datasets with C test harnesses, the same for every fix. */
 function reachCases(): CorpusCase[] {
   const n = Number(process.env.THESEUS_REACH_CASES ?? 200);
-  return sample(100_000, 7, []).filter((c) => c.exec && c.function).slice(0, n);
+  const names = (process.env.THESEUS_REACH_DATASETS ?? "humaneval,mbpp,exebench").split(",");
+  const per = names.map((d) => loadDataset(d).filter((c) => c.exec?.harness && c.function));
+  const step = per.map((cs) => Math.max(1, Math.floor(cs.length / Math.ceil(n / names.length))));
+  const out: CorpusCase[] = [];
+  for (let i = 0; out.length < n; i++) {
+    const row = per.map((cs, d) => cs[i * step[d]!]).filter((c): c is CorpusCase => !!c);
+    if (row.length === 0) break;
+    out.push(...row.slice(0, n - out.length));
+  }
+  return out;
 }
 
 async function inParallel<T>(items: T[], limit: number, job: (item: T) => Promise<void>): Promise<void> {

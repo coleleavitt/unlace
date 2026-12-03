@@ -8768,7 +8768,9 @@ strength-reduced loop (INT_MULT, INT_2COMP, INT_NEGATE, INT_AND, INT_OR,
 INT_XOR and the shifts: clang's in-place reversal `bi[index - i - 1]` walks
 `p * -1`); a derived value may address a LOAD or STORE, be compared or
 branched on, feed a flag (INT_CARRY, INT_SCARRY, INT_SBORROW, the parity
-POPCOUNT, LZCOUNT), or reach a RETURN. A STORE of it as the value, a call
+POPCOUNT, LZCOUNT), or reach a RETURN. A STORE of it as the value, a copy of
+it into a global (heritage turns a store to a fixed address into one: the list
+node a `void push(const void *item)` links in through `head = n;`), a call
 argument, or any other reader is an escape and declines the trial, as does a
 walk over 4096 Varnodes.
 

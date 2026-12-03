@@ -1,0 +1,17 @@
+[
+  {
+    "thread": "T72",
+    "root_cause": "Rust functions with an Itanium landing pad (an eh_unwinding() exceptional edge) printed as C++ `try { } catch (...) { }`, which rustc's parser rejects because `catch` cannot follow a block.",
+    "case_id": "assemblage_rust/hexerei__AoC-2025/O3-llvm/advent_of_code/0x29f30"
+  },
+  {
+    "thread": "T72",
+    "root_cause": "Rust functions with an Itanium landing pad (an eh_unwinding() exceptional edge) printed as C++ `try { } catch (...) { }`, which rustc's parser rejects because `catch` cannot follow a block.",
+    "case_id": "assemblage_rust/sile__siru/O2-llvm/siru/0x45660"
+  },
+  {
+    "thread": "T72",
+    "root_cause": "Rust functions with an Itanium landing pad (an eh_unwinding() exceptional edge) printed as C++ `try { } catch (...) { }`, which rustc's parser rejects because `catch` cannot follow a block.",
+    "case_id": "assemblage_rust/simbo1905__jtd-wasm/O2-llvm/jtd-codegen/0x2c870"
+  }
+]

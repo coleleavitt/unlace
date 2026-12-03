@@ -6815,6 +6815,10 @@ several clauses the selector tests stay in the handler
 (`if (eh_selector() == 1)`) and the pad comment maps each selector to its
 type.
 
+Rust and Go have no `try`/`catch` statement (rustc's parser rejects `catch`
+after a block), so in those output languages (`eh_try_printable`) the
+exceptional edge prints as the plain `if eh_unwinding() { <pad> }` it is.
+
 **Limits.** SjLj tables are not read. A call whose exceptional edge structures as a
 loop condition prints `while (readFile(...), !eh_unwinding()) { ... }` with the pad
 after the loop, not a `try` (`eh4_x86_64.elf` `probe`), and a negated edge whose pad

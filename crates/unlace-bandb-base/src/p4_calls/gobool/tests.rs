@@ -115,7 +115,9 @@ fn def(fd: &mut Funcdata, opc: OpCode, ins: &[VarnodeId], size: int4) -> Varnode
 
 /// A four-byte running count, the value whose stale bytes the return keeps.
 fn count(fd: &mut Funcdata) -> VarnodeId {
-    let a = fd.new_constant(4, 7);
+    let ram = Rc::clone(fd.get_arch().manage().get_space_by_name("ram").unwrap());
+    let a = fd.new_varnode(4, &Address::new(ram, 0x2000), None);
+    let a = fd.set_input_varnode(a).unwrap();
     let b = fd.new_constant(4, 9);
     def(fd, OpCode::CPUI_INT_ADD, &[a, b], 4)
 }
@@ -212,6 +214,11 @@ fn a_constant_low_byte_needs_a_boolean_over_stale_bytes_elsewhere() {
     // The zero-extended comparison says nothing about the other high bytes,
     // also as the concatenation over 0 that `xor %eax,%eax` leaves.
     assert_eq!(rule.apply_op(kept, &mut fd), 0);
+    let zero = fd.new_constant(8, 0);
+    let one = fd.new_constant(4, 1);
+    let unfolded = def(&mut fd, OpCode::CPUI_SUBPIECE, &[zero, one], 7);
+    let pending = def(&mut fd, OpCode::CPUI_PIECE, &[unfolded, lt], 8);
+    assert_eq!(stale_low(&fd, pending), None);
     let zero = fd.new_constant(7, 0);
     let cleared = def(&mut fd, OpCode::CPUI_PIECE, &[zero, lt], 8);
     fd.op_set_input(compared, cleared, 1).unwrap();

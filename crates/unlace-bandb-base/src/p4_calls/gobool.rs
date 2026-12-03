@@ -43,7 +43,8 @@
 //! setle %al` leaves, is no such evidence: a `long` function returns one as
 //! well, and gcc builds its `(x & ~0xff) | 1` with `xor dil,dil; or $1,%rdi`.
 //! A concatenation over another constant high part is a value, not stale bytes,
-//! and is left alone.
+//! and is left alone, as is one over a high part computed from constants until
+//! the folding rules make it a constant.
 
 use unlace_num::opcodes::OpCode;
 
@@ -288,8 +289,10 @@ fn stale_low_at(data: &Funcdata, vn: VarnodeId, depth: u32) -> Option<Low> {
             if data.vbank().get(hi)?.get_size() != size - 1 {
                 return None;
             }
+            // A high part computed from constants is no stale bytes: `xor
+            // %eax,%eax` leaves `SUBPIECE(0:8, 1)` until the folding rules run.
             let high = constant(hi);
-            if high.is_some_and(|c| c != 0) {
+            if constant_valued(data, hi, MAX_DEPTH) && high != Some(0) {
                 return None;
             }
             let lv = data.vbank().get(lo)?;
@@ -316,6 +319,26 @@ fn stale_low_at(data: &Funcdata, vn: VarnodeId, depth: u32) -> Option<Low> {
         }
         _ => None,
     }
+}
+
+/// Is `vn` a constant, or computed from constants only by ops the folding rules
+/// collapse (below `depth` ops)?
+fn constant_valued(data: &Funcdata, vn: VarnodeId, depth: u32) -> bool {
+    if data.vbank().get(vn).is_some_and(|v| v.is_constant()) {
+        return true;
+    }
+    let Some(p) = def_op(data, vn) else {
+        return false;
+    };
+    let folds = p.code() == OpCode::CPUI_COPY
+        || (p.get_flags() & crate::op::pcodeop_flags::nocollapse == 0 && p.is_assignment());
+    depth > 0
+        && folds
+        && p.num_input() > 0
+        && (0..p.num_input()).all(|i| {
+            p.get_in(i)
+                .is_some_and(|x| constant_valued(data, x, depth - 1))
+        })
 }
 
 /// Is `vn` the constant `0` or `1`, directly or as a copy?

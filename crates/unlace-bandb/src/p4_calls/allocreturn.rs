@@ -55,27 +55,7 @@ fn allocator(name: &str) -> bool {
 
 /// Is the return trial `[addr, addr+size)` in `slot` handed, at every live
 /// RETURN, an allocation whose pointer escapes nowhere else?
-thread_local! {
-    pub static DBG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-pub fn dbg(s: String) {
-    DBG.with(|d| d.borrow_mut().push(s));
-}
-pub fn take_debug() -> Vec<String> {
-    DBG.with(|d| std::mem::take(&mut *d.borrow_mut()))
-}
 pub fn returns_alloc(
-    data: &Funcdata,
-    return_ops: &[OpId],
-    slot: int4,
-    addr: &Address,
-    size: int4,
-) -> bool {
-    let r = returns_alloc0(data, return_ops, slot, addr, size);
-    dbg(format!("DBG trial {:#x}+{} slot {} -> {}", addr.get_offset(), size, slot, r));
-    r
-}
-fn returns_alloc0(
     data: &Funcdata,
     return_ops: &[OpId],
     slot: int4,
@@ -112,7 +92,6 @@ fn returns_alloc0(
             .get(vn)
             .is_some_and(|v| v.get_addr() == addr && v.get_size() == size)
         {
-            dbg("DBG storage mismatch".to_string());
             return false;
         }
         let Some(results) = allocations(data, vn) else {
@@ -138,13 +117,9 @@ fn allocations(data: &Funcdata, root: VarnodeId) -> Option<Vec<VarnodeId>> {
         }
         let v = data.vbank().get(vn)?;
         if v.get_size() != size {
-            dbg("DBG size".to_string());
             return None;
         }
-        let Some(def) = v.get_def() else {
-            dbg(format!("DBG nodef input {}", v.is_input()));
-            return None;
-        };
+        let def = v.get_def()?;
         let op = data.obank().get(def)?;
         match op.code() {
             OpCode::CPUI_MULTIEQUAL => {
@@ -158,24 +133,22 @@ fn allocations(data: &Funcdata, root: VarnodeId) -> Option<Vec<VarnodeId>> {
                     .find(|fc| fc.get_op() == def)
                     .is_some_and(|fc| allocator(fc.get_name()));
                 if !named {
-                    dbg("DBG unnamed call".to_string());
                     return None;
                 }
                 results.push(vn);
             }
-            c => {
-                dbg(format!("DBG def {:?}", c));
-                return None;
-            }
+            _ => return None,
         }
     }
     (!results.is_empty()).then_some(results)
 }
 
 /// Does the pointer `out` escape nowhere but a RETURN? Every Varnode derived
-/// from it (copies, merges, sums, casts) may address a LOAD or STORE, be
-/// compared or branched on, or reach a RETURN; storing it or a derived pointer
-/// as a value, handing it to a call, or any other use is an escape.
+/// from it (copies, merges, sums, casts, and the integer arithmetic of a
+/// strength-reduced loop, such as the `p * -1` of an end-pointer difference)
+/// may address a LOAD or STORE, be compared or branched on, or reach a RETURN;
+/// storing it or a derived value as a value, handing it to a call, or any other
+/// use is an escape.
 fn unescaped(data: &Funcdata, out: VarnodeId) -> bool {
     let mut seen = crate::fasthash::FxHashSet::default();
     let mut stack = vec![out];
@@ -201,7 +174,12 @@ fn unescaped(data: &Funcdata, out: VarnodeId) -> bool {
                 | OpCode::CPUI_INT_LESS
                 | OpCode::CPUI_INT_LESSEQUAL
                 | OpCode::CPUI_INT_SLESS
-                | OpCode::CPUI_INT_SLESSEQUAL => {}
+                | OpCode::CPUI_INT_SLESSEQUAL
+                | OpCode::CPUI_INT_CARRY
+                | OpCode::CPUI_INT_SCARRY
+                | OpCode::CPUI_INT_SBORROW
+                | OpCode::CPUI_POPCOUNT
+                | OpCode::CPUI_LZCOUNT => {}
                 OpCode::CPUI_LOAD => {}
                 OpCode::CPUI_STORE if op.get_in(2) != Some(vn) => {}
                 OpCode::CPUI_INDIRECT if op.get_in(0) == Some(vn) => stack.extend(op.get_out()),
@@ -214,11 +192,18 @@ fn unescaped(data: &Funcdata, out: VarnodeId) -> bool {
                 | OpCode::CPUI_PTRSUB
                 | OpCode::CPUI_INT_ZEXT
                 | OpCode::CPUI_INT_SEXT
-                | OpCode::CPUI_SUBPIECE => stack.extend(op.get_out()),
-                c => {
-                    dbg(format!("DBG escape {:?} slot {}", c, op.get_slot(vn)));
-                    return false;
-                }
+                | OpCode::CPUI_SUBPIECE
+                | OpCode::CPUI_PIECE
+                | OpCode::CPUI_INT_MULT
+                | OpCode::CPUI_INT_2COMP
+                | OpCode::CPUI_INT_NEGATE
+                | OpCode::CPUI_INT_AND
+                | OpCode::CPUI_INT_OR
+                | OpCode::CPUI_INT_XOR
+                | OpCode::CPUI_INT_LEFT
+                | OpCode::CPUI_INT_RIGHT
+                | OpCode::CPUI_INT_SRIGHT => stack.extend(op.get_out()),
+                _ => return false,
             }
         }
     }

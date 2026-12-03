@@ -8657,6 +8657,103 @@ accessor print `void` with the option off and return the cell with it on; with
 `option sourcelang c` they print `void` at the default; `void ensure(void) {
 if (!g) g = make(); }` stays `void` in every pass.
 
+### (unlace) `allocreturn` — an allocation that escapes only through the RETURN
+
+(unlace) `crates/unlace-bandb/src/p4_calls/allocreturn.rs` takes a return
+trial that upstream refuses because the value comes straight from a call
+(`ancestorOpUse`) or is loaded and stored through (`onlyOpUse`):
+
+```text
+int *f(int n) { int *p = malloc((n + 1) * 4); ...fill p[i]...; return p; }
+```
+
+`malloc`'s result is still in `rax` at the `ret`, and upstream printed `void
+f(int n)`; a caller decompiled with it (`voidret`, `callerreads`) settles it,
+but a function inlined into every caller, or decompiled alone, stayed `void`
+and the recompiled callers read garbage.
+
+In `ActionReturnRecovery`, beside `passthrough` and `cachereturn`, a trial in
+an output register of the model whose output is not locked is marked active
+when, at every live RETURN, every value reaching the trial's input through
+MULTIEQUAL, COPY and an INDIRECT that does not create it is the output of a
+CALL to a C allocator or `operator new` (`malloc`, `calloc`, `realloc`,
+`reallocarray`, `aligned_alloc`, `memalign`, `valloc`, `pvalloc`, `strdup`,
+`strndup`, `_Znwm`, `_Znam` and their nothrow forms, with or without a Mach-O
+underscore), and no value derived from that output escapes. Derived values are
+followed through COPY, MULTIEQUAL, CAST, an INDIRECT it is the input of, the
+pointer sums (INT_ADD, INT_SUB, PTRADD, PTRSUB), extensions and pieces
+(INT_ZEXT, INT_SEXT, SUBPIECE, PIECE) and the integer arithmetic of a
+strength-reduced loop (INT_MULT, INT_2COMP, INT_NEGATE, INT_AND, INT_OR,
+INT_XOR and the shifts: clang's in-place reversal `bi[index - i - 1]` walks
+`p * -1`); a derived value may address a LOAD or STORE, be compared or
+branched on, feed a flag (INT_CARRY, INT_SCARRY, INT_SBORROW, the parity
+POPCOUNT, LZCOUNT), or reach a RETURN. A STORE of it as the value, a call
+argument, or any other reader is an escape and declines the trial, as does a
+walk over 4096 Varnodes.
+
+A block whose pointer is never stored, passed or freed must reach someone or
+it leaks, and compilers delete an allocation whose pointer never escapes, so
+one that survives to the RETURN in the return register was returned. This is
+a fix, not a reading: it has no option.
+
+### (unlace) `leavereturn` — gcc -O0's `call g; leave; ret` returns `g`'s result
+
+(unlace) `crates/unlace-bandb/src/p4_calls/leavereturn.rs` takes a return
+trial that upstream refuses because the value is a call's result. `call g;
+ret` is both `void f(void) { g(); }` and `T f(void) { return g(); }`, so
+without a caller (`voidret`, `callerreads`) bash's `command_errstr`, `return
+(gettext (cmd_error_table[code]));` at gcc -O0, printed `void` and dropped the
+string. gcc -O0 separates the two: a `void` function ends its body with a
+`nop` before the epilogue (`call g; nop; leave; ret`), one that returns the
+call's value does not (`call g; leave; ret`).
+
+In `ActionReturnRecovery`, after `allocreturn`, a trial in an output register
+of the model whose output is not locked is marked active when, at every live
+RETURN, the value reaching the trial's input through COPY and an INDIRECT that
+does not create it is the output of a CALL whose callee declares a
+non-`void` output in exactly the trial's storage, and the image's bytes are a
+direct call (`e8 rel32`, or `ff 15 disp32` under `-fno-plt`), then `leave`
+(`c9`) and the RETURN's `ret` (`c3`), with no byte between. Only `leave`
+counts: clang -O0 ends with `add $N,%rsp; pop %rbp; ret` for both sources, and
+gcc's `pop %rbp; ret` (a frame it did not adjust) is not read either. The
+`nop` is the compiler's own mark, so this is a fix with no option; a `void`
+gcc -O0 wrapper of `strcpy` keeps its `void`.
+
+### (unlace) `movereturn` — a register move into `rax` that reaches the RETURN
+
+(unlace) `crates/unlace-bandb/src/p4_calls/movereturn.rs` takes a return
+trial that upstream refuses because the value is a parameter moved into the
+return register and also used to address memory. mbpp's `int *func0(..., int
+res[], ...)` at gcc -O1 starts `mov %r8,%rax` and addresses `res` through
+`rax` in its second loop; `_stpcpy` at gcc -O2 returns `dest` on its empty
+path as `mov %rdi,%rax; movb $0,(%rax); ret`. `ancestorOpUse` follows the COPY
+back to the incoming register, `onlyOpUse` finds it addressing a STORE, and
+upstream printed `void` (so does Ghidra).
+
+On x86 `rax` carries no argument, and a compiler that holds a pointer in
+`rdi` or `r8` addresses through that register; a copy into `rax` kept to the
+`ret` is there because the function returns it. In `ActionReturnRecovery`,
+after `leavereturn`, a trial in an output register of the model whose output
+is not locked is marked active when, through MULTIEQUAL and an INDIRECT that
+does not create it, every value reaching the trial at the live RETURNs is
+written by the function (an input or an INDIRECT creation refuses), and at
+least one is a COPY whose instruction is a 64-bit `mov` between
+general-purpose registers with `rax` as its destination (REX.W `89 /r` or
+`8b /r`, ModRM mode 3, REX not extending the destination), and whose value is
+used as a pointer only: it, or a sum or scale-1 index (`[rax+rdx*1]`) computed
+from it, addresses at least one LOAD or STORE, and every other reader is a
+RETURN, MULTIEQUAL, COPY or an INDIRECT it is the input of; a compare, a value
+stored or a call argument refuses. The other values may be anything the
+function computes: `_stpcpy`'s loop path returns `&dest[i]`. A 32-bit `mov
+%esi,%eax` is not read: clang -O1 zero-extends a loop bound that way in
+`float func0(float numbers[], int size)`, leaves it in `rax`, and returns in
+`xmm0`. A load into `rax` is not a move,
+which keeps gcc -O0's `mov -0x8(%rbp),%rax; movb $0,(%rax)` in `void`
+functions `void`; so is an address `lea` or `imul` leaves in `rax` (a `void
+fill(struct ent *t, ...)` that stores through `&t[i * j]` stays `void`, where
+IDA returns the pointer). This rests on the instruction the compiler chose, so
+it is a fix with no option.
+
 ### (unlace) A declared value forwarded in its own register to a variadic call (`varargforward.rs`)
 
 (unlace) The forwarded-value rule

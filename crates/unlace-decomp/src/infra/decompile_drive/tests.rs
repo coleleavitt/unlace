@@ -95,6 +95,9 @@ fn the_string_builtins_compile_and_fill_copy_and_compare() {
 /// `float` lane keeps its encoding), under GCC and Clang, C89 and C11.
 #[test]
 fn the_pcode_helpers_compute_the_op_at_the_operand_widths() {
+    // A vector built a byte at a time nests the helpers 16 deep; each level
+    // must cost the preprocessor a constant, not a multiple, of the one below.
+    let nested = (0..16).fold("7".to_string(), |l, _| format!("CONCAT11(7, {l})"));
     let source = format!(
         "{}\nint check(int h, signed char c, unsigned int u3) {{\n  \
          if (CONCAT31(h >> 8, h >= 1) != 0x1201u) return 1;\n  \
@@ -112,7 +115,8 @@ fn the_pcode_helpers_compute_the_op_at_the_operand_widths() {
          {{ float a = 1.0f, b = 2.0f; double d = 1.0;\n  \
          if (CONCAT44(a, b) != 0x3f80000040000000ULL || SUB84(d, 4) != 0x3ff00000u) return 13; }}\n  \
          {{ static char cell; if (SUB84((unsigned long long)&cell, 0) \
-         != (unsigned int)(unsigned long long)&cell) return 14; }}\n\
+         != (unsigned int)(unsigned long long)&cell) return 14; }}\n  \
+         if ({nested} != 0x707u) return 15;\n\
          #if defined(__SIZEOF_INT128__)\n  \
          if (SUB168(CONCAT88(5, 9), 8) != 5 || SEXT816(-2LL) != -2) return 12;\n\
          #endif\n  \

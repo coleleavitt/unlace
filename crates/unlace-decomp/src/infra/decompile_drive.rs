@@ -3751,15 +3751,20 @@ pub fn recompile_pcode_helpers() -> String {
     }
     // A `float` or `double` operand is read as its bits. The inner selections
     // give each call an argument of its own type whichever branch is taken, so
-    // an integer or pointer operand also compiles, and is read as it is.
+    // an integer or pointer operand also compiles, and is read as it is. The
+    // operand is written once, into a local the selections read: the helpers
+    // nest (`CONCAT115(.., CONCAT114(.., ..))` for a vector built a byte at a
+    // time), and an operand the macro copied three times grew as 3^depth, which
+    // GCC did not finish preprocessing.
     const BITS: &str = "static __inline__ unsigned int unlace_float_bits(float f) \
          { unsigned int u; __builtin_memcpy(&u, &f, sizeof u); return u; }\n\
          static __inline__ unsigned long long unlace_double_bits(double d) \
          { unsigned long long u; __builtin_memcpy(&u, &d, sizeof u); return u; }\n\
-         #define UNLACE_BITS(x) _Generic((x), \
-         float: unlace_float_bits(_Generic((x), float: (x), default: 0.0f)), \
-         double: unlace_double_bits(_Generic((x), double: (x), default: 0.0)), \
-         default: (x))\n";
+         #define UNLACE_BITS(x) __extension__ ({ __auto_type unlace_bits_ = (x); \
+         _Generic(unlace_bits_, \
+         float: unlace_float_bits(_Generic(unlace_bits_, float: unlace_bits_, default: 0.0f)), \
+         double: unlace_double_bits(_Generic(unlace_bits_, double: unlace_bits_, default: 0.0)), \
+         default: unlace_bits_); })\n";
     format!(
         "/* p-code helpers: CONCATab, SUBab, ZEXTab, SEXTab, CARRYa, SCARRYa, SBORROWa */\n\
          {BITS}{narrow}#if defined(__SIZEOF_INT128__)\n{wide}#endif\n"

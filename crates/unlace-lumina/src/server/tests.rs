@@ -32,13 +32,64 @@ fn feature_bits_gate_decompile_and_telemetry() {
 }
 
 #[test]
+fn get_func_histories_replies_each_key_with_its_rows() {
+    let db = crate::db::SqliteStore::open_in_memory().unwrap();
+    let s = session(false, u32::MAX);
+    let mut payload = Vec::new();
+    write_vuint32(&mut payload, 2);
+    payload.extend_from_slice(&[5; 16]);
+    payload.extend_from_slice(&[9; 16]);
+    let reply = dispatch(
+        &Frame::new(Packet::GetFuncHistories.as_u8(), payload),
+        &s,
+        &db,
+    )
+    .unwrap();
+    assert_eq!(reply.id, Packet::GetFuncHistoriesResult.as_u8());
+    let mut expected = vec![2];
+    expected.extend_from_slice(&[5; 16]);
+    expected.push(0);
+    expected.extend_from_slice(&[9; 16]);
+    expected.push(0);
+    assert_eq!(reply.payload, expected);
+}
+
+#[test]
 fn dispatch_answers_unknown_and_unimplemented_packets_with_fail() {
     let h = InMemoryHandler::new();
     let s = session(true, u32::MAX);
-    for id in [Packet::ShowPushes.as_u8(), 99] {
+    for id in [99] {
         let reply = dispatch(&Frame::new(id, Vec::new()), &s, &h).unwrap();
         assert_eq!(reply.id, Packet::RpcFail.as_u8());
     }
+}
+
+#[test]
+fn show_pushes_lists_each_batch_with_its_functions() {
+    use crate::messages::{FuncInfoAndPattern, PatternId};
+    let db = crate::db::SqliteStore::open_in_memory().unwrap();
+    let admin = session(true, u32::MAX);
+    let push = PushMd {
+        contents: vec![FuncInfoAndPattern {
+            info: FuncInfo {
+                name: "f".into(),
+                size: 1,
+                metadata: vec![1],
+            },
+            pattern: PatternId::md5([7; 16]),
+        }],
+        ..PushMd::default()
+    };
+    db.push(&admin, &push).unwrap();
+    let reply = dispatch(
+        &Frame::new(Packet::ShowPushes.as_u8(), Vec::new()),
+        &admin,
+        &db,
+    )
+    .unwrap();
+    assert_eq!(reply.id, Packet::ShowPushesResult.as_u8());
+    let mut pos = 0;
+    assert_eq!(read_vuint32(&reply.payload, &mut pos).unwrap(), 1);
 }
 
 #[test]

@@ -55,6 +55,7 @@ mod rust_signatures;
 mod sbom;
 mod sdktypes;
 mod skill;
+mod slicecmd;
 mod specs;
 mod strings;
 mod unpack;
@@ -71,6 +72,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("decompile-all", decompile_all::run),
     ("decompile-project", decompile_project::run),
     ("decompile-graph", decompile_graph::run),
+    ("slice", slicecmd::run),
     ("map", |args| args::report(map::main(args))),
     ("functions", decompile_all::run_functions),
     ("disassemble", disassemble::run),
@@ -122,6 +124,10 @@ fn run_cli() -> ExitCode {
     }
     let mut rest = args[2..].to_vec();
     if let Err(e) = args::take_global_image(&mut rest) {
+        eprintln!("error: {e}");
+        return ExitCode::from(2);
+    }
+    if let Err(e) = args::take_global_noret_rules(&mut rest) {
         eprintln!("error: {e}");
         return ExitCode::from(2);
     }
@@ -204,6 +210,7 @@ fn usage() {
          unlace decompile-all <binary> [--isa auto|arm|thumb] [--json] [--project FILE] [--functions a,b,..] [--addr 0xVMA]... [--no-vars] [--omit aliases,line_mappings,variables,types] [--tokens] [--storage] [--language auto|c|rust|java|go] [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--assert DIRECTIVE|@FILE]... [--types FILE.h|DIR]... [--types-cpp CC] [--raw-image --target T --base VMA (--entry|--addr VMA)...]\n\
          unlace decompile-project <binary> [--isa auto|arm|thumb] [-o DIR] [--functions a,b,..] [--addr 0xVMA]... [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--assert DIRECTIVE|@FILE]... [--types FILE.h|DIR]... [--types-cpp CC] [--raw-image --target T --base VMA (--entry|--addr VMA)...]\n\
          unlace decompile-graph <binary> [--isa auto|arm|thumb] [-o FILE] [--label TEXT] [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]...\n\
+         unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]\n\
          unlace map <binary> <name|0xaddr> (--line N | --span L1:C1-L2:C2 | --addr 0xADDR) [--json] [--language auto|c|rust|java|go] [--mode auto|reliable|aggressive|fast] [--option N V]...   # output spans <-> instruction addresses, and the variables live at an address\n\
          unlace functions <binary> [--isa auto|arm|thumb] [--json] [--jobs N|auto] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--raw-image --target T --base VMA (--entry|--addr VMA)...]\n\
          unlace xrefs <binary> [--isa auto|arm|thumb] (--to <name|0xaddr> | --from <name|0xaddr>) [--json] [--kind call,jump,data,read,write,vcall] [--mode auto|reliable|aggressive|fast]\n\
@@ -223,6 +230,7 @@ fn usage() {
          unlace fid build <lib.a|*.o ...> -o <out.fid> --lang <id> --cspec <id>\n\
          unlace fid query <binary> --db <file.fid> --addr <address> [--addr <address> ...] --json\n\
          unlace flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME]\n\
+         [--validate] [--collect-names FILE] [--min-size BYTES]\n\
          unlace flirt inspect <file.sig|file.til> [--limit N] [--json]\n\
          unlace rust-signatures check [--manifest PATH] [--json]\n\
          unlace lumina hash|pull|push <binary> [--server HOST:PORT] [--json] ...   unlace lumina serve --db FILE [--bind ADDR]\n\

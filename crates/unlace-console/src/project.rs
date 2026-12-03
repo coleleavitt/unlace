@@ -932,6 +932,12 @@ pub fn decompile_pulled(
         flow_ovr.extend(seed.flow_overrides.iter().cloned());
         let replay = crate::assertions::has_symbol_scoped(prog, &name, single_target);
         prog.arch_mut().unlace_record_names = replay;
+        // (unlace `--assert noprop`) The stated addresses ride on the arch table the
+        // drive reads its prior names from (`seed_prior_names`); cleared below.
+        prog.arch_mut()
+            .unlace_tables
+            .get_mut::<unlace_decomp::stablenames::PriorNames>()
+            .noprop = seed.noprop.iter().cloned().collect();
         let step = crate::decompile_step::decompile_one(
             prog.arch_mut(),
             &name,
@@ -950,6 +956,11 @@ pub fn decompile_pulled(
             &seed.proto_overrides,
         );
         prog.arch_mut().unlace_record_names = false;
+        prog.arch_mut()
+            .unlace_tables
+            .get_mut::<unlace_decomp::stablenames::PriorNames>()
+            .noprop
+            .clear();
         // (unlace `--assert`) The symbol-scoped second pass. `name`/`type` name a
         // LOCAL, and a local does not exist until a decompile has produced it --
         // so the only order in which they can work is decompile, mutate the local
@@ -1105,9 +1116,10 @@ pub fn decompile_pulled(
                 );
                 let original_display = fd.get_display_name().to_string();
                 if header_carries_types
-                    && let Some(display) = crate::projectfunctionnames::display(prog.arch(), &fd) {
-                        fd.set_display_name(&display);
-                    }
+                    && let Some(display) = crate::projectfunctionnames::display(prog.arch(), &fd)
+                {
+                    fd.set_display_name(&display);
+                }
                 let emitted_name = fd.get_display_name().to_string();
                 prog.arch_mut()
                     .print_mut()
@@ -1728,16 +1740,17 @@ pub fn deferred_callwide_header<'a>(
     for result in &results {
         for contract in &result.callwide_prototypes {
             if let Some(previous) = contracts.insert(contract.name.as_str(), contract)
-                && !agrees(previous, contract) {
-                    if same_words(previous, contract) && can_wait(contract) {
-                        pending.insert(contract.entry);
-                    } else {
-                        return Err(format!(
-                            "callwide export: incompatible contracts for {}",
-                            contract.name
-                        ));
-                    }
+                && !agrees(previous, contract)
+            {
+                if same_words(previous, contract) && can_wait(contract) {
+                    pending.insert(contract.entry);
+                } else {
+                    return Err(format!(
+                        "callwide export: incompatible contracts for {}",
+                        contract.name
+                    ));
                 }
+            }
             if contract.definition {
                 if contract.entry != result.byte_address
                     || !result.proto.as_deref().is_some_and(|proto| {
@@ -2358,10 +2371,13 @@ pub fn collect_dat_addrs(results: &[FuncResult]) -> BTreeSet<u64> {
             }
             let prev_ok = start == 0 || !is_ident(b[start - 1]);
             let next_ok = hex_end == b.len() || !is_ident(b[hex_end]);
-            if prev_ok && next_ok && hex_end > hex_start
-                && let Ok(vma) = u64::from_str_radix(&code[hex_start..hex_end], 16) {
-                    out.insert(vma);
-                }
+            if prev_ok
+                && next_ok
+                && hex_end > hex_start
+                && let Ok(vma) = u64::from_str_radix(&code[hex_start..hex_end], 16)
+            {
+                out.insert(vma);
+            }
             i = hex_end.max(hex_start);
         }
     }

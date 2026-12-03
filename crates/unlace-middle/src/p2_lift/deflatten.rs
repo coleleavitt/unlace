@@ -14,8 +14,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use unlace_base::types::uintb;
 use unlace_num::opcodes::OpCode;
 
+use unlace_base::address::Address;
+
+use crate::block::block_get_start;
 use crate::context::{BlockId, VarnodeId};
 use crate::funcdata::Funcdata;
+use crate::jumptable::JumpTable;
 
 /// A detected dispatcher: its head block, the state variable it tests, the
 /// case block for each state constant, and the block the chain falls to once
@@ -175,3 +179,142 @@ fn ends_in_cbranch(data: &Funcdata, bl: BlockId) -> bool {
         .and_then(|op| data.obank().get(op))
         .is_some_and(|op| op.code() == OpCode::CPUI_CBRANCH)
 }
+
+crate::unlace_flag!(
+    /// (unlace `deflatten`) Report the state-to-case map of a flattened dispatcher.
+    Deflatten,
+    "deflatten",
+    "report a flattened dispatcher's state-to-case map",
+    unset: false,
+    shipped: false
+);
+
+/// A switch-style dispatcher: a recovered jump table whose `BRANCHIND` sits in a
+/// loop head, with each case block either returning or looping back to that head.
+/// `state_to_case` maps each table label (the switch value) to the block it selects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwitchDispatch {
+    /// The block that holds the indirect jump.
+    pub dispatcher: BlockId,
+    /// The case block each table label selects.
+    pub state_to_case: BTreeMap<uintb, BlockId>,
+}
+
+/// Every switch-style dispatcher in `data`, read from its recovered jump tables.
+/// A table that is not recovered, or whose shape is ambiguous, is skipped.
+pub fn detect_switch_dispatch(data: &Funcdata) -> Vec<SwitchDispatch> {
+    let mut out = Vec::new();
+    for jt in data.jumpvec_slice() {
+        if let Some(found) = switch_dispatch_of(data, jt) {
+            out.push(found);
+        }
+    }
+    out
+}
+
+fn switch_dispatch_of(data: &Funcdata, jt: &JumpTable) -> Option<SwitchDispatch> {
+    if !jt.is_recovered() {
+        return None;
+    }
+    let op = jt.get_indirect_op()?;
+    let dispatcher = data.obank().get(op)?.get_parent()?;
+    let bblocks = data.bblocks_ref();
+    if bblocks.block(dispatcher).size_in() < 2 {
+        return None;
+    }
+    let n = jt.num_entries();
+    if n < 2 {
+        return None;
+    }
+    let mut state_to_case: BTreeMap<uintb, BlockId> = BTreeMap::new();
+    for i in 0..n {
+        let label = jt.get_label_by_index(i);
+        let at = jt.get_address_by_index(i).get_offset();
+        let case = block_at(data, at)?;
+        if state_to_case.insert(label, case).is_some() {
+            return None;
+        }
+    }
+    let mut loops_back = false;
+    for &case in state_to_case.values() {
+        if case == dispatcher {
+            return None;
+        }
+        let case_block = bblocks.block(case);
+        if case_block.size_out() == 0 {
+            continue;
+        }
+        if (0..case_block.size_out()).any(|k| case_block.get_out(k) == dispatcher) {
+            loops_back = true;
+        } else {
+            return None;
+        }
+    }
+    if !loops_back {
+        return None;
+    }
+    Some(SwitchDispatch {
+        dispatcher,
+        state_to_case,
+    })
+}
+
+/// The basic block whose first address is `at`, if any.
+fn block_at(data: &Funcdata, at: u64) -> Option<BlockId> {
+    (0..data.bblocks_get_size())
+        .map(|i| data.bblocks_get_block(i))
+        .find(|&bl| block_start_offset(data, bl) == at)
+}
+
+fn block_start_offset(data: &Funcdata, bl: BlockId) -> u64 {
+    block_get_start(&data.bblocks_ref().arena, bl).get_offset()
+}
+
+/// Report each flattened dispatcher's state-to-case map and each switch-style
+/// dispatcher's map when option `deflatten` is on. One warning per state value, placed
+/// at the dispatcher's block, plus one for the default block of a flattened chain.
+/// Report only: no block, op or varnode is changed.
+pub fn warn(data: &mut Funcdata) {
+    if !data.get_arch().unlace_options.get::<Deflatten>().0 {
+        return;
+    }
+    let mut found: Vec<(Address, String)> = Vec::new();
+    if let Some(fl) = detect_flattened_dispatch(data) {
+        for (value, case) in &fl.state_to_case {
+            let case_at = block_start_offset(data, *case);
+            let text = format!(
+                "deflatten: state {value:#x} selects the case block at {case_at:#x} (report only)"
+            );
+            found.push((
+                block_get_start(&data.bblocks_ref().arena, fl.dispatcher),
+                text,
+            ));
+        }
+        let default_at = block_start_offset(data, fl.default);
+        let text = format!(
+            "deflatten: flattened dispatcher, default block at {default_at:#x} (report only)"
+        );
+        found.push((
+            block_get_start(&data.bblocks_ref().arena, fl.dispatcher),
+            text,
+        ));
+    }
+    for sw in detect_switch_dispatch(data) {
+        for (value, case) in &sw.state_to_case {
+            let case_at = block_start_offset(data, *case);
+            let text = format!(
+                "deflatten: switch dispatcher state {value:#x} selects the case block at {case_at:#x} (report only)"
+            );
+            found.push((
+                block_get_start(&data.bblocks_ref().arena, sw.dispatcher),
+                text,
+            ));
+        }
+    }
+    for (addr, text) in found {
+        data.warning(&text, &addr);
+    }
+}
+
+#[cfg(test)]
+mod tests;

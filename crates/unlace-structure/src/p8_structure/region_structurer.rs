@@ -84,6 +84,35 @@ use unlace_base::marshal::ElementId;
 /// range (the next free id after `tailcalljump` = 4101).
 pub const ELEM_REGIONSTRUCTURE: ElementId = ElementId::new("regionstructure", 4102);
 
+thread_local! {
+    /// (unlace #1261, `regionorphanjoin`) Set when the orphan-join finisher or the exit-arm
+    /// if-then schema fired during the last region structuring call.
+    static REGION_RESCUED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// (unlace #1261 trace) Why the last `structure()` call did not converge; read by the
+    /// `domemit` trace in `run_region_structurer_best`.
+    static REGION_FAIL: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+/// Record that a `regionorphanjoin` schema produced this structure.
+fn set_rescued() {
+    REGION_RESCUED.with(|c| c.set(true));
+}
+
+/// Whether a `regionorphanjoin` schema produced the last structure.
+fn last_rescued() -> bool {
+    REGION_RESCUED.with(|c| c.get())
+}
+
+/// Record why the region structurer gave up (see `REGION_FAIL`).
+fn set_fail(reason: &'static str) {
+    REGION_FAIL.with(|c| c.set(reason));
+}
+
+/// The reason the last region structuring call gave up, or `""`.
+fn last_fail() -> &'static str {
+    REGION_FAIL.with(|c| c.get())
+}
+
 /// Guard cap on structuring rounds: `2*n^2 + 64`, computed in 64-bit (mirrors the
 /// [`unlace_guard_cap`](crate::regionid) caps).  The virtualize
 /// fallback removes one edge per round so the real bound is `O(edges)`; the cap is
@@ -148,9 +177,100 @@ impl OptionRegionStructure {
 /// `CollapseStructure` path does.  Returns `Ok((false, _))` if the graph could not
 /// be collapsed to a single structured root (the caller re-seeds and falls back to
 /// `CollapseStructure` — the flips are then irrelevant and discarded).  Never panics.
+/// Region structurer with the `domemit` second opinion (issue #1261). When `domemit` is off
+/// this is exactly [`run_region_structurer`]. When it is on and the region result has gotos,
+/// the structurer is re-run on a re-seeded copy with components in dominator postorder, and the
+/// result with fewer gotos is kept. Ties keep the region result.
+pub fn run_region_structurer_best(
+    data: &mut Funcdata,
+    deadline: Option<std::time::Instant>,
+) -> UnlaceResult<(bool, Vec<BlockId>)> {
+    let dom = data.get_arch().unlace_options.get::<DomEmit>().0;
+    let orphan = data.get_arch().unlace_options.get::<RegionOrphanJoin>().0;
+    if !dom && !orphan {
+        return run_region_structurer(data, deadline);
+    }
+    let trace = unlace_base::env::var_os("UNLACE_DOMEMIT_TRACE").is_some();
+    let name = data.get_name().to_string();
+    REGION_RESCUED.with(|c| c.set(false));
+    set_fail("");
+    let (ok, flips) = match run_region_structurer(data, deadline) {
+        Ok(v) => v,
+        Err(e) => {
+            if trace {
+                eprintln!("[domemit] fn={name} region_err={e:?}");
+            }
+            return Err(e);
+        }
+    };
+    if !ok {
+        if trace {
+            eprintln!("[domemit] fn={name} region_ok=false reason={}", last_fail());
+        }
+        return Ok((false, flips));
+    }
+    let root = data.sblocks_root();
+    let region_gotos = crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root);
+    if orphan && last_rescued() && region_gotos > 0 {
+        // (unlace #1261) A regionorphanjoin rescue with gotos is declined: the caller falls back
+        // to CollapseStructure exactly as on main. Only goto-free rescues are kept.
+        if trace {
+            eprintln!("[domemit] fn={name} rescued_with_gotos={region_gotos} -> fallback");
+        }
+        return Ok((false, Vec::new()));
+    }
+    if region_gotos == 0 {
+        if trace {
+            eprintln!("[domemit] fn={name} gotos_region=0 -> region kept (no second opinion)");
+        }
+        return Ok((true, flips));
+    }
+    if !dom {
+        // `domemit` off: keep the region result (with gotos) as it is.
+        return Ok((true, flips));
+    }
+    data.reseed_sblocks_copy();
+    crate::javatry::drop_throws_edges(data);
+    let (dom_ok, dom_flips) = run_region_structurer_with(data, deadline, true)?;
+    let dom_gotos = if dom_ok {
+        let root = data.sblocks_root();
+        crate::unlace_domemit::count_structured_gotos(data.sblocks_ref(), root)
+    } else {
+        usize::MAX
+    };
+    let chosen_dom = dom_ok && dom_gotos < region_gotos;
+    if trace {
+        eprintln!(
+            "[domemit] fn={name} gotos_region={region_gotos} dom_ok={dom_ok} gotos_dom={} chosen={}",
+            if dom_ok {
+                dom_gotos.to_string()
+            } else {
+                "-".to_string()
+            },
+            if chosen_dom { "dom" } else { "region" }
+        );
+    }
+    if chosen_dom {
+        return Ok((true, dom_flips));
+    }
+    // The dominator order did not win: rebuild the region result.
+    data.reseed_sblocks_copy();
+    crate::javatry::drop_throws_edges(data);
+    run_region_structurer(data, deadline)
+}
+
+/// Region structurer over the seeded `sblocks` graph, components in list order.
 pub fn run_region_structurer(
     data: &mut Funcdata,
     deadline: Option<std::time::Instant>,
+) -> UnlaceResult<(bool, Vec<BlockId>)> {
+    run_region_structurer_with(data, deadline, false)
+}
+
+fn run_region_structurer_with(
+    data: &mut Funcdata,
+    deadline: Option<std::time::Instant>,
+    dom_order: bool,
 ) -> UnlaceResult<(bool, Vec<BlockId>)> {
     // ---- 1. Region identification over the real CFG (W7 adapter proof) --------
     // recursive_structurer._analyze runs the RegionIdentifier first; here it both
@@ -204,6 +324,13 @@ pub fn run_region_structurer(
         ),
     );
 
+    // (unlace) If-then false-clause arm gate (`regionifthenfalse`, default-OFF).
+    let if_then_false = data
+        .get_arch()
+        .unlace_options
+        .get::<crate::region_structurer::RegionIfThenFalse>()
+        .0;
+
     // ---- 1d. Read the cyclic loop-successor refinement gate (regionlooprefine) -
     // Opt-in (default-OFF).  When ON, a multi-exit / multi-latch / mid-entry loop
     // that the base cyclic schemas cannot fold is refined (its secondary exits and
@@ -218,6 +345,11 @@ pub fn run_region_structurer(
         .0;
     // SAILR P2 last-resort edge-virtualization ordering gate (`regionedgeorder`,
     // default-OFF opt-in).  Read while we still hold `&Funcdata`.
+    let orphan_join = data
+        .get_arch()
+        .unlace_options
+        .get::<crate::region_structurer::RegionOrphanJoin>()
+        .0;
     let edge_order = data
         .get_arch()
         .unlace_options
@@ -265,7 +397,10 @@ pub fn run_region_structurer(
         .with_complex_blocks(complex_blocks)
         .with_condfold_sets(condfold_sets)
         .with_loop_refine(loop_refine, cyclic_loops, bb_addr)
-        .with_edge_order(edge_order);
+        .with_edge_order(edge_order)
+        .with_dom_order(dom_order)
+        .with_orphan_join(orphan_join)
+        .with_if_then_false(if_then_false);
     let ok = st.structure(deadline)?;
     let flips = if ok {
         st.take_pending_flips()
@@ -412,6 +547,9 @@ struct RegionStructurer<'a> {
     /// changes WHICH goto is chosen when the structurer is already forced to emit one,
     /// which on reducible code never happens).
     edge_order: bool,
+    /// (unlace) If-then false-clause arm gate (`regionifthenfalse`, default-OFF).  When set,
+    /// `match_acyclic_ite` also folds a false-edge clause as `if (!cond) { clause }`.
+    if_then_false: bool,
     /// SAILR P1: front-leaf start addresses of switch-bodied natural loops whose
     /// boundary edges `try_fold_switch_loop` has virtualized to gotos (so the body
     /// is no longer detected as cyclic).  Once such a body collapses to a single
@@ -426,6 +564,15 @@ struct RegionStructurer<'a> {
     /// body components through this set and absorbs them into a `BlockInfLoop` once
     /// the switch + conditionals have folded.
     pending_body_addrs: std::collections::BTreeMap<uintb, std::collections::BTreeSet<uintb>>,
+    /// (unlace #1261, `domemit`) visit the components in dominator postorder rather than
+    /// list order. Set only by the second opinion in `run_region_structurer_best`.
+    dom_order: bool,
+    /// (unlace #1261, `regionorphanjoin`) finish a stranded round by joining goto-only orphans
+    /// into a flat list instead of failing. Off ⇒ the stranded exit is unchanged.
+    orphan_join: bool,
+    /// The components in the order the schema matchers visit them this round. Refreshed at the
+    /// top of each structuring round; `None` keeps list order.
+    comp_order: Option<Vec<BlockId>>,
 }
 
 impl<'a> RegionStructurer<'a> {
@@ -443,14 +590,36 @@ impl<'a> RegionStructurer<'a> {
             cyclic_loops: std::collections::BTreeMap::new(),
             bb_addr: std::collections::BTreeMap::new(),
             edge_order: false,
+            if_then_false: false,
             pending_inf_loops: std::collections::BTreeSet::new(),
             pending_body_addrs: std::collections::BTreeMap::new(),
+            dom_order: false,
+            orphan_join: false,
+            comp_order: None,
         }
+    }
+
+    /// Attach the if-then false-clause gate (`regionifthenfalse`).
+    fn with_if_then_false(mut self, if_then_false: bool) -> Self {
+        self.if_then_false = if_then_false;
+        self
     }
 
     /// Attach the last-resort edge-virtualization ordering gate (`regionedgeorder`).
     fn with_edge_order(mut self, edge_order: bool) -> Self {
         self.edge_order = edge_order;
+        self
+    }
+
+    /// Attach the orphan-join finisher gate (`regionorphanjoin`, issue #1261).
+    fn with_orphan_join(mut self, orphan_join: bool) -> Self {
+        self.orphan_join = orphan_join;
+        self
+    }
+
+    /// Attach the dominator-postorder component order gate (`domemit`, issue #1261).
+    fn with_dom_order(mut self, dom_order: bool) -> Self {
+        self.dom_order = dom_order;
         self
     }
 
@@ -694,7 +863,120 @@ impl<'a> RegionStructurer<'a> {
 
     /// The i-th live top-level component.
     fn component(&self, i: int4) -> BlockId {
+        if let Some(&bl) = self
+            .comp_order
+            .as_ref()
+            .and_then(|order| order.get(i as usize))
+        {
+            return bl;
+        }
         self.graph.block(self.graph_id).get_block(i)
+    }
+
+    /// (unlace #1261, `regionorphanjoin`) Finish a round the stranded check would fail: when
+    /// every live component has at most one out-edge, every out-edge falls through to the next
+    /// component in the chosen order, and the last component is an exit, join all of them into
+    /// one BlockList in that order. Goto targets orphaned by `new_block_if_goto` are reached by
+    /// their label, so the flat list expresses the same control flow. Returns `false` and changes
+    /// nothing when the shape does not fit.
+    fn try_join_orphans(&mut self) -> UnlaceResult<bool> {
+        use crate::block::BlockType;
+        let comps: Vec<BlockId> = (0..self.size()).map(|i| self.component(i)).collect();
+        let n = comps.len();
+        if n < 2 {
+            return Ok(false);
+        }
+        let is_goto = |this: &Self, bl: BlockId| {
+            let b = this.graph.block(bl);
+            match b.get_type() {
+                BlockType::Goto | BlockType::MultiGoto => true,
+                BlockType::If => b.get_if_goto_target().is_some(),
+                _ => false,
+            }
+        };
+        for &bl in &comps {
+            let sizeout = self.graph.block(bl).size_out();
+            if sizeout > 1 || (sizeout == 1 && !is_goto(&*self, bl)) {
+                return Ok(false);
+            }
+        }
+        let Some(start) = (0..n).find(|&i| self.graph.block(comps[i]).size_in() == 0) else {
+            return Ok(false);
+        };
+        let mut placed = vec![false; n];
+        let mut order: Vec<usize> = Vec::with_capacity(n);
+        let mut cur = start;
+        loop {
+            placed[cur] = true;
+            order.push(cur);
+            let blk = self.graph.block(comps[cur]);
+            if blk.size_out() == 0 {
+                break;
+            }
+            let next = blk.get_out(0);
+            match comps.iter().position(|&c| c == next) {
+                Some(j) if !placed[j] => cur = j,
+                _ => break,
+            }
+        }
+        for i in 0..n {
+            if !placed[i] {
+                order.push(i);
+            }
+        }
+        // Every component's fall-through must be the next one in the order, and the last
+        // component must leave the list (no out-edge), so the joined list has no exit edge.
+        for (k, &i) in order.iter().enumerate() {
+            let blk = self.graph.block(comps[i]);
+            if blk.size_out() == 1 && order.get(k + 1).map(|&j| comps[j]) != Some(blk.get_out(0)) {
+                return Ok(false);
+            }
+        }
+        let last = *order.last().unwrap_or(&start);
+        if self.graph.block(comps[last]).size_out() != 0 {
+            return Ok(false);
+        }
+        let nodes: Vec<BlockId> = order.iter().map(|&i| comps[i]).collect();
+        let graph_id = self.graph_id;
+        self.graph.new_block_list(graph_id, &nodes)?;
+        set_rescued();
+        Ok(true)
+    }
+
+    /// Recompute the visit order of the live components for this round (`domemit`, issue
+    /// #1261). Edges are the out-edges between live components; the entry is the first
+    /// component with no incoming edge. With the gate off this clears the order, so list
+    /// order is used and the output is unchanged.
+    fn refresh_component_order(&mut self) {
+        if !self.dom_order {
+            self.comp_order = None;
+            return;
+        }
+        let n = self.size();
+        let comps: Vec<BlockId> = (0..n)
+            .map(|i| self.graph.block(self.graph_id).get_block(i))
+            .collect();
+        let index: std::collections::BTreeMap<BlockId, usize> = comps
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, bl)| (bl, i))
+            .collect();
+        let mut succs: Vec<Vec<usize>> = vec![Vec::new(); comps.len()];
+        for (i, &bl) in comps.iter().enumerate() {
+            let blk = self.graph.block(bl);
+            for e in 0..blk.size_out() {
+                if let Some(&j) = index.get(&blk.get_out(e)) {
+                    succs[i].push(j);
+                }
+            }
+        }
+        let entry = comps
+            .iter()
+            .position(|&bl| self.graph.block(bl).size_in() == 0)
+            .unwrap_or(0);
+        let order = crate::unlace_domemit::dominator_order(succs, entry);
+        self.comp_order = Some(order.into_iter().map(|i| comps[i]).collect());
     }
 
     /// Whether some live component can never join the others: it has no edges
@@ -751,6 +1033,7 @@ impl<'a> RegionStructurer<'a> {
         loop {
             if deadline.is_some_and(crate::budget::budget_spent) {
                 crate::budget::note_budget_site(|| "region structuring".to_string());
+                set_fail("budget");
                 return Ok(false);
             }
             precond_rounds += 1;
@@ -766,20 +1049,40 @@ impl<'a> RegionStructurer<'a> {
         while self.size() > 1 {
             if deadline.is_some_and(crate::budget::budget_spent) {
                 crate::budget::note_budget_site(|| "region structuring".to_string());
+                set_fail("budget");
                 return Ok(false);
             }
             rounds += 1;
             if rounds > cap {
                 // Hang-guard: report non-convergence so the caller falls back.
+                set_fail("round-cap");
                 return Ok(false);
             }
+            self.refresh_component_order();
             if self.has_stranded_component() {
+                if self.orphan_join && self.try_join_orphans()? {
+                    continue;
+                }
                 if unlace_base::env::var_os("UNLACE_RS_DEBUG").is_some() {
                     eprintln!(
                         "[rs] STRANDED: {} components remain (round {rounds})",
                         self.size()
                     );
+                    for i in 0..self.size().min(12) {
+                        let c = self.component(i);
+                        let b = self.graph.block(c);
+                        eprintln!(
+                            "[rs]   comp#{} type={:?} sizeout={} sizein={} addr=0x{:x} absorbable={}",
+                            b.get_index(),
+                            b.get_type(),
+                            b.size_out(),
+                            b.size_in(),
+                            self.component_addr(c).unwrap_or(0),
+                            self.absorbable(c),
+                        );
+                    }
                 }
+                set_fail("stranded");
                 return Ok(false);
             }
 
@@ -854,6 +1157,7 @@ impl<'a> RegionStructurer<'a> {
                     );
                 }
             }
+            set_fail("stuck");
             return Ok(false);
         }
         Ok(self.size() == 1)
@@ -963,6 +1267,12 @@ impl<'a> RegionStructurer<'a> {
             if self.try_if_then_true_clause(bl)? {
                 return Ok(true);
             }
+            if self.orphan_join && self.try_if_then_exit_clause(bl)? {
+                return Ok(true);
+            }
+            if self.if_then_false && self.try_if_then_false_clause(bl)? {
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -1009,11 +1319,76 @@ impl<'a> RegionStructurer<'a> {
         Ok(true)
     }
 
+    /// If-then with the clause on the false edge (Ghidra `ruleBlockIf`, `i == 0` arm).
+    /// Shape: `bl` has true successor `after` and false successor `clause`, the clause has a
+    /// single in-edge and a single out-edge, and it reconverges to `after`.  The condition is
+    /// negated (edges swapped; for a bblocks copy the CBRANCH flip is recorded in
+    /// `pending_flips`), so the clause is the true edge and the result is `BlockIf(!cond, clause)`.
+    /// Only a `BlockCopy` head is accepted: its CBRANCH is the one `pending_flips` realizes.
+    fn try_if_then_false_clause(&mut self, bl: BlockId) -> UnlaceResult<bool> {
+        let b = self.graph.block(bl);
+        if b.size_out() != 2 || b.is_switch_out() {
+            return Ok(false);
+        }
+        if b.get_out(0) == bl || b.get_out(1) == bl {
+            return Ok(false); // no loops
+        }
+        if b.is_goto_out(0) || b.is_goto_out(1) || !b.is_decision_out(0) || !b.is_decision_out(1) {
+            return Ok(false);
+        }
+        if !matches!(b.get_type(), crate::block::BlockType::Copy) {
+            return Ok(false);
+        }
+        let clause = b.get_false_out();
+        let after = b.get_true_out();
+        let cb = self.graph.block(clause);
+        if cb.size_in() != 1 || cb.size_out() != 1 {
+            return Ok(false);
+        }
+        if cb.is_switch_out() || cb.is_goto_out(0) {
+            return Ok(false);
+        }
+        if cb.get_out(0) != after {
+            return Ok(false); // the clause must flow into the true successor
+        }
+        // Negate the condition: swap the edges so the clause becomes the true edge.
+        self.negate_condition_rec(bl, true);
+        let graph_id = self.graph_id;
+        self.graph.new_block_if(graph_id, bl, clause);
+        Ok(true)
+    }
+
     /// If-then (true-clause only): a 2-out condition where the **true** clause has
     /// a single in/out edge and exits to the **false** successor (so the false edge
     /// is the after-if path).  Mirrors Ghidra `ruleBlockIf`'s `i == 1` (true-edge)
     /// arm, which needs no `negateCondition`.  The false-clause arm (`i == 0`,
     /// needing the data-flow condition flip) is deferred to a later increment.
+    /// (unlace #1261, `regionorphanjoin`) If-then whose true clause is an exit: a 2-out
+    /// decision whose true successor has one in-edge and no out-edges (a return or no-return
+    /// arm). Folds it as `if (cond) { exit-arm }`, with the false successor as the fall-through,
+    /// so the arm no longer needs a goto that would orphan it.
+    fn try_if_then_exit_clause(&mut self, bl: BlockId) -> UnlaceResult<bool> {
+        let b = self.graph.block(bl);
+        if b.size_out() != 2 || b.is_switch_out() {
+            return Ok(false);
+        }
+        if b.get_out(0) == bl || b.get_out(1) == bl {
+            return Ok(false); // no loops
+        }
+        if b.is_goto_out(0) || b.is_goto_out(1) || !b.is_decision_out(1) {
+            return Ok(false);
+        }
+        let clause = b.get_true_out();
+        let cb = self.graph.block(clause);
+        if cb.size_in() != 1 || cb.size_out() != 0 || cb.is_switch_out() {
+            return Ok(false);
+        }
+        let graph_id = self.graph_id;
+        self.graph.new_block_if(graph_id, bl, clause);
+        set_rescued();
+        Ok(true)
+    }
+
     fn try_if_then_true_clause(&mut self, bl: BlockId) -> UnlaceResult<bool> {
         let b = self.graph.block(bl);
         if b.size_out() != 2 || b.is_switch_out() {
@@ -3461,6 +3836,47 @@ crate::unlace_flag!(
     RegionEdgeOrder,
     "regionedgeorder",
     "Region structurer H2 post-dominator + dominance-tiered edge-virtualization ordering",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace) Region structurer if-then with the clause on the FALSE edge (`ruleBlockIf`
+    /// `i == 0` arm).  A 2-out condition whose false successor is a single-in/single-out
+    /// clause that reconverges to the true successor is folded into `if (!cond) { clause }`:
+    /// the condition is negated (topology swap, plus the deferred CBRANCH flip recorded for
+    /// the bblocks copy) so the clause becomes the true edge, then wrapped as a `BlockIf`.
+    /// Without this arm the clause falls to virtualize-to-goto.  Option `regionifthenfalse`,
+    /// default-OFF opt-in: OFF ⇒ byte-identical to the true-clause-only schema.
+    RegionIfThenFalse,
+    "regionifthenfalse",
+    "Region structurer if-then with a false-edge clause (negated condition)",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace #1261) Dominator-postorder second opinion for the region structurer. When the
+    /// region result leaves gotos, `run_region_structurer_best` re-runs the structurer on a
+    /// re-seeded copy with its components visited in dominator postorder
+    /// (`unlace_domemit::dominator_order`), and keeps whichever result has fewer `goto`
+    /// blocks. Default-OFF: OFF ⇒ the region result is used unchanged, byte-identical.
+    DomEmit,
+    "domemit",
+    "Region structurer dominator-postorder second opinion (keeps the result with fewer gotos)",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace #1261) Stranded-round finisher. When the structurer would fail with a
+    /// component that has neither in- nor out-edges (a goto target orphaned by
+    /// `new_block_if_goto`), and every live component is an exit or a goto block whose
+    /// fall-through is the next component, join them into one flat list instead of failing.
+    /// Default-OFF: OFF ⇒ the stranded exit is unchanged, byte-identical.
+    RegionOrphanJoin,
+    "regionorphanjoin",
+    "Region structurer: join goto-only orphans into a flat sequence instead of failing stranded",
     unset: false,
     shipped: false
 );

@@ -37,5 +37,5 @@
     ]
   },
   "notes": "Two same-named entries in a LINKED image were reported with a section-qualified hint, a selector form that only resolves against a relocatable object's section table -- following it gave a second, unrelated error. The candidates were also labelled `synthetic`, which is the relocatable-object wording; these are the addresses the image is mapped at.",
-  "probe_id": "p-4d0af2e7a6d2"
+  "probe_id": "p-0e172d01b999"
 }

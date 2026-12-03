@@ -3,6 +3,26 @@ use super::*;
 const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 #[test]
+fn anonymise_replaces_file_name_and_host_only() {
+    let anonymous = (String::from("anonymous"), String::from("anonymous"));
+    let real = (String::from("game.exe"), String::from("box"));
+    let default = PrivacyPolicy::default();
+    assert_eq!(sent_names(Some(&default), "game.exe", "box"), anonymous);
+    assert_eq!(sent_names(None, "game.exe", "box"), real);
+    let open = PrivacyPolicy::parse("sharing on\nanonymize off\n").unwrap();
+    assert_eq!(sent_names(Some(&open), "game.exe", "box"), real);
+}
+
+#[test]
+fn anonymise_also_replaces_the_login_name() {
+    let default = PrivacyPolicy::default();
+    assert_eq!(login_name(Some(&default), "alice"), "anonymous");
+    assert_eq!(login_name(None, "alice"), "alice");
+    let open = PrivacyPolicy::parse("sharing on\nanonymize off\n").unwrap();
+    assert_eq!(login_name(Some(&open), "alice"), "alice");
+}
+
+#[test]
 fn default_policy_denies_everything() {
     let policy = PrivacyPolicy::default();
     assert!(!is_sharing_allowed(&policy, EMPTY_SHA256));

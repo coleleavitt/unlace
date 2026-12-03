@@ -59,9 +59,10 @@ impl<'d> PointerSlots<'d> {
             let lo = sec.address();
             slots.loaded.push((lo, lo.saturating_add(size)));
             if let Ok(bytes) = sec.data()
-                && !bytes.is_empty() {
-                    slots.data.push((lo, bytes));
-                }
+                && !bytes.is_empty()
+            {
+                slots.data.push((lo, bytes));
+            }
         }
         slots
     }

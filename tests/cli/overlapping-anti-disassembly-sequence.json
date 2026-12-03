@@ -27,6 +27,6 @@
     "selector": "0x804881c",
     "selector_kind": "addr"
   },
-  "probe_id": "a-52c2ad89b522",
+  "probe_id": "a-d56de39c0a22",
   "notes": "Promoted from RE-need overlapping-anti-disassembly-sequence (round 2). Clauses verbatim; only the target is re-pointed -- the need's target is a dataset crackme, CI has no dataset. overlapbranch_i386 (generator beside it) carries the same idiom at the same address: a `75 01` JNZ over a junk `e8` lead byte. With `option overlapbranch off` it emits both forbidden artefacts."
 }

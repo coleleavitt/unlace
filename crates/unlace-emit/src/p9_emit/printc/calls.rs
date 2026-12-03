@@ -179,159 +179,167 @@ impl PrintC {
                 .unlace_options
                 .get::<crate::rustfmt::RustFmtMode>()
                 .writers()
-            && let Some(plan) = super::super::rustfmtio::recover(fd, arch, op) {
-                let result = if plan.signed_result {
-                    &super::super::rustfmtio::WITH_SIGNED_RESULT
-                } else {
-                    &super::super::rustfmtio::WITH_UNSIGNED_RESULT
-                };
-                self.push_op(result, Some(op_key(op)));
-                self.push_atom(&Atom::syntax(
-                    "",
-                    TagType::BlankToken,
-                    crate::printlanguage::SyntaxHighlight::no_color,
-                ));
-                self.push_rust_format_plan_with_writer(
-                    fd,
-                    arch,
-                    op,
-                    plan.format,
-                    Some(super::super::rustfmtargs::Writer::Io(plan.writer)),
-                );
-                return;
-            }
+            && let Some(plan) = super::super::rustfmtio::recover(fd, arch, op)
+        {
+            let result = if plan.signed_result {
+                &super::super::rustfmtio::WITH_SIGNED_RESULT
+            } else {
+                &super::super::rustfmtio::WITH_UNSIGNED_RESULT
+            };
+            self.push_op(result, Some(op_key(op)));
+            self.push_atom(&Atom::syntax(
+                "",
+                TagType::BlankToken,
+                crate::printlanguage::SyntaxHighlight::no_color,
+            ));
+            self.push_rust_format_plan_with_writer(
+                fd,
+                arch,
+                op,
+                plan.format,
+                Some(super::super::rustfmtargs::Writer::Io(plan.writer)),
+            );
+            return;
+        }
         if self.out_lang == crate::lang::OutLang::Rust
             && arch
                 .unlace_options
                 .get::<crate::rustfmt::RustFmtMode>()
                 .writers()
-            && let Some(plan) = super::super::rustfmtwrite::recover(fd, arch, op) {
-                if plan.result_type.is_some() {
-                    self.push_op(self.lang().tok_typecast, Some(op_key(op)));
-                }
-                self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
-                self.push_op(&tokens::OBJECT_MEMBER, Some(op_key(op)));
-                self.push_op(&super::super::rustfmtwrite::WITH_WRITE, Some(op_key(op)));
-                self.push_atom(&Atom::syntax(
-                    "",
-                    TagType::BlankToken,
-                    crate::printlanguage::SyntaxHighlight::no_color,
-                ));
-                self.push_rust_format_plan_with_writer(
-                    fd,
-                    arch,
-                    op,
-                    plan.format,
-                    Some(super::super::rustfmtargs::Writer::String {
-                        value: plan.writer,
-                        pointer_bridge: plan.pointer_bridge,
-                    }),
-                );
-                self.push_atom(&Atom::syntax(
-                    "is_err",
-                    TagType::Syntax,
-                    crate::printlanguage::SyntaxHighlight::funcname_color,
-                ));
-                self.push_atom(&Atom::syntax(
-                    "",
-                    TagType::BlankToken,
-                    crate::printlanguage::SyntaxHighlight::no_color,
-                ));
-                if let Some(result_type) = plan.result_type {
-                    self.push_atom(&Atom::syntax(
-                        result_type,
-                        TagType::TypeToken,
-                        crate::printlanguage::SyntaxHighlight::type_color,
-                    ));
-                }
-                return;
-            }
-        if self.out_lang == crate::lang::OutLang::Rust
-            && arch
-                .unlace_options
-                .get::<crate::rustfmt::RustFmtMode>()
-                .recovers()
-            && let Some(plan) = super::super::rustfmtpieces::recover(fd, arch, op) {
-                self.push_rust_format_plan(fd, arch, op, plan);
-                return;
-            }
-        if self.out_lang == crate::lang::OutLang::Rust
-            && arch
-                .unlace_options
-                .get::<crate::rustfmt::RustFmtMode>()
-                .recovers()
-            && let Some(plan) = super::super::rustfmtpanic::recover(fd, arch, op) {
-                self.push_rust_format_plan(fd, arch, op, plan);
-                return;
-            }
-        if self.out_lang == crate::lang::OutLang::Rust
-            && arch
-                .unlace_options
-                .get::<crate::rustfmt::RustFmtMode>()
-                .recovers()
-            && let Some(plan) = super::super::rustfmtresult::recover(fd, arch, op) {
-                self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
-                self.push_atom(&Atom::with_op(
-                    "std::ptr::write",
-                    TagType::OpToken,
-                    crate::printlanguage::SyntaxHighlight::funcname_color,
-                    op_key(op),
-                ));
-                self.push_op(&tokens::COMMA, Some(op_key(op)));
+            && let Some(plan) = super::super::rustfmtwrite::recover(fd, arch, op)
+        {
+            if plan.result_type.is_some() {
                 self.push_op(self.lang().tok_typecast, Some(op_key(op)));
-                if plan.pointer_bridge {
-                    self.push_op(self.lang().tok_typecast, Some(op_key(op)));
-                }
-                self.push_vn_ir(fd, arch, plan.destination, op);
-                if plan.pointer_bridge {
-                    self.push_atom(&Atom::syntax(
-                        "*mut _",
-                        TagType::TypeToken,
-                        crate::printlanguage::SyntaxHighlight::type_color,
-                    ));
-                }
+            }
+            self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
+            self.push_op(&tokens::OBJECT_MEMBER, Some(op_key(op)));
+            self.push_op(&super::super::rustfmtwrite::WITH_WRITE, Some(op_key(op)));
+            self.push_atom(&Atom::syntax(
+                "",
+                TagType::BlankToken,
+                crate::printlanguage::SyntaxHighlight::no_color,
+            ));
+            self.push_rust_format_plan_with_writer(
+                fd,
+                arch,
+                op,
+                plan.format,
+                Some(super::super::rustfmtargs::Writer::String {
+                    value: plan.writer,
+                    pointer_bridge: plan.pointer_bridge,
+                }),
+            );
+            self.push_atom(&Atom::syntax(
+                "is_err",
+                TagType::Syntax,
+                crate::printlanguage::SyntaxHighlight::funcname_color,
+            ));
+            self.push_atom(&Atom::syntax(
+                "",
+                TagType::BlankToken,
+                crate::printlanguage::SyntaxHighlight::no_color,
+            ));
+            if let Some(result_type) = plan.result_type {
                 self.push_atom(&Atom::syntax(
-                    "*mut std::string::String",
+                    result_type,
                     TagType::TypeToken,
                     crate::printlanguage::SyntaxHighlight::type_color,
                 ));
-                self.push_rust_format_plan(fd, arch, op, plan.format);
-                return;
             }
+            return;
+        }
         if self.out_lang == crate::lang::OutLang::Rust
             && arch
                 .unlace_options
                 .get::<crate::rustfmt::RustFmtMode>()
                 .recovers()
-            && let Some(plan) = super::super::rustfmtargs::recover(fd, arch, op) {
-                self.push_rust_format_plan(fd, arch, op, plan);
-                return;
-            }
+            && let Some(plan) = super::super::rustfmtpieces::recover(fd, arch, op)
+        {
+            self.push_rust_format_plan(fd, arch, op, plan);
+            return;
+        }
         if self.out_lang == crate::lang::OutLang::Rust
             && arch
                 .unlace_options
                 .get::<crate::rustfmt::RustFmtMode>()
                 .recovers()
-            && let Some((name, literal)) = super::super::rustfmtliteral::recover(fd, arch, op) {
-                self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
-                self.push_atom(&Atom::with_op(
-                    name,
-                    TagType::OpToken,
-                    crate::printlanguage::SyntaxHighlight::funcname_color,
-                    op_key(op),
-                ));
+            && let Some(plan) = super::super::rustfmtpanic::recover(fd, arch, op)
+        {
+            self.push_rust_format_plan(fd, arch, op, plan);
+            return;
+        }
+        if self.out_lang == crate::lang::OutLang::Rust
+            && arch
+                .unlace_options
+                .get::<crate::rustfmt::RustFmtMode>()
+                .recovers()
+            && let Some(plan) = super::super::rustfmtresult::recover(fd, arch, op)
+        {
+            self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
+            self.push_atom(&Atom::with_op(
+                "std::ptr::write",
+                TagType::OpToken,
+                crate::printlanguage::SyntaxHighlight::funcname_color,
+                op_key(op),
+            ));
+            self.push_op(&tokens::COMMA, Some(op_key(op)));
+            self.push_op(self.lang().tok_typecast, Some(op_key(op)));
+            if plan.pointer_bridge {
+                self.push_op(self.lang().tok_typecast, Some(op_key(op)));
+            }
+            self.push_vn_ir(fd, arch, plan.destination, op);
+            if plan.pointer_bridge {
                 self.push_atom(&Atom::syntax(
-                    literal,
-                    TagType::Syntax,
-                    crate::printlanguage::SyntaxHighlight::const_color,
+                    "*mut _",
+                    TagType::TypeToken,
+                    crate::printlanguage::SyntaxHighlight::type_color,
                 ));
-                return;
             }
+            self.push_atom(&Atom::syntax(
+                "*mut std::string::String",
+                TagType::TypeToken,
+                crate::printlanguage::SyntaxHighlight::type_color,
+            ));
+            self.push_rust_format_plan(fd, arch, op, plan.format);
+            return;
+        }
+        if self.out_lang == crate::lang::OutLang::Rust
+            && arch
+                .unlace_options
+                .get::<crate::rustfmt::RustFmtMode>()
+                .recovers()
+            && let Some(plan) = super::super::rustfmtargs::recover(fd, arch, op)
+        {
+            self.push_rust_format_plan(fd, arch, op, plan);
+            return;
+        }
+        if self.out_lang == crate::lang::OutLang::Rust
+            && arch
+                .unlace_options
+                .get::<crate::rustfmt::RustFmtMode>()
+                .recovers()
+            && let Some((name, literal)) = super::super::rustfmtliteral::recover(fd, arch, op)
+        {
+            self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
+            self.push_atom(&Atom::with_op(
+                name,
+                TagType::OpToken,
+                crate::printlanguage::SyntaxHighlight::funcname_color,
+                op_key(op),
+            ));
+            self.push_atom(&Atom::syntax(
+                literal,
+                TagType::Syntax,
+                crate::printlanguage::SyntaxHighlight::const_color,
+            ));
+            return;
+        }
         if self.out_lang == crate::lang::OutLang::C
-            && let Some(plan) = super::super::oslog::recover(fd, arch, op) {
-                self.push_oslog_call(fd, arch, op, plan);
-                return;
-            }
+            && let Some(plan) = super::super::oslog::recover(fd, arch, op)
+        {
+            self.push_oslog_call(fd, arch, op, plan);
+            return;
+        }
         if self.out_lang == crate::lang::OutLang::C
             && arch
                 .unlace_options
@@ -343,6 +351,12 @@ impl PrintC {
                 self.push_struct_assign(fd, arch, op, dst, src);
                 return;
             }
+        }
+        if self.out_lang == crate::lang::OutLang::C
+            && let Some(fold) = self.itanium_throw_folds.get(&op).cloned()
+        {
+            self.push_itanium_throw_fold(fd, arch, op, &fold);
+            return;
         }
         if self.out_lang == crate::lang::OutLang::C
             && arch.unlace_options.get::<crate::analysisgates::Msvceh>().0
@@ -367,6 +381,21 @@ impl PrintC {
                 self.push_throw_call(fd, arch, op, throw);
                 return;
             }
+        }
+        if self.out_lang == crate::lang::OutLang::C
+            && self.options.dtor_call
+            && let Some(class) = itanium_dtor_class(&self.call_callee_name(fd, op))
+            && let Some(recv) = fd.obank().get(op).and_then(|o| o.get_in(1))
+        {
+            // (unlace `dtorcall`) `this->~Class()`: the receiver is the first argument.
+            self.push_vn_ir(fd, arch, recv, op);
+            self.push_atom(&Atom::with_op(
+                format!("->~{class}()"),
+                TagType::FuncToken,
+                crate::printlanguage::SyntaxHighlight::funcname_color,
+                op_key(op),
+            ));
+            return;
         }
         let opc = fd.obank().get(op).expect("op_call_ir: stale op").code();
         let nin = fd.obank().get(op).map(|o| o.num_input()).unwrap_or(0);
@@ -664,6 +693,45 @@ impl PrintC {
         self.push_vn_ir_m(fd, arch, obj, op, m);
     }
 
+    /// (unlace `itaniumthrowfold`) `throw T(args)` for a `__cxa_throw` whose allocate and
+    /// constructor calls fold into it. The constructor's arguments after the object print
+    /// in their own order, as the call would print them.
+    pub(super) fn push_itanium_throw_fold(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+        fold: &crate::itaniumthrowfold::ThrowFold,
+    ) {
+        self.push_op(&super::super::msvcthrow::THROW, Some(op_key(op)));
+        self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
+        self.push_atom(&Atom::with_op(
+            fold.class.clone(),
+            TagType::OpToken,
+            crate::printlanguage::SyntaxHighlight::type_color,
+            op_key(op),
+        ));
+        let args: Vec<crate::context::VarnodeId> = fd
+            .obank()
+            .get(fold.ctor_op)
+            .map(|c| (2..c.num_input()).filter_map(|i| c.get_in(i)).collect())
+            .unwrap_or_default();
+        if args.is_empty() {
+            self.push_atom(&Atom::syntax(
+                "",
+                TagType::BlankToken,
+                crate::printlanguage::SyntaxHighlight::no_color,
+            ));
+            return;
+        }
+        for _ in 1..args.len() {
+            self.push_op(&tokens::COMMA, Some(op_key(op)));
+        }
+        for vn in args {
+            self.push_vn_ir(fd, arch, vn, op);
+        }
+    }
+
     /// (unlace `structassign`) `*dst = *src` for a whole-struct `memcpy`: each side
     /// is printed as a load through its pointer would be, so `&local` reads as
     /// `local`. Operands are pushed right side first, as `opStore` does.
@@ -727,14 +795,15 @@ impl PrintC {
         };
         for (index, &vn) in inputs.iter().take(shown).enumerate() {
             if index == 0
-                && let Some(header) = &plan.dso {
-                    self.push_atom(&Atom::syntax(
-                        format!("&{header}"),
-                        TagType::Syntax,
-                        crate::printlanguage::SyntaxHighlight::global_color,
-                    ));
-                    continue;
-                }
+                && let Some(header) = &plan.dso
+            {
+                self.push_atom(&Atom::syntax(
+                    format!("&{header}"),
+                    TagType::Syntax,
+                    crate::printlanguage::SyntaxHighlight::global_color,
+                ));
+                continue;
+            }
             self.push_call_argument_ir(fd, arch, vn, op, index as i32 + 1, proto);
         }
         for item in plan.items.unwrap_or_default() {
@@ -771,16 +840,17 @@ impl PrintC {
             }
             return;
         }
-        if self.out_lang == crate::lang::OutLang::Rust && !self.options.nocasts
+        if self.out_lang == crate::lang::OutLang::Rust
+            && !self.options.nocasts
             && let Some(target) = proto
                 .filter(|p| p.has_store())
                 .and_then(|p| p.get_param(slot - 1))
                 .and_then(|p| p.get_type())
-                && (self.push_rust_array_pointer(fd, arch, vn, op, target)
-                    || self.push_rust_integer_as(fd, arch, vn, op, target))
-                {
-                    return;
-                }
+            && (self.push_rust_array_pointer(fd, arch, vn, op, target)
+                || self.push_rust_integer_as(fd, arch, vn, op, target))
+        {
+            return;
+        }
         if self.out_lang != crate::lang::OutLang::C
             || !crate::indirectargs::is_indirect_value(
                 proto,
@@ -908,4 +978,28 @@ impl PrintC {
         )
         .unwrap_or_default()
     }
+}
+
+/// (unlace `dtorcall`) The class of an Itanium-mangled destructor
+/// `_ZN3DogD1Ev` (complete, base or deleting form, `D1`/`D2`/`D0`), or `None`.
+/// Only a nested name of plain source identifiers is read; any other shape keeps
+/// its mangled spelling.
+pub(super) fn itanium_dtor_class(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("_ZN")?;
+    let bytes = rest.as_bytes();
+    let mut pos = 0;
+    let mut last = None;
+    while pos < bytes.len() && bytes[pos].is_ascii_digit() {
+        let start = pos;
+        while pos < bytes.len() && bytes[pos].is_ascii_digit() {
+            pos += 1;
+        }
+        let len: usize = rest[start..pos].parse().ok()?;
+        let component = rest.get(pos..pos + len)?;
+        pos += len;
+        last = Some(component);
+    }
+    let class = last?;
+    let tail = &rest[pos..];
+    (tail == "D0Ev" || tail == "D1Ev" || tail == "D2Ev").then(|| class.to_string())
 }

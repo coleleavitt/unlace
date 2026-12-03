@@ -3,7 +3,8 @@
 //!
 //! The comment goes above the first LOAD or STORE whose address is that
 //! parameter, or a COPY of it, in the entry block before the first conditional
-//! branch or indirect jump. The parameter is the prototype input whose storage
+//! branch or indirect jump. Its address is that of the statement root the load's
+//! value flows into, because the printer places comments by address. The parameter is the prototype input whose storage
 //! the entry-block varnode is, so a callee-saved register read on entry is not
 //! one. Only comments are added: the printed statements do not change.
 
@@ -64,8 +65,17 @@ pub(crate) fn hints(fd: &Funcdata, arch: &Architecture) -> Vec<(Address, String)
                 if reported.contains(&name) {
                     continue;
                 }
+                // The comment is keyed by address, and the printer emits it ahead of
+                // the statement holding the op at that address. A load whose value is
+                // inlined into a later statement must anchor on that statement.
+                let root = statement_root(fd, id);
+                let at = fd
+                    .obank()
+                    .get(root)
+                    .filter(|r| r.get_parent() == Some(entry))
+                    .map_or_else(|| op.get_addr().clone(), |r| r.get_addr().clone());
                 out.push((
-                    op.get_addr().clone(),
+                    at,
                     format!("non-null: {name} is dereferenced before any branch"),
                 ));
                 reported.push(name);
@@ -74,6 +84,32 @@ pub(crate) fn hints(fd: &Funcdata, arch: &Architecture) -> Vec<(Address, String)
         }
     }
     out
+}
+
+/// The op that prints the value `id` produces: follow its output through implied
+/// temporaries (inlined into their single consumer) to the first op whose output is
+/// a named variable, or to the last op reached.
+fn statement_root(fd: &Funcdata, id: OpId) -> OpId {
+    let mut cur = id;
+    for _ in 0..16 {
+        let Some(out) = fd.obank().get(cur).and_then(|op| op.get_out()) else {
+            return cur;
+        };
+        let Some(vn) = fd.vbank().get(out) else {
+            return cur;
+        };
+        if !vn.is_implied() {
+            return cur;
+        }
+        let Some(next) = vn
+            .descend_iter()
+            .find(|d| fd.obank().get(*d).is_some_and(|o| !o.is_dead()))
+        else {
+            return cur;
+        };
+        cur = next;
+    }
+    cur
 }
 
 /// The name of the parameter `vn` holds on entry: a tainted copy's name, or the

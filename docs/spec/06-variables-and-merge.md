@@ -469,18 +469,22 @@ slot's joins of about 187 inputs. A trim that renumbers a block's ops clears
 the cached tests, so a re-test pass could scan those instances again for every
 input; single joins took 3 to 30 s. None of this changes a test's answer.
 
+A MULTIEQUAL's forced merge also trims an input whose high would put a pointer
+and a scalar in one variable: one high is dereferenced as an address (input 1
+of a LOAD/STORE) and the other is defined by pure integer arithmetic
+(`INT_MULT`, shifts, `INT_DIV`/`INT_REM`, `INT_AND`/`INT_OR`/`INT_XOR`, through
+COPY chains; `INT_ADD` is excluded because it is also pointer advance). The
+check (`merge.rs (phi_address_arith_conflict)`) runs in `merge_op` beside the
+required test, against the output's high and against each earlier input's high:
+the output has no uses yet when `merge_marker` reaches it, so the conflict is
+usually between two inputs. It is structural, so it holds when both types are
+`Unknown`: a merged variable declared a scalar would be read as a pointer at
+runtime. It is a correctness guard and ships unconditional.
+
 **Copy and speculative merges.** After the forced merges and explicit/implied
 marking (below), three passes fuse variables to reduce clutter:
 
 - `coreaction_cleanup.rs (ActionMergeCopy)` → `merge.rs (Merge::merge_opcode)`
-  over COPY, and over MULTIEQUAL (the phi merge), where a pair is refused when
-  one HighVariable is dereferenced as an address (a LOAD/STORE address input)
-  and the other is defined by pure integer arithmetic (`INT_MULT`, shifts,
-  `INT_DIV`/`INT_REM`, `INT_AND`/`INT_OR`/`INT_XOR`, through COPY chains;
-  `INT_ADD` is excluded because it is also pointer advance). The check is
-  structural (`merge.rs (phi_address_arith_conflict)`), so it holds when both
-  types are `Unknown`: a merged variable declared a scalar would be read as a
-  pointer at runtime. It is a strict correctness guard and ships unconditional.
   over COPY: a COPY's output and input merge whenever the required rung and
   the cover allow — still a non-speculative merge (only the required tests
   gate it), and the assignment then disappears (marked internal below).
@@ -549,7 +553,10 @@ marking (below), three passes fuse variables to reduce clutter:
   (`phiarm.rs (loop_carried)`, `phiarm.rs (loop_head)`), so the value a loop
   counter holds at its exit, and the value a loop starts from (a value computed
   after one loop that enters the next on its entry edge, gcc's `zero_pad` shape
-  in openssh), stay the loop variable instead of a second one. The pair (arm value, join output) is
+  in openssh), stay the loop variable instead of a second one. An input defined in a block that
+  strictly dominates the join (`p = get(); if (!p) p = other();`) is not an arm either: it is
+  the join variable reassigned on one path (`phiarm.rs (dominating_input)`). The pair (arm
+  value, join output) is
   recorded, and `phiarm.rs (keeps_apart)`, asked by `Merge::merge` and
   `Merge::merge_test`, refuses any later merge that would join the two again,
   so a later forced merge trims instead and `ActionMergeCopy` does not undo the
@@ -1077,7 +1084,11 @@ copies, casts, extensions and integer arithmetic, is named `len` (`i < len`, `i 
 and the pointer local a `LOAD` or `STORE` address adds a counter-derived index to,
 through a `PTRADD` or an `INT_ADD`, is named `buf` (`buf[i]`). Neither is a loop
 counter, so neither moves a counter's name; a bound or base that is also a counter,
-or a local that is not a pointer, names nothing. The option is off by default because it renames locals that other
+or a local that is not a pointer, names nothing. A local that a `COPY` of a
+callee-saved register writes (`rbx`, `r12`..`r15`, `rbp`, AArch64 `x19`..`x28`,
+the register named through the translator, lower-cased) is named `saved_<reg>`
+(`saved_rbx = rbx`); it ranks below a loop bound and an array base and above the
+local's type. The option is off by default because it renames locals that other
 features' stage assertions and CLI tests spell as `vN`.
 
 **A local is named from the fields and the type it meets (`flownames`,
@@ -1519,12 +1530,17 @@ affine by `ActionStackPtrFlow` (§6.5). Everything below consumes the
 `(stack, offset)` Varnodes those links produce.
 
 **Frame slot kinds** (`FrameSlotKind`, `crates/unlace-middle/src/substrate/funcdata.rs`). Each
-slot that `record_frame_layout_pass` folds into the frame union is tagged by its
-stack-space offset alone: negative offsets are `Local`, the word `[0, ptr_size)` holding
-the return address is `ReturnAddress`, and anything at or above it is `StackArg`. The tag is
-data only; it changes no printed output and needs no option. Saved-register and
-Microsoft x64 shadow-space kinds are not produced yet: they need the saved-register set and
-the calling convention on `Funcdata`, which main does not carry.
+slot that `record_frame_layout_pass` folds into the frame union is tagged by `classify_with_layout`
+from its stack-space offset, the callee-saved stash offsets, and the shadow size. Negative offsets
+are `Local`; the word `[0, ptr_size)` holding the return address is `ReturnAddress`; a stash
+offset is `SavedRegister` and wins over the sign rule; on Microsoft x64 (a PE image on
+`x86:LE:64`) the 32 bytes above the return address are `ShadowSpace`; anything else is `StackArg`.
+
+The stash offsets come from `crates/unlace-bandb-core/src/p6_variables/prologuesaves.rs`: a STORE
+whose value is an input varnode of a callee-saved register (the prototype's UNAFFECTED effects in
+the register space) and whose address resolves to the frame. The tags are data only. With option
+`hideframekinds` (default off) the `variables` report omits `SavedRegister` and `ShadowSpace` slots;
+the slots stay in the frame and the printed C is unchanged.
 
 **Keeping non-locals out** (`crates/unlace-bandb/src/p4_calls/coreaction_protos.rs
 (ActionRestrictLocal)` → `funcdata_spacebase.rs (Funcdata::restrict_local)`,
@@ -1542,6 +1558,15 @@ push slot as a dead local assignment of the parameter. The same
 mechanism (`crates/unlace-middle/src/p6_variables/varmap.rs
 (ScopeLocal::mark_not_mapped)`) later excludes an unaliased return-value
 staging slot (`funcdata_spacebase.rs (Funcdata::check_unaliased_return)`).
+
+**Saved slots that escape.** A saved-register COPY does not mark its slot not-mapped when a
+direct pointer lands inside it. A direct pointer is a stack-pointer-derived value with a constant
+offset and no variable index (`Funcdata::direct_alias_offsets`, `slot_holds_direct_alias`).
+Compilers that allocate a local by pushing a register (`push {r7,lr}`) pass the address of that
+slot to a callee, so the slot holds a variable and stays mapped. A pointer built with a variable
+index (an array access) does not count. The change renames what prints for such slots and is not
+an option: the old exclusion let a callee write through the pointer while the caller still
+propagated the old value across the call.
 
 `savedregisterspills.rs (ActionRestrictLocalSavedLanes)` handles the
 split-lane case the exact-width pass cannot see: SLEIGH may represent a
@@ -3151,6 +3176,14 @@ rather than promoted to a spurious local (`funcdata_spacebase.rs
 stack pointer gets a `PTRSUB(sp, #0)` spliced in so the type system renders
 `&local` instead of the bare register (`funcdata_spacebase.rs
 (Funcdata::annotate_raw_stack_ptr)`).
+A stack address passed to a call as an argument is an alias, so the slot behind it
+keeps its per-call INDIRECT and a pre-call store is not folded into a post-call
+read (`tests/stages/callarg-alias-field*.toml`). Such reproducers must match the
+compiler spec: `x86:LE:64:default:default` is the Windows ABI (first argument
+in `RCX`), so SysV bytes that pass the address in `RDI` never escape it there.
+With option `callargalias` on (default off) the aliased range stops at the next mapped
+stack symbol above the pointer: a heuristic, since the callee's access extent is not in
+the binary. Off, the upstream alias test decides.
 
 **What counts as a pointer escaping (unlace `cookiescramble.rs`, always on).**
 The escape sites `gather_additive_base` records are the *non-additive* uses of
@@ -4675,3 +4708,61 @@ Off, no op is added and the phi keeps the stack pointer's storage name. Stage
 tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 
 **User variable directives.** `split`, `map` and `noprop` are in the `--assert` grammar and are stored in a project as verbatim rows, so a project written today keeps its meaning when the stages land. No stage applies them yet: each one is reported on its own row with the reason `parsed, but no engine stage applies it yet`, and the output of the run is unchanged. A directive is never dropped silently.
+
+
+## DWARF stack-local calibration (option `dwarf_cfa_calib`, default off)
+
+A `DW_OP_fbreg` local is parked at `call_frame_cfa + fbreg`. For a frame-pointer
+x86-64 function, the `.eh_frame` CFA rule `CFA = RBP + k` (read by
+`analyzers::dwarf::dwarfcfarule`) gives a candidate shift `k`. With the option on,
+the console decompiles once, collects the stack-space varnodes that decompile reads or
+writes as the observed slots, and applies `k` only when the unshifted offsets land on no
+such symbol and the shifted offsets land on at least two
+(`analyzers::dwarf::dwarfcfacalib::choose_delta`). A shift is applied by re-seeding
+the parked locals and decompiling again. Only scalar `DW_TAG_variable` locals shift: parameters and
+aggregate (struct, union, array) locals keep their raw offsets.
+
+### (unlace) `straightenpairs` -- two aligned stack words as one 8-byte hint
+
+Option `straightenpairs` (default **off**, issue #1170). The stack-layout merge
+(`crates/unlace-middle/src/p6_variables/varmap.rs`, `ScopeLocal::restructure`)
+keeps one `RangeHint` per stack word. With the option on, two adjacent 4-byte
+hints at `sstart` and `sstart + 4`, with `sstart` on an 8-byte boundary, both
+fixed, unlocked, and of unknown or integer metatype, join into one 8-byte hint
+of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
+`join`). The join runs only in the non-overlapping branch, before
+`attempt_join`.
+
+The join is taken only where an 8-byte LOAD or STORE of a direct frame address
+starts at the lower word, so one access covers both halves. The offsets are
+recorded in `wide_stack_accesses` (`crates/unlace-bandb-core/src/p6_variables/funcdata_spacebase.rs`)
+from `stackranges::frame_address`, with no index term. An 8-byte CALL argument
+does not count yet, so a pair passed whole to a call is not joined. Measure
+before flipping the option on by default.
+
+## 6.6 Directed merges: split and map
+
+Two `--assert` directives override the merge decision for one named variable. Both key the instance, not the printed name, so they survive the rebuild that a second decompile makes.
+
+- `split <addr> <storage>` (console `split local`) names the instance of `<storage>` defined or used at `<addr>`. The merge refuses to join that instance with another variable through the same isolated-variable test an isolated local uses (`isolated::split_holds`). Nothing else about the variable changes.
+- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction. The next decompile forces the first onto the second before the adjacent merge (`mapmerge::apply`). `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
+
+A `split` or `map` that matches no instance is reported as a console warning (`stablenames::directive_report`) after the decompile, since it changed nothing. A run shows whether each one fires on a real binary.
+
+### (unlace) `registerpairs` -- two 4-byte registers as one 8-byte value
+
+Option `registerpairs` (default **off**, issue #1170). The default merge refuses
+two partial pieces of one value (`merge_test_required`, piece-size rule). With
+the option on, the two halves of a `PIECE` whose output is 8 bytes may merge:
+`MergeContext::register_pair_joinable` answers for such a pair, the rule is
+skipped for that pair only, and `Merge::merge_register_pairs` (run after
+`merge_adjacent` in `ActionMergeAdjacent`) merges it through the existing
+piece-group merge. The size test is `registerpairs::is_pair_sizes`. Unit tests
+cover the size test and the piece rule on a mock context.
+
+Measure before flipping the option on by default.
+
+
+## 6.x Address and arithmetic guard (phi and COPY)
+
+A phi (`MULTIEQUAL`) merge refuses a pair where one HighVariable is used as a `LOAD` or `STORE` address and the other is defined by pure integer arithmetic, through `COPY` chains (`Merge::phi_address_arith_conflict`). That guard is unconditional. The COPY merge in `Merge::merge_opcode` applies the same test only when option `copyaddrarith` is on (default off, issue unlace-1224). Both checks are structural, so they hold when both types are `Unknown`.

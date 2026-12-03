@@ -19,7 +19,7 @@ def _classify(path: str):
         return None
     crate = parts[1] if path.startswith("crates/") and len(parts) > 2 else None
     phase = None
-    if crate == "unlace-decomp" and path.startswith("crates/unlace-decomp/src/") and len(parts) > 4:
+    if crate in common.PHASE_CRATES and parts[2] == "src" and len(parts) > 4:
         top = parts[3]
         if top[0] == "p" and top[1:2].isdigit():
             phase = f"P{top[1]}"

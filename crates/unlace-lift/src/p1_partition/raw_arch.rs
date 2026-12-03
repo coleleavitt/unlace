@@ -298,10 +298,11 @@ impl RawBinaryArchitecture {
         let mut registered: Vec<Rc<Element>> = Vec::new();
         let mut next = iter.next();
         if let Some(el) = next
-            && el.get_name() == "coretypes" {
-                registered.push(Rc::clone(el));
-                next = iter.next();
-            }
+            && el.get_name() == "coretypes"
+        {
+            registered.push(Rc::clone(el));
+            next = iter.next();
+        }
         // init(store);  -- STUB(W6/W8)
         let rest = next.map(Rc::clone);
         Ok(RawRestore {

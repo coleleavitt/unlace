@@ -407,6 +407,21 @@ impl PrintC {
         }
     }
 
+    /// (unlace `itaniumthrowfold`) Is `high` the allocation a folded throw absorbed? Its
+    /// statement is gone, so its declaration is too.
+    fn folded_allocation_high(&self, fd: &Funcdata, high: crate::context::HighVariableId) -> bool {
+        if self.itanium_throw_folds.is_empty() {
+            return false;
+        }
+        let Some(vn) = decl_rep_varnode(fd, high) else {
+            return false;
+        };
+        let Some(def) = fd.vbank().get(vn).and_then(|v| v.get_def()) else {
+            return false;
+        };
+        self.itanium_throw_folds.values().any(|f| f.alloc_op == def)
+    }
+
     /// Emit one `<type> <name>;  // <storage>` declaration per named local
     /// HighVariable, in the order `declorder` picks, returning `true` if any were emitted (C++
     /// `emitLocalVarDecls` + `emitVarDeclStatement`, printc.cc:2652).  The W4
@@ -708,7 +723,7 @@ impl PrintC {
         // sole-named candidates keeps a flip from moving a collapse key or
         // re-signing a line a non-flipped sibling reads through.
         // (unlace renumberlocals) Hex-Rays-style spelling of the synthetic locals: `vN`
-        // renumbered from `v1` in collection order. Runs before the sign plan and the
+        // renumbered from `v1` in collection order, the sole returned one `result`. Runs before the sign plan and the
         // collapses so every later name-keyed pass sees the final spellings.
         if arch
             .unlace_options
@@ -723,8 +738,14 @@ impl PrintC {
                     .chain(decls.iter().map(|(_, name)| name.clone()))
                     .filter(|name| !crate::renumberlocals::is_synthetic_local_name(name))
                     .collect();
-            let mapping = crate::renumberlocals::renumber_synthetic_locals(
-                decls.iter().map(|(_, name)| name.as_str()),
+            let named: Vec<_> = decls
+                .iter()
+                .map(|(high, name)| (*high, name.as_str()))
+                .collect();
+            let mapping = crate::renumberlocals::renumber_with_carriers(
+                &named,
+                crate::renumberlocals::sole_returned_high(fd),
+                param_names.is_empty(),
                 &reserved,
                 &taken,
             );
@@ -945,6 +966,10 @@ impl PrintC {
             }
         }
         for (high, name) in &decls {
+            // (unlace `itaniumthrowfold`) A folded throw's allocation has no statement left.
+            if self.folded_allocation_high(fd, *high) {
+                continue;
+            }
             // C++ `emitVarDecl(sym)` always writes the declared symbol's id
             // (prettyprint.cc:154 `writeUnsignedInteger(ATTRIB_SYMREF, sym->getId())`),
             // and Ghidra's `ClangVariableDecl.decode` does a REQUIRED read of `symref`:
@@ -1035,6 +1060,10 @@ impl PrintC {
             self.pointer_decls
                 .record(name, &decl_type, &decl_back, array_count.is_some());
             self.emit.tag_line();
+            if let Some(text) = witness_comment(fd, arch, *high) {
+                self.emit.print(&text, SyntaxHighlight::CommentColor);
+                self.emit.tag_line();
+            }
             let id = self.emit.begin_var_decl(&markup);
             match self.lang().forms.decl {
                 crate::lang::DeclForm::CTypeThenName => {
@@ -1549,4 +1578,21 @@ impl PrintC {
             None => ((("undefined1".to_string(), String::new()), None), None),
         }
     }
+}
+
+/// (unlace `typewitness`) The comment line above the declaration of `high` when the
+/// option is on and the vote that typed it weighed two readings.
+fn witness_comment(
+    fd: &Funcdata,
+    arch: &Architecture,
+    high: crate::context::HighVariableId,
+) -> Option<String> {
+    if !arch
+        .unlace_options
+        .get::<crate::typewitness::TypeWitness>()
+        .0
+    {
+        return None;
+    }
+    crate::typevote::witness_text(fd.get_address().get_offset(), high.0)
 }

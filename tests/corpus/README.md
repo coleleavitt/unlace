@@ -86,3 +86,13 @@ skipped.
 
 - `src/*.c`, `rt/`, `include/` and `corpus.toml` are original to unlace and carry the repository license (`LICENSE`).
 - `third_party/crypto-algorithms/` is public domain (Brad Conte); see `third_party/crypto-algorithms/VENDORED.md` for upstream commit and the copied README.
+
+## Quality harness
+
+The 25 programs in `corpus.toml` are also listed in `scripts/quality/corpus.toml` (sources point
+into this directory), so `python3 -m scripts.quality build` and `score` measure them with DWARF ground
+truth, as the synthetic and package units already are. That path reports metrics and a `-fsyntax-only`
+recompile check. The relink-and-run check is `python3 -m scripts.quality.relink --unit <name>`: it
+builds each program at -O0 with its defined functions weakened, relinks each function as decompiled
+from the -O2 image, and compares exit status and stdout. The semantic suite (`tools/semantic`) runs
+its own cases, not these programs.

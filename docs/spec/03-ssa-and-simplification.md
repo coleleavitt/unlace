@@ -953,12 +953,26 @@ Under `option calloverlap` two dedicated guards recover them. Its default
 named low four-byte general ABI slot, only when the default data space is
 truncated to four-byte addresses. For e500, this retains scalar arguments
 produced by arithmetic as well as moves, and makes the call define its scalar
-result. Argument trials still pass through normal use scoring. The output
-guard kills the surrounding bytes independently; it does not preserve unknown
-upper bits across a call or narrow other uses of the physical register.
-Floating-point slots, ambiguous contained entries, unnamed ranges, other
-address widths and memory ranges are excluded. `off` disables the partial-range
-guards; `in` and `full` retain their broader opt-in behavior.
+result. `auto` also applies the input guard to a named register whose only
+contained input slot is a floating-point slot at its justified low end, on
+every target (`crates/unlace-middle/src/p3_dataflow/calloverlap.rs
+(auto_register)`): x86-64 `movq %rdi,%xmm0` and gcc's `pxor %xmm0,%xmm0;
+cvtsi2sd %rdi,%xmm0` write all sixteen bytes of `XMM0` before a call, and the
+eight-byte `XMM0_Qa` inside them is the double the call passes. Without the
+trial the write has no reader and dies, and `ActionActiveParam` later fills the
+model gap with a free `XMM0_Qa` read that the next heritage pass can only make
+a function input, so the call printed `sink()` or passed the caller's own
+incoming `xmm0` (#1834). A float register the variadic call's caller counts out
+gets no such trial (`crates/unlace-bandb-base/src/p4_calls/varargretreg.rs
+(uncounted_float_register)`): `pxor %xmm0,%xmm0; xor %eax,%eax; jmp vr` says
+with `al` that nothing travels in `xmm0`, and a second register cleared and
+converted into past `al = 1` is not an argument either. Argument trials still
+pass through normal use scoring.
+The output guard kills the surrounding bytes independently; it does not
+preserve unknown upper bits across a call or narrow other uses of the physical
+register. Floating-point return slots, ambiguous contained entries, unnamed
+ranges, other address widths and memory ranges are excluded. `off` disables
+the partial-range guards; `in` and `full` retain their broader opt-in behavior.
 
 Trial scoring for this shape has one companion rule, `exclusivecallret.rs`
 (chapter 04, `ActionActiveParam`), which lets a call and a return on mutually
@@ -1492,7 +1506,14 @@ whose guard keeps a slot past those four, the layout makes the array as long as
 the bound (chapter 06, `storereach.rs (widen_open_hints)`). A STORE whose pointer
 comes from the stack pointer after the function moved it by a non-constant
 amount (`LoadGuard::dynamic_stack`, an `alloca`) writes dynamically allocated
-stack, not the frame, and is skipped. One whose pointer may be either, by path,
+stack, not the frame, and is skipped by the window pass. Such a STORE, and a
+STORE whose pointer is a MULTIEQUAL of stack pointers through a non-constant
+index (`LoadGuard::merged_index`, the may-alias case), keeps an INDIRECT on
+every frame range a stack write in the function touches
+(`heritage.rs (guard_alloca_stores)`), whether or not the frame resolves, so no
+store to the frame is reordered past it. The discovery walk sets
+`merged_index` only on STOREs it reaches through both a MULTIEQUAL and a
+non-constant ADD. One whose pointer may be either, by path,
 keeps its guard here; chapter 06 withdraws it when the final layout still has a
 pointer the checks cannot follow (`storereach.rs (indexes_own_array)`). Once the pass is renamed and the new
 windows are analyzed, `stackstoreguard.rs (prune_indexed)` removes each
@@ -1724,6 +1745,11 @@ turns the rest of the pass back into the ordinary sweep, and a pool with a
 breakpoint set always sweeps. A rule whose test reads two or more ops away from
 the op it fires on without walking a web can see a removal the wave does not
 offer it; that rule then fires at the next full sweep instead.
+
+(unlace `--assert noprop`) A COPY whose defining instruction a `noprop <addr>`
+directive names is never propagated: `RulePropagateCopy` declines it, and the
+COPY keeps its output for the readers. The stated addresses ride on
+`PriorNames::noprop`, which the next decompile of the function keeps.
 
 (unlace copy-propagation waves) `RulePropagateCopy` replaces one input of an op
 with the input of the COPY defining it and stops (upstream's "propagate just a
@@ -3575,7 +3601,7 @@ repeated null checks. Folding a test the compiler duplicated into two
 predecessors can decide one copy only, which can leave a goto where the
 copies used to merge.
 
-**Stack-address equality** (`option addrcompare`, default **off**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. Ordering comparisons are not folded, since their result depends on wrap-around of the frame base; neither are addresses from different bases or global addresses, which are not classified yet.
+**Stack-address equality** (`option addrcompare`, default **on**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space; that is a judgement, not a proof, and it is why the whole fold stays behind the option. Addresses from different bases or global addresses are not classified yet.
 
 ## 3.5 unlace peephole rewrites
 
@@ -3852,8 +3878,11 @@ whose first input is the minuend `a`. `s` must be `INT_SRIGHT(d, W - 1)` of the 
 in place, so every reader of its output keeps its value; `d` and `s` are left to
 dead-code removal. The builtins are signed (`BUILTIN_MIN` / `BUILTIN_MAX`, printed as
 `min` / `max`): the sign of `d` decides the choice, so the result is the signed min or
-max only when `a - b` does not overflow, which is why the option defaults off. Not yet
-exercised by a stage test.
+max only when `a - b` does not overflow, which is why the option defaults off. The
+result is typed as a signed integer of the output size (inputs as signed integers of their size), as
+`abs` is in `coreaction_infertypes`. Stage tests `tests/stages/minmax-on.toml` and
+`minmax-off.toml` pin both settings; they were written without a run, so the printed spelling and the
+rule firing on the hand-assembled bytes are unconfirmed.
 
 **bitfieldarith** (unlace) —
 `crates/unlace-bandb-base/src/p3_dataflow/bitfieldarith.rs (RuleBitFieldArith)`,
@@ -4334,6 +4363,9 @@ definitions gives up the same way. Two sides with the same base decide `==` and
 The rule runs when either this option or `opaquepredicate` is on; the
 `CBRANCH` identical-arms proof still needs `opaquepredicate`.
 
+**sccp** —
+`crates/unlace-bandb/src/p3_dataflow/sccpfold.rs` (`ActionSccpFold`, group `unreachable`, run right after `ActionDeterminedBranch`), over the solver in `crates/unlace-bandb-base/src/p3_dataflow/sccp.rs`. With `option sccp on` (default off) the function is lowered to a graph of its values, blocks and terminators. Copies, phis, and the integer arithmetic and comparisons (`INT_ADD` through `INT_LESSEQUAL`, `INT_2COMP`, `INT_NEGATE`, `INT_ZEXT`) become operations evaluated on unsigned values and wrapped to their output width; every other output, such as a LOAD, a call result or a function input, is unknown. A CBRANCH takes only the arm its constant condition selects, and a phi meets only the inputs that arrive over an executable edge. The dead edges of reachable blocks are severed through `Funcdata::remove_branch`, the repair `ActionDeterminedBranch` uses, and `ActionUnreachable` removes the blocks they leave. A function with a block that has more than two successors, or two without a CBRANCH, is left unchanged, as is any function during jump-table recovery. A constant that reaches a join only through a dead arm is caught, which `condconst` and `ActionDeterminedBranch` cannot see. Each `INT_EQUAL` and `INT_NOTEQUAL` is first offered to `opaqueoffset::prove`, so a comparison of one opaque base plus two constants is a constant to the solver without `opaquepredicate`. Not yet done: a lattice value for symbolic base plus offset, so that phis of such values join, and the datatest and speed measurement before any default change.
+
 **opaquepredicate** —
 `crates/unlace-bandb/src/p3_dataflow/opaquepredicate.rs
 (RuleOpaquePredicate)`, oppool1, fires on INT_EQUAL, INT_NOTEQUAL, INT_LESS,
@@ -4625,6 +4657,9 @@ the Windows loader writes there. The action also folds to zero any varnode whose
 consumed bits and nonzero mask are
 disjoint (skipping constants and COPYs of nonzero constants, which would
 recurse).
+
+With `nzmknown on` (off by default), `ActionNonzeroMask` calls `calc_nz_mask_with(true)`: each integer add, subtract, and, or, xor or left shift by a constant has its mask intersected with the known-bits transfer over its inputs (`substrate/knownbits.rs`, `op.rs::refine_nz_mask`). A constant input is exact; any other input is known zero exactly where its own mask is zero. Both masks over-approximate the nonzero bits, so the intersection is sound and never wider than the local rule's; the option changes masks only, never which varnodes exist.
+
 With `stackalias on`, physical frame writes held by the opt-in P6 policy retain
 that hold across this pass (chapter [06](06-variables-and-merge.md)). Clearing a
 hold that dead-code elimination immediately reinstates would prevent the main
@@ -5032,7 +5067,7 @@ prefix of bits that first reached that state (kept with each state) plus the
 inputs of the current bit, so the refuting leaves are reported with the bits
 above the differing one zero. None differing at any bit is a proof at that
 width. More than 1024 states, a product, or a
-multiplier too wide means no proof and no rewrite.
+multiplier too wide means no proof from the circuit. Then, when the leaves hold at most 16 bits in all (`n * bits <= 16`), every input is walked and the two words compared directly, which is a proof at that width with no circuit to build (`enum_equal`). The egraph takes the same enumeration when the circuit gives no answer, and records that rewrite as proved. Wider, `enum_equal` tries each leaf at its boundary values (0, 1, all ones, the top bit, all ones less one, and the top bit cleared) in every combination for up to four leaves, then 256 pseudo-random inputs. A differing input refutes the candidate; agreement proves nothing, so a wide candidate that the circuit cannot settle stays refused.
 
 The replacement is applied only when it has fewer ops than the tree and 64
 pseudo-random full-width evaluations agree with it. The new ops go before the
@@ -5059,6 +5094,10 @@ two non-constant terms in a nonlinear tree, and more than three leaves there.
 ### Wide linear MBA (`option mbawide`, default off)
 
 With `mba on`, a linear MBA over more than six leaves is simplified when `mbawide` is also on, up to sixteen leaves (`MAX_WIDE_LEAVES` in `crates/unlace-bandb-base/src/p3_dataflow/mba.rs`). The reading is the one `mba` uses: the tree is evaluated on the `2^n` points where each leaf is 0 or 1, Möbius-inverted into conjunction-basis coefficients, and rebuilt from the groups of leaves that share a term (`simplify_wide`). The coefficient pass costs `2^n` evaluations of the tree, so its cost is bounded by the 48-node tree limit times `2^16`. A group of more than six leaves keeps its conjunction terms, because its truth table no longer fits the six-leaf table code; that form is exact. The same-terms check over bitwise tables is skipped above six leaves, and the strict op-count decrease with the 64 random full-width evaluations bounds the rewrites. The theorem behind the linear reading (two linear MBAs equal on the 0/1 points are equal at every width) does not depend on the leaf count, so no proof is added. Nonlinear and polynomial trees, and the `egraph` option, stay at six leaves.
+
+### Nonlinear MBA table (option `mbaoracle`, default off)
+
+With `mba on` and `mbaoracle` on, a nonlinear tree over four to six leaves (`ORACLE_MIN_LEAVES` to `MAX_LEAVES`, `crates/unlace-bandb-base/src/p3_dataflow/mbaoracle.rs`) is looked up in a checked-in table, `mbaoracle_table.toml`, generated by `tools/mba_oracle_gen.py`. The key is a fingerprint of the tree's function: its values on the `2^n` 0/1 points of its leaves, then on 16 full-width probes from a fixed splitmix64 sequence, folded to one u64 by FNV-1a. The entry gives the cheapest expression the generator enumerated with that function. A hit is a candidate only: it must have fewer ops than the tree, agree with it on 64 random full-width inputs, and be proven equal at the tree's width by `prove_equal` or `enum_equal`. A missing, stale or colliding entry therefore only misses or is rejected; it never changes output without passing these gates. Constants inside the tree are not leaves, so a tree with a constant does not match an entry. Leaves are keyed in the order the tree gives them, so a table hit needs that order to match the generator's; the table is canonical for its own order only. Trees of three or fewer leaves keep the closed forms of `nonlinear_simplify`.
 
 ## (unlace) Equality saturation over MBA trees — `option egraph`, default off
 
@@ -5271,4 +5310,6 @@ and `forward_slice` follows each reader's output transitively through `descend_i
 visited set, so MULTIEQUAL cycles terminate. The slice holds the ops and values reached and never
 changes the function: no op is inserted, removed or rewritten, and the printed text is unaffected.
 The slice stops at a call's output, since the callee's body is outside this function. It has no
-pipeline caller and no option; exposing it through `decompile` output or a subcommand is the next step.
+pipeline caller and no option on the `decompile` output. `unlace slice` (see `docs/cli.md`) is the
+only caller: it asks the console for one slice of the decompiled SSA and prints it on stderr, and
+the `decompile` text is unchanged.

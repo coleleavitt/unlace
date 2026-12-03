@@ -412,3 +412,8 @@ regex = '^\s*(int8 v[345] \[9\]|uint4 v4 \[18\]);'
 name = 'INDEXEDSTOREGUARD #16: m8 stores through the frame array buf, not a scalar (alloca or frame pointer; clang -O2)'
 count = 1
 regex = '^\s*int8 v2 \[5\]; // '
+
+[[match]]
+name = 'INDEXEDSTOREGUARD #17: cb_m8 returns the sum read back from buf after the indexed store, not the stale arguments'
+count = 0
+literal = 'return (a1 + a0) * 3;'

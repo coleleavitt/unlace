@@ -35,13 +35,13 @@ REPO = HERE.parent.parent
 CONFIGS = {
     "x86_64-gcc": {
         "cc": ["gcc"],
-        "flags": ["-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
+        "flags": ["-march=x86-64", "-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
         "link": ["-no-pie"],
         "run": [],
     },
     "x86_64-clang": {
         "cc": ["clang"],
-        "flags": ["-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
+        "flags": ["-march=x86-64", "-fno-pie", "-fcf-protection=none", "-fno-stack-protector"],
         "link": ["-no-pie"],
         "run": [],
     },
@@ -56,6 +56,7 @@ CONFIGS = {
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HEADER = re.compile(r"^// Function: (\S+) @ (0x[0-9a-fA-F]+)(.*)$")
 BY_ADDRESS = re.compile(r"^(?:dat|DAT|sub|FUN|PTR|ptr|LAB|lab)_([0-9a-fA-F]+)$")
+MAIN_DECL = re.compile(r"^[A-Za-z_][^;{}#\n]*\bmain\s*\([^;{}]*\)\s*;[^\n]*\n", re.MULTILINE)
 SHF_WRITE, SHF_ALLOC, SHT_NOBITS, SHT_SYMTAB = 1, 2, 8, 2
 
 
@@ -249,8 +250,14 @@ def run_case(args, cfg_name, opt, case):
     (work / "reference.txt").write_text("exit %s\n%s" % ref)
 
     proj = work / "proj"
+    # A run narrowed by --functions skips the callee-first order unless protoorder is
+    # named (docs/cli.md, "--option protoorder"); without it main never sees the types
+    # the functions under test recovered, and a double constant main loads into a GPR
+    # for a call stays an integer. Name the default so the suite gets the whole-program
+    # behaviour; a --option on the command line comes after it and still wins.
     cmd = args.wrap + [args.unlace, "decompile-project", str(orig), "-o", str(proj),
-                       "--functions", ",".join(funcs + ["main"]), "--sleighpath", args.sleighpath]
+                       "--functions", ",".join(funcs + ["main"]), "--sleighpath", args.sleighpath,
+                       "--option", "protoorder", "cycles"]
     for name, value in args.option:
         cmd += ["--option", name, value]
     rc, out, err = sh(cmd, timeout=args.decomp_timeout)
@@ -261,6 +268,13 @@ def run_case(args, cfg_name, opt, case):
             row(fn, "decomp", "decompile-project: " + first_error(out + err))
         return rows
     chunks = split_project(c_file.read_text())
+    # main is decompiled only to give the functions under test their callers, and no
+    # tested function calls it. Its recovered prototype (`unsigned long main(unsigned
+    # long a0,char *a1)`, eight parameters on aarch64) is not a declaration C allows for
+    # main, and clang and zig cc reject the whole header for it.
+    header = proj / "orig.h"
+    if header.exists():
+        header.write_text(MAIN_DECL.sub("", header.read_text()))
 
     for fn in funcs:
         code, rest = chunks.get(fn, ("", "not in the export"))
@@ -272,7 +286,7 @@ def run_case(args, cfg_name, opt, case):
             row(fn, "decomp", rest.strip())
             continue
         src = work / (fn + ".c")
-        src.write_text('#include "orig.h"\n#include "shim.h"\n\n' + code + "\n")
+        src.write_text('#include "vector.h"\n#include "orig.h"\n#include "shim.h"\n\n' + code + "\n")
         fobj, exe = work / (fn + ".o"), work / (fn + ".exe")
         rc, out, err = sh(cc + ["-c", "-std=c11", "-" + args.emit_opt, "-fwrapv", "-fno-strict-aliasing", "-w",
                                 "-I", str(proj), "-I", str(HERE)] + cfg["flags"] + [str(src), "-o", str(fobj)])

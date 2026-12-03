@@ -180,6 +180,47 @@ pub(super) fn register_location<'a>(
     best.map(|(_, reg, lo)| (reg, Some(lo)))
 }
 
+/// A variable whose value is a register's own content (`DW_OP_bregN 0; DW_OP_stack_value`,
+/// clang -O2): the whole-function form, or the longest location-list range that has one
+/// (its start PC). The same selection as `register_location`.
+pub(super) fn stack_value_register_location<'a>(
+    dwarf: &gimli::Dwarf<Reader<'a>>,
+    unit: &gimli::Unit<Reader<'a>>,
+    location: &gimli::AttributeValue<Reader<'a>>,
+) -> Option<(u16, Option<u64>)> {
+    let offset_size = if unit.encoding().format == gimli::Format::Dwarf64 {
+        8
+    } else {
+        4
+    };
+    match location {
+        gimli::AttributeValue::Exprloc(e) => {
+            return super::dwarflocation::register_value(e.0.slice(), offset_size)
+                .map(|r| (r, None));
+        }
+        gimli::AttributeValue::Block(b) => {
+            return super::dwarflocation::register_value(b.slice(), offset_size).map(|r| (r, None));
+        }
+        _ => {}
+    }
+    let mut list = dwarf.attr_locations(unit, *location).ok()??;
+    let mut best: Option<(u64, u16, u64)> = None;
+    for _ in 0..4096 {
+        let Some(entry) = list.next().ok()? else {
+            break;
+        };
+        let Some(reg) = super::dwarflocation::register_value(entry.data.0.slice(), offset_size)
+        else {
+            continue;
+        };
+        let len = entry.range.end.saturating_sub(entry.range.begin);
+        if best.is_none_or(|(l, ..)| len > l) {
+            best = Some((len, reg, entry.range.begin));
+        }
+    }
+    best.map(|(_, reg, lo)| (reg, Some(lo)))
+}
+
 /// A composite location whose pieces are consecutive frame slots
 /// (`DW_OP_fbreg o; DW_OP_piece n; DW_OP_fbreg o+n; DW_OP_piece m; ...`): the
 /// first slot's offset.

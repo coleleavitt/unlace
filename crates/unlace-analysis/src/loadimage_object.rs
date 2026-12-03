@@ -794,13 +794,9 @@ impl ObjectLoadImage {
         let fmt = crate::loader::format::detect(&file)?;
 
         let target = target.and_then(explicit_language_target);
-        if emit_diagnostics
-            && let Some(note) = target.and_then(|t| target_endian_note(&file, t)) {
-                unlace_base::notes::say_once(
-                    filename,
-                    &format!("[unlace target] {filename}: {note}"),
-                );
-            }
+        if emit_diagnostics && let Some(note) = target.and_then(|t| target_endian_note(&file, t)) {
+            unlace_base::notes::say_once(filename, &format!("[unlace target] {filename}: {note}"));
+        }
         let effective_arch = effective_architecture(&file, bytes);
         let archtype =
             language_id_for(&file, fmt.as_ref(), bytes, filename, effective_arch, target)?;
@@ -2466,6 +2462,9 @@ pub(crate) fn compose_language_id(
         Architecture::Bpf => format!("eBPF:{endian}:64:default:{}", model.unwrap_or("default")),
         Architecture::S390x => format!("s390x:BE:64:default:{}", model.unwrap_or("default")),
         Architecture::Hexagon => format!("Hexagon:LE:32:default:{}", model.unwrap_or("default")),
+        Architecture::SuperH => {
+            format!("SuperH4:{endian}:32:default:{}", model.unwrap_or("default"))
+        }
         _ => return None,
     })
 }
@@ -2526,6 +2525,7 @@ pub fn elf_language_ids() -> Vec<String> {
         (Architecture::Bpf, &["LE", "BE"]),
         (Architecture::S390x, &["BE"]),
         (Architecture::Hexagon, &["LE"]),
+        (Architecture::SuperH, &["LE", "BE"]),
     ];
     let mut out = Vec::new();
     for &(arch, endians) in arches {

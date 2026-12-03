@@ -18,6 +18,7 @@ pub mod callpush; // (unlace) a call's own return-address push is part of the ca
 pub mod callresultuse; // (unlace) an unknown callee's result read by the next call or the RETURN is that call's result
 pub mod callretpair; // (unlace) complete the two-register CALL output arm on any image, not just a Rust one
 pub mod coreaction_protos;
+pub mod ctcheck; // (unlace) report a secret parameter that reaches a branch, an address or a shift (option ctcheck)
 pub mod funcdata_callsite;
 pub mod helperrole;
 pub mod hiddenretarg; // (unlace) a value left in the hidden-return register is no argument a callee cannot take

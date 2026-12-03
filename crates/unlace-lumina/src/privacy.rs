@@ -1,7 +1,8 @@
 //! Sharing policy for `unlace lumina push`: a sharing switch plus an allowlist of binary SHA-256
 //! digests, and an anonymised client identity when the policy asks for it. Default-deny: a policy
 //! that does not say `sharing on` and name the binary refuses the push. The CLI applies it only when
-//! `--share-policy FILE` is given, so a push without the flag is unchanged.
+//! `--share-policy FILE` is given: a push without the flag is refused (`--dry-run` sends nothing and
+//! still works).
 //!
 //! File format, one directive per line, `#` starts a comment:
 //!   sharing on|off      (default off)
@@ -21,7 +22,8 @@ pub struct PrivacyPolicy {
     pub sharing_enabled: bool,
     /// Lowercase SHA-256 digests (hex) of binaries that may be pushed.
     pub allowed_binaries: Vec<String>,
-    /// Whether the client identity sent with a push is replaced by [`ANONYMOUS`].
+    /// Whether the client identity sent with a push (the hostname and the input's file name) is
+    /// replaced by [`ANONYMOUS`]. The login name is not replaced: the server authorises by it.
     pub anonymize: bool,
 }
 
@@ -90,6 +92,36 @@ pub fn is_sharing_allowed(policy: &PrivacyPolicy, binary_sha256: &str) -> bool {
             .allowed_binaries
             .iter()
             .any(|h| h.eq_ignore_ascii_case(binary_sha256))
+}
+
+/// The input file name and hostname a push sends: the real ones, unless the policy anonymises.
+/// Without a policy nothing is replaced. Returns `(input_path, hostname)`.
+pub fn sent_names(
+    policy: Option<&PrivacyPolicy>,
+    file_name: &str,
+    hostname: &str,
+) -> (String, String) {
+    match policy {
+        Some(p) if p.anonymize => (ANONYMOUS.to_string(), ANONYMOUS.to_string()),
+        _ => (file_name.to_string(), hostname.to_string()),
+    }
+}
+
+/// The login name a push sends: [`ANONYMOUS`] when the policy anonymises, else the configured one.
+pub fn login_name(policy: Option<&PrivacyPolicy>, configured: &str) -> String {
+    match policy {
+        Some(p) if p.anonymize => ANONYMOUS.to_string(),
+        _ => configured.to_string(),
+    }
+}
+
+/// The refusal for a push without `--share-policy`: nothing is sent unless a policy allows the binary.
+pub fn refuse_without_policy(binary: &str, digest: &str) -> String {
+    format!(
+        "push refused: no --share-policy FILE, so nothing is sent by default. To share {binary} (sha256 {digest}), \
+         write a file with the lines `sharing on` and `allow {digest}` and pass --share-policy FILE. \
+         --dry-run previews the push without sending anything."
+    )
 }
 
 /// SHA-256 of a binary's bytes as lowercase hex, the key the allowlist matches.

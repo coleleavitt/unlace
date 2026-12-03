@@ -991,6 +991,9 @@ pub struct ArchContext {
     pub image_windows_user: bool,
     /// (unlace `vaargaapcs`) An AArch64 image outside Apple and Windows: its va_list is the AAPCS64 struct.
     pub aapcs64_va_list: bool,
+    /// (unlace `hideframekinds`) The image is x86-64 (`x86:LE:64` archid): with `image_windows_user`
+    /// the Microsoft x64 shadow region is the 32 bytes above the return address.
+    pub x86_64_image: bool,
     /// AArch64 integer division returns zero for a zero divisor.
     pub go_keep_divide_checks: bool,
     /// Attempt conversion of `whiledo` loops to `for` loops (C++
@@ -1065,6 +1068,10 @@ pub struct ArchContext {
     /// name, and the `lanefuse` built-ins) with their element kind; their
     /// operands and results take the Intel vector types.
     pub vector_userops: Rc<Vec<(unlace_base::types::uint4, u8)>>,
+    /// (unlace `vectorabi`) The vector user-ops whose input element kind differs from their
+    /// result's (`vcvtdq2ps`: integer input, float result), sorted by id. Consulted only for
+    /// ids that are also in `vector_userops`.
+    pub vector_userop_in_kinds: Rc<Vec<(unlace_base::types::uint4, u8)>>,
     /// (unlace `vectorabi`) The default model widened with the vector entries,
     /// used for a function whose body holds vector operations.
     pub vector_fp: Option<Rc<crate::fspec::ProtoModel>>,
@@ -1299,6 +1306,7 @@ impl ArchContext {
             syscall_regs_userops: Vec::new(),
             windows_cspec: false,
             aapcs64_va_list: false,
+            x86_64_image: false,
             image_windows_user: false,
 
             go_keep_divide_checks: false,
@@ -1324,6 +1332,7 @@ impl ArchContext {
             // installs them (see `Architecture::dynreloc_const`).
             dynreloc_const: Rc::new(Vec::new()),
             vector_userops: Rc::new(Vec::new()),
+            vector_userop_in_kinds: Rc::new(Vec::new()),
             vector_fp: None,
             // (unlace) No executable read-only ranges until a real object load
             // installs them (see `Architecture::litpool_const`).
@@ -1863,9 +1872,10 @@ impl ArchContext {
         let start = entry.get_offset();
         for e in gq.entries_starting_at(space_index, start) {
             if let Some(ct) = &e.symbol_type
-                && let Some(proto) = ct.get_code_prototype() {
-                    return Some(std::rc::Rc::clone(proto));
-                }
+                && let Some(proto) = ct.get_code_prototype()
+            {
+                return Some(std::rc::Rc::clone(proto));
+            }
         }
         None
     }
@@ -1878,9 +1888,8 @@ impl ArchContext {
             .effective_global_query(entry)
             .filter(|gq| gq.has_extra_pop)?;
         let space_index = entry.get_space()?.get_index();
-        
-        gq
-            .entries_starting_at(space_index, entry.get_offset())
+
+        gq.entries_starting_at(space_index, entry.get_offset())
             .find(|e| e.is_function)
             .and_then(|e| e.func_extra_pop)
     }
@@ -1935,7 +1944,7 @@ impl ArchContext {
     pub fn function_name_at(&self, entry: &Address) -> Option<String> {
         let query = self.effective_global_query(entry)?;
         let space_index = entry.get_space()?.get_index();
-        
+
         query
             .entries_starting_at(space_index, entry.get_offset())
             .find(|e| e.is_function)
@@ -2032,32 +2041,29 @@ impl ArchContext {
             // would return for an undeclared loader symbol.
             if let Some(ct) = &e.symbol_type
                 && ct.get_metatype() == crate::dtype::type_metatype::TYPE_CODE
-                    && let Some(proto) = ct.get_code_prototype() {
-                        // A declared callee already carries its model/params; but the
-                        // parked inject id (call-fixup) lives on the FunctionSymbol,
-                        // not the type — re-apply it so `deindirect` sees an inline
-                        // (inject-bearing) callee even for a typed prototype.
-                        if e.func_inject_id >= 0 && proto.get_inject_id() < 0 {
-                            let mut p = crate::fspec::FuncProto::new();
-                            p.copy(proto);
-                            p.set_inject_id(e.func_inject_id);
-                            if e.func_no_return {
-                                p.set_no_return(true);
-                            }
-                            return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
-                        }
-                        if e.func_no_return && !proto.is_no_return() {
-                            let mut p = crate::fspec::FuncProto::new();
-                            p.copy(proto);
-                            p.set_no_return(true);
-                            return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
-                        }
-                        return Some((
-                            e.symbol_name.clone(),
-                            entry_addr,
-                            std::rc::Rc::clone(proto),
-                        ));
+                && let Some(proto) = ct.get_code_prototype()
+            {
+                // A declared callee already carries its model/params; but the
+                // parked inject id (call-fixup) lives on the FunctionSymbol,
+                // not the type — re-apply it so `deindirect` sees an inline
+                // (inject-bearing) callee even for a typed prototype.
+                if e.func_inject_id >= 0 && proto.get_inject_id() < 0 {
+                    let mut p = crate::fspec::FuncProto::new();
+                    p.copy(proto);
+                    p.set_inject_id(e.func_inject_id);
+                    if e.func_no_return {
+                        p.set_no_return(true);
                     }
+                    return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
+                }
+                if e.func_no_return && !proto.is_no_return() {
+                    let mut p = crate::fspec::FuncProto::new();
+                    p.copy(proto);
+                    p.set_no_return(true);
+                    return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::new(p)));
+                }
+                return Some((e.symbol_name.clone(), entry_addr, std::rc::Rc::clone(proto)));
+            }
             // Default (void, unlocked) proto on the default model — the shape the
             // C++ funcsym's `getFuncProto` carries after `setInternal(defaultfp,
             // void)`.  A model IS required: the deindirect proto-merge compares
@@ -2066,9 +2072,10 @@ impl ArchContext {
             // (hand-built fixtures), fall back to a bare proto.
             let mut proto = crate::fspec::FuncProto::new();
             if let (Some(model), Some(types)) = (self.default_fp(), self.types())
-                && let Ok(void) = types.get_type_void() {
-                    proto.set_internal(std::rc::Rc::clone(model), void);
-                }
+                && let Ok(void) = types.get_type_void()
+            {
+                proto.set_internal(std::rc::Rc::clone(model), void);
+            }
             // C++ `IfcFixupApply`'s `setInjectId` also marks the funcsym proto
             // inline; carry that so `deindirect`'s `isInline()` test triggers the
             // restart that re-flows and injects the call-fixup at the now-direct

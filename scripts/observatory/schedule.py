@@ -13,11 +13,11 @@ lets the parser recover kind and depth from column arithmetic alone."""
 import re
 from pathlib import Path
 
+from scripts.observatory.common import PHASE_SRCS
 from scripts.paths import repo_root
 
 SNAPSHOT = "crates/unlace-decomp/tests/fixtures/list_action_decompile_snapshot.txt"
 UNIVERSAL = "crates/unlace-decomp/src/infra/universalaction.rs"
-SRC = "crates/unlace-decomp/src"
 
 _RROW = re.compile(r'rrow!\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*((?:crate::)?[\w:]+)')
 _BOXED = re.compile(r"act!\(\s*(?:[\w:]+::)*(\w+)::boxed\(\s*\"([^\"]+)\"\s*\)")
@@ -71,20 +71,28 @@ def _module_file(root: Path, ctor_path: str) -> Path | None:
         return None
     module = parts[-2]
     if _FOLDER.match(parts[0]) and len(parts) >= 3:
-        candidate = root / SRC / parts[0] / f"{parts[1]}.rs"
-        if candidate.is_file():
-            return candidate
+        for src in PHASE_SRCS:
+            candidate = root / src / parts[0] / f"{parts[1]}.rs"
+            if candidate.is_file():
+                return candidate
     hits = [
         path
-        for path in (root / SRC).rglob(f"{module}.rs")
+        for path in _sources(root, f"{module}.rs")
         if path.name != "mod.rs"
-    ] + list((root / SRC).rglob(f"{module}/mod.rs"))
+    ] + _sources(root, f"{module}/mod.rs")
     return hits[0] if len(hits) == 1 else None
 
 
+def _sources(root: Path, pattern: str = "*.rs") -> list:
+    return [path for src in PHASE_SRCS for path in sorted((root / src).rglob(pattern))]
+
+
+def _phase_src(root: Path, path: Path) -> Path | None:
+    return next((root / src for src in PHASE_SRCS if path.is_relative_to(root / src)), None)
+
+
 def _folder_of(root: Path, path: Path) -> str:
-    rel = path.relative_to(root / SRC)
-    top = rel.parts[0]
+    top = path.relative_to(_phase_src(root, path)).parts[0]
     return top if _FOLDER.match(top) else "src"
 
 
@@ -108,7 +116,7 @@ def extract_registry(root: Path | None = None) -> dict:
         if literals:
             struct_group.setdefault(struct, literals[-1])
 
-    for path in sorted((root / SRC).rglob("*.rs")):
+    for path in _sources(root):
         if path.stem == "tests" or path.stem.endswith("_tests") or "tests" in path.parts:
             continue
         text = path.read_text(encoding="utf-8")
@@ -132,7 +140,7 @@ def extract_registry(root: Path | None = None) -> dict:
 def _grep_folder(root: Path, name: str) -> str | None:
     needle = f'"{name}"'
     folders = set()
-    for path in (root / SRC).rglob("*.rs"):
+    for path in _sources(root):
         if needle in path.read_text(encoding="utf-8"):
             folders.add(_folder_of(root, path))
     return folders.pop() if len(folders) == 1 else None
@@ -159,7 +167,7 @@ def build(group_phase: dict, root: Path | None = None) -> dict:
             elif info is None:
                 info = {"kind": None, "group": None, "definedIn": None}
         else:
-            folder = _folder_of(root, root / defined_in) if SRC in defined_in else None
+            folder = _folder_of(root, root / defined_in) if _phase_src(root, root / defined_in) else None
         group = info["group"] if info else None
         passes.append(
             {

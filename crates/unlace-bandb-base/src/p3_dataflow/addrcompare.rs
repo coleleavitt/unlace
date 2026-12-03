@@ -1,15 +1,17 @@
-//! P3 stack-address equality folding (unlace `addrcompare`).
+//! P3 stack-address comparison folding (unlace `addrcompare`).
 //!
 //! IDA's "Optimize away address comparisons" folds a comparison between the
 //! addresses of distinct stack or global objects to a constant. This pass takes
-//! the stack equality that the frame proves. An address is a stack address when
+//! the stack comparisons that the frame proves. An address is a stack address when
 //! it is the function's spacebase value, or a `PTRSUB`/`INT_ADD` of that
 //! spacebase with a constant, so two such addresses of one spacebase value are
 //! that frame base plus two constants. They are equal exactly when the offsets
 //! agree modulo the operand size, so `INT_EQUAL` folds to the match and
-//! `INT_NOTEQUAL` to its negation. Ordering comparisons are left alone, since
-//! their result depends on wrap-around of the frame base. Addresses from
-//! different bases and global addresses are not classified yet.
+//! `INT_NOTEQUAL` to its negation. The ordering comparisons (`INT_LESS`,
+//! `INT_LESSEQUAL`, `INT_SLESS`, `INT_SLESSEQUAL`) fold on the signed displacements
+//! of the two offsets. That assumes the frame base plus both displacements does not
+//! wrap the address space, which holds for any real frame but is not proved here.
+//! Addresses from different bases and global addresses are not classified yet.
 //!
 //! Gated by option `addrcompare` (default off). It runs from
 //! [`ActionRangeFold`](crate::rangefold::ActionRangeFold), so the action
@@ -28,7 +30,7 @@ crate::unlace_flag!(
     AddrCompare,
     "addrcompare",
     "stack-address equality folding",
-    unset: false,
+    unset: true,
     shipped: false
 );
 
@@ -50,14 +52,15 @@ fn stack_address(data: &Funcdata, vn: VarnodeId) -> Option<(VarnodeId, uintb)> {
     Some((base, offset.get_offset()))
 }
 
-/// The value of an equality between two stack addresses of one frame, when the offsets decide it.
+/// The signed displacement of a stack offset, read from `size` bytes.
+fn displacement(offset: uintb, size: int4) -> i64 {
+    let shift = 64 - 8 * size as u32;
+    ((offset << shift) as i64) >> shift
+}
+
+/// The value of a comparison between two stack addresses of one frame, when the offsets decide it.
 fn fold_value(data: &Funcdata, op: OpId) -> Option<bool> {
     let o = data.obank().get(op)?;
-    let equal = match o.code() {
-        OpCode::CPUI_INT_EQUAL => true,
-        OpCode::CPUI_INT_NOTEQUAL => false,
-        _ => return None,
-    };
     if o.num_input() != 2 {
         return None;
     }
@@ -68,8 +71,14 @@ fn fold_value(data: &Funcdata, op: OpId) -> Option<bool> {
     if base_a != base_b || !(1..=8).contains(&size) {
         return None;
     }
-    let same = (off_a.wrapping_sub(off_b) & calc_mask(size)) == 0;
-    Some(same == equal)
+    let (da, db) = (displacement(off_a, size), displacement(off_b, size));
+    match o.code() {
+        OpCode::CPUI_INT_EQUAL => Some((off_a.wrapping_sub(off_b) & calc_mask(size)) == 0),
+        OpCode::CPUI_INT_NOTEQUAL => Some((off_a.wrapping_sub(off_b) & calc_mask(size)) != 0),
+        OpCode::CPUI_INT_LESS | OpCode::CPUI_INT_SLESS => Some(da < db),
+        OpCode::CPUI_INT_LESSEQUAL | OpCode::CPUI_INT_SLESSEQUAL => Some(da <= db),
+        _ => None,
+    }
 }
 
 /// Fold every decided equality between stack addresses; returns the count.
@@ -88,3 +97,7 @@ pub fn addrcompare_apply(data: &mut Funcdata) -> int4 {
     }
     folds.len() as int4
 }
+
+#[cfg(test)]
+#[path = "addrcompare/tests.rs"]
+mod tests;

@@ -12,6 +12,7 @@ impl PrintC {
             Some(r) => r,
             None => return,
         };
+        crate::typeshadow::trace_report(fd);
         // Drop any pending-brace fire log from a previous function so the
         // per-registration `pend_fired` record cannot accumulate across a
         // load-once/decompile-many run (generations are globally unique, so this
@@ -27,6 +28,14 @@ impl PrintC {
         {
             self.java_new = crate::javanew::pairs(fd);
             self.java_ctor_calls = crate::javanew::ctor_calls(fd);
+        }
+        if self.out_lang == crate::lang::OutLang::C
+            && arch
+                .unlace_options
+                .get::<crate::itaniumthrowfold::ItaniumThrowFold>()
+                .0
+        {
+            self.itanium_throw_folds = crate::itaniumthrowfold::pairs(fd);
         }
         let c_switch = matches!(self.lang().forms.switch, crate::lang::SwitchForm::CSwitch);
         self.switch_plans = if arch
@@ -101,6 +110,7 @@ impl PrintC {
         self.void_tail_return = None;
         self.java_new.clear();
         self.java_ctor_calls.clear();
+        self.itanium_throw_folds.clear();
         self.goto_rewrites = Default::default();
         self.switch_plans = Default::default();
         self.label_names.clear();
@@ -558,9 +568,9 @@ impl PrintC {
                 .sblocks_ref()
                 .get_front_leaf(bl)
                 .and_then(|f| self.label_names.get(&f))
-            {
-                return name.clone();
-            }
+        {
+            return name.clone();
+        }
         self.address_label_name(fd, bl)
     }
 
@@ -719,20 +729,18 @@ impl PrintC {
                 self.commsorter.mark_last_emitted();
                 continue;
             }
-            if self.options.warn_inline && (tp & ct::WARNING) != 0
+            if self.options.warn_inline
+                && (tp & ct::WARNING) != 0
                 && let (Some(space), text_str) = (
                     addr.get_space().map(std::rc::Rc::clone),
                     String::from_utf8_lossy(&text),
-                ) {
-                    self.eol_warns.push((
-                        warning_slug(&text_str),
-                        space,
-                        addr.get_offset(),
-                        warning,
-                    ));
-                    self.commsorter.mark_last_emitted();
-                    continue;
-                }
+                )
+            {
+                self.eol_warns
+                    .push((warning_slug(&text_str), space, addr.get_offset(), warning));
+                self.commsorter.mark_last_emitted();
+                continue;
+            }
             self.emit_line_comment(-1, &text, &addr);
             if let Some(warning) = warning {
                 self.record_warning(warning, &String::from_utf8_lossy(&text));

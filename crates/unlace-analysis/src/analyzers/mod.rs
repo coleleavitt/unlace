@@ -6,8 +6,8 @@
 
 pub mod addrtable;
 pub mod aif;
-pub mod apihash;
 pub mod blobs;
+pub mod btftypes;
 pub mod callfixup;
 pub mod cfstring;
 pub mod com;
@@ -31,6 +31,7 @@ pub mod objc;
 pub mod operand_refs;
 pub mod pclntab;
 pub mod pdb;
+pub mod peforwardnames;
 pub mod protos;
 pub mod rtti;
 pub mod sourcelang;

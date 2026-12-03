@@ -415,6 +415,12 @@ impl MergeContext for Funcdata {
     fn fpu_trunc_views_enabled(&self) -> bool {
         !self.unlace_fpu_trunc_views.is_empty()
     }
+    fn copy_addr_arith_guard(&self) -> bool {
+        self.get_arch()
+            .unlace_options
+            .get::<crate::funcdata_block::CopyAddrArith>()
+            .0
+    }
     fn fpu_trunc_view_highs(&self, a: HighVariableId, b: HighVariableId) -> bool {
         self.unlace_fpu_trunc_views.iter().any(|id| {
             let Some(op) = self.obank().get(*id) else {
@@ -575,6 +581,39 @@ impl MergeContext for Funcdata {
     //     `VariablePieceId(u32)`; `piece_group` returns the `VariableGroupId(u32)`
     //     widened to `u64` (a stable per-group identity, exactly what the C++
     //     `groupIn == groupOut` pointer compare needs).
+    fn register_pair_joinable(&self, a: HighVariableId, b: HighVariableId) -> bool {
+        if !self
+            .get_arch()
+            .unlace_options
+            .get::<crate::registerpairs::RegisterPairs>()
+            .0
+        {
+            return false;
+        }
+        let size = |v: VarnodeId| self.vbank().get(v).map(|x| x.get_size()).unwrap_or(0);
+        self.obank()
+            .iter_code(unlace_num::opcodes::OpCode::CPUI_PIECE)
+            .any(|id| {
+                let Some(op) = self.obank().get(id) else {
+                    return false;
+                };
+                let (Some(out), Some(hi), Some(lo)) = (op.get_out(), op.get_in(0), op.get_in(1))
+                else {
+                    return false;
+                };
+                if !crate::registerpairs::is_pair_sizes(size(lo), size(hi), size(out)) {
+                    return false;
+                }
+                let (Some(h_hi), Some(h_lo)) = (
+                    MergeContext::vn_high(self, hi),
+                    MergeContext::vn_high(self, lo),
+                ) else {
+                    return false;
+                };
+                (h_hi == a && h_lo == b) || (h_hi == b && h_lo == a)
+            })
+    }
+
     fn high_group_info(&self, high: HighVariableId) -> Option<HighGroupInfo> {
         let pid = self.high_bank().high_piece_id(high)?;
         let group = self.high_bank().piece_group(pid)?;
@@ -755,9 +794,11 @@ impl MergeContext for Funcdata {
                 }
                 if let Some((sym, addr, size, _)) =
                     lm.container_symbol_link(v.get_addr(), &self.vn_use_point(vn))
-                    && addr == *v.get_addr() && size == v.get_size() {
-                        return Some(sym.data().as_ffi() & SYM_ID_LOCAL_MASK);
-                    }
+                    && addr == *v.get_addr()
+                    && size == v.get_size()
+                {
+                    return Some(sym.data().as_ffi() & SYM_ID_LOCAL_MASK);
+                }
             }
         }
         self.unlace_mapped_symbol_id(high)
@@ -842,14 +883,14 @@ impl MergeContext for Funcdata {
             let usepoint = self.vn_use_point(vn);
             if let Some(lm) = self.get_scope_local()
                 && let Some(info) = lm.query_container_for_link(&addr, &usepoint)
-                    && info.is_isolated
-                        && (self.vbank().get(vn).is_some_and(|v| v.is_addr_tied())
-                            || self.vbank().get(vn).is_some_and(|v| {
-                                info.entry_addr == *v.get_addr() && info.entry_size == v.get_size()
-                            }))
-                    {
-                        return true;
-                    }
+                && info.is_isolated
+                && (self.vbank().get(vn).is_some_and(|v| v.is_addr_tied())
+                    || self.vbank().get(vn).is_some_and(|v| {
+                        info.entry_addr == *v.get_addr() && info.entry_size == v.get_size()
+                    }))
+            {
+                return true;
+            }
             // Global covering entry: not isolated in the merged-tree snapshots.
         }
         false

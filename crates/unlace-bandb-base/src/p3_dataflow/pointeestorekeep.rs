@@ -386,9 +386,9 @@ impl Store {
                     .get_out()
                     .and_then(|o| data.vbank().get(o))
                     .filter(|o| !o.is_persist())
-                {
-                    readers.extend(out.descend_iter());
-                }
+            {
+                readers.extend(out.descend_iter());
+            }
         }
         false
     }
@@ -451,9 +451,8 @@ fn holds_stored_value(data: &Funcdata, g: VarnodeId) -> bool {
     if def.code() != OpCode::CPUI_COPY {
         return false;
     }
-    def.get_in(0).is_some_and(|x| {
-        data.vbank().get(x).is_some_and(computed) && !holds_global(data, x, gv)
-    })
+    def.get_in(0)
+        .is_some_and(|x| data.vbank().get(x).is_some_and(computed) && !holds_global(data, x, gv))
 }
 
 /// Is `v` a value the function computes: not a global, a frame location, a
@@ -548,20 +547,19 @@ fn walk(data: &Funcdata, mut stack: Vec<(VarnodeId, bool)>) -> bool {
         let Some(xv) = data.vbank().get(x) else {
             continue;
         };
-        if member
-            && let Some(def) = xv.get_def().and_then(|d| data.obank().get(d)) {
-                let joined = match def.code() {
-                    OpCode::CPUI_COPY | OpCode::CPUI_INDIRECT => 1,
-                    OpCode::CPUI_MULTIEQUAL => def.num_input(),
-                    _ => 0,
-                };
-                stack.extend(
-                    (0..joined)
-                        .filter_map(|i| def.get_in(i))
-                        .filter(|&i| carries(i))
-                        .map(|i| (i, true)),
-                );
-            }
+        if member && let Some(def) = xv.get_def().and_then(|d| data.obank().get(d)) {
+            let joined = match def.code() {
+                OpCode::CPUI_COPY | OpCode::CPUI_INDIRECT => 1,
+                OpCode::CPUI_MULTIEQUAL => def.num_input(),
+                _ => 0,
+            };
+            stack.extend(
+                (0..joined)
+                    .filter_map(|i| def.get_in(i))
+                    .filter(|&i| carries(i))
+                    .map(|i| (i, true)),
+            );
+        }
         for d in xv.descend_iter() {
             let Some(dop) = data.obank().get(d) else {
                 continue;

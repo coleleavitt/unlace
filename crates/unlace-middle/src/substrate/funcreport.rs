@@ -39,6 +39,8 @@ pub struct VarInfo {
     /// in space, offset and size order. Empty until the driver fills it
     /// (`decompile_drive::varstorage`).
     pub storage: Vec<StoragePiece>,
+    /// The frame-slot kind of a stack-resident row, from the layout (`None` for a register row).
+    pub frame_kind: Option<crate::funcdata::FrameSlotKind>,
 }
 
 /// One piece of machine storage a reported variable occupies, and the code

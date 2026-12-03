@@ -347,9 +347,10 @@ fn classify_pass(img: &Image, pops: &BTreeMap<u64, i32>) -> BTreeMap<u64, Ev> {
                 continue;
             }
             if let Ev::Call { target, .. } = ev
-                && entries.insert(*target) {
-                    new_entries.push(*target);
-                }
+                && entries.insert(*target)
+            {
+                new_entries.push(*target);
+            }
         }
         for t in new_entries {
             state.insert(t, Vec::new());
@@ -650,7 +651,7 @@ fn fingerprint(code: &[u8]) -> u64 {
 
 /// The code bytes from offset 0 of the default code space, up to the end of
 /// the segment that starts there.
-fn read_code(
+pub fn read_code(
     manage: &unlace_base::space::AddrSpaceManager,
     loader: &RefCell<Box<dyn unlace_sleigh::loadimage::LoadImage>>,
 ) -> Option<Vec<u8>> {
@@ -695,9 +696,10 @@ pub fn image_map(
     let key = fingerprint(&code);
     MEMO.with(|m| {
         if let Some((k, map)) = m.borrow().as_ref()
-            && *k == key {
-                return Some(Rc::clone(map));
-            }
+            && *k == key
+        {
+            return Some(Rc::clone(map));
+        }
         let map = Rc::new(classify(&code));
         *m.borrow_mut() = Some((key, Rc::clone(&map)));
         Some(map)
@@ -890,10 +892,10 @@ impl Action for ActionEvmCalls {
         let entry = data.get_address().get_offset();
         if let Some((args, Some(pop))) = map.functions.get(&entry).copied()
             && !data.get_func_proto().is_input_locked()
-                && shape_function(data, args, pop, map.keeps_label.contains(&entry))
-            {
-                changed += 1;
-            }
+            && shape_function(data, args, pop, map.keeps_label.contains(&entry))
+        {
+            changed += 1;
+        }
         for i in 0..data.num_calls() {
             let op = data.get_call_specs(i).get_op();
             let Some(site) = data.obank().get(op).map(|o| o.get_addr().get_offset()) else {

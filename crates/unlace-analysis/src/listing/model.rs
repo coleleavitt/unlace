@@ -24,8 +24,7 @@ use unlace_num::pcoderaw::VarnodeData;
 /// `Insn` and `InsnLite` expose this as a string-like value, while a lane-local
 /// pool keeps repeated spellings from owning a separate allocation for every
 /// instruction. The allocation strategy stays private to the Listing model.
-#[derive(Clone, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct Mnemonic(Option<Arc<str>>);
 
 impl Mnemonic {
@@ -43,7 +42,6 @@ impl Mnemonic {
         }
     }
 }
-
 
 impl Deref for Mnemonic {
     type Target = str;

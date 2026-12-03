@@ -4,6 +4,7 @@
 //! `tests/stages/unlace-calleearityscratch.toml`.
 
 use super::*;
+use crate::dtype::type_class;
 
 use std::rc::Rc;
 use unlace_base::address::Address;
@@ -46,6 +47,7 @@ fn quiet(sp: &Rc<AddrSpace>, off: u64, vn: u64) -> BodyTrial {
         caller_checked: true,
         caller_active: false,
         caller_constant: false,
+        class: type_class::TYPECLASS_GENERAL,
     }
 }
 
@@ -60,6 +62,7 @@ fn scratch(sp: &Rc<AddrSpace>, off: u64, vn: u64) -> BodyTrial {
         caller_checked: true,
         caller_active: false,
         caller_constant: false,
+        class: type_class::TYPECLASS_GENERAL,
     }
 }
 

@@ -436,7 +436,7 @@ fn data_addr(prog: &ConsoleProgram, vma: u64) -> Result<Address, String> {
 /// Parse a storage token (`%RDI`, `[stack,-0x18,8]`, `s0x10`) through the
 /// console's own machine-address grammar, so `--assert` and the console spell
 /// storage the same way.
-fn parse_storage(prog: &ConsoleProgram, tok: &str) -> Result<Address, String> {
+pub(crate) fn parse_storage(prog: &ConsoleProgram, tok: &str) -> Result<Address, String> {
     let mut s = crate::interface::CommandStream::new(tok);
     crate::ifacedecomp::parse_machaddr(prog, &mut s, false).map(|(addr, _size)| addr)
 }
@@ -1182,6 +1182,9 @@ pub struct FunctionSeed {
     /// `override prototype` facts, in the drive's `proto_overrides` shape: the
     /// prototype forced onto the call at each named instruction.
     pub proto_overrides: Vec<(Address, PrototypePieces)>,
+    /// `noprop` facts: the instruction addresses whose definition is not copied
+    /// forward, carried to the drive as `PriorNames::noprop`.
+    pub noprop: Vec<Address>,
 }
 
 /// Build the [`FunctionSeed`] for the function `name` entered at `entry`, and
@@ -1503,7 +1506,14 @@ fn seed_one(
             seed.proto_overrides.push((at, pieces));
             Ok(())
         }
-        Body::Split { .. } | Body::Map { .. } | Body::NoProp { .. } => Err(unapplied(body)),
+        Body::NoProp { addr, .. } => {
+            let at = code_addr(prog, *addr)?;
+            seed.noprop.push(at);
+            Ok(())
+        }
+        Body::Split { .. } | Body::Map { .. } => {
+            Err("split and map are applied by the console decompile command, not the project batch path".into())
+        }
         _ => Err("internal: not a function-scoped directive".into()),
     }
 }
@@ -1998,4 +2008,65 @@ fn name_only_renames(fd: &Funcdata) -> Vec<String> {
         .filter(|d| unlace_decomp::stablenames::is_carried_as_name(fd, d.symbol))
         .map(|d| lm.database().symbol(d.symbol).name.clone())
         .collect()
+}
+
+/// Record what became of each `split` and `map` directive bound to `name`, after its
+/// decompile. A split that matched no instance, and a map whose two variables are not
+/// one variable afterwards, are rejected with the reason; any other is applied.
+pub fn record_split_map_outcomes(
+    prog: &mut ConsoleProgram,
+    name: &str,
+    single: bool,
+    fd: &mut Funcdata,
+) {
+    let directives = prog.assertions().to_vec();
+    for (i, directive) in directives.iter().enumerate() {
+        if !binds_to(&directive.body, name, single) {
+            continue;
+        }
+        let outcome = match &directive.body {
+            Body::Split { addr, storage, .. } => {
+                match (parse_storage(prog, storage), code_addr(prog, *addr)) {
+                    (Ok(storage), Ok(at)) => {
+                        let key = (storage, at);
+                        let n = unlace_decomp::stablenames::instances_holding(fd, &key);
+                        if n == 0 {
+                            directive.rejected(
+                                "the split matched no instance of that storage at that instruction",
+                            )
+                        } else {
+                            directive.applied()
+                        }
+                    }
+                    (Err(e), _) | (_, Err(e)) => directive.rejected(e),
+                }
+            }
+            Body::Map { symbol, target, .. } => {
+                let max = unlace_decomp::dynamichashmax::MAX_DUPLICATES;
+                let arch = Some(prog.arch());
+                let from = crate::hightarget::printed_instance_key(fd, symbol, max, arch);
+                let to = crate::hightarget::printed_instance_key(fd, target, max, arch);
+                match (from, to) {
+                    (Ok(a), Ok(b)) => {
+                        if unlace_decomp::stablenames::instances_holding(fd, &a) == 0
+                            || unlace_decomp::stablenames::instances_holding(fd, &b) == 0
+                        {
+                            directive.rejected("the map matched no instance of one of its locals")
+                        } else {
+                            let ha = unlace_decomp::stablenames::high_holding(fd, &a);
+                            let hb = unlace_decomp::stablenames::high_holding(fd, &b);
+                            if ha.is_some() && ha == hb {
+                                directive.applied()
+                            } else {
+                                directive.rejected("not merged: the two locals are live at once, or the merge refused them")
+                            }
+                        }
+                    }
+                    (Err(e), _) | (_, Err(e)) => directive.rejected(e),
+                }
+            }
+            _ => continue,
+        };
+        prog.set_assertion_outcome(i, outcome);
+    }
 }

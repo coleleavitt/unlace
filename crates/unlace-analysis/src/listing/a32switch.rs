@@ -209,15 +209,15 @@ impl<'a> A32Tables<'a> {
                     (OpCode::CPUI_INT_LEFT, Some(2)) | (OpCode::CPUI_INT_MULT, Some(4))
                 );
             }
-            let folded =
-                interworking(op, &vals, data).or_else(|| fold(op, &vals, data, self.pool));
+            let folded = interworking(op, &vals, data).or_else(|| fold(op, &vals, data, self.pool));
             let Some(out) = &op.out else { continue };
             let key = key_of(out, data);
             invalidate(&mut vals, key);
             if let (Some(key), Some(val)) = (key, folded)
-                && vals.len() < MAX_TRACKED {
-                    vals.push((key, val));
-                }
+                && vals.len() < MAX_TRACKED
+            {
+                vals.push((key, val));
+            }
         }
         TableRead::default()
     }

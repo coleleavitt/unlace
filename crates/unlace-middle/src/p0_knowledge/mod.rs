@@ -15,6 +15,7 @@ pub mod overrides;
 pub mod phases;
 pub mod restartlog;
 pub mod stringmanage;
+pub mod unlace_savedb;
 // (unlace) i386-PIE PLT-stub decode option gate (angr test_decompiling_nl_i386_pie).
 pub mod ppc32picimports;
 // (unlace) x86-64 IFUNC (IRELATIVE) PLT-stub naming option gate (load-time, env-bridged).
@@ -55,6 +56,7 @@ pub mod exporttrie;
 // (load-time, env-bridged).
 pub mod cil;
 pub mod goabi;
+pub mod luachunk;
 // (unlace) Discriminant-value naming for recovered variant parts (load-time,
 // env-bridged; the first VariantLayout consumer).
 // (unlace) Go interface method calls by name: the option and the itab-record

@@ -214,17 +214,20 @@ impl<'a> ScoreUnionFields<'a> {
                 };
                 if mo.code() == OpCode::CPUI_INT_MULT
                     && let Some(vn2) = mo.get_in(1)
-                        && let Some(v2) = self.data.vbank().get(vn2)
-                            && v2.is_constant() && v2.get_offset() >= base_size as uintb {
-                                return true;
-                            }
+                    && let Some(v2) = self.data.vbank().get(vn2)
+                    && v2.is_constant()
+                    && v2.get_offset() >= base_size as uintb
+                {
+                    return true;
+                }
             }
         } else if o.code() == OpCode::CPUI_PTRADD
             && let Some(vn) = o.get_in(2)
-                && let Some(v) = self.data.vbank().get(vn)
-                    && v.get_offset() >= base_size as uintb {
-                        return true;
-                    }
+            && let Some(v) = self.data.vbank().get(vn)
+            && v.get_offset() >= base_size as uintb
+        {
+            return true;
+        }
         false
     }
 
@@ -519,9 +522,10 @@ impl<'a> ScoreUnionFields<'a> {
                             )?;
                             score = dr.score;
                             if let Some(ptrto) = dr.res_type
-                                && !last_level {
-                                    self.new_trials(op, 2, ptrto, trial.score_index, 0);
-                                }
+                                && !last_level
+                            {
+                                self.new_trials(op, 2, ptrto, trial.score_index, 0);
+                            }
                         }
                     } else if trial.inslot == 2 {
                         if meta == type_metatype::TYPE_CODE {
@@ -615,9 +619,10 @@ impl<'a> ScoreUnionFields<'a> {
         self.scores[trial.score_index as usize] += score;
         if let Some(rt) = res_type
             && !last_level
-                && let Some(outvn) = self.data.obank().get(op).and_then(|o| o.get_out()) {
-                    self.new_trials_down(outvn, rt, trial.score_index, max_length);
-                }
+            && let Some(outvn) = self.data.obank().get(op).and_then(|o| o.get_out())
+        {
+            self.new_trials_down(outvn, rt, trial.score_index, max_length);
+        }
         Ok(())
     }
 
@@ -694,15 +699,15 @@ impl<'a> ScoreUnionFields<'a> {
                                     .map(|o| o.code())
                                     .unwrap_or(OpCode::CPUI_COPY)
                                     == OpCode::CPUI_INT_MULT
+                            {
+                                let mult_vn = self.data.obank().get(mo).and_then(|o| o.get_in(1));
+                                if let Some(mvn) = mult_vn
+                                    && let Some(mv) = self.data.vbank().get(mvn)
+                                    && mv.is_constant()
                                 {
-                                    let mult_vn =
-                                        self.data.obank().get(mo).and_then(|o| o.get_in(1));
-                                    if let Some(mvn) = mult_vn
-                                        && let Some(mv) = self.data.vbank().get(mvn)
-                                            && mv.is_constant() {
-                                                el_size = mv.get_offset() as int4;
-                                            }
+                                    el_size = mv.get_offset() as int4;
                                 }
+                            }
                         }
                         let align = trial
                             .fit_type
@@ -917,9 +922,10 @@ impl<'a> ScoreUnionFields<'a> {
         }
         self.scores[trial.score_index as usize] += score;
         if let Some(rt) = res_type
-            && !last_level {
-                self.new_trials(def, newslot, rt, trial.score_index, max_length);
-            }
+            && !last_level
+        {
+            self.new_trials(def, newslot, rt, trial.score_index, max_length);
+        }
         Ok(())
     }
 
@@ -932,16 +938,17 @@ impl<'a> ScoreUnionFields<'a> {
                 let in1 = self.data.obank().get(def).and_then(|o| o.get_in(1));
                 if let Some(in1vn) = in1
                     && let Some(v) = self.data.vbank().get(in1vn)
-                        && v.is_constant() {
-                            let align = trial
-                                .fit_type
-                                .get_ptr_to()
-                                .map(|p| p.get_align_size())
-                                .unwrap_or(-1);
-                            if align == v.get_offset() as int4 {
-                                score += 1;
-                            }
-                        }
+                    && v.is_constant()
+                {
+                    let align = trial
+                        .fit_type
+                        .get_ptr_to()
+                        .map(|p| p.get_align_size())
+                        .unwrap_or(-1);
+                    if align == v.get_offset() as int4 {
+                        score += 1;
+                    }
+                }
             }
             score
         } else if meta == TYPE_INT || meta == TYPE_UINT {

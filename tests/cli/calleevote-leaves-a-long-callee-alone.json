@@ -33,5 +33,5 @@
     ]
   },
   "notes": "DEFAULT. A redo is charged the lines the first decompile printed, and the pass may spend 5% of what the whole binary printed (CALLEE_VOTE_BUDGET_PCT). This binary prints 170 lines, so scan_long (45) is past the whole 8-line budget and is declined, while scan_short (19) is inside the 32-line floor redone whatever the budget says. Its twin calleevote-buys-a-long-callee-with-the-budget.json has room.",
-  "probe_id": "p-4f3a99b11f25"
+  "probe_id": "p-3f07c3e4a56f"
 }

@@ -544,11 +544,12 @@ impl LoopBody {
         for i in 0..body.len() {
             let curblock = body[i];
             if Some(curblock) != head
-                && let Some(subloop) = LoopBody::find(curblock, looporder_lookup, graph) {
-                    // subloop is an index into loopbody (the looporder record).
-                    containlist.push(subloop);
-                    loopbody[subloop].depth += 1;
-                }
+                && let Some(subloop) = LoopBody::find(curblock, looporder_lookup, graph)
+            {
+                // subloop is an index into loopbody (the looporder record).
+                containlist.push(subloop);
+                loopbody[subloop].depth += 1;
+            }
         }
         // See C++ comment: depth ordering means immed_container is settled here.
         let depth = loopbody[self_idx].depth;
@@ -630,9 +631,10 @@ impl LoopBody {
         while i >= 0 {
             // Go in reverse order, to put out less preferred back-edges first
             if let (Some(hin), Some(hout)) = (holdin, holdout)
-                && i == 0 {
-                    likely.push(FloatingEdge::new(hin, hout));
-                }
+                && i == 0
+            {
+                likely.push(FloatingEdge::new(hin, hout));
+            }
             let tail = self.tails[i as usize];
             let sizeout = graph.block(tail).size_out();
             for j in 0..sizeout {
@@ -2332,10 +2334,11 @@ impl<'a> CollapseStructure<'a> {
         // Rule A.
         if self.graph.block(orblock).get_type() == BlockType::Copy
             && let Some(basic) = self.graph.block(orblock).get_copy()
-                && self.condfold_sets.prefix.contains(&basic) {
-                    crate::condfold::trace_admit_fold("CollapseStructure", "prefix", bl, orblock);
-                    return true;
-                }
+            && self.condfold_sets.prefix.contains(&basic)
+        {
+            crate::condfold::trace_admit_fold("CollapseStructure", "prefix", bl, orblock);
+            return true;
+        }
         // Rule B.
         self.shape_admits(bl, orblock)
     }
@@ -3100,11 +3103,13 @@ impl<'a> CollapseStructure<'a> {
             return Ok(true);
         }
 
-        if !defaultnottoexit && self.graph.block(switchbl).get_type() == BlockType::MultiGoto
+        if !defaultnottoexit
+            && self.graph.block(switchbl).get_type() == BlockType::MultiGoto
             && let BlockKind::MultiGoto { defaultswitch, .. } = self.graph.block(switchbl).kind()
-                && *defaultswitch {
-                    defaultnottoexit = true;
-                }
+            && *defaultswitch
+        {
+            defaultnottoexit = true;
+        }
         if !defaultnottoexit {
             return Ok(true);
         }
@@ -4314,7 +4319,7 @@ impl Action for ActionBlockStructure {
             .0
             && !java_try
         {
-            match crate::region_structurer::run_region_structurer(data, ctx.deadline) {
+            match crate::region_structurer::run_region_structurer_best(data, ctx.deadline) {
                 Ok((true, flips)) => {
                     // Realize the deferred data-flow half of the loop-condition
                     // `negateCondition`s the region structurer recorded (the same
@@ -4380,17 +4385,18 @@ impl Action for ActionBlockStructure {
         for i in 0..nbb {
             let bb = data.bblocks_get_block(i);
             if let Some(tail) = data.bb_op_tail(bb)
-                && let Some(op) = data.obank().get(tail) {
-                    let ht = op.get_halt_type();
-                    if ht != 0 {
-                        exitleaf_facts.halt.insert(bb, ht);
-                        if (ht & crate::op::pcodeop_flags::noreturn) != 0
-                            && halt_follows_call(data, bb, tail)
-                        {
-                            exitleaf_facts.noreturn_call.insert(bb);
-                        }
+                && let Some(op) = data.obank().get(tail)
+            {
+                let ht = op.get_halt_type();
+                if ht != 0 {
+                    exitleaf_facts.halt.insert(bb, ht);
+                    if (ht & crate::op::pcodeop_flags::noreturn) != 0
+                        && halt_follows_call(data, bb, tail)
+                    {
+                        exitleaf_facts.noreturn_call.insert(bb);
                     }
                 }
+            }
             if want_addr {
                 let a = crate::block::block_get_start(&data.bblocks_ref().arena, bb);
                 exitleaf_facts.addr.insert(bb, a.get_offset());
@@ -4405,9 +4411,10 @@ impl Action for ActionBlockStructure {
             }
             if data.bblocks_ref().block(bb).is_switch_out()
                 && let Some(indop) = data.bb_op_tail(bb)
-                    && let Some(jt_idx) = data.find_jump_table_index(indop) {
-                        switch_blocks.insert(bb, jt_idx);
-                    }
+                && let Some(jt_idx) = data.find_jump_table_index(indop)
+            {
+                switch_blocks.insert(bb, jt_idx);
+            }
         }
         // Precompute the per-switch case-edge topology against the **bblocks**
         // graph (C++ `BlockSwitch::addCase` resolves `outindex`/`isdefault` on the

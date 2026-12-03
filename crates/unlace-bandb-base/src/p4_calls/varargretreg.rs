@@ -18,7 +18,10 @@
 //! and a count of `n` makes the first `n` floating-point argument registers
 //! arguments whatever their value, a result of another call included.
 //! [`counted_float_entry`] names such a register for heritage when the range
-//! being guarded is the whole `xmm` register or a lane of it.
+//! being guarded is the whole `xmm` register or a lane of it, and
+//! [`uncounted_float_register`] names a register the count leaves out, so a
+//! whole `xmm` register the caller wrote past the count gets no argument trial
+//! (`pxor %xmm0,%xmm0; xor %eax,%eax; jmp vr` passes nothing in `xmm0`).
 pub use crate::architecture::VarargFloats;
 use crate::{
     architecture::Architecture,
@@ -157,6 +160,41 @@ pub fn counted_float_entry(
     counted_float_arguments(fd, fc).into_iter().find(overlaps)
 }
 
+/// Does the heritaged register range `[addr, addr + size)` hold a floating-point
+/// argument register of the variadic call `fc` that its caller's stated count
+/// leaves out?  The count is `al` on x86-64 SysV or CR bit 6 on 32-bit PowerPC;
+/// with no stated count nothing is left out.
+pub fn uncounted_float_register(
+    fd: &Funcdata,
+    fc: &FuncCallSpecs,
+    addr: &Address,
+    size: int4,
+) -> bool {
+    let Some(space) = addr.get_space() else {
+        return false;
+    };
+    if space.get_type() != spacetype::IPTR_PROCESSOR
+        || !fc.is_dotdotdot()
+        || !fc.proto().has_model()
+        || float_register_count(fd, fc.get_op()).is_none()
+    {
+        return false;
+    }
+    let (start, end) = (addr.get_offset(), addr.get_offset() + size as u64);
+    let overlaps = |e: &Address| {
+        e.get_space()
+            .is_some_and(|s| s.get_index() == space.get_index())
+            && e.get_offset() < end
+            && start < e.get_offset() + 8
+    };
+    let model_float = fc.proto().model().input().get_entry().iter().any(|e| {
+        e.get_type() == type_class::TYPECLASS_FLOAT
+            && e.get_size() == 8
+            && overlaps(&Address::new(Rc::clone(e.get_space()), e.get_base()))
+    });
+    model_float && !counted_float_arguments(fd, fc).iter().any(overlaps)
+}
+
 /// How many floating-point argument registers the caller says it filled for
 /// `call`, when its block states it: `al` on x86-64 SysV, and 1 or 0 for
 /// `crset 6` or `crclr 6` on 32-bit PowerPC, where the bit says only whether
@@ -271,4 +309,5 @@ pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.varargretreg_image_vararg_floats = Some(image_vararg_floats);
     hooks.varargretreg_argument_in_own_output = Some(argument_in_own_output);
     hooks.varargretreg_counted_float_entry = Some(counted_float_entry);
+    hooks.varargretreg_uncounted_float_register = Some(uncounted_float_register);
 }

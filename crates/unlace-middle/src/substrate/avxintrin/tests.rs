@@ -1,4 +1,89 @@
 use super::*;
+#[test]
+fn vnni_ifma_popcnt_names() {
+    assert_eq!(
+        intrinsic("vpopcntb_avx512", 64),
+        Some(("_mm512_popcnt_epi8".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vpopcntq_avx512", 16),
+        Some(("_mm_popcnt_epi64".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vpdpbusd_avx512", 32),
+        Some(("_mm256_dpbusd_epi32".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpdpwssds_avx512", 64),
+        Some(("_mm512_dpwssds_epi32".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpmadd52huq_avxifma", 32),
+        Some(("_mm256_madd52hi_epu64".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpmadd52luq_avx512_mask", 64),
+        Some(("_mm512_mask_madd52lo_epu64".into(), vec![0, 1, 2, 3, 4]))
+    );
+}
+
+#[test]
+fn float_int_conversions() {
+    assert_eq!(
+        intrinsic("vcvtdq2ps_avx", 32),
+        Some(("_mm256_cvtepi32_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vcvtps2dq_avx", 16),
+        Some(("_mm_cvtps_epi32".into(), vec![0]))
+    );
+    // VEX vcvttps2dq has no user-op in the current x86 spec (its body is p-code), so
+    // there is no SLEIGH name to map; the truncating form is checked by input_element_kind below.
+    assert_eq!(
+        intrinsic("vcvtpd2ps_avx", 16),
+        Some(("_mm_cvtpd_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic_sized("vcvtpd2ps_avx", 16, 32),
+        Some(("_mm256_cvtpd_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic_sized("vcvtps2pd_avx", 32, 16),
+        Some(("_mm256_cvtps_pd".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic_sized("vcvtdq2pd_avx", 16, 8),
+        Some(("_mm_cvtepi32_pd".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic_sized("vcvtpd2dq_avx", 16, 32),
+        Some(("_mm256_cvtpd_epi32".into(), vec![0]))
+    );
+    assert_eq!(input_element_kind("_mm256_cvtpd_ps"), Some(b'd'));
+    assert_eq!(input_element_kind("_mm256_cvtps_pd"), Some(b'f'));
+    assert_eq!(input_element_kind("_mm_cvtepi32_pd"), Some(b'i'));
+    assert_eq!(element_kind("_mm256_cvtps_pd"), b'd');
+    assert_eq!(input_element_kind("_mm256_cvtepi32_ps"), Some(b'i'));
+    assert_eq!(input_element_kind("_mm256_cvttps_epi32"), Some(b'f'));
+    assert_eq!(input_element_kind("_mm256_add_ps"), None);
+    assert_eq!(element_kind("_mm256_cvtepi32_ps"), b'f');
+}
+
+#[test]
+fn compress_names() {
+    assert_eq!(
+        intrinsic("vcompresspd_avx512f", 64),
+        Some(("_mm512_mask_compress_pd".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vcompressps_avx512vl", 16),
+        Some(("_mm_mask_compress_ps".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vcompresspd_avx512vl", 32),
+        Some(("_mm256_mask_compress_pd".into(), vec![0, 1, 2]))
+    );
+}
 
 #[test]
 fn legacy_sse_user_ops_name_their_intrinsics() {
@@ -180,4 +265,102 @@ fn names_and_orders() {
         intrinsic("vpconflictd_avx512vl", 16),
         Some(("_mm_conflict_epi32".into(), vec![0]))
     );
+}
+
+#[test]
+fn crypto_gfni_and_renamed_avx512_tags() {
+    assert_eq!(
+        intrinsic("vaesenclast_vaes", 16),
+        Some(("_mm_aesenclast_si128".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vaesdec_vaes", 32),
+        Some(("_mm256_aesdec_epi128".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vaesenc_vaes", 64),
+        Some(("_mm512_aesenc_epi128".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpclmulqdq_vpclmulqdq", 16),
+        Some(("_mm_clmulepi64_si128".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpclmulqdq_vpclmulqdq", 64),
+        Some(("_mm512_clmulepi64_epi128".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vgf2p8mulb_avx512vl", 16),
+        Some(("_mm_gf2p8mul_epi8".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vgf2p8affineqb_avx512f", 64),
+        Some(("_mm512_gf2p8affine_epi64_epi8".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vgf2p8affineinvqb_avx512vl", 32),
+        Some(("_mm256_gf2p8affineinv_epi64_epi8".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpmultishiftqb_avx512_vbmi", 32),
+        Some(("_mm256_multishift_epi64_epi8".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("sha256rnds2_sha", 16),
+        Some(("_mm_sha256rnds2_epu32".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("sha1rnds4_sha", 16),
+        Some(("_mm_sha1rnds4_epu32".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(intrinsic("sha1rnds4_sha", 32), None);
+    assert_eq!(
+        intrinsic("vpdpbusd_avx512_vnni", 32),
+        Some(("_mm256_dpbusd_epi32".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpopcntd_avx512_vpopcntdq", 64),
+        Some(("_mm512_popcnt_epi32".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vpmadd52luq_avx512_ifma", 64),
+        Some(("_mm512_madd52lo_epu64".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpermt2d_avx512f", 64),
+        Some(("_mm512_permutex2var_epi32".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpermi2d_avx512f", 64),
+        Some(("_mm512_permutex2var_epi32".into(), vec![1, 0, 2]))
+    );
+    assert_eq!(intrinsic("vpermi2d_avx512f_mask", 64), None);
+    assert_eq!(
+        intrinsic("vpermt2d_avx512f_mask", 64),
+        Some(("_mm512_mask_permutex2var_epi32".into(), vec![0, 1, 2, 3, 4]))
+    );
+    assert_eq!(
+        intrinsic("vpermi2b_avx512_vbmi", 64),
+        Some(("_mm512_permutex2var_epi8".into(), vec![1, 0, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpexpandd_avx512f", 64),
+        Some(("_mm512_expand_epi32".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vexpandps_avx512vl", 32),
+        Some(("_mm256_expand_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vaddph_avx512fp16", 64),
+        Some(("_mm512_add_ph".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vsqrtph_avx512fp16", 16),
+        Some(("_mm_sqrt_ph".into(), vec![0]))
+    );
+    assert_eq!(element_kind("_mm512_add_ph"), b'h');
+    assert_eq!(vector_type_name(64, b'h').as_deref(), Some("__m512h"));
+    // Deferred families keep their SLEIGH names (no valid Intel call from the spec's operands).
+    assert_eq!(intrinsic("vgatherdps_avx512f", 64), None);
 }

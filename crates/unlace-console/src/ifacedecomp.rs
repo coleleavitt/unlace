@@ -154,6 +154,27 @@ pub struct IfaceDecompData {
         String,
         Vec<(unlace_base::address::Address, unlace_base::types::uint4)>,
     >,
+    /// (unlace `--assert noprop`) The instruction addresses whose definition is not
+    /// copied forward, keyed by function name; re-seeded onto each decompile's
+    /// prior names (`PriorNames::noprop`).
+    pub pending_noprop: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeSet<unlace_base::address::Address>,
+    >,
+    /// (unlace `--assert split`) The split instances per function name, as (storage,
+    /// defining instruction); re-seeded onto each decompile's prior names.
+    pub pending_splits: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeSet<(unlace_base::address::Address, unlace_base::address::Address)>,
+    >,
+    /// (unlace `--assert map`) The forced merges per function name, as two instance keys.
+    pub pending_maps: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeSet<(
+            (unlace_base::address::Address, unlace_base::address::Address),
+            (unlace_base::address::Address, unlace_base::address::Address),
+        )>,
+    >,
     /// The `override indirect <callsite> <callee>` commands given, keyed by
     /// function name, as `(call site, callee as typed)`: what a refusal after
     /// the decompile is reported against. The facts themselves are parked on
@@ -400,6 +421,9 @@ impl IfaceDecompData {
         self.pending_prototypes.clear();
         self.pending_prototype_entries.clear();
         self.pending_flow_overrides.clear();
+        self.pending_noprop.clear();
+        self.pending_splits.clear();
+        self.pending_maps.clear();
         self.pending_callee_overrides.clear();
         self.pending_proto_overrides.clear();
         self.pending_param_maps.clear();
@@ -683,9 +707,9 @@ fn read_varnode(
                         .get(tmpvn)
                         .map(|v| v.get_addr() == loc)
                         .unwrap_or(false)
-                    {
-                        return Ok(Some(tmpvn));
-                    }
+                {
+                    return Ok(Some(tmpvn));
+                }
             }
         }
         Ok(None)
@@ -2095,9 +2119,10 @@ decomp_command!(
         let dcp = dcp_mut(status)?;
         dcp.fd = Some(fd);
         if nocode == "nocode"
-            && let Some(fd) = dcp.fd.as_mut() {
-                fd.set_no_code(true);
-            }
+            && let Some(fd) = dcp.fd.as_mut()
+        {
+            fd.set_no_code(true);
+        }
         Ok(())
     }
 );
@@ -2497,6 +2522,7 @@ decomp_command!(
         // (`add_symbol`'s overlap arm), and the hand-mapped symbols come first.
         // A DWARF local the previous decompile already mapped stays as a
         // directive left it: carried as a Symbol, or as a name and type.
+        let dwarf_base = mapped_symbols.len();
         let dwarf_locals = prog.dwarf_locals_for(entry.get_offset());
         let reserved_names = dwarf_locals
             .iter()
@@ -2506,10 +2532,24 @@ decomp_command!(
             .iter()
             .map(|(name, _, _, _)| name.clone())
             .collect();
+        prog.arch_mut()
+            .unlace_tables
+            .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+            .reset(entry.get_offset());
         for (mut name, ty, addr, flags) in dwarf_locals {
             if mapped_before.iter().any(|(mapped, size)| {
                 crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
             }) {
+                prog.arch_mut()
+                    .unlace_tables
+                    .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                    .record(
+                        entry.get_offset(),
+                        unlace_decomp::honestgaps::overlapped_mapping_text(
+                            &name,
+                            addr.get_offset(),
+                        ),
+                    );
                 continue;
             }
             if ty.get_name().starts_with("dwarf_stack_") {
@@ -2575,6 +2615,21 @@ decomp_command!(
             carried
         };
         let prior_names = dcp_mut(status)?.local_names_for_rebuild();
+        let noprop = dcp_mut(status)?
+            .pending_noprop
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
+        let splits = dcp_mut(status)?
+            .pending_splits
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
+        let maps = dcp_mut(status)?
+            .pending_maps
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
         let (check_lines, expected) = {
             let dcp = dcp_mut(status)?;
             let pending = std::mem::take(&mut dcp.pending_local_checks);
@@ -2708,15 +2763,20 @@ decomp_command!(
         // whole-binary loop (`project::decompile_targets`) run the identical
         // pipeline — including the FormatStringAnalyzer half-B override /
         // re-decompile loop, which used to live only here.
+        let mut prior_names = prior_names;
+        prior_names.noprop = noprop;
+        prior_names.splits = splits;
+        prior_names.maps = maps;
         *prog
             .arch_mut()
             .unlace_tables
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = prior_names;
         prog.arch_mut().unlace_record_names = true;
-        let step = crate::decompile_step::decompile_one_prefollowed(
+        let entry_off = entry.get_offset();
+        let mut step = crate::decompile_step::decompile_one_prefollowed(
             prog.arch_mut(),
             &name,
-            entry,
+            entry.clone(),
             size,
             &crate::decompile_step::DecompileSeed {
                 purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
@@ -2731,12 +2791,68 @@ decomp_command!(
             &proto_overrides,
             prefollowed,
         );
+        // (unlace `dwarf_cfa_calib`) Calibrate the DWARF stack locals onto the slots the
+        // first decompile resolved, then decompile again with them shifted. Off (the
+        // default) the shift is 0 and the first decompile stands.
+        let cfa_shift = crate::engine::dwarf_cfa_shift(&prog, entry_off, &step.result);
+        if cfa_shift != 0 {
+            prog.shift_dwarf_locals(entry_off, cfa_shift);
+            let shifted = prog.dwarf_locals_for(entry_off);
+            prog.shift_dwarf_locals(entry_off, -cfa_shift);
+            mapped_symbols.truncate(dwarf_base);
+            prog.arch_mut()
+                .unlace_tables
+                .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                .reset(entry_off);
+            for (local_name, ty, addr, flags) in shifted {
+                if mapped_before.iter().any(|(mapped, size)| {
+                    crate::dwarfstack::overlaps(&addr, ty.get_size(), mapped, *size)
+                }) {
+                    prog.arch_mut()
+                        .unlace_tables
+                        .get_mut::<unlace_decomp::honestgaps::RejectedMappings>()
+                        .record(
+                            entry_off,
+                            unlace_decomp::honestgaps::overlapped_mapping_text(
+                                &local_name,
+                                addr.get_offset(),
+                            ),
+                        );
+                    continue;
+                }
+                mapped_symbols.push((local_name, ty, addr, flags));
+            }
+            step = crate::decompile_step::decompile_one_prefollowed(
+                prog.arch_mut(),
+                &name,
+                entry.clone(),
+                size,
+                &crate::decompile_step::DecompileSeed {
+                    purpose: unlace_decomp::decompile_drive::DrivePurpose::SingleFunction,
+                    mapped_symbols: &mapped_symbols,
+                    usepoint_symbols: &usepoint_symbols,
+                    dynamic_symbols: &dynamic_symbols,
+                    object_assertions: &object_assertions,
+                    pending_proto: pending_proto.as_ref(),
+                    flow_overrides: &flow_overrides,
+                    mapped_params: &mapped_params,
+                },
+                &proto_overrides,
+                None,
+            );
+        }
         *prog
             .arch_mut()
             .unlace_tables
             .get_mut::<unlace_decomp::stablenames::PriorNames>() = Default::default();
         prog.arch_mut().unlace_record_names = false;
-        let result = step.result;
+        let mut result = step.result;
+        if let Ok(fd) = &mut result {
+            crate::assertions::record_split_map_outcomes(&mut prog, &name, true, fd);
+            for line in unlace_decomp::stablenames::directive_report(fd) {
+                status.out(&format!("{line}\n"));
+            }
+        }
         if !step.discovered.is_empty() {
             status.out("Re-decompiling with format-string varargs typing\n");
         }
@@ -2868,9 +2984,10 @@ decomp_command!(
                 // decompile`'s text surface) cannot otherwise tell it from a
                 // genuinely empty function.
                 if let Some(fd) = dcp.fd.as_mut()
-                    && fd.get_address() == &stamp_addr {
-                        fd.set_unlace_pipeline_failure(&msg);
-                    }
+                    && fd.get_address() == &stamp_addr
+                {
+                    fd.set_unlace_pipeline_failure(&msg);
+                }
                 if msg.contains("LOSS-131") {
                     status.out(&format!("Skipping {name}: {msg}\n"));
                     Ok(())
@@ -2964,6 +3081,14 @@ decomp_command!(
             }
             if dcp.conf.is_none() {
                 return Err(IfaceError::execution("No load image present"));
+            }
+            if dcp.conf.as_ref().is_some_and(|p| {
+                p.arch()
+                    .unlace_options
+                    .get::<unlace_decomp::coreoptions::BudgetGoto>()
+                    .0
+            }) {
+                dcp.follow_stopped_flow();
             }
             let fd = dcp.fd.take().expect("fd checked non-None above");
             let (text, spent) = {
@@ -3968,6 +4093,87 @@ decomp_command!(
 );
 
 decomp_command!(
+    /// (unlace `--assert`) `noprop <addr>`: the definition at this instruction is not
+    /// copied forward by propagation (`RulePropagateCopy` declines its COPY). The
+    /// address is stashed by function name, like `override flow`.
+    IfcNoprop,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        if dcp_mut(status)?.fd.is_none() {
+            return Err(IfaceError::execution("No function selected"));
+        }
+        let dcp = dcp_mut(status)?;
+        let prog = dcp.conf.as_ref().expect("conf present when fd present");
+        let (addr, _size) = parse_input_code_address(prog, s).map_err(IfaceError::parse)?;
+        let fname = dcp.fd.as_ref().expect("fd present").get_name().to_string();
+        dcp.pending_noprop.entry(fname).or_default().insert(addr);
+        status.out("Successfully added noprop\n");
+        Ok(())
+    }
+);
+
+decomp_command!(
+    /// (unlace `--assert`) `split local <addr> <storage>`: the instance of <storage> that
+    /// the instruction at <addr> defines is kept out of merges. Stashed by function name.
+    IfcSplitLocal,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        if dcp_mut(status)?.fd.is_none() {
+            return Err(IfaceError::execution("No function selected"));
+        }
+        let dcp = dcp_mut(status)?;
+        let prog = dcp.conf.as_ref().expect("conf present when fd present");
+        let (addr, _size) = parse_input_code_address(prog, s).map_err(IfaceError::parse)?;
+        s.skip_ws();
+        let storage_token = s.read_token();
+        if storage_token.is_empty() {
+            return Err(IfaceError::parse("Missing storage"));
+        }
+        let storage =
+            crate::assertions::parse_storage(prog, &storage_token).map_err(IfaceError::parse)?;
+        let fname = dcp.fd.as_ref().expect("fd present").get_name().to_string();
+        dcp.pending_splits
+            .entry(fname)
+            .or_default()
+            .insert((storage, addr));
+        status.out("Successfully added split\n");
+        Ok(())
+    }
+);
+
+decomp_command!(
+    /// (unlace `--assert`) `map local <symbol> <target>`: the printed local <symbol> is
+    /// merged onto <target>, forced but never across two live variables. Both are keyed
+    /// by storage and defining instruction. Stashed by function name.
+    IfcMapLocal,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        s.skip_ws();
+        let first = s.read_token();
+        s.skip_ws();
+        let second = s.read_token();
+        if first.is_empty() || second.is_empty() {
+            return Err(IfaceError::parse("map local needs two local names"));
+        }
+        let maxduplicates = unlace_decomp::dynamichashmax::MAX_DUPLICATES;
+        let dcp = dcp_mut(status)?;
+        dcp.local_symbol_fd(&first)?;
+        dcp.local_symbol_fd(&second)?;
+        let (Some(fd), arch) = (dcp.fd.as_mut(), dcp.conf.as_ref().map(|p| p.arch())) else {
+            return Err(IfaceError::execution("no function selected"));
+        };
+        let from = crate::hightarget::printed_instance_key(fd, &first, maxduplicates, arch)
+            .map_err(IfaceError::execution)?;
+        let to = crate::hightarget::printed_instance_key(fd, &second, maxduplicates, arch)
+            .map_err(IfaceError::execution)?;
+        let fname = fd.get_name().to_string();
+        dcp.pending_maps
+            .entry(fname)
+            .or_default()
+            .insert((from, to));
+        status.out("Successfully added map\n");
+        Ok(())
+    }
+);
+
+decomp_command!(
     /// (unlace) `override indirect <callsite> <name|address>`: the indirect call
     /// at `<callsite>` goes to that function ([`crate::calleeoverride`]).
     /// Not a C++ command, so [`crate::console::register_unlace_commands`]
@@ -4926,6 +5132,7 @@ pub fn register_decomp_commands(status: &mut IfaceStatus) {
     status.register_com(Box::new(IfcPrintLocalrange), &["print", "localrange"]);
     status.register_com(Box::new(IfcPrintMap), &["print", "map"]);
     status.register_com(Box::new(IfcPrintVarnode), &["print", "varnode"]);
+    status.register_com(Box::new(IfcSlice), &["slice"]);
     status.register_com(Box::new(IfcPrintCover), &["print", "cover", "high"]);
     status.register_com(Box::new(IfcVarnodeCover), &["print", "cover", "varnode"]);
     status.register_com(
@@ -4942,6 +5149,9 @@ pub fn register_decomp_commands(status: &mut IfaceStatus) {
     status.register_com(Box::new(IfcRetype), &["retype"]);
     status.register_com(Box::new(IfcRemove), &["remove"]);
     status.register_com(Box::new(IfcIsolate), &["isolate"]);
+    status.register_com(Box::new(IfcNoprop), &["noprop"]);
+    status.register_com(Box::new(IfcSplitLocal), &["split", "local"]);
+    status.register_com(Box::new(IfcMapLocal), &["map", "local"]);
     status.register_com(Box::new(IfcLockPrototype), &["prototype", "lock"]);
     status.register_com(Box::new(IfcUnlockPrototype), &["prototype", "unlock"]);
     status.register_com(Box::new(IfcCommentInstr), &["comment", "instruction"]);
@@ -4974,17 +5184,78 @@ pub fn register_decomp_commands(status: &mut IfaceStatus) {
 
 /// Register the console-only commands C++ `consolemain.cc` adds on top of
 /// [`register_decomp_commands`] (the extra `main()` registrations:
-/// `load file`/`addpath`/`save`/`restore`).
+/// `load file`/`load raw`/`restore`).
 ///
-/// Only `load file` is wired in the unlace port (the engine-backed image load);
-/// `addpath`/`save`/`restore` reach the spec-path globals / `Architecture::encode`
-/// / `restoreXml` marshaling, which are later port items, so they are not
-/// registered here (an unregistered token surfaces "ERROR: Invalid command",
-/// matching a console where the command was never added).
+/// `addpath` and `save` reach the spec-path globals and `Architecture::encode`,
+/// which are later port items, so they are not registered here (an unregistered
+/// token surfaces "ERROR: Invalid command", matching a console where the command
+/// was never added).
 pub fn register_console_commands(status: &mut IfaceStatus) {
     status.register_com(Box::new(IfcLoadFile), &["load", "file"]);
+    status.register_com(Box::new(IfcRestore), &["restore"]);
     status.register_com(Box::new(IfcLoadRaw), &["load", "raw"]);
 }
+
+/// Install a restored save file as the current program: its function locals on the
+/// architecture, its flow overrides by function name (`override flow`'s store), and the
+/// program as `dcp.conf`. Returns the parts the restore did not apply.
+pub fn install_restored(
+    dcp: &mut IfaceDecompData,
+    mut prog: ConsoleProgram,
+    restored: unlace_decomp::unlace_savedb::RestoredDb,
+) -> Vec<String> {
+    prog.arch_mut().set_restored_locals(restored.locals);
+    for (name, addr, flow) in restored.flow_overrides {
+        dcp.pending_flow_overrides
+            .entry(name)
+            .or_default()
+            .push((addr, flow));
+    }
+    dcp.conf = Some(prog);
+    restored.skipped
+}
+
+decomp_command!(
+    /// C++ `IfcRestore` (`consolemain.cc:145`): replace the current architecture with
+    /// the one an `<xml_savefile>` holds (`restore <file>`).
+    ///
+    /// The save file's `<binaryimage>`, `<coretypes>` and `<save_state>` are applied by
+    /// [`Bootstrap::xml_savefile`](crate::bootstrap::Bootstrap::xml_savefile). Its
+    /// function locals are installed on the architecture (seeded into each function
+    /// built later), and its flow overrides are parked by function name like `override
+    /// flow`. Parts the port does not restore are printed as warnings.
+    IfcRestore,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        let filename = s.read_filename();
+        if filename.is_empty() {
+            return Err(IfaceError::parse("Missing file name"));
+        }
+        let mut store = unlace_base::xml::DocumentStorage::new();
+        let doc = store
+            .open_document(&filename)
+            .map_err(|e| IfaceError::execution(e.explain().to_string()))?;
+        let root = doc.get_root().clone();
+        if root.get_name() != "xml_savefile" {
+            return Err(IfaceError::execution("Could not find savefile tag"));
+        }
+        let (spec_roots, options) = {
+            let dcp = dcp_mut(status)?;
+            dcp.clear_architecture();
+            (dcp.spec_roots.clone(), dcp.next_load_options())
+        };
+        let (mut prog, restored) = crate::engine::Bootstrap::new(&spec_roots)
+            .options(&options)
+            .xml_savefile(&root)
+            .map_err(|e| IfaceError::execution(e.explain().to_string()))?;
+        let desc = prog.description().to_string();
+        let skipped = install_restored(dcp_mut(status)?, prog, restored);
+        status.out(&format!("{filename} successfully loaded: {desc}\n"));
+        for note in &skipped {
+            status.out(&format!("WARNING: restore did not apply {note}\n"));
+        }
+        Ok(())
+    }
+);
 
 // ===========================================================================
 // execute / mainloop (ifacedecomp.cc, the console driver).
@@ -5109,3 +5380,142 @@ pub fn mainloop(status: &mut IfaceStatus) {
 
 #[cfg(test)]
 mod tests;
+
+// `slice back|forward:<addr>:<[space:]offset:size>` (unlace): the backward or forward
+// program slice of one varnode at one point of the decompiled function, over its SSA
+// def-use graph (`unlace_decomp::programslice`). Read-only: the answer goes to stderr as
+// `[unlace slice]` lines and the printed text is unchanged. `unlace slice` lowers to this.
+struct SliceQuery {
+    forward: bool,
+    addr: u64,
+    space: Option<String>,
+    offset: u64,
+    size: i32,
+}
+
+fn slice_hex(text: &str) -> Option<u64> {
+    let digits = text
+        .strip_prefix("0x")
+        .or_else(|| text.strip_prefix("0X"))
+        .unwrap_or(text);
+    u64::from_str_radix(digits, 16).ok()
+}
+
+fn parse_slice_query(token: &str) -> IfaceResult<SliceQuery> {
+    const USAGE: &str = "usage: slice <back|forward>:<0xaddr>:<[space:]offset:size>";
+    let mut parts = token.splitn(3, ':');
+    let (Some(dir), Some(addr), Some(varnode)) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(IfaceError::parse(USAGE));
+    };
+    let forward = match dir {
+        "back" => false,
+        "forward" => true,
+        _ => return Err(IfaceError::parse(USAGE)),
+    };
+    let addr = slice_hex(addr).ok_or_else(|| IfaceError::parse(USAGE))?;
+    let fields: Vec<&str> = varnode.split(':').collect();
+    let (space, offset, size) = match fields.as_slice() {
+        [offset, size] => (None, *offset, *size),
+        [space, offset, size] => (Some(space.to_string()), *offset, *size),
+        _ => return Err(IfaceError::parse(USAGE)),
+    };
+    let offset = slice_hex(offset).ok_or_else(|| IfaceError::parse(USAGE))?;
+    let size = size.parse::<i32>().map_err(|_| IfaceError::parse(USAGE))?;
+    Ok(SliceQuery {
+        forward,
+        addr,
+        space,
+        offset,
+        size,
+    })
+}
+
+decomp_command!(
+    /// `slice back|forward:<addr>:<[space:]offset:size>`: one program slice of the function.
+    IfcSlice,
+    fn execute(&self, status: &mut IfaceStatus, s: &mut CommandStream) -> IfaceResult<()> {
+        let token = s.read_token();
+        let query = parse_slice_query(&token)?;
+        let dcp = dcp_mut(status)?;
+        let Some(fd) = dcp.fd.as_ref() else {
+            return Err(IfaceError::execution("No function selected"));
+        };
+        let mut criterion = None;
+        'find: for op_id in fd.obank().iter_alive() {
+            let Some(op) = fd.obank().get(op_id) else {
+                continue;
+            };
+            if op.get_addr().get_offset() != query.addr {
+                continue;
+            }
+            let mut touched = Vec::new();
+            touched.extend(op.get_out());
+            for slot in 0..op.num_input() {
+                touched.extend(op.get_in(slot));
+            }
+            for vid in touched {
+                let Some(vn) = fd.vbank().get(vid) else {
+                    continue;
+                };
+                let loc = vn.get_addr();
+                let space_ok = match (&query.space, loc.get_space()) {
+                    (None, _) => true,
+                    (Some(want), Some(have)) => have.get_name() == want.as_str(),
+                    (Some(_), None) => false,
+                };
+                if space_ok
+                    && loc.get_offset() == query.offset
+                    && vn.get_size() as i64 == i64::from(query.size)
+                {
+                    criterion = Some(unlace_decomp::programslice::SliceCriterion {
+                        op: op_id,
+                        varnode: vid,
+                    });
+                    break 'find;
+                }
+            }
+        }
+        let Some(criterion) = criterion else {
+            return Err(IfaceError::execution(format!(
+                "no matching varnode at 0x{:x} in this function",
+                query.addr
+            )));
+        };
+        let slice = if query.forward {
+            unlace_decomp::programslice::forward_slice(fd, criterion)
+        } else {
+            unlace_decomp::programslice::backward_slice(fd, criterion)
+        };
+        let direction = if query.forward { "forward" } else { "backward" };
+        eprintln!(
+            "[unlace slice] {direction} slice from 0x{:x}: {} ops, {} values",
+            query.addr,
+            slice.ops.len(),
+            slice.vars.len()
+        );
+        for op_id in &slice.ops {
+            if let Some(op) = fd.obank().get(*op_id) {
+                eprintln!(
+                    "[unlace slice] op 0x{:x} {:?}",
+                    op.get_addr().get_offset(),
+                    op.code()
+                );
+            }
+        }
+        for vid in &slice.vars {
+            if let Some(vn) = fd.vbank().get(*vid) {
+                let space = vn
+                    .get_addr()
+                    .get_space()
+                    .map(|sp| sp.get_name().to_string())
+                    .unwrap_or_default();
+                eprintln!(
+                    "[unlace slice] value {space}:0x{:x}:{}",
+                    vn.get_addr().get_offset(),
+                    vn.get_size()
+                );
+            }
+        }
+        Ok(())
+    }
+);

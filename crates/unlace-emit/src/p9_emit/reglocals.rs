@@ -49,9 +49,9 @@ fn frame_object(
             .symbol_storage(symbol)
             .iter()
             .any(|(address, _)| in_stack(address))
-        {
-            return true;
-        }
+    {
+        return true;
+    }
     let mut off_stack = false;
     for i in 0..h.num_instances() {
         let Some(v) = fd.vbank().get(h.get_instance(i)) else {
@@ -160,6 +160,7 @@ pub fn register_locals(arch: &Architecture, fd: &Funcdata, reported: &[VarInfo])
                 addresses: Vec::new(),
                 split_piece: false,
                 storage: Vec::new(),
+                frame_kind: None,
             }
         })
         .collect()

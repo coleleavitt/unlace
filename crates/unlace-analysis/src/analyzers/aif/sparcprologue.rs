@@ -62,6 +62,12 @@ fn hex(text: &str) -> Option<u32> {
     u32::from_str_radix(text.strip_prefix("0x")?, 16).ok()
 }
 
+/// A register operand without its `%` sigil: the SPARC spec prints `%g1`, the
+/// older spelling printed `g1`. `%hi(...)` is not a register and keeps its sigil.
+fn bare(register: &str) -> &str {
+    register.strip_prefix('%').unwrap_or(register)
+}
+
 fn matches(sethi: &str, or: &str, save: &str) -> bool {
     let Some([sp, reg, dest]) = operands(save) else {
         return false;
@@ -72,6 +78,8 @@ fn matches(sethi: &str, or: &str, save: &str) -> bool {
     let Some([source, low, orreg]) = operands(or) else {
         return false;
     };
+    let (sp, reg, dest) = (bare(sp), bare(reg), bare(dest));
+    let (setreg, source, orreg) = (bare(setreg), bare(source), bare(orreg));
     if sp != "sp"
         || dest != "sp"
         || reg == "g0"

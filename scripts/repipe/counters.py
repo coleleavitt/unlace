@@ -13,9 +13,11 @@ from a live `unlace catalog --json`, and from the files on disk.
 The counters, how each is measured, and where each is hard-coded:
 
     settables (127)         `[[settable]]` blocks in unlace-decomp/phases.toml
-                            -> phases/tests.rs   2 asserts + the test fn NAME
+                            -> no hard-coded site since 4c40c52eec: phases/tests.rs reads
+                            its counts from phases.toml; checked against the live catalog
+                            and the byte-compat fixture's row count
     tiers (28/52/47)        row["tier"] tally from `unlace catalog --json`
-                            -> phases/tests.rs   the tuple assert + the test fn NAME
+                            -> no hard-coded site; checked to cover every settable
     catalog buckets         field/value tallies over the same catalog rows
                             -> tests/stages/catalog.xml  per-bucket stringmatch min/max
                             (catalog.toml computes its bucket counts from the compiled
@@ -24,10 +26,6 @@ The counters, how each is measured, and where each is hard-coded:
     next ElementId (4132)   max `ElementId::new(_, N)` for N >= 4000, plus one. No hard-coded
                             site: the convention is "grep for the current highest"
                             (CLAUDE.md, docs/improvement-pipeline.md).
-
-The test function NAMES are checked as sites in their own right. They encode the number, no
-compiler or test run disagrees with a stale one, and `settable_count_is_117` guarding an
-`assert_eq!(..., 127)` is exactly the artifact a silent auto-merge leaves behind.
 
 `crates/unlace-decomp/tests/fixtures/phase_catalog.toml` is NOT rewritten here. It
 is *captured bytes* -- guessing at them is how the byte-compat gate stops meaning anything.
@@ -63,7 +61,6 @@ ELEMENT_ID_BASE = int(os.environ.get("REPIPE_ELEMENT_ID_BASE", "4000"))
 CORPUS_DIRS = ("tests/datatests", "tests/stages")
 
 REL_PHASES_TOML = "crates/unlace-decomp/phases.toml"
-REL_TESTS_RS = "crates/unlace-middle/src/p0_knowledge/phases/tests.rs"
 REL_BYTECOMPAT_RS = "crates/unlace-decomp/tests/catalog_bytecompat.rs"
 REL_CATALOG_FIXTURE = "crates/unlace-decomp/tests/fixtures/phase_catalog.toml"
 REL_CATALOG_XML = "tests/stages/catalog.xml"
@@ -184,27 +181,6 @@ def rewrite_literal(path, pattern, expected) -> int:
     if edits:
         _atomic_write(path, text)
     return edits
-
-
-# --- the sites --------------------------------------------------------------
-#
-# (site id, repo-relative path, regex whose numbered groups hold the number(s),
-#  key into the derived dict supplying the expected value(s)).
-
-SITES = (
-    ("phases-tests.fn-name-settables", REL_TESTS_RS,
-     r"fn settable_count_is_(\d+)\(\)", "settables"),
-    ("phases-tests.unlace_num_settables", REL_TESTS_RS,
-     r"assert_eq!\(unlace_num_settables\(\), (\d+)\)", "settables"),
-    ("phases-tests.SETTABLE_TABLE-len", REL_TESTS_RS,
-     r"assert_eq!\(SETTABLE_TABLE\.len\(\), (\d+)\)", "settables"),
-    ("phases-tests.fn-name-tiers", REL_TESTS_RS,
-     r"fn tier_counts_are_(\d+)_core_(\d+)_transform_(\d+)_analysis\(\)", "tier_tuple"),
-    ("phases-tests.tier-tuple", REL_TESTS_RS,
-     r"assert_eq!\(\(core, transform, analysis\), \((\d+), (\d+), (\d+)\)\)", "tier_tuple"),
-    ("phases-tests.catalog-json-records", REL_TESTS_RS,
-     r'assert_eq!\(json\.matches\("\},\\n"\)\.count\(\), (\d+)\)', "settables_minus_one"),
-)
 
 
 # --- derivation -------------------------------------------------------------
@@ -413,7 +389,6 @@ def derive(repo=None, unlace=None) -> dict:
         # The static catalog JSON separates records with "},\n", so the last record
         # has none: one fewer than the settable count. Its own site, because a
         # regex that fixed it to `settables` would write the wrong number.
-        "settables_minus_one": len(rows) - 1,
         "settables_phases_toml": toml_n,
         "settables_catalog": len(rows),
         "settables_fixture": fixture_n,
@@ -445,9 +420,6 @@ def check(derived=None, repo=None, unlace=None) -> list:
                          str(sum(d["tier_tuple"])), str(d["settables"]), False,
                          "options with no core/transform/analysis tier: {}".format(
                              ", ".join(x or "?" for x in d["untiered_options"]) or "none")))
-
-    for site, rel, pattern, key in SITES:
-        out.extend(assert_literal(path_of(rel, repo), pattern, d[key], site=site, counter=key))
 
     for b in d["catalog_buckets"]:
         if not b.get("bucket"):
@@ -516,11 +488,6 @@ def fix(derived=None, repo=None, unlace=None):
     d = derived if derived is not None else derive(repo=repo, unlace=unlace)
     drifts = check(derived=d, repo=repo)
     applied = []
-    for site, rel, pattern, key in SITES:
-        hits = [x for x in drifts if x.site == site and x.fixable]
-        if hits:
-            rewrite_literal(path_of(rel, repo), pattern, d[key])
-            applied.extend(hits)
     xml_path = path_of(REL_CATALOG_XML, repo)
     xml_hits = [x for x in drifts if x.site.startswith("catalog-xml.bucket:") and x.fixable]
     if xml_hits:

@@ -30,7 +30,7 @@
       {
         "path": "functions[0].types[0].definition",
         "op": "contains",
-        "value": "typedef struct FILE FILE; /* opaque */"
+        "value": "struct FILE {\n    int _flags;\n    undefined1 _pad4[4];\n    char *_IO_read_ptr;"
       },
       {
         "path": "functions[0].types[0].size",

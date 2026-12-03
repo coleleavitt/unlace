@@ -400,6 +400,14 @@ impl PrintC {
             self.emit_go_atomic_return(fd, arch, &plan);
             self.emit_comment_group(fd, None);
         } else {
+            if self.out_lang == crate::lang::OutLang::C
+                && arch
+                    .unlace_options
+                    .get::<crate::itaniumthrowfold::ItaniumThrowFold>()
+                    .0
+            {
+                self.itanium_throw_folds = crate::itaniumthrowfold::pairs(fd);
+            }
             let _emitted_decls = self.emit_local_var_decls(fd, arch);
             self.emit_indirect_input_aliases(fd);
             crate::renderfault::check(fd.get_address().get_offset());
@@ -421,6 +429,15 @@ impl PrintC {
                 let text = format!("/* {warning} */");
                 self.emit.print(&text, SyntaxHighlight::CommentColor);
                 self.record_warning(crate::functionwarnings::Warning::new(None, &warning), &text);
+                if arch
+                    .unlace_options
+                    .get::<crate::coreoptions::BudgetGoto>()
+                    .0
+                    && fd.unlace_pipeline_failure().is_some()
+                    && fd.bblocks_get_size() > 0
+                {
+                    self.emit_flat_goto_body(fd, arch);
+                }
             }
         }
         // (unlace warnstyle, DIV-39) drain any slug still pending from a
@@ -434,5 +451,57 @@ impl PrintC {
         // (unlace) Retire the scoped fd pointer (see the field doc): it is valid
         // only for this call's dynamic extent.
         self.emit_fd = None;
+    }
+
+    /// (unlace `budgetgoto`, #1278) The recovered basic blocks of a stopped function as
+    /// `Block_<n>:` labels over their raw p-code, with an explicit `goto` for each
+    /// fall-through edge. Branch ops keep their raw text, so their targets print as
+    /// addresses, not `Block_` labels.
+    fn emit_flat_goto_body(&mut self, fd: &Funcdata, arch: &Architecture) {
+        let can_goto = matches!(self.lang().forms.goto, crate::lang::GotoForm::CGoto);
+        for i in 0..fd.bblocks_get_size() {
+            let bl = fd.bblocks_get_block(i);
+            let idx = fd.bblocks_ref().block(bl).get_index();
+            self.emit.tag_line_indent(0);
+            self.emit
+                .print(&format!("Block_{idx}"), SyntaxHighlight::NoColor);
+            self.emit
+                .print(self.lang().kw_colon, SyntaxHighlight::NoColor);
+            let ops = fd.bb_ops(bl);
+            for &op in &ops {
+                self.emit.tag_line();
+                match crate::funcdata_printraw::render_op_text(arch, fd, op) {
+                    Ok(text) => {
+                        let id = self.emit.begin_statement(&MarkupRef::none());
+                        self.emit.print(&text, SyntaxHighlight::NoColor);
+                        self.emit
+                            .print(self.lang().kw_semicolon, SyntaxHighlight::NoColor);
+                        self.emit.end_statement(id);
+                    }
+                    Err(err) => {
+                        self.emit
+                            .print(&format!("/* {err} */"), SyntaxHighlight::CommentColor);
+                    }
+                }
+            }
+            let ends_in_branch = ops
+                .last()
+                .and_then(|&op| fd.obank().get(op))
+                .is_some_and(|o| o.is_branch());
+            let block = fd.bblocks_ref().block(bl);
+            if can_goto && !ends_in_branch && block.size_out() == 1 {
+                let target = fd.bblocks_ref().block(block.get_out(0)).get_index();
+                self.emit.tag_line();
+                let id = self.emit.begin_statement(&MarkupRef::none());
+                self.emit
+                    .print(self.lang().kw_goto, SyntaxHighlight::KeywordColor);
+                self.emit.spaces(1, 0);
+                self.emit
+                    .print(&format!("Block_{target}"), SyntaxHighlight::NoColor);
+                self.emit
+                    .print(self.lang().kw_semicolon, SyntaxHighlight::NoColor);
+                self.emit.end_statement(id);
+            }
+        }
     }
 }

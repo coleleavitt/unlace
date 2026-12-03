@@ -663,6 +663,10 @@ pub struct LoadGuard {
     /// register after the function moved it by a non-constant amount, so the
     /// op addresses dynamically allocated stack, not the frame.
     pub dynamic_stack: bool,
+    /// (unlace `stackstoreguard`) The STORE's pointer is a MULTIEQUAL of stack
+    /// pointers through a non-constant index, so it may write any slot of the
+    /// frame it merges (the may-alias case of an indexed store).
+    pub merged_index: bool,
 }
 
 impl LoadGuard {
@@ -678,6 +682,7 @@ impl LoadGuard {
             step: 0,
             analysis_state: 0,
             dynamic_stack: false,
+            merged_index: false,
         }
     }
 
@@ -1827,8 +1832,12 @@ impl Heritage {
                 }
                 Vec::new()
             };
-            if high_ptr_possible && level < LEVEL_FULL && guard_stack_indexed && !stack_effects {
-                self.guard_indexed_stores(fd, addr, size, write, &mut guarded_stores);
+            if high_ptr_possible && level < LEVEL_FULL && !stack_effects {
+                if guard_stack_indexed {
+                    self.guard_indexed_stores(fd, addr, size, write, &mut guarded_stores);
+                } else if add_indirects {
+                    self.guard_alloca_stores(fd, addr, size, write, &mut guarded_stores);
+                }
             }
             if high_ptr_possible {
                 if level < LEVEL_FULL && self.spill_store_budget_ok {
@@ -2546,6 +2555,11 @@ impl Heritage {
                         );
                     }
                 }
+                return;
+            }
+            // (unlace) A float register the variadic call's caller counts out
+            // carries no argument ([`crate::varargretreg::uncounted_float_register`]).
+            if (fd.hooks().varargretreg_uncounted_float_register)(fd, fc, trans_addr, size) {
                 return;
             }
             if overlap_level >= crate::p3_dataflow::calloverlap::LEVEL_IN
@@ -3550,6 +3564,83 @@ impl Heritage {
         }
     }
 
+    /// (unlace `stackstoreguard`, alloca) An indexed STORE through a
+    /// dynamically allocated frame array can reach any slot of the frame. Each
+    /// such STORE, and each STORE whose pointer is a MULTIEQUAL of stack pointers
+    /// through a non-constant index (`LoadGuard::merged_index`), keeps an INDIRECT
+    /// on every frame range a write touches; nothing else is guarded here, and the
+    /// sticky withdrawal is left as it is.
+    fn guard_alloca_stores(
+        &mut self,
+        fd: &mut crate::funcdata::Funcdata,
+        addr: &Address,
+        size: int4,
+        write: &mut Vec<crate::context::VarnodeId>,
+        guarded: &mut Vec<crate::context::OpId>,
+    ) {
+        use crate::op::pcodeop_flags;
+
+        if self.deadline_passed() {
+            return;
+        }
+        let stores = self.alloca_stores(fd, addr);
+        if stores.is_empty() {
+            return;
+        }
+        for store in stores {
+            let indop = (fd.hooks().renamereads_new_indirect)(
+                fd,
+                store,
+                addr,
+                size,
+                pcodeop_flags::indirect_store,
+                &mut self.rename_reads,
+                &mut self.guard_iops,
+            );
+            let Some(outvn) = fd.obank().get(indop).and_then(|o| o.get_out()) else {
+                continue;
+            };
+            if let Some(v) = fd.vbank_mut().get_mut(outvn) {
+                v.set_active_heritage();
+            }
+            write.push(outvn);
+            self.indexed_store_guards.push((indop, store));
+            fd.note_indexed_guard_store(store, indop);
+            guarded.push(store);
+        }
+    }
+
+    /// The live STOREs through dynamically allocated stack that write the
+    /// stack space of `addr`.
+    fn alloca_stores(
+        &self,
+        fd: &crate::funcdata::Funcdata,
+        addr: &Address,
+    ) -> Vec<crate::context::OpId> {
+        use unlace_num::opcodes::OpCode;
+
+        let Some(spc) = addr.get_space() else {
+            return Vec::new();
+        };
+        let is_stack = fd
+            .get_arch()
+            .manage()
+            .get_stack_space()
+            .is_some_and(|stack| Rc::ptr_eq(spc, stack));
+        if !is_stack {
+            return Vec::new();
+        }
+        self.store_guard
+            .iter()
+            .filter(|g| (g.dynamic_stack || g.merged_index) && Rc::ptr_eq(&g.spc, spc))
+            .map(|g| g.op)
+            .filter(|&op| {
+                fd.obank()
+                    .get(op)
+                    .is_some_and(|o| !o.is_dead() && o.code() == OpCode::CPUI_STORE)
+            })
+            .collect()
+    }
     /// (unlace `indexaliasguard global`) The global arm of `guardStores`: an
     /// `indirect_store` INDIRECT on the range at each `STORE` into the range's
     /// own space, while the function stays within
@@ -6564,6 +6655,10 @@ impl Heritage {
                                 {
                                     guard.dynamic_stack =
                                         cur_traversals & stacknode_flags::dynamic_stack != 0;
+                                    guard.merged_index = cur_traversals
+                                        & stacknode_flags::multiequal
+                                        != 0
+                                        && cur_traversals & stacknode_flags::nonconstant_index != 0;
                                 }
                             } else {
                                 // No traversals: the pointer is the stackpointer plus

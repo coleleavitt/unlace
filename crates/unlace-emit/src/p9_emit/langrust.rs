@@ -1056,9 +1056,10 @@ impl PrintC {
                 continue;
             }
             if let Some(out) = o.get_out()
-                && fd.vbank().get(out).map(|v| v.is_implied()).unwrap_or(false) {
-                    continue;
-                }
+                && fd.vbank().get(out).map(|v| v.is_implied()).unwrap_or(false)
+            {
+                continue;
+            }
             return true;
         }
         false

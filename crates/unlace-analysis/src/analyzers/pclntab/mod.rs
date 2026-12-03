@@ -110,9 +110,10 @@ impl<'a> ImageBytes<'a> {
                 continue;
             }
             if let Ok(data) = sec.data()
-                && !data.is_empty() {
-                    sections.push((addr, data));
-                }
+                && !data.is_empty()
+            {
+                sections.push((addr, data));
+            }
         }
         sections.sort_by_key(|&(a, _)| a);
         ImageBytes { sections }
@@ -129,9 +130,10 @@ impl<'a> ImageBytes<'a> {
             }
             let off = (vma - base) as usize;
             if let Some(end) = off.checked_add(len)
-                && end <= data.len() {
-                    return Some(&data[off..end]);
-                }
+                && end <= data.len()
+            {
+                return Some(&data[off..end]);
+            }
         }
         None
     }
@@ -513,9 +515,10 @@ pub(crate) fn locate_header(file: &object::File, img: &ImageBytes) -> Option<u64
         if let Some(sec) = file.section_by_name(name) {
             let vma = sec.address();
             if let Some(hdr) = img.read(vma, 8)
-                && probe_header(hdr).is_some() {
-                    return Some(vma);
-                }
+                && probe_header(hdr).is_some()
+            {
+                return Some(vma);
+            }
         }
     }
 
@@ -523,13 +526,15 @@ pub(crate) fn locate_header(file: &object::File, img: &ImageBytes) -> Option<u64
     // binaries carry it even without a `.gopclntab` section.
     for sym in file.symbols().chain(file.dynamic_symbols()) {
         if let Ok(n) = sym.name()
-            && n == "runtime.pclntab" {
-                let vma = sym.address();
-                if let Some(hdr) = img.read(vma, 8)
-                    && probe_header(hdr).is_some() {
-                        return Some(vma);
-                    }
+            && n == "runtime.pclntab"
+        {
+            let vma = sym.address();
+            if let Some(hdr) = img.read(vma, 8)
+                && probe_header(hdr).is_some()
+            {
+                return Some(vma);
             }
+        }
     }
 
     // (3) Scan the read-only data sections for the header magic + valid prefix
@@ -957,10 +962,10 @@ impl AnalysisPass for GoPclntabPass {
             let mut receive = funcs.iter().filter(|f| f.name == "runtime.chanrecv2");
             if let Some(first) = receive.next()
                 && receive.next().is_none()
-                    && funcs.iter().filter(|f| f.addr == first.addr).count() == 1
-                {
-                    out.go_chanrecv2 = Some(first.addr);
-                }
+                && funcs.iter().filter(|f| f.addr == first.addr).count() == 1
+            {
+                out.go_chanrecv2 = Some(first.addr);
+            }
         }
         let addrs: Vec<u64> = funcs.iter().map(|f| f.addr).collect();
         for (i, f) in funcs.into_iter().enumerate() {

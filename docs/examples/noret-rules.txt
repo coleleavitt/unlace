@@ -1,0 +1,4 @@
+# Example no-return rename rules (see docs/spec/01-program-prep.md "Rename rules").
+# name ptn rpl: ptn is a regex searched in the function name; the first match is replaced by rpl.
+fortify_chk_fail ^__.*_chk_fail$ __chk_fail
+fortify_fail ^__.*_fortify_fail$ __fortify_fail_abort

@@ -1263,8 +1263,13 @@ fn by_creation<'a>(
     bases
 }
 
-/// (unlace `calleevote fields`) Does a closed function with a lone-field candidate
-/// need one more propagation pass before its lattice can be read?
+/// (unlace `calleevote fields`) Does a function with a record candidate need one
+/// more propagation pass before its lattice can be read?
+///
+/// A candidate with two or more fields qualifies too: its layout cannot be
+/// synthesized from a lattice nothing has read as settled, and a short function
+/// with two fields behind one pointer (a `double` at offset 0 and a `short` at
+/// offset 22) is the same case as a getter.
 ///
 /// The plateau signal is set by a propagation pass that changes nothing, and a
 /// short function's main loop can end on the pass that first typed it: nothing
@@ -1272,13 +1277,16 @@ fn by_creation<'a>(
 /// settled. Asking for one pass there, once, is what lets a one-field getter be
 /// read at all.
 fn wants_settle_pass(data: &mut Funcdata) -> bool {
-    if !data.unlace_calleevote_closed()
-        || !data.has_type_recovery_started()
+    if !data.has_type_recovery_started()
         || data.is_type_recovery_exceeded()
         || data.unlace_infertypes_settled()
     {
         return false;
     }
+    // A lone field and a headless record need every caller known; a record of
+    // two or more fields does not (its evidence is the accesses themselves), so
+    // an open function with such a candidate asks for the pass too.
+    let closed = data.unlace_calleevote_closed();
     let headless = data
         .get_arch()
         .unlace_options
@@ -1287,8 +1295,11 @@ fn wants_settle_pass(data: &mut Funcdata) -> bool {
     let raw = collect(data);
     raw.iter().any(|(base, e)| {
         let e = e.pruned();
-        (is_lone_field(&e) || (headless && crate::structheadless::is_headless(e.slots.keys())))
-            && accepts(data, *base, &e)
+        let shape = e.slots.len() >= 2
+            || (closed
+                && (is_lone_field(&e)
+                    || (headless && crate::structheadless::is_headless(e.slots.keys()))));
+        shape && accepts(data, *base, &e)
     })
 }
 

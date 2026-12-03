@@ -261,26 +261,27 @@ fn raw_stores(data: &Funcdata, block: crate::context::BlockId, seed: &Defs) -> V
             continue;
         };
         if op.code() == OpCode::CPUI_STORE
-            && let (Some(ptr), Some(value)) = (op.get_in(1), op.get_in(2)) {
-                let v = defs.value(data, value);
-                out.push(RawStore {
-                    op: id,
-                    size: data.vbank().get(value).map(|v| v.get_size()).unwrap_or(0),
-                    at: defs.slot(data, ptr),
-                    value_key: match v {
-                        Value::Reg(k) => Some(k),
-                        _ => None,
-                    },
-                    value_slot: match v {
-                        Value::Slot(r, o) => Some((r, o)),
-                        _ => None,
-                    },
-                    value_const: match v {
-                        Value::Const(c) => Some(c),
-                        _ => None,
-                    },
-                });
-            }
+            && let (Some(ptr), Some(value)) = (op.get_in(1), op.get_in(2))
+        {
+            let v = defs.value(data, value);
+            out.push(RawStore {
+                op: id,
+                size: data.vbank().get(value).map(|v| v.get_size()).unwrap_or(0),
+                at: defs.slot(data, ptr),
+                value_key: match v {
+                    Value::Reg(k) => Some(k),
+                    _ => None,
+                },
+                value_slot: match v {
+                    Value::Slot(r, o) => Some((r, o)),
+                    _ => None,
+                },
+                value_const: match v {
+                    Value::Const(c) => Some(c),
+                    _ => None,
+                },
+            });
+        }
         defs.record(data, id);
     }
     out

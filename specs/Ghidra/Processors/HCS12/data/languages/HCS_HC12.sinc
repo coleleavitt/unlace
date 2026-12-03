@@ -271,7 +271,7 @@ macro setHCSphysPage(addr) {
 	                       (zext(isPpage) *       (0x400000 | ((zext(PPAGE) << 14 ) ^ 0x8000))) +
 	                       (zext(isPpage_FF) * (0x400000 | ((0x3FC000) ^ 0xC000))) ;
 }
-@elif defined(HCS12)  && SIZE=="3"
+@elif defined(HCS12) && SIZE=="3"
 macro setHCSphysPage(addr) {
 	local a3:3 = zext(addr);
 

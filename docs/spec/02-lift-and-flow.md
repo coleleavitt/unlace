@@ -4009,7 +4009,7 @@ the extent ends that way.
 
 ### String-hash switch tables
 
-A switch on a string compiles to `switch (hash(s))` whose case constants are the folded hashes of its literals. `stringhashswitch.rs` holds the hash functions such switches use (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, and the Java/Swift string hash) and builds a `hash -> string` table over a binary's string pool. The table is an annotation for case labels; no printer reads it yet and the discriminator loop is not matched, so the output of every function is unchanged. Recognising the hash loop in lowered p-code, and wiring the table into case printing behind an option, are the next steps.
+A switch on a string compiles to `switch (hash(s))` whose case constants are the folded hashes of its literals. `stringhashswitch.rs` holds the hash functions such switches use (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, and the Java/Swift string hash) and builds a `hash -> string` table over a binary's string pool. The table is an annotation for case labels. With `option stringhashcase on` the C printer names the string a case constant hashes to, in a comment after the label, from `Architecture::string_hash_pool` (filled at object load from the strings `unlace strings` finds). The option is off by default, so the output of every function is unchanged unless it is set. The discriminator loop is not matched yet, so the table is consulted for every case constant; recognising the hash loop in lowered p-code is the next step.
 
 ## 2.4 No-return at lift time
 
@@ -4151,7 +4151,14 @@ A direct call whose callee the flow pass named `IsDebuggerPresent`,
 `GetTickCount64`, `QueryPerformanceCounter`, `OutputDebugStringA` or
 `OutputDebugStringW` is an anti-debug probe. The flow pass consults the name
 recorded on the call spec, immediately after it builds that spec
-(`crates/unlace-lift/src/p2_lift/antidebug.rs`, `warn_probe`). Under
+(`crates/unlace-lift/src/p2_lift/antidebug.rs`, `warn_probe`). Two more
+sites are named: a CALLOTHER whose p-code userop is on the roster (an inline
+`RDTSC` lifts to `rdtsc()`, a userop rather than a call, so it has no call
+spec; `userop_probe_site`, `warn_userop_probe`), and an indirect call whose
+slot is an import symbol on the roster (`indirect_probe_site`,
+`warn_indirect_probe`, consulted in `setup_callind_specs` only when the flow
+has not made the call direct; a direct conversion is named by `warn_probe`). A
+call through a register has no name at flow time and is not named. Under
 `option antidebug warn` it buffers one warning at the call address, reading
 `anti-debug probe: <api> (<category>)`. The categories are a debugger check, a
 `ptrace` self-trace, a timing probe and a debugger-channel side effect.
@@ -4160,8 +4167,7 @@ Under the default `off` nothing is matched and the flow is unchanged. Under
 `warn` the call statement, its types and the control flow around it are left
 as they are: the warning is the only output. The probe is a reviewable signal
 that evasion logic is present, not a proof that the binary is malicious: the warning names the call and
-makes no claim about intent. Indirect calls are not matched, since the callee
-name is not known at flow time.
+makes no claim about intent.
 
 ## 2.5 Arch quirks
 
@@ -7215,3 +7221,20 @@ The summary declines when `stackviews` or `stackalias` is enabled. Those policie
 retain transient physical stack writes, which can create an independent scalar
 in the tail of a later buffer. Their original call representation remains until
 that overlapping ownership can be represented without shrinking the buffer.
+
+### Solidity dispatcher names (option `evmselectors`)
+
+Default off. `evmselectors.rs` finds each `DUPn; PUSH4 <selector>; EQ; PUSH <target>; JUMPI` entry of a solc dispatcher (`dispatch_entries`, push immediates skipped) and computes selectors with a self-contained keccak-256. With the option on, `unlace_decomp::evmselectornames::seed` names each entry whose selector matches a signature, first from the option's TOML file (`signatures = [...]`), then the built-in ERC-20/721 list (`COMMON_SIGNATURES`), as a warning `evmselectors: 0x<selector> dispatches to <signature>` at the entry's JUMPI. Inert unless the image has an `evmstack` space. Naming is a comment only: the lifted operations are unchanged.
+
+## 2.19 RISC-V CSR user ops (option `riscvcsr`)
+
+Off by default. With `option riscvcsr on`, `p2_lift/riscvcsr.rs` runs in the flow hook
+right after the atomics rewrite, on each instruction's op list. It finds the op that reads
+the `csreg` space (the read) and the op that writes it (the write), and rewrites both in
+place without deleting any op. The read becomes `riscv_read_csr(csr)` and keeps its output.
+The write becomes a user op with no output: `riscv_write_csr`, `riscv_set_csr` or
+`riscv_clear_csr`, with the stored value (for a set or clear, the mask, peeled from `~x`)
+as its second operand. A read-modify-write access (csrrs, csrrc, csrrw) therefore lowers to
+two user ops, the read and then the write, not the single `riscv_read_set_csr` form. The
+CSR number is the csreg offset divided by the register size. With the option off, or for an
+instruction this rewrite does not model, nothing changes.

@@ -490,7 +490,12 @@ impl Action for ActionNonzeroMask {
         }))
     }
     fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
-        data.calc_nz_mask();
+        let known_bits = data
+            .get_arch()
+            .unlace_options
+            .get::<crate::nzmknown::NzmKnown>()
+            .0;
+        data.calc_nz_mask_with(known_bits);
         0
     }
 }
@@ -676,10 +681,9 @@ impl Action for ActionVarnodeProps {
                     if data.fillin_read_only(vn).unwrap_or(false) {
                         self.base.count += 1;
                     }
-                } else if is_volatile
-                    && data.replace_volatile(vn).unwrap_or(false) {
-                        self.base.count += 1;
-                    }
+                } else if is_volatile && data.replace_volatile(vn).unwrap_or(false) {
+                    self.base.count += 1;
+                }
             } else if (nz_mask & consume) == 0 && (vn_size as usize) <= std::mem::size_of::<uintb>()
             {
                 // FIXME: uintb should be arbitrary precision

@@ -33,9 +33,11 @@ MODULE_BAND = {
     "action": "middle", "architecture": "middle", "fasthash": "middle",
     "fspec": "middle", "varmap": "middle", "heritage": "middle", "merge": "middle", "jumptable": "middle",
     "typemerge": "middle", "phiarm": "middle", "armpairparam": "middle",
-    "calleesaved": "middle", "coalescecap": "middle",
+    "calleesaved": "middle", "coalescecap": "middle", "callargalias": "middle",
     "remote_provider": "middle",
     "calloverlap": "middle", "loadguardreads": "middle", "revisitrefine": "middle",
+    "fillrefine": "middle",
+    "protorank": "middle", "registerpairs": "middle", "straightenpairs": "middle",
 }
 SRC = "crates/unlace-decomp/src"
 # The middle band's own crate (crate-split step 9): same folder layout, scanned with SRC as one tree.

@@ -4253,3 +4253,40 @@ mod pointer_argument_records {
 }
 
 mod rust_literal_atoms;
+
+#[test]
+fn fs_read_intrinsic_spelling_takes_width_suffix() {
+    use super::vnpush::segment_read_intrinsic;
+    assert_eq!(
+        segment_read_intrinsic("readfs", 8, 0x28).as_deref(),
+        Some("__readfsqword(0x28)")
+    );
+    assert_eq!(
+        segment_read_intrinsic("readgs", 4, 0x14).as_deref(),
+        Some("__readgsdword(0x14)")
+    );
+    assert_eq!(
+        segment_read_intrinsic("readfs", 2, 0x10).as_deref(),
+        Some("__readfsword(0x10)")
+    );
+    assert_eq!(
+        segment_read_intrinsic("readfs", 1, 0x0).as_deref(),
+        Some("__readfsbyte(0x0)")
+    );
+    assert_eq!(segment_read_intrinsic("readfs", 16, 0x28), None);
+}
+
+#[test]
+fn itanium_dtor_class_reads_nested_destructor_names() {
+    use super::calls::itanium_dtor_class;
+    assert_eq!(itanium_dtor_class("_ZN3DogD1Ev").as_deref(), Some("Dog"));
+    assert_eq!(itanium_dtor_class("_ZN3DogD2Ev").as_deref(), Some("Dog"));
+    assert_eq!(itanium_dtor_class("_ZN3DogD0Ev").as_deref(), Some("Dog"));
+    assert_eq!(
+        itanium_dtor_class("_ZN3Foo3BarD1Ev").as_deref(),
+        Some("Bar")
+    );
+    assert_eq!(itanium_dtor_class("_ZN3DogC1Ev"), None);
+    assert_eq!(itanium_dtor_class("_ZN3DogD1Ev.cold"), None);
+    assert_eq!(itanium_dtor_class("main"), None);
+}

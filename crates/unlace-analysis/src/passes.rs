@@ -354,6 +354,12 @@ pub fn passes_for(compiler: Compiler, format: object::BinaryFormat) -> Vec<Box<d
         // comment lines), so unlike the names/types `dwarf` pass it is opt-in.
         // Registered after `DwarfPass` (it reuses the same `.debug_*` sections).
         Box::new(crate::dwarf::DwarfLinesPass),
+        // (unlace `btftypes`) Type the eBPF `.maps` definitions from `.BTF`.
+        // Default-OFF (`--option btf_types on`): it changes the output.
+        Box::new(crate::analyzers::btftypes::BtfTypesPass),
+        // (unlace `btflines`) Source-line comments from `.BTF.ext`. Default-OFF
+        // (`--option btf_lines on`): it adds comment lines to the output.
+        Box::new(crate::analyzers::btftypes::lines::BtfLinesPass),
         // S1 call-fixups: tag each function whose name matches a cspec call-fixup
         // `<target>` (e.g. the `-pg` `mcount`/`__fentry__` profiling stubs) so the
         // engine replaces the CALL with the fixup body. The unlace analog of Ghidra's
@@ -821,6 +827,12 @@ fn listing_consumer_passes(arch: &Architecture) -> Vec<(bool, Box<dyn AnalysisPa
                 .get::<unlace_decomp::analysisgates::SyscallWrappers>()
                 .0,
             Box::new(crate::syscallwrappers::SyscallWrappersPass),
+        ),
+        (
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::PeForwardNames>()
+                .0,
+            Box::new(crate::peforwardnames::PeForwardNamesPass),
         ),
         // (unlace `formatstring static`) The load-time format-string resolver: a
         // Listing consumer like the rest, because the call edges are what it

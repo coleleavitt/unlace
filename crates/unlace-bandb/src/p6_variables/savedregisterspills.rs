@@ -322,18 +322,19 @@ fn proven_unobserved(fd: &Funcdata, saves: &[Save], stack_space: &Rc<AddrSpace>)
             }
         }
         if let Some(out) = op.get_out().and_then(|vn| fd.vbank().get(vn))
-            && out.get_space().get_index() == stack_space.get_index() {
-                let write = FrameRange {
-                    start: out.get_offset(),
-                    size: out.get_size(),
-                    exact: true,
-                };
-                if overlaps_saves(stack_space, write, saves)
-                    && !save_op_matches(fd, id, write, saves, stack_space)
-                {
-                    return false;
-                }
+            && out.get_space().get_index() == stack_space.get_index()
+        {
+            let write = FrameRange {
+                start: out.get_offset(),
+                size: out.get_size(),
+                exact: true,
+            };
+            if overlaps_saves(stack_space, write, saves)
+                && !save_op_matches(fd, id, write, saves, stack_space)
+            {
+                return false;
             }
+        }
         for slot in 0..op.num_input() {
             let Some(input_id) = op.get_in(slot) else {
                 continue;
@@ -394,39 +395,40 @@ fn proven_unobserved(fd: &Funcdata, saves: &[Save], stack_space: &Rc<AddrSpace>)
                 }
             }
             if let Some(frame) = frame
-                && overlaps_saves(stack_space, frame, saves) {
-                    let allowed = match op.code() {
-                        OpCode::CPUI_STORE if slot == 1 => {
-                            save_op_matches(fd, id, frame, saves, stack_space)
-                        }
-                        OpCode::CPUI_CALL => call_unobserved(fd, id, frame, stack_space),
-                        OpCode::CPUI_COPY
-                        | OpCode::CPUI_CAST
-                        | OpCode::CPUI_INT_ADD
-                        | OpCode::CPUI_INT_SUB
-                        | OpCode::CPUI_INT_2COMP
-                        | OpCode::CPUI_PTRADD
-                        | OpCode::CPUI_PTRSUB => pointer_propagation(fd, id),
-                        _ => false,
-                    };
-                    if !allowed {
-                        return false;
+                && overlaps_saves(stack_space, frame, saves)
+            {
+                let allowed = match op.code() {
+                    OpCode::CPUI_STORE if slot == 1 => {
+                        save_op_matches(fd, id, frame, saves, stack_space)
                     }
-                }
-            if let Some(input) = fd.vbank().get(input_id)
-                && input.get_space().get_index() == stack_space.get_index()
-                    && overlaps_saves(
-                        stack_space,
-                        FrameRange {
-                            start: input.get_offset(),
-                            size: input.get_size(),
-                            exact: true,
-                        },
-                        saves,
-                    )
-                {
+                    OpCode::CPUI_CALL => call_unobserved(fd, id, frame, stack_space),
+                    OpCode::CPUI_COPY
+                    | OpCode::CPUI_CAST
+                    | OpCode::CPUI_INT_ADD
+                    | OpCode::CPUI_INT_SUB
+                    | OpCode::CPUI_INT_2COMP
+                    | OpCode::CPUI_PTRADD
+                    | OpCode::CPUI_PTRSUB => pointer_propagation(fd, id),
+                    _ => false,
+                };
+                if !allowed {
                     return false;
                 }
+            }
+            if let Some(input) = fd.vbank().get(input_id)
+                && input.get_space().get_index() == stack_space.get_index()
+                && overlaps_saves(
+                    stack_space,
+                    FrameRange {
+                        start: input.get_offset(),
+                        size: input.get_size(),
+                        exact: true,
+                    },
+                    saves,
+                )
+            {
+                return false;
+            }
         }
     }
     true

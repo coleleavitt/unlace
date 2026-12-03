@@ -60,6 +60,7 @@ pub mod project_stream;
 mod qualifiedstorage;
 pub mod retcallchain;
 pub mod rulecompile;
+mod savefile;
 pub mod typelib;
 pub mod unify;
 

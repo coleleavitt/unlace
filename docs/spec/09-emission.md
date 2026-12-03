@@ -2618,7 +2618,7 @@ prints as `vget[q]_lane_<t>(v, n)`. At `all`, the flow walk also runs `fuse_neon
   becomes one built-in (`vaddq_s32`; integer lanes print signed);
 - a run of lane COPYs of one scalar covering a register becomes `vdup[q]_n_s<bits>`.
 
-(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(..)` when a `keccak256` user op computes the slot (a def-chain walk of at most six ops), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
+(unlace `evmstorage`, default off) An EVM `sload`/`sstore` user op prints as a storage access, `storage[0x..]` for a constant slot, `mapping(key, slot)` when a `keccak256` user op computes the slot from a 64-byte preimage whose two words are stored in the hash's own block (a def-chain walk of at most six ops; `mapping(..)` with the slot operand otherwise, `array(..)` when the hash preimage is one 32-byte word), `storage(..)` for any other computed slot, and an `sstore` as an assignment (`crates/unlace-emit/src/p9_emit/evmstorage.rs`, `printc/` `op_evm_storage_ir`). The hash test is a heuristic and is printed-only.
 
 (unlace `wideconst`, default on) A constant wider than 64 bits that the lifter built from
 pieces prints as one hexadecimal literal (`crates/unlace-emit/src/p9_emit/wideconst.rs`).
@@ -3210,7 +3210,7 @@ name's group instead of every high of the function, and finds the same first
 sibling it found before. With the other GH-1034 fixes in, serde-hkx's 174 KB
 deserializer drops from 238 s to 152 s, nearly all of it in these walks.
 
-**(unlace) renumberlocals — Hex-Rays-style synthetic local numbering.** The naming pass gives an unnamed local the default spelling `v<N>` (`p6_variables/varmap.rs (pick_default_number)`), numbered in the order the naming pass met it, so a function can read `v3, v7, v12`. With `renumberlocals on` (default off; a readability choice, so it ships behind an option), `printc/ (PrintC::emit_local_var_decls)` renumbers those spellings before the sign plan and the collapses run: every declared synthetic name, taken in collection order, becomes `v1`, `v2`, ... in turn (`p9_emit/renumberlocals.rs (renumber_synthetic_locals)`). A spelling in the function's occupied set (parameters, call names) or a global the function references is skipped, and names that are not `v<digits>` are unchanged. Each renamed high is recorded in the local name overrides, so body references follow its declaration. The order is the collection order of the declarations, an approximation of first appearance; the Hex-Rays rules for the sole returned local (`result`) and for argument-register carriers are not implemented.
+**(unlace) renumberlocals — Hex-Rays-style synthetic local numbering.** The naming pass gives an unnamed local the default spelling `v<N>` (`p6_variables/varmap.rs (pick_default_number)`), numbered in the order the naming pass met it, so a function can read `v3, v7, v12`. With `renumberlocals on` (default off; a readability choice, so it ships behind an option), `printc/ (PrintC::emit_local_var_decls)` renumbers those spellings before the sign plan and the collapses run: every declared synthetic name, taken in collection order, becomes `v1`, `v2`, ... in turn (`p9_emit/renumberlocals.rs (renumber_synthetic_locals)`). A spelling in the function's occupied set (parameters, call names) or a global the function references is skipped, and names that are not `v<digits>` are unchanged. Each renamed high is recorded in the local name overrides, so body references follow its declaration. The order is the collection order of the declarations, an approximation of first appearance; the sole returned local is named `result` (`sole_returned_high`), and an argument-register carrier (`a0` to `a7`) in a function with no parameters is named `v0` (`renumber_with_carriers`).
 
 **(angr) dedupvardecls — collapsing duplicate declarations.** unlace's
 declaration emitter walks HighVariables, not the upstream symbol table (which
@@ -3400,6 +3400,17 @@ carries its whole demangled path, as every name of a standalone load does
 because the demangled symbol name no longer has the template arguments that
 would tell `std::string` from `std::wstring`.
 
+**(unlace) cpplambda — a lambda's closure class prints as `lambda`.** A lambda's
+class has no source name, so a demangler spells it as a brace group carrying its
+parameter list and a counter (`main::{lambda(int)#1}::operator()`). With `cpplambda`
+on (P9 `naming-policy`, default off), `cppshortnames.rs (function_name)` rewrites
+each such group in a printed function name to `lambda` (`main::lambda::operator()`),
+through `cppshortnames.rs (short_lambda)`. The rewrite matches the demangled marker
+`{lambda(` that the detector `analyzers/demangle/lambda.rs (is_lambda_closure)` also
+keys on. It touches only the printed name: the symbol keeps the demangled name, and
+so does every type and directive. A clang `$_<n>` closure name is detected but not
+rewritten.
+
 ## 9.4 Strings & comments
 
 **String literals.** A constant pointer whose target type is a character type
@@ -3582,7 +3593,7 @@ printing so overlapping windows never repeat it.
 
 ### Non-null parameter comments (`nonnullparam`)
 
-With `option nonnullparam on` the printer adds a `/* non-null: <p> is dereferenced before any branch */` comment above the first statement that dereferences a parameter in the entry block, before any conditional branch or indirect jump. The scan walks the function's live operations in address order, follows `COPY` chains from a parameter, and matches the parameter to the prototype input whose storage the varnode is (so a callee-saved register read on entry is skipped). It reports each parameter once. The comment is added to the print-time comment database only: it attaches to the statement that carries the operation and changes no printed code. The option is off by default, because the inference assumes the dereference traps on NULL. Implementation: `crates/unlace-emit/src/p9_emit/nonnullparamhint.rs`, hooked from `PrintC::setup_comments`.
+With `option nonnullparam on` the printer adds a `/* non-null: <p> is dereferenced before any branch */` comment above the first statement that dereferences a parameter in the entry block, before any conditional branch or indirect jump. The scan walks the function's live operations in address order, follows `COPY` chains from a parameter, and matches the parameter to the prototype input whose storage the varnode is (so a callee-saved register read on entry is skipped). It reports each parameter once. The comment is added to the print-time comment database only and changes no printed code. The printer keys comments by address, so the hint anchors on the statement that prints the value the load produces: the load's output is followed through implied temporaries to the op that prints it (`statement_root`), since a load can sit in an earlier statement than its use. The option is off by default, because the inference assumes the dereference traps on NULL. Implementation: `crates/unlace-emit/src/p9_emit/nonnullparamhint.rs`, hooked from `PrintC::setup_comments`.
 
 ## 9.5 Pointer & array notation
 
@@ -5391,12 +5402,26 @@ argument when the op has no result. The table covers:
 - packed integer arithmetic, saturating and unsigned forms, compares, shifts,
   min/max, averages, packs, unpacks and permutes (`_mm256_adds_epu8`,
   `_mm256_max_epu8`, `_mm256_cmpgt_epi32`, `_mm256_permutevar8x32_epi32`);
+- the AVX-512 VNNI, IFMA and popcount forms `vpopcnt{b,w,d,q}`, `vpdpbusd(s)`,
+  `vpdpwssd(s)` and `vpmadd52{l,h}uq`, which the spec tags `_avx512` or
+  `_avxifma` (`_mm512_popcnt_epi8`, `_mm256_dpbusd_epi32`, `_mm512_madd52lo_epu64`);
 - the bitwise forms on the whole register (`_mm256_and_si256`);
 - the AVX-512CD and AVX-512F/VL forms `vplzcnt{d,q}`, `vpconflict{d,q}` and
   `vpternlog{d,q}` (`_mm512_lzcnt_epi64`, `_mm_conflict_epi32`,
   `_mm256_ternarylogic_epi64`). Ternary logic keeps its immediate as the
   fourth argument, and its masked forms take the merge source first, as the
   Intel `_mm512_mask_ternarylogic_epi32(src, k, a, b, c, imm)` does.
+
+The AES, carry-less multiply, GFNI, VBMI multishift and SHA families are named
+the same way: `vaesenc_vaes` → `_mm256_aesenc_epi128` (the 128-bit form keeps
+the AES-NI name `_mm_aesenc_si128`), `vpclmulqdq` → `_mm512_clmulepi64_epi128`,
+`vgf2p8affineqb_avx512f` → `_mm512_gf2p8affine_epi64_epi8` (data first, matrix
+second, immediate last, as Intel's `(x, A, b)`), `vpmultishiftqb_avx512_vbmi` →
+`_mm512_multishift_epi64_epi8`, and the legacy SSE SHA forms `sha256rnds2_sha` →
+`_mm_sha256rnds2_epu32` (16-byte results only). The VNNI, IFMA, BITALG and
+VPOPCNTDQ forms are tagged `_avx512_vnni`, `_avx512_ifma`, `_avx512_bitalg` and
+`_avx512_vpopcntdq` in the spec, and the name split reads that tag whole; before
+this the earlier `_avx512` arms never matched those names.
 
 The element-pair conversions are named from the element pair, as IDA 9.5's
 avxlifter names them (`vpmovsxbw` → `_mm256_cvtepi8_epi16`, `vpmovzxdq` →
@@ -5407,9 +5432,22 @@ the AVX-512F and AVX-512BW forms always read a 512-bit source
 `_mm512_cvtusepi32_epi16`), and the VL forms read a 128- or 256-bit source under
 one SLEIGH name, so the printer passes the widest input's size (`intrinsic_sized`)
 and they print as `_mm_cvtepi32_epi8` (xmm source) or `_mm256_cvtepi32_epi8`
-(ymm source). The VL mask forms take the same prefix. The float conversions (`vcvt*`) are not named yet: their
-source and result differ in element kind, and the kind table gives one kind per
-user-op, so a name would mistype one operand.
+(ymm source). The VL mask forms take the same prefix. The masked register forms of
+`vcompresspd` and `vcompressps` (AVX-512F and VL) print as `_mm<W>_mask_compress_<ty>`:
+the SLEIGH call passes the merge base, the mask and the source, so the order is
+`(src, k, a)`. Under `{z}` the merge base is zero, so the zeroing form prints with a
+zero `src` argument. The store forms keep the raw name, because they share the SLEIGH
+name with two operands. The same-width float conversions (`vcvtdq2ps` → `_mm256_cvtepi32_ps`,
+`vcvtps2dq` → `_mm256_cvtps_epi32`, `vcvttps2dq` → `_mm256_cvttps_epi32`, AVX and
+AVX2, 128 and 256 bits) are named. Their input and result differ in element
+kind, so the input kind comes from a second table (`vector_userop_in_kinds`), and
+the input operand takes that kind while the result keeps the user-op's kind. The
+mixed-width float conversions (`vcvtpd2ps`, `vcvtps2pd`, `vcvtdq2pd`, `vcvtpd2dq`) are
+named too. Their prefix is the wider of the source and the result (`vcvtpd2ps` from
+a ymm source is `_mm256_cvtpd_ps`, into an xmm `_mm_cvtpd_ps`), so the printer
+passes both sizes (`intrinsic_sized`). The kind table is still built at one size, but
+the kind does not depend on width, and each operand's type comes from its own size.
+The `vcvttpd2dq` form is not in the AVX SLEIGH spec and stays unnamed.
 
 The FMA family is the one place where the argument order changes. SLEIGH passes
 the instruction's operands `(a, b, c)` in encoding order, and the form number
@@ -5449,11 +5487,18 @@ slices of the same two sources, into one call on the whole registers, which
 then prints as `_mm_avg_epu8` or `_mm_avg_epu16`. A lone 1- or 2-byte lane
 and the MMX forms (8 bytes in all) keep the SLEIGH name.
 
-Not done (the rest of IDA's avxlifter): AVX-512 compress and expand, gather and
-scatter, the k-mask ops, FP16, VNNI, IFMA, BF16, popcnt, permutex2var (a
-merge-masked `vpermi2` writes its index operand, so the generic `_mask`
-rewrite would order its arguments wrongly), multishift, GFNI, VAES, CLMUL and
-SHA, which keep their SLEIGH names; vector datatypes (`__m256`), re-fusing
+Not done (the rest of IDA's avxlifter): compress (the spec's compress call omits the source vector), gather and
+scatter (the spec's calls omit the base address and scale), BF16 (`vdpbf16ps`
+omits the accumulator, and the bf16 vector type is not modelled), scalar FP16,
+the float16 conversions (`vcvtph2ps` and `vcvtps2ph`, whose source and result
+differ in element kind), and the float permutes (`vpermt2ps`, `vpermi2pd`, which
+would mistype the integer index operand). The k-mask ops are not user-ops: they
+lift to inline p-code, so there is no call to name. Expand (`vexpand*`,
+`vpexpand*`) is named from its unmasked form; the masked form keeps the SLEIGH
+name. The two-table permutes (`vpermt2*`, `vpermi2*`) name the integer forms
+(`_mm512_permutex2var_epi32`), and a merge-masked `vpermi2` keeps its SLEIGH
+name. FP16 packed arithmetic (`vaddph` → `_mm512_add_ph`) uses element kind
+`h` (`__m512h`). vector datatypes (`__m256`), re-fusing
 the per-lane SLEIGH bodies of VEX float ops into one vector op, folding
 AVX-512 `conditionalAssign` mask chains into `_mask_`/`_maskz_` forms, and a
 vector-register calling convention. A trial cspec with `YMM0`-`YMM7` input
@@ -5761,17 +5806,24 @@ exist only when the same option has set the `ShowMemTag` context (chapter
 02). `off` restores the SLEIGH names and the tag-free lift. Pinned by
 `tests/stages/acleintrinsics.toml`.
 
-### PowerPC barrier intrinsics (`barrierintrinsics`)
+### Barrier and sync intrinsics (`barrierintrinsics`)
 
-**(unlace) `option barrierintrinsics on|off`, default `off`, PowerPC only,
+**(unlace) `option barrierintrinsics on|off`, default `off`,
 `crates/unlace-emit/src/p9_emit/barrierintrinsics.rs`.** SLEIGH lifts `sync L` as
 `sync(tmp)` with `tmp = L`, and `isync` as `instructionSynchronize()`. With the option on, a
 `sync` whose operand is the constant 0, 1 or 2 prints as `__sync()`, `__lwsync()` or
 `__ptesync()`, and `instructionSynchronize()` prints as `__isync()`. The operand may be the
 constant itself or the result of one COPY from it; any other operand keeps the SLEIGH name. The
 rewrite is keyed on the user-op name and is tried after `acleintrinsics`, so on an AArch64 image
-it has no effect. Only the spelling of the call changes. The MIPS `sync`/`synci` and RISC-V
-`fence`/`fence.i` names are not yet covered.
+it has no effect. On MIPS, `SYNC(stype)` prints as `_sync(stype)`; on RISC-V,
+`sfence.vma rs1,rs2` prints as `_sfence(rs1, rs2)`. The operands stay as arguments in both
+cases. MIPS `synci` now lifts to a user op `synciCache(addr)` (the spec change in
+`mips32Instructions.sinc`, default output gains this call in every mode), which prints as
+`_synci(addr)`. RISC-V `fence pred,succ` now passes its predecessor and successor sets, so a
+full fence (`rw,rw` or `iorw,iorw`) prints as `atomic_thread_fence()`. With the option off the
+RISC-V fence keeps its `fence()` spelling and drops those operands, so only the MIPS `synci`
+call changes default output. Other fences keep the generic spelling when on. Only the
+spelling of the call changes, not the flow.
 
 ### Rust formatting macros
 
@@ -6303,9 +6355,7 @@ where `p` is the object the first argument points to, read the way a load
 through that pointer is printed (`printc/ (push_throw_call)`). A call of
 `__cxa_rethrow` with no argument prints as a bare `throw`. The module is
 `crates/unlace-emit/src/p9_emit/itaniumthrow.rs` and reuses the `msvceh`
-throw token and argument printing. The allocate and construct calls that
-precede the throw still print as calls: the `throw T(...)` form that folds them
-into the throw is not done, so the thrown type stays in the `typeinfo` argument.
+throw token and argument printing. The allocate and construct calls that precede the throw print as calls by default. With `itaniumthrowfold` on (default off), `printc/ (push_itanium_throw_fold)` prints the throw as `throw T(args)` and drops the `__cxa_allocate_exception` and constructor statements, when the object is a fresh allocation whose constructor call sits in the same basic block with nothing else reading the object in between, and the constructor's name spells its class (`T::T` or `ns::T::T`). The pairing is `crates/unlace-emit/src/p9_emit/itaniumthrowfold.rs`; a stripped or mangled constructor name folds nothing.
 With `itaniumeh` off the calls print as calls.
 
 ### Apple unified-logging calls (`oslog`)
@@ -6373,7 +6423,9 @@ cells) and keep the raw form.
 
 ### Go defer chain header (`godefer`)
 
-`option godefer` (default off, Go images only) prints the defer chain of a function in its header comment, after the prototype's preceding comments and before the header warnings. The function calls `runtime.deferproc` at each registration on the non-open-coded path, `runtime.deferreturn` at exit and `runtime.gorecover` for `recover()`. A function with at least one `deferproc` call gets `/* Go defer chain detected */`, or `/* Go panic recovery: defer/recover chain detected */` when it also calls `gorecover`, then one `/* defer <name>(...) */` line per distinct constant funcval, named by the function symbol at that address and `sub_<addr>` otherwise, a `/* defer <opaque funcval>(...) */` line when a funcval is not a constant, and `/* recover() */` when the frame recovers. Lines print as plain block comments, not warning slugs, and do not change the body. The registration and unwind calls keep their raw form. Open-coded defers (Go 1.14 and later) call no `deferproc` and are not named. Option off, or any non-Go image, prints the function exactly as before, so no datatest moves.
+`option godeferexit` (default off, Go images only) prints, before each `return` that a registration reaches, one statement line per deferred call that runs there, last registered first (`p9_emit/godefer_exits.rs`). A registration reaches a return when its block dominates the return block, or sits earlier in the return's own block. The raw `runtime.deferproc` call still prints; the lines are added before the return from `emit_statement` and `emit_block_if_return`. A return that reaches the expression printer without a statement line (a ctree return) gets its deferred calls inline, as `/* defer name(...) */` before the keyword.
+
+`option godefer` (default off, Go images only) prints the defer chain of a function in its header comment, after the prototype's preceding comments and before the header warnings. The function calls `runtime.deferproc` at each registration on the non-open-coded path, `runtime.deferreturn` at exit and `runtime.gorecover` for `recover()`. A function with at least one `deferproc` call gets `/* Go defer chain detected */`, or `/* Go panic recovery: defer/recover chain detected */` when it also calls `gorecover`, then one `/* defer <name>(...) */` line per distinct constant funcval, named by the function symbol at that address and `sub_<addr>` otherwise, a `/* defer <opaque funcval>(...) */` line when a funcval is not a constant, and `/* recover() */` when the frame recovers. Lines print as plain block comments, not warning slugs, and do not change the body. The registration and unwind calls keep their raw form. Open-coded defers (Go 1.14 and later) call no `deferproc`; a function that calls a defer wrapper `<f>.deferwrap<N>` (Go 1.22 and later, the closure of each defer statement) gets `Go open-coded defer chain detected` and one `defer <wrapper>(...)` line per wrapper. Option off, or any non-Go image, prints the function exactly as before, so no datatest moves.
 
 ## (unlace) Printing through the C syntax tree
 
@@ -6396,7 +6448,7 @@ rewrite, `ctree_rewrite` turns each `if` on an `eh_unwinding()` exceptional edge
 that prints as `try { ... } catch (..) { ... }` (`itaniumeh`: one arm starts at a
 landing pad, or the call the edge follows names the pad) into a `Try` statement
 holding the condition block, the arm inside the `try`, the pad and the handler arm;
-`emit_block_if` prints that statement, and no later rewrite folds it. The DEX `try` forms are decided the same way: an `if` that opens a `try` on its
+`emit_block_if` prints that statement, and no later rewrite folds it. Under `msvceh`, an MSVC `try` with several catch funclets gives its call one bare exceptional edge per handler (a block holding only that edge's own `eh_unwinding()` test, each the else of the one before); `eh_try_chain` takes those following edges into the same `Try` as further `catch` clauses, in handler order, so one `try` prints a `catch` per handler. The DEX `try` forms are decided the same way: an `if` that opens a `try` on its
 own (`java_try_shape` with `java_try_standalone`) becomes a `JavaTry` statement
 before any other rewrite, and a list holding a `try` dispatch is recorded on its
 sequence (`CTree::set_java_list`); `emit_block_if` and `emit_list_items` read
@@ -6839,7 +6891,6 @@ called from `print_c`, `print_c_with_provenance` and `print_c_with_srcmap`. The
 structured printer's own passes that change the rendered text inside
 `doc_function_full` are not yet traced, so a statement they drop is not attributed.
 Output is unchanged with the variable set.
-||||||| a49947cd2a
 
 ## (unlace) Part macros (`partmacro`) -- `option partmacro`, default off
 
@@ -6859,6 +6910,12 @@ top of an arithmetic shift keeps its cast, since its bits are sign fill. The fol
 at the first step that would leave the window, and the macro names the part of the
 value it has reached.
 
+A part of an `&`-masked value folds through the mask when the constant keeps every byte the part
+reads: `(uint1)((x & 0xff00) >> 8)` reads `BYTE1(x)`, and `LOBYTE(x & 0xffff0000)` is not folded,
+since the mask clears the byte. The fold names the masked operand's source, not the masked value, so
+a mask whose bytes are all ones in the part is redundant and the source is printed. A mask that
+clears any byte of the part keeps the `&`.
+
 The printer pushes the macro as a one-argument function call from
 `op_subpiece_ir`, after the struct-member, byte-array and bit-cast arms, so those keep
 their own spelling. With the option on, `print_c_recompile_prelude` defines every macro
@@ -6870,3 +6927,56 @@ The option is off by default because it changes the text of every truncation of 
 scalar; the stage and datatest corpora were not measured with it on. Its catalog row is
 `crates/unlace-decomp/phases.toml`, and the dispatch arm is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
+
+## (unlace) Budget-stop goto fallback (`budgetgoto`) -- `option budgetgoto`, default off
+
+A per-function budget stop normally leaves the console's `print C` with only the
+failure warning and an empty body. With `option budgetgoto on` the stopped function
+also prints the blocks it recovered before the cut, as a flat goto body
+(`PrintC::emit_flat_goto_body` in `crates/unlace-emit/src/p9_emit/printc/document.rs`).
+
+The body is printed only when all of these hold: the option is on, the function has no
+structured tree (`sblocks` is empty), the driver stamped a pipeline failure on the
+Funcdata, and at least one basic block exists. The console follows the stopped flow
+first (`follow_stopped_flow`), so the blocks are the ones the cut-off drive left.
+
+Each basic block prints as `Block_<index>:` in block-index order. Each op prints its
+raw p-code text (the `print raw` form, `funcdata_printraw::render_op_text`) followed
+by `;`. A block with one out-edge that does not end in a branch op ends with
+`goto Block_<target>;`. Branch ops keep their raw text, so their targets print as
+addresses, not as `Block_` labels. Nothing is structured, simplified or typed beyond
+what the raw text shows.
+
+The driver's decompile-all path is unchanged: a budget stop there still reports only
+the error. With the option off, output is byte-identical to before. The option is a
+judgement call (readable partial output versus an empty body), so it ships default off;
+its catalog row is `crates/unlace-decomp/phases.toml` and its dispatch is
+`crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
+||||||| 61aaf45f72
+
+## (unlace) Synthetic local renumbering (`renumberlocals`) -- `option renumberlocals`, default off
+
+With `option renumberlocals on`, the printer spells the synthetic locals (the unnamed `v<N>` declarations) again in the order the declarations are collected: the first is `v1`, the next `v2`, and so on with no gaps. A spelling that another identifier of the function holds (a parameter, a recovered name, a global symbol) is skipped. The renumbering runs before the sign plan and the name-keyed collapses, so each later pass sees the new names.
+
+The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
+
+Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`, `renumber_with_carriers`), called from `PrintC::emit_local_var_decls`. The carrier rule (added with #1243) applies only when the prototype declares no parameter names, so `main(void)` gets `v0` for its `a2`; the first such carrier takes `v0`, and any later carrier keeps its register name.
+
+## Cmov cascade as a switch (`option cmovswitch`, default off)
+
+(unlace `cmovswitch`) A compiler lowers a small dense `switch` to a `cmp`/`cmov` cascade, which
+structures as a run of `if (x == K) dst = valK;` tests. With `option cmovswitch on`, C output
+prints such a run as one `switch (x) { case K: dst = valK; break; ... }`. The run rules are in
+`crates/unlace-structure/src/p8_structure/cmovswitch.rs` (`find_cmov_run`): at least three tests in
+one block list, one discriminant, one destination, distinct case values. The printer side is
+`crates/unlace-emit/src/p9_emit/printc/cmovswitch.rs`; the first test of a run becomes the
+`StmtKind::CmovSwitch` node and the rest become empty sequences, so the list keeps one child per block.
+Nothing changes when the option is off.
+
+## fsreadintrin (default off)
+
+A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.
+
+## dtorcall (default off)
+
+A call to an Itanium-mangled destructor (`_ZN3DogD1Ev`, `D0`, `D1`, `D2`) prints as a receiver call, `recv->~Dog();`, where the receiver is the first argument. With the option off the callee keeps its mangled spelling. The name is read by `itanium_dtor_class` in `printc/calls.rs`; only a nested name of plain identifiers is taken.

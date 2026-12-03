@@ -114,6 +114,16 @@ pub struct PriorNames {
     /// The storage and width of each isolated stack local and parameter
     /// (`crate::isolated`).
     pub isolated: BTreeSet<(Address, int4)>,
+    /// The instruction addresses whose definition propagation must not copy
+    /// forward (`noprop <addr>`, `crate::p3_dataflow::ruleaction_3`). Not part of
+    /// [`PriorNames::is_empty`]: a directive alone does not change numbering.
+    pub noprop: BTreeSet<Address>,
+    /// (unlace `--assert split`) Each split instance: its storage and the instruction
+    /// that defines or uses it. Kept out of merges (see `isolated::split_holds`).
+    pub splits: BTreeSet<(Address, Address)>,
+    /// (unlace `--assert map`) Each forced merge: two instance keys (storage, defining
+    /// instruction), merged in the order given (see `mapmerge`).
+    pub maps: BTreeSet<((Address, Address), (Address, Address))>,
 }
 
 /// Each varnode's matched local, by an index into the names seen so far.
@@ -443,6 +453,16 @@ pub fn assign_numbers(
                 .map(|(i, count)| (count, i, place.clone(), *high)),
         );
     }
+    assign_by_evidence(options)
+}
+
+/// The assignment behind [`assign_numbers`], over (evidence, number, place, local) options:
+/// strongest evidence first, then the lower number, then the smaller place. Only options with the
+/// same place fall back to the local's id, so SSA renumbering cannot reorder two locals whose places
+/// differ.
+fn assign_by_evidence<P: Ord>(
+    mut options: Vec<((usize, usize), int4, Option<P>, HighVariableId)>,
+) -> BTreeMap<HighVariableId, int4> {
     options.sort_by(|a, b| {
         b.0.cmp(&a.0)
             .then(a.1.cmp(&b.1))
@@ -905,6 +925,9 @@ pub fn carry(fd: &Funcdata) -> PriorNames {
     if prior.is_empty() && fd.unlace_directive_symbols().is_empty() {
         return PriorNames {
             isolated,
+            noprop: prior.noprop.clone(),
+            splits: prior.splits.clone(),
+            maps: prior.maps.clone(),
             ..Default::default()
         };
     }
@@ -933,6 +956,9 @@ pub fn carry(fd: &Funcdata) -> PriorNames {
             .collect(),
         merged_names: Default::default(),
         isolated,
+        noprop: prior.noprop.clone(),
+        splits: prior.splits.clone(),
+        maps: prior.maps.clone(),
     };
     for (name, (op, shape, place)) in fd.unlace_name_snapshot().iter().cloned() {
         record(&mut next.ops, op, &name);
@@ -1062,3 +1088,86 @@ crate::unlace_arch_table!(PriorNames);
 
 #[cfg(test)]
 mod tests;
+/// The storage and defining instruction that name one instance for the `split` and
+/// `map` directives (see the bandb `mapmerge` module).
+pub type InstanceKey = (Address, Address);
+
+/// Does a varnode with this written flag, storage and use point carry `key`? A split
+/// and a map name the same instance this way, so both use this test.
+pub fn key_matches<A: PartialEq>(written: bool, storage: &A, use_point: &A, key: &(A, A)) -> bool {
+    written && storage == &key.0 && use_point == &key.1
+}
+
+/// The high variable with an instance keyed `key`, if one does.
+pub fn high_holding(fd: &Funcdata, key: &InstanceKey) -> Option<HighVariableId> {
+    fd.high_bank().iter().find_map(|(high, h)| {
+        let hit = (0..h.num_instances()).any(|i| {
+            let vn = h.get_instance(i);
+            fd.vbank().get(vn).is_some_and(|v| {
+                !v.is_free() && key_matches(v.is_written(), v.get_addr(), &fd.vn_use_point(vn), key)
+            })
+        });
+        hit.then_some(high)
+    })
+}
+
+/// How many instances of this variable hold `key`.
+pub fn instances_holding(fd: &Funcdata, key: &InstanceKey) -> usize {
+    fd.high_bank()
+        .iter()
+        .map(|(_, h)| {
+            (0..h.num_instances())
+                .filter(|&i| {
+                    let vn = h.get_instance(i);
+                    fd.vbank().get(vn).is_some_and(|v| {
+                        !v.is_free()
+                            && key_matches(v.is_written(), v.get_addr(), &fd.vn_use_point(vn), key)
+                    })
+                })
+                .count()
+        })
+        .sum()
+}
+
+/// The `split` and `map` directives after this decompile, as console lines: how many
+/// instances each split matched, and whether each map merged its two variables. A
+/// directive with no instance, or a map whose two variables stayed apart, is a warning:
+/// it changed nothing.
+pub fn directive_report(fd: &Funcdata) -> Vec<String> {
+    let prior = fd.unlace_prior_names();
+    let describe = |key: &InstanceKey| {
+        format!(
+            "storage 0x{:x} defined at 0x{:x}",
+            key.0.get_offset(),
+            key.1.get_offset()
+        )
+    };
+    let mut out = Vec::new();
+    for key in prior.splits.iter() {
+        let n = instances_holding(fd, key);
+        if n == 0 {
+            out.push(format!(
+                "warning: split {} matched no instance",
+                describe(key)
+            ));
+        } else {
+            out.push(format!("split {} matched {n} instance(s)", describe(key)));
+        }
+    }
+    for (from, to) in prior.maps.iter() {
+        let (nf, nt) = (instances_holding(fd, from), instances_holding(fd, to));
+        if nf == 0 || nt == 0 {
+            let side = if nf == 0 { from } else { to };
+            out.push(format!(
+                "warning: map matched no instance for {}",
+                describe(side)
+            ));
+            continue;
+        }
+        match (high_holding(fd, from), high_holding(fd, to)) {
+            (Some(a), Some(b)) if a == b => out.push(format!("map {} onto {}: merged", describe(from), describe(to))),
+            _ => out.push(format!("warning: map {} onto {}: not merged (the live ranges intersect, or the merge refused it)", describe(from), describe(to))),
+        }
+    }
+    out
+}

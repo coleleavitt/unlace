@@ -466,6 +466,8 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
         tracked.push(("SS", u64::from(autodata)));
     }
     Ok(RetroImage {
+        unmapped: Vec::new(),
+        command_line: None,
         format: FORMAT,
         language: LANGUAGE,
         base,

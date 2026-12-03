@@ -23,10 +23,12 @@ impl PrintC {
             eh_open_catch: Vec::new(),
             java_new: std::collections::HashMap::new(),
             java_ctor_calls: std::collections::HashMap::new(),
+            itanium_throw_folds: std::collections::HashMap::new(),
             java_catches: None,
             java_caught_shown: std::collections::HashSet::new(),
             java_idioms: std::collections::BTreeMap::new(),
             java_hidden: std::collections::HashSet::new(),
+            godefer_exit_done: std::collections::HashSet::new(),
             java_sync_enters: std::collections::BTreeMap::new(),
             java_throw_userop: None,
             java_block_filters: std::collections::HashMap::new(),
@@ -190,10 +192,11 @@ impl PrintC {
         self.emit.spaces(1, 0);
         // option_convention: print the model name when shown.
         if self.options.convention
-            && let Some(m) = model_name {
-                self.emit.print(m, SyntaxHighlight::KeywordColor);
-                self.emit.spaces(1, 0);
-            }
+            && let Some(m) = model_name
+        {
+            self.emit.print(m, SyntaxHighlight::KeywordColor);
+            self.emit.spaces(1, 0);
+        }
         let id1g = self.emit.open_group();
         self.emit
             .tag_func_name(display_name, SyntaxHighlight::FuncnameColor, &markup);
@@ -755,10 +758,11 @@ impl PrintC {
                         self.pointer_candidate.take(),
                         &mut self.emit,
                         self.pointer_record.as_mut(),
-                    ) {
-                        candidate.call.position = emit.position();
-                        record.calls.push(candidate.call);
-                    }
+                    )
+                {
+                    candidate.call.position = emit.position();
+                    record.calls.push(candidate.call);
+                }
                 self.emit.tag_op(
                     self.op_spelling(entry.tok),
                     SyntaxHighlight::NoColor,
@@ -810,9 +814,11 @@ impl PrintC {
         // top entry whose token/id matches and copy id2 (the only mutated
         // field).  push_op/push_atom re-read the top after calling emit_op.
         if let Some(top) = self.revpol.last_mut()
-            && std::ptr::eq(top.tok, entry.tok) && top.id == entry.id {
-                top.id2 = entry.id2;
-            }
+            && std::ptr::eq(top.tok, entry.tok)
+            && top.id == entry.id
+        {
+            top.id2 = entry.id2;
+        }
     }
 
     /// C++ `PrintLanguage::emitAtom` (printlanguage.cc:379) — send a leaf token

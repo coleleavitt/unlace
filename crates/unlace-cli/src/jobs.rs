@@ -1798,7 +1798,7 @@ fn merge_chunk(
     produced: Vec<FuncResult>,
     reason: &str,
 ) -> (Vec<FuncResult>, Vec<bool>) {
-    let mut by_addr: std::collections::HashMap<u64, FuncResult> =
+    let mut by_addr: std::collections::BTreeMap<u64, FuncResult> =
         produced.into_iter().map(|r| (r.byte_address, r)).collect();
     chunk
         .iter()

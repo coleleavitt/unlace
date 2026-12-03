@@ -10,11 +10,13 @@ use unlace_base::xml::Element;
 use unlace_decomp::loadoptions::{LoadOptions, LoadScope};
 
 use crate::engine::{
-    ArmIsa, ConsoleProgram, FileInput, Languages, RawBytes, bootstrap_cil, bootstrap_dex_bytes,
-    bootstrap_esp_image, bootstrap_image, bootstrap_mz_bytes, bootstrap_object,
-    bootstrap_raw_image, bootstrap_retro_bytes, bootstrap_te, bootstrap_te_bytes,
-    bootstrap_wasm_bytes, bootstrap_xml_image, classify_file, xml_root_image,
+    ArmIsa, ConsoleProgram, FileInput, Languages, RawBytes, SaveFileParts, bootstrap_cil,
+    bootstrap_dex_bytes, bootstrap_esp_image, bootstrap_image, bootstrap_mz_bytes,
+    bootstrap_object, bootstrap_raw_image, bootstrap_retro_bytes, bootstrap_te, bootstrap_te_bytes,
+    bootstrap_wasm_bytes, bootstrap_xml_image, bootstrap_xml_savefile, classify_file,
+    xml_root_image,
 };
+use unlace_decomp::unlace_savedb::RestoredDb;
 
 /// Where a [`Bootstrap`] finds its languages: spec roots (a slice, array or
 /// `Vec` of anything [`IntoSpecRoot`](unlace_decomp::memoryspecs::IntoSpecRoot)
@@ -285,6 +287,38 @@ impl<'a, L: LanguageSource + ?Sized> Bootstrap<'a, L> {
     pub fn xml_root(&self, root: &Rc<Element>) -> UnlaceResult<ConsoleProgram> {
         let (binaryimage, arch_id) = xml_root_image(root)?;
         self.xml_image(binaryimage, &arch_id)
+    }
+
+    /// Load an `<xml_savefile>` root (`restore <file>`): the `<binaryimage>` as the
+    /// language its `arch` attribute names, the `<coretypes>` in place of the default
+    /// core types, and the `<save_state>` restored onto the program.
+    pub fn xml_savefile(&self, root: &Rc<Element>) -> UnlaceResult<(ConsoleProgram, RestoredDb)> {
+        let (binaryimage, arch_id) = xml_root_image(root)?;
+        let child = |name: &str| {
+            root.get_children()
+                .iter()
+                .find(|c| c.get_name() == name)
+                .cloned()
+        };
+        let save_state = child("save_state")
+            .ok_or_else(|| UnlaceError::lowlevel("Could not find save_state tag"))?;
+        let parts = SaveFileParts {
+            coretypes: child("coretypes"),
+            save_state,
+        };
+        self.xml_image_save(binaryimage, &arch_id, parts)
+    }
+
+    /// Load a `<binaryimage>` with the `<coretypes>` and `<save_state>` of the save file
+    /// it came from, returning the restored locals and overrides beside the program.
+    pub fn xml_image_save(
+        &self,
+        binaryimage: Rc<Element>,
+        arch_id: &str,
+        save: SaveFileParts,
+    ) -> UnlaceResult<(ConsoleProgram, RestoredDb)> {
+        let _load = self.enter();
+        bootstrap_xml_savefile(binaryimage, arch_id, self.languages, Some(save))
     }
 
     fn enter(&self) -> LoadScope {

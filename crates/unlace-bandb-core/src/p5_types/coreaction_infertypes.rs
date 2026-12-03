@@ -171,10 +171,12 @@ pub fn output_type_local(data: &Funcdata, op: OpId) -> Rc<Datatype> {
                 return t;
             }
         }
-        // (unlace `bitidioms`, `helperroles`) `abs`/`labs` return a signed
-        // integer, `strcpy` its `char *` destination.
+        // (unlace `bitidioms`, `helperroles`, `minmax`) `abs`/`labs`, `min` and
+        // `max` return a signed integer, `strcpy` its `char *` destination.
         if (in0_off == crate::userop::BUILTIN_ABS as u64
-            || in0_off == crate::userop::BUILTIN_LABS as u64)
+            || in0_off == crate::userop::BUILTIN_LABS as u64
+            || in0_off == crate::userop::BUILTIN_MIN as u64
+            || in0_off == crate::userop::BUILTIN_MAX as u64)
             && let Some(Ok(t)) = arch
                 .types()
                 .map(|t| t.get_base(out_size, type_metatype::TYPE_INT))
@@ -340,6 +342,26 @@ fn vector_userop_type_at(
         .ok()
 }
 
+/// The Intel vector type of a `size`-byte input operand of the vector user-op `id` when its
+/// input element kind differs from the result's (`vcvtdq2ps`: integer in, float out).
+/// `None` for every other user-op, whose operands take the result's kind.
+fn vector_userop_input_type(
+    arch: &crate::context::ArchHandle,
+    id: u64,
+    size: int4,
+) -> Option<Rc<Datatype>> {
+    let id = unlace_base::types::uint4::try_from(id).ok()?;
+    arch.vector_userops
+        .binary_search_by_key(&id, |(i, _)| *i)
+        .ok()?;
+    let at = arch
+        .vector_userop_in_kinds
+        .binary_search_by_key(&id, |(i, _)| *i)
+        .ok()?;
+    let kind = arch.vector_userop_in_kinds[at].1;
+    crate::avxintrin::vector_type(arch.types()?, size, kind)
+}
+
 /// The Intel vector type of a `size`-byte operand of the vector user-op `id`.
 fn vector_userop_type(
     arch: &crate::context::ArchHandle,
@@ -398,6 +420,9 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
             .and_then(|v| data.vbank().get(v))
             .map(|v| v.get_offset())
             .unwrap_or(0);
+        if let Some(t) = vector_userop_input_type(&arch, id, in_size) {
+            return t;
+        }
         if let Some(t) = vector_userop_type_at(&arch, data, op, id, in_size) {
             return t;
         }
@@ -463,8 +488,8 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
         }
     }
 
-    // (unlace `bitidioms`, `helperroles`) `abs`/`labs` take a signed integer,
-    // `strcpy` two `char *`.
+    // (unlace `bitidioms`, `helperroles`, `minmax`) `abs`/`labs` take a signed
+    // integer, `min`/`max` two signed integers, `strcpy` two `char *`.
     if opcode == OpCode::CPUI_CALLOTHER && slot >= 1 {
         let id = o
             .get_in(0)
@@ -474,6 +499,13 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
             if (id == Some(crate::userop::BUILTIN_ABS as u64)
                 || id == Some(crate::userop::BUILTIN_LABS as u64))
                 && slot == 1
+                && let Ok(t) = tlst.get_base(in_size, type_metatype::TYPE_INT)
+            {
+                return t;
+            }
+            if (id == Some(crate::userop::BUILTIN_MIN as u64)
+                || id == Some(crate::userop::BUILTIN_MAX as u64))
+                && (slot == 1 || slot == 2)
                 && let Ok(t) = tlst.get_base(in_size, type_metatype::TYPE_INT)
             {
                 return t;
@@ -1245,6 +1277,33 @@ fn propagate_type_edge(data: &mut Funcdata, op: OpId, inslot: int4, outslot: int
     false
 }
 
+/// The type a COPY, MULTIEQUAL or INDIRECT carries from `invn` to its other
+/// side (C++ `TypeOpCopy`/`TypeOpMulti`/`TypeOpIndirect::propagateType`,
+/// typeop.cc:412, 1953, 2007). A spacebase-flagged input (a stack pointer
+/// register value, `Funcdata::spacebase`) carries a pointer to an unknown byte
+/// instead of its own type. (unlace) Only the raw spacebase pointer, or a
+/// non-pointer, is replaced: a stack pointer value already resolved to a pointer
+/// to a local (`PTRSUB(sp, -0x38)` typed `int8 *`) keeps that type, as it does
+/// through PTRSUB and INT_ADD (`propagate_add_in2_out`). Without this, `p = n >=
+/// 16 ? alloca(n * 8) : buf` merged in the stack pointer register itself (x86
+/// `mov rsp, rax`) types `p` as a byte pointer, and the layout gives `buf` a
+/// byte array where the A64 build of the same function gets `int8 buf[4]`.
+fn carried_through_marker(
+    data: &Funcdata,
+    invn_is_spacebase: bool,
+    alttype: Rc<Datatype>,
+) -> Option<Rc<Datatype>> {
+    let resolved_pointer = alttype.get_metatype() == type_metatype::TYPE_PTR
+        && alttype
+            .get_ptr_to()
+            .is_some_and(|to| to.get_metatype() != type_metatype::TYPE_SPACEBASE);
+    if invn_is_spacebase && !resolved_pointer {
+        spacebase_pointer(data, alttype.get_size())
+    } else {
+        Some(crate::typequal::unqualified_value(alttype))
+    }
+}
+
 /// Build a spacebase code-pointer type `getTypePointer(altSize, getBase(1,UNKNOWN),
 /// defaultDataSpace.wordSize)` — the shared `invn->isSpacebase()` arm of COPY /
 /// MULTIEQUAL / INDIRECT / compare propagation.
@@ -1421,11 +1480,7 @@ fn propagate_type(
             if inslot != -1 && outslot != -1 {
                 return None; // Must propagate input <-> output
             }
-            if invn_is_spacebase {
-                spacebase_pointer(data, alttype.get_size())
-            } else {
-                Some(crate::typequal::unqualified_value(alttype))
-            }
+            carried_through_marker(data, invn_is_spacebase, alttype)
         }
         OpCode::CPUI_INDIRECT => {
             let is_creation = data
@@ -1442,11 +1497,7 @@ fn propagate_type(
             if inslot != -1 && outslot != -1 {
                 return None;
             }
-            if invn_is_spacebase {
-                spacebase_pointer(data, alttype.get_size())
-            } else {
-                Some(crate::typequal::unqualified_value(alttype))
-            }
+            carried_through_marker(data, invn_is_spacebase, alttype)
         }
         // TypeOpEqual / TypeOpNotEqual / TypeOpIntLess / TypeOpIntLessEqual all
         // dispatch to `propagateAcrossCompare` (typeop.cc:947, 1011, 1087, 1111).
@@ -1806,7 +1857,10 @@ fn propagate_subpiece(
 }
 
 /// C++ `TypeOpSubpiece::computeByteOffsetForComposite` (typeop.cc:2197).
-fn compute_byte_offset_for_composite_subpiece(data: &Funcdata, op: OpId) -> Option<int4> {
+pub(crate) fn compute_byte_offset_for_composite_subpiece(
+    data: &Funcdata,
+    op: OpId,
+) -> Option<int4> {
     let o = data.obank().get(op)?;
     let out = o.get_out()?;
     let in0 = o.get_in(0)?;

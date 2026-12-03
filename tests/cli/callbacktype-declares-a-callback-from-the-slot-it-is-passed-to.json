@@ -46,5 +46,5 @@
     ]
   },
   "notes": "`by_key`, `on_int` take their slots' prototypes; `by_key_desc`, also stored in a table, keeps its own. `by_name` (a `jmp` to strcmp) and `by_count` (strcmp's value past a counter bump) recover `void`, but nothing after the call writes eax, so the `int` is returned. `warn_path`, a `void` cast into glob's `int` errfunc slot, has by_name's shape and is returned as IDA prints it.",
-  "probe_id": "p-10f2770fd407"
+  "probe_id": "p-6a98be0afb5d"
 }

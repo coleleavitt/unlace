@@ -37,5 +37,5 @@
     ]
   },
   "notes": "cb is called with bytes and also through offsets relative to a table and to another function, with a whole word; unlace resolves that indirect call to cb, so its callers cannot all be listed and the parameter keeps its width.",
-  "probe_id": "p-e954fcfd4b3e"
+  "probe_id": "p-c7acc282f0b0"
 }

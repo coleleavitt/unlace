@@ -1,4 +1,4 @@
-//! S8 goto-chain coalescing (option `gotochain`, default-OFF).
+//! S8 goto-chain coalescing (option `gotochain`, default-ON).
 //!
 //! A label whose block is a bare `goto` target and that is immediately followed,
 //! in the same statement list, by an unconditional `goto L2` is an alias for
@@ -216,5 +216,5 @@ crate::unlace_flag!(
     "gotochain",
     "goto-chain coalescing",
     unset: false,
-    shipped: false
+    shipped: true
 );

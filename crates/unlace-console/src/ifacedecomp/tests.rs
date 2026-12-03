@@ -46,9 +46,9 @@ fn registers_full_command_set() {
     let status = console(&[]);
     // 9 base/comment commands + the decompiler module commands.  The exact
     // count guards against an accidental add/drop in register_decomp_commands:
-    // 9 (comment x3, quit, history, openfile write/append, closefile, echo)
-    // + 98 decompiler commands = 107.
-    assert_eq!(status.num_commands(), 107);
+    // The count moved from 107 to 111 when slice, noprop, split local and map local were
+    // registered; update it again when a command is added or dropped.
+    assert_eq!(status.num_commands(), 111);
 }
 
 #[test]
@@ -559,6 +559,18 @@ const CPP_REGISTER_ORDER: &[&[&str]] = &[
     &["continue"],
 ];
 
+/// Commands registered by register_decomp_commands that are not in the C++ order above:
+/// `force constant` and `print stack objects` (older), then `slice`, `noprop`,
+/// `split local` and `map local` (added since the count was 107).
+const NOT_IN_CPP_ORDER: &[&[&str]] = &[
+    &["force", "constant"],
+    &["print", "stack", "objects"],
+    &["slice"],
+    &["noprop"],
+    &["split", "local"],
+    &["map", "local"],
+];
+
 #[test]
 fn w9_con_ifacedecomp_v1_register_token_sequence_byte_identical() {
     // 105 active tokens, matching the count test and my positional C++ diff.
@@ -574,7 +586,18 @@ fn w9_con_ifacedecomp_v1_register_token_sequence_byte_identical() {
             .unwrap_or_else(|e| panic!("token {words:?} did not resolve: {e}"));
         assert_eq!(&resolved, words, "registered token drifted: {words:?}");
     }
-    assert_eq!(status.num_commands(), CPP_REGISTER_ORDER.len() + 2);
+    assert_eq!(
+        status.num_commands(),
+        CPP_REGISTER_ORDER.len() + NOT_IN_CPP_ORDER.len()
+    );
+    for words in NOT_IN_CPP_ORDER {
+        let line = words.join(" ");
+        assert_eq!(
+            &status.resolve(&line).unwrap(),
+            words,
+            "unlace-only command drifted: {words:?}"
+        );
+    }
     assert_eq!(
         status.resolve("print stack objects").unwrap(),
         vec!["print", "stack", "objects"]

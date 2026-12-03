@@ -59,3 +59,45 @@ fn a_local_keeps_its_number_and_any_other_takes_one_past_the_last() {
 fn without_a_record_nothing_is_active() {
     assert!(!NameState::new(PriorNames::default().name_seed()).active());
 }
+
+#[test]
+fn equal_evidence_gives_the_number_to_the_earlier_place_whatever_the_local_id() {
+    // Same evidence and number for both locals: the one with the smaller place takes it,
+    // so swapping the two SSA ids (renumbering) leaves the names where they were.
+    for (early_id, late_id) in [(9, 1), (1, 9)] {
+        let options = vec![
+            ((2, 0), 3, Some(10_u8), HighVariableId(early_id)),
+            ((2, 0), 3, Some(20_u8), HighVariableId(late_id)),
+        ];
+        let assigned = assign_by_evidence(options);
+        assert_eq!(assigned.get(&HighVariableId(early_id)), Some(&3));
+        assert_eq!(assigned.get(&HighVariableId(late_id)), None);
+    }
+}
+
+#[test]
+fn stronger_evidence_wins_before_place_and_a_taken_number_moves_on() {
+    let options = vec![
+        ((1, 0), 3, Some(1_u8), HighVariableId(0)),
+        ((5, 0), 3, Some(99_u8), HighVariableId(1)),
+        ((2, 0), 4, Some(7_u8), HighVariableId(2)),
+    ];
+    let assigned = assign_by_evidence(options);
+    assert_eq!(assigned.get(&HighVariableId(1)), Some(&3));
+    assert_eq!(assigned.get(&HighVariableId(2)), Some(&4));
+    assert_eq!(assigned.get(&HighVariableId(0)), None);
+}
+#[test]
+fn an_instance_matches_only_its_storage_and_defining_instruction() {
+    let key = (7u64, 0x5275u64);
+    assert!(key_matches(true, &7, &0x5275, &key));
+    assert!(!key_matches(true, &8, &0x5275, &key), "another storage");
+    assert!(
+        !key_matches(true, &7, &0x5293, &key),
+        "another defining instruction"
+    );
+    assert!(
+        !key_matches(false, &7, &0x5275, &key),
+        "an unwritten varnode is no instance"
+    );
+}

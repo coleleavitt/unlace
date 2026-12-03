@@ -575,10 +575,11 @@ pub fn apply_local(
         check_width(size, ct)?;
     }
     if let (None, Some(ct)) = (bound_size, retype.as_ref())
-        && let Some((addr, widths)) = stack_storage(fd, sym) {
-            check_stack_width(&addr, &widths, ct)?;
-            check_stack_retype_overlap(fd, sym, &addr, ct.get_size())?;
-        }
+        && let Some((addr, widths)) = stack_storage(fd, sym)
+    {
+        check_stack_width(&addr, &widths, ct)?;
+        check_stack_retype_overlap(fd, sym, &addr, ct.get_size())?;
+    }
     let retype_given = retype.is_some();
     let parameter = crate::paramasserts::prepare(fd, sym, retype.as_ref())?;
     // A parameter's storage is model-derived; locking its name or type locks the
@@ -665,6 +666,25 @@ fn resolve_target(
             Some(found) => found,
             None => Err(error),
         },
+    }
+}
+
+/// The storage and defining instruction of the instance a printed local resolves to:
+/// the key a `map` directive names (see the bandb `mapmerge` module). A bound Symbol
+/// has no such key of its own, so it is refused.
+pub fn printed_instance_key(
+    fd: &mut Funcdata,
+    name: &str,
+    maxduplicates: u32,
+    arch: Option<&Architecture>,
+) -> Result<(Address, Address), String> {
+    let number = library_number(fd, name);
+    let name = number.as_deref().unwrap_or(name);
+    match resolve_target(fd, name, None, maxduplicates, arch)?.0 {
+        LocalTarget::Printed(target) => Ok((target.addr, target.usepoint)),
+        LocalTarget::Symbol(_) => Err(format!(
+            "map needs a printed local, and {name} is a bound symbol"
+        )),
     }
 }
 

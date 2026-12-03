@@ -206,11 +206,12 @@ impl Rule for RuleGoBoolReturn {
         }
         let size = rv.get_size();
         let at = data.obank().get(op).expect("return op").get_addr().clone();
+        let storage = rv.get_addr().clone();
         let value = match stale_low(data, ret_vn) {
             // RETURN reads ZEXT(bool); the concatenation loses its reader and
             // dies to ordinary dead code, taking the stale high bytes with it.
             Some(Low::Bool(lo)) => {
-                let Some((zext, out)) = new_zext(data, lo, size, at) else {
+                let Some((zext, out)) = new_zext(data, lo, size, at, &storage) else {
                     return 0;
                 };
                 data.op_insert_before(zext, op);
@@ -349,18 +350,23 @@ fn returns_boolean(data: &Funcdata) -> bool {
     })
 }
 
-/// A new `INT_ZEXT` op at `at` reading `lo` into a `size`-byte unique: the op and its
-/// output, not yet inserted.
+/// A new `INT_ZEXT` op at `at` reading `lo` into `size` bytes at `storage`, the address
+/// of the concatenation it replaces: the op and its output, not yet inserted.
+///
+/// The output keeps the register: a RETURN reading a unique would make the recovered
+/// prototype's output storage a unique (`updateOutputTypes` takes the RETURN varnode's
+/// address), which `callbacktype` then reads as a return wider than the slot declares.
 fn new_zext(
     data: &mut Funcdata,
     lo: VarnodeId,
     size: int4,
     at: Address,
+    storage: &Address,
 ) -> Option<(OpId, VarnodeId)> {
     let zext = data.new_op(1, at);
     data.op_set_opcode_code(zext, OpCode::CPUI_INT_ZEXT);
     data.op_set_input(zext, lo, 0).ok()?;
-    let out = data.new_unique_out(size, zext).ok()?;
+    let out = data.new_varnode_out_unlaned(size, storage, zext).ok()?;
     Some((zext, out))
 }
 
@@ -388,7 +394,10 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
             return 0;
         };
         if let Some(low) = stale_low(data, vn) {
-            lows.push((slot, low));
+            let Some(storage) = data.vbank().get(vn).map(|v| v.get_addr().clone()) else {
+                return 0;
+            };
+            lows.push((slot, low, storage));
             continue;
         }
         if !boolean_constant(data, vn) {
@@ -399,7 +408,7 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
     if lows.is_empty() || (!has_bool && !returns_boolean(data)) {
         return 0;
     }
-    for (slot, low) in lows {
+    for (slot, low, storage) in lows {
         let value = match low {
             Low::Bool(lo) => {
                 let bl = data.bblocks_ref().block(parent).get_in(slot);
@@ -407,7 +416,7 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
                     Some(t) => t.get_addr().clone(),
                     None => data.obank().get(phi).expect("phi op").get_addr().clone(),
                 };
-                let Some((zext, out)) = new_zext(data, lo, size, at) else {
+                let Some((zext, out)) = new_zext(data, lo, size, at, &storage) else {
                     return 0;
                 };
                 data.op_insert_end(zext, bl);

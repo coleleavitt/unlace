@@ -26,6 +26,7 @@ pub mod castnarrow; // (unlace) a narrowing C's own assignment, argument or retu
 pub mod castsign; // (unlace) signed declarations for frame locals and the readers signedness vetoes
 pub mod castternary; // (unlace) a conditional arm keeps no cast the conditional performs
 pub mod castwiden; // (unlace) a 64-bit widening C performs by itself keeps no cast
+pub mod catchsplit; // (unlace `catchsplit`) one catch per clause of a landing pad
 pub mod cfstr; // (unlace) CFSTR("...") for a Mach-O __cfstring entry
 pub mod charnum; // (unlace) non-printable char constants as numbers in comparisons and arithmetic
 pub mod constright; // (unlace) value-first ordered comparisons against a constant
@@ -49,6 +50,7 @@ pub mod goatomicreturn;
 pub mod gobyteextract;
 pub mod gobyteview;
 pub mod godefer;
+pub mod godefer_exits; // (unlace) the exit order of a Go function's deferred calls
 mod goitabcall;
 mod gomethod;
 pub mod goorderedcompare;
@@ -60,6 +62,7 @@ mod gozerorecord;
 pub mod halfstore;
 pub mod infloopstyle;
 pub mod itaniumthrow; // (unlace `itaniumeh`) an Itanium `__cxa_throw` prints as `throw`
+pub mod itaniumthrowfold; // (unlace `itaniumthrowfold`) `throw T(args)` from the allocate, construct and throw calls
 pub mod javanew; // (unlace) `new T(args)` from an allocation and its <init> call
 pub mod labelstmt; // (unlace) every printed C label labels a statement
 mod lanetrace;
@@ -89,6 +92,7 @@ pub mod printc;
 pub mod printlanguage;
 pub mod renderfault; // (unlace) test-only: panic one function's render partway through
 pub mod renumberlocals;
+pub mod riscvcsrmask; // (unlace riscvcsr) print the mask of riscv_clear_csr as the value csrc clears
 pub mod rustarrayaddr;
 pub mod rustarraydecay;
 pub mod rustarrayindex;
@@ -124,6 +128,7 @@ pub mod stackbytes;
 pub mod stacklayout;
 pub mod stackmem;
 pub mod stringglobalnames; // (unlace `stringglobalnames`) string-derived names for unnamed globals
+pub mod stringhashcase; // (unlace `stringhashcase`) name the string a switch case constant hashes to, in a comment
 pub mod structassign; // (unlace) a memcpy of exactly one struct between pointers to that struct prints as *d = *s
 pub mod structdefs;
 pub mod swiftstrobj; // (unlace) a Swift string object is not a pointer to the bytes it lands on

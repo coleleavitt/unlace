@@ -2304,7 +2304,7 @@ fn resolve_targets_with_policy(
     // Dedup the explicitly-selected targets by entry offset: `--addr 0xX` and
     // `--functions f` can resolve to the same function, and decompiling it twice
     // just wastes work + duplicates the JSON entry.
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = std::collections::BTreeSet::new();
     targets.retain(|e| seen.insert(e.addr.get_offset()));
 
     // No filter at all ⇒ every executable function, exactly once.
@@ -3154,6 +3154,12 @@ fn var_json(v: &VarInfo, storage: bool) -> Json {
         ("name".into(), Json::Str(v.name.clone())),
         ("type".into(), Json::Str(v.type_name.clone())),
         ("kind".into(), Json::Str(v.kind().into())),
+        (
+            "frame_kind".into(),
+            v.frame_kind
+                .map(|k| Json::Str(format!("{k:?}")))
+                .unwrap_or(Json::Null),
+        ),
         (
             "arg_index".into(),
             v.arg_index

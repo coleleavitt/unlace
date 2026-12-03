@@ -33,6 +33,9 @@ use script::{build_script_for_input, reject_unquotable};
 
 /// Options parsed for a `decompile` invocation.
 pub struct DecompileArgs {
+    /// `unlace slice` point queries, `back|forward:<addr>:<varnode>` each, lowered to
+    /// console `slice` lines after the decompile.
+    pub slice_queries: Vec<String>,
     pub binary: String,
     pub target: String,
     pub by_address: bool,
@@ -854,9 +857,21 @@ fn decompile(args: &DecompileArgs) -> Result<DecompileOutcome, String> {
             line.starts_with("[unlace target] ")
                 || line.starts_with("[unlace] MH_FILESET: ")
                 || line.starts_with("[unlace typelib] ")
+                || line.starts_with("[unlace slice] ")
         };
         for note in stderr_text.lines().filter(forwarded) {
             unlace_base::notes::say_once(&binary, note);
+        }
+        // An env-gated trace (`UNLACE_*_TRACE`, `UNLACE_*_DEBUG`) prints in the
+        // engine child; without this the CLI swallowed it with the rest of stderr.
+        if std::env::vars_os().any(|(k, _)| {
+            k.to_str().is_some_and(|k| {
+                k.starts_with("UNLACE_") && (k.ends_with("_TRACE") || k.ends_with("_DEBUG"))
+            })
+        }) {
+            for line in stderr_text.lines().filter(|l| !forwarded(l)) {
+                eprintln!("{line}");
+            }
         }
         if unlace_base::env::var_os("UNLACE_CALLEEPURGE_DEBUG").is_some() {
             for line in stderr_text
@@ -1131,6 +1146,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
     let mut engine: Option<String> = None;
     let mut sleighpath: Option<String> = None;
     let mut slice: Option<String> = None;
+    let mut slice_queries: Vec<String> = Vec::new();
     let mut isa: Option<ArmIsa> = None;
     let mut raw_image = false;
     let mut base: Option<u64> = None;
@@ -1169,6 +1185,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
                 record_flag = Some(a);
                 forwarded.push(a.into());
             }
+            "--slice-query" => slice_queries.push(take_value(argv, &mut i, "--slice-query")?),
             "--raw" => raw = true,
             "--raw-image" => raw_image = true,
             "--base" => base = Some(parse_cli_address(&take_value(argv, &mut i, "--base")?)?),
@@ -1431,6 +1448,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         sleighpath,
         engine,
         slice,
+        slice_queries,
         isa,
         raw_image,
         base,

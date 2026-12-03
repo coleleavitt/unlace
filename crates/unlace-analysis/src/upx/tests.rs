@@ -414,7 +414,9 @@ fn unpacks_the_pe_witness_to_a_usable_pe() {
     assert_eq!(imports.len(), 79);
     assert_eq!(imports[0], "KERNEL32.DLL!DebugBreak");
     assert!(
-        imports.iter().any(|i| i == "COMCTL32.dll!InitCommonControlsEx"),
+        imports
+            .iter()
+            .any(|i| i == "COMCTL32.dll!InitCommonControlsEx"),
         "{imports:?}"
     );
     assert!(

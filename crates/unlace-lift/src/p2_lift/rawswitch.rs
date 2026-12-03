@@ -216,7 +216,9 @@ pub fn match_dispatch(bytes: &[u8], jmp: uintb, len: usize) -> Option<RawTable> 
     let (table, bound) = match_bounded(&w, mstart, base, idx, jmp)
         .or_else(|| match_spilled(&w, mstart, base, idx, jmp))?;
     let rows = bound.checked_add(1)?;
-    (2..=MAX_ROWS).contains(&rows).then_some(RawTable { table, rows })
+    (2..=MAX_ROWS)
+        .contains(&rows)
+        .then_some(RawTable { table, rows })
 }
 
 /// The register-bound dispatch ending at `mstart`: its table and bound.

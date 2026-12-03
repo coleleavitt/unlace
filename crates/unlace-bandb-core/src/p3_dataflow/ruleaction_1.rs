@@ -179,10 +179,9 @@ impl RuleEarlyRemoval {
             .expect("RuleEarlyRemoval: stale vn")
             .get_space()
             .clone();
-        if spc.does_deadcode()
-            && !data.dead_removal_allowed_seen(&spc) {
-                return false;
-            }
+        if spc.does_deadcode() && !data.dead_removal_allowed_seen(&spc) {
+            return false;
+        }
 
         let mut memo = volatileload::Memo::new();
         !(volatileload::is_volatile_with(data, op, &mut memo)
@@ -289,9 +288,9 @@ impl Rule for RuleCollectTerms {
                 .expect("RuleCollectTerms: stale nextop")
                 .code()
                 == OpCode::CPUI_INT_ADD
-            {
-                return 0;
-            }
+        {
+            return 0;
+        }
 
         let mut termorder = TermOrder::new(op);
         termorder.collect(data);
@@ -497,17 +496,17 @@ impl Rule for RuleSelectCse {
                 .get(op)
                 .expect("RuleSelectCse: stale op")
                 .get_out()
-            {
-                let addr = data
-                    .vbank()
-                    .get(out)
-                    .expect("RuleSelectCse: stale out")
-                    .get_addr()
-                    .clone();
-                if data.heritage_pass(&addr) < 0 {
-                    return 0;
-                }
+        {
+            let addr = data
+                .vbank()
+                .get(out)
+                .expect("RuleSelectCse: stale out")
+                .get_addr()
+                .clone();
+            if data.heritage_pass(&addr) < 0 {
+                return 0;
             }
+        }
 
         // (unlace) `getCseHash`/`cseEliminateList`/`cseElimination` are ported
         // (op.rs / funcdata_op.rs), and the `isHeritaged(outvn)` test —
@@ -914,7 +913,7 @@ impl Rule for RuleAndMask {
             .get(outvn)
             .expect("RuleAndMask: stale outvn")
             .get_consume();
-        
+
         // Result of AND is always zero
         let vn: VarnodeId = if andmask == 0 || (andmask & consume) == 0 {
             data.new_constant(size, 0)
@@ -934,8 +933,7 @@ impl Rule for RuleAndMask {
                 return 0;
             }
             // Result of AND is equal to input(0)
-            data
-                .obank()
+            data.obank()
                 .get(op)
                 .expect("RuleAndMask: stale op")
                 .get_in(0)

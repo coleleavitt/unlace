@@ -1,29 +1,36 @@
-//! No-return rename rules: the unlace analog of IDA's `cfg/noret.cfg` user rule
-//! file (IDA function `sub_511080`).
+//! No-return rename rules: the unlace analog of IDA's `cfg/noret.cfg` rename
+//! entries. IDA loads the file in `sub_511080`, builds the rule table in
+//! `sub_512400`, and compiles each pattern with PCRE2 as `/ptn/x` with
+//! `substitute_extended` and `replace=rpl` (the `RX: compiled ptn` message).
 //!
-//! Each rule names a family of wrapper functions with a glob pattern (`ptn`, where
-//! `*` matches any run of characters) and the replacement name (`rpl`) that a
-//! matching function counts as for the no-return name match. A rule file has one
-//! rule per line, `name ptn rpl` separated by whitespace; `#` starts a comment
-//! line. Rules are tried in file order and the first match wins.
+//! Each line is `name ptn rpl`, separated by whitespace; `#` starts a comment line.
+//! `ptn` is a regular expression in extended form (whitespace ignored). It is searched
+//! in the name without an anchor, so `^` and `$` pin it. The first match in the name
+//! is replaced by `rpl`, where `$1` names a capture group. Anchor the pattern to
+//! rename a whole name. Rules are tried in file order and the first rule whose
+//! pattern matches a name renames it; the renamed name is what the no-return name
+//! match runs on.
 //!
-//! This is unlace's own line format, not a copy of IDA's file: the rule names
-//! and the duplicate-name and invalid-entry checks follow IDA's error strings.
-//! Nothing reads a rule file yet; `noreturn_known` wiring is the next step (issue #1151).
+//! The regex crate stands in for PCRE2. Lookaround, backreferences and the
+//! `(?&name)` subpattern references that PCRE2 supports are not available. A pattern
+//! that matches the empty name would match every function, so it is rejected.
 
+use regex::{Regex, RegexBuilder};
 use std::collections::BTreeSet;
 
-/// One parsed rule: `name` identifies it, `ptn` is the glob it matches, `rpl` the replacement.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One parsed rule: `name` identifies it, `ptn` is the regex text, `rpl` the replacement.
+#[derive(Clone, Debug)]
 pub struct NoRetRule {
     pub name: String,
     pub ptn: String,
     pub rpl: String,
+    re: Regex,
 }
 
 /// Parse a rule file. Errors name the 1-based line: a line that is not exactly
-/// three fields is an invalid entry, a repeated rule name is a duplicate, and a
-/// pattern made only of `*` is rejected because it would match every function.
+/// three fields is an invalid entry, a repeated rule name is a duplicate, a pattern
+/// that does not compile is rejected, and a pattern that matches the empty name
+/// (so every name) is rejected.
 pub fn parse_rules(text: &str) -> Result<Vec<NoRetRule>, String> {
     let mut rules = Vec::new();
     let mut names = BTreeSet::new();
@@ -42,7 +49,13 @@ pub fn parse_rules(text: &str) -> Result<Vec<NoRetRule>, String> {
         if !names.insert(name) {
             return Err(format!("line {line_no}: duplicated rule name `{name}`"));
         }
-        if ptn.chars().all(|c| c == '*') {
+        let re = RegexBuilder::new(ptn)
+            .ignore_whitespace(true)
+            .build()
+            .map_err(|e| {
+                format!("line {line_no}: pattern `{ptn}` of rule `{name}` does not compile: {e}")
+            })?;
+        if re.is_match("") {
             return Err(format!(
                 "line {line_no}: pattern `{ptn}` of rule `{name}` matches every name"
             ));
@@ -51,44 +64,20 @@ pub fn parse_rules(text: &str) -> Result<Vec<NoRetRule>, String> {
             name: name.to_string(),
             ptn: ptn.to_string(),
             rpl: rpl.to_string(),
+            re,
         });
     }
     Ok(rules)
 }
 
-/// Glob match of `name` against `ptn`: `*` matches any run of characters
-/// (none included); every other character matches itself. The leading and
-/// trailing literals may not overlap in `name`.
-pub fn glob_matches(ptn: &str, name: &str) -> bool {
-    let parts: Vec<&str> = ptn.split('*').collect();
-    if parts.len() == 1 {
-        return ptn == name;
-    }
-    let (Some(&first), Some(&last)) = (parts.first(), parts.last()) else {
-        return false;
-    };
-    if name.len() < first.len() + last.len() || !name.starts_with(first) || !name.ends_with(last) {
-        return false;
-    }
-    let mut rest = &name[first.len()..name.len() - last.len()];
-    for &middle in &parts[1..parts.len() - 1] {
-        if middle.is_empty() {
-            continue;
-        }
-        match rest.find(middle) {
-            Some(at) => rest = &rest[at + middle.len()..],
-            None => return false,
-        }
-    }
-    true
-}
-
-/// The replacement name of the first rule (in file order) whose pattern matches `name`.
-pub fn rename_for_noreturn<'a>(name: &str, rules: &'a [NoRetRule]) -> Option<&'a str> {
+/// The name a function counts as under the first rule (in file order) whose
+/// pattern matches `name`: the first match is replaced by the rule's `rpl`, the
+/// rest of the name is kept. `None` when no rule matches.
+pub fn rename_for_noreturn(name: &str, rules: &[NoRetRule]) -> Option<String> {
     rules
         .iter()
-        .find(|rule| glob_matches(&rule.ptn, name))
-        .map(|rule| rule.rpl.as_str())
+        .find(|rule| rule.re.is_match(name))
+        .map(|rule| rule.re.replacen(name, 1, rule.rpl.as_str()).into_owned())
 }
 
 #[cfg(test)]

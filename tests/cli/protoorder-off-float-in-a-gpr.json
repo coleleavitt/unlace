@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "a-b2fab3e82117",
+  "probe_id": "a-459768aa5635",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",

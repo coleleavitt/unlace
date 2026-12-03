@@ -817,10 +817,10 @@ fn declared_contradicts(data: &Funcdata, op: OpId, outvn: VarnodeId, ct: &Dataty
                 .obank()
                 .get(def)
                 .is_some_and(|o| matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND))
-                && result_type(data, def).is_some_and(|t| other(&t) || differs_in_class(&t, ct))
-            {
-                return true;
-            }
+            && result_type(data, def).is_some_and(|t| other(&t) || differs_in_class(&t, ct))
+        {
+            return true;
+        }
         for r in node.descend_iter() {
             let Some(o) = data.obank().get(r) else {
                 continue;

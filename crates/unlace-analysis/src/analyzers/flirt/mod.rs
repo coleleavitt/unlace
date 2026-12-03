@@ -36,6 +36,7 @@ pub mod autotil;
 pub(crate) mod flirtbranch;
 pub mod flirtpat;
 pub mod flirtsig;
+pub mod flirtvalidate;
 pub mod inspect;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -109,7 +110,8 @@ impl AnalysisPass for FlirtPass {
 
 /// The applicable signatures of `file`, with those of the C runtime its compiler
 /// ships (see [`cruntime`]) first, so they answer collisions first. Reports on
-/// stderr when signature files were given but none of them is that runtime.
+/// stderr when signature files were given but none of them is that runtime, and
+/// when a runtime file names a release other than the image's.
 pub fn load_sigs_for(file: &object::File) -> Vec<Signature> {
     let runtime = cruntime::comment_c_compiler(file);
     let mut loaded: Vec<(bool, Signature)> = applicable_sig_paths(file.format())
@@ -119,18 +121,32 @@ pub fn load_sigs_for(file: &object::File) -> Vec<Signature> {
             let family = runtime
                 .as_ref()
                 .is_some_and(|r| cruntime::is_runtime_of(&p, &sig, r.compiler));
+            if let Some(r) = &runtime
+                && family
+                && cruntime::release_differs(&sig, &r.version)
+            {
+                eprintln!(
+                    "flirt: {} is built for {}, but the image was built by {} {}",
+                    p.display(),
+                    cruntime::sig_release(&sig).unwrap_or_default(),
+                    r.compiler.name(),
+                    r.version
+                );
+            }
             Some((family, sig))
         })
         .collect();
     if let Some(r) = &runtime
-        && !loaded.is_empty() && !loaded.iter().any(|(family, _)| *family) {
-            eprintln!(
-                "flirt: the image was built by {} {}; no signature file named by {} is its C runtime",
-                r.compiler.name(),
-                r.version,
-                FLIRT_SIGS_ENV
-            );
-        }
+        && !loaded.is_empty()
+        && !loaded.iter().any(|(family, _)| *family)
+    {
+        eprintln!(
+            "flirt: the image was built by {} {}; no signature file named by {} is its C runtime",
+            r.compiler.name(),
+            r.version,
+            FLIRT_SIGS_ENV
+        );
+    }
     loaded.sort_by_key(|(family, _)| !*family);
     loaded.into_iter().map(|(_, sig)| sig).collect()
 }
@@ -419,9 +435,10 @@ fn match_all_inner(
             }
             let new_name = !known.values().any(|k| k == &name);
             if let Some(report) = report.as_deref_mut()
-                && (new_name || known.get(&ea) == Some(&name)) {
-                    report.insert(ea, name.clone());
-                }
+                && (new_name || known.get(&ea) == Some(&name))
+            {
+                report.insert(ea, name.clone());
+            }
             if new_name {
                 known.insert(ea, name.clone());
                 named.insert(ea, name);
@@ -695,9 +712,12 @@ fn bare_name(name: &str) -> &str {
         .unwrap_or(s);
     let body = s.strip_prefix('@').unwrap_or(s);
     if let Some((base, n)) = body.rsplit_once('@')
-        && !base.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) {
-            s = base;
-        }
+        && !base.is_empty()
+        && !n.is_empty()
+        && n.bytes().all(|b| b.is_ascii_digit())
+    {
+        s = base;
+    }
     s.trim_start_matches('_')
 }
 

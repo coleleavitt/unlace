@@ -11,6 +11,7 @@ program is run with the original and with the decompiled function on the same fi
 |---|---|
 | `cases/*.c` | One small program per construct: loops, calls and arguments, globals and aliasing, structs, arrays, switches, signed/unsigned and width conversions, floats, tail calls, noreturn, varargs. Each `main` calls the functions under test on fixed inputs and prints every result and side effect. |
 | `cases/case.h` | `T` marks a function under test (`weak, noinline`), `P` prints one value. |
+| `vector.h` | The Intel vector types the emitted C names (`__m128i`, `__m256d`, ...) and the `ZEXT1632`, `ZEXT1664`, `ZEXT3264` widths. Included before `orig.h`, because the header uses some of them. |
 | `shim.h` | The p-code helper spellings unlace prints (`CONCATxy`, `SUBxy`, `ZEXTxy`, `SEXTxy`, `CARRYn`, `SCARRYn`, `SBORROWn`, `NAN`, `POPCOUNT`, `builtin_memcpy`, ...). Everything else comes from unlace's own export header. |
 | `run.py` | The driver (Python 3, stdlib only). |
 | `baseline.toml` | Outcome of every row on the host named in `notes/semantic-results.md`. |
@@ -23,11 +24,16 @@ For each configuration (compiler + target), optimisation level and case:
    reference executable. Its weak `T` symbols are the functions under test. Local data symbols
    are made global in a copy of the object so emitted C can name them. DWARF is stripped from
    the reference (zig's static compiler_rt brings its own; `--keep-debug` keeps it).
-2. `unlace decompile-project <ref> --functions <T list>,main` writes `orig.c` and `orig.h`.
-   `main` is decompiled but not checked: it is the caller of every function under test, and
-   a decompile-all run settles some return types by what the callers read.
-3. For each function the driver builds a translation unit: `#include "orig.h"`, `#include
-   "shim.h"` and that function's body from `orig.c`, compiled `-std=c11 -O0 -fwrapv
+2. `unlace decompile-project <ref> --functions <T list>,main --option protoorder cycles` writes
+   `orig.c` and `orig.h`. `main` is decompiled but not checked: it is the caller of every function
+   under test, and a decompile-all run settles some return types by what the callers read. The
+   option is the default named explicitly: a run narrowed by `--functions` otherwise skips the
+   callee-first order (`docs/cli.md`), and `main` would never see the parameter types the functions
+   under test recovered. `main`'s own prototype is then removed from `orig.h`: no tested function
+   calls it, and a recovered `unsigned long main(unsigned long a0,char *a1)` is a declaration of
+   `main` that clang and zig cc reject, which would fail every function of the case.
+3. For each function the driver builds a translation unit: `#include "vector.h"`,
+   `#include "orig.h"`, `#include "shim.h"` and that function's body from `orig.c`, compiled `-std=c11 -O0 -fwrapv
    -fno-strict-aliasing` (`--emit-opt` changes the level). Because the original is weak, linking
    that object beside the case object makes every call reach the decompiled body.
 4. A name the emitted object needs by address (`dat_402070`, `sub_401200`) is resolved against
@@ -89,7 +95,9 @@ as a corpus:
 - **Pinned compilers:** outcomes depend on the compiler's code generation, so the job pins its
   compiler versions (zig ships its own clang; gcc and clang come from a pinned image) and records
   them in `notes/semantic-results.md` with the baseline. A compiler bump re-saves the baseline in
-  its own commit.
+  its own commit. The x86-64 configurations also pass `-march=x86-64`: a distribution gcc may
+  default to a newer level (the ubuntu-26.04 runner's emits AVX2 and FMA), which would change
+  the code under test with the host.
 - **Per PR:** the x86_64-gcc subset (about 4 s) runs as `semantic-gcc` in `tests.yml`, with the same
   baseline rule, so a PR that breaks the meaning of emitted C fails where it is made.
 - **Option A/B:** `--option NAME VALUE` against the same baseline answers "does this default flip

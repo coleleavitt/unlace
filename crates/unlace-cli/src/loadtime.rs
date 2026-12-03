@@ -43,6 +43,7 @@ fn binding(name: &str) -> Option<(&'static str, Encoding)> {
         ),
         "goabi" => (goabi::GOABI_ENV, DefaultOn),
         "cil" => (unlace_decomp::cil::CIL_ENV, DefaultOn),
+        "lua" => (unlace_decomp::luachunk::LUA_ENV, DefaultOff),
         "symbolnamechars" => (symbolnamechars::SYMBOLNAMECHARS_ENV, SymbolNameChars),
         "libctypes" => (libctypes::LIBCTYPES_ENV, LibcTypes),
         "dwarfscopes" => (
@@ -53,6 +54,8 @@ fn binding(name: &str) -> Option<(&'static str, Encoding)> {
             unlace_analysis::dwarf::dwarfenumtypedef::DWARFENUMTYPEDEF_ENV,
             DefaultOn,
         ),
+        "dwarfondemand" => (loadoptions::DWARFONDEMAND_ENV, DefaultOff),
+        "dwarflambda" => (loadoptions::DWARFLAMBDA_ENV, DefaultOff),
         "calltargettype" => (calltargettype::CALLTARGETTYPE_ENV, DefaultOn),
         "macho-arm64e" => (macho_arm64e::MACHO_ARM64E_ENV, DefaultOn),
         "sourcelang" => (sourcelang::SOURCELANG_ENV, SourceLang),

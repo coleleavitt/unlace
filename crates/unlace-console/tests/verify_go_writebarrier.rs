@@ -241,14 +241,16 @@ fn program_store_count(code: &str) -> usize {
     let mut bufvars: Vec<String> = Vec::new();
     for l in &lines {
         if let Some((decl, comment)) = l.split_once("//")
-            && comment.contains("r11") && decl.trim_end().ends_with(';')
-                && let Some(tok) = decl
-                    .trim_end()
-                    .trim_end_matches(';')
-                    .split(|c: char| !c.is_alphanumeric() && c != '_').rfind(|t| !t.is_empty())
-                {
-                    bufvars.push(tok.to_string());
-                }
+            && comment.contains("r11")
+            && decl.trim_end().ends_with(';')
+            && let Some(tok) = decl
+                .trim_end()
+                .trim_end_matches(';')
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .rfind(|t| !t.is_empty())
+        {
+            bufvars.push(tok.to_string());
+        }
     }
     let mut n = 0;
     for (i, l) in lines.iter().enumerate() {

@@ -7,7 +7,7 @@
 //! record for these versions): a `uintptr` count, then per object `int32 off` (from
 //! `varp` when negative, from `argp` otherwise), `int32 size`, `int32 ptrdata`
 //! (negative when a GC program describes the type) and `uint32 gcdataoff` (an offset
-//! from `moduledata.gcdata`, not resolved here). go1.16 and go1.17 store the pointer
+//! from `moduledata.rodata`, resolved by the gopcln header clause). go1.16 and go1.17 store the pointer
 //! map as an absolute pointer and are not read.
 //!
 //! Every length is checked against the image before it is read, and the count is
@@ -27,6 +27,8 @@ pub(super) struct StackObject {
     pub(super) off: i32,
     pub(super) size: i32,
     pub(super) ptrdata: i32,
+    /// Offset of the object's GC bitmap from `moduledata.rodata`.
+    pub(super) gcdataoff: u32,
 }
 
 /// The table at `at`: its count word, then the records. An empty table reads as none.
@@ -49,16 +51,42 @@ pub(super) fn parse(body: &[u8], end: End) -> Option<Vec<StackObject>> {
     if !body.len().is_multiple_of(RECORD) {
         return None;
     }
-    body.as_chunks::<RECORD>().0.iter()
+    body.as_chunks::<RECORD>()
+        .0
+        .iter()
         .map(|r| {
             let size = rd_u32(&r[4..], end) as i32;
             (size >= 0).then(|| StackObject {
                 off: rd_u32(r, end) as i32,
                 size,
                 ptrdata: rd_u32(&r[8..], end) as i32,
+                gcdataoff: rd_u32(&r[12..], end),
             })
         })
         .collect()
+}
+
+/// The word indices of the pointers in the `ptrdata`-byte prefix of a type, read from
+/// the GC bitmap `bits` that starts at its `gcdataoff`: one bit per pointer-sized word,
+/// least significant bit of each byte first. `ptrdata` zero is a pointer-free type and
+/// a negative one (a GC program) is not read. `None` when the bitmap is too short.
+pub(super) fn pointer_words(bits: &[u8], ptrdata: i32, ptr_size: u8) -> Option<Vec<u32>> {
+    if ptrdata < 0 || ptr_size == 0 {
+        return None;
+    }
+    let words = usize::try_from(ptrdata)
+        .ok()?
+        .div_ceil(usize::from(ptr_size));
+    if bits.len() < words.div_ceil(8) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for i in 0..words {
+        if (bits[i / 8] >> (i % 8)) & 1 == 1 {
+            out.push(u32::try_from(i).ok()?);
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]

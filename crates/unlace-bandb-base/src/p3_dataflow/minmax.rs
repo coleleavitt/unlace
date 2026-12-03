@@ -42,15 +42,54 @@ fn def_binary(data: &Funcdata, vn: VarnodeId, code: OpCode) -> Option<(VarnodeId
     Some((o.get_in(0)?, o.get_in(1)?))
 }
 
-/// Is `s` the sign of `d` smeared over the word, `INT_SRIGHT(d, W - 1)`?
-fn is_sign_smear(data: &Funcdata, s: VarnodeId, d: VarnodeId) -> bool {
+/// `(a, b)` when `vn` is `a - b`: an `INT_SUB`, or the canonical form the
+/// decompiler keeps for it, `a + b * -1` (an `INT_ADD` of `a` and an
+/// `INT_MULT` by all ones).
+fn difference(data: &Funcdata, vn: VarnodeId) -> Option<(VarnodeId, VarnodeId)> {
+    if let Some(pair) = def_binary(data, vn, OpCode::CPUI_INT_SUB) {
+        return Some(pair);
+    }
+    let (x, m) = def_binary(data, vn, OpCode::CPUI_INT_ADD)?;
+    for (a, mv) in [(x, m), (m, x)] {
+        if let Some((y, k)) = def_binary(data, mv, OpCode::CPUI_INT_MULT) {
+            for (b, c) in [(y, k), (k, y)] {
+                if is_all_ones(data, c) {
+                    return Some((a, b));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Is `v` a constant whose every bit is set at its own size (`-1`)?
+fn is_all_ones(data: &Funcdata, v: VarnodeId) -> bool {
+    let Some(c) = data.vbank().get(v) else {
+        return false;
+    };
+    if !c.is_constant() {
+        return false;
+    }
+    let bits = 8 * c.get_size() as u64;
+    let mask = if bits >= 64 {
+        u64::MAX
+    } else {
+        (1u64 << bits) - 1
+    };
+    c.get_offset() & mask == mask
+}
+
+/// Is `s` the sign of `a - b` smeared over the word, `INT_SRIGHT(d, W - 1)` with
+/// `d = a - b`? `d` may be a different `INT_SUB` op on the same operands: the
+/// decompiler keeps the two subtractions of `a - b >> W-1 & a - b` apart.
+fn is_sign_smear(data: &Funcdata, s: VarnodeId, a: VarnodeId, b: VarnodeId) -> bool {
     let Some((src, amount)) = def_binary(data, s, OpCode::CPUI_INT_SRIGHT) else {
         return false;
     };
-    let Some(size) = data.vbank().get(d).map(|v| v.get_size()) else {
+    let Some(size) = data.vbank().get(src).map(|v| v.get_size()) else {
         return false;
     };
-    src == d
+    difference(data, src) == Some((a, b))
         && size > 0
         && data
             .vbank()
@@ -62,9 +101,23 @@ fn is_sign_smear(data: &Funcdata, s: VarnodeId, d: VarnodeId) -> bool {
 fn masked_difference(data: &Funcdata, and: VarnodeId) -> Option<(VarnodeId, VarnodeId)> {
     let (l, r) = def_binary(data, and, OpCode::CPUI_INT_AND)?;
     [(l, r), (r, l)].into_iter().find_map(|(d, s)| {
-        let (a, b) = def_binary(data, d, OpCode::CPUI_INT_SUB)?;
-        is_sign_smear(data, s, d).then_some((a, b))
+        let (a, b) = difference(data, d)?;
+        is_sign_smear(data, s, a, b).then_some((a, b))
     })
+}
+
+/// `(a, b)` when `m` is `-(d & s)` as `INT_MULT(d & s, -1)`: the negated term
+/// of `a + -(d & s)`, the decompiler's form of `a - (d & s)`.
+fn negated_masked_difference(data: &Funcdata, m: VarnodeId) -> Option<(VarnodeId, VarnodeId)> {
+    let (x, k) = def_binary(data, m, OpCode::CPUI_INT_MULT)?;
+    for (and, c) in [(x, k), (k, x)] {
+        if is_all_ones(data, c) {
+            if let Some(pair) = masked_difference(data, and) {
+                return Some(pair);
+            }
+        }
+    }
+    None
 }
 
 /// The builtin id and `(a, b)` operands when `op` is the min or max arithmetic.
@@ -72,10 +125,18 @@ fn minmax_call(data: &Funcdata, op: OpId) -> Option<(uintb, (VarnodeId, VarnodeI
     let o = data.obank().get(op)?;
     let (lhs, rhs) = (o.get_in(0)?, o.get_in(1)?);
     match o.code() {
-        OpCode::CPUI_INT_ADD => [(lhs, rhs), (rhs, lhs)].into_iter().find_map(|(b, and)| {
-            let (a, sub) = masked_difference(data, and)?;
-            (sub == b).then_some((BUILTIN_MIN as uintb, (a, b)))
-        }),
+        OpCode::CPUI_INT_ADD => {
+            let min = [(lhs, rhs), (rhs, lhs)].into_iter().find_map(|(b, and)| {
+                let (a, sub) = masked_difference(data, and)?;
+                (sub == b).then_some((BUILTIN_MIN as uintb, (a, b)))
+            });
+            min.or_else(|| {
+                [(lhs, rhs), (rhs, lhs)].into_iter().find_map(|(a, neg)| {
+                    let (a2, b) = negated_masked_difference(data, neg)?;
+                    (a2 == a).then_some((BUILTIN_MAX as uintb, (a, b)))
+                })
+            })
+        }
         OpCode::CPUI_INT_SUB => {
             let (a, b) = masked_difference(data, rhs)?;
             (a == lhs).then_some((BUILTIN_MAX as uintb, (a, b)))

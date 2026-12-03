@@ -92,6 +92,7 @@ pub mod itabargs;
 mod itabs;
 mod itabtypes;
 mod layout;
+mod maptype;
 pub mod pointermethods;
 mod structorder;
 mod typeglobals;

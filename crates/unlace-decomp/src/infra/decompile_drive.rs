@@ -413,6 +413,14 @@ impl FlowEnvironment for ArchFlowEnv {
     /// (unlace `octeoneffects`) Upstream's ll/sc/sync fixups, registered at
     /// bootstrap like `cortexmpriv`'s, replace their Octeon operation only under
     /// `off`.
+    fn userop_name(&self, userop_index: unlace_base::types::uintb) -> Option<String> {
+        let id = u32::try_from(userop_index).ok()?;
+        self.arch()
+            .userops
+            .get_op(id)
+            .map(|uo| String::from_utf8_lossy(uo.get_name()).into_owned())
+    }
+
     fn is_injected_userop(&self, userop_index: unlace_base::types::uintb) -> bool {
         // C++ `glb->userops.getOp(in0)->getType() == UserPcodeOp::injected`.
         //
@@ -1749,6 +1757,7 @@ fn run_pipeline(arch: &mut Architecture, fd: &mut Funcdata) -> UnlaceResult<int4
         crate::calleeretpurge::seed(arch, fd);
         crate::calleememory::seed(arch, fd);
         crate::honestgaps::seed(arch, fd);
+        crate::evmselectornames::seed(arch, fd);
     }
 }
 
@@ -2773,6 +2782,13 @@ fn decompile_func_full_with_objects_inner(
         if let Some(expop) = arch.symboltab.function_extra_pop_across_scopes(&entry_addr) {
             fd.get_func_proto_mut().set_extra_pop(expop);
         }
+        // (unlace `sppin`) The user's stack-pointer pins for this function's solve.
+        if let Some(space) = entry_addr.get_space().cloned() {
+            for (&off, &delta) in &arch.unlace_tables.get::<crate::spsolve::StackPins>().0 {
+                fd.get_override_mut()
+                    .insert_stack_pin(Address::new(space.clone(), off), delta);
+            }
+        }
         let go_string_input = if arch
             .unlace_options
             .get::<crate::analysisgates::Godwarfsig>()
@@ -2817,7 +2833,21 @@ fn decompile_func_full_with_objects_inner(
                 .cloned();
         }
         // Re-seed the console-mapped symbols (lost when the IR is rebuilt).
-        fd.seed_mapped_symbols(mapped_symbols);
+        let rejected_symbols = fd.seed_mapped_symbols(mapped_symbols);
+        if arch.unlace_options.get::<crate::honestgaps::HonestGaps>().0 {
+            for (name, reason) in rejected_symbols {
+                fd.warning_header(&crate::honestgaps::unmapped_local_text(&name, &reason));
+            }
+        }
+        if arch.unlace_options.get::<crate::honestgaps::HonestGaps>().0 {
+            for text in arch
+                .unlace_tables
+                .get::<crate::honestgaps::RejectedMappings>()
+                .lookup(entry_addr.get_offset())
+            {
+                fd.warning_header(&text);
+            }
+        }
         // Re-seed the usepoint-scoped console symbols (the register-storage
         // `type varnode %REG(pc)` symbols, e.g. retstruct's `tmp`) WITH their use
         // address so `linkSymbol`'s usepoint query binds them at the scoped read.
@@ -2915,6 +2945,10 @@ fn decompile_func_full_with_objects_inner(
         crate::calleememory::seed(arch, &mut fd);
         // (unlace `honestgaps`) The prototypes the load withheld that this function meets.
         crate::honestgaps::seed(arch, &mut fd);
+        // (unlace `apihash`) Hash loops in the fresh p-code, reported behind the option.
+        crate::apihash::seed(arch, &mut fd);
+        // (unlace `evmselectors`) The Solidity dispatcher entries the option names.
+        crate::evmselectornames::seed(arch, &mut fd);
         // Report a pass panic as a per-function failure at the driver boundary.
         let res =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pipeline(arch, &mut fd)));
@@ -4470,6 +4504,7 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
             addresses: Vec::new(),
             split_piece: false,
             storage: Vec::new(),
+            frame_kind: None,
         });
         arg_pos += 1;
     }
@@ -4510,6 +4545,7 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
                 addresses: Vec::new(),
                 split_piece: false,
                 storage: Vec::new(),
+                frame_kind: None,
             });
         }
     }
@@ -4552,8 +4588,21 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
     let first_slot = out.len();
     let mut declared = Vec::new();
     let mut width_only = Vec::new();
+    let hide_frame_kinds = arch
+        .unlace_options
+        .get::<crate::coreoptions::HideFrameKinds>()
+        .0;
     for (off, slot) in fd.frame_slots() {
         if covered.contains(&off) {
+            continue;
+        }
+        if hide_frame_kinds
+            && matches!(
+                slot.kind,
+                crate::funcdata::FrameSlotKind::SavedRegister
+                    | crate::funcdata::FrameSlotKind::ShadowSpace
+            )
+        {
             continue;
         }
         // `$$undefNNNNNNNN` is Ghidra's internal placeholder for an unnamed
@@ -4592,6 +4641,7 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
             addresses: Vec::new(),
             split_piece: false,
             storage: Vec::new(),
+            frame_kind: None,
         });
     }
     let typed = type_filler_slots_from_stores(arch, fd, &mut out, first_slot, &declared);
@@ -4604,6 +4654,41 @@ pub fn extract_variables(arch: &Architecture, fd: &Funcdata) -> Vec<VarInfo> {
     // the printer, which has just printed `fd`.
     let locals = crate::reglocals::register_locals(arch, fd, &out);
     out.extend(locals);
+    // (unlace `hideframekinds`) Every stack-resident row carries the frame-slot kind the layout
+    // gives its offset: callee-saved stash, Win64 shadow space, return address, local or stack
+    // argument. With the option on, stash and shadow rows leave the report.
+    let saved = crate::prologuesaves::callee_saved_stash_offsets(fd);
+    let ptr_size = fd
+        .get_scope_local()
+        .map(|sl| sl.get_space_id().get_addr_size() as i64)
+        .unwrap_or(8);
+    let shadow: i64 = if arch.image_windows_user && arch.archid.starts_with("x86:LE:64") {
+        32
+    } else {
+        0
+    };
+    for v in out.iter_mut() {
+        if v.frame_kind.is_none() {
+            v.frame_kind = v.stack_offset.map(|off| {
+                crate::funcdata::FrameSlotKind::classify_with_layout(off, ptr_size, &saved, shadow)
+            });
+        }
+    }
+    if arch
+        .unlace_options
+        .get::<crate::coreoptions::HideFrameKinds>()
+        .0
+    {
+        out.retain(|v| {
+            !matches!(
+                v.frame_kind,
+                Some(
+                    crate::funcdata::FrameSlotKind::SavedRegister
+                        | crate::funcdata::FrameSlotKind::ShadowSpace
+                )
+            )
+        });
+    }
     out
 }
 
@@ -4725,8 +4810,9 @@ fn fn_budget(arch: &Architecture) -> Option<std::time::Duration> {
 const MEMORY_ONLY_HORIZON: std::time::Duration = std::time::Duration::from_secs(365 * 24 * 3600);
 
 /// (unlace decompile-all watchdog) The per-function error for a budgeted drive
-/// whose memory limit tripped or whose deadline has passed: whatever the
-/// cut-off pipeline left behind is never printed.
+/// whose memory limit tripped or whose deadline has passed. By default the
+/// cut-off pipeline's state is not printed; under the opt-in `budgetgoto`
+/// option the console's `print C` renders the recovered flow as goto blocks.
 fn budget_error(arch: &Architecture) -> Option<UnlaceError> {
     let deadline = arch.unlace_fn_deadline?;
     if let Some(mib) = crate::fnmemory::tripped_limit_mib() {

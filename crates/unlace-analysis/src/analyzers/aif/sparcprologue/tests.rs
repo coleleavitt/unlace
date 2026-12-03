@@ -44,3 +44,22 @@ fn unrelated_constants_and_mismatched_operands_are_not_prefixes() {
         assert!(!matches(sethi, or, save), "{sethi}; {or}; {save}");
     }
 }
+
+#[test]
+fn percent_sigiled_registers_are_the_same_prefix() {
+    assert!(matches(
+        "%hi(0xffffdc00),%g1",
+        "%g1,0x388,%g1",
+        "%sp,%g1,%sp"
+    ));
+    assert!(!matches(
+        "%hi(0xffffdc00),%g1",
+        "%g2,0x388,%g1",
+        "%sp,%g1,%sp"
+    ));
+    assert!(!matches(
+        "%hi(0xffffdc00),%g0",
+        "%g0,0x388,%g0",
+        "%sp,%g0,%sp"
+    ));
+}

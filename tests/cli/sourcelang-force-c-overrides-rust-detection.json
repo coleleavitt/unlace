@@ -39,5 +39,5 @@
   ]
  },
  "notes": "The other direction of the sourcelang override: this rustc fixture detects as Rust (output defaults to rust-language), and `--option sourcelang c` forces the C verdict for the whole run - c-language output, no Rust ABI/no-return handling in the engine.",
- "probe_id": "p-1b1a63343d09"
+ "probe_id": "p-4e53f1f50333"
 }

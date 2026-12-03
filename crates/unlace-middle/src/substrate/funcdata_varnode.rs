@@ -159,6 +159,12 @@ impl Funcdata {
     /// post-order.  A second fixed-point pass re-propagates through `MULTIEQUAL`
     /// loop edges (which the DFS clipped) until the masks settle.
     pub fn calc_nz_mask(&mut self) {
+        self.calc_nz_mask_with(false);
+    }
+
+    /// [`calc_nz_mask`](Self::calc_nz_mask) with the (unlace `nzmknown`) known-bits refinement
+    /// of each op's mask switched by `known_bits` (see [`crate::op::get_nz_mask_known_bits`]).
+    pub fn calc_nz_mask_with(&mut self, known_bits: bool) {
         use unlace_base::address::calc_mask;
         // PcodeOpNode stack: (op, next-slot).
         let alive: Vec<OpId> = self.obank().iter_alive().collect();
@@ -188,7 +194,12 @@ impl Funcdata {
                                     .unwrap_or(false)
                             };
                             let o = self.obank().get(op).expect("calc_nz_mask: stale op");
-                            crate::op::get_nz_mask_local(o, self.vbank(), true, &is_loop_in)
+                            crate::op::refine_nz_mask(
+                                crate::op::get_nz_mask_local(o, self.vbank(), true, &is_loop_in),
+                                o,
+                                self.vbank(),
+                                known_bits,
+                            )
                         };
                         self.vbank_mut()
                             .get_mut(outvn)
@@ -278,7 +289,12 @@ impl Funcdata {
             let nzmask = {
                 let o = self.obank().get(op).expect("calc_nz_mask: stale op");
                 let no_loop = |_s: int4| -> bool { false };
-                crate::op::get_nz_mask_local(o, self.vbank(), false, &no_loop)
+                crate::op::refine_nz_mask(
+                    crate::op::get_nz_mask_local(o, self.vbank(), false, &no_loop),
+                    o,
+                    self.vbank(),
+                    known_bits,
+                )
             };
             let cur = self
                 .vbank()

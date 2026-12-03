@@ -363,8 +363,11 @@ fn panic_message_recovers_string_payload() {
 /// payload built by the standard library).
 #[test]
 fn panic_message_recovers_unwrap_payload() {
-    let payload = std::panic::catch_unwind(|| std::hint::black_box(None::<u8>).unwrap())
-        .expect_err("the closure panics");
+    let payload = std::panic::catch_unwind(|| {
+        let none: Option<u8> = std::hint::black_box(None);
+        none.unwrap()
+    })
+    .expect_err("the closure panics");
     assert!(
         panic_message(payload).contains("called `Option::unwrap()` on a `None` value"),
         "unwrap panics must round-trip their standard-library message"

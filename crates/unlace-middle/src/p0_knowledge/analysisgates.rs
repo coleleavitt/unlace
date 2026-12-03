@@ -418,6 +418,26 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Type eBPF `.maps` definitions from `.BTF` (`btf_types`); default
+    /// **off** — it changes the decompiled output.
+    BtfTypes,
+    "btf_types",
+    "BPF BTF map type recovery pass",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace) Source-line comments from eBPF `.BTF.ext` line info (`btf_lines`);
+    /// default **off** — it adds `file:line` comments to the output.
+    BtfLines,
+    "btf_lines",
+    "BPF .BTF.ext source-line comment pass",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Drop the parameters a `DW_CC_nocall` DWARF subprogram no longer
     /// receives (option `dwarfnocall`).
     Dwarfnocall,
@@ -434,6 +454,15 @@ crate::unlace_flag!(
     "Go DWARF scalar and pointer signatures",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace `dwarfbreglocals`) DWARF stack locals named through a register- or CFA-relative location, and constant locals.
+    Dwarfbreglocals,
+    "dwarfbreglocals",
+    "DWARF register-relative and constant locals",
+    unset: false,
+    shipped: false
 );
 
 crate::unlace_flag!(
@@ -462,6 +491,26 @@ crate::unlace_flag!(
     "DWARF anonymous enums named by their typedef",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace) `dwarfondemand`: import only the DWARF DIEs a definition or a declaration
+    /// reaches; the loader reads `UNLACE_DWARFONDEMAND`.
+    DwarfOnDemand,
+    "dwarfondemand",
+    "DWARF on-demand type import",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace) `dwarflambda`: a DWARF lambda's operator() takes the enclosing function as
+    /// its scope; the loader reads `UNLACE_DWARFLAMBDA`.
+    DwarfLambda,
+    "dwarflambda",
+    "DWARF lambda scopes",
+    unset: false,
+    shipped: false
 );
 
 crate::unlace_flag!(
@@ -540,11 +589,36 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `dwarf_cfa_calib`) Shift DWARF stack-local offsets by the `.eh_frame`
+    /// CFA-RBP delta when the decompiler's resolved stack slots corroborate it; default off.
+    DwarfCfaCalib,
+    "dwarf_cfa_calib",
+    "Calibrate DWARF stack locals by the .eh_frame CFA-RBP delta",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace) Run the object-file analysis passes on a TE or `--raw-image` load
     /// over a rebuilt PE / ELF view of it (`objectview`); default **on**.
     Objectview,
     "objectview",
     "Object-file analysis passes on TE and raw images",
+    unset: false,
+    shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace) Report API-hash loops (`apihash`); default **off**. A block that
+    /// dominates one of its predecessors is a loop header; if that block multiplies
+    /// by 33 it is a DJB2 hint, and if it holds a rotate idiom (shift right, shift
+    /// left, or) it is a ROR13 hint. Each finding becomes a warning on the function.
+    /// Only the header block's own operations are read, so the check is conservative.
+    /// The recognizer is `unlace_decomp::apihash::loops`. Default-off ⇒ no
+    /// warnings, and every parity gate is byte-identical.
+    ApiHash,
+    "apihash",
+    "API-hash loop hint",
     unset: false,
     shipped: true
 );
@@ -1016,6 +1090,17 @@ crate::unlace_flag!(
     shipped: false
 );
 
+crate::unlace_flag!(
+    /// (unlace `pdbunify`) Give same-shape structs one name across the PE siblings of
+    /// an image, with the sibling-first canonical name; default **off**. Read inside the
+    /// `pdbtypes` pass, so it does nothing without `pdbtypes`.
+    Pdbunify,
+    "pdbunify",
+    "PDB cross-module struct names",
+    unset: false,
+    shipped: false
+);
+
 /// (unlace `flowmode`) Paint ARM decode modes the flow proves (`on`), also past calls proven to return (`after_call`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlowMode {
@@ -1157,6 +1242,40 @@ impl crate::optionset::UnlaceOption for GoPcln {
             GoPcln { on, lines },
             format!("Go pclntab source positions turned {state}"),
         ))
+    }
+}
+
+/// (unlace `noretrules`) The no-return rename rule file read at `load file`, given per
+/// run. `off` clears it, including `UNLACE_NORET_RULES` and `--noret-rules`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoRetRules(pub Option<std::path::PathBuf>);
+
+impl crate::optionset::UnlaceOption for NoRetRules {
+    const NAME: &'static str = "noretrules";
+    crate::unlace_option_id!();
+
+    fn unset() -> Self {
+        NoRetRules(None)
+    }
+
+    fn shipped() -> Self {
+        NoRetRules(None)
+    }
+
+    fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
+        match value {
+            "off" => Ok((
+                NoRetRules(None),
+                "no-return rename rules cleared".to_string(),
+            )),
+            "" => Err(unlace_base::error::UnlaceError::parse(
+                "noretrules expects a rule file path or off",
+            )),
+            path => Ok((
+                NoRetRules(Some(std::path::PathBuf::from(path))),
+                format!("no-return rename rules read from {path}"),
+            )),
+        }
     }
 }
 
@@ -1393,4 +1512,15 @@ crate::unlace_flag!(
     "function-level no-return verdict",
     unset: false,
     shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace `peforwardnames`) Annotate each reference to a PE import slot whose
+    /// imported name an in-image name forwarder re-points: the landing symbol as a
+    /// comment, with no rename; default off, needs the Listing.
+    PeForwardNames,
+    "peforwardnames",
+    "PE import slots annotated with their in-image forwarder's landing name",
+    unset: false,
+    shipped: false
 );

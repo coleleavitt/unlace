@@ -354,40 +354,42 @@ fn canon_switch_var(data: &Funcdata, mut vn: VarnodeId) -> CanonSwitchVar {
         }
         if oc == OpCode::CPUI_SUBPIECE
             && let Some(in1) = op_in(data, def, 1)
-                && vn_is_constant(data, in1) && vn_offset(data, in1) == 0 {
-                    match op_in(data, def, 0) {
-                        Some(v) => {
-                            let input_size = vn_size(data, v);
-                            let output_size = vn_size(data, vn);
-                            if input_size < output_size {
-                                evidence_ambiguous = true;
-                            } else if input_size > output_size {
-                                // Keep peeling to the common source so this
-                                // comparison remains the structural cascade head,
-                                // but do not claim that a low-byte projection is
-                                // interchangeable with the wider value.  Strict
-                                // label recovery cannot encode the projection in
-                                // its address-only restart record and therefore
-                                // fails closed on this evidence.  Option-off
-                                // recovery deliberately ignores evidence flags and
-                                // retains the historical peel.
-                                evidence_ambiguous = true;
-                                extension_barrier = true;
-                            }
-                            vn = v;
-                            continue;
-                        }
-                        None => {
-                            evidence_ambiguous = true;
-                            return CanonSwitchVar {
-                                var: vn,
-                                effective_size,
-                                extension_signedness,
-                                evidence_ambiguous,
-                            };
-                        }
+            && vn_is_constant(data, in1)
+            && vn_offset(data, in1) == 0
+        {
+            match op_in(data, def, 0) {
+                Some(v) => {
+                    let input_size = vn_size(data, v);
+                    let output_size = vn_size(data, vn);
+                    if input_size < output_size {
+                        evidence_ambiguous = true;
+                    } else if input_size > output_size {
+                        // Keep peeling to the common source so this
+                        // comparison remains the structural cascade head,
+                        // but do not claim that a low-byte projection is
+                        // interchangeable with the wider value.  Strict
+                        // label recovery cannot encode the projection in
+                        // its address-only restart record and therefore
+                        // fails closed on this evidence.  Option-off
+                        // recovery deliberately ignores evidence flags and
+                        // retains the historical peel.
+                        evidence_ambiguous = true;
+                        extension_barrier = true;
                     }
+                    vn = v;
+                    continue;
                 }
+                None => {
+                    evidence_ambiguous = true;
+                    return CanonSwitchVar {
+                        var: vn,
+                        effective_size,
+                        extension_signedness,
+                        evidence_ambiguous,
+                    };
+                }
+            }
+        }
         return CanonSwitchVar {
             var: vn,
             effective_size,
@@ -654,9 +656,10 @@ fn analyze_cmp(data: &Funcdata, bl: BlockId) -> CmpNode {
         // ZEXT+SLESS and SEXT+LESS are ambiguous once the tree is erased, so the
         // detector fails closed instead of promoting a switch with wrong labels.
         if let Some(extension_signedness) = canon.extension_signedness
-            && extension_signedness != opcode_signedness {
-                res.evidence_ambiguous = true;
-            }
+            && extension_signedness != opcode_signedness
+        {
+            res.evidence_ambiguous = true;
+        }
         res.range_signedness = Some(opcode_signedness);
 
         // Normalize to angr's "gt-form" so recover_cascade can classify a range
@@ -1310,9 +1313,10 @@ impl ActionLowerSwitchDetect {
                     _ => continue,
                 };
                 if let Some(sc) = cmpmap.get(&s)
-                    && sc.var == Some(swvar) {
-                        is_child.insert(s);
-                    }
+                    && sc.var == Some(swvar)
+                {
+                    is_child.insert(s);
+                }
             }
         }
         let spine: BTreeSet<BlockId> = cmpmap

@@ -694,3 +694,59 @@ fn partial_copy_shadow_reads_zero_above_bit_63_of_a_wide_constant() {
     assert!(!fd.varnode_partial_copy_shadow(low8, low16, 8));
     assert!(!fd.varnode_partial_copy_shadow(low8, zero16, 8));
 }
+
+#[test]
+fn frame_slot_kind_offset_rule_without_layout() {
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(-8, 8, &[], 0),
+        FrameSlotKind::Local
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(0, 8, &[], 0),
+        FrameSlotKind::ReturnAddress
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(7, 8, &[], 0),
+        FrameSlotKind::ReturnAddress
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(8, 8, &[], 0),
+        FrameSlotKind::StackArg
+    );
+}
+
+#[test]
+fn frame_slot_kind_saved_register_wins_over_sign_rule() {
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(-16, 8, &[-16], 0),
+        FrameSlotKind::SavedRegister
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(0, 8, &[0], 0),
+        FrameSlotKind::SavedRegister
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(-16, 8, &[-8], 0),
+        FrameSlotKind::Local
+    );
+}
+
+#[test]
+fn frame_slot_kind_shadow_region_is_above_return_address() {
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(8, 8, &[], 32),
+        FrameSlotKind::ShadowSpace
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(39, 8, &[], 32),
+        FrameSlotKind::ShadowSpace
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(40, 8, &[], 32),
+        FrameSlotKind::StackArg
+    );
+    assert_eq!(
+        FrameSlotKind::classify_with_layout(8, 8, &[], 0),
+        FrameSlotKind::StackArg
+    );
+}

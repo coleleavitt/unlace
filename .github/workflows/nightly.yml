@@ -18,7 +18,8 @@ name: Nightly
 # become the next night's baseline.
 
 # Scheduled at 07:17 UTC. The decbench arm compares against last night's build; until a scheduled
-# run has left one, scripts/nightly/previous.sh falls back to the latest release.
+# run has left one, scripts/nightly/previous.sh falls back to the latest release, or with no
+# release to tonight's own build.
 on:
   schedule:
     - cron: "17 7 * * *"
@@ -74,12 +75,13 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # gcc and clang build the x86_64 rows; qemu-user runs the aarch64 rows; binutils supplies
-      # nm and objcopy (run.py falls back from llvm-nm and llvm-objcopy to them).
-      - name: Install gcc, clang, qemu-user and binutils
+      # gcc and clang build the x86_64 rows; qemu-user runs the aarch64 rows. llvm supplies
+      # llvm-nm and llvm-objcopy, which read the aarch64 objects; the runner's x86-only
+      # binutils objcopy cannot, and every aarch64 row failed setup with it.
+      - name: Install gcc, clang, llvm, qemu-user and binutils
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q gcc clang qemu-user binutils
+          sudo apt-get install -y -q gcc clang llvm qemu-user binutils
 
       # The aarch64 rows link with zig's cc. Pinned to the release the baseline was recorded with
       # (notes/semantic-results.md).
@@ -211,7 +213,7 @@ jobs:
           echo "RUST_JOERN_REV=$RUST_JOERN_REVISION" >> "$GITHUB_ENV"
 
       - name: Fetch last night's results and build
-        run: bash scripts/nightly/previous.sh prev base
+        run: bash scripts/nightly/previous.sh prev base build
 
       - name: Restore the dataset sample
         uses: actions/cache@v4

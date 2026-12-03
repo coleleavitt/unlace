@@ -437,8 +437,7 @@ impl CircleRange {
         if self.isempty {
             return 0;
         }
-        
-        
+
         if self.left < self.right {
             (self.right - self.left) / (self.step as uintb)
         } else {
@@ -1247,39 +1246,38 @@ impl CircleRange {
                     return false;
                 }
             }
-            OpCode::CPUI_INT_SRIGHT
-                if self.step == 1 => {
-                    let mut rightb = calc_mask(in_size);
-                    // C++ (rangeutil.cc:975): `rightb >> (val + 1)`. `val` is a
-                    // uintb; `val+1` may wrap and the x86 shift masks the count
-                    // mod 64, so use wadd for the count and wshr for the shift.
-                    let mut leftb = rightb.wshr(val.wadd(1) as u32);
-                    rightb ^= leftb; // Smallest negative possible (rangeutil.cc:976)
-                    leftb = leftb.wadd(1); // Biggest positive (+1) possible (rangeutil.cc:977; wraps for full mask)
-                    if ((self.left >= leftb)
-                        && (self.left <= rightb)
-                        && (self.right >= leftb)
-                        && (self.right <= rightb)
-                        && (self.left >= self.right))
-                        || (self.left == self.right)
-                    {
-                        // covers everything in range of shift
-                        self.left = 0;
-                        self.right = 0;
-                    } else {
-                        if (self.left > leftb) && (self.left < rightb) {
-                            self.left = leftb;
-                        }
-                        if (self.right > leftb) && (self.right < rightb) {
-                            self.right = rightb;
-                        }
-                        self.left = (self.left.wshl(val as u32)) & self.mask;
-                        self.right = (self.right.wshl(val as u32)) & self.mask;
-                        if self.left == self.right {
-                            self.isempty = true;
-                        }
+            OpCode::CPUI_INT_SRIGHT if self.step == 1 => {
+                let mut rightb = calc_mask(in_size);
+                // C++ (rangeutil.cc:975): `rightb >> (val + 1)`. `val` is a
+                // uintb; `val+1` may wrap and the x86 shift masks the count
+                // mod 64, so use wadd for the count and wshr for the shift.
+                let mut leftb = rightb.wshr(val.wadd(1) as u32);
+                rightb ^= leftb; // Smallest negative possible (rangeutil.cc:976)
+                leftb = leftb.wadd(1); // Biggest positive (+1) possible (rangeutil.cc:977; wraps for full mask)
+                if ((self.left >= leftb)
+                    && (self.left <= rightb)
+                    && (self.right >= leftb)
+                    && (self.right <= rightb)
+                    && (self.left >= self.right))
+                    || (self.left == self.right)
+                {
+                    // covers everything in range of shift
+                    self.left = 0;
+                    self.right = 0;
+                } else {
+                    if (self.left > leftb) && (self.left < rightb) {
+                        self.left = leftb;
+                    }
+                    if (self.right > leftb) && (self.right < rightb) {
+                        self.right = rightb;
+                    }
+                    self.left = (self.left.wshl(val as u32)) & self.mask;
+                    self.right = (self.right.wshl(val as u32)) & self.mask;
+                    if self.left == self.right {
+                        self.isempty = true;
                     }
                 }
+            }
             _ => return false,
         }
         true
@@ -2665,10 +2663,11 @@ impl ValueSetSolver {
                         .unwrap_or(false);
                     if indirect_as_copy || ind_store {
                         if let Some(in_vn) = fd.obank().get(op).and_then(|o| o.get_in(0))
-                            && !self.value_set_map.contains_key(&in_vn) {
-                                self.new_value_set(fd, in_vn, 0);
-                                worklist.push(in_vn);
-                            }
+                            && !self.value_set_map.contains_key(&in_vn)
+                        {
+                            self.new_value_set(fd, in_vn, 0);
+                            worklist.push(in_vn);
+                        }
                     } else {
                         let idx = self.value_set_map[&vn];
                         self.value_nodes[idx].set_full(vn_size);
@@ -2898,10 +2897,11 @@ impl ValueSetSolver {
 
         if fd.vbank().get(vn).map(|v| v.is_written()).unwrap_or(false)
             && let Some(&vidx) = self.value_set_map.get(&vn)
-                && self.value_nodes[vidx].op_code == OpCode::CPUI_MULTIEQUAL {
-                    // Leave landmark for widening.
-                    self.value_nodes[vidx].add_landmark(type_code, range.clone());
-                }
+            && self.value_nodes[vidx].op_code == OpCode::CPUI_MULTIEQUAL
+        {
+            // Leave landmark for widening.
+            self.value_nodes[vidx].add_landmark(type_code, range.clone());
+        }
         let descend: Vec<OpId> = fd
             .vbank()
             .get(vn)
@@ -3187,11 +3187,12 @@ impl ValueSetSolver {
                     _ => None,
                 };
                 if let Some(lo) = last_op
-                    && fd.obank().get(lo).map(|o| o.code()) == Some(OpCode::CPUI_CBRANCH) {
-                        final_marks.insert(split_point);
-                        // Try to generate constraints from this splitPoint.
-                        self.constraints_from_cbranch(fd, lo, read_marked);
-                    }
+                    && fd.obank().get(lo).map(|o| o.code()) == Some(OpCode::CPUI_CBRANCH)
+                {
+                    final_marks.insert(split_point);
+                    // Try to generate constraints from this splitPoint.
+                    self.constraints_from_cbranch(fd, lo, read_marked);
+                }
             }
         }
     }
@@ -3617,16 +3618,17 @@ impl ValueSetSolver {
                 break; // Quit if max iterations exceeded
             }
             if let Some(ph) = self.part_head[cur]
-                && Some(ph) != cur_component {
-                    component_stack.push(ph);
-                    cur_component = Some(ph);
-                    self.record_storage[ph].is_dirty = false;
-                    // Reset component counter upon entry.
-                    if let Some(start) = self.record_storage[ph].start_node {
-                        self.value_nodes[start].count =
-                            widener.determine_iteration_reset(&self.value_nodes[start]);
-                    }
+                && Some(ph) != cur_component
+            {
+                component_stack.push(ph);
+                cur_component = Some(ph);
+                self.record_storage[ph].is_dirty = false;
+                // Reset component counter upon entry.
+                if let Some(start) = self.record_storage[ph].start_node {
+                    self.value_nodes[start].count =
+                        widener.determine_iteration_reset(&self.value_nodes[start]);
                 }
+            }
             if let Some(comp) = cur_component {
                 if self.iterate_node(fd, cur, widener) {
                     self.record_storage[comp].is_dirty = true;
@@ -3673,12 +3675,13 @@ impl ValueSetSolver {
             let slot = self.read_nodes[&rop].slot;
             let in_vn = fd.obank().get(rop).and_then(|o| o.get_in(slot));
             if let Some(vn) = in_vn
-                && let Some(&idx) = self.value_set_map.get(&vn) {
-                    let node = self.value_nodes[idx].clone();
-                    if let Some(read) = self.read_nodes.get_mut(&rop) {
-                        read.compute_from(&node);
-                    }
+                && let Some(&idx) = self.value_set_map.get(&vn)
+            {
+                let node = self.value_nodes[idx].clone();
+                if let Some(read) = self.read_nodes.get_mut(&rop) {
+                    read.compute_from(&node);
                 }
+            }
         }
     }
 }
@@ -3717,9 +3720,10 @@ impl ValueSetGraph for IrValueSetGraph<'_> {
         for op in descend {
             if let Some(o) = self.fd.obank().get(op)
                 && let Some(out_vn) = o.get_out()
-                    && let Some(&idx) = self.map.get(&out_vn) {
-                        out.push(idx);
-                    }
+                && let Some(&idx) = self.map.get(&out_vn)
+            {
+                out.push(idx);
+            }
         }
         out
     }

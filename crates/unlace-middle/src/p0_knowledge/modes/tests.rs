@@ -199,6 +199,7 @@ fn aggressive_carries_every_default_off_option() {
         "protoorder",
         "stackalias",
         "stackviews",
+        "hideframekinds",
         "bejoin",
         "mixedtailret",
         "varargsharedfloat",
@@ -220,9 +221,15 @@ fn aggressive_carries_every_default_off_option() {
         // anyway, so preset membership would buy nothing there and has not been
         // measured on them. Flip it into the preset with that measurement.
         "lazyfuncs",
-        // `pdblines` is `dwarf_lines` for a `.pdb`: a comment per source
-        // line.
+        // `pdblines` is `dwarf_lines` for a `.pdb`, and `btf_lines` for an eBPF
+        // object's `.BTF.ext`: a comment per source line.
         "pdblines",
+        "btf_lines",
+        // `typewitness` prints a comment per weighed type vote and `spsolveloop`
+        // retries a failed x86-32 stack solve: both are aids for comparing with
+        // the default, not readings the preset should pick.
+        "typewitness",
+        "spsolveloop",
         // `libgccsigs` costs a SPARC32 caller that returns arithmetic on
         // the `__divdi3` quotient its low word or its whole return (see its
         // catalog row), so the preset must not turn it on.
@@ -285,6 +292,8 @@ fn aggressive_carries_every_default_off_option() {
     const UNEVALUATED: &[&str] = &[
         // `ptrfromlocal` (Hex-Rays printer survey row 1) is measured in its own sweep.
         "ptrfromlocal",
+        // `ptrfromscaled` (issue #1356) is measured in its own run-lane sweep before a preset or default decision.
+        "ptrfromscaled",
         // `lvarvote` (issue #1244) changes only conflicting locals; its preset membership waits on a decbench sweep.
         "lvarvote",
         // `charnum`, `constright` and `signeddec` (the Hex-Rays printer survey,
@@ -329,6 +338,7 @@ fn aggressive_carries_every_default_off_option() {
         "addrcompare",
         "sfofxor",
         "mbawide",
+        "mbaoracle",
         // P8 goto quality (changes structured control flow).
         "gotochain",
         "irreduciblesplit",
@@ -353,6 +363,8 @@ fn aggressive_carries_every_default_off_option() {
         "calleesaved",
         // `coalescecap` (issue #1225) is a speed cap, measured in its own sweep.
         "coalescecap",
+        // `callargalias` (issue 871) is a heuristic bound, measured in its own sweep.
+        "callargalias",
         // `swiftcallers` lands unmeasured; its Toyota/Perplexity sweep decides.
         "swiftcallers",
         // `calleeargsmsvc` landed on hand-built MSVC-shape fixtures only.
@@ -364,6 +376,8 @@ fn aggressive_carries_every_default_off_option() {
         // `dwarfglobaltypes` was turned off by default in its own branch after
         // landing; it has no preset sweep yet.
         "dwarfglobaltypes",
+        // `dwarfbreglocals` lands default off; its preset decision waits on a run.
+        "dwarfbreglocals",
         // Stack-address liveness can be incidental; synthetic regressions and
         // a local speed measurement do not justify a broad preset flip.
         "stackaddrargtrial",
@@ -414,6 +428,55 @@ fn aggressive_carries_every_default_off_option() {
         // `taintcheck` (unlace#1309) is report-only and landed unmeasured on a sweep;
         // preset membership would add warnings to every aggressive decompile.
         "taintcheck",
+        // Default-off options that landed without a preset entry and no
+        // measurement yet (found by the aggressive_carries_every_default_off_option
+        // check on main). Preset membership waits on a sweep for each one.
+        "fsreadintrin",
+        "stringhashcase",
+        "deflatten",
+        "budgetgoto",
+        "straightenpairs",
+        "loopexitmerge",
+        "regionifthenfalse",
+        "guardgotosites",
+        "cpplambda",
+        "btf_types",
+        "apihash",
+        "peforwardnames",
+        "pdbunify",
+        "dwarfondemand",
+        "cmovswitch",
+        "sysveightbyte",
+        "nzmknown",
+        // Default-off options added after the list above, with no preset entry
+        // and no measurement yet. Preset membership waits on a sweep for each.
+        "riscvcsr",
+        "domemit",
+        "protorank",
+        "dwarf_cfa_calib",
+        "spsolvewrite",
+        "itaniumthrowfold",
+        "lua",
+        // `regionorphanjoin` (P8 goto quality) reorders region joins for goto
+        // quality; its preset membership waits on a goto-quality corpus sweep.
+        "regionorphanjoin",
+        // `godeferexit` (P9 warning style) prints Go deferred calls at returns; its
+        // preset membership waits on a Go corpus sweep and a speed measurement.
+        "godeferexit",
+        // `catchsplit` (issue unlace-1313) splits a multi-clause catch header per
+        // clause; its preset membership waits on a C++ corpus sweep.
+        "catchsplit",
+        // `copyaddrarith` (issue unlace-1224) is a COPY-merge judgement; its preset
+        // membership waits on a corpus sweep.
+        "copyaddrarith",
+        // `registerpairs` (issue #1170) and `objwiden` (issue #1246) retype values
+        // and whole objects; preset membership waits on a corpus sweep for each.
+        "registerpairs",
+        "objwiden",
+        // `dtorcall` and `dwarflambda` respell C++ destructor calls and -g lambda
+        // names; preset membership waits on a C++ corpus sweep.
+        "dtorcall",
+        "dwarflambda",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

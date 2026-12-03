@@ -374,7 +374,20 @@ pass with inference live.
    and marks the pass "changed".
 
 The transfer functions are the heart. COPY/MULTIEQUAL/INDIRECT propagate
-identity (input↔output only); the unsigned comparisons propagate input↔input;
+identity (input↔output only), except from an input flagged `spacebase` (a
+stack pointer register value, `Funcdata::spacebase`), which upstream turns into
+a pointer to an unknown byte so the `TypeSpacebase` pointer does not spread.
+*(unlace)* That replacement is made only when the input's type is the raw
+spacebase pointer (its pointee `TYPE_SPACEBASE`) or no pointer at all
+(`crates/unlace-bandb-core/src/p5_types/coreaction_infertypes.rs
+(carried_through_marker)`); a stack pointer value `PTRSUB` already resolved to a
+pointer to a local keeps that type, as it does through PTRSUB and INT_ADD
+(`propagate_add_in2_out`). The case is `p = n >= 16 ? alloca(n * 8) : buf` when
+clang merges `p` in the stack pointer register itself (`mov rsp, rax`): the
+MULTIEQUAL output used to be typed `undefined1 *`, which made the stack layout
+read the indexed store `p[j & 3] = 3` as a byte array at `buf` and split `buf`
+into two scalars, while the A64 build of the same function, merged in `x0`, got
+`int8 buf[4]`. The unsigned comparisons propagate input↔input;
 the *signed* comparisons propagate only `TYPE_INT` ("only propagate signed
 things" — a pointer compared signed must not become signed); `INT_ADD`
 propagates a pointer across the add while accounting for the constant offset;
@@ -531,6 +544,12 @@ walk (`unlace_ptrfromuse::pointer_from_local_use`) to a pointer-width value a `C
 and the walk finds a memory-base use and no refusing use, a `void *` candidate is folded by
 `type_order` (`folds_over`). A pointer, float or composite vote keeps its type.
 
+With `option ptrfromscaled on` (default off), the `ptrfromuse` walk passes through an `INT_ADD`
+whose variable addend is a scaled index (`INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
+k > 1), so `base + (i << 2)` reaches the LOAD or STORE it feeds and the parameter can be a pointer.
+Upstream treats that variable addend as neutral. A constant offset added to the scaled index
+(`base + (i * 24 + 8)`) is looked through, so the walk still reaches the LOAD or STORE.
+
 With `option lvarvote on` (default off), a local whose votes disagree is decided by a weighted
 ballot instead of the `type_order` fold. `get_local_type` collects one vote per op that writes the
 Varnode (its output type) and one per op that reads it (its `input_type_local`). When every vote is
@@ -538,9 +557,10 @@ Varnode (its output type) and one per op that reads it (its `input_type_local`).
 (`crates/unlace-bandb-core/src/p5_types/lvarvote.rs`) groups equal votes and ranks the groups: an
 unknown type loses to a known one; then the group the most votes support (a vote supports the groups it
 converts to without loss, so two integers of one width support each other); then the group's own vote
-count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The
-signed/unsigned majority and the pointer-first preference of the original ballot are not ported, so
-signedness stays with `typevote` and propagation.
+count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
+class, only pointer groups stay in the ballot. Its `not_pointer` evidence hint is not carried (it comes from the
+uses, not the votes), so any competing pointer vote wins. The signed/unsigned majority is ported too: an integer
+winner takes the signedness most same-width integer votes state, and a tie keeps the winner's own type.
 
 When `ptrfromuse` is `byte` or `void` (shipped `void`),
 `crates/unlace-bandb-core/src/p5_types/ptrfromuse.rs
@@ -1943,7 +1963,11 @@ member is passed that way all the time, and refusing it was measured to cost
 index and nothing else (`return a[2];`) is indistinguishable from a getter and
 does become a one-field record; its C is still exact. The same closed function also gets
 one more propagation pass when it has such a candidate and its main loop would
-end on the pass that first typed it (`wants_settle_pass`): the plateau flag is
+end on the pass that first typed it (`wants_settle_pass`). A candidate of two or
+more fields asks for that pass too, closed or not: an open function (an exported
+entry, a function reached through a pointer) whose two-field record is typed by its
+first pass alone otherwise never settles, and `ccw_mixed` (`prefersplit.toml`) is
+that case: the plateau flag is
 set only by a pass that changes nothing, and a short getter's loop ends before a
 second pass runs, so without it the synthesizer is never offered the function at
 all. A one-field record answers only for its own shape in the ledger below, and
@@ -4601,12 +4625,16 @@ reads hang on it. Merge copies added after type inference start untyped, so a
 parameter printed `unsigned int a1` read as `(unsigned int)a1 >> 0x18`; voted,
 it reads `a1 >> 0x18`. The variables left undefined are union pieces,
 odd-sized (3, 5, 6, 7 byte) values and returned values. When a variable gets
-both signed and unsigned votes, `UNLACE_TYPEVOTE_TRACE=1` prints the witness
-that separates the two readings: the sign bit of its width, which reads
-negative signed and large positive unsigned, with the side the vote chose. That
-witness is fixed by construction, not searched, and the dump changes no output.
-Searching the candidate widths for a witness, and explaining a choice made by
-another pass, are not yet done.
+both signed and unsigned votes, or a float and an integer reading, the vote keeps
+the witness that separates the two readings. `p5_types/typewitness.rs` finds it
+by scanning edge values of the width (zero, one, the sign bit and its neighbours,
+all ones) for the first value on which the readings disagree: the sign bit for
+signed against unsigned, and the bit pattern of one for a float against a signed
+integer (a denormal float against the integer one). Each witness is filed in a
+run ledger (`VOTE_RECORDS`, one per thread, in `typevote.rs`) with the function, the
+high variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
+output. Explaining a choice made by another pass (an MBA candidate or a type
+pass), and writing the ledger into the printed output, are not yet done.
 
 ### Signedness shadow solve (`typeshadow.rs`, measure only)
 
@@ -4614,6 +4642,7 @@ another pass, are not yet done.
 high carries a set of signedness facts: a signed comparison, division, remainder,
 arithmetic shift, `SEXT`, or carry intrinsic demands signed of the value it reads;
 an unsigned comparison, division, remainder, logical shift, or `ZEXT` demands unsigned.
+A load or store address, and the base of `PTRADD` or `PTRSUB`, demands pointer.
 `COPY`, `MULTIEQUAL`, and same-width `+ - * & | ^ 2COMP NEGATE` join the highs of their
 operands and result, and each connected class takes the union of its facts. Unnamed
 highs take part in the solve, since they carry facts to the named highs they print into.
@@ -4624,3 +4653,39 @@ classifies the pair as `Agree`, `VoteVetoed`, `SolverMissed`, `VoteMissed`, or
 decision waits for a measurement of these counts over the corpus. Pointer-ness is
 not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
 as `Conflict`.
+
+(unlace) **A float value carried by a bit-copy.** `global_read` and `argument_vote` in `crates/unlace-bandb-core/src/p5_types/floatreg.rs` follow a value through `COPY` and through `SUBPIECE(x, 0)` of an `INT_ZEXT` of a same-width source (`movq xmm0, rax` is `xmm0 = zext(rax)`, and a double the call takes from `xmm0` is `SUBPIECE(xmm0, 0)`). Both ops copy the source's bits unchanged, so the float vote reaches the register's real source. A `SUBPIECE` at any other offset, or one whose source width differs, stops the walk.
+||||||| 391191adc8
+`Flip`. It changes no declaration and no output, and takes no option. A flip
+decision waits for a measurement of these counts over the corpus. Pointer-ness is
+not a lattice yet, so a pointer compared unsigned and offset by a signed index reads
+as `Conflict`.
+
+`Flip`. A class that holds a pointer fact is `Solved::Pointer` and absorbs the integer
+facts that join it; the pointer class agrees with a vote that names no signedness and
+flips against one that does. It changes no declaration and no output, and takes no
+option. With `UNLACE_TYPESHADOW` set, `typeshadow::trace_report` prints one count line
+per function to stderr (`summary_line`), called from `PrintC::emit_function_body`. A
+flip decision waits for a measurement of these counts over the corpus. A pointer
+compared unsigned and offset by a signed index reads as `Pointer`, not `Conflict`; the
+index's signedness is not recovered. Whether this beats the vote is the open measurement.
+
+
+## PDB cross-module struct names (`pdbunify`, default off)
+
+With `pdbtypes` on and `pdbunify` on, the `pdbtypes` pass also reads the PE siblings beside the image
+(the other `.dll` and `.exe` files in its directory: at most 64, each at most 256 MiB, in file-name order).
+Each sibling whose own `.pdb` passes the fingerprint gate contributes its complete struct types. The first
+name a structural shape hash gets is the canonical name for that shape (`shape_hash` in
+`analyzers/pdb/pdbshape.rs`: field names, offsets and nested shapes count, the struct's own name does not).
+The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
+name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
+judgement call and ships default off. Without `pdbtypes` it does nothing.
+
+### Whole-object retyping (`objectwiden.rs`, default off)
+
+A global or frame object that is read or written past its declared size, or through a variable index, is retyped as a whole: an array of its access size, an array of structs when the accesses repeat with a common period, or a struct with one `fld_N` member per distinct offset and `_BYTE[n]` filler for the holes. The rules are the Hex-Rays object widening (`sub_27E790` records the accesses, `sub_27AE10` synthesizes the type, `sub_27BC20` decides whether to take it).
+
+The pure rules live in `p5_types/objectwiden.rs`: `AccessMap`, `synthesize`, `widen` and the acceptance step, over plain access records. They are behind the `objwiden` option, which is **off by default**, and nothing calls them yet, so the option changes no output. The collection step (walking loads and stores on constant global addresses and frame offsets) and the reader that makes a retyped global visible to the printer are not written; the option stays off until both are, and until the datatests (675/675) and the stage corpus show no change with it off.
+
+Deviations from the origin port: a struct's size is the end of its last member, without alignment padding; arrays of structs are accepted.

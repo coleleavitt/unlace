@@ -7,6 +7,7 @@
 //! `tests/cli/defined-payload-function-loses.json`.
 
 use super::*;
+use crate::dtype::type_class;
 
 use std::rc::Rc;
 use unlace_base::space::{AddrSpace, spacetype};
@@ -56,6 +57,7 @@ fn trial(sp: &Rc<AddrSpace>, off: u64, vn: u64) -> BodyTrial {
         caller_checked: true,
         caller_active: false,
         caller_constant: false,
+        class: type_class::TYPECLASS_GENERAL,
     }
 }
 
@@ -70,6 +72,7 @@ fn barren(sp: &Rc<AddrSpace>, off: u64) -> BodyTrial {
         caller_checked: true,
         caller_active: false,
         caller_constant: false,
+        class: type_class::TYPECLASS_GENERAL,
     }
 }
 
@@ -207,6 +210,35 @@ fn a_live_register_in_front_of_the_run_is_refused() {
     let trials = vec![trial(&reg, 0x30, 1), trial(&reg, 0x38, 9)];
     let entries = vec![loc(&reg, 0x30), loc(&reg, 0x38), loc(&reg, 0x10)];
     assert_eq!(plan_from_body(&trials, &entries, &live), Some(vec![0]));
+}
+
+/// A written register of another class in front of the run is no position of
+/// the run's class: x86-64 SysV `movdqu (%rsi),%xmm1; movups %xmm1,(%rdi); jmp
+/// use` copies a struct through `xmm1`, whose trial the model lists before
+/// `rdi`, and `use` still takes `rdi` as its first argument (#1834).  A
+/// written register of the run's own class still refuses, and so does a
+/// written float register in front of a float run.
+#[test]
+fn a_written_register_of_another_class_in_front_of_the_run_is_skipped() {
+    let reg = reg_space();
+    let float = |off, vn| BodyTrial {
+        class: type_class::TYPECLASS_FLOAT,
+        ..trial(&reg, off, vn)
+    };
+    let entries = vec![
+        loc(&reg, 0x1200),
+        loc(&reg, 0x1240),
+        loc(&reg, 0x38),
+        loc(&reg, 0x30),
+    ];
+    let live = body(&[0x38], &[0x30], true);
+    let trials = vec![float(0x1240, 9), trial(&reg, 0x38, 1)];
+    assert_eq!(plan_from_body(&trials, &entries, &live), Some(vec![1]));
+    let trials = vec![trial(&reg, 0x1240, 9), trial(&reg, 0x38, 1)];
+    assert_eq!(plan_from_body(&trials, &entries, &live), None);
+    let live = body(&[0x1240], &[0x30], true);
+    let trials = vec![float(0x1200, 9), float(0x1240, 1)];
+    assert_eq!(plan_from_body(&trials, &entries, &live), None);
 }
 
 /// The register section ends at the stack: a caller-relative slot is not

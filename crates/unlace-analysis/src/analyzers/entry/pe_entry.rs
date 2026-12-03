@@ -321,6 +321,25 @@ fn tls_callbacks<Pe: ImageNtHeaders>(
     }
 }
 
+/// The TLS callbacks a PE image declares; 0 for any other format.
+pub fn tls_callback_count(bytes: &[u8]) -> usize {
+    let mut out = Vec::new();
+    match FileKind::parse(bytes) {
+        Ok(FileKind::Pe32) => {
+            if let Ok(pe) = PeFile32::parse(bytes) {
+                tls_callbacks(&pe, bytes, 4, &mut out);
+            }
+        }
+        Ok(FileKind::Pe64) => {
+            if let Ok(pe) = PeFile64::parse(bytes) {
+                tls_callbacks(&pe, bytes, 8, &mut out);
+            }
+        }
+        _ => {}
+    }
+    out.len()
+}
+
 /// Read a `ptr`-width little-endian word at `data[off..]`, or `None` if short.
 fn read_word(data: &[u8], off: usize, ptr: usize) -> Option<u64> {
     if off + ptr > data.len() {

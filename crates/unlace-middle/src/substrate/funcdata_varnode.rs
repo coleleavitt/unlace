@@ -3413,6 +3413,18 @@ impl AncestorState {
             offset: 0,
         }
     }
+    /// (unlace `piecewithin`) Pull back through a MULTIEQUAL, an INDIRECT or a
+    /// same-size COPY, whose inputs hold the output's bytes, keeping the
+    /// trial's offset in them. Upstream restarts at offset 0 (`State(op,0)`),
+    /// so a PIECE further back read the trial's bytes from the wrong piece.
+    fn through(op: OpId, old: &AncestorState) -> AncestorState {
+        AncestorState {
+            op,
+            slot: 0,
+            flags: 0,
+            offset: old.offset,
+        }
+    }
     /// Pull back through a SUBPIECE, accumulating the offset (C++
     /// `State(PcodeOp *o,const State &oldState)`).  `sub_off` is the SUBPIECE's
     /// in(1) constant offset.
@@ -3713,7 +3725,7 @@ impl AncestorRealistic {
                         return AncestorCmd::PopFail;
                     }
                 }
-                self.state_stack.push(AncestorState::new(op, 0));
+                self.state_stack.push(AncestorState::through(op, &state));
                 AncestorCmd::EnterNode
             }
             OpCode::CPUI_SUBPIECE => {
@@ -3819,7 +3831,7 @@ impl AncestorRealistic {
                     }
                 };
                 if out_internal || incid || in0_incid || same_addr {
-                    self.state_stack.push(AncestorState::new(op, 0));
+                    self.state_stack.push(AncestorState::through(op, &state));
                     return AncestorCmd::EnterNode;
                 }
                 // Minimal traversal for other COPYs.
@@ -3876,7 +3888,7 @@ impl AncestorRealistic {
             }
             OpCode::CPUI_MULTIEQUAL => {
                 self.multi_depth += 1;
-                self.state_stack.push(AncestorState::new(op, 0));
+                self.state_stack.push(AncestorState::through(op, &state));
                 AncestorCmd::EnterNode
             }
             OpCode::CPUI_PIECE => {

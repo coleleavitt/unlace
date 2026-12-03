@@ -4124,7 +4124,10 @@ LOADs and STOREs and written directly only after the fill (gcc's
 `int f[1000] = {0}; f[1] = 1;` zeroed by `rep stosq` from the adjusted stack
 pointer, then indexed) has no such location, and the builtin's call flag keeps
 the other accesses in order; a slot read directly after the fill without a
-later write (its input reaches the read) keeps the loop. A frame location heritage did guard the element
+later write (its input reaches the read) keeps the loop. The offset is read only
+from the incoming stack pointer: a destination built on another spacebase (the
+constant base `ActionConstantPtr` gives a global address) is declined. A frame
+location heritage did guard the element
 store with (an `INDIRECT` on the store and a phi in `H`, for an address-taken
 local a heap destination might alias) is kept: the rewrite gives it an
 `INDIRECT` on the builtin, so a read of it after the loop still sees the write.

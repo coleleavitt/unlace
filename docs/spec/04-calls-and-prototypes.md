@@ -2370,7 +2370,10 @@ classified:
   otherwise fails the trial. A 16-byte XMM register joined at a loop head is
   built from a 12-byte low piece and a 4-byte high piece, so the 8-byte
   `XMM0_Qa` return trial of `float f(..) { for (..) m += x[i]; m /= n; ..
-  return m; }` at gcc -O0 failed, and the function printed `void`.
+  return m; }` at gcc -O0 failed, and the function printed `void`. The trial's
+  offset in a piece is carried back through a MULTIEQUAL, an INDIRECT and a
+  same-size COPY, whose inputs hold the same bytes; upstream restarts it at 0
+  there, so a PIECE further back would test the wrong bytes.
 
   "Only role" is judged by `funcdata_varnode.rs (Funcdata::only_op_use)`, which
   walks every descendant of the value and classifies each use. A branch, a LOAD,
@@ -8807,9 +8810,12 @@ On x86 `rax` carries no argument, and a compiler that holds a pointer in
 `rdi` or `r8` addresses through that register; a copy into `rax` kept to the
 `ret` is there because the function returns it. In `ActionReturnRecovery`,
 after `leavereturn`, a trial in an output register of the model whose output
-is not locked is marked active when, through MULTIEQUAL and an INDIRECT that
-does not create it, every value reaching the trial at the live RETURNs is
-written by the function (an input or an INDIRECT creation refuses), and at
+is not locked is marked active when, through MULTIEQUAL, an INDIRECT that
+does not create it, and the PIECE (past its constant pieces) and SUBPIECE that
+move bytes rather than compute them, every value reaching the trial at the live
+RETURNs is written by
+the function (an input or an INDIRECT creation refuses, so does the `int` a
+call to `puts` leaves under the upper half of `rax` the call killed), and at
 least one is a COPY whose instruction is a 64-bit `mov` between
 general-purpose registers with `rax` as its destination (REX.W `89 /r` or
 `8b /r`, ModRM mode 3, REX not extending the destination), and whose value is
@@ -11205,8 +11211,16 @@ function. clang's `mov $1,%al` into a register it never cleared is the
 concatenation over a constant, `PIECE(stale7, 1)`, which the rules may fold to
 `(x & 0xffffffffffffff00) | 1`. Such a constant low byte (`0` or `1`) is
 narrowed to the constant only when another RETURN of the function returns a
-boolean low byte, since nothing else says the high bytes are stale. With every
-return narrowed, the return type recovers as `bool`.
+boolean over stale bytes too (or the rule has already narrowed one), since
+nothing else says the high bytes are stale. A zero-extended comparison, also
+the concatenation over the constant 0 that `xor %eax,%eax; setle %al` leaves,
+is no such evidence: gcc -O2 compiles `long f(long x, long c) { if (c) return
+(x & ~0xff) | 1; return x < 5; }` to those two instructions and `xor
+%dil,%dil; or $1,%rdi`, and those high bytes are the value. A concatenation
+over another constant high part is a value and is left alone, and so is one
+over a high part computed from constants only (`SUBPIECE(0:8, 1)` before the
+folding rules reach it) until it folds. With every return narrowed, the return
+type recovers as `bool`.
 
 **(unlace) Taint from an input source to a command sink — `option taintcheck`, default off, `crates/unlace-bandb/src/p4_calls/taintcheck.rs`.** A report-only check, ported from the archived research decompiler's `propagate_taint`. The return value of a call to a listed input source (`recv`, `recvfrom`, `read`, `fread`, `fgets`, `getenv`, `gets`) is tainted. Taint then flows forward over the live ops, flow-insensitively: an op with any tainted input taints its output, and each tainted value keeps the first source it traces to, bounded at 64 rounds. A call to a listed command sink (`system`, `popen`, `execl`, `execle`, `execlp`, `execv`, `execve`, `execvp`) that takes a tainted argument gets a warning comment at the call from `ActionPrototypeWarnings`, the same point as the x87depth warnings. Slot 0 of a CALL is the target address and is never an argument. The pure reachability core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a buffer an input call fills is not tainted, and a hit is a candidate for review rather than a proven flow. The check changes no code or type, only adds warnings, so it is off in the aggressive preset and listed as unevaluated in `modes.rs`.
 

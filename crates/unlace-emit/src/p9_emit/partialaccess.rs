@@ -34,8 +34,14 @@
 //! lives in the printer); a read of 3, 5, 6 or 7 bytes out of a scalar prints as
 //! the `SUB<in><out>(v, k)` intrinsic the surrounding output already uses for a
 //! truncation, with `k` the byte offset counted from the value's low end. Any
-//! other access of such a width keeps Ghidra's token, which no compiler accepts,
-//! rather than a spelling that would compile to another value.
+//! other read of such a width (bytes of an array or a struct) on a
+//! little-endian space prints as `*(T *)memcpy(&(T){0}, &v, size)`, with
+//! `(char *)&v + off` at a non-zero offset: the bytes copied into the low end
+//! of a zeroed `T`, the smallest unsigned scalar that holds them (`unsigned
+//! int`, `unsigned long long`, or `unsigned __int128` on a 64-bit target). A
+//! float value, a volatile access, a big-endian space, a 9- to 15-byte read on
+//! a 32-bit target and any other store keep Ghidra's token, which no compiler
+//! accepts, rather than a spelling that would compile to another value.
 
 use std::rc::Rc;
 

@@ -2033,11 +2033,18 @@ bytes is copied the same way, since an array cannot be assigned. A read of 3,
 5, 6 or 7 bytes out of a scalar prints as the `SUB<in><out>(v,k)` intrinsic
 the surrounding output already uses for a truncation, `k` counted from the
 value's low end (the memory offset on a little-endian space, the bytes after
-the access on a big-endian one). Any other access of such a width -- a store
-of an intrinsic's value (`v47._0_12_ = ZEXT412(1) << 0x40;`), or a 16-byte
-access on a 32-bit target -- keeps Ghidra's token, which no compiler accepts:
-an array-typed spelling would compile, as an assignment error at best and as
-the address of the bytes at worst. The member path stays inside the
+the access on a big-endian one). Any other read of such a width (bytes of an
+array or a struct, `partialaccess.rs (Piece::load)`) on a little-endian space
+prints as `*(T *)memcpy(&(T){0},&v,n)`, or with `(char *)&v + off` at a
+non-zero offset: the `n` bytes copied into the low end of a zeroed `T`, the
+smallest unsigned scalar that holds them (`unsigned int` for 3, `unsigned long
+long` for 5 to 7, `unsigned __int128` for 9 to 15 on a 64-bit target). Any
+other access of such a width -- a store of an intrinsic's value
+(`v47._0_12_ = ZEXT412(1) << 0x40;`), a float value, a volatile access, a read
+on a big-endian space, or a 9- to 16-byte access on a 32-bit target -- keeps
+Ghidra's token, which no compiler accepts: an array-typed spelling would
+compile, as an assignment error at best and as the address of the bytes at
+worst. The member path stays inside the
 address-of (`((unsigned int *)&v1.flagfield)[1]`, `*(unsigned long
 *)&v11[0]`), every form is an lvalue so a partial store prints the same way,
 and the offset is still the byte offset into the symbol's storage, so the
@@ -4629,10 +4636,13 @@ one (`project.rs (build_header_with_names)`).
 prototype is locked, with one exception: a callee the image defines without a
 symbol prints under the name unlace made up for it (`sub_11b0`, `FUN_001011b0`),
 which no header can declare, so it is declared even unlocked, with the
-prototype the call site gives it (`call_site_prototype`: one parameter per
-argument the `CALL` passes, at that argument's type, and the result's type or
-`void`). A header that also prints that function's own prototype keeps it
-instead.
+prototype its calls in the function give it (`call_site_prototype`: one
+parameter per argument the first of the calls passing the most passes, at that
+argument's type, and the type of the result of the first call that has one,
+or `void`), so every call of it in one function declares the same thing. Calls in
+two functions can still recover different prototypes; the header then has a
+comment for the name instead of an `extern`. A header that also prints that
+function's own prototype keeps it instead.
 
 The non-printer half of
 the export (section enumeration, one-instruction disassembly, raw image

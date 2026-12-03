@@ -2417,10 +2417,11 @@ taken whole, unless it holds a register's entry value
 (`arrayextent.rs (holds_argument)`): that is the register save area of a
 variadic function whose `va_arg` reads the area through a pointer, and taking it
 made the saved registers live and gave the function five named parameters
-before its `...`. Two refinements of `observed` go with it. An op whose output
-is the copied value's own storage -- its MULTIEQUAL, its INDIRECT at a call --
-does not read the value, so an initializer copied from a global's bytes is not
-taken for a scalar the function reads elsewhere. And a slot the function reads
+before its `...`. Two refinements of `observed` go with it. An op that carries
+the copied value into its own storage -- its MULTIEQUAL, its INDIRECT at a
+call, a COPY into the same storage -- does not read the value, so an
+initializer copied from a global's bytes is not taken for a scalar the function
+reads elsewhere; an op that computes from it there (`reg = reg + 1`) does. And a slot the function reads
 but never writes itself is an element read at a constant index (every value in
 it reaches it only through the INDIRECTs and MULTIEQUALs that carry the slot
 from its entry value: a pointer wrote it, `arrayextent.rs (written)`):
@@ -2473,26 +2474,30 @@ the unindexed bases):
   joins that one to the base's range, and the array keeps its start: `int v[6]`
   read from `v[1]` up keeps `v[0]`): a base below the stack pointer, in the red
   zone, points into the next reference above it when that is within the four
-  elements (the two arrays could not both hold them); a base nothing is loaded
-  or stored through, within four elements above another indexed base, is
-  inside that base's array (a loop's end address, `&f[n - 2]` read as
-  `rsp + n*4 + 4`), and gets no range of its own; any other base points into
-  the lowest address its guards reach, when every LOAD and STORE through it
-  has a guard whose range the value-set analysis refined, that address is
-  above the base, and no reference lies in between. An index the guards do not
+  elements (the two arrays could not both hold them); a base that is only
+  compared (nothing is loaded or stored through it, and no call or store takes
+  it), within four elements above another indexed base, is inside that base's
+  array (a loop's end address, `&f[n - 2]` read as `rsp + n*4 + 4`), and gets
+  no range of its own; a base used only to load and store points into the
+  lowest address its guards reach, when every LOAD and STORE through it has a
+  guard whose range the value-set analysis refined, that address is above the
+  base, and no reference lies in between. An index the guards do not
   bound below (`b[k] = 3` with any `k`) keeps its base.
 
 A target must be a whole number of elements above the base; the base's open
 range starts there. `restructure_varnode` records each pair on the local scope
 (`ScopeLocal::set_folded_bases`), and
 `ScopeLocal::spacebase_nearest_arrayed_forward` probes a recorded base's target
-instead of the slot 32 bytes on, with no distance limit, so `AddTreeState`
-rebuilds the address from the array: `v3[v1 - 4]`, `v4[c + -0x61]`. A guard
+instead of the symbol the base address falls in or the slot 32 bytes on, with
+no distance limit, so `AddTreeState` rebuilds the address from the array: `v3[v1 - 4]`, `v4[c + -0x61]`. A guard
 whose range starts below the floor (`Funcdata::add_guard`) likewise starts its
 open range at the lowest reference above the floor, when the guard's range
 reaches it a whole number of steps up (`foldedbase.rs (floor_target)`). A base
 with a reference of its own, a stack pointer with no constant offsets, or an
-index the value-set analysis cannot bound below keeps upstream's layout.
+index the value-set analysis cannot bound below keeps upstream's layout, and so
+does every base on a stack that grows up (8051, PA-RISC): its frame lies above
+the incoming stack pointer, where neither the floor nor the references below
+offset 0 say where a base points.
 
 **A walk's accesses belong to the object it starts in (unlace, always on).**
 `addGuard` puts a guard's open range at the guard's minimum. When the access is

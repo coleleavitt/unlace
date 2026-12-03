@@ -82,6 +82,12 @@ pub fn returns_alloc(
     if live.peek().is_none() {
         return false;
     }
+    let allocating: crate::fasthash::FxHashSet<OpId> = data
+        .call_specs()
+        .iter()
+        .filter(|fc| allocator(fc.get_name()))
+        .map(|fc| fc.get_op())
+        .collect();
     let mut checked = crate::fasthash::FxHashSet::default();
     live.all(|r| {
         let Some(vn) = data.obank().get(r).and_then(|o| o.get_in(slot)) else {
@@ -94,7 +100,7 @@ pub fn returns_alloc(
         {
             return false;
         }
-        let Some(results) = allocations(data, vn) else {
+        let Some(results) = allocations(data, &allocating, vn) else {
             return false;
         };
         results
@@ -105,8 +111,13 @@ pub fn returns_alloc(
 
 /// The allocator outputs behind `root` when every path ends at one: its
 /// definition, through MULTIEQUALs, COPYs and the INDIRECT effects of later
-/// ops, is always a CALL to an [`allocator`] whose output is the same storage.
-fn allocations(data: &Funcdata, root: VarnodeId) -> Option<Vec<VarnodeId>> {
+/// ops, is always one of the `allocating` CALLs whose output is the same
+/// storage.
+fn allocations(
+    data: &Funcdata,
+    allocating: &crate::fasthash::FxHashSet<OpId>,
+    root: VarnodeId,
+) -> Option<Vec<VarnodeId>> {
     let size = data.vbank().get(root)?.get_size();
     let mut seen = crate::fasthash::FxHashSet::default();
     let mut stack = vec![root];
@@ -127,16 +138,7 @@ fn allocations(data: &Funcdata, root: VarnodeId) -> Option<Vec<VarnodeId>> {
             }
             OpCode::CPUI_COPY => stack.extend(op.get_in(0)),
             OpCode::CPUI_INDIRECT if !op.is_indirect_creation() => stack.extend(op.get_in(0)),
-            OpCode::CPUI_CALL => {
-                let named = (0..data.num_calls())
-                    .map(|i| data.get_call_specs(i))
-                    .find(|fc| fc.get_op() == def)
-                    .is_some_and(|fc| allocator(fc.get_name()));
-                if !named {
-                    return None;
-                }
-                results.push(vn);
-            }
+            OpCode::CPUI_CALL if allocating.contains(&def) => results.push(vn),
             _ => return None,
         }
     }

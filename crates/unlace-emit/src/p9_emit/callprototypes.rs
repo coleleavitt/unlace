@@ -3,7 +3,10 @@ use crate::calltargettype::FuncdataCalltargettypeExt;
 use crate::dtype::{Datatype, DatatypeKind, type_metatype};
 use crate::printc::ArchPrintExt;
 use crate::{architecture::Architecture, funcdata::Funcdata};
-use std::{collections::BTreeSet, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 use unlace_num::opcodes::OpCode;
 
 #[derive(Default)]
@@ -19,21 +22,27 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         callwide_prototypes.push(contract);
     }
     let rt = crate::printc::RealTypeCtx::from_arch(arch, arch.print().out_lang());
-    for index in 0..fd.num_calls() {
+    let live_call = |index| {
         let call = fd.get_call_specs(index);
-        let Some(op) = fd.obank().get(call.get_op()) else {
+        let op = fd.obank().get(call.get_op())?;
+        (!op.is_dead() && op.code() == OpCode::CPUI_CALL).then_some((call, op))
+    };
+    let mut sites: BTreeMap<String, Vec<&crate::op::PcodeOp>> = BTreeMap::new();
+    for (call, op) in (0..fd.num_calls()).filter_map(live_call) {
+        let name = call.fspec_printed_name(arch.unlace_name_style());
+        sites.entry(name).or_default().push(op);
+    }
+    for index in 0..fd.num_calls() {
+        let Some((call, _)) = live_call(index) else {
             continue;
         };
-        if op.is_dead() || op.code() != OpCode::CPUI_CALL {
-            continue;
-        }
         let name = call.fspec_printed_name(arch.unlace_name_style());
         let wide = crate::callwide::call_prototype(fd, call, &name)?;
         let proto = call.proto();
         // A callee the image defines without a symbol prints under the name
         // unlace made up for it (`sub_11b0`), which no header declares. Its
-        // prototype is the one recovered at this call, which is exactly what
-        // the body passes, so it is declared even when nothing locked it.
+        // prototype is the one its calls here recover, so it is declared even
+        // when nothing locked it.
         let entry = call.get_entry_address();
         let unnamed = name == crate::database::unlace_function_name(entry)
             || name == crate::database::ghidra_function_name(entry);
@@ -59,7 +68,7 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             callwide_prototypes.push(contract);
             snapshot
         } else if !locked {
-            let Some(snapshot) = call_site_prototype(arch, fd, op, proto, &name) else {
+            let Some(snapshot) = call_site_prototype(arch, fd, &sites[&name], proto, &name) else {
                 continue;
             };
             snapshot
@@ -109,21 +118,26 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
     })
 }
 
-/// The prototype a call site gives an unlocked callee: one parameter per
-/// argument the `CALL` passes and its result's type (`void` without one), each
-/// with the type the argument or result has here.
+/// The prototype the calls `sites` of one unlocked callee give it, the same
+/// for each so the header has one declaration: a parameter per argument the
+/// first of the calls passing the most passes, and the result of the first call
+/// that has one (`void` without one), each with the type it has at that call.
 fn call_site_prototype(
     arch: &Architecture,
     fd: &Funcdata,
-    op: &crate::op::PcodeOp,
+    sites: &[&crate::op::PcodeOp],
     proto: &crate::fspec::FuncProto,
     name: &str,
 ) -> Option<crate::fspec::FuncProto> {
     let type_of = |vn| fd.vbank().get(vn).map(|v| v.get_type().clone());
-    let intypes = (1..op.num_input())
-        .map(|i| type_of(op.get_in(i)?))
+    let widest = sites
+        .iter()
+        .copied()
+        .reduce(|a, b| if b.num_input() > a.num_input() { b } else { a })?;
+    let intypes = (1..widest.num_input())
+        .map(|i| type_of(widest.get_in(i)?))
         .collect::<Option<Vec<_>>>()?;
-    let outtype = match op.get_out() {
+    let outtype = match sites.iter().find_map(|op| op.get_out()) {
         Some(out) => type_of(out)?,
         None => arch.types().get_type_void().ok()?,
     };

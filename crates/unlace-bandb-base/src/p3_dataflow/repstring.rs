@@ -39,7 +39,8 @@
 //! tracks there would have no definition at it, and the merge could fold a
 //! value stored into the buffer after the copy into one held before it. A
 //! buffer reached through LOADs and STOREs, and written directly only after
-//! the loop, has no such location. A
+//! the loop, has no such location. A destination on another spacebase (the
+//! constant base of a global address) has no frame offset and is declined. A
 //! frame location heritage already guards the element store with (an INDIRECT on
 //! the store and a phi in the head, for an address-taken local the destination
 //! might alias) is given an INDIRECT on the builtin instead, so a read of it
@@ -85,6 +86,7 @@
 
 use std::rc::Rc;
 use unlace_base::error::{UnlaceError, UnlaceResult};
+use unlace_base::space::AddrSpace;
 
 use unlace_base::types::{int4, uintb};
 use unlace_num::opcodes::OpCode::*;
@@ -483,16 +485,25 @@ fn in_frame(data: &Funcdata, mut v: VarnodeId) -> bool {
     false
 }
 
-/// The stack-space offset of the frame address `v`: the incoming stack
-/// pointer (or the spacebase constant) plus constants, through copies, or
-/// `None`. A stack pointer the function adjusted is itself spacebase and is
-/// walked through to the incoming one.
-fn frame_offset(data: &Funcdata, mut v: VarnodeId) -> Option<u64> {
+/// The offset in `stack` of the frame address `v`: the incoming stack pointer
+/// plus constants, through copies, or `None`. A stack pointer the function
+/// adjusted is itself spacebase and is walked through to the incoming one;
+/// another spacebase (the constant base of a global address) is no frame.
+fn frame_offset(data: &Funcdata, stack: &Rc<AddrSpace>, mut v: VarnodeId) -> Option<u64> {
+    let sp = stack.get_spacebase(0).ok()?;
     let mut offset = 0u64;
     for _ in 0..16 {
         let n = data.vbank().get(v)?;
         let Some(def) = n.get_def() else {
-            return n.is_spacebase().then_some(offset);
+            let is_sp = n.is_spacebase()
+                && !n.is_constant()
+                && n.get_offset() == sp.offset
+                && n.get_size() as u32 == sp.size
+                && n.get_addr()
+                    .get_space()
+                    .zip(sp.space.as_ref())
+                    .is_some_and(|(a, b)| Rc::ptr_eq(a, b));
+            return is_sp.then_some(offset);
         };
         let d = op(data, def)?;
         let next = d.get_in(0)?;
@@ -526,11 +537,14 @@ fn frame_untracked(
     width: i32,
     memory: &[VarnodeId],
 ) -> bool {
-    let (Some(start), Some(count)) = (frame_offset(data, dst), copied_constant(data, count)) else {
-        return false;
-    };
     let arch = data.get_arch();
     let Some(stack) = arch.manage().get_stack_space().cloned() else {
+        return false;
+    };
+    let (Some(start), Some(count)) = (
+        frame_offset(data, &stack, dst),
+        copied_constant(data, count),
+    ) else {
         return false;
     };
     let bits = 8 * stack.get_addr_size().clamp(1, 8) as u32;

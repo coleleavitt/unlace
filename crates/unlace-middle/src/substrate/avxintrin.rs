@@ -44,6 +44,9 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
                 .collect(),
         ));
     }
+    if let Some(named) = legacy_sse(name, size, src) {
+        return Some(named);
+    }
     let (mnem, ext) = name.rsplit_once('_')?;
     if !matches!(
         ext,
@@ -206,6 +209,86 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
         _ => 2,
     };
     Some((named, ident(n)))
+}
+
+/// Whether `name` is one of the legacy SSE user-ops [`intrinsic`] maps, whose
+/// intrinsic can take fewer arguments than the user-op.
+pub fn is_legacy_sse(name: &str) -> bool {
+    legacy_sse(name, 16, 16).is_some()
+}
+
+/// The legacy (non-VEX) SSE user-ops of the x86 spec, which carry the bare
+/// mnemonic (`divps`, `movmskps`, `pmaddwd`): the 128-bit intrinsic and the
+/// order of its arguments. The spec passes the destination register as the
+/// first argument of the unary and immediate forms (`XmmReg1 = sqrtps(XmmReg1,
+/// XmmReg2)`, `Reg32 = movmskps(Reg32, XmmReg2)`, `pshufhw(XmmReg1, src,
+/// imm8)`), where the instruction does not read it, so the intrinsic skips it.
+/// Several of these mnemonics also have MMX forms (`pmaddwd mm0, mm1`), whose
+/// 8-byte results name other intrinsics (`_mm_madd_pi16`), and the scalar
+/// rounds read a 4- or 8-byte memory operand: neither is mapped. `pavgb` and
+/// `pavgw` are written lane by lane, so they are mapped only once `lanefuse`
+/// has rebuilt the instruction into one op on the whole register; a 1- or
+/// 2-byte lane is not mapped. `psllw` and `psraw` shift by the low quadword of
+/// a register or memory operand (`_mm_sll_epi16`) or by an immediate, which the
+/// spec passes as an 8-byte constant `src` (`_mm_slli_epi16`).
+fn legacy_sse(name: &str, size: i32, src: i32) -> Option<(String, Vec<usize>)> {
+    if matches!(size, 1 | 2 | 8) {
+        return None;
+    }
+    let immediate = src == 8;
+    let (intr, order): (&str, &[usize]) = match name {
+        "pavgb" => ("_mm_avg_epu8", &[0, 1]),
+        "pavgw" => ("_mm_avg_epu16", &[0, 1]),
+        "psllw" if immediate => ("_mm_slli_epi16", &[0, 1]),
+        "psllw" => ("_mm_sll_epi16", &[0, 1]),
+        "psraw" if immediate => ("_mm_srai_epi16", &[0, 1]),
+        "psraw" => ("_mm_sra_epi16", &[0, 1]),
+        "divps" => ("_mm_div_ps", &[0, 1]),
+        "divpd" => ("_mm_div_pd", &[0, 1]),
+        "maxps" => ("_mm_max_ps", &[0, 1]),
+        "maxpd" => ("_mm_max_pd", &[0, 1]),
+        "minps" => ("_mm_min_ps", &[0, 1]),
+        "minpd" => ("_mm_min_pd", &[0, 1]),
+        "sqrtps" => ("_mm_sqrt_ps", &[1]),
+        "sqrtpd" => ("_mm_sqrt_pd", &[1]),
+        "rcpps" => ("_mm_rcp_ps", &[1]),
+        "rsqrtps" => ("_mm_rsqrt_ps", &[1]),
+        "movmskps" => ("_mm_movemask_ps", &[1]),
+        "movmskpd" => ("_mm_movemask_pd", &[1]),
+        "packsswb" => ("_mm_packs_epi16", &[0, 1]),
+        "packssdw" => ("_mm_packs_epi32", &[0, 1]),
+        "packusdw" => ("_mm_packus_epi32", &[0, 1]),
+        "paddsb" => ("_mm_adds_epi8", &[0, 1]),
+        "paddsw" => ("_mm_adds_epi16", &[0, 1]),
+        "paddusb" => ("_mm_adds_epu8", &[0, 1]),
+        "paddusw" => ("_mm_adds_epu16", &[0, 1]),
+        "psubsb" => ("_mm_subs_epi8", &[0, 1]),
+        "psubsw" => ("_mm_subs_epi16", &[0, 1]),
+        "psubusb" => ("_mm_subs_epu8", &[0, 1]),
+        "psubusw" => ("_mm_subs_epu16", &[0, 1]),
+        "pmaddwd" => ("_mm_madd_epi16", &[0, 1]),
+        "pmulhw" => ("_mm_mulhi_epi16", &[0, 1]),
+        "pmulhuw" => ("_mm_mulhi_epu16", &[0, 1]),
+        "psadbw" => ("_mm_sad_epu8", &[0, 1]),
+        "pmuldq" => ("_mm_mul_epi32", &[0, 1]),
+        "pmulld" => ("_mm_mullo_epi32", &[0, 1]),
+        "pshufhw" => ("_mm_shufflehi_epi16", &[1, 2]),
+        "pshuflw" => ("_mm_shufflelo_epi16", &[1, 2]),
+        "roundps" => ("_mm_round_ps", &[1, 2]),
+        "roundpd" => ("_mm_round_pd", &[1, 2]),
+        "blendps" => ("_mm_blend_ps", &[0, 1, 2]),
+        "blendpd" => ("_mm_blend_pd", &[0, 1, 2]),
+        "pblendw" => ("_mm_blend_epi16", &[0, 1, 2]),
+        "blendvps" => ("_mm_blendv_ps", &[0, 1, 2]),
+        "blendvpd" => ("_mm_blendv_pd", &[0, 1, 2]),
+        "pblendvb" => ("_mm_blendv_epi8", &[0, 1, 2]),
+        "dpps" => ("_mm_dp_ps", &[0, 1, 2]),
+        "dppd" => ("_mm_dp_pd", &[0, 1, 2]),
+        "mpsadbw" => ("_mm_mpsadbw_epu8", &[0, 1, 2]),
+        "phminposuw" => ("_mm_minpos_epu16", &[0]),
+        _ => return None,
+    };
+    Some((intr.to_string(), order.to_vec()))
 }
 
 /// The element-pair conversions: `vpmovsx*` and `vpmovzx*` widen, named by the

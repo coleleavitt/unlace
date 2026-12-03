@@ -5424,6 +5424,31 @@ is unaffected. Changes 0/675 datatest assertions; the stage test
 `gh9184-x86-fma-ymm256.xml` now accepts either spelling of its FMA sanity
 check. Pinned by `tests/stages/avxintrinsics.toml`.
 
+The legacy (non-VEX) SSE instructions the spec lifts to user-ops carry the bare
+mnemonic, with no extension suffix: `divps`, `maxpd`, `sqrtps`, `movmskps`,
+`packsswb`, `paddusb`, `pmaddwd`, `pshufhw`, `roundps`, `blendvps`, `dpps` and
+the rest of `avxintrin.rs (legacy_sse)`. Each prints as its 128-bit intrinsic
+(`_mm_div_ps`, `_mm_movemask_ps`, `_mm_subs_epu8`, `_mm_madd_epi16`), as IDA
+9.5 prints them. The spec passes the destination register first in the unary
+and immediate forms (`XmmReg1 = sqrtps(XmmReg1, XmmReg2)`,
+`Reg32 = movmskps(Reg32, XmmReg2)`, `pshufhw(XmmReg1, src, imm8)`), though the
+instruction does not read it, so the intrinsic drops that argument:
+`_mm_sqrt_ps(src)`, `_mm_movemask_ps(src)`, `_mm_shufflehi_epi16(src, imm8)`.
+The MMX forms of the same mnemonics (an 8-byte result) name other intrinsics
+(`_mm_madd_pi16`) and keep their SLEIGH name, as do the scalar rounds, which
+read a 4- or 8-byte memory operand. Without the rename, a recompiled body
+called `divps` or `movmskps`, which no header declares. `psllw` and `psraw`
+shift by a register or memory count (`_mm_sll_epi16`, `_mm_sra_epi16`) or by
+an immediate, which the spec passes as an 8-byte constant and the intrinsic
+takes as its constant count (`_mm_slli_epi16(x, 3)`, `_mm_srai_epi16`). The
+spec writes `pavgb` and `pavgw` lane by lane (`XmmReg1[0,8] =
+pavgb(XmmReg1[0,8], XmmReg2[0,8])`, sixteen or eight calls), so lanefuse
+(`lanefuse.rs (fuse_userop_lanes)`) first rebuilds an instruction whose calls of
+one user-op cover the 16 bytes of one register, lane after lane, from matching
+slices of the same two sources, into one call on the whole registers, which
+then prints as `_mm_avg_epu8` or `_mm_avg_epu16`. A lone 1- or 2-byte lane
+and the MMX forms (8 bytes in all) keep the SLEIGH name.
+
 Not done (the rest of IDA's avxlifter): AVX-512 compress and expand, gather and
 scatter, the k-mask ops, FP16, VNNI, IFMA, BF16, popcnt, permutex2var (a
 merge-masked `vpermi2` writes its index operand, so the generic `_mask`

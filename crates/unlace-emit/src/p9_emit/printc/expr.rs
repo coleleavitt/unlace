@@ -1355,8 +1355,12 @@ impl PrintC {
                     .and_then(|v| fd.vbank().get(v))
                     .map(|v| v.get_size())
                     .unwrap_or(0);
+                // A legacy SSE op's intrinsic skips the destination register
+                // the spec passes but the instruction does not read.
                 if let Some((intr, args)) = crate::avxintrin::intrinsic_sized(&nm, size, src)
-                    && args.len() == order.len()
+                    && (args.len() == order.len()
+                        || crate::avxintrin::is_legacy_sse(&nm)
+                            && args.iter().all(|&a| a < order.len()))
                 {
                     nm = intr;
                     order = args.iter().map(|&a| a as int4 + 1).collect();
@@ -1369,9 +1373,9 @@ impl PrintC {
                 crate::printlanguage::SyntaxHighlight::funcname_color,
                 op_key(op),
             ));
-            if nin > 1 {
+            if !order.is_empty() {
                 // (numInput-2) comma operators glue args 1..numInput-1.
-                for _ in 1..(nin - 1) {
+                for _ in 1..order.len() {
                     self.push_op(&tokens::COMMA, Some(op_key(op)));
                 }
                 for &i in &order {

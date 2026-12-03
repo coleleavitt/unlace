@@ -99,12 +99,22 @@ function errorClass(stderr: string, local: Set<string> = new Set()): string {
   return ident && /^[A-Z][A-Z0-9_]+$|^(undefined|float|int|uint|xunknown)\d*$|^local_function$/.test(ident) ? `${kind}:${ident}` : kind;
 }
 
-/** `options` are extra unlace arguments (`--option NAME VALUE` pairs) for the decompile. */
-export async function execCase(unlace: string, c: CorpusCase, scratch: string, env: Record<string, string>, options: string[] = []): Promise<ExecResult> {
-  if (!c.exec || !c.function) return { status: "skipped", detail: "no test" };
-  const dir = join(scratch, `exec-${createHash("sha256").update(`${unlace}\0${c.id}\0${options.join(" ")}`).digest("hex").slice(0, 16)}`);
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
+/** How unlace's unit and the harness are compiled. */
+const cflagsOf = (c: CorpusCase) => ["-O0", "-w", "-fno-strict-aliasing", ...(c.exec?.cflags ?? [])];
+
+/** unlace's C for one function, compiled as the tests link it: its objects, in `dir`. */
+export interface Unit {
+  /** unlace's function and the globals it names by address. */
+  objects: string[];
+}
+
+/**
+ * Decompile the case's function into `dir` and build it: the function and its callees
+ * renamed, every `dat_<addr>` global defined from the binary's bytes. `options` are
+ * extra unlace arguments (`--option NAME VALUE` pairs) for the decompile.
+ */
+export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env: Record<string, string>, options: string[] = []): Promise<Unit | ExecResult> {
+  if (!c.function) return { status: "skipped", detail: "no source name" };
   const dp = await run([unlace, "decompile-project", c.binary, "-o", join(dir, "u"), "--addr", c.address, "--max-fn-seconds", "60", ...options], { cwd: dir, env, tail: 40 });
   const files = existsSync(join(dir, "u")) ? readdirSync(join(dir, "u")) : [];
   const cFile = files.find((f) => f.endsWith(".c"));
@@ -145,16 +155,26 @@ export async function execCase(unlace: string, c: CorpusCase, scratch: string, e
     data.push(`__attribute__((aligned(16))) unsigned char ${g}[${b.bytes.length}] = {${[...b.bytes].join(",")}};`);
   }
   writeFileSync(join(dir, "data.c"), data.join("\n") + "\n");
-  writeFileSync(join(dir, "harness.c"), c.exec.harness);
 
-  const cflags = ["-O0", "-w", "-fno-strict-aliasing", ...(c.exec.cflags ?? [])];
-  const cu = await run(["cc", "-c", ...cflags, "-I", join(dir, "u"), join(dir, "u", cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
+  const cu = await run(["cc", "-c", ...cflagsOf(c), "-I", join(dir, "u"), join(dir, "u", cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
   if (!cu.ok) return { status: "build_error", detail: cu.output, errorClass: errorClass(cu.output, local) };
-  const ch = await run(["cc", "-c", ...cflags, join(dir, "harness.c"), "-o", join(dir, "harness.o")], { cwd: dir, tail: 30 });
-  if (!ch.ok) return { status: "skipped", detail: `the harness does not build:\n${ch.output}` };
   const cd = await run(["cc", "-c", "-w", join(dir, "data.c"), "-o", join(dir, "data.o")], { cwd: dir, tail: 30 });
   if (!cd.ok) return { status: "skipped", detail: `the data does not build:\n${cd.output}` };
-  const link = await run(["cc", "-o", join(dir, "t"), join(dir, "u.o"), join(dir, "harness.o"), join(dir, "data.o"), "-lm", ...(c.exec.ldflags ?? [])], { cwd: dir, tail: 30 });
+  return { objects: [join(dir, "u.o"), join(dir, "data.o")] };
+}
+
+/** `options` are extra unlace arguments (`--option NAME VALUE` pairs) for the decompile. */
+export async function execCase(unlace: string, c: CorpusCase, scratch: string, env: Record<string, string>, options: string[] = []): Promise<ExecResult> {
+  if (!c.exec || !c.function) return { status: "skipped", detail: "no test" };
+  const dir = join(scratch, `exec-${createHash("sha256").update(`${unlace}\0${c.id}\0${options.join(" ")}`).digest("hex").slice(0, 16)}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const unit = await buildUnit(unlace, c, dir, env, options);
+  if ("status" in unit) return unit;
+  writeFileSync(join(dir, "harness.c"), c.exec.harness);
+  const ch = await run(["cc", "-c", ...cflagsOf(c), join(dir, "harness.c"), "-o", join(dir, "harness.o")], { cwd: dir, tail: 30 });
+  if (!ch.ok) return { status: "skipped", detail: `the harness does not build:\n${ch.output}` };
+  const link = await run(["cc", "-o", join(dir, "t"), unit.objects[0]!, join(dir, "harness.o"), ...unit.objects.slice(1), "-lm", ...(c.exec.ldflags ?? [])], { cwd: dir, tail: 30 });
   if (!link.ok) {
     // An unresolved name is the harness's gap (a helper it does not define), not unlace's.
     if (/undefined reference/.test(link.output)) return { status: "skipped", detail: `link:\n${link.output}` };

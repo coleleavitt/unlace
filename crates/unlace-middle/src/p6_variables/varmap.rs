@@ -2964,12 +2964,21 @@ impl ScopeLocal {
             Address::new(Rc::clone(&self.space), self.space.wrap_offset(a))
         };
         let addr = to_addr(off);
+        // (unlace `foldedbase`) A compiler folded a constant index term into this
+        // base: it points into the object the layout pass found, however far that
+        // is, whatever object the base address itself falls in.
+        let folded = self
+            .folded_bases
+            .iter()
+            .find(|&&(base, _)| base == addr.get_offset())
+            .map(|&(_, target)| Address::new(Rc::clone(&self.space), target));
+        let unbounded = folded.is_some();
         let smallest = self
             .db
-            .find_container(self.scope, &addr, 1, &Address::new_invalid());
+            .find_container(self.scope, &addr, 1, &Address::new_invalid())
+            .filter(|_| !unbounded);
 
         let mut el_size: int8 = 0;
-        let no_container = smallest.is_none();
         let next_addr: Address;
         match smallest {
             Some(eref) => {
@@ -3001,15 +3010,6 @@ impl ScopeLocal {
                 next_addr = &addr + 32;
             }
         }
-        // (unlace `foldedbase`) A compiler folded a constant index term into this
-        // base: it points into the object the layout pass found, however far that is.
-        let folded = self
-            .folded_bases
-            .iter()
-            .find(|&&(base, _)| base == addr.get_offset())
-            .filter(|_| no_container)
-            .map(|&(_, target)| Address::new(Rc::clone(&self.space), target));
-        let unbounded = folded.is_some();
         let next_addr = folded.unwrap_or(next_addr);
         // Don't let the address wrap.
         if next_addr.get_offset() < addr.get_offset() {

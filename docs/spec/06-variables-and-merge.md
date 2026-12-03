@@ -2487,8 +2487,8 @@ A target must be a whole number of elements above the base; the base's open
 range starts there. `restructure_varnode` records each pair on the local scope
 (`ScopeLocal::set_folded_bases`), and
 `ScopeLocal::spacebase_nearest_arrayed_forward` probes a recorded base's target
-instead of the slot 32 bytes on, with no distance limit, so `AddTreeState`
-rebuilds the address from the array: `v3[v1 - 4]`, `v4[c + -0x61]`. A guard
+instead of the symbol the base address falls in or the slot 32 bytes on, with
+no distance limit, so `AddTreeState` rebuilds the address from the array: `v3[v1 - 4]`, `v4[c + -0x61]`. A guard
 whose range starts below the floor (`Funcdata::add_guard`) likewise starts its
 open range at the lowest reference above the floor, when the guard's range
 reaches it a whole number of steps up (`foldedbase.rs (floor_target)`). A base

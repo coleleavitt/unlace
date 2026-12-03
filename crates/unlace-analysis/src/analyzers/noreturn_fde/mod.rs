@@ -25,7 +25,8 @@
 //! more than the rest of a `fast` load, so an extent whose linear sweep with the
 //! FLIRT length decoder meets a return is passed over first.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use object::Object;
@@ -42,6 +43,7 @@ use crate::pass::NoReturnFact;
 mod tests;
 
 /// One instruction as the walk reads it: its flow, and what the x86 bytes add.
+#[derive(Clone)]
 struct Step {
     flow: Classified,
     /// `ud2`: control never continues.
@@ -57,7 +59,11 @@ struct Step {
 /// `extents` are the single-function unwind extents `fdeflowbound` bounds flow
 /// with (sorted, disjoint); `withheld` are the cold parts that are no function of
 /// their own; `known` holds the entries (and `.got` slots) already known
-/// no-return. x86 and x86-64 ELF only: the trap encodings are x86's.
+/// no-return; `resumes` is an entry left out although it never returns, because
+/// its caller resumes. Each conclusion joins `known`, and the walks repeat until
+/// one round concludes nothing, so a caller that tail-jumps to a function
+/// concluded here is concluded too. x86 and x86-64 ELF only: the trap encodings
+/// are x86's.
 pub fn conclude(
     file: &object::File,
     translate: &dyn Translate,
@@ -65,6 +71,7 @@ pub fn conclude(
     extents: &[(u64, u64)],
     withheld: &[(u64, u64)],
     known: &BTreeSet<u64>,
+    resumes: Option<u64>,
 ) -> Vec<NoReturnFact> {
     let wide = match file.architecture() {
         object::Architecture::X86_64 => true,
@@ -74,7 +81,7 @@ pub fn conclude(
     if file.format() != object::BinaryFormat::Elf {
         return Vec::new();
     }
-    let step = |vma: u64| -> Option<Step> {
+    let decode = |vma: u64| -> Option<Step> {
         let decoded = decode_one(translate, vma, code_space, false, false).ok()?;
         if decoded.len == 0 {
             return None;
@@ -93,11 +100,22 @@ pub fn conclude(
             slot,
         })
     };
+    let decoded: RefCell<BTreeMap<u64, Option<Step>>> = RefCell::default();
+    let step = |vma: u64| -> Option<Step> {
+        if let Some(s) = decoded.borrow().get(&vma) {
+            return s.clone();
+        }
+        let s = decode(vma);
+        decoded.borrow_mut().insert(vma, s.clone());
+        s
+    };
     let bitness = if wide { 64 } else { 32 };
-    extents
+    let candidates: Vec<(u64, u64)> = extents
         .iter()
         .filter(|&&(start, _)| {
-            !known.contains(&start) && !withheld.iter().any(|&(lo, hi)| lo <= start && start < hi)
+            !known.contains(&start)
+                && Some(start) != resumes
+                && !withheld.iter().any(|&(lo, hi)| lo <= start && start < hi)
         })
         .filter(|&&(start, end)| {
             !usize::try_from(end - start)
@@ -105,12 +123,39 @@ pub fn conclude(
                 .and_then(|len| bytes_at(file, start, len))
                 .is_some_and(|code| sweeps_to_return(bitness, code))
         })
-        .filter(|&&(start, end)| closes_every_path(start, end, known, &step))
-        .map(|&(start, _)| NoReturnFact {
-            addr: start,
-            name: format!("sub_{start:x}"),
+        .copied()
+        .collect();
+    conclude_rounds(&candidates, known, &step)
+        .into_iter()
+        .map(|addr| NoReturnFact {
+            addr,
+            name: format!("sub_{addr:x}"),
         })
         .collect()
+}
+
+/// The entries of `candidates` the walk concludes no-return, each round's
+/// conclusions known to the next, until a round concludes nothing.
+fn conclude_rounds(
+    candidates: &[(u64, u64)],
+    known: &BTreeSet<u64>,
+    step: &impl Fn(u64) -> Option<Step>,
+) -> BTreeSet<u64> {
+    let mut known = known.clone();
+    let mut concluded = BTreeSet::new();
+    loop {
+        let round: Vec<u64> = candidates
+            .iter()
+            .filter(|&&(start, _)| !concluded.contains(&start))
+            .filter(|&&(start, end)| closes_every_path(start, end, &known, step))
+            .map(|&(start, _)| start)
+            .collect();
+        if round.is_empty() {
+            return concluded;
+        }
+        known.extend(&round);
+        concluded.extend(round);
+    }
 }
 
 /// Does a linear sweep of `code` from its first byte meet a return?

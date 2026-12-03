@@ -38,10 +38,9 @@ fn ret() -> FlowType {
 /// marked by name.
 type Row = (u64, FlowType, Vec<u64>, Option<u64>, &'static str);
 
-fn walk(rows: Vec<Row>, start: u64, end: u64, known: &[u64]) -> bool {
+fn stepper(rows: Vec<Row>) -> impl Fn(u64) -> Option<Step> {
     let rows: BTreeMap<u64, Row> = rows.into_iter().map(|row| (row.0, row)).collect();
-    let known: BTreeSet<u64> = known.iter().copied().collect();
-    let step = |vma: u64| {
+    move |vma: u64| {
         rows.get(&vma)
             .map(|(_, flow, flows, fall_through, what)| Step {
                 flow: Classified {
@@ -53,8 +52,12 @@ fn walk(rows: Vec<Row>, start: u64, end: u64, known: &[u64]) -> bool {
                 breakpoint: *what == "int3",
                 slot: (*what == "slot").then_some(0x9000),
             })
-    };
-    closes_every_path(start, end, &known, &step)
+    }
+}
+
+fn walk(rows: Vec<Row>, start: u64, end: u64, known: &[u64]) -> bool {
+    let known: BTreeSet<u64> = known.iter().copied().collect();
+    closes_every_path(start, end, &known, &stepper(rows))
 }
 
 #[test]
@@ -104,6 +107,21 @@ fn a_jump_out_of_the_extent_is_a_tail_call_that_returns() {
     let rows = vec![(0x0, jump(false), vec![0x100], None, "")];
     assert!(!walk(rows.clone(), 0x0, 0x5, &[]));
     assert!(walk(rows, 0x0, 0x5, &[0x100]));
+}
+
+#[test]
+fn a_function_that_tail_jumps_to_a_concluded_one_is_concluded_in_a_later_round() {
+    let rows = vec![
+        (0x0, call(), vec![0x100], Some(0x5), ""),
+        (0x10, jump(false), vec![0x0], None, ""),
+        (0x20, jump(false), vec![0x10], None, ""),
+        (0x30, jump(false), vec![0x200], None, ""),
+    ];
+    let candidates = [(0x0, 0x5), (0x10, 0x12), (0x20, 0x22), (0x30, 0x32)];
+    assert_eq!(
+        conclude_rounds(&candidates, &BTreeSet::new(), &stepper(rows)),
+        BTreeSet::from([0x0, 0x10, 0x20])
+    );
 }
 
 #[test]

@@ -15464,9 +15464,12 @@ length decoder does not know (VEX, EVEX) leaves the decision to the walk.
 It needs no Listing, so it runs in every mode, `fast` included. It runs at the
 commit point, before the Listing consumers, and its conclusions join their terminal
 set (`noreturn_seed_addrs`), so the propagation builds on them when the Listing is
-built. It is not a fixpoint itself: a call to a function it concludes closes no
-other walk in the same pass, which is the propagation's job. x86 and x86-64 ELF
-only.
+built. It is a fixpoint of its own, because `fast` builds no Listing and runs no
+propagation: each round's conclusions join the no-return entries the next round's
+walks close paths at, and the rounds stop when one concludes nothing, so a caller
+that calls or tail-jumps to a function concluded here is concluded too. Each
+instruction is decoded once across the rounds. Go's `runtime.mcall` never joins
+them. x86 and x86-64 ELF only.
 
 **Propagation fixpoint** (angr; `noreturn_propagate`,
 `crates/unlace-analysis/src/analyzers/noreturn_propagate/mod.rs

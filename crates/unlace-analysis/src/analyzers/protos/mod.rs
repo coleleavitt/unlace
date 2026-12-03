@@ -1183,7 +1183,15 @@ impl AnalysisPass for LibProtoPass {
                 unlace_decomp::loadoptions::nameladder_enabled(),
             );
             seed_resolved_prototypes(&mut out, &imports, CXX_ALLOC, types, word_size, L);
-            seed_named_prototypes(&mut out, &present, CXX_STRING, types, word_size, L, false);
+            seed_named_prototypes(
+                &mut out,
+                &present,
+                CXX_STRING,
+                types,
+                word_size,
+                L,
+                unlace_decomp::loadoptions::nameladder_enabled(),
+            );
             seed_resolved_prototypes(&mut out, &imports, CXX_STRING, types, word_size, L);
         }
         out.c_runtime_imports = crate::loader::pe_iat::c_runtime_import_names(ctx.bytes);

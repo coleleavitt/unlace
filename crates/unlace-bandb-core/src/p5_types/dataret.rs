@@ -30,6 +30,7 @@ use unlace_num::opcodes::OpCode;
 
 use crate::context::VarnodeId;
 use crate::dtype::{Datatype, type_metatype};
+use crate::elemptr::{ElemPtr, FuncdataElemptrExt, Obj};
 use crate::funcdata::Funcdata;
 
 /// The pointer type for the returned data-address constant `vn`, whose folded
@@ -96,6 +97,19 @@ pub fn added_base_type(
         || v.get_size() != spc.get_addr_size() as i32
         || !crate::rangeutil::in_ranges(&arch.elem_ptr_ranges, off)
         || bit_transitions(off, v.get_size()) < 3
+    {
+        return None;
+    }
+    // The base names a table, which a project's header declares once, so its
+    // element must agree across functions; only `elemptr`'s batch checks that.
+    // This arm types a table only where `elemptr` may (the option on and a
+    // batch to agree in), and leaves `elemptr` the tables it types in this pass
+    // and the ones its batch blocked here, because another function reads them
+    // at another element.
+    if !arch.unlace_options.get::<ElemPtr>().0
+        || !data.unlace_elemptr_objects()
+        || data.unlace_elemptr_typed_constant(off)
+        || data.unlace_elemptr_blocked(Obj::Table(off))
     {
         return None;
     }

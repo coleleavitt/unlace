@@ -1136,6 +1136,9 @@ pub struct ScopeLocal {
     /// (unlace `--assert`) The previous decompile's numbering, for
     /// [`Self::next_default_name`].
     name_state: NameState,
+    /// (unlace `foldedbase`) The indexed frame bases no object starts at, each with
+    /// the frame address it points into, from the last layout pass.
+    folded_bases: Vec<(uintb, uintb)>,
 }
 
 impl ScopeLocal {
@@ -1171,7 +1174,14 @@ impl ScopeLocal {
             dyn_recommend: Vec::new(),
             isolated_present: false,
             name_state: Default::default(),
+            folded_bases: Vec::new(),
         })
+    }
+
+    /// (unlace `foldedbase`) Record the indexed frame bases no object starts at, for
+    /// [`Self::spacebase_nearest_arrayed_forward`].
+    pub fn set_folded_bases(&mut self, folded: Vec<(uintb, uintb)>) {
+        self.folded_bases = folded;
     }
 
     /// C++ `ScopeLocal::markUnaliased` (`varmap.cc:1290`): mark every local stack
@@ -2917,6 +2927,7 @@ impl ScopeLocal {
             .find_container(self.scope, &addr, 1, &Address::new_invalid());
 
         let mut el_size: int8 = 0;
+        let no_container = smallest.is_none();
         let next_addr: Address;
         match smallest {
             Some(eref) => {
@@ -2947,6 +2958,16 @@ impl ScopeLocal {
                 next_addr = &addr + 32;
             }
         }
+        // (unlace `foldedbase`) A compiler folded a constant index term into this
+        // base: it points into the object the layout pass found, however far that is.
+        let folded = self
+            .folded_bases
+            .iter()
+            .find(|&&(base, _)| base == addr.get_offset())
+            .filter(|_| no_container)
+            .map(|&(_, target)| Address::new(Rc::clone(&self.space), target));
+        let unbounded = folded.is_some();
+        let next_addr = folded.unwrap_or(next_addr);
         // Don't let the address wrap.
         if next_addr.get_offset() < addr.get_offset() {
             return (-1, off, 0);
@@ -2971,7 +2992,7 @@ impl ScopeLocal {
                 el_size = esz;
                 if distance >= 0 {
                     let distance = distance - newoff;
-                    if distance > max {
+                    if distance > max && !unbounded {
                         return (-1, off, 0);
                     }
                     return (distance, newoff, el_size);

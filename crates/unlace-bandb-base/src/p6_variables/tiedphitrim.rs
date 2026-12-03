@@ -22,7 +22,9 @@
 //!   unaliased; never the function's entry value of either) and enters from
 //!   outside the loop (a block the MULTIEQUAL's block does not dominate);
 //! - some input on a back edge is read by a LOAD, directly or through untied
-//!   COPYs and MULTIEQUALs;
+//!   COPYs and MULTIEQUALs, or some input is computed inside a loop that loads
+//!   from the frame (merged, the computation prints as stores into `S` that the
+//!   loop's frame loads read back);
 //! - no write into `S` happens inside the loop or stores a value that comes
 //!   from inside it.
 //!
@@ -81,7 +83,11 @@ pub fn tied_slots(ctx: &mut dyn MergeContext, op: OpId) -> Option<(Vec<int4>, Ad
         .filter(|&&(slot, _)| ctx.block_dominates(bl, ctx.block_in(bl, slot)))
         .map(|&(_, vn)| vn)
         .collect();
-    if !latch.iter().any(|&vn| loaded(ctx, vn)) {
+    if !latch.iter().any(|&vn| loaded(ctx, vn))
+        && !untied
+            .iter()
+            .any(|&(_, vn)| computed_in_frame_loop(ctx, vn))
+    {
         return None;
     }
     let body = loop_body(ctx, bl);
@@ -131,6 +137,69 @@ fn derives_from_loop(
         }
     }
     false
+}
+
+/// Is the untied value `vn` computed, by an op that does more than move a value,
+/// inside a loop that loads from the frame? Merged into a frame location, that op
+/// prints as a store into it, and the loop's frame loads then read the stored
+/// value back where the program reads the location's own: `f[3]` carried in a
+/// register as the running sum of `f[i] = f[i - 1] + ... + f[i - 4]` would print
+/// as stores into `f[3]` that the load of `f[i - 4]` at `i = 7` reads.
+fn computed_in_frame_loop(ctx: &mut dyn MergeContext, vn: VarnodeId) -> bool {
+    let Some(def) = ctx.vn_def(vn) else {
+        return false;
+    };
+    if matches!(
+        ctx.op_code(def),
+        OpCode::CPUI_COPY | OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT
+    ) {
+        return false;
+    }
+    let at = ctx.op_parent(def);
+    for i in 0..ctx.bblocks_get_size() {
+        let head = ctx.bblocks_get_block(i);
+        if !ctx.block_dominates(head, at)
+            || !(0..ctx.block_num_in(head))
+                .any(|s| ctx.block_dominates(head, ctx.block_in(head, s)))
+        {
+            continue;
+        }
+        let body = loop_body(ctx, head);
+        if body.contains(&at)
+            && body.iter().any(|&b| {
+                ctx.block_ops(b).into_iter().any(|op| {
+                    ctx.op_code(op) == OpCode::CPUI_LOAD
+                        && ctx.op_in(op, 1).is_some_and(|p| from_frame(ctx, p, 0))
+                })
+            })
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Is the pointer `vn` an address in the frame: the stack pointer plus offsets?
+fn from_frame(ctx: &mut dyn MergeContext, vn: VarnodeId, depth: u32) -> bool {
+    if ctx.vn_is_spacebase(vn) {
+        return true;
+    }
+    if depth > 8 {
+        return false;
+    }
+    let Some(def) = ctx.vn_def(vn) else {
+        return false;
+    };
+    match ctx.op_code(def) {
+        OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_PTRADD | OpCode::CPUI_PTRSUB => ctx
+            .op_in(def, 0)
+            .is_some_and(|base| from_frame(ctx, base, depth + 1)),
+        OpCode::CPUI_INT_ADD => (0..2).any(|slot| {
+            ctx.op_in(def, slot)
+                .is_some_and(|term| from_frame(ctx, term, depth + 1))
+        }),
+        _ => false,
+    }
 }
 
 /// The set of blocks that form the loop headed by `bl`: those `bl` dominates

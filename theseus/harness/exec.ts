@@ -99,12 +99,13 @@ function errorClass(stderr: string, local: Set<string> = new Set()): string {
   return ident && /^[A-Z][A-Z0-9_]+$|^(undefined|float|int|uint|xunknown)\d*$|^local_function$/.test(ident) ? `${kind}:${ident}` : kind;
 }
 
-export async function execCase(unlace: string, c: CorpusCase, scratch: string, env: Record<string, string>): Promise<ExecResult> {
+/** `options` are extra unlace arguments (`--option NAME VALUE` pairs) for the decompile. */
+export async function execCase(unlace: string, c: CorpusCase, scratch: string, env: Record<string, string>, options: string[] = []): Promise<ExecResult> {
   if (!c.exec || !c.function) return { status: "skipped", detail: "no test" };
-  const dir = join(scratch, `exec-${createHash("sha256").update(`${unlace}\0${c.id}`).digest("hex").slice(0, 16)}`);
+  const dir = join(scratch, `exec-${createHash("sha256").update(`${unlace}\0${c.id}\0${options.join(" ")}`).digest("hex").slice(0, 16)}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const dp = await run([unlace, "decompile-project", c.binary, "-o", join(dir, "u"), "--addr", c.address, "--max-fn-seconds", "60"], { cwd: dir, env, tail: 40 });
+  const dp = await run([unlace, "decompile-project", c.binary, "-o", join(dir, "u"), "--addr", c.address, "--max-fn-seconds", "60", ...options], { cwd: dir, env, tail: 40 });
   const files = existsSync(join(dir, "u")) ? readdirSync(join(dir, "u")) : [];
   const cFile = files.find((f) => f.endsWith(".c"));
   const hFile = files.find((f) => f.endsWith(".h"));

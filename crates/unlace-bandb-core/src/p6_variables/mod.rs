@@ -10,6 +10,7 @@ pub mod calleepopframe;
 pub mod calleepopslot;
 pub mod coreaction_stackptr;
 pub mod endptrbound;
+pub mod foldedbase;
 pub mod funcdata_facing;
 pub mod funcdata_spacebase;
 pub mod jtpartialalias;

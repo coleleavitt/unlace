@@ -220,7 +220,7 @@ literal = 'return strcmp(v1,"AB") == 0;'
 [[match]]
 name = 'STRCMPFOLD #19: AArch64 if-else chain'
 count = 1
-literal = "if (strncmp(v1,\"POST\",4) != 0 || v3 != ' ')"
+literal = 'if (strncmp(v1,"POST ",5) != 0)'
 
 [[match]]
 name = 'STRCMPFOLD #20: netstruct "SH " is one strncmp'

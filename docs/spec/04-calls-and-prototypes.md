@@ -4488,7 +4488,10 @@ result. An `<output>` list with a float `XMM0_Qa` entry and no `ST0` entry, on a
 language whose `ST0` is the ten-byte x87 register, gains a
 `<pentry minsize="10" maxsize="10" metatype="float">` for `ST0` after its last
 `<pentry>`. The trial is used only where a value reaches `ST0` at a return;
-`x87depth` retires it where the x87 stack is provably empty there, and
+`x87depth` retires it where the x87 stack is provably empty there (on x86-64 a
+call nothing on the caller's side pops a value from is taken to leave the stack
+empty, so `ST0` left over from a call or from a `-fzero-call-used-regs` clear is
+not a result), and
 `x87return` types the value as the ten-byte float. The i386 specs already list
 `ST0` and are left alone. Only the callee side is covered: calls do not kill
 `ST0`, so a caller does not yet read a `long double` callee's result.

@@ -24,7 +24,9 @@
 //! return agrees. Any partial (MMX) access to the register bank, a write to
 //! the tag word, a depth below zero, or a conflict at a join ends the analysis
 //! with no answer, and a return whose depth depends on a call nothing
-//! constrains is left alone.
+//! constrains is left alone on i386. On x86-64, which returns only `long
+//! double` there, such a call is taken to leave the stack empty: a caller pops
+//! or uses a value a call leaves, which bounds that call from below.
 
 use crate::funcdata::Funcdata;
 use unlace_base::address::Address;
@@ -107,6 +109,12 @@ impl Calls {
     fn value(&self, v: usize) -> Option<i32> {
         let (r, off) = self.find(v);
         (self.lo[r] == self.hi[r]).then_some(self.lo[r] + off)
+    }
+
+    /// The least value `δ_v` may take.
+    fn least(&self, v: usize) -> i32 {
+        let (r, off) = self.find(v);
+        self.lo[r] + off
     }
 
     fn need(&mut self, d: Depth, m: i32) -> Option<()> {
@@ -448,11 +456,21 @@ fn solve(data: &Funcdata, storage: &Storage) -> Option<DepthFacts> {
             }
         }
     }
+    // x86-64 returns only `long double` on the x87 stack, and a caller pops or
+    // uses such a result, which bounds its call from below: a call nothing
+    // bounds left the stack empty.
+    let wide = data
+        .get_address()
+        .get_space()
+        .is_some_and(|s| s.get_addr_size() == 8);
     let mut out = DepthFacts::default();
     for (addr, d) in returns {
         let depth = match d {
             Depth::Known(k) => Some(k),
-            Depth::AfterCall(c, k) => calls.value(c).map(|v| v + k),
+            Depth::AfterCall(c, k) => calls
+                .value(c)
+                .or_else(|| wide.then(|| calls.least(c)))
+                .map(|v| v + k),
         };
         match depth {
             Some(0) => out.empty_returns.push(addr),

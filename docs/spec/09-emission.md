@@ -4629,10 +4629,13 @@ one (`project.rs (build_header_with_names)`).
 prototype is locked, with one exception: a callee the image defines without a
 symbol prints under the name unlace made up for it (`sub_11b0`, `FUN_001011b0`),
 which no header can declare, so it is declared even unlocked, with the
-prototype the call site gives it (`call_site_prototype`: one parameter per
-argument the `CALL` passes, at that argument's type, and the result's type or
-`void`). A header that also prints that function's own prototype keeps it
-instead.
+prototype its calls in the function give it (`call_site_prototype`: one
+parameter per argument the first of the calls passing the most passes, at that
+argument's type, and the type of the result of the first call that has one,
+or `void`), so every call of it in one function declares the same thing. Calls in
+two functions can still recover different prototypes; the header then has a
+comment for the name instead of an `extern`. A header that also prints that
+function's own prototype keeps it instead.
 
 The non-printer half of
 the export (section enumeration, one-instruction disassembly, raw image

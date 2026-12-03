@@ -4613,7 +4613,14 @@ outside literals and comments, and `project.rs` adds each one's
 library declaration (`void *memset(void *, int, __SIZE_TYPE__);`) to the
 function's call declarations unless one of those already names it. The
 header keeps the binary's own declaration of such a name over the library
-one (`project.rs (build_header_with_names)`).
+one (`project.rs (build_header_with_names)`). A SLEIGH user op the body
+still calls under its own name (`pavgb`, `cpuid`, `fsin`; not one the printer
+renames to an `_mm_*` intrinsic, and not one of unlace's own builtins, which
+the prelude defines) is declared the same way by
+`callprototypes.rs (userop_declarations)`: each parameter and the result is
+the unsigned integer of its operand's size (`unsigned __int128` for 16
+bytes, `long double` for 10), and an op with an operand of another size or
+with no operand at all is left undeclared.
 `callprototypes.rs (declarations)` declares a called function only when its
 prototype is locked, with one exception: a callee the image defines without a
 symbol prints under the name unlace made up for it (`sub_11b0`, `FUN_001011b0`),

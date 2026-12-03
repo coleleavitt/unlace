@@ -183,6 +183,87 @@ pub fn printed_library_calls(code: &str) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
+/// The `(name, declaration)` of each user op (a SLEIGH `pcodeop` such as
+/// `pavgb`, `cpuid` or `fsin`) that `code`, the printed C body of `fd`, calls
+/// under its own name: no header declares one, so without a declaration the
+/// recompiled body calls an undeclared function. An op the printer renames
+/// (an `_mm_*` intrinsic, a system call) is not called under its own name, so
+/// it is not declared, and neither is one of unlace's own builtins (ids from
+/// `BUILTIN_STRINGDATA` up), which the recompile prelude defines. Each
+/// parameter and the result is the unsigned integer (`long double` for 10
+/// bytes) of the operand's size; an op with an operand of another size, with
+/// no operand at all, or whose name a library could declare (`_`-prefixed, or
+/// a [`PRINTED_LIBRARY_CALLS`] name) is left out.
+pub fn userop_declarations(
+    arch: &Architecture,
+    fd: &Funcdata,
+    code: &str,
+) -> Vec<(String, String)> {
+    let called = called_identifiers(code);
+    let scalar = |size: i32| match size {
+        1 => Some("unsigned char"),
+        2 => Some("unsigned short"),
+        4 => Some("unsigned int"),
+        8 => Some("unsigned long long"),
+        10 => Some("long double"),
+        16 => Some("unsigned __int128"),
+        _ => None,
+    };
+    let size_of = |vn| fd.vbank().get(vn).map_or(0, |v| v.get_size());
+    let mut out: Vec<(String, String)> = Vec::new();
+    for id in fd.obank().iter_code(OpCode::CPUI_CALLOTHER) {
+        let Some(op) = fd.obank().get(id).filter(|o| !o.is_dead()) else {
+            continue;
+        };
+        let Some(index) = op
+            .get_in(0)
+            .and_then(|v| fd.vbank().get(v))
+            .and_then(|v| u32::try_from(v.get_offset()).ok())
+            .filter(|&i| i < crate::userop::BUILTIN_STRINGDATA)
+        else {
+            continue;
+        };
+        let Some(userop) = arch.userops.get_op(index) else {
+            continue;
+        };
+        if userop.get_display() != 0 {
+            continue;
+        }
+        let Ok(name) = std::str::from_utf8(userop.get_name()) else {
+            continue;
+        };
+        let mut bytes = name.bytes();
+        if !bytes.next().is_some_and(|b| b.is_ascii_alphabetic())
+            || !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || !called.contains(name)
+            || PRINTED_LIBRARY_CALLS.iter().any(|(n, _)| *n == name)
+            || out.iter().any(|(n, _)| n == name)
+        {
+            continue;
+        }
+        let params = (1..op.num_input())
+            .map(|i| scalar(size_of(op.get_in(i)?)))
+            .collect::<Option<Vec<_>>>();
+        let result = match op.get_out() {
+            Some(vn) => scalar(size_of(vn)),
+            None => Some("void"),
+        };
+        let (Some(params), Some(result)) = (params, result) else {
+            continue;
+        };
+        if params.is_empty() && op.get_out().is_none() {
+            continue;
+        }
+        let params = if params.is_empty() {
+            "void".to_string()
+        } else {
+            params.join(", ")
+        };
+        out.push((name.to_string(), format!("{result} {name}({params});")));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests;
 

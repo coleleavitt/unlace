@@ -30,7 +30,8 @@
 //! unrealistic (killed by a call, say). `ParamListStandard::forceNoUse` then
 //! makes every trial after it inactive. That fits a call whose argument list is fixed. A call set up as
 //! variadic (SysV's `xor %eax,%eax`, recorded by
-//! [`crate::calleereadarg::record_variadic_setups`]) passes its variadic values
+//! [`crate::calleereadarg::record_variadic_setups`]; a call of a function that
+//! is variadic itself is not one) passes its variadic values
 //! after the named parameters, and a named parameter a static callee does not
 //! read is one the compiler leaves unset, which makes exactly this gap.
 //!
@@ -58,7 +59,11 @@ pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
     }
     let t = fc.active_input().get_trial(i);
     let (addr, size) = (t.get_address(), t.get_size());
-    if !data.unlace_readarg_vararg_calls().contains(&fc.get_op()) {
+    if !data
+        .unlace_state::<crate::calleereadarg::VariadicSetups>()
+        .0
+        .contains(&fc.get_op())
+    {
         return false;
     }
     if addr.get_space().map(|s| s.get_name()) != Some("register") {

@@ -2492,7 +2492,10 @@ whose range starts below the floor (`Funcdata::add_guard`) likewise starts its
 open range at the lowest reference above the floor, when the guard's range
 reaches it a whole number of steps up (`foldedbase.rs (floor_target)`). A base
 with a reference of its own, a stack pointer with no constant offsets, or an
-index the value-set analysis cannot bound below keeps upstream's layout.
+index the value-set analysis cannot bound below keeps upstream's layout, and so
+does every base on a stack that grows up (8051, PA-RISC): its frame lies above
+the incoming stack pointer, where neither the floor nor the references below
+offset 0 say where a base points.
 
 **A walk's accesses belong to the object it starts in (unlace, always on).**
 `addGuard` puts a guard's open range at the guard's minimum. When the access is

@@ -70,6 +70,9 @@ pub fn frame_floor(fd: &Funcdata) -> Option<intb> {
 }
 
 fn compute_floor(fd: &Funcdata, space: &Rc<AddrSpace>) -> Option<(intb, bool)> {
+    if !space.stack_grows_negative() {
+        return None;
+    }
     let point = space.get_spacebase(0).ok()?;
     let addr = Address::new(Rc::clone(point.space.as_ref()?), point.offset);
     let input = fd.vbank().find_input(point.size as int4, &addr)?;
@@ -179,8 +182,9 @@ pub struct Site {
 ///   - else to the lowest address the base's guards reach, when that is above
 ///     it and no start lies in between.
 ///
-/// A target above the base is a whole number of elements above it. `None`
-/// leaves the base where it is.
+/// A target above the base is a whole number of elements above it. The frame
+/// is below the incoming stack pointer, so a stack that grows up is left alone.
+/// `None` leaves the base where it is.
 pub fn relocate(
     fd: &Funcdata,
     space: &Rc<AddrSpace>,
@@ -188,7 +192,7 @@ pub fn relocate(
     starts: &[(uintb, int4)],
     indexed: &[(uintb, int4)],
 ) -> Option<Relocation> {
-    if site.elem <= 0 {
+    if site.elem <= 0 || !space.stack_grows_negative() {
         return None;
     }
     let bits = space.get_addr_size() as int4 * 8 - 1;

@@ -37,6 +37,10 @@
 #
 # No option: this is a porting-divergence CORRECTNESS fix (invalid C is
 # never desired) restoring the upstream virtual dispatch, on by default.
+# The script names `option loopcondhoist off`: with the head deferred
+# (`counted` or `on`) the bound check stays the loop's own test and the loop
+# prints as the source's `for (v2 = 0; v2 <= 0xc; v2 = v2 + 1)`, so no
+# compound condition is left for the overflow syntax this file pins.
 # Single pass asserts the correct output: the loop uses the overflow
 # syntax "while( true )", the bound check is a proper statement in the
 # loop body, and NO statement text appears inside a "while (" condition
@@ -60,6 +64,7 @@ fc4889d04801c04801d048c1e003488d1548060c004801d0eb0f8345fc01837dfc0c76a9b800
 
 [script]
 commands = [
+    'option loopcondhoist off',
     'lo fu lookup_flag_data_by_name',
     'decompile',
     'print C',

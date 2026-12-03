@@ -158,9 +158,13 @@ machinery and no relocated statement. `loopcondhoist on` therefore gives the
 non-heads one pass of the scan to themselves — skipping components that are
 live loop heads, resolved through the collapsed graph the same way
 `LoopBody::update` resolves a recorded head — and falls back to the
-unrestricted upstream pass only when that finds nothing. A function with no
-loop-head candidate is byte-identical, and the scan still terminates on the same
-fixpoint because each fold strictly reduces the component count.
+unrestricted upstream pass only when that finds nothing. That first pass is
+upstream's scan with only the deferred components' `ruleBlockIfNoExit` skipped:
+`ruleCaseFallthru` keeps its turn at each component, so a switch's fall-through
+cases are still marked before a later component folds. When nothing is deferred
+the first pass is not run, so a function with no loop-head candidate is
+byte-identical, and the scan still terminates on the same fixpoint because each
+fold strictly reduces the component count.
 
 The default, `loopcondhoist counted`, defers only a head whose exit test reads
 an induction variable (`ifnoexit.rs (is_counted_head)`): an operand of the

@@ -370,13 +370,15 @@ fn header_syntax_checks_when_a_type_shares_a_name_with_a_function() {
         }
         let (_c, h, _asm, _r) = artifacts(&dir, "libctypes_stat_x86_64");
         let text = std::fs::read_to_string(&h).unwrap();
+        // `stat` is an import stub, which the export does not define, so the
+        // clash is the call declaration's: it is suppressed, not declared.
         assert!(
-            text.contains("prototype omitted: int stat("),
+            text.contains("/* Call target declaration conflicts with a type: int stat(")
+                && !text.contains("extern int stat("),
             "libctypes {arm}: the `stat` prototype should be suppressed, not declared:\n{text}"
         );
         assert!(
-            text.contains("conflicts with a data or type declaration */")
-                && !text.contains("#error"),
+            !text.contains("#error"),
             "libctypes {arm}: the collision is reported in a comment, not a hard error:\n{text}"
         );
         let stub = dir.join("hcheck.c");

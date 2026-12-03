@@ -4642,7 +4642,30 @@ argument's type, and the type of the result of the first call that has one,
 or `void`), so every call of it in one function declares the same thing. Calls in
 two functions can still recover different prototypes; the header then has a
 comment for the name instead of an `extern`. A header that also prints that
-function's own prototype keeps it instead.
+function's own prototype keeps it instead. Any other named callee nothing locked (an import no table declares,
+or a function the export did not decompile) is declared with unknown
+parameters, `T name(UNLACE_ANY_ARGS);` (`unprototyped_declaration`), `T`
+being the type the call's result has there: its parameters are unknown, and
+another call site may pass other arguments. The prelude defines
+`UNLACE_ANY_ARGS` (`decompile_drive.rs (RECOMPILE_ANY_ARGS)`) as nothing
+before C23, where `T name();` states no parameters and `(...)` alone is an
+error, and as `...` from C23 on (`__STDC_VERSION__ > 201710L`, which also
+takes a compiler's `-std=c2x`), where `()` means `(void)`. The
+header (`project.rs (build_header_with_names)`) drops such a declaration when
+any function declares the name with a prototype, and of several that differ
+only in the result keeps a non-`void` one, so a body that reads the result
+compiles.
+
+An ELF import stub (a `.plt`-family entry the loader named after the import
+its GOT slot is bound to, `ConsoleProgram::is_import_stub`) is not defined by
+a project export: `project.rs (decompile_pulled)` prints a comment in its
+place and gives it no prototype, and the header lists it as not defined in
+this project. Its body is only the jump on to the library, so the prototype
+recovered from it takes no parameters; as a definition under the import's
+name it declared every call to the import as taking none (`too many
+arguments to function 'g_set_prgname'; expected 0, have 1`) and would replace
+the library function at link time. The calls to it are declared from their
+call sites as above.
 
 The non-printer half of
 the export (section enumeration, one-instruction disassembly, raw image

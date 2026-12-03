@@ -876,6 +876,43 @@ pub fn decompile_pulled(
             });
             continue;
         }
+        // An import stub in a project export is the library function itself,
+        // not a function to define: its body is only the jump on through the
+        // GOT, so the prototype recovered from it takes no parameters, and a
+        // definition under the import's name would both declare every call to
+        // it as taking none and replace the library's at link time. It is left
+        // undefined, and the header declares the import from its calls
+        // (`callprototypes::declarations`).
+        if header_carries_types && prog.is_import_stub(byte_address) {
+            sink(FuncResult {
+                code: Some(format!(
+                    "// {name}: import stub -- jumps to the library function {name}\n"
+                )),
+                name,
+                address,
+                byte_address,
+                size: size as i64,
+                error: None,
+                proto: None,
+                emitted_c_name: None,
+                call_declarations: Vec::new(),
+                callwide_prototypes: Vec::new(),
+                variables: Vec::new(),
+                types: Vec::new(),
+                stack_objects: Vec::new(),
+                globals: Vec::new(),
+                field_calls: Vec::new(),
+                line_mappings: Vec::new(),
+                aliases,
+                object_location,
+                callee_hints: Vec::new(),
+                synth: None,
+                pointerargs: None,
+                warnings: Vec::new(),
+                detail: None,
+            });
+            continue;
+        }
         // Mirror IfcDecompile: re-seed this function's DWARF stack locals (so a
         // `-g` binary renders DWARF names/types) and decompile.  The drive itself
         // catches un-ported-seam panics and returns Err, so a single bad function
@@ -1915,6 +1952,22 @@ pub fn build_header_with_names(
             calls.entry(name).or_default().insert(declaration.trim());
         }
     }
+    // A callee one body declares with a prototype and another only by the name
+    // it calls (`T name(UNLACE_ANY_ARGS);`, its parameters unknown there) takes the
+    // prototype. Bodies that all lack one may still read its result at
+    // different types; one declaration is kept, a non-`void` one when any
+    // body reads the result.
+    let unprototyped = unlace_decomp::callprototypes::is_unprototyped_declaration;
+    for (name, declarations) in calls.iter_mut() {
+        if declarations.iter().any(|d| !unprototyped(d, name)) {
+            declarations.retain(|d| !unprototyped(d, name));
+        } else if declarations.len() > 1 {
+            let void = format!("void {name}({});", unlace_decomp::callprototypes::ANY_ARGS);
+            if let Some(keep) = declarations.iter().copied().find(|d| *d != void) {
+                declarations.retain(|d| *d == keep);
+            }
+        }
+    }
     // A library function one body spells as a call on its own and another
     // calls through the binary's import: the import's declaration is the one
     // the binary has evidence for.
@@ -1958,6 +2011,12 @@ pub fn build_header_with_names(
                 if !proto.ends_with('\n') {
                     out.push('\n');
                 }
+            }
+            (None, None) => {
+                out.push_str(&format!(
+                    "/* {} @ 0x{:x}: not defined in this project */\n",
+                    r.name, r.address
+                ));
             }
             _ => {
                 out.push_str(&format!(

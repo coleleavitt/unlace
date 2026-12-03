@@ -377,6 +377,113 @@ fn a_printed_library_call_is_declared_unless_the_binary_declares_it() {
     assert!(!header.contains("disagree"), "{header}");
 }
 
+/// An import called by name and nothing more is declared with unknown
+/// parameters (`UNLACE_ANY_ARGS`), whatever each body passes it; a prototype
+/// any body has wins, and bodies that read its result keep it from being
+/// declared `void`. An import stub the export leaves undefined is not a
+/// prototype of its own.
+#[test]
+fn unprototyped_call_declarations_merge_and_yield_to_a_prototype() {
+    let mut first = streamed("void first(void);", "int");
+    first.name = "first".into();
+    first.call_declarations = vec![
+        "void g_set_prgname(UNLACE_ANY_ARGS);".into(),
+        "void g_free(UNLACE_ANY_ARGS);".into(),
+        "void strlen(UNLACE_ANY_ARGS);".into(),
+    ];
+    let mut second = streamed("void second(void);", "int");
+    second.name = "second".into();
+    second.byte_address = 0x2000;
+    second.call_declarations = vec![
+        "void g_set_prgname(UNLACE_ANY_ARGS);".into(),
+        "unsigned long g_free(UNLACE_ANY_ARGS);".into(),
+        "unsigned long strlen(char *);".into(),
+    ];
+    let mut stub = streamed("", "int");
+    stub.name = "g_set_prgname".into();
+    stub.byte_address = 0x3000;
+    stub.address = 0x3000;
+    stub.proto = None;
+    let prelude = unlace_decomp::decompile_drive::RECOMPILE_ANY_ARGS;
+    let header = super::build_header("fresh", prelude, "", &[first, second, stub]).unwrap();
+    assert!(
+        header.contains("extern void g_set_prgname(UNLACE_ANY_ARGS);"),
+        "{header}"
+    );
+    assert!(
+        header.contains("extern unsigned long g_free(UNLACE_ANY_ARGS);"),
+        "{header}"
+    );
+    assert!(!header.contains("extern void g_free("), "{header}");
+    assert!(
+        header.contains("extern unsigned long strlen(char *);"),
+        "{header}"
+    );
+    assert!(!header.contains("strlen(UNLACE_ANY_ARGS)"), "{header}");
+    assert!(!header.contains("disagree"), "{header}");
+    assert!(
+        header.contains("/* g_set_prgname @ 0x3000: not defined in this project */"),
+        "{header}"
+    );
+    let unprototyped = unlace_decomp::callprototypes::is_unprototyped_declaration;
+    assert!(unprototyped(
+        "void g_set_prgname(UNLACE_ANY_ARGS);",
+        "g_set_prgname"
+    ));
+    assert!(!unprototyped("void g_set_prgname(void);", "g_set_prgname"));
+
+    // The header compiles, and a body calls the imports with and without
+    // arguments, before C23 (where the list is empty) and from C23 on (where
+    // `()` would mean `(void)` and the list is `...`).
+    let stem = std::env::temp_dir().join(format!("unlace-any-args-{}", std::process::id()));
+    let file = stem.with_extension("c");
+    std::fs::write(
+        &file,
+        format!(
+            "{header}\nunsigned long use(char *s) {{\n  g_set_prgname(s);\n  g_set_prgname();\n  \
+             return g_free(s, 1, 2.5) + strlen(s);\n}}\n"
+        ),
+    )
+    .unwrap();
+    let mut checked = 0;
+    for compiler in ["cc", "gcc", "clang"] {
+        if std::process::Command::new(compiler)
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            continue;
+        }
+        for standard in ["-std=gnu11", "-std=c23", "-std=c2x"] {
+            // A compiler that does not know the standard's name says so on an
+            // empty unit; only C23's spellings may be missing.
+            let known = std::process::Command::new(compiler)
+                .args([standard, "-fsyntax-only", "-x", "c", "/dev/null"])
+                .output()
+                .is_ok_and(|o| o.status.success());
+            if !known {
+                assert_ne!(standard, "-std=gnu11", "{compiler}");
+                continue;
+            }
+            let out = std::process::Command::new(compiler)
+                .args([standard, "-fsyntax-only"])
+                .arg(&file)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{compiler} {standard}: {}\n{header}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            checked += 1;
+        }
+    }
+    let _ = std::fs::remove_file(&file);
+    if checked > 0 {
+        assert!(checked >= 2, "no C23 compile was checked");
+    }
+}
+
 fn wide_call() -> FuncResult {
     let mut result = streamed("unsigned long long caller(void);", "unsigned long long");
     result.call_declarations = vec!["unsigned long long producer(int,int,int,int);".into()];

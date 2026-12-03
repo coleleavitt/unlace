@@ -3584,6 +3584,20 @@ pub const RECOMPILE_STRING_BUILTINS: &str = "#define builtin_memcpy __builtin_me
      static void __attribute__((unused)) builtin_memset64(void *d, unsigned long long v, \
      __SIZE_TYPE__ n) { unsigned long long *p = d; while (n--) *p++ = v; }\n";
 
+/// The recompile prelude's parameter list for a callee whose parameters are
+/// unknown (`callprototypes.rs (unprototyped_declaration)`): `T
+/// name(UNLACE_ANY_ARGS);` takes whatever each call passes. Before C23 that is
+/// the empty list, which states no parameters (`(...)` alone is an error
+/// there); from C23 on `()` means `(void)`, and `(...)` is the list that takes
+/// any arguments. The test is `> 201710L` so a compiler's pre-release C23 mode
+/// (`-std=c2x`, `202000L`), which already reads `()` as `(void)`, takes `...`
+/// too.
+pub const RECOMPILE_ANY_ARGS: &str = "#if defined(__STDC_VERSION__) && __STDC_VERSION__ > 201710L\n\
+     #define UNLACE_ANY_ARGS ...\n\
+     #else\n\
+     #define UNLACE_ANY_ARGS\n\
+     #endif\n";
+
 /// The recompile prelude's p-code helper macros: the functional forms the
 /// printer falls back to for an op with no C spelling, named with the operand
 /// sizes (`castctx.rs (func_operator_name)`): `CONCATab(hi,lo)` (an `a`-byte
@@ -3774,6 +3788,7 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
     out.push_str(RECOMPILE_FLOAT_NAMES);
     out.push_str(RECOMPILE_STRING_BUILTINS);
+    out.push_str(RECOMPILE_ANY_ARGS);
     out.push_str(&recompile_pcode_helpers());
     // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
     // `vaddq_s32`) and names their vector types (`__m128`, `int32x4_t`); the

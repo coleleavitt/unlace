@@ -1906,6 +1906,15 @@ impl ConsoleProgram {
         executable.next().is_none().then(|| only.clone())
     }
 
+    /// Whether the entry at `vma` is an ELF import stub (a `.plt`-family entry
+    /// the loader named after the import its GOT slot is bound to) and not
+    /// also a symbol-defined body. Its only code is the jump on to the library
+    /// function, so its body says nothing about that function's parameters.
+    pub fn is_import_stub(&self, vma: u64) -> bool {
+        let vma = self.thumb_normalized(vma);
+        self.elf_functions.imports.contains(&vma) && !self.elf_functions.definitions.contains(&vma)
+    }
+
     /// Prefer one symbol-defined body only when every other candidate is a
     /// proven import stub. An analysis-generated name is not that proof.
     fn lone_elf_definition(&self, candidates: &[FunctionEntry]) -> Option<FunctionEntry> {

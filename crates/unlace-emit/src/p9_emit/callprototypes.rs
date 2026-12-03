@@ -33,7 +33,7 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         sites.entry(name).or_default().push(op);
     }
     for index in 0..fd.num_calls() {
-        let Some((call, _)) = live_call(index) else {
+        let Some((call, op)) = live_call(index) else {
             continue;
         };
         let name = call.fspec_printed_name(arch.unlace_name_style());
@@ -48,14 +48,19 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             || name == crate::database::ghidra_function_name(entry);
         let locked = proto.has_store() && proto.is_input_locked() && proto.is_output_locked();
         if wide.is_none() && !locked && !unnamed {
+            // A named callee nothing declared (an import no table knows, or a
+            // function this body was decompiled without) is still called by
+            // that name. Its parameters are unknown, and other call sites may
+            // pass other arguments, so it is declared with a list that takes
+            // whatever each call passes: `T name(UNLACE_ANY_ARGS);`.
+            if is_identifier(&name)
+                && let Some(text) = unprototyped_declaration(arch, fd, op, proto, &name, &rt)
+            {
+                declarations.insert(text);
+            }
             continue;
         }
-        let mut bytes = name.bytes();
-        if !bytes
-            .next()
-            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-            || !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        {
+        if !is_identifier(&name) {
             if wide.is_some() {
                 return Err(format!(
                     "callwide: cannot declare the printed call target {name}"
@@ -155,6 +160,75 @@ fn call_site_prototype(
         .set_pieces(&pieces, None, arch.types(), arch.manage())
         .ok()?;
     Some(snapshot)
+}
+
+/// Whether `name` is a C identifier a declaration can name.
+fn is_identifier(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The parameter list of a callee whose parameters are unknown: a macro the
+/// recompile prelude defines (`decompile_drive.rs (RECOMPILE_ANY_ARGS)`) as
+/// nothing before C23 and as `...` from C23 on, where `()` means `(void)`.
+pub const ANY_ARGS: &str = "UNLACE_ANY_ARGS";
+
+/// The declaration, `T name(UNLACE_ANY_ARGS);`, of a callee whose parameters
+/// nothing declares: `T` is the type the call's result has here (`void`
+/// without one). The list ([`ANY_ARGS`]) takes any arguments under every C
+/// standard, so every call compiles against it with the arguments it passes.
+fn unprototyped_declaration(
+    arch: &Architecture,
+    fd: &Funcdata,
+    op: &crate::op::PcodeOp,
+    proto: &crate::fspec::FuncProto,
+    name: &str,
+    rt: &crate::printc::RealTypeCtx,
+) -> Option<String> {
+    let outtype = match op.get_out() {
+        Some(out) => fd.vbank().get(out)?.get_type().clone(),
+        None => arch.types().get_type_void().ok()?,
+    };
+    if matches!(
+        outtype.get_metatype(),
+        type_metatype::TYPE_ARRAY | type_metatype::TYPE_CODE
+    ) {
+        return None;
+    }
+    let pieces = crate::fspec::PrototypePieces {
+        name: name.to_string(),
+        outtype: Some(outtype),
+        first_var_arg_slot: -1,
+        ..Default::default()
+    };
+    let mut snapshot = crate::fspec::FuncProto::new();
+    snapshot.copy(proto);
+    snapshot
+        .set_pieces(&pieces, None, arch.types(), arch.manage())
+        .ok()?;
+    let mut code = Datatype::new(1, type_metatype::TYPE_CODE);
+    code.kind = DatatypeKind::Code {
+        proto: Some(Rc::new(snapshot)),
+    };
+    let text = crate::printc::declaration_text(&Rc::new(code), name, rt.clone());
+    // The speller writes an empty parameter list as `(void)`, a prototype
+    // taking none; the declaration takes any arguments instead.
+    let prototyped = format!("{name}(void)");
+    text.contains(&prototyped).then(|| {
+        format!(
+            "{};",
+            text.replacen(&prototyped, &format!("{name}({ANY_ARGS})"), 1)
+        )
+    })
+}
+
+/// Whether `declaration` (as [`declarations`] gives it) declares `name` with
+/// unknown parameters ([`ANY_ARGS`]).
+pub fn is_unprototyped_declaration(declaration: &str, name: &str) -> bool {
+    declaration.contains(&format!("{name}({ANY_ARGS})"))
 }
 
 /// The C library functions the printer itself spells as calls, with the

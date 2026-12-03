@@ -4656,6 +4656,15 @@ any function declares the name with a prototype, and of several that differ
 only in the result keeps a non-`void` one, so a body that reads the result
 compiles.
 
+A function the body names only as a value (`qsort(a, n, 4, sub_11b0)`, a
+`PTRSUB(spacebase, entry)` linked to a function Symbol) is no call target, and
+no header declares it either (`callprototypes.rs (function_values)`). It is
+declared with its Symbol's prototype when that is locked, else with the
+prototype of the locked function-pointer parameter it is passed to (qsort's
+`int (*)(const void *, const void *)`), so the argument has that parameter's
+own type, else as `int name(UNLACE_ANY_ARGS);`, the declaration C gives a
+function it has not seen (`function_value_declaration`).
+
 An ELF import stub (a `.plt`-family entry the loader named after the import
 its GOT slot is bound to, `ConsoleProgram::is_import_stub`) is not defined by
 a project export: `project.rs (decompile_pulled)` prints a comment in its

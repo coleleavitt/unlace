@@ -36,7 +36,7 @@ MODULE_BAND = {
     "calleesaved": "middle", "coalescecap": "middle", "callargalias": "middle",
     "remote_provider": "middle",
     "calloverlap": "middle", "loadguardreads": "middle", "revisitrefine": "middle",
-    "fillrefine": "middle", "builtinframe": "middle",
+    "fillrefine": "middle",
     "protorank": "middle", "registerpairs": "middle", "straightenpairs": "middle",
 }
 SRC = "crates/unlace-decomp/src"

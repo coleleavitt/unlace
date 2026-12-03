@@ -1,4 +1,5 @@
-//! C declarations for named calls with complete locked prototypes.
+//! C declarations for the functions a body names: its call targets and the
+//! functions it takes as values.
 use crate::calltargettype::FuncdataCalltargettypeExt;
 use crate::dtype::{Datatype, DatatypeKind, type_metatype};
 use crate::printc::ArchPrintExt;
@@ -117,6 +118,16 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             crate::printc::declaration_text(&Rc::new(code), &name, rt.clone())
         ));
     }
+    // A function the body names as a value (`qsort(a, n, 0xc, sub_1190)`)
+    // prints under its global Symbol's name, which no header declares either.
+    for (name, ty) in function_values(fd) {
+        if sites.contains_key(&name) || !is_identifier(&name) {
+            continue;
+        }
+        if let Some(text) = function_value_declaration(arch, fd, &ty, &name, &rt) {
+            declarations.insert(text);
+        }
+    }
     Ok(Declarations {
         declarations: declarations.into_iter().collect(),
         callwide_prototypes,
@@ -192,6 +203,18 @@ fn unprototyped_declaration(
         Some(out) => fd.vbank().get(out)?.get_type().clone(),
         None => arch.types().get_type_void().ok()?,
     };
+    any_args_declaration(arch, proto, outtype, name, rt)
+}
+
+/// `T name(UNLACE_ANY_ARGS);`, with `proto` the model the declaration is built
+/// on.
+fn any_args_declaration(
+    arch: &Architecture,
+    proto: &crate::fspec::FuncProto,
+    outtype: Rc<Datatype>,
+    name: &str,
+    rt: &crate::printc::RealTypeCtx,
+) -> Option<String> {
     if matches!(
         outtype.get_metatype(),
         type_metatype::TYPE_ARRAY | type_metatype::TYPE_CODE
@@ -223,6 +246,117 @@ fn unprototyped_declaration(
             text.replacen(&prototyped, &format!("{name}({ANY_ARGS})"), 1)
         )
     })
+}
+
+/// The functions `fd` names as values, by printed name, each with its Symbol's
+/// code type: a `PTRSUB(spacebase, entry)` whose offset is linked to the start
+/// (or the whole) of a function Symbol, which the printer spells as the bare
+/// name.
+fn function_values(fd: &Funcdata) -> BTreeMap<String, Rc<Datatype>> {
+    let mut out: BTreeMap<String, Rc<Datatype>> = BTreeMap::new();
+    for id in fd.obank().iter_alive() {
+        let Some(op) = fd.obank().get(id) else {
+            continue;
+        };
+        if op.code() != OpCode::CPUI_PTRSUB {
+            continue;
+        }
+        let (Some(base), Some(offset)) = (
+            op.get_in(0).and_then(|v| fd.vbank().get(v)),
+            op.get_in(1).and_then(|v| fd.vbank().get(v)),
+        ) else {
+            continue;
+        };
+        if !base
+            .get_type()
+            .get_ptr_to()
+            .is_some_and(|to| to.get_metatype() == type_metatype::TYPE_SPACEBASE)
+        {
+            continue;
+        }
+        let Some(high) = offset.get_high().and_then(|h| fd.high_bank().get(h)) else {
+            continue;
+        };
+        let (Some(name), Some(ty)) = (high.unlace_name(), high.unlace_symbol_type()) else {
+            continue;
+        };
+        // A `-1` offset is the whole-symbol cover, printed as the bare name too.
+        if ty.get_metatype() != type_metatype::TYPE_CODE || high.unlace_symbol_offset() > 0 {
+            continue;
+        }
+        let used_as = op.get_out().and_then(|out| value_code_type(fd, out));
+        let ty = match (prototyped(ty), used_as) {
+            (true, _) | (false, None) => ty.clone(),
+            (false, Some(used_as)) => used_as,
+        };
+        match out.get(name) {
+            Some(known) if prototyped(known) => {}
+            _ => {
+                out.insert(name.to_string(), ty);
+            }
+        }
+    }
+    out
+}
+
+/// Whether `ty` is a code type with a complete locked prototype.
+fn prototyped(ty: &Datatype) -> bool {
+    ty.get_code_prototype().is_some_and(|proto| {
+        proto.has_store() && proto.is_input_locked() && proto.is_output_locked()
+    })
+}
+
+/// The prototyped code type the function value `vn` is used as: the type
+/// `vn` itself has, or the parameter a call it is passed to declares for it
+/// (`qsort`'s `int (*)(const void *, const void *)`).
+fn value_code_type(fd: &Funcdata, vn: crate::context::VarnodeId) -> Option<Rc<Datatype>> {
+    let code = |ty: &Rc<Datatype>| {
+        (ty.get_metatype() == type_metatype::TYPE_PTR)
+            .then(|| ty.get_ptr_to())
+            .flatten()
+            .filter(|to| to.get_metatype() == type_metatype::TYPE_CODE && prototyped(to))
+    };
+    let v = fd.vbank().get(vn)?;
+    if let Some(ty) = code(v.get_type()) {
+        return Some(ty);
+    }
+    v.descend_iter().find_map(|reader| {
+        let op = fd.obank().get(reader)?;
+        if op.code() != OpCode::CPUI_CALL {
+            return None;
+        }
+        let slot = (1..op.num_input()).find(|&i| op.get_in(i) == Some(vn))? as i32;
+        let call = fd.get_call_specs(fd.get_call_specs_index(reader)?);
+        let proto = call.proto();
+        if !proto.is_input_locked() || proto.num_params() < slot {
+            return None;
+        }
+        code(proto.get_param(slot - 1)?.get_type()?)
+    })
+}
+
+/// The declaration of a function `fd` names only as a value. It is declared
+/// with its Symbol's prototype when that is locked, or else with the
+/// prototype of the function-pointer slot the value is passed to, so the
+/// argument has the slot's own type. Otherwise nothing states the parameters
+/// or the result, and it is declared as C declares a function it has not
+/// seen, `int name(UNLACE_ANY_ARGS);`, which passes to a callee declared with
+/// any arguments.
+fn function_value_declaration(
+    arch: &Architecture,
+    fd: &Funcdata,
+    ty: &Rc<Datatype>,
+    name: &str,
+    rt: &crate::printc::RealTypeCtx,
+) -> Option<String> {
+    if prototyped(ty) {
+        return Some(format!(
+            "{};",
+            crate::printc::declaration_text(ty, name, rt.clone())
+        ));
+    }
+    let int = arch.types().get_base(4, type_metatype::TYPE_INT).ok()?;
+    any_args_declaration(arch, fd.get_func_proto(), int, name, rt)
 }
 
 /// Whether `declaration` (as [`declarations`] gives it) declares `name` with

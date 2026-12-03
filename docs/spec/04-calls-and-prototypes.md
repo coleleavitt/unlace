@@ -8806,9 +8806,11 @@ On x86 `rax` carries no argument, and a compiler that holds a pointer in
 `rdi` or `r8` addresses through that register; a copy into `rax` kept to the
 `ret` is there because the function returns it. In `ActionReturnRecovery`,
 after `leavereturn`, a trial in an output register of the model whose output
-is not locked is marked active when, through MULTIEQUAL and an INDIRECT that
-does not create it, every value reaching the trial at the live RETURNs is
-written by the function (an input or an INDIRECT creation refuses), and at
+is not locked is marked active when, through MULTIEQUAL, an INDIRECT that
+does not create it, and the PIECE and SUBPIECE that move bytes rather than
+compute them, every value reaching the trial at the live RETURNs is written by
+the function (an input or an INDIRECT creation refuses, so does the `int` a
+call to `puts` leaves under the upper half of `rax` the call killed), and at
 least one is a COPY whose instruction is a 64-bit `mov` between
 general-purpose registers with `rax` as its destination (REX.W `89 /r` or
 `8b /r`, ModRM mode 3, REX not extending the destination), and whose value is

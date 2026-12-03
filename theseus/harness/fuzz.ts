@@ -520,6 +520,7 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string
     `${generated} inputs generated (${seeds} from the dataset's tests); dropped: ${sanitizer} on which the original trips a sanitizer${sanitizer ? ` (${Object.entries(sanitizerKinds).map(([k, n]) => `${k}: ${n}`).join(", ")})` : ""}, ${timeout} past the time limit.`,
     `${compared} compared: ${same} the same, ${diverged} different, ${unstable} dropped because two builds of the original disagree.`,
   ];
+  if (compared === 0) return { status: "skipped", detail: ["no input runs cleanly through the original", ...summary].join("\n"), stats };
   if (writesGlobals > 0) return { status: "skipped", detail: [`the original writes its globals on ${writesGlobals} of ${compared} inputs: an output the fuzzer does not compare`, ...summary].join("\n"), stats };
   if (diverged === 0) return { status: "same", detail: summary.join("\n"), stats };
   return {

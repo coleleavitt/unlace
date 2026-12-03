@@ -794,6 +794,8 @@ static void fz_child(int which, const struct fz_input *in, int out_fd, long ms, 
   union fz_val args[FZ_NPARAMS + 1], ret;
   dup2(fz_devnull, 0);
   if (out_fd >= 0) dup2(out_fd, 1), dup2(out_fd, 2);
+  /* A function that reads, writes or seeks a descriptor it is given must not reach the driver's files. */
+  close_range(3, ~0u, 0);
   fz_args(in, 0, args);
   unsigned char *globals = which == 0 ? fz_globals_copy() : 0;
   memset(&ret, 0, sizeof ret);
@@ -1181,10 +1183,11 @@ static void fz_san_kind(const char *out, char *kind, size_t n) {
 static void fz_san_batch(struct fz_input *batch, int from, int n, long ms, int err, volatile int *at) {
   dup2(fz_devnull, 0);
   dup2(err, 1), dup2(err, 2);
+  close_range(3, ~0u, 0);
   for (int i = from; i < n; i++) {
     union fz_val args[FZ_NPARAMS + 1], ret;
     *at = i;
-    if (ftruncate(err, 0) == 0) lseek(err, 0, SEEK_SET);
+    if (ftruncate(1, 0) == 0) lseek(1, 0, SEEK_SET);
     fz_args(&batch[i], 1, args);
     fz_limit(ms);
     fz_call(0, args, &ret);

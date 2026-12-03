@@ -539,9 +539,8 @@ pub(super) fn func_operator_name(fd: &Funcdata, op: OpId, opc: OpCode) -> String
 /// defines each name, can tell which.
 pub fn concat_name(a: int4, b: int4) -> String {
     let joined = format!("{a}{b}");
-    let ambiguous = (1..=16).any(|c: int4| {
-        (1..=16 - c).any(|d| (c, d) != (a, b) && format!("{c}{d}") == joined)
-    });
+    let ambiguous = (1..=16)
+        .any(|c: int4| (1..=16 - c).any(|d| (c, d) != (a, b) && format!("{c}{d}") == joined));
     if ambiguous {
         format!("CONCAT{a}_{b}")
     } else {

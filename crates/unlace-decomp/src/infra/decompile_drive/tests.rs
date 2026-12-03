@@ -16,31 +16,21 @@ use super::{
     rewrite_cookie_literal_returns_with_edits, stack_storage_contains,
 };
 
-/// A body that tests a value with `NAN(x)` and names a NaN and an infinite
-/// constant (`-NAN`, `-INFINITY`) compiles against the prelude's float names
-/// and computes what the source did, under GCC and Clang, C89 and C11. `ABS`
-/// (the printed `FLOAT_ABS`) keeps a `float` a `float`.
-#[test]
-fn the_float_names_serve_the_nan_test_and_the_constants_in_one_body() {
+/// Build `source` with GCC and with Clang, each one that is installed, under
+/// C89 and C11 with every warning an error, and run it: it must exit 0. At
+/// least one of the two must be installed, so the check never passes unrun.
+fn builds_and_runs_under_gcc_and_clang(name: &str, source: &str) {
     use std::process::Command;
-    let source = format!(
-        "{}\nint classify(double a) {{\n  if (NAN(a)) return 1;\n  if (a == -INFINITY) return 2;\n  \
-         double n = -NAN;\n  return NAN(n) ? 0 : 3;\n}}\n\
-         int absolute(float f, double d) {{\n  return sizeof(ABS(f)) == sizeof(float) \
-         && ABS(f) == 1.5f && ABS(d) == 2.5;\n}}\n\
-         int main(void) {{\n  return classify(0.0 / 0.0) != 1 || classify(-1.0 / 0.0) != 2 \
-         || classify(1.0) != 0 || !absolute(-1.5f, -2.5);\n}}\n",
-        super::RECOMPILE_FLOAT_NAMES
-    );
-    let name = format!("unlace-float-names-{}", std::process::id());
-    let stem = std::env::temp_dir().join(name);
+    let stem = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     let file = stem.with_extension("c");
     let executable = stem.with_extension("exe");
     std::fs::write(&file, source).unwrap();
+    let mut compilers = 0;
     for compiler in ["gcc", "clang"] {
         if Command::new(compiler).arg("--version").output().is_err() {
             continue;
         }
+        compilers += 1;
         for standard in ["-std=gnu89", "-std=c11"] {
             let built = Command::new(compiler)
                 .args([standard, "-Wall", "-Werror", "-O0"])
@@ -55,11 +45,30 @@ fn the_float_names_serve_the_nan_test_and_the_constants_in_one_body() {
                 String::from_utf8_lossy(&built.stderr)
             );
             let run = Command::new(&executable).output().unwrap();
-            assert!(run.status.success(), "{compiler} {standard}");
+            assert_eq!(run.status.code(), Some(0), "{compiler} {standard}");
         }
     }
     let _ = std::fs::remove_file(file);
     let _ = std::fs::remove_file(executable);
+    assert!(compilers > 0, "{name}: neither gcc nor clang is installed");
+}
+
+/// A body that tests a value with `NAN(x)` and names a NaN and an infinite
+/// constant (`-NAN`, `-INFINITY`) compiles against the prelude's float names
+/// and computes what the source did, under GCC and Clang, C89 and C11. `ABS`
+/// (the printed `FLOAT_ABS`) keeps a `float` a `float`.
+#[test]
+fn the_float_names_serve_the_nan_test_and_the_constants_in_one_body() {
+    let source = format!(
+        "{}\nint classify(double a) {{\n  if (NAN(a)) return 1;\n  if (a == -INFINITY) return 2;\n  \
+         double n = -NAN;\n  return NAN(n) ? 0 : 3;\n}}\n\
+         int absolute(float f, double d) {{\n  return sizeof(ABS(f)) == sizeof(float) \
+         && ABS(f) == 1.5f && ABS(d) == 2.5;\n}}\n\
+         int main(void) {{\n  return classify(0.0 / 0.0) != 1 || classify(-1.0 / 0.0) != 2 \
+         || classify(1.0) != 0 || !absolute(-1.5f, -2.5);\n}}\n",
+        super::RECOMPILE_FLOAT_NAMES
+    );
+    builds_and_runs_under_gcc_and_clang("unlace-float-names", &source);
 }
 
 /// A body that calls the copy, fill and compare builtins `repstring` prints
@@ -67,7 +76,6 @@ fn the_float_names_serve_the_nan_test_and_the_constants_in_one_body() {
 /// GCC and Clang, C89 and C11.
 #[test]
 fn the_string_builtins_compile_and_fill_copy_and_compare() {
-    use std::process::Command;
     let source = format!(
         "{}\nint run(void) {{\n  int a[8], b[8]; unsigned short h[4]; unsigned long long q[2];\n  \
          builtin_memset(a,0,sizeof a);\n  builtin_memcpy(b,a,sizeof a);\n  \
@@ -78,34 +86,7 @@ fn the_string_builtins_compile_and_fill_copy_and_compare() {
          int main(void) {{\n  return !run();\n}}\n",
         super::RECOMPILE_STRING_BUILTINS
     );
-    let name = format!("unlace-string-builtins-{}", std::process::id());
-    let stem = std::env::temp_dir().join(name);
-    let file = stem.with_extension("c");
-    let executable = stem.with_extension("exe");
-    std::fs::write(&file, source).unwrap();
-    for compiler in ["gcc", "clang"] {
-        if Command::new(compiler).arg("--version").output().is_err() {
-            continue;
-        }
-        for standard in ["-std=gnu89", "-std=c11"] {
-            let built = Command::new(compiler)
-                .args([standard, "-Wall", "-Werror", "-O0"])
-                .arg(&file)
-                .arg("-o")
-                .arg(&executable)
-                .output()
-                .unwrap();
-            assert!(
-                built.status.success(),
-                "{compiler} {standard}: {}",
-                String::from_utf8_lossy(&built.stderr)
-            );
-            let run = Command::new(&executable).output().unwrap();
-            assert!(run.status.success(), "{compiler} {standard}");
-        }
-    }
-    let _ = std::fs::remove_file(file);
-    let _ = std::fs::remove_file(executable);
+    builds_and_runs_under_gcc_and_clang("unlace-string-builtins", &source);
 }
 
 /// The functional p-code forms the printer falls back to (`CONCAT31(h,l)`,
@@ -114,7 +95,6 @@ fn the_string_builtins_compile_and_fill_copy_and_compare() {
 /// `float` lane keeps its encoding), under GCC and Clang, C89 and C11.
 #[test]
 fn the_pcode_helpers_compute_the_op_at_the_operand_widths() {
-    use std::process::Command;
     let source = format!(
         "{}\nint check(int h, signed char c, unsigned int u3) {{\n  \
          if (CONCAT31(h >> 8, h >= 1) != 0x1201u) return 1;\n  \
@@ -140,34 +120,7 @@ fn the_pcode_helpers_compute_the_op_at_the_operand_widths() {
          int main(void) {{ return check(0x1234, -1, 0x123456); }}\n",
         super::recompile_pcode_helpers()
     );
-    let name = format!("unlace-pcode-helpers-{}", std::process::id());
-    let stem = std::env::temp_dir().join(name);
-    let file = stem.with_extension("c");
-    let executable = stem.with_extension("exe");
-    std::fs::write(&file, source).unwrap();
-    for compiler in ["gcc", "clang"] {
-        if Command::new(compiler).arg("--version").output().is_err() {
-            continue;
-        }
-        for standard in ["-std=gnu89", "-std=c11"] {
-            let built = Command::new(compiler)
-                .args([standard, "-Wall", "-Werror", "-O0"])
-                .arg(&file)
-                .arg("-o")
-                .arg(&executable)
-                .output()
-                .unwrap();
-            assert!(
-                built.status.success(),
-                "{compiler} {standard}: {}",
-                String::from_utf8_lossy(&built.stderr)
-            );
-            let run = Command::new(&executable).output().unwrap();
-            assert_eq!(run.status.code(), Some(0), "{compiler} {standard}");
-        }
-    }
-    let _ = std::fs::remove_file(file);
-    let _ = std::fs::remove_file(executable);
+    builds_and_runs_under_gcc_and_clang("unlace-pcode-helpers", &source);
 }
 
 #[test]

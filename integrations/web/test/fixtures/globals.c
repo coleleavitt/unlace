@@ -3,6 +3,9 @@
  *
  * Rebuild:  gcc -O0 -g -o globals.elf globals.c
  *           strip -o globals-stripped.elf globals.elf
+ *
+ * Both binaries were built with "kuna data tab" (GCC 11.4, Ubuntu 22.04); the
+ * string stays so the source matches the bytes the tests read.
  */
 #include <stdio.h>
 #include <string.h>
@@ -13,7 +16,7 @@ char greeting[] = "hello, data";
 int primes[8] = {2, 3, 5, 7, 11, 13, 17, 19};
 struct point origin = {3, 4, "origin"};
 const long limit = 1000;
-const char *banner = "unlace data tab";
+const char *banner = "kuna data tab";
 char scratch[64];
 
 static int twice(int v) { return v * 2; }

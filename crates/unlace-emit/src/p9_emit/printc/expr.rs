@@ -44,6 +44,9 @@ impl PrintC {
         if self.options.bytearray_c && self.emit_bytearray_store(fd, arch, op) {
             return;
         }
+        if self.emit_array_store(fd, arch, op) {
+            return;
+        }
         // C++ `if (option_inplace_ops && emitInplaceOp(op)) return;`
         // (printc.cc:2546) — the in-place `OP=` render, unlace DIV-36 default-on
         // (`option inplaceops off` restores the upstream `out = out OP y` form).

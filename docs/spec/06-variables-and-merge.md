@@ -2381,6 +2381,31 @@ the mark there would end the array before that element and print the loop's
 index past it. Merging slots never changes what the C computes, only how many
 declarations it has. `off` is upstream.
 
+At `on` a slot may also hold a wider integer write than the element
+(`arrayextent.rs (takes_slot)`): a compiler stores an `int` table's initializer
+in eight- and sixteen-byte pieces, and a pointer walk over `const int num[] =
+{1000, 900, ...}` stopped at the first eight-byte piece past the four elements
+`gatherOpen` assumes, so the recompiled loop read the rest of the table from
+separate scalars. A fixed hint at the slot that is unlocked integer or unknown
+storage, a whole number of elements wide and unread except through a pointer is
+taken whole, unless it holds a register's entry value
+(`arrayextent.rs (holds_argument)`): that is the register save area of a
+variadic function whose `va_arg` reads the area through a pointer, and taking it
+made the saved registers live and gave the function five named parameters
+before its `...`. Two refinements of `observed` go with it. An op whose output
+is the copied value's own storage -- its MULTIEQUAL, its INDIRECT at a call --
+does not read the value, so an initializer copied from a global's bytes is not
+taken for a scalar the function reads elsewhere. And a slot the function reads
+but never writes itself is an element read at a constant index (every value in
+it reaches it only through the INDIRECTs and MULTIEQUALs that carry the slot
+from its entry value: a pointer wrote it, `arrayextent.rs (written)`):
+`r->v[31] = t[31]` after `t[i + j] += ...` at `-O0` printed `t[31]` as a
+never-assigned scalar after `int t[31]`. To reach such a slot the walk spans the
+slots no hint starts in, which the open range covers anyway, and the array ends
+at the last slot it takes; past such a gap it takes only a slot no value the
+function computed reaches (`arrayextent.rs (writes_slot)`), so a terminator the
+function stores after a buffer stays `nulterminator`'s to decide.
+
 Unindexed escaped frame storage does not grow merely because an adjacent
 word is initialized.
 With `arrayextent on` on SPARC32, the lifter attributes a call's delay-slot
@@ -2394,6 +2419,69 @@ canary) is not absorbed. The two unsigned storage words are not a claim
 about the source type, and no callee or import name is used
 (`callarrayextent.rs (coalesce_delay_slot_init)`). Other targets, and
 SPARC32 pairs whose second store is outside the delay slot, keep the split.
+
+**An indexed base no object starts at (unlace `foldedbase`, always on).** A
+compiler folds the constant term of an array index into the frame
+displacement: gcc and clang read `f[i - 4]` as `[rsp + i*4 - 0x10]` and
+`freq[c - 'a']` as `[rsp + c*4 - 0x184]`. The alias checker records the
+displacement's frame address as the indexed base, and `gatherOpen` gave it an
+open range of its own, so the C declared a second array there, `int v2 [4]`
+below `int v3 [100]` or `int v4 [97]` below `int v5 [26]`: the accesses through
+the base never reached the elements the function initialised, and the recompiled
+function returned the wrong value. `gather_open` asks
+`crates/unlace-bandb-core/src/p6_variables/foldedbase.rs (relocate)` where each
+indexed base points, given the frame references the pass gathered (the hints and
+the unindexed bases):
+
+- A base below the frame floor holds no local. The floor is the lowest constant
+  offset the stack pointer takes (`foldedbase.rs (frame_floor)`), not counting
+  the return address a call pushes, less 288 bytes when the function makes no
+  call: the largest red zone of the ABIs (System V x86-64 has 128, 64-bit
+  PowerPC 288). `Funcdata::spacebase` records the offsets
+  (`foldedbase.rs (record_stack_floor)`) while every op that moves the stack
+  pointer is still live; by the layout pass most have been folded into the
+  addresses. The base points into the lowest reference at or above the floor.
+- Otherwise, when no reference starts at the base itself, the index's known
+  bits do not bound it (`arrayextent.rs (bounded_items)`), so `gatherOpen`
+  assumes it reaches four elements, and the next reference above the base is
+  not a fixed element-sized one within those four elements (`attempt_join`
+  joins that one to the base's range, and the array keeps its start: `int v[6]`
+  read from `v[1]` up keeps `v[0]`): a base below the stack pointer, in the red
+  zone, points into the next reference above it when that is within the four
+  elements (the two arrays could not both hold them); a base nothing is loaded
+  or stored through, within four elements above another indexed base, is
+  inside that base's array (a loop's end address, `&f[n - 2]` read as
+  `rsp + n*4 + 4`), and gets no range of its own; any other base points into
+  the lowest address its guards reach, when every LOAD and STORE through it
+  has a guard whose range the value-set analysis refined, that address is
+  above the base, and no reference lies in between. An index the guards do not
+  bound below (`b[k] = 3` with any `k`) keeps its base.
+
+A target must be a whole number of elements above the base; the base's open
+range starts there. `restructure_varnode` records each pair on the local scope
+(`ScopeLocal::set_folded_bases`), and
+`ScopeLocal::spacebase_nearest_arrayed_forward` probes a recorded base's target
+instead of the slot 32 bytes on, with no distance limit, so `AddTreeState`
+rebuilds the address from the array: `v3[v1 - 4]`, `v4[c + -0x61]`. A guard
+whose range starts below the floor (`Funcdata::add_guard`) likewise starts its
+open range at the lowest reference above the floor, when the guard's range
+reaches it a whole number of steps up (`foldedbase.rs (floor_target)`). A base
+with a reference of its own, a stack pointer with no constant offsets, or an
+index the value-set analysis cannot bound below keeps upstream's layout.
+
+**A walk's accesses belong to the object it starts in (unlace, always on).**
+`addGuard` puts a guard's open range at the guard's minimum. When the access is
+a loop pointer plus a constant -- gcc's `do { v4[4] = *v4 + ...; v4++; }` for
+`f[i] = f[i - 1] + ... + f[i - 4]` -- the minimum is the walk's start plus the
+constant, so the range started a second array 16 bytes into the first, and the C
+declared `int v6 [4]` for a 100-element array whose stores then ran past it.
+C pointer arithmetic stays inside one object, so `funcdata_spacebase.rs
+(Funcdata::add_guard)` starts the range at the walk's start
+(`arrayextent.rs (walk_root)`: the pointer with its trailing constant
+offsets dropped is a MULTIEQUAL whose entering values are one frame address),
+with the index bound raised by the elements skipped, when the start lies a whole
+number of elements below the minimum. Indexed addresses that are not a loop
+pointer keep the guard's minimum.
 
 **Terminator absorption** (`option nulterminator`, **opt-in, default off**). An
 open hint that `attempt_join` cannot extend ends where the next hint starts, so
@@ -3716,17 +3804,25 @@ iteration stored into `buf[0]`.
 `crates/unlace-bandb-base/src/p6_variables/tiedphitrim.rs
 (tied_slots)` runs inside `merge_op` after upstream's own trims. It fires on a
 MULTIEQUAL whose output is not address-tied when every address-tied input reads
-one location a pointer can observe and arrives from outside the loop, and some
-input arrives on a back edge and is read by a LOAD. A pointer can observe a
-global, or a frame local below the parameter area that is not proven unaliased
-(`Varnode::has_no_local_alias`); the function's entry value of either is left
-alone. An edge is a back edge when the MULTIEQUAL's block dominates its
+one location a pointer can observe and arrives from outside the loop, and either
+some input arrives on a back edge and is read by a LOAD, or some input is
+computed, by an op that does more than move a value, inside a loop that loads
+from the frame (`tiedphitrim.rs (computed_in_frame_loop)`; the MULTIEQUAL need
+not head that loop, it may join the loop's value at its exit). A pointer can
+observe a global, or a frame local below the parameter area that is not proven
+unaliased (`Varnode::has_no_local_alias`); the function's entry value of either
+is left alone. An edge is a back edge when the MULTIEQUAL's block dominates its
 predecessor, and the LOAD may be reached through COPYs and MULTIEQUALs. Each
 address-tied input then gets upstream's trim COPY on its entering edge, so the
-loop reads the location once into its own variable. At an if/else join, and in a
-loop whose value is computed rather than loaded, the merged variable is usually
-the source's own local (`if (err) result = 0; return result;` after
-`get(&result)`), so those keep upstream's merge.
+loop reads the location once into its own variable. The computed case is the
+same mistake in a frame array: clang `-O1` keeps `f[i - 1]` of `f[i] = f[i - 1] +
+f[i - 2] + f[i - 3] + f[i - 4]` in a register entered from `f[3]`, and upstream's
+merge printed the running sum as stores into `f[3]`, which the loop's own load
+of `f[i - 4]` reads back at `i = 7`; the recompiled function returned the wrong
+value. At an if/else join, and in a loop that computes the value but loads
+nothing from the frame, the merged variable is usually the source's own local
+(`if (err) result = 0; return result;` after `get(&result)`), so those keep
+upstream's merge.
 
 The trim takes the loop-head read out of the location's HighVariable, and that
 read is what kept everything live in the loop out of the location. Two rules keep

@@ -2370,7 +2370,14 @@ classified:
   otherwise fails the trial. A 16-byte XMM register joined at a loop head is
   built from a 12-byte low piece and a 4-byte high piece, so the 8-byte
   `XMM0_Qa` return trial of `float f(..) { for (..) m += x[i]; m /= n; ..
-  return m; }` at gcc -O0 failed, and the function printed `void`.
+  return m; }` at gcc -O0 failed, and the function printed `void`. The walk
+  `condexeret` makes to decide on its retry (chapter 04's conditional-execution
+  retry) keeps upstream's test: the retry re-judges only the function inputs
+  that walk recorded, so it may be scheduled only where the upstream walk
+  failed at nothing else. Following the piece there let libgcc's
+  `__sfp_handle_exceptions` behind a threaded merge
+  (`tests/stages/condexeret.toml`, `comp`) return the `xmm0` it leaves as it
+  came in when none of its exception bits is set.
 
   "Only role" is judged by `funcdata_varnode.rs (Funcdata::only_op_use)`, which
   walks every descendant of the value and classifies each use. A branch, a LOAD,

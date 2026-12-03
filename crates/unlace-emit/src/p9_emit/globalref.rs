@@ -453,6 +453,16 @@ impl Plan {
         self.decide(fd, arch, vn, op, off, &ptr)
     }
 
+    /// Does this function read or write the unnamed object `dat_<off>` directly?
+    /// A pointer-typed constant `decide` refused at `off` is then that object's
+    /// address behind the constant's own pointer type, `((char *)&dat_4018)[v2]`
+    /// beside `dat_4018 = ...` at another type: the header declares `dat_4018`
+    /// for the direct access, and the bare `(char *)0x4018` is wrong wherever the
+    /// image is not loaded at its link address.
+    pub fn accesses_directly(&self, off: u64) -> bool {
+        self.on && self.direct.iter().any(|d| d.unnamed && d.start == off)
+    }
+
     /// (unlace `elemptr`) Is the global this function names at `addr` an array,
     /// printed by its name alone?
     pub fn is_array(&self, addr: u64) -> bool {

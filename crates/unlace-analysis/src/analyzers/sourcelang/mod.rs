@@ -195,7 +195,7 @@ const RICH_LLVM_PRODIDS: [u16; 2] = [
 pub enum Compiler {
     /// GCC (from a `GCC: (...)` `.comment` record) — unlace convenience.
     Gcc,
-    /// Clang/LLVM (from a `clang version ...` `.comment` record) — unlace convenience.
+    /// Clang/LLVM (from a `[<vendor> ]clang version ...` `.comment` record) — unlace convenience.
     Clang,
     /// rustc (faithful `RustSourceLanguage.RUST_ID`).
     Rustc,
@@ -309,7 +309,10 @@ pub fn detect_compiler(file: &object::File, bytes: &[u8]) -> Compiler {
 ///    (`_R...` v0 / `_ZN...17h<hex>E` legacy — the loader's own demangle gate),
 ///    OR `.rodata` carries a [`RUST_SIGNATURES`] signature
 ///    (`RustSourceLanguage.isRust` rodata path).
-/// 3. **Clang** — `.comment` has a `clang version ...` record (unlace convenience).
+/// 3. **Clang** — `.comment` has a `clang version ...` record, after the
+///    distribution's vendor prefix if any (`Ubuntu clang version 14.0.0`; unlace
+///    convenience). It precedes GCC: a clang build links gcc's crt objects, whose
+///    `GCC: (...)` record sits beside it.
 /// 4. **Gcc** — `.comment` has a `GCC: (...)` record (unlace convenience).
 /// 5. **Unknown** otherwise.
 pub fn detect_compiler_elf(file: &object::File) -> Compiler {
@@ -340,7 +343,7 @@ pub fn detect_compiler_elf(file: &object::File) -> Compiler {
     }
 
     // C/C++ conveniences (unlace additions; not faithful Ghidra SourceLanguage IDs).
-    if comment_contains(&comment, b"clang version ") {
+    if comment_names_clang(&comment) {
         return Compiler::Clang;
     }
     if comment_contains(&comment, b"GCC: ") {
@@ -453,7 +456,7 @@ pub fn detect_compiler_macho(file: &object::File, bytes: &[u8]) -> Compiler {
     if swift_indicated(file) {
         return Compiler::Swift;
     }
-    if comment_contains(&toolchain, b"clang version ") {
+    if comment_names_clang(&toolchain) {
         return Compiler::Clang;
     }
     if comment_contains(&toolchain, b"GCC: ") {
@@ -493,12 +496,28 @@ pub fn comment_indicates_rust(comment: &[u8]) -> bool {
 }
 
 /// `true` if `.comment` contains a record beginning with `needle` (the unlace
-/// convenience used for the `clang`/`GCC` arms). `needle` is matched at the
-/// **start** of a NUL-delimited record (a `GCC: (...)` / `clang version ...`
-/// line), not anywhere in the blob.
+/// convenience used for the `GCC` arm). `needle` is matched at the **start** of
+/// a NUL-delimited record (a `GCC: (...)` line), not anywhere in the blob.
 fn comment_contains(comment: &[u8], needle: &[u8]) -> bool {
     let needle = core::str::from_utf8(needle).unwrap_or("");
     comment_records(comment).any(|r| record_text(r).starts_with(needle))
+}
+
+/// `true` if a `.comment` record names clang ([`names_clang`]).
+fn comment_names_clang(comment: &[u8]) -> bool {
+    comment_records(comment).any(|r| names_clang(record_text(r)))
+}
+
+/// Is `record` clang's toolchain record, `<vendor>clang version <N>...`? The
+/// vendor is empty in an upstream build and `Ubuntu `, `Debian `, `Apple `,
+/// `Homebrew `... in a distribution's, so the needle is not anchored at the
+/// record's start; the version digit after it keeps a format string such as
+/// `clang version %s` out.
+fn names_clang(record: &str) -> bool {
+    const NEEDLE: &str = "clang version ";
+    record
+        .match_indices(NEEDLE)
+        .any(|(at, _)| record[at + NEEDLE.len()..].starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// Iterate the NUL-delimited records of a `.comment` blob, skipping empties.
@@ -545,7 +564,7 @@ impl ToolchainRecords {
     fn scan(blob: &[u8]) -> ToolchainRecords {
         ToolchainRecords {
             rust: any_record_opens_with(blob, "rustc version "),
-            clang: any_record_opens_with(blob, "clang version "),
+            clang: any_record_holding(blob, "clang version ", names_clang),
             gcc: any_record_opens_with(blob, "GCC: "),
         }
     }
@@ -561,6 +580,12 @@ impl ToolchainRecords {
 
 /// [`comment_contains`] for one needle, visiting only the records that hold it.
 fn any_record_opens_with(blob: &[u8], needle: &str) -> bool {
+    any_record_holding(blob, needle, |text| text.starts_with(needle))
+}
+
+/// Does a record of `blob` that holds `needle` pass `test`? Only the records
+/// around a hit are decoded.
+fn any_record_holding(blob: &[u8], needle: &str, test: impl Fn(&str) -> bool) -> bool {
     let mut checked_to = 0;
     for hit in memchr::memmem::find_iter(blob, needle.as_bytes()) {
         if hit < checked_to {
@@ -568,7 +593,7 @@ fn any_record_opens_with(blob: &[u8], needle: &str) -> bool {
         }
         let start = memchr::memrchr(0, &blob[..hit]).map_or(0, |at| at + 1);
         let end = memchr::memchr(0, &blob[hit..]).map_or(blob.len(), |at| hit + at);
-        if record_text(&blob[start..end]).starts_with(needle) {
+        if test(record_text(&blob[start..end])) {
             return true;
         }
         checked_to = end;

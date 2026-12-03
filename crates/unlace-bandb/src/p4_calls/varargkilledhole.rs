@@ -44,10 +44,22 @@
 //! nothing after it is. The call keeps its positions (`sprintf(r,9,v4,~crc)`,
 //! as IDA prints it). Vector registers are left alone (`al` counts those), as
 //! are stack trials and a prototype that is locked.
+//!
+//! gcc zeroes `al` the same way before a call of a function declared without a
+//! prototype (`void rejected(); ... rejected();`), which takes no variadic
+//! values. So a callee whose body, as `calleedeadarg` probed it, writes the
+//! register that carries the count before it reads it is no variadic function,
+//! and its dead registers end the list as at any other call. A variadic callee
+//! that saves its vector registers tests the count first (`test %al,%al`).
 
+use std::rc::Rc;
+
+use unlace_base::address::Address;
 use unlace_base::types::int4;
 
+use crate::calleedeadarg::FuncdataCalleedeadargExt;
 use crate::dtype::type_class;
+use crate::fspec::{Containment, FuncCallSpecs};
 use crate::funcdata::Funcdata;
 
 /// Is trial `i` of call spec `idx` a hole of a variadic call rather than the
@@ -59,7 +71,9 @@ pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
     }
     let t = fc.active_input().get_trial(i);
     let (addr, size) = (t.get_address(), t.get_size());
-    if !data.unlace_readarg_vararg_calls().contains(&fc.get_op()) {
+    if !data.unlace_readarg_vararg_calls().contains(&fc.get_op())
+        || writes_the_count_first(data, fc)
+    {
         return false;
     }
     if addr.get_space().map(|s| s.get_name()) != Some("register") {
@@ -74,4 +88,25 @@ pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
             e.get_type() == type_class::TYPECLASS_GENERAL && e.get_space().get_name() == "register"
         })
         .any(|e| e.justified_contain(addr, size) >= 0)
+}
+
+/// Does the callee's body write the register that carries the vector-register
+/// count (`al`, the low byte of the return-only `rax`) before it reads it?
+fn writes_the_count_first(data: &Funcdata, fc: &FuncCallSpecs) -> bool {
+    let Some(probe) = data.unlace_callee_entry_dead(fc.get_entry_address()) else {
+        return false;
+    };
+    let model = fc.proto().model();
+    model.output().get_entry().iter().any(|e| {
+        let addr = Address::new(Rc::clone(e.get_space()), e.get_base());
+        let low = if addr.is_big_endian() {
+            e.get_base() + e.get_size().max(1) as u64 - 1
+        } else {
+            e.get_base()
+        };
+        e.get_type() == type_class::TYPECLASS_GENERAL
+            && e.get_space().get_name() == "register"
+            && model.characterize_as_input_param(&addr, e.get_size()) == Containment::NoContainment
+            && probe.proves_dead(&Address::new(Rc::clone(e.get_space()), low), 1)
+    })
 }

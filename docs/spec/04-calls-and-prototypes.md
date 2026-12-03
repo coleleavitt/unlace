@@ -2744,7 +2744,12 @@ classified:
   before the variadic values, and `forceNoUse` would otherwise end the list at it:
   `sprintf(r,9)` dropped `~crc`. As an inactive trial the hole is filled when a
   later register is active, within the two-slot chain limit, giving
-  `sub_1290(p,9,v4,~v5)` as IDA prints it.
+  `sub_1290(p,9,v4,~v5)` as IDA prints it. gcc zeroes `al` the same way before
+  a call of a function declared without a prototype (`void rejected();`), so a
+  callee whose body this walk shows writing the count register before reading
+  it (`writes_the_count_first`) is no variadic function and its dead trials are
+  `no-use` as at any call: fauxware's `rejected()` would otherwise take the
+  stale `user`, `pass` and the `rdx` that `authenticate` returned.
 
   The same walk records a second, narrower fact for `argclobber` to read: for
   each terminator that leaves the callee, what was written on the way to it, and

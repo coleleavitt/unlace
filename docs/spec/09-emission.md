@@ -4616,12 +4616,19 @@ than from a later `<math.h>`.
 the printer falls back to for an op with no C spelling, each named with its
 operand sizes (`castctx.rs (func_operator_name)`): `CONCATab(h,l)`,
 `SUBab(x,off)`, `ZEXTab(x)`, `SEXTab(x)`, `CARRYa(x,y)`, `SCARRYa(x,y)` and
-`SBORROWa(x,y)`, for sizes 1 to 8 and 16 (a form with a value of 9 to 16
-bytes only where the compiler has `unsigned __int128`). Each operand is read
+`SBORROWa(x,y)`, for sizes 1 to 16 (a form with a value of 9 to 16
+bytes only where the compiler has `unsigned __int128`). A `CONCAT` name with
+two readings among those sizes (`CONCAT115` is 1 over 15 bytes and 11 over 5)
+is printed and defined with the widths apart, `CONCAT1_15` and `CONCAT11_5`
+(`castctx.rs (concat_name)`); a vector a body builds a byte at a time needs
+`CONCAT1_11` to `CONCAT1_15`. Each operand is read
 as its bits at its own width: a wider C value (an `undefined3` held in an
 `unsigned int`, a sign-extended `char`) gives only its own bytes, and a
 `float` or `double` operand (`CONCAT44(v17,v18)` of two float lanes) gives
-its encoding, not its value converted to an integer. Without them a body
+its encoding, not its value converted to an integer. `UNLACE_BITS` writes its
+operand once, into a local of a GNU statement expression: the helpers nest
+sixteen deep in such a vector, and an operand written three times per level
+grew past what the preprocessor finishes. Without them a body
 that prints `return CONCAT31((undefined3)(v >> 8),v <= 1);` did not compile.
 An x86 target's prelude includes `<immintrin.h>`, and an AArch64
 target's `<arm_neon.h>`, each only on a host of that family, so a fused

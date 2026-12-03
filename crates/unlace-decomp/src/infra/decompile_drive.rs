@@ -3601,7 +3601,8 @@ pub const RECOMPILE_ANY_ARGS: &str = "#if defined(__STDC_VERSION__) && __STDC_VE
 /// The recompile prelude's p-code helper macros: the functional forms the
 /// printer falls back to for an op with no C spelling, named with the operand
 /// sizes (`castctx.rs (func_operator_name)`): `CONCATab(hi,lo)` (an `a`-byte
-/// high part over a `b`-byte low part), `SUBab(x,off)` (the `b` bytes of an
+/// high part over a `b`-byte low part; `CONCATa_b` where `CONCATab` reads two
+/// ways, see [`crate::printc::concat_name`]), `SUBab(x,off)` (the `b` bytes of an
 /// `a`-byte value from byte `off`), `ZEXTab(x)`/`SEXTab(x)` (an `a`-byte value
 /// extended to `b` bytes), and `CARRYa`, `SCARRYa`, `SBORROWa` (the carry and
 /// signed overflow of an `a`-byte add, and the signed overflow of a subtract).
@@ -3662,24 +3663,18 @@ pub fn recompile_pcode_helpers() -> String {
             narrow.push_str(&text);
         }
     };
-    // With widths of two digits, `CONCAT111` could be (1, 11) or (11, 1): such a
-    // name has two meanings, so neither is defined, and a body that needs one
-    // still fails to build rather than computing the wrong one.
-    let ambiguous = |a: u32, b: u32| {
-        sizes.iter().any(|&c| {
-            sizes
-                .iter()
-                .any(|&d| (c, d) != (a, b) && c + d <= 16 && format!("{c}{d}") == format!("{a}{b}"))
-        })
-    };
     for &a in &sizes {
         for &b in &sizes {
-            if a + b <= 16 && !ambiguous(a, b) {
+            // Named as the body prints them (`crate::printc::concat_name`): a
+            // name of two readings, `CONCAT111` for (1, 11) or (11, 1), is
+            // printed `CONCAT1_11` or `CONCAT11_1`.
+            if a + b <= 16 {
                 let t = unsigned(a + b);
+                let name = crate::printc::concat_name(a as int4, b as int4);
                 define(
                     a + b > 8,
                     format!(
-                        "#define CONCAT{a}{b}(h,l) (({t})((({t}){}) << {}) | ({t}){})\n",
+                        "#define {name}(h,l) (({t})((({t}){}) << {}) | ({t}){})\n",
                         read("h", a),
                         8 * b,
                         read("l", b)

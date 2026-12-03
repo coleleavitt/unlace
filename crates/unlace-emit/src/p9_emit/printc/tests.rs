@@ -30,6 +30,16 @@ fn max_line_size_bounds_the_comment_indent_and_survives_markup() {
 }
 
 #[test]
+fn a_concat_name_with_two_readings_separates_its_widths() {
+    assert_eq!(concat_name(1, 15), "CONCAT1_15");
+    assert_eq!(concat_name(11, 5), "CONCAT11_5");
+    assert_eq!(concat_name(1, 11), "CONCAT1_11");
+    assert_eq!(concat_name(4, 12), "CONCAT412");
+    assert_eq!(concat_name(1, 10), "CONCAT110");
+    assert_eq!(concat_name(8, 8), "CONCAT88");
+}
+
+#[test]
 fn go_output_never_breaks_lines() {
     let mut print = PrintC::new();
     print.set_max_line_size(40).unwrap();

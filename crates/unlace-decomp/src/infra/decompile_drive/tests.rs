@@ -118,6 +118,10 @@ fn the_pcode_helpers_compute_the_op_at_the_operand_widths() {
          != (unsigned int)(unsigned long long)&cell) return 14; }}\n  \
          if ({nested} != 0x707u) return 15;\n\
          #if defined(__SIZEOF_INT128__)\n  \
+         if (SUB168(CONCAT1_15(1, CONCAT11_4(2, 3)), 8) != 0x0100000000000000ULL \
+         || SUB164(CONCAT1_15(1, CONCAT11_4(2, 3)), 0) != 3u || SUB151(CONCAT11_4(2, 3), 4) != 2) return 16;\n\
+         #endif\n  \
+         #if defined(__SIZEOF_INT128__)\n  \
          if (SUB168(CONCAT88(5, 9), 8) != 5 || SEXT816(-2LL) != -2) return 12;\n\
          #endif\n  \
          return 0;\n}}\n\

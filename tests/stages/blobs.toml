@@ -19,9 +19,11 @@
 # (PNG 69 bytes, GIF 47, JPEG 331, zip 297, gzip 86); `broken` is the PNG cut
 # before its IEND chunk.
 #
-# Two passes. Off: #1-#2 the PNG and the zip are bare addresses. Default: #3-#7
-# each whole file is returned by name, #8 the functions return a byte pointer,
-# #9 the truncated PNG stays a bare address in both passes.
+# Two passes. Off: #1 the PNG is a bare address (`0x3c0` has the mask-like bit
+# pattern `dataret` leaves an integer) and #2 the zip a plain data address,
+# `&dat_590`. Default: #3-#7 each whole file is returned by name, #8 the
+# functions return a byte pointer, #9 the truncated PNG stays a plain data
+# address, `&dat_720`, in both passes.
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -80,9 +82,9 @@ count = 1
 regex = '^  return 0x3c0;$'
 
 [[match]]
-name = 'blobs off #2: the zip is a bare address'
+name = 'blobs off #2: the zip is a data address, not a file'
 count = 1
-regex = '^  return 0x590;$'
+regex = '^  return &dat_590;$'
 
 [[match]]
 name = 'blobs #3: the PNG is returned by name'
@@ -117,4 +119,4 @@ regex = '^uint1 \* get_[a-z]+\('
 [[match]]
 name = 'blobs #9: the truncated PNG is not a file in either pass'
 count = 2
-regex = '^  return 0x720;$'
+regex = '^  return &dat_720;$'

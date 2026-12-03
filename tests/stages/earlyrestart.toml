@@ -12,6 +12,14 @@
 # longer a parameter of main (`int4 main(int4 argc)`, as upstream prints
 # it), and the live IR carries the recovered arguments instead of the dead
 # conversions (created 936 after main's own count moves).
+#
+# The counts moved again (76 live, 907 created) when the read-only float
+# constants became literals (`floatpoolconst`: `wrapneg(v9 + 0.5f)`,
+# `wrapnegd((float8)argc * 1.5)`) and the argument trial of `set_gi_bits`
+# and `twice` followed into the wider xmm0 piece that holds it
+# (`piecewithin`): the source passes `set_gi_bits(-7.5f)` and
+# `twice(argc * 3.0f)`, which upstream printed as `set_gi_bits()` and
+# `twice()`.
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -40,9 +48,9 @@ literal = 'set_tz('
 [[match]]
 name = "earlyrestart #3: the live IR is upstream's"
 count = 1
-literal = 'Count - pcode = 99'
+literal = 'Count - pcode = 76'
 
 [[match]]
 name = "earlyrestart #4: the ops created after the restart are upstream's"
 count = 1
-literal = 'Count - created = 936'
+literal = 'Count - created = 907'

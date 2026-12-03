@@ -684,19 +684,27 @@ pub fn float_held_as_bits(data: &mut Funcdata, op: OpId) -> Option<Rc<Datatype>>
                 && s.ct.get_size() == s.size
                 && at(&s.addr, s.size))
             .then(|| Rc::clone(&s.ct))?,
-            None => {
-                if data.unlace_callee_returns(k) != Some(crate::voidret::Returns::Float) {
-                    return None;
+            None => match data.unlace_callee_returns(k) {
+                Some(crate::voidret::Returns::Float) => {
+                    let (addr, size) = data.unlace_callee_return_storage(k)?;
+                    if !at(addr, *size) {
+                        return None;
+                    }
+                    data.get_arch()
+                        .types()?
+                        .get_base(*size, type_metatype::TYPE_FLOAT)
+                        .ok()?
                 }
-                let (addr, size) = data.unlace_callee_return_storage(k)?;
-                if !at(addr, *size) {
-                    return None;
-                }
-                data.get_arch()
+                // A callee nothing recovered (an import no prototype names):
+                // the result the caller reads in a float register of the
+                // call's model is a float of that register's width.
+                None if matches!(out.get_size(), 4 | 8) => data
+                    .get_arch()
                     .types()?
-                    .get_base(*size, type_metatype::TYPE_FLOAT)
-                    .ok()?
-            }
+                    .get_base(out.get_size(), type_metatype::TYPE_FLOAT)
+                    .ok()?,
+                _ => return None,
+            },
         };
         (outvn, ct)
     };

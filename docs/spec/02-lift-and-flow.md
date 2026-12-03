@@ -3668,9 +3668,12 @@ of the loaded byte, a temporary. `loweredswitch.rs (recover_cascade)` records
 such a value when a `LOAD` defines it, named by that load
 (`loweredswitchvalue.rs (loaded_name)`; the restart lifts the instruction to the
 same load and temporary). The install reads it only off the load the head compare
-reaches, and declines when it finds none rather than read a temporary at the head;
-the verification takes an input with the same load name as the recorded value
-and leaves any other load output unjudged, as before.
+reaches, and declines when it finds none rather than read a temporary at the head.
+The verification names a load output in a temporary by its load too: the recorded
+load verifies the switch, another load with a unique name is a wrong dispatch, and
+a load whose name is not unique is left unjudged. A wrong dispatch over a recorded
+load falls back to the home storage, a temporary, which the install declines, so
+the cascade renders as `option loweredswitch off` renders it.
 
 Whichever storage it reads, a named switch is then checked. Detection records a
 restart-stable *name* for the compared value

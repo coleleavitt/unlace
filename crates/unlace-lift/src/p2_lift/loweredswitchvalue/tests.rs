@@ -418,6 +418,43 @@ fn values_left_by_calls_at_different_addresses_are_different_values() {
 }
 
 #[test]
+fn loads_into_temporaries_are_judged_by_their_load() {
+    let mut fd = build_fd();
+    let bl = new_block(&mut fd, 0x100);
+    let spc = fd.new_constant(8, 2);
+    let ptr = input(&mut fd, "ram", 0x38, 8);
+    let load = |fd: &mut Funcdata, at: u64, temp: u64| {
+        op(
+            fd,
+            bl,
+            at,
+            OpCode::CPUI_LOAD,
+            &[spc, ptr],
+            ("unique", temp, 1),
+        )
+    };
+    let recorded_load = load(&mut fd, 0x200, 0x300);
+    let other_load = load(&mut fd, 0x300, 0x300);
+    let twice_a = load(&mut fd, 0x400, 0x400);
+    load(&mut fd, 0x400, 0x400);
+    let recorded = loaded_name(&fd, recorded_load).expect("a load into a temporary");
+    assert_eq!(
+        classify_input(&fd, recorded_load, &recorded, 1),
+        InputVerdict::Matches
+    );
+    assert_eq!(
+        classify_input(&fd, other_load, &recorded, 1),
+        InputVerdict::Differs,
+        "another load the restart names stably"
+    );
+    assert_eq!(
+        classify_input(&fd, twice_a, &recorded, 1),
+        InputVerdict::Unknown,
+        "one instruction loading the temporary twice names neither load"
+    );
+}
+
+#[test]
 fn a_phi_of_different_values_over_the_recorded_storage_is_withdrawn() {
     let mut fd = build_fd();
     let edi = input(&mut fd, "ram", 0x38, 4);

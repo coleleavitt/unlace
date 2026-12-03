@@ -363,10 +363,12 @@ pub fn classify_input(
         return InputVerdict::Unknown;
     }
     if let Some(n) = loaded_name(data, input) {
-        return if same_low_bytes(recorded, &n, size) && name_is_unique(data, &n, size) {
+        return if !name_is_unique(data, &n, size) {
+            InputVerdict::Unknown
+        } else if same_low_bytes(recorded, &n, size) {
             InputVerdict::Matches
         } else {
-            InputVerdict::Unknown
+            InputVerdict::Differs
         };
     }
     let mut seen = BTreeSet::new();

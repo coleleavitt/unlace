@@ -315,3 +315,6 @@ fn guarded_minimum(
         .into_iter()
         .min_by_key(|&m| sign_extend(space.wrap_offset(m) as intb, bits))
 }
+
+#[cfg(test)]
+mod tests;

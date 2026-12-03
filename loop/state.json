@@ -1,0 +1,11 @@
+{
+  "run": "seed1700-recovered",
+  "legacy_reviewed": "82f37e8e42",
+  "releases": [],
+  "cutover": {
+    "share": 0,
+    "resume": 0,
+    "done": false
+  },
+  "curated_comments": 0
+}

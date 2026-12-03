@@ -16,6 +16,7 @@
 //! the address from the array however far it is: `v[i - 4]`, `v[c - 0x61]`.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use unlace_base::address::{Address, sign_extend};
@@ -72,7 +73,7 @@ fn compute_floor(fd: &Funcdata, space: &Rc<AddrSpace>) -> Option<(intb, bool)> {
     let point = space.get_spacebase(0).ok()?;
     let addr = Address::new(Rc::clone(point.space.as_ref()?), point.offset);
     let input = fd.vbank().find_input(point.size as int4, &addr)?;
-    let call_addrs: Vec<Address> = (0..fd.num_calls())
+    let call_addrs: BTreeSet<Address> = (0..fd.num_calls())
         .filter_map(|i| fd.obank().get(fd.get_call_specs(i).get_op()))
         .map(|op| op.get_addr().clone())
         .collect();

@@ -16,7 +16,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
-import { caseById, type CorpusCase, sample } from "./corpus.ts";
+import { caseById, type CorpusCase, loadDataset, sample } from "./corpus.ts";
 import { execCase, type ExecResult } from "./exec.ts";
 
 /** The project root (this file is theseus/harness/target.ts): the judge's cache and the known categories live under its .theseus/. */
@@ -80,10 +80,19 @@ function errorClass(error: string): string {
   return error.replace(/0x[0-9a-f]+|\d+/g, "N").replace(/[^a-z_ ]/gi, " ").trim().split(/\s+/).slice(0, 4).join("_").toLowerCase() || "error";
 }
 
-/** The functions with tests the reach check runs: a fixed spread over the datasets, the same for every fix. */
+/** The functions with tests the reach check runs: a fixed spread over the datasets with C test harnesses, the same for every fix. */
 function reachCases(): CorpusCase[] {
   const n = Number(process.env.THESEUS_REACH_CASES ?? 200);
-  return sample(100_000, 7, []).filter((c) => c.exec && c.function).slice(0, n);
+  const names = (process.env.THESEUS_REACH_DATASETS ?? "humaneval,mbpp,exebench").split(",");
+  const per = names.map((d) => loadDataset(d).filter((c) => c.exec?.harness && c.function));
+  const step = per.map((cs) => Math.max(1, Math.floor(cs.length / Math.ceil(n / names.length))));
+  const out: CorpusCase[] = [];
+  for (let i = 0; out.length < n; i++) {
+    const row = per.map((cs, d) => cs[i * step[d]!]).filter((c): c is CorpusCase => !!c);
+    if (row.length === 0) break;
+    out.push(...row.slice(0, n - out.length));
+  }
+  return out;
 }
 
 async function inParallel<T>(items: T[], limit: number, job: (item: T) => Promise<void>): Promise<void> {
@@ -297,6 +306,21 @@ async function evaluateProgram(c: CorpusCase, build: Build, scratch: string, hin
   return { d, report };
 }
 
+/**
+ * A reference decompiles the function that contains an address, and IDA counts a
+ * compiler's cold block (`f.cold`, often just `call abort`) as part of its parent:
+ * for such an address its output is the parent, a different unit from unlace's.
+ * When the reference's own name says another address, the judge is told so
+ * instead of getting a function to compare with.
+ */
+function sameFunction(text: string | undefined, address: string, who: string): string | undefined {
+  if (!text) return text;
+  const head = text.split("\n").find((l) => /\(/.test(l) && !/^\s*\/\//.test(l)) ?? "";
+  const named = head.match(/\b(?:sub|FUN)_0*([0-9A-Fa-f]+)\s*\(/)?.[1];
+  if (!named || parseInt(named, 16) === parseInt(address, 16)) return text;
+  return `(${who} decompiled ${address} as part of sub_${named.toLowerCase()}, a different function; nothing to compare with)`;
+}
+
 /** Every oracle for one case on one build. */
 async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: CheckHint): Promise<{ d: Divergence | null; report: string[] }> {
   if (c.whole) return evaluateProgram(c, build, scratch, hint);
@@ -313,7 +337,7 @@ async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: Che
   const tests = c.exec ? await execCase(build.artifact, c, scratch, SPECS_ENV) : undefined;
   if (tests && tests.status !== "skipped") report.push("", `--- tests ---`, tests.status, tests.detail.slice(0, 1500));
   if (tests?.status === "build_error") return { d: recompileFailure(tests), report };
-  const refs = { ida: refText(c.refs?.ida, c.address), ghidra: refText(c.refs?.ghidra, c.address) };
+  const refs = { ida: sameFunction(refText(c.refs?.ida, c.address), c.address, "IDA"), ghidra: sameFunction(refText(c.refs?.ghidra, c.address), c.address, "Ghidra") };
   const v = await judge(ROOT, { source: c.source, context: c.context, language: c.language, compiler: c.compiler, opt: c.opt, tests }, { ...refs, unlace: out.text }, hint);
   report.push("", "--- judge ---", `${v.judgement}: ${v.aspect} / ${v.category}`, v.evidence);
   return { d: divergence(v, tests), report };

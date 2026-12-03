@@ -188,6 +188,10 @@ pub mod tokens {
     /// The function-call operator `( )` (printc.cc:29).
     pub static FUNCTION_CALL: OpToken =
         op_token("(", ")", 2, 66, false, TokenType::Postsurround, 0, 10);
+    /// (unlace `partialaccess`) The braces of a compound literal `(T){ e }`,
+    /// whose first operand is the `(T)` atom.
+    pub static COMPOUND_LITERAL: OpToken =
+        op_token("{", "}", 2, 66, false, TokenType::Postsurround, 0, 0);
     /// The bitwise-negate operator `~` (printc.cc:30).
     pub static BITWISE_NOT: OpToken = op_token("~", "", 1, 62, false, TokenType::UnaryPrefix, 0, 0);
     /// The boolean-not operator `!` (printc.cc:31).

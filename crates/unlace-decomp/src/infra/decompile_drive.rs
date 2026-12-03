@@ -3585,11 +3585,17 @@ pub fn recompile_pcode_helpers() -> String {
     fn trunc(e: &str, n: u32) -> String {
         if matches!(n, 1 | 2 | 4 | 8 | 16) {
             format!("(({})({e}))", unsigned(n))
-        } else {
+        } else if n < 8 {
             format!(
                 "(({})({e}) & 0x{:x}ULL)",
                 unsigned(n),
                 (1u64 << (8 * n)) - 1
+            )
+        } else {
+            format!(
+                "(({})({e}) & ((((unsigned __int128)1) << {}) - 1))",
+                unsigned(n),
+                8 * n
             )
         }
     }
@@ -3598,7 +3604,7 @@ pub fn recompile_pcode_helpers() -> String {
     fn read(x: &str, n: u32) -> String {
         trunc(&format!("UNLACE_BITS({x})"), n)
     }
-    let sizes = [1u32, 2, 3, 4, 5, 6, 7, 8, 16];
+    let sizes: Vec<u32> = (1..=16).collect();
     let mut narrow = String::new();
     let mut wide = String::new();
     let mut define = |wide_form: bool, text: String| {
@@ -3608,9 +3614,19 @@ pub fn recompile_pcode_helpers() -> String {
             narrow.push_str(&text);
         }
     };
+    // With widths of two digits, `CONCAT111` could be (1, 11) or (11, 1): such a
+    // name has two meanings, so neither is defined, and a body that needs one
+    // still fails to build rather than computing the wrong one.
+    let ambiguous = |a: u32, b: u32| {
+        sizes.iter().any(|&c| {
+            sizes
+                .iter()
+                .any(|&d| (c, d) != (a, b) && c + d <= 16 && format!("{c}{d}") == format!("{a}{b}"))
+        })
+    };
     for &a in &sizes {
         for &b in &sizes {
-            if a + b <= 16 {
+            if a + b <= 16 && !ambiguous(a, b) {
                 let t = unsigned(a + b);
                 define(
                     a + b > 8,
@@ -3832,6 +3848,11 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // The body computes with a 16-byte value (`return *(unsigned __int128 *)v1;`,
     // `SUB168(x,8)`), which a byte-array struct cannot hold.
     out.push_str("#if defined(__SIZEOF_INT128__)\n");
+    for n in 9..16 {
+        out.push_str(&format!(
+            "typedef unsigned __int128 undefined{n}; /* {n} bytes in the decompiler; sizeof differs */\n"
+        ));
+    }
     out.push_str("typedef unsigned __int128 undefined16;\n");
     out.push_str("#else\n");
     out.push_str("typedef struct { unsigned char b[16]; } undefined16;\n");

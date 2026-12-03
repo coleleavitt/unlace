@@ -3,6 +3,7 @@
 //! Stage-aligned module group; declared flatly at the crate root via re-export in
 //! `lib.rs` so public paths (`unlace_decomp::<module>`) are unchanged.
 
+pub mod allocreturn; // (unlace) an allocation that escapes only through the RETURN is the return value
 pub mod callbacktype; // (unlace) a callback takes the prototype of the slot it is passed to
 pub mod calleearitylive; // (unlace) extend a partial argument list when the callee body agrees
 pub mod calleefilledarg; // (unlace) a register the callee loads itself is no slot, and no evidence about the slots after it
@@ -21,6 +22,8 @@ pub mod funcdata_callsite;
 pub mod helperrole;
 pub mod hiddenretarg; // (unlace) a value left in the hidden-return register is no argument a callee cannot take
 pub mod importvote; // (unlace) an undeclared import takes what its other call sites pass
+pub mod leavereturn; // (unlace) gcc -O0's `call g; leave; ret` returns g's result
+pub mod movereturn; // (unlace) a register move into rax that reaches the RETURN is the return value
 pub mod reloadarg; // (unlace) a register reloaded from the caller's frame is re-scored once the frame is heritaged
 pub mod retsysreg; // (unlace) a register set for a system register is not the high word of the return
 pub mod taintcheck; // (unlace) report input-source data that reaches a command sink (option taintcheck)

@@ -657,13 +657,15 @@ fn observed(fd: &Funcdata, space: &Rc<AddrSpace>, start: intb, slot: intb, elem:
             };
             let out = op.get_out();
             let copy_out = out.filter(|_| op.code() == OpCode::CPUI_COPY);
+            let carries_src = matches!(op.code(), OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT)
+                && out
+                    .and_then(|out| fd.vbank().get(out))
+                    .is_some_and(|out| *out.get_addr() == src_addr);
             use_op != def
                 && !copy_out
                     .and_then(frame_slot)
                     .is_some_and(|(s, e)| e <= start || end <= s)
-                && !out
-                    .and_then(|out| fd.vbank().get(out))
-                    .is_some_and(|out| *out.get_addr() == src_addr)
+                && !carries_src
         })
     })
 }

@@ -395,7 +395,8 @@ fn match_rep(data: &Funcdata, head: BlockId) -> Option<Rep> {
         return None;
     }
     if in_frame(data, dst.1)
-        && !frame_untracked(data, [head, body], dst.1, count_in, width, &memory)
+        && (read_after(data, dst.0, [head, body])
+            || !frame_untracked(data, [head, body], dst.1, count_in, width, &memory))
     {
         return None;
     }
@@ -407,7 +408,10 @@ fn match_rep(data: &Funcdata, head: BlockId) -> Option<Rep> {
             }
             let ld_ptr = copied(data, ld.get_in(1)?);
             let src = ptrs.iter().find(|(out, _, _)| *out == ld_ptr)?;
-            if src.2 != width as u64 || src.0 == dst.0 {
+            if src.2 != width as u64
+                || src.0 == dst.0
+                || (in_frame(data, src.1) && read_after(data, src.0, [head, body]))
+            {
                 return None;
             }
             Element::Copy {
@@ -454,6 +458,21 @@ fn match_rep(data: &Funcdata, head: BlockId) -> Option<Rep> {
         dst_in: dst.1,
         element,
         memory,
+    })
+}
+
+/// Is the loop's pointer `v` read outside the loop? Past a frame buffer it
+/// addresses the frame at a constant once the loop is a builtin placed after
+/// heritage, an access heritage never saw as one: gcc clears the tail of a
+/// struct that `rep stosq` does not reach with `movl $0,(%rdi)`, and the
+/// layout would cut the struct there.
+fn read_after(data: &Funcdata, v: VarnodeId, inside: [BlockId; 2]) -> bool {
+    data.vbank().get(v).is_some_and(|n| {
+        n.descend_iter().any(|r| {
+            op(data, r)
+                .and_then(|p| p.get_parent())
+                .is_none_or(|b| !inside.contains(&b))
+        })
     })
 }
 
@@ -668,6 +687,26 @@ fn rewrite(data: &mut Funcdata, rep: &Rep) -> UnlaceResult<()> {
         0,
         tail,
     )?;
+    if let Some(count) = copied_constant(data, rep.count_in) {
+        let src_in = match rep.element {
+            Element::Copy { src_in, .. } => Some(src_in),
+            _ => None,
+        };
+        for ptr in std::iter::once(rep.dst_in).chain(src_in) {
+            if in_frame(data, ptr)
+                && let Some(start) = frame_offset(data, ptr)
+            {
+                data.unlace_state_mut::<crate::builtinframe::FrameExtents>()
+                    .0
+                    .push(crate::builtinframe::FrameExtent {
+                        call,
+                        start,
+                        width: rep.width,
+                        count,
+                    });
+            }
+        }
+    }
     for &location in &rep.memory {
         let (addr, width) = match data.vbank().get(location) {
             Some(v) => (v.get_addr().clone(), v.get_size()),

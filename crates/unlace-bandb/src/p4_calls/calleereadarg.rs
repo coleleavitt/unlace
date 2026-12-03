@@ -174,17 +174,11 @@ pub fn reads_as_argument(
     live.reads_low_byte(addr, size, stores, true) && !live.proves_read(last_addr, *last_size)
 }
 
-/// The calls the function sets up as variadic, as [`record_variadic_setups`]
-/// found them: the ones `varargkilledhole` reads.
-#[derive(Default)]
-pub struct VariadicSetups(pub Vec<OpId>);
-crate::unlace_func_state!(VariadicSetups, keep_across_clear: false);
-
 /// Record the calls this rule must leave alone, before heritage folds the
 /// writes that identify them away: each call the function sets up as variadic
-/// (SysV's `xor %eax,%eax` vector-register count), and every call of a function
-/// that is variadic itself (`test %al,%al` in its entry block). The first kind
-/// alone is also kept in [`VariadicSetups`].
+/// (SysV's `xor %eax,%eax` vector-register count), and whether the function is
+/// variadic itself (`test %al,%al` in its entry block), which leaves every call
+/// of it alone. `varargkilledhole` reads only the first.
 ///
 /// In a variadic function an argument this rule supplies can be the
 /// `va_list` (`luaG_runerror` hands `&argp` to `luaO_pushvfstring`), and once
@@ -194,19 +188,12 @@ crate::unlace_func_state!(VariadicSetups, keep_across_clear: false);
 /// which that option skips in a function that is variadic itself.
 pub fn record_variadic_setups(data: &mut Funcdata) {
     let variadic = crate::passthrough::tests_the_vararg_count(data);
-    let setups: Vec<OpId> = (0..data.num_calls())
+    let ops: Vec<OpId> = (0..data.num_calls())
         .filter(|&i| crate::passthrough::set_up_as_variadic(data, i))
         .map(|i| data.get_call_specs(i).get_op())
         .collect();
-    let ops: Vec<OpId> = if variadic {
-        (0..data.num_calls())
-            .map(|i| data.get_call_specs(i).get_op())
-            .collect()
-    } else {
-        setups.clone()
-    };
     data.unlace_set_readarg_vararg_calls(ops);
-    data.unlace_state_mut::<VariadicSetups>().0 = setups;
+    data.unlace_set_readarg_variadic(variadic);
 }
 
 /// Record the register trials of a call about to be finalized, when the callee
@@ -226,6 +213,7 @@ pub fn capture(fc: &FuncCallSpecs, data: &Funcdata) -> Option<PendingReadArg> {
     let o = data.obank().get(op)?;
     if o.is_dead()
         || o.code() != OpCode::CPUI_CALL
+        || data.unlace_readarg_variadic()
         || data.unlace_readarg_vararg_calls().contains(&op)
     {
         return None;

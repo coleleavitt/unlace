@@ -39,7 +39,8 @@
 # 0x1170 is a bare RET and carries no symbol on purpose: a locked callee
 # prototype makes FuncCallSpecs::isInputActive false and bypasses the whole
 # branch, which is why the defect is invisible on declared callees.  0x2008
-# holds 1.0 and 0x4018 is the global the source calls sink.
+# holds 1.0, read-only and read only as a float, so it prints as the literal
+# `1.0` (`floatpoolconst`), and 0x4018 is the global the source calls sink.
 #
 # Stage: P3 heritage call guarding, option calloverlap off|in|full.  Pass 1
 # (off) pins the bug, pass 2 (full) pins the completed upstream guards.
@@ -115,4 +116,4 @@ literal = 'float8 f(int8 a0)'
 [[match]]
 name = 'CALLOVERLAP #6: full, the epilogue adds 1.0 to the recovered call result, not to a stale pre-call read'
 count = 1
-literal = 'return dat_4018 + dat_2008;'
+literal = 'return dat_4018 + 1.0;'

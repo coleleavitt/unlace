@@ -3395,13 +3395,20 @@ impl<'a> CollapseStructure<'a> {
             // the loop is emitted as `while(true) { if (!C) <leave>; BODY; }`.
             // Give the non-heads a pass first: once a body block folds, the body
             // collapses to a single back-edge clause and the head test hoists
-            // into the `while` header on its own.
+            // into the `while` header on its own. The pass is upstream's with only
+            // the deferred blocks' fold skipped, so `ruleCaseFallthru` keeps its
+            // place between the folds, and with nothing deferred it is not run.
             let mut held = std::collections::BTreeSet::new();
-            if self.loop_cond_hoist != crate::ifnoexit::HoistScope::Off {
-                let deferred = self.ifnoexit_deferred();
+            let deferred = match self.loop_cond_hoist {
+                crate::ifnoexit::HoistScope::Off => std::collections::BTreeSet::new(),
+                _ => self.ifnoexit_deferred(),
+            };
+            if !deferred.is_empty() {
                 while index < self.size() {
                     let bl = self.block_at(index);
-                    if !deferred.contains(&bl) && self.rule_block_if_no_exit(bl) {
+                    if (!deferred.contains(&bl) && self.rule_block_if_no_exit(bl))
+                        || self.rule_case_fallthru(bl)?
+                    {
                         fullchange = true;
                         break;
                     }

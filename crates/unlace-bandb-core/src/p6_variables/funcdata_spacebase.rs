@@ -1594,6 +1594,38 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
                 unbounded.extend(follow.then_some(base));
             }
         }
+        // (unlace `repstring`) A frame buffer a builtin fills or copies from
+        // keeps the range the guard of the loop it replaced gave it.
+        let stack = self
+            .get_arch()
+            .manage()
+            .get_stack_space()
+            .is_some_and(|s| s.get_index() == space.get_index());
+        if stack {
+            let extents = self
+                .unlace_state::<crate::builtinframe::FrameExtents>()
+                .0
+                .clone();
+            for e in extents {
+                if self.obank().get(e.call).is_none_or(|o| o.is_dead()) {
+                    continue;
+                }
+                let Some(ct) = self.get_arch().types().and_then(|t| {
+                    t.get_base(e.width, crate::dtype::type_metatype::TYPE_UNKNOWN)
+                        .ok()
+                }) else {
+                    continue;
+                };
+                let items = int4::try_from(e.count).unwrap_or(int4::MAX);
+                state.add_range_pub(
+                    e.start,
+                    Some(ct),
+                    0,
+                    crate::varmap::RangeType::Open,
+                    items - 1,
+                );
+            }
+        }
         (unbounded, folded)
     }
 

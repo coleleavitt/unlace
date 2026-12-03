@@ -9,7 +9,8 @@
 # method of its own. Only meta_of_derived, Base::m1 and Base::m2 have symbols.
 #
 # Pass 1 (`option iokitclasses off`) is the bug: the constructor and the
-# metaclass objects are bare addresses and the override is sub_<addr>.
+# metaclass objects are bare or unnamed data addresses (`dataret` makes the
+# returned one `&dat_<addr>`) and the override is sub_<addr>.
 # Pass 2 (`on`) names the constructor by vote, the metaclass objects, and
 # the override after the slot it overrides.
 
@@ -57,9 +58,9 @@ commands = [
 ]
 
 [[match]]
-name = 'IOKITCLASSES #1: off leaves the metaclass object a bare address'
+name = 'IOKITCLASSES #1: off leaves the metaclass object an unnamed data address'
 count = 1
-literal = 'return 0xfffffff007a06040;'
+literal = 'return &dat_fffffff007a06040;'
 
 [[match]]
 name = 'IOKITCLASSES #2: off leaves the constructor unnamed'

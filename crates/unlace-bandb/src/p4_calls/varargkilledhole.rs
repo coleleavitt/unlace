@@ -59,11 +59,7 @@ pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
     }
     let t = fc.active_input().get_trial(i);
     let (addr, size) = (t.get_address(), t.get_size());
-    if !data
-        .unlace_state::<crate::calleereadarg::VariadicSetups>()
-        .0
-        .contains(&fc.get_op())
-    {
+    if !data.unlace_readarg_vararg_calls().contains(&fc.get_op()) {
         return false;
     }
     if addr.get_space().map(|s| s.get_name()) != Some("register") {

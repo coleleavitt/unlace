@@ -3921,12 +3921,18 @@ impl AncestorRealistic {
                     // offset in it. Heritage joins a 16-byte XMM register at a
                     // loop head from 12- and 4-byte pieces, and the 8-byte
                     // `XMM0_Qa` return trial is the low 8 bytes of the 12.
-                    if state.offset + trial_size <= in1_size {
+                    // `condexeret`'s collecting walk keeps upstream's test: its
+                    // retry re-judges only the inputs the walk recorded, and is
+                    // sound only where nothing else the upstream walk would
+                    // have failed at is left (libgcc `__sfp_handle_exceptions`
+                    // behind a threaded merge stays `void`).
+                    if !self.collect_inputs && state.offset + trial_size <= in1_size {
                         let mut st = AncestorState::new(op, 1);
                         st.offset = state.offset;
                         self.state_stack.push(st);
                         return AncestorCmd::EnterNode;
-                    } else if state.offset >= in1_size
+                    } else if !self.collect_inputs
+                        && state.offset >= in1_size
                         && state.offset - in1_size + trial_size <= in0_size
                     {
                         let mut st = AncestorState::new(op, 0);

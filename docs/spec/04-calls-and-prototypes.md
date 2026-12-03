@@ -2373,7 +2373,14 @@ classified:
   return m; }` at gcc -O0 failed, and the function printed `void`. The trial's
   offset in a piece is carried back through a MULTIEQUAL, an INDIRECT and a
   same-size COPY, whose inputs hold the same bytes; upstream restarts it at 0
-  there, so a PIECE further back would test the wrong bytes.
+  there, so a PIECE further back would test the wrong bytes. The walk
+  `condexeret` makes to decide on its retry (chapter 04's conditional-execution
+  retry) keeps upstream's test: the retry re-judges only the function inputs
+  that walk recorded, so it may be scheduled only where the upstream walk
+  failed at nothing else. Following the piece there let libgcc's
+  `__sfp_handle_exceptions` behind a threaded merge
+  (`tests/stages/condexeret.toml`, `comp`) return the `xmm0` it leaves as it
+  came in when none of its exception bits is set.
 
   "Only role" is judged by `funcdata_varnode.rs (Funcdata::only_op_use)`, which
   walks every descendant of the value and classifies each use. A branch, a LOAD,
@@ -2726,8 +2733,10 @@ classified:
   skip a conditional return are also walked, separately, for that option's leaf
   rule alone; no answer described here reads them. A proven-dead register trial
   is scored `no-use` like any other definitely-unused trial, except at a call the
-  caller set up as variadic (SysV `xor %eax,%eax`;
-  `crates/unlace-bandb/src/p4_calls/varargkilledhole.rs (is_hole)`), where an
+  caller set up as variadic (SysV `xor %eax,%eax` before that call;
+  `crates/unlace-bandb/src/p4_calls/varargkilledhole.rs (is_hole)`; a function
+  that tests the vector-register count itself makes none of its calls variadic
+  here, although `calleereadarg` leaves every call of it alone), where an
   unlocked general-purpose register trial is scored inactive instead (as is one
   `checkInputTrialUse` would score `no-use` for an unrealistic ancestor). There a
   named parameter a static callee never reads (clang folds glibc's fortified
@@ -4488,7 +4497,10 @@ Microsoft x64 models (`x86-64-win.cspec`, and `MSABI` in `x86-64-gcc.cspec`)
 return a float in `XMM0` alone and never in `ST0`: MSVC's `long double` is a
 `double`, and mingw-w64 returns its 80-bit one through a hidden pointer, so
 those models are left alone. The trial is used only where a value reaches `ST0` at a return;
-`x87depth` retires it where the x87 stack is provably empty there, and
+`x87depth` retires it where the x87 stack is provably empty there (on x86-64 a
+call nothing on the caller's side pops a value from is taken to leave the stack
+empty, so `ST0` left over from a call or from a `-fzero-call-used-regs` clear is
+not a result), and
 `x87return` types the value as the ten-byte float. The i386 specs already list
 `ST0` and are left alone. Only the callee side is covered: calls do not kill
 `ST0`, so a caller does not yet read a `long double` callee's result.
@@ -8763,7 +8775,9 @@ strength-reduced loop (INT_MULT, INT_2COMP, INT_NEGATE, INT_AND, INT_OR,
 INT_XOR and the shifts: clang's in-place reversal `bi[index - i - 1]` walks
 `p * -1`); a derived value may address a LOAD or STORE, be compared or
 branched on, feed a flag (INT_CARRY, INT_SCARRY, INT_SBORROW, the parity
-POPCOUNT, LZCOUNT), or reach a RETURN. A STORE of it as the value, a call
+POPCOUNT, LZCOUNT), or reach a RETURN. A STORE of it as the value, a copy of
+it into a global (heritage turns a store to a fixed address into one: the list
+node a `void push(const void *item)` links in through `head = n;`), a call
 argument, or any other reader is an escape and declines the trial, as does a
 walk over 4096 Varnodes.
 

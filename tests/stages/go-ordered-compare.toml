@@ -2,6 +2,9 @@
 # A positive float equality proves both of its operands are ordered.
 # Ordered inequality, a third operand, a load and a conditional store
 # keep their existing guards. The final C run pins the machine guard.
+# ordered_eq_constant compares with the read-only double 1.5 at 0x100180, which
+# prints as the literal (`floatpoolconst` folds a read-only value read only as a
+# float, whatever `option readonly` says).
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -99,7 +102,7 @@ regex = '^  if a == b \{$'
 [[match]]
 name = 'Go equality makes its constant comparison NaN check redundant'
 count = 1
-regex = '^  if a == dat_100180 \{$'
+regex = '^  if a == 1\.5 \{$'
 
 [[match]]
 name = 'Go ordered inequality still excludes NaN'

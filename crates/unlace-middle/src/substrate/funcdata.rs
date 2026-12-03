@@ -606,6 +606,10 @@ pub struct Funcdata {
     /// (unlace `calleereadarg`) The CALL ops set up as variadic calls, recorded
     /// before heritage whatever `passthrough` decides.
     unlace_readarg_vararg_calls: Vec<crate::context::OpId>,
+    /// (unlace `calleereadarg`) Does the function test the vector-register
+    /// count in its entry block, as a variadic function does? Recorded with
+    /// `unlace_readarg_vararg_calls`.
+    unlace_readarg_variadic: bool,
     /// (unlace `passthrough`) Is this function itself variadic -- does its entry
     /// block read the return register, which carries no argument, before it
     /// writes it (`test %al,%al` in a SysV register-save prologue)?
@@ -818,6 +822,7 @@ impl Funcdata {
             unlace_callret_returned: Vec::new(),
             unlace_passthrough_vararg_calls: Vec::new(),
             unlace_readarg_vararg_calls: Vec::new(),
+            unlace_readarg_variadic: false,
             unlace_passthrough_variadic: false,
             unlace_moved_back_returns: Vec::new(),
             unlace_pairs_first_low: false,
@@ -1472,6 +1477,18 @@ impl Funcdata {
     /// (unlace `calleereadarg`) The CALL ops set up as variadic calls.
     pub fn unlace_readarg_vararg_calls(&self) -> &[crate::context::OpId] {
         &self.unlace_readarg_vararg_calls
+    }
+
+    /// (unlace `calleereadarg`) Record whether the function tests the
+    /// vector-register count in its entry block.
+    pub fn unlace_set_readarg_variadic(&mut self, v: bool) {
+        self.unlace_readarg_variadic = v;
+    }
+
+    /// (unlace `calleereadarg`) Does the function test the vector-register
+    /// count in its entry block?
+    pub fn unlace_readarg_variadic(&self) -> bool {
+        self.unlace_readarg_variadic
     }
 
     /// (unlace `passthrough`) Record whether this function is itself variadic.
@@ -4468,6 +4485,7 @@ impl Funcdata {
         self.unlace_callee_split_calls.clear();
         self.unlace_passthrough_vararg_calls.clear();
         self.unlace_readarg_vararg_calls.clear();
+        self.unlace_readarg_variadic = false;
         self.unlace_passthrough_variadic = false;
         self.unlace_moved_back_returns.clear();
         self.store_reach_committed.set(false);

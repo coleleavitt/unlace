@@ -1,4 +1,4 @@
-# unlace `option loopcondhoist` (default-OFF opt-in), S8 goto-quality sub-stage:
+# unlace `option loopcondhoist on|off|counted`, S8 goto-quality sub-stage:
 # the DEFERRED `ruleBlockIfNoExit` scan inside `CollapseStructure`
 # (`p8_structure/blockaction.rs (CollapseStructure::collapse_internal)`).
 #
@@ -26,9 +26,10 @@
 # arm are two DISTINCT returns.  Same construct as coreutils od read_char and
 # libacl getfacl walk_tree_visited in the decbench O0 corpus.
 #
-# Pass 1 (default, loopcondhoist off): the bug  -  `while( true ) {` with the
-# real loop condition inside it as a guarded exit and the match arm reached by
-# `break;`.  Assertions #1 and #3.
+# Pass 1 (option loopcondhoist off, named so the pass does not depend on the
+# default): the bug  -  `while( true ) {` with the real loop condition inside
+# it as a guarded exit and the match arm reached by `break;`.  Assertions #1
+# and #3.
 # Pass 2 (option loopcondhoist on): the fix  -  the head test is in the header,
 # `for (v1 = a1; 0 < v1; v1 = v1 + -1) { if (...) return 1; }`, which is the
 # source.  Assertion #2.
@@ -46,6 +47,7 @@ hex = 'f30f1efa554889e548897df88975f4eb268b45f44898488d148500000000488b45f84801d
 
 [script]
 commands = [
+    'option loopcondhoist off',
     'lo fu victim',
     'decompile',
     'print C',

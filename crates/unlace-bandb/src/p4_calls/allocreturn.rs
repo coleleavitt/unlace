@@ -149,8 +149,9 @@ fn allocations(
 /// from it (copies, merges, sums, casts, and the integer arithmetic of a
 /// strength-reduced loop, such as the `p * -1` of an end-pointer difference)
 /// may address a LOAD or STORE, be compared or branched on, or reach a RETURN;
-/// storing it or a derived value as a value, handing it to a call, or any other
-/// use is an escape.
+/// storing it or a derived value as a value (a STORE, or a copy into a global,
+/// which heritage makes of a store to a fixed address), handing it to a call,
+/// or any other use is an escape.
 fn unescaped(data: &Funcdata, out: VarnodeId) -> bool {
     let mut seen = crate::fasthash::FxHashSet::default();
     let mut stack = vec![out];
@@ -204,7 +205,17 @@ fn unescaped(data: &Funcdata, out: VarnodeId) -> bool {
                 | OpCode::CPUI_INT_XOR
                 | OpCode::CPUI_INT_LEFT
                 | OpCode::CPUI_INT_RIGHT
-                | OpCode::CPUI_INT_SRIGHT => stack.extend(op.get_out()),
+                | OpCode::CPUI_INT_SRIGHT => {
+                    // A copy into a global is a store as a value.
+                    let out = op.get_out();
+                    if out
+                        .and_then(|o| data.vbank().get(o))
+                        .is_some_and(|o| o.is_persist())
+                    {
+                        return false;
+                    }
+                    stack.extend(out)
+                }
                 _ => return false,
             }
         }

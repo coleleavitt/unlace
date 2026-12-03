@@ -1,5 +1,9 @@
 # Reduced accept/fork server loop: EINTR and failed fork continue to the
 # same head; the child closes the listener and returns. One source loop.
+# Both passes name `option loopcondhoist off`, so the loop counts pin
+# `loopcontinue` alone: with the EINTR test deferred as a bottom test
+# (`counted`, `on`) the off pass prints `do { while( true ) { ... } } while
+# (errno == 4);` instead of its three infinite loops.
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -21,6 +25,7 @@ hex = '5341544883ec084189fceb0ae859000000833804752631d231f64489e7e84900000089c38
 
 [script]
 commands = [
+    'option loopcondhoist off',
     'option loopcontinue off',
     'lo fu retry_server',
     'decompile',

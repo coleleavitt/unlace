@@ -4131,6 +4131,22 @@ location heritage did guard the element
 store with (an `INDIRECT` on the store and a phi in `H`, for an address-taken
 local a heap destination might alias) is kept: the rewrite gives it an
 `INDIRECT` on the builtin, so a read of it after the loop still sees the write.
+The loop's element store (and, for a copy, its load) was a heritage guard that
+gave the variable layout an open range over the whole buffer
+(`MapState::addGuard`, chapter 06); for a frame destination or source the
+rewrite records the buffer's stack offset, `w` and the constant count
+(`builtinframe.rs (FrameExtents)`), and `gatherOpen` adds that range for each
+builtin still live (`funcdata_spacebase.rs (gather_open)`). Without it a
+buffer written directly after the copy splits into scalars at those stores, and
+the builtin writes past the first of them: `repframecopy`'s `d_ptr` copies a
+16-byte record and patches `r[2]`, and printed
+`unsigned int v1 [2]; builtin_memcpy(v1,a0,0x10); v2 = a1;`. A frame buffer
+whose pointer past its end (the loop's final destination or source) is read
+after the loop is declined too: after the rewrite that pointer is the frame at
+a constant, an access heritage never saw as one. gcc clears the tail of a
+struct that `rep stosq` does not reach with `movl $0,(%rdi)`
+(`tests/stages/zeroloopfield.toml`), and the layout cut the struct at that
+store.
 The rewrite places the builtin in `H` before its branch, over the values
 entering the loop: `builtin_memcpy(dst, src, n * w)` for a copy;
 `builtin_memset(dst, c, n * w)` for a fill whose value has the same byte

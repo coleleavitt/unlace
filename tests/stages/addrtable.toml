@@ -11,7 +11,8 @@
 # AddrTable<addr>; a read-only one only gets a read-only range.
 #
 # Option: addrtable (default off; on in the aggressive mode). Pass 1 is off,
-# pass 2 on.
+# pass 2 on. Off, `dataret` names the sum's base by its data address,
+# `(int8)&dat_2022b0`, and the slot load stays a cast byte offset.
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -48,7 +49,7 @@ commands = [
 [[match]]
 name = 'ADDRTABLE #1: off, the slot load is a cast byte offset'
 count = 1
-literal = 'return (**(code **)((a0 % 3) * 8UL + 0x2022b0))(a1) + 1;'
+literal = 'return (**(code **)((a0 % 3) * 8UL + (int8)&dat_2022b0))(a1) + 1;'
 
 [[match]]
 name = 'ADDRTABLE #2: on, the call indexes the typed table'

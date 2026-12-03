@@ -32,18 +32,50 @@ export interface CorpusCase {
   source?: string;
   /** Declarations the source needs (headers, types, helpers), when known. */
   context?: string;
-  /**
-   * A test the decompiled function must pass. `harness` is a C translation unit
-   * that declares `function` with its source prototype, calls it and exits 0 on
-   * success; the target links it with unlace's recompiled output.
-   */
-  exec?: { harness: string; cflags?: string[]; ldflags?: string[]; timeout_ms?: number };
-  /** JSON files mapping "0x…" addresses to IDA's and Ghidra's output for `binary`. */
-  refs?: { ida?: string; ghidra?: string };
+  /** A test the decompiled function must pass: a harness that calls it, or the program it came from. */
+  exec?: HarnessTest | ProgramTest;
+  /** JSON files mapping "0x…" addresses to IDA's, Ghidra's, angr's and RetDec's output for `binary`. */
+  refs?: { ida?: string; ghidra?: string; angr?: string; retdec?: string };
   /** Sampling strata: dataset, language, compiler, opt and shape flags. */
   features: Record<string, boolean>;
   /** The case is the whole program: every function decompiled into one project and compiled (`address` is empty). */
   whole?: boolean;
+}
+
+/**
+ * `harness` is a C translation unit that declares `function` with its source
+ * prototype, calls it and exits 0 on success; the target links it with unlace's
+ * recompiled output.
+ */
+export interface HarnessTest {
+  harness: string;
+  cflags?: string[];
+  ldflags?: string[];
+  timeout_ms?: number;
+}
+
+/**
+ * The program `function` came from is the test (a compiler's execution test
+ * suite: GCC's c-torture, LLVM's SingleSource). `object` is its object file,
+ * built -fPIC with semantic interposition, so every use of a global function
+ * goes through its symbol. The target links a copy in which `function` is weak
+ * with unlace's C, which defines it, and runs the program with `args` and
+ * `stdin`; it passes when it prints what the original printed: the file
+ * `expected` holds the original's stdout and stderr, then "exit <status>".
+ * `tolerance` lets numbers in the output differ as the test suite allows
+ * (fpcmp's -r and -a).
+ */
+export interface ProgramTest {
+  object: string;
+  expected: string;
+  args?: string[];
+  stdin?: string;
+  tolerance?: { relative?: number; absolute?: number };
+  /** For unlace's unit. */
+  cflags?: string[];
+  /** For the link: the original's libraries and options. */
+  ldflags?: string[];
+  timeout_ms?: number;
 }
 
 /** The datasets to sample: THESEUS_DATASET_LIST (comma-separated), else every directory with a manifest. */

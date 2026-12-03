@@ -40,7 +40,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { run } from "theseus";
-import type { CorpusCase } from "./corpus.ts";
+import type { CorpusCase, HarnessTest } from "./corpus.ts";
 import { buildUnit, type ExecResult, type Unit } from "./exec.ts";
 
 const DRIVER = join(import.meta.dir, "fuzz.c");
@@ -403,7 +403,8 @@ let runs = 0;
 export async function fuzzCase(c: CorpusCase, scratch: string, unit: UnitBuilder, opts: FuzzOptions = {}): Promise<FuzzResult> {
   const t0 = performance.now();
   const skip = (detail: string): FuzzResult => ({ status: "skipped", detail });
-  if (!c.exec || !c.function || !c.source || c.language !== "c") return skip("no C source and test harness");
+  if (!c.exec || !("harness" in c.exec) || !c.function || !c.source || c.language !== "c") return skip("no C source and test harness");
+  const test = c.exec;
   const name = c.function;
   const def = findDefinition(c.source, name);
   if (!def) return skip(`no definition of ${name} in the source`);
@@ -414,13 +415,13 @@ export async function fuzzCase(c: CorpusCase, scratch: string, unit: UnitBuilder
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   try {
-    return await fuzzIn(dir, unit, c, c.source, name, def, opts, t0);
+    return await fuzzIn(dir, unit, c, test, c.source, name, def, opts, t0);
   } finally {
     if (!process.env.THESEUS_FUZZ_KEEP) rmSync(dir, { recursive: true, force: true });
   }
 }
 
-async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string, name: string, def: Definition, opts: FuzzOptions, t0: number): Promise<FuzzResult> {
+async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, test: HarnessTest, src: string, name: string, def: Definition, opts: FuzzOptions, t0: number): Promise<FuzzResult> {
   const skip = (detail: string): FuzzResult => ({ status: "skipped", detail });
   const sh = (cmd: string[], tail = 40): Promise<Step> => run(cmd, { cwd: dir, tail });
   const cc = c.compiler === "clang" ? "clang" : "gcc";
@@ -444,7 +445,7 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string
   const pl = await plan(def, readFileSync(join(dir, "probe.s"), "utf8"), rows);
   if (typeof pl === "string") return skip(pl);
   writeFileSync(join(dir, "case.c"), driverSource(name, pl, literals(src)));
-  writeFileSync(join(dir, "harness.c"), c.exec!.harness);
+  writeFileSync(join(dir, "harness.c"), test.harness);
 
   // Every object, four compilers at a time: the original as the binary has it, a second build
   // of it (the other compiler, another -O), the sanitized build and the decompiled unit; then
@@ -459,7 +460,7 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string
       san: () => sh([cc, "-c", "-O1", "-g", ...SANITIZE, ...originalFlags(c, cc), "orig.c", "-o", "san.o"]),
     },
     {
-      harness: () => sh(["cc", "-c", "-O0", "-w", "-fno-strict-aliasing", ...(c.exec!.cflags ?? []), "harness.c", "-o", "harness.o"]),
+      harness: () => sh(["cc", "-c", "-O0", "-w", "-fno-strict-aliasing", ...(test.cflags ?? []), "harness.c", "-o", "harness.o"]),
       ...Object.fromEntries(["SAN", "DIFF", "REC"].map((m) => [m, () => sh(["cc", "-c", "-O1", "-w", `-DFZ_${m}`, "case.c", "-o", `drv_${m}.o`])])),
     },
   ];
@@ -483,7 +484,7 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, src: string
   ]);
   const bad = renamed.find((r) => !r.ok);
   if (bad) return skip(`objcopy:\n${bad.output}`);
-  const ld = c.exec!.ldflags ?? [];
+  const ld = test.ldflags ?? [];
   const links = await Promise.all([
     sh([cc, "-fsanitize=address,undefined", "-o", "fz_san", "drv_SAN.o", "san.o", "-lm", ...ld]),
     sh(["cc", "-o", "fz_diff", "drv_DIFF.o", "orig.o", "alt.o", ...u.objects, "-lm", ...ld]),

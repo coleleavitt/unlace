@@ -595,7 +595,7 @@ static void fz_tprintf(struct fz_out *o, const char *fmt, ...) {
   unsigned room = sizeof o->data - o->data_len;
   int n = vsnprintf((char *)o->data + o->data_len, room, fmt, ap);
   va_end(ap);
-  if (n > 0 && room) o->data_len += (unsigned)n < room ? (unsigned)n : room - 1;
+  if (n > 0) o->data_len += (unsigned)n < room ? (unsigned)n : room - 1;
 }
 
 /* Bytes from an address that may not be readable: as many as can be read. */

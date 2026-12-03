@@ -41,6 +41,12 @@ function language(bytes: Buffer, needed: string): Lang {
 
 const SKIP = new Set(["_DT_INIT", "_DT_FINI", "_init", "_fini", "_start", "deregister_tm_clones", "register_tm_clones", "__do_global_dtors_aux", "frame_dummy"]);
 
+
+/** The entry point (`e_entry`) of a 64-bit ELF. */
+function elfEntry(path: string): number {
+  return Number(readFileSync(path).readBigUInt64LE(24));
+}
+
 async function main() {
   const dir = datasetDir(DATASET);
   const binDir = join(dir, "bin");
@@ -90,7 +96,12 @@ async function main() {
       console.log(`${b.name}: no function list`);
       return;
     }
-    const usable = funcs.filter((f) => f.size >= 48 && !SKIP.has(f.name));
+    // The C runtime's startup code the linker puts at the entry point (_start, then crtstuff's
+    // deregister_tm_clones, register_tm_clones, __do_global_dtors_aux, frame_dummy) is not the
+    // program's, and the references disagree on it (IDA reads deregister_tm_clones' leftover rax
+    // as a return).
+    const entry = elfEntry(copy);
+    const usable = funcs.filter((f) => f.size >= 48 && !SKIP.has(f.name) && !(parseInt(f.address_hex, 16) - entry >= 0 && parseInt(f.address_hex, 16) - entry < 0x100));
     const buckets = { small: usable.filter((f) => f.size < 256), medium: usable.filter((f) => f.size >= 256 && f.size < 2048), large: usable.filter((f) => f.size >= 2048 && f.size < 32768) };
     const want = FUNCS[b.lang] ?? 12;
     const picked = [

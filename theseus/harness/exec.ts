@@ -1,5 +1,6 @@
 // The execution oracle: unlace's C for one function, built and linked against
-// the case's own test harness, then run.
+// the case's own test harness, then run. A case from a compiler's test suite
+// has no harness: the program it came from is the test (see programTest).
 //
 // `decompile-project` writes the function with its recompile header (the
 // typedef prelude, the globals the code names by address, the declared
@@ -9,10 +10,10 @@
 // a relocated pointer cannot be copied faithfully, so such a case is skipped
 // rather than failed.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { run } from "theseus";
-import type { CorpusCase } from "./corpus.ts";
+import type { CorpusCase, ProgramTest } from "./corpus.ts";
 
 export type ExecStatus = "pass" | "fail" | "build_error" | "skipped";
 
@@ -29,6 +30,7 @@ interface Segment {
   offset: number;
   filesz: number;
   memsz: number;
+  writable: boolean;
 }
 
 const elfInfo = new Map<string, { segments: Segment[]; relocs: number[]; symbols: { addr: number; name: string; func: boolean }[]; file?: Buffer }>();
@@ -39,8 +41,8 @@ async function info(binary: string) {
   const segs = await run(["readelf", "-lW", binary], { cwd: "/tmp", tail: 400 });
   const segments: Segment[] = [];
   for (const line of segs.output.split("\n")) {
-    const m = line.match(/^\s*LOAD\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+0x[0-9a-f]+\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)/);
-    if (m) segments.push({ offset: parseInt(m[1]!, 16), vaddr: parseInt(m[2]!, 16), filesz: parseInt(m[3]!, 16), memsz: parseInt(m[4]!, 16) });
+    const m = line.match(/^\s*LOAD\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+0x[0-9a-f]+\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(.*?)\s+0x/);
+    if (m) segments.push({ offset: parseInt(m[1]!, 16), vaddr: parseInt(m[2]!, 16), filesz: parseInt(m[3]!, 16), memsz: parseInt(m[4]!, 16), writable: m[5]!.includes("W") });
   }
   const rel = await run(["readelf", "-rW", binary], { cwd: "/tmp", tail: 1_000_000 });
   const relocs = rel.output
@@ -125,6 +127,7 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
   const own = code.match(/\/\/ Function: (\S+) @/)?.[1];
   if (!own) return { status: "skipped", detail: "no function in the export" };
   if (/\(error:/.test(code.split("\n").find((l) => l.startsWith("// Function:")) ?? "")) return { status: "skipped", detail: "unlace failed on the function" };
+  if (c.exec && "object" in c.exec) return programTest({ ...c, exec: c.exec, function: c.function }, dir, { cFile, hFile, code, header, own });
 
   // Names: the function itself, then its callees by address.
   const rename = (from: string, to: string) => {
@@ -166,25 +169,209 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
 /** `options` are extra unlace arguments (`--option NAME VALUE` pairs) for the decompile. */
 export async function execCase(unlace: string, c: CorpusCase, scratch: string, env: Record<string, string>, options: string[] = []): Promise<ExecResult> {
   if (!c.exec || !c.function) return { status: "skipped", detail: "no test" };
+  const test = c.exec;
   const dir = join(scratch, `exec-${createHash("sha256").update(`${unlace}\0${c.id}\0${options.join(" ")}`).digest("hex").slice(0, 16)}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   try {
     const unit = await buildUnit(unlace, c, dir, env, options);
     if ("status" in unit) return unit;
-    writeFileSync(join(dir, "harness.c"), c.exec.harness);
+    if (!("harness" in test)) return { status: "skipped", detail: "a program test is run by buildUnit" };
+    writeFileSync(join(dir, "harness.c"), test.harness);
     const ch = await run(["cc", "-c", ...cflagsOf(c), join(dir, "harness.c"), "-o", join(dir, "harness.o")], { cwd: dir, tail: 30 });
     if (!ch.ok) return { status: "skipped", detail: `the harness does not build:\n${ch.output}` };
-    const link = await run(["cc", "-o", join(dir, "t"), unit.objects[0]!, join(dir, "harness.o"), ...unit.objects.slice(1), "-lm", ...(c.exec.ldflags ?? [])], { cwd: dir, tail: 30 });
+    const link = await run(["cc", "-o", join(dir, "t"), unit.objects[0]!, join(dir, "harness.o"), ...unit.objects.slice(1), "-lm", ...(test.ldflags ?? [])], { cwd: dir, tail: 30 });
     if (!link.ok) {
       // An unresolved name is the harness's gap (a helper it does not define), not unlace's.
       if (/undefined reference/.test(link.output)) return { status: "skipped", detail: `link:\n${link.output}` };
       return { status: "build_error", detail: link.output, errorClass: `link_${errorClass(link.output)}` };
     }
-    const seconds = String(Math.ceil((c.exec.timeout_ms ?? 10_000) / 1000));
+    const seconds = String(Math.ceil((test.timeout_ms ?? 10_000) / 1000));
     const t = await run(["timeout", "-s", "KILL", seconds, join(dir, "t")], { cwd: dir, tail: 30 });
     return t.ok ? { status: "pass", detail: "" } : { status: "fail", detail: t.output || "nonzero exit" };
   } finally {
     if (!process.env.THESEUS_KEEP_EXEC) rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// ---- the program as the test ---------------------------------------------------
+
+type ProgramCase = CorpusCase & { exec: ProgramTest; function: string };
+
+interface ProgramUnit {
+  cFile: string;
+  hFile: string;
+  code: string;
+  header: string;
+  /** unlace's name for the function, sub_<addr>. */
+  own: string;
+}
+
+const symbolTables = new Map<string, Promise<{ addr: number; size: number; name: string }[]>>();
+
+/** An executable's symbols with their sizes, by address. */
+function sizedSymbols(binary: string) {
+  let s = symbolTables.get(binary);
+  if (!s) {
+    s = run(["nm", "-S", "--defined-only", "-n", binary], { cwd: "/tmp", tail: 1_000_000 }).then((r) =>
+      r.output
+        .split("\n")
+        .map((l) => l.match(/^([0-9a-f]+)\s+(?:([0-9a-f]+)\s+)?\w\s+(\S+)$/))
+        .filter((m): m is RegExpMatchArray => !!m)
+        .map((m) => ({ addr: parseInt(m[1]!, 16), size: m[2] ? parseInt(m[2], 16) : 0, name: m[3]! })),
+    );
+    symbolTables.set(binary, s);
+  }
+  return s;
+}
+
+/** An object file's defined symbols: name -> section and offset. */
+async function objectSymbols(object: string): Promise<Map<string, { section: string; value: number }>> {
+  const sh = await run(["readelf", "-SW", object], { cwd: "/tmp", tail: 100_000 });
+  const sections = new Map<string, string>();
+  for (const l of sh.output.split("\n")) {
+    const m = l.match(/^\s*\[\s*(\d+)\]\s+(\S+)/);
+    if (m && m[1] !== "0") sections.set(m[1]!, m[2]!);
+  }
+  const st = await run(["readelf", "-sW", object], { cwd: "/tmp", tail: 1_000_000 });
+  const out = new Map<string, { section: string; value: number }>();
+  for (const l of st.output.split("\n")) {
+    const m = l.match(/^\s*\d+:\s+([0-9a-f]+)\s+(?:0x[0-9a-f]+|\d+)\s+(?:FUNC|OBJECT|NOTYPE)\s+\w+\s+\w+\s+(\d+)\s+(\S+)$/);
+    if (m && sections.has(m[2]!)) out.set(m[3]!, { section: sections.get(m[2]!)!, value: parseInt(m[1]!, 16) });
+  }
+  return out;
+}
+
+/**
+ * The program, with the case's function weakened and `objcopy` applied to its
+ * object, linked with `objects` and run as the test suite runs it. The ingest
+ * runs it too: with no objects the original function runs and the case must
+ * pass; with a stub that aborts it must fail, or the program never reaches the
+ * function through its symbol.
+ */
+export async function runProgram(c: ProgramCase, dir: string, objects: string[], objcopy: string[] = []): Promise<ExecResult> {
+  const t = c.exec;
+  mkdirSync(dir, { recursive: true });
+  const program = join(dir, "program.o");
+  const oc = await run(["objcopy", `--weaken-symbol=${c.function}`, ...objcopy, t.object, program], { cwd: dir, tail: 30 });
+  if (!oc.ok) return { status: "skipped", detail: `objcopy:\n${oc.output}` };
+  const link = await run(["cc", "-o", join(dir, "t"), program, ...objects, ...(t.ldflags ?? [])], { cwd: dir, tail: 30 });
+  if (!link.ok) {
+    const missing = link.output.match(/undefined reference to [`‘']([^'’]+)[’']/)?.[1];
+    // A name the oracle gave an alias but the linker did not see is the oracle's gap.
+    if (!missing || /^(sub|dat|s)_[0-9a-f]+$/.test(missing)) return { status: "skipped", detail: `link:\n${link.output}` };
+    return { status: "build_error", detail: link.output, errorClass: `link_undefined_reference:${missing}` };
+  }
+  const seconds = String(Math.ceil((t.timeout_ms ?? 10_000) / 1000));
+  const out = join(dir, "out");
+  // Output past twice the original's (at least 1 MiB) cannot match: the program is stopped there (SIGXFSZ), not left to fill the disk.
+  const blocks = String(Math.max(2048, Math.ceil((2 * statSync(t.expected).size) / 512)));
+  // As the LLVM test suite's timeit --append-exitstatus: stdout and stderr in one file, then the exit status.
+  await run(
+    ["sh", "-c", 'ulimit -c 0; out=$1; in=$2; blocks=$3; shift 3; (ulimit -f "$blocks"; exec "$@") > "$out" 2>&1 < "$in"; echo "exit $?" >> "$out"', "sh", out, t.stdin ?? "/dev/null", blocks, "timeout", "-s", "KILL", seconds, join(dir, "t"), ...(t.args ?? [])],
+    { cwd: dir },
+  );
+  const got = existsSync(out) ? readFileSync(out, "latin1") : "";
+  const want = readFileSync(t.expected, "latin1");
+  if (sameOutput(got, want, t.tolerance)) return { status: "pass", detail: "" };
+  return { status: "fail", detail: outputDifference(got, want) };
+}
+
+/** The first line where the output differs from the original's, and how the run ended. */
+function outputDifference(got: string, want: string): string {
+  const g = got.split("\n");
+  const w = want.split("\n");
+  let i = 0;
+  while (i < g.length && i < w.length && g[i] === w[i]) i++;
+  const status = got.match(/exit \d+(?=\n?$)/)?.[0] ?? "no exit status";
+  const how = { "exit 137": "killed after the time limit", "exit 134": "aborted (exit 134): a check of the test failed", "exit 153": "stopped at its output limit (exit 153)" }[status] ?? status;
+  const cut = (s: string | undefined) => (s === undefined ? "(end of output)" : s.length > 300 ? `${s.slice(0, 300)}…` : s);
+  return `the program ${how}; its output differs from the original's at line ${i + 1}:\n  original: ${cut(w[i])}\n  unlace's: ${cut(g[i])}`;
+}
+
+const NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/y;
+
+/**
+ * The outputs are the same; with a tolerance, as fpcmp: numbers at the same place
+ * may differ by it, and runs of blanks by their length (a sign takes a blank's place).
+ */
+export function sameOutput(got: string, want: string, tolerance?: ProgramTest["tolerance"]): boolean {
+  if (got === want) return true;
+  if (!tolerance) return false;
+  let i = 0;
+  let j = 0;
+  const number = (s: string, at: number) => {
+    NUMBER.lastIndex = at;
+    return NUMBER.exec(s)?.[0];
+  };
+  const blank = (c: string | undefined) => c === " " || c === "\t";
+  while (i < got.length && j < want.length) {
+    if (blank(got[i]) && blank(want[j])) {
+      while (blank(got[i])) i++;
+      while (blank(want[j])) j++;
+      continue;
+    }
+    const a = number(got, i);
+    const b = number(want, j);
+    if (a !== undefined && b !== undefined) {
+      const x = Number(a);
+      const y = Number(b);
+      const diff = Math.abs(x - y);
+      const close = x === y || diff <= (tolerance.absolute ?? 0) || diff <= (tolerance.relative ?? 0) * Math.max(Math.abs(x), Math.abs(y));
+      if (!close) return false;
+      i += a.length;
+      j += b.length;
+    } else if (got[i] === want[j]) {
+      i++;
+      j++;
+    } else return false;
+  }
+  return i === got.length && j === want.length;
+}
+
+/**
+ * unlace's C for the function, run inside the program it came from. Every name
+ * unlace's C gives by address (sub_<addr> callees, dat_<addr> and s_<addr> globals) becomes
+ * an alias in the object's copy at the place of the symbol that covers the
+ * address, static functions and variables included, so the function calls the
+ * program's own functions and shares its state. Bytes no symbol covers are
+ * copied as in the harness mode when they are read-only (constants, strings).
+ */
+async function programTest(c: ProgramCase, dir: string, u: ProgramUnit): Promise<ExecResult> {
+  const re = new RegExp(`\\b${u.own}\\b`, "g");
+  const code = u.code.replace(re, c.function);
+  const header = u.header.replace(re, c.function);
+  const exe = c.unstripped ?? c.binary;
+  const [symbols, inObject, { segments }] = await Promise.all([sizedSymbols(exe), objectSymbols(c.exec.object), info(exe)]);
+  const objcopy: string[] = [];
+  const data: string[] = [];
+  // Callees from the code; globals from the header, which declares them (a local may be named s_2).
+  for (const name of new Set([...(code.match(/\bsub_[0-9a-f]+\b/g) ?? []), ...(header.match(/\b(?:dat|s)_[0-9a-f]+\b/g) ?? [])])) {
+    const addr = parseInt(name.slice(4), 16);
+    const covering = symbols.filter((s) => s.addr <= addr && addr < s.addr + Math.max(s.size, 1) && inObject.has(s.name));
+    const sym = covering.find((s) => s.addr === addr) ?? covering[0];
+    if (sym) {
+      const at = inObject.get(sym.name)!;
+      objcopy.push("--add-symbol", `${name}=${at.section}:0x${(at.value + addr - sym.addr).toString(16)},global,${name.startsWith("sub_") ? "function" : "object"}`);
+      continue;
+    }
+    if (name.startsWith("sub_")) return { status: "skipped", detail: `calls ${name}, which no symbol of the program covers` };
+    const b = await globalBytes(exe, addr);
+    if (!b) return { status: "skipped", detail: `${name} is outside the image` };
+    if (b.relocated) return { status: "skipped", detail: `${name} holds a relocated pointer` };
+    if (segments.find((s) => addr >= s.vaddr && addr < s.vaddr + s.memsz)?.writable) return { status: "skipped", detail: `${name} is writable data no symbol covers` };
+    data.push(`__attribute__((aligned(16))) unsigned char ${name}[${b.bytes.length}] = {${[...b.bytes].join(",")}};`);
+  }
+  writeFileSync(join(dir, "u", u.cFile), code);
+  writeFileSync(join(dir, "u", u.hFile), header);
+  writeFileSync(join(dir, "data.c"), data.join("\n") + "\n");
+
+  const cflags = ["-O0", "-w", "-fno-strict-aliasing", "-fPIC", ...(c.exec.cflags ?? [])];
+  const cu = await run(["cc", "-c", ...cflags, "-I", join(dir, "u"), join(dir, "u", u.cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
+  if (!cu.ok) return { status: "build_error", detail: cu.output, errorClass: errorClass(cu.output, new Set([c.function])) };
+  const cd = await run(["cc", "-c", "-w", "-fPIC", join(dir, "data.c"), "-o", join(dir, "data.o")], { cwd: dir, tail: 30 });
+  if (!cd.ok) return { status: "skipped", detail: `the data does not build:\n${cd.output}` };
+  const r = await runProgram(c, dir, [join(dir, "u.o"), join(dir, "data.o")], objcopy);
+  if (r.status === "pass") rmSync(dir, { recursive: true, force: true });
+  return r;
 }

@@ -699,8 +699,8 @@ fn shift_flags(fd: &mut Funcdata, bl: BlockId, off: u64) {
 }
 
 /// A two-compare cascade whose deleted compare block writes `CF` and `OF`, and
-/// whose targets each run [`shift_flags`] and then, unless `of_read_after`, write
-/// `OF` (`add`) before leaving; with `of_read_after` a target reads `OF` first.
+/// whose targets each run [`shift_flags`], then read `OF` when `of_read_after`,
+/// and then write `CF` and `OF` (`COPY 0`) before leaving.
 fn flags_kept_by_a_shift(fd: &mut Funcdata, of_read_after: bool) -> (BlockId, Vec<BlockId>) {
     let v = switch_var(fd, 4);
     let b0 = new_block(fd, 0x1000);

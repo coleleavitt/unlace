@@ -30,6 +30,7 @@ use unlace_num::opcodes::OpCode;
 
 use crate::context::VarnodeId;
 use crate::dtype::{Datatype, type_metatype};
+use crate::elemptr::{ElemPtr, FuncdataElemptrExt, Obj};
 use crate::funcdata::Funcdata;
 
 /// The pointer type for the returned data-address constant `vn`, whose folded
@@ -78,6 +79,13 @@ pub fn returned_address_vote(
 /// constant `vn` that `op` adds to an operand that is not a pointer, where the
 /// sum is a pointer to a sized type, is the base of that pointer when its value
 /// is in program data and no global Symbol covers it (else `isPointer` links it).
+///
+/// That base names a table, which a project's header declares once, so its
+/// element must agree across functions, and only `elemptr`'s batch checks that.
+/// The arm therefore answers only where `elemptr` may type tables (the option on
+/// and a batch to agree in), and not for a table `elemptr` typed in this pass or
+/// one its batch blocked here because another function reads it at another
+/// element.
 pub fn added_base_type(
     data: &Funcdata,
     vn: VarnodeId,
@@ -96,6 +104,13 @@ pub fn added_base_type(
         || v.get_size() != spc.get_addr_size() as i32
         || !crate::rangeutil::in_ranges(&arch.elem_ptr_ranges, off)
         || bit_transitions(off, v.get_size()) < 3
+    {
+        return None;
+    }
+    if !arch.unlace_options.get::<ElemPtr>().0
+        || !data.unlace_elemptr_objects()
+        || data.unlace_elemptr_typed_constant(off)
+        || data.unlace_elemptr_blocked(Obj::Table(off))
     {
         return None;
     }

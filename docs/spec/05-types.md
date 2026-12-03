@@ -3654,9 +3654,9 @@ votes: `unsigned long func0(..) { ...; return 0x4040; }`, with
 `*(char *)(v5 + 0x4020)` in the body. A caller that dereferences the result of
 the printed function, compiled, crashes.
 
-This is a correction, not an option, and it adds no name of its own:
-`globalref` (09-emission §9.9) names the address once the constant has a
-pointer type. Two places supply that type, only for a pointer-width constant in
+It adds no option and no name of its own (the table arm below follows
+`elemptr`): `globalref` (09-emission §9.9) names the address once the constant
+has a pointer type. Two places supply that type, only for a pointer-width constant in
 a section of program data (`Architecture::globalref_ranges`) that passes
 `isPointer`'s mask filter (`bit_transitions >= 3`) and is not type-locked:
 
@@ -3677,7 +3677,17 @@ a section of program data (`Architecture::globalref_ranges`) that passes
   `ActionConstantPtr`'s four passes, before the checked flag (the sum may be
   typed only after the first check): the constant takes that pointer type,
   locked, and becomes the first input, so `RulePtrArith` builds the `PTRADD`
-  the printer subscripts (`dat_4020[v5]`, `&dat_4020[(long)v2 - a1]`).
+  the printer subscripts (`dat_4020[v5]`, `&dat_4020[(long)v2 - a1]`). The
+  base names a table the project's header declares once, so its element must
+  agree across functions, which only `elemptr`'s batch checks. This arm
+  therefore types a table only where `elemptr` may (the option on, and objects
+  allowed: not a `--jobs` worker or a streamed export), and leaves to
+  `elemptr` a table it typed in this pass and one its batch blocked for this
+  function (`Obj::Table`). With `elemptr` off a table read stays the integer
+  sum behind a cast (`*(uint1 *)(v2 + 0x30005080L)`), as that option
+  documents. A table read `unsigned char` in one function and `char` in
+  another stays `*(char *)((long)i + 0x5260)` in both, instead of
+  `(&dat_5260)[i]` read at the one type the header declares.
 
 Address sums rebuilt after the last pass (clang -O3's split vector loads)
 keep an integer constant that a CAST turns into the pointer. For those,

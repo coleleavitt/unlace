@@ -7,13 +7,12 @@
 # decoder reads, with the option off,
 #
 #     void * w_decode(int8 a0,uint8 a1,uint8 *a2)
-#     ((char *)dat_300053e0)[(&dat_30005080)[v2]] = v2;
+#     ((char *)dat_300053e0)[*(uint1 *)(v2 + 0x30005080L)] = v2;
 #
-# its input `long`, its output buffer `void *`, and the table it allocated and
-# keeps in a global an integer behind a cast. The constant alphabet in .data
-# was an address behind another cast (`*(uint1 *)(v2 + 0x30005080L)`) until
-# `dataret` typed a sum's data-address base as the pointer the sum is used as,
-# so it is indexed by its address even with the option off.
+# its input `long`, its output buffer `void *`, the table it allocated and
+# keeps in a global an integer behind a cast, and the constant alphabet in
+# .data an address behind another. (`dataret`'s table arm follows this option:
+# with it off, the alphabet's base stays an integer too.)
 #
 # Stage / sub-stage: P5 "type-propagation". The P0 assertion
 # `option elemptr on|off` decides whether a pointer-width value whose every
@@ -200,9 +199,9 @@ count = 1
 literal = 'void * w_decode(int8 a0,uint8 a1,uint8 *a2)'
 
 [[match]]
-name = 'elemptr #2: with the option off the table build casts the global table and indexes the .data alphabet by its address'
+name = 'elemptr #2: with the option off the table build casts the global table and reads the .data alphabet through an integer sum'
 count = 1
-literal = '((char *)dat_300053e0)[(&dat_30005080)[v2]] = v2;'
+literal = '((char *)dat_300053e0)[*(uint1 *)(v2 + 0x30005080L)] = v2;'
 
 [[match]]
 name = 'elemptr #3: with the option on the input and the returned buffer are char *'

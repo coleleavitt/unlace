@@ -1,0 +1,43 @@
+{
+  "schema": "re-probe/1",
+  "kind": "cli",
+  "cmd": [
+    "{{UNLACE}}",
+    "decompile",
+    "{{BIN}}",
+    "main",
+    "--assert",
+    "typedef struct JSValue { unsigned long payload; long tag; };",
+    "--assert",
+    "prototype authenticate struct JSValue authenticate(char *user, char *pass)",
+    "--assert-strict"
+  ],
+  "cwd": "{{WORK}}",
+  "env": {
+    "SLEIGHHOME": "{{SPECS}}"
+  },
+  "stdin": null,
+  "timeout_s": 60,
+  "repeat": 1,
+  "target": {
+    "binary_rel": "crates/unlace-analysis/tests/fixtures/fauxware",
+    "binary_sha256": "c2d90645a45e99221593547e55c601a901b80f807ae96f94c60a7661df0b3e0b",
+    "binary_size": 8776,
+    "binary_source": "in-repo",
+    "in_repo_path": "crates/unlace-analysis/tests/fixtures/fauxware",
+    "selector": "main",
+    "selector_kind": "name"
+  },
+  "expect": {
+    "exit_code": {
+      "eq": 0
+    },
+    "stdout_matches": [
+      "(?m)^\\s*rejected\\(\\); // no-return$"
+    ],
+    "stdout_absent": [
+      "rejected\\([^)]"
+    ]
+  },
+  "notes": "Desired: a call of a function declared without a prototype takes no stale registers. gcc -O0 zeroes al before `rejected()` as before a variadic call, and varargkilledhole kept the registers rejected's body never reads as holes, filled by authenticate's returned rdx: `rejected(user,pass,v4.tag)`. rejected writes eax before it reads it, so it is no variadic function."
+}

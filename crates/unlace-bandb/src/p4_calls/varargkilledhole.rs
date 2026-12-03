@@ -44,26 +44,53 @@
 //! nothing after it is. The call keeps its positions (`sprintf(r,9,v4,~crc)`,
 //! as IDA prints it). Vector registers are left alone (`al` counts those), as
 //! are stack trials and a prototype that is locked.
+//!
+//! A hole matters only before a register the callee reads, so a dead slot is
+//! one only when the callee's body, as `calleedeadarg` probed it, reads one of
+//! the call's later general-purpose register trials (`myspr`'s `va_start`
+//! saves `rcx` and `r8`). gcc zeroes `al` before a call of a function declared
+//! without a prototype too (`void rejected(); ... rejected();`), and there the
+//! callee reads none of the registers the caller left holding earlier values,
+//! so the list ends at the dead slot as at any other call.
 
+use unlace_base::address::Address;
 use unlace_base::types::int4;
 
+use crate::calleedeadarg::FuncdataCalleedeadargExt;
 use crate::dtype::type_class;
+use crate::fspec::FuncCallSpecs;
 use crate::funcdata::Funcdata;
 
 /// Is trial `i` of call spec `idx` a hole of a variadic call rather than the
 /// end of its argument list?
 pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
     let fc = data.get_call_specs(idx);
-    if fc.is_input_locked() || !fc.proto().has_model() {
+    if fc.is_input_locked()
+        || !fc.proto().has_model()
+        || !data.unlace_readarg_vararg_calls().contains(&fc.get_op())
+    {
         return false;
     }
-    let t = fc.active_input().get_trial(i);
-    let (addr, size) = (t.get_address(), t.get_size());
-    if !data.unlace_readarg_vararg_calls().contains(&fc.get_op()) {
+    let active = fc.active_input();
+    let t = active.get_trial(i);
+    let Some(at) = general_position(fc, t.get_address(), t.get_size()) else {
         return false;
-    }
+    };
+    let probe = data
+        .unlace_callee_entry_dead(fc.get_entry_address())
+        .filter(|d| d.is_complete());
+    (0..active.get_num_trials()).any(|j| {
+        let u = active.get_trial(j);
+        general_position(fc, u.get_address(), u.get_size()).is_some_and(|p| p > at)
+            && probe.is_none_or(|d| d.proves_read(u.get_address(), u.get_size()))
+    })
+}
+
+/// The position of the general-purpose argument register holding `addr` among
+/// the model's, or `None` for any other storage.
+fn general_position(fc: &FuncCallSpecs, addr: &Address, size: int4) -> Option<usize> {
     if addr.get_space().map(|s| s.get_name()) != Some("register") {
-        return false;
+        return None;
     }
     fc.proto()
         .model()
@@ -73,5 +100,5 @@ pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
         .filter(|e| {
             e.get_type() == type_class::TYPECLASS_GENERAL && e.get_space().get_name() == "register"
         })
-        .any(|e| e.justified_contain(addr, size) >= 0)
+        .position(|e| e.justified_contain(addr, size) >= 0)
 }

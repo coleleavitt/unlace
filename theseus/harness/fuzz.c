@@ -531,8 +531,15 @@ void *calloc(size_t n, size_t m) {
   return p;
 }
 void *realloc(void *q, size_t n) {
+  size_t old = q ? (size_t)-1 : 0;
+  for (int i = 0; i < fz_nblocks && q; i++)
+    if (fz_blocks[i].p == q) old = fz_blocks[i].n;
   void *p = __libc_realloc(q, n);
-  if (p && fz_tracking) fz_untrack(q), fz_track(p, n);
+  if (p && fz_tracking) {
+    /* The grown part of a block the call allocated, filled as malloc fills a new one. */
+    if (old < n) memset((unsigned char *)p + old, 0xBE, n - old);
+    fz_untrack(q), fz_track(p, n);
+  }
   return p;
 }
 void free(void *p) {

@@ -404,7 +404,7 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
             return 0;
         }
     }
-    let has_bool = lows.iter().any(|(_, low)| matches!(low, Low::Bool(_)));
+    let has_bool = lows.iter().any(|(_, low, _)| matches!(low, Low::Bool(_)));
     if lows.is_empty() || (!has_bool && !returns_boolean(data)) {
         return 0;
     }

@@ -1,26 +1,28 @@
 //! (unlace) An x86-64 `long double` comes back in `ST0` (P4).
 //!
 //! The System V AMD64 psABI returns a value of class X87 -- `long double` --
-//! on top of the x87 register stack, and so does mingw-w64. The x86-64
-//! compiler specs list only `XMM0`/`XMM1` and `RAX`/`RDX` as output storage, so
-//! return recovery never offered `ST0`: `long double sum(..) { .. return s; }`
-//! printed `void sum(..)`, and the dead-code pass then removed every operation
-//! that computed the result.
+//! on top of the x87 register stack. The x86-64 compiler specs list only
+//! `XMM0`/`XMM1` and `RAX`/`RDX` as output storage, so return recovery never
+//! offered `ST0`: `long double sum(..) { .. return s; }` printed `void sum(..)`,
+//! and the dead-code pass then removed every operation that computed the result.
 //!
 //! [`output`] appends a ten-byte float `<pentry>` for `ST0` to an `<output>`
-//! list that returns floats in `XMM0_Qa` and says nothing of `ST0`, on a
-//! language whose `ST0` is the ten-byte x87 register. The trial is used only
-//! where a value reaches `ST0` at a return; `x87depth` retires it where the x87
-//! stack is provably empty there, and `x87return` types what it returns as the
-//! ten-byte float.
+//! list that returns floats in `XMM0_Qa` and `XMM1_Qa` and says nothing of
+//! `ST0`, on a language whose `ST0` is the ten-byte x87 register. Only the
+//! System V convention returns floats in that pair; the Microsoft x64 one returns
+//! them in `XMM0` alone and never in `ST0` (MSVC's `long double` is a `double`,
+//! and mingw-w64 returns its 80-bit one through memory), so its models are left
+//! alone. The trial is used only where a value reaches `ST0` at a return;
+//! `x87depth` retires it where the x87 stack is provably empty there, and
+//! `x87return` types what it returns as the ten-byte float.
 
 use std::rc::Rc;
 
 use unlace_base::xml::Element;
 use unlace_num::pcoderaw::VarnodeData;
 
-/// The register x86-64 returns a scalar float in.
-const FLOAT_RETURN: &[u8] = b"XMM0_Qa";
+/// The registers System V x86-64 returns the SSE eightbytes of a value in.
+const FLOAT_RETURNS: [&[u8]; 2] = [b"XMM0_Qa", b"XMM1_Qa"];
 /// The top of the x87 register stack.
 const X87_TOP: &[u8] = b"ST0";
 
@@ -34,21 +36,23 @@ fn register_name(entry: &Element) -> Option<&[u8]> {
 }
 
 /// `list`, an `<output>` element, with a ten-byte float `ST0` entry after its
-/// last `<pentry>`, when it returns floats in `XMM0_Qa`, names no `ST0`, and
-/// `lookup` finds a ten-byte `ST0`; `None` otherwise.
+/// last `<pentry>`, when it returns floats in `XMM0_Qa` and `XMM1_Qa`, names no
+/// `ST0`, and `lookup` finds a ten-byte `ST0`; `None` otherwise.
 pub fn output(list: &Element, lookup: &dyn Fn(&[u8]) -> Option<VarnodeData>) -> Option<Element> {
     let entries: Vec<&Rc<Element>> = list
         .get_children()
         .iter()
         .filter(|c| c.get_name() == "pentry")
         .collect();
-    let float_return = entries.iter().any(|e| {
-        register_name(e).is_some_and(|n| n.eq_ignore_ascii_case(FLOAT_RETURN))
-            && e.get_attribute_value("metatype")
-                .or_else(|_| e.get_attribute_value("storage"))
-                .is_ok_and(|m| m == b"float")
-    });
-    if !float_return
+    let float_return = |reg: &[u8]| {
+        entries.iter().any(|e| {
+            register_name(e).is_some_and(|n| n.eq_ignore_ascii_case(reg))
+                && e.get_attribute_value("metatype")
+                    .or_else(|_| e.get_attribute_value("storage"))
+                    .is_ok_and(|m| m == b"float")
+        })
+    };
+    if !FLOAT_RETURNS.iter().all(|reg| float_return(reg))
         || entries
             .iter()
             .any(|e| register_name(e).is_some_and(|n| n.eq_ignore_ascii_case(X87_TOP)))
@@ -91,3 +95,6 @@ fn st0_entry() -> Element {
 pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.x87sysvreturn_output = Some(output);
 }
+
+#[cfg(test)]
+mod tests;

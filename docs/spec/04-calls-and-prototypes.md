@@ -2744,12 +2744,16 @@ classified:
   before the variadic values, and `forceNoUse` would otherwise end the list at it:
   `sprintf(r,9)` dropped `~crc`. As an inactive trial the hole is filled when a
   later register is active, within the two-slot chain limit, giving
-  `sub_1290(p,9,v4,~v5)` as IDA prints it. gcc zeroes `al` the same way before
-  a call of a function declared without a prototype (`void rejected();`), so a
-  callee whose body this walk shows writing the count register before reading
-  it (`writes_the_count_first`) is no variadic function and its dead trials are
-  `no-use` as at any call: fauxware's `rejected()` would otherwise take the
-  stale `user`, `pass` and the `rdx` that `authenticate` returned.
+  `sub_1290(p,9,v4,~v5)` as IDA prints it. A hole matters only before a
+  register the callee reads, so a dead trial is one only when this walk shows
+  the callee reading one of the call's later general-purpose register trials
+  (`crates/unlace-bandb/src/p4_calls/varargkilledhole.rs (is_hole)`; the
+  static copy's `va_start` stores `rcx` and `r8`), or when there is no complete
+  walk of the callee. gcc zeroes `al` the same way before a call of a function
+  declared without a prototype (`void rejected();`). fauxware's `rejected()`
+  reads none of the registers its caller left holding `user`, `pass` and the
+  `rdx` that `authenticate` returned, so its list ends at the first dead one,
+  as at any other call.
 
   The same walk records a second, narrower fact for `argclobber` to read: for
   each terminator that leaves the callee, what was written on the way to it, and

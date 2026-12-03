@@ -45,39 +45,52 @@
 //! as IDA prints it). Vector registers are left alone (`al` counts those), as
 //! are stack trials and a prototype that is locked.
 //!
-//! gcc zeroes `al` the same way before a call of a function declared without a
-//! prototype (`void rejected(); ... rejected();`), which takes no variadic
-//! values. So a callee whose body, as `calleedeadarg` probed it, writes the
-//! register that carries the count before it reads it is no variadic function,
-//! and its dead registers end the list as at any other call. A variadic callee
-//! that saves its vector registers tests the count first (`test %al,%al`).
-
-use std::rc::Rc;
+//! A hole matters only before a register the callee reads, so a dead slot is
+//! one only when the callee's body, as `calleedeadarg` probed it, reads one of
+//! the call's later general-purpose register trials (`myspr`'s `va_start`
+//! saves `rcx` and `r8`). gcc zeroes `al` before a call of a function declared
+//! without a prototype too (`void rejected(); ... rejected();`), and there the
+//! callee reads none of the registers the caller left holding earlier values,
+//! so the list ends at the dead slot as at any other call.
 
 use unlace_base::address::Address;
 use unlace_base::types::int4;
 
 use crate::calleedeadarg::FuncdataCalleedeadargExt;
 use crate::dtype::type_class;
-use crate::fspec::{Containment, FuncCallSpecs};
+use crate::fspec::FuncCallSpecs;
 use crate::funcdata::Funcdata;
 
 /// Is trial `i` of call spec `idx` a hole of a variadic call rather than the
 /// end of its argument list?
 pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
     let fc = data.get_call_specs(idx);
-    if fc.is_input_locked() || !fc.proto().has_model() {
-        return false;
-    }
-    let t = fc.active_input().get_trial(i);
-    let (addr, size) = (t.get_address(), t.get_size());
-    if !data.unlace_readarg_vararg_calls().contains(&fc.get_op())
-        || writes_the_count_first(data, fc)
+    if fc.is_input_locked()
+        || !fc.proto().has_model()
+        || !data.unlace_readarg_vararg_calls().contains(&fc.get_op())
     {
         return false;
     }
-    if addr.get_space().map(|s| s.get_name()) != Some("register") {
+    let active = fc.active_input();
+    let t = active.get_trial(i);
+    let Some(at) = general_position(fc, t.get_address(), t.get_size()) else {
         return false;
+    };
+    let probe = data
+        .unlace_callee_entry_dead(fc.get_entry_address())
+        .filter(|d| d.is_complete());
+    (0..active.get_num_trials()).any(|j| {
+        let u = active.get_trial(j);
+        general_position(fc, u.get_address(), u.get_size()).is_some_and(|p| p > at)
+            && probe.is_none_or(|d| d.proves_read(u.get_address(), u.get_size()))
+    })
+}
+
+/// The position of the general-purpose argument register holding `addr` among
+/// the model's, or `None` for any other storage.
+fn general_position(fc: &FuncCallSpecs, addr: &Address, size: int4) -> Option<usize> {
+    if addr.get_space().map(|s| s.get_name()) != Some("register") {
+        return None;
     }
     fc.proto()
         .model()
@@ -87,26 +100,5 @@ pub fn is_hole(data: &Funcdata, idx: int4, i: int4) -> bool {
         .filter(|e| {
             e.get_type() == type_class::TYPECLASS_GENERAL && e.get_space().get_name() == "register"
         })
-        .any(|e| e.justified_contain(addr, size) >= 0)
-}
-
-/// Does the callee's body write the register that carries the vector-register
-/// count (`al`, the low byte of the return-only `rax`) before it reads it?
-fn writes_the_count_first(data: &Funcdata, fc: &FuncCallSpecs) -> bool {
-    let Some(probe) = data.unlace_callee_entry_dead(fc.get_entry_address()) else {
-        return false;
-    };
-    let model = fc.proto().model();
-    model.output().get_entry().iter().any(|e| {
-        let addr = Address::new(Rc::clone(e.get_space()), e.get_base());
-        let low = if addr.is_big_endian() {
-            e.get_base() + e.get_size().max(1) as u64 - 1
-        } else {
-            e.get_base()
-        };
-        e.get_type() == type_class::TYPECLASS_GENERAL
-            && e.get_space().get_name() == "register"
-            && model.characterize_as_input_param(&addr, e.get_size()) == Containment::NoContainment
-            && probe.proves_dead(&Address::new(Rc::clone(e.get_space()), low), 1)
-    })
+        .position(|e| e.justified_contain(addr, size) >= 0)
 }

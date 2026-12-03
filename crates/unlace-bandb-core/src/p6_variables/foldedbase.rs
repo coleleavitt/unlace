@@ -175,10 +175,10 @@ pub struct Site {
 ///   - below the stack pointer (in the red zone a function without calls may
 ///     use), to the next start above the base when that is within the four
 ///     elements: the two arrays could not both hold them;
-///   - when nothing is loaded or stored through the base, inside the four
-///     elements of a lower indexed base, into that base's object (a loop's end
-///     address, `&f[n - 2]` read as `rsp + n*4 + 4`, whose own element size may
-///     still be one byte);
+///   - when the base is only compared (nothing is loaded or stored through
+///     it, and no call or store takes it), inside the four elements of a lower
+///     indexed base, into that base's object (a loop's end address, `&f[n - 2]`
+///     read as `rsp + n*4 + 4`, whose own element size may still be one byte);
 ///   - else to the lowest address the base's guards reach, when that is above
 ///     it and no start lies in between.
 ///
@@ -218,12 +218,14 @@ pub fn relocate(
             }
             let below_sp = stack_floor(fd).is_some_and(|(sp, _)| at < sp);
             let red_zone = next.filter(|&n| below_sp && signed(n) - at < 4 * site.elem as intb);
-            let accesses = base_accesses(fd, site.base);
-            let compared_only = accesses.as_ref().is_none_or(|a| a.is_empty());
+            let uses = base_uses(fd, site.base);
+            let compared_only = uses.as_ref().is_some_and(|u| u.accesses.is_empty());
             let lower = indexed
                 .iter()
                 .any(|&(other, size)| (1..4 * size as intb).contains(&(at - signed(other))));
-            let guarded = accesses.and_then(|a| guarded_minimum(fd, space, a));
+            let guarded = uses
+                .filter(|u| !u.compared)
+                .and_then(|u| guarded_minimum(fd, space, u.accesses));
             match red_zone {
                 Some(next) => next,
                 None if compared_only && lower => return Some(Relocation::Inside),
@@ -235,12 +237,22 @@ pub fn relocate(
     (gap > 0 && gap % site.elem as intb == 0).then_some(Relocation::To(target))
 }
 
-/// The LOADs and STOREs through `base`, reached through copies and address
-/// arithmetic; `None` when `base` has another use (a comparison).
-fn base_accesses(fd: &Funcdata, base: VarnodeId) -> Option<Vec<(OpId, OpCode)>> {
+/// What is done with an indexed base, through copies and address arithmetic.
+struct BaseUses {
+    /// The LOADs and STOREs through it.
+    accesses: Vec<(OpId, OpCode)>,
+    /// Whether it is also compared.
+    compared: bool,
+}
+
+/// The uses of `base`; `None` when it has a use that is neither an access nor a
+/// comparison (a call argument, a stored value), which may reach memory through
+/// it elsewhere.
+fn base_uses(fd: &Funcdata, base: VarnodeId) -> Option<BaseUses> {
     let mut work = vec![base];
     let mut seen: Vec<VarnodeId> = Vec::new();
     let mut accesses = Vec::new();
+    let mut compared = false;
     while let Some(vn) = work.pop() {
         if seen.contains(&vn) {
             continue;
@@ -266,11 +278,17 @@ fn base_accesses(fd: &Funcdata, base: VarnodeId) -> Option<Vec<(OpId, OpCode)>> 
                     work.push(op.get_out()?);
                 }
                 OpCode::CPUI_INT_ADD => work.push(op.get_out()?),
+                OpCode::CPUI_INT_EQUAL
+                | OpCode::CPUI_INT_NOTEQUAL
+                | OpCode::CPUI_INT_LESS
+                | OpCode::CPUI_INT_LESSEQUAL
+                | OpCode::CPUI_INT_SLESS
+                | OpCode::CPUI_INT_SLESSEQUAL => compared = true,
                 _ => return None,
             }
         }
     }
-    Some(accesses)
+    Some(BaseUses { accesses, compared })
 }
 
 /// The lowest address `accesses` may reach, when each has a valid guard whose

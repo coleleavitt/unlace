@@ -2473,13 +2473,14 @@ the unindexed bases):
   joins that one to the base's range, and the array keeps its start: `int v[6]`
   read from `v[1]` up keeps `v[0]`): a base below the stack pointer, in the red
   zone, points into the next reference above it when that is within the four
-  elements (the two arrays could not both hold them); a base nothing is loaded
-  or stored through, within four elements above another indexed base, is
-  inside that base's array (a loop's end address, `&f[n - 2]` read as
-  `rsp + n*4 + 4`), and gets no range of its own; any other base points into
-  the lowest address its guards reach, when every LOAD and STORE through it
-  has a guard whose range the value-set analysis refined, that address is
-  above the base, and no reference lies in between. An index the guards do not
+  elements (the two arrays could not both hold them); a base that is only
+  compared (nothing is loaded or stored through it, and no call or store takes
+  it), within four elements above another indexed base, is inside that base's
+  array (a loop's end address, `&f[n - 2]` read as `rsp + n*4 + 4`), and gets
+  no range of its own; a base used only to load and store points into the
+  lowest address its guards reach, when every LOAD and STORE through it has a
+  guard whose range the value-set analysis refined, that address is above the
+  base, and no reference lies in between. An index the guards do not
   bound below (`b[k] = 3` with any `k`) keeps its base.
 
 A target must be a whole number of elements above the base; the base's open

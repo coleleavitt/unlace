@@ -8807,8 +8807,9 @@ On x86 `rax` carries no argument, and a compiler that holds a pointer in
 `ret` is there because the function returns it. In `ActionReturnRecovery`,
 after `leavereturn`, a trial in an output register of the model whose output
 is not locked is marked active when, through MULTIEQUAL, an INDIRECT that
-does not create it, and the PIECE and SUBPIECE that move bytes rather than
-compute them, every value reaching the trial at the live RETURNs is written by
+does not create it, and the PIECE (past its constant pieces) and SUBPIECE that
+move bytes rather than compute them, every value reaching the trial at the live
+RETURNs is written by
 the function (an input or an INDIRECT creation refuses, so does the `int` a
 call to `puts` leaves under the upper half of `rax` the call killed), and at
 least one is a COPY whose instruction is a 64-bit `mov` between

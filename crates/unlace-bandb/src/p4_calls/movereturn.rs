@@ -14,7 +14,8 @@
 //! through that register; it copies the value into `rax`, and keeps it there to
 //! the `ret`, because the function returns it. [`returns_moved_value`] marks the
 //! return trial active when, through MULTIEQUALs, INDIRECTs that do not create
-//! it, and the PIECEs and SUBPIECEs that move its bytes, every value reaching
+//! it, and the PIECEs (past their constant pieces) and SUBPIECEs that move its
+//! bytes, every value reaching
 //! the live RETURNs is written by the function (none is its incoming register
 //! or an unknown call's effect), and at least one
 //! is written by a 64-bit `mov` between general-purpose registers whose
@@ -87,13 +88,10 @@ pub fn returns_moved_value(
         if seen.len() > MAX_FOLLOWED {
             return false;
         }
-        let Some(v) = data.vbank().get(vn) else {
+        let Some(def) = data.vbank().get(vn).and_then(|v| v.get_def()) else {
             return false;
         };
-        if v.is_constant() {
-            continue;
-        }
-        let Some(op) = v.get_def().and_then(|def| data.obank().get(def)) else {
+        let Some(op) = data.obank().get(def) else {
             return false;
         };
         match op.code() {
@@ -104,7 +102,12 @@ pub fn returns_moved_value(
             OpCode::CPUI_INDIRECT => stack.extend(op.get_in(0)),
             // Moved bytes, not computed ones: `int` from `puts` under the
             // upper half of `rax` a call killed is still that call's effect.
-            OpCode::CPUI_PIECE => stack.extend(op.get_in(0).into_iter().chain(op.get_in(1))),
+            OpCode::CPUI_PIECE => stack.extend(
+                [op.get_in(0), op.get_in(1)]
+                    .into_iter()
+                    .flatten()
+                    .filter(|&p| data.vbank().get(p).is_some_and(|p| !p.is_constant())),
+            ),
             OpCode::CPUI_SUBPIECE => stack.extend(op.get_in(0)),
             OpCode::CPUI_COPY if !moved => {
                 let mut bytes = [0u8; 3];

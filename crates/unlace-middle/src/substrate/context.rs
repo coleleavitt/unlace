@@ -957,6 +957,10 @@ pub struct ArchContext {
     /// (unlace) The loader identified the image as a Linux ELF: the fact
     /// `option linuxsyscall auto` acts on.
     pub image_linux_elf: bool,
+    /// (unlace) The loader detected GCC as the image's C toolchain
+    /// (`Architecture::image_gcc`): the fact `leavereturn` reads a GCC
+    /// epilogue convention under.
+    pub image_gcc: bool,
     /// Exact GCC AMD64 target supporting the ordinary SysV stack model.
     pub x64_syscall_memory_target: bool,
     /// (unlace) The user-op indices the `SYSCALL` constructor emits, resolved once
@@ -1297,6 +1301,7 @@ impl ArchContext {
 
             do_while_continue: true,
             image_linux_elf: false,
+            image_gcc: false,
             x64_syscall_memory_target: false,
             x64_syscall_userops: Vec::new(),
             octeon_memory_userops: Vec::new(),

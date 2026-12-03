@@ -8793,7 +8793,10 @@ walk over 4096 Varnodes.
 A block whose pointer is never stored, passed or freed must reach someone or
 it leaks, and compilers delete an allocation whose pointer never escapes, so
 one that survives to the RETURN in the return register was returned. This is
-a fix, not a reading: it has no option.
+a fix, not a reading: it has no option. Every live RETURN must hand back such
+a block: a RETURN reached by anything else (clang -O2's crc `func0`, whose
+`malloc` result is also handed to a formatting call, or a `strdup` on one path
+and a NULL on the other) is left to the ancestor walk.
 
 ### (unlace) `leavereturn` — gcc -O0's `call g; leave; ret` returns `g`'s result
 
@@ -8812,11 +8815,39 @@ RETURN, the value reaching the trial's input through COPY and an INDIRECT that
 does not create it is the output of a CALL whose callee declares a
 non-`void` output in exactly the trial's storage, and the image's bytes are a
 direct call (`e8 rel32`, or `ff 15 disp32` under `-fno-plt`), then `leave`
-(`c9`) and the RETURN's `ret` (`c3`), with no byte between. Only `leave`
-counts: clang -O0 ends with `add $N,%rsp; pop %rbp; ret` for both sources, and
-gcc's `pop %rbp; ret` (a frame it did not adjust) is not read either. The
-`nop` is the compiler's own mark, so this is a fix with no option; a `void`
-gcc -O0 wrapper of `strcpy` keeps its `void`.
+(`c9`) and the RETURN's `ret` (`c3`), with no byte between. clang -O0 ends
+with `add $N,%rsp; pop %rbp; ret` (or `pop %rbp; ret`) for both sources, so
+gcc's own `pop %rbp; ret`, the epilogue of a frame it never adjusted, is read
+only where the loader detected GCC as the image's toolchain
+(`Architecture::image_gcc`: a `GCC: ` toolchain record, no `clang version`
+one, no forced source language). The `nop` is the compiler's own mark, so this
+is a fix with no option; a `void` gcc -O0 wrapper of `strcpy` keeps its
+`void`.
+
+A callee of the same image whose prototype is not recovered yet (bash's
+`make_coproc_command` ending `return (make_command (cm_coproc, ...));`, in a
+single-function decompile) has no output to declare: its call kills every
+return register, and the value at the RETURN is the INDIRECT the call creates.
+The walk follows that INDIRECT, or, where the function wrote the register
+before the call, the INDIRECT that carries it across, to the CALL it names.
+With no declaration behind it, the epilogue is the only evidence, so this arm
+runs only in an image with `image_gcc` set; hand-written assembly and the XML
+bootstrap images carry no toolchain record. The epilogue says only that a value
+is returned, not where, so the trial is taken only when it is exactly the
+model's first general-purpose output entry (`rax`, 8 bytes). The `rdx` and
+`xmm0` the same call kills stay inactive, and a callee whose output is locked
+`void` is still refused.
+
+Heritage registers a return trial only for a range some op names, and
+libselinux's `selinux_user_contexts_path` (`return get_path(5);`: `mov
+$5,%edi; call get_path; pop %rbp; ret`) names no return register at all, while
+a function that names only `eax` would get a trial as narrow as that. So in
+`ActionFuncLink`, after `callresultuse`'s plant, `leavereturn::plant` gives
+every live RETURN a read of the whole first general-purpose output register,
+as `voidret` plants a forced return, when the image has `image_gcc`, the
+function's output is not locked, no other rule planted a read there, and every
+live RETURN ends a direct call to a callee with no locked output followed by
+the gcc epilogue above.
 
 ### (unlace) `movereturn` — a register move into `rax` that reaches the RETURN
 
@@ -8841,20 +8872,58 @@ the function (an input or an INDIRECT creation refuses, so does the `int` a
 call to `puts` leaves under the upper half of `rax` the call killed), and at
 least one is a COPY whose instruction is a 64-bit `mov` between
 general-purpose registers with `rax` as its destination (REX.W `89 /r` or
-`8b /r`, ModRM mode 3, REX not extending the destination), and whose value is
+`8b /r`, ModRM mode 3, REX not extending the destination), or a COPY of a
+constant whose instruction is `lea disp32(%rip),%rax` (`48 8d 05`: a fixed
+object's address put in `rax`, as clang -O2 ends mbpp's `static char
+str2[100]; ...; str2[j] = '\0'; return str2;`), and whose value is
 used as a pointer only: it, or a sum or scale-1 index (`[rax+rdx*1]`) computed
 from it, addresses at least one LOAD or STORE, and every other reader is a
 RETURN, MULTIEQUAL, COPY or an INDIRECT it is the input of; a compare, a value
-stored or a call argument refuses. The other values may be anything the
+stored or a call argument refuses. A flag computation nothing reads is no
+compare: `add $1,%rax` stepping the pointer also computes `CF`, `OF`, `SF`,
+`ZF` and `PF` (through `POPCOUNT`, SUBPIECE/PIECE of its temporary, and the
+loop MULTIEQUALs heritage gives the flags before dead code removes them), and
+a reader whose result reaches only further such computations (compares,
+carries, bitwise ops, extensions, pieces, POPCOUNT, boolean ops, MULTIEQUAL,
+COPY; no persistent output, at most 32 ops) is ignored. This keeps gcc -O2's
+`char *cat_str(char *dest, char *src)`, which returns the walking `dptr` it
+copied into `rax` with `mov %rdi,%rax`. The other values may be anything the
 function computes: `_stpcpy`'s loop path returns `&dest[i]`. A 32-bit `mov
 %esi,%eax` is not read: clang -O1 zero-extends a loop bound that way in
 `float func0(float numbers[], int size)`, leaves it in `rax`, and returns in
 `xmm0`. A load into `rax` is not a move,
 which keeps gcc -O0's `mov -0x8(%rbp),%rax; movb $0,(%rax)` in `void`
-functions `void`; so is an address `lea` or `imul` leaves in `rax` (a `void
+functions `void`; so is an address `lea` computes from registers or an `imul` leaves in `rax` (a `void
 fill(struct ent *t, ...)` that stores through `&t[i * j]` stays `void`, where
 IDA returns the pointer). This rests on the instruction the compiler chose, so
 it is a fix with no option.
+
+### (unlace) `sretreturn` — a block copy into the hidden result pointer that reaches the RETURN
+
+(unlace) `crates/unlace-bandb/src/p4_calls/sretreturn.rs` takes a return
+trial that upstream refuses because the value is a call's result. A function
+returning a large value by memory takes the caller's buffer as a hidden first
+argument and, on x86-64 System V and Windows, must hand it back in `rax`.
+rustc's `fn deep_clone(&self) -> Self` builds the value in its own frame and
+ends `memcpy(sret, &local, 0x218)`, tears the frame down and returns: the
+pointer in `rax` is `memcpy`'s result, and upstream printed the function
+without a return value.
+
+In `ActionReturnRecovery`, after `movereturn`, on a Rust image, a trial in an
+output register of the model whose output is not locked is marked active when,
+at every live RETURN, every value reaching the trial through MULTIEQUAL, COPY
+and an INDIRECT that does not create it is the output of a CALL to `memcpy`
+or `memmove` (with or without a Mach-O underscore, or their `_chk` forms),
+and that call's first argument is, through the same moves on every path, the
+function's incoming first general-purpose argument register at the trial's
+width. The callee's contract makes the value the destination pointer, and the
+destination is the function's own first incoming pointer, handed back where
+the ABI puts a hidden result pointer. rustc lowers a by-memory return as that
+final copy from its frame; C compilers build the value in place and return it
+with `mov %rdi,%rax` (`movereturn`), and gcc -O1, which makes no sibling
+calls, ends a `void add_slash(char *path, const char *s)` with `call strcat;
+add $8,%rsp; ret`, so other images are not read this way. This is a fix with
+no option.
 
 ### (unlace) A declared value forwarded in its own register to a variadic call (`varargforward.rs`)
 
@@ -10589,7 +10658,14 @@ that question is settled, and the refusal printed `void f(int a0) { gi = a0 *
 if (!p) xalloc_die(); return p;`) as `void` beside every caller using its
 pointer. A single-function decompile asks its callers' machine code instead
 (`callerreads`, below). A load or store through the value and a call reading it
-still refuse it. So a function that leaves its caller's register in place stays
+still refuse it, unless the value is, on every path through MULTIEQUAL, COPY
+and an INDIRECT that does not create it, what a call left in the register (its
+output, or the INDIRECT creation of a callee with no recovered output), and at
+least one of those results, or a copy or sum of it, addresses a LOAD or STORE
+of the function (`voidret.rs (returns_addressed_call_result)`): a call result
+the function addresses memory through is the object its callers read back, not
+scratch. bash's `hash_insert` returns `hash_search`'s item or the `sh_xmalloc`
+block it fills and links into the table, and every caller reads `rax`. So a function that leaves its caller's register in place stays
 `void`, and so does one that uses the register as scratch: a stream pointer in
 a `getc` loop, or a message handed to an `error(nonzero, ...)` whose
 fall-through is pruned into a RETURN.

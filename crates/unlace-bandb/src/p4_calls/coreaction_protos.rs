@@ -1308,6 +1308,7 @@ impl Action for ActionFuncLink {
         crate::voidret::plant(data);
         crate::retcallhalf::plant(data);
         crate::callresultuse::plant(data);
+        crate::leavereturn::plant(data);
         crate::floatreg::note_float_pairs(data);
         0
     }
@@ -2416,6 +2417,7 @@ impl Action for ActionReturnRecovery {
                         &taddr,
                         tsize,
                     )
+                    || crate::sretreturn::returns_sret_copy(data, &return_ops, slot, &taddr, tsize)
                 {
                     active.get_trial_mut(i).mark_active();
                     self.base.count += 1;

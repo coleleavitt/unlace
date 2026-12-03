@@ -2278,13 +2278,104 @@ fn score_trial(
         data.unlace_set_forced_scoring(true);
         let only = data.ancestor_op_use(maxancestor, vn, r, active.get_trial_mut(i), 0, 0);
         data.unlace_set_forced_scoring(false);
-        only
+        only || returns_addressed_call_result(data, vn)
     });
     if !every || (width < size && !narrow(data, active, i, live, slot, width)) {
         return false;
     }
     active.get_trial_mut(i).mark_active();
     true
+}
+
+/// The most Varnodes [`returns_addressed_call_result`] visits.
+const MAX_CALL_RESULT_WALK: usize = 256;
+
+/// Is `vn`, on every path through MULTIEQUAL, COPY and an INDIRECT that does
+/// not create it, what a call left in the register (its output, or the
+/// INDIRECT creation of a callee with no recovered output), and does at least
+/// one of those results address a LOAD or STORE of the function itself?
+///
+/// `ancestor_op_use` refuses a value the function also uses, which keeps a
+/// register the function uses as scratch out of the return. A call's result
+/// the function addresses memory through is no scratch: it is the object the
+/// callers read back. bash's `hash_insert` returns either `hash_search`'s
+/// item or the `sh_xmalloc` block it fills and links into the table, and its
+/// callers read `rax` after every call.
+fn returns_addressed_call_result(data: &Funcdata, vn: crate::context::VarnodeId) -> bool {
+    use unlace_num::opcodes::OpCode;
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![vn];
+    let mut results = Vec::new();
+    while let Some(cur) = stack.pop() {
+        if !seen.insert(cur) {
+            continue;
+        }
+        if seen.len() > MAX_CALL_RESULT_WALK {
+            return false;
+        }
+        let Some(def) = data
+            .vbank()
+            .get(cur)
+            .and_then(|v| v.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            return false;
+        };
+        match def.code() {
+            OpCode::CPUI_MULTIEQUAL => {
+                stack.extend((0..def.num_input()).filter_map(|k| def.get_in(k)))
+            }
+            OpCode::CPUI_COPY => stack.extend(def.get_in(0)),
+            OpCode::CPUI_INDIRECT if !def.is_indirect_creation() => stack.extend(def.get_in(0)),
+            OpCode::CPUI_INDIRECT => {
+                let call = def
+                    .get_in(1)
+                    .and_then(|i| data.vbank().get(i))
+                    .map(|i| crate::context::OpId::from(slotmap::KeyData::from_ffi(i.get_offset())))
+                    .and_then(|c| data.obank().get(c));
+                if !call
+                    .is_some_and(|c| matches!(c.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND))
+                {
+                    return false;
+                }
+                results.push(cur);
+            }
+            OpCode::CPUI_CALL | OpCode::CPUI_CALLIND => results.push(cur),
+            _ => return false,
+        }
+    }
+    results.iter().any(|&r| addresses_memory(data, r))
+}
+
+/// Does `vn`, or a copy or sum of it, address a LOAD or STORE?
+fn addresses_memory(data: &Funcdata, vn: crate::context::VarnodeId) -> bool {
+    use unlace_num::opcodes::OpCode;
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![vn];
+    while let Some(cur) = stack.pop() {
+        if !seen.insert(cur) || seen.len() > MAX_CALL_RESULT_WALK {
+            continue;
+        }
+        let Some(v) = data.vbank().get(cur) else {
+            continue;
+        };
+        for reader in v.descend_iter() {
+            let Some(op) = data.obank().get(reader) else {
+                continue;
+            };
+            match op.code() {
+                OpCode::CPUI_LOAD | OpCode::CPUI_STORE if op.get_in(1) == Some(cur) => {
+                    return true;
+                }
+                OpCode::CPUI_COPY
+                | OpCode::CPUI_INT_ADD
+                | OpCode::CPUI_PTRADD
+                | OpCode::CPUI_PTRSUB => stack.extend(op.get_out()),
+                _ => {}
+            }
+        }
+    }
+    false
 }
 
 /// Does a live RETURN read the trial as pieces that each merge on their own?

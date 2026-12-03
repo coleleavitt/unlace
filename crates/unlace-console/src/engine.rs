@@ -7082,6 +7082,9 @@ pub(crate) fn bootstrap_object(
     // datatest corpus by construction.
     let compiler = unlace_analysis::sourcelang::effective_compiler_bytes(&bytes);
     sleigh.base_mut().unwrap().source_lang_detected = compiler.to_source_lang();
+    // A forced `c` reports `Gcc` without any toolchain record behind it.
+    sleigh.base_mut().unwrap().image_gcc = compiler == unlace_analysis::sourcelang::Compiler::Gcc
+        && unlace_decomp::sourcelang::forced().is_none();
     let rust_image = compiler == unlace_analysis::sourcelang::Compiler::Rustc;
     sleigh.base_mut().unwrap().rustc_stable_version =
         unlace_analysis::sourcelang::stable_rustc_version(&bytes, rust_image);

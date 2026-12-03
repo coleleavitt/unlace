@@ -492,6 +492,12 @@ pub struct Architecture {
     /// `option reloadarg` stands down on.  The XML `<binaryimage>` bootstrap
     /// never runs the analyzer tier, so it stays `Unknown` there.
     pub source_lang_detected: crate::sourcelang::SourceLang,
+    /// (unlace) Whether the loader detected GCC as the image's C toolchain (a
+    /// `GCC: ` toolchain record and no `clang version` one), with no forced
+    /// source language. A FACT written once at `load file`; rules that read a
+    /// GCC code-generation convention (`leavereturn`) test it. `false` on the
+    /// XML `<binaryimage>` bootstrap and on any image with no such record.
+    pub image_gcc: bool,
     /// Executable `runtime.chanrecv2` entry confirmed by the Go function table.
     pub go_chanrecv2: Option<u64>,
     /// Function entry to its single DWARF-verified status receive call site.
@@ -1170,6 +1176,7 @@ impl Architecture {
             rust_str_display_formatters: std::collections::BTreeSet::new(),
             rust_fmt_write_relro: None,
             source_lang_detected: Default::default(), // (unlace) a load-time fact; set by the console's `load file`
+            image_gcc: false, // (unlace) a load-time fact; set by the console's `load file`
             go_chanrecv2: None,
             go_chanrecv_status_sites: Default::default(),
 
@@ -2194,6 +2201,7 @@ impl Architecture {
                 && self.print.out_lang() == crate::outlang::OutLang::C,
         ));
         ctx.image_linux_elf = self.image_linux_elf; // (unlace) linuxsyscall
+        ctx.image_gcc = self.image_gcc; // (unlace) leavereturn
         ctx.octeon_memory_userops = crate::octeonops::userop_ids(
             &self.userops,
             self.unlace_options

@@ -1664,6 +1664,14 @@ impl PrintC {
         if self.out_lang != crate::lang::OutLang::C {
             return;
         }
+        // (unlace `vectorvote`) An integer form computing a vector prints as
+        // `(__m128d)CONCAT88(..)`: C does not convert `unsigned __int128` implicitly.
+        if !self.options.nocasts
+            && let Some(ty) = crate::vectorvote::integer_form_result(fd, op)
+        {
+            self.push_cast_open(&ty, op);
+            return;
+        }
         let Some(ty) = crate::bitcast::word_result(fd, op) else {
             return;
         };

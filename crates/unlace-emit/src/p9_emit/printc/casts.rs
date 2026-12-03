@@ -126,15 +126,146 @@ impl PrintC {
                 return;
             }
         }
-        if let Some(ct) = &cast_ty {
-            self.push_cast_open(ct, op);
+        let in0 = fd.obank().get(op).and_then(|o| o.get_in(0));
+        let whole = cast_ty
+            .as_ref()
+            .zip(in0)
+            .is_some_and(|(ct, vn)| self.vector_bits_view(fd, op, vn, ct));
+        match &cast_ty {
+            Some(_) if whole => self.push_vector_bits_cast(op),
+            Some(ct) => self.push_cast_open(ct, op),
+            None => {}
         }
-        if let Some(vn) = fd.obank().get(op).and_then(|o| o.get_in(0)) {
+        if let Some(vn) = in0 {
             self.push_vn_ir(fd, arch, vn, op);
         }
-        if let Some(ct) = &cast_ty {
+        if let Some(ct) = &cast_ty
+            && !whole
+        {
             self.push_cast_close(ct);
         }
+    }
+
+    /// (unlace `vectorvote`) Whether a C cast of the 16-byte vector `vn` (`__m128d`)
+    /// to `ct` is to the undefined-byte array an integer op on 16 bytes asks for
+    /// (`v >> 0x40`). No C cast can name an array, and GCC and Clang convert a vector
+    /// only to a type of its own size, so it reads the bits as `unsigned __int128`.
+    fn vector_bits_view(
+        &self,
+        fd: &Funcdata,
+        op: OpId,
+        vn: VarnodeId,
+        ct: &std::rc::Rc<crate::dtype::Datatype>,
+    ) -> bool {
+        if self.out_lang != crate::lang::OutLang::C {
+            return false;
+        }
+        let from = fd.vn_type_read_facing(vn, op);
+        crate::vectorvote::is_named_opaque(&from)
+            && from.get_size() == 16
+            && crate::vectorvote::is_placeholder(ct)
+            && ct.get_size() == 16
+    }
+
+    /// `(unsigned __int128)`, the 16-byte integer a vector's bits are read as.
+    fn push_vector_bits_cast(&mut self, op: OpId) {
+        self.push_op(&tokens::TYPECAST, Some(op_key(op)));
+        self.push_atom(&Atom::syntax(
+            "unsigned __int128",
+            TagType::TypeToken,
+            crate::printlanguage::SyntaxHighlight::type_color,
+        ));
+    }
+
+    /// (unlace `vectorvote`) A SUBPIECE that takes one whole lane out of a vector
+    /// (`__m128d` -> its high `double`) reads the lane's bits through a union:
+    /// `((union { __m128d from; double to[2]; }){ .from = v }).to[1]`. A C cast
+    /// would convert the value, and GCC and Clang refuse to convert a vector to a
+    /// type of another size anyway. Declines a part that is not a whole lane of its
+    /// own size, or whose type is a vector, an array or a function.
+    pub(super) fn push_vector_lane(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+    ) -> bool {
+        static LANE_BITS: OpToken =
+            op_token("", " }).to", 2, 66, false, TokenType::Postsurround, 0, 0);
+        if self.out_lang != crate::lang::OutLang::C || self.options.nocasts {
+            return false;
+        }
+        let Some(operation) = fd.obank().get(op) else {
+            return false;
+        };
+        let (Some(input), Some(output)) = (operation.get_in(0), operation.get_out()) else {
+            return false;
+        };
+        let constant = |vn: Option<VarnodeId>| {
+            vn.and_then(|v| fd.vbank().get(v))
+                .filter(|v| v.is_constant())
+                .map(|v| v.get_offset())
+        };
+        let Some(mut offset) = constant(operation.get_in(1)) else {
+            return false;
+        };
+        // The implied op defining `vn`, when it is `code`.
+        let implied_def = |vn: VarnodeId, code: OpCode| {
+            let value = fd.vbank().get(vn)?;
+            let def = value.get_def().filter(|_| value.is_implied())?;
+            (fd.obank().get(def)?.code() == code).then_some(def)
+        };
+        // `SUB168((unsigned __int128)v >> 0x40, 0)`: the shift only moves the lane to
+        // the bottom, and the cast is the integer view the shift asked for.
+        let (mut input, mut reader) = (input, op);
+        if let Some(shift) = implied_def(input, OpCode::CPUI_INT_RIGHT)
+            && let Some(shifted) = fd.obank().get(shift)
+            && let (Some(mut source), Some(bits)) = (shifted.get_in(0), constant(shifted.get_in(1)))
+            && bits % 8 == 0
+        {
+            let mut source_reader = shift;
+            if let Some(cast) = implied_def(source, OpCode::CPUI_CAST)
+                && let Some(view) = fd.obank().get(cast).and_then(|c| c.get_in(0))
+            {
+                source = view;
+                source_reader = cast;
+            }
+            if crate::vectorvote::is_named_opaque(&fd.vn_type_read_facing(source, source_reader)) {
+                offset += bits / 8;
+                input = source;
+                reader = source_reader;
+            }
+        }
+        let from = fd.vn_type_read_facing(input, reader);
+        if !crate::vectorvote::is_named_opaque(&from) {
+            return false;
+        }
+        let to = fd.vn_type_def_facing(output);
+        let size = fd.vbank().get(output).map_or(0, |v| v.get_size());
+        if size <= 0
+            || to.get_size() != size
+            || crate::vectorvote::is_named_opaque(&to)
+            || from.get_size() % size != 0
+            || offset % size as u64 != 0
+            || offset >= from.get_size() as u64
+        {
+            return false;
+        }
+        let (from_front, from_back) = declarator_parts(&from, self.rt_ctx.clone());
+        let (to_front, to_back) = declarator_parts(&to, self.rt_ctx.clone());
+        if !from_back.is_empty() || !to_back.is_empty() || to_front.contains('(') {
+            return false;
+        }
+        let lanes = from.get_size() / size;
+        self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
+        self.push_op(&LANE_BITS, Some(op_key(op)));
+        self.push_atom(&Atom::syntax(
+            format!("((union {{ {from_front} from; {to_front} to[{lanes}]; }}){{ .from = "),
+            TagType::TypeToken,
+            crate::printlanguage::SyntaxHighlight::type_color,
+        ));
+        self.push_vn_ir(fd, arch, input, reader);
+        self.push_constant_ir(offset / size as u64, 4, op);
+        true
     }
 
     /// C++ `PrintC::checkAddressOfCast` (printc.cc:396-438): check that the output
@@ -474,6 +605,9 @@ impl PrintC {
                     return;
                 }
             }
+        }
+        if self.push_vector_lane(fd, arch, op) {
+            return;
         }
         if self.push_odd_piece_part(fd, arch, op) {
             return;

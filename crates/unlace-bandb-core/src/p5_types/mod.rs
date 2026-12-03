@@ -26,5 +26,6 @@ pub mod structmerge; // (unlace) merge a synthesized record with the claims of a
 pub mod structsynth; // (unlace) synthesize a struct type from a pointer parameter's constant-offset dereferences
 pub mod unionresolve_run;
 pub mod valuewitness; // (unlace) a Swift value witness table load through metadata is typed
+pub mod vectorvote; // (unlace) a vector type outranks the undefined-byte array of its size
 pub mod vtblbase; // (unlace) a pointer a C_vtbl * is stored through is a C *
 pub mod zextreturn; // (unlace) a return the convention zero-extends only when unsigned is unsigned // (unlace) structured values kept whole until their fields can be named

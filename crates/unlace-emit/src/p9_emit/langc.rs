@@ -85,6 +85,15 @@ impl TypeSpeller for CSpeller {
         under_pointer: bool,
     ) -> Option<Cow<'static, str>> {
         if dt.get_metatype() == type_metatype::TYPE_UNKNOWN {
+            // (unlace `vectorvote`) A vector type keeps its name: the intrinsic
+            // headers declare it. As an Intel pointee it is the unaligned, aliasing
+            // form the same headers declare (`__m128d_u *`): the program reads
+            // vectors out of `double` arrays at any address, and `__m128d *` would
+            // promise 16-byte alignment the recompiled load then faults on.
+            if crate::vectorvote::is_named_opaque(dt) {
+                return (under_pointer && dt.get_name().starts_with("__m"))
+                    .then(|| Cow::Owned(format!("{}_u", dt.get_name())));
+            }
             if !cx.enabled {
                 return None;
             }

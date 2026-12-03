@@ -22,7 +22,9 @@
 //! when an unknown-typed access carries a float value (a float operation wrote
 //! or reads it, or it copies one), since an integer `T` would make C convert
 //! the value where the binary moves its bits. A 16-byte access on a 64-bit
-//! target reads through `unsigned __int128`, the GCC and Clang 16-byte integer.
+//! target reads through `unsigned __int128`, the GCC and Clang 16-byte integer,
+//! unless the value is a vector (`__m128`, `__m256i`), which reads through its
+//! own type: an intrinsic taking `__m128` does not accept the integer.
 //! The member path in front of the token is kept
 //! (`((unsigned int *)&v1.flagfield)[1]`), every form is an lvalue so a partial
 //! store prints the same way, and the offset is the byte offset into the
@@ -163,9 +165,13 @@ impl Piece {
             .vbank()
             .get(vn)
             .map(|v| Rc::clone(v.get_type()))
-            .filter(|t| readable(t, size))
             .filter(|t| {
-                t.get_metatype() != type_metatype::TYPE_UNKNOWN || !carries_float(fd, vn, op)
+                // (unlace `vectorvote`) A vector value (`__m128`) reads through its own
+                // type: an intrinsic does not take `unsigned __int128`.
+                (t.get_size() == size && crate::vectorvote::is_named_opaque(t))
+                    || (readable(t, size)
+                        && (t.get_metatype() != type_metatype::TYPE_UNKNOWN
+                            || !carries_float(fd, vn, op)))
             });
         let volatile = fd
             .vbank()

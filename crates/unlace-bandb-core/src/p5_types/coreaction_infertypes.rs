@@ -805,6 +805,7 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
         .unlace_options
         .get::<crate::lvarvote::LvarVote>()
         .0;
+    let vector_types = crate::vectorvote::applies(data);
     let mut votes: Vec<Rc<Datatype>> = Vec::new();
     if let Some(def) = v.get_def() {
         ct = Some(output_type_local(data, def));
@@ -832,7 +833,7 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
         ct = Some(match ct {
             None => newct,
             Some(cur) => {
-                if 0 > newct.type_order(&cur).unwrap_or(0) {
+                if 0 > crate::vectorvote::type_order(vector_types, &newct, &cur) {
                     newct
                 } else {
                     cur
@@ -1262,7 +1263,8 @@ fn propagate_type_edge(data: &mut Funcdata, op: OpId, inslot: int4, outslot: int
     if crate::inputhints::took_hint_type(data, outvn, &cur) {
         return false;
     }
-    if 0 > newtype.type_order(&cur).unwrap_or(0) {
+    let vector_types = crate::vectorvote::applies(data);
+    if 0 > crate::vectorvote::type_order(vector_types, &newtype, &cur) {
         // (unlace `libctypes`) A libc aggregate pointer is not carried onto a Varnode
         // the function reads past that aggregate's end. See `unlace_libcfit`.
         if crate::libcfit::refuses(data, outvn, &newtype) {

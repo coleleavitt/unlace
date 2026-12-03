@@ -451,6 +451,16 @@ pub fn vector_type_name(size: i32, kind: u8) -> Option<String> {
     Some(format!("__m{bits}{suffix}"))
 }
 
+/// Whether `name` is a vector type name [`vector_type`] gives: an Intel one
+/// (`__m128`, `__m256d`, `__m512i`) or an ACLE one (`int32x4_t`).
+pub fn is_vector_type_name(name: &str) -> bool {
+    let intel = name.strip_prefix("__m").is_some_and(|rest| {
+        let digits = rest.trim_end_matches(['d', 'i', 'h']);
+        matches!(digits, "128" | "256" | "512") && rest.len() <= digits.len() + 1
+    });
+    intel || crate::neonintrin::parse_type_name(name).is_some()
+}
+
 /// The vector type itself: an opaque named type of `size` bytes, as the
 /// intrinsic headers declare it (the lanes are not addressable by name).
 pub fn vector_type(

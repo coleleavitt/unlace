@@ -1238,6 +1238,40 @@ pub fn note_float_pairs(data: &mut Funcdata) {
     }
 }
 
+/// The float the function returns, when the value `vn` its first RETURN hands
+/// back lives in a float-class output register and `ct`, the value's own type,
+/// says no more than an integer or raw bytes. The register declares the type
+/// of the return whatever built its bits: `return x < 0 ? -m : m;` at clang
+/// -O2 selects with `andnpd`/`andpd`/`orpd`, an integer computation that keeps
+/// [`float_register_vote`] from typing the value, and the prototype then
+/// printed `unsigned long frexp(..)`, which a recompiled caller reads from
+/// `rax`. The value keeps its type, and the RETURN reinterprets its bits.
+#[doc(hidden)]
+pub fn float_output_type(
+    data: &Funcdata,
+    vn: VarnodeId,
+    ct: &Rc<Datatype>,
+) -> Option<Rc<Datatype>> {
+    if !matches!(
+        ct.get_metatype(),
+        type_metatype::TYPE_UNKNOWN | type_metatype::TYPE_INT | type_metatype::TYPE_UINT
+    ) {
+        return None;
+    }
+    let node = data.vbank().get(vn)?;
+    let size = node.get_size();
+    if !matches!(size, 4 | 8) || ct.get_size() != size {
+        return None;
+    }
+    if !returned_in_a_float_register(data, vn, node) {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, type_metatype::TYPE_FLOAT)
+        .ok()
+}
+
 #[doc(hidden)]
 pub fn returned_in_a_float_register(data: &Funcdata, vn: VarnodeId, node: &Varnode) -> bool {
     let proto = data.get_func_proto();

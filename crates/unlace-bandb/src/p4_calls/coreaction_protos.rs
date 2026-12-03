@@ -3011,6 +3011,9 @@ impl Action for ActionOutputPrototype {
         } else {
             out_type
         };
+        // (unlace `floatreg`) A value returned in a float register is returned as
+        // a float, whatever integer operations built its bits.
+        let out_type = crate::floatreg::float_output_type(data, trial0, &out_type).unwrap_or(out_type);
         let pieces = crate::fspec::ParameterPieces {
             addr: out_addr,
             type_: Some(out_type),

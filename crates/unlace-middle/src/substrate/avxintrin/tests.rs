@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn legacy_sse_user_ops_name_their_intrinsics() {
+    assert_eq!(
+        intrinsic("divps", 16),
+        Some(("_mm_div_ps".into(), vec![0, 1]))
+    );
+    // The destination register the spec passes first is not read.
+    assert_eq!(
+        intrinsic("movmskps", 4),
+        Some(("_mm_movemask_ps".into(), vec![1]))
+    );
+    assert_eq!(
+        intrinsic("sqrtpd", 16),
+        Some(("_mm_sqrt_pd".into(), vec![1]))
+    );
+    assert_eq!(
+        intrinsic("pshufhw", 16),
+        Some(("_mm_shufflehi_epi16".into(), vec![1, 2]))
+    );
+    assert_eq!(
+        intrinsic("psubusb", 16),
+        Some(("_mm_subs_epu8".into(), vec![0, 1]))
+    );
+    assert!(is_legacy_sse("movmskpd"));
+    // The MMX forms name other intrinsics.
+    assert_eq!(intrinsic("pmaddwd", 8), None);
+    assert!(!is_legacy_sse("cpuid"));
+}
+
+#[test]
 fn element_pair_conversions() {
     assert_eq!(
         intrinsic("vpmovsxbw_avx2", 32),

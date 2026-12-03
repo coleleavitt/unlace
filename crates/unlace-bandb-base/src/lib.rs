@@ -76,6 +76,7 @@ pub fn provide_all(slots: &mut crate::passhooks::UnlaceHookSlots) {
     crate::prunedssa::provide(slots);
     crate::swiftcall::provide(slots);
     crate::dfunaffected::provide(slots);
+    crate::x87sysvreturn::provide(slots);
     crate::x87intrinsic::provide(slots);
     crate::retpushedhalf::provide(slots);
     crate::customreturn::provide(slots);

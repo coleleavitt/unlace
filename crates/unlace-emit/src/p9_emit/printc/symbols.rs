@@ -415,6 +415,20 @@ impl PrintC {
                 }
                 return;
             }
+            // (unlace `dataret`) An integer constant that is the base term of a sum
+            // the function uses as a pointer, at program data no Symbol covers,
+            // names the global behind a cast to its own integer type, so the sum
+            // keeps its byte arithmetic: `(long)&dat_3d50`.
+            if !v.is_synthetic_literal()
+                && self.out_lang == crate::lang::OutLang::C
+                && !self.options.nocasts
+                && let Some(addr) = self.globalref.decide_sum_term(fd, arch, vn, op, off)
+            {
+                self.push_cast_open(&ct, op);
+                self.push_global_ref_ir(arch, addr, op, vn);
+                self.push_cast_close(&ct);
+                return;
+            }
             // (unlace `cstringconst`) A constant at the start of a literal that a
             // call takes as an argument its prototype does not declare a scalar
             // reads as the literal.

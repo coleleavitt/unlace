@@ -741,7 +741,7 @@ impl ActionMultiCse {
         target: OpId,
         input: VarnodeId,
     ) -> Option<OpId> {
-        for op in data.bb_ops(bl) {
+        for op in data.bb_ops_iter(bl) {
             if op == target {
                 break;
             }
@@ -798,7 +798,9 @@ impl ActionMultiCse {
         let mut vnlist: Vec<VarnodeId> = Vec::new();
         let mut targetop: Option<OpId> = None;
         let mut pairop: Option<OpId> = None;
-        for op in data.bb_ops(bl) {
+        let mut cur = data.bb_op_head(bl);
+        while let Some(op) = cur {
+            cur = data.bb_op_next(op);
             let opc = data.obank().get(op).map(|o| o.code());
             if opc == Some(OpCode::CPUI_COPY) {
                 continue;
@@ -932,7 +934,9 @@ impl Action for ActionShadowVar {
             let bl = data.bblocks_get_block(index);
             let startoffset = data.bblocks_block_start(bl).get_offset();
             let mut vnlist: Vec<VarnodeId> = Vec::new();
-            for op in data.bb_ops(bl) {
+            let mut cur = data.bb_op_head(bl);
+            while let Some(op) = cur {
+                cur = data.bb_op_next(op);
                 let Some(pcode) = data.obank().get(op) else {
                     continue;
                 };
@@ -1048,6 +1052,7 @@ impl Action for ActionConstantPtr {
             return 0;
         }
         self.localcount += 1;
+        self.base.count += type_unanchored_bases(data);
         if data
             .get_arch()
             .unlace_options
@@ -1248,6 +1253,48 @@ impl Action for ActionConstantPtr {
         }
         0
     }
+}
+
+/// (unlace `dataret`) `isPointer`'s INT_ADD arm where no Symbol covers a program
+/// data address ([`crate::dataret::added_base_type`]): the constant is still the
+/// base of the pointer the sum is, and takes that pointer type, locked, as the
+/// sum's first input. Asked of every constant regardless of the checked flag,
+/// since the sum may be typed a pointer only after the first check; a typed
+/// constant is locked and is not asked again. Returns how many it typed.
+fn type_unanchored_bases(data: &mut Funcdata) -> i32 {
+    let Some(cspc) = data.get_arch().manage().get_constant_space().cloned() else {
+        return 0;
+    };
+    let constants: Vec<VarnodeId> = data
+        .vbank()
+        .iter_loc()
+        .filter(|&id| {
+            data.vbank().get(id).is_some_and(|v| {
+                v.is_constant()
+                    && !v.is_spacebase()
+                    && v.get_offset() != 0
+                    && v.get_addr().get_space().map(|s| s.get_index()) == Some(cspc.get_index())
+            })
+        })
+        .collect();
+    let mut count = 0;
+    for vn in constants {
+        let Some(op) = data.lone_descend(vn) else {
+            continue;
+        };
+        let Some(ptr) = crate::dataret::added_base_type(data, vn, op) else {
+            continue;
+        };
+        let slot = data.obank().get(op).map_or(0, |o| o.get_slot(vn));
+        if let Some(v) = data.vbank_mut().get_mut(vn) {
+            v.update_type_locked(ptr, true, true);
+        }
+        if slot == 1 {
+            data.op_swap_input(op, 0, 1);
+        }
+        count += 1;
+    }
+    count
 }
 
 /// C++ `ActionConstantPtr::searchForSpaceAttribute` (coreaction.cc:972): from a

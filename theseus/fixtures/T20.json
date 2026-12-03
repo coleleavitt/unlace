@@ -1,0 +1,17 @@
+[
+  {
+    "thread": "T20",
+    "root_cause": "Bodies that print a functional p-code form (CONCAT31, CONCAT13, CONCAT44, SUB/ZEXT/SEXT/CARRY...) failed to recompile because the recompile prelude defined none of them. The CONCAT31s came from gcc/clang -O3 bool returns (`setle %al` over a stale `%eax`, or `mov $1,%al`), which gobool only narrowed for an 8-byte PIECE(stale7, bool) read directly by the RETURN.",
+    "case_id": "humaneval/109-c-gcc-O3"
+  },
+  {
+    "thread": "T20",
+    "root_cause": "Bodies that print a functional p-code form (CONCAT31, CONCAT13, CONCAT44, SUB/ZEXT/SEXT/CARRY...) failed to recompile because the recompile prelude defined none of them. The CONCAT31s came from gcc/clang -O3 bool returns (`setle %al` over a stale `%eax`, or `mov $1,%al`), which gobool only narrowed for an 8-byte PIECE(stale7, bool) read directly by the RETURN.",
+    "case_id": "humaneval/109-c-clang-O3"
+  },
+  {
+    "thread": "T20",
+    "root_cause": "Bodies that print a functional p-code form (CONCAT31, CONCAT13, CONCAT44, SUB/ZEXT/SEXT/CARRY...) failed to recompile because the recompile prelude defined none of them. The CONCAT31s came from gcc/clang -O3 bool returns (`setle %al` over a stale `%eax`, or `mov $1,%al`), which gobool only narrowed for an 8-byte PIECE(stale7, bool) read directly by the RETURN.",
+    "case_id": "humaneval/037-c-gcc-O3"
+  }
+]

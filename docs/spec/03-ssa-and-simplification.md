@@ -446,6 +446,9 @@ argument), and a pointer into the range passed to a call that names no extent fo
 no constant argument from the range's size up to 0x1000 (`sendto(fd,&buf,0x28,...)`
 names 40 bytes; a code address is not a size). The printed call then shows the whole
 object, not its first field, so the pieces would be read as separate variables.
+This test walks every operation of the function, so it is made last, only for a
+range that is otherwise cleared and then filled; heritage asks about every
+candidate stack range on every pass.
 
 
 **Refinement pieces keep the store mark**
@@ -1937,6 +1940,22 @@ and must share the same eight-byte source typed as an eight-byte float.
 Different sources, changed low slices, wider floats, incompatible types and
 other unary operations decline. These are strict value-correctness repairs
 with no inference option; they add no floating-status or exception model.
+
+**Sign masks read from read-only memory.** (unlace) SSE has no sign-bit
+instruction, so `fabs(x)` and `-x` are `andps`/`andpd` or `xorps`/`xorpd`
+with a 16-byte mask the compiler parks in `.rodata`. The lift reads the mask
+whole and takes each lane with a `SUBPIECE`, and with `option readonly` off
+that lane is never folded to a constant, so the C++ classifier
+(`TypeOp::floatSignManipulation`, which wants a constant in slot 1) left
+`x & dat_2010`. `crates/unlace-bandb/src/p3_dataflow/ruleaction_8.rs
+(float_sign_manipulation)` also accepts, in either slot, a mask that
+`crates/unlace-bandb/src/p3_dataflow/floatpoolconst.rs (read_only_bits)`
+resolves through `COPY` and constant-offset `SUBPIECE` to an unwritten
+read-only RAM Varnode, reading the lane's bytes from the image in the space's
+byte order. Read-only
+bytes cannot change at run time, so the fold is a fact and needs no option.
+`RuleFloatSign` and `RuleFloatSignCleanup` remove the mask's slot, whichever
+it is, and the op prints as `ABS(x)` or `-x`.
 
 **One-destination switches.** `crates/unlace-bandb-core/src/p3_dataflow/ruleaction_4.rs
 (RuleSwitchSingle)` rewrites a BRANCHIND whose block has one out-edge and
@@ -4094,13 +4113,40 @@ because the direction flag is set does not match), store one element through
 the destination, and either load that element through the source (`movs`) or
 store a value defined before the loop (`stos`). Nothing outside the loop may
 read a value `B` computes. A destination in the function's own frame (the stack
-pointer plus a constant, through copies) is declined: the builtin is placed
-after heritage, so the frame locations it writes would have no definition at
-it, and the merge could fold a value stored into the buffer after the fill into
-a variable that held it before. A frame location heritage did guard the element
+pointer plus a constant, through copies) is declined unless the count enters as
+a constant and every varnode of the stack space that overlaps the bytes the loop
+writes is either a location heritage guards the element store for or is defined
+after the loop (in a block `H` dominates, other than `H` and `B`): the builtin
+is placed after heritage, so a frame location heritage tracks there would have
+no definition at it, and the merge could fold a value stored into the buffer
+after the fill into a variable that held it before. A buffer reached through
+LOADs and STOREs and written directly only after the fill (gcc's
+`int f[1000] = {0}; f[1] = 1;` zeroed by `rep stosq` from the adjusted stack
+pointer, then indexed) has no such location, and the builtin's call flag keeps
+the other accesses in order; a slot read directly after the fill without a
+later write (its input reaches the read) keeps the loop. The offset is read only
+from the incoming stack pointer: a destination built on another spacebase (the
+constant base `ActionConstantPtr` gives a global address) is declined. A frame
+location heritage did guard the element
 store with (an `INDIRECT` on the store and a phi in `H`, for an address-taken
 local a heap destination might alias) is kept: the rewrite gives it an
 `INDIRECT` on the builtin, so a read of it after the loop still sees the write.
+The loop's element store (and, for a copy, its load) was a heritage guard that
+gave the variable layout an open range over the whole buffer
+(`MapState::addGuard`, chapter 06); for a frame destination or source the
+rewrite records the buffer's stack offset, `w` and the constant count
+(`builtinframe.rs (FrameExtents)`), and `gatherOpen` adds that range for each
+builtin still live (`funcdata_spacebase.rs (gather_open)`). Without it a
+buffer written directly after the copy splits into scalars at those stores, and
+the builtin writes past the first of them: `repframecopy`'s `d_ptr` copies a
+16-byte record and patches `r[2]`, and printed
+`unsigned int v1 [2]; builtin_memcpy(v1,a0,0x10); v2 = a1;`. A frame buffer
+whose pointer past its end (the loop's final destination or source) is read
+after the loop is declined too: after the rewrite that pointer is the frame at
+a constant, an access heritage never saw as one. gcc clears the tail of a
+struct that `rep stosq` does not reach with `movl $0,(%rdi)`
+(`tests/stages/zeroloopfield.toml`), and the layout cut the struct at that
+store.
 The rewrite places the builtin in `H` before its branch, over the values
 entering the loop: `builtin_memcpy(dst, src, n * w)` for a copy;
 `builtin_memset(dst, c, n * w)` for a fill whose value has the same byte
@@ -4162,7 +4208,11 @@ returned, which keeps its loop; the x86-64 file adds a gcc 15 `-O2` fill of a
 global `map address` names, which prints `builtin_memset(gfill,0,0x80)`.
 `unlace-cli/tests/repstring_round_trip.rs`
 compiles the printed x86-64 functions beside the source and checks they compute
-the same values.
+the same values. The recompile prelude
+(`crates/unlace-decomp/src/infra/decompile_drive.rs (RECOMPILE_STRING_BUILTINS)`)
+defines `builtin_memcpy`, `builtin_memset` and `builtin_memcmp` as the compiler's builtins and
+`builtin_memset16`/`32`/`64` as element loops, so a printed body that calls them
+builds.
 
 
 **Unrolled copies** (`option copyrun`, default **on**) —

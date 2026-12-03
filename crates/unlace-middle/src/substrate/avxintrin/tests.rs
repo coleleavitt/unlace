@@ -86,6 +86,59 @@ fn compress_names() {
 }
 
 #[test]
+fn legacy_sse_user_ops_name_their_intrinsics() {
+    assert_eq!(
+        intrinsic("divps", 16),
+        Some(("_mm_div_ps".into(), vec![0, 1]))
+    );
+    // The destination register the spec passes first is not read.
+    assert_eq!(
+        intrinsic("movmskps", 4),
+        Some(("_mm_movemask_ps".into(), vec![1]))
+    );
+    assert_eq!(
+        intrinsic("sqrtpd", 16),
+        Some(("_mm_sqrt_pd".into(), vec![1]))
+    );
+    assert_eq!(
+        intrinsic("pshufhw", 16),
+        Some(("_mm_shufflehi_epi16".into(), vec![1, 2]))
+    );
+    assert_eq!(
+        intrinsic("psubusb", 16),
+        Some(("_mm_subs_epu8".into(), vec![0, 1]))
+    );
+    assert!(is_legacy_sse("movmskpd"));
+    // The MMX forms name other intrinsics.
+    assert_eq!(intrinsic("pmaddwd", 8), None);
+    assert!(!is_legacy_sse("cpuid"));
+}
+
+#[test]
+fn legacy_sse_shift_counts_and_fused_averages() {
+    // A register or memory count is a vector; an immediate is an 8-byte constant.
+    assert_eq!(
+        intrinsic_sized("psraw", 16, 16),
+        Some(("_mm_sra_epi16".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic_sized("psraw", 16, 8),
+        Some(("_mm_srai_epi16".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic_sized("psllw", 16, 8),
+        Some(("_mm_slli_epi16".into(), vec![0, 1]))
+    );
+    // `pavgb` names the intrinsic once its lanes are fused, not on one lane.
+    assert_eq!(
+        intrinsic("pavgb", 16),
+        Some(("_mm_avg_epu8".into(), vec![0, 1]))
+    );
+    assert_eq!(intrinsic("pavgb", 1), None);
+    assert_eq!(intrinsic("pavgw", 2), None);
+}
+
+#[test]
 fn element_pair_conversions() {
     assert_eq!(
         intrinsic("vpmovsxbw_avx2", 32),

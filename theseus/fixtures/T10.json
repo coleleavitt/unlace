@@ -1,0 +1,38 @@
+[
+  {
+    "thread": "T10",
+    "root_cause": "Two cases lose a live argument register because an earlier register in the list is refused. (1) libstdc++'s std::string member imports had no prototype, and g++ loads the length it passes to `_M_append` before its `max_size() - size() < n` check, so onlyOpUse refuses RDX. (2) At a variadic call to a static callee with constant named arguments folded in, the unset named registers are scored no-use (by calleedeadarg or an unrealistic ancestor), and forceNoUse then drops the variadic value after them.",
+    "c_source": "#include <stddef.h>\nstruct str { char *p; unsigned long len; char buf[16]; };\nextern void _ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7reserveEm(struct str *, unsigned long) __attribute__((weak));\nextern struct str *_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_appendEPKcm(struct str *, const char *, unsigned long) __attribute__((weak));\nextern void _ZSt20__throw_length_errorPKc(const char *) __attribute__((weak, noreturn));\nextern void _ZdlPvm(void *, unsigned long) __attribute__((weak));\n\n__attribute__((noinline, noipa)) int concat_count(struct str *v)\n{\n    struct str s;\n    s.p = s.buf; s.len = 0; s.buf[0] = 0;\n    _ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7reserveEm(&s, v[0].len + v[1].len);\n    if (0x7ffffffffffffffeUL - s.len < v[0].len) _ZSt20__throw_length_errorPKc(\"basic_string::append\");\n    _ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_appendEPKcm(&s, v[0].p, v[0].len);\n    if (0x7ffffffffffffffeUL - s.len < v[1].len) _ZSt20__throw_length_errorPKc(\"basic_string::append\");\n    _ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_appendEPKcm(&s, v[1].p, v[1].len);\n    int c = 0;\n    for (unsigned long i = 0; i < s.len; i++) { if (s.p[i] == '(') c++; if (s.p[i] == ')') c--; }\n    if (s.p != s.buf) _ZdlPvm(s.p, *(unsigned long *)s.buf + 1);\n    return c;\n}\n",
+    "function": "concat_count",
+    "compiler": "gcc",
+    "opt": "O2"
+  },
+  {
+    "thread": "T10",
+    "root_cause": "Two cases lose a live argument register because an earlier register in the list is refused. (1) libstdc++'s std::string member imports had no prototype, and g++ loads the length it passes to `_M_append` before its `max_size() - size() < n` check, so onlyOpUse refuses RDX. (2) At a variadic call to a static callee with constant named arguments folded in, the unset named registers are scored no-use (by calleedeadarg or an unrealistic ancestor), and forceNoUse then drops the variadic value after them.",
+    "case_id": "humaneval/119-cpp-gxx-O2"
+  },
+  {
+    "thread": "T10",
+    "root_cause": "Two cases lose a live argument register because an earlier register in the list is refused. (1) libstdc++'s std::string member imports had no prototype, and g++ loads the length it passes to `_M_append` before its `max_size() - size() < n` check, so onlyOpUse refuses RDX. (2) At a variadic call to a static callee with constant named arguments folded in, the unset named registers are scored no-use (by calleedeadarg or an unrealistic ancestor), and forceNoUse then drops the variadic value after them.",
+    "case_id": "humaneval/119-cpp-gxx-O3"
+  },
+  {
+    "thread": "T10",
+    "root_cause": "Two cases lose a live argument register because an earlier register in the list is refused. (1) libstdc++'s std::string member imports had no prototype, and g++ loads the length it passes to `_M_append` before its `max_size() - size() < n` check, so onlyOpUse refuses RDX. (2) At a variadic call to a static callee with constant named arguments folded in, the unset named registers are scored no-use (by calleedeadarg or an unrealistic ancestor), and forceNoUse then drops the variadic value after them.",
+    "case_id": "humaneval/162-cpp-gxx-O2"
+  },
+  {
+    "thread": "T10",
+    "root_cause": "Two cases lose a live argument register because an earlier register in the list is refused. (1) libstdc++'s std::string member imports had no prototype, and g++ loads the length it passes to `_M_append` before its `max_size() - size() < n` check, so onlyOpUse refuses RDX. (2) At a variadic call to a static callee with constant named arguments folded in, the unset named registers are scored no-use (by calleedeadarg or an unrealistic ancestor), and forceNoUse then drops the variadic value after them.",
+    "case_id": "humaneval/162-c-clang-O2"
+  },
+  {
+    "thread": "T10",
+    "root_cause": "Two cases lose a live argument register because an earlier register in the list is refused. (1) libstdc++'s std::string member imports had no prototype, and g++ loads the length it passes to `_M_append` before its `max_size() - size() < n` check, so onlyOpUse refuses RDX. (2) At a variadic call to a static callee with constant named arguments folded in, the unset named registers are scored no-use (by calleedeadarg or an unrealistic ancestor), and forceNoUse then drops the variadic value after them.",
+    "c_source": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdarg.h>\n\nstatic int myspr(char *s, unsigned long objsz, const char *fmt, ...);\n\n__attribute__((noinline, noipa)) char *func0(const char *text) {\n    if (*text == 0) return strdup(\"None\");\n    unsigned int crc = 0xFFFFFFFF;\n    for (unsigned i = 0; text[i] != '\\0'; i++) {\n        crc ^= (unsigned char)text[i];\n        for (int j = 0; j < 8; j++) crc = (crc & 1) ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;\n    }\n    char *result = malloc(9);\n    if (result != NULL) myspr(result, 9, \"%08X\", ~crc);\n    return result;\n}\n\n__attribute__((noinline)) static int myspr(char *s, unsigned long objsz, const char *fmt, ...) {\n    va_list ap;\n    va_start(ap, fmt);\n    int r = __builtin___vsprintf_chk(s, 1, objsz, fmt, ap);\n    va_end(ap);\n    return r;\n}\n\nint main(void) { char *r = func0(\"abc\"); puts(r); return 0; }\n",
+    "function": "func0",
+    "compiler": "clang",
+    "opt": "O2"
+  }
+]

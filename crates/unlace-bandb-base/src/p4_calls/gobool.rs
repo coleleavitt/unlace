@@ -30,6 +30,21 @@
 //! feeds only the RETURN and each input is `0`, `1` or such a concatenation,
 //! each concatenation input becomes `ZEXT(bool)` at the end of its
 //! predecessor block (`narrow_phi`).
+//!
+//! C compilers leave the same shape at any return width. gcc's `setle al` over
+//! a count still in `eax` is `PIECE(stale3, bool1)` returned in four bytes, and
+//! reaches the RETURN or phi through a `COPY`, or as the `ZEXT` to `rax` of a
+//! 32-bit write. clang's `mov al, 1` into a register it never cleared is the
+//! concatenation over a constant, `PIECE(stale7, 1)`, which the rules may fold
+//! to `(x & ~0xff) | 1`. Such a constant low byte is narrowed to the constant
+//! only when another return of the function leaves a boolean over stale bytes
+//! too, since nothing else says the high bytes are stale. A zero-extended
+//! comparison, also the concatenation over the constant 0 that `xor %eax,%eax;
+//! setle %al` leaves, is no such evidence: a `long` function returns one as
+//! well, and gcc builds its `(x & ~0xff) | 1` with `xor dil,dil; or $1,%rdi`.
+//! A concatenation over another constant high part is a value, not stale bytes,
+//! and is left alone, as is one over a high part computed from constants until
+//! the folding rules make it a constant.
 
 use unlace_num::opcodes::OpCode;
 
@@ -39,6 +54,12 @@ use unlace_base::types::int4;
 use crate::action::{ActionGroupList, Rule};
 use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
+
+/// Whether the rule has narrowed a boolean over stale bytes in the function:
+/// the evidence [`returns_stale_boolean`] can no longer see once it is a `ZEXT`.
+#[derive(Default)]
+struct NarrowedStale(bool);
+crate::unlace_func_state!(NarrowedStale, keep_across_clear: false);
 
 /// The three-valued `gobool` gate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -123,7 +144,7 @@ fn produces_boolean(code: OpCode) -> bool {
     )
 }
 
-/// (unlace) `RuleGoBoolReturn` — rewrite `RETURN(PIECE(stale7, bool1))` into
+/// (unlace) `RuleGoBoolReturn` — rewrite `RETURN(PIECE(staleN-1, bool1))` into
 /// `RETURN(ZEXT(bool1))` (option `gobool`, default auto).
 pub struct RuleGoBoolReturn {
     /// Unit-test OR-override of the mode gate (the scheduled instance
@@ -185,7 +206,7 @@ impl Rule for RuleGoBoolReturn {
         let Some(rv) = data.vbank().get(ret_vn) else {
             return 0;
         };
-        if rv.get_size() != 8 || !rv.is_written() {
+        if rv.get_size() < 2 || !rv.is_written() {
             return 0;
         }
         let Some(def) = rv.get_def() else { return 0 };
@@ -195,49 +216,182 @@ impl Rule for RuleGoBoolReturn {
         if d.code() == OpCode::CPUI_MULTIEQUAL {
             return narrow_phi(data, op, ret_vn, def);
         }
-        let Some(lo) = stale_bool_low(data, ret_vn) else {
-            return 0;
-        };
-        // The rewrite: RETURN reads ZEXT(bool); the PIECE loses its reader and
-        // dies to ordinary dead code, taking the stale high bytes with it.
+        let size = rv.get_size();
         let at = data.obank().get(op).expect("return op").get_addr().clone();
         let storage = rv.get_addr().clone();
-        let Some(out) = new_zext(data, lo, at, &storage) else {
-            return 0;
+        let value = match stale_low(data, ret_vn) {
+            // RETURN reads ZEXT(bool); the concatenation loses its reader and
+            // dies to ordinary dead code, taking the stale high bytes with it.
+            Some(Low::Bool { lo, stale }) => {
+                let Some((zext, out)) = new_zext(data, lo, size, at, &storage) else {
+                    return 0;
+                };
+                data.op_insert_before(zext, op);
+                if stale {
+                    data.unlace_state_mut::<NarrowedStale>().0 = true;
+                }
+                out
+            }
+            // A constant low byte is a `return true`/`return false` only when
+            // another return of the function shows the boolean result.
+            Some(Low::Const(c)) if returns_stale_boolean(data) => data.new_constant(size, c),
+            _ => return 0,
         };
-        data.op_insert_before(out.0, op);
-        if data.op_set_input(op, out.1, 1).is_err() {
+        if data.op_set_input(op, value, 1).is_err() {
             return 0;
         }
         1
     }
 }
 
-/// The boolean low byte of `vn` when `vn` is `PIECE(stale7, bool1)`: an eight-byte
-/// concatenation of a seven-byte high half over a one-byte genuine boolean definition.
-fn stale_bool_low(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
+/// The low byte of a stale concatenation: a genuine boolean definition, or the
+/// constant `0` or `1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Low {
+    /// `stale` is false when the high part is the constant 0 (`xor %eax,%eax;
+    /// setle %al`): a zero-extended comparison, which says nothing of the
+    /// function's other returns.
+    Bool {
+        lo: VarnodeId,
+        stale: bool,
+    },
+    Const(u64),
+}
+
+/// The low byte of `vn` when only that byte is the value and the rest are stale:
+/// `PIECE(staleN-1, low1)`, `(x & ~0xff) | c` (the same concatenation over a
+/// constant, folded), or the zero extension of either (a 32-bit write of the
+/// return register clears its top half), where the low byte is a one-byte
+/// boolean definition or the constant `0` or `1`.
+fn stale_low(data: &Funcdata, vn: VarnodeId) -> Option<Low> {
+    stale_low_at(data, vn, 0)
+}
+
+/// [`stale_low`] below `depth` copies and extensions.
+fn stale_low_at(data: &Funcdata, vn: VarnodeId, depth: u32) -> Option<Low> {
+    const MAX_DEPTH: u32 = 4;
     let v = data.vbank().get(vn)?;
-    if v.get_size() != 8 || !v.is_written() {
+    let size = v.get_size();
+    if size < 2 || !v.is_written() || depth > MAX_DEPTH {
         return None;
     }
     let p = data.obank().get(v.get_def()?)?;
-    if p.code() != OpCode::CPUI_PIECE {
-        return None;
+    let constant = |vn: VarnodeId| {
+        let c = data.vbank().get(vn)?;
+        c.is_constant().then(|| c.get_offset())
+    };
+    match p.code() {
+        // A copy of the value, or its extension to the wider return register.
+        OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT => stale_low_at(data, p.get_in(0)?, depth + 1),
+        OpCode::CPUI_PIECE => {
+            // PIECE(most-significant, least-significant).
+            let (hi, lo) = (p.get_in(0)?, p.get_in(1)?);
+            if data.vbank().get(hi)?.get_size() != size - 1 {
+                return None;
+            }
+            // A high part computed from constants is no stale bytes: `xor
+            // %eax,%eax` leaves `SUBPIECE(0:8, 1)` until the folding rules run.
+            let high = constant(hi);
+            if constant_valued(data, hi, MAX_DEPTH) && high != Some(0) {
+                return None;
+            }
+            let lv = data.vbank().get(lo)?;
+            if lv.get_size() != 1 {
+                return None;
+            }
+            if let Some(c) = constant(lo) {
+                return (c <= 1).then_some(Low::Const(c));
+            }
+            let ld = data.obank().get(lv.get_def()?)?;
+            produces_boolean(ld.code()).then_some(Low::Bool {
+                lo,
+                stale: high.is_none(),
+            })
+        }
+        OpCode::CPUI_INT_OR => {
+            let c = constant(p.get_in(1)?)?;
+            let and = data
+                .obank()
+                .get(data.vbank().get(p.get_in(0)?)?.get_def()?)?;
+            let mask = unlace_base::address::calc_mask(size) & !0xff;
+            let masked = and.code() == OpCode::CPUI_INT_AND && constant(and.get_in(1)?)? == mask;
+            (masked && c <= 1).then_some(Low::Const(c))
+        }
+        _ => None,
     }
-    // PIECE(most-significant, least-significant).
-    let (hi, lo) = (p.get_in(0)?, p.get_in(1)?);
-    if data.vbank().get(hi)?.get_size() != 7 {
-        return None;
-    }
-    let lv = data.vbank().get(lo)?;
-    if lv.get_size() != 1 || !lv.is_written() {
-        return None;
-    }
-    let ld = data.obank().get(lv.get_def()?)?;
-    produces_boolean(ld.code()).then_some(lo)
 }
 
-/// A new `INT_ZEXT` op at `at` reading `lo` into eight bytes at `storage`, the address
+/// Is `vn` a constant, or computed from constants only by ops the folding rules
+/// collapse (below `depth` ops)?
+fn constant_valued(data: &Funcdata, vn: VarnodeId, depth: u32) -> bool {
+    if data.vbank().get(vn).is_some_and(|v| v.is_constant()) {
+        return true;
+    }
+    let Some(p) = def_op(data, vn) else {
+        return false;
+    };
+    let folds = p.code() == OpCode::CPUI_COPY
+        || (p.get_flags() & crate::op::pcodeop_flags::nocollapse == 0 && p.is_assignment());
+    depth > 0
+        && folds
+        && p.num_input() > 0
+        && (0..p.num_input()).all(|i| {
+            p.get_in(i)
+                .is_some_and(|x| constant_valued(data, x, depth - 1))
+        })
+}
+
+/// Is `vn` the constant `0` or `1`, directly or as a copy?
+fn boolean_constant(data: &Funcdata, vn: VarnodeId) -> bool {
+    let small = |vn: VarnodeId| {
+        data.vbank()
+            .get(vn)
+            .is_some_and(|v| v.is_constant() && v.get_offset() <= 1)
+    };
+    if small(vn) {
+        return true;
+    }
+    let Some(copy) = def_op(data, vn).filter(|d| d.code() == OpCode::CPUI_COPY) else {
+        return false;
+    };
+    copy.get_in(0).is_some_and(small)
+}
+
+/// The op that defines `vn`, if it is written.
+fn def_op(data: &Funcdata, vn: VarnodeId) -> Option<&crate::op::PcodeOp> {
+    data.obank().get(data.vbank().get(vn)?.get_def()?)
+}
+
+/// Is `vn` a boolean definition under high bytes the function left stale?
+fn stale_boolean(data: &Funcdata, vn: VarnodeId) -> bool {
+    matches!(stale_low(data, vn), Some(Low::Bool { stale: true, .. }))
+}
+
+/// Does some RETURN of the function return a boolean over stale bytes
+/// ([`stale_boolean`]), directly or as an input of the phi it reads, or has the
+/// rule narrowed one already?
+fn returns_stale_boolean(data: &Funcdata) -> bool {
+    if data.unlace_state::<NarrowedStale>().0 {
+        return true;
+    }
+    data.obank().iter_code(OpCode::CPUI_RETURN).any(|id| {
+        let Some(o) = data.obank().get(id) else {
+            return false;
+        };
+        let Some(vn) = o.get_in(1).filter(|_| !o.is_dead()) else {
+            return false;
+        };
+        if stale_boolean(data, vn) {
+            return true;
+        }
+        def_op(data, vn).is_some_and(|p| {
+            p.code() == OpCode::CPUI_MULTIEQUAL
+                && (0..p.num_input()).any(|i| p.get_in(i).is_some_and(|x| stale_boolean(data, x)))
+        })
+    })
+}
+
+/// A new `INT_ZEXT` op at `at` reading `lo` into `size` bytes at `storage`, the address
 /// of the concatenation it replaces: the op and its output, not yet inserted.
 ///
 /// The output keeps the register: a RETURN reading a unique would make the recovered
@@ -246,13 +400,14 @@ fn stale_bool_low(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
 fn new_zext(
     data: &mut Funcdata,
     lo: VarnodeId,
+    size: int4,
     at: Address,
     storage: &Address,
 ) -> Option<(OpId, VarnodeId)> {
     let zext = data.new_op(1, at);
     data.op_set_opcode_code(zext, OpCode::CPUI_INT_ZEXT);
     data.op_set_input(zext, lo, 0).ok()?;
-    let out = data.new_varnode_out_unlaned(8, storage, zext).ok()?;
+    let out = data.new_varnode_out_unlaned(size, storage, zext).ok()?;
     Some((zext, out))
 }
 
@@ -271,40 +426,52 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
     let Some(parent) = p.get_parent() else {
         return 0;
     };
+    let Some(size) = data.vbank().get(ret_vn).map(|v| v.get_size()) else {
+        return 0;
+    };
     let mut lows = Vec::new();
     for slot in 0..p.num_input() {
         let Some(vn) = p.get_in(slot) else {
             return 0;
         };
-        if let Some(lo) = stale_bool_low(data, vn) {
+        if let Some(low) = stale_low(data, vn) {
             let Some(storage) = data.vbank().get(vn).map(|v| v.get_addr().clone()) else {
                 return 0;
             };
-            lows.push((slot, lo, storage));
+            lows.push((slot, low, storage));
             continue;
         }
-        let constant = data
-            .vbank()
-            .get(vn)
-            .is_some_and(|v| v.is_constant() && v.get_offset() <= 1);
-        if !constant {
+        if !boolean_constant(data, vn) {
             return 0;
         }
     }
-    if lows.is_empty() {
+    let has_stale = lows
+        .iter()
+        .any(|(_, low, _)| matches!(low, Low::Bool { stale: true, .. }));
+    let has_const = lows.iter().any(|(_, low, _)| matches!(low, Low::Const(_)));
+    if lows.is_empty() || (has_const && !has_stale && !returns_stale_boolean(data)) {
         return 0;
     }
-    for (slot, lo, storage) in lows {
-        let bl = data.bblocks_ref().block(parent).get_in(slot);
-        let at = match data.bb_op_tail(bl).and_then(|t| data.obank().get(t)) {
-            Some(t) => t.get_addr().clone(),
-            None => data.obank().get(phi).expect("phi op").get_addr().clone(),
+    if has_stale {
+        data.unlace_state_mut::<NarrowedStale>().0 = true;
+    }
+    for (slot, low, storage) in lows {
+        let value = match low {
+            Low::Bool { lo, .. } => {
+                let bl = data.bblocks_ref().block(parent).get_in(slot);
+                let at = match data.bb_op_tail(bl).and_then(|t| data.obank().get(t)) {
+                    Some(t) => t.get_addr().clone(),
+                    None => data.obank().get(phi).expect("phi op").get_addr().clone(),
+                };
+                let Some((zext, out)) = new_zext(data, lo, size, at, &storage) else {
+                    return 0;
+                };
+                data.op_insert_end(zext, bl);
+                out
+            }
+            Low::Const(c) => data.new_constant(size, c),
         };
-        let Some((zext, out)) = new_zext(data, lo, at, &storage) else {
-            return 0;
-        };
-        data.op_insert_end(zext, bl);
-        if data.op_set_input(phi, out, slot).is_err() {
+        if data.op_set_input(phi, value, slot).is_err() {
             return 0;
         }
     }

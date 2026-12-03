@@ -3538,6 +3538,220 @@ pub fn print_c_prototype(arch: &mut Architecture, fd: &Funcdata) -> String {
     arch.with_print(|printer, arch| printer.doc_prototype(fd, arch))
 }
 
+/// The recompile prelude's floating-point names. The printer spells `NAN` two
+/// ways: `NAN(x)`, the unordered-compare operand test (true for a NaN), and a
+/// bare `NAN` or `-NAN`, a NaN constant; an infinite constant is `INFINITY` or
+/// `-INFINITY`. A function-like macro does not expand a bare name, so the test
+/// is a macro and the constant an object of the same name. <math.h>'s object
+/// macro `NAN` would turn `NAN(x)` into a call of a constant, so it is undefined
+/// first, and the constant comes from here rather than from a later <math.h>.
+/// `FLOAT_ABS` prints as `ABS(x)`, the absolute value at the operand's own
+/// float width; `FLOAT_SQRT`, `FLOAT_CEIL`, `FLOAT_FLOOR` and `FLOAT_ROUND`
+/// likewise print as `SQRT(x)`, `CEIL(x)`, `FLOOR(x)` and `ROUND(x)`.
+pub const RECOMPILE_FLOAT_NAMES: &str = "#undef NAN\n\
+     #define NAN(x) __builtin_isnan(x)\n\
+     static const float NAN __attribute__((unused)) = __builtin_nanf(\"\");\n\
+     #undef INFINITY\n\
+     #define INFINITY __builtin_inff()\n\
+     #undef ABS\n\
+     #define ABS(x) _Generic((x), float: __builtin_fabsf, long double: __builtin_fabsl, \
+     default: __builtin_fabs)(x)\n\
+     #undef SQRT\n\
+     #define SQRT(x) _Generic((x), float: __builtin_sqrtf, long double: __builtin_sqrtl, \
+     default: __builtin_sqrt)(x)\n\
+     #undef CEIL\n\
+     #define CEIL(x) _Generic((x), float: __builtin_ceilf, long double: __builtin_ceill, \
+     default: __builtin_ceil)(x)\n\
+     #undef FLOOR\n\
+     #define FLOOR(x) _Generic((x), float: __builtin_floorf, long double: __builtin_floorl, \
+     default: __builtin_floor)(x)\n\
+     #undef ROUND\n\
+     #define ROUND(x) _Generic((x), float: __builtin_roundf, long double: __builtin_roundl, \
+     default: __builtin_round)(x)\n";
+
+/// The recompile prelude's copy, fill and compare builtins (`repstring`,
+/// `copyrun`): `builtin_memcpy`, `builtin_memset` and `builtin_memcmp` take the
+/// C library's arguments and are the compiler's builtins of those names;
+/// `builtin_memset16`/`32`/`64(dst, value, n)` store `value` into `n` elements
+/// of 2, 4 or 8 bytes.
+pub const RECOMPILE_STRING_BUILTINS: &str = "#define builtin_memcpy __builtin_memcpy\n\
+     #define builtin_memset __builtin_memset\n\
+     #define builtin_memcmp __builtin_memcmp\n\
+     static void __attribute__((unused)) builtin_memset16(void *d, unsigned short v, \
+     __SIZE_TYPE__ n) { unsigned short *p = d; while (n--) *p++ = v; }\n\
+     static void __attribute__((unused)) builtin_memset32(void *d, unsigned int v, \
+     __SIZE_TYPE__ n) { unsigned int *p = d; while (n--) *p++ = v; }\n\
+     static void __attribute__((unused)) builtin_memset64(void *d, unsigned long long v, \
+     __SIZE_TYPE__ n) { unsigned long long *p = d; while (n--) *p++ = v; }\n";
+
+/// The recompile prelude's p-code helper macros: the functional forms the
+/// printer falls back to for an op with no C spelling, named with the operand
+/// sizes (`castctx.rs (func_operator_name)`): `CONCATab(hi,lo)` (an `a`-byte
+/// high part over a `b`-byte low part), `SUBab(x,off)` (the `b` bytes of an
+/// `a`-byte value from byte `off`), `ZEXTab(x)`/`SEXTab(x)` (an `a`-byte value
+/// extended to `b` bytes), and `CARRYa`, `SCARRYa`, `SBORROWa` (the carry and
+/// signed overflow of an `a`-byte add, and the signed overflow of a subtract).
+/// Every operand is first read at its own width, so a wider C value (an
+/// `undefined3` held in an `unsigned int`, a sign-extended `char`) contributes
+/// only its own bytes. Sizes are 1..8 and 16; a form with a 9..16-byte value
+/// needs `unsigned __int128` and is defined only where the compiler has it.
+pub fn recompile_pcode_helpers() -> String {
+    // The C type that holds `n` bytes, unsigned and signed.
+    fn unsigned(n: u32) -> &'static str {
+        match n {
+            1 => "unsigned char",
+            2 => "unsigned short",
+            3 | 4 => "unsigned int",
+            5..=8 => "unsigned long long",
+            _ => "unsigned __int128",
+        }
+    }
+    fn signed(n: u32) -> &'static str {
+        match n {
+            1 => "signed char",
+            2 => "short",
+            3 | 4 => "int",
+            5..=8 => "long long",
+            _ => "__int128",
+        }
+    }
+    // `e` truncated to `n` bytes, unsigned.
+    fn trunc(e: &str, n: u32) -> String {
+        if matches!(n, 1 | 2 | 4 | 8 | 16) {
+            format!("(({})({e}))", unsigned(n))
+        } else if n < 8 {
+            format!(
+                "(({})({e}) & 0x{:x}ULL)",
+                unsigned(n),
+                (1u64 << (8 * n)) - 1
+            )
+        } else {
+            format!(
+                "(({})({e}) & ((((unsigned __int128)1) << {}) - 1))",
+                unsigned(n),
+                8 * n
+            )
+        }
+    }
+    // The operand `x` read as an `n`-byte unsigned value: its bits, so a
+    // `float` lane keeps its encoding rather than converting its value.
+    fn read(x: &str, n: u32) -> String {
+        trunc(&format!("UNLACE_BITS({x})"), n)
+    }
+    let sizes: Vec<u32> = (1..=16).collect();
+    let mut narrow = String::new();
+    let mut wide = String::new();
+    let mut define = |wide_form: bool, text: String| {
+        if wide_form {
+            wide.push_str(&text);
+        } else {
+            narrow.push_str(&text);
+        }
+    };
+    // With widths of two digits, `CONCAT111` could be (1, 11) or (11, 1): such a
+    // name has two meanings, so neither is defined, and a body that needs one
+    // still fails to build rather than computing the wrong one.
+    let ambiguous = |a: u32, b: u32| {
+        sizes.iter().any(|&c| {
+            sizes
+                .iter()
+                .any(|&d| (c, d) != (a, b) && c + d <= 16 && format!("{c}{d}") == format!("{a}{b}"))
+        })
+    };
+    for &a in &sizes {
+        for &b in &sizes {
+            if a + b <= 16 && !ambiguous(a, b) {
+                let t = unsigned(a + b);
+                define(
+                    a + b > 8,
+                    format!(
+                        "#define CONCAT{a}{b}(h,l) (({t})((({t}){}) << {}) | ({t}){})\n",
+                        read("h", a),
+                        8 * b,
+                        read("l", b)
+                    ),
+                );
+            }
+            if b < a {
+                define(
+                    a > 8,
+                    format!(
+                        "#define SUB{a}{b}(x,off) {}\n",
+                        trunc(&format!("{} >> (8 * (off))", read("x", a)), b)
+                    ),
+                );
+            }
+            if a < b {
+                define(
+                    b > 8,
+                    format!(
+                        "#define ZEXT{a}{b}(x) (({}){})\n",
+                        unsigned(b),
+                        read("x", a)
+                    ),
+                );
+                // Move the value's sign bit to the top of a wide signed type,
+                // then shift back arithmetically.
+                let (w, bits) = if b > 8 { (16, 128) } else { (8, 64) };
+                let shift = bits - 8 * a;
+                let value = if shift == 0 {
+                    format!("(({})({}))", signed(w), read("x", a))
+                } else {
+                    format!(
+                        "(({})(({}){} << {shift}) >> {shift})",
+                        signed(w),
+                        unsigned(w),
+                        read("x", a)
+                    )
+                };
+                define(
+                    b > 8,
+                    format!("#define SEXT{a}{b}(x) (({}){value})\n", signed(b)),
+                );
+            }
+        }
+        let wide_form = a > 8;
+        let (w, top) = (unsigned(if wide_form { 16 } else { 8 }), 8 * a - 1);
+        let x = format!("(({w}){})", read("x", a));
+        let y = format!("(({w}){})", read("y", a));
+        define(
+            wide_form,
+            format!(
+                "#define CARRY{a}(x,y) ({} < {})\n",
+                trunc(&format!("{x} + {y}"), a),
+                read("x", a)
+            ),
+        );
+        define(
+            wide_form,
+            format!(
+                "#define SCARRY{a}(x,y) ((int)((((({x} + {y}) ^ {x}) & (({x} + {y}) ^ {y})) >> {top}) & 1))\n"
+            ),
+        );
+        define(
+            wide_form,
+            format!(
+                "#define SBORROW{a}(x,y) ((int)(((({x} ^ {y}) & ({x} ^ ({x} - {y}))) >> {top}) & 1))\n"
+            ),
+        );
+    }
+    // A `float` or `double` operand is read as its bits. The inner selections
+    // give each call an argument of its own type whichever branch is taken, so
+    // an integer or pointer operand also compiles, and is read as it is.
+    const BITS: &str = "static __inline__ unsigned int unlace_float_bits(float f) \
+         { unsigned int u; __builtin_memcpy(&u, &f, sizeof u); return u; }\n\
+         static __inline__ unsigned long long unlace_double_bits(double d) \
+         { unsigned long long u; __builtin_memcpy(&u, &d, sizeof u); return u; }\n\
+         #define UNLACE_BITS(x) _Generic((x), \
+         float: unlace_float_bits(_Generic((x), float: (x), default: 0.0f)), \
+         double: unlace_double_bits(_Generic((x), double: (x), default: 0.0)), \
+         default: (x))\n";
+    format!(
+        "/* p-code helpers: CONCATab, SUBab, ZEXTab, SEXTab, CARRYa, SCARRYa, SBORROWa */\n\
+         {BITS}{narrow}#if defined(__SIZEOF_INT128__)\n{wide}#endif\n"
+    )
+}
+
 /// (unlace) The generated recompile prelude for a `unlace decompile-project` `.h`:
 /// C typedefs for the architecture's interned **core** scalar types (`uint4`,
 /// `int8`, `float8`, …, spelled per standard C — 8-byte integers always use
@@ -3556,6 +3770,29 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // `va_start(ap,..)`/`va_arg(ap,T)` (option `vaarg`) and the `va_list ap;` a
     // body declares for them.
     out.push_str("#include <stdarg.h>\n");
+    // The stack allocation a body prints as a call that is not a function.
+    out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
+    out.push_str(RECOMPILE_FLOAT_NAMES);
+    out.push_str(RECOMPILE_STRING_BUILTINS);
+    out.push_str(&recompile_pcode_helpers());
+    // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
+    // `vaddq_s32`) and names their vector types (`__m128`, `int32x4_t`); the
+    // header that declares them only exists on a host of the target's family.
+    // <immintrin.h> brings in <stdlib.h> through <mm_malloc.h> (GCC's guard
+    // `_MM_MALLOC_H_INCLUDED`, Clang's `__MM_MALLOC_H`), whose prototypes would
+    // collide with the recovered ones of the calls below; the body never names
+    // `_mm_malloc`, so that header is kept out.
+    if arch.archid.starts_with("x86:") {
+        out.push_str(
+            "#if defined(__x86_64__) || defined(__i386__)\n\
+             #define _MM_MALLOC_H_INCLUDED\n\
+             #define __MM_MALLOC_H\n\
+             #include <immintrin.h>\n\
+             #endif\n",
+        );
+    } else if arch.archid.starts_with("AARCH64:") {
+        out.push_str("#if defined(__aarch64__)\n#include <arm_neon.h>\n#endif\n");
+    }
     out.push_str(&crate::partmacro::prelude(arch));
     // A recovered aggregate can hold target pointers, and a host that compiles
     // this header for a different data model sizes them differently and moves
@@ -3645,6 +3882,11 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // The body computes with a 16-byte value (`return *(unsigned __int128 *)v1;`,
     // `SUB168(x,8)`), which a byte-array struct cannot hold.
     out.push_str("#if defined(__SIZEOF_INT128__)\n");
+    for n in 9..16 {
+        out.push_str(&format!(
+            "typedef unsigned __int128 undefined{n}; /* {n} bytes in the decompiler; sizeof differs */\n"
+        ));
+    }
     out.push_str("typedef unsigned __int128 undefined16;\n");
     out.push_str("#else\n");
     out.push_str("typedef struct { unsigned char b[16]; } undefined16;\n");

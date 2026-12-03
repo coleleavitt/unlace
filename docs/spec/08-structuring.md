@@ -154,13 +154,65 @@ the rule already requires be reached from nowhere else (`size_in() == 1`), so
 absorbing it into the break arm is semantics-preserving by the rule's own
 precondition; the body then collapses to a single back-edge clause and the head
 test hoists into the `while`/`for` header on the next cascade pass with no new
-machinery and no relocated statement. `loopcondhoist on` (default-off opt-in)
-therefore gives the non-heads one pass of the scan to themselves — skipping
-components that are live loop heads, resolved through the collapsed graph the
-same way `LoopBody::update` resolves a recorded head — and falls back to the
-unrestricted upstream pass only when that finds nothing. A function with no
-loop-head candidate is byte-identical, and the scan still terminates on the same
-fixpoint because each fold strictly reduces the component count.
+machinery and no relocated statement. `loopcondhoist on` therefore gives the
+non-heads one pass of the scan to themselves — skipping components that are
+live loop heads, resolved through the collapsed graph the same way
+`LoopBody::update` resolves a recorded head — and falls back to the
+unrestricted upstream pass only when that finds nothing. That first pass is
+upstream's scan with only the deferred components' `ruleBlockIfNoExit` skipped:
+`ruleCaseFallthru` keeps its turn at each component, so a switch's fall-through
+cases are still marked before a later component folds. When nothing is deferred
+the first pass is not run, so a function with no loop-head candidate is
+byte-identical, and the scan still terminates on the same fixpoint because each
+fold strictly reduces the component count.
+
+The default, `loopcondhoist counted`, defers only a head whose exit test reads
+an induction variable (`ifnoexit.rs (is_counted_head)`): an operand of the
+head's comparison is, through copies and casts, a MULTIEQUAL of the head
+stepped by a constant, or a load through one (`*p`, `p[k]`). That is the `for`
+condition of a counted loop or a pointer walk. The step may read the
+MULTIEQUAL through an INDIRECT or a latch MULTIEQUAL whose inputs all carry it
+(a body that stores through a pointer on some paths). At -O0 a counter can
+also stay a frame slot that is never promoted: the head LOADs it, and a STORE
+in the head's loop writes back a LOAD of the same address stepped by a
+constant (`ifnoexit.rs (is_memory_counter)`). The loop is the head and every
+block it dominates from which a back edge into it is reached through blocks it
+dominates, so a store after the loop does not count, and a block no back edge
+enters is not searched at all. One arithmetic step over
+the variable counts too, so `for (i = 2; i * i <= n; i++)` is deferred. So
+does a loop-carried loaded value compared directly with a constant: a
+MULTIEQUAL of the head whose every input is a LOAD, which is how clang -O0
+rotates `if (*s) do { ... } while (s[-1]);` into a head test. A head
+that tests a value computed from a variable, such as Ghidra's `promotecompare`
+datatest (`10 <= (uint1)(c - 0x30)`), keeps upstream's order. `off` keeps
+upstream's order everywhere.
+
+When the first pass finds nothing, the unrestricted pass still holds back a
+deferred head or tail of a loop that contains a loop that has not collapsed
+yet (`blockaction.rs (ifnoexit_held)`). That inner loop is waiting for
+`select_goto` to pick its `break`
+(`for (j...) if (a[i] == b[j]) { found = 1; break; }`). Folding the outer
+head's exit first would leave the outer loop as
+`while( true ) { if (n <= i) return r; ... }`, and the inner loop's structure
+does not depend on that exit arm. So the scan stops and lets `select_goto` run.
+If `select_goto` then finds nothing, holding is switched off for the rest of
+the collapse and the head folds as upstream does.
+
+The same hazard hits a bottom-tested loop. When clang -O2 rotates
+`for (; *s; s++) { ...; if (bad) return -4; ... }`, the tail tests `*s` and
+leaves to the loop's official exit block (`LoopBody::find_exit` prefers a
+tail's exit), which stores the result and returns. Folding that exit into the
+tail drops the tail to one out-edge: the exit block has been absorbed, so
+`rule_block_do_while` can never match, and the loop leaves through its other
+exit, as `while( true ) { ...; if (!c) { *out = v; return 0; } } return -4;`.
+So `on` and `counted` both also defer a live loop tail whose two out-edges are
+the back edge to its head and the loop's exit block. The other exits fold first,
+the body collapses, and the loop prints as
+`do { ... } while (c); *out = v; return 0;`. The deferred components are
+collected once per scan, from the recorded loop bodies, by resolving each head,
+exit and tail to its current component (`blockaction.rs (ifnoexit_deferred)`):
+the scan folds nothing until it stops, so the set holds for all of it, and a
+scan costs one pass over the loop bodies instead of one per component.
 
 **`loopcontinue` — preserve secondary latches before greedy loop folding.**
 A single-entry natural loop can have several back-edges to the same head:
@@ -859,7 +911,12 @@ entries are virtualized); a structural false positive — a high-in-degree
 merge the natural-loop walk mistook for a head — is bailed on
 (`LoopRefineOutcome::Irreducible`) and left to the acyclic schemas. Because
 refinement only touches loops the base schemas already declined, reducible
-code is byte-identical with the flag off or on.
+code is byte-identical with the flag off or on. A head that refinement leaves
+unchanged changes nothing in the graph, so a round indexes the live components
+by front-leaf address once (`region_structurer.rs
+(RegionStructurer::components_by_addr)`) and every head it tries reads the
+region identifier's body through that index, instead of resolving every
+component's address again for each head.
 
 **Invariant.** The region structurer is byte-identical to `CollapseStructure`
 across the full datatest corpus (DIV-12's verification) and structurally

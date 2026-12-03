@@ -1133,6 +1133,29 @@ fn w10_spacebase_typing_nearest_forward_no_symbol_returns_negative() {
 }
 
 #[test]
+fn a_folded_base_inside_another_symbol_probes_its_target() {
+    // `int a[3]` then `int f[100]`: `f[i - 2]` read as `rsp + i*4 + (f - 8)`
+    // has its base inside `a`, and the layout pass recorded `f` as its target.
+    let f = factory();
+    let mut sl = scope_local();
+    let spc = Rc::clone(sl.get_space_id());
+    let inv = Address::new_invalid();
+    let a_off: u64 = 0xffff_ffff_ffff_fe00;
+    let f_off = a_off + 12;
+    let elem = base(4, type_metatype::TYPE_INT);
+    let a_ty = f.get_type_array(3, Rc::clone(&elem)).expect("int4[3]");
+    let f_ty = f.get_type_array(100, elem).expect("int4[100]");
+    sl.add_symbol("a", a_ty, &Address::new(Rc::clone(&spc), a_off), &inv)
+        .expect("addSymbol a");
+    sl.add_symbol("f", f_ty, &Address::new(Rc::clone(&spc), f_off), &inv)
+        .expect("addSymbol f");
+    let folded = a_off + 4;
+    sl.set_folded_bases(vec![(folded, f_off)]);
+    let (distance, newoff, el_size) = sl.spacebase_nearest_arrayed_forward(folded as int8, 4);
+    assert_eq!((distance, newoff, el_size), (8, -8, 4));
+}
+
+#[test]
 fn w10_spacebase_typing_nearest_backward_resolves_array_distance() {
     // `nearestArrayedComponentBackward` into a mapped `int4[16]` from an offset
     // inside it defers to the array type's own backward probe (C++ type.cc:3482-

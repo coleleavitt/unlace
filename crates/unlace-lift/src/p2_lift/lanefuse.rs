@@ -417,9 +417,14 @@ pub fn has_vector_run(data: &Funcdata, ops: &[OpId]) -> bool {
 }
 
 /// `vex` also stands for `lanefuse all`, which fuses legacy-SSE runs as if
-/// they were VEX-encoded.
-pub fn fuse(data: &mut Funcdata, ops: &[OpId], vex: bool) -> UnlaceResult<bool> {
-    let mut changed = false;
+/// they were VEX-encoded. `userop_name` names a SLEIGH user-op by its id.
+pub fn fuse(
+    data: &mut Funcdata,
+    ops: &[OpId],
+    vex: bool,
+    userop_name: &dyn Fn(u64) -> Option<String>,
+) -> UnlaceResult<bool> {
+    let mut changed = fuse_userop_lanes(data, ops, userop_name)?;
     let mut i = 0;
     while i < ops.len() {
         let Some((oi, run, end)) = run_at(data, ops, i, vex) else {
@@ -476,6 +481,110 @@ pub fn fuse(data: &mut Funcdata, ops: &[OpId], vex: bool) -> UnlaceResult<bool> 
         i = end;
     }
     Ok(changed)
+}
+
+/// The x86 spec's two-operand user-ops that it calls once per lane.
+const LANE_USEROPS: [&str; 2] = ["pavgb", "pavgw"];
+
+/// The SLEIGH user-op id a two-operand `CALLOTHER` calls, when it is one of
+/// [`LANE_USEROPS`].
+fn lane_userop(
+    data: &Funcdata,
+    op: OpId,
+    userop_name: &dyn Fn(u64) -> Option<String>,
+) -> Option<u64> {
+    let o = data.obank().get(op)?;
+    if o.code() != OpCode::CPUI_CALLOTHER || o.num_input() != 3 {
+        return None;
+    }
+    let id = data.vbank().get(o.get_in(0)?)?;
+    if !id.is_constant() || id.get_offset() >= 0x1000_0000 {
+        return None;
+    }
+    let id = id.get_offset();
+    userop_name(id)
+        .is_some_and(|name| LANE_USEROPS.contains(&name.as_str()))
+        .then_some(id)
+}
+
+/// The operands of the two-operand user-op call `op`: its output and inputs 1 and 2.
+fn userop_operands(data: &Funcdata, op: OpId) -> Option<(Slice, Slice, Slice)> {
+    let o = data.obank().get(op)?;
+    let out = data.vbank().get(o.get_out()?)?.get_addr().clone();
+    Some((
+        Slice::Direct(out.get_space()?.get_index() as usize, out.get_offset(), out),
+        slice_of(data, o.get_in(1)?)?,
+        slice_of(data, o.get_in(2)?)?,
+    ))
+}
+
+/// Fuse a 16-byte register written lane by lane through one SLEIGH user-op
+/// (`XmmReg1[0,8] = pavgb(XmmReg1[0,8], XmmReg2[0,8]); ...`, the spec's
+/// `pavgb`/`pavgw`) into one call of that user-op on the whole registers, which
+/// the printer names by its intrinsic (`_mm_avg_epu8`). The run is every lane
+/// of the register in order, each reading the matching slices of the same two
+/// sources.
+fn fuse_userop_lanes(
+    data: &mut Funcdata,
+    ops: &[OpId],
+    userop_name: &dyn Fn(u64) -> Option<String>,
+) -> UnlaceResult<bool> {
+    let calls: Vec<OpId> = ops
+        .iter()
+        .copied()
+        .filter(|&op| lane_userop(data, op, userop_name).is_some())
+        .collect();
+    let Some(&first) = calls.first() else {
+        return Ok(false);
+    };
+    let id = lane_userop(data, first, userop_name);
+    let lane = data
+        .obank()
+        .get(first)
+        .and_then(|o| o.get_out())
+        .and_then(|v| data.vbank().get(v))
+        .map_or(0, |v| v.get_size());
+    let total: int4 = 16;
+    if !matches!(lane, 1 | 2) || lane * calls.len() as int4 != total {
+        return Ok(false);
+    }
+    let Some((out0, a0, b0)) = userop_operands(data, first) else {
+        return Ok(false);
+    };
+    for (k, &op) in calls.iter().enumerate() {
+        let step = (lane as u64) * k as u64;
+        let same = lane_userop(data, op, userop_name) == id
+            && data
+                .obank()
+                .get(op)
+                .and_then(|o| o.get_out())
+                .and_then(|v| data.vbank().get(v))
+                .is_some_and(|v| v.get_size() == lane)
+            && userop_operands(data, op).is_some_and(|(out, a, b)| {
+                out == advance(&out0, step) && a == advance(&a0, step) && b == advance(&b0, step)
+            });
+        if !same {
+            return Ok(false);
+        }
+    }
+    let (Some(va), Some(vb)) = (whole(data, &a0, total), whole(data, &b0, total)) else {
+        return Ok(false);
+    };
+    let Slice::Direct(_, _, out_addr) = out0 else {
+        return Ok(false);
+    };
+    let idc = data
+        .obank()
+        .get(first)
+        .and_then(|o| o.get_in(0))
+        .expect("user-op id");
+    data.op_set_all_input(first, &[idc, va, vb])?;
+    data.op_unset_output(first);
+    data.new_varnode_out(total, &out_addr, first)?;
+    for &dead in &calls[1..] {
+        data.op_destroy_raw(dead)?;
+    }
+    Ok(true)
 }
 
 fn operands(data: &Funcdata, op: OpId) -> (Option<Slice>, Option<Slice>, Option<Slice>) {
@@ -798,3 +907,6 @@ pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.lanefuse_mask_builtins = Some(mask_builtins);
     hooks.lanefuse_builtins = Some(builtins);
 }
+
+#[cfg(test)]
+mod tests;

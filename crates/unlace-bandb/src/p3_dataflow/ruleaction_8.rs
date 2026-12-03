@@ -216,14 +216,21 @@ fn space_from_const(data: &Funcdata, vn: VarnodeId) -> Option<Rc<unlace_base::sp
 /// op-code and the constant slot-1 `(size, offset)` (`op->getIn(1)` when constant)
 /// the C++ inspects, then delegates — matching the C++ which reads `op->getIn(1)`
 /// for both INT_AND and INT_XOR.
-fn float_sign_manipulation(data: &Funcdata, op: OpId) -> OpCode {
-    let opc = data.obank().get(op).expect("fsm: stale op").code();
+///
+/// (unlace) Returns the mask's slot with the op-code, the input the caller
+/// removes. Besides a constant slot 1, the mask may be a lane of a read-only
+/// RAM read in either slot ([`crate::floatpoolconst::read_only_bits`]): SSE
+/// `andps`/`xorps` take their `fabs`/negation mask from `.rodata`, and with
+/// `option readonly` off it is never folded to the constant the C++ expects.
+fn float_sign_manipulation(data: &Funcdata, op: OpId) -> (OpCode, int4) {
+    let o = data.obank().get(op).expect("fsm: stale op");
+    let opc = o.code();
     // The classifier only fires for INT_AND / INT_XOR with a constant slot 1; for
     // any other op-code in1 is irrelevant, so resolve it lazily.
     if opc != OpCode::CPUI_INT_AND && opc != OpCode::CPUI_INT_XOR {
-        return OpCode::CPUI_MAX;
+        return (OpCode::CPUI_MAX, 1);
     }
-    let in1 = data.obank().get(op).expect("fsm: op").get_in(1);
+    let in1 = o.get_in(1);
     let in1const = in1.and_then(|vn| {
         let v = data.vbank().get(vn).expect("fsm: in1 vn");
         if v.is_constant() {
@@ -232,7 +239,22 @@ fn float_sign_manipulation(data: &Funcdata, op: OpId) -> OpCode {
             None
         }
     });
-    crate::typeop::float_sign_manipulation(opc, in1const)
+    if in1const.is_some() {
+        return (crate::typeop::float_sign_manipulation(opc, in1const), 1);
+    }
+    for slot in [1, 0] {
+        let bits = o
+            .get_in(slot)
+            .and_then(|vn| crate::floatpoolconst::read_only_bits(data, vn));
+        if bits.is_none() {
+            continue;
+        }
+        let res = crate::typeop::float_sign_manipulation(opc, bits);
+        if res != OpCode::CPUI_MAX {
+            return (res, slot);
+        }
+    }
+    (OpCode::CPUI_MAX, 1)
 }
 
 /// `TypeOpFloatInt2Float::preferredZextSize(inSize)` (C++ `typeop.cc:1893`): the
@@ -1869,9 +1891,9 @@ impl Rule for RuleFloatSign {
                     .get_def()
                     .expect("fs: vn def");
                 // OpCode resCode = TypeOp::floatSignManipulation(signOp);  -- STUB(W6)
-                let res_code = float_sign_manipulation(data, sign_op);
+                let (res_code, slot) = float_sign_manipulation(data, sign_op);
                 if res_code != OpCode::CPUI_MAX {
-                    data.op_remove_input(sign_op, 1);
+                    data.op_remove_input(sign_op, slot);
                     rule_set_opcode(data, sign_op, res_code);
                     res = 1;
                 }
@@ -1890,9 +1912,9 @@ impl Rule for RuleFloatSign {
                         .expect("fs")
                         .get_def()
                         .expect("fs: vn def");
-                    let res_code = float_sign_manipulation(data, sign_op);
+                    let (res_code, slot) = float_sign_manipulation(data, sign_op);
                     if res_code != OpCode::CPUI_MAX {
-                        data.op_remove_input(sign_op, 1);
+                        data.op_remove_input(sign_op, slot);
                         rule_set_opcode(data, sign_op, res_code);
                         res = 1;
                     }
@@ -1910,9 +1932,9 @@ impl Rule for RuleFloatSign {
             .expect("fs: out");
         for read_op in descend_ops(data, outvn) {
             // OpCode resCode = TypeOp::floatSignManipulation(readOp);  -- STUB(W6)
-            let res_code = float_sign_manipulation(data, read_op);
+            let (res_code, slot) = float_sign_manipulation(data, read_op);
             if res_code != OpCode::CPUI_MAX {
-                data.op_remove_input(read_op, 1);
+                data.op_remove_input(read_op, slot);
                 rule_set_opcode(data, read_op, res_code);
                 res = 1;
             }
@@ -1961,11 +1983,11 @@ impl Rule for RuleFloatSignCleanup {
         {
             return 0;
         }
-        let opc = float_sign_manipulation(data, op);
+        let (opc, slot) = float_sign_manipulation(data, op);
         if opc == OpCode::CPUI_MAX {
             return 0;
         }
-        data.op_remove_input(op, 1);
+        data.op_remove_input(op, slot);
         rule_set_opcode(data, op, opc);
         1
     }

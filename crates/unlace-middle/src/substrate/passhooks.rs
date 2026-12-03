@@ -548,6 +548,8 @@ declare_hooks! {
     swiftcall_derive_model: fn(&Element, &str, &str, Option<&str>, Option<&str>) -> Element;
     /// `dfunaffected::assert_direction_flag_unaffected`.
     dfunaffected_assert_direction_flag_unaffected: fn(&mut ProtoModel, &dyn Fn(&[u8]) -> Option<VarnodeData>);
+    /// `x87sysvreturn::output`.
+    x87sysvreturn_output: fn(&Element, &dyn Fn(&[u8]) -> Option<VarnodeData>) -> Option<Element>;
     /// `inputrefinement::coalesce`.
     inputrefinement_coalesce: fn(&mut [int4], &mut dyn FnMut(usize, usize, usize) -> bool);
     /// `msvcftol::decode_payload`.

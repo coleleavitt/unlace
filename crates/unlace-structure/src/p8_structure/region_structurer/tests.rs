@@ -172,6 +172,30 @@ fn pending_absorb_keeps_an_isolated_body_member_live() {
     assert!(!st.has_stranded_component());
 }
 
+#[test]
+fn components_by_addr_keeps_every_component_of_a_shared_address() {
+    let (mut g, root, b) = graph(4, &[(0, 1), (1, 2), (2, 3)]);
+    let bbs: Vec<BlockId> = (0..3)
+        .map(|_| g.arena.insert(FlowBlock::new_kind(BlockKind::Graph)))
+        .collect();
+    for (&leaf, &bb) in b[1..].iter().zip(&bbs) {
+        *g.block_mut(leaf).kind_mut() = BlockKind::Copy { copy: Some(bb) };
+    }
+    let st = RegionStructurer::new(&mut g, root).with_loop_refine(
+        true,
+        Vec::new(),
+        [(bbs[0], 0x20), (bbs[1], 0x10), (bbs[2], 0x20)]
+            .into_iter()
+            .collect(),
+    );
+    let by_addr = st.components_by_addr();
+    assert_eq!(
+        by_addr.into_iter().collect::<Vec<_>>(),
+        vec![(0x10, vec![b[2]]), (0x20, vec![b[1], b[3]])],
+        "a component with no address is left out"
+    );
+}
+
 /// (unlace, #1298) Ground-truth source shape for the structurer survey: sequences, if/else
 /// and while loops. `lower_root` turns it into the same abstract edge list `graph` takes.
 #[derive(Clone, Debug)]

@@ -665,10 +665,17 @@ impl Action for ActionVarnodeProps {
                         data.get_arch()
                             .litpool_const_contains(v.get_offset(), vn_size as u32)
                     });
+                // (unlace `floatpoolconst`) A floating-point literal the compiler
+                // parked in read-only data, read only as a float operand.
+                let floatpool_fold = is_read_only
+                    && !cachereadonly
+                    && !dynreloc_fold
+                    && !litpool_fold
+                    && crate::floatpoolconst::read_only_as_float(data, vn, vn_size);
                 // A loader-resolved external reference's symbolic identity
                 // outranks every policy for folding its on-disk bytes.
                 if !is_external_ref
-                    && (cachereadonly || dynreloc_fold || litpool_fold)
+                    && (cachereadonly || dynreloc_fold || litpool_fold || floatpool_fold)
                     && is_read_only
                 {
                     if data.fillin_read_only(vn).unwrap_or(false) {

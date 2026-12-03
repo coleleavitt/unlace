@@ -109,7 +109,11 @@ impl ValueCheck {
     /// A fresh check for the cascade compared over `swvar`.
     pub fn for_value(data: &Funcdata, swvar: VarnodeId) -> ValueCheck {
         let size = data.vbank().get(swvar).map(|v| v.get_size()).unwrap_or(0);
-        let name = match observe(data, swvar) {
+        let observed = match loaded_name(data, swvar) {
+            Some(n) => Observed::Named(n),
+            None => observe(data, swvar),
+        };
+        let name = match observed {
             Observed::Named(n) if name_is_unique(data, &n, size) => Some(n),
             _ => None,
         };
@@ -251,6 +255,34 @@ pub fn observe(data: &Funcdata, vn: VarnodeId) -> Observed {
     })
 }
 
+/// The name of `vn` when it is a LOAD's output in a temporary.
+///
+/// gcc -O0 reads a `char` selector with `movzx eax, byte [rax]` and compares
+/// `movsx eax, al`, which simplifies to compares of the loaded byte itself. The
+/// restart lifts the same instruction to the same LOAD and temporary, so the
+/// load's address names the value; the install reads it off the LOAD
+/// ([`head_compare_operand`]).
+#[doc(hidden)]
+pub fn loaded_name(data: &Funcdata, vn: VarnodeId) -> Option<ValueName> {
+    let v = data.vbank().get(vn)?;
+    let space = v.get_addr().get_space()?;
+    if space.get_type() != spacetype::IPTR_INTERNAL {
+        return None;
+    }
+    let op = data.obank().get(v.get_def()?)?;
+    if op.code() != OpCode::CPUI_LOAD {
+        return None;
+    }
+    Some(ValueName {
+        def: ValueDef::Op(OpCode::CPUI_LOAD),
+        at: op.get_addr().clone(),
+        space: space.get_index(),
+        offset: v.get_offset(),
+        size: v.get_size(),
+        big_endian: space.is_big_endian(),
+    })
+}
+
 /// True when the low `size` bytes of `a` and of `b` are one value.
 #[doc(hidden)]
 pub fn same_low_bytes(a: &ValueName, b: &ValueName, size: int4) -> bool {
@@ -329,6 +361,15 @@ pub fn classify_input(
 ) -> InputVerdict {
     if data.vbank().get(input).map(|v| v.get_size()) != Some(size) {
         return InputVerdict::Unknown;
+    }
+    if let Some(n) = loaded_name(data, input) {
+        return if !name_is_unique(data, &n, size) {
+            InputVerdict::Unknown
+        } else if same_low_bytes(recorded, &n, size) {
+            InputVerdict::Matches
+        } else {
+            InputVerdict::Differs
+        };
     }
     let mut seen = BTreeSet::new();
     classify_value(data, input, recorded, size, &mut seen).unwrap_or(InputVerdict::Unknown)
@@ -464,6 +505,19 @@ pub fn head_compare_operand(
                 }
                 continue;
             }
+            // `movzx eax, byte [rax]` writes all of `rax`; outside the home
+            // storage, the byte `al` a compare reads is the low byte of what was
+            // extended.
+            if let Some((o, p, false)) = prior
+                && !candidate
+                && v.get_size() == size
+                && let Some(inner) = extended_from_wider(data, o, space, off, size)
+            {
+                if seen.insert(o) {
+                    work.push((inner, p));
+                }
+                continue;
+            }
             match prior {
                 Some((o, _, true)) if data.obank().get(o)?.code() == OpCode::CPUI_LOAD => {
                     if v.get_size() != size {
@@ -554,6 +608,32 @@ fn extended_low_bytes(
     }
     let input = o.get_in(0)?;
     if data.vbank().get(input)?.get_size() > sz {
+        return None;
+    }
+    Some(input)
+}
+
+/// The input of `op` when `op` zero- or sign-extends a value of at least `sz`
+/// bytes into little-endian storage whose low bytes are the location at `off` in
+/// space `space`: that location is the input's low `sz` bytes.
+fn extended_from_wider(
+    data: &Funcdata,
+    op: OpId,
+    space: int4,
+    off: uintb,
+    sz: int4,
+) -> Option<VarnodeId> {
+    let o = data.obank().get(op)?;
+    if !matches!(o.code(), OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT) {
+        return None;
+    }
+    let out = data.vbank().get(o.get_out()?)?;
+    let out_space = out.get_addr().get_space()?;
+    if out_space.get_index() != space || out_space.is_big_endian() {
+        return None;
+    }
+    let input = o.get_in(0)?;
+    if out.get_offset() != off || data.vbank().get(input)?.get_size() < sz {
         return None;
     }
     Some(input)

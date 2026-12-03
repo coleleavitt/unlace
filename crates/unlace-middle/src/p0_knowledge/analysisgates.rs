@@ -694,6 +694,18 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `noreturnfde`) A function whose own unwind extent closes every path it
+    /// can take (each ends at a call the extent ends after, or at a call or jump to a
+    /// known no-return function) is no-return. Decodes the extents itself, so it needs
+    /// no Listing; x86 and x86-64 ELF only. Default on.
+    Noreturnfde,
+    "noreturnfde",
+    "unwind-extent-sealed no-return functions",
+    unset: false,
+    shipped: true
+);
+
+crate::unlace_flag!(
     /// (unlace) Gate the MSVC RTTI / vftable recovery pass (`rtti`); default **off**.
     /// The unlace analog of Ghidra's `RttiAnalyzer` (a Microsoft-PE analyzer): on a
     /// Windows PE it parses the `CompleteObjectLocator` → RTTI3/2/1 → RTTI0 graph in

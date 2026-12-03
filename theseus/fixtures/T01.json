@@ -1,0 +1,15 @@
+[
+  {
+    "thread": "T01",
+    "root_cause": "On ELF, `option readonly` is off, so a float immediate that the compiler places in .rodata (e.g. `mulsd .LC0(%rip)`) stayed a RAM read and printed as `dat_2008` instead of `2.5`.",
+    "c_source": "#include <stdio.h>\n\n__attribute__((noinline, noipa))\ndouble mix(int a, int b, int c, int d, int e, int f, int g, int h, double x, double y) {\n    double r = x * 2.5 + y / 3.75;\n    if (a + b + c > d) r += 1.25;\n    r += (double)(e + f + g + h) * 0.125;\n    return r;\n}\n\nint main(void) {\n    printf(\"%f\\n\", mix(1,2,3,4,5,6,7,8,1.0,2.0));\n    return 0;\n}\n",
+    "function": "mix"
+  },
+  {
+    "thread": "T01",
+    "root_cause": "On ELF, `option readonly` is off, so a float immediate that the compiler places in .rodata (e.g. `mulsd .LC0(%rip)`) stayed a RAM read and printed as `dat_2008` instead of `2.5`.",
+    "c_source": "__attribute__((noinline, noipa))\ndouble pick(int a, int b, int c, int d, int e, int f, int g, float x, double y) {\n    float s = x * 1.5f + 0.25f;\n    double r = y - 4.0;\n    if (a + b > c + d + e + f + g) return 1.5;\n    if (s > 10.0f) r = r * 0.5;\n    return r + s;\n}\nint main(void) { return (int)pick(1,2,3,4,5,6,7,1.0f,2.0); }\n",
+    "function": "pick",
+    "opt": "O0"
+  }
+]

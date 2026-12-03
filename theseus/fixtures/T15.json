@@ -1,0 +1,17 @@
+[
+  {
+    "thread": "T15",
+    "root_cause": "Against glibc 2.38's C2x headers, gcc calls the `__isoc23_strtol` alias (also for an inlined `atoi`). No built-in libc table had that name, so the call had no locked prototype, the recompile header did not declare it, and the body called an undeclared function.",
+    "case_id": "humaneval/022-c-gcc-O2"
+  },
+  {
+    "thread": "T15",
+    "root_cause": "Against glibc 2.38's C2x headers, gcc calls the `__isoc23_strtol` alias (also for an inlined `atoi`). No built-in libc table had that name, so the call had no locked prototype, the recompile header did not declare it, and the body called an undeclared function.",
+    "case_id": "humaneval/022-c-gcc-O1"
+  },
+  {
+    "thread": "T15",
+    "root_cause": "Against glibc 2.38's C2x headers, gcc calls the `__isoc23_strtol` alias (also for an inlined `atoi`). No built-in libc table had that name, so the call had no locked prototype, the recompile header did not declare it, and the body called an undeclared function.",
+    "case_id": "humaneval/067-c-gcc-O3"
+  }
+]

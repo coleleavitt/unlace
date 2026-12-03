@@ -1064,6 +1064,13 @@ fn build_localtypes(data: &mut Funcdata) {
         } else {
             crate::zextreturn::unsigned_return_vote(data, vn, &ct).unwrap_or(ct)
         };
+        // (unlace) A returned constant that is a program data address is a
+        // pointer. See `dataret`.
+        let ct = if from_seed {
+            ct
+        } else {
+            crate::dataret::returned_address_vote(data, vn, &ct).unwrap_or(ct)
+        };
         let v = data
             .vbank_mut()
             .get_mut(vn)

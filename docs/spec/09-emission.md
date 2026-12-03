@@ -2033,11 +2033,18 @@ bytes is copied the same way, since an array cannot be assigned. A read of 3,
 5, 6 or 7 bytes out of a scalar prints as the `SUB<in><out>(v,k)` intrinsic
 the surrounding output already uses for a truncation, `k` counted from the
 value's low end (the memory offset on a little-endian space, the bytes after
-the access on a big-endian one). Any other access of such a width -- a store
-of an intrinsic's value (`v47._0_12_ = ZEXT412(1) << 0x40;`), or a 16-byte
-access on a 32-bit target -- keeps Ghidra's token, which no compiler accepts:
-an array-typed spelling would compile, as an assignment error at best and as
-the address of the bytes at worst. The member path stays inside the
+the access on a big-endian one). Any other read of such a width (bytes of an
+array or a struct, `partialaccess.rs (Piece::load)`) on a little-endian space
+prints as `*(T *)memcpy(&(T){0},&v,n)`, or with `(char *)&v + off` at a
+non-zero offset: the `n` bytes copied into the low end of a zeroed `T`, the
+smallest unsigned scalar that holds them (`unsigned int` for 3, `unsigned long
+long` for 5 to 7, `unsigned __int128` for 9 to 15 on a 64-bit target). Any
+other access of such a width -- a store of an intrinsic's value
+(`v47._0_12_ = ZEXT412(1) << 0x40;`), a float value, a volatile access, a read
+on a big-endian space, or a 9- to 16-byte access on a 32-bit target -- keeps
+Ghidra's token, which no compiler accepts: an array-typed spelling would
+compile, as an assignment error at best and as the address of the bytes at
+worst. The member path stays inside the
 address-of (`((unsigned int *)&v1.flagfield)[1]`, `*(unsigned long
 *)&v11[0]`), every form is an lvalue so a partial store prints the same way,
 and the offset is still the byte offset into the symbol's storage, so the
@@ -3953,8 +3960,12 @@ What differs, and why each is a language fact rather than a preference:
   identifier speller. The tag preserves this distinction for both constant
   and variable highlighting. C and Go null atoms keep their existing tags.
 - **What Rust cannot express** is marked, never silently emitted. The structurer
-  manufactures `goto`s as its escape hatch and Rust has no form for one that is
-  neither a `break` nor a `continue`; those render as a comment plus a **diverging**
+  manufactures `goto`s as its escape hatch, and Rust has no `goto`. A goto whose
+  target starts later in the same statement list or in an enclosing one prints as
+  `break` out of a labeled block, and one whose target starts earlier as
+  `continue` of a labeled loop (*Gotos as labeled blocks* below). Any other goto,
+  one into an `if` arm, a loop body or a `match` arm that does not hold it,
+  renders as a comment plus a **diverging**
   `panic!("unlace: unstructured goto to <label>")`. Diverging so the document still
   type-checks in any position, loud so a reader cannot mistake it for a
   translation, and greppable because that count over a whole-binary render IS the
@@ -3962,6 +3973,67 @@ What differs, and why each is a language fact rather than a preference:
   `ifelseflatten` and `crossjumprevert` reduce. A genuine switch fall-through gets
   the same treatment: resolving it needs the next arm's body duplicated, which is
   a block-graph edit and not a printing decision.
+
+**Gotos as labeled blocks (`rustgotoblocks`).** Before a Rust body prints,
+`p9_emit/rustgotoblocks.rs (plan)` places a labeled region for each goto it can
+lower. A region sits between statements, so the plan works on the statements a
+list prints in order: a top list (an `Ls` or `Graph` that is not an item of
+another list) with the `Ls` items it prints inline taken apart. A goto's target
+starts where its front leaf starts. The plan resolves each goto in the lowest
+such sequence that holds the goto and a statement starting with the target:
+
+- the goto is in an earlier statement: a labeled block opens before the first
+  statement holding a goto to that target and closes before the target's
+  statement, and each goto prints `break 'label_<addr>;`:
+
+  ```rust
+  'label_19d0b: {
+    ...
+    if a1 != core::ptr::null_mut() {
+      v2 = (*a1).field_0x8;
+      ...
+      if v1 & 1 != 0 {
+        break 'label_19d0b;
+      }
+    }
+    v2 = 0;
+    ...
+  }
+// label_19d0b:
+  (*a0).field_0x0 = v2;
+  ```
+
+- the goto is in the target's statement or a later one: `'label_<addr>: loop {`
+  opens before the target's statement, the loop ends after the last statement
+  holding such a goto with `break 'label_<addr>;`, and each goto prints
+  `continue 'label_<addr>;`;
+- no sequence holds both (a goto into an `if` arm, a loop body or a `match` arm
+  from outside it): the goto keeps the marker.
+
+The regions of one sequence must nest. A block whose start falls inside another
+region starts earlier, around it; a loop whose end falls inside another region
+ends later, around it. A block that crosses a loop it cannot contain drops the
+loop, and that loop's gotos keep the marker. An unlabeled `break` or `continue`
+inside a labeled block does not compile (E0695), and inside a region's `loop` it
+would belong to that loop, so the loop it leaves prints a label of its own,
+`'loop_<addr>:`, and the jump names it. A `break` with no loop around it (a C
+`switch` exit, which a `match` cannot express either) would be captured by a
+region's `loop`, so that region is dropped. No region holds a `try` whose
+`catch` stays open to the end of the body (`itaniumeh`): the region would close
+inside the `catch`.
+
+`printc/gotoregions.rs (PrintC::begin_goto_flat)` starts the sequence when a top
+list prints all of its items one for one, and
+`printc/gotoregions.rs (PrintC::emit_list_entry)` closes and opens the regions
+before each statement. An inline `Ls` prints its items in place only when it
+would print them one for one anyway: one that prints a `try`, or whose statement
+the syntax tree rewrote, prints whole, and the regions that open or close inside
+it are dropped. A goto prints as a jump only when the printer finds a region for
+its target open around it, so a region that does not print leaves its gotos
+marked rather than wrong. Only a language whose goto form is `Unrepresentable`
+(Rust) builds a plan; C, Go and Java print exactly as before.
+`unstructured_gotos` (below) still counts the markers, so it counts the gotos
+with neither form.
 
 The contract is **`syn::parse_file` validity, not `rustc` compilation**, and
 `unlace-console/tests/verify_outlang_rust_syntax.rs` enforces exactly that by
@@ -4515,7 +4587,64 @@ larger unsigned integer, each carrying a sizeof-divergence note),
 byte-array struct. A body computes with a 16-byte value (a function returning
 the `rdx:rax` pair ends `return *(unsigned __int128 *)v1;`, `SUB168(x,8)`
 reads one), which a struct cannot hold, so with the struct no such body
-compiled (tools/semantic `noreturn.checked_div`, `conversions.mul_hi`). The non-printer half of
+compiled (tools/semantic `noreturn.checked_div`, `conversions.mul_hi`).
+
+The prelude also gives meaning to the names a body prints that C does not
+declare: `alloca(n)` (the stack-allocation builtin) is `__builtin_alloca(n)`,
+and `decompile_drive.rs (RECOMPILE_FLOAT_NAMES)` serves both spellings of
+`NAN`. The unordered-compare operand test `NAN(x)` (true for a NaN) is the
+function-like macro `__builtin_isnan(x)`, and a NaN constant (`NAN`, `-NAN`)
+is a `static const float NAN` of the same name, which that macro does not
+expand; an infinite constant (`INFINITY`, `-INFINITY`) is `__builtin_inff()`.
+`FLOAT_ABS` prints as `ABS(x)`, which the prelude defines with `_Generic` as
+`__builtin_fabsf`, `__builtin_fabsl` or `__builtin_fabs` by the operand's type,
+so a `float` stays a `float`; `FLOAT_SQRT`, `FLOAT_CEIL`, `FLOAT_FLOOR` and
+`FLOAT_ROUND` print as `SQRT(x)`, `CEIL(x)`, `FLOOR(x)` and `ROUND(x)`, defined
+the same way over `__builtin_sqrt`, `__builtin_ceil`, `__builtin_floor` and
+`__builtin_round`.
+`<math.h>`'s object macro `NAN` is undefined first, since it would make
+`NAN(x)` a call of a constant, so the constant comes from the prelude rather
+than from a later `<math.h>`.
+`decompile_drive.rs (recompile_pcode_helpers)` defines the functional forms
+the printer falls back to for an op with no C spelling, each named with its
+operand sizes (`castctx.rs (func_operator_name)`): `CONCATab(h,l)`,
+`SUBab(x,off)`, `ZEXTab(x)`, `SEXTab(x)`, `CARRYa(x,y)`, `SCARRYa(x,y)` and
+`SBORROWa(x,y)`, for sizes 1 to 8 and 16 (a form with a value of 9 to 16
+bytes only where the compiler has `unsigned __int128`). Each operand is read
+as its bits at its own width: a wider C value (an `undefined3` held in an
+`unsigned int`, a sign-extended `char`) gives only its own bytes, and a
+`float` or `double` operand (`CONCAT44(v17,v18)` of two float lanes) gives
+its encoding, not its value converted to an integer. Without them a body
+that prints `return CONCAT31((undefined3)(v >> 8),v <= 1);` did not compile.
+An x86 target's prelude includes `<immintrin.h>`, and an AArch64
+target's `<arm_neon.h>`, each only on a host of that family, so a fused
+vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are
+declared. `<immintrin.h>` reaches `<stdlib.h>` through `<mm_malloc.h>`,
+whose prototypes would collide with the recovered ones of the calls the
+header declares, so the prelude defines that header's include guard (GCC's
+`_MM_MALLOC_H_INCLUDED`, Clang's `__MM_MALLOC_H`) first. The C library
+functions the printer itself spells as calls, with no `CALL` behind them
+(`memset` for a zero fill and `memcpy` for a piece copy, the `abs`, `labs`,
+`strlen` and `strcpy` builtins), are declared per function:
+`callprototypes.rs (printed_library_calls)` finds them in the printed body,
+outside literals and comments, and `project.rs` adds each one's
+library declaration (`void *memset(void *, int, __SIZE_TYPE__);`) to the
+function's call declarations unless one of those already names it. The
+header keeps the binary's own declaration of such a name over the library
+one (`project.rs (build_header_with_names)`).
+`callprototypes.rs (declarations)` declares a called function only when its
+prototype is locked, with one exception: a callee the image defines without a
+symbol prints under the name unlace made up for it (`sub_11b0`, `FUN_001011b0`),
+which no header can declare, so it is declared even unlocked, with the
+prototype its calls in the function give it (`call_site_prototype`: one
+parameter per argument the first of the calls passing the most passes, at that
+argument's type, and the type of the result of the first call that has one,
+or `void`), so every call of it in one function declares the same thing. Calls in
+two functions can still recover different prototypes; the header then has a
+comment for the name instead of an `extern`. A header that also prints that
+function's own prototype keeps it instead.
+
+The non-printer half of
 the export (section enumeration, one-instruction disassembly, raw image
 bytes, named data symbols for the `.asm`/`README.md` artifacts) lives on the
 console engine, `crates/unlace-console/src/engine.rs
@@ -4816,7 +4945,9 @@ directly at another start, width or type — `sigemptyset((sigset_t
 an `unsigned int *` use would change what a compare on the direct read means once
 the header declares the global; and for a pointer to code. An `undefinedN` direct
 read is accepted against an unsigned integer of the same size, since that is the
-C type the export's prelude defines it as. A `void *` constant needs one more
+C type the export's prelude defines it as, and an unknown read or pointee is
+the same object as the type the surface declares it as (`spelled_alike`: a
+one-byte unknown is `char` under `realtypes`). A `void *` constant needs one more
 thing: the declared object's pointer must convert to `void *` exactly as the
 cast did, which C does for an argument (including a `void *` operand of a
 `repstring` copy, fill or compare builtin, 03-ssa §3.5), a returned value, a copy
@@ -5340,6 +5471,31 @@ display only: the IR keeps the user-op, so every rule that keys on its index
 is unaffected. Changes 0/675 datatest assertions; the stage test
 `gh9184-x86-fma-ymm256.xml` now accepts either spelling of its FMA sanity
 check. Pinned by `tests/stages/avxintrinsics.toml`.
+
+The legacy (non-VEX) SSE instructions the spec lifts to user-ops carry the bare
+mnemonic, with no extension suffix: `divps`, `maxpd`, `sqrtps`, `movmskps`,
+`packsswb`, `paddusb`, `pmaddwd`, `pshufhw`, `roundps`, `blendvps`, `dpps` and
+the rest of `avxintrin.rs (legacy_sse)`. Each prints as its 128-bit intrinsic
+(`_mm_div_ps`, `_mm_movemask_ps`, `_mm_subs_epu8`, `_mm_madd_epi16`), as IDA
+9.5 prints them. The spec passes the destination register first in the unary
+and immediate forms (`XmmReg1 = sqrtps(XmmReg1, XmmReg2)`,
+`Reg32 = movmskps(Reg32, XmmReg2)`, `pshufhw(XmmReg1, src, imm8)`), though the
+instruction does not read it, so the intrinsic drops that argument:
+`_mm_sqrt_ps(src)`, `_mm_movemask_ps(src)`, `_mm_shufflehi_epi16(src, imm8)`.
+The MMX forms of the same mnemonics (an 8-byte result) name other intrinsics
+(`_mm_madd_pi16`) and keep their SLEIGH name, as do the scalar rounds, which
+read a 4- or 8-byte memory operand. Without the rename, a recompiled body
+called `divps` or `movmskps`, which no header declares. `psllw` and `psraw`
+shift by a register or memory count (`_mm_sll_epi16`, `_mm_sra_epi16`) or by
+an immediate, which the spec passes as an 8-byte constant and the intrinsic
+takes as its constant count (`_mm_slli_epi16(x, 3)`, `_mm_srai_epi16`). The
+spec writes `pavgb` and `pavgw` lane by lane (`XmmReg1[0,8] =
+pavgb(XmmReg1[0,8], XmmReg2[0,8])`, sixteen or eight calls), so lanefuse
+(`lanefuse.rs (fuse_userop_lanes)`) first rebuilds an instruction whose calls of
+one user-op cover the 16 bytes of one register, lane after lane, from matching
+slices of the same two sources, into one call on the whole registers, which
+then prints as `_mm_avg_epu8` or `_mm_avg_epu16`. A lone 1- or 2-byte lane
+and the MMX forms (8 bytes in all) keep the SLEIGH name.
 
 Not done (the rest of IDA's avxlifter): compress (the spec's compress call omits the source vector), gather and
 scatter (the spec's calls omit the base address and scale), BF16 (`vdpbf16ps`

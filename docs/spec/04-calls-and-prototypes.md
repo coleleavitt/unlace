@@ -2364,6 +2364,24 @@ classified:
   that fail realism but are function inputs stay *inactive* (maybe a
   pass-through parameter); everything else is no-use.
 
+  (unlace `piecewithin`) A PIECE wider than the trial is followed into
+  whichever piece holds the trial's bytes whole, at the trial's offset in it.
+  Upstream follows a piece only when the whole piece fits in the trial, and
+  otherwise fails the trial. A 16-byte XMM register joined at a loop head is
+  built from a 12-byte low piece and a 4-byte high piece, so the 8-byte
+  `XMM0_Qa` return trial of `float f(..) { for (..) m += x[i]; m /= n; ..
+  return m; }` at gcc -O0 failed, and the function printed `void`. The trial's
+  offset in a piece is carried back through a MULTIEQUAL, an INDIRECT and a
+  same-size COPY, whose inputs hold the same bytes; upstream restarts it at 0
+  there, so a PIECE further back would test the wrong bytes. The walk
+  `condexeret` makes to decide on its retry (chapter 04's conditional-execution
+  retry) keeps upstream's test: the retry re-judges only the function inputs
+  that walk recorded, so it may be scheduled only where the upstream walk
+  failed at nothing else. Following the piece there let libgcc's
+  `__sfp_handle_exceptions` behind a threaded merge
+  (`tests/stages/condexeret.toml`, `comp`) return the `xmm0` it leaves as it
+  came in when none of its exception bits is set.
+
   "Only role" is judged by `funcdata_varnode.rs (Funcdata::only_op_use)`, which
   walks every descendant of the value and classifies each use. A branch, a LOAD,
   a STORE, a non-matching call or a persistent output all mean *not exclusively
@@ -2714,7 +2732,19 @@ classified:
   holds an earlier call's result there. With `armfloatargs` on, the paths that
   skip a conditional return are also walked, separately, for that option's leaf
   rule alone; no answer described here reads them. A proven-dead register trial
-  is scored `no-use` like any other definitely-unused trial.
+  is scored `no-use` like any other definitely-unused trial, except at a call the
+  caller set up as variadic (SysV `xor %eax,%eax` before that call;
+  `crates/unlace-bandb/src/p4_calls/varargkilledhole.rs (is_hole)`; a function
+  that tests the vector-register count itself makes none of its calls variadic
+  here, although `calleereadarg` leaves every call of it alone), where an
+  unlocked general-purpose register trial is scored inactive instead (as is one
+  `checkInputTrialUse` would score `no-use` for an unrealistic ancestor). There a
+  named parameter a static callee never reads (clang folds glibc's fortified
+  `sprintf(s, objsz, fmt, ...)` copy's constant `fmt` into its body) is a hole
+  before the variadic values, and `forceNoUse` would otherwise end the list at it:
+  `sprintf(r,9)` dropped `~crc`. As an inactive trial the hole is filled when a
+  later register is active, within the two-slot chain limit, giving
+  `sub_1290(p,9,v4,~v5)` as IDA prints it.
 
   The same walk records a second, narrower fact for `argclobber` to read: for
   each terminator that leaves the callee, what was written on the way to it, and
@@ -4452,6 +4482,28 @@ by-name lookup: on a front-end that resolves register names by asking a host,
 asking for a name the language does not define is an error the host reports
 (§0's probe seam), and every non-x86 language would take that path on every
 decoded prototype.
+
+(unlace) A second addition at model-decode time: the **x86-64 `long double`
+return** (`crates/unlace-bandb-base/src/p4_calls/x87sysvreturn.rs (output)`). The
+System V AMD64 psABI returns a value of class X87 on top of the x87 stack, but
+the vendored x86-64 `<output>` lists name only `XMM0`/`XMM1` and `RAX`/`RDX`.
+Return recovery never offered `ST0`, so `long double sum(..)` printed `void`
+and dead-code removal took every operation that computed the result. An
+`<output>` list with float `XMM0_Qa` and `XMM1_Qa` entries and no `ST0` entry,
+on a language whose `ST0` is the ten-byte x87 register, gains a
+`<pentry minsize="10" maxsize="10" metatype="float">` for `ST0` after its last
+`<pentry>`. Only the System V convention returns floats in that pair. The
+Microsoft x64 models (`x86-64-win.cspec`, and `MSABI` in `x86-64-gcc.cspec`)
+return a float in `XMM0` alone and never in `ST0`: MSVC's `long double` is a
+`double`, and mingw-w64 returns its 80-bit one through a hidden pointer, so
+those models are left alone. The trial is used only where a value reaches `ST0` at a return;
+`x87depth` retires it where the x87 stack is provably empty there (on x86-64 a
+call nothing on the caller's side pops a value from is taken to leave the stack
+empty, so `ST0` left over from a call or from a `-fzero-call-used-regs` clear is
+not a result), and
+`x87return` types the value as the ten-byte float. The i386 specs already list
+`ST0` and are left alone. Only the callee side is covered: calls do not kill
+`ST0`, so a caller does not yet read a `long double` callee's result.
 
 ### The spacebase placeholder
 
@@ -8693,6 +8745,108 @@ accessor print `void` with the option off and return the cell with it on; with
 `option sourcelang c` they print `void` at the default; `void ensure(void) {
 if (!g) g = make(); }` stays `void` in every pass.
 
+### (unlace) `allocreturn` — an allocation that escapes only through the RETURN
+
+(unlace) `crates/unlace-bandb/src/p4_calls/allocreturn.rs` takes a return
+trial that upstream refuses because the value comes straight from a call
+(`ancestorOpUse`) or is loaded and stored through (`onlyOpUse`):
+
+```text
+int *f(int n) { int *p = malloc((n + 1) * 4); ...fill p[i]...; return p; }
+```
+
+`malloc`'s result is still in `rax` at the `ret`, and upstream printed `void
+f(int n)`; a caller decompiled with it (`voidret`, `callerreads`) settles it,
+but a function inlined into every caller, or decompiled alone, stayed `void`
+and the recompiled callers read garbage.
+
+In `ActionReturnRecovery`, beside `passthrough` and `cachereturn`, a trial in
+an output register of the model whose output is not locked is marked active
+when, at every live RETURN, every value reaching the trial's input through
+MULTIEQUAL, COPY and an INDIRECT that does not create it is the output of a
+CALL to a C allocator or `operator new` (`malloc`, `calloc`, `realloc`,
+`reallocarray`, `aligned_alloc`, `memalign`, `valloc`, `pvalloc`, `strdup`,
+`strndup`, `_Znwm`, `_Znam` and their nothrow forms, with or without a Mach-O
+underscore), and no value derived from that output escapes. Derived values are
+followed through COPY, MULTIEQUAL, CAST, an INDIRECT it is the input of, the
+pointer sums (INT_ADD, INT_SUB, PTRADD, PTRSUB), extensions and pieces
+(INT_ZEXT, INT_SEXT, SUBPIECE, PIECE) and the integer arithmetic of a
+strength-reduced loop (INT_MULT, INT_2COMP, INT_NEGATE, INT_AND, INT_OR,
+INT_XOR and the shifts: clang's in-place reversal `bi[index - i - 1]` walks
+`p * -1`); a derived value may address a LOAD or STORE, be compared or
+branched on, feed a flag (INT_CARRY, INT_SCARRY, INT_SBORROW, the parity
+POPCOUNT, LZCOUNT), or reach a RETURN. A STORE of it as the value, a copy of
+it into a global (heritage turns a store to a fixed address into one: the list
+node a `void push(const void *item)` links in through `head = n;`), a call
+argument, or any other reader is an escape and declines the trial, as does a
+walk over 4096 Varnodes.
+
+A block whose pointer is never stored, passed or freed must reach someone or
+it leaks, and compilers delete an allocation whose pointer never escapes, so
+one that survives to the RETURN in the return register was returned. This is
+a fix, not a reading: it has no option.
+
+### (unlace) `leavereturn` — gcc -O0's `call g; leave; ret` returns `g`'s result
+
+(unlace) `crates/unlace-bandb/src/p4_calls/leavereturn.rs` takes a return
+trial that upstream refuses because the value is a call's result. `call g;
+ret` is both `void f(void) { g(); }` and `T f(void) { return g(); }`, so
+without a caller (`voidret`, `callerreads`) bash's `command_errstr`, `return
+(gettext (cmd_error_table[code]));` at gcc -O0, printed `void` and dropped the
+string. gcc -O0 separates the two: a `void` function ends its body with a
+`nop` before the epilogue (`call g; nop; leave; ret`), one that returns the
+call's value does not (`call g; leave; ret`).
+
+In `ActionReturnRecovery`, after `allocreturn`, a trial in an output register
+of the model whose output is not locked is marked active when, at every live
+RETURN, the value reaching the trial's input through COPY and an INDIRECT that
+does not create it is the output of a CALL whose callee declares a
+non-`void` output in exactly the trial's storage, and the image's bytes are a
+direct call (`e8 rel32`, or `ff 15 disp32` under `-fno-plt`), then `leave`
+(`c9`) and the RETURN's `ret` (`c3`), with no byte between. Only `leave`
+counts: clang -O0 ends with `add $N,%rsp; pop %rbp; ret` for both sources, and
+gcc's `pop %rbp; ret` (a frame it did not adjust) is not read either. The
+`nop` is the compiler's own mark, so this is a fix with no option; a `void`
+gcc -O0 wrapper of `strcpy` keeps its `void`.
+
+### (unlace) `movereturn` — a register move into `rax` that reaches the RETURN
+
+(unlace) `crates/unlace-bandb/src/p4_calls/movereturn.rs` takes a return
+trial that upstream refuses because the value is a parameter moved into the
+return register and also used to address memory. mbpp's `int *func0(..., int
+res[], ...)` at gcc -O1 starts `mov %r8,%rax` and addresses `res` through
+`rax` in its second loop; `_stpcpy` at gcc -O2 returns `dest` on its empty
+path as `mov %rdi,%rax; movb $0,(%rax); ret`. `ancestorOpUse` follows the COPY
+back to the incoming register, `onlyOpUse` finds it addressing a STORE, and
+upstream printed `void` (so does Ghidra).
+
+On x86 `rax` carries no argument, and a compiler that holds a pointer in
+`rdi` or `r8` addresses through that register; a copy into `rax` kept to the
+`ret` is there because the function returns it. In `ActionReturnRecovery`,
+after `leavereturn`, a trial in an output register of the model whose output
+is not locked is marked active when, through MULTIEQUAL, an INDIRECT that
+does not create it, and the PIECE (past its constant pieces) and SUBPIECE that
+move bytes rather than compute them, every value reaching the trial at the live
+RETURNs is written by
+the function (an input or an INDIRECT creation refuses, so does the `int` a
+call to `puts` leaves under the upper half of `rax` the call killed), and at
+least one is a COPY whose instruction is a 64-bit `mov` between
+general-purpose registers with `rax` as its destination (REX.W `89 /r` or
+`8b /r`, ModRM mode 3, REX not extending the destination), and whose value is
+used as a pointer only: it, or a sum or scale-1 index (`[rax+rdx*1]`) computed
+from it, addresses at least one LOAD or STORE, and every other reader is a
+RETURN, MULTIEQUAL, COPY or an INDIRECT it is the input of; a compare, a value
+stored or a call argument refuses. The other values may be anything the
+function computes: `_stpcpy`'s loop path returns `&dest[i]`. A 32-bit `mov
+%esi,%eax` is not read: clang -O1 zero-extends a loop bound that way in
+`float func0(float numbers[], int size)`, leaves it in `rax`, and returns in
+`xmm0`. A load into `rax` is not a move,
+which keeps gcc -O0's `mov -0x8(%rbp),%rax; movb $0,(%rax)` in `void`
+functions `void`; so is an address `lea` or `imul` leaves in `rax` (a `void
+fill(struct ent *t, ...)` that stores through `&t[i * j]` stays `void`, where
+IDA returns the pointer). This rests on the instruction the compiler chose, so
+it is a fix with no option.
+
 ### (unlace) A declared value forwarded in its own register to a variadic call (`varargforward.rs`)
 
 (unlace) The forwarded-value rule
@@ -11061,6 +11215,27 @@ stage-test bytechunk); `off` keeps the faithful concatenation. Pinned by
 `tests/stages/gobool-c-default.toml` (the same bytes on a C image under the
 shipped `auto`).
 
+C compilers leave the same shape at any return width, so the concatenation is
+`PIECE(staleN-1, low1)` of whatever width the RETURN reads. It may reach the
+RETURN, or an input of the phi the RETURN reads, through a `COPY` or as the
+`ZEXT` to the 8-byte register of a 32-bit write. gcc -O3's `setle %al` over a
+count still in `%eax` is `PIECE(stale3, bool1)`, printed as
+`return CONCAT31((undefined3)(v >> 8),v <= 1);` from an `unsigned int`
+function. clang's `mov $1,%al` into a register it never cleared is the
+concatenation over a constant, `PIECE(stale7, 1)`, which the rules may fold to
+`(x & 0xffffffffffffff00) | 1`. Such a constant low byte (`0` or `1`) is
+narrowed to the constant only when another RETURN of the function returns a
+boolean over stale bytes too (or the rule has already narrowed one), since
+nothing else says the high bytes are stale. A zero-extended comparison, also
+the concatenation over the constant 0 that `xor %eax,%eax; setle %al` leaves,
+is no such evidence: gcc -O2 compiles `long f(long x, long c) { if (c) return
+(x & ~0xff) | 1; return x < 5; }` to those two instructions and `xor
+%dil,%dil; or $1,%rdi`, and those high bytes are the value. A concatenation
+over another constant high part is a value and is left alone, and so is one
+over a high part computed from constants only (`SUBPIECE(0:8, 1)` before the
+folding rules reach it) until it folds. With every return narrowed, the return
+type recovers as `bool`.
+
 **(unlace) Taint from an input source to a command sink — `option taintcheck`, default off, `crates/unlace-bandb/src/p4_calls/taintcheck.rs`.** A report-only check, ported from the archived research decompiler's `propagate_taint`. The return value of a call to a listed input source (`recv`, `recvfrom`, `read`, `fread`, `fgets`, `getenv`, `gets`) is tainted. Taint then flows forward over the live ops, flow-insensitively: an op with any tainted input taints its output, and each tainted value keeps the first source it traces to, bounded at 64 rounds. A call to a listed command sink (`system`, `popen`, `execl`, `execle`, `execlp`, `execv`, `execve`, `execvp`) that takes a tainted argument gets a warning comment at the call from `ActionPrototypeWarnings`, the same point as the x87depth warnings. Slot 0 of a CALL is the target address and is never an argument. The pure reachability core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a buffer an input call fills is not tainted, and a hit is a candidate for review rather than a proven flow. The check changes no code or type, only adds warnings, so it is off in the aggressive preset and listed as unevaluated in `modes.rs`.
 
 **(unlace) Constant-time violation check — `option ctcheck`, default off, `crates/unlace-bandb/src/p4_calls/ctcheck.rs`.** A report-only check, modelled on the archived research decompiler's `ct_violation.rs`. The secret sources are the function's parameters whose name contains `key`, `secret`, `nonce` or `priv` (case-insensitive), plus any parameter names listed in the option value (`option ctcheck iv,token`; a list implies `on`). Each seed is the parameter's entry varnode, found with `find_input` at the prototype's address and size. Taint then flows forward over the live ops exactly as in `taintcheck`, bounded at 64 rounds. A tainted value at a sink gets a warning comment from `ActionPrototypeWarnings`, after `taintcheck`: input 1 of a `CBRANCH` (a secret-dependent branch), input 1 of a `LOAD` or `STORE` (a secret-dependent memory address), or input 1 of `INT_LEFT`, `INT_RIGHT` or `INT_SRIGHT` (a secret-dependent shift amount). The pure core (`reach`) is unit-tested over abstract varnodes; `findings` adapts a `Funcdata`. Memory is not modelled, so a secret stored and read back is not followed, and a hit is a candidate for review rather than a proven timing leak. The check changes no code or type, only adds warnings, so it is off in the aggressive preset.
@@ -11140,7 +11315,14 @@ before the offset COPYs, turns those COPYs into indirect creations of it, and
 feeds every write of each pointer value to its field from one new indirect
 creation of it per field, so the `va_list` keeps every later reader. `last` is the prototype's parameter
 `gp_offset/8 + (fp_offset-48)/16 - 1`, or, before a prototype exists and with
-no named float argument, the integer argument register `gp_offset/8 - 1`. The
+no named float argument, the integer argument register `gp_offset/8 - 1`. When
+the body never reads that register (clang folds a constant named argument of a
+static variadic function into its body), the register's input is created for
+`va_start` to read, as `va_start(ap, last)` does in C, so the function's own
+input recovery keeps every named parameter and the unread ones before it
+(`inputparamgap`): `sub_1260(unsigned long a0,...)` with `va_start(v1)` becomes
+`sub_1260(a0,a1,a2,...)` with `va_start(v1,a2)`
+(`crates/unlace-bandb/src/p4_calls/vastart.rs (unread_last_named)`). The
 save area's slots lose their address-forced liveness and local mapping (as the
 stack-guard strip does for the canary slot), so dead-code removes the spills
 and the `al` test, and an unlocked prototype is marked variadic. Lua 5.4

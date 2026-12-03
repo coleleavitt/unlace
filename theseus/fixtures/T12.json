@@ -1,0 +1,27 @@
+[
+  {
+    "thread": "T12",
+    "root_cause": "Functions returning a pointer printed `void` when upstream's ancestorOpUse/onlyOpUse refused the value at the RETURN. Three shapes were affected: a malloc'd buffer (the allocreturn escape walk treated clang's strength-reduced INT_MULT and a dead INT_CARRY as escapes), gcc -O0 `return g(..);` (`call g; leave; ret`), and a pointer parameter moved into rax and also used to address memory (`mov %r8,%rax` / `mov %rdi,%rax; movb $0,(%rax)`).",
+    "case_id": "humaneval/005-c-clang-O2"
+  },
+  {
+    "thread": "T12",
+    "root_cause": "Functions returning a pointer printed `void` when upstream's ancestorOpUse/onlyOpUse refused the value at the RETURN. Three shapes were affected: a malloc'd buffer (the allocreturn escape walk treated clang's strength-reduced INT_MULT and a dead INT_CARRY as escapes), gcc -O0 `return g(..);` (`call g; leave; ret`), and a pointer parameter moved into rax and also used to address memory (`mov %r8,%rax` / `mov %rdi,%rax; movb $0,(%rax)`).",
+    "case_id": "humaneval/084-c-clang-O1"
+  },
+  {
+    "thread": "T12",
+    "root_cause": "Functions returning a pointer printed `void` when upstream's ancestorOpUse/onlyOpUse refused the value at the RETURN. Three shapes were affected: a malloc'd buffer (the allocreturn escape walk treated clang's strength-reduced INT_MULT and a dead INT_CARRY as escapes), gcc -O0 `return g(..);` (`call g; leave; ret`), and a pointer parameter moved into rax and also used to address memory (`mov %r8,%rax` / `mov %rdi,%rax; movb $0,(%rax)`).",
+    "case_id": "decbench/O0/bash/bash/command_errstr"
+  },
+  {
+    "thread": "T12",
+    "root_cause": "Functions returning a pointer printed `void` when upstream's ancestorOpUse/onlyOpUse refused the value at the RETURN. Three shapes were affected: a malloc'd buffer (the allocreturn escape walk treated clang's strength-reduced INT_MULT and a dead INT_CARRY as escapes), gcc -O0 `return g(..);` (`call g; leave; ret`), and a pointer parameter moved into rax and also used to address memory (`mov %r8,%rax` / `mov %rdi,%rax; movb $0,(%rax)`).",
+    "case_id": "mbpp/105-c-gcc-O1"
+  },
+  {
+    "thread": "T12",
+    "root_cause": "Functions returning a pointer printed `void` when upstream's ancestorOpUse/onlyOpUse refused the value at the RETURN. Three shapes were affected: a malloc'd buffer (the allocreturn escape walk treated clang's strength-reduced INT_MULT and a dead INT_CARRY as escapes), gcc -O0 `return g(..);` (`call g; leave; ret`), and a pointer parameter moved into rax and also used to address memory (`mov %r8,%rax` / `mov %rdi,%rax; movb $0,(%rax)`).",
+    "case_id": "exebench/test_real-1050-_stpcpy.gcc-O2"
+  }
+]

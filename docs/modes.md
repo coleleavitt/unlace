@@ -331,7 +331,9 @@ unreferenced `push ebp; mov ebp,esp` functions that IDA left unexplored.
 `unlace modes` and the console's `mode fast` still list the five overrides
 above; the exception belongs to the file front end, which knows the format.
 Loader symbols, architecture context, import naming, explicit function/address
-selection, and all shipped per-function transforms remain active.
+selection, and all shipped per-function transforms remain active. So does the
+unwind-extent no-return rule (`noreturnfde`), which needs no Listing: a stripped
+Rust program's panic helpers stay no-return under `fast`.
 
 The broken metadata-only fast policy completed quickly precisely because it did
 not discover the private PE's internal program. The corrected `--mode fast`

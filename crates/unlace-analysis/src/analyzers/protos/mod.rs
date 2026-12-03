@@ -525,6 +525,158 @@ const CXX_ALLOC: &[(&str, Sig)] = &[
     ),
 ];
 
+/// The out-of-line `std::string` (`std::__cxx11::basic_string<char>`) members
+/// libstdc++ exports and inlined string code calls, by LP64 mangled name, each
+/// with its implicit `this` as parameter 0. Seeded while `cppsig` is on.
+///
+/// An import has no body, so without a declaration its arguments come from the
+/// caller's data flow alone, and that drops a live one: g++ loads the length it
+/// passes to `_M_append` before its `max_size() - size() < n` length check, so
+/// the register also feeds a branch and `onlyOpUse` refuses it, printing
+/// `_M_append(&s, p)`. `cppsig` cannot supply these: it reads only defined
+/// symbols, and a nested `basic_string<…>::` name does not say whether a `this`
+/// is there. These declarations are libstdc++'s own (`basic_string.h`,
+/// `basic_string.tcc`); `basic_string &` and `size_type &` are pointers at the
+/// ABI level, and a member taking a `char` by value is left out (no `Ty` for it).
+const CXX_STRING: &[(&str, Sig)] = &[
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7reserveEm",
+        Sig {
+            ret: Ty::Void,
+            params: &[Ty::VoidPtr, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7reserveEv",
+        Sig {
+            ret: Ty::Void,
+            params: &[Ty::VoidPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_appendEPKcm",
+        Sig {
+            ret: Ty::VoidPtr,
+            params: &[Ty::VoidPtr, Ty::CharPtr, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_createERmm",
+        Sig {
+            ret: Ty::CharPtr,
+            params: &[Ty::VoidPtr, Ty::VoidPtr, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_mutateEmmPKcm",
+        Sig {
+            ret: Ty::Void,
+            params: &[Ty::VoidPtr, Ty::Size, Ty::Size, Ty::CharPtr, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE10_M_replaceEmmPKcm",
+        Sig {
+            ret: Ty::VoidPtr,
+            params: &[Ty::VoidPtr, Ty::Size, Ty::Size, Ty::CharPtr, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_assignERKS4_",
+        Sig {
+            ret: Ty::Void,
+            params: &[Ty::VoidPtr, Ty::VoidPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE8_M_eraseEmm",
+        Sig {
+            ret: Ty::Void,
+            params: &[Ty::VoidPtr, Ty::Size, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE4swapERS4_",
+        Sig {
+            ret: Ty::Void,
+            params: &[Ty::VoidPtr, Ty::VoidPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6appendEPKc",
+        Sig {
+            ret: Ty::VoidPtr,
+            params: &[Ty::VoidPtr, Ty::CharPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6appendEPKcm",
+        Sig {
+            ret: Ty::VoidPtr,
+            params: &[Ty::VoidPtr, Ty::CharPtr, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6assignEPKc",
+        Sig {
+            ret: Ty::VoidPtr,
+            params: &[Ty::VoidPtr, Ty::CharPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6insertEmPKc",
+        Sig {
+            ret: Ty::VoidPtr,
+            params: &[Ty::VoidPtr, Ty::Size, Ty::CharPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7replaceEmmPKcm",
+        Sig {
+            ret: Ty::VoidPtr,
+            params: &[Ty::VoidPtr, Ty::Size, Ty::Size, Ty::CharPtr, Ty::Size],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7compareEPKc",
+        Sig {
+            ret: Ty::Int,
+            params: &[Ty::VoidPtr, Ty::CharPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7compareERKS4_",
+        Sig {
+            ret: Ty::Int,
+            params: &[Ty::VoidPtr, Ty::VoidPtr],
+            vararg: -1,
+        },
+    ),
+    (
+        "_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE4findEPKcmm",
+        Sig {
+            ret: Ty::Size,
+            params: &[Ty::VoidPtr, Ty::CharPtr, Ty::Size, Ty::Size],
+            vararg: -1,
+        },
+    ),
+];
+
 /// Build the unlace [`Datatype`] for a [`Ty`] using the architecture's type factory.
 fn build_ty(
     t: Ty,
@@ -1031,6 +1183,16 @@ impl AnalysisPass for LibProtoPass {
                 unlace_decomp::loadoptions::nameladder_enabled(),
             );
             seed_resolved_prototypes(&mut out, &imports, CXX_ALLOC, types, word_size, L);
+            seed_named_prototypes(
+                &mut out,
+                &present,
+                CXX_STRING,
+                types,
+                word_size,
+                L,
+                unlace_decomp::loadoptions::nameladder_enabled(),
+            );
+            seed_resolved_prototypes(&mut out, &imports, CXX_STRING, types, word_size, L);
         }
         out.c_runtime_imports = crate::loader::pe_iat::c_runtime_import_names(ctx.bytes);
         out

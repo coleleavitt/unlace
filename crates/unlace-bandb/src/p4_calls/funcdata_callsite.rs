@@ -380,10 +380,18 @@ pub fn check_input_trial_use(
             };
             crate::calleedeadarg::trial_is_dead_in_callee(data, idx, slot, &trial_addr, trial_size)
         } {
-            data.get_call_specs_mut(idx)
+            // (unlace) `varargkilledhole`: at a variadic call the dead slot is a
+            // hole before the variadic values, not the end of the list.
+            let hole = crate::varargkilledhole::is_hole(data, idx, i);
+            let trial = data
+                .get_call_specs_mut(idx)
                 .get_active_input()
-                .get_trial_mut(i)
-                .mark_no_use();
+                .get_trial_mut(i);
+            if hole {
+                trial.mark_inactive();
+            } else {
+                trial.mark_no_use();
+            }
         } else if {
             let t = data.get_call_specs(idx).active_input().get_trial(i);
             (t.get_size() == 8 && counted.contains(t.get_address()))
@@ -480,6 +488,12 @@ pub fn check_input_trial_use(
                         .is_some()
             } {
                 // Not likely a parameter but maybe
+                data.get_call_specs_mut(idx)
+                    .get_active_input()
+                    .get_trial_mut(i)
+                    .mark_inactive();
+            } else if crate::varargkilledhole::is_hole(data, idx, i) {
+                // (unlace) `varargkilledhole`: a hole of a variadic call.
                 data.get_call_specs_mut(idx)
                     .get_active_input()
                     .get_trial_mut(i)

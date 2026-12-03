@@ -110,6 +110,7 @@ pub mod rustfmtresult;
 pub mod rustfmtstr;
 pub mod rustfmtwrite;
 pub mod rustfuncptr;
+pub mod rustgotoblocks; // (unlace) labeled blocks and loops for the gotos of a Rust render
 pub mod rustintegers;
 mod rustoption;
 pub mod rustptradd;

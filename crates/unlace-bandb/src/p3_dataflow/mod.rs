@@ -5,6 +5,7 @@
 
 pub mod coreaction_early;
 pub mod deflattenreport;
+pub mod floatpoolconst; // (unlace) read-only float literals fold to their value
 #[cfg(test)]
 mod globalarrayanchor_tests;
 pub mod globalcallstore;

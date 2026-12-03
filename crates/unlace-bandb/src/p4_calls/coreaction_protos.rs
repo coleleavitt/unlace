@@ -2401,6 +2401,21 @@ impl Action for ActionReturnRecovery {
                 };
                 if crate::passthrough::returns_tail_result(data, vn, &taddr, tsize)
                     || crate::cachereturn::returns_cached(data, &return_ops, slot, &taddr, tsize)
+                    || crate::allocreturn::returns_alloc(data, &return_ops, slot, &taddr, tsize)
+                    || crate::leavereturn::returns_call_result(
+                        data,
+                        &return_ops,
+                        slot,
+                        &taddr,
+                        tsize,
+                    )
+                    || crate::movereturn::returns_moved_value(
+                        data,
+                        &return_ops,
+                        slot,
+                        &taddr,
+                        tsize,
+                    )
                 {
                     active.get_trial_mut(i).mark_active();
                     self.base.count += 1;

@@ -418,6 +418,43 @@ fn values_left_by_calls_at_different_addresses_are_different_values() {
 }
 
 #[test]
+fn loads_into_temporaries_are_judged_by_their_load() {
+    let mut fd = build_fd();
+    let bl = new_block(&mut fd, 0x100);
+    let spc = fd.new_constant(8, 2);
+    let ptr = input(&mut fd, "ram", 0x38, 8);
+    let load = |fd: &mut Funcdata, at: u64, temp: u64| {
+        op(
+            fd,
+            bl,
+            at,
+            OpCode::CPUI_LOAD,
+            &[spc, ptr],
+            ("unique", temp, 1),
+        )
+    };
+    let recorded_load = load(&mut fd, 0x200, 0x300);
+    let other_load = load(&mut fd, 0x300, 0x300);
+    let twice_a = load(&mut fd, 0x400, 0x400);
+    load(&mut fd, 0x400, 0x400);
+    let recorded = loaded_name(&fd, recorded_load).expect("a load into a temporary");
+    assert_eq!(
+        classify_input(&fd, recorded_load, &recorded, 1),
+        InputVerdict::Matches
+    );
+    assert_eq!(
+        classify_input(&fd, other_load, &recorded, 1),
+        InputVerdict::Differs,
+        "another load the restart names stably"
+    );
+    assert_eq!(
+        classify_input(&fd, twice_a, &recorded, 1),
+        InputVerdict::Unknown,
+        "one instruction loading the temporary twice names neither load"
+    );
+}
+
+#[test]
 fn a_phi_of_different_values_over_the_recorded_storage_is_withdrawn() {
     let mut fd = build_fd();
     let edi = input(&mut fd, "ram", 0x38, 4);
@@ -1082,6 +1119,58 @@ fn a_compare_of_a_widened_register_reads_the_narrow_register() {
         head_compare_operand(&fd, bl, cb, &ram(&fd, 0x38), 2),
         None,
         "four compared bytes extended from four bytes are not a two-byte value"
+    );
+}
+
+#[test]
+fn a_compare_of_a_sign_extended_loaded_byte_reads_the_load() {
+    // gcc -O0 `movzx eax, byte [rax] ; movsx eax,al ; cmp eax,5` over a `char`
+    // recorded as the loaded temporary: AL is the low byte of what the
+    // `movzx` extended into RAX.
+    let mut fd = build_fd();
+    let bl = new_block(&mut fd, 0x1000);
+    let spc = fd.new_constant(8, 2);
+    let ptr = free(&mut fd, "ram", 0x0, 8);
+    let loaded = op(
+        &mut fd,
+        bl,
+        0x0fe0,
+        OpCode::CPUI_LOAD,
+        &[spc, ptr],
+        ("unique", 0x300, 1),
+    );
+    let val = free(&mut fd, "unique", 0x300, 1);
+    op(
+        &mut fd,
+        bl,
+        0x0fe0,
+        OpCode::CPUI_INT_ZEXT,
+        &[val],
+        ("ram", 0x0, 8),
+    );
+    let al = free(&mut fd, "ram", 0x0, 1);
+    op(
+        &mut fd,
+        bl,
+        0x0ff0,
+        OpCode::CPUI_INT_SEXT,
+        &[al],
+        ("ram", 0x0, 4),
+    );
+    let eax = free(&mut fd, "ram", 0x0, 4);
+    op(
+        &mut fd,
+        bl,
+        0x0ff0,
+        OpCode::CPUI_INT_ZEXT,
+        &[eax],
+        ("ram", 0x0, 8),
+    );
+    let cb = cmp_jz(&mut fd, bl, 0x0);
+    let home = addr(&fd, "unique", 0x300);
+    assert_eq!(
+        head_compare_operand(&fd, bl, cb, &home, 1),
+        Some(HeadOperand::Value(loaded))
     );
 }
 

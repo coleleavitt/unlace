@@ -4949,7 +4949,10 @@ moves.
   (`seed_declared_libc_prototype`) is refused on ARM the same way. The signatures
   themselves are reduced from the platform's own C declarations (`gcc -aux-info`
   over the standard headers, GCC's builtin types for the FORTIFY `_chk` entry
-  points, the `<stdio.h>` `__REDIRECT` for the `__isoc99_*` aliases, and
+  points, the `<stdio.h>` `__REDIRECT` for the `__isoc99_*` aliases and, in
+  glibc 2.38's C2x mode, for the `__isoc23_*` ones (`__isoc23_strtol`,
+  `__isoc23_strtoul` and the `scanf`/`sscanf`/`fscanf` trio, each its base
+  function's signature unchanged, so the recompile header declares them), and
   `<cxxabi.h>`/`<unwind.h>` for the nine C++ exception-runtime entry points a
   landing pad calls: `__cxa_begin_catch`, `__cxa_end_catch`, `__cxa_throw`,
   `__cxa_rethrow`, `__cxa_allocate_exception`, `__cxa_free_exception`,
@@ -6827,7 +6830,14 @@ moves.
   `libproto` also parks `void *(size_t[, ...])` / `void(void *[, size_t])` on the
   imported Itanium allocation functions (`_Znwm`, `_Znam`, `_ZdlPv`, `_ZdlPvm`,
   their `nothrow_t` and `align_val_t` forms and the 32-bit `j` spellings), so a
-  `T *p = operator new(n)` no longer needs a cast. On an i386 System V ELF a
+  `T *p = operator new(n)` no longer needs a cast. It also parks libstdc++'s
+  own declarations, `this` first, on the out-of-line `std::string` members
+  inlined string code imports (`reserve`, `_M_append`, `_M_create`,
+  `_M_mutate`, `_M_replace`, `_M_assign`, `_M_erase`, `swap`, `append`,
+  `assign`, `insert`, `replace`, `compare`, `find`; LP64 `m` spellings): g++
+  loads the length it passes to `_M_append` before its `max_size() - size() <
+  n` check, so the register also feeds a branch, `onlyOpUse` refuses it, and
+  without a declaration the call printed `_M_append(&s, p)`. On an i386 System V ELF a
   defined function whose last instruction is `ret $4` pops a hidden struct-return
   pointer the mangled parameter list never spells, so a `void *rethidden`
   parameter is put in front (IDA's `func_has_stkframe_hole` test, read off the
@@ -15164,7 +15174,7 @@ indistinguishable from one the caller's own `--count` ended.
 ## 1.7 The no-return family
 
 Whether a call falls through decides the CFG of every caller, so no-return facts
-are program-prep facts, computed before any function is decompiled. Five analyzers
+are program-prep facts, computed before any function is decompiled. Six analyzers
 cooperate, each subsuming the last's blind spot; all of them emit the same
 `NoReturnFact` through the same commit arm (address-resolved
 `set_function_no_return`, §1.1), and the flow consequence — an artificial halt at
@@ -15398,6 +15408,68 @@ stripped x86-64 binaries and 110 stripped non-x86-64 binaries of the decbench
 corpus on which the Listing is built, the two tallies conclude the *same* 581
 callees no-return: the arm's entire marginal output there is decode-failure votes
 that never reach the threshold on their own.
+
+**(unlace) A function its own unwind extent closes is no-return — `option
+noreturnfde`, default on, `crates/unlace-analysis/src/analyzers/noreturn_fde/mod.rs
+(conclude)`.** GCC and LLVM emit nothing after a call they know does not return,
+so when such a call is a function's last act its `.eh_frame` FDE ends right after
+the call, and padding or the next function follows. `fdeflowbound` (chapter 02)
+already cuts the function's own flow there, but the fact stopped at the function:
+its callers still fell through after every call to it. On a stripped Rust ELF that
+is every panic, `unwrap`, bounds-check and allocation-failure helper, and the rules
+above miss all of them:
+
+- they are nameless, so the Known list does not name them;
+- the binary calls them through `.got` slots (`call [rip+slot]`, the slot an
+  `R_X86_64_RELATIVE` to the helper), and the Listing walk records no target for
+  such a call, so the propagation's last-instruction rule finds no terminal callee
+  and the tally finds no call sites (the slot proof in `listing/gotcall.rs` feeds
+  only the reference index of `unlace xrefs`);
+- the walk models `ud2` (which rustc's LLVM also places after some no-return
+  calls) as an unresolved computed jump, which both propagation rules read as
+  "returns";
+- `fast`, which `auto` picks for every input of 2 MiB or more, turns the Listing
+  off, so none of its consumers runs.
+
+The fall-through edge after each call ran into whatever code followed, and the
+structurer built loops and gotos out of it: bpf-linker's `sub_19d90` printed `if
+(a4) goto label_19da7; do { a0 = NULL; sub_27f78(); a2 = v2; label_19da7: ; } while
+(CARRY8(a2,a1));` where IDA prints `if (!a4 || CARRY8(a2,a1)) sub_27f78(0);`.
+
+The pass walks each single-function extent `fdeflowbound` bounds flow with (the
+`fdeinterior` bodies, an owner's extent run over the `.cold` tail that starts where
+it ends, withheld cold parts skipped) from its entry, decoding through the engine's
+translator. A path ends *closed* at a call whose fall-through is at or past the
+extent's end, at a call or jump to a no-return entry the load-time passes flagged,
+or at a call through a `.got` slot they flagged. A `ud2` ends a path without
+closing it; an `int3` continues to its fall-through and ends the path where that
+leaves the extent. A RETURN, a jump out of the extent to anything else (a tail call
+returns when its target does), any computed jump (the walk reads no jump tables),
+another instruction whose fall-through leaves the extent, or an undecodable byte
+answers "returns". The function is concluded no-return when no path answers
+"returns" and at least one closed. Go's `runtime.mcall` is left out, as
+`noreturn_propagate` leaves it out: it switches to the scheduler stack and never
+returns there, but its caller resumes when the goroutine is scheduled again. The
+rule reads what the compiler believed about the callee rather than the callee
+itself, so it is a judgement call with its own option.
+
+Most functions return, and a SLEIGH walk of every extent costs more than the rest
+of a `fast` load. So each extent is first swept linearly with the FLIRT length
+decoder (`crates/unlace-analysis/src/analyzers/flirt/flirtbranch.rs (decode)`),
+and one whose sweep meets a return opcode where an instruction starts is passed
+over without a walk. Only a return no path reaches makes that wrong, and the
+function is then merely left unconcluded. A sweep that meets an encoding the
+length decoder does not know (VEX, EVEX) leaves the decision to the walk.
+
+It needs no Listing, so it runs in every mode, `fast` included. It runs at the
+commit point, before the Listing consumers, and its conclusions join their terminal
+set (`noreturn_seed_addrs`), so the propagation builds on them when the Listing is
+built. It is a fixpoint of its own, because `fast` builds no Listing and runs no
+propagation: each round's conclusions join the no-return entries the next round's
+walks close paths at, and the rounds stop when one concludes nothing, so a caller
+that calls or tail-jumps to a function concluded here is concluded too. Each
+instruction is decoded once across the rounds. Go's `runtime.mcall` never joins
+them. x86 and x86-64 ELF only.
 
 **Propagation fixpoint** (angr; `noreturn_propagate`,
 `crates/unlace-analysis/src/analyzers/noreturn_propagate/mod.rs

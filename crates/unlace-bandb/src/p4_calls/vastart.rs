@@ -344,6 +344,38 @@ pub fn last_named(data: &Funcdata, named: int4, gp: int4) -> Option<VarnodeId> {
         .find_map(|size| data.vbank().find_input(size, &addr))
 }
 
+/// The input of the last named integer register when the body never reads it,
+/// created so `va_start` reads it, or `None` when the prototype is locked, a
+/// named argument is a float, or the register already has an input.
+///
+/// `gp_offset` says how many integer registers the named parameters take, but
+/// a named parameter the body never reads has no input, so the function's own
+/// input recovery stopped before it and the `...` began too early: clang folds
+/// a constant argument of a static variadic function (the fortified
+/// `sprintf(s, objsz, fmt, ...)` copy it emits once per caller) into the body,
+/// which then reads only `s`, and `sprintf(char *a0,...)` left the caller's
+/// fourth register, the first variadic value, outside every slot. Reading the
+/// register as `va_start`'s `last` operand, as C's `va_start(ap, last)` does,
+/// makes it an active input; the unread registers before it are filled in as
+/// parameters (`inputparamgap`).
+fn unread_last_named(data: &mut Funcdata, named: int4, gp: int4) -> Option<VarnodeId> {
+    if named == 0 || named != gp || data.get_func_proto().is_input_locked() {
+        return None;
+    }
+    let name = ["RDI", "RSI", "RDX", "RCX", "R8", "R9"].get(usize::try_from(gp - 1).ok()?)?;
+    let st = data
+        .get_arch()
+        .manage()
+        .register_lookup()?
+        .probe_register(name)?;
+    let addr = Address::new(st.space.clone()?, st.offset);
+    if data.has_input_intersection(8, &addr).unwrap_or(true) {
+        return None;
+    }
+    let vn = data.new_varnode(8, &addr, None);
+    data.set_input_varnode(vn).ok()
+}
+
 fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult<()> {
     use unlace_base::error::UnlaceError;
     let block = data
@@ -369,7 +401,7 @@ fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult
     data.op_set_input(ptr, off, 1)?;
     let ap = data.new_unique_out(sb_size, ptr)?;
     data.op_insert_before(ptr, first);
-    let last = last_named(data, m.named, m.gp);
+    let last = last_named(data, m.named, m.gp).or_else(|| unread_last_named(data, m.named, m.gp));
     let call = data.new_op(if last.is_some() { 3 } else { 2 }, at);
     data.op_set_opcode_code(call, OpCode::CPUI_CALLOTHER);
     let id = data.new_constant(4, crate::userop::BUILTIN_VA_START as uintb);

@@ -33,9 +33,14 @@
 //! * nothing outside the loop reads a value the body computes.
 //!
 //! A destination in the function's own frame (the stack pointer plus a
-//! constant) is declined: the builtin is placed after heritage, so the frame
-//! locations it writes would have no definition at it, and the merge could fold
-//! a value stored into the buffer after the copy into one held before it. A
+//! constant) is declined unless the count is a constant and every stack
+//! varnode overlapping the bytes written is guarded as below or defined after
+//! the loop: the builtin is placed after heritage, so a frame location heritage
+//! tracks there would have no definition at it, and the merge could fold a
+//! value stored into the buffer after the copy into one held before it. A
+//! buffer reached through LOADs and STOREs, and written directly only after
+//! the loop, has no such location. A destination on another spacebase (the
+//! constant base of a global address) has no frame offset and is declined. A
 //! frame location heritage already guards the element store with (an INDIRECT on
 //! the store and a phi in the head, for an address-taken local the destination
 //! might alias) is given an INDIRECT on the builtin instead, so a read of it
@@ -81,6 +86,7 @@
 
 use std::rc::Rc;
 use unlace_base::error::{UnlaceError, UnlaceResult};
+use unlace_base::space::AddrSpace;
 
 use unlace_base::types::{int4, uintb};
 use unlace_num::opcodes::OpCode::*;
@@ -387,10 +393,13 @@ fn match_rep(data: &Funcdata, head: BlockId) -> Option<Rep> {
     let stored = st.get_in(2)?;
     let width = size(data, stored)?;
     let dst = ptrs.iter().find(|(out, _, _)| *out == st_ptr)?;
-    if in_frame(data, dst.1) {
+    if dst.2 != width as u64 {
         return None;
     }
-    if dst.2 != width as u64 {
+    if in_frame(data, dst.1)
+        && (read_after(data, dst.0, [head, body])
+            || !frame_untracked(data, [head, body], dst.1, count_in, width, &memory))
+    {
         return None;
     }
     let element = match load {
@@ -401,7 +410,10 @@ fn match_rep(data: &Funcdata, head: BlockId) -> Option<Rep> {
             }
             let ld_ptr = copied(data, ld.get_in(1)?);
             let src = ptrs.iter().find(|(out, _, _)| *out == ld_ptr)?;
-            if src.2 != width as u64 || src.0 == dst.0 {
+            if src.2 != width as u64
+                || src.0 == dst.0
+                || (in_frame(data, src.1) && read_after(data, src.0, [head, body]))
+            {
                 return None;
             }
             Element::Copy {
@@ -451,6 +463,21 @@ fn match_rep(data: &Funcdata, head: BlockId) -> Option<Rep> {
     })
 }
 
+/// Is the loop's pointer `v` read outside the loop? Past a frame buffer it
+/// addresses the frame at a constant once the loop is a builtin placed after
+/// heritage, an access heritage never saw as one: gcc clears the tail of a
+/// struct that `rep stosq` does not reach with `movl $0,(%rdi)`, and the
+/// layout would cut the struct there.
+fn read_after(data: &Funcdata, v: VarnodeId, inside: [BlockId; 2]) -> bool {
+    data.vbank().get(v).is_some_and(|n| {
+        n.descend_iter().any(|r| {
+            op(data, r)
+                .and_then(|p| p.get_parent())
+                .is_none_or(|b| !inside.contains(&b))
+        })
+    })
+}
+
 /// Is `v` an address in the function's own frame: the stack pointer plus a
 /// constant, through copies?
 fn in_frame(data: &Funcdata, mut v: VarnodeId) -> bool {
@@ -475,6 +502,100 @@ fn in_frame(data: &Funcdata, mut v: VarnodeId) -> bool {
         }
     }
     false
+}
+
+/// The offset in `stack` of the frame address `v`: the incoming stack pointer
+/// plus constants, through copies, or `None`. A stack pointer the function
+/// adjusted is itself spacebase and is walked through to the incoming one;
+/// another spacebase (the constant base of a global address) is no frame.
+fn frame_offset(data: &Funcdata, stack: &Rc<AddrSpace>, mut v: VarnodeId) -> Option<u64> {
+    let sp = stack.get_spacebase(0).ok()?;
+    let mut offset = 0u64;
+    for _ in 0..16 {
+        let n = data.vbank().get(v)?;
+        let Some(def) = n.get_def() else {
+            let is_sp = n.is_spacebase()
+                && !n.is_constant()
+                && n.get_offset() == sp.offset
+                && n.get_size() as u32 == sp.size
+                && n.get_addr()
+                    .get_space()
+                    .zip(sp.space.as_ref())
+                    .is_some_and(|(a, b)| Rc::ptr_eq(a, b));
+            return is_sp.then_some(offset);
+        };
+        let d = op(data, def)?;
+        let next = d.get_in(0)?;
+        let literal = |slot: i32| d.get_in(slot).and_then(|k| constant(data, k));
+        let add = match d.code() {
+            CPUI_COPY | CPUI_CAST => 0,
+            CPUI_INT_ADD | CPUI_PTRSUB => literal(1)?,
+            CPUI_INT_SUB => literal(1)?.wrapping_neg(),
+            CPUI_PTRADD => literal(1)?.wrapping_mul(literal(2)?),
+            _ => return None,
+        };
+        offset = offset.wrapping_add(add);
+        v = next;
+    }
+    None
+}
+
+/// Can a frame fill or copy of `count` elements of `width` bytes at `dst`,
+/// done by the loop at `head` and `body`, be a builtin placed after heritage?
+/// Every stack varnode overlapping the bytes it writes must be a location
+/// heritage already guards the element store for (`memory`), or be defined
+/// after the loop: in a block `head` dominates, other than the loop's own.
+/// Then no direct read after the loop can see a value from before it (or the
+/// location's input), and the other accesses to those bytes are LOADs and
+/// STOREs, which the builtin's call flag keeps in order.
+fn frame_untracked(
+    data: &Funcdata,
+    [head, body]: [BlockId; 2],
+    dst: VarnodeId,
+    count: VarnodeId,
+    width: i32,
+    memory: &[VarnodeId],
+) -> bool {
+    let arch = data.get_arch();
+    let Some(stack) = arch.manage().get_stack_space().cloned() else {
+        return false;
+    };
+    let (Some(start), Some(count)) = (
+        frame_offset(data, &stack, dst),
+        copied_constant(data, count),
+    ) else {
+        return false;
+    };
+    let bits = 8 * stack.get_addr_size().clamp(1, 8) as u32;
+    let signed = |off: u64| ((off << (64 - bits)) as i64) >> (64 - bits);
+    let lo = signed(start) as i128;
+    let hi = lo + count as i128 * width as i128;
+    let guarded: Vec<(u64, i32)> = memory
+        .iter()
+        .filter_map(|&m| data.vbank().get(m))
+        .map(|m| (m.get_offset(), m.get_size()))
+        .collect();
+    data.vbank().iter_loc().all(|id| {
+        let Some(n) = data.vbank().get(id) else {
+            return true;
+        };
+        if n.is_constant()
+            || n.get_addr()
+                .get_space()
+                .is_none_or(|s| !Rc::ptr_eq(s, &stack))
+            || guarded.contains(&(n.get_offset(), n.get_size()))
+        {
+            return true;
+        }
+        let at = signed(n.get_offset()) as i128;
+        if at + n.get_size() as i128 <= lo || hi <= at {
+            return true;
+        }
+        n.get_def()
+            .and_then(|d| op(data, d))
+            .and_then(|d| d.get_parent())
+            .is_some_and(|b| b != head && b != body && data.bblocks_ref().dominates(head, Some(b)))
+    })
 }
 
 /// A new op of `code` over `inputs`, placed before `before`, with a fresh
@@ -580,6 +701,28 @@ fn rewrite(data: &mut Funcdata, rep: &Rep) -> UnlaceResult<()> {
         0,
         tail,
     )?;
+    if let Some(count) = copied_constant(data, rep.count_in) {
+        let src_in = match rep.element {
+            Element::Copy { src_in, .. } => Some(src_in),
+            _ => None,
+        };
+        let stack = data.get_arch().manage().get_stack_space().cloned();
+        for ptr in std::iter::once(rep.dst_in).chain(src_in) {
+            if in_frame(data, ptr)
+                && let Some(stack) = &stack
+                && let Some(start) = frame_offset(data, stack, ptr)
+            {
+                data.unlace_state_mut::<crate::builtinframe::FrameExtents>()
+                    .0
+                    .push(crate::builtinframe::FrameExtent {
+                        call,
+                        start,
+                        width: rep.width,
+                        count,
+                    });
+            }
+        }
+    }
     for &location in &rep.memory {
         let (addr, width) = match data.vbank().get(location) {
             Some(v) => (v.get_addr().clone(), v.get_size()),

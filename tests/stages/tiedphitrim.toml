@@ -30,6 +30,9 @@
 # HighVariable, which is the frame slot, so every byte the loop fetches
 # prints as a store into buf[0]; the loop-head input is instead trimmed into
 # a copy on the entering edge and the loop variable is its own.
+# The buffer the loop walks is one array (`v3 [63]`): the walk's guard range
+# starts where the walk starts (arrayextent.rs walk_root), so the guarded byte
+# prints as `v3[0]` and the exit byte of t8 and t1 as a store into `buf[1]`.
 #
 # Negative controls:
 # - store_loop really stores each fetched byte into buf[0] inside the loop
@@ -363,11 +366,11 @@ literal = [
 name = 'TIEDPHITRIM #3: default, gcc -O2: the guarded byte is copied into the loop variable before the loop'
 count = 1
 literal = [
-    'strncpy(&v3,a0,0x3f);',
+    'strncpy(v3,a0,0x3f);',
     'v5 = 0;',
-    'if (v3) {',
+    'if (v3[0]) {',
     'v4 = 0;',
-    'v1 = v3;',
+    'v1 = v3[0];',
     'do {',
     'v2 = &v2[1];',
     'v4 += (uint4)v1;',
@@ -379,26 +382,26 @@ literal = [
 name = 'TIEDPHITRIM #4: gcc -O2: no fetched byte is stored into the byte strncpy filled'
 count = 0
 literal = [
-    'strncpy(&v2,a0,0x3f);',
+    'strncpy(v2,a0,0x3f);',
     'v4 = 0;',
-    'if (v2) {',
+    'if (v2[0]) {',
     'v3 = 0;',
     'do {',
     'v1 = &v1[1];',
-    'v3 += (uint4)v2;',
-    'v2 = *v1;',
-    '} while (v2);',
+    'v3 += (uint4)v2[0];',
+    'v2[0] = *v1;',
+    '} while (v2[0]);',
 ]
 
 [[match]]
 name = 'TIEDPHITRIM #5: default, clang-12 -O2: the guarded byte is copied into the loop variable before the loop'
 count = 1
 literal = [
-    'strncpy2(&v4,a0,0x3f);',
+    'strncpy2(v4,a0,0x3f);',
     'v5 = 0;',
-    'if (v4) {',
+    'if (v4[0]) {',
     'v1 = 0;',
-    'v2 = v4;',
+    'v2 = v4[0];',
     'do {',
     'v3 = &v3[1];',
     'v1 += (uint4)v2;',
@@ -410,15 +413,15 @@ literal = [
 name = 'TIEDPHITRIM #6: clang-12 -O2: no fetched byte is stored into the byte strncpy filled'
 count = 0
 literal = [
-    'strncpy2(&v3,a0,0x3f);',
+    'strncpy2(v3,a0,0x3f);',
     'v4 = 0;',
-    'if (v3) {',
+    'if (v3[0]) {',
     'v1 = 0;',
     'do {',
     'v2 = &v2[1];',
-    'v1 += (uint4)v3;',
-    'v3 = *v2;',
-    '} while (v3);',
+    'v1 += (uint4)v3[0];',
+    'v3[0] = *v2;',
+    '} while (v3[0]);',
 ]
 
 [[match]]
@@ -525,22 +528,22 @@ literal = [
 name = 'TIEDPHITRIM #15: default, t8 keeps the loop variable out of buf[1] and stores the exit byte only after the loop'
 count = 1
 literal = [
-    'v1 = v4;',
+    'v1 = v4[0];',
     'do {',
     'v3 = &v3[1];',
-    'v6 += v1;',
+    'v5 += v1;',
     'v2 += 1;',
     'v1 = *v3;',
     'if (!v1) break;',
     '} while (v2 <= 0x1d);',
-    'v6 *= 1000;',
+    'v5 *= 1000;',
     '}',
     'else {',
-    'v6 = 0;',
+    'v5 = 0;',
     "v1 = '\\0';",
     '}',
-    'v5[0] = v1;',
-    'return use8(v5) + v6;',
+    'v4[1] = v1;',
+    'return use8(&v4[1]) + v5;',
 ]
 
 [[match]]
@@ -555,8 +558,8 @@ literal = [
     'v4 = 0;',
     "v1 = '\\0';",
     '}',
-    'v6[0] = v1;',
-    'return use9(&v5) + v4;',
+    'v5[1] = v1;',
+    'return use9(v5) + v4;',
 ]
 
 [[match]]

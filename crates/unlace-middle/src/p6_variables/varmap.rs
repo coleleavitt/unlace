@@ -1158,6 +1158,9 @@ pub struct ScopeLocal {
     /// (unlace `--assert`) The previous decompile's numbering, for
     /// [`Self::next_default_name`].
     name_state: NameState,
+    /// (unlace `foldedbase`) The indexed frame bases no object starts at, each with
+    /// the frame address it points into, from the last layout pass.
+    folded_bases: Vec<(uintb, uintb)>,
 }
 
 impl ScopeLocal {
@@ -1193,7 +1196,14 @@ impl ScopeLocal {
             dyn_recommend: Vec::new(),
             isolated_present: false,
             name_state: Default::default(),
+            folded_bases: Vec::new(),
         })
+    }
+
+    /// (unlace `foldedbase`) Record the indexed frame bases no object starts at, for
+    /// [`Self::spacebase_nearest_arrayed_forward`].
+    pub fn set_folded_bases(&mut self, folded: Vec<(uintb, uintb)>) {
+        self.folded_bases = folded;
     }
 
     /// C++ `ScopeLocal::markUnaliased` (`varmap.cc:1290`): mark every local stack
@@ -2954,9 +2964,19 @@ impl ScopeLocal {
             Address::new(Rc::clone(&self.space), self.space.wrap_offset(a))
         };
         let addr = to_addr(off);
+        // (unlace `foldedbase`) A compiler folded a constant index term into this
+        // base: it points into the object the layout pass found, however far that
+        // is, whatever object the base address itself falls in.
+        let folded = self
+            .folded_bases
+            .iter()
+            .find(|&&(base, _)| base == addr.get_offset())
+            .map(|&(_, target)| Address::new(Rc::clone(&self.space), target));
+        let unbounded = folded.is_some();
         let smallest = self
             .db
-            .find_container(self.scope, &addr, 1, &Address::new_invalid());
+            .find_container(self.scope, &addr, 1, &Address::new_invalid())
+            .filter(|_| !unbounded);
 
         let mut el_size: int8 = 0;
         let next_addr: Address;
@@ -2990,6 +3010,7 @@ impl ScopeLocal {
                 next_addr = &addr + 32;
             }
         }
+        let next_addr = folded.unwrap_or(next_addr);
         // Don't let the address wrap.
         if next_addr.get_offset() < addr.get_offset() {
             return (-1, off, 0);
@@ -3015,7 +3036,7 @@ impl ScopeLocal {
             el_size = esz;
             if distance >= 0 {
                 let distance = distance - newoff;
-                if distance > max {
+                if distance > max && !unbounded {
                     return (-1, off, 0);
                 }
                 return (distance, newoff, el_size);

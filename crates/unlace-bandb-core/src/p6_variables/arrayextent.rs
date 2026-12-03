@@ -31,7 +31,7 @@ use std::rc::Rc;
 
 use unlace_base::address::{Address, sign_extend};
 use unlace_base::error::{UnlaceError, UnlaceResult};
-use unlace_base::space::AddrSpace;
+use unlace_base::space::{AddrSpace, spacetype};
 use unlace_base::types::{int4, intb, uintb};
 use unlace_num::opcodes::OpCode;
 
@@ -148,6 +148,37 @@ pub fn bounded_items(
     Some(((reach + elem as intb - 1) / elem as intb) as int4)
 }
 
+/// The frame offset a loop's pointer variable starts at, for a LOAD or STORE
+/// through `ptr`: `ptr` with the constant offsets added last dropped is a
+/// MULTIEQUAL whose entering values are one frame address. A store through
+/// `p[4]` reaches no lower than that start plus 16 bytes, but C pointer
+/// arithmetic stays inside one object, so the object starts at the start.
+#[doc(hidden)]
+pub fn walk_root(fd: &Funcdata, space: &Rc<AddrSpace>, ptr: VarnodeId) -> Option<uintb> {
+    let sb = fd.find_spacebase_input(space)?;
+    let mut cur = ptr;
+    loop {
+        let op = fd.obank().get(fd.vbank().get(cur)?.get_def()?)?;
+        let constant = op
+            .get_in(1)
+            .and_then(|v| fd.vbank().get(v))
+            .is_some_and(|v| v.is_constant());
+        match op.code() {
+            OpCode::CPUI_MULTIEQUAL => break,
+            OpCode::CPUI_COPY | OpCode::CPUI_CAST => cur = op.get_in(0)?,
+            OpCode::CPUI_INT_ADD | OpCode::CPUI_PTRADD | OpCode::CPUI_PTRSUB if constant => {
+                cur = op.get_in(0)?;
+            }
+            _ => return None,
+        }
+    }
+    let pieces = super::storereach::pointer_pieces(fd, cur, sb, 0)?;
+    let [(off, _)] = pieces.as_slice() else {
+        return None;
+    };
+    Some(*off)
+}
+
 /// The closest pointer base in `offsets` above `offset`, in signed frame
 /// order.
 #[doc(hidden)]
@@ -211,6 +242,7 @@ pub fn extend_unbounded(
         .collect();
     order.sort_unstable();
     let mut extended: Vec<Extended> = Vec::new();
+    let mut wide: Vec<(intb, int4)> = Vec::new();
     for base in bases {
         if base.elem <= 0 || locked_guard_over(fd, base.start) {
             continue;
@@ -231,16 +263,36 @@ pub fn extend_unbounded(
             .find(|e| same(e))
             .map_or(highind, |e| e.from);
         let mut reach = highind;
+        let mut taken = highind;
         while reach < first + MAX_FOLLOW {
             let slot = sstart + (reach as intb + 1) * elem;
-            if slot + elem > end
-                || crosses(hints, &order, sstart, slot)
-                || !takes_slot(fd, space, hints, &order, sstart, slot, elem, &ty)
+            if slot + elem > end || crosses(hints, &order, sstart, slot) {
+                break;
+            }
+            let Some(width) = takes_slot(fd, space, hints, &order, sstart, slot, elem, &ty) else {
+                break;
+            };
+            if width == 0 {
+                reach += 1; // nothing there: the open range spans it anyway
+                continue;
+            }
+            // Past a gap, only a slot a pointer wrote (an element read at a constant
+            // index) joins; a value the function stores there itself, such as a
+            // terminator, is `nulterminator`'s to decide.
+            let past_gap = reach > taken;
+            if slot + width > end
+                || (width > elem && holds_argument(fd, space, slot, width))
+                || (past_gap && writes_slot(fd, space, slot, width))
             {
                 break;
             }
-            reach += 1;
+            if width > elem {
+                wide.push((slot, width as int4));
+            }
+            reach += (width / elem) as int4;
+            taken = reach;
         }
+        let reach = taken;
         if reach == highind {
             continue;
         }
@@ -257,6 +309,14 @@ pub fn extend_unbounded(
                 to: reach,
             }),
         }
+    }
+    // A wider write an array took is one of its accesses, as `indexstride` drops the
+    // ones inside the reach it knows: left in, `attempt_join` would end the array
+    // at it.
+    if !wide.is_empty() {
+        state
+            .hints_mut()
+            .retain(|h| h.range_type != RangeType::Fixed || !wide.contains(&(h.sstart, h.size)));
     }
     state.set_extended(extended);
 }
@@ -402,8 +462,11 @@ fn crosses(hints: &[RangeHint], order: &[(intb, usize)], from: intb, slot: intb)
         .any(|h| h.range_type == RangeType::Fixed && h.sstart + h.size as intb > slot)
 }
 
-/// May an open range of element type `ty` starting at `start` take the
-/// `elem`-byte slot at `slot`?
+/// How many bytes from `slot` an open range of element type `ty` starting at
+/// `start` takes: the `elem`-byte slot, or a wider integer write over whole
+/// elements there (an initializer the compiler stored in wider pieces), when no
+/// op reads those bytes except through a pointer. `Some(0)` is a slot no hint
+/// starts in, which the open range spans anyway; `None` stops the range.
 #[allow(clippy::too_many_arguments)]
 fn takes_slot(
     fd: &Funcdata,
@@ -414,23 +477,36 @@ fn takes_slot(
     slot: intb,
     elem: intb,
     ty: &Rc<Datatype>,
-) -> bool {
+) -> Option<intb> {
     let first = order.partition_point(|&(s, _)| s < slot);
     let inside: Vec<&RangeHint> = order[first..]
         .iter()
         .take_while(|&&(s, _)| s < slot + elem)
         .map(|&(_, i)| &hints[i])
         .collect();
-    let Some(_) = inside.first() else {
-        return false;
+    let Some(width) = inside.iter().map(|h| h.size as intb).max() else {
+        return Some(0);
     };
-    inside.iter().all(|h| {
-        h.sstart == slot
-            && h.range_type == RangeType::Fixed
-            && !h.is_type_lock()
-            && h.size as intb == elem
-            && joinable(ty, &h.type_)
-    }) && !observed(fd, space, start, slot, elem)
+    let fits = |h: &RangeHint| {
+        let size = h.size as intb;
+        if size == elem {
+            return joinable(ty, &h.type_);
+        }
+        size == width && size % elem == 0 && integer(ty) && integer(&h.type_)
+    };
+    let shape = inside.iter().all(|h| {
+        h.sstart == slot && h.range_type == RangeType::Fixed && !h.is_type_lock() && fits(h)
+    });
+    let seen = shape && observed(fd, space, start, slot, width);
+    (shape && !seen).then_some(width)
+}
+
+/// Is `ty` integer or unknown storage?
+fn integer(ty: &Rc<Datatype>) -> bool {
+    matches!(
+        ty.get_metatype(),
+        type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
+    )
 }
 
 /// Would `RangeHint::attempt_join` keep an element of type `a` across a hint
@@ -459,15 +535,85 @@ fn joinable(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {
     Rc::ptr_eq(&a, &b)
 }
 
+/// Does the function store a register's entry value into `[slot, slot + width)`?
+/// A wider slot that holds one is the register save area of a variadic function
+/// whose `va_arg` reads the area through a pointer, not an initializer stored in
+/// wide pieces.
+fn holds_argument(fd: &Funcdata, space: &Rc<AddrSpace>, slot: intb, width: intb) -> bool {
+    let lo = Address::new(Rc::clone(space), space.wrap_offset(slot as uintb));
+    let hi = Address::new(Rc::clone(space), space.wrap_offset((slot + width) as uintb));
+    fd.vbank().iter_loc_addr_range(&lo, &hi).any(|vn| {
+        fd.vbank()
+            .get(vn)
+            .and_then(|v| v.get_def())
+            .and_then(|d| fd.obank().get(d))
+            .filter(|op| op.code() == OpCode::CPUI_COPY)
+            .and_then(|op| op.get_in(0))
+            .and_then(|src| fd.vbank().get(src))
+            .is_some_and(|src| {
+                src.is_input()
+                    && !src.is_addr_tied()
+                    && src.get_space().get_type() == spacetype::IPTR_PROCESSOR
+            })
+    })
+}
+
+/// Does a value other than the slot's own entry value reach `vn`, through the
+/// INDIRECTs and MULTIEQUALs that carry a slot across calls, guarded stores and
+/// joins? A slot only a pointer writes holds its entry value or a guard's.
+fn written(fd: &Funcdata, vn: VarnodeId) -> bool {
+    let Some(slot) = fd.vbank().get(vn).map(|v| v.get_addr().clone()) else {
+        return false;
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut work = vec![vn];
+    while let Some(v) = work.pop() {
+        if !seen.insert(v) || seen.len() > 64 {
+            continue;
+        }
+        let Some(value) = fd.vbank().get(v) else {
+            continue;
+        };
+        let Some(op) = value.get_def().and_then(|d| fd.obank().get(d)) else {
+            if !(value.is_input() && *value.get_addr() == slot) {
+                return true;
+            }
+            continue;
+        };
+        match op.code() {
+            OpCode::CPUI_INDIRECT => work.extend(op.get_in(0)),
+            OpCode::CPUI_MULTIEQUAL => {
+                work.extend((0..op.num_input()).filter_map(|s| op.get_in(s)))
+            }
+            _ => return true,
+        }
+    }
+    false
+}
+
+/// Does the function itself write a value into `[slot, slot + width)`
+/// ([`written`])?
+fn writes_slot(fd: &Funcdata, space: &Rc<AddrSpace>, slot: intb, width: intb) -> bool {
+    let lo = Address::new(Rc::clone(space), space.wrap_offset(slot as uintb));
+    let hi = Address::new(Rc::clone(space), space.wrap_offset((slot + width) as uintb));
+    fd.vbank()
+        .iter_loc_addr_range(&lo, &hi)
+        .any(|vn| written(fd, vn))
+}
+
 /// Can the function observe the value in `[slot, slot + elem)` other than
 /// through a pointer? A stack varnode there is read by an op other than a guard
-/// INDIRECT or MULTIEQUAL, or a value copied into it is also used by anything
+/// INDIRECT or MULTIEQUAL while the function also writes the bytes itself (a
+/// slot only a pointer writes, read at its constant index, `r[31] = t[31]` at
+/// -O0, is an element), or a value copied into it is also used by anything
 /// but copies into stack slots outside the array's `[start, slot + elem)`.
 /// The second covers a scalar whose reads were propagated to the register it
 /// was stored from (`fmt = f(); if (fmt == 2)` at -O0), and a value copied
 /// into the array's own elements as well (`float t = ...; float a[3] = {t, t,
 /// u};`); a parameter spilled to its home slot and copied into the array is
-/// still an element.
+/// still an element. An op that carries the value into its own storage (its
+/// MULTIEQUAL, its INDIRECT at a call, a COPY into the same storage) does not
+/// read it; one that computes from it there (`reg = reg + 1`) does.
 fn observed(fd: &Funcdata, space: &Rc<AddrSpace>, start: intb, slot: intb, elem: intb) -> bool {
     let bits = space.get_addr_size() as int4 * 8 - 1;
     let frame_slot = |vn: VarnodeId| {
@@ -482,11 +628,14 @@ fn observed(fd: &Funcdata, space: &Rc<AddrSpace>, start: intb, slot: intb, elem:
     let lo = Address::new(Rc::clone(space), space.wrap_offset((slot - 16) as uintb));
     let hi = Address::new(Rc::clone(space), space.wrap_offset((slot + elem) as uintb));
     let end = slot + elem;
-    fd.vbank().iter_loc_addr_range(&lo, &hi).any(|vn| {
-        if !frame_slot(vn).is_some_and(|(s, e)| s < end && slot < e) {
-            return false;
-        }
-        if super::storereach::is_read(fd, vn) {
+    let inside: Vec<VarnodeId> = fd
+        .vbank()
+        .iter_loc_addr_range(&lo, &hi)
+        .filter(|&vn| frame_slot(vn).is_some_and(|(s, e)| s < end && slot < e))
+        .collect();
+    let written_here = inside.iter().any(|&vn| written(fd, vn));
+    inside.into_iter().any(|vn| {
+        if written_here && super::storereach::is_read(fd, vn) {
             return true;
         }
         let Some(def) = fd.vbank().get(vn).and_then(|v| v.get_def()) else {
@@ -502,15 +651,24 @@ fn observed(fd: &Funcdata, space: &Rc<AddrSpace>, start: intb, slot: intb, elem:
         else {
             return false;
         };
+        let src_addr = src.get_addr().clone();
         src.descend_iter().any(|use_op| {
+            let Some(op) = fd.obank().get(use_op) else {
+                return false;
+            };
+            let out = op.get_out();
+            let copy_out = out.filter(|_| op.code() == OpCode::CPUI_COPY);
+            let carries_src = matches!(
+                op.code(),
+                OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT | OpCode::CPUI_COPY
+            ) && out
+                .and_then(|out| fd.vbank().get(out))
+                .is_some_and(|out| *out.get_addr() == src_addr);
             use_op != def
-                && !fd
-                    .obank()
-                    .get(use_op)
-                    .filter(|op| op.code() == OpCode::CPUI_COPY)
-                    .and_then(|op| op.get_out())
+                && !copy_out
                     .and_then(frame_slot)
                     .is_some_and(|(s, e)| e <= start || end <= s)
+                && !carries_src
         })
     })
 }

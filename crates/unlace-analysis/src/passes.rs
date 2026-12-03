@@ -2344,6 +2344,42 @@ pub fn run_operand_refs(bytes: &[u8], arch: &Architecture) -> AnalysisOutput {
     out
 }
 
+/// (unlace `noreturnfde`) The functions whose own unwind extent closes every path
+/// they can take ([`crate::noreturn_fde`]), over the same rebased view the
+/// load-time list takes. It decodes through the engine `Translate`, so it runs at
+/// the commit point. `extents` are the extents `fdeflowbound` bounds flow with;
+/// `known` the addresses already known no-return. Go's `runtime.mcall` is left
+/// out: its caller resumes when the goroutine is scheduled again.
+pub fn run_noreturn_fde(
+    bytes: &[u8],
+    arch: &Architecture,
+    extents: &[(u64, u64)],
+    known: &[u64],
+) -> AnalysisOutput {
+    let Ok(raw) = crate::loadimage_object::parse_object(bytes) else {
+        return AnalysisOutput::default();
+    };
+    let Some(code_space) = arch.manage().get_default_code_space() else {
+        return AnalysisOutput::default();
+    };
+    let view = crate::loader::relocrebase::rebased_view(&raw, bytes);
+    let (file, _) = crate::loader::relocrebase::select(raw, bytes, &view);
+    let known = known.iter().copied().collect();
+    let noreturn = crate::noreturn_fde::conclude(
+        &file,
+        arch.translate(),
+        code_space,
+        extents,
+        &arch.unlace_withheld_cold,
+        &known,
+        crate::pclntab::gomcall::mcall_entry(arch, &file),
+    );
+    AnalysisOutput {
+        noreturn,
+        ..AnalysisOutput::default()
+    }
+}
+
 /// (unlace `addrtable`) The address-table pass over the same rebased view the
 /// load-time list takes, run at the commit point once its gate is known.
 pub fn run_addrtable(

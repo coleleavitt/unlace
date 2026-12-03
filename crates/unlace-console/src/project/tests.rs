@@ -342,6 +342,41 @@ fn streamed_call_declarations_keep_types_and_avoid_repeating_definitions() {
     );
 }
 
+#[test]
+fn a_printed_library_call_is_declared_unless_the_binary_declares_it() {
+    let mut zero_fill = streamed("void fill(void);", "int");
+    zero_fill.name = "fill".into();
+    zero_fill.call_declarations = vec!["int helper(int a0);".into()];
+    super::printed_library_declarations(
+        "{\n  memset(&v1,0,0x10);\n  helper(abs(a0));\n}",
+        &mut zero_fill.call_declarations,
+    );
+    assert_eq!(
+        zero_fill.call_declarations,
+        vec![
+            "int helper(int a0);".to_string(),
+            "int abs(int);".to_string(),
+            "void *memset(void *, int, __SIZE_TYPE__);".to_string(),
+        ]
+    );
+    let header = super::build_header("fresh", "", "", std::slice::from_ref(&zero_fill)).unwrap();
+    assert!(header.contains("extern int abs(int);"), "{header}");
+    assert!(
+        header.contains("extern void *memset(void *, int, __SIZE_TYPE__);"),
+        "{header}"
+    );
+
+    // Another function calls `abs` through the binary's import.
+    let mut import = streamed("void other(void);", "int");
+    import.name = "other".into();
+    import.byte_address = 0x2000;
+    import.call_declarations = vec!["int abs(int a0);".into()];
+    let header = super::build_header("fresh", "", "", &[zero_fill, import]).unwrap();
+    assert!(header.contains("extern int abs(int a0);"), "{header}");
+    assert!(!header.contains("extern int abs(int);"), "{header}");
+    assert!(!header.contains("disagree"), "{header}");
+}
+
 fn wide_call() -> FuncResult {
     let mut result = streamed("unsigned long long caller(void);", "unsigned long long");
     result.call_declarations = vec!["unsigned long long producer(int,int,int,int);".into()];

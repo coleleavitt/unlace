@@ -1,0 +1,22 @@
+[
+  {
+    "thread": "T07",
+    "root_cause": "The printer prints some idioms and builtins as calls with no CALL behind them: memset/memcpy for zero fills and piece copies, the abs/labs/strlen/strcpy/alloca user ops, NAN(x) for the unordered-compare test, and the fused SSE/AVX _mm_* intrinsics. It also prints NaN and infinite constants as NAN/-NAN/INFINITY. callprototypes only declares CALL targets, and the recompile prelude declared none of these, so the recompiled C called undeclared functions.",
+    "case_id": "humaneval/077-c-clang-O0"
+  },
+  {
+    "thread": "T07",
+    "root_cause": "Vectorized gcc/clang loops lift legacy SSE instructions (divps, divpd, movmskps, ...) to SLEIGH user ops that the printer emitted under their bare mnemonic, which neither <immintrin.h> nor the recompile header declares, so the recompiled C called an undeclared function.",
+    "case_id": "exebench/test_real-0811-matCalcCircleM.gcc-O2"
+  },
+  {
+    "thread": "T07",
+    "root_cause": "Vectorized gcc/clang loops lift legacy SSE instructions (divps, divpd, movmskps, ...) to SLEIGH user ops that the printer emitted under their bare mnemonic, which neither <immintrin.h> nor the recompile header declares, so the recompiled C called an undeclared function.",
+    "case_id": "humaneval/021-c-clang-O3"
+  },
+  {
+    "thread": "T07",
+    "root_cause": "Vectorized gcc/clang loops lift legacy SSE instructions (divps, divpd, movmskps, ...) to SLEIGH user ops that the printer emitted under their bare mnemonic, which neither <immintrin.h> nor the recompile header declares, so the recompiled C called an undeclared function.",
+    "case_id": "humaneval/027-c-gcc-O3"
+  }
+]

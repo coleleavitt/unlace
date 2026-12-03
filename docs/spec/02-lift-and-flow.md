@@ -3240,12 +3240,20 @@ When the model is not admitted the branch is truncated to a `CALLIND` carrying
 **Model 4 — the table matched from its instructions** (`rawswitch.rs
 (JumpModelRaw)`, unlace, `option rawswitch`, default on; x86-64 only). When
 `jumptable.rs (JumpTable::recover_addresses)` fails with every model above, the
-bytes before the BRANCHIND (up to 40, fewer where the image starts closer to
+bytes before the BRANCHIND (up to 64, fewer where the image starts closer to
 the jump) are matched backward against gcc's and clang's PIC dispatch: `cmp $N,%idx; ja default`, `lea table(%rip),%base` (before or after
-the pair), `movslq (%base,%idx,4),%dst`, `add %base,%dst`, `jmp *%dst` (with
-`notrack` or a REX prefix). The table's `N + 1` rows are offsets from its start;
+the pair), `movslq (%base,%idx,4),%row`, `add` of the row and the base in
+either register (gcc writes the row into the jump's register, clang adds it
+into the base's), `jmp *%dst` (with `notrack` or a REX prefix). clang `-O0`
+bounds the index before it spills and reloads it: `mov %s,slot(%rbp)`, `sub` or
+`cmp $N,%r`, `ja default`, then `mov slot(%rbp),%idx` before or after the `lea`.
+The reload must read the spill's slot, and the spilled register must hold the
+bounded value: it is the bounded register stored before the `sub`, or a
+register-to-register `mov` joins the two ahead of the bound (and ahead of the
+spill when the spill stores the copy). The spill, the bound and the copy may come
+in any order otherwise. The table's `N + 1` rows are offsets from its start;
 each target must lie within `0xffff` of the jump and there must be two distinct
-targets, else nothing is installed. The window reads at most 40 bytes back and
+targets, else nothing is installed. The window reads at most 64 bytes back and
 stops at the first unmapped byte, so a dispatch near the start of the image still
 matches. This is IDA's idiom matcher, and it is what the data flow cannot give
 when the index is a constant on the only path into the dispatch: zlib's
@@ -3647,8 +3655,25 @@ space that nothing writes before the branch is the operand, as is the output of 
 load of that size. A wider location whose low bytes were last written by a zero or
 sign extension is followed into what was extended, so gcc -O0's
 `movzwl -4(%rbp),%eax ; cmp $0xea60,%eax` over an `unsigned short` reads the
-two-byte load. Every path must reach the same operand, or the install reads the
+two-byte load. Outside the home storage, a location of the value's size whose
+last writer is a zero or sign extension into wider storage at the same low offset
+is followed into what was extended, when that is at least as wide
+(`movzx eax, byte [rax]` writes `RAX`; the `AL` a later `movsx eax,al` reads is
+the loaded byte). Every path must reach the same operand, or the install reads the
 home storage.
+
+The compared value need not have home storage. gcc -O0 reads a `char` selector
+with `movzx eax, byte [rax] ; movsx eax,al` and the compares simplify to compares
+of the loaded byte, a temporary. `loweredswitch.rs (recover_cascade)` records
+such a value when a `LOAD` defines it, named by that load
+(`loweredswitchvalue.rs (loaded_name)`; the restart lifts the instruction to the
+same load and temporary). The install reads it only off the load the head compare
+reaches, and declines when it finds none rather than read a temporary at the head.
+The verification names a load output in a temporary by its load too: the recorded
+load verifies the switch, another load with a unique name is a wrong dispatch, and
+a load whose name is not unique is left unjudged. A wrong dispatch over a recorded
+load falls back to the home storage, a temporary, which the install declines, so
+the cascade renders as `option loweredswitch off` renders it.
 
 Whichever storage it reads, a named switch is then checked. Detection records a
 restart-stable *name* for the compared value
@@ -3717,7 +3742,16 @@ record. `loweredswitchexact.rs (install_keeps_statements)` computes the
 blocks reachable now but not after the head's edges are replaced by edges to the
 case bodies and default, and requires every op in them to be a branch or to write
 a value read only inside them; a store, call, return, indirect branch or a value
-read elsewhere (a phi input at the join included) keeps the compare tree.
+read elsewhere (a phi input at the join included) keeps the compare tree. A
+value read elsewhere is not a statement when simplification put it there
+(`loweredswitchexact.rs (hoisted_expression)`): the op writes a temporary, has
+no effect beyond its output (no load, phi or `INDIRECT`), and reads only
+constants, function inputs, values defined outside the deleted blocks, or other
+such temporaries. Raw p-code never carries a temporary across an instruction.
+gcc -O0 compiles `return a << (b & 31);` and `return a >> (b & 31);` in two case
+bodies of `switch (op)` over 0, 2, 3, 4, 6, 8, 10 and 14, and CSE computes the
+shared `(char)b` once in the bodies' common dominator, a compare block of the
+tree; the restart lifts both bodies again and the expression returns to them.
 
 Detection judges statements on the simplified graph, where a register a compare
 block loads for a case body has been propagated into its reader: gcc -Os puts
@@ -3729,8 +3763,18 @@ location a deleted raw block writes (temporaries aside) must, on every path from
 case body or the default, be written again (by an op, or by a call when the
 prototype model marks it killed by calls) before any op reads it, before a call or
 tail call that may take it as a parameter, and before a return that may return
-it. A declined record renders exactly as `option loweredswitch off` renders it, so
-the gate can only replace an inexact switch with the compiler's own tree.
+it. Two reads are not reads of the old value. One is an input of an `INT_AND` or
+`BOOL_AND` whose other input folds to zero from constants over the ops before it
+in its block (`loweredswitchexact.rs (read_masked_off)`). The other is a read
+that reaches, through the instruction's temporaries, only writes of the whole
+location in the same instruction (`loweredswitchexact.rs (carried_into)`): the
+location still holds its old value afterwards, so those writes do not count as
+writing it again. x86 SLEIGH keeps a shift's old flags in its p-code, as
+`CF = (!(count != 0) & CF) | ...` and `OF = (!(count == 1) & OF) | ...`, so
+`shr edx,31` (gcc -O0's `n / 2`) in a case body read the `CF` and `OF` the deleted
+compares wrote and declined every such cascade. A declined record renders exactly
+as `option loweredswitch off` renders it, so the gate can only replace an inexact
+switch with the compiler's own tree.
 
 Labels carry a signedness the install records from the compare tree before any
 type is inferred, and over a one- or two-byte selector a label with the sign bit
@@ -3961,7 +4005,10 @@ single-function extent, fall-through to an address at or past the extent's end
 is truncated the way `funcboundflow` truncates at a foreign entry, with its own
 warning. A declared extent (`--define-function S-E`) still wins. Under `functails`
 (chapter 01) a `.cold` tail that starts exactly where the function's extent ends is
-the function's own fall-through, so the extent runs to the end of that tail.
+the function's own fall-through, so the extent runs to the end of that tail. The cut
+holds only inside the function; `noreturnfde` (chapter 01, §1.7) carries the same
+extent to its callers, concluding the function no-return when every path through
+the extent ends that way.
 
 ### String-hash switch tables
 
@@ -6776,6 +6823,10 @@ is left out; a pad with neither type nor catch-all prints `catch (...)`. With
 several clauses the selector tests stay in the handler
 (`if (eh_selector() == 1)`) and the pad comment maps each selector to its
 type.
+
+Rust and Go have no `try`/`catch` statement (rustc's parser rejects `catch`
+after a block), so in those output languages (`eh_try_printable`) the
+exceptional edge prints as the plain `if eh_unwinding() { <pad> }` it is.
 
 **Limits.** SjLj tables are not read. A call whose exceptional edge structures as a
 loop condition prints `while (readFile(...), !eh_unwinding()) { ... }` with the pad

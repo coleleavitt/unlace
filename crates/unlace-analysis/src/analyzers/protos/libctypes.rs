@@ -518,6 +518,14 @@ pub(super) const LIBC_EXT_NAMED: &[(&str, Sig)] = &[
         },
     ),
     (
+        "__isoc23_fscanf",
+        Sig {
+            ret: Ty::Int,
+            params: &[Ty::NamedPtr("FILE"), Ty::CharPtr],
+            vararg: 2,
+        },
+    ),
+    (
         "__isoc99_fscanf",
         Sig {
             ret: Ty::Int,

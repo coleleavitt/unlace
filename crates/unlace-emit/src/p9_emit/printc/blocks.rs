@@ -93,6 +93,8 @@ impl PrintC {
             self.emit_block_ls_java_try(fd, arch, list);
             return;
         }
+        // (unlace `rustgotoblocks`) A top list the goto plan gives regions prints its flat.
+        let flat = self.begin_goto_flat(fd, blk, list, items);
         let id1 = self.emit.begin_block(0);
         // C++ `PrintC::emitBlockLs` (printc.cc:2929-2933): a single-element list
         // emits its one block **once**, in the caller's branch state (before the
@@ -103,8 +105,11 @@ impl PrintC {
         // renders `abort(); abort();`.  The datatest corpus never produces a
         // size-1 `Ls`, so this only surfaced under the unlace structuring passes.
         if n == 1 {
-            self.emit_list_item(fd, arch, list, items, 0);
+            self.emit_list_entry(fd, arch, blk, list, items, 0);
             self.emit.end_block(id1);
+            if flat {
+                self.end_goto_flat(fd);
+            }
             return;
         }
         // First block: no_branch (unless flat).
@@ -112,19 +117,22 @@ impl PrintC {
         if !self.is_flat() {
             self.context.set_mod(modifiers::NO_BRANCH);
         }
-        self.emit_list_item(fd, arch, list, items, 0);
+        self.emit_list_entry(fd, arch, blk, list, items, 0);
         self.emit.end_block(id1);
         // Middle blocks: no_branch.
         for j in 1..n.saturating_sub(1) {
             let id2 = self.emit.begin_block(0);
-            self.emit_list_item(fd, arch, list, items, j);
+            self.emit_list_entry(fd, arch, blk, list, items, j);
             self.emit.end_block(id2);
         }
         self.context.pop_mod();
         // Final block: caller's branch state.
         let id3 = self.emit.begin_block(0);
-        self.emit_list_item(fd, arch, list, items, n - 1);
+        self.emit_list_entry(fd, arch, blk, list, items, n - 1);
         self.emit.end_block(id3);
+        if flat {
+            self.end_goto_flat(fd);
+        }
     }
 
     /// C++ `PrintC::emitBlockIf` (printc.cc:3027): the `if (cond) { ... }` form

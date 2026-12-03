@@ -1024,10 +1024,14 @@ fn recover_cascade(
         return None;
     }
 
-    // The switch variable must live in stable storage (register/stack).
+    // The switch variable must live in stable storage (register/stack), or be a
+    // value loaded from memory, which the install reads straight off its LOAD
+    // (`loweredswitchvalue`).
     let vspc = vn_space(data, swvar)?;
     let st = vspc.get_type();
-    if st != spacetype::IPTR_PROCESSOR && st != spacetype::IPTR_SPACEBASE {
+    let def_is_load = vn_def(data, swvar).map(|d| op_code(data, d)) == Some(OpCode::CPUI_LOAD);
+    let loaded = st == spacetype::IPTR_INTERNAL && def_is_load;
+    if st != spacetype::IPTR_PROCESSOR && st != spacetype::IPTR_SPACEBASE && !loaded {
         return None;
     }
     if data

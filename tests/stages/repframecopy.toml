@@ -22,16 +22,19 @@
 # eight dwords and b to fill8; forward (0x401130) passes its own by-value
 # parameter on; the entry (0x401180) passes a global table by value, and its
 # other calls keep their pushed arguments. copy_global (0x4010d0, no frame
-# slot) is left to `repstring`, which prints it as a memcpy. Left as loops:
-# big_pass (0x4010b0, 32 dwords, too large), zero_pass
+# slot) is left to `repstring`, which prints it as a memcpy. Left as frame
+# copies: big_pass (0x4010b0, 32 dwords, too large), zero_pass
 # (0x4010f0, the copy reads a local a `rep stosd` walks) and loop_fill
-# (0x401150, the copy reads a local an indexed loop writes). shift_pass
+# (0x401150, the copy reads a local an indexed loop writes). A frame copy
+# `repstring` can place after heritage prints as `builtin_memcpy` (zero_pass's
+# fill as `builtin_memset`) over the frame buffer; one whose buffer is read
+# directly after it stays a loop (#8). shift_pass
 # (0x401270) moves nine slots at the stack pointer down by one with an
 # overlapping copy: fill8 takes 1..8 and 8 (on main the copied slots kept
 # their old values). The register-argument callers d_virtual (0x401300),
 # d_ptr (0x401340) and d_direct (0x401370) copy a record into a local at the
-# bottom of the frame: no call takes it, so each move stays a loop and no
-# call gains a stack argument.
+# bottom of the frame: no call takes it, so each move stays a frame copy and
+# no call gains a stack argument.
 # byvalreuse_pe_i386.exe (clean-room, source and recipe in
 # byvalreuse_pe_i386.s): byval (0x401000) copies a 32-byte struct into an
 # outgoing block that reuses an earlier __cdecl call's 12 bytes of pushes
@@ -186,9 +189,9 @@ count = 1
 literal = 'sub_401070(0x402000,2,0);'
 
 [[match]]
-name = 'REPFRAMECOPY #8: the twelve frame moves left alone (big_pass, zero_pass stosd and movsd, loop_fill, d_virtual, d_ptr, d_direct, cleanup, local, nested, unsettled, quit without noreturn_known) stay loops, and only those'
+name = 'REPFRAMECOPY #8: the twelve frame moves left alone (big_pass, zero_pass stosd and movsd, loop_fill, d_virtual, d_ptr, d_direct, cleanup, local, nested, unsettled, quit without noreturn_known) stay frame copies, a loop or a builtin over the frame buffer, and only those'
 count = 12
-regex = 'while \(v[0-9]+\) \{'
+regex = 'while \(v[0-9]+\) \{|builtin_mem(?:cpy|set)\(v[0-9]+,'
 
 [[match]]
 name = 'REPFRAMECOPY #8b: copy_global, which reaches no frame slot, is a memcpy (repstring)'

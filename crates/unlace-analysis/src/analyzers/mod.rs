@@ -25,6 +25,7 @@ pub mod gotypes;
 pub mod iokit;
 pub mod kernelbug;
 pub mod noreturn_disc;
+pub mod noreturn_fde;
 pub mod noreturn_propagate;
 pub mod objc;
 pub mod operand_refs;

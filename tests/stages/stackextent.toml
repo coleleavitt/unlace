@@ -1,0 +1,401 @@
+# Theseus T19, T33, T36, T37, T38, T54: the extent of a stack array or object was
+# wrong, so the recompiled C computed the wrong result (HumanEval 46, 63, 111
+# and 156 failed their own tests).
+#
+# Stage: P6 stack-frame layout (gather_open, add_guard, arrayextent) and merge
+# (tiedphitrim). Five shapes, each a check below:
+#
+# - walk_root: gcc's `do { p[4] = *p + ...; p++; }` gave a guard whose minimum is
+#   the walk's start plus 16; the guard's open range started a second array there
+#   (`int v6 [4]` and stores running past it).
+# - foldedbase: a compiler folds the constant term of an index into the frame
+#   displacement (`f[i - 4]` as `[rsp + i*4 - 0x10]`, `freq[c - 'a']` as
+#   `[rsp + c*4 - 0x184]`); the base got an array of its own below or inside the
+#   real one (`int v4 [97]` at `stack - 0x1ec`).
+# - tiedphitrim: clang carries `f[i - 1]` in a register entered from `f[3]`;
+#   merged into `f[3]`, the running sum printed as stores into `f[3]` that the
+#   loop's own load of `f[i - 4]` read back.
+# - arrayextent (wide slots): an int table whose initializer is stored in
+#   8-byte pieces stopped at the first piece; and t[31] of a 63-element t, which
+#   only the loops write through the index and the function reads at its
+#   constant index, was a never-assigned scalar after `int t[31]`.
+# - keep and say guard the other direction: two index-only arrays stay two, and
+#   the register save area that say's va_arg indexes does not take the saved
+#   registers as wide elements (they would become five named parameters).
+#
+# Source, x86-64, gcc 15.3 and clang 22.1 with -fno-stack-protector
+# -fcf-protection=none -fno-inline -fno-builtin -fno-asynchronous-unwind-tables
+# (say with -fstack-protector-all), each file linked alone with ld -Ttext;
+# strcat, itos, emit and __addvsi3 are --defsym addresses:
+#
+#   int fib4(int n) {                  // gcc -O2, gcc -O3, clang -O1, clang -O3
+#     int f[100];
+#     f[0] = 0; f[1] = 0; f[2] = 2; f[3] = 0;
+#     for (int i = 4; i <= n; i++)
+#       f[i] = f[i - 1] + f[i - 2] + f[i - 3] + f[i - 4];
+#     return f[n];
+#   }
+#   void histogram(const char *test, int *freq, int *max_count, char *letters) {
+#     int local_freq[26] = {0};        // clang -O2
+#     int local_max = 0;
+#     const char *ptr = test;
+#     int idx = 0;
+#     while (*ptr) {
+#       if (*ptr != ' ') {
+#         int letter_index = *ptr - 'a';
+#         local_freq[letter_index]++;
+#         if (local_freq[letter_index] > local_max)
+#           local_max = local_freq[letter_index];
+#       }
+#       ptr++;
+#     }
+#     for (int i = 0; i < 26; i++) {
+#       freq[i] = local_freq[i];
+#       if (local_freq[i] == local_max)
+#         letters[idx++] = 'a' + i;
+#     }
+#     *max_count = local_max;
+#     letters[idx] = '\0';
+#   }
+#   void roman(int number, char *result) {  // gcc -O2
+#     const char *rep[] = {"m", "cm", "d", "cd", "c", "xc", "l", "xl", "x", "ix", "v", "iv", "i"};
+#     const int num[] = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
+#     int pos = 0;
+#     result[0] = '\0';
+#     while (number > 0) {
+#       while (number >= num[pos]) {
+#         strcat(result, rep[pos]);
+#         number -= num[pos];
+#       }
+#       if (number > 0) pos++;
+#     }
+#   }
+#   int keep(int n, int k, int x) {    // gcc -O2
+#     int a[8];
+#     int b[8];
+#     for (int i = 0; i < n; i++) {
+#       a[i] = i * x;
+#       b[i] = i + x;
+#     }
+#     return a[k] + b[n - k];
+#   }
+#   void say(const char *fmt, ...) {   // gcc -O2 -fstack-protector-all
+#     va_list ap;
+#     char buf[11];
+#     va_start(ap, fmt);
+#     for (; *fmt; fmt++) {
+#       if (*fmt == 'd') {
+#         itos(va_arg(ap, int), buf, sizeof buf);
+#         emit(buf);
+#       }
+#     }
+#     va_end(ap);
+#   }
+#   __attribute__((noreturn)) void __stack_chk_fail(void) { __builtin_trap(); }  // linked with say
+#   typedef struct { unsigned v[32]; } fe;  // gcc -O0 -ftrapv (openssh's fe25519_mul)
+#   static unsigned times38(unsigned a) { return (a << 5) + (a << 2) + (a << 1); }
+#   void mul(fe *r, const fe *x, const fe *y) {
+#     int i, j;
+#     unsigned t[63];
+#     for (i = 0; i < 63; i++) t[i] = 0;
+#     for (i = 0; i < 32; i++)
+#       for (j = 0; j < 32; j++)
+#         t[i + j] += x->v[i] * y->v[j];
+#     for (i = 32; i < 63; i++)
+#       r->v[i - 32] = t[i - 32] + times38(t[i]);
+#     r->v[31] = t[31];
+#   }
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'fib4_gcc2' },
+    { space = 'ram', offset = '0x200000', name = 'fib4_gcc3' },
+    { space = 'ram', offset = '0x300000', name = 'fib4_clang1' },
+    { space = 'ram', offset = '0x400000', name = 'fib4_clang3' },
+    { space = 'ram', offset = '0x500000', name = 'histogram_clang2' },
+    { space = 'ram', offset = '0x700000', name = 'roman_gcc2' },
+    { space = 'ram', offset = '0x800000', name = 'keep_gcc2' },
+    { space = 'ram', offset = '0x900010', name = 'say_gcc2' },
+    { space = 'ram', offset = '0x900000', name = '__stack_chk_fail' },
+    { space = 'ram', offset = '0xc00020', name = 'mul_gcc0' },
+    { space = 'ram', offset = '0xc00000', name = 'times38' },
+    { space = 'ram', offset = '0x7ff000', name = 'strcat' },
+    { space = 'ram', offset = '0x9ff000', name = 'itos' },
+    { space = 'ram', offset = '0x9ff010', name = 'emit' },
+    { space = 'ram', offset = '0xcff000', name = '__addvsi3' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '''
+4881ec20010000660f6f05f10f00004c63cf0f294424884183f9037e3d418d41
+fc488d542488b90200000031ff4c8d44848c31c09066662e0f1f840000000000
+89c68d04084883c20401f80342fc89cf89f189420c4939d075e6428b448c8848
+81c420010000c3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x101000'
+readonly = true
+hex = '''
+00000000000000000200000000000000
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x200000'
+readonly = true
+hex = '''
+4881ec20010000660f6f05f10f00004c63cf0f294424884183f9030f8e330100
+004183f9060f8e36010000458d51ff488d44248831f6b90200000031d2bf0400
+00000f1f800000000066662e0f1f84000000000066662e0f1f84000000000066
+662e0f1f84000000000066662e0f1f84000000000066662e0f1f840000000000
+448d04314883c00c4401c20350f4448d04328950044401c10348f8448d040a89
+48084401c6448d47040370fc83c70389700c4539c27fc98d47ff4c63c78d5701
+4898f30f6f84847cffffff660f6fc8660f73d908660ffec1660f6fc8660f73d9
+04660ffec166420f7e4484884139d17c638d4ffe660f6e4c84888d77fd4863d2
+660ffec14863c94863f683c702660f6e4c8c88660ffec1660f6e4cb488660ffe
+c1660f7e4494884139f97c2866420f6e4c8488660ffec1660f6e4c84884863ff
+660ffec1660f6e4c8c88660ffec1660f7e44bc88428b448c884881c420010000
+c3bf04000000e94cffffff
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x201000'
+readonly = true
+hex = '''
+00000000000000000200000000000000
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x300000'
+readonly = true
+hex = '''
+4881ec180100000f2805f20f00000f2944248083ff047c398d4701b904000000
+8b54248c6666662e0f1f84000000000003948c78ffffff03948c74ffffff0394
+8c70ffffff89548c8048ffc14839c875df4863c78b4484804881c418010000c3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x301000'
+readonly = true
+hex = '''
+00000000000000000200000000000000
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x400000'
+readonly = true
+hex = '''
+4881ec180100000f2805f20f00000f2944248083ff047c788d57018b44248cb9
+0400000083fa05744e89d683e6fe6690448b848c74ffffff448b8c8c78ffffff
+4401c84401c003848c70ffffff89448c804189c24403948c7cffffff4501c144
+89c84401d089448c844883c1024839ce75bef6c201741903848c78ffffff0384
+8c74ffffff03848c70ffffff89448c804863c78b4484804881c418010000c3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+readonly = true
+hex = '''
+00000000000000000200000000000000
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x500000'
+readonly = true
+hex = '''
+0f57c00f294424e80f294424d80f294424c80f294424b80f294424a80f294424
+9848c74424f80000000031c0eb05669048ffc7440fb6074183f82074f34585c0
+74204d0fbec0468b8c8414feffff41ffc146898c8414feffff4439c8410f4ec1
+ebce31ff4531c0eb110f1f80000000004983c0024983f81a7439468b4c849846
+890c864139c1750d4c63cfffc7458d506146881409468b4c849c46894c860441
+39c175cc4c63cfffc7458d506246881409ebbd89024863c7c6040100c3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x700000'
+readonly = true
+hex = '''
+4157488d05f70f0000415666480f6ec8488d05ec0f0000415566480f6ed0488d
+05e10f0000415466480f6ed8488d05d60f00005566480f6ee0488d05cc0f0000
+5366480f6ee8488d05c20f000066480f6ef0488d05b90f00004881ecb8000000
+f30f7e05682f000048898424a0000000660f6cc10f29442440f30f7e05572f00
+00660f6cc20f29442450f30f7e054e2f0000660f6cc30f29442460f30f7e0545
+2f0000660f6cc40f29442470f30f7e053c2f0000660f6cc50f29842480000000
+f30f7e05302f0000660f6cc60f29842490000000660f6f05440f00000f290424
+660f6f05480f00000f29442410660f6f054b0f00000f29442420c74424300100
+0000c6060085ff7e4689fb4989f54c8d7c24404989e6662e0f1f840000000000
+418b2e39dd7f1e4d8b27660f1f4400004c89e64c89ef29ebe8c3ee0f0039eb7d
+ef85db740a4983c6044983c708ebd14881c4b80000005b5d415c415d415e415f
+c3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x701000'
+readonly = true
+hex = '''
+636d00636400786300786c006978006976006900000000000000000000000000
+e803000084030000f401000090010000640000005a0000003200000028000000
+0a000000090000000500000004000000
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x702fd0'
+hex = '''
+0110700000000000041070000000000007107000000000000a10700000000000
+0d107000000000001010700000000000
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x800000'
+readonly = true
+hex = '''
+4c63d64189d085ff7e2e448d0c1789d0488d7424b831d2488d4c24d80f1f4000
+890183c0014883c6044883c1048956fc4401c24439c875e84429d7428b4494b8
+4863ff0344bcd8c3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x900000'
+readonly = true
+hex = '''
+0f0b662e0f1f8400000000000f1f400055534883ec6848897424384889542440
+48894c24484c894424504c894c245864488b042528000000488944242831c048
+8d842480000000c70424080000004889442408488d44243048894424100fb607
+84c0745c4889fb488d6c241deb0e66900fb643014883c30184c074443c6475f0
+8b042483f82f775889c283c00848035424108904248b3a4889eeba0b00000048
+83c301e858ef0f004889efe860ef0f000fb60384c075c5660f1f840000000000
+488b44242864482b04252800000075204883c4685b5dc3660f1f840000000000
+488b542408488d42084889442408eba5e80bffffff
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0xc00000'
+readonly = true
+hex = '''
+554889e5897dfc8b45fcc1e00589c28b45fcc1e00201c28b45fc01c001d05dc3
+554889e54154534881ec300100004889bdd8feffff4889b5d0feffff488995c8
+feffffc745ec00000000eb208b45ec4898c78485e0feffff00000000be010000
+008b7dece897ef0f008945ec837dec3e7edac745ec00000000e981000000c745
+e800000000eb628b75e88b7dece86eef0f004898448ba485e0feffff488b85d0
+feffff8b55ec4863d28b1490488b85c8feffff8b4de84863c98b048889d30faf
+d88b75e88b7dece834ef0f00418d141c4898899485e0feffffbe010000008b7d
+e8e81aef0f008945e8837de81f7e98be010000008b7dece804ef0f008945ec83
+7dec1f0f8e75ffffffc745ec20000000eb5cbee0ffffff8b7dece8e1ee0f0048
+98448ba485e0feffff8b45ec48988b8485e0feffff89c7e8c4feffff89c3bee0
+ffffff8b7dece8b5ee0f0089c2418d0c1c488b85d8feffff4863d2890c90be01
+0000008b7dece895ee0f008945ec837dec3e7e9e8b955cffffff488b85d8feff
+ff89507c904881c4300100005b415c5dc3
+'''
+
+[script]
+commands = [
+    'parse line extern char *strcat(char *d, const char *s);',
+    'parse line extern void itos(int v, char *buf, int n);',
+    'parse line extern void emit(const char *s);',
+    'parse line extern int __addvsi3(int a, int b);',
+    'lo fu fib4_gcc2',
+    'decompile',
+    'print C',
+    'lo fu fib4_gcc3',
+    'decompile',
+    'print C',
+    'lo fu fib4_clang1',
+    'decompile',
+    'print C',
+    'lo fu fib4_clang3',
+    'decompile',
+    'print C',
+    'lo fu histogram_clang2',
+    'decompile',
+    'print C',
+    'lo fu roman_gcc2',
+    'decompile',
+    'print C',
+    'lo fu keep_gcc2',
+    'decompile',
+    'print C',
+    'lo fu say_gcc2',
+    'decompile',
+    'print C',
+    'lo fu mul_gcc0',
+    'decompile',
+    'print C',
+]
+
+[[match]]
+name = 'STACKEXTENT #1: the gcc -O2 and -O3 walks storing through p[4] keep one 100-element array (walk_root)'
+count = 2
+literal = 'int4 v6 [102]; // stack - 0x198'
+
+[[match]]
+name = 'STACKEXTENT #2: gcc -O3 reads f[i - 4] through the array, not a second one at f - 12'
+count = 1
+literal = 'v10 = v6[v3 + -3] + v6[v3 + -1] + v6[v3 + -2] + v6[v3];'
+
+[[match]]
+name = 'STACKEXTENT #3: clang -O1 reads f[i - 1..4] through the array below the frame (foldedbase)'
+count = 1
+literal = 'v2 = v2 + v3[v1 - 2] + v3[v1 - 3] + v3[v1 - 4];'
+
+[[match]]
+name = 'STACKEXTENT #4: clang -O1 keeps the running sum out of f[3] (tiedphitrim)'
+count = 0
+literal = 'v3[3] = v3[3] +'
+
+[[match]]
+name = 'STACKEXTENT #5: clang -O3 keeps the running sum in its own variable, not f[3] (tiedphitrim)'
+count = 1
+literal = 'v1 = v4[v2 + 2] + v4[v2 + 1] + v1 + v4[v2 + 3];'
+
+[[match]]
+name = "STACKEXTENT #6: histogram counts into the 26-entry array through freq[c - 'a'] (foldedbase)"
+count = 1
+literal = 'v4[v1 + -0x61L] = v7;'
+
+[[match]]
+name = 'STACKEXTENT #7: histogram declares no array below the frame'
+count = 0
+literal = 'stack - 0x1ec'
+
+[[match]]
+name = 'STACKEXTENT #8: the int table stored in 8-byte pieces keeps its last element (wide slots)'
+count = 1
+literal = 'v2[0xc] = 1;'
+
+[[match]]
+name = 'STACKEXTENT #9: the pointer table walked beside it keeps its last element'
+count = 1
+literal = 'v3[0xc] = 0x701012;'
+
+[[match]]
+name = 'STACKEXTENT #10: two index-only arrays below the stack pointer stay two arrays'
+count = 1
+literal = 'return v4[a1] + v5[a0 - a1];'
+
+[[match]]
+name = "STACKEXTENT #11: a variadic function's register save area is no array element (holds_argument)"
+count = 1
+literal = 'void say_gcc2(char *a0,...) // return-dupe'
+
+[[match]]
+name = 'STACKEXTENT #12: the -O0 multiply reads t[31], which only the loops wrote, from the array (written)'
+count = 1
+literal = 'a0[0x1f] = v5[0x1f];'

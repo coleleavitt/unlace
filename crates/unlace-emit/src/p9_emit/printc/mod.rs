@@ -188,6 +188,10 @@ pub mod tokens {
     /// The function-call operator `( )` (printc.cc:29).
     pub static FUNCTION_CALL: OpToken =
         op_token("(", ")", 2, 66, false, TokenType::Postsurround, 0, 10);
+    /// (unlace `partialaccess`) The braces of a compound literal `(T){ e }`,
+    /// whose first operand is the `(T)` atom.
+    pub static COMPOUND_LITERAL: OpToken =
+        op_token("{", "}", 2, 66, false, TokenType::Postsurround, 0, 0);
     /// The bitwise-negate operator `~` (printc.cc:30).
     pub static BITWISE_NOT: OpToken = op_token("~", "", 1, 62, false, TokenType::UnaryPrefix, 0, 0);
     /// The boolean-not operator `!` (printc.cc:31).
@@ -644,6 +648,14 @@ pub struct PrintC {
     /// (unlace `noretfirst`) `CBRANCH` ops whose condition prints negated, for an `if` whose
     /// arms the tree swapped.
     flipped_branches: std::collections::BTreeSet<OpId>,
+    /// (unlace `rustgotoblocks`) Where the labeled blocks and loops that carry this function's
+    /// gotos open, in a language without `goto`. Empty in C.
+    pub(crate) goto_plan: crate::rustgotoblocks::GotoPlan,
+    /// (unlace `rustgotoblocks`) The labeled regions and loops open around the statement being
+    /// printed, innermost last.
+    pub(crate) jump_scopes: Vec<crate::rustgotoblocks::JumpScope>,
+    /// (unlace `rustgotoblocks`) The flats being printed, innermost last.
+    goto_flats: Vec<gotoregions::FlatPrint>,
 }
 
 impl Default for PrintC {
@@ -665,6 +677,7 @@ mod document;
 mod eh;
 mod emit;
 mod expr;
+mod gotoregions;
 mod helpers;
 mod literals;
 mod loops;

@@ -711,6 +711,7 @@ unlace_options! { self, p1;
         registered!(crate::analysisgates::NoreturnReach)
     },
     "noreturntrap" => registered!(crate::analysisgates::Noreturntrap),
+    "noreturnfde" => registered!(crate::analysisgates::Noreturnfde),
     "fid" => registered!(crate::analysisgates::Fid),
     "syscallwrappers" => registered!(crate::analysisgates::SyscallWrappers),
     "peforwardnames" => registered!(crate::analysisgates::PeForwardNames),

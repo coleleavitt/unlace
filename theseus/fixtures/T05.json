@@ -1,0 +1,10 @@
+[
+  {
+    "thread": "T05",
+    "root_cause": "A float array walked with a dynamic `INT_ADD(p, n * c)` index (clang -O2's unrolled column walk `b[k*n+j]` reads `p + n*4`, `p + n*8`, `p + n*0xc`) had no known stride in `peel_base_stride`, and `every_access_through` demanded stride == width exactly, so the LOAD value→pointer edge refused `float *` and the parameter kept the `ptrfromuse` `void *` seed.",
+    "c_source": "#include <stdio.h>\n#include <stdlib.h>\n\n__attribute__((noinline, noipa))\nvoid matmul(float *a, float *b, float *c, int n) {\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < n; j++) {\n            float s = 0.0f;\n            for (int k = 0; k < n; k++)\n                s += a[i * n + k] * b[k * n + j];\n            c[i * n + j] = s;\n        }\n    }\n}\n\nint main(int argc, char **argv) {\n    int n = argc + 2;\n    float *a = malloc(n * n * sizeof(float)), *b = malloc(n * n * sizeof(float)), *c = malloc(n * n * sizeof(float));\n    for (int i = 0; i < n * n; i++) { a[i] = i; b[i] = i * 2; }\n    matmul(a, b, c, n);\n    printf(\"%f\\n\", c[0]);\n    return 0;\n}\n",
+    "function": "matmul",
+    "compiler": "clang",
+    "opt": "O2"
+  }
+]

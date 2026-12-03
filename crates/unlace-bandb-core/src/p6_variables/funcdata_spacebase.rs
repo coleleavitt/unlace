@@ -98,7 +98,7 @@ trait FuncdataSpacebaseLocalExt {
         space: &Rc<unlace_base::space::AddrSpace>,
         state: &mut crate::varmap::MapState,
         bounds: Option<&crate::varmap::ProtoBoundaries>,
-    ) -> Vec<super::arrayextent::OpenBase>;
+    ) -> (Vec<super::arrayextent::OpenBase>, Vec<(uintb, uintb)>);
     fn add_guard(
         &self,
         state: &mut crate::varmap::MapState,
@@ -204,6 +204,11 @@ impl FuncdataSpacebaseExt for Funcdata {
                         }
                     }
                 }
+            }
+            if numspace > 0 {
+                // (unlace `foldedbase`) Read the stack pointer's offsets while the
+                // ops that move it are all still live.
+                super::foldedbase::record_stack_floor(self, &spc);
             }
         }
     }
@@ -695,7 +700,10 @@ impl FuncdataSpacebaseExt for Funcdata {
         }
         self.gather_varnodes(&space, &mut state);
         // gatherOpen(*fd): the open/array references the alias checker finds.
-        let unbounded = self.gather_open(&space, &mut state, bounds.as_ref());
+        let (unbounded, folded) = self.gather_open(&space, &mut state, bounds.as_ref());
+        if let Some(lm) = self.get_scope_local_mut() {
+            lm.set_folded_bases(folded);
+        }
         // gatherSymbols(maptable[space->getIndex()]): the already-mapped Symbols.
         let hints = match self.get_scope_local() {
             Some(lm) => lm.gather_symbol_hints(),
@@ -982,16 +990,7 @@ impl FuncdataSpacebaseExt for Funcdata {
 
         // Iterate the location set restricted to the stack space, grouped by
         // (size, addr) — each group is one syncVarnodesWithSymbol run.
-        let all: Vec<VarnodeId> = self
-            .vbank()
-            .iter_loc()
-            .filter(|vn| {
-                self.vbank()
-                    .get(*vn)
-                    .and_then(|v| v.get_addr().get_space().map(|s| s.get_index()))
-                    == Some(space.get_index())
-            })
-            .collect();
+        let all: Vec<VarnodeId> = self.vbank().iter_loc_space(&space).collect();
 
         // Group consecutive (size, offset) exemplars.  beginLoc/endLoc in C++
         // walks one (size,addr) block per outer step; here we resolve the symbol
@@ -1220,16 +1219,7 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
             None => return,
         };
         let types = types_rc.as_ref();
-        let vlist: Vec<VarnodeId> = self
-            .vbank()
-            .iter_loc()
-            .filter(|vn| {
-                self.vbank()
-                    .get(*vn)
-                    .and_then(|v| v.get_addr().get_space().map(|s| s.get_index()))
-                    == Some(space.get_index())
-            })
-            .collect();
+        let vlist: Vec<VarnodeId> = self.vbank().iter_loc_space(space).collect();
         for vn in vlist {
             let v = match self.vbank().get(vn) {
                 Some(v) => v,
@@ -1454,13 +1444,14 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
         space: &Rc<unlace_base::space::AddrSpace>,
         state: &mut crate::varmap::MapState,
         bounds: Option<&crate::varmap::ProtoBoundaries>,
-    ) -> Vec<super::arrayextent::OpenBase> {
+    ) -> (Vec<super::arrayextent::OpenBase>, Vec<(uintb, uintb)>) {
         let extent = self
             .get_arch()
             .unlace_options
             .get::<crate::arrayextent::ArrayExtent>()
             .0;
         let mut unbounded = Vec::new();
+        let mut folded = Vec::new();
         // checker.gather(&fd, spaceid, false): build the alias base/offset lists.
         let mut access = FuncdataAliasAccess {
             fd: self,
@@ -1482,8 +1473,23 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
                 .collect()
         };
         let base_offsets: Vec<uintb> = addbase.iter().map(|&(offset, _, _)| offset).collect();
+        let starts: Vec<(uintb, int4)> = state
+            .hints_mut()
+            .iter()
+            .map(|h| {
+                let fixed = h.range_type == crate::varmap::RangeType::Fixed;
+                (h.start, if fixed { h.size } else { 0 })
+            })
+            .chain(
+                addbase
+                    .iter()
+                    .filter(|&&(_, index, _)| index.is_none())
+                    .map(|&(offset, _, _)| (offset, 0)),
+            )
+            .collect();
+        // ct = base->getType(); if PTR -> getPtrTo, strip arrays; else None.
+        let mut refs = Vec::with_capacity(addbase.len());
         for (offset, index, base) in addbase {
-            // ct = base->getType(); if PTR -> getPtrTo, strip arrays; else None.
             let mut ct: Option<Rc<crate::dtype::Datatype>> =
                 self.vbank().get(base).map(|v| Rc::clone(v.get_type()));
             if let Some(c) = &ct {
@@ -1509,15 +1515,54 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
                     None => continue,
                 }
             }
+            refs.push((offset, index, base, ct));
+        }
+        let elem_of = |ct: &Option<Rc<crate::dtype::Datatype>>| {
+            ct.as_ref()
+                .map(|c| c.get_align_size())
+                .filter(|&s| s > 0)
+                .unwrap_or(1)
+        };
+        let indexed: Vec<(uintb, int4)> = refs
+            .iter()
+            .filter(|r| r.1.is_some())
+            .map(|r| (r.0, elem_of(&r.3)))
+            .collect();
+        for (offset, index, base, ct) in refs {
+            let elem = elem_of(&ct);
+            // (unlace `foldedbase`) An indexed base no object starts at points into
+            // another object.
+            let relocation = index.and_then(|_| {
+                let bounded = extent >= super::arrayextent::LEVEL_BOUND
+                    && super::arrayextent::bounded_items(
+                        self,
+                        space,
+                        base,
+                        offset,
+                        super::arrayextent::next_base(space, &base_offsets, offset),
+                        elem,
+                    )
+                    .is_some();
+                let site = super::foldedbase::Site {
+                    base,
+                    offset,
+                    elem,
+                    bounded,
+                };
+                super::foldedbase::relocate(self, space, &site, &starts, &indexed)
+            });
+            let offset = match relocation {
+                Some(super::foldedbase::Relocation::To(target)) => {
+                    folded.push((offset, target));
+                    target
+                }
+                Some(super::foldedbase::Relocation::Inside) => continue,
+                None => offset,
+            };
             crate::wrappedstackaggregate::map(self, space, offset, index.is_some(), ct.as_ref());
             // If there is an index Varnode, assume at least the 4 values [0,3].
             let mut min_items = if index.is_some() { 3 } else { -1 };
             if index.is_some() && extent >= super::arrayextent::LEVEL_BOUND {
-                let elem = ct
-                    .as_ref()
-                    .map(|c| c.get_align_size())
-                    .filter(|&s| s > 0)
-                    .unwrap_or(1);
                 let next = super::arrayextent::next_base(space, &base_offsets, offset);
                 match super::arrayextent::bounded_items(self, space, base, offset, next, elem) {
                     Some(items) => min_items = min_items.max(items - 1),
@@ -1549,7 +1594,39 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
                 unbounded.extend(follow.then_some(base));
             }
         }
-        unbounded
+        // (unlace `repstring`) A frame buffer a builtin fills or copies from
+        // keeps the range the guard of the loop it replaced gave it.
+        let stack = self
+            .get_arch()
+            .manage()
+            .get_stack_space()
+            .is_some_and(|s| s.get_index() == space.get_index());
+        if stack {
+            let extents = self
+                .unlace_state::<crate::builtinframe::FrameExtents>()
+                .0
+                .clone();
+            for e in extents {
+                if self.obank().get(e.call).is_none_or(|o| o.is_dead()) {
+                    continue;
+                }
+                let Some(ct) = self.get_arch().types().and_then(|t| {
+                    t.get_base(e.width, crate::dtype::type_metatype::TYPE_UNKNOWN)
+                        .ok()
+                }) else {
+                    continue;
+                };
+                let items = int4::try_from(e.count).unwrap_or(int4::MAX);
+                state.add_range_pub(
+                    e.start,
+                    Some(ct),
+                    0,
+                    crate::varmap::RangeType::Open,
+                    items - 1,
+                );
+            }
+        }
+        (unbounded, folded)
     }
 
     /// Convert a LoadGuard into an open RangeHint, attempting to make use of
@@ -1621,15 +1698,40 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
                 .get_base(step, crate::dtype::type_metatype::TYPE_UNKNOWN)
                 .ok()?;
         }
+        // (unlace) The range starts where the access's pointer does: a walk that
+        // stores through `p[4]` never reaches below its start plus 16 bytes, and an
+        // open range at the guard's minimum would split one array in two there.
+        let bits = guard.spc.get_addr_size() as int4 * 8 - 1;
+        let signed = |o: uintb| {
+            unlace_base::address::sign_extend(
+                guard.spc.wrap_offset(o) as unlace_base::types::intb,
+                bits,
+            )
+        };
+        let start = super::arrayextent::walk_root(self, &guard.spc, in1)
+            .filter(|&root| {
+                let gap = signed(guard.get_minimum()) - signed(root);
+                gap > 0 && gap % step as unlace_base::types::intb == 0
+            })
+            .unwrap_or(guard.get_minimum());
+        // (unlace `foldedbase`) A range reaching below the frame floor reaches no local
+        // there: it starts at the first frame reference above the floor.
+        let start = match super::foldedbase::floor_target(self, state) {
+            Some((floor, target))
+                if signed(start) < floor
+                    && (signed(target) - signed(start)) % step as unlace_base::types::intb == 0
+                    && signed(target) <= signed(guard.get_maximum()) =>
+            {
+                target
+            }
+            _ => start,
+        };
         if guard.is_range_locked() {
             // C++ uintb arithmetic (wraps); a locked range keeps max >= min.
-            let min_items = ((guard
-                .get_maximum()
-                .wrapping_sub(guard.get_minimum())
-                .wrapping_add(1))
+            let min_items = ((guard.get_maximum().wrapping_sub(start).wrapping_add(1))
                 / (step as uintb)) as int4;
             state.add_range_pub(
-                guard.get_minimum(),
+                start,
                 Some(ct),
                 0,
                 crate::varmap::RangeType::Open,
@@ -1638,17 +1740,16 @@ impl FuncdataSpacebaseLocalExt for Funcdata {
             None
         } else {
             let elem = ct.get_align_size();
+            let skipped = ((signed(guard.get_minimum()) - signed(start)).max(0)
+                / step as unlace_base::types::intb) as int4;
             state.add_range_pub(
-                guard.get_minimum(),
+                start,
                 Some(ct),
                 0,
                 crate::varmap::RangeType::Open,
-                3,
+                3 + skipped,
             );
-            Some(super::arrayextent::OpenBase {
-                start: guard.get_minimum(),
-                elem,
-            })
+            Some(super::arrayextent::OpenBase { start, elem })
         }
     }
 

@@ -9,6 +9,7 @@ pub mod boolbyte; // (unlace) type a byte that is only ever a truth value as boo
 pub mod charbyte; // (unlace) keep char for a byte loaded through a char pointer
 pub mod charptr; // (unlace) commit a pointer used only on characters to char *
 pub mod coreaction_infertypes;
+pub mod dataret; // (unlace) a constant address of program data is a pointer without a Symbol
 pub mod elemptr; // (unlace) a pointer used only as an array of one element type is T *
 pub mod floatbits; // (unlace) a helper that only works on a float's bits keeps the float
 pub mod floatglobals; // (unlace) a global the program only moves through float registers is a float

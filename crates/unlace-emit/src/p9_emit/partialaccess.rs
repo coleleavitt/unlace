@@ -34,8 +34,14 @@
 //! lives in the printer); a read of 3, 5, 6 or 7 bytes out of a scalar prints as
 //! the `SUB<in><out>(v, k)` intrinsic the surrounding output already uses for a
 //! truncation, with `k` the byte offset counted from the value's low end. Any
-//! other access of such a width keeps Ghidra's token, which no compiler accepts,
-//! rather than a spelling that would compile to another value.
+//! other read of such a width (bytes of an array or a struct) on a
+//! little-endian space prints as `*(T *)memcpy(&(T){0}, &v, size)`, with
+//! `(char *)&v + off` at a non-zero offset: the bytes copied into the low end
+//! of a zeroed `T`, the smallest unsigned scalar that holds them (`unsigned
+//! int`, `unsigned long long`, or `unsigned __int128` on a 64-bit target). A
+//! float value, a volatile access, a big-endian space, a 9- to 15-byte read on
+//! a 32-bit target and any other store keep Ghidra's token, which no compiler
+//! accepts, rather than a spelling that would compile to another value.
 
 use std::rc::Rc;
 
@@ -79,6 +85,26 @@ pub enum Piece {
     },
     /// `SUB<in><out>(v, value_offset)`.
     Sub { name: String, value_offset: int8 },
+    /// `*(T *)memcpy(&(T){0}, <bytes>, size)`: a read of a width C has no
+    /// scalar for, zero-padded into the smallest unsigned `T` that holds it;
+    /// `<bytes>` is `&v` at offset 0, `(char *)&v + offset` otherwise.
+    Load {
+        value: &'static str,
+        offset: int8,
+        size: int4,
+    },
+}
+
+/// The unsigned C type a `size`-byte value of a width C has no scalar for is
+/// zero-padded into (3, 5, 6, 7, and 9 to 15 bytes), or `None` when the width
+/// is a scalar one or the target has no such type.
+pub fn padded_value_type(size: int4, ptr_size: int4) -> Option<&'static str> {
+    match size {
+        3 => Some("unsigned int"),
+        5..=7 => Some("unsigned long long"),
+        9..=15 if ptr_size == 8 => Some("unsigned __int128"),
+        _ => None,
+    }
 }
 
 /// Is `size` the width of a C scalar the factory spells?
@@ -157,7 +183,10 @@ impl Piece {
             }
             None if size == 16 && ptr_size == 8 => Pointee::Int128 { volatile },
             None if volatile => return None,
-            None => return Self::sub(fd, vn, op, off, size, container),
+            None => {
+                return Self::sub(fd, vn, op, off, size, container)
+                    .or_else(|| Self::load(fd, vn, op, off, size, ptr_size));
+            }
         };
         let pointee = match pointee {
             Pointee::Typed(ptr) if volatile => {
@@ -224,6 +253,32 @@ impl Piece {
         (value_offset >= 0).then(|| Piece::Sub {
             name: format!("SUB{}{}", c.get_size(), size),
             value_offset,
+        })
+    }
+
+    /// A read of 3, 5, 6, 7 or 9 to 15 bytes the `SUB` intrinsic cannot name
+    /// (bytes of an array or a struct), copied into a zeroed scalar. Only on a
+    /// little-endian space, where the copied bytes are the value's low end; a
+    /// write keeps the token (the statement form lives in the printer).
+    fn load(
+        fd: &Funcdata,
+        vn: VarnodeId,
+        op: OpId,
+        off: int8,
+        size: int4,
+        ptr_size: int4,
+    ) -> Option<Piece> {
+        let v = fd.vbank().get(vn)?;
+        let big = v.get_addr().get_space().is_none_or(|s| s.is_big_endian());
+        let float =
+            v.get_type().get_metatype() == type_metatype::TYPE_FLOAT || carries_float(fd, vn, op);
+        if v.get_def() == Some(op) || big || float || off < 0 {
+            return None;
+        }
+        Some(Piece::Load {
+            value: padded_value_type(size, ptr_size)?,
+            offset: off,
+            size,
         })
     }
 }

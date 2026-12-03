@@ -28,6 +28,7 @@ use unlace_num::opcodes::OpCode;
 use super::model::{FlowKind, FlowType, RawOp};
 
 /// The result of classifying one instruction's p-code.
+#[derive(Clone)]
 pub struct Classified {
     /// The instruction's flow type (predicate set + kind).
     pub flow: FlowType,

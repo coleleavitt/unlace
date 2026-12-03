@@ -3413,6 +3413,18 @@ impl AncestorState {
             offset: 0,
         }
     }
+    /// (unlace `piecewithin`) Pull back through a MULTIEQUAL, an INDIRECT or a
+    /// same-size COPY, whose inputs hold the output's bytes, keeping the
+    /// trial's offset in them. Upstream restarts at offset 0 (`State(op,0)`),
+    /// so a PIECE further back read the trial's bytes from the wrong piece.
+    fn through(op: OpId, old: &AncestorState) -> AncestorState {
+        AncestorState {
+            op,
+            slot: 0,
+            flags: 0,
+            offset: old.offset,
+        }
+    }
     /// Pull back through a SUBPIECE, accumulating the offset (C++
     /// `State(PcodeOp *o,const State &oldState)`).  `sub_off` is the SUBPIECE's
     /// in(1) constant offset.
@@ -3713,7 +3725,7 @@ impl AncestorRealistic {
                         return AncestorCmd::PopFail;
                     }
                 }
-                self.state_stack.push(AncestorState::new(op, 0));
+                self.state_stack.push(AncestorState::through(op, &state));
                 AncestorCmd::EnterNode
             }
             OpCode::CPUI_SUBPIECE => {
@@ -3819,7 +3831,7 @@ impl AncestorRealistic {
                     }
                 };
                 if out_internal || incid || in0_incid || same_addr {
-                    self.state_stack.push(AncestorState::new(op, 0));
+                    self.state_stack.push(AncestorState::through(op, &state));
                     return AncestorCmd::EnterNode;
                 }
                 // Minimal traversal for other COPYs.
@@ -3876,7 +3888,7 @@ impl AncestorRealistic {
             }
             OpCode::CPUI_MULTIEQUAL => {
                 self.multi_depth += 1;
-                self.state_stack.push(AncestorState::new(op, 0));
+                self.state_stack.push(AncestorState::through(op, &state));
                 AncestorCmd::EnterNode
             }
             OpCode::CPUI_PIECE => {
@@ -3902,6 +3914,30 @@ impl AncestorRealistic {
                         return AncestorCmd::EnterNode;
                     } else if state.offset == in1_size && in0_size <= trial_size {
                         self.state_stack.push(AncestorState::new(op, 0));
+                        return AncestorCmd::EnterNode;
+                    }
+                    // (unlace `piecewithin`) The trial lies wholly inside one
+                    // piece wider than it: follow that piece at the trial's
+                    // offset in it. Heritage joins a 16-byte XMM register at a
+                    // loop head from 12- and 4-byte pieces, and the 8-byte
+                    // `XMM0_Qa` return trial is the low 8 bytes of the 12.
+                    // `condexeret`'s collecting walk keeps upstream's test: its
+                    // retry re-judges only the inputs the walk recorded, and is
+                    // sound only where nothing else the upstream walk would
+                    // have failed at is left (libgcc `__sfp_handle_exceptions`
+                    // behind a threaded merge stays `void`).
+                    if !self.collect_inputs && state.offset + trial_size <= in1_size {
+                        let mut st = AncestorState::new(op, 1);
+                        st.offset = state.offset;
+                        self.state_stack.push(st);
+                        return AncestorCmd::EnterNode;
+                    } else if !self.collect_inputs
+                        && state.offset >= in1_size
+                        && state.offset - in1_size + trial_size <= in0_size
+                    {
+                        let mut st = AncestorState::new(op, 0);
+                        st.offset = state.offset - in1_size;
+                        self.state_stack.push(st);
                         return AncestorCmd::EnterNode;
                     }
                     let spbase = fd

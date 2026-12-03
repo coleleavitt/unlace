@@ -2,6 +2,9 @@
 # to the function (heritage promotes it: gp_offset and overflow_arg_area are
 # loop phis) and on a va_list parameter. gcc moves the code after the read into each arm, and runs the overflow reads in a loop of their own.
 # With vaarg off the offset tests and the register save area reads print.
+# The script names `option loopcondhoist off`: with the bottom test of
+# vsum's loop deferred (`counted`, `on`) its gp_offset test prints inverted,
+# `v1 <= 0x2f`, which the offset-test count does not read.
 # With vaarg on each read prints as va_arg(ap,T) (va_arg(a1,long) through
 # the parameter) and the promoted va_list gets its va_start(ap,a0).
 #
@@ -43,6 +46,7 @@ hex = '488d44240848897424d848894424c0488d4424d048895424e048894c24e84c894424f04c8
 
 [script]
 commands = [
+    'option loopcondhoist off',
     'option vaarg off',
     'lo fu sum_long',
     'decompile',

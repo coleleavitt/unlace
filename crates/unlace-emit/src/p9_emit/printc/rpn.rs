@@ -64,6 +64,9 @@ impl PrintC {
             rpn_record: None,
             rpn_constant: None,
             flipped_branches: std::collections::BTreeSet::new(),
+            goto_plan: Default::default(),
+            jump_scopes: Vec::new(),
+            goto_flats: Vec::new(),
         }
     }
 

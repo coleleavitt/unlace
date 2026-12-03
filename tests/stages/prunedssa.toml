@@ -11,8 +11,8 @@
 # so they keep every guard in every pass. Pass 2 is the default: churn's
 # 256 read-only ranges at its 321 calls (82,176 guards) reach
 # readonlycalls' 65,536-guard threshold, the guards on read-only memory
-# the function never writes go, and churn's live IR drops from 90261 to
-# 8085 ops. Each function prints the same body in both passes. Two more
+# the function never writes go, and churn's live IR drops from 90156 to
+# 7980 ops. Each function prints the same body in both passes. Two more
 # passes count churn's ops only: at readonlycalls 82177, one guard more
 # than churn would build, it keeps them; at readonlycalls on it drops
 # them. The fixture's source, provenance and native oracle are beside it.
@@ -87,7 +87,7 @@ regex = '^  v[0-9]+\[0\] = (0x)?[0-9a-f]+;$'
 [[match]]
 name = "prunedssa #6: readonlycalls off keeps the read-only guards in churn's live IR"
 count = 2
-literal = 'Count - pcode = 90261'
+literal = 'Count - pcode = 90156'
 
 [[match]]
 name = "prunedssa #7: upstream's dead joins are never built for churn"
@@ -97,17 +97,17 @@ literal = 'Count - created = 118816'
 [[match]]
 name = 'prunedssa #8: prunedssa builds no dead joins for churn'
 count = 2
-literal = 'Count - created = 118064'
+literal = 'Count - created = 118057'
 
 [[match]]
 name = "prunedssa #9: readonlycalls drops the read-only guards from churn's live IR"
 count = 2
-literal = 'Count - pcode = 8085'
+literal = 'Count - pcode = 7980'
 
 [[match]]
 name = 'prunedssa #10: the default builds the fewest ops for churn'
 count = 2
-literal = 'Count - created = 35888'
+literal = 'Count - created = 35881'
 
 [[match]]
 name = "prunedssa #11: escaped's address-tied slots keep every guard in every pass"

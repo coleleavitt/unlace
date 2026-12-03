@@ -4,8 +4,8 @@ use super::*;
 fn every_std_string_import_declares_its_this_and_the_mangled_parameters() {
     let class = "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >";
     for (name, sig) in CXX_STRING {
-        let dem = crate::demangle::demangle_raw(name)
-            .unwrap_or_else(|| panic!("{name} must demangle"));
+        let dem =
+            crate::demangle::demangle_raw(name).unwrap_or_else(|| panic!("{name} must demangle"));
         assert!(dem.starts_with(&format!("{class}::")), "{name}: {dem}");
         let open = dem.find('(').expect("a parameter list");
         let close = dem.rfind(')').expect("a parameter list");

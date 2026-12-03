@@ -39,8 +39,11 @@
 //! to `(x & ~0xff) | 1`. Such a constant low byte is narrowed to the constant
 //! only when another return of the function leaves a boolean over stale bytes
 //! too, since nothing else says the high bytes are stale. A zero-extended
-//! comparison is no such evidence: a `long` function returns one as well, and
-//! gcc builds its `(x & ~0xff) | 1` with `xor dil,dil; or $1,%rdi`.
+//! comparison, also the concatenation over the constant 0 that `xor %eax,%eax;
+//! setle %al` leaves, is no such evidence: a `long` function returns one as
+//! well, and gcc builds its `(x & ~0xff) | 1` with `xor dil,dil; or $1,%rdi`.
+//! A concatenation over another constant high part is a value, not stale bytes,
+//! and is left alone.
 
 use unlace_num::opcodes::OpCode;
 
@@ -218,12 +221,14 @@ impl Rule for RuleGoBoolReturn {
         let value = match stale_low(data, ret_vn) {
             // RETURN reads ZEXT(bool); the concatenation loses its reader and
             // dies to ordinary dead code, taking the stale high bytes with it.
-            Some(Low::Bool(lo)) => {
+            Some(Low::Bool { lo, stale }) => {
                 let Some((zext, out)) = new_zext(data, lo, size, at, &storage) else {
                     return 0;
                 };
                 data.op_insert_before(zext, op);
-                data.unlace_state_mut::<NarrowedStale>().0 = true;
+                if stale {
+                    data.unlace_state_mut::<NarrowedStale>().0 = true;
+                }
                 out
             }
             // A constant low byte is a `return true`/`return false` only when
@@ -242,7 +247,13 @@ impl Rule for RuleGoBoolReturn {
 /// constant `0` or `1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Low {
-    Bool(VarnodeId),
+    /// `stale` is false when the high part is the constant 0 (`xor %eax,%eax;
+    /// setle %al`): a zero-extended comparison, which says nothing of the
+    /// function's other returns.
+    Bool {
+        lo: VarnodeId,
+        stale: bool,
+    },
     Const(u64),
 }
 
@@ -277,6 +288,10 @@ fn stale_low_at(data: &Funcdata, vn: VarnodeId, depth: u32) -> Option<Low> {
             if data.vbank().get(hi)?.get_size() != size - 1 {
                 return None;
             }
+            let high = constant(hi);
+            if high.is_some_and(|c| c != 0) {
+                return None;
+            }
             let lv = data.vbank().get(lo)?;
             if lv.get_size() != 1 {
                 return None;
@@ -285,7 +300,10 @@ fn stale_low_at(data: &Funcdata, vn: VarnodeId, depth: u32) -> Option<Low> {
                 return (c <= 1).then_some(Low::Const(c));
             }
             let ld = data.obank().get(lv.get_def()?)?;
-            produces_boolean(ld.code()).then_some(Low::Bool(lo))
+            produces_boolean(ld.code()).then_some(Low::Bool {
+                lo,
+                stale: high.is_none(),
+            })
         }
         OpCode::CPUI_INT_OR => {
             let c = constant(p.get_in(1)?)?;
@@ -321,9 +339,9 @@ fn def_op(data: &Funcdata, vn: VarnodeId) -> Option<&crate::op::PcodeOp> {
     data.obank().get(data.vbank().get(vn)?.get_def()?)
 }
 
-/// Is `vn` a stale concatenation over a boolean definition?
+/// Is `vn` a boolean definition under high bytes the function left stale?
 fn stale_boolean(data: &Funcdata, vn: VarnodeId) -> bool {
-    matches!(stale_low(data, vn), Some(Low::Bool(_)))
+    matches!(stale_low(data, vn), Some(Low::Bool { stale: true, .. }))
 }
 
 /// Does some RETURN of the function return a boolean over stale bytes
@@ -404,16 +422,19 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
             return 0;
         }
     }
-    let has_bool = lows.iter().any(|(_, low, _)| matches!(low, Low::Bool(_)));
-    if lows.is_empty() || (!has_bool && !returns_stale_boolean(data)) {
+    let has_stale = lows
+        .iter()
+        .any(|(_, low, _)| matches!(low, Low::Bool { stale: true, .. }));
+    let has_const = lows.iter().any(|(_, low, _)| matches!(low, Low::Const(_)));
+    if lows.is_empty() || (has_const && !has_stale && !returns_stale_boolean(data)) {
         return 0;
     }
-    if has_bool {
+    if has_stale {
         data.unlace_state_mut::<NarrowedStale>().0 = true;
     }
     for (slot, low, storage) in lows {
         let value = match low {
-            Low::Bool(lo) => {
+            Low::Bool { lo, .. } => {
                 let bl = data.bblocks_ref().block(parent).get_in(slot);
                 let at = match data.bb_op_tail(bl).and_then(|t| data.obank().get(t)) {
                     Some(t) => t.get_addr().clone(),

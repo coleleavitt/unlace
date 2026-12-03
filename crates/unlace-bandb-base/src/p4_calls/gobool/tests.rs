@@ -130,11 +130,11 @@ fn a_stale_concatenation_of_any_width_returns_its_boolean() {
     let two = fd.new_constant(4, 2);
     let lo = def(&mut fd, OpCode::CPUI_INT_SLESS, &[n, two], 1);
     let piece = def(&mut fd, OpCode::CPUI_PIECE, &[hi, lo], 4);
-    assert_eq!(stale_low(&fd, piece), Some(Low::Bool(lo)));
+    assert_eq!(stale_low(&fd, piece), Some(Low::Bool { lo, stale: true }));
     // Through a copy, and extended to the 8-byte register.
     let copy = def(&mut fd, OpCode::CPUI_COPY, &[piece], 4);
     let wide = def(&mut fd, OpCode::CPUI_INT_ZEXT, &[copy], 8);
-    assert_eq!(stale_low(&fd, wide), Some(Low::Bool(lo)));
+    assert_eq!(stale_low(&fd, wide), Some(Low::Bool { lo, stale: true }));
     // A low byte that is not a boolean, or a high part that is not the rest.
     let add = def(&mut fd, OpCode::CPUI_INT_ADD, &[lo, lo], 1);
     let not_bool = def(&mut fd, OpCode::CPUI_PIECE, &[hi, add], 4);
@@ -209,7 +209,13 @@ fn a_constant_low_byte_needs_a_boolean_over_stale_bytes_elsewhere() {
     let zext = def(&mut fd, OpCode::CPUI_INT_ZEXT, &[lt], 8);
     let kept = ret(&mut fd, or);
     let compared = ret(&mut fd, zext);
-    // The zero-extended comparison says nothing about the other high bytes.
+    // The zero-extended comparison says nothing about the other high bytes,
+    // also as the concatenation over 0 that `xor %eax,%eax` leaves.
+    assert_eq!(rule.apply_op(kept, &mut fd), 0);
+    let zero = fd.new_constant(7, 0);
+    let cleared = def(&mut fd, OpCode::CPUI_PIECE, &[zero, lt], 8);
+    fd.op_set_input(compared, cleared, 1).unwrap();
+    assert_eq!(rule.apply_op(compared, &mut fd), 1);
     assert_eq!(rule.apply_op(kept, &mut fd), 0);
     assert_eq!(fd.obank().get(kept).unwrap().get_in(1), Some(or));
     // A comparison over stale bytes does, also once the rule has narrowed it.

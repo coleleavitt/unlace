@@ -90,6 +90,17 @@ impl PrintC {
         Some((pad, other, Some(tru)))
     }
 
+    /// (unlace `itaniumeh`) Does the output language have a `try { } catch (..) { }`
+    /// statement? Rust and Go have none (rustc's parser rejects `catch` after a block), so
+    /// there an exceptional edge stays the `if (eh_unwinding())` it is.
+    fn eh_try_printable(&self) -> bool {
+        self.lang().kw_open_curly == "{"
+            && !matches!(
+                self.out_lang,
+                crate::lang::OutLang::Rust | crate::lang::OutLang::Go
+            )
+    }
+
     /// (unlace `itaniumeh`) The `try` form of the blocks `list` of `blk`: the first
     /// exceptional-edge `if` (no else) whose normal path never falls through and whose landing
     /// pad starts the rest of the list, its pad, and whether the `catch` stays open to the end
@@ -102,7 +113,7 @@ impl PrintC {
         blk: BlockId,
         list: &[BlockId],
     ) -> Option<crate::ctree::ListTry> {
-        if self.lang().kw_open_curly != "{" {
+        if !self.eh_try_printable() {
             return None;
         }
         let n = list.len();
@@ -152,7 +163,7 @@ impl PrintC {
         blk: BlockId,
     ) -> Option<(BlockId, Option<BlockId>, u64, BlockId)> {
         let block = fd.sblocks_ref().block(blk);
-        if self.lang().kw_open_curly != "{" || block.get_size() < 2 || !self.is_eh_if(fd, blk) {
+        if !self.eh_try_printable() || block.get_size() < 2 || !self.is_eh_if(fd, blk) {
             return None;
         }
         let cond = block.get_block(0);

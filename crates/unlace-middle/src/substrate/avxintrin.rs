@@ -44,7 +44,7 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
                 .collect(),
         ));
     }
-    if let Some(named) = legacy_sse(name, size) {
+    if let Some(named) = legacy_sse(name, size, src) {
         return Some(named);
     }
     let (mnem, ext) = name.rsplit_once('_')?;
@@ -211,6 +211,12 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
     Some((named, ident(n)))
 }
 
+/// Whether `name` is one of the legacy SSE user-ops [`intrinsic`] maps, whose
+/// intrinsic can take fewer arguments than the user-op.
+pub fn is_legacy_sse(name: &str) -> bool {
+    legacy_sse(name, 16, 16).is_some()
+}
+
 /// The legacy (non-VEX) SSE user-ops of the x86 spec, which carry the bare
 /// mnemonic (`divps`, `movmskps`, `pmaddwd`): the 128-bit intrinsic and the
 /// order of its arguments. The spec passes the destination register as the
@@ -219,18 +225,24 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
 /// imm8)`), where the instruction does not read it, so the intrinsic skips it.
 /// Several of these mnemonics also have MMX forms (`pmaddwd mm0, mm1`), whose
 /// 8-byte results name other intrinsics (`_mm_madd_pi16`), and the scalar
-/// rounds read a 4- or 8-byte memory operand: neither is mapped.
-/// Whether `name` is one of the legacy SSE user-ops [`intrinsic`] maps, whose
-/// intrinsic can take fewer arguments than the user-op.
-pub fn is_legacy_sse(name: &str) -> bool {
-    legacy_sse(name, 16).is_some()
-}
-
-fn legacy_sse(name: &str, size: i32) -> Option<(String, Vec<usize>)> {
-    if size == 8 {
+/// rounds read a 4- or 8-byte memory operand: neither is mapped. `pavgb` and
+/// `pavgw` are written lane by lane, so they are mapped only once `lanefuse`
+/// has rebuilt the instruction into one op on the whole register; a 1- or
+/// 2-byte lane is not mapped. `psllw` and `psraw` shift by the low quadword of
+/// a register or memory operand (`_mm_sll_epi16`) or by an immediate, which the
+/// spec passes as an 8-byte constant `src` (`_mm_slli_epi16`).
+fn legacy_sse(name: &str, size: i32, src: i32) -> Option<(String, Vec<usize>)> {
+    if matches!(size, 1 | 2 | 8) {
         return None;
     }
+    let immediate = src == 8;
     let (intr, order): (&str, &[usize]) = match name {
+        "pavgb" => ("_mm_avg_epu8", &[0, 1]),
+        "pavgw" => ("_mm_avg_epu16", &[0, 1]),
+        "psllw" if immediate => ("_mm_slli_epi16", &[0, 1]),
+        "psllw" => ("_mm_sll_epi16", &[0, 1]),
+        "psraw" if immediate => ("_mm_srai_epi16", &[0, 1]),
+        "psraw" => ("_mm_sra_epi16", &[0, 1]),
         "divps" => ("_mm_div_ps", &[0, 1]),
         "divpd" => ("_mm_div_pd", &[0, 1]),
         "maxps" => ("_mm_max_ps", &[0, 1]),

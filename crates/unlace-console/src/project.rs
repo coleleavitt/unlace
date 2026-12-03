@@ -1169,12 +1169,6 @@ pub fn decompile_pulled(
                         && prog.arch().print().out_lang() == unlace_decomp::lang::OutLang::C
                     {
                         printed_library_declarations(&code, &mut call_declarations);
-                        let userops = unlace_decomp::callprototypes::userop_declarations(
-                            prog.arch(),
-                            &fd,
-                            &code,
-                        );
-                        add_undeclared(userops, &mut call_declarations);
                     }
                     let callwide_prototypes = calls.callwide_prototypes;
                     let field_calls =
@@ -1595,20 +1589,10 @@ fn typedef_names(types: &str) -> BTreeSet<String> {
 /// spells as a call on its own (`memset` for a zero fill, `abs` for the
 /// builtin) that no declaration in `declarations` already names.
 fn printed_library_declarations(code: &str, declarations: &mut Vec<String>) {
-    let calls = unlace_decomp::callprototypes::printed_library_calls(code);
-    add_undeclared(calls, declarations);
-}
-
-/// Add each `(name, declaration)` of `found` whose name no declaration in
-/// `declarations` already names.
-fn add_undeclared<N: AsRef<str>, T: ToString>(
-    found: impl IntoIterator<Item = (N, T)>,
-    declarations: &mut Vec<String>,
-) {
-    for (name, text) in found {
+    for (name, text) in unlace_decomp::callprototypes::printed_library_calls(code) {
         if !declarations
             .iter()
-            .any(|d| declarator_name(d.trim().trim_end_matches(';')) == name.as_ref())
+            .any(|d| declarator_name(d.trim().trim_end_matches(';')) == name)
         {
             declarations.push(text.to_string());
         }

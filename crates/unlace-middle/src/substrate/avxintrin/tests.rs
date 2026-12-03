@@ -30,6 +30,30 @@ fn legacy_sse_user_ops_name_their_intrinsics() {
 }
 
 #[test]
+fn legacy_sse_shift_counts_and_fused_averages() {
+    // A register or memory count is a vector; an immediate is an 8-byte constant.
+    assert_eq!(
+        intrinsic_sized("psraw", 16, 16),
+        Some(("_mm_sra_epi16".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic_sized("psraw", 16, 8),
+        Some(("_mm_srai_epi16".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic_sized("psllw", 16, 8),
+        Some(("_mm_slli_epi16".into(), vec![0, 1]))
+    );
+    // `pavgb` names the intrinsic once its lanes are fused, not on one lane.
+    assert_eq!(
+        intrinsic("pavgb", 16),
+        Some(("_mm_avg_epu8".into(), vec![0, 1]))
+    );
+    assert_eq!(intrinsic("pavgb", 1), None);
+    assert_eq!(intrinsic("pavgw", 2), None);
+}
+
+#[test]
 fn element_pair_conversions() {
     assert_eq!(
         intrinsic("vpmovsxbw_avx2", 32),

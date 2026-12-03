@@ -4613,14 +4613,7 @@ outside literals and comments, and `project.rs` adds each one's
 library declaration (`void *memset(void *, int, __SIZE_TYPE__);`) to the
 function's call declarations unless one of those already names it. The
 header keeps the binary's own declaration of such a name over the library
-one (`project.rs (build_header_with_names)`). A SLEIGH user op the body
-still calls under its own name (`pavgb`, `cpuid`, `fsin`; not one the printer
-renames to an `_mm_*` intrinsic, and not one of unlace's own builtins, which
-the prelude defines) is declared the same way by
-`callprototypes.rs (userop_declarations)`: each parameter and the result is
-the unsigned integer of its operand's size (`unsigned __int128` for 16
-bytes, `long double` for 10), and an op with an operand of another size or
-with no operand at all is left undeclared.
+one (`project.rs (build_header_with_names)`).
 `callprototypes.rs (declarations)` declares a called function only when its
 prototype is locked, with one exception: a callee the image defines without a
 symbol prints under the name unlace made up for it (`sub_11b0`, `FUN_001011b0`),
@@ -5444,7 +5437,17 @@ instruction does not read it, so the intrinsic drops that argument:
 The MMX forms of the same mnemonics (an 8-byte result) name other intrinsics
 (`_mm_madd_pi16`) and keep their SLEIGH name, as do the scalar rounds, which
 read a 4- or 8-byte memory operand. Without the rename, a recompiled body
-called `divps` or `movmskps`, which no header declares.
+called `divps` or `movmskps`, which no header declares. `psllw` and `psraw`
+shift by a register or memory count (`_mm_sll_epi16`, `_mm_sra_epi16`) or by
+an immediate, which the spec passes as an 8-byte constant and the intrinsic
+takes as its constant count (`_mm_slli_epi16(x, 3)`, `_mm_srai_epi16`). The
+spec writes `pavgb` and `pavgw` lane by lane (`XmmReg1[0,8] =
+pavgb(XmmReg1[0,8], XmmReg2[0,8])`, sixteen or eight calls), so lanefuse
+(`lanefuse.rs (fuse_userop_lanes)`) first rebuilds an instruction whose calls of
+one user-op cover the 16 bytes of one register, lane after lane, from matching
+slices of the same two sources, into one call on the whole registers, which
+then prints as `_mm_avg_epu8` or `_mm_avg_epu16`. A lone 1- or 2-byte lane
+and the MMX forms (8 bytes in all) keep the SLEIGH name.
 
 Not done (the rest of IDA's avxlifter): AVX-512 compress and expand, gather and
 scatter, the k-mask ops, FP16, VNNI, IFMA, BF16, popcnt, permutex2var (a

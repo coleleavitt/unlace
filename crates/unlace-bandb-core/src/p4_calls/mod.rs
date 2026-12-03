@@ -36,3 +36,4 @@ pub mod typedcallabi; // (unlace) a declared function-pointer prototype only und
 pub mod vfpvariadic; // (unlace) a declared ARM hard-float variadic function returns under the base standard
 pub mod voidret; // (unlace) a function whose result a caller reads returns it // (unlace) an executable's own main declared from its unlocked analysis
 pub mod x64abi; // (unlace) the x86-64 integer argument registers and the convention a read set names (unwired)
+pub mod xmmscalarreturn; // (unlace) a scalar float in the low lane of xmm0 is returned as that lane

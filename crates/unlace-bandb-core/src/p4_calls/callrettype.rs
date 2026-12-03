@@ -695,14 +695,6 @@ pub fn float_held_as_bits(data: &mut Funcdata, op: OpId) -> Option<Rc<Datatype>>
                         .get_base(*size, type_metatype::TYPE_FLOAT)
                         .ok()?
                 }
-                // A callee nothing recovered (an import no prototype names):
-                // the result the caller reads in a float register of the
-                // call's model is a float of that register's width.
-                None if matches!(out.get_size(), 4 | 8) => data
-                    .get_arch()
-                    .types()?
-                    .get_base(out.get_size(), type_metatype::TYPE_FLOAT)
-                    .ok()?,
                 _ => return None,
             },
         };

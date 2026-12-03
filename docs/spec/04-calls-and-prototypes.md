@@ -11361,6 +11361,37 @@ keeps its lanes at the default `lanefuse on` (chapter 02), so such a
 function's 16-byte arguments read as 8-byte lane pieces; `lanefuse all` gives
 it `__m128i`/`__m128d` arguments and returns.
 
+A scalar float returned in the low lane (`crates/unlace-bandb-core/src/p4_calls/xmmscalarreturn.rs
+(narrow_scalar)`, no option): a scalar SSE instruction (`divss`, `addsd`,
+`cvtsi2ss`, `sqrtsd`) writes the low 4 or 8 bytes of `xmm0` and leaves the
+rest as it was. When the body also writes all of `xmm0` (`pxor`, `movaps`),
+heritage hands the RETURN the whole register, and the fill-in took the widest
+entry: gcc -O3's `float mad(float *, int)` came out `undefined16` returning
+`*(unsigned __int128 *)v6`, gcc -O2's `float f(..)` whose `xmm0` last held a
+lane of a horizontal sum came out `unsigned long` returning `CONCAT44(v3,
+SQRT(v1) * 0.5f)`, and a caller reads both from `rax`. On x86-64 SysV (an
+image `vectorabi` widens), under either model, `ActionReturnRecovery` runs it
+on the checked trials before the output fill-in. A single active trial over
+`xmm0` wider than 4 bytes is narrowed to its low lane when, at every exit,
+through copies and merges, its value is `PIECE(upper, lane)` or `ZEXT(lane)`
+or what a call left there, every lane is 4 or 8 bytes of one width, and some
+lane is a float operation or a load (the others a constant, the incoming
+register, or a call's result). Each RETURN then reads a SUBPIECE of the lane's
+width at `xmm0`'s base. If heritage split the register instead (a low-lane
+trial beside trials above it), the trials above are retired under the same
+conditions. The upper bytes must be left over: every value the function
+computed that reaches them must be a lane cut from a wider value
+(`SUBPIECE(PIECE(h, l), |l|)` is `h` and is followed through), and none may be
+the incoming vector read whole. A lane cut from a register's carried state (a
+PIECE, merge, copy, extension or indirect effect: a loop accumulator assembled
+lane by lane) is left over; a lane cut from a vector an operation computed is
+left over only when something other than the return also reads those bytes (a
+lane a horizontal sum adds). So the
+imaginary part of a `float _Complex` or the `y` of a packed `struct { float x,
+y; }`, copied whole into the upper lane, keeps the pair, and
+`_mm_div_ss(_mm_add_ps(a, b), b)`, whose upper lanes only the return reads,
+stays a 16-byte vector. A declared output is never touched.
+
 
 **Helper-call roles** (`helperroles`, default on; unlace;
 `crates/unlace-bandb/src/p4_calls/helperrole.rs (role_of)`,

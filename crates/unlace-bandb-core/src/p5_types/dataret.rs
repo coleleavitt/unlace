@@ -79,6 +79,13 @@ pub fn returned_address_vote(
 /// constant `vn` that `op` adds to an operand that is not a pointer, where the
 /// sum is a pointer to a sized type, is the base of that pointer when its value
 /// is in program data and no global Symbol covers it (else `isPointer` links it).
+///
+/// That base names a table, which a project's header declares once, so its
+/// element must agree across functions, and only `elemptr`'s batch checks that.
+/// The arm therefore answers only where `elemptr` may type tables (the option on
+/// and a batch to agree in), and not for a table `elemptr` typed in this pass or
+/// one its batch blocked here because another function reads it at another
+/// element.
 pub fn added_base_type(
     data: &Funcdata,
     vn: VarnodeId,
@@ -100,12 +107,6 @@ pub fn added_base_type(
     {
         return None;
     }
-    // The base names a table, which a project's header declares once, so its
-    // element must agree across functions; only `elemptr`'s batch checks that.
-    // This arm types a table only where `elemptr` may (the option on and a
-    // batch to agree in), and leaves `elemptr` the tables it types in this pass
-    // and the ones its batch blocked here, because another function reads them
-    // at another element.
     if !arch.unlace_options.get::<ElemPtr>().0
         || !data.unlace_elemptr_objects()
         || data.unlace_elemptr_typed_constant(off)

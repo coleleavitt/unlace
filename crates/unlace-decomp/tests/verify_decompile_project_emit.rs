@@ -300,8 +300,6 @@ fn recompile_prelude_and_type_definitions_render() {
         "typedef unsigned long long undefined8;\n",
         "typedef unsigned int undefined3; /* 3 bytes in the decompiler; sizeof differs */",
         "typedef struct { unsigned char b[16]; } undefined16;",
-        "#if defined(__SIZEOF_INT128__)\ntypedef unsigned __int128 undefined9; /* 9 bytes in the decompiler; sizeof differs */\n",
-        "typedef unsigned __int128 undefined15; /* 15 bytes in the decompiler; sizeof differs */\ntypedef unsigned __int128 undefined16;\n#else",
         "typedef struct { unsigned char b[32]; } undefined32;",
         "typedef double float8;",
     ] {
@@ -310,6 +308,20 @@ fn recompile_prelude_and_type_definitions_render() {
             "prelude is missing {needle:?}:\n{prelude}"
         );
     }
+    let int128: String = (9..=15)
+        .map(|n| {
+            format!(
+                "typedef unsigned __int128 undefined{n}; /* {n} bytes in the decompiler; sizeof differs */\n"
+            )
+        })
+        .collect();
+    let int128 = format!(
+        "#if defined(__SIZEOF_INT128__)\n{int128}typedef unsigned __int128 undefined16;\n#else"
+    );
+    assert!(
+        prelude.contains(&int128),
+        "prelude is missing {int128:?}:\n{prelude}"
+    );
     // `void`/`char` are real C and must NOT be typedef'd; `bool` only via the
     // include.
     assert!(

@@ -188,6 +188,8 @@ mod arm_float_returns;
 
 #[path = "narrow_args.rs"]
 mod narrow_args;
+#[path = "noret_rules_flag.rs"]
+mod noret_rules_flag;
 
 #[path = "narrow_ret.rs"]
 mod narrow_ret;

@@ -3687,9 +3687,7 @@ a section of program data (`Architecture::globalref_ranges`) that passes
   sum behind a cast (`*(uint1 *)(v2 + 0x30005080L)`), as that option
   documents. A table read `unsigned char` in one function and `char` in
   another stays `*(char *)((long)i + 0x5260)` in both, instead of
-  `(&dat_5260)[i]` read at the one type the header declares. (Typing such a
-  table here also locked the constant, so the next pass's `elemptr` walk
-  skipped it and its batch never saw the disagreement.)
+  `(&dat_5260)[i]` read at the one type the header declares.
 
 Address sums rebuilt after the last pass (clang -O3's split vector loads)
 keep an integer constant that a CAST turns into the pointer. For those,

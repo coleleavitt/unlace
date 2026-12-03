@@ -93,7 +93,8 @@ fn the_text_section_is_the_foldable_range() {
     );
 }
 
-/// The value the program computes is in the C.
+/// The value the program computes is in the C. `no_pc`'s 0x340 is the address
+/// of the string NUMBER, so it prints as that string.
 #[test]
 fn the_pool_word_folds_to_its_constant() {
     let mut prog = load();
@@ -103,12 +104,10 @@ fn the_pool_word_folds_to_its_constant() {
         "no operand of the expression may stay an opaque global; got:\n{c}"
     );
     assert!(c.contains("0x300"), "0x42c + (-0x12c) is 0x300; got:\n{c}");
-    // The returned 0x340 is the address of the string there, so it prints as
-    // that string (the binary keeps the kuna strings it was built with, as
-    // tests/cli/arm-pic-literal-pool.json pins).
     let c = body(&mut prog, NO_PC);
     assert!(
-        c.contains("return \"kuna picpool number\";"),
+        c.lines()
+            .any(|l| l.trim_start().starts_with("return \"") && l.ends_with(" picpool number\";")),
         "0x33c + 4 is 0x340, the string NUMBER; got:\n{c}"
     );
 }

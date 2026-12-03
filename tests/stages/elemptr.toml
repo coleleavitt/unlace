@@ -7,7 +7,7 @@
 # decoder reads, with the option off,
 #
 #     void * w_decode(int8 a0,uint8 a1,uint8 *a2)
-#     ((char *)dat_300053e0)[*(uint1 *)(v2 + 0x30005080L)] = (char)v2;
+#     ((char *)dat_300053e0)[*(uint1 *)(v2 + 0x30005080L)] = v2;
 #
 # its input `long`, its output buffer `void *`, the table it allocated and
 # keeps in a global an integer behind a cast, and the constant alphabet in

@@ -129,6 +129,7 @@ fn the_json_document_and_the_filters() {
     assert_eq!(code, 2);
 }
 
+/// The cut PNG at 0x720 is no file, so its address prints as plain data.
 #[test]
 fn decompile_returns_each_file_by_name_unless_the_option_is_off() {
     let (out, err, code) = run_unlace(&["decompile", &fixture(), "get_logo"]);
@@ -147,7 +148,6 @@ fn decompile_returns_each_file_by_name_unless_the_option_is_off() {
     ]);
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("return 0x3c0;"), "{out}");
-    // The cut PNG is no file, so its address is a plain data address.
     let (out, err, code) = run_unlace(&["decompile", &fixture(), "get_broken"]);
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("return &dat_720;"), "{out}");

@@ -53,10 +53,10 @@ interface Decompiled {
 
 let decompiles = 0;
 
-async function decompile(unlace: string, binary: string, address: string): Promise<Decompiled> {
+async function decompile(unlace: string, binary: string, address: string, options: string[] = []): Promise<Decompiled> {
   // The JSON goes to a file: unlace's notes on stderr (a Rust body's unstructured gotos) would otherwise follow it and spoil the parse.
   const out = join(tmpdir(), `theseus-decompile-${process.pid}-${decompiles++}.json`);
-  const cmd = [unlace, "decompile", binary, address, "--addr", "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"];
+  const cmd = [unlace, "decompile", binary, address, "--addr", "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60", ...options];
   // A kept build may come from a worktree that is gone, and unlace finds its specs through the checkout it was built in.
   const r = await run(["sh", "-c", `"$@" > ${out}`, "sh", ...cmd], { cwd: "/tmp", tail: 40, env: SPECS_ENV });
   try {
@@ -148,7 +148,7 @@ interface JudgeInput {
 
 const fence = (lang: string) => (lang === "rust" ? "rust" : lang === "cpp" ? "cpp" : "c");
 
-async function judge(root: string, c: JudgeInput, outputs: { ida?: string; ghidra?: string; unlace: string }, hint?: CheckHint): Promise<Verdict> {
+export async function judge(root: string, c: JudgeInput, outputs: { ida?: string; ghidra?: string; unlace: string }, hint?: CheckHint): Promise<Verdict> {
   const target = hint?.fingerprint ? `${hint.fingerprint.step}/${hint.fingerprint.piece}` : "";
   const testLine = c.tests && c.tests.status !== "skipped" ? `${c.tests.status}\n${c.tests.detail.slice(0, 1500)}` : "";
   const key = judgeKey([c.source ?? "", c.compiler ?? "", c.opt ?? "", outputs.ida ?? "", outputs.ghidra ?? "", outputs.unlace, target, testLine]);
@@ -343,6 +343,13 @@ async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: Che
   return { d: divergence(v, tests), report };
 }
 
+/** A worker's repro as a case: a production case by id, or a program it wrote, compiled here. A string is the reason it cannot be one. */
+async function reproCase(repro: Record<string, unknown>, scratch: string): Promise<CorpusCase | string> {
+  if (typeof repro.case_id === "string" && repro.case_id) return caseById(repro.case_id) ?? `no production case ${repro.case_id}`;
+  const r = await compileRepro(repro, scratch);
+  return r.error ?? r.case!;
+}
+
 // ---- a worker's repro: a corpus case, or a program it wrote, compiled here -------
 
 async function compileRepro(repro: Record<string, unknown>, scratch: string): Promise<{ error?: string; case?: CorpusCase }> {
@@ -471,15 +478,8 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     return { divergences, external: true, effect: null };
   },
   async check(repro, build, { scratch, hint }) {
-    let cc: CorpusCase | undefined;
-    if (typeof repro.case_id === "string" && repro.case_id) {
-      cc = caseById(repro.case_id);
-      if (!cc) return { match: false, fingerprint: null, report: `no production case ${repro.case_id}` };
-    } else {
-      const r = await compileRepro(repro, scratch);
-      if (r.error) return { match: false, fingerprint: null, report: r.error };
-      cc = r.case!;
-    }
+    const cc = await reproCase(repro, scratch);
+    if (typeof cc === "string") return { match: false, fingerprint: null, report: cc };
     const { d, report } = await evaluate(cc, build, scratch, hint);
     const refs = cc.whole ? [] : [`--- IDA 9.5 ---`, refText(cc.refs?.ida, cc.address) ?? "(not available)", "", `--- Ghidra 12.1 ---`, refText(cc.refs?.ghidra, cc.address) ?? "(not available)", ""];
     const what = cc.whole ? "the whole program" : `${cc.function ?? "function"} at ${cc.address}`;
@@ -543,6 +543,44 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
       }
     }
     return { ok: broken.length === 0, report: lines.join("\n") };
+  },
+  // Which of unlace's options this case depends on, after D-Helix's rule toggling (USENIX Security 2024):
+  // the function decompiled with each option flipped, then, for a case with tests, the tests of each
+  // flip that changed the output. An option whose flip removes the defect points at the code at fault.
+  async localize(repro, build, { scratch }) {
+    const cc = await reproCase(repro, scratch);
+    if (typeof cc === "string") return cc;
+    if (cc.whole) return "localize works on one function, not a whole program";
+    const catalog = JSON.parse((await run([build.artifact, "catalog", "--json"], { cwd: "/tmp", env: SPECS_ENV, tail: 10_000_000 })).output) as { option: string; values: string[]; default: string; summary: string }[];
+    const flips = catalog.flatMap((o) => o.values.filter((v) => v !== o.default && /^[\w.-]+$/.test(v)).map((v) => ({ option: o.option, value: v, summary: o.summary })));
+    const base = await decompile(build.artifact, cc.binary, cc.address);
+    if (!base.ok) return `the function does not decompile on this build: ${base.error}`;
+    const changed: { option: string; value: string; summary: string; text: string; tests?: string }[] = [];
+    await inParallel(flips, 8, async (f) => {
+      const out = await decompile(build.artifact, cc.binary, cc.address, ["--option", f.option, f.value]);
+      if (out.ok && out.text !== base.text) changed.push({ ...f, text: out.text });
+    });
+    const lines = [`${cc.id}: ${flips.length} option values tried; ${changed.length} change this function's output.`];
+    const tests = cc.exec ? await execCase(build.artifact, cc, scratch, SPECS_ENV) : undefined;
+    if (tests && tests.status !== "skipped") {
+      lines.push(`tests with the defaults: ${tests.status}`);
+      await inParallel(changed, 6, async (f) => {
+        const t = await execCase(build.artifact, cc, scratch, SPECS_ENV, ["--option", f.option, f.value]);
+        f.tests = t.status;
+      });
+    }
+    const diffLines = (a: string, b: string) => {
+      const before = new Set(a.split("\n"));
+      const after = new Set(b.split("\n"));
+      return [...[...before].filter((l) => !after.has(l)).slice(0, 3).map((l) => `-${l}`), ...[...after].filter((l) => !before.has(l)).slice(0, 3).map((l) => `+${l}`)];
+    };
+    // Flips that make the tests pass first, then ones that change their outcome (a skipped run, such as another output language, says nothing).
+    const rank = (f: { tests?: string }) => (f.tests === "pass" && tests?.status !== "pass" ? 0 : f.tests && f.tests !== "skipped" && f.tests !== tests?.status ? 1 : 2);
+    for (const f of changed.sort((a, b) => rank(a) - rank(b)).slice(0, 25)) {
+      const t = f.tests;
+      lines.push("", `--option ${f.option} ${f.value}${t ? ` (tests: ${t})` : ""}: ${f.summary.slice(0, 200)}`, ...diffLines(base.text, f.text));
+    }
+    return lines.join("\n");
   },
   // Every corpus is public (generated code, published datasets, the system's own programs): workers may see a thread's cases.
   ownCases(ids) {

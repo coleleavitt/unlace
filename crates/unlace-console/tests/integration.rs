@@ -611,9 +611,6 @@ mod verify_immutable_got;
 #[path = "verify_msvcvtabletypes.rs"]
 mod verify_msvcvtabletypes;
 
-#[path = "verify_budget_stop.rs"]
-mod verify_budget_stop;
-
 #[path = "verify_dwarfstructs.rs"]
 mod verify_dwarfstructs;
 

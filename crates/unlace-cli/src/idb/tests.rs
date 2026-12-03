@@ -152,6 +152,10 @@ fn a_function_with_tails_has_no_declared_end() {
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/idb/cat.i64");
 
+/// `prepare_args` writes the fixture's directives to one file per process and
+/// database name, so the tests that prepare it and delete that file take turns.
+static ASSERT_FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn reads_the_fixture_database() {
     let db = open(FIXTURE, true).expect("the fixture opens");
@@ -214,6 +218,7 @@ fn after<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
 
 #[test]
 fn a_database_input_becomes_a_raw_load() {
+    let _turn = ASSERT_FILE.lock().unwrap_or_else(|e| e.into_inner());
     assert!(is_database_file(FIXTURE));
     let mut args = strings(&[FIXTURE, "--json"]);
     let mut temp = Vec::new();
@@ -243,6 +248,7 @@ fn a_database_input_becomes_a_raw_load() {
 
 #[test]
 fn names_select_through_the_database() {
+    let _turn = ASSERT_FILE.lock().unwrap_or_else(|e| e.into_inner());
     let main = function_address(FIXTURE, "main").expect("main");
     assert!(main.starts_with("0x"));
     assert!(function_address(FIXTURE, "no_such_function").is_err());

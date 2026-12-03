@@ -8,26 +8,36 @@ pub(crate) fn take_value(argv: &[String], i: &mut usize, flag: &str) -> Result<S
     Ok(value.clone())
 }
 
+/// Remove every `FLAG VALUE` and `FLAG=VALUE` from `argv`, wherever they stand,
+/// and return the last value.
+fn take_global(argv: &mut Vec<String>, flag: &str) -> Result<Option<String>, String> {
+    let mut last = None;
+    let mut i = 0;
+    while i < argv.len() {
+        if argv[i] == flag {
+            let value = argv
+                .get(i + 1)
+                .cloned()
+                .ok_or_else(|| format!("{flag} requires a value"))?;
+            argv.drain(i..i + 2);
+            last = Some(value);
+        } else if let Some(value) = argv[i].strip_prefix(flag).and_then(|v| v.strip_prefix('=')) {
+            last = Some(value.to_string());
+            argv.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    Ok(last)
+}
+
 /// Remove a global `--image NAME` from `argv` and record it as an invocation
 /// variable ([`crate::loadtime::invocation`]), which the loader reads to
 /// rebuild that image when the input is a dyld shared cache. Every subcommand
 /// and every subprocess it spawns reads the same value.
 pub(crate) fn take_global_image(argv: &mut Vec<String>) -> Result<(), String> {
-    let mut i = 0;
-    while i < argv.len() {
-        let value = if argv[i] == "--image" {
-            let value = argv.get(i + 1).cloned().ok_or("--image requires a value")?;
-            argv.drain(i..i + 2);
-            value
-        } else if let Some(value) = argv[i].strip_prefix("--image=") {
-            let value = value.to_string();
-            argv.remove(i);
-            value
-        } else {
-            i += 1;
-            continue;
-        };
-        crate::loadtime::set_invocation_var(unlace_decomp::dyldcache::DYLDIMAGE_ENV, &value);
+    if let Some(name) = take_global(argv, "--image")? {
+        crate::loadtime::set_invocation_var(unlace_decomp::dyldcache::DYLDIMAGE_ENV, &name);
     }
     Ok(())
 }
@@ -36,24 +46,8 @@ pub(crate) fn take_global_image(argv: &mut Vec<String>) -> Result<(), String> {
 /// invocation variable ([`crate::loadtime::invocation`]): the user rename-rule
 /// file of the no-return pass, tried before the shipped rules.
 pub(crate) fn take_global_noret_rules(argv: &mut Vec<String>) -> Result<(), String> {
-    let mut i = 0;
-    while i < argv.len() {
-        let value = if argv[i] == "--noret-rules" {
-            let value = argv
-                .get(i + 1)
-                .cloned()
-                .ok_or("--noret-rules requires a value")?;
-            argv.drain(i..i + 2);
-            value
-        } else if let Some(value) = argv[i].strip_prefix("--noret-rules=") {
-            let value = value.to_string();
-            argv.remove(i);
-            value
-        } else {
-            i += 1;
-            continue;
-        };
-        crate::loadtime::set_invocation_var(unlace_decomp::loadoptions::NORET_RULES_ENV, &value);
+    if let Some(file) = take_global(argv, "--noret-rules")? {
+        crate::loadtime::set_invocation_var(unlace_decomp::loadoptions::NORET_RULES_ENV, &file);
     }
     Ok(())
 }

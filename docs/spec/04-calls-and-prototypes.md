@@ -2730,8 +2730,10 @@ classified:
   skip a conditional return are also walked, separately, for that option's leaf
   rule alone; no answer described here reads them. A proven-dead register trial
   is scored `no-use` like any other definitely-unused trial, except at a call the
-  caller set up as variadic (SysV `xor %eax,%eax`;
-  `crates/unlace-bandb/src/p4_calls/varargkilledhole.rs (is_hole)`), where an
+  caller set up as variadic (SysV `xor %eax,%eax` before that call;
+  `crates/unlace-bandb/src/p4_calls/varargkilledhole.rs (is_hole)`; a function
+  that tests the vector-register count itself makes none of its calls variadic
+  here, although `calleereadarg` leaves every call of it alone), where an
   unlocked general-purpose register trial is scored inactive instead (as is one
   `checkInputTrialUse` would score `no-use` for an unrealistic ancestor). There a
   named parameter a static callee never reads (clang folds glibc's fortified

@@ -283,18 +283,22 @@ pub(super) fn neon_spelling(
     Some((intr, args))
 }
 
-/// The value of `vn` when it is a constant or a zero-extension or copy of one.
+/// The value of `vn` when it is a constant, or a zero-extension, copy or cast of
+/// one: `vectorvote` casts a user op's zero-extended `0` to the vector type the
+/// op takes (`(uint8x16_t)ZEXT816(0)`), and that is still TBL's constant `0`.
 pub(super) fn neon_constant(fd: &Funcdata, vn: VarnodeId) -> Option<u64> {
-    let v = fd.vbank().get(vn)?;
-    if v.is_constant() {
-        return Some(v.get_offset());
+    let mut v = fd.vbank().get(vn)?;
+    while !v.is_constant() {
+        let def = fd.obank().get(v.get_def().filter(|_| v.is_written())?)?;
+        if !matches!(
+            def.code(),
+            OpCode::CPUI_INT_ZEXT | OpCode::CPUI_COPY | OpCode::CPUI_CAST
+        ) {
+            return None;
+        }
+        v = fd.vbank().get(def.get_in(0)?)?;
     }
-    let def = fd.obank().get(v.get_def().filter(|_| v.is_written())?)?;
-    if !matches!(def.code(), OpCode::CPUI_INT_ZEXT | OpCode::CPUI_COPY) {
-        return None;
-    }
-    let src = fd.vbank().get(def.get_in(0)?)?;
-    src.is_constant().then(|| src.get_offset())
+    Some(v.get_offset())
 }
 
 /// (unlace `syscallnames`) The name of the ARM or AArch64 system call `op` makes,

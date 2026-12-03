@@ -4990,7 +4990,14 @@ directly at another start, width or type — `sigemptyset((sigset_t
 *)0x2b460)` beside `v2[1] = (void *)dat_2b460;` in `ls` would declare a
 `sigset_t` the next statement reads as a pointer, and a direct `int` read beside
 an `unsigned int *` use would change what a compare on the direct read means once
-the header declares the global; and for a pointer to code. An `undefinedN` direct
+the header declares the global; and for a pointer to code. A refused
+constant at the start of storage the function also reads or writes directly
+casts that global's address, not the bare number:
+`put((struct_0 *)&dat_30004060)` beside `v1 = dat_30004060;`
+(`globalref.rs (Plan::accesses_directly)`). The header declares the name for
+the direct access anyway, and a bare address is wrong wherever the image is not
+loaded at its link address, as in a PIE (gcc torture's `20051110-2`:
+`((char *)0x4018)[v2]` beside `dat_4018 = ...` crashed). An `undefinedN` direct
 read is accepted against an unsigned integer of the same size, since that is the
 C type the export's prelude defines it as, and an unknown read or pointee is
 the same object as the type the surface declares it as (`spelled_alike`: a

@@ -11,8 +11,10 @@ use super::*;
 /// and runs it: both arms must print what the binary prints. The witnesses
 /// cover a record, two scalars, a table and its one-past-the-end, a `void *`
 /// libc argument, a pointer compare and a `char *` that is not a string; four
-/// controls keep the cast (storage also read directly at another width or
-/// type, twice, and a value also ordered or divided as a number, twice).
+/// controls keep the cast: storage also read directly at another width or type
+/// (twice), where the cast is of the global's address
+/// (`(struct_0 *)&dat_30004060`), and a value also ordered or divided as a
+/// number (twice), where it is of the bare address.
 #[test]
 fn a_constant_address_named_as_a_global_round_trips_through_the_printed_c() {
     check_globalref_round_trip(cfg!(all(target_os = "linux", target_arch = "x86_64")));
@@ -49,9 +51,9 @@ fn check_globalref_round_trip(run_native: bool) {
                 "memset(&dat_300040c0,0x78,8);",
                 "a0 == &dat_30004060",
                 "return strlen(&dat_30002034) + 1;",
-                "return put((struct_0 *)0x30004060) + v1;",
+                "return put((struct_0 *)&dat_30004060) + v1;",
                 "setbits((unsigned int *)0x30004090,&dat_30004098);",
-                "return dat_300040a0 + strlen((char *)0x300040a0);",
+                "return dat_300040a0 + strlen((char *)&dat_300040a0);",
                 "memset((void *)0x300040c0,0,4);",
             ],
             &[

@@ -1424,12 +1424,14 @@ fn a_float_return_beside_a_global_read_stays_an_integer() {
 /// the comparison also reads, the `INVALID_HANDLE_VALUE` bits `0xffffffff`.
 /// The restart starts from the prototype the function was given, as upstream's
 /// `Funcdata::clear` does, so the return type is what the restarted pass
-/// recovers (`unsigned int`), not the first pass's. Patched to also load
-/// through the handle on that path (`je` to a `mov ecx,[eax]` the
-/// `ExitProcess` path jumps over), the pass before the restart returned `eax`,
-/// joined with what the unresolved call left, and the pass after it refused
-/// the handle: the function must be `void`. No function that declares a return
-/// type prints a bare `return;`.
+/// recovers (`unsigned int`), not the first pass's. Patched to also index a
+/// table with the handle on that path (`je` to a `mov ecx,[0x402100+eax*4]`
+/// the `ExitProcess` path jumps over), the pass before the restart returned
+/// `eax`, joined with what the unresolved call left, and the pass after it
+/// refused the handle: the function must be `void`. (A load through the handle
+/// itself would not do: a call's result the function dereferences is the
+/// object its callers read back, and `voidret` returns it.) No function that
+/// declares a return type prints a bare `return;`.
 #[test]
 fn a_return_refused_after_a_restart_leaves_the_function_void() {
     let fixture =
@@ -1467,8 +1469,9 @@ fn a_return_refused_after_a_restart_leaves_the_function_void() {
     let je = at(&image, &[0x74, 0x0e, 0xc7, 0x04, 0x24]);
     image[je + 1] = 0x10;
     let leave = at(&image, &[0xff, 0xd0, 0xc9, 0xc3]) + 2;
-    image[leave..leave + 12].copy_from_slice(&[
-        0xeb, 0x08, 0x8b, 0x08, 0x89, 0x0d, 0x00, 0x21, 0x40, 0x00, 0xc9, 0xc3,
+    image[leave..leave + 17].copy_from_slice(&[
+        0xeb, 0x0d, 0x8b, 0x0c, 0x85, 0x00, 0x21, 0x40, 0x00, 0x89, 0x0d, 0x04, 0x21, 0x40, 0x00,
+        0xc9, 0xc3,
     ]);
     let patched = common::scratch_file("floatret-restart-load", "exe");
     std::fs::write(&patched, &image).unwrap();

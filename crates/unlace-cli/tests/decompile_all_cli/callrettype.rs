@@ -253,6 +253,7 @@ int main(void) {
             O2_MAIN,
             O2_WANT,
             &[
+                ("v1 = (char *)skip_blanks(a0);", "v1 = skip_blanks(a0);"),
                 ("v1 = (char *)after_colon(a0);", "v1 = after_colon(a0);"),
                 ("v1 = (char *)fallback_name();", "v1 = fallback_name();"),
                 (
@@ -262,7 +263,6 @@ int main(void) {
                 ("return (int)neg32(a0);", "return neg32(a0);"),
             ],
             &[
-                "v1 = (char *)skip_blanks(a0);",
                 "return (unsigned long)signed_delta(a0,a1) >> 0x3f;",
                 "unsigned short use_s16_as_u(short a0)",
                 "unsigned int use_neg_as_unsigned(int a0)",

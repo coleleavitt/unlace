@@ -132,7 +132,10 @@ impl OptionLoopCondHoist {
         } else {
             (HoistScope::Off, "off")
         };
-        Ok((scope, format!("If-no-exit loop-head deferral turned {prop}")))
+        Ok((
+            scope,
+            format!("If-no-exit loop-head deferral turned {prop}"),
+        ))
     }
 }
 

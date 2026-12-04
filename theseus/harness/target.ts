@@ -521,12 +521,13 @@ The oracles, in order: unlace fails on the function (a crash, keyed by its class
 
 local_check decompiles a repro with your build and runs the same oracles, showing you everything. A repro is either a production case (case_id: these corpora are not private, so you may use the cases you are shown) or a program you write: c_source (the function non-static and marked __attribute__((noinline, noipa))) or rust_source (the function #[no_mangle] and #[inline(never)]), compiled, stripped, and also decompiled by IDA 9.5. A repro diverges when the oracles name this thread's aspect and category; it matches when they find nothing.
 
-unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests), which pins Ghidra parity, and the unit tests of every crate your change touches; all must stay green.`,
+unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests), which pins Ghidra parity, and the unit tests of every crate your change touches; all must stay green. A test that needs a binary of its own keeps its C source in crates/<crate>/tests/fixtures/ and builds it when it runs, as crates/unlace-cli/tests/project_call_declarations.rs does.`,
   paths: {
     legacy: [],
     // unlace's rules: a behavior change also updates its chapter of the live spec.
     port: ["crates/", "docs/spec/"],
-    writable: /^(crates\/.*\.(rs|toml)|docs\/spec\/.*\.md)$/,
+    // A test's C source sits beside the fixtures; the test builds the binary when it runs.
+    writable: /^(crates\/.*\.(rs|toml)|crates\/[^/]+\/tests\/fixtures\/[^/]+\.c|docs\/spec\/.*\.md)$/,
     code: ["crates/"],
     tests: "tests/",
     fixtures: "theseus/fixtures",

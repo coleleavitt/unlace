@@ -730,6 +730,16 @@ so a cast whose type is an array is not printed in C
 load from `.rodata`, which printed `*(unsigned long *)&v1 = (int[2])dat_2004;`;
 strlen-5's table copies printed `(char[8])`.
 
+**A pointer step at the element's size (unlace).** In C a `PTRADD` prints
+`&base[index]`, which steps by the size of what `base` points to; when that is
+`void` or a scalar of another size (a `va_list`'s `void *` `overflow_arg_area`
+stepped by a 4-byte element), the base prints through a pointer to the element
+first: the op's own pointer type when its pointee has the element's size, else
+the unsigned integer of that size (`printc/vnpush.rs (ptradd_element_pointer)`).
+`&((void *)ap[0].overflow_arg_area)[2]` stepped 2 bytes in GNU C, not 8. And C
+dereferences no `void *`: a load through one reads through a pointer to what it
+loads (`coreaction_casts.rs (get_input_cast_load)`).
+
 **A negative literal past `INT_MAX` (unlace).** C types an unsuffixed hex,
 octal or binary literal above `INT_MAX` that fits 32 bits as `unsigned int`, and
 negating it keeps it unsigned: gcc torture's divconst-2 `quot * (-0x7fffffffL -

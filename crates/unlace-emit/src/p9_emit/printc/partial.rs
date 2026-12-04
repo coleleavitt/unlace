@@ -313,6 +313,22 @@ impl PrintC {
             }
         }
 
+        // (unlace) A `void *` member read where the value is a typed pointer
+        // (a `va_list`'s `overflow_arg_area` the body loads a `double` through):
+        // C dereferences no `void *`, so the read takes the value's own type,
+        // `(double *)v1[0].overflow_arg_area`.
+        if allow_cast
+            && finalcast.is_none()
+            && !stack.is_empty()
+            && let Some(member) = &ct
+            && member.get_metatype() == type_metatype::TYPE_PTR
+            && member
+                .get_ptr_to()
+                .is_some_and(|p| p.get_metatype() == type_metatype::TYPE_VOID)
+            && let Some(typed) = typed_pointer_read(fd, arch, vn, op, member.get_size())
+        {
+            finalcast = Some(typed);
+        }
         let result_type = finalcast.clone().or(ct);
         PartialWalk {
             stack,
@@ -1317,4 +1333,38 @@ impl PrintC {
             },
         }
     }
+}
+
+/// The typed pointer a `void *` member read `vn` stands for: its own type when
+/// that is a pointer to something, else, under a `LOAD`, a pointer to what the
+/// load reads.
+fn typed_pointer_read(
+    fd: &Funcdata,
+    arch: &Architecture,
+    vn: VarnodeId,
+    op: OpId,
+    size: int4,
+) -> Option<std::rc::Rc<crate::dtype::Datatype>> {
+    use crate::dtype::type_metatype;
+    let v = fd.vbank().get(vn)?;
+    let own = v.get_type();
+    if own.get_metatype() == type_metatype::TYPE_PTR
+        && own.get_size() == size
+        && own
+            .get_ptr_to()
+            .is_some_and(|p| p.get_metatype() != type_metatype::TYPE_VOID)
+    {
+        return Some(std::rc::Rc::clone(own));
+    }
+    let load = fd.obank().get(op)?;
+    if load.code() != OpCode::CPUI_LOAD || load.get_in(1) != Some(vn) {
+        return None;
+    }
+    let read = fd.vbank().get(load.get_out()?)?.get_type();
+    if read.get_metatype() == type_metatype::TYPE_VOID {
+        return None;
+    }
+    arch.types()
+        .get_type_pointer(size, std::rc::Rc::clone(read), 1)
+        .ok()
 }

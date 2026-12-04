@@ -48,6 +48,7 @@ mod sizes;
 mod te_image;
 mod truthreturn;
 mod valisttype;
+mod varargsavedefault;
 mod watchdog;
 mod widestringread;
 mod xmmscalarreturn;

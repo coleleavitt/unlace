@@ -2695,6 +2695,19 @@ impl Action for ActionInputPrototype {
                     active.register_trial(&addr, size);
                     if !no_descend {
                         active.get_trial_mut(slot).mark_active(); // has descendants
+                        // (unlace `inputparamgap`) A float or double the body
+                        // reads from a stack slot of its own arguments.
+                        if active.is_own_stack_args()
+                            && matches!(size, 4 | 8)
+                            && addr.get_space().is_some_and(|s| {
+                                s.get_type() == unlace_base::space::spacetype::IPTR_SPACEBASE
+                            })
+                            && data.high_get_type(vn).is_some_and(|t| {
+                                t.get_metatype() == crate::dtype::type_metatype::TYPE_FLOAT
+                            })
+                        {
+                            active.set_float_stack_args(true);
+                        }
                     }
                     triallist.push(vn);
                 } else if crate::armpairparam::joined_pair(data, &addr, size) {
@@ -2768,6 +2781,40 @@ impl Action for ActionInputPrototype {
 /// each chosen parameter's data-type from its trial Varnode's HighVariable (C++
 /// `FuncProto::updateInputTypes`, fspec.cc:4057), inlined at the action so the
 /// `&mut Funcdata` HighVariable reads are available.
+/// (unlace `inputparamgap`) An unused float argument register filled in
+/// front of a float or double passed on the stack is a float of its width:
+/// an integer type would take an integer register in the printed prototype and
+/// leave the vector register free for the stack parameter.
+fn float_register_filler(
+    data: &Funcdata,
+    active: &crate::fspec::ParamActive,
+    i: i32,
+) -> Option<Rc<crate::dtype::Datatype>> {
+    let trial = active.get_trial(i);
+    if !active.is_float_stack_args() || !trial.is_unref() {
+        return None;
+    }
+    let size = trial.get_size();
+    let float_entry = data
+        .get_func_proto()
+        .model()
+        .input()
+        .get_entry()
+        .iter()
+        .any(|e| {
+            e.get_type() == crate::dtype::type_class::TYPECLASS_FLOAT
+                && e.is_exclusion()
+                && e.justified_contain(trial.get_address(), size) == 0
+        });
+    if !float_entry {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, crate::dtype::type_metatype::TYPE_FLOAT)
+        .ok()
+}
+
 fn update_input_types(
     data: &mut Funcdata,
     triallist: &[crate::context::VarnodeId],
@@ -2799,6 +2846,7 @@ fn update_input_types(
             .unwrap_or(false);
         let addr = crate::armpairparam::param_addr(data, vn, active.get_trial(i).get_address());
         let ty = crate::armfloatreturn::unused_vfp_type(data, active, triallist, i)
+            .or_else(|| float_register_filler(data, active, i))
             .or_else(|| data.high_get_type(vn))
             .unwrap_or_else(|| {
                 Rc::new(crate::dtype::Datatype::new(

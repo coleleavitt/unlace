@@ -1974,6 +1974,20 @@ bytes cannot change at run time, so the fold is a fact and needs no option.
 `RuleFloatSign` and `RuleFloatSignCleanup` remove the mask's slot, whichever
 it is, and the op prints as `ABS(x)` or `-x`.
 
+**Float literals read from read-only memory.** (unlace `floatpoolconst`) A
+float literal the compiler parks in `.rodata` and reads only as a float folds
+to its value with `option readonly` off (`coreaction_early.rs`,
+`floatpoolconst.rs (read_only_as_float)`). Heritage's `guardReturns` has
+already put a `ram = COPY ram` before every RETURN to carry the persistent
+storage past the end of the function, and `fillinReadOnly` rewrites that COPY
+too, which leaves `ram = COPY constant`, printed as a store to the constant
+pool (`dat_2004 = -10000.0f;` before each `return`). Before this fold,
+`floatpoolconst.rs (drop_return_guards)` removes the read's return-guard COPYs:
+a COPY of the read into an address-forced Varnode at the same address and size
+that nothing reads. The storage is never written, so its value at exit is the
+one it had on entry. The fold under `option readonly` keeps upstream's
+behaviour.
+
 **One-destination switches.** `crates/unlace-bandb-core/src/p3_dataflow/ruleaction_4.rs
 (RuleSwitchSingle)` rewrites a BRANCHIND whose block has one out-edge and
 whose recovered jump table is labelled into a BRANCH to the table's first

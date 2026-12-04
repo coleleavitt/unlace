@@ -490,6 +490,11 @@ impl MergeContext for Funcdata {
     fn high_is_persist(&mut self, high: HighVariableId) -> bool {
         self.with_high_split(|hb, ctx| hb.get_mut(high).map(|h| h.is_persist(ctx)).unwrap_or(false))
     }
+    fn vn_is_read_only(&self, vn: VarnodeId) -> bool {
+        self.vbank()
+            .get(vn)
+            .is_some_and(|v| v.is_read_only() && !v.is_constant())
+    }
     fn high_is_extra_out(&mut self, high: HighVariableId) -> bool {
         self.with_high_split(|hb, ctx| {
             hb.get_mut(high)

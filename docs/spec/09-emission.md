@@ -5072,6 +5072,32 @@ does not for a compare against a pointer of another type. An address the functio
 uses through `void *` is declared at the one type it reads the storage at
 directly (`Plan::direct_type_at`), or as the unknown byte.
 
+**A narrow read of a wider global.** One unnamed integer a function reads at a
+narrower width than it stores it at (clang's `mov eax,[b]; and eax,[c];
+mov [b],rax` for `uint64_t b; b &= c;`) printed `dat_4018` at both widths,
+which the header cannot declare (it is read at two types). On a little-endian
+image the narrow read is the low bytes of the wide object, so
+`globalref.rs (Plan::widened)` names the wide one, `direct_objects` reports only
+it, and the printer casts the read (`printc/symbols.rs (narrow_global_read)`):
+`dat_4018 = (unsigned long)((unsigned int)dat_4018 & dat_4050);`, as Ghidra
+prints it. Every direct access over the wide object must start at its address
+and be unnamed integer storage, and every narrower one must only be read (a phi,
+an INDIRECT or a truncation of the same storage is not a store): a narrow store
+is not a cast. A big-endian image or a float read keeps both widths.
+
+**An access printed at no type of its own.** gcc -O2's `t->link = tasklist; ...
+tasklist = t;` reads the global into an `undefined8` varnode the body prints only
+as `v1 = (unsigned long)dat_4090;`, and the store is `unsigned long *`; each call
+and store between them also carries the `undefined8` value along through
+INDIRECTs that print nothing. The header saw `dat_4090` at two types and declared
+neither. `globalref.rs (untyped_access)` marks a direct access the body never
+stores and reads only through INDIRECTs, phis and explicit integer or pointer
+casts of its width, and `direct_objects` drops it when the function also has an
+integer or pointer access of the same start and width that is not such an access
+(`Plan::typed_elsewhere`). The cast compiles against that declaration and keeps
+its bits (an integer-to-pointer cast of one width does not change them). Beside
+a float or record access, or alone, the untyped access is still reported.
+
 **Two pointed-to types.** An address the function uses at two pointed-to
 types says nothing about the object behind it: clang -O3 passes a `static
 char result[100]` to `__strcpy_chk` as `char *` and walks it as `unsigned char
@@ -7127,7 +7153,6 @@ the error. With the option off, output is byte-identical to before. The option i
 judgement call (readable partial output versus an empty body), so it ships default off;
 its catalog row is `crates/unlace-decomp/phases.toml` and its dispatch is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
-||||||| 61aaf45f72
 
 ## (unlace) Synthetic local renumbering (`renumberlocals`) -- `option renumberlocals`, default off
 

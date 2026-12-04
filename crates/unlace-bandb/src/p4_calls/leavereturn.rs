@@ -1,4 +1,5 @@
-//! (unlace) gcc -O0's `call g; leave; ret` returns `g`'s result (P4).
+//! (unlace) gcc -O0's `call g; leave; ret` returns `g`'s result, and so does
+//! a call whose callee states a value before an epilogue at any level (P4).
 //!
 //! `call g; ret` is what both `void f(void) { g(); }` and `T f(void) { return
 //! g(); }` compile to, so upstream's `ancestorOpUse` refuses a call's result as

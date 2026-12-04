@@ -8898,15 +8898,20 @@ it is a fix with no option.
 
 A COPY of a constant whose instruction is `lea disp32(%rip),%rax` (`48 8d 05`:
 a fixed object's address put in `rax`) also counts, when every value the live
-RETURNs hand back is such an address and nothing but the RETURN reads it: the
-RETURN, the MULTIEQUALs and COPYs that carry it there, and flag computations
-no one reads (`returned_only`). clang -O0 ends `return str2;` with a fresh
-`lea str2(%rip),%rax`. An address the function also loads or stores through is
-a base it computed for itself: at clang -O0 -fPIC, `void` functions end
-`lea w4(%rip),%rax; mov %rcx,(%rax); ret`, and dmesg's `lea table(%rip),%rax;
-mov %edi,0x8b8(%rax,%rdx,4); ret` is `void` at -O2. clang -O2's `fill` (`lea
-str2(%rip),%rax; movb $0,(%rcx,%rax); ret`, `return str2;`) is the same
-shape, so whether it returns the address is left to its callers (`voidret`).
+RETURNs hand back is such an address and the function reads it as nothing but
+an array it indexes: the RETURN, the MULTIEQUALs and COPYs that carry it there,
+flag computations no one reads, and sums with a computed index
+(`movereturn.rs (returned_array)`). clang -O0 ends `return str2;` with a fresh
+`lea str2(%rip),%rax`, and clang -O2 ends mbpp's `static char str2[100]; ...;
+str2[j] = '\0'; return str2;` with `lea str2(%rip),%rax; movb $0,(%rcx,%rax);
+ret`. An address the function loads or stores through itself, or at a fixed
+offset, is a base it computed for itself: at clang -O0 -fPIC, `void` functions
+that store a scalar global end `lea w4(%rip),%rax; mov %rcx,(%rax); ret`. A
+`void` function that indexes a global array and leaves its address in `rax`
+reads as returning it, as before; C returns a static buffer far more often than
+the address of a scalar. dmesg's `lea table(%rip),%rax; mov
+%edi,0x8b8(%rax,%rdx,4); ret` stays `void` because its other RETURNs hand back
+an index or a count.
 
 ### (unlace) `sretreturn` — a block copy into the hidden result pointer that reaches the RETURN
 

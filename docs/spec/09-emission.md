@@ -3601,10 +3601,10 @@ constant `elemptr` itself typed (`Funcdata::unlace_elemptr_typed_constant`): a
 character array another pass already recovered keeps the spelling it had
 (`sort`'s `"CCc"[v21]`, `tar`'s base64 alphabet, `&" %s"[v0]`). Any other
 literal, this one's and a read-only character-array symbol's alike, is declined
-when the smallest step of its computed index is past its last character
-(`elemptr.rs (computed_index_step)`: the index's constant factor, `x * 3` or
-`x << 2`, times the element size): such an index reads the rows of a table,
-never the literal. gcc torture's `static const char a[2][3] = { "1", "12" }`
+when a term of its computed index steps past its last character
+(`elemptr.rs (computed_index_step)`: the largest constant factor of a term of
+the index, `x * 3`, `x << 2` or the `j * 10` of `i + j * 10`, times the element
+size): such an index reads the rows of a table, never the literal. gcc torture's `static const char a[2][3] = { "1", "12" }`
 read as `strlen(a[v1])` printed `strlen(&"1"[(long)dat_4010 * 3])`, which a
 recompiled program reads past the two-byte literal. A declined
 literal falls through to the address, and so to the array name `globalref` gives

@@ -1954,7 +1954,9 @@ float, and the float-register vote on the return then types the constant, so
 it prints as a float literal: clang -O3 returns `-9999999.0` from `.rodata` on
 one path and a double loaded from a buffer on another, and the unfolded read
 left a global in the returned value, which the vote refuses, so the function
-printed `unsigned long` and `return dat_2008;`.
+printed `unsigned long` and `return dat_2008;`. A read inside a type-locked symbol, a table
+declared or asserted (`--assert 'data 0x2000 float values[3]'`), does not
+fold: it prints as that table's element.
 
 **Sign masks read from read-only memory.** (unlace) SSE has no sign-bit
 instruction, so `fabs(x)` and `-x` are `andps`/`andpd` or `xorps`/`xorpd`

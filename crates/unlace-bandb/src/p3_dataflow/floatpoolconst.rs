@@ -19,7 +19,9 @@
 //! the other, and the unfolded read left a global in the returned value, which
 //! the vote refuses, so the function printed `unsigned long`. Any other use (an
 //! integer op, a store, a call argument, whose callee may be untyped) leaves the
-//! read to `option readonly`.
+//! read to `option readonly`, and so does a read inside a type-locked symbol (a
+//! table the user declared or asserted, `--assert 'data 0x2000 float values[3]'`),
+//! which prints as that table's element.
 
 use unlace_num::opcodes::OpCode;
 

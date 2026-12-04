@@ -19,8 +19,8 @@ pub mod callerptr; // (unlace) a parameter every caller passes a pointer is a po
 pub mod callrettype; // (unlace) a call returns the type its callee's recovery gave it
 pub mod callwide;
 pub mod elfmaindecl;
-pub mod floatpairreturn; // (unlace) two doubles returned in two float registers are a pair
 pub mod entryreads; // (unlace) the incoming registers a function's own body reads
+pub mod floatpairreturn; // (unlace) two doubles returned in two float registers are a pair
 pub mod hfareturn; // (unlace) a float result in a higher vector register implies the lower ones
 pub mod inputhints; // (unlace) unlocked names and types for recovered inputs
 pub mod mixedtailret; // (unlace) a value returned beside a claimed tail-call result is returned too

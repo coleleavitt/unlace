@@ -5855,7 +5855,14 @@ dominates (`funcdata_varnode.rs (enters_by_back_edge)`), and carries it on that
 path. A RETURN reached in another slot on such a path is not a use: that
 register is computed from this value only in a later iteration. The value
 that feeds the other register without crossing a back edge is still refused,
-so the loop above returns `xmm0` alone (`double f(long)`).
+so the loop above returns `xmm0` alone (`double f(long)`). A back edge into a
+MULTIEQUAL the RETURN reads in the trial's own slot, through COPYs and other
+MULTIEQUALs (`funcdata_varnode.rs (returned_phis)`), sets no flag: the walk
+then holds the returned value in the iteration that returns it. gcc -O2 loads
+the next table term into `rdx` at the bottom of `w_table`'s loop and the head
+merges it; the term the exit leaves in `rdx` is the one the returned sum just
+added, so `rdx` stays refused and the function returns `long`, not
+`undefined16`.
 
 ### (unlace) A register restored to its incoming value (`restoredreturn.rs`)
 

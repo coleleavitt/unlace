@@ -126,7 +126,14 @@ impl Action for ActionStart {
         // STUB(W3-op/W4): Funcdata::startProcessing (the per-function p-code
         // gather / processing-start bookkeeping) is not in the merged tree.
         crate::alloca::rewrite_raw(data);
-        crate::varargsave::strip(data);
+        // With `vastart` off nothing folds the prologue later: `varargsave`
+        // replaces the save area at once.
+        let without_vastart = !data
+            .get_arch()
+            .unlace_options
+            .get::<crate::vastart::VaStartRewrite>()
+            .0;
+        crate::varargsave::strip(data, without_vastart);
         crate::vaargconst::rewrite(data);
         crate::vaargaapcs::rewrite(data);
         crate::x87emptyreturn::capture(data);
@@ -206,6 +213,10 @@ impl Action for ActionStartCleanUp {
     }
     fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
         unlace_middle::debug_assert_settled!(data, Dataflow);
+        crate::vastart::replace_save_area(data);
+        if data.has_restart_pending() {
+            return 0;
+        }
         data.start_clean_up();
         0
     }

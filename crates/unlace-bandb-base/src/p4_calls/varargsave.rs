@@ -48,6 +48,7 @@
 pub use crate::architecture::Regs;
 use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
+use crate::overrides::SaveArea;
 use unlace_base::types::int4;
 use unlace_num::opcodes::OpCode;
 use unlace_num::pcoderaw::VarnodeData;
@@ -435,7 +436,7 @@ fn save_area_touched(
 
 /// Remove a matched register save area, mark the function variadic and turn
 /// its `va_list` set-up into `va_start(&ap)`.
-pub fn strip(data: &mut Funcdata) {
+pub fn strip(data: &mut Funcdata, replace: bool) {
     let Some(regs) = data.get_arch().vararg_regs.clone() else {
         return;
     };
@@ -516,6 +517,16 @@ pub fn strip(data: &mut Funcdata) {
     if save_area_touched(data, base, origin, &matched, &seed) {
         return;
     }
+    // `vastart` folds the prologue later when it can, and its `va_list` stays
+    // promoted for `vaarg`; unless the caller asks, this pass replaces the area
+    // only on the restart a function left with no `va_start` asks for.
+    if !replace && data.get_override().save_area() != SaveArea::Replace {
+        let Some(at) = data.obank().get(branch).map(|o| o.get_addr().get_offset()) else {
+            return;
+        };
+        data.get_override_mut().set_save_area(SaveArea::Found(at));
+        return;
+    }
     for (_, op, _) in gp.into_iter().chain(xmm) {
         data.op_destroy(op);
     }
@@ -526,7 +537,49 @@ pub fn strip(data: &mut Funcdata) {
         return;
     };
     let id = data.new_constant(4, u64::from(crate::userop::BUILTIN_VA_START));
-    if data.op_set_all_input(va[0], &[id, ptr]).is_err() {
+    // `va_start(ap, last)` reads the last named argument register, so input
+    // recovery keeps every named register before the saved ones: the C that
+    // recompiles this function sets `gp_offset` from its own named count.
+    let last = if first > 0 {
+        Some(&regs.gp[first - 1])
+    } else if first_xmm > 0 {
+        Some(&regs.xmm[first_xmm - 1])
+    } else {
+        None
+    };
+    let mut inputs = vec![id, ptr];
+    if let Some(r) = last
+        && let Some(space) = r.space.clone()
+    {
+        // The whole register: a named argument the function hands on to a
+        // callee unread (`g(s, f, ap)`) is only as wide as this read makes it.
+        // Its value on entry: gcc loads the callee's first argument into `rdi`
+        // before it sets up the `va_list` (`vfprintf(stderr, fmt, ap)`).
+        let size = if first > 0 { r.size as int4 } else { 8 };
+        let Some(&head) = data.bb_ops(entry).first() else {
+            return;
+        };
+        let at = data.obank().get(head).map(|o| o.get_addr().clone());
+        let Some(at) = at else {
+            return;
+        };
+        let copy = data.new_op(1, at);
+        data.op_set_opcode(copy, crate::typeop::type_op_for(OpCode::CPUI_COPY));
+        let reg = data.new_varnode(
+            size,
+            &unlace_base::address::Address::new(space, r.offset),
+            None,
+        );
+        let Ok(value) = data.new_unique_out(size, copy) else {
+            return;
+        };
+        if data.op_set_input(copy, reg, 0).is_err() {
+            return;
+        }
+        data.op_insert_begin(copy, entry);
+        inputs.push(value);
+    }
+    if data.op_set_all_input(va[0], &inputs).is_err() {
         return;
     }
     data.op_set_opcode(va[0], crate::typeop::type_op_for(OpCode::CPUI_CALLOTHER));
@@ -549,5 +602,5 @@ crate::unlace_flag!(
     "varargsave",
     "System V register save area of variadic functions",
     unset: false,
-    shipped: false
+    shipped: true
 );

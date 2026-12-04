@@ -22,7 +22,8 @@
 # off|on.  Pass 1 (off, the default) pins the bug, pass 2 (on) the fix.
 #
 # `vastart` (default on) also folds the va_start prologue, so this test runs
-# with it off; varargsave is its default-off fallback.
+# with it off, where varargsave replaces the area at once; with both on it
+# replaces it only on the restart a function left with no va_start asks for.
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -71,9 +72,9 @@ count = 1
 literal = 'if ('
 
 [[match]]
-name = 'VARARGSAVE #4: on, the va_list set-up is va_start on a local'
+name = 'VARARGSAVE #4: on, the va_list set-up is va_start on a local va_list and the last named parameter'
 count = 1
-regex = 'va_start\(&?\w+\);'
+regex = 'va_start\(\w+,a0\);'
 
 [[match]]
 name = 'VARARGSAVE #5: both passes, the callee receives the va_list'

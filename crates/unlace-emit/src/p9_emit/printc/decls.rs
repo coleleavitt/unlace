@@ -294,8 +294,10 @@ impl PrintC {
         }
         let sz = proto.num_params();
         let java = self.out_lang == crate::lang::OutLang::Java;
+        // (unlace) `f(...)` with no named parameter, which C23 accepts; `void...`
+        // is no parameter list.
         if sz == 0 {
-            if !java {
+            if !java && !proto.is_dotdotdot() {
                 self.emit
                     .tag_type("void", SyntaxHighlight::TypeColor, markup);
             }

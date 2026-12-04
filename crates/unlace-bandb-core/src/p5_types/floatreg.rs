@@ -48,6 +48,7 @@
 //! read-only memory passed there takes the float type.
 
 use crate::callrettype::FuncdataCallrettypeExt;
+use crate::protoorder::FuncdataProtoorderExt;
 use crate::voidret::FuncdataVoidretExt;
 use std::rc::Rc;
 
@@ -1163,6 +1164,76 @@ pub fn abi_float_input(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Opt
         || !float_class(data, proto.model().input_opt(), node)
         || handed_on(data, vn)
     {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, type_metatype::TYPE_FLOAT)
+        .ok()
+}
+
+/// (unlace) A value an x86-64 call passes in an SSE register is a float of its
+/// width, as [`abi_float_input`] types the function's own: Polybench's
+/// `print_array` loads each `double` and hands it to `print_element(double,
+/// int, char *)` in `xmm0`, and with the callee not recovered the load's
+/// integer type made the declaration `sub_15f0(unsigned long, int, char *)`,
+/// so the recompiled caller passed it in `rdi` and every later argument one
+/// register on. A callee whose inputs are declared, or whose own recovery
+/// stated a type for the parameter (`protoorder`), types its arguments itself
+/// ([`argument_vote`]).
+#[doc(hidden)]
+pub fn abi_float_argument(
+    data: &Funcdata,
+    vn: VarnodeId,
+    ct: &Rc<Datatype>,
+) -> Option<Rc<Datatype>> {
+    let node = data.vbank().get(vn)?;
+    let size = node.get_size();
+    if !data.get_arch().x86_64_image
+        || !matches!(size, 4 | 8)
+        || node.is_type_lock()
+        || ct.get_metatype() == type_metatype::TYPE_FLOAT
+        || crate::vectorvote::is_named_opaque(ct)
+    {
+        return None;
+    }
+    // A parameter of the function's own is a float only where it arrives in a
+    // float register itself: `f(long x)` handing `x` on through `movq
+    // %rdi,%xmm0` keeps the integer the convention passed it as.
+    let proto = data.get_func_proto();
+    if node.is_input()
+        && proto.has_model()
+        && proto
+            .model()
+            .input_opt()
+            .is_some_and(|l| l.find_entry(node.get_addr(), size, true).is_some())
+        && !float_class(data, proto.model().input_opt(), node)
+    {
+        return None;
+    }
+    let passed = node.descend_iter().any(|r| {
+        data.obank().get(r).is_some_and(|op| {
+            matches!(op.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND)
+                && (0..data.num_calls())
+                    .map(|i| data.get_call_specs(i))
+                    .find(|fc| fc.get_op() == r)
+                    .is_some_and(|fc| {
+                        !fc.proto().is_input_locked()
+                            && (1..op.num_input()).any(|s| {
+                                op.get_in(s) == Some(vn)
+                                    && !fc
+                                        .proto()
+                                        .get_param(s - 1)
+                                        .is_some_and(|p| p.is_type_locked())
+                                    && data
+                                        .unlace_protoorder_types(fc.get_entry_address())
+                                        .is_none_or(|stated| stated.inputs.len() < s as usize)
+                                    && passed_in_a_float_register(data, r, s)
+                            })
+                    })
+        })
+    });
+    if !passed {
         return None;
     }
     data.get_arch()

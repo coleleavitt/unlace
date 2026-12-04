@@ -199,6 +199,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
     let mut indexed = HashSet::new();
     let mut sums = HashSet::new();
     let mut words = HashSet::new();
+    let rip = rip_targets(fd);
     let rt = crate::printc::RealTypeCtx::from_arch(arch, crate::lang::OutLang::C);
     let elem_held = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
         fd.unlace_elemptr_verdicts()
@@ -224,7 +225,9 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                     _ => Rc::clone(ct),
                 };
                 if ct.get_metatype() != type_metatype::TYPE_PTR {
-                    if reads_as_number(code) {
+                    if rip_word(fd, arch, vn, op, &ct, &rip) {
+                        words.insert(vn);
+                    } else if reads_as_number(code) {
                         numeric.insert(off);
                     } else if stored_word(fd, arch, vn, op, &ct) {
                         words.insert(vn);
@@ -443,6 +446,138 @@ pub(crate) fn spelled_in_pic(fd: &Funcdata, op: OpId, off: u64) -> bool {
     }
     let needle = word.to_le_bytes();
     bytes.windows(4).any(|w| w == needle)
+}
+
+/// The addresses `fd`'s position-independent x86-64 instructions reach
+/// RIP-relative: every 4-byte window of an instruction's bytes taken as a
+/// displacement from the instruction's end (`lea 0x2df5(%rip),%rax` at 0x1214,
+/// 7 bytes, reaches 0x4010). A window that is no displacement lands on a
+/// value no constant is compared with in practice.
+fn rip_targets(fd: &Funcdata) -> HashSet<u64> {
+    let mut out = HashSet::new();
+    if !fd.get_arch().image_pic_x86_64 {
+        return out;
+    }
+    // Each block's original instruction range, which keeps the bytes of
+    // instructions whose p-code is gone (the `lea` a constant folded out of).
+    // Without instruction boundaries, a displacement may end 0, 1, 2 or 4 bytes
+    // before its instruction does (an immediate after it).
+    let graph = fd.bblocks_ref();
+    for i in 0..fd.bblocks_get_size() {
+        let crate::block::BlockKind::Basic(b) = graph.block(fd.bblocks_get_block(i)).kind() else {
+            continue;
+        };
+        for range in b.cover.iter() {
+            let (first, last) = (range.get_first(), range.get_last());
+            let len = last.saturating_sub(first) as usize + 1;
+            if len > 0x10000 {
+                continue;
+            }
+            let mut bytes = vec![0u8; len];
+            if fd
+                .get_arch()
+                .loader_fill(&mut bytes, &range.get_first_addr())
+                .is_err()
+            {
+                continue;
+            }
+            for (p, w) in bytes.windows(4).enumerate() {
+                let d = i32::from_le_bytes([w[0], w[1], w[2], w[3]]) as i64 as u64;
+                for tail in [4u64, 5, 6, 8] {
+                    out.insert((first + p as u64 + tail).wrapping_add(d));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Is the pointer-width integer constant `vn`, read by `op` at the integer
+/// type `ct`, an address a position-independent x86-64 instruction of the
+/// function reaches RIP-relative, in program data, and spelled by no
+/// instruction outright? Such code has no other way to hold its own
+/// addresses, so a compare, a sum or a return of the value is the address:
+/// gcc torture 20021015-1's `*nextPtr != g_list` printed `*a4 != 0x4010`.
+fn rip_word(
+    fd: &Funcdata,
+    arch: &Architecture,
+    vn: VarnodeId,
+    op: OpId,
+    ct: &Rc<Datatype>,
+    rip: &HashSet<u64>,
+) -> bool {
+    let Some(v) = fd.vbank().get(vn) else {
+        return false;
+    };
+    let off = v.get_offset();
+    v.is_constant()
+        && rip.contains(&off)
+        && !v.is_type_lock()
+        && v.get_size() == 8
+        && matches!(
+            ct.get_metatype(),
+            type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
+        )
+        && in_ranges(&arch.globalref_ranges, off)
+        && !spelled_in_pic(fd, op, off)
+        && !compared_with_number(fd, op, rip)
+}
+
+/// Does the value `op` makes of a RIP-relative address, followed through
+/// joins, copies and constant steps, meet a constant compare against a number
+/// no instruction reaches RIP-relative? gcc folds a loop's end into a plain
+/// constant (`lea 0x208(%rax),%rcx` after `lea bad_addr(%rip),%rax`): naming
+/// the start alone made `v1 = (long)&dat_4060; ... while (v1 != 17000)` never
+/// end, so the start stays a number with its end.
+fn compared_with_number(fd: &Funcdata, op: OpId, rip: &HashSet<u64>) -> bool {
+    const LIMIT: usize = 32;
+    let Some(start) = fd.obank().get(op).and_then(|o| o.get_out()) else {
+        return false;
+    };
+    let mut work = vec![start];
+    let mut seen: Vec<VarnodeId> = Vec::new();
+    while let Some(cur) = work.pop() {
+        if seen.contains(&cur) || seen.len() >= LIMIT {
+            continue;
+        }
+        seen.push(cur);
+        let Some(v) = fd.vbank().get(cur) else {
+            continue;
+        };
+        for reader in v.descend_iter() {
+            let Some(o) = fd.obank().get(reader) else {
+                continue;
+            };
+            let other = || {
+                (0..o.num_input())
+                    .filter_map(|i| o.get_in(i))
+                    .find(|&i| i != cur)
+                    .and_then(|i| fd.vbank().get(i))
+            };
+            match o.code() {
+                OpCode::CPUI_INT_EQUAL
+                | OpCode::CPUI_INT_NOTEQUAL
+                | OpCode::CPUI_INT_LESS
+                | OpCode::CPUI_INT_LESSEQUAL
+                | OpCode::CPUI_INT_SLESS
+                | OpCode::CPUI_INT_SLESSEQUAL => {
+                    if other().is_some_and(|c| c.is_constant() && !rip.contains(&c.get_offset())) {
+                        return true;
+                    }
+                }
+                OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_COPY | OpCode::CPUI_CAST => {
+                    work.extend(o.get_out());
+                }
+                OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB | OpCode::CPUI_PTRADD
+                    if other().is_some_and(|c| c.is_constant()) =>
+                {
+                    work.extend(o.get_out());
+                }
+                _ => {}
+            }
+        }
+    }
+    false
 }
 
 /// How far past an object's start [`Plan::decide_end_pointer`] reads a compared

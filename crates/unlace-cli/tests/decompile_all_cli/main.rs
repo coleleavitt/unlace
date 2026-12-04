@@ -40,6 +40,7 @@ mod movereturn;
 mod noreturn;
 mod ownstackparams;
 mod pieimmediate;
+mod pieripaddress;
 mod printed_c_casts;
 mod printed_c_globals;
 mod raw_image;

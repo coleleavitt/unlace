@@ -563,6 +563,12 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
         lines.push(`rustfmt: ${f} has ${hunks} differences from rustfmt (CI runs cargo fmt --all --check); lay it out as rustfmt does:`, ...mine.output.split("\n").slice(0, 40));
       }
     }
+    // Integration tests spawn other crates' binaries (unlace-cli's run decomp_dbg), which
+    // `cargo test -p <crate>` does not build.
+    if (crates.length) {
+      const bins = await run(["cargo", "build", "--workspace", "--bins"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
+      if (!bins.ok) return { ok: false, output: `cargo build --workspace --bins:\n${bins.output}` };
+    }
     // Each touched crate's tests; a test that already fails on main is reported, not held against the change.
     for (const c of crates) {
       const cmd = ["cargo", "test", "-p", c, "--lib", "--tests", "--no-fail-fast"];

@@ -496,8 +496,10 @@ impl CastContext for PrintCastContext<'_> {
 /// sizes to disambiguate the functional form: ZEXT/SEXT/SUBPIECE append
 /// `in0.size`+`out.size` (typeop.cc:1124/1150/2129), CONCAT appends
 /// `in0.size`+`in1.size` (typeop.cc:2050), and CARRY/SCARRY/SBORROW append
-/// `in0.size` (typeop.cc:1342/1358/1374).  Matches the raw-printer's
-/// `operator_name` (funcdata_printraw.rs).
+/// `in0.size` (typeop.cc:1342/1358/1374).  The raw printer's `operator_name`
+/// (funcdata_printraw.rs) spells them the same, except a CONCAT whose name has
+/// two readings: the C output names it by [`concat_name`], the raw dump keeps
+/// typeop.cc's spelling.
 pub(super) fn func_operator_name(fd: &Funcdata, op: OpId, opc: OpCode) -> String {
     use OpCode::*;
     let base = opcode_print_name(opc);

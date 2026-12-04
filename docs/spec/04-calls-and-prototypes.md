@@ -8819,8 +8819,9 @@ direct call (`e8 rel32`, or `ff 15 disp32` under `-fno-plt`), then `leave`
 with `add $N,%rsp; pop %rbp; ret` (or `pop %rbp; ret`) for both sources, so
 gcc's own `pop %rbp; ret`, the epilogue of a frame it never adjusted, is read
 only where the loader detected GCC as the image's toolchain
-(`Architecture::image_gcc`: a `GCC: ` toolchain record, no `clang version`
-one, no forced source language). The `nop` is the compiler's own mark, so this
+(`Architecture::image_gcc`: a `GCC: ` toolchain record, or with no record a
+`GNU ` DWARF producer; no `clang version` record; no source language forced at
+load or by `option sourcelang`). The `nop` is the compiler's own mark, so this
 is a fix with no option; a `void` gcc -O0 wrapper of `strcpy` keeps its
 `void`.
 
@@ -8872,10 +8873,7 @@ the function (an input or an INDIRECT creation refuses, so does the `int` a
 call to `puts` leaves under the upper half of `rax` the call killed), and at
 least one is a COPY whose instruction is a 64-bit `mov` between
 general-purpose registers with `rax` as its destination (REX.W `89 /r` or
-`8b /r`, ModRM mode 3, REX not extending the destination), or a COPY of a
-constant whose instruction is `lea disp32(%rip),%rax` (`48 8d 05`: a fixed
-object's address put in `rax`, as clang -O2 ends mbpp's `static char
-str2[100]; ...; str2[j] = '\0'; return str2;`), and whose value is
+`8b /r`, ModRM mode 3, REX not extending the destination), and whose value is
 used as a pointer only: it, or a sum or scale-1 index (`[rax+rdx*1]`) computed
 from it, addresses at least one LOAD or STORE, and every other reader is a
 RETURN, MULTIEQUAL, COPY or an INDIRECT it is the input of; a compare, a value
@@ -8897,6 +8895,18 @@ functions `void`; so is an address `lea` computes from registers or an `imul` le
 fill(struct ent *t, ...)` that stores through `&t[i * j]` stays `void`, where
 IDA returns the pointer). This rests on the instruction the compiler chose, so
 it is a fix with no option.
+
+A COPY of a constant whose instruction is `lea disp32(%rip),%rax` (`48 8d 05`:
+a fixed object's address put in `rax`) also counts, when every value the live
+RETURNs hand back is such an address and nothing but the RETURN reads it: the
+RETURN, the MULTIEQUALs and COPYs that carry it there, and flag computations
+no one reads (`returned_only`). clang -O0 ends `return str2;` with a fresh
+`lea str2(%rip),%rax`. An address the function also loads or stores through is
+a base it computed for itself: at clang -O0 -fPIC, `void` functions end
+`lea w4(%rip),%rax; mov %rcx,(%rax); ret`, and dmesg's `lea table(%rip),%rax;
+mov %edi,0x8b8(%rax,%rdx,4); ret` is `void` at -O2. clang -O2's `fill` (`lea
+str2(%rip),%rax; movb $0,(%rcx,%rax); ret`, `return str2;`) is the same
+shape, so whether it returns the address is left to its callers (`voidret`).
 
 ### (unlace) `sretreturn` — a block copy into the hidden result pointer that reaches the RETURN
 

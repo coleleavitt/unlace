@@ -1486,6 +1486,36 @@ fn check_call_input(data: &Funcdata, op: OpId, slot: int4) -> bool {
     data.get_arch().infer_pointers()
 }
 
+/// (unlace) Does the callee's locked input list declare the call's input `slot`
+/// an integer? Then a constant there is a number unless it passes the pointer
+/// tests on its own: the function-entry escape from the single-bit guard is not
+/// taken. `posix_memalign(&p, 0x1000, n)` passes a page alignment, and in a PIE
+/// whose `.init` is at 0x1000 it printed `(unsigned long)_DT_INIT`, which does
+/// not link.
+fn declared_integer_input(data: &Funcdata, op: OpId, slot: int4) -> bool {
+    let Some(code) = data.obank().get(op).map(|o| o.code()) else {
+        return false;
+    };
+    if !matches!(code, OpCode::CPUI_CALL | OpCode::CPUI_CALLIND) || slot < 1 {
+        return false;
+    }
+    data.get_call_specs_index(op)
+        .map(|i| data.get_call_specs(i))
+        .filter(|fc| fc.is_input_locked())
+        .and_then(|fc| {
+            fc.proto()
+                .get_param(slot - 1)
+                .and_then(|p| p.get_type().cloned())
+        })
+        .is_some_and(|t| {
+            !t.is_enum_type()
+                && matches!(
+                    t.get_metatype(),
+                    type_metatype::TYPE_INT | type_metatype::TYPE_UINT
+                )
+        })
+}
+
 /// C++ `ActionConstantPtr::isPointer` (coreaction.cc:1085): determine if the given
 /// constant Varnode might be a pointer; if so return the global Symbol it points
 /// to and the resolved Address (the C++ `rampoint`).  `full_encoding` receives the
@@ -1599,6 +1629,7 @@ fn is_pointer(
         if bit_transitions(vn_offset, vn_size) < 3
             && !blob_start
             && !(crate::inferfuncentry::entry_escape_applies(opc, numeric.contains(&vn_offset))
+                && !declared_integer_input(data, op, slot)
                 && unlace_const_is_function_entry(data, spc, vn_offset, vn_size, &op_addr))
         {
             return None;

@@ -968,7 +968,8 @@ fn a_return_stated_in_another_register_is_not_reinterpreted() {
 /// functions, compiled with gcc and clang and called with the source's floats,
 /// compute the fixture's bits; `fb_bump`, `fb_store` and `fb_mix` compute with,
 /// store or or an integer into the bits and keep their integer types, except
-/// that hard-float ARM's `fb_mix` returns the convention's float in `s0`.
+/// that hard-float ARM's `fb_mix` returns the convention's float in `s0`, and
+/// x86-64's `fb_store` takes its float in `xmm0` (`floatreg.rs (abi_float_input)`).
 #[test]
 fn a_float_bit_helper_round_trips() {
     let sp = specs();
@@ -1065,7 +1066,7 @@ fn a_float_bit_helper_round_trips() {
         "float sub_1330(float a0,float a1)",
         "unsigned long sub_1360(float a0)",
         "double sub_1380(double a0)",
-        "void sub_13c0(unsigned int a0,unsigned int *a1)",
+        "void sub_13c0(float a0,float *a1)",
         "unsigned int sub_13e0(unsigned int a0,unsigned int a1)",
     ] {
         assert!(stdout.contains(want), "x86-64: missing `{want}`:\n{stdout}");

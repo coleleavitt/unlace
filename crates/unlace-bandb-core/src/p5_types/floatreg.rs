@@ -1135,6 +1135,203 @@ pub fn jump_result_type(
     vote(data, out, &unknown, Some(op))
 }
 
+/// (unlace) A parameter an x86-64 convention passes in an SSE register is a
+/// float of its width whatever the body does with its bits, in the last say over
+/// every other vote: C passes an integer in a general register, so the
+/// `long bits(long a0)` printed for `bits(double x)` reads `rdi`, which no caller
+/// set, and Polybench's `print_element(double, int, char *)`, which takes the
+/// value apart a byte at a time, printed `(unsigned long a0, int a1, char *a2)`.
+/// The body's integer ops then read the float's bits, which the cast printer
+/// spells as a reinterpretation. A vector (`__m128d`) and a declared type keep
+/// theirs.
+#[doc(hidden)]
+pub fn abi_float_input(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Option<Rc<Datatype>> {
+    let node = data.vbank().get(vn)?;
+    let size = node.get_size();
+    if !data.get_arch().x86_64_image
+        || !node.is_input()
+        || !matches!(size, 4 | 8)
+        || node.is_type_lock()
+        || ct.get_metatype() == type_metatype::TYPE_FLOAT
+        || crate::vectorvote::is_named_opaque(ct)
+    {
+        return None;
+    }
+    let proto = data.get_func_proto();
+    if !proto.has_model()
+        || proto.is_input_locked()
+        || !float_class(data, proto.model().input_opt(), node)
+        || handed_on(data, vn)
+    {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, type_metatype::TYPE_FLOAT)
+        .ok()
+}
+
+/// Does the function hand `vn` on: copy it whole into a global or pass it whole
+/// to a call, or return anything computed from it in a float register?  Each of
+/// those meets a type the rest of the program states, and the other votes type
+/// such a value as before. `set_gi_bits(float f)` storing into the `int` global
+/// `gi` that `use_gi` computes with printed `gi = a0`, a conversion where the
+/// binary moves bits; `first_of` returning the `xmm0` it received printed
+/// `float`, and its caller stored that into an integer global; `negd` flipping
+/// the sign bit of its `double` and handing it back in `xmm0` printed a float
+/// its integer readers withdrew, and `wrapnegd` lost the return it hands on.
+fn handed_on(data: &Funcdata, vn: VarnodeId) -> bool {
+    let proto = data.get_func_proto();
+    let float_return = |v: VarnodeId| {
+        data.vbank()
+            .get(v)
+            .is_some_and(|n| proto.has_model() && in_a_float_entry(proto.model().output_list(), n))
+    };
+    let mut todo = vec![(vn, true)];
+    let mut seen = std::collections::HashSet::new();
+    while let Some((v, whole)) = todo.pop() {
+        if !seen.insert(v) {
+            continue;
+        }
+        if seen.len() > 64 {
+            return true;
+        }
+        for r in data
+            .vbank()
+            .get(v)
+            .map(|n| n.descend_iter().collect::<Vec<_>>())
+            .unwrap_or_default()
+        {
+            let Some(op) = data.obank().get(r) else {
+                continue;
+            };
+            match op.code() {
+                OpCode::CPUI_RETURN => {
+                    if float_return(v) {
+                        return true;
+                    }
+                }
+                OpCode::CPUI_CALL | OpCode::CPUI_CALLIND => {
+                    if whole {
+                        return true;
+                    }
+                }
+                OpCode::CPUI_COPY => {
+                    let Some(out) = op.get_out() else { continue };
+                    if whole && data.vbank().get(out).is_some_and(|o| o.is_persist()) {
+                        return true;
+                    }
+                    todo.push((out, whole));
+                }
+                _ => {
+                    if let Some(out) = op.get_out() {
+                        todo.push((out, false));
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// (unlace) The integer a value the x86-64 function returns in a general
+/// register takes when its type is a float: a double parameter handed back in
+/// `rax` (`movq %xmm0,%rax`, `bits(double)`) printed `double bits(double a0)`,
+/// which C returns in `xmm0`, where no caller looks. The value prints as a
+/// reinterpretation of the float's bits.
+#[doc(hidden)]
+pub fn abi_integer_output(
+    data: &Funcdata,
+    vn: VarnodeId,
+    ct: &Rc<Datatype>,
+) -> Option<Rc<Datatype>> {
+    let node = data.vbank().get(vn)?;
+    let proto = data.get_func_proto();
+    if !data.get_arch().x86_64_image
+        || ct.get_metatype() != type_metatype::TYPE_FLOAT
+        || !proto.has_model()
+        || in_a_float_entry(proto.model().output_list(), node)
+    {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(node.get_size(), type_metatype::TYPE_UINT)
+        .ok()
+}
+
+/// (unlace) Does every live return hand back, in the general register at
+/// `addr`, a copy of an input the x86-64 convention passes in an SSE register?
+/// `xmm0` itself is no such register: a variadic function's prologue spills
+/// the untouched `xmm0` and returns with it still there, and that is no return
+/// value (gcc torture `20000519-1` `foo` printed `double foo(double a0, ...)`).
+/// `long same(double x)` is `movq %xmm0,%rax; ret`: the input is no parameter
+/// yet when the return's ancestry is checked, so both were dropped and it
+/// printed `void same(void)`.
+#[doc(hidden)]
+pub fn returns_float_bits(
+    data: &Funcdata,
+    return_ops: &[crate::context::OpId],
+    slot: int4,
+    addr: &Address,
+    size: int4,
+) -> bool {
+    let proto = data.get_func_proto();
+    if !data.get_arch().x86_64_image
+        || !proto.has_model()
+        || proto.is_output_locked()
+        || !proto.model().possible_output_param(addr, size)
+        || proto.model().output_list().is_some_and(|l| {
+            l.find_entry(addr, size, true)
+                .is_none_or(|e| l.get_entry()[e].get_type() == type_class::TYPECLASS_FLOAT)
+        })
+    {
+        return false;
+    }
+    let mut live = return_ops.iter().filter(|&&r| {
+        data.obank()
+            .get(r)
+            .is_some_and(|o| !o.is_dead() && o.get_halt_type() == 0)
+    });
+    let mut any = false;
+    let all = live.all(|&r| {
+        any = true;
+        let Some(vn) = data.obank().get(r).and_then(|o| o.get_in(slot)) else {
+            return false;
+        };
+        let Some(v) = data.vbank().get(vn) else {
+            return false;
+        };
+        let Some(def) = v.get_def().and_then(|d| data.obank().get(d)) else {
+            return false;
+        };
+        // `movq %xmm0,%rax` reads the low lane of the whole register.
+        let lane = match def.code() {
+            OpCode::CPUI_COPY => true,
+            OpCode::CPUI_SUBPIECE => def
+                .get_in(1)
+                .and_then(|i| data.vbank().get(i))
+                .is_some_and(|i| i.is_constant() && i.get_offset() == 0),
+            _ => false,
+        };
+        v.get_addr() == addr
+            && v.get_size() == size
+            && lane
+            && def
+                .get_in(0)
+                .and_then(|i| data.vbank().get(i))
+                .is_some_and(|i| {
+                    i.is_input()
+                        && proto.model().input_opt().is_some_and(|l| {
+                            l.find_entry(i.get_addr(), size, true).is_some_and(|e| {
+                                l.get_entry()[e].get_type() == type_class::TYPECLASS_FLOAT
+                            })
+                        })
+                })
+    });
+    any && all
+}
+
 /// Is `node` in a float-class entry of `list`, and a whole float of it?  An
 /// entry narrower than a `double` (ARM hard-float's `s0`..`s15`) is also half
 /// of one (`d0` over `s0` and `s1`), so a value there is a `float` only when

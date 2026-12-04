@@ -46,6 +46,7 @@ mod printed_c_globals;
 mod raw_image;
 mod rowliteral;
 mod sizes;
+mod ssefloatparam;
 mod te_image;
 mod truthreturn;
 mod valisttype;

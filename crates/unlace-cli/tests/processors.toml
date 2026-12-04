@@ -3594,7 +3594,9 @@ address = "0x0"
 expect = [">> (a0 & 0x1f)"]
 
 # VEX AVX-VNNI (avx_crypto_ifma.sinc), checked on this CPU: VPDPBUSD sums four unsigned-by-signed
-# byte products into the dword.
+# byte products into the dword. The accumulator's dword arrives in xmm1, which the x86-64
+# convention passes floats in, so it is a float parameter whose bits the sum reads
+# (`floatreg.rs (abi_float_input)`).
 [[family]]
 name = "x86_64_avx_vnni"
 language = "x86:LE:64:default:gcc"
@@ -3604,7 +3606,7 @@ image = "x86_64_avx_vnni"
 [[family.function]]
 test = "x86_vpdpbusd_vex_dot_product"
 address = "0x0"
-expect = ["a1 + (unsigned int)v1 * (int)v5"]
+expect = ["{ .from = a1 }).to + (unsigned int)v1 * (int)v5"]
 
 # 32-bit code: MULX with VEX.W1 is the 32-bit MULX (W is ignored outside 64-bit mode, checked on
 # this CPU), and FMA3 decodes (fma.sinc is part of the 32-bit language).

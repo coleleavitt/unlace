@@ -381,7 +381,7 @@ fn stored_word(
     };
     let off = v.get_offset();
     if !v.is_constant()
-        || spelled_in_pic(fd, arch, op, off)
+        || spelled_in_pic(fd, op, off)
         || v.is_type_lock()
         || v.get_size() != spc.get_addr_size() as i32
         || !matches!(
@@ -427,23 +427,18 @@ fn stored_word(
 /// 800000 of a structure is `mov 0xc3500(%rdi),%eax`, both inside a large
 /// `.bss`. A constant another instruction computed reaches `op` without its
 /// bytes, and the bytes do not decide it.
-fn spelled_in_pic(fd: &Funcdata, arch: &Architecture, op: OpId, off: u64) -> bool {
+pub(crate) fn spelled_in_pic(fd: &Funcdata, op: OpId, off: u64) -> bool {
     let Ok(word) = u32::try_from(off) else {
         return false;
     };
-    if !arch.image_pic_x86_64 {
+    if !fd.get_arch().image_pic_x86_64 {
         return false;
     }
     let Some(addr) = fd.obank().get(op).map(|o| o.get_addr().clone()) else {
         return false;
     };
     let mut bytes = [0u8; 15];
-    let read = {
-        let loader_rc = arch.translate().loader_rc();
-        let mut loader = loader_rc.borrow_mut();
-        loader.load_fill(&mut bytes, &addr).is_ok()
-    };
-    if !read {
+    if fd.get_arch().loader_fill(&mut bytes, &addr).is_err() {
         return false;
     }
     let needle = word.to_le_bytes();
@@ -808,7 +803,7 @@ impl Plan {
         op: OpId,
         off: uintb,
     ) -> Option<u64> {
-        if !self.on || !self.sums.contains(&vn) || spelled_in_pic(fd, arch, op, off) {
+        if !self.on || !self.sums.contains(&vn) || spelled_in_pic(fd, op, off) {
             return None;
         }
         let ptr = added_base_pointer(fd, vn, op)?;

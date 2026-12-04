@@ -38,6 +38,7 @@ mod jobs_pool;
 mod movereturn;
 mod noreturn;
 mod ownstackparams;
+mod pieimmediate;
 mod printed_c_casts;
 mod printed_c_globals;
 mod raw_image;

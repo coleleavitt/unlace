@@ -65,7 +65,7 @@ literal = 'return &dat_fffffff007a06040;'
 [[match]]
 name = 'IOKITCLASSES #2: off leaves the constructor unnamed'
 count = 2
-regex = 'sub_fffffff007a04000\(0xfffffff007a060[04]0,"'
+regex = 'sub_fffffff007a04000\(\(unsigned long\)&dat_fffffff007a060[04]0,"'
 
 [[match]]
 name = 'IOKITCLASSES #3: off leaves the vtable-only override unnamed'

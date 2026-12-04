@@ -95,10 +95,11 @@ fn default_off_renders_bare_address() {
         out.contains("main"),
         "expected a decompiled body for `main`, got:\n{out}"
     );
-    // Default-off: the scalar immediate is an untyped bare absolute address.
+    // Default-off: the scalar immediate is an unnamed data address behind its
+    // own integer type.
     assert!(
-        out.contains("mystery(0x402004)"),
-        "default-off must render the bare scalar `mystery(0x402004)`, got:\n{out}"
+        out.contains("mystery((unsigned long)&dat_402004)"),
+        "default-off must render `mystery((unsigned long)&dat_402004)`, got:\n{out}"
     );
     // And it must NOT have rendered the literal (the pass is off).
     assert!(

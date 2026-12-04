@@ -370,10 +370,24 @@ impl PrintC {
                     && ct.get_word_size() == Some(1)
                     && ct.get_size() == arch.types().get_size_of_pointer()
                     && ct.get_ptr_to().is_some_and(|to| {
-                        to.get_metatype() != crate::dtype::type_metatype::TYPE_CODE
+                        use crate::dtype::type_metatype::*;
+                        // A scalar pointee needs no type definition to read. A
+                        // call argument is left out: a `char *` into read-only
+                        // text there is mostly a tail-merged literal (`nanf("")`
+                        // at the end of `"%f\n"`), not an offset into the
+                        // string whose symbol covers it.
+                        let argument = fd.obank().get(op).is_some_and(|o| {
+                            matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND)
+                        });
+                        to.get_metatype() != TYPE_CODE
                             && (self.options.struct_defs
                                 || self.options.header_carries_types
-                                || to.get_metatype() == crate::dtype::type_metatype::TYPE_VOID)
+                                || to.get_metatype() == TYPE_VOID
+                                || (!argument
+                                    && matches!(
+                                        to.get_metatype(),
+                                        TYPE_INT | TYPE_UINT | TYPE_BOOL | TYPE_FLOAT
+                                    )))
                     })
                     && let Some(expression) = self.named_globals.object_address(fd, arch, off)
                 {
@@ -392,11 +406,46 @@ impl PrintC {
                     }
                     return;
                 }
-                if let Some(addr) = (!v.is_synthetic_literal())
+                // The end a pointer walking a named object stops at is that
+                // object's address plus an element count: `&dat_3cc0 + 0xd`. It
+                // comes first: the end may also be the start of other data, and
+                // a separate object there is not where the walk arrives once
+                // the program is relinked.
+                if !v.is_synthetic_literal()
+                    && self.out_lang == crate::lang::OutLang::C
+                    && let Some((start, index, cast)) = self
+                        .globalref
+                        .decide_end_pointer(fd, arch, vn, op, off, &ct)
+                {
+                    let cast = cast && !self.options.nocasts;
+                    self.push_op(&tokens::BINARY_PLUS, Some(op_key(op)));
+                    if cast {
+                        self.push_cast_open(&ct, op);
+                    }
+                    self.push_global_ref_ir(arch, start, op, vn);
+                    if cast {
+                        self.push_cast_close(&ct);
+                    }
+                    self.context.push_mod();
+                    self.context.set_mod(modifiers::FORCE_HEX);
+                    self.push_constant_ir_fmt_sign(index, 0, op, display_format::NONE, false);
+                    self.context.pop_mod();
+                    return;
+                }
+                if let Some((addr, cast)) = (!v.is_synthetic_literal())
                     .then(|| self.globalref.decide(fd, arch, vn, op, off, &ct))
                     .flatten()
                 {
+                    // A global the function reads at two pointed-to types is
+                    // declared at one; the other reader's address takes a cast.
+                    let cast = cast && !self.options.nocasts;
+                    if cast {
+                        self.push_cast_open(&ct, op);
+                    }
                     self.push_global_ref_ir(arch, addr, op, vn);
+                    if cast {
+                        self.push_cast_close(&ct);
+                    }
                     return;
                 }
                 if !v.is_synthetic_literal()
@@ -436,6 +485,26 @@ impl PrintC {
                 && self.out_lang == crate::lang::OutLang::C
                 && !self.options.nocasts
                 && let Some(addr) = self.globalref.decide_sum_term(fd, arch, vn, op, off)
+            {
+                // Under an integer CAST, that cast already spells the type.
+                let own = fd.obank().get(op).map(|o| o.code()) != Some(OpCode::CPUI_CAST);
+                if own {
+                    self.push_cast_open(&ct, op);
+                }
+                self.push_global_ref_ir(arch, addr, op, vn);
+                if own {
+                    self.push_cast_close(&ct);
+                }
+                return;
+            }
+            // (unlace `globalref`) A pointer-width integer constant in program
+            // data that the function stores or copies into a global as a whole
+            // word names that data behind a cast to its own integer type:
+            // `dat_4028 = (unsigned long)&dat_4038;`.
+            if !v.is_synthetic_literal()
+                && self.out_lang == crate::lang::OutLang::C
+                && !self.options.nocasts
+                && let Some(addr) = self.globalref.decide_stored_word(fd, arch, vn, off, &ct)
             {
                 self.push_cast_open(&ct, op);
                 self.push_global_ref_ir(arch, addr, op, vn);

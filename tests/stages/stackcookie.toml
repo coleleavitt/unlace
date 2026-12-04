@@ -120,7 +120,7 @@ regex = '= \(\*dat_403004\)\(v[0-9]+\);'
 [[match]]
 name = 'STACKCOOKIE #9: the call before it takes only its receiver'
 count = 1
-regex = '^  sub_4010c0\(0x403010\);'
+regex = '^  sub_4010c0\(\(unsigned int\)&dat_403010\);'
 
 [[match]]
 name = 'STACKCOOKIE #10: key ^ esp pushed in an SEH body is an argument, and so is the 7 above it'

@@ -80,7 +80,7 @@ commands = [
 [[match]]
 name = 'UEFIPROTO #1: off, a boot service outside the entry is an offset off an untyped global'
 count = 1
-literal = '(**(code **)(dat_1a70 + 0x118))(a1,0x1a10,'
+literal = '(**(code **)(dat_1a70 + 0x118))(a1,(unsigned long long)&dat_1a10,'
 
 [[match]]
 name = 'UEFIPROTO #2: on, the entry stores the tables in gST and gBS'

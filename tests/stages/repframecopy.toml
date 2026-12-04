@@ -186,7 +186,7 @@ literal = 'sub_401130(dat_402000,dat_402004,dat_402008,dat_40200c,dat_402010,dat
 [[match]]
 name = "REPFRAMECOPY #7: the entry's other calls keep their pushed arguments"
 count = 1
-literal = 'sub_401070(0x402000,2,0);'
+literal = 'sub_401070((unsigned int)&dat_402000,2,0);'
 
 [[match]]
 name = 'REPFRAMECOPY #8: the twelve frame moves left alone (big_pass, zero_pass stosd and movsd, loop_fill, d_virtual, d_ptr, d_direct, cleanup, local, nested, unsettled, quit without noreturn_known) stay frame copies, a loop or a builtin over the frame buffer, and only those'

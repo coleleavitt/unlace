@@ -84,7 +84,7 @@ fn wide_literals_round_trip_beside_int_tables() {
     }
 }
 
-/// With the option off the literal prints as the address it was before.
+/// With the option off the literal prints as the data address it was before.
 #[test]
 fn option_off_prints_the_address() {
     let fixture = common::fixture("widestr32_gcc_O2_x86_64");
@@ -98,7 +98,10 @@ fn option_off_prints_the_address() {
         "off",
     ]);
     assert_eq!(code, 0, "{stderr}");
-    assert!(printed.contains("hashw(0x402004)"), "{printed}");
+    assert!(
+        printed.contains("hashw((unsigned long)&dat_402004)"),
+        "{printed}"
+    );
     assert!(!printed.contains("L\"hellow\""), "{printed}");
 }
 

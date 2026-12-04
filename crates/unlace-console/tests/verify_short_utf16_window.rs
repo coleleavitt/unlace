@@ -45,7 +45,7 @@ fn decompile(mut prog: ConsoleProgram) -> String {
 fn explicit_wchar_data_types_a_short_utf16_window_and_preserves_controls() {
     let baseline = decompile(load());
     assert!(
-        baseline.contains("sub_401040(0x402000,0)"),
+        baseline.contains("sub_401040((unsigned long long)&dat_402000,0)"),
         "the short UTF-16 window read as a narrow string:\n{baseline}"
     );
     assert!(

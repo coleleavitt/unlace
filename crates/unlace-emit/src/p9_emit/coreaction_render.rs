@@ -1282,6 +1282,10 @@ fn type_unanchored_bases(data: &mut Funcdata) -> i32 {
         let Some(op) = data.lone_descend(vn) else {
             continue;
         };
+        // The type pass retypes only a constant the sum itself reads.
+        if data.obank().get(op).map(|o| o.code()) != Some(OpCode::CPUI_INT_ADD) {
+            continue;
+        }
         let Some(ptr) = crate::dataret::added_base_type(data, vn, op) else {
             continue;
         };

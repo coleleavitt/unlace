@@ -7146,6 +7146,16 @@ pub(crate) fn bootstrap_object(
         object::FileKind::parse(&*bytes),
         Ok(object::FileKind::Elf32 | object::FileKind::Elf64)
     );
+    // (unlace `globalref`) And whether it is an x86-64 ELF linked position
+    // independent: its code reaches its own data only RIP-relative.
+    sleigh.base_mut().unwrap().image_pic_x86_64 = {
+        use object::Object;
+        object::File::parse(&*bytes).is_ok_and(|f| {
+            f.format() == object::BinaryFormat::Elf
+                && f.kind() == object::ObjectKind::Dynamic
+                && f.architecture() == object::Architecture::X86_64
+        })
+    };
     let image_family = unlace_analysis::formatstring::fmtstatic::image_family(&bytes);
     // (unlace `chkstkdarwin`) And whether it is an Apple container: the Darwin
     // stack probe is removed only there.

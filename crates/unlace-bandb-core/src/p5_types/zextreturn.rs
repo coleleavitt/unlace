@@ -99,11 +99,23 @@ pub fn zero_extended_word(
     if any || by_type {
         return any && sign;
     }
-    if read_width(data, &narrow, size).is_some() {
+    if read_width(data, &narrow, size).is_some() || (size == 1 && zero_extended_truth(data, vn)) {
         return true;
     }
     data.unlace_note_zext_word(narrow, size, sign);
     false
+}
+
+/// Is the register-wide `vn` a truth value the x86 function zero-extended
+/// itself: only its low bit may be set? (Asked of a trim to one byte: one to
+/// a 32-bit value keeps the width a 32-bit write already gives the register.)
+/// `setcc` writes one byte, so the wider
+/// zero (`xor eax,eax` before it, `movzx eax,al` after) is code the compiler
+/// added for a return type wider than `bool` -- C's comparisons are `int` --
+/// and a `bool` function compiled from the printed C sets only `al`, which
+/// callers of the binary's function read at the width it extended to.
+fn zero_extended_truth(data: &Funcdata, vn: VarnodeId) -> bool {
+    data.get_arch().x86_image && data.vbank().get(vn).is_some_and(|v| v.get_nz_mask() == 1)
 }
 
 /// How many bytes of the register holding the `size`-byte value at `narrow`

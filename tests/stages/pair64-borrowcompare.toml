@@ -81,7 +81,7 @@ literal = 'int8 add64(int8 a0,int8 a1)'
 [[match]]
 name = 'PAIR64 #2: the signed borrow chain folds to one compare'
 count = 1
-literal = 'bool lt64(int8 a0,int8 a1)'
+literal = 'uint4 lt64(int8 a0,int8 a1)'
 
 [[match]]
 name = 'PAIR64 #3: the signed and the unsigned compare'
@@ -91,7 +91,7 @@ literal = 'return a0 < a1;'
 [[match]]
 name = 'PAIR64 #4: the unsigned borrow out folds to one unsigned compare'
 count = 1
-literal = 'bool ltu64(uint8 a0,uint8 a1)'
+literal = 'uint4 ltu64(uint8 a0,uint8 a1)'
 
 [[match]]
 name = 'PAIR64 #5: a compare with a constant whose high word is 0'

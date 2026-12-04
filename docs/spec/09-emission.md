@@ -2138,8 +2138,11 @@ Symbol but is wider than it prints the Symbol's name with a leading `_`
 identifier is one no header declares, so the read is the Symbol's storage at
 the read's width, `*(int8 *)&small` (`printc/symbols.rs`, both the bound and
 the `naming.rs (global_overlap)` paths): gcc torture strlen-5's 8-byte reads of
-a 6-byte string `s_7b50` printed `_s_7b50`. One that starts inside the Symbol
-prints as unnamed storage. Function Symbols take no part: an import slot named
+a 6-byte string `s_7b50` printed `_s_7b50`. Such a read is no unnamed data to
+`globalref` (`Direct::unnamed` is false where a data Symbol starts at the read),
+and the printer records the Symbol among the named globals, so the header
+declares `s_7b50` alone. One that starts inside the Symbol prints as unnamed
+storage. Function Symbols take no part: an import slot named
 after its function keeps its plain rendering
 (`tests/stages/mapglobals.toml`).
 

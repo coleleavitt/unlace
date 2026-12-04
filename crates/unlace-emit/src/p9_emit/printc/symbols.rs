@@ -792,6 +792,8 @@ impl PrintC {
                         1,
                     )
                 {
+                    let at = v.get_addr().clone();
+                    self.named_globals.record(fd, arch, &at, &name);
                     self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
                     self.push_cast_open(&pointer, op);
                     self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
@@ -926,6 +928,7 @@ impl PrintC {
                 1,
             )
         {
+            self.named_globals.record(fd, arch, &loc, base);
             self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
             self.push_cast_open(&pointer, op);
             self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));

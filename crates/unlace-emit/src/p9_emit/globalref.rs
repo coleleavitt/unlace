@@ -255,11 +255,17 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
         } else if data_space.is_some()
             && v.get_addr().get_space().map(|s| s.get_index()) == data_space
         {
+            // A read wider than the Symbol it starts at prints through that
+            // Symbol (`*(unsigned long *)&s_7b50`), which the header declares.
             let unnamed = in_ranges(&arch.globalref_ranges, v.get_offset())
                 && fd
                     .get_arch()
                     .query_container_global(v.get_addr(), v.get_size(), &Address::new_invalid())
-                    .is_none();
+                    .is_none()
+                && fd
+                    .get_arch()
+                    .global_data_symbol_at(v.get_addr())
+                    .is_none_or(|(start, _, _)| start != v.get_offset());
             // (unlace `elemptr`) A global the rule typed, or whose fold names its
             // pointee and which nothing uses as a number, is used only as that
             // pointer: one of another type (its value before a call, which

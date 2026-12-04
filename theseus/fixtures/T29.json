@@ -1,0 +1,15 @@
+[
+  {
+    "thread": "T29",
+    "root_cause": "clang/gcc -O2/-O3 vector code writes 16 bytes at once into storage the C output declares as an array (an xmm local typed `char v[16]`, a STORE through a `char (*)[16]` parameter or cast, a global `char dat_4154[16]`), and the printer emitted `v = ...;` / `*a3 = ...;` / `dat_4154 = 0;`, which C rejects as assignment to expression with array type.",
+    "case_id": "humaneval/050-c-clang-O2"
+  },
+  {
+    "thread": "T29",
+    "root_cause": "clang/gcc -O2/-O3 vector code writes 16 bytes at once into storage the C output declares as an array (an xmm local typed `char v[16]`, a STORE through a `char (*)[16]` parameter or cast, a global `char dat_4154[16]`), and the printer emitted `v = ...;` / `*a3 = ...;` / `dat_4154 = 0;`, which C rejects as assignment to expression with array type.",
+    "c_source": "int g[64];\nint h[64];\nvoid __attribute__((noinline, noipa)) f(int k) {\n    g[5] = 0; g[6] = 0; g[7] = 0; g[8] = 0;\n    h[9] = k; h[10] = 0; h[11] = 0; h[12] = 0;\n    g[13] = 0; g[14] = 0; g[15] = 0; g[16] = 0;\n}\nint main(void){ f(3); return g[5] + h[9]; }\n",
+    "function": "f",
+    "compiler": "gcc",
+    "opt": "O3"
+  }
+]

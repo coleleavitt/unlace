@@ -59,6 +59,7 @@ impl PrintC {
             stmt_op: None,
             globalref: crate::globalref::Plan::default(),
             named_globals: crate::namedglobals::References::default(),
+            import_data: std::collections::BTreeMap::new(),
             label_names: std::collections::BTreeMap::new(),
             ctree: None,
             rpn_record: None,

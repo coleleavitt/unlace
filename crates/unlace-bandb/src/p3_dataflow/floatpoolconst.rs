@@ -11,10 +11,17 @@
 //! be a floating-point operand, or the function's return through storage the
 //! prototype model reserves for floating-point results (`XMM0` on x86-64), and
 //! the value must meet a float op: as its operand, or through a phi merging it
-//! with a float-op result. That op types the value, so the folded constant
-//! prints as a float literal and not as its IEEE-754 bits. Any other use (an
+//! with a float-op result, or be returned in that float storage. The op, or
+//! the float-register vote on the return, types the value, so the folded
+//! constant prints as a float literal and not as its IEEE-754 bits. A return
+//! counts because the register declares what it holds: clang -O3 returns
+//! `-9999999.0` from `.rodata` on one path and a double loaded from a buffer on
+//! the other, and the unfolded read left a global in the returned value, which
+//! the vote refuses, so the function printed `unsigned long`. Any other use (an
 //! integer op, a store, a call argument, whose callee may be untyped) leaves the
-//! read to `option readonly`.
+//! read to `option readonly`, and so does a read inside a type-locked symbol (a
+//! table the user declared or asserted, `--assert 'data 0x2000 float values[3]'`),
+//! which prints as that table's element.
 
 use unlace_num::opcodes::OpCode;
 
@@ -63,6 +70,7 @@ pub fn read_only_as_float(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
                     if o.get_in(0) == Some(cur) || !returns_in_float_storage(data, cur) {
                         return false;
                     }
+                    float_evidence = true;
                 }
                 OpCode::CPUI_FLOAT_INT2FLOAT => return false,
                 code if is_float_op(code) => float_evidence = true,
@@ -71,6 +79,38 @@ pub fn read_only_as_float(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
         }
     }
     float_evidence
+}
+
+/// Remove the COPYs heritage put before each RETURN to carry the read-only
+/// storage `vn` reads past the end of the function (`guardReturns`' persist
+/// branch: `ram:2004 = COPY ram:2004`). The storage is never written, so it
+/// still holds its value at exit; folding `vn` to its constant would turn each
+/// such COPY into a store to the constant pool (`dat_2004 = -10000.0f;`).
+pub fn drop_return_guards(data: &mut Funcdata, vn: VarnodeId) {
+    let Some(v) = data.vbank().get(vn) else {
+        return;
+    };
+    let (addr, size) = (v.get_addr().clone(), v.get_size());
+    let guards: Vec<_> = v
+        .descend_iter()
+        .filter(|&op| {
+            data.obank().get(op).is_some_and(|o| {
+                o.code() == OpCode::CPUI_COPY
+                    && o.get_in(0) == Some(vn)
+                    && o.get_out()
+                        .and_then(|out| data.vbank().get(out))
+                        .is_some_and(|out| {
+                            out.get_addr() == &addr
+                                && out.get_size() == size
+                                && out.is_addr_force()
+                                && out.has_no_descend()
+                        })
+            })
+        })
+        .collect();
+    for op in guards {
+        data.op_destroy(op);
+    }
 }
 
 /// The bits of `vn` when it is (a copy or a low-to-high lane of) an unwritten

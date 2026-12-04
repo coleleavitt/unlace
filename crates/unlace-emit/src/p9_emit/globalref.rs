@@ -39,7 +39,7 @@ use unlace_num::opcodes::OpCode;
 
 use crate::architecture::Architecture;
 use crate::context::{OpId, VarnodeId};
-use crate::dataret::added_base_type;
+use crate::dataret::added_base_pointer;
 use crate::dtype::{Datatype, TypeFactory, type_metatype};
 use crate::elemptr::{GlobalVerdict, Obj};
 use crate::funcdata::Funcdata;
@@ -90,6 +90,13 @@ struct Direct {
     /// (unlace `elemptr`) The rule typed it an element pointer: the header
     /// declares it, since a subscript of it reads the declared element.
     elem: bool,
+    /// The body stores to it: an op other than a phi, an INDIRECT or a
+    /// truncation of the storage at the same address defines it.
+    stored: bool,
+    /// The body prints it at no type of its own: never stored, and read only
+    /// by INDIRECTs, phis and explicit integer or pointer casts of its width
+    /// (`(unsigned long)dat_4090`), see `untyped_access`.
+    untyped: bool,
 }
 
 /// What one function reads an address at.
@@ -156,6 +163,9 @@ impl Seen {
 pub struct Plan {
     on: bool,
     trace: bool,
+    /// Program data is little-endian: a truncation of an object reads the
+    /// bytes at its own address.
+    little_endian: bool,
     numeric: HashSet<uintb>,
     direct: Vec<Direct>,
     /// The pointed-to types each in-range constant address is read at.
@@ -166,6 +176,9 @@ pub struct Plan {
     /// (unlace `dataret`) Integer constants that are the base term of a sum the
     /// function uses as a pointer (`dataret::added_base_type`).
     sums: HashSet<VarnodeId>,
+    /// Integer constants of pointer width in program data that the function
+    /// stores to memory or copies into a global as a whole word (`stored_word`).
+    words: HashSet<VarnodeId>,
     /// Every global this function's C names, by address.
     pub minted: BTreeMap<u64, Minted>,
 }
@@ -185,6 +198,8 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
     let mut pointees: BTreeMap<u64, Seen> = BTreeMap::new();
     let mut indexed = HashSet::new();
     let mut sums = HashSet::new();
+    let mut words = HashSet::new();
+    let rip = rip_targets(fd);
     let rt = crate::printc::RealTypeCtx::from_arch(arch, crate::lang::OutLang::C);
     let elem_held = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
         fd.unlace_elemptr_verdicts()
@@ -202,7 +217,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                     continue;
                 };
                 let ct = v.get_type_read_facing(op);
-                let ct = match added_base_type(fd, vn, op) {
+                let ct = match added_base_pointer(fd, vn, op) {
                     Some(ptr) if ct.get_metatype() != type_metatype::TYPE_PTR => {
                         sums.insert(vn);
                         ptr
@@ -210,8 +225,12 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                     _ => Rc::clone(ct),
                 };
                 if ct.get_metatype() != type_metatype::TYPE_PTR {
-                    if reads_as_number(code) {
+                    if rip_word(fd, arch, vn, op, &ct, &rip) {
+                        words.insert(vn);
+                    } else if reads_as_number(code) {
                         numeric.insert(off);
+                    } else if stored_word(fd, arch, vn, op, &ct) {
+                        words.insert(vn);
                     }
                     continue;
                 }
@@ -239,11 +258,17 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
         } else if data_space.is_some()
             && v.get_addr().get_space().map(|s| s.get_index()) == data_space
         {
+            // A read wider than the Symbol it starts at prints through that
+            // Symbol (`*(unsigned long *)&s_7b50`), which the header declares.
             let unnamed = in_ranges(&arch.globalref_ranges, v.get_offset())
                 && fd
                     .get_arch()
                     .query_container_global(v.get_addr(), v.get_size(), &Address::new_invalid())
-                    .is_none();
+                    .is_none()
+                && fd
+                    .get_arch()
+                    .global_data_symbol_at(v.get_addr())
+                    .is_none_or(|(start, _, _)| start != v.get_offset());
             // (unlace `elemptr`) A global the rule typed, or whose fold names its
             // pointee and which nothing uses as a number, is used only as that
             // pointer: one of another type (its value before a call, which
@@ -256,26 +281,358 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
             if elem && v.get_type().get_metatype() != type_metatype::TYPE_PTR {
                 continue;
             }
+            let stored = v
+                .get_def()
+                .and_then(|d| fd.obank().get(d))
+                .is_some_and(|d| match d.code() {
+                    OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT => false,
+                    OpCode::CPUI_SUBPIECE => !d
+                        .get_in(0)
+                        .and_then(|i| fd.vbank().get(i))
+                        .is_some_and(|i| i.get_addr() == v.get_addr()),
+                    _ => true,
+                });
             direct.push(Direct {
                 start: v.get_offset(),
                 size: v.get_size().max(1) as u64,
                 ty: Rc::clone(v.get_type()),
                 unnamed,
                 elem,
+                stored,
+                untyped: untyped_access(fd, vn),
             });
         }
     }
     let trace = unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some();
+    let little_endian = arch
+        .manage()
+        .get_default_data_space()
+        .is_some_and(|s| !s.is_big_endian());
     Plan {
         on: true,
         trace,
+        little_endian,
         numeric,
         direct,
         pointees,
         indexed,
         sums,
+        words,
         minted: BTreeMap::new(),
     }
+}
+
+/// Is an integer or pointer type: a cast between two of these of one width
+/// keeps the bits.
+fn bit_scalar(ty: &Datatype) -> bool {
+    matches!(
+        ty.get_metatype(),
+        type_metatype::TYPE_INT
+            | type_metatype::TYPE_UINT
+            | type_metatype::TYPE_UNKNOWN
+            | type_metatype::TYPE_PTR
+    )
+}
+
+/// Does the C print the global `vn` holds at no type of its own? Nothing the
+/// body prints stores it: its definition is a call's INDIRECT, a phi or the
+/// function's input. And every reader is an INDIRECT or a phi, which print
+/// nothing, or an explicit cast to an integer or pointer of its width, which
+/// compiles against any integer or pointer declaration of that width and
+/// keeps its bits.
+fn untyped_access(fd: &Funcdata, vn: VarnodeId) -> bool {
+    let Some(v) = fd.vbank().get(vn) else {
+        return false;
+    };
+    let unwritten = v
+        .get_def()
+        .and_then(|d| fd.obank().get(d))
+        .is_none_or(|d| matches!(d.code(), OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT));
+    let reads = v.descend_iter().all(|op| {
+        let Some(o) = fd.obank().get(op) else {
+            return false;
+        };
+        match o.code() {
+            OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT => true,
+            OpCode::CPUI_CAST => o
+                .get_out()
+                .and_then(|out| fd.vbank().get(out))
+                .is_some_and(|out| out.get_size() == v.get_size() && bit_scalar(out.get_type())),
+            _ => false,
+        }
+    });
+    unwritten && reads && bit_scalar(v.get_type())
+}
+
+/// Is the constant `vn`, read by `op` at the integer type `ct`, a whole
+/// pointer-width word of program data's address range that `op` stores to
+/// memory, copies into a global (`isPointer`'s COPY arm) or passes to a callee
+/// with no stated prototype (its CALL arm)? A copy into a register or a local
+/// is not: the value may go on to arithmetic there.
+fn stored_word(
+    fd: &Funcdata,
+    arch: &Architecture,
+    vn: VarnodeId,
+    op: OpId,
+    ct: &Rc<Datatype>,
+) -> bool {
+    let (Some(v), Some(o)) = (fd.vbank().get(vn), fd.obank().get(op)) else {
+        return false;
+    };
+    let Some(spc) = arch.manage().get_default_data_space() else {
+        return false;
+    };
+    let off = v.get_offset();
+    if !v.is_constant()
+        || spelled_in_pic(fd, op, off)
+        || v.is_type_lock()
+        || v.get_size() != spc.get_addr_size() as i32
+        || !matches!(
+            ct.get_metatype(),
+            type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
+        )
+        || !in_ranges(&arch.globalref_ranges, off)
+        || unlace_base::address::bit_transitions(off, v.get_size()) < 3
+    {
+        return false;
+    }
+    match o.code() {
+        OpCode::CPUI_STORE => o.get_slot(vn) == 2,
+        OpCode::CPUI_COPY => o
+            .get_out()
+            .and_then(|out| fd.vbank().get(out))
+            .is_some_and(|out| {
+                out.get_addr().get_space().map(|s| s.get_index()) == Some(spc.get_index())
+            }),
+        // An argument to a callee whose prototype nobody stated: the recovered
+        // parameter is an integer only because the callee's own recovery saw a
+        // register, and `wrap(&G, ..)` printed `sub_1169(a0,0x4018)`.
+        OpCode::CPUI_CALL | OpCode::CPUI_CALLIND => {
+            o.get_slot(vn) >= 1
+                && fd
+                    .get_call_specs_index(op)
+                    .is_none_or(|i| !fd.get_call_specs(i).is_input_locked())
+                // A literal `cstringconst` prints for the argument is the
+                // better spelling of the same address.
+                && crate::cstringconst::call_literal_char(arch, fd, op, vn, off, v.get_size())
+                    .is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Does the x86-64 instruction `op` came from spell `off` outright, in a
+/// position-independent image? Such code reaches its own data RIP-relative
+/// (`lea 0x2eb5(%rip),%rax` encodes the distance, not the address), so a
+/// constant an instruction encodes as an immediate or a displacement is a
+/// number however near the data it lands: Stanford's `seed = 74755L` is
+/// `movq $0x12403,seed(%rip)`, and gcc torture pr60822's `p->b` at byte
+/// 800000 of a structure is `mov 0xc3500(%rdi),%eax`, both inside a large
+/// `.bss`. A constant another instruction computed reaches `op` without its
+/// bytes, and the bytes do not decide it.
+pub(crate) fn spelled_in_pic(fd: &Funcdata, op: OpId, off: u64) -> bool {
+    let Ok(word) = u32::try_from(off) else {
+        return false;
+    };
+    if !fd.get_arch().image_pic_x86_64 {
+        return false;
+    }
+    let Some(addr) = fd.obank().get(op).map(|o| o.get_addr().clone()) else {
+        return false;
+    };
+    let mut bytes = [0u8; 15];
+    if fd.get_arch().loader_fill(&mut bytes, &addr).is_err() {
+        return false;
+    }
+    let needle = word.to_le_bytes();
+    bytes.windows(4).any(|w| w == needle)
+}
+
+/// The addresses `fd`'s position-independent x86-64 instructions reach
+/// RIP-relative: every 4-byte window of an instruction's bytes taken as a
+/// displacement from the instruction's end (`lea 0x2df5(%rip),%rax` at 0x1214,
+/// 7 bytes, reaches 0x4010). A window that is no displacement lands on a
+/// value no constant is compared with in practice.
+fn rip_targets(fd: &Funcdata) -> HashSet<u64> {
+    let mut out = HashSet::new();
+    if !fd.get_arch().image_pic_x86_64 {
+        return out;
+    }
+    // Each block's original instruction range, which keeps the bytes of
+    // instructions whose p-code is gone (the `lea` a constant folded out of).
+    // Without instruction boundaries, a displacement may end 0, 1, 2 or 4 bytes
+    // before its instruction does (an immediate after it).
+    let graph = fd.bblocks_ref();
+    for i in 0..fd.bblocks_get_size() {
+        let crate::block::BlockKind::Basic(b) = graph.block(fd.bblocks_get_block(i)).kind() else {
+            continue;
+        };
+        for range in b.cover.iter() {
+            let (first, last) = (range.get_first(), range.get_last());
+            let len = last.saturating_sub(first) as usize + 1;
+            if len > 0x10000 {
+                continue;
+            }
+            let mut bytes = vec![0u8; len];
+            if fd
+                .get_arch()
+                .loader_fill(&mut bytes, &range.get_first_addr())
+                .is_err()
+            {
+                continue;
+            }
+            for (p, w) in bytes.windows(4).enumerate() {
+                let d = i32::from_le_bytes([w[0], w[1], w[2], w[3]]) as i64 as u64;
+                for tail in [4u64, 5, 6, 8] {
+                    out.insert((first + p as u64 + tail).wrapping_add(d));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Is the pointer-width integer constant `vn`, read by `op` at the integer
+/// type `ct`, an address a position-independent x86-64 instruction of the
+/// function reaches RIP-relative, in program data, and spelled by no
+/// instruction outright? Such code has no other way to hold its own
+/// addresses, so a compare, a sum or a return of the value is the address:
+/// gcc torture 20021015-1's `*nextPtr != g_list` printed `*a4 != 0x4010`.
+fn rip_word(
+    fd: &Funcdata,
+    arch: &Architecture,
+    vn: VarnodeId,
+    op: OpId,
+    ct: &Rc<Datatype>,
+    rip: &HashSet<u64>,
+) -> bool {
+    let Some(v) = fd.vbank().get(vn) else {
+        return false;
+    };
+    let off = v.get_offset();
+    v.is_constant()
+        && rip.contains(&off)
+        && !v.is_type_lock()
+        && v.get_size() == 8
+        && matches!(
+            ct.get_metatype(),
+            type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
+        )
+        && in_ranges(&arch.globalref_ranges, off)
+        && !spelled_in_pic(fd, op, off)
+        && !compared_with_number(fd, op, rip)
+}
+
+/// Does the value `op` makes of a RIP-relative address, followed through
+/// joins, copies and constant steps, meet a constant compare against a number
+/// no instruction reaches RIP-relative? gcc folds a loop's end into a plain
+/// constant (`lea 0x208(%rax),%rcx` after `lea bad_addr(%rip),%rax`): naming
+/// the start alone made `v1 = (long)&dat_4060; ... while (v1 != 17000)` never
+/// end, so the start stays a number with its end.
+fn compared_with_number(fd: &Funcdata, op: OpId, rip: &HashSet<u64>) -> bool {
+    const LIMIT: usize = 32;
+    let Some(start) = fd.obank().get(op).and_then(|o| o.get_out()) else {
+        return false;
+    };
+    let mut work = vec![start];
+    let mut seen: Vec<VarnodeId> = Vec::new();
+    while let Some(cur) = work.pop() {
+        if seen.contains(&cur) || seen.len() >= LIMIT {
+            continue;
+        }
+        seen.push(cur);
+        let Some(v) = fd.vbank().get(cur) else {
+            continue;
+        };
+        for reader in v.descend_iter() {
+            let Some(o) = fd.obank().get(reader) else {
+                continue;
+            };
+            let other = || {
+                (0..o.num_input())
+                    .filter_map(|i| o.get_in(i))
+                    .find(|&i| i != cur)
+                    .and_then(|i| fd.vbank().get(i))
+            };
+            match o.code() {
+                OpCode::CPUI_INT_EQUAL
+                | OpCode::CPUI_INT_NOTEQUAL
+                | OpCode::CPUI_INT_LESS
+                | OpCode::CPUI_INT_LESSEQUAL
+                | OpCode::CPUI_INT_SLESS
+                | OpCode::CPUI_INT_SLESSEQUAL => {
+                    if other().is_some_and(|c| c.is_constant() && !rip.contains(&c.get_offset())) {
+                        return true;
+                    }
+                }
+                OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_COPY | OpCode::CPUI_CAST => {
+                    work.extend(o.get_out());
+                }
+                OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB | OpCode::CPUI_PTRADD
+                    if other().is_some_and(|c| c.is_constant()) =>
+                {
+                    work.extend(o.get_out());
+                }
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+/// How far past an object's start [`Plan::decide_end_pointer`] reads a compared
+/// constant as an address in that object.
+const END_REACH: u64 = 0x10000;
+
+/// The one constant start `vn` walks from, and the op that reads it: up
+/// through joins, copies, casts, and pointer steps (`PTRADD`, or an `INT_ADD`
+/// of a constant). `None` when `vn` may come from anywhere else, or from two
+/// different constants.
+fn walk_start(fd: &Funcdata, vn: VarnodeId, compared: VarnodeId) -> Option<(VarnodeId, OpId)> {
+    const LIMIT: usize = 16;
+    let mut work = vec![vn];
+    let mut seen: Vec<VarnodeId> = Vec::new();
+    let mut found: Option<(VarnodeId, OpId)> = None;
+    while let Some(cur) = work.pop() {
+        if seen.contains(&cur) {
+            continue;
+        }
+        if seen.len() >= LIMIT {
+            return None;
+        }
+        seen.push(cur);
+        let def = fd.vbank().get(cur)?.get_def()?;
+        let d = fd.obank().get(def)?;
+        let inputs: Vec<VarnodeId> = match d.code() {
+            OpCode::CPUI_MULTIEQUAL => (0..d.num_input()).filter_map(|i| d.get_in(i)).collect(),
+            OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_PTRADD => vec![d.get_in(0)?],
+            OpCode::CPUI_INT_ADD => {
+                let (a, b) = (d.get_in(0)?, d.get_in(1)?);
+                if fd.vbank().get(b)?.is_constant() {
+                    vec![a]
+                } else {
+                    return None;
+                }
+            }
+            _ => return None,
+        };
+        for i in inputs {
+            let v = fd.vbank().get(i)?;
+            if !v.is_constant() {
+                work.push(i);
+                continue;
+            }
+            if i == compared || v.get_offset() == 0 {
+                return None;
+            }
+            match found {
+                Some((f, _)) if fd.vbank().get(f)?.get_offset() != v.get_offset() => return None,
+                Some(_) => {}
+                None => found = Some((i, def)),
+            }
+        }
+    }
+    found
 }
 
 /// (unlace `elemptr`) Is `vn` the base of the `PTRADD` `op`, indexed by a value
@@ -298,7 +655,9 @@ fn reads_as_number(opcode: OpCode) -> bool {
 impl Plan {
     /// Decide whether the pointer-typed constant `vn` (value `off`, read by
     /// `op` at type `ct`) names a global, and record it. Returns the address to
-    /// name, or `None` to keep the upstream cast.
+    /// name, and whether the name's address needs a cast to `ct` (the function
+    /// reads the address at two pointed-to types), or `None` to keep the
+    /// upstream cast.
     pub fn decide(
         &mut self,
         fd: &Funcdata,
@@ -307,23 +666,74 @@ impl Plan {
         op: OpId,
         off: uintb,
         ct: &Rc<Datatype>,
-    ) -> Option<u64> {
+    ) -> Option<(u64, bool)> {
         if !self.on {
             return None;
         }
         let verdict = self.judge(fd, arch, vn, op, off, ct);
+        self.trace_verdict(fd, off, ct, &verdict);
+        verdict.ok().map(|cast| (off, cast))
+    }
+
+    fn trace_verdict(
+        &self,
+        fd: &Funcdata,
+        off: uintb,
+        ct: &Rc<Datatype>,
+        verdict: &Result<bool, Refusal>,
+    ) {
         if self.trace {
             eprintln!(
                 "[globalref] {} 0x{off:x} {} {}",
                 fd.get_name(),
                 ct.get_name(),
-                match &verdict {
-                    Ok(()) => "named",
+                match verdict {
+                    Ok(false) => "named",
+                    Ok(true) => "named-cast",
                     Err(why) => why.as_str(),
                 }
             );
         }
-        verdict.ok().map(|()| off)
+    }
+
+    /// Decide whether the integer constant `vn` of pointer width, which the
+    /// function stores to memory or copies into a global as a whole word, is
+    /// the address of program data: `ActionConstantPtr::isPointer`'s COPY arm,
+    /// whose Symbol a stripped image lacks. The address is named behind a cast to the
+    /// constant's own integer type, `dat_4028 = (unsigned long)&dat_4038;`, so
+    /// the stored word keeps its type and its value. Refused for a value the
+    /// function also reads as a number, outside program data, that looks like a
+    /// mask (`isPointer`'s `bit_transitions` filter), or that a Symbol covers.
+    pub fn decide_stored_word(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        off: uintb,
+        ct: &Rc<Datatype>,
+    ) -> Option<u64> {
+        if !self.on || !self.words.contains(&vn) {
+            return None;
+        }
+        let verdict = if self.numeric.contains(&off) {
+            Err(Refusal::Numeric)
+        } else {
+            let object = self.pointer_object(off);
+            self.mint(fd, arch, off, object).map(|_| true)
+        };
+        self.trace_verdict(fd, off, ct, &verdict);
+        verdict.ok().map(|_| off)
+    }
+
+    /// The one sized object a pointer reader of `off` names, so that a name
+    /// minted without a pointer type spells the same declaration.
+    fn pointer_object(&self, off: uintb) -> Option<Rc<Datatype>> {
+        self.pointees.get(&off).and_then(Seen::object).filter(|t| {
+            !matches!(
+                t.get_metatype(),
+                type_metatype::TYPE_VOID | type_metatype::TYPE_CODE | type_metatype::TYPE_SPACEBASE
+            )
+        })
     }
 
     fn judge(
@@ -334,7 +744,7 @@ impl Plan {
         op: OpId,
         off: uintb,
         ct: &Rc<Datatype>,
-    ) -> Result<(), Refusal> {
+    ) -> Result<bool, Refusal> {
         if off == 0
             || ct.get_metatype() != type_metatype::TYPE_PTR
             || ct.get_word_size().unwrap_or(1) != 1
@@ -357,22 +767,44 @@ impl Plan {
         if self.numeric.contains(&off) {
             return Err(Refusal::Numeric);
         }
-        let object = self
-            .pointees
-            .get(&off)
-            .ok_or(Refusal::NotAPointer)?
-            .object()
-            .ok_or(Refusal::TwoTypes)?;
-        if matches!(
-            object.get_metatype(),
-            type_metatype::TYPE_CODE | type_metatype::TYPE_SPACEBASE
-        ) {
-            return Err(Refusal::Code);
-        }
-        let unknown = object.get_metatype() == type_metatype::TYPE_VOID;
+        // Two pointed-to types at one address (`char *` for a callee, `unsigned
+        // char *` for a walk) say nothing about the object itself: it is declared
+        // as the one type the function reads it at directly, else as a byte, and
+        // every reader that names another type converts its address by a cast.
+        let seen = self.pointees.get(&off).ok_or(Refusal::NotAPointer)?;
+        let conflict = matches!(seen, Seen::Conflict);
+        let object = match seen.object() {
+            Some(object) => {
+                if matches!(
+                    object.get_metatype(),
+                    type_metatype::TYPE_CODE | type_metatype::TYPE_SPACEBASE
+                ) {
+                    return Err(Refusal::Code);
+                }
+                (object.get_metatype() != type_metatype::TYPE_VOID).then_some(object)
+            }
+            None => None,
+        };
         if pointee.get_metatype() == type_metatype::TYPE_VOID && !void_reader_converts(fd, op, vn) {
             return Err(Refusal::VoidReader);
         }
+        let decl_type = self.mint(fd, arch, off, object)?;
+        Ok(conflict
+            && pointee.get_metatype() != type_metatype::TYPE_VOID
+            && !same_type(&pointee, &decl_type))
+    }
+
+    /// Record the unnamed global at `off` as an object of type `object`, or,
+    /// with none, of the one type this function reads it at directly, else of
+    /// the unknown byte; refused where a Symbol covers it or a direct access
+    /// reads its storage at another width or type. Returns the declared type.
+    fn mint(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        off: uintb,
+        object: Option<Rc<Datatype>>,
+    ) -> Result<Rc<Datatype>, Refusal> {
         let space = Rc::clone(
             arch.manage()
                 .get_default_data_space()
@@ -387,7 +819,7 @@ impl Plan {
         {
             return Err(Refusal::Symbol);
         }
-        let (decl_type, unknown) = if !unknown {
+        let (decl_type, unknown) = if let Some(object) = object {
             (object, false)
         } else {
             match self.direct_type_at(off) {
@@ -427,17 +859,77 @@ impl Plan {
             }
             return Err(Refusal::DirectAccess);
         }
-        self.minted.entry(off).or_insert(Minted {
+        let minted = self.minted.entry(off).or_insert(Minted {
             decl_type,
             unknown,
             array,
         });
-        Ok(())
+        Ok(Rc::clone(&minted.decl_type))
+    }
+
+    /// Decide whether the pointer-typed constant `vn` (value `off`, type `ct`),
+    /// which `op` compares with a pointer that walks an object from that
+    /// object's named start, is an address past the start of that object: the
+    /// end of a table a loop stops at, `v16 != (unsigned long *)0x3d28` for a
+    /// 13-entry table at 0x3cc0, which may lie one past the object's end and so
+    /// outside every section of program data. Returns the start, the element
+    /// index (`&dat_3cc0 + 0xd`), and whether the start's address needs a cast to
+    /// `ct`.
+    pub fn decide_end_pointer(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        op: OpId,
+        off: uintb,
+        ct: &Rc<Datatype>,
+    ) -> Option<(u64, u64, bool)> {
+        if !self.on || self.numeric.contains(&off) {
+            return None;
+        }
+        let o = fd.obank().get(op)?;
+        if !matches!(
+            o.code(),
+            OpCode::CPUI_INT_EQUAL
+                | OpCode::CPUI_INT_NOTEQUAL
+                | OpCode::CPUI_INT_LESS
+                | OpCode::CPUI_INT_LESSEQUAL
+        ) || o.num_input() != 2
+        {
+            return None;
+        }
+        let pointee = ct.get_ptr_to()?;
+        let elem = u64::try_from(pointee.get_size()).ok().filter(|&s| s > 0)?;
+        if ct.get_word_size().unwrap_or(1) != 1
+            || matches!(
+                pointee.get_metatype(),
+                type_metatype::TYPE_VOID | type_metatype::TYPE_CODE | type_metatype::TYPE_SPACEBASE
+            )
+        {
+            return None;
+        }
+        let other = o.get_in(1 - o.get_slot(vn))?;
+        let (base, base_op) = walk_start(fd, other, vn)?;
+        let b = fd.vbank().get(base)?;
+        let start = b.get_offset();
+        let bct = Rc::clone(b.get_type_read_facing(base_op));
+        if start >= off
+            || (off - start) % elem != 0
+            || off - start > END_REACH
+            || bct.get_metatype() != type_metatype::TYPE_PTR
+            || !bct.get_ptr_to().is_some_and(|t| same_type(&t, &pointee))
+        {
+            return None;
+        }
+        let (start, cast) = self.decide(fd, arch, base, base_op, start, &bct)?;
+        Some((start, (off - start) / elem, cast))
     }
 
     /// (unlace `dataret`) Decide whether the integer constant `vn`, the base term
     /// of a sum the function uses as a pointer, names a global: the address to
-    /// name behind a cast to the constant's own integer type, or `None`.
+    /// name behind a cast to the constant's own integer type, or `None`. A sum
+    /// used as a `void *` says nothing of the element: the global is declared
+    /// like a `void *` use, and the integer cast is the only conversion.
     pub fn decide_sum_term(
         &mut self,
         fd: &Funcdata,
@@ -446,11 +938,41 @@ impl Plan {
         op: OpId,
         off: uintb,
     ) -> Option<u64> {
-        if !self.on || !self.sums.contains(&vn) {
+        if !self.on || !self.sums.contains(&vn) || spelled_in_pic(fd, op, off) {
             return None;
         }
-        let ptr = added_base_type(fd, vn, op)?;
-        self.decide(fd, arch, vn, op, off, &ptr)
+        let ptr = added_base_pointer(fd, vn, op)?;
+        if ptr
+            .get_ptr_to()
+            .is_some_and(|t| t.get_metatype() != type_metatype::TYPE_VOID)
+        {
+            return self
+                .decide(fd, arch, vn, op, off, &ptr)
+                .map(|(addr, _)| addr);
+        }
+        let verdict = if !in_ranges(&arch.globalref_ranges, off) {
+            Err(Refusal::OutsideData)
+        } else if self.numeric.contains(&off) {
+            Err(Refusal::Numeric)
+        } else {
+            let object = self.pointer_object(off);
+            self.mint(fd, arch, off, object).map(|_| false)
+        };
+        self.trace_verdict(fd, off, &ptr, &verdict);
+        verdict.ok().map(|_| off)
+    }
+
+    /// Does this function read or write the unnamed object `dat_<off>` directly,
+    /// and use `off` only as an address? A pointer-typed constant `decide`
+    /// refused at `off` is then that object's address behind the constant's own
+    /// pointer type, `((char *)&dat_4018)[v2]` beside `dat_4018 = ...` at another
+    /// type: the header declares `dat_4018` for the direct access, and the bare
+    /// `(char *)0x4018` is wrong wherever the image is not loaded at its link
+    /// address. A constant the function also reads as a number keeps its value.
+    pub fn accesses_directly(&self, off: u64) -> bool {
+        self.on
+            && !self.numeric.contains(&off)
+            && self.direct.iter().any(|d| d.unnamed && d.start == off)
     }
 
     /// (unlace `elemptr`) Is the global this function names at `addr` an array,
@@ -466,8 +988,73 @@ impl Plan {
     pub fn direct_objects(&self) -> impl Iterator<Item = (u64, &Rc<Datatype>, bool)> + '_ {
         self.direct
             .iter()
-            .filter(|d| d.unnamed)
+            .filter(|d| {
+                d.unnamed && self.widened(d.start, d.size).is_none() && !self.typed_elsewhere(d)
+            })
             .map(|d| (d.start, &d.ty, d.elem))
+    }
+
+    /// An untyped access (a value a call carries along, or a read printed only
+    /// as `(unsigned long)dat_4090`) beside an integer or pointer access of the
+    /// same object the body does print at its type (`dat_4090 = p;`): the
+    /// untyped one compiles against that type and keeps its bits, so the header
+    /// declares that one.
+    fn typed_elsewhere(&self, d: &Direct) -> bool {
+        d.untyped
+            && self.direct.iter().any(|o| {
+                !o.untyped
+                    && o.unnamed
+                    && o.start == d.start
+                    && o.size == d.size
+                    && bit_scalar(&o.ty)
+            })
+    }
+
+    /// The type of the wider object an unnamed direct read of `size` bytes at
+    /// `off` truncates, which the body then prints as `(T)dat_<off>`.
+    ///
+    /// One unnamed integer this function reads at a narrower width than it
+    /// stores or reads it at (clang's `mov eax,[b]; and eax,[c]; mov [b],rax`
+    /// for `uint64_t b; b &= c;`) would otherwise be `dat_4018` at two types,
+    /// which the header cannot declare. On a little-endian image the narrow
+    /// read is the low bytes of the wide object, so it is the wide one under
+    /// a truncating cast. Every direct access over the wide object must start
+    /// at `off`, be unnamed integer storage, and be no narrower than the wide
+    /// one unless it is only read: a narrow store is not a cast.
+    pub fn widened(&self, off: u64, size: u64) -> Option<Rc<Datatype>> {
+        if !self.on || !self.little_endian {
+            return None;
+        }
+        let wide = self
+            .direct
+            .iter()
+            .filter(|d| d.start == off)
+            .max_by_key(|d| d.size)?;
+        if wide.size <= size
+            || !self
+                .direct
+                .iter()
+                .any(|d| d.start == off && d.size == size && !d.stored)
+        {
+            return None;
+        }
+        let integer = |d: &Direct| {
+            matches!(
+                d.ty.get_metatype(),
+                type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
+            )
+        };
+        self.direct
+            .iter()
+            .filter(|d| overlaps(d, off, wide.size))
+            .all(|d| {
+                d.start == off
+                    && d.unnamed
+                    && !d.elem
+                    && integer(d)
+                    && (d.size == wide.size || !d.stored)
+            })
+            .then(|| Rc::clone(&wide.ty))
     }
 
     /// (unlace `elemptr`) The type a project header declares the global at `off`
@@ -511,8 +1098,6 @@ pub enum Refusal {
     OutsideData,
     /// The function also reads the value as a number.
     Numeric,
-    /// The function uses the address at two different pointed-to types.
-    TwoTypes,
     /// A `void *` reader for which the declared object's pointer does not convert.
     VoidReader,
     /// A global Symbol already covers the address.
@@ -529,7 +1114,6 @@ impl Refusal {
             Refusal::Code => "code",
             Refusal::OutsideData => "outside-data",
             Refusal::Numeric => "numeric",
-            Refusal::TwoTypes => "two-types",
             Refusal::VoidReader => "void-reader",
             Refusal::Symbol => "symbol",
             Refusal::DirectAccess => "direct-access",

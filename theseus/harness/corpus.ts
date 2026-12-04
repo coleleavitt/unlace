@@ -32,18 +32,75 @@ export interface CorpusCase {
   source?: string;
   /** Declarations the source needs (headers, types, helpers), when known. */
   context?: string;
-  /**
-   * A test the decompiled function must pass. `harness` is a C translation unit
-   * that declares `function` with its source prototype, calls it and exits 0 on
-   * success; the target links it with unlace's recompiled output.
-   */
-  exec?: { harness: string; cflags?: string[]; ldflags?: string[]; timeout_ms?: number };
-  /** JSON files mapping "0x…" addresses to IDA's and Ghidra's output for `binary`. */
-  refs?: { ida?: string; ghidra?: string };
+  /** A test the decompiled function must pass: a harness that calls it, or the program it came from. */
+  exec?: HarnessTest | ProgramTest;
+  /** JSON files mapping "0x…" addresses to IDA's, Ghidra's, angr's and RetDec's output for `binary`. */
+  refs?: { ida?: string; ghidra?: string; angr?: string; retdec?: string };
   /** Sampling strata: dataset, language, compiler, opt and shape flags. */
   features: Record<string, boolean>;
   /** The case is the whole program: every function decompiled into one project and compiled (`address` is empty). */
   whole?: boolean;
+}
+
+/**
+ * `harness` is a C translation unit that declares `function` with its source
+ * prototype, calls it and exits 0 on success; the target links it with unlace's
+ * recompiled output.
+ */
+export interface HarnessTest {
+  harness: string;
+  cflags?: string[];
+  ldflags?: string[];
+  timeout_ms?: number;
+}
+
+/**
+ * The program `function` came from is the test (a compiler's execution test
+ * suite: GCC's c-torture, LLVM's SingleSource; GNU coreutils). `object` is its
+ * object file, built -fPIC with semantic interposition, so every use of a global
+ * function goes through its symbol. The target links a copy in which `function`
+ * is weak with unlace's C, which defines it, and runs it once (ProgramRun) or
+ * under the program's tests in its own test suite (SuiteTest).
+ */
+export type ProgramTest = ProgramRun | SuiteTest;
+
+interface ProgramLink {
+  object: string;
+  /** For unlace's unit. */
+  cflags?: string[];
+  /** For the link: the original's libraries and options. */
+  ldflags?: string[];
+  /** For the run, or for each test of the suite. */
+  timeout_ms?: number;
+}
+
+/**
+ * One run with `args` and the file `stdin` as its input (/dev/null when absent);
+ * it passes when it prints what the original printed: the file `expected` holds
+ * the original's stdout and stderr, then "exit <status>".
+ * `tolerance` lets numbers in the output differ as the test suite allows
+ * (fpcmp's -r and -a).
+ */
+export interface ProgramRun extends ProgramLink {
+  expected: string;
+  args?: string[];
+  stdin?: string;
+  tolerance?: { relative?: number; absolute?: number };
+}
+
+/**
+ * The program's tests in its test suite, each run as `make check TESTS=<test>`
+ * runs it, in a copy of the configured build tree `tree` made of links, in which
+ * `program` (its path in the tree) is the relinked program. `runner` runs one
+ * test: its argument is the test, its working directory the copy, its exit
+ * status the test's. It passes when each of `tests`, which all passed with the
+ * original, exits 0.
+ */
+export interface SuiteTest extends ProgramLink {
+  tree: string;
+  program: string;
+  runner: string;
+  tests: string[];
 }
 
 /** The datasets to sample: THESEUS_DATASET_LIST (comma-separated), else every directory with a manifest. */

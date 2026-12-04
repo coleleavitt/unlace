@@ -294,8 +294,10 @@ impl PrintC {
         }
         let sz = proto.num_params();
         let java = self.out_lang == crate::lang::OutLang::Java;
+        // (unlace) `f(...)` with no named parameter, which C23 accepts; `void...`
+        // is no parameter list.
         if sz == 0 {
-            if !java {
+            if !java && !proto.is_dotdotdot() {
                 self.emit
                     .tag_type("void", SyntaxHighlight::TypeColor, markup);
             }
@@ -346,7 +348,13 @@ impl PrintC {
                 };
                 match ty {
                     Some(ty) => {
-                        let (front, back) = declarator_parts(&ty, self.rt_ctx.clone());
+                        let (front, back) = if self.out_lang == crate::lang::OutLang::C
+                            && crate::langc::is_va_list_parameter(&ty)
+                        {
+                            ("va_list".to_string(), String::new())
+                        } else {
+                            declarator_parts(&ty, self.rt_ctx.clone())
+                        };
                         self.cast_implied
                             .record_param(name, format!("{front}{back}"));
                         self.pointer_decls.record(name, &front, &back, false);
@@ -1026,6 +1034,17 @@ impl PrintC {
                 decl_back = b.clone();
                 array_count = a.clone();
                 declared = ty.clone();
+            }
+            // (unlace `vastart`) The System V `va_list` object `__va_list_tag v[1]`
+            // is `va_list v`: `<stdarg.h>`'s type, the only one `va_start` and
+            // `va_arg` take.
+            if self.out_lang == crate::lang::OutLang::C
+                && matches!(&array_count, Some((_, 1)))
+                && matches!(decl_type.as_str(), "__va_list_tag" | "struct __va_list_tag")
+                && decl_back.is_empty()
+            {
+                decl_type = "va_list".to_string();
+                array_count = None;
             }
             // (unlace `signedness`) A cast on this local may only be dropped as
             // redundant when the rounded type is what actually reached the

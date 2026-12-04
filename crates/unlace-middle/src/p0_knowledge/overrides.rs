@@ -226,6 +226,20 @@ pub type ProtoDecoder<'a> =
 /// [`FuncProtoOverride`] trait objects (STUB(W4)).
 ///
 /// `Default` constructs the empty store (the C++ default-constructed `Override`).
+/// (unlace `varargsave`) A System V variadic function's register save area, as
+/// [`Override::save_area`] records it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SaveArea {
+    /// No save area `varargsave` can replace, or none looked for yet.
+    #[default]
+    None,
+    /// A save area `varargsave` can replace and has left in place, tested by
+    /// the vector-count branch at this offset.
+    Found(u64),
+    /// Replace it: `vastart` found no `va_start` prologue to fold.
+    Replace,
+}
+
 #[derive(Default)]
 pub struct Override {
     /// Force goto on jump at \b targetpc to \b destpc.
@@ -263,6 +277,9 @@ pub struct Override {
     /// (unlace `persistcalls`) Guard every persistent global at every call on the
     /// restart re-flow.
     persist_calls_off: bool,
+    /// (unlace `varargsave`) The function's entry spills a System V register save
+    /// area `varargsave` can replace, and whether a restart asked it to.
+    save_area: SaveArea,
     /// (unlace `sitetypelock`) Per-call-site output type lock: the CALL at
     /// \b call-point has its output Varnode type-locked to the held data-type
     /// when type recovery starts.  Engine-internal (not marshaled), like
@@ -294,6 +311,7 @@ impl Override {
         self.stack_writeback.clear();
         self.format_calls.clear();
         self.persist_calls_off = false;
+        self.save_area = SaveArea::None;
         self.outputtypelock.clear();
     }
 
@@ -422,6 +440,17 @@ impl Override {
     /// persistent global at every call?
     pub fn persist_calls_off(&self) -> bool {
         self.persist_calls_off
+    }
+
+    /// (unlace `varargsave`) Where the function's register save area stands.
+    pub fn save_area(&self) -> SaveArea {
+        self.save_area
+    }
+
+    /// (unlace `varargsave`) Record where the function's register save area
+    /// stands; it survives a restart.
+    pub fn set_save_area(&mut self, state: SaveArea) {
+        self.save_area = state;
     }
 
     /// (unlace `spsolve`) Does the call at `addr` not return, by the stack-pointer

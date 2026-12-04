@@ -931,10 +931,11 @@ fn an_integer_access_through_an_index_from_a_float_global_refuses_the_float() {
 }
 
 /// `floatparam_retreg_clang_O2` (clang -O2, stripped): `v1` (`sub_11c0`) returns
-/// `(float)geti()` in `xmm0`, but its recovery returns `rax`, and `main` reads
-/// the call's `xmm0`. The return a callee states in another register says
-/// nothing of what the caller reads, so the read is not printed as a
-/// reinterpretation of `sub_11c0`'s integer.
+/// `(float)geti()` in `xmm0` between clang's `push %rax` and `pop %rax`. Its
+/// recovery returned the restored `rax`, and `main`'s read of the call's `xmm0`
+/// must not print as a reinterpretation of that integer. `restoredreturn` now
+/// retires the restored `rax`: the function returns its float and `main` reads
+/// it as one.
 #[test]
 fn a_return_stated_in_another_register_is_not_reinterpreted() {
     let bin = repo_root()
@@ -946,8 +947,8 @@ fn a_return_stated_in_another_register_is_not_reinterpreted() {
     let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     assert!(
-        stdout.contains("unsigned long sub_11c0("),
-        "sub_11c0 no longer returns rax; re-pick the case:\n{stdout}"
+        stdout.contains("float sub_11c0("),
+        "sub_11c0 returns the rax it restored:\n{stdout}"
     );
     assert!(
         !stdout.contains(".from = sub_11c0("),
@@ -967,7 +968,8 @@ fn a_return_stated_in_another_register_is_not_reinterpreted() {
 /// functions, compiled with gcc and clang and called with the source's floats,
 /// compute the fixture's bits; `fb_bump`, `fb_store` and `fb_mix` compute with,
 /// store or or an integer into the bits and keep their integer types, except
-/// that hard-float ARM's `fb_mix` returns the convention's float in `s0`.
+/// that hard-float ARM's `fb_mix` returns the convention's float in `s0`, and
+/// x86-64's `fb_store` takes its float in `xmm0` (`floatreg.rs (abi_float_input)`).
 #[test]
 fn a_float_bit_helper_round_trips() {
     let sp = specs();
@@ -1062,9 +1064,9 @@ fn a_float_bit_helper_round_trips() {
         "float sub_12f0(float a0)",
         "float sub_1310(float a0)",
         "float sub_1330(float a0,float a1)",
-        "bool sub_1360(float a0)",
+        "unsigned long sub_1360(float a0)",
         "double sub_1380(double a0)",
-        "void sub_13c0(unsigned int a0,unsigned int *a1)",
+        "void sub_13c0(float a0,float *a1)",
         "unsigned int sub_13e0(unsigned int a0,unsigned int a1)",
     ] {
         assert!(stdout.contains(want), "x86-64: missing `{want}`:\n{stdout}");
@@ -1424,12 +1426,14 @@ fn a_float_return_beside_a_global_read_stays_an_integer() {
 /// the comparison also reads, the `INVALID_HANDLE_VALUE` bits `0xffffffff`.
 /// The restart starts from the prototype the function was given, as upstream's
 /// `Funcdata::clear` does, so the return type is what the restarted pass
-/// recovers (`unsigned int`), not the first pass's. Patched to also load
-/// through the handle on that path (`je` to a `mov ecx,[eax]` the
-/// `ExitProcess` path jumps over), the pass before the restart returned `eax`,
-/// joined with what the unresolved call left, and the pass after it refused
-/// the handle: the function must be `void`. No function that declares a return
-/// type prints a bare `return;`.
+/// recovers (`unsigned int`), not the first pass's. Patched to also index a
+/// table with the handle on that path (`je` to a `mov ecx,[0x402100+eax*4]`
+/// the `ExitProcess` path jumps over), the pass before the restart returned
+/// `eax`, joined with what the unresolved call left, and the pass after it
+/// refused the handle: the function must be `void`. (A load through the handle
+/// itself would not do: a call's result the function dereferences is the
+/// object its callers read back, and `voidret` returns it.) No function that
+/// declares a return type prints a bare `return;`.
 #[test]
 fn a_return_refused_after_a_restart_leaves_the_function_void() {
     let fixture =
@@ -1467,8 +1471,9 @@ fn a_return_refused_after_a_restart_leaves_the_function_void() {
     let je = at(&image, &[0x74, 0x0e, 0xc7, 0x04, 0x24]);
     image[je + 1] = 0x10;
     let leave = at(&image, &[0xff, 0xd0, 0xc9, 0xc3]) + 2;
-    image[leave..leave + 12].copy_from_slice(&[
-        0xeb, 0x08, 0x8b, 0x08, 0x89, 0x0d, 0x00, 0x21, 0x40, 0x00, 0xc9, 0xc3,
+    image[leave..leave + 17].copy_from_slice(&[
+        0xeb, 0x0d, 0x8b, 0x0c, 0x85, 0x00, 0x21, 0x40, 0x00, 0x89, 0x0d, 0x04, 0x21, 0x40, 0x00,
+        0xc9, 0xc3,
     ]);
     let patched = common::scratch_file("floatret-restart-load", "exe");
     std::fs::write(&patched, &image).unwrap();

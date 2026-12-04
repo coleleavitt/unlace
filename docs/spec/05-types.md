@@ -1830,7 +1830,11 @@ Three (unlace) escapes hook exactly here; the first two are always on:
   the function: the escape is also declined for a value the function reads as a
   number *anywhere*, which `ActionConstantPtr::apply` collects once per pass from
   the constant snapshot it already takes
-  (`crates/unlace-emit/src/p9_emit/coreaction_render.rs`).
+  (`crates/unlace-emit/src/p9_emit/coreaction_render.rs`). Nor is it taken for
+  a call input the callee's locked input list declares an integer
+  (`coreaction_render.rs (declared_integer_input)`): `posix_memalign(&p, 0x1000,
+  n)` passes a page alignment, and in a PIE whose `.init` is at `0x1000` it
+  printed `(unsigned long)_DT_INIT`, an undefined symbol at link time.
 - **(unlace `blobs`)** The embedded-file escape: a constant equal to the first
   address of an embedded image or archive (chapter 01, `blobs`) skips both the
   pointer-lower-bound rejection and the bit-transitions rejection
@@ -3239,7 +3243,12 @@ The candidate stands only where every Varnode of the value's family is made and
 used the way a float is (`floatreg.rs (only_moved_as_a_float)`): copied,
 joined or cast; stored or loaded through a pointer, unless the function also
 moves integers through it at that width (`protoorder.rs
-(moves_integers_beside)`); computed with by a float op; the result of a call
+(moves_integers_beside)`; a constant other than zero counts as an integer
+unless its bits are a normal float whose shortest decimal has at most six
+significant digits, `protoorder.rs (float_literal_bits)`: x86 has no float
+immediate, so clang -O2 writes `m[0] = 1` beside `m[12] = x` as `movl
+$0x3f800000,(%rdi)`, and that store of `1.0` made `x`, `y` and `z` print
+`unsigned int`); computed with by a float op; the result of a call
 that returns a float; another input in a float register; or handed to a call
 that reads a float there -- by declaration or the type the callee's decompile
 stated -- or that passes the argument in a float-class register and reads it as
@@ -3313,6 +3322,57 @@ requirement. The requirement holds as well for a parameter arithmetic already
 made a float, whose callers converted the same way: crazyflie's newlib `sinf`
 hands `sub_8004afc` the reduced argument out of a stack slot it types `unsigned
 int` (`vldr s0, [sp]`), and printed it converted.
+
+On x86-64 the register's class is the last word, over every vote above
+(`floatreg.rs (abi_float_input)`, applied after them in `build_localtypes`): a
+4- or 8-byte input in a float-class entry of the input list, not type-locked,
+of a function whose inputs are not locked, is `float` or `double` whatever the
+body does with its bits, unless the function hands it on (`floatreg.rs
+(handed_on)`): copies it whole into a global, passes it whole to a call, or
+returns anything computed from it in a float register. Each of those meets a
+type the rest of the program states -- the global's other readers, the
+callee's parameter, the callers that keep the result as an integer and so
+withdraw a float return -- and the other votes type such an input as before:
+`set_gi_bits(float f)` storing into the `int` global `gi` printed `gi = a0`, a
+conversion, and `negd`, flipping the sign bit of its `double` and returning it
+in `xmm0`, printed a float its integer readers withdrew, which left `wrapnegd`
+without the return it hands on. Hex-Rays types an argument from its location
+the same way. A body that only takes the value apart reads it as an integer, so
+`long bits(double x) { long r; memcpy(&r, &x, 8); return r >> 8; }` printed
+`long bits(long a0)`, which reads `rdi`, a register no caller of the recompiled
+function sets; and Polybench's `print_element(double, int, char *)`, which
+writes the double out a byte at a time, printed `(unsigned long a0, int a1,
+char *a2)`, so every `print_array` handed it its double in the wrong register.
+The integer reads of the float then print as reinterpretations of its bits
+(`bitcast.rs`). A vector-sized input (`__m128d`) and a named opaque type keep
+theirs. The other way, a value the x86-64 function returns in a general
+register is never a float (`floatreg.rs (abi_integer_output)`, in
+`ActionOutputPrototype`): `long same(double x)`, which hands the bits back in
+`rax`, would print `double same(double a0) { return a0; }`, which C returns in
+`xmm0`; it prints `unsigned long` and the reinterpretation of the bits. At
+`-O2` that function is `movq %xmm0,%rax; ret`, and the input is no parameter
+yet when the return's ancestry is checked, so both were dropped and it printed
+`void same(void)`; return recovery takes the general register when every
+return hands back a copy of an SSE input there (`floatreg.rs
+(returns_float_bits)`). `xmm0` itself is not taken that way: a variadic
+function's prologue spills the untouched `xmm0`, and the return that still
+holds it returns nothing (gcc torture `20000519-1` `foo` printed `double
+foo(double a0, int a1, ...)`). Of the 116 gcc torture and LLVM SingleSource functions this changes, 59 go from
+failing to passing their tests and one passes no more: `920625-1` `va1`, a
+variadic function printed with fourteen register parameters, which passed by
+chance.
+
+The same rule types a call's arguments (`floatreg.rs (abi_float_argument)`): a
+4- or 8-byte value an x86-64 call passes in a float-class entry of its callee's
+input list is a `float` or `double`, unless the callee's inputs or that
+parameter are declared or recovered, which type their arguments themselves.
+Polybench's `print_array` loads each `double` and hands it to
+`print_element(double, int, char *)` in `xmm0`; decompiled on its own, with the
+callee not recovered, the load's integer type declared the callee
+`(unsigned long, int, char *)`, so the recompiled caller passed the value in
+`rdi` and every later argument one register on. Of the 108 gcc torture and LLVM
+SingleSource functions this changes, 67 go from failing to passing their tests
+and none from passing to failing.
 
 ### A global the program only moves through float registers holds a float (`floatglobals.rs`)
 
@@ -3694,12 +3754,75 @@ keep an integer constant that a CAST turns into the pointer. For those,
 `globalref.rs (Plan::decide_sum_term)` asks the same question at print time.
 It names the global behind a cast to the constant's own integer type, so the
 byte arithmetic stays exact: `*(unsigned long *)(v14 * 8 + (long)&dat_3d50)`.
+The printer may also meet the constant under the same-width integer CAST
+`ActionSetCasts` put between it and the sum (clang -O3's byte-counter walk of a
+pointer table, `*(char **)(v3 + (long)0x4010)`); `added_base_type` then reads
+the sum the CAST feeds, and the CAST spells the type: `(long)&dat_4010`. The
+type pass still retypes only a constant the sum reads directly. A sum the
+function hands on as a `void *` (`memchr((void *)(v3 + 0x22ad),0,1 - v1)`)
+has a base too, though no element: `dataret.rs (added_base_pointer)` answers
+for it, for the printer only, which names the global as a `void *` use would
+declare it, `(void *)(v3 + (long)&dat_22ad)`; a recompiled PIE read the bare
+number as unmapped memory.
 
 `globalref` reads a one-byte unknown pointee or direct access as the type the
 surface spells it as (`globalref.rs (spelled_alike)`): the header declares by
 text, so an `undefined1` access is the same `char` object a `char *` names.
 A constant a few bytes below an object (`xs - 1`) is named on its own,
 `&dat_401f[n]`, as Ghidra names `&DAT_0010401f`.
+
+### (unlace) A vector value has its intrinsic's type (`vectorvote.rs`, with `ctypes`)
+
+A vector user-op (`divpd`, `vfmadd231ps_fma`, a `lanefuse` op) gives each
+operand and its result the Intel or ACLE vector type of its size and element
+kind (`__m128d`, `__m256`, `int32x4_t`; 04-calls-and-prototypes,
+`vectorabi`). Those types are opaque named types of metatype TYPE_UNKNOWN, and
+a value wider than every base type has no base type of its own: `getBase`
+makes it the array of undefined bytes `undefined1[16]`, which `typeOrder`
+ranks above any TYPE_UNKNOWN type. So the output of the 16-byte LOAD an
+intrinsic reads, the value a 16-byte STORE writes and a register piece all
+kept the array, printed `char v1[16]` or `char (*a0)[16]`, and the recompiled
+call passed `*(unsigned __int128 *)v1` where `_mm_div_pd` takes `__m128d`.
+
+With `ctypes` on, `crates/unlace-bandb-core/src/p5_types/vectorvote.rs
+(type_order)` ranks a vector type (one of the names `avxintrin.rs
+(is_vector_type_name)` accepts, wider than 8 bytes) above the undefined-byte
+array of its size, also behind the same depth of pointers. It replaces
+`typeOrder` in `getLocalType`'s fold and in `propagateTypeEdge`; every other
+pair of types keeps `typeOrder`. This is not an option of its own: like
+`calltargettype` (`code *`), it acts only where the output is to be C, which is
+what `ctypes` says and what `auto` sets at every size. `undefined1[16]` is
+Ghidra's vocabulary for a value it has no type for, and C can neither pass it to
+an intrinsic nor assign it. Without `ctypes` (an explicit `--mode reliable`, the
+XML and stage corpora, which pin that vocabulary in `gh275-spillargtrial` and
+`gh9184-x86-fma-ymm256`) the vector values keep it.
+
+Whether `ctypes` is on or off, a vector-typed value is made to read as C:
+
+- `ActionSetCasts` casts an intrinsic argument whose type is not the vector
+  type the intrinsic takes (`crates/unlace-bandb-core/src/p5_types/vectorvote.rs
+  (argument_cast)`; `castStandard`
+  never casts to TYPE_UNKNOWN), and a cast that is the undefined-byte array an
+  integer op on the vector's 16 bytes asks for prints as `(unsigned __int128)`
+  (`crates/unlace-emit/src/p9_emit/printc/casts.rs (vector_bits_view)`), as no
+  C cast names an array.
+- An integer form whose result has a vector type (`CONCAT88`, `ZEXT816`, `^`,
+  a 16-byte constant) prints with a cast to it, `(__m128d)CONCAT88(..)`
+  (`crates/unlace-bandb-core/src/p5_types/vectorvote.rs (integer_form_result)`,
+  opened by `crates/unlace-emit/src/p9_emit/printc/expr.rs
+  (push_word_result_open)`).
+- A SUBPIECE that takes one whole lane of a vector, directly or as
+  `SUB168((unsigned __int128)v >> 0x40,0)`, reads the lane's bits through a
+  union, `((union { __m128d from; double to[2]; }){ .from = v }).to[1]`
+  (`crates/unlace-emit/src/p9_emit/printc/casts.rs (push_vector_lane)`). A cast
+  would convert the value, and
+  GCC and Clang refuse to convert a vector to a type of another size.
+- A vector type keeps its name in a declaration, and as an Intel pointee it is
+  the unaligned, aliasing type the same headers declare, `__m128_u *`
+  (`crates/unlace-emit/src/p9_emit/langc.rs (relabel)`). `realtypes` spelled a
+  pointer to it `void *`, and
+  `__m128 *` would promise the 16-byte alignment the recompiled load then
+  faults on when the program reads vectors from a `float` array.
 
 ### A C++ virtual call goes through a named slot of its class (`vtabletypes.rs`)
 

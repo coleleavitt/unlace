@@ -1308,6 +1308,7 @@ impl Action for ActionFuncLink {
         crate::voidret::plant(data);
         crate::retcallhalf::plant(data);
         crate::callresultuse::plant(data);
+        crate::leavereturn::plant(data);
         crate::floatreg::note_float_pairs(data);
         0
     }
@@ -2416,6 +2417,8 @@ impl Action for ActionReturnRecovery {
                         &taddr,
                         tsize,
                     )
+                    || crate::sretreturn::returns_sret_copy(data, &return_ops, slot, &taddr, tsize)
+                    || crate::floatreg::returns_float_bits(data, &return_ops, slot, &taddr, tsize)
                 {
                     active.get_trial_mut(i).mark_active();
                     self.base.count += 1;
@@ -2490,6 +2493,8 @@ impl Action for ActionReturnRecovery {
             crate::zerofillreturn::drop_zero_fill(data, &mut active, &return_ops);
             crate::hfareturn::keep_lower_results(data, &mut active, &return_ops);
             crate::armfloatreturn::narrow_returns(data, &mut active);
+            crate::xmmscalarreturn::narrow_scalar(data, &mut active, &return_ops);
+            crate::restoredreturn::drop_restored(data, &mut active, &return_ops);
             crate::retsysreg::drop_set_aside(data, &mut active, &return_ops);
             crate::x87emptyreturn::drop_empty(data, &mut active, &return_ops);
             let own_input = crate::retcallhalf::accept(data, &mut active, &return_ops);
@@ -2535,6 +2540,7 @@ impl Action for ActionReturnRecovery {
             crate::voidret::void_unless_returned(data);
             crate::armfloatreturn::type_returns(data, &active);
             crate::x87return::type_returns(data, &active);
+            crate::floatpairreturn::type_returns(data, &active);
             data.clear_active_output();
             self.base.count += 1;
         } else {
@@ -2660,6 +2666,14 @@ impl Action for ActionInputPrototype {
             // evidence against a later one.  See
             // [`crate::inputparamgap`].
             active.set_own_input_gap(true);
+            // System V x86-64 C has no home area; Go (`golang`) recovers its
+            // stack-passed ABI0 arguments itself (`goabi`).
+            let arch = data.get_arch();
+            active.set_own_stack_args(
+                arch.x86_64_image
+                    && !arch.windows_cspec
+                    && arch.source_lang != crate::sourcelang::SourceLang::Go,
+            );
             let mut triallist: Vec<crate::context::VarnodeId> = Vec::new();
             let input_vns: Vec<crate::context::VarnodeId> = data
                 .vbank()
@@ -2682,6 +2696,19 @@ impl Action for ActionInputPrototype {
                     active.register_trial(&addr, size);
                     if !no_descend {
                         active.get_trial_mut(slot).mark_active(); // has descendants
+                        // (unlace `inputparamgap`) A float or double the body
+                        // reads from a stack slot of its own arguments.
+                        if active.is_own_stack_args()
+                            && matches!(size, 4 | 8)
+                            && addr.get_space().is_some_and(|s| {
+                                s.get_type() == unlace_base::space::spacetype::IPTR_SPACEBASE
+                            })
+                            && data.high_get_type(vn).is_some_and(|t| {
+                                t.get_metatype() == crate::dtype::type_metatype::TYPE_FLOAT
+                            })
+                        {
+                            active.set_float_stack_args(true);
+                        }
                     }
                     triallist.push(vn);
                 } else if crate::armpairparam::joined_pair(data, &addr, size) {
@@ -2755,6 +2782,40 @@ impl Action for ActionInputPrototype {
 /// each chosen parameter's data-type from its trial Varnode's HighVariable (C++
 /// `FuncProto::updateInputTypes`, fspec.cc:4057), inlined at the action so the
 /// `&mut Funcdata` HighVariable reads are available.
+/// (unlace `inputparamgap`) An unused float argument register filled in
+/// front of a float or double passed on the stack is a float of its width:
+/// an integer type would take an integer register in the printed prototype and
+/// leave the vector register free for the stack parameter.
+fn float_register_filler(
+    data: &Funcdata,
+    active: &crate::fspec::ParamActive,
+    i: i32,
+) -> Option<Rc<crate::dtype::Datatype>> {
+    let trial = active.get_trial(i);
+    if !active.is_float_stack_args() || !trial.is_unref() {
+        return None;
+    }
+    let size = trial.get_size();
+    let float_entry = data
+        .get_func_proto()
+        .model()
+        .input()
+        .get_entry()
+        .iter()
+        .any(|e| {
+            e.get_type() == crate::dtype::type_class::TYPECLASS_FLOAT
+                && e.is_exclusion()
+                && e.justified_contain(trial.get_address(), size) == 0
+        });
+    if !float_entry {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, crate::dtype::type_metatype::TYPE_FLOAT)
+        .ok()
+}
+
 fn update_input_types(
     data: &mut Funcdata,
     triallist: &[crate::context::VarnodeId],
@@ -2786,6 +2847,7 @@ fn update_input_types(
             .unwrap_or(false);
         let addr = crate::armpairparam::param_addr(data, vn, active.get_trial(i).get_address());
         let ty = crate::armfloatreturn::unused_vfp_type(data, active, triallist, i)
+            .or_else(|| float_register_filler(data, active, i))
             .or_else(|| data.high_get_type(vn))
             .unwrap_or_else(|| {
                 Rc::new(crate::dtype::Datatype::new(
@@ -3009,6 +3071,10 @@ impl Action for ActionOutputPrototype {
         } else {
             out_type
         };
+        // (unlace `floatpairreturn`) Two doubles in two float registers.
+        let out_type = crate::floatpairreturn::output_type(data, &out_type).unwrap_or(out_type);
+        let out_type =
+            crate::floatreg::abi_integer_output(data, trial0, &out_type).unwrap_or(out_type);
         let pieces = crate::fspec::ParameterPieces {
             addr: out_addr,
             type_: Some(out_type),

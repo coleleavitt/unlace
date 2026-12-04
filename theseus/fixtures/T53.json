@@ -1,0 +1,32 @@
+[
+  {
+    "thread": "T53",
+    "root_cause": "With `option readonly` off, a .rodata float literal that seeds a loop's running value was merged with that value, so the body stored into the constant pool (`dat_2004 = v2;`); and the recompile header left globals undeclared: GOT data slots kept in a register (`stderr_ptr`), a 64-bit global also read through a 32-bit truncation, and a global whose INDIRECT-carried or cast-only `undefined8` accesses counted as a second type (`dat_4090`).",
+    "case_id": "llvm_singlesource/Benchmarks_Polybench_linear-algebra_blas_gesummv_gesummv-clang-O1/print_array"
+  },
+  {
+    "thread": "T53",
+    "root_cause": "With `option readonly` off, a .rodata float literal that seeds a loop's running value was merged with that value, so the body stored into the constant pool (`dat_2004 = v2;`); and the recompile header left globals undeclared: GOT data slots kept in a register (`stderr_ptr`), a 64-bit global also read through a 32-bit truncation, and a global whose INDIRECT-carried or cast-only `undefined8` accesses counted as a second type (`dat_4090`).",
+    "case_id": "llvm_singlesource/Benchmarks_Misc_richards_benchmark-gcc-O2/createtask"
+  },
+  {
+    "thread": "T53",
+    "root_cause": "With `option readonly` off, a .rodata float literal that seeds a loop's running value was merged with that value, so the body stored into the constant pool (`dat_2004 = v2;`); and the recompile header left globals undeclared: GOT data slots kept in a register (`stderr_ptr`), a 64-bit global also read through a 32-bit truncation, and a global whose INDIRECT-carried or cast-only `undefined8` accesses counted as a second type (`dat_4090`).",
+    "case_id": "llvm_singlesource/Benchmarks_Polybench_linear-algebra_solvers_durbin_durbin-gcc-O2/print_array"
+  },
+  {
+    "thread": "T53",
+    "root_cause": "With `option readonly` off, a .rodata float literal that seeds a loop's running value was merged with that value, so the body stored into the constant pool (`dat_2004 = v2;`); and the recompile header left globals undeclared: GOT data slots kept in a register (`stderr_ptr`), a 64-bit global also read through a 32-bit truncation, and a global whose INDIRECT-carried or cast-only `undefined8` accesses counted as a second type (`dat_4090`).",
+    "case_id": "humaneval/035-c-clang-O1"
+  },
+  {
+    "thread": "T53",
+    "root_cause": "With `option readonly` off, a .rodata float literal that seeds a loop's running value was merged with that value, so the body stored into the constant pool (`dat_2004 = v2;`); and the recompile header left globals undeclared: GOT data slots kept in a register (`stderr_ptr`), a 64-bit global also read through a 32-bit truncation, and a global whose INDIRECT-carried or cast-only `undefined8` accesses counted as a second type (`dat_4090`).",
+    "case_id": "llvm_singlesource/UnitTests_2020-01-06-coverage-005-clang-O3/g"
+  },
+  {
+    "thread": "T53",
+    "root_cause": "With `option readonly` off, a .rodata float literal that seeds a loop's running value was merged with that value, so the body stored into the constant pool (`dat_2004 = v2;`); and the recompile header left globals undeclared: GOT data slots kept in a register (`stderr_ptr`), a 64-bit global also read through a 32-bit truncation, and a global whose INDIRECT-carried or cast-only `undefined8` accesses counted as a second type (`dat_4090`).",
+    "case_id": "llvm_singlesource/Benchmarks_Polybench_linear-algebra_blas_gesummv_gesummv-gcc-O1/polybench_alloc_data"
+  }
+]

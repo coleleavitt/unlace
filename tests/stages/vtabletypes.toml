@@ -86,4 +86,4 @@ literal = 'v1 = (*(code *)**(unsigned long **)this)();'
 [[match]]
 name = 'VTABLETYPES #7: off, the call on the visible object stays indirect (through the vptr itaniumrtti names)'
 count = 1
-literal = '(*_Tr_vptr)(v3,a0);'
+literal = '(**(code **)&Tr_vptr)(v3,a0);'

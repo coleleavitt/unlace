@@ -3584,10 +3584,57 @@ pub const RECOMPILE_STRING_BUILTINS: &str = "#define builtin_memcpy __builtin_me
      static void __attribute__((unused)) builtin_memset64(void *d, unsigned long long v, \
      __SIZE_TYPE__ n) { unsigned long long *p = d; while (n--) *p++ = v; }\n";
 
+/// The recompile prelude's bit and string helpers: the names the printer gives
+/// user ops and p-code ops C has no operator for. Each reads its operand at the
+/// operand's own width, which a macro learns from `sizeof` on a copy (the
+/// operand is evaluated once): `bswap(x)` reverses its bytes, `ctz(x)` counts
+/// trailing zero bits and `LZCOUNT(x)` leading ones, both the width for zero
+/// (`tzcnt`, `lzcnt`), `POPCOUNT(x)` the set bits, `rotl(x, n)` rotates left;
+/// `builtin_strncpy` is the C library's, and `invalidInstructionException()`
+/// is the trap a `ud2` raises.
+pub const RECOMPILE_BIT_BUILTINS: &str = "#define UNLACE_MASK(v) (sizeof(v) >= 8 ? ~0ULL : (1ULL << (sizeof(v) * 8)) - 1)\n\
+     #define bswap(x) __extension__ ({ __auto_type unlace_v_ = (x); (__typeof__(unlace_v_))\
+     (sizeof unlace_v_ == 8 ? __builtin_bswap64((unsigned long long)unlace_v_) \
+     : sizeof unlace_v_ == 4 ? __builtin_bswap32((unsigned int)unlace_v_) \
+     : sizeof unlace_v_ == 2 ? __builtin_bswap16((unsigned short)unlace_v_) \
+     : (unsigned long long)unlace_v_); })\n\
+     #define ctz(x) __extension__ ({ __auto_type unlace_v_ = (x); \
+     unsigned long long unlace_u_ = (unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_); \
+     unlace_u_ ? __builtin_ctzll(unlace_u_) : (int)(sizeof unlace_v_ * 8); })\n\
+     #define LZCOUNT(x) __extension__ ({ __auto_type unlace_v_ = (x); \
+     unsigned long long unlace_u_ = (unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_); \
+     unlace_u_ ? __builtin_clzll(unlace_u_) - (64 - (int)(sizeof unlace_v_ * 8)) \
+     : (int)(sizeof unlace_v_ * 8); })\n\
+     #define POPCOUNT(x) __extension__ ({ __auto_type unlace_v_ = (x); \
+     __builtin_popcountll((unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_)); })\n\
+     #define rotl(x, n) __extension__ ({ __auto_type unlace_v_ = (x); \
+     int unlace_w_ = (int)(sizeof unlace_v_ * 8); int unlace_n_ = (int)((n) % unlace_w_); \
+     unsigned long long unlace_u_ = (unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_); \
+     (__typeof__(unlace_v_))(unlace_n_ ? ((unlace_u_ << unlace_n_) | (unlace_u_ >> (unlace_w_ - unlace_n_))) \
+     & UNLACE_MASK(unlace_v_) : unlace_u_); })\n\
+     #define builtin_strncpy __builtin_strncpy\n\
+     static __inline__ void *__attribute__((unused)) invalidInstructionException(void) \
+     { __builtin_trap(); return 0; }\n";
+
+/// The recompile prelude's parameter list for a callee whose parameters are
+/// unknown (`callprototypes.rs (unprototyped_declaration)`): `T
+/// name(UNLACE_ANY_ARGS);` takes whatever each call passes. Before C23 that is
+/// the empty list, which states no parameters (`(...)` alone is an error
+/// there); from C23 on `()` means `(void)`, and `(...)` is the list that takes
+/// any arguments. The test is `> 201710L` so a compiler's pre-release C23 mode
+/// (`-std=c2x`, `202000L`), which already reads `()` as `(void)`, takes `...`
+/// too.
+pub const RECOMPILE_ANY_ARGS: &str = "#if defined(__STDC_VERSION__) && __STDC_VERSION__ > 201710L\n\
+     #define UNLACE_ANY_ARGS ...\n\
+     #else\n\
+     #define UNLACE_ANY_ARGS\n\
+     #endif\n";
+
 /// The recompile prelude's p-code helper macros: the functional forms the
 /// printer falls back to for an op with no C spelling, named with the operand
 /// sizes (`castctx.rs (func_operator_name)`): `CONCATab(hi,lo)` (an `a`-byte
-/// high part over a `b`-byte low part), `SUBab(x,off)` (the `b` bytes of an
+/// high part over a `b`-byte low part; `CONCATa_b` where `CONCATab` reads two
+/// ways, see [`crate::printc::concat_name`]), `SUBab(x,off)` (the `b` bytes of an
 /// `a`-byte value from byte `off`), `ZEXTab(x)`/`SEXTab(x)` (an `a`-byte value
 /// extended to `b` bytes), and `CARRYa`, `SCARRYa`, `SBORROWa` (the carry and
 /// signed overflow of an `a`-byte add, and the signed overflow of a subtract).
@@ -3648,24 +3695,18 @@ pub fn recompile_pcode_helpers() -> String {
             narrow.push_str(&text);
         }
     };
-    // With widths of two digits, `CONCAT111` could be (1, 11) or (11, 1): such a
-    // name has two meanings, so neither is defined, and a body that needs one
-    // still fails to build rather than computing the wrong one.
-    let ambiguous = |a: u32, b: u32| {
-        sizes.iter().any(|&c| {
-            sizes
-                .iter()
-                .any(|&d| (c, d) != (a, b) && c + d <= 16 && format!("{c}{d}") == format!("{a}{b}"))
-        })
-    };
     for &a in &sizes {
         for &b in &sizes {
-            if a + b <= 16 && !ambiguous(a, b) {
+            // Named as the body prints them (`crate::printc::concat_name`): a
+            // name of two readings, `CONCAT111` for (1, 11) or (11, 1), is
+            // printed `CONCAT1_11` or `CONCAT11_1`.
+            if a + b <= 16 {
                 let t = unsigned(a + b);
+                let name = crate::printc::concat_name(a as int4, b as int4);
                 define(
                     a + b > 8,
                     format!(
-                        "#define CONCAT{a}{b}(h,l) (({t})((({t}){}) << {}) | ({t}){})\n",
+                        "#define {name}(h,l) (({t})((({t}){}) << {}) | ({t}){})\n",
                         read("h", a),
                         8 * b,
                         read("l", b)
@@ -3737,15 +3778,20 @@ pub fn recompile_pcode_helpers() -> String {
     }
     // A `float` or `double` operand is read as its bits. The inner selections
     // give each call an argument of its own type whichever branch is taken, so
-    // an integer or pointer operand also compiles, and is read as it is.
+    // an integer or pointer operand also compiles, and is read as it is. The
+    // operand is written once, into a local the selections read: the helpers
+    // nest (`CONCAT115(.., CONCAT114(.., ..))` for a vector built a byte at a
+    // time), and an operand the macro copied three times grew as 3^depth, which
+    // GCC did not finish preprocessing.
     const BITS: &str = "static __inline__ unsigned int unlace_float_bits(float f) \
          { unsigned int u; __builtin_memcpy(&u, &f, sizeof u); return u; }\n\
          static __inline__ unsigned long long unlace_double_bits(double d) \
          { unsigned long long u; __builtin_memcpy(&u, &d, sizeof u); return u; }\n\
-         #define UNLACE_BITS(x) _Generic((x), \
-         float: unlace_float_bits(_Generic((x), float: (x), default: 0.0f)), \
-         double: unlace_double_bits(_Generic((x), double: (x), default: 0.0)), \
-         default: (x))\n";
+         #define UNLACE_BITS(x) __extension__ ({ __auto_type unlace_bits_ = (x); \
+         _Generic(unlace_bits_, \
+         float: unlace_float_bits(_Generic(unlace_bits_, float: unlace_bits_, default: 0.0f)), \
+         double: unlace_double_bits(_Generic(unlace_bits_, double: unlace_bits_, default: 0.0)), \
+         default: unlace_bits_); })\n";
     format!(
         "/* p-code helpers: CONCATab, SUBab, ZEXTab, SEXTab, CARRYa, SCARRYa, SBORROWa */\n\
          {BITS}{narrow}#if defined(__SIZEOF_INT128__)\n{wide}#endif\n"
@@ -3774,6 +3820,8 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
     out.push_str(RECOMPILE_FLOAT_NAMES);
     out.push_str(RECOMPILE_STRING_BUILTINS);
+    out.push_str(RECOMPILE_BIT_BUILTINS);
+    out.push_str(RECOMPILE_ANY_ARGS);
     out.push_str(&recompile_pcode_helpers());
     // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
     // `vaddq_s32`) and names their vector types (`__m128`, `int32x4_t`); the

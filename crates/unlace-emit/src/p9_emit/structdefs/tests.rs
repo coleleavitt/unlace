@@ -136,6 +136,27 @@ fn an_incomplete_struct_defines_as_the_opaque_forward_declaration() {
     );
 }
 
+/// An incomplete struct that carries a real width (a `libctypes` shell) also
+/// states its storage, so a local of its type has a size.
+#[test]
+fn a_sized_incomplete_struct_defines_its_storage() {
+    let mut s = Datatype::new_with_align(64, 8, type_metatype::TYPE_STRUCT);
+    s.name = "re_pattern_buffer".to_string();
+    s.display_name = "re_pattern_buffer".to_string();
+    s.id = Datatype::hash_name("re_pattern_buffer");
+    s.flags |= flags::type_incomplete;
+    s.kind = DatatypeKind::Struct {
+        field: vec![],
+        bitfield: vec![],
+    };
+    let s = Rc::new(s);
+    assert_eq!(
+        definition_text(&s, RealTypeCtx::OFF),
+        "typedef struct re_pattern_buffer re_pattern_buffer; /* opaque */\n\
+         struct re_pattern_buffer {\n    unsigned char _opaque[64];\n} __attribute__((aligned(8)));\n"
+    );
+}
+
 /// A complete struct defines as its body — the text `structscore.py`'s layout
 /// parser reads out of the JSON.
 #[test]

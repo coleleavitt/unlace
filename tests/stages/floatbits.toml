@@ -19,6 +19,10 @@
 # returning them in s0 / xmm0: all three keep their integer types, and
 # fb_mix keeps them on both sides.
 #
+# A classifier that answers with a comparison returns `bool` on ARM and
+# AArch64, and on x86-64 the register gcc zero-extended its `setcc` byte into
+# (`uint8`, `zextreturn`): the matches accept either return type.
+#
 # The last pass loads floatbitsrefuse.c built for the same three targets
 # (clang -O2 on AArch64). An == or != of the bits prints as a float
 # comparison once the input is a float, so it keeps the integer unless the
@@ -324,7 +328,7 @@ literal = 'bool fb_isnanf(uint4 a0)'
 [[match]]
 name = 'FLOATBITS #9: a classifier answering in an integer register takes a float'
 count = 3
-literal = 'bool fb_isnanf(float4 a0)'
+regex = '^(bool|uint8) fb_isnanf\(float4 a0\)'
 
 [[match]]
 name = 'FLOATBITS #10: x86-64 and AArch64 fabs never print integer on both sides'
@@ -337,14 +341,24 @@ count = 2
 literal = 'float8 fb_fabs(float8 a0)'
 
 [[match]]
-name = 'FLOATBITS #12: arithmetic on the bits keeps the integer'
-count = 3
+name = 'FLOATBITS #12: arithmetic on the bits keeps the integer (ARM, AArch64)'
+count = 2
 literal = 'int4 fb_bump(int4 a0)'
 
 [[match]]
-name = 'FLOATBITS #13: storing the bits keeps the integer'
-count = 3
+name = 'FLOATBITS #12b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'int4 fb_bump(float4 a0)'
+
+[[match]]
+name = 'FLOATBITS #13: storing the bits keeps the integer (ARM, AArch64)'
+count = 2
 literal = 'void fb_store(uint4 a0,uint4 *a1)'
+
+[[match]]
+name = 'FLOATBITS #13b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'void fb_store(float4 a0,float4 *a1)'
 
 [[match]]
 name = 'FLOATBITS #14: an integer parameter in the returned bits keeps both sides integer'
@@ -352,24 +366,44 @@ count = 3
 literal = 'uint4 fb_mix(uint4 a0,uint4 a1)'
 
 [[match]]
-name = 'FLOATBITS #15: an == of the bits with zero keeps the integer (a float == also matches -0.0)'
-count = 3
-literal = 'bool fr_iszero(int4 a0)'
+name = 'FLOATBITS #15: an == of the bits with zero keeps the integer (a float == also matches -0.0) (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_iszero\(int4 a0\)'
 
 [[match]]
-name = "FLOATBITS #16: an == of two inputs' bits keeps the integers (a float == fails for equal NaNs)"
-count = 3
-literal = 'bool fr_eqbits(int4 a0,int4 a1)'
+name = 'FLOATBITS #15b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_iszero(float4 a0)'
 
 [[match]]
-name = 'FLOATBITS #17: a != of the bits with zero keeps the integer'
-count = 3
-literal = 'bool fr_ne0(int4 a0)'
+name = "FLOATBITS #16: an == of two inputs' bits keeps the integers (a float == fails for equal NaNs) (ARM, AArch64)"
+count = 2
+regex = '^(bool|uint8) fr_eqbits\(int4 a0,int4 a1\)'
 
 [[match]]
-name = 'FLOATBITS #18: an == with a NaN pattern keeps the integer (a float == with NaN is never true)'
-count = 3
-literal = 'bool fr_isqnan0(uint4 a0)'
+name = 'FLOATBITS #16b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_eqbits(float4 a0,float4 a1)'
+
+[[match]]
+name = 'FLOATBITS #17: a != of the bits with zero keeps the integer (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_ne0\(int4 a0\)'
+
+[[match]]
+name = 'FLOATBITS #17b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_ne0(float4 a0)'
+
+[[match]]
+name = 'FLOATBITS #18: an == with a NaN pattern keeps the integer (a float == with NaN is never true) (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_isqnan0\(uint4 a0\)'
+
+[[match]]
+name = 'FLOATBITS #18b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_isqnan0(float4 a0)'
 
 [[match]]
 name = 'FLOATBITS #19: an == with infinity is exact as a float comparison'
@@ -397,9 +431,9 @@ count = 2
 literal = 'float4 fr_canon(float4 a0)'
 
 [[match]]
-name = 'FLOATBITS #24: the low word of a _Float128 in xmm0 keeps the integer'
+name = 'FLOATBITS #24: the low word of a _Float128 in xmm0 keeps the integer bits; the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`)'
 count = 1
-literal = 'bool fr_lowzero(int8 a0)'
+literal = 'uint8 fr_lowzero(float8 a0)'
 
 [[match]]
 name = 'FLOATBITS #25: two integer lanes masked in one 8-byte register keep the integer'
@@ -407,29 +441,54 @@ count = 1
 literal = 'uint8 fr_andv(uint8 a0)'
 
 [[match]]
-name = 'FLOATBITS #26: an == with 0.1f keeps the integer (C reads the literal 0.1 as a double)'
-count = 3
-literal = 'bool fr_tenth(int4 a0)'
+name = 'FLOATBITS #26: an == with 0.1f keeps the integer (C reads the literal 0.1 as a double) (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_tenth\(int4 a0\)'
 
 [[match]]
-name = 'FLOATBITS #27: an == with FLT_MAX keeps the integer'
-count = 3
-literal = 'bool fr_fmax(int4 a0)'
+name = 'FLOATBITS #26b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_tenth(float4 a0)'
 
 [[match]]
-name = 'FLOATBITS #28: an == with FLT_MIN keeps the integer'
-count = 3
-literal = 'bool fr_fmin(int4 a0)'
+name = 'FLOATBITS #27: an == with FLT_MAX keeps the integer (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_fmax\(int4 a0\)'
 
 [[match]]
-name = 'FLOATBITS #29: a != with 1.0000001f keeps the integer'
-count = 3
-literal = 'bool fr_onep(int4 a0)'
+name = 'FLOATBITS #27b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_fmax(float4 a0)'
 
 [[match]]
-name = 'FLOATBITS #30: an == of the magnitude with 0.33333334f keeps the integer'
-count = 3
-literal = 'bool fr_third(uint4 a0)'
+name = 'FLOATBITS #28: an == with FLT_MIN keeps the integer (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_fmin\(int4 a0\)'
+
+[[match]]
+name = 'FLOATBITS #28b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_fmin(float4 a0)'
+
+[[match]]
+name = 'FLOATBITS #29: a != with 1.0000001f keeps the integer (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_onep\(int4 a0\)'
+
+[[match]]
+name = 'FLOATBITS #29b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_onep(float4 a0)'
+
+[[match]]
+name = 'FLOATBITS #30: an == of the magnitude with 0.33333334f keeps the integer (ARM, AArch64)'
+count = 2
+regex = '^(bool|uint8) fr_third\(uint4 a0\)'
+
+[[match]]
+name = 'FLOATBITS #30b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`), and the body still works on its bits'
+count = 1
+literal = 'uint8 fr_third(float4 a0)'
 
 [[match]]
 name = 'FLOATBITS #31: an == with a float a double literal spells exactly is a float comparison'

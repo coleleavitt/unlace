@@ -126,7 +126,14 @@ impl Action for ActionStart {
         // STUB(W3-op/W4): Funcdata::startProcessing (the per-function p-code
         // gather / processing-start bookkeeping) is not in the merged tree.
         crate::alloca::rewrite_raw(data);
-        crate::varargsave::strip(data);
+        // With `vastart` off nothing folds the prologue later: `varargsave`
+        // replaces the save area at once.
+        let without_vastart = !data
+            .get_arch()
+            .unlace_options
+            .get::<crate::vastart::VaStartRewrite>()
+            .0;
+        crate::varargsave::strip(data, without_vastart);
         crate::vaargconst::rewrite(data);
         crate::vaargaapcs::rewrite(data);
         crate::x87emptyreturn::capture(data);
@@ -206,6 +213,10 @@ impl Action for ActionStartCleanUp {
     }
     fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
         unlace_middle::debug_assert_settled!(data, Dataflow);
+        crate::vastart::replace_save_area(data);
+        if data.has_restart_pending() {
+            return 0;
+        }
         data.start_clean_up();
         0
     }
@@ -666,18 +677,27 @@ impl Action for ActionVarnodeProps {
                             .litpool_const_contains(v.get_offset(), vn_size as u32)
                     });
                 // (unlace `floatpoolconst`) A floating-point literal the compiler
-                // parked in read-only data, read only as a float operand.
+                // parked in read-only data, read only as a float operand, unless
+                // a type-locked symbol (a declared or asserted table) names it.
                 let floatpool_fold = is_read_only
                     && !cachereadonly
                     && !dynreloc_fold
                     && !litpool_fold
-                    && crate::floatpoolconst::read_only_as_float(data, vn, vn_size);
+                    && crate::floatpoolconst::read_only_as_float(data, vn, vn_size)
+                    && !data.vbank().get(vn).is_some_and(|v| {
+                        data.get_arch()
+                            .query_container_global(v.get_addr(), vn_size, &data.vn_use_point(vn))
+                            .is_some_and(|g| g.is_type_locked())
+                    });
                 // A loader-resolved external reference's symbolic identity
                 // outranks every policy for folding its on-disk bytes.
                 if !is_external_ref
                     && (cachereadonly || dynreloc_fold || litpool_fold || floatpool_fold)
                     && is_read_only
                 {
+                    if floatpool_fold && !cachereadonly {
+                        crate::floatpoolconst::drop_return_guards(data, vn);
+                    }
                     if data.fillin_read_only(vn).unwrap_or(false) {
                         self.base.count += 1;
                     }

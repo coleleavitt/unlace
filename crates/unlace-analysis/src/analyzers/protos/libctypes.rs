@@ -25,8 +25,10 @@
 //!
 //! The shells are nevertheless kept INCOMPLETE (`flags::type_incomplete` is
 //! passed back through `set_fields_struct_raw`, which re-ORs it), so the `.h`
-//! emitter prints `typedef struct FILE FILE; /* opaque */` with no body rather
-//! than a struct with a width and no members.
+//! emitter prints `typedef struct FILE FILE; /* opaque */` and no members rather
+//! than invented ones. Because the width is known, it follows that line with a
+//! storage-only body (`unsigned char _opaque[N]` at the shell's alignment,
+//! `printc::compose_opaque_storage_body`), so a local of the type has a size.
 //!
 //! The widths are the glibc **x86-64** ones, and a width is a claim about the
 //! caller's frame as well: a named pointer handed a frame object's address grows

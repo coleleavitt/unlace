@@ -9,6 +9,7 @@ pub mod archstate;
 pub mod avxintrin; // (unlace `avxintrinsics`) Intel intrinsic names for the SLEIGH AVX user-ops
 pub mod block;
 pub mod budget;
+pub mod builtinframe; // (unlace `repstring`) the frame buffers a copy or fill builtin covers
 pub mod calleefacts;
 pub mod capability;
 pub mod checkedarena;

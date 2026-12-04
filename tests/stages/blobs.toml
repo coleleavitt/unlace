@@ -19,8 +19,10 @@
 # (PNG 69 bytes, GIF 47, JPEG 331, zip 297, gzip 86); `broken` is the PNG cut
 # before its IEND chunk.
 #
-# Two passes. Off: #1 the PNG is a bare address (`0x3c0` has the mask-like bit
-# pattern `dataret` leaves an integer) and #2 the zip a plain data address,
+# Two passes. Off: #1 the PNG is the address of unnamed data at the integer
+# type the function returns (`0x3c0` has the mask-like bit pattern `dataret`
+# leaves an integer, but the PIC image reaches it RIP-relative, `globalref.rs
+# (rip_word)`) and #2 the zip a plain data address,
 # `&dat_590`. Default: #3-#7 each whole file is returned by name, #8 the
 # functions return a byte pointer, #9 the truncated PNG stays a plain data
 # address, `&dat_720`, in both passes.
@@ -77,9 +79,9 @@ commands = [
 ]
 
 [[match]]
-name = 'blobs off #1: the PNG is a bare address'
+name = 'blobs off #1: the PNG is the address of unnamed data'
 count = 1
-regex = '^  return 0x3c0;$'
+regex = '^  return \(unsigned long\)&dat_3c0;$'
 
 [[match]]
 name = 'blobs off #2: the zip is a data address, not a file'

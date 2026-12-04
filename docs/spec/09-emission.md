@@ -591,7 +591,12 @@ representation in C (`aggregatecast.rs`). Emission uses a union compound
 literal with the actual declared source and destination types, evaluating the
 source once. Both types and both varnodes must have the same positive size;
 field accesses use their field type. Numeric floating-point conversion opcodes,
-incomplete records, arrays, and unequal widths are excluded. Recursive layout
+incomplete records, arrays, and unequal widths are excluded, except sixteen
+raw bytes (an array of `undefined1`, `aggregatecast.rs (raw_bits)`). That is
+the factory's type for a 16-byte integer form such as `ZEXT816(0)`, whose value
+is an `unsigned __int128`, so the union names that type for that side: a pair of
+doubles returned in `xmm0:xmm1` prints as `((union { unsigned __int128 from;
+unlace_complex_double to; }){ .from = ZEXT816(0) }).to`. Recursive layout
 checks exclude padding, bitfields, and unions with shorter members; aggregate-typed
 constant inputs are also excluded.
 The operation's input-facing or definition-facing type must itself be an
@@ -717,6 +722,65 @@ unknown-bytes type, such as Rust's `*mut u32`): with `realtypes` off in C the
 pointee prints as `xunknown4`, upstream's bit copy, and the store keeps
 upstream's text. A float narrower than C's `float` (a half float) has no C type
 to point at and is left alone. This is a correctness fix with no option.
+
+**An address a RIP-relative instruction reaches (unlace).** In a
+position-independent x86-64 image (`ArchContext::image_pic_x86_64`) the code has
+no other way to hold its own data's addresses than `lea X(%rip)`: a
+pointer-width integer constant in program data that some instruction of the
+function reaches RIP-relative, and that the reading instruction does not spell
+outright, is that address whatever reads it — a compare, a sum, a return — and
+prints `(T)&dat_<addr>` at the constant's own integer type
+(`globalref.rs (rip_targets, rip_word)`). `rip_targets` reads each basic
+block's original instruction bytes, which keep the `lea` a folded constant came
+out of, and takes every 4-byte window as a displacement from an instruction end
+0, 1, 2 or 4 bytes past it (an immediate may follow the displacement). gcc torture
+20021015-1's `*nextPtr != g_list` printed `*a4 != 0x4010`, which compiles to a
+compare with the number. An address whose value, followed through joins,
+copies and constant steps, is compared with a constant no instruction reaches
+RIP-relative stays a number with it (`globalref.rs (compared_with_number)`):
+gcc folds a loop's end into `lea 0x208(%rax),%rcx` after `lea bad_addr(%rip),%rax`,
+and naming the start alone made builtin-prefetch-6's `v1 = (long)&dat_4060; do
+v1 += 8; while (v1 != 17000);` loop forever. Of the 221 gcc torture and LLVM
+SingleSource functions this changes, 118 go from failing to passing their
+tests and none from passing to failing.
+
+**An array-typed global read as a value (unlace).** A whole read of unnamed data
+whose varnode is typed as an array prints `*(T *)dat_<addr>`, `T` the unsigned
+integer of the read's width (`unsigned __int128` for 16 bytes): an array name in C
+is its address (`printc/symbols.rs (array_value_pointer)`). clang's
+`xorps dat_5030(%rip),%xmm0` in linpack's `dmxpy` printed `v ^= dat_5030` against
+`extern char dat_5030[16];`.
+
+**No cast to an array type (unlace).** C has no conversion to an array type,
+so a cast whose type is an array is not printed in C
+(`printc/casts.rs (push_cast_open)`): the value keeps the type it has. clang
+-O0 initializes gcc torture pr42142's `int end[2] = { 10, 10 }` with one 8-byte
+load from `.rodata`, which printed `*(unsigned long *)&v1 = (int[2])dat_2004;`;
+strlen-5's table copies printed `(char[8])`.
+
+**A NaN with a payload (unlace).** C's `NAN` is the quiet NaN, so a float
+constant whose bits are another NaN (a payload, or an erased-flash
+`0xffffffff`) prints as a reinterpretation of those bits,
+`((union { unsigned int from; float to; }){ .from = 0x7fc00001 }).to`
+(`printc/constants.rs (push_float_ir)`); `NAN` changed them.
+**A pointer step at the element's size (unlace).** In C a `PTRADD` prints
+`&base[index]`, which steps by the size of what `base` points to; when that is
+`void` or a scalar of another size (a `va_list`'s `void *` `overflow_arg_area`
+stepped by a 4-byte element), the base prints through a pointer to the element
+first: the op's own pointer type when its pointee has the element's size, else
+the unsigned integer of that size (`printc/vnpush.rs (ptradd_element_pointer)`).
+`&((void *)ap[0].overflow_arg_area)[2]` stepped 2 bytes in GNU C, not 8. And C
+dereferences no `void *`: a `void *` member a load reads through prints at a
+pointer to what it loads (`printc/partial.rs (typed_pointer_read)`).
+
+**A negative literal past `INT_MAX` (unlace).** C types an unsuffixed hex,
+octal or binary literal above `INT_MAX` that fits 32 bits as `unsigned int`, and
+negating it keeps it unsigned: gcc torture's divconst-2 `quot * (-0x7fffffffL -
+1L)` printed `a2 * -0x80000000`, which C reads as `a2` times +2^31 once the
+literal is converted to `long`, and the recompiled test aborted. A negative
+constant whose magnitude lies in `0x80000000..=0xffffffff` prints in decimal in
+C (`printc/constants.rs (integer_token)`): `-2147483648` is a signed `long` (or
+`long long`), and converts to `int` with the same value where it meets one.
 
 **A signed read of an unsigned-printing expression (unlace).** The `U` suffix
 `mark_explicit_unsigned` gives a constant makes its whole C expression
@@ -2062,6 +2126,28 @@ stores and copies become 292 `memset` and 15 `memcpy` statements, 43 odd-width
 reads become `SUB` intrinsics, and 89 keep the token, each a store of an
 intrinsic's value. Nothing else changes.
 
+C cannot assign an array, so a statement whose destination prints as a whole
+array is a copy of its bytes in C output, whatever `partialaccess` says.
+`printc/ (PrintC::local_array_copy)` handles a local declared as a byte array
+(a vector register typed `char v[16]`): `__builtin_memmove` from the memory a
+LOAD reads, `__builtin_memcpy` from another byte array, or a compound literal
+of the operand's scalar type. `printc/ (PrintC::emit_array_store)` handles the
+rest: a STORE through a pointer to an array of the stored width (`*a3 = x`
+through a `char (*a3)[16]`, `*(char (*)[16])&a0[6] = x`), and an op writing a
+global declared as such an array, of a width C has no scalar for (`char
+dat_4154[16]` written by a 16-byte vector store; a float written into an
+`unsigned char whole[4]` already prints as a float store). Both run after the
+`partialaccess` and `bytearrayc` forms, which keep their own copies
+(`memcpy(&v1,&v2,0x10);`). It prints `memcpy(dst,src,n)` with the exact width: the
+destination is the pointer, or the array's name; the source is a local byte
+array's name, the pointer a LOAD reads, or `&(T){value}`, where `T` is the
+value's own type when C initializes it from the printed value (a scalar of
+that width, a float, an Intel or ACLE vector) and otherwise the unsigned
+integer of the width (`unsigned __int128` for 16 bytes on a 64-bit target, the
+padded types above for odd widths). A call's result, or an intrinsic's whose
+type is not a vector (an opaque `pshufb(...)`), declines and keeps the
+assignment, since no integer type initializes from it.
+
 **Leaves with no Symbol.** Not every leaf has one. When no mapped symbol covers
 the storage the leaf falls through to the upstream `pushUnnamedLocation`
 naming, `printc/ (unlace_unnamed_location_name)`: the register name covering
@@ -2098,8 +2184,15 @@ than a separate `dat_105004` (`tests/stages/mapglobalsyms.toml`). The option
 is off by default because it makes a function's output depend on which
 functions were decompiled before it in the same session. A read that starts at a global data
 Symbol but is wider than it prints the Symbol's name with a leading `_`
-(`_small`, upstream `pushMismatchSymbol`); one that starts inside the Symbol
-prints as unnamed storage. Function Symbols take no part: an import slot named
+(`_small`, upstream `pushMismatchSymbol`) in every language but C; in C that
+identifier is one no header declares, so the read is the Symbol's storage at
+the read's width, `*(int8 *)&small` (`printc/symbols.rs`, both the bound and
+the `naming.rs (global_overlap)` paths): gcc torture strlen-5's 8-byte reads of
+a 6-byte string `s_7b50` printed `_s_7b50`. Such a read is no unnamed data to
+`globalref` (`Direct::unnamed` is false where a data Symbol starts at the read),
+and the printer records the Symbol among the named globals, so the header
+declares `s_7b50` alone. One that starts inside the Symbol prints as unnamed
+storage. Function Symbols take no part: an import slot named
 after its function keeps its plain rendering
 (`tests/stages/mapglobals.toml`).
 
@@ -2583,7 +2676,10 @@ object as a message receiver. With the option on, `PrintC::push_vn_explicit`
 renders a read of a Mach-O import slot whose import is a data object (the slots
 `machodataslots` classifies from the import's mangling, chapter
 [01](01-program-prep.md)) as `&<import>` instead of `dat_<slot>`, named by the same
-`query_function` lookup. A Mach-O function import's slot keeps its name, so a test of
+`query_function` lookup. An ELF `GLOB_DAT` slot of an undefined symbol is such a
+slot too (`elfgotimports` marks it): clang hoists `&stderr` out of a loop as one
+read of the slot, which printed `v6 = stderr_ptr;`, a name no object carries, and
+prints `v6 = &stderr;`. A Mach-O function import's slot keeps its name, so a test of
 a weak function's address still reads the slot. On a Windows PE (the loader's
 `image_windows_user` fact) a function import's IAT slot is read the same way as a data
 import's: MSVC caches an import's address in a register or frame slot before a loop
@@ -2595,6 +2691,15 @@ side effects (`INDIRECT`) and joins (`MULTIEQUAL`); a value the function stored 
 the slot keeps the slot name. So do a read narrower than the slot and a read by an
 operator C does not apply to a pointer (a mask, a shift, a multiply or a division:
 `dat_<slot> | 1`, never `&<import> | 1`); an addition stays `&<import> + 8`.
+
+The import is another image's object, which no header declares, so a
+`decompile-project` export that names it did not compile (`'stderr' undeclared`).
+Each body records the data imports it names this way with the type it gives
+each: the type of the LOAD a read through the slot yields, or the pointee of the
+pointer `&<import>` is. `callprototypes::declarations` adds `T name;` for an
+import with exactly one such type to the body's call declarations, which the
+header declares beside the call targets: `extern FILE *stderr;`. An import read
+at two types, or at none (an `undefined` read, a code type), gets no declaration.
 
 (unlace `neonintrin`, default on) AArch64 Advanced SIMD prints as the ACLE intrinsics of
 `<arm_neon.h>` on the ACLE vector types (`crates/unlace-middle/src/substrate/neonintrin.rs`).
@@ -3560,7 +3665,14 @@ escape string indexed by the parser state, and coreutils `sort` indexes a
 unbounded index declines the literal too. The bound is consulted only for a
 constant `elemptr` itself typed (`Funcdata::unlace_elemptr_typed_constant`): a
 character array another pass already recovered keeps the spelling it had
-(`sort`'s `"CCc"[v21]`, `tar`'s base64 alphabet, `&" %s"[v0]`). A declined
+(`sort`'s `"CCc"[v21]`, `tar`'s base64 alphabet, `&" %s"[v0]`). Any other
+literal, this one's and a read-only character-array symbol's alike, is declined
+when a term of its computed index steps past its last character
+(`elemptr.rs (computed_index_step)`: the largest constant factor of a term of
+the index, `x * 3`, `x << 2` or the `j * 10` of `i + j * 10`, times the element
+size): such an index reads the rows of a table, never the literal. gcc torture's `static const char a[2][3] = { "1", "12" }`
+read as `strlen(a[v1])` printed `strlen(&"1"[(long)dat_4010 * 3])`, which a
+recompiled program reads past the two-byte literal. A declined
 literal falls through to the address, and so to the array name `globalref` gives
 it (§9.9). A constant whose character-pointer type comes from `elemptr` alone —
 it reaches, through copies and merges, a pointer the rule typed or a callee's
@@ -3568,7 +3680,7 @@ parameter the rule typed and stated, and nothing reads it as a C string — neve
 prints as a literal (`elemptr.rs (reaches_element_pointer)`, 05-types
 §5.2): the reader indexes the bytes and may take more than a literal ending at
 the first zero byte holds. The upstream symbol path (a read-only character-array symbol) does
-not consult the bound.
+not consult the bound, only that step.
 
 **A character pointer the probe declines is still an address.** When the bytes
 at a `char *` constant do not decode as a string — the GB18030 quote glyphs
@@ -4516,8 +4628,15 @@ compiles":
   self-referential or mutually recursive pointer field. unlace instead emits a
   `typedef struct <n> <n>;` tag+typedef forward declaration for every
   struct/union up front, then the bodies as plain `struct <n> { … };` in
-  dependency order; an incomplete (field-less) struct emits *only* the
-  forward declaration, annotated `/* opaque */`.
+  dependency order; an incomplete (field-less) struct emits the forward
+  declaration, annotated `/* opaque */`, and no members. When it still carries
+  a width above 1 (a `libctypes` shell, chapter [01](01-program-prep.md)) and
+  no complete definition of the name is printed, a storage-only body follows,
+  `struct <n> { unsigned char _opaque[N]; } __attribute__((aligned(A)));`
+  (`printc/ (compose_opaque_storage_body)`), so a local of that type has a size
+  (`re_pattern_buffer preg;` failed with "storage size of 'preg' isn't known").
+  A width of 0 (a DWARF forward declaration) or 1 (`DIR`'s placeholder) is no
+  width, and those keep the forward declaration alone.
 - **Explicit padding fields.** Struct field-offset gaps and trailing padding
   (the field extents vs `get_size()`) render as `undefined1 _pad<hexoff>[N];`
   members, so `sizeof(struct <n>)` under a recompile matches the decompiler's
@@ -4553,10 +4672,18 @@ after it fails too. `crates/unlace-console/src/project.rs
 is one of the header's typedef names (`project.rs (typedef_names)`) has its
 prototype emitted as a comment carrying the full signature, instead of as a
 declaration. The type is what every other signature in the file depends on; the
-suppressed prototype is one line, and it is still printed. The rule is the
-header's alone: the body still spells a call to such a function and a cast to
-such a type with the one name they share, so the exported `.c` keeps the clash
-the header sheds.
+suppressed prototype is one line, and it is still printed. The body still spells
+a call to such a function and a cast to such a type with the one name they
+share, so for a call target the export does not define, the header declares the
+function under another name the linker resolves to the original symbol and
+sends the body's calls to it with a function-like macro (`project.rs
+(calls_through_label)`): `extern int unlace_fn_stat(char *,stat *)
+__asm__("stat");` and `#define stat(...) unlace_fn_stat(__VA_ARGS__)`. A
+function-like macro is expanded only before `(`, so `stat *` stays the type and
+`stat(file, &buf)` calls `stat`. Before it, every coreutils function that called
+`stat` or `sigaction` and carried the struct failed to compile (`expected
+expression before 'stat'`); of the 21, 18 now pass their tests. A function the
+export defines under a type's name keeps the comment.
 
 **The prototype — one token stream, two documents.** The prototype segment of
 §9.2's document walk was extracted verbatim into `printc/
@@ -4609,13 +4736,31 @@ than from a later `<math.h>`.
 the printer falls back to for an op with no C spelling, each named with its
 operand sizes (`castctx.rs (func_operator_name)`): `CONCATab(h,l)`,
 `SUBab(x,off)`, `ZEXTab(x)`, `SEXTab(x)`, `CARRYa(x,y)`, `SCARRYa(x,y)` and
-`SBORROWa(x,y)`, for sizes 1 to 8 and 16 (a form with a value of 9 to 16
-bytes only where the compiler has `unsigned __int128`). Each operand is read
+`SBORROWa(x,y)`, for sizes 1 to 16 (a form with a value of 9 to 16
+bytes only where the compiler has `unsigned __int128`). A `CONCAT` name with
+two readings among those sizes (`CONCAT115` is 1 over 15 bytes and 11 over 5)
+is printed and defined with the widths apart, `CONCAT1_15` and `CONCAT11_5`
+(`castctx.rs (concat_name)`); a vector a body builds a byte at a time needs
+`CONCAT1_11` to `CONCAT1_15`. Each operand is read
 as its bits at its own width: a wider C value (an `undefined3` held in an
 `unsigned int`, a sign-extended `char`) gives only its own bytes, and a
 `float` or `double` operand (`CONCAT44(v17,v18)` of two float lanes) gives
-its encoding, not its value converted to an integer. Without them a body
+its encoding, not its value converted to an integer. `UNLACE_BITS` writes its
+operand once, into a local of a GNU statement expression: the helpers nest
+sixteen deep in such a vector, and an operand written three times per level
+grew past what the preprocessor finishes. Without them a body
 that prints `return CONCAT31((undefined3)(v >> 8),v <= 1);` did not compile.
+`decompile_drive.rs (RECOMPILE_BIT_BUILTINS)` defines the bit and string
+helpers the printer names for user ops and p-code ops C has no operator for,
+each reading its operand once and at the operand's own width (`sizeof` on the
+copy, the bits masked to it, so a negative `int` is 32 bits): `bswap(x)`
+reverses the bytes, `ctz(x)` and `LZCOUNT(x)` count trailing and leading zero
+bits (the width for zero, as `tzcnt` and `lzcnt` give), `POPCOUNT(x)` the set
+bits, `rotl(x, n)` rotates left; `builtin_strncpy` is the compiler's
+`strncpy`, and `invalidInstructionException()` (a `ud2`) traps. Undeclared,
+gcc torture's `bswap`, `ctz`, `LZCOUNT`, `rotl` and `builtin_strncpy` bodies
+failed to compile (`implicit declaration of function`), 103 of them where IDA's
+compiled.
 An x86 target's prelude includes `<immintrin.h>`, and an AArch64
 target's `<arm_neon.h>`, each only on a host of that family, so a fused
 vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are
@@ -4642,7 +4787,42 @@ argument's type, and the type of the result of the first call that has one,
 or `void`), so every call of it in one function declares the same thing. Calls in
 two functions can still recover different prototypes; the header then has a
 comment for the name instead of an `extern`. A header that also prints that
-function's own prototype keeps it instead.
+function's own prototype keeps it instead. Any other named callee nothing locked (an import no table declares,
+or a function the export did not decompile) is declared with unknown
+parameters, `T name(UNLACE_ANY_ARGS);` (`unprototyped_declaration`), `T`
+being the type the call's result has there: its parameters are unknown, and
+another call site may pass other arguments. The prelude defines
+`UNLACE_ANY_ARGS` (`decompile_drive.rs (RECOMPILE_ANY_ARGS)`) as nothing
+before C23, where `T name();` leaves the parameters unspecified (so calls
+with different arguments compile) and `(...)` alone is an error, and as `...`
+from C23 on (`__STDC_VERSION__ > 201710L`, which also
+takes a compiler's `-std=c2x`), where `()` means `(void)`. The
+header (`project.rs (build_header_with_names)`) drops such a declaration when
+any function declares the name with a prototype, and of several that differ
+only in the result keeps a non-`void` one, so a body that reads the result
+compiles. Where bodies read the result at two non-`void` types, the first in
+sorted order is kept, and a body that reads it at the other type may need a
+conversion it does not print.
+
+A function the body names only as a value (`qsort(a, n, 4, sub_11b0)`, a
+`PTRSUB(spacebase, entry)` linked to a function Symbol) is no call target, and
+no header declares it either (`callprototypes.rs (function_values)`). It is
+declared with its Symbol's prototype when that is locked, else with the
+prototype of the locked function-pointer parameter it is passed to (qsort's
+`int (*)(const void *, const void *)`), so the argument has that parameter's
+own type, else as `int name(UNLACE_ANY_ARGS);`, the declaration C gives a
+function it has not seen (`function_value_declaration`).
+
+An ELF import stub (a `.plt`-family entry the loader named after the import
+its GOT slot is bound to, `ConsoleProgram::is_import_stub`) is not defined by
+a project export: `project.rs (decompile_pulled)` prints a comment in its
+place and gives it no prototype, and the header lists it as not defined in
+this project. Its body is only the jump on to the library, so the prototype
+recovered from it takes no parameters; as a definition under the import's
+name it declared every call to the import as taking none (`too many
+arguments to function 'g_set_prgname'; expected 0, have 1`) and would replace
+the library function at link time. The calls to it are declared from their
+call sites as above.
 
 The non-printer half of
 the export (section enumeration, one-instruction disassembly, raw image
@@ -4820,7 +5000,8 @@ function that never names it.
 `printc/ (render_type_definitions)` §9.7 builds the export's `.h` type block
 with, so a preamble line and a header line for one type are the same line: the
 forward-declaration block first, then bodies, an incomplete struct printing as
-`typedef struct FILE FILE; /* opaque */`, a padding gap as `undefined1
+`typedef struct FILE FILE; /* opaque */` (plus its storage-only body when it
+has a width), a padding gap as `undefined1
 _pad<hexoff>[N];`. It is emitted as whole lines rather than tokens, before
 `begin_function`, because a type definition has no `PcodeOp` or `Varnode` for
 the markup back-end to bind to. A `unlace decompile-project` export therefore
@@ -4912,8 +5093,11 @@ zero-filled data is a place a program object can live; code is not, a TLS
 template is not (its addresses are offsets, not run-time locations), and
 neither are the tables the toolchain and the run-time loader own even when
 their kind says data — `.got`, `.plt`, `.eh_frame`, `.gcc_except_table`,
-`.interp`, `.dynamic`, the PE import/export/exception/relocation directories,
-the Mach-O symbol-pointer and unwind sections. The merged ranges reach the
+`.interp`, `.dynamic`, lld's `.relro_padding` (the zero-filled tail it pads
+the RELRO segment to a page with, where an integer argument such as curl's
+option `0x2712` would otherwise name a global), the PE
+import/export/exception/relocation directories, the Mach-O symbol-pointer and
+unwind sections. The merged ranges reach the
 engine as `infra/architecture.rs (Architecture::globalref_ranges)`, installed by
 the object bootstrap beside the `litpoolconst` ranges; every path without a
 section table leaves them empty, so the rule is inert for the XML datatest
@@ -4937,13 +5121,19 @@ once when its document starts, and records three facts:
 every range (a pointer-typed `0x1`, `0xffffffff` or `-1` is not an address, and
 is 21% of the corpus's constant casts); when a global Symbol already covers it
 (that is `ActionConstantPtr`'s case, and minting a second name would collide);
-when the same function reads the value as a number; when it uses the address at
-two different pointed-to types; when it also reads or writes the storage
+when the same function reads the value as a number; when it also reads or writes the storage
 directly at another start, width or type — `sigemptyset((sigset_t
 *)0x2b460)` beside `v2[1] = (void *)dat_2b460;` in `ls` would declare a
 `sigset_t` the next statement reads as a pointer, and a direct `int` read beside
 an `unsigned int *` use would change what a compare on the direct read means once
-the header declares the global; and for a pointer to code. An `undefinedN` direct
+the header declares the global; and for a pointer to code. A refused
+constant at the start of storage the function also reads or writes directly
+casts that global's address, not the bare number:
+`put((struct_0 *)&dat_30004060)` beside `v1 = dat_30004060;`
+(`globalref.rs (Plan::accesses_directly)`). The header declares the name for
+the direct access anyway, and a bare address is wrong wherever the image is not
+loaded at its link address, as in a PIE (gcc torture's `20051110-2`:
+`((char *)0x4018)[v2]` beside `dat_4018 = ...` crashed). An `undefinedN` direct
 read is accepted against an unsigned integer of the same size, since that is the
 C type the export's prelude defines it as, and an unknown read or pointee is
 the same object as the type the surface declares it as (`spelled_alike`: a
@@ -4955,6 +5145,81 @@ or store into `void *` storage and an equality test against another `void *`, an
 does not for a compare against a pointer of another type. An address the function only ever
 uses through `void *` is declared at the one type it reads the storage at
 directly (`Plan::direct_type_at`), or as the unknown byte.
+
+**A narrow read of a wider global.** One unnamed integer a function reads at a
+narrower width than it stores it at (clang's `mov eax,[b]; and eax,[c];
+mov [b],rax` for `uint64_t b; b &= c;`) printed `dat_4018` at both widths,
+which the header cannot declare (it is read at two types). On a little-endian
+image the narrow read is the low bytes of the wide object, so
+`globalref.rs (Plan::widened)` names the wide one, `direct_objects` reports only
+it, and the printer casts the read (`printc/symbols.rs (narrow_global_read)`):
+`dat_4018 = (unsigned long)((unsigned int)dat_4018 & dat_4050);`, as Ghidra
+prints it. Every direct access over the wide object must start at its address
+and be unnamed integer storage, and every narrower one must only be read (a phi,
+an INDIRECT or a truncation of the same storage is not a store): a narrow store
+is not a cast. A big-endian image or a float read keeps both widths.
+
+**An access printed at no type of its own.** gcc -O2's `t->link = tasklist; ...
+tasklist = t;` reads the global into an `undefined8` varnode the body prints only
+as `v1 = (unsigned long)dat_4090;`, and the store is `unsigned long *`; each call
+and store between them also carries the `undefined8` value along through
+INDIRECTs that print nothing. The header saw `dat_4090` at two types and declared
+neither. `globalref.rs (untyped_access)` marks a direct access the body never
+stores and reads only through INDIRECTs, phis and explicit integer or pointer
+casts of its width, and `direct_objects` drops it when the function also has an
+integer or pointer access of the same start and width that is not such an access
+(`Plan::typed_elsewhere`). The cast compiles against that declaration and keeps
+its bits (an integer-to-pointer cast of one width does not change them). Beside
+a float or record access, or alone, the untyped access is still reported.
+
+**Two pointed-to types.** An address the function uses at two pointed-to
+types says nothing about the object behind it: clang -O3 passes a `static
+char result[100]` to `__strcpy_chk` as `char *` and walks it as `unsigned char
+*`. It is declared like a `void *` use, at the one type the function reads the
+storage at directly or as the unknown byte, and each reader whose pointed-to
+type is not that one casts the address: `__strcpy_chk((char *)&dat_4020,a0,100)`
+beside `v2 = (unsigned char *)&dat_4020;` (`Plan::decide` returns the cast).
+Before, both kept the bare number, which a recompiled PIE dereferences at the
+link address and crashes.
+
+**A data address stored as a word.** `ActionConstantPtr::isPointer` also lets
+a constant a COPY moves be a pointer, once a Symbol covers it. A stripped image
+has no Symbol, so an integer constant of pointer width that a STORE writes
+(`*a6 = 0x39800;` through an `unsigned long *` out-parameter) or a COPY writes
+into a global (`dat_4028 = 0x4038;`, gcc's `p = &c;`) stayed a number. When the
+value lies in program data, passes `isPointer`'s mask filter (`bit_transitions
+>= 3`), is not type-locked, and the function never reads it as a number
+(`globalref.rs (stored_word)`), it names the data behind a cast to its own
+integer type, `*a6 = (unsigned long)&dat_39800;`, so the stored word keeps its
+type and value (`Plan::decide_stored_word`). The object is declared like a
+`void *` use, or at the type a pointer reader of the same address names. A copy
+into a register or a local is not such a store, since the value may go on to
+arithmetic there. In a position-independent x86-64 image (`Architecture::
+image_pic_x86_64`) a constant the instruction spells outright, as an immediate
+or a displacement, is a number (`globalref.rs (spelled_in_pic)`): the code
+reaches its own data RIP-relative, and Stanford's `seed = 74755L`
+(`movq $0x12403,seed(%rip)`) would otherwise name a `.bss` object. The same
+fact holds in `ActionConstantPtr::isPointer` (`coreaction_render.rs
+(is_pointer)`) for a constant read where its instruction spells it, so it is
+no pointer at all: gcc links `.init` at 0x1000, and clang's `return 4096;` and
+`while (p[n] != 4096)` printed `return _DT_INIT;` and `!= _DT_INIT`, the
+single-bit escape for an exact function entry taking the number for `_init`. The same
+holds for an argument to a callee whose prototype
+nothing states (`isPointer`'s CALL arm): its recovered parameter is an integer
+only because the callee's own recovery saw a register, and gcc's `wrap(&G, ..)`
+printed `sub_1169(a0,0x4018)`, a number a recompiled PIE passes unrelocated;
+it prints `sub_1169(a0,(unsigned long)&dat_4018)`. A callee with a locked
+prototype (a header's, a library's) keeps the type it states.
+
+**The end of a table.** A loop that walks a table with a pointer stops at the
+address one past its last entry, `while (v16 != (unsigned long *)0x3d28)` for a
+13-entry table at 0x3cc0 in g++ -O1. That address belongs to no object and may
+lie outside program data (here in `.dynamic`). A pointer-typed constant that an
+equality or ordering compare tests against a pointer that walks, through joins,
+copies, casts and constant steps, from a single named start of the same
+pointed-to type is that start plus an element count, when it lies above the
+start by a whole number of elements and at most 64 KiB past it:
+`v16 != &dat_3cc0 + 0xd` (`Plan::decide_end_pointer`).
 
 **The declaration.** `decompile_drive.rs (extract_global_objects)` reads back
 off the printer, after `print_c`, every address the function named and every
@@ -5060,6 +5325,12 @@ function whose reads all accept any integer declares the symbol's type as a
 placeholder that yields to the integer type the other functions agree on;
 disagreeing types, or a placeholder against a pointer or float, are reported
 as read at two types and left undeclared, the existing rule for `dat_<addr>`.
+An unnamed object every direct access reads at one width, as an integer of
+either signedness or as a truth value (`bool`), is one object C converts
+between, and is declared once at the integer (`project.rs
+(global_declarations)`, `is_bool`): coreutils `tail`'s `dat_1a020 = v4 ==
+0x6e;` beside a `char` read of the same byte was left undeclared, and the
+function did not compile.
 
 The header exporter diagnoses one name at multiple addresses and multiple names
 sharing one address instead of silently combining or splitting their storage.
@@ -5079,9 +5350,14 @@ each function body, so the same collision checks apply regardless of arrival
 order. A header built without complete body evidence keeps the diagnostic.
 With `globalref`
 on, a native `void *` constant into a complete mapped object is rendered relative
-to its base, including interior field addresses. Requesting type definitions
-(`structdefs on` or the shared header of a C project export) extends this to
-typed object pointers. An explicit cast retains
+to its base, including interior field addresses, and so is a constant pointer to
+a scalar (an integer, `bool` or float), which needs no type definition to read:
+`a0 == (char *)((unsigned char *)&s_4010 + 0x4)` for `a == temp+4`. A call
+argument is left out of the scalar case: a `char *` into read-only text there
+is mostly a tail-merged literal (`nanf("")` pointing at the end of `"%f\n"`),
+not an offset into the string whose symbol covers it. Requesting
+type definitions (`structdefs on` or the shared header of a C project export)
+extends this to every typed object pointer. An explicit cast retains
 the requested pointee type, even when a byte array owns the storage. Function
 pointers keep their separate rendering. Loader metadata remains numeric: only
 addresses in the loader’s program-data ranges can name relocated objects. This
@@ -6962,7 +7238,6 @@ the error. With the option off, output is byte-identical to before. The option i
 judgement call (readable partial output versus an empty body), so it ships default off;
 its catalog row is `crates/unlace-decomp/phases.toml` and its dispatch is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
-||||||| 61aaf45f72
 
 ## (unlace) Synthetic local renumbering (`renumberlocals`) -- `option renumberlocals`, default off
 

@@ -2579,6 +2579,7 @@ impl Funcdata {
             || (self.hooks().callresultuse_scoring_return)(self, opmatch, invn);
         let result_argument = (self.hooks().callresultuse_scoring_argument)(self, opmatch, invn);
         let call_return = (self.hooks().exclusivecallret_applies)(self, opmatch, trial);
+        let returned_phis = self.returned_phis(opmatch, trial.get_slot());
         let mut reached_match = false;
         let mut i = 0;
         while i < varlist.len() {
@@ -2731,6 +2732,14 @@ impl Funcdata {
                             if o.get_in(trial.get_slot()) == Some(vn) {
                                 continue;
                             }
+                            // (unlace) Nor is another returned register computed
+                            // from this value only in a later loop iteration: a
+                            // loop's accumulator crosses the back edge into the
+                            // temporary that adds the next term, which the exit
+                            // also returns.
+                            if (cur_flags & traverse_flags::backedge) != 0 {
+                                continue;
+                            }
                         } else if active_output
                             && o.get_in(0) != Some(vn)
                             && !TraverseNode::is_alternate_path_valid(
@@ -2746,10 +2755,12 @@ impl Funcdata {
                         }
                         res = false;
                     }
-                    OpCode::CPUI_MULTIEQUAL
-                    | OpCode::CPUI_INT_SEXT
-                    | OpCode::CPUI_INT_ZEXT
-                    | OpCode::CPUI_CAST => {}
+                    OpCode::CPUI_MULTIEQUAL => {
+                        if self.enters_by_back_edge(op, vn) && !returned_phis.contains(&op) {
+                            cur_flags |= traverse_flags::backedge;
+                        }
+                    }
+                    OpCode::CPUI_INT_SEXT | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_CAST => {}
                     OpCode::CPUI_PIECE => {
                         if o.get_in(0) == Some(vn) {
                             if (cur_flags & traverse_flags::lsb_truncated) != 0 {
@@ -2842,6 +2853,57 @@ impl Funcdata {
             }
         }
         res && (!by_merge || reached_match)
+    }
+
+    /// (unlace) The MULTIEQUALs the RETURN `opmatch` reads at `slot` through
+    /// COPYs and other MULTIEQUALs. A walk that enters one of these by a back
+    /// edge reaches the returned value itself, in the iteration that returns
+    /// it: gcc -O2 loads the next table term into `rdx` at the bottom of the
+    /// loop, the head merges it, and the exit returns that merge beside the
+    /// sum it fed.
+    fn returned_phis(&self, opmatch: OpId, slot: i32) -> Vec<OpId> {
+        let mut phis = Vec::new();
+        let Some(m) = self.obank().get(opmatch) else {
+            return phis;
+        };
+        if m.code() != OpCode::CPUI_RETURN {
+            return phis;
+        }
+        let mut todo: Vec<VarnodeId> = m.get_in(slot).into_iter().collect();
+        while let Some(vn) = todo.pop() {
+            let Some(def) = self.vbank().get(vn).and_then(|v| v.get_def()) else {
+                continue;
+            };
+            let Some(d) = self.obank().get(def) else {
+                continue;
+            };
+            match d.code() {
+                OpCode::CPUI_MULTIEQUAL if !phis.contains(&def) => {
+                    phis.push(def);
+                    todo.extend((0..d.num_input()).filter_map(|k| d.get_in(k)));
+                }
+                OpCode::CPUI_COPY => todo.extend(d.get_in(0)),
+                _ => {}
+            }
+        }
+        phis
+    }
+
+    /// (unlace) Does `vn` enter the MULTIEQUAL `op` along a loop back edge: an
+    /// in-edge whose source block the MULTIEQUAL's block dominates?
+    fn enters_by_back_edge(&self, op: OpId, vn: VarnodeId) -> bool {
+        let Some(o) = self.obank().get(op) else {
+            return false;
+        };
+        let Some(head) = o.get_parent() else {
+            return false;
+        };
+        let block = self.bblocks_ref().block(head);
+        (0..o.num_input()).any(|k| {
+            o.get_in(k) == Some(vn)
+                && k < block.size_in()
+                && self.bblocks_ref().dominates(head, Some(block.get_in(k)))
+        })
     }
 
     /// Test whether a Varnode's data-flow ancestry makes it a realistic

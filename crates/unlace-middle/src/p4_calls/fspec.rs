@@ -1410,6 +1410,14 @@ pub struct ParamActive {
     /// recovery, with the register-gap tolerance enabled?  Set by
     /// `ActionInputPrototype`; see [`crate::p4_calls::inputparamgap`].
     own_input_gap: bool,
+    /// (unlace) `inputparamgap`: does the function's own model pass nothing
+    /// but arguments above the return address (System V x86-64 C), so a stack
+    /// slot the body reads before writing is a parameter?
+    own_stack_args: bool,
+    /// (unlace) `inputparamgap`: does the body read a float or double from
+    /// one of those stack slots? C passes such a parameter on the stack only
+    /// once every vector argument register holds an earlier one.
+    float_stack_args: bool,
     /// (unlace) `stackarggap`: may an UNREFERENCED argument register end this CALL
     /// SITE's argument list when the next slot is on the stack?  Set by
     /// `ActionActiveParam`; see [`crate::p4_calls::stackarggap`].
@@ -1454,6 +1462,8 @@ impl ParamActive {
             join_reverse: false,
             vararg_stack_split: false,          // (unlace) varargstackargs
             own_input_gap: false,               // (unlace) inputparamgap
+            own_stack_args: false,              // (unlace) inputparamgap
+            float_stack_args: false,            // (unlace) inputparamgap
             stack_arg_gap: false,               // (unlace) stackarggap
             forwarded_neutral: None,            // (unlace) passthrough
             callee_reads_registers: false,      // (unlace) calleereginputs
@@ -1587,6 +1597,30 @@ impl ParamActive {
     /// site's trials keep the upstream chain rule.
     pub fn set_own_input_gap(&mut self, val: bool) {
         self.own_input_gap = val;
+    }
+
+    /// (unlace) `inputparamgap`: is a stack slot these own input trials read a
+    /// parameter as surely as a register is?
+    pub fn is_own_stack_args(&self) -> bool {
+        self.own_stack_args
+    }
+
+    /// (unlace) `inputparamgap`: record that the function's model passes
+    /// nothing but arguments above the return address.
+    pub fn set_own_stack_args(&mut self, val: bool) {
+        self.own_stack_args = val;
+    }
+
+    /// (unlace) `inputparamgap`: does a stack parameter of the function's own
+    /// read a float or double?
+    pub fn is_float_stack_args(&self) -> bool {
+        self.float_stack_args
+    }
+
+    /// (unlace) `inputparamgap`: record that a stack parameter reads a float
+    /// or double, so the float argument registers before it are filled.
+    pub fn set_float_stack_args(&mut self, val: bool) {
+        self.float_stack_args = val;
     }
 
     /// (unlace) `stackarggap`: may an unreferenced argument register end this call
@@ -3851,6 +3885,18 @@ impl ParamListStandard {
                 trial_start[i + 1],
                 group_start[i],
             );
+        }
+        // (unlace `inputparamgap`) A float or double C passes on the stack
+        // follows a full set of float argument registers: each one fills.
+        if active.is_float_stack_args() {
+            for i in 0..active.get_num_trials() {
+                if active.get_trial(i).get_entry().is_some_and(|e| {
+                    self.entry[e].get_type() == type_class::TYPECLASS_FLOAT
+                        && self.entry[e].is_exclusion()
+                }) {
+                    active.get_trial_mut(i).mark_active();
+                }
+            }
         }
         for i in 0..active.get_num_trials() {
             if active.get_trial(i).is_active() {

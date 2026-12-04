@@ -221,6 +221,22 @@ impl PrintC {
         let force_unsigned = force_unsigned && !signed_render;
         let (print_negsign, val, display_fmt) =
             resolve_integer_format(val, sz, sign, display_fmt_in, force_hex, force_dec);
+        // (unlace) C types an unsuffixed hex, octal or binary literal above
+        // INT_MAX that fits 32 bits as `unsigned int`, and negating it stays
+        // unsigned: `quot * -0x80000000` multiplies by +2^31 once the operand
+        // is converted to `long`. The decimal literal is a signed `long` (or
+        // `long long`), so a negative magnitude in that range prints in decimal.
+        let display_fmt = if self.lang().caps.integer_suffixes
+            && print_negsign
+            && (0x8000_0000..=0xffff_ffff).contains(&val)
+            && matches!(
+                display_fmt,
+                display_format::FORCE_HEX | display_format::FORCE_OCT | display_format::FORCE_BIN
+            ) {
+            display_format::FORCE_DEC
+        } else {
+            display_fmt
+        };
         // C++ `push_integer` (printc.cc:1417) gates the wide-char `L` prefix on
         // `doEmitWideCharPrefix()` (always true for PrintC) AND `sz > 1`.  The
         // earlier port passed `false` here, dropping the `L` from a size>1
@@ -381,6 +397,28 @@ impl PrintC {
                 self.push_go_call(&format!("math.Float{}frombits", sz * 8), op);
                 self.push_atom(&Atom::syntax(
                     format!("0x{val:x}"),
+                    TagType::Syntax,
+                    crate::printlanguage::SyntaxHighlight::const_color,
+                ));
+                return;
+            }
+        }
+        // (unlace) A NaN other than the quiet one `NAN` spells keeps its bits: a
+        // payload, or an erased-flash `0xffffffff`, printed `NAN` changed them.
+        if self.out_lang == crate::lang::OutLang::C
+            && matches!(sz, 4 | 8)
+            && let Some(format) = arch.translate().get_float_format(sz)
+            && format.get_host_float(val).1 == floatclass::nan
+        {
+            let (quiet, int, float) = if sz == 4 {
+                (0x7fc0_0000u64, "unsigned int", "float")
+            } else {
+                (0x7ff8_0000_0000_0000u64, "unsigned long long", "double")
+            };
+            let magnitude = val & !(1u64 << (sz * 8 - 1));
+            if magnitude != quiet {
+                self.push_atom(&Atom::syntax(
+                    format!("((union {{ {int} from; {float} to; }}){{ .from = 0x{val:x} }}).to"),
                     TagType::Syntax,
                     crate::printlanguage::SyntaxHighlight::const_color,
                 ));

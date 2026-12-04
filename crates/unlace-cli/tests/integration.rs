@@ -628,6 +628,8 @@ mod stack_parameter_lifetimes;
 #[path = "stack_home_aliases.rs"]
 mod stack_home_aliases;
 
+#[path = "array_assign.rs"]
+mod array_assign;
 #[path = "stack_struct.rs"]
 mod stack_struct;
 
@@ -882,6 +884,9 @@ mod float_literal_width;
 #[path = "project_call_declarations.rs"]
 mod project_call_declarations;
 
+#[path = "project_read_only_globals.rs"]
+mod project_read_only_globals;
+
 #[path = "parameter_spill_reuse.rs"]
 mod parameter_spill_reuse;
 
@@ -898,6 +903,9 @@ mod project_function_linkage;
 
 #[path = "aggregate_storage_cast.rs"]
 mod aggregate_storage_cast;
+
+#[path = "global_address_words.rs"]
+mod global_address_words;
 
 #[path = "x87_native_returns.rs"]
 mod x87_native_returns;

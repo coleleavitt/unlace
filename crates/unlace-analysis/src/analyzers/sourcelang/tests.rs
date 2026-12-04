@@ -17,7 +17,22 @@ fn comment_rust_vs_gcc_vs_clang() {
 
     let clang = b"clang version 18.1.3 (1ubuntu1)\0".as_slice();
     assert!(!comment_indicates_rust(clang));
-    assert!(comment_contains(clang, b"clang version "));
+    assert!(comment_names_clang(clang));
+
+    // A distribution's clang puts its vendor first, and the program's clang
+    // record sits beside the `GCC:` one of the crt objects it links.
+    let vendored =
+        b"GCC: (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0\0Ubuntu clang version 14.0.0-1ubuntu1.1\0";
+    assert!(comment_names_clang(vendored.as_slice()));
+    assert!(!comment_names_clang(b"clang version %s\0".as_slice()));
+    assert!(comment_names_clang(
+        b"Android (8490178, based on r450784d) clang version 14.0.6 (https://android.googlesource.com/toolchain/llvm-project 4c603efb0cca074e9238af8b4106c30add4418f6)\0"
+            .as_slice()
+    ));
+    // A program's own message about clang is no toolchain record.
+    assert!(!comment_names_clang(
+        b"error: clang version 18.0.0 or newer required\0".as_slice()
+    ));
 
     // empty / no-comment is not Rust.
     assert!(!comment_indicates_rust(b""));
@@ -379,6 +394,15 @@ fn detects_rustc_from_macho_cstring_signature() {
     assert_eq!(detect_compiler(&file, &bytes), Compiler::Rustc);
 }
 
+/// An Ubuntu clang build: `Ubuntu clang version 14.0.0-1ubuntu1.1` beside the
+/// `GCC: (...)` record of the crt objects it links is clang, not GCC.
+#[test]
+fn detects_vendor_prefixed_clang_beside_a_gcc_record() {
+    let bytes = fixture("castarith_clang_O0_x86_64");
+    let file = object::File::parse(bytes.as_slice()).expect("parse ELF fixture");
+    assert_eq!(detect_compiler(&file, &bytes), Compiler::Clang);
+}
+
 /// The Mach-O `macho_min.o` object also carries `LC_BUILD_VERSION`.
 #[test]
 fn detects_clang_on_macho_object() {
@@ -392,11 +416,14 @@ fn detects_clang_on_macho_object() {
 /// the `.comment`/`.rdata` seam, a non-ASCII lead and a non-UTF-8 record.
 #[test]
 fn toolchain_record_scan_matches_per_record_predicates() {
-    let blobs: [&[u8]; 14] = [
+    let blobs: [&[u8]; 17] = [
         b"",
         b"\0",
         b"GCC: (GNU) 13.2\0",
         b" \t\nclang version 17.0.1\0",
+        b"Ubuntu clang version 14.0.0\0",
+        b"clang version %s\0",
+        b"error: clang version 18.0.0 or newer required\0",
         b"rustc version 1.80.0 (abc)\0",
         b"GC",
         b"C: (MinGW) 12\0tail",
@@ -413,7 +440,7 @@ fn toolchain_record_scan_matches_per_record_predicates() {
             let joined = [first, second].concat();
             let expected = ToolchainRecords {
                 rust: comment_indicates_rust(&joined),
-                clang: comment_contains(&joined, b"clang version "),
+                clang: comment_names_clang(&joined),
                 gcc: comment_contains(&joined, b"GCC: "),
             };
             assert_eq!(

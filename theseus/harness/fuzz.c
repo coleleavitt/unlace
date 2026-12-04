@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
@@ -54,7 +55,7 @@ struct fz_param {
   int kind;     /* the scalar's kind, or a buffer's element kind (FZ_VOID: bytes) */
   int buffer;   /* a pointer to a buffer, which the function may read and write */
   int constant; /* the buffer's elements are const: a char buffer is an exact string */
-  int elems;    /* a buffer's element count, when not FZ_ELEMS (a pointer to arrays) */
+  int elems;    /* a buffer's element count, when not FZ_ELEMS (a pointer to arrays, or the bytes of FZ_ELEMS structs) */
   int ptrs;     /* the buffer holds FZ_PTRS pointers, each to its own buffer of `kind`, then NULL */
 };
 
@@ -102,6 +103,7 @@ static int fz_has_buffers(void) {
 
 /* The length a buffer of a fresh input holds. */
 static unsigned fz_cap(const struct fz_param *p) {
+  if (p->kind == FZ_VOID && p->elems) return p->elems;
   return p->kind == FZ_VOID || FZ_ISCHAR(p->kind) ? FZ_STRCAP : (p->elems ? p->elems : FZ_ELEMS) * fz_size[p->kind];
 }
 
@@ -554,7 +556,8 @@ static struct { unsigned char *p; size_t n; } fz_blocks[1];
 /* Where a call's result goes: a region shared with the parent. */
 struct fz_out {
   volatile int phase; /* 1: in the call; 2: reading its results; 3: done */
-  int writes_globals;
+  int writes_globals; /* besides a returned buffer */
+  unsigned ret_extent; /* the original's fz_ret_extent */
   union fz_val ret;                       /* a scalar return */
   unsigned ret_at, ret_len;               /* a returned pointer, described: data[ret_at..ret_at+ret_len) */
   unsigned buf_at[FZ_NPARAMS + 1], buf_len[FZ_NPARAMS + 1]; /* a buffer's bytes with its guards, or an array of pointers described */
@@ -623,10 +626,28 @@ static unsigned char *fz_globals_copy(void) {
   if (c) memcpy(s + a + b, __start_fz_orig_rel, c);
   return s;
 }
-static int fz_globals_changed(const unsigned char *s) {
-  size_t a = __stop_fz_orig_data - __start_fz_orig_data, b = __stop_fz_orig_bss - __start_fz_orig_bss, c = __stop_fz_orig_rel - __start_fz_orig_rel;
-  return (a && memcmp(s, __start_fz_orig_data, a)) || (b && memcmp(s + a, __start_fz_orig_bss, b)) || (c && memcmp(s + a + b, __start_fz_orig_rel, c));
+/* Whether the call changed the globals copied in s, and the first and last byte it changed. */
+static int fz_globals_changed(const unsigned char *s, const unsigned char **lo, const unsigned char **hi) {
+  const unsigned char *start[3] = { __start_fz_orig_data, __start_fz_orig_bss, __start_fz_orig_rel };
+  const unsigned char *stop[3] = { __stop_fz_orig_data, __stop_fz_orig_bss, __stop_fz_orig_rel };
+  *lo = *hi = 0;
+  for (int k = 0; k < 3; k++) {
+    size_t n = stop[k] - start[k];
+    for (size_t i = 0; i < n; i++, s++) {
+      if (*s == start[k][i]) continue;
+      if (!*lo || start[k] + i < *lo) *lo = start[k] + i;
+      if (start[k] + i > *hi) *hi = start[k] + i;
+    }
+  }
+  return *lo != 0;
 }
+
+/*
+ * How many bytes of a returned non-char pointer to show: the elements the original wrote
+ * of a buffer in its globals (`static int res[100]; ... return res;`), which the decompiled
+ * function's own copy must match. The original's child sets it; the parent passes it on.
+ */
+static unsigned fz_ret_extent;
 
 static unsigned char fz_guard_byte(unsigned i) { return (unsigned char)(0xA5 ^ (i * 29)); }
 
@@ -779,6 +800,9 @@ static void fz_args(const struct fz_input *in, int exact, union fz_val *args) {
   }
 }
 
+/* The stack limit for the next call; 0 keeps the inherited one. */
+static rlim_t fz_stack;
+
 /* A CPU time limit for the call (and ten times as much wall time); 0 lifts it. */
 static void fz_limit(long ms) {
   struct itimerval cpu = { { 0, 0 }, { ms / 1000, (ms % 1000) * 1000 } }, wall = { { 0, 0 }, { ms * 10 / 1000, (ms * 10 % 1000) * 1000 } };
@@ -799,6 +823,12 @@ static void fz_child(int which, const struct fz_input *in, int out_fd, long ms, 
   fz_args(in, 0, args);
   unsigned char *globals = which == 0 ? fz_globals_copy() : 0;
   memset(&ret, 0, sizeof ret);
+  if (fz_stack) {
+    struct rlimit s;
+    getrlimit(RLIMIT_STACK, &s);
+    s.rlim_cur = fz_stack;
+    setrlimit(RLIMIT_STACK, &s);
+  }
   o->phase = 1;
 #ifdef FZ_DIFF
   fz_nblocks = 0;
@@ -811,11 +841,26 @@ static void fz_child(int which, const struct fz_input *in, int out_fd, long ms, 
   fz_tracking = 0;
 #endif
   o->phase = 2;
-  o->writes_globals = globals && fz_globals_changed(globals);
+  o->writes_globals = 0;
+  const unsigned char *lo, *hi, *r = ret.p;
+  if (globals) {
+    fz_ret_extent = 0;
+    /* Writes to a buffer the call returns are compared through the return value: its string, or its elements up to the last byte written. */
+    if (fz_globals_changed(globals, &lo, &hi)) {
+      if (FZ_RET_PTR == 1 && r && lo >= r && (FZ_ISCHAR(FZ_RET) ? hi <= r + strnlen((const char *)r, 4096) : hi < r + 4096)) fz_ret_extent = FZ_ISCHAR(FZ_RET) ? 0 : ((hi - r) / fz_size[FZ_RET] + 1) * fz_size[FZ_RET];
+      else o->writes_globals = 1;
+    }
+    o->ret_extent = fz_ret_extent;
+  }
   o->data_len = 0;
   if (FZ_RET_PTR) {
     o->ret_at = o->data_len;
     fz_where(o, ret.p, FZ_RET, FZ_RET_PTR);
+    if (fz_ret_extent && r) {
+      unsigned char tmp[4096];
+      fz_tprintf(o, " ");
+      fz_text_elems(o, FZ_RET, tmp, fz_peek(tmp, r, fz_ret_extent));
+    }
     o->ret_len = o->data_len - o->ret_at;
   } else if (FZ_RET != FZ_VOID) {
     fz_canon(FZ_RET, ret.bytes, fz_size[FZ_RET]);
@@ -1178,7 +1223,8 @@ static void fz_san_kind(const char *out, char *kind, size_t n) {
  * Runs batch[from..n) through the original in one child, each call with a CPU time limit;
  * the child notes in *at the input it is calling. Each call in a fresh process would cost
  * an ASan fork (about 3 ms); a function whose calls change its globals is skipped by the
- * comparison anyway, so calls in one process see the same state as in their own.
+ * comparison anyway, except for a buffer it returns: a call that reads such a buffer
+ * before it writes it (`strcat` without a reset) sees what earlier calls left there.
  */
 static void fz_san_batch(struct fz_input *batch, int from, int n, long ms, int err, volatile int *at) {
   dup2(fz_devnull, 0);
@@ -1337,6 +1383,7 @@ int main(int argc, char **argv) {
   while (fz_now() < deadline && fz_read_input(inputs, &in)) {
     total++;
     fz_run(0, &in, ms, oa, fa, &a);
+    fz_ret_extent = a.phase == 3 ? oa->ret_extent : 0;
     if (a.timeout) { orig_timeout++; fz_free_input(&in); continue; }
     if (oa->writes_globals) globals++;
     if (getenv("FZ_SHOW")) {
@@ -1348,6 +1395,12 @@ int main(int argc, char **argv) {
     }
     fz_run(2, &in, ms, ob, fb, &b);
     if (b.timeout) fz_run(2, &in, 5000, ob, fb, &b);
+    /* Recursion the original survives can still exhaust the stack in a build whose frames are larger: such a crash goes away with eight times the stack. */
+    else if (a.phase == 3 && WIFSIGNALED(b.status) && WTERMSIG(b.status) == SIGSEGV) {
+      fz_stack = 64 << 20;
+      fz_run(2, &in, ms, ob, fb, &b);
+      fz_stack = 0;
+    }
     if (!*fz_difference(&a, &b, label, sizeof label)) { same++; fz_free_input(&in); continue; }
     /* The second build of the original decides whether the input's result is defined. */
     fz_run(1, &in, b.timeout ? 5000 : ms, oc, fc, &c);

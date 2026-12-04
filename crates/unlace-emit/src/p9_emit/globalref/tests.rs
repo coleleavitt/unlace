@@ -25,7 +25,158 @@ fn direct(start: u64, size: u64, ty: Rc<Datatype>) -> Direct {
         ty,
         unnamed: true,
         elem: false,
+        stored: false,
+        untyped: false,
     }
+}
+
+fn stored(start: u64, size: u64, ty: Rc<Datatype>) -> Direct {
+    Direct {
+        stored: true,
+        ..direct(start, size, ty)
+    }
+}
+
+/// One unnamed integer a function reads at a narrower width than it stores
+/// it at (`uint64_t b; b &= c;` compiled to a 4-byte read and an 8-byte
+/// store) is the wide object; the narrow read is its truncation. A narrow
+/// store, an access from another start, a float, a big-endian image or the
+/// option off keeps both widths.
+#[test]
+fn a_narrow_read_of_a_wider_global_truncates_it() {
+    let uint = core(4, type_metatype::TYPE_UINT, "uint4");
+    let ulong = core(8, type_metatype::TYPE_UINT, "uint8");
+    let float = core(4, type_metatype::TYPE_FLOAT, "float4");
+    let plan = |direct: Vec<Direct>| Plan {
+        on: true,
+        little_endian: true,
+        direct,
+        ..Plan::default()
+    };
+    let widened = plan(vec![
+        direct(0x4018, 4, Rc::clone(&uint)),
+        stored(0x4018, 8, Rc::clone(&ulong)),
+    ]);
+    assert!(
+        widened
+            .widened(0x4018, 4)
+            .is_some_and(|t| Rc::ptr_eq(&t, &ulong))
+    );
+    assert!(
+        widened.widened(0x4018, 8).is_none(),
+        "the wide access itself"
+    );
+    assert_eq!(
+        widened
+            .direct_objects()
+            .map(|(a, t, _)| (a, t.get_size()))
+            .collect::<Vec<_>>(),
+        vec![(0x4018, 8)],
+        "the header declares only the wide object"
+    );
+    assert!(
+        plan(vec![
+            stored(0x4018, 4, Rc::clone(&uint)),
+            stored(0x4018, 8, Rc::clone(&ulong)),
+        ])
+        .widened(0x4018, 4)
+        .is_none(),
+        "a narrow store"
+    );
+    assert!(
+        plan(vec![
+            direct(0x4018, 4, Rc::clone(&uint)),
+            stored(0x4018, 8, Rc::clone(&ulong)),
+            direct(0x401c, 4, Rc::clone(&uint)),
+        ])
+        .widened(0x4018, 4)
+        .is_none(),
+        "an access from another start inside the wide object"
+    );
+    assert!(
+        plan(vec![
+            direct(0x4018, 4, float),
+            stored(0x4018, 8, Rc::clone(&ulong)),
+        ])
+        .widened(0x4018, 4)
+        .is_none(),
+        "a float read is not a truncation"
+    );
+    let mut big = plan(vec![
+        direct(0x4018, 4, Rc::clone(&uint)),
+        stored(0x4018, 8, Rc::clone(&ulong)),
+    ]);
+    big.little_endian = false;
+    assert!(big.widened(0x4018, 4).is_none(), "big-endian");
+    big.little_endian = true;
+    big.on = false;
+    assert!(big.widened(0x4018, 4).is_none(), "the option off");
+}
+
+/// A value a call carries along, or a read printed only as an explicit cast
+/// (`v1 = (unsigned long)dat_4090;` beside `dat_4090 = p;`), is no second
+/// type of the object: the header declares the store's pointer. A float
+/// store, a read the body uses as it is, or one at another width keeps both.
+#[test]
+fn an_untyped_access_takes_the_other_access_type() {
+    let unknown = core(8, type_metatype::TYPE_UNKNOWN, "undefined8");
+    let unknown4 = core(4, type_metatype::TYPE_UNKNOWN, "undefined4");
+    let pointer = core(8, type_metatype::TYPE_PTR, "ulong_ptr");
+    let double = core(8, type_metatype::TYPE_FLOAT, "float8");
+    let cast = |start, size, ty| Direct {
+        untyped: true,
+        ..direct(start, size, ty)
+    };
+    let plan = |direct: Vec<Direct>| Plan {
+        on: true,
+        little_endian: true,
+        direct,
+        ..Plan::default()
+    };
+    let declared = |p: &Plan| {
+        p.direct_objects()
+            .map(|(a, t, _)| (a, t.get_name().to_string()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        declared(&plan(vec![
+            cast(0x4090, 8, Rc::clone(&unknown)),
+            stored(0x4090, 8, Rc::clone(&pointer)),
+        ])),
+        vec![(0x4090, "ulong_ptr".to_string())]
+    );
+    assert_eq!(
+        declared(&plan(vec![
+            cast(0x4090, 8, Rc::clone(&unknown)),
+            stored(0x4090, 8, double),
+        ]))
+        .len(),
+        2,
+        "a float object: the cast would convert its value"
+    );
+    assert_eq!(
+        declared(&plan(vec![
+            direct(0x4090, 8, Rc::clone(&unknown)),
+            stored(0x4090, 8, Rc::clone(&pointer)),
+        ]))
+        .len(),
+        2,
+        "a read the body uses as it is"
+    );
+    assert_eq!(
+        declared(&plan(vec![
+            cast(0x4090, 4, unknown4),
+            stored(0x4090, 8, Rc::clone(&pointer)),
+        ]))
+        .len(),
+        2,
+        "a read at another width"
+    );
+    assert_eq!(
+        declared(&plan(vec![cast(0x4090, 8, unknown)])),
+        vec![(0x4090, "undefined8".to_string())],
+        "the only access is declared"
+    );
 }
 
 #[test]
@@ -185,4 +336,24 @@ fn the_option_parses_on_and_off_only() {
     assert!(OptionGlobalRef.apply("on").unwrap().0);
     assert!(!OptionGlobalRef.apply("off").unwrap().0);
     assert!(OptionGlobalRef.apply("maybe").is_err());
+}
+
+/// A pointer-typed constant `decide` refused is the address of the object the
+/// function also reads directly, unless the function also reads the constant
+/// as a number: then it keeps its value.
+#[test]
+fn a_direct_access_names_the_refused_address_unless_it_is_a_number() {
+    let byte = core(1, type_metatype::TYPE_UINT, "uint1");
+    let mut plan = Plan {
+        on: true,
+        direct: vec![direct(0x4018, 1, byte)],
+        ..Plan::default()
+    };
+    assert!(plan.accesses_directly(0x4018));
+    assert!(!plan.accesses_directly(0x4019), "not the object's start");
+    plan.numeric.insert(0x4018);
+    assert!(!plan.accesses_directly(0x4018));
+    plan.numeric.clear();
+    plan.on = false;
+    assert!(!plan.accesses_directly(0x4018));
 }

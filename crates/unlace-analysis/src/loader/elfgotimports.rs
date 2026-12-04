@@ -9,7 +9,8 @@
 //! one holds. [`crate::loader::format::elf::ElfFormat`] reports them as import slots
 //! (pointer words, never function bodies), and [`ElfGotImportPass`] names them and
 //! paints them `externref`, so `importdata` renders the read as the import exactly
-//! as it does for a Mach-O `__got` slot.
+//! as it does for a Mach-O `__got` slot, and a read of the slot's own value as
+//! `&import` (a data import slot, as `machodataslots` marks Mach-O's).
 //!
 //! Only undefined symbols are taken. A `GLOB_DAT` naming a symbol the image defines
 //! is filled in and folded by `dynrelocs`, which already renders the object itself
@@ -107,6 +108,9 @@ impl AnalysisPass for ElfGotImportPass {
             out.externref.push((slot, end));
             if !named.contains(&slot) {
                 out.import_slot_names.push((slot, minted_name(&name, mode)));
+                // The slot holds the import's address: a read of its own value
+                // (clang hoisting `&stderr` out of a loop) is `&stderr`.
+                out.data_import_slots.push(slot);
             }
         }
         out

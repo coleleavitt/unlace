@@ -100,6 +100,13 @@ fn scalar_global_declarations_keep_conflicting_direct_types_diagnostic() {
         global_declarations(std::slice::from_ref(&result)),
         "extern unsigned int dat_5000;\n"
     );
+    // The same width at the other signedness is the same object, declared the
+    // way the first access names it.
+    result.globals.push(direct("int"));
+    assert_eq!(
+        global_declarations(std::slice::from_ref(&result)),
+        "extern unsigned int dat_5000; /* also used as: int dat_5000 */\n"
+    );
     result.globals.push(direct("float"));
     let declarations = global_declarations(&[result]);
     assert!(!declarations.contains("extern "), "{declarations}");
@@ -109,6 +116,27 @@ fn scalar_global_declarations_keep_conflicting_direct_types_diagnostic() {
         "{declarations}"
     );
     assert!(declarations.contains("float dat_5000"), "{declarations}");
+}
+
+#[test]
+fn a_byte_global_read_as_a_truth_value_and_a_char_is_declared_once() {
+    let byte = |ty: &str| super::GlobalInfo {
+        address: 0x1a020,
+        name: "dat_1a020".into(),
+        declaration: format!("{ty} dat_1a020"),
+        size: 1,
+        unknown: false,
+        direct: true,
+        aggregate: false,
+        elem: false,
+        integer: ty != "bool",
+    };
+    let mut result = streamed("void parse_options(void)", "int");
+    result.globals = vec![byte("bool"), byte("char")];
+    assert_eq!(
+        global_declarations(std::slice::from_ref(&result)),
+        "extern char dat_1a020; /* also used as: bool dat_1a020 */\n"
+    );
 }
 
 #[test]
@@ -375,6 +403,113 @@ fn a_printed_library_call_is_declared_unless_the_binary_declares_it() {
     assert!(header.contains("extern int abs(int a0);"), "{header}");
     assert!(!header.contains("extern int abs(int);"), "{header}");
     assert!(!header.contains("disagree"), "{header}");
+}
+
+/// An import called by name and nothing more is declared with unknown
+/// parameters (`UNLACE_ANY_ARGS`), whatever each body passes it; a prototype
+/// any body has wins, and bodies that read its result keep it from being
+/// declared `void`. An import stub the export leaves undefined is not a
+/// prototype of its own.
+#[test]
+fn unprototyped_call_declarations_merge_and_yield_to_a_prototype() {
+    let mut first = streamed("void first(void);", "int");
+    first.name = "first".into();
+    first.call_declarations = vec![
+        "void g_set_prgname(UNLACE_ANY_ARGS);".into(),
+        "void g_free(UNLACE_ANY_ARGS);".into(),
+        "void strlen(UNLACE_ANY_ARGS);".into(),
+    ];
+    let mut second = streamed("void second(void);", "int");
+    second.name = "second".into();
+    second.byte_address = 0x2000;
+    second.call_declarations = vec![
+        "void g_set_prgname(UNLACE_ANY_ARGS);".into(),
+        "unsigned long g_free(UNLACE_ANY_ARGS);".into(),
+        "unsigned long strlen(char *);".into(),
+    ];
+    let mut stub = streamed("", "int");
+    stub.name = "g_set_prgname".into();
+    stub.byte_address = 0x3000;
+    stub.address = 0x3000;
+    stub.proto = None;
+    let prelude = unlace_decomp::decompile_drive::RECOMPILE_ANY_ARGS;
+    let header = super::build_header("fresh", prelude, "", &[first, second, stub]).unwrap();
+    assert!(
+        header.contains("extern void g_set_prgname(UNLACE_ANY_ARGS);"),
+        "{header}"
+    );
+    assert!(
+        header.contains("extern unsigned long g_free(UNLACE_ANY_ARGS);"),
+        "{header}"
+    );
+    assert!(!header.contains("extern void g_free("), "{header}");
+    assert!(
+        header.contains("extern unsigned long strlen(char *);"),
+        "{header}"
+    );
+    assert!(!header.contains("strlen(UNLACE_ANY_ARGS)"), "{header}");
+    assert!(!header.contains("disagree"), "{header}");
+    assert!(
+        header.contains("/* g_set_prgname @ 0x3000: not defined in this project */"),
+        "{header}"
+    );
+    let unprototyped = unlace_decomp::callprototypes::is_unprototyped_declaration;
+    assert!(unprototyped(
+        "void g_set_prgname(UNLACE_ANY_ARGS);",
+        "g_set_prgname"
+    ));
+    assert!(!unprototyped("void g_set_prgname(void);", "g_set_prgname"));
+
+    // The header compiles, and a body calls the imports with and without
+    // arguments, before C23 (where the list is empty) and from C23 on (where
+    // `()` would mean `(void)` and the list is `...`).
+    let stem = std::env::temp_dir().join(format!("unlace-any-args-{}", std::process::id()));
+    let file = stem.with_extension("c");
+    std::fs::write(
+        &file,
+        format!(
+            "{header}\nunsigned long use(char *s) {{\n  g_set_prgname(s);\n  g_set_prgname();\n  \
+             return g_free(s, 1, 2.5) + strlen(s);\n}}\n"
+        ),
+    )
+    .unwrap();
+    let probe = stem.with_extension("probe.c");
+    std::fs::write(&probe, "void probe(...);\n").unwrap();
+    for compiler in ["cc", "gcc", "clang"] {
+        if std::process::Command::new(compiler)
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            continue;
+        }
+        for standard in ["-std=gnu11", "-std=c23", "-std=c2x"] {
+            // A C23 mode is checked where the compiler takes C23's bare `...`
+            // list: GCC 12 knows `-std=c2x` but not that syntax.
+            let c23 = standard != "-std=gnu11";
+            if c23
+                && !std::process::Command::new(compiler)
+                    .args([standard, "-fsyntax-only"])
+                    .arg(&probe)
+                    .output()
+                    .is_ok_and(|o| o.status.success())
+            {
+                continue;
+            }
+            let out = std::process::Command::new(compiler)
+                .args([standard, "-fsyntax-only"])
+                .arg(&file)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{compiler} {standard}: {}\n{header}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    }
+    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_file(&probe);
 }
 
 fn wide_call() -> FuncResult {

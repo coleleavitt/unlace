@@ -1,22 +1,24 @@
-// unlace against IDA 9.5 and Ghidra 12.1 over many corpora, with a model as the
-// comparison and, where a case has tests, the tests as an oracle.
+// unlace against IDA 9.5 and Ghidra 12.1 (and angr and RetDec, where a case has their
+// output) over many corpora, with a model as the comparison and, where a case has tests,
+// the tests as an oracle.
 //
 // A case is one function of a stripped binary from one of the datasets under
 // ~/.cache/theseus/datasets (see corpus.ts and theseus/ingest/). The references'
 // outputs were computed once per binary at ingest; only unlace runs on every
 // build. Three oracles, in order:
 //   1. unlace fails on the function (an error, a timeout): a crash, keyed by its class.
-//   2. the case has tests: unlace's C is built and linked with the case's harness and run.
-//      It does not build (recompile_fails), or it fails the tests (tests_fail). When it
-//      passes them, a fuzzer calls it and the original function on many other inputs
-//      (fuzz.ts): a difference is a divergence too (diverges).
+//   2. the case has tests: unlace's C is built and linked with the case's harness, or into
+//      the program the function came from in its place, and run. It does not build
+//      (recompile_fails), or it fails the tests (tests_fail). When it passes a harness's
+//      tests, a fuzzer calls it and the original function on many other inputs (fuzz.ts):
+//      a difference is a divergence too (diverges).
 //   3. a judge (a model) reads the source when there is one, the references' outputs and
 //      unlace's, and says whether unlace's output is wrong or worse, naming the defect as an
 //      aspect and a category. That pair is the fingerprint.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
 import { caseById, type CorpusCase, loadDataset, sample } from "./corpus.ts";
 import { buildUnit, execCase, type ExecResult } from "./exec.ts";
@@ -46,6 +48,28 @@ function refText(path: string | undefined, address: string): string | undefined 
     refFiles.set(path, m);
   }
   return m[address];
+}
+
+interface ExtraRef {
+  /** The tool and its version, from the .meta.json written next to its output. */
+  label: string;
+  /** The language it printed: c, or rust or go (angr on a Rust or Go binary). */
+  flavor: string;
+  text: string;
+}
+
+/** The references only some cases have (angr, RetDec), each where it did not fail on the function. */
+function extraRefs(c: CorpusCase): ExtraRef[] {
+  const out: ExtraRef[] = [];
+  for (const [tool, name] of [["angr", "angr"], ["retdec", "RetDec"]] as const) {
+    const path = c.refs?.[tool];
+    const text = refText(path, c.address);
+    if (!text || text.startsWith("// decompile failed")) continue;
+    const metaPath = path!.replace(/\.json$/, ".meta.json");
+    const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
+    out.push({ label: `${name} ${meta.version ?? ""}`.trim(), flavor: meta.flavor ?? "c", text });
+  }
+  return out;
 }
 
 interface Decompiled {
@@ -87,7 +111,7 @@ function errorClass(error: string): string {
 function reachCases(): CorpusCase[] {
   const n = Number(process.env.THESEUS_REACH_CASES ?? 200);
   const names = (process.env.THESEUS_REACH_DATASETS ?? "humaneval,mbpp,exebench").split(",");
-  const per = names.map((d) => loadDataset(d).filter((c) => c.exec?.harness && c.function));
+  const per = names.map((d) => loadDataset(d).filter((c) => c.exec && "harness" in c.exec && c.function));
   const step = per.map((cs) => Math.max(1, Math.floor(cs.length / Math.ceil(n / names.length))));
   const out: CorpusCase[] = [];
   for (let i = 0; out.length < n; i++) {
@@ -107,12 +131,12 @@ async function inParallel<T>(items: T[], limit: number, job: (item: T) => Promis
 
 // ---- the judge ---------------------------------------------------------------
 
-const SYSTEM = `You compare decompiler outputs for one function. The decompiler under test is unlace; the references are IDA 9.5 (Hex-Rays) and Ghidra 12.1. Decide whether unlace's output is worse than it should be, and name the single most important defect.
+const SYSTEM = `You compare decompiler outputs for one function. The decompiler under test is unlace; the references are IDA 9.5 (Hex-Rays) and Ghidra 12.1, and for some functions angr and RetDec. Decide whether unlace's output is worse than it should be, and name the single most important defect.
 
 When the original source is shown, judge against it and against the best reference. When there is no source, judge against the references only.
-unlace is "unlace_wrong" when its code computes something different from the source (or, without source, from what both references agree the function does): a wrong condition, constant or operand, a lost or extra side effect, a signedness or width error that changes results, a missing or extra parameter that changes meaning, control flow that cannot happen (a panic or trap on a path that continues), or tests that fail when its output is recompiled.
+unlace is "unlace_wrong" when its code computes something different from the source (or, without source, from what the references agree the function does): a wrong condition, constant or operand, a lost or extra side effect, a signedness or width error that changes results, a missing or extra parameter that changes meaning, control flow that cannot happen (a panic or trap on a path that continues), or tests that fail when its output is recompiled.
 unlace is "unlace_worse" when it is correct but clearly less faithful than the best reference: lost structure (a switch as an if-chain when a reference recovered the switch, loops as gotos), types a reference got right (a pointer as an integer, a struct field as a raw offset, a float as an integer), lost parameters or return values, noise casts or temporaries that obscure the code.
-Naming, the spelling of a type of the same size and kind (int, int4, __int64, i32 of the right width), formatting, the output language (unlace may print Rust for a Rust binary where the references print C) and equivalent expressions are not defects. If unlace is as good as the best reference, answer "comparable", or "unlace_better" when it is clearly better.
+Naming, the spelling of a type of the same size and kind (int, int4, __int64, i32 of the right width), formatting, the output language (unlace and angr may print Rust for a Rust binary where the other references print C) and equivalent expressions are not defects. If unlace is as good as the best reference, answer "comparable", or "unlace_better" when it is clearly better.
 
 Name the defect as an aspect (${ASPECTS.join(", ")}) and a category: a short snake_case name for the class of defect, general enough that the same mistake in another function gets the same name (switch_as_if_chain, float_return_as_int, struct_field_as_offset). Reuse a known category whenever it describes the same class.`;
 
@@ -151,10 +175,11 @@ interface JudgeInput {
 
 const fence = (lang: string) => (lang === "rust" ? "rust" : lang === "cpp" ? "cpp" : "c");
 
-export async function judge(root: string, c: JudgeInput, outputs: { ida?: string; ghidra?: string; unlace: string }, hint?: CheckHint): Promise<Verdict> {
+export async function judge(root: string, c: JudgeInput, outputs: { ida?: string; ghidra?: string; extra: ExtraRef[]; unlace: string }, hint?: CheckHint): Promise<Verdict> {
   const target = hint?.fingerprint ? `${hint.fingerprint.step}/${hint.fingerprint.piece}` : "";
   const testLine = c.tests && c.tests.status !== "skipped" ? `${c.tests.status}\n${c.tests.detail.slice(0, 1500)}` : "";
-  const key = judgeKey([JUDGE_MODEL, SYSTEM, c.source ?? "", c.compiler ?? "", c.opt ?? "", outputs.ida ?? "", outputs.ghidra ?? "", outputs.unlace, target, testLine]);
+  // The extra references join the key only when a case has them: the cached verdicts of cases without them stay valid.
+  const key = judgeKey([JUDGE_MODEL, SYSTEM, c.source ?? "", c.compiler ?? "", c.opt ?? "", outputs.ida ?? "", outputs.ghidra ?? "", outputs.unlace, target, testLine, ...outputs.extra.flatMap((r) => [r.label, r.text])]);
   const cachePath = join(root, ".theseus", "judge-cache.jsonl");
   if (existsSync(cachePath)) {
     for (const line of readFileSync(cachePath, "utf8").split("\n").filter(Boolean)) {
@@ -162,6 +187,26 @@ export async function judge(root: string, c: JudgeInput, outputs: { ida?: string
       if (e.key === key) return e.verdict;
     }
   }
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+  // The primary build and its controls often print the same function the same way; they share one call.
+  const asked = askJudge(root, c, outputs, target, testLine, key, cachePath, hint).finally(() => inFlight.delete(key));
+  inFlight.set(key, asked);
+  return asked;
+}
+
+const inFlight = new Map<string, Promise<Verdict>>();
+
+async function askJudge(
+  root: string,
+  c: JudgeInput,
+  outputs: { ida?: string; ghidra?: string; extra: ExtraRef[]; unlace: string },
+  target: string,
+  testLine: string,
+  key: string,
+  cachePath: string,
+  hint?: CheckHint,
+): Promise<Verdict> {
   const known = knownCategories(root);
   const built = [c.compiler, c.opt && `-${c.opt}`].filter(Boolean).join(" ");
   const source = c.source
@@ -181,7 +226,7 @@ Ghidra 12.1:
 \`\`\`c
 ${outputs.ghidra ?? "(not available)"}
 \`\`\`
-
+${outputs.extra.map((r) => `\n${r.label}:\n\`\`\`${r.flavor}\n${r.text}\n\`\`\`\n`).join("")}
 unlace (under test):
 \`\`\`${fence(c.language)}
 ${outputs.unlace}
@@ -325,7 +370,9 @@ function sameFunction(text: string | undefined, address: string, who: string): s
   if (!text) return text;
   const head = text.split("\n").find((l) => /\(/.test(l) && !/^\s*\/\//.test(l)) ?? "";
   const named = head.match(/\b(?:sub|FUN)_0*([0-9A-Fa-f]+)\s*\(/)?.[1];
-  if (!named || parseInt(named, 16) === parseInt(address, 16)) return text;
+  // Ghidra loads a position-independent ELF at 0x100000, so its names for a PIE are the address plus that.
+  const at = parseInt(address, 16);
+  if (!named || [at, at + 0x100000].includes(parseInt(named, 16))) return text;
   return `(${who} decompiled ${address} as part of sub_${named.toLowerCase()}, a different function; nothing to compare with)`;
 }
 
@@ -350,7 +397,7 @@ async function evaluate(c: CorpusCase, build: Build, scratch: string, hint?: Che
     report.push("", "--- the original and unlace's function on other inputs (fuzz.ts) ---", `${f.status}${f.label ? `: ${f.label}` : ""}`, f.detail.slice(0, 4000));
     if (f.status === "diverges") return { d: fuzzDivergence(f), report };
   }
-  const refs = { ida: sameFunction(refText(c.refs?.ida, c.address), c.address, "IDA"), ghidra: sameFunction(refText(c.refs?.ghidra, c.address), c.address, "Ghidra") };
+  const refs = { ida: sameFunction(refText(c.refs?.ida, c.address), c.address, "IDA"), ghidra: sameFunction(refText(c.refs?.ghidra, c.address), c.address, "Ghidra"), extra: extraRefs(c) };
   const v = await judge(ROOT, { source: c.source, context: c.context, language: c.language, compiler: c.compiler, opt: c.opt, tests }, { ...refs, unlace: out.text }, hint);
   report.push("", "--- judge ---", `${v.judgement}: ${v.aspect} / ${v.category}`, v.evidence);
   return { d: divergence(v, tests), report };
@@ -424,20 +471,63 @@ async function idaOne(binary: string, address: string): Promise<string | undefin
 
 const cargoEnv = (cache: string) => ({ CARGO_TARGET_DIR: cache });
 
+/** The names of the failing tests in cargo test or tests/cli output. */
+function failingTests(output: string): string[] {
+  const names = new Set<string>();
+  for (const m of output.matchAll(/^test (\S+) \.\.\. FAILED$/gm)) names.add(m[1]!);
+  for (const m of output.matchAll(/^\s+FAIL\s+(\S+)/gm)) names.add(`cli:${m[1]}`);
+  return [...names];
+}
+
+/**
+ * Every test binary cargo ran printed its summary: none was killed (a stack overflow, a signal)
+ * before it reported all its tests, so its FAILED lines are all of its failures.
+ */
+function testsCompleted(output: string): boolean {
+  return (output.match(/^\s+Running /gm)?.length ?? 0) === (output.match(/^test result: /gm)?.length ?? 0);
+}
+
+/**
+ * The tests `cmd` fails where the change started: the merge base of `checkout` with main, run
+ * once per commit and cached. A change is held to what it newly breaks, not to what its base
+ * already breaks; when main has moved on since the worktree was made, a test main has fixed
+ * since still counts against the base the change was written on.
+ */
+async function baseFailures(checkout: string, key: string, cmd: string[], cli = false): Promise<Set<string>> {
+  const sha = (await run(["git", "merge-base", "HEAD", "main"], { cwd: checkout, tail: 1 })).output.trim();
+  const path = join(ROOT, ".theseus", "test-baseline", sha, `${key}.json`);
+  if (existsSync(path)) return new Set(JSON.parse(readFileSync(path, "utf8")) as string[]);
+  const head = (await run(["git", "rev-parse", "HEAD"], { cwd: ROOT, tail: 1 })).output.trim();
+  let tree = ROOT;
+  if (sha !== head) {
+    tree = join(ROOT, ".theseus", "test-baseline", sha, "tree");
+    if (!existsSync(tree)) await run(["git", "worktree", "add", "--detach", tree, sha], { cwd: ROOT, tail: 5 });
+  }
+  const cache = join(ROOT, ".theseus", "cache", "main");
+  if (cli) await run(["cargo", "build", "--quiet", "-p", "unlace-cli"], { cwd: tree, env: cargoEnv(cache), tail: 40 });
+  const env = cli ? { PYTHONPATH: tree, REPIPE_UNLACE: join(cache, "debug", "unlace") } : cargoEnv(cache);
+  const r = await run(cmd, { cwd: tree, env, tail: 200_000 });
+  const names = failingTests(r.output);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(names));
+  return new Set(names);
+}
+
 const target: Target = {
   name: "unlace-vs-ida-ghidra",
-  description: `The port is unlace, a decompiler written in Rust (crates/). There is no legacy implementation to match byte for byte. Each production case is one function of a stripped binary from a corpus: generated C (bench), HumanEval and MBPP C functions with their tests, ExeBench functions with input/output examples, real projects with source (DecBench, Assemblage Rust), and the programs installed in /usr/bin (C, C++ and Rust, no source). IDA 9.5's and Ghidra 12.1's outputs for each case were computed once.
+  description: `The port is unlace, a decompiler written in Rust (crates/). There is no legacy implementation to match byte for byte. Each production case is one function of a stripped binary from a corpus: generated C (bench), HumanEval and MBPP C functions with their tests, ExeBench functions with input/output examples, real projects with source (DecBench, Assemblage Rust), and the programs installed in /usr/bin (C, C++ and Rust, no source). IDA 9.5's and Ghidra 12.1's outputs for each case, and angr's and RetDec's for some, were computed once.
 
 The oracles, in order: unlace fails on the function (a crash, keyed by its class, e.g. decompile/timeout_in_infertypes); the case has tests and unlace's recompiled C does not build (recompile/<error class>, relation recompile_fails) or fails them (relation tests_fail), or passes them but computes something else than the original function on other inputs a fuzzer generates (relation diverges, step fuzz, the label naming what differed: return_value, buffer_<parameter>, crash, hang, output; the report shows the input and both results; the fuzzer is seeded with the case's tests, so such a divergence reproduces with its production case as the repro); otherwise a judge (a model) reads the source when there is one, the references' outputs and unlace's, and decides whether unlace's output is wrong or worse. It names the defect as an aspect (the step: prototype, control_flow, types, expressions, memory_access, calls, variables, constants) and a category (the piece: a snake_case class such as switch_as_if_chain). unlace prints Rust for a Rust binary; that is not a defect by itself.
 
 local_check decompiles a repro with your build and runs the same oracles, showing you everything. A repro is either a production case (case_id: these corpora are not private, so you may use the cases you are shown) or a program you write: c_source (the function non-static and marked __attribute__((noinline, noipa))) or rust_source (the function #[no_mangle] and #[inline(never)]), compiled, stripped, and also decompiled by IDA 9.5. A repro diverges when the oracles name this thread's aspect and category; it matches when they find nothing.
 
-unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests), which pins Ghidra parity, and the unit tests of every crate your change touches; all must stay green.`,
+unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests), which pins Ghidra parity, and the unit tests of every crate your change touches; all must stay green. A test that needs a binary of its own keeps its C source in crates/<crate>/tests/fixtures/ and builds it when it runs, as crates/unlace-cli/tests/project_call_declarations.rs does.`,
   paths: {
     legacy: [],
     // unlace's rules: a behavior change also updates its chapter of the live spec.
     port: ["crates/", "docs/spec/"],
-    writable: /^(crates\/.*\.(rs|toml)|docs\/spec\/.*\.md)$/,
+    // A test's C source sits beside the fixtures; the test builds the binary when it runs.
+    writable: /^(crates\/.*\.(rs|toml)|crates\/[^/]+\/tests\/fixtures\/[^/]+\.c|docs\/spec\/.*\.md)$/,
     code: ["crates/"],
     tests: "tests/",
     fixtures: "theseus/fixtures",
@@ -461,26 +551,54 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     if (!changed.ok || !dirty.ok) return { ok: false, output: `cannot list the changed files:\n${changed.output}\n${dirty.output}` };
     const crates = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").map((p) => p.match(/^crates\/([^/]+)\//)?.[1]).filter((c): c is string => !!c))];
     let ok = r.ok;
-    // unlace formats with rustfmt before every commit; a worker has no shell to run it.
-    // Only new differences count: main already differs from rustfmt in places.
+    // unlace's CI runs `cargo fmt --all --check` and main passes it, so a touched file must have no
+    // difference from rustfmt at all; a worker has no shell to run it.
     const rustFiles = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").filter((p) => p.endsWith(".rs") && existsSync(join(checkout, p))))];
     for (const f of rustFiles) {
-      const fmt = ["rustfmt", "--edition", "2024", "--config", "style_edition=2024", "--check"];
-      // Both through stdin: on a file path rustfmt also checks every module the file declares.
-      const mine = await run(["sh", "-c", `${fmt.join(" ")} < ${f}`], { cwd: checkout, tail: 400 });
-      const theirs = await run(["sh", "-c", `git show main:${f} 2>/dev/null | ${fmt.join(" ")}`], { cwd: checkout, tail: 400 });
-      const hunks = (o: string) => o.split("\n").filter((l) => l.startsWith("Diff in")).length;
-      if (hunks(mine.output) > hunks(theirs.output)) {
+      // Through stdin: on a file path rustfmt also checks every module the file declares.
+      const mine = await run(["sh", "-c", 'rustfmt --edition 2024 --config style_edition=2024 --check < "$1"', "sh", f], { cwd: checkout, tail: 400 });
+      const hunks = mine.output.split("\n").filter((l) => l.startsWith("Diff in")).length;
+      if (hunks > 0) {
         ok = false;
-        lines.push(`rustfmt: ${f} has ${hunks(mine.output)} differences from rustfmt, main has ${hunks(theirs.output)}; lay out your new code as rustfmt does:`, ...mine.output.split("\n").slice(0, 40));
+        lines.push(`rustfmt: ${f} has ${hunks} differences from rustfmt (CI runs cargo fmt --all --check); lay it out as rustfmt does:`, ...mine.output.split("\n").slice(0, 40));
       }
     }
-    for (const c of crates) {
-      const u = await run(["cargo", "test", "-p", c, "--lib", "--tests"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
-      ok &&= u.ok;
-      lines.push(`unit tests of ${c}:`, ...u.output.split("\n").filter((l) => /FAILED|panicked|test result|assertion|left:|right:/.test(l)).slice(-12));
+    // Integration tests spawn other crates' binaries (unlace-cli's run decomp_dbg), which
+    // `cargo test -p <crate>` does not build.
+    if (crates.length) {
+      const bins = await run(["cargo", "build", "--workspace", "--bins"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
+      if (!bins.ok) return { ok: false, output: `cargo build --workspace --bins:\n${bins.output}` };
     }
-    return { ok, output: lines.slice(-120).join("\n") };
+    // Each touched crate's tests; a test that already fails on main is reported, not held against the change.
+    for (const c of crates) {
+      const cmd = ["cargo", "test", "-p", c, "--lib", "--tests", "--no-fail-fast"];
+      const u = await run(cmd, { cwd: checkout, env: cargoEnv(cacheDir), tail: 200_000 });
+      const failed = failingTests(u.output);
+      const base = failed.length ? await baseFailures(checkout, `crate-${c}`, cmd) : new Set<string>();
+      const fresh = failed.filter((n) => !base.has(n));
+      ok &&= u.ok || (failed.length > 0 && fresh.length === 0 && testsCompleted(u.output));
+      lines.push(`tests of ${c}:`, ...u.output.split("\n").filter((l) => /FAILED|panicked|test result|assertion|left:|right:|^error/.test(l)).slice(-12));
+      if (failed.length > fresh.length) lines.push(`(already failing where this change started, not counted: ${failed.filter((n) => base.has(n)).join(", ")})`);
+    }
+    // The rest of what unlace's CI checks that a change under crates/ can break: the crate layering, the
+    // spec anchors, and the tests/cli probes, which drive the built binary.
+    for (const cmd of [["python3", "scripts/check_layers.py"], ["python3", "scripts/check_test_layout.py"], ["python3", "tools/check_spec.py"]]) {
+      const s = await run(cmd, { cwd: checkout, tail: 40 });
+      ok &&= s.ok;
+      if (!s.ok) lines.push(`${cmd.join(" ")}:`, ...s.output.split("\n").slice(-15));
+    }
+    const bin = await run(["cargo", "build", "--quiet", "-p", "unlace-cli"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 40 });
+    const cli = bin.ok
+      ? await run(["python3", "-m", "scripts.repipe.clitests"], { cwd: checkout, env: { PYTHONPATH: checkout, REPIPE_UNLACE: join(cacheDir, "debug", "unlace") }, tail: 2000 })
+      : bin;
+    const cliFailed = failingTests(cli.output);
+    const cliBase = cliFailed.length ? await baseFailures(checkout, "tests-cli", ["python3", "-m", "scripts.repipe.clitests"], true) : new Set<string>();
+    const cliFresh = cliFailed.filter((n) => !cliBase.has(n));
+    // The summary line is printed only when every probe ran.
+    ok &&= cli.ok || (cliFailed.length > 0 && cliFresh.length === 0 && /^tests\/cli: \d+\/\d+ passed$/m.test(cli.output));
+    lines.push("tests/cli probes:", ...cli.output.split("\n").filter((l) => /FAIL|expected|passed|error/.test(l)).slice(-20));
+    if (cliFailed.length > cliFresh.length) lines.push(`(already failing where this change started, not counted: ${cliFailed.filter((n) => cliBase.has(n)).join(", ")})`);
+    return { ok, output: lines.slice(-160).join("\n") };
   },
   cases(n, seed, { boost }) {
     return sample(n, seed, boost).map((c) => ({ id: c.id, input: c, features: c.features }));
@@ -496,7 +614,9 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     const cc = await reproCase(repro, scratch);
     if (typeof cc === "string") return { match: false, fingerprint: null, report: cc };
     const { d, report } = await evaluate(cc, build, scratch, hint);
-    const refs = cc.whole ? [] : [`--- IDA 9.5 ---`, refText(cc.refs?.ida, cc.address) ?? "(not available)", "", `--- Ghidra 12.1 ---`, refText(cc.refs?.ghidra, cc.address) ?? "(not available)", ""];
+    const refs = cc.whole
+      ? []
+      : [`--- IDA 9.5 ---`, refText(cc.refs?.ida, cc.address) ?? "(not available)", "", `--- Ghidra 12.1 ---`, refText(cc.refs?.ghidra, cc.address) ?? "(not available)", "", ...extraRefs(cc).flatMap((r) => [`--- ${r.label} ---`, r.text, ""])];
     const what = cc.whole ? "the whole program" : `${cc.function ?? "function"} at ${cc.address}`;
     const head = `${cc.id}: ${cc.language}${cc.compiler ? `, ${cc.compiler} -${cc.opt}` : ""}; ${what} of ${cc.binary}`;
     const fp = d ? fingerprint(d) : null;

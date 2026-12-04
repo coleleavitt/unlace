@@ -305,10 +305,10 @@ fn a_parameter_every_caller_passes_a_pointer_is_one() {
             for keeps in [
                 "unsigned long slot_of(unsigned long a0)",
                 "unsigned long align8(long a0)",
-                "bool is_table(long a0)",
-                "bool is_tab2(long a0)",
+                "unsigned long is_table(long a0)",
+                "unsigned long is_tab2(long a0)",
                 "int hits(long a0,int a1)",
-                "bool far_cmp(long a0)",
+                "unsigned long far_cmp(long a0)",
                 "long off_in(long a0)",
             ] {
                 assert!(

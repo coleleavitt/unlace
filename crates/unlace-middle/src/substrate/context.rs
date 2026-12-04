@@ -957,6 +957,10 @@ pub struct ArchContext {
     /// (unlace) The loader identified the image as a Linux ELF: the fact
     /// `option linuxsyscall auto` acts on.
     pub image_linux_elf: bool,
+    /// (unlace) The loader detected GCC as the image's C toolchain
+    /// (`Architecture::image_gcc`): the fact `leavereturn` reads a GCC
+    /// epilogue convention under.
+    pub image_gcc: bool,
     /// Exact GCC AMD64 target supporting the ordinary SysV stack model.
     pub x64_syscall_memory_target: bool,
     /// (unlace) The user-op indices the `SYSCALL` constructor emits, resolved once
@@ -994,6 +998,12 @@ pub struct ArchContext {
     /// (unlace `hideframekinds`) The image is x86-64 (`x86:LE:64` archid): with `image_windows_user`
     /// the Microsoft x64 shadow region is the 32 bytes above the return address.
     pub x86_64_image: bool,
+    /// (unlace `globalref`) The image is an x86-64 ELF linked position
+    /// independent: its code reaches its own code and data RIP-relative.
+    pub image_pic_x86_64: bool,
+    /// (unlace `leavereturn`) The image is x86 of either width (`x86:` archid):
+    /// the call and epilogue bytes `leavereturn` reads are x86 encodings.
+    pub x86_image: bool,
     /// AArch64 integer division returns zero for a zero divisor.
     pub go_keep_divide_checks: bool,
     /// Attempt conversion of `whiledo` loops to `for` loops (C++
@@ -1297,6 +1307,7 @@ impl ArchContext {
 
             do_while_continue: true,
             image_linux_elf: false,
+            image_gcc: false,
             x64_syscall_memory_target: false,
             x64_syscall_userops: Vec::new(),
             octeon_memory_userops: Vec::new(),
@@ -1307,6 +1318,8 @@ impl ArchContext {
             windows_cspec: false,
             aapcs64_va_list: false,
             x86_64_image: false,
+            image_pic_x86_64: false,
+            x86_image: false,
             image_windows_user: false,
 
             go_keep_divide_checks: false,

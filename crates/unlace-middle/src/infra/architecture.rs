@@ -459,6 +459,11 @@ pub struct Architecture {
     /// `load file` and the target gate of `option spsolve`.  The XML
     /// `<binaryimage>` bootstrap never sets it.
     pub image_elf: bool,
+    /// (unlace `globalref`) Is the image an x86-64 ELF linked position
+    /// independent (`ET_DYN`)?  Its code reaches its own data RIP-relative, so
+    /// a constant an instruction spells outright is a number, never an address
+    /// in the image.  Written once at `load file`.
+    pub image_pic_x86_64: bool,
     /// (unlace) Is the image an Apple container (Mach-O, fat Mach-O or a dyld
     /// shared cache)?  A FACT, not an option: written once at `load file` and
     /// the target gate of `option chkstkdarwin`.  The XML `<binaryimage>`
@@ -492,6 +497,14 @@ pub struct Architecture {
     /// `option reloadarg` stands down on.  The XML `<binaryimage>` bootstrap
     /// never runs the analyzer tier, so it stays `Unknown` there.
     pub source_lang_detected: crate::sourcelang::SourceLang,
+    /// (unlace) Whether the loader detected GCC as the image's C toolchain (a
+    /// `GCC: ` toolchain record or a `GNU ` DWARF producer, and no `clang
+    /// version` record), with no source language forced at load. A FACT written
+    /// once at `load file`; the per-function context also clears it under an
+    /// `option sourcelang` force, and rules that read a GCC code-generation
+    /// convention (`leavereturn`) test that. `false` on the XML
+    /// `<binaryimage>` bootstrap and on any image with no such record.
+    pub image_gcc: bool,
     /// Executable `runtime.chanrecv2` entry confirmed by the Go function table.
     pub go_chanrecv2: Option<u64>,
     /// Function entry to its single DWARF-verified status receive call site.
@@ -1151,6 +1164,7 @@ impl Architecture {
             image_os_userland: false, // (unlace) a load-time fact; set by the console's `load file`
             image_linux_elf: false,   // (unlace) a load-time fact; set by the console's `load file`
             image_elf: false,         // (unlace) a load-time fact; set by the console's `load file`
+            image_pic_x86_64: false,  // (unlace) a load-time fact; set by the console's `load file`
             image_apple: false,       // (unlace) a load-time fact; set by the console's `load file`
 
             dwarf_reg_locals: std::collections::BTreeMap::new(),
@@ -1170,6 +1184,7 @@ impl Architecture {
             rust_str_display_formatters: std::collections::BTreeSet::new(),
             rust_fmt_write_relro: None,
             source_lang_detected: Default::default(), // (unlace) a load-time fact; set by the console's `load file`
+            image_gcc: false, // (unlace) a load-time fact; set by the console's `load file`
             go_chanrecv2: None,
             go_chanrecv_status_sites: Default::default(),
 
@@ -2194,6 +2209,14 @@ impl Architecture {
                 && self.print.out_lang() == crate::outlang::OutLang::C,
         ));
         ctx.image_linux_elf = self.image_linux_elf; // (unlace) linuxsyscall
+        // (unlace) leavereturn: an `option sourcelang` set after load overrides the
+        // detected toolchain as the load-time force does.
+        ctx.image_gcc = self.image_gcc
+            && self
+                .unlace_options
+                .get::<crate::sourcelang::SourceLangForced>()
+                .0
+                .is_none();
         ctx.octeon_memory_userops = crate::octeonops::userop_ids(
             &self.userops,
             self.unlace_options
@@ -2213,6 +2236,8 @@ impl Architecture {
             (self.pass_hooks().fastfailnoreturn_archid_is_windows)(self.get_description()); // (unlace) pebnames
         ctx.image_windows_user = self.image_windows_user;
         ctx.x86_64_image = self.archid.starts_with("x86:LE:64");
+        ctx.image_pic_x86_64 = self.image_pic_x86_64;
+        ctx.x86_image = self.archid.starts_with("x86:");
         ctx.aapcs64_va_list = self.archid.starts_with("AARCH64:")
             && !self.archid.contains(":AppleSilicon:")
             && !self.image_apple

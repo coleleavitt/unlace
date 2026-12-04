@@ -480,11 +480,106 @@ fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult
             }
         }
         data.scope_local_mark_not_mapped(&stack, m.save_area, m.save_len as int4, false);
+        map_va_list(data, &stack, m.list);
     }
     if !data.get_func_proto().is_input_locked() {
         data.get_func_proto_mut().set_dotdotdot(true);
     }
     Ok(())
+}
+
+/// Map the `va_list` at stack offset `list` as one local of the System V type,
+/// `__va_list_tag[1]`, which C spells `va_list`. Otherwise its four fields are
+/// four locals: `va_start(&v1,a5)` of an `unsigned int v1` does not compile,
+/// and the 24 bytes `va_start` writes do not reach the other three.
+fn map_va_list(data: &mut Funcdata, stack: &std::rc::Rc<unlace_base::space::AddrSpace>, list: u64) {
+    let Some(types) = data.get_arch().types() else {
+        return;
+    };
+    let Some(va_list) = crate::coreaction_infertypes::va_list_tag(data)
+        .and_then(|tag| types.get_type_array(1, tag).ok())
+    else {
+        return;
+    };
+    let address = Address::new(std::rc::Rc::clone(stack), list);
+    if let Some(scope) = data.get_scope_local_mut() {
+        if let Ok(symbol) = scope.add_symbol("", va_list, &address, &Address::new_invalid()) {
+            scope.set_attribute(symbol, crate::varnode::varnode_flags::typelock);
+        }
+    }
+}
+
+/// With no `va_start` in the finished function, restart it so `varargsave`
+/// replaces the register save area it found before heritage
+/// ([`crate::overrides::SaveArea`]): clang and gcc `-O0` inline `va_arg` at
+/// offsets into the area they know, which leaves `vastart` no `va_list` field
+/// writes to fold. Asked once the function is done, not when one round of the
+/// loop finds no prologue yet, and only of the default pair, `vastart` with
+/// `vaarg`: either off leaves the function as the user asked for it.
+#[doc(hidden)]
+pub fn replace_save_area(data: &mut Funcdata) {
+    use crate::overrides::SaveArea;
+    let options = &data.get_arch().unlace_options;
+    let SaveArea::Found(test) = data.get_override().save_area() else {
+        return;
+    };
+    if !options.get::<VaStartRewrite>().0 || !options.get::<crate::vaarg::VaArg>().0 {
+        return;
+    }
+    let mut started = false;
+    let mut tested = false;
+    for op in data.obank().iter_alive() {
+        let Some(o) = data.obank().get(op) else {
+            continue;
+        };
+        started |= o.code() == OpCode::CPUI_CALLOTHER
+            && o.get_in(0)
+                .and_then(|i| data.vbank().get(i))
+                .is_some_and(|i| {
+                    i.is_constant() && i.get_offset() == u64::from(crate::userop::BUILTIN_VA_START)
+                });
+        tested |= o.code() == OpCode::CPUI_CBRANCH && o.get_addr().get_offset() == test;
+    }
+    // A fold that leaves the vector-count test reads the area it did not
+    // remove: clang's `f4(int i, ...)` printed `va_start(v2)` beside
+    // `if (al) v3 = a0;` and took its `double` from the spilled `xmm0`.
+    if started && !tested {
+        return;
+    }
+    data.get_override_mut().set_save_area(SaveArea::Replace);
+    data.set_restart_pending(true);
+    data.unlace_set_restart_now();
+}
+
+/// The `va_list` each `va_start` that `varargsave` built before heritage
+/// starts, mapped as `va_list` like the one [`rewrite`] starts: as the
+/// `__va_list_tag` the pointer input made it, `va_start(&v1,a0)` passes a
+/// `struct __va_list_tag *` no compiler takes for a `va_list`.
+fn map_started_lists(data: &mut Funcdata) {
+    let Some(stack) = data
+        .get_arch()
+        .manage()
+        .get_stack_space()
+        .map(std::rc::Rc::clone)
+    else {
+        return;
+    };
+    let starts: Vec<u64> = data
+        .obank()
+        .iter_alive()
+        .filter_map(|op| {
+            let o = data.obank().get(op)?;
+            let id = data.vbank().get(o.get_in(0)?)?;
+            (o.code() == OpCode::CPUI_CALLOTHER
+                && id.is_constant()
+                && id.get_offset() == u64::from(crate::userop::BUILTIN_VA_START))
+            .then_some(())?;
+            stack_address(data, o.get_in(1)?).map(|(_, off, _)| off)
+        })
+        .collect();
+    for list in starts {
+        map_va_list(data, &stack, list);
+    }
 }
 
 /// Print the `va_start` prologue as one call (see the module docs).
@@ -515,15 +610,15 @@ impl Action for ActionVaStart {
         })
     }
     fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
-        if !data
+        map_started_lists(data);
+        let found = data
             .get_arch()
             .unlace_options
             .get::<crate::vastart::VaStartRewrite>()
             .0
-        {
-            return 0;
-        }
-        let Some(m) = find(data).or_else(|| find_aapcs(data)) else {
+            .then(|| find(data).or_else(|| find_aapcs(data)))
+            .flatten();
+        let Some(m) = found else {
             return 0;
         };
         if rewrite(data, &m).is_ok() {

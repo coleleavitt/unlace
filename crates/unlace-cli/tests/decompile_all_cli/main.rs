@@ -20,22 +20,41 @@ use std::time::{Duration, Instant};
 use unlace_testkit::repo_root;
 
 mod aarch64_returns;
+mod arraycast;
 mod bejoin;
 mod callrettype;
+mod constentryarg;
 mod elemptr;
 mod float_roundtrip;
+mod floatconststore;
+mod floatreturns;
+mod floatstackparams;
 mod fmtvastart;
+mod importdatadecl;
+mod intminliteral;
 mod inventory;
 mod jobs_dead_worker;
 mod jobs_decode_lanes;
 mod jobs_pool;
+mod movereturn;
 mod noreturn;
+mod ownstackparams;
+mod pieimmediate;
+mod pieripaddress;
 mod printed_c_casts;
 mod printed_c_globals;
 mod raw_image;
+mod rowliteral;
 mod sizes;
+mod ssefloatarg;
+mod ssefloatparam;
 mod te_image;
+mod truthreturn;
+mod valisttype;
+mod varargsavedefault;
 mod watchdog;
+mod widestringread;
+mod xmmscalarreturn;
 
 fn fauxware() -> String {
     repo_root()

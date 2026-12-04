@@ -27,6 +27,7 @@ pub mod leavereturn; // (unlace) gcc -O0's `call g; leave; ret` returns g's resu
 pub mod movereturn; // (unlace) a register move into rax that reaches the RETURN is the return value
 pub mod reloadarg; // (unlace) a register reloaded from the caller's frame is re-scored once the frame is heritaged
 pub mod retsysreg; // (unlace) a register set for a system register is not the high word of the return
+pub mod sretreturn; // (unlace) a memcpy into the hidden result pointer that reaches the RETURN is the return value
 pub mod taintcheck; // (unlace) report input-source data that reaches a command sink (option taintcheck)
 pub mod vaarg; // (unlace) the x86-64 va_arg expansion as va_arg(ap, T)
 pub mod varargformat;

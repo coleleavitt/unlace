@@ -479,6 +479,13 @@ fn get_input_cast_op(
                 || crate::unknowncasts::declared_argument(data, op, slot);
             strat
                 .cast_standard(&reqtype, &curtype, false, care_ptr_uint)
+                .or_else(|| {
+                    (opc == OpCode::CPUI_CALLOTHER)
+                        .then(|| {
+                            crate::vectorvote::argument_cast(data, op, slot, &reqtype, &curtype)
+                        })
+                        .flatten()
+                })
                 .or_else(|| crate::calltargettype::uncallable_target_cast(data, op, slot, &curtype))
                 .or_else(|| crate::truncarg::narrowed_arg_cast(data, strat, op, slot))
         }

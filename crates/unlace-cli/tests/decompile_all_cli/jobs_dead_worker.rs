@@ -183,7 +183,7 @@ fn a_render_panic_leaves_later_functions_on_the_configured_printer() {
         let (want, stderr, ok) = run_unlace(&args);
         assert!(ok, "{stderr}");
         assert!(
-            want.contains("{\\n    puts("),
+            want.contains("\\n    puts(\\\"Username: \\\");"),
             "indentincrement 4 must show in the bodies:\n{want}"
         );
         let (got, stderr, ok) = run_unlace_env(&args, &[("UNLACE_RENDER_FAULT", at)]);

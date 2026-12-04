@@ -226,7 +226,11 @@ fn check_elemptr_round_trip(run_native: bool) {
                 }
             }
             for n in &names {
-                if header.contains(&format!(" {n};")) || header.contains(&format!(" {n}[];")) {
+                // Declared by the header, as a scalar, a pointer or an array.
+                if header.contains(&format!(" {n};"))
+                    || header.contains(&format!("*{n};"))
+                    || header.contains(&format!(" {n}[];"))
+                {
                     continue;
                 }
                 let listed = header.lines().find_map(|l| {

@@ -275,6 +275,13 @@ impl PrintC {
             .then(|| import_slot_name(fd, ptr))
             .flatten()
         {
+            let read = fd
+                .obank()
+                .get(op)
+                .and_then(|o| o.get_out())
+                .and_then(|out| fd.vbank().get(out))
+                .map(|out| std::rc::Rc::clone(out.get_type()));
+            self.note_import_data(&name, read);
             self.push_atom(&Atom::with_op_vn(
                 name,
                 TagType::VarToken,
@@ -769,6 +776,93 @@ impl PrintC {
         })
     }
 
+    /// A whole assignment to a local declared as a byte array (`char v1[16]`, a
+    /// vector register that byte-array evidence typed). C cannot assign an
+    /// array, so the copy prints as `__builtin_memmove` from the memory a LOAD
+    /// reads, `__builtin_memcpy` from another array, or a compound literal of
+    /// the operand's scalar type.
+    pub(super) fn local_array_copy(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+    ) -> Option<crate::stackassign::Assignment> {
+        use crate::dtype::type_metatype;
+        let operation = fd.obank().get(op)?;
+        let output = operation.get_out()?;
+        let size = fd.vbank().get(output)?.get_size();
+        let (name, _) = self.local_byte_array_name(fd, arch, output)?;
+        let declared = fd.vbank().get(output)?.get_high().and_then(|high| {
+            let (_, _, _, _, declared) = self.rendered_local_decl(fd, arch, high);
+            declared
+        })?;
+        let factory = arch.types();
+        let (operand, raw_constant, datatype) = match operation.code() {
+            OpCode::CPUI_LOAD => {
+                crate::stackassign::load_pointer(fd, op)?;
+                (None, false, declared)
+            }
+            OpCode::CPUI_COPY | OpCode::CPUI_CAST => {
+                let input = operation.get_in(0)?;
+                let value = fd.vbank().get(input)?;
+                if value.get_size() != size {
+                    return None;
+                }
+                if crate::stackassign::loaded_bytes(fd, input).is_some() {
+                    (Some(input), false, declared)
+                } else if value.is_constant() {
+                    if size > 8 {
+                        return None;
+                    }
+                    let ty = factory.get_base(size, type_metatype::TYPE_UINT).ok()?;
+                    (Some(input), true, ty)
+                } else {
+                    let ty = crate::printc::declared_variable_type(fd, input)
+                        .unwrap_or_else(|| fd.vn_type_read_facing(input, op));
+                    if ty.get_size() != size {
+                        return None;
+                    }
+                    let array = super::super::bytearrayc::byte_array(&ty);
+                    let scalar = matches!(
+                        ty.get_metatype(),
+                        type_metatype::TYPE_BOOL
+                            | type_metatype::TYPE_INT
+                            | type_metatype::TYPE_UINT
+                            | type_metatype::TYPE_UNKNOWN
+                            | type_metatype::TYPE_FLOAT
+                            | type_metatype::TYPE_PTR
+                    );
+                    if array {
+                        // Another array: it decays to its address.
+                        if self.local_byte_array_name(fd, arch, input).is_none() {
+                            return None;
+                        }
+                        (Some(input), false, declared)
+                    } else if scalar {
+                        (Some(input), false, ty)
+                    } else {
+                        return None;
+                    }
+                }
+            }
+            _ => return None,
+        };
+        Some(crate::stackassign::Assignment {
+            output,
+            operand,
+            raw_constant,
+            datatype,
+            size,
+            name,
+            offset: 0,
+            pointer_size: fd
+                .get_arch()
+                .manage()
+                .get_default_data_space()?
+                .get_addr_size() as i32,
+        })
+    }
+
     pub(super) fn emit_storage_assignment_ir(
         &mut self,
         fd: &Funcdata,
@@ -826,6 +920,14 @@ impl PrintC {
                 self.push_cast_open(&pointer_type, op);
             }
             self.push_vn_ir_m(fd, arch, pointer, reader, mods);
+            self.push_constant_ir(assignment.size as u64, 4, op);
+            return;
+        }
+        if super::super::bytearrayc::byte_array(&assignment.datatype)
+            && let Some(input) = assignment.operand
+        {
+            // An array source (from `local_array_copy`) decays to its address.
+            self.push_vn_ir_m(fd, arch, input, op, mods);
             self.push_constant_ir(assignment.size as u64, 4, op);
             return;
         }
@@ -1189,8 +1291,15 @@ impl PrintC {
         // render `base[index]`.
         let in0 = fd.obank().get(op).and_then(|o| o.get_in(0));
         let in1 = fd.obank().get(op).and_then(|o| o.get_in(1));
+        let restep = self.ptradd_element_pointer(fd, arch, op);
+        if let Some(ptr) = &restep {
+            self.push_cast_open(ptr, op);
+        }
         if let Some(in0) = in0 {
             self.push_vn_ir_m(fd, arch, in0, op, m);
+        }
+        if let Some(ptr) = &restep {
+            self.push_cast_close(ptr);
         }
         if let Some(in1) = in1 {
             if self.out_lang == crate::lang::OutLang::Rust
@@ -1202,6 +1311,58 @@ impl PrintC {
             }
             self.push_vn_ir_m(fd, arch, in1, op, m);
         }
+    }
+}
+
+impl PrintC {
+    /// (unlace) In C, the pointer type a `PTRADD`'s base must print at so that
+    /// its subscript steps by the op's element size, when the base's own
+    /// pointee is not that size: a `va_list`'s `overflow_arg_area` is `void *`,
+    /// and `&((void *)ap[0].overflow_arg_area)[2]` stepped 2 bytes, not the 8 a
+    /// 4-byte element times 2 is. `None` when the base already steps right.
+    fn ptradd_element_pointer(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+    ) -> Option<std::rc::Rc<crate::dtype::Datatype>> {
+        if self.out_lang != crate::lang::OutLang::C || self.options.nocasts {
+            return None;
+        }
+        let o = fd.obank().get(op)?;
+        let base = fd.vbank().get(o.get_in(0)?)?;
+        let elem = fd.vbank().get(o.get_in(2)?)?;
+        let size = i32::try_from(elem.get_offset()).ok()?;
+        let ptr = base.get_type_read_facing(op);
+        let to = ptr.get_ptr_to()?;
+        use crate::dtype::type_metatype::*;
+        let scalar = matches!(
+            to.get_metatype(),
+            TYPE_INT | TYPE_UINT | TYPE_UNKNOWN | TYPE_FLOAT | TYPE_BOOL | TYPE_PTR
+        );
+        if ptr.get_metatype() != TYPE_PTR
+            || !(to.get_metatype() == TYPE_VOID || scalar && to.get_size() != size)
+        {
+            return None;
+        }
+        // The pointer the sum is: its own type when that steps by the element.
+        if let Some(out) = o.get_out().and_then(|v| fd.vbank().get(v)) {
+            let t = out.get_type();
+            if t.get_metatype() == TYPE_PTR
+                && t.get_ptr_to()
+                    .is_some_and(|p| p.get_metatype() != TYPE_VOID && p.get_size() == size)
+            {
+                return Some(std::rc::Rc::clone(t));
+            }
+        }
+        let types = arch.types();
+        let element = types.get_base(size, TYPE_UINT).ok()?;
+        // A width with no integer type (a 16-byte `long double` step) keeps
+        // the base as it is.
+        if element.get_metatype() != TYPE_UINT {
+            return None;
+        }
+        types.get_type_pointer(ptr.get_size(), element, 1).ok()
     }
 }
 

@@ -1906,6 +1906,15 @@ impl ConsoleProgram {
         executable.next().is_none().then(|| only.clone())
     }
 
+    /// Whether the entry at `vma` is an ELF import stub (a `.plt`-family entry
+    /// the loader named after the import its GOT slot is bound to) and not
+    /// also a symbol-defined body. Its only code is the jump on to the library
+    /// function, so its body says nothing about that function's parameters.
+    pub fn is_import_stub(&self, vma: u64) -> bool {
+        let vma = self.thumb_normalized(vma);
+        self.elf_functions.imports.contains(&vma) && !self.elf_functions.definitions.contains(&vma)
+    }
+
     /// Prefer one symbol-defined body only when every other candidate is a
     /// proven import stub. An analysis-generated name is not that proof.
     fn lone_elf_definition(&self, candidates: &[FunctionEntry]) -> Option<FunctionEntry> {
@@ -7073,6 +7082,9 @@ pub(crate) fn bootstrap_object(
     // datatest corpus by construction.
     let compiler = unlace_analysis::sourcelang::effective_compiler_bytes(&bytes);
     sleigh.base_mut().unwrap().source_lang_detected = compiler.to_source_lang();
+    // A forced `c` reports `Gcc` without any toolchain record behind it.
+    sleigh.base_mut().unwrap().image_gcc = compiler == unlace_analysis::sourcelang::Compiler::Gcc
+        && unlace_decomp::sourcelang::forced().is_none();
     let rust_image = compiler == unlace_analysis::sourcelang::Compiler::Rustc;
     sleigh.base_mut().unwrap().rustc_stable_version =
         unlace_analysis::sourcelang::stable_rustc_version(&bytes, rust_image);
@@ -7134,6 +7146,16 @@ pub(crate) fn bootstrap_object(
         object::FileKind::parse(&*bytes),
         Ok(object::FileKind::Elf32 | object::FileKind::Elf64)
     );
+    // (unlace `globalref`) And whether it is an x86-64 ELF linked position
+    // independent: its code reaches its own data only RIP-relative.
+    sleigh.base_mut().unwrap().image_pic_x86_64 = {
+        use object::Object;
+        object::File::parse(&*bytes).is_ok_and(|f| {
+            f.format() == object::BinaryFormat::Elf
+                && f.kind() == object::ObjectKind::Dynamic
+                && f.architecture() == object::Architecture::X86_64
+        })
+    };
     let image_family = unlace_analysis::formatstring::fmtstatic::image_family(&bytes);
     // (unlace `chkstkdarwin`) And whether it is an Apple container: the Darwin
     // stack probe is removed only there.

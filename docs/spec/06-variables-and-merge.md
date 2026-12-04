@@ -236,7 +236,18 @@ determines how aggressive the merge may be:
   only merge if one represents its whole group; and two highs mapped to
   different Symbols (or different offsets of the same Symbol) never merge —
   this last guard is what keeps a dynamic-hash temporary (§6.3) distinct from
-  the storage it copies.
+  the storage it copies. (unlace) Read-only program data the function only
+  reads is never the variable of a loop's running value
+  (`Merge::computes_into_read_only`): clang -O1 loads `float max = -10000;`
+  from `.rodata` straight into the loop-head phi, and upstream's tests let the
+  phi join the RAM input, so every value the loop computes became a store to
+  the constant pool (`dat_2004 = v2;`). The merge is refused when one high
+  holds read-only instances, none of them written, and the other, walked back
+  through COPY, INDIRECT and MULTIEQUAL, both reaches a value that is not those
+  bytes and comes back around a cycle of phis. The phi's input then gets its
+  own COPY (`v2 = dat_2004;`), as upstream prints it. A join outside a loop
+  (a spill and reload of the constant) and read-only storage the body writes
+  (a heritage return copy) merge as upstream does.
 - `merge.rs (Merge::merge_test_adjacent)` — additionally: same data-type, no
   two name-locks, no illegal inputs (unless indirect-only), no speculative
   merging across separate overlap groups, and neither Symbol *isolated* — the

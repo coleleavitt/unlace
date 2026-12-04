@@ -20,6 +20,7 @@ pub mod callrettype; // (unlace) a call returns the type its callee's recovery g
 pub mod callwide;
 pub mod elfmaindecl;
 pub mod entryreads; // (unlace) the incoming registers a function's own body reads
+pub mod floatpairreturn; // (unlace) two doubles returned in two float registers are a pair
 pub mod hfareturn; // (unlace) a float result in a higher vector register implies the lower ones
 pub mod inputhints; // (unlace) unlocked names and types for recovered inputs
 pub mod mixedtailret; // (unlace) a value returned beside a claimed tail-call result is returned too
@@ -27,6 +28,7 @@ pub mod narrowargs; // (unlace) a parameter whose body reads only its low bytes 
 pub mod narrowret; // (unlace) a call reads the narrow value its callee returns zero-extended
 pub mod passthrough; // (unlace) a register forwarded untouched to a callee that reads it is a parameter
 pub mod protoorder; // (unlace) a callee's recovered prototype, parked for the callers decompiled after it
+pub mod restoredreturn; // (unlace) a register restored to its incoming value is not returned
 pub mod retcallhalf; // (unlace) a call's result handed back beside a computed second return register
 pub mod returnuncomputed;
 pub mod rustabi; // (unlace) the rustc two-register return: keep the pair, connect it at the call
@@ -36,3 +38,4 @@ pub mod typedcallabi; // (unlace) a declared function-pointer prototype only und
 pub mod vfpvariadic; // (unlace) a declared ARM hard-float variadic function returns under the base standard
 pub mod voidret; // (unlace) a function whose result a caller reads returns it // (unlace) an executable's own main declared from its unlocked analysis
 pub mod x64abi; // (unlace) the x86-64 integer argument registers and the convention a read set names (unwired)
+pub mod xmmscalarreturn; // (unlace) a scalar float in the low lane of xmm0 is returned as that lane

@@ -21,7 +21,9 @@
 #                                          (GB18030 bytes, so no literal)
 #     w_width:  strlen(namebuf) + *(long *)namebuf
 #               a control - the function also reads the storage directly
-#               as a long, so a declared `char` would contradict it
+#               as a long, so a declared `char` would contradict it; the
+#               constant keeps its `char *` cast, of `&dat_300040a0` (the
+#               header declares the long), not of the bare address
 #     w_count:  memset(scratch, 0, 4); n / (unsigned long)scratch
 #               a control - the function also divides by the value, the
 #               same number-or-address question as inferfuncentry's BUFSIZ
@@ -101,9 +103,14 @@ count = 1
 literal = 'strlen(&dat_30002034)'
 
 [[match]]
-name = 'UNLACE-GLOBALREF #5: storage also read directly as a long keeps the cast in both passes'
-count = 2
+name = 'UNLACE-GLOBALREF #5: off, storage also read directly as a long keeps the cast of the integer'
+count = 1
 literal = 'dat_300040a0 + strlen((char *)0x300040a0)'
+
+[[match]]
+name = "UNLACE-GLOBALREF #5b: on, it keeps the cast, of the global's address"
+count = 1
+literal = 'dat_300040a0 + strlen((char *)&dat_300040a0)'
 
 [[match]]
 name = 'UNLACE-GLOBALREF #6: a value the function also divides by keeps the cast in both passes'
@@ -116,6 +123,6 @@ count = 2
 literal = 'return dat_300040c3 + 1;'
 
 [[match]]
-name = 'UNLACE-GLOBALREF #8: the buffer the function also reads as a long is never named by address'
+name = 'UNLACE-GLOBALREF #8: the buffer the function also reads as a long is never passed uncast'
 count = 0
-literal = '&dat_300040a0'
+literal = 'strlen(&dat_300040a0)'

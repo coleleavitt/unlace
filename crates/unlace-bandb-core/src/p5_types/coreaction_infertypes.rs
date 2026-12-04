@@ -378,6 +378,49 @@ fn vector_userop_type(
 }
 
 #[doc(hidden)]
+/// (unlace `vastart`, `vaarg`) The System V x86-64 `struct __va_list_tag`
+/// (`gp_offset`, `fp_offset`, `overflow_arg_area`, `reg_save_area`), its
+/// fields laid out the first time a pass asks: the builtin `va_start` user op
+/// lays them out only when the printer names it, after the passes that type a
+/// `va_list` by them. `None` off x86-64.
+#[doc(hidden)]
+pub fn va_list_tag(data: &Funcdata) -> Option<Rc<Datatype>> {
+    let arch = data.get_arch();
+    let types = arch.types()?;
+    if !arch.x86_image || types.get_size_of_pointer() != 8 {
+        return None;
+    }
+    // The builtin user op's layout, when it has been laid out: asking
+    // `get_type_struct` for a defined name is an error.
+    let tag = match types.find_by_name("__va_list_tag").ok().flatten() {
+        Some(tag) => tag,
+        None => types.get_type_struct("__va_list_tag").ok()?,
+    };
+    if tag.get_size() == 24 {
+        return Some(tag);
+    }
+    let uint = types.get_base(4, type_metatype::TYPE_UINT).ok()?;
+    let void_ptr = types
+        .get_type_pointer(8, types.get_type_void().ok()?, 1)
+        .ok()?;
+    let field = |ident, offset, name: &str, ty: &Rc<Datatype>| crate::dtype::TypeField {
+        ident,
+        offset,
+        name: name.to_string(),
+        field_type: Rc::clone(ty),
+    };
+    let fields = vec![
+        field(0, 0, "gp_offset", &uint),
+        field(1, 4, "fp_offset", &uint),
+        field(2, 8, "overflow_arg_area", &void_ptr),
+        field(3, 16, "reg_save_area", &void_ptr),
+    ];
+    types
+        .set_fields_struct_raw(&tag, fields, Vec::new(), 24, 8, 0)
+        .ok()
+        .filter(|tag| tag.get_size() == 24)
+}
+
 pub fn input_type_local(data: &Funcdata, op: OpId, slot: int4) -> Rc<Datatype> {
     input_type_local_with(data, op, slot, true)
 }
@@ -467,16 +510,27 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
         }
     }
 
-    // (unlace varargsave) `va_start(__va_list_tag *)`.
+    // (unlace varargsave) `va_start(__va_list_tag *)`, and (unlace `vaarg`) the
+    // `va_list` a `va_arg` reads, which a parameter holds when the function
+    // was handed one: `int g(int n, va_list ap) { return va_arg(ap, int); }`.
     if opcode == OpCode::CPUI_CALLOTHER
         && slot == 1
         && in_size == 8
         && o.get_in(0)
             .and_then(|v| data.vbank().get(v))
             .map(|v| v.get_offset())
-            == Some(crate::userop::BUILTIN_VA_START as u64)
+            .is_some_and(|id| {
+                id == crate::userop::BUILTIN_VA_START as u64
+                    || id == crate::userop::BUILTIN_VAARG as u64
+            })
+        && o.get_in(1)
+            .and_then(|v| data.vbank().get(v))
+            .is_some_and(|v| !v.is_constant())
         && let Some(tlst) = arch.types()
     {
+        if let Some(ptr) = va_list_tag(data).and_then(|tag| tlst.get_type_pointer(8, tag, 1).ok()) {
+            return ptr;
+        }
         for (name, size) in [("__va_list_tag", 24), ("__va_list", 32)] {
             if let Ok(ptr) = tlst
                 .get_type_struct(name)
@@ -805,6 +859,7 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
         .unlace_options
         .get::<crate::lvarvote::LvarVote>()
         .0;
+    let vector_types = crate::vectorvote::applies(data);
     let mut votes: Vec<Rc<Datatype>> = Vec::new();
     if let Some(def) = v.get_def() {
         ct = Some(output_type_local(data, def));
@@ -832,7 +887,7 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
         ct = Some(match ct {
             None => newct,
             Some(cur) => {
-                if 0 > newct.type_order(&cur).unwrap_or(0) {
+                if 0 > crate::vectorvote::type_order(vector_types, &newct, &cur) {
                     newct
                 } else {
                     cur
@@ -840,7 +895,15 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
             }
         });
     }
-    if weighted && let Some(best) = crate::lvarvote::weighted_pick(&votes) {
+    // The vector rule holds over the vote too: the placeholder array a 16-byte
+    // LOAD asks for is no type the value has.
+    if weighted
+        && let Some(best) = crate::lvarvote::weighted_pick(&votes)
+        && !(vector_types
+            && ct.as_ref().is_some_and(|cur| {
+                crate::vectorvote::order(cur, &best) == Some(std::cmp::Ordering::Less)
+            }))
+    {
         ct = Some(best);
     }
     // C++ throws on a null local type; a live Varnode always has a def or a
@@ -1054,9 +1117,12 @@ fn build_localtypes(data: &mut Funcdata) {
         let ct = if from_seed {
             ct
         } else {
-            crate::floatreg::float_register_vote(data, vn, &ct)
+            let ct = crate::floatreg::float_register_vote(data, vn, &ct)
                 .or_else(|| crate::floatreg::float_input_vote(data, vn, &ct))
                 .or_else(|| float_bits.vote(data, vn, &ct))
+                .unwrap_or(ct);
+            crate::floatreg::abi_float_input(data, vn, &ct)
+                .or_else(|| crate::floatreg::abi_float_argument(data, vn, &ct))
                 .unwrap_or(ct)
         };
         let ct = if from_seed {
@@ -1262,7 +1328,8 @@ fn propagate_type_edge(data: &mut Funcdata, op: OpId, inslot: int4, outslot: int
     if crate::inputhints::took_hint_type(data, outvn, &cur) {
         return false;
     }
-    if 0 > newtype.type_order(&cur).unwrap_or(0) {
+    let vector_types = crate::vectorvote::applies(data);
+    if 0 > crate::vectorvote::type_order(vector_types, &newtype, &cur) {
         // (unlace `libctypes`) A libc aggregate pointer is not carried onto a Varnode
         // the function reads past that aggregate's end. See `unlace_libcfit`.
         if crate::libcfit::refuses(data, outvn, &newtype) {

@@ -322,6 +322,7 @@ impl PrintC {
                         // past it.
                         let bound = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
                             crate::elemptr::literal_index_bound(fd, op, vn)
+                                .or_else(|| crate::elemptr::computed_index_step(fd, op, vn))
                         } else {
                             None
                         };
@@ -370,10 +371,24 @@ impl PrintC {
                     && ct.get_word_size() == Some(1)
                     && ct.get_size() == arch.types().get_size_of_pointer()
                     && ct.get_ptr_to().is_some_and(|to| {
-                        to.get_metatype() != crate::dtype::type_metatype::TYPE_CODE
+                        use crate::dtype::type_metatype::*;
+                        // A scalar pointee needs no type definition to read. A
+                        // call argument is left out: a `char *` into read-only
+                        // text there is mostly a tail-merged literal (`nanf("")`
+                        // at the end of `"%f\n"`), not an offset into the
+                        // string whose symbol covers it.
+                        let argument = fd.obank().get(op).is_some_and(|o| {
+                            matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND)
+                        });
+                        to.get_metatype() != TYPE_CODE
                             && (self.options.struct_defs
                                 || self.options.header_carries_types
-                                || to.get_metatype() == crate::dtype::type_metatype::TYPE_VOID)
+                                || to.get_metatype() == TYPE_VOID
+                                || (!argument
+                                    && matches!(
+                                        to.get_metatype(),
+                                        TYPE_INT | TYPE_UINT | TYPE_BOOL | TYPE_FLOAT
+                                    )))
                     })
                     && let Some(expression) = self.named_globals.object_address(fd, arch, off)
                 {
@@ -392,11 +407,59 @@ impl PrintC {
                     }
                     return;
                 }
-                if let Some(addr) = (!v.is_synthetic_literal())
+                // The end a pointer walking a named object stops at is that
+                // object's address plus an element count: `&dat_3cc0 + 0xd`. It
+                // comes first: the end may also be the start of other data, and
+                // a separate object there is not where the walk arrives once
+                // the program is relinked.
+                if !v.is_synthetic_literal()
+                    && self.out_lang == crate::lang::OutLang::C
+                    && let Some((start, index, cast)) = self
+                        .globalref
+                        .decide_end_pointer(fd, arch, vn, op, off, &ct)
+                {
+                    let cast = cast && !self.options.nocasts;
+                    self.push_op(&tokens::BINARY_PLUS, Some(op_key(op)));
+                    if cast {
+                        self.push_cast_open(&ct, op);
+                    }
+                    self.push_global_ref_ir(arch, start, op, vn);
+                    if cast {
+                        self.push_cast_close(&ct);
+                    }
+                    self.context.push_mod();
+                    self.context.set_mod(modifiers::FORCE_HEX);
+                    self.push_constant_ir_fmt_sign(index, 0, op, display_format::NONE, false);
+                    self.context.pop_mod();
+                    return;
+                }
+                if let Some((addr, cast)) = (!v.is_synthetic_literal())
                     .then(|| self.globalref.decide(fd, arch, vn, op, off, &ct))
                     .flatten()
                 {
+                    // A global the function reads at two pointed-to types is
+                    // declared at one; the other reader's address takes a cast.
+                    let cast = cast && !self.options.nocasts;
+                    if cast {
+                        self.push_cast_open(&ct, op);
+                    }
                     self.push_global_ref_ir(arch, addr, op, vn);
+                    if cast {
+                        self.push_cast_close(&ct);
+                    }
+                    return;
+                }
+                if !v.is_synthetic_literal()
+                    && self.out_lang == crate::lang::OutLang::C
+                    && self.globalref.accesses_directly(off)
+                {
+                    if !self.options.nocasts {
+                        self.push_cast_open(&ct, op);
+                    }
+                    self.push_global_ref_ir(arch, off, op, vn);
+                    if !self.options.nocasts {
+                        self.push_cast_close(&ct);
+                    }
                     return;
                 }
                 if self.out_lang == crate::lang::OutLang::Go {
@@ -423,6 +486,26 @@ impl PrintC {
                 && self.out_lang == crate::lang::OutLang::C
                 && !self.options.nocasts
                 && let Some(addr) = self.globalref.decide_sum_term(fd, arch, vn, op, off)
+            {
+                // Under an integer CAST, that cast already spells the type.
+                let own = fd.obank().get(op).map(|o| o.code()) != Some(OpCode::CPUI_CAST);
+                if own {
+                    self.push_cast_open(&ct, op);
+                }
+                self.push_global_ref_ir(arch, addr, op, vn);
+                if own {
+                    self.push_cast_close(&ct);
+                }
+                return;
+            }
+            // (unlace `globalref`) A pointer-width integer constant in program
+            // data that the function stores or copies into a global as a whole
+            // word names that data behind a cast to its own integer type:
+            // `dat_4028 = (unsigned long)&dat_4038;`.
+            if !v.is_synthetic_literal()
+                && self.out_lang == crate::lang::OutLang::C
+                && !self.options.nocasts
+                && let Some(addr) = self.globalref.decide_stored_word(fd, arch, vn, off, &ct)
             {
                 self.push_cast_open(&ct, op);
                 self.push_global_ref_ir(arch, addr, op, vn);
@@ -474,6 +557,10 @@ impl PrintC {
             .then(|| import_slot_address(fd, arch, vn, op))
             .flatten()
         {
+            let object = (v.get_type().get_metatype() == crate::dtype::type_metatype::TYPE_PTR)
+                .then(|| v.get_type().get_ptr_to())
+                .flatten();
+            self.note_import_data(&name, object);
             self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
             self.push_atom(&Atom::with_op_vn(
                 name,
@@ -689,6 +776,37 @@ impl PrintC {
                 // read wider than its Symbol prints the Symbol's name with a leading
                 // `_` when it starts at the Symbol, else as unnamed storage.
                 let symoff = sym_off.max(0);
+                // (unlace) In C the leading-`_` name is an identifier the export's
+                // header never declares (`s = _s_7b50;` for an 8-byte read of a
+                // 6-byte string): the read is the Symbol's storage at its own
+                // width, `*(unsigned long *)&s_7b50`.
+                if self.out_lang == crate::lang::OutLang::C
+                    && symoff == 0
+                    && v.is_persist()
+                    && let Some(st) = &sym_type
+                    && st.get_metatype() != crate::dtype::type_metatype::TYPE_CODE
+                    && v.get_size() > st.get_size()
+                    && let Ok(pointer) = arch.types().get_type_pointer(
+                        arch.types().get_size_of_pointer(),
+                        std::rc::Rc::clone(v.get_type()),
+                        1,
+                    )
+                {
+                    let at = v.get_addr().clone();
+                    self.named_globals.record(fd, arch, &at, &name);
+                    self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+                    self.push_cast_open(&pointer, op);
+                    self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
+                    self.push_atom(&Atom::with_op_vn(
+                        name,
+                        TagType::VarToken,
+                        crate::printlanguage::SyntaxHighlight::var_color,
+                        op_key(op),
+                        vn_key(vn),
+                    ));
+                    self.push_cast_close(&pointer);
+                    return;
+                }
                 let name = match &sym_type {
                     Some(st)
                         if v.is_persist()
@@ -706,6 +824,16 @@ impl PrintC {
                     }
                     _ => name,
                 };
+                // (unlace `globalref`) A narrow read of unnamed data the body
+                // also accesses wider at the same address truncates the wide
+                // object the header declares: `(unsigned int)dat_4018`.
+                let narrow = v
+                    .is_persist()
+                    .then(|| self.narrow_global_read(fd, arch, vn, op, v.get_addr(), v.get_size()))
+                    .flatten();
+                if let Some(ct) = &narrow {
+                    self.push_cast_open(ct, op);
+                }
                 self.push_atom(&Atom::with_op_vn(
                     name,
                     TagType::VarToken,
@@ -713,6 +841,9 @@ impl PrintC {
                     op_key(op),
                     vn_key(vn),
                 ));
+                if let Some(ct) = &narrow {
+                    self.push_cast_close(ct);
+                }
                 return;
             }
         }
@@ -783,15 +914,72 @@ impl PrintC {
                 }
             }
         }
+        let overlap = (!stack_pointer_storage)
+            .then(|| global_overlap(fd, &loc, size))
+            .flatten();
+        // (unlace) In C a read wider than the Symbol it starts at is that
+        // Symbol's storage at the read's width, `*(unsigned long *)&s_7b50`:
+        // the leading-`_` name is an identifier no header declares.
+        if self.out_lang == crate::lang::OutLang::C
+            && let Some((base, true)) = &overlap
+            && let Ok(pointer) = arch.types().get_type_pointer(
+                arch.types().get_size_of_pointer(),
+                std::rc::Rc::clone(v.get_type()),
+                1,
+            )
+        {
+            self.named_globals.record(fd, arch, &loc, base);
+            self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+            self.push_cast_open(&pointer, op);
+            self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
+            self.push_atom(&Atom::with_op_vn(
+                base.clone(),
+                TagType::VarToken,
+                crate::printlanguage::SyntaxHighlight::special_color,
+                op_key(op),
+                vn_key(vn),
+            ));
+            self.push_cast_close(&pointer);
+            return;
+        }
         let name = match if stack_pointer_storage {
             unlace_storage_location_name(&loc)
         } else {
-            global_overlap_name(fd, &loc, size)
+            overlap
+                .map(|(base, wide)| if wide { format!("_{base}") } else { base })
                 .or_else(|| unlace_unnamed_location_name(arch, &loc, size))
         } {
             Some(n) => n,
             None => return,
         };
+        let narrow = (!stack_pointer_storage)
+            .then(|| self.narrow_global_read(fd, arch, vn, op, &loc, size))
+            .flatten();
+        // (unlace) A whole read of unnamed data the header declares as an
+        // array is a value, and an array name in C is its address: clang's
+        // `xorps dat_5030(%rip),%xmm0` printed `v ^= dat_5030` against `char
+        // dat_5030[16]`. The read is the array's bytes at its own width,
+        // `*(unsigned __int128 *)dat_5030`.
+        let as_value = (!stack_pointer_storage && narrow.is_none())
+            .then(|| self.array_value_pointer(fd, arch, vn, op))
+            .flatten();
+        if let Some(ptr) = &as_value {
+            self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+            match ptr {
+                Some(ptr) => self.push_cast_open(ptr, op),
+                None => {
+                    self.push_op(&tokens::TYPECAST, Some(op_key(op)));
+                    self.push_atom(&Atom::syntax(
+                        "unsigned __int128 *",
+                        TagType::TypeToken,
+                        crate::printlanguage::SyntaxHighlight::type_color,
+                    ));
+                }
+            }
+        }
+        if let Some(ct) = &narrow {
+            self.push_cast_open(ct, op);
+        }
         self.push_atom(&Atom::with_op_vn(
             name,
             TagType::VarToken,
@@ -799,6 +987,79 @@ impl PrintC {
             op_key(op),
             vn_key(vn),
         ));
+        if let Some(ct) = &narrow {
+            self.push_cast_close(ct);
+        }
+        if let Some(Some(ptr)) = &as_value {
+            self.push_cast_close(ptr);
+        }
+    }
+
+    /// The pointer type to read the array-typed global data `vn` through when
+    /// `op` reads it as a value in C: `Some(None)` for 16 bytes, which only
+    /// `unsigned __int128 *` reads (the type factory holds no such integer);
+    /// `None` for a write, another language, or a varnode of no array type.
+    #[allow(clippy::option_option)]
+    fn array_value_pointer(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        op: OpId,
+    ) -> Option<Option<std::rc::Rc<crate::dtype::Datatype>>> {
+        let v = fd.vbank().get(vn)?;
+        if self.out_lang != crate::lang::OutLang::C
+            || self.options.nocasts
+            || !v.is_persist()
+            || v.get_type().get_metatype() != crate::dtype::type_metatype::TYPE_ARRAY
+            || fd.obank().get(op).and_then(|o| o.get_out()) == Some(vn)
+        {
+            return None;
+        }
+        match v.get_size() {
+            16 if arch.types().get_size_of_pointer() == 8 => Some(None),
+            1 | 2 | 4 | 8 => {
+                let types = arch.types();
+                let element = types
+                    .get_base(v.get_size(), crate::dtype::type_metatype::TYPE_UINT)
+                    .ok()?;
+                Some(Some(
+                    types
+                        .get_type_pointer(types.get_size_of_pointer(), element, 1)
+                        .ok()?,
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    /// (unlace `globalref`) The type to cast a read of the unnamed data at
+    /// `loc` (`size` bytes) to, when the body also accesses that data wider at
+    /// the same address ([`crate::globalref::Plan::widened`]): the header
+    /// declares the wide object, and the narrow read is its truncation,
+    /// `(unsigned int)dat_4018`.
+    fn narrow_global_read(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        op: OpId,
+        loc: &Address,
+        size: int4,
+    ) -> Option<std::rc::Rc<crate::dtype::Datatype>> {
+        let v = fd.vbank().get(vn)?;
+        let data = arch.manage().get_default_data_space()?.get_index();
+        if self.out_lang != crate::lang::OutLang::C
+            || self.options.nocasts
+            || v.get_size() != size
+            || loc.get_space().map(|s| s.get_index()) != Some(data)
+            || fd.obank().get(op).and_then(|o| o.get_out()) == Some(vn)
+        {
+            return None;
+        }
+        self.globalref
+            .widened(loc.get_offset(), size.max(1) as u64)
+            .map(|_| std::rc::Rc::clone(v.get_type()))
     }
 
     /// C++ `PrintC::opPtrsub` (printc.cc:953).  `&ptr->field` / `ptr->field`
@@ -987,6 +1248,29 @@ impl PrintC {
     /// names by address and the unnamed data it reads directly.
     pub fn named_global_references(&self) -> &crate::namedglobals::References {
         &self.named_globals
+    }
+
+    /// (unlace `importdata`) The data imports the last function printed names,
+    /// each with the object types its reads and addresses give it.
+    pub fn import_data_references(
+        &self,
+    ) -> &std::collections::BTreeMap<String, Vec<std::rc::Rc<crate::dtype::Datatype>>> {
+        &self.import_data
+    }
+
+    /// (unlace `importdata`) Note that the body names the data import `name` as an
+    /// object of type `ty` (`None` when the print gives it none).
+    pub(super) fn note_import_data(
+        &mut self,
+        name: &str,
+        ty: Option<std::rc::Rc<crate::dtype::Datatype>>,
+    ) {
+        let types = self.import_data.entry(name.to_string()).or_default();
+        if let Some(ty) = ty
+            && !types.iter().any(|t| std::rc::Rc::ptr_eq(t, &ty))
+        {
+            types.push(ty);
+        }
     }
 
     pub fn globalref_plan(&self) -> &crate::globalref::Plan {
@@ -1337,6 +1621,13 @@ impl PrintC {
                         .get(op)
                         .map(|o| o.get_addr().clone())
                         .unwrap_or_default();
+                    // (unlace `elemptr`) The address a computed index walks
+                    // from is a literal only while the index stays inside it.
+                    let bound = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
+                        computed_index_of_output(fd, op)
+                    } else {
+                        None
+                    };
                     if self.push_ptr_char_constant_ir(
                         arch,
                         in1const,
@@ -1345,7 +1636,7 @@ impl PrintC {
                         &point,
                         op,
                         in1.unwrap_or_default(),
-                        None,
+                        bound,
                     ) {
                         return;
                     }
@@ -1630,4 +1921,16 @@ impl PrintC {
             self.push_constant_ir_fmt(val, ct.get_size(), op, ct.get_display_format());
         }
     }
+}
+
+/// The largest step of a computed index the output of `op` (a global's
+/// address) is walked by, over every reader that indexes it: `None` when no
+/// reader does.
+fn computed_index_of_output(fd: &Funcdata, op: OpId) -> Option<Option<uintb>> {
+    let out = fd.obank().get(op)?.get_out()?;
+    fd.vbank()
+        .get(out)?
+        .descend_iter()
+        .filter_map(|reader| crate::elemptr::computed_index_step(fd, reader, out))
+        .max()
 }

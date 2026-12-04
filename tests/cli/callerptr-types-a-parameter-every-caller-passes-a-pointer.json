@@ -30,10 +30,10 @@
       "void push\\(void \\*a0\\)",
       "void remember\\(char \\*a0\\)",
       "unsigned long slot_of\\(unsigned long a0\\)\\n\\{\\n  return \\(a0 >> 4\\) % 0x1f;",
-      "bool is_table\\(long a0\\)",
+      "unsigned long is_table\\(long a0\\)",
       "unsigned long align8\\(long a0\\)",
-      "bool is_tab2\\(long a0\\)",
-      "bool far_cmp\\(long a0\\)",
+      "unsigned long is_tab2\\(long a0\\)",
+      "unsigned long far_cmp\\(long a0\\)",
       "long off_in\\(long a0\\)"
     ],
     "stdout_absent": [
@@ -42,5 +42,5 @@
     ]
   },
   "notes": "DEFAULT: push's callers pass a record, a strdup result and a null (void *); remember's a literal, a getenv result and a null (char *). slot_of, align8, is_table, is_tab2 (behind via), hits, far_cmp and off_in keep their integers; no table address prints as a literal.",
-  "probe_id": "a-a38de7f131d3"
+  "probe_id": "a-fa1c7776945e"
 }

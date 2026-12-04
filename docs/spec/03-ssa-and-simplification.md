@@ -1941,6 +1941,23 @@ Different sources, changed low slices, wider floats, incompatible types and
 other unary operations decline. These are strict value-correctness repairs
 with no inference option; they add no floating-status or exception model.
 
+**Float literals read from read-only memory.** (unlace) x86 cannot encode a
+floating-point immediate, so `x * 2.5` loads the bytes of `2.5` from `.rodata`.
+With `option readonly` off,
+`crates/unlace-bandb/src/p3_dataflow/floatpoolconst.rs (read_only_as_float)`
+still folds such a read to its constant when every use reached through
+`COPY` and `MULTIEQUAL` is a float operand or the function's return in
+storage the model reserves for float results, and the value either meets a
+float operation (as its operand, or through a phi merging it with a float-op
+result) or is returned there. The returned register declares the value a
+float, and the float-register vote on the return then types the constant, so
+it prints as a float literal: clang -O3 returns `-9999999.0` from `.rodata` on
+one path and a double loaded from a buffer on another, and the unfolded read
+left a global in the returned value, which the vote refuses, so the function
+printed `unsigned long` and `return dat_2008;`. A read inside a type-locked symbol, a table
+declared or asserted (`--assert 'data 0x2000 float values[3]'`), does not
+fold: it prints as that table's element.
+
 **Sign masks read from read-only memory.** (unlace) SSE has no sign-bit
 instruction, so `fabs(x)` and `-x` are `andps`/`andpd` or `xorps`/`xorpd`
 with a 16-byte mask the compiler parks in `.rodata`. The lift reads the mask
@@ -1956,6 +1973,20 @@ byte order. Read-only
 bytes cannot change at run time, so the fold is a fact and needs no option.
 `RuleFloatSign` and `RuleFloatSignCleanup` remove the mask's slot, whichever
 it is, and the op prints as `ABS(x)` or `-x`.
+
+**Float literals read from read-only memory.** (unlace `floatpoolconst`) A
+float literal the compiler parks in `.rodata` and reads only as a float folds
+to its value with `option readonly` off (`coreaction_early.rs`,
+`floatpoolconst.rs (read_only_as_float)`). Heritage's `guardReturns` has
+already put a `ram = COPY ram` before every RETURN to carry the persistent
+storage past the end of the function, and `fillinReadOnly` rewrites that COPY
+too, which leaves `ram = COPY constant`, printed as a store to the constant
+pool (`dat_2004 = -10000.0f;` before each `return`). Before this fold,
+`floatpoolconst.rs (drop_return_guards)` removes the read's return-guard COPYs:
+a COPY of the read into an address-forced Varnode at the same address and size
+that nothing reads. The storage is never written, so its value at exit is the
+one it had on entry. The fold under `option readonly` keeps upstream's
+behaviour.
 
 **One-destination switches.** `crates/unlace-bandb-core/src/p3_dataflow/ruleaction_4.rs
 (RuleSwitchSingle)` rewrites a BRANCHIND whose block has one out-edge and
@@ -3086,7 +3117,18 @@ compute with (`Funcdata::unlace_wide_return`, `voidret` in chapter
 register than the trimmed value, the pull refuses the trim the same way
 (`zero_extended_word`) and the function returns the width its callers read: a
 narrower C type would not make the compiled function set those bytes (chapter
-[05](05-types.md)).
+[05](05-types.md)). An x86 function needs no caller to say so for a truth value
+trimmed to one byte (`zextreturn.rs (zero_extended_truth)`): `setcc` writes
+`al` alone, so the zero above it (`xor eax,eax` before, `movzx eax,al` after) is
+code the compiler added for a return type wider than `bool` (C's comparisons
+are `int`), and a `bool` function compiled from the printed C sets only `al`.
+gcc torture's `int test3(int x) { return x/10 == -2; }` printed `bool
+sub_1350(int a0)`, and its test, calling through `int`, read the bits above
+`al` that the compiled `bool` left as they were; it prints `unsigned long
+sub_1350(int a0)`, as Hex-Rays prints `_BOOL8`. Of 1,079 gcc torture and LLVM
+functions Hex-Rays' output passed and unlace's failed, 178 printed `bool`. A
+trim to a 32-bit value keeps the width a 32-bit write already gives the
+register.
 A convention that extends the value by its type's sign (`inttype`) leaves the
 trim alone, since there a caller may read the whole register of an `unsigned
 int`. Each trim the pull makes of a zero-extended value is noted on the

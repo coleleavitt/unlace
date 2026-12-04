@@ -147,7 +147,7 @@ fn decompile_returns_each_file_by_name_unless_the_option_is_off() {
         "off",
     ]);
     assert_eq!(code, 0, "{err}");
-    assert!(out.contains("return 0x3c0;"), "{out}");
+    assert!(out.contains("return (unsigned long)&dat_3c0;"), "{out}");
     let (out, err, code) = run_unlace(&["decompile", &fixture(), "get_broken"]);
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("return &dat_720;"), "{out}");

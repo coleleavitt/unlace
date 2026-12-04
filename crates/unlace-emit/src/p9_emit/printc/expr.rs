@@ -38,6 +38,16 @@ impl PrintC {
         if self.options.bytearray_c && self.emit_bytearray_store(fd, arch, op) {
             return;
         }
+        // A whole array cannot be assigned; the forms above keep their own copy.
+        if self.out_lang == crate::lang::OutLang::C
+            && let Some(assignment) = self.local_array_copy(fd, arch, op)
+        {
+            self.emit_storage_assignment_ir(fd, arch, op, assignment);
+            return;
+        }
+        if self.emit_array_store(fd, arch, op) {
+            return;
+        }
         // C++ `if (option_inplace_ops && emitInplaceOp(op)) return;`
         // (printc.cc:2546) — the in-place `OP=` render, unlace DIV-36 default-on
         // (`option inplaceops off` restores the upstream `out = out OP y` form).
@@ -1647,8 +1657,16 @@ impl PrintC {
     ) {
         use crate::printlanguage::SyntaxHighlight;
         static BITS: OpToken = op_token("", " }).to", 2, 66, false, TokenType::Postsurround, 0, 0);
-        let from = type_name_for_decl(&transfer.source, self.rt_ctx.clone()).0;
-        let to = type_name_for_decl(&transfer.target, self.rt_ctx.clone()).0;
+        // Sixteen raw bytes are the value of an integer form: the GCC and Clang
+        // 16-byte integer, which the type factory has no type for.
+        let name = |ty: &std::rc::Rc<crate::dtype::Datatype>| {
+            if crate::aggregatecast::raw_bits(ty) {
+                "unsigned __int128".to_string()
+            } else {
+                type_name_for_decl(ty, self.rt_ctx.clone()).0
+            }
+        };
+        let (from, to) = (name(&transfer.source), name(&transfer.target));
         self.push_op(&BITS, Some(op_key(op)));
         self.push_atom(&Atom::syntax(
             format!("((union {{ {from} from; {to} to; }}){{ .from = "),
@@ -1659,9 +1677,18 @@ impl PrintC {
     }
 
     /// Opens the union that stores a float result's bits in the explicit word variable
-    /// `op` assigns ([`crate::bitcast::word_result`]); the result expression closes it.
+    /// `op` assigns ([`crate::bitcast::word_result`]), or the vector cast around an
+    /// integer form computing a vector; the result expression closes it.
     pub(super) fn push_word_result_open(&mut self, fd: &Funcdata, _arch: &Architecture, op: OpId) {
         if self.out_lang != crate::lang::OutLang::C {
+            return;
+        }
+        // (unlace `vectorvote`) An integer form computing a vector prints as
+        // `(__m128d)CONCAT88(..)`: C does not convert `unsigned __int128` implicitly.
+        if !self.options.nocasts
+            && let Some(ty) = crate::vectorvote::integer_form_result(fd, op)
+        {
+            self.push_cast_open(&ty, op);
             return;
         }
         let Some(ty) = crate::bitcast::word_result(fd, op) else {

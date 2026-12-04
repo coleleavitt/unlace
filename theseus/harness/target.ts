@@ -489,9 +489,9 @@ async function baseFailures(checkout: string, key: string, cmd: string[], cli = 
   const sha = (await run(["git", "merge-base", "HEAD", "main"], { cwd: checkout, tail: 1 })).output.trim();
   const path = join(ROOT, ".theseus", "test-baseline", sha, `${key}.json`);
   if (existsSync(path)) return new Set(JSON.parse(readFileSync(path, "utf8")) as string[]);
-  const main = (await run(["git", "rev-parse", "main"], { cwd: ROOT, tail: 1 })).output.trim();
+  const head = (await run(["git", "rev-parse", "HEAD"], { cwd: ROOT, tail: 1 })).output.trim();
   let tree = ROOT;
-  if (sha !== main) {
+  if (sha !== head) {
     tree = join(ROOT, ".theseus", "test-baseline", sha, "tree");
     if (!existsSync(tree)) await run(["git", "worktree", "add", "--detach", tree, sha], { cwd: ROOT, tail: 5 });
   }

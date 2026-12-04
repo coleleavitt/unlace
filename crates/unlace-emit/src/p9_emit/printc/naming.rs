@@ -342,26 +342,27 @@ pub(super) fn unlace_unnamed_location_name(
     Some(s)
 }
 
-/// The name of a global with no bound Symbol that `ActionMapGlobals` covered,
-/// or that starts at a smaller Symbol: that Symbol's name with a leading `_`
-/// (C++ `PrintC::pushMismatchSymbol`).
-pub(super) fn global_overlap_name(
+/// The Symbol behind a global with no bound Symbol that `ActionMapGlobals`
+/// covered, or that starts at a smaller Symbol: its name, and whether the
+/// access is wider than it, which C++ `PrintC::pushMismatchSymbol` spells with
+/// a leading `_`.
+pub(super) fn global_overlap(
     fd: &Funcdata,
     loc: &unlace_base::address::Address,
     size: int4,
-) -> Option<String> {
+) -> Option<(String, bool)> {
     if !unlace_global_naming(loc.get_space()?) {
         return None;
     }
     if let Some((_, csize, name)) = fd.global_covers().iter().find(|(a, _, _)| a == loc) {
         return match csize.cmp(&size) {
-            std::cmp::Ordering::Equal => Some(name.clone()),
-            std::cmp::Ordering::Less => Some(format!("_{name}")),
+            std::cmp::Ordering::Equal => Some((name.clone(), false)),
+            std::cmp::Ordering::Less => Some((name.clone(), true)),
             std::cmp::Ordering::Greater => None,
         };
     }
     let (start, ssize, name) = fd.get_arch().global_data_symbol_at(loc)?;
-    (start == loc.get_offset() && ssize < size).then(|| format!("_{name}"))
+    (start == loc.get_offset() && ssize < size).then_some((name, true))
 }
 
 /// Spell an address as storage, without treating a covering register name as a

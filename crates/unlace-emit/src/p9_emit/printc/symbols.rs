@@ -776,6 +776,37 @@ impl PrintC {
                 // read wider than its Symbol prints the Symbol's name with a leading
                 // `_` when it starts at the Symbol, else as unnamed storage.
                 let symoff = sym_off.max(0);
+                // (unlace) In C the leading-`_` name is an identifier the export's
+                // header never declares (`s = _s_7b50;` for an 8-byte read of a
+                // 6-byte string): the read is the Symbol's storage at its own
+                // width, `*(unsigned long *)&s_7b50`.
+                if self.out_lang == crate::lang::OutLang::C
+                    && symoff == 0
+                    && v.is_persist()
+                    && let Some(st) = &sym_type
+                    && st.get_metatype() != crate::dtype::type_metatype::TYPE_CODE
+                    && v.get_size() > st.get_size()
+                    && let Ok(pointer) = arch.types().get_type_pointer(
+                        arch.types().get_size_of_pointer(),
+                        std::rc::Rc::clone(v.get_type()),
+                        1,
+                    )
+                {
+                    let at = v.get_addr().clone();
+                    self.named_globals.record(fd, arch, &at, &name);
+                    self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+                    self.push_cast_open(&pointer, op);
+                    self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
+                    self.push_atom(&Atom::with_op_vn(
+                        name,
+                        TagType::VarToken,
+                        crate::printlanguage::SyntaxHighlight::var_color,
+                        op_key(op),
+                        vn_key(vn),
+                    ));
+                    self.push_cast_close(&pointer);
+                    return;
+                }
                 let name = match &sym_type {
                     Some(st)
                         if v.is_persist()
@@ -883,10 +914,39 @@ impl PrintC {
                 }
             }
         }
+        let overlap = (!stack_pointer_storage)
+            .then(|| global_overlap(fd, &loc, size))
+            .flatten();
+        // (unlace) In C a read wider than the Symbol it starts at is that
+        // Symbol's storage at the read's width, `*(unsigned long *)&s_7b50`:
+        // the leading-`_` name is an identifier no header declares.
+        if self.out_lang == crate::lang::OutLang::C
+            && let Some((base, true)) = &overlap
+            && let Ok(pointer) = arch.types().get_type_pointer(
+                arch.types().get_size_of_pointer(),
+                std::rc::Rc::clone(v.get_type()),
+                1,
+            )
+        {
+            self.named_globals.record(fd, arch, &loc, base);
+            self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+            self.push_cast_open(&pointer, op);
+            self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
+            self.push_atom(&Atom::with_op_vn(
+                base.clone(),
+                TagType::VarToken,
+                crate::printlanguage::SyntaxHighlight::special_color,
+                op_key(op),
+                vn_key(vn),
+            ));
+            self.push_cast_close(&pointer);
+            return;
+        }
         let name = match if stack_pointer_storage {
             unlace_storage_location_name(&loc)
         } else {
-            global_overlap_name(fd, &loc, size)
+            overlap
+                .map(|(base, wide)| if wide { format!("_{base}") } else { base })
                 .or_else(|| unlace_unnamed_location_name(arch, &loc, size))
         } {
             Some(n) => n,

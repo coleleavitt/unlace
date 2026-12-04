@@ -48,6 +48,7 @@ mod te_image;
 mod truthreturn;
 mod valisttype;
 mod watchdog;
+mod widestringread;
 mod xmmscalarreturn;
 
 fn fauxware() -> String {

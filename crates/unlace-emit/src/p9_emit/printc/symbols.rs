@@ -955,6 +955,28 @@ impl PrintC {
         let narrow = (!stack_pointer_storage)
             .then(|| self.narrow_global_read(fd, arch, vn, op, &loc, size))
             .flatten();
+        // (unlace) A whole read of unnamed data the header declares as an
+        // array is a value, and an array name in C is its address: clang's
+        // `xorps dat_5030(%rip),%xmm0` printed `v ^= dat_5030` against `char
+        // dat_5030[16]`. The read is the array's bytes at its own width,
+        // `*(unsigned __int128 *)dat_5030`.
+        let as_value = (!stack_pointer_storage && narrow.is_none())
+            .then(|| self.array_value_pointer(fd, arch, vn, op))
+            .flatten();
+        if let Some(ptr) = &as_value {
+            self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+            match ptr {
+                Some(ptr) => self.push_cast_open(ptr, op),
+                None => {
+                    self.push_op(&tokens::TYPECAST, Some(op_key(op)));
+                    self.push_atom(&Atom::syntax(
+                        "unsigned __int128 *",
+                        TagType::TypeToken,
+                        crate::printlanguage::SyntaxHighlight::type_color,
+                    ));
+                }
+            }
+        }
         if let Some(ct) = &narrow {
             self.push_cast_open(ct, op);
         }
@@ -967,6 +989,47 @@ impl PrintC {
         ));
         if let Some(ct) = &narrow {
             self.push_cast_close(ct);
+        }
+        if let Some(Some(ptr)) = &as_value {
+            self.push_cast_close(ptr);
+        }
+    }
+
+    /// The pointer type to read the array-typed global data `vn` through when
+    /// `op` reads it as a value in C: `Some(None)` for 16 bytes, which only
+    /// `unsigned __int128 *` reads (the type factory holds no such integer);
+    /// `None` for a write, another language, or a varnode of no array type.
+    #[allow(clippy::option_option)]
+    fn array_value_pointer(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        op: OpId,
+    ) -> Option<Option<std::rc::Rc<crate::dtype::Datatype>>> {
+        let v = fd.vbank().get(vn)?;
+        if self.out_lang != crate::lang::OutLang::C
+            || self.options.nocasts
+            || !v.is_persist()
+            || v.get_type().get_metatype() != crate::dtype::type_metatype::TYPE_ARRAY
+            || fd.obank().get(op).and_then(|o| o.get_out()) == Some(vn)
+        {
+            return None;
+        }
+        match v.get_size() {
+            16 if arch.types().get_size_of_pointer() == 8 => Some(None),
+            1 | 2 | 4 | 8 => {
+                let types = arch.types();
+                let element = types
+                    .get_base(v.get_size(), crate::dtype::type_metatype::TYPE_UINT)
+                    .ok()?;
+                Some(Some(
+                    types
+                        .get_type_pointer(types.get_size_of_pointer(), element, 1)
+                        .ok()?,
+                ))
+            }
+            _ => None,
         }
     }
 

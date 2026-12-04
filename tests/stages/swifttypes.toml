@@ -84,9 +84,9 @@ count = 1
 literal = 'return *(unsigned long *)(v2 + 0x60);'
 
 [[match]]
-name = 'swifttypes off: the accessor returns a bare constant'
+name = 'swifttypes off: the accessor returns the metadata address, untyped'
 count = 1
-literal = 'return ZEXT816(0x5318);'
+literal = 'return ZEXT816((uint8)&dat_5318);'
 
 [[match]]
 name = "swifttypes on: the getter takes the class's self"

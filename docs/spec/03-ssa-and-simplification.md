@@ -3103,7 +3103,18 @@ compute with (`Funcdata::unlace_wide_return`, `voidret` in chapter
 register than the trimmed value, the pull refuses the trim the same way
 (`zero_extended_word`) and the function returns the width its callers read: a
 narrower C type would not make the compiled function set those bytes (chapter
-[05](05-types.md)).
+[05](05-types.md)). An x86 function needs no caller to say so for a truth value
+trimmed to one byte (`zextreturn.rs (zero_extended_truth)`): `setcc` writes
+`al` alone, so the zero above it (`xor eax,eax` before, `movzx eax,al` after) is
+code the compiler added for a return type wider than `bool` (C's comparisons
+are `int`), and a `bool` function compiled from the printed C sets only `al`.
+gcc torture's `int test3(int x) { return x/10 == -2; }` printed `bool
+sub_1350(int a0)`, and its test, calling through `int`, read the bits above
+`al` that the compiled `bool` left as they were; it prints `unsigned long
+sub_1350(int a0)`, as Hex-Rays prints `_BOOL8`. Of 1,079 gcc torture and LLVM
+functions Hex-Rays' output passed and unlace's failed, 178 printed `bool`. A
+trim to a 32-bit value keeps the width a 32-bit write already gives the
+register.
 A convention that extends the value by its type's sign (`inttype`) leaves the
 trim alone, since there a caller may read the whole register of an `unsigned
 int`. Each trim the pull makes of a zero-extended value is noted on the

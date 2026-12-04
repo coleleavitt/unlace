@@ -35,11 +35,11 @@
     "stdout_matches": [
       "long peek_used\\(void \\*a0\\)",
       "long report\\(struct_\\d+ \\*a0\\)",
-      "bool same\\(long a0,long a1\\)",
+      "unsigned long same\\(long a0,long a1\\)",
       "unsigned long get_cap\\(void \\*a0\\)",
-      "bool by_used\\(void \\*a0,void \\*a1\\)"
+      "unsigned long by_used\\(void \\*a0,void \\*a1\\)"
     ]
   },
   "notes": "OFF: `report` reads three fields of its record and passes it to `peek_used`, which stays `void *`; `same`'s one caller passes strings and it stays `long`; the one-field getter `get_cap` prints raw offset arithmetic. `by_used` is the qsort callback control, kept to calleevote alone by `callbacktype off`.",
-  "probe_id": "a-12c6c5d65316"
+  "probe_id": "a-9dd32c86e21b"
 }

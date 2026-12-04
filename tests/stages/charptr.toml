@@ -263,4 +263,4 @@ literal = 'int8 fieldwalk2(void *a0)'
 [[match]]
 name = 'charptr #11: a string whose first character is skipped before any read cannot be told from a field at offset one, so it is void * in both passes'
 count = 2
-literal = 'bool pathprefix(void *a0,void *a1)'
+literal = 'uint4 pathprefix(void *a0,void *a1)'

@@ -195,8 +195,8 @@ count = 11
 literal = 'builtin_mem'
 
 [[match]]
-name = 'repstring #11: a compare whose final pointer is returned keeps its loop by default, as do four compares with the option off'
-count = 5
+name = 'repstring #11: a compare whose final pointer is returned keeps its loop by default, as do two compares with the option off (isdash and same_n, which return the flag in the whole register, loop on it)'
+count = 3
 regex = '^  \} while \(v2 == v4\);'
 
 [[match]]
@@ -205,8 +205,8 @@ count = 6
 regex = '^  while \('
 
 [[match]]
-name = 'repstring #13: and an ordered compare is a loop over two flags -- the bug'
-count = 2
+name = 'repstring #13: and an ordered compare is a loop over two flags -- the bug (isdash loops on its returned flag too)'
+count = 3
 regex = '^  \} while \(v5\);'
 
 [[match]]

@@ -1555,6 +1555,14 @@ fn is_pointer(
         if data.vbank().get(vn)?.is_type_lock() {
             return None; // Locked as NOT a pointer
         }
+        // (unlace `globalref`) A position-independent x86-64 image reaches its
+        // own code and data RIP-relative, so a constant the instruction spells
+        // outright is a number: clang's `t3((i = 4096) + ..); return i;` printed
+        // `return _DT_INIT;`, the 0x1000 of `.init`, which the recompiled
+        // program links against nothing.
+        if crate::globalref::spelled_in_pic(data, op, vn_offset) {
+            return None;
+        }
         needexacthit = true;
         let opc = data.obank().get(op)?.code();
         match opc {

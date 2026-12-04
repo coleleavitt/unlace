@@ -5134,6 +5134,11 @@ image_pic_x86_64`) a constant the instruction spells outright, as an immediate
 or a displacement, is a number (`globalref.rs (spelled_in_pic)`): the code
 reaches its own data RIP-relative, and Stanford's `seed = 74755L`
 (`movq $0x12403,seed(%rip)`) would otherwise name a `.bss` object. The same
+fact holds in `ActionConstantPtr::isPointer` (`coreaction_render.rs
+(is_pointer)`) for a constant read where its instruction spells it, so it is
+no pointer at all: gcc links `.init` at 0x1000, and clang's `return 4096;` and
+`while (p[n] != 4096)` printed `return _DT_INIT;` and `!= _DT_INIT`, the
+single-bit escape for an exact function entry taking the number for `_init`. The same
 holds for an argument to a callee whose prototype
 nothing states (`isPointer`'s CALL arm): its recovered parameter is an integer
 only because the callee's own recovery saw a register, and gcc's `wrap(&G, ..)`

@@ -104,20 +104,29 @@
 //!    [`ParamActive`](crate::fspec::ParamActive) that `ActionInputPrototype`
 //!    builds, and nothing sets it on a call site's trials. Every call in every
 //!    binary scores exactly as before.
-//! 2. **It protects REGISTER trials only.** The evidence this option rests on —
-//!    read-before-written — is a register's. A caller-saved argument register the
-//!    body reads live-in can only be carrying a value the caller placed there; a
-//!    positive-offset stack slot read live-in is much weaker, since the Win64
-//!    home area is routinely used as scratch and an over-wide or aliased read
-//!    looks the same. So a stack trial's fate is left exactly as upstream decides
-//!    it, `seenchain` and all. This was measured, not assumed: an earlier draft
-//!    that suppressed the veto for the whole section let one Win64
-//!    `sub_140010a57` span its four-register hole and promote eleven scratch
-//!    slots of the caller's argument area into a fifteen-parameter signature.
-//!    Because trials sort into formal parameter order, protecting only register
-//!    trials also keeps the existing hole-filling tail loop inside the register
-//!    file, so the reach of this option is bounded by the ABI — six parameters on
-//!    x86-64 SysV, four on Win64.
+//! 2. **It protects REGISTER trials, and stack trials only where the stack
+//!    arguments start right past the return address.** The evidence this option
+//!    rests on — read-before-written — is a register's. A caller-saved argument
+//!    register the body reads live-in can only be carrying a value the caller
+//!    placed there; a positive-offset stack slot read live-in is much weaker
+//!    under Win64, whose home area is routinely used as scratch, and an
+//!    over-wide or aliased read looks the same. So there a stack trial's fate is
+//!    left exactly as upstream decides it, `seenchain` and all. This was
+//!    measured, not assumed: an earlier draft that suppressed the veto for the
+//!    whole section let one Win64 `sub_140010a57` span its four-register hole
+//!    and promote eleven scratch slots of the caller's argument area into a
+//!    fifteen-parameter signature. An ABI with no home area (System V x86-64,
+//!    whose stack entry starts at `[rsp+8]`) has nothing above the return
+//!    address but the caller's outgoing arguments, so a slot the body reads
+//!    there before writing it is a parameter the same way a register is: gcc
+//!    torture's `bug(double *Cref, char, int, int, int, double, double *A, int,
+//!    double *B, int, double, double *C, int)` reads `Cref` in `rdi` and `C` at
+//!    `[rsp+0x20]` and nothing between, which printed `void sub_1200(long a0)`
+//!    with `C` a local nothing writes (`long v1; // stack + 0x20`). Protected,
+//!    the tail loop fills the five registers and three stack words before it
+//!    and the function is `sub_1200(long a0, .., long a9)`, `if (a9 != a0)`.
+//!    Because trials sort into formal parameter order, the hole-filling tail
+//!    loop reaches no further than the last slot the body reads.
 //! 3. **No new way to score a trial active.** This never marks a trial active
 //!    that was not already active; it only stops an unused run from cancelling
 //!    one. A register the body does not read before writing is still not a
@@ -131,14 +140,15 @@ use crate::fspec::{ParamActive, ParamEntry, ParamTrial};
 /// high-water mark).
 pub const ELEM_INPUTPARAMGAP: ElementId = ElementId::new("inputparamgap", 4141);
 
-/// Is `trial` a REGISTER input that `forceInactiveChain` must not demote?
+/// Is `trial` an input that `forceInactiveChain` must not demote?
 ///
 /// True only when all three narrowing clauses hold: `active` belongs to the
 /// function's own input recovery
 /// ([`ParamActive::is_own_input_gap`]), the trial is already ACTIVE (this never
 /// makes one active), and its `ParamEntry` is an exclusion — i.e. a register —
-/// group. A stack trial, an entry-less trial, an inactive trial, or any call
-/// site answers false and takes the upstream veto unchanged.
+/// group or the stack entry of an ABI with no home area. Any other stack trial,
+/// an entry-less trial, an inactive trial, or any call site answers false and
+/// takes the upstream veto unchanged.
 pub fn trial_is_protected(
     active: &ParamActive,
     trial: &ParamTrial,
@@ -148,9 +158,20 @@ pub fn trial_is_protected(
         return false;
     }
     match trial.get_entry() {
-        Some(e) => entries[e].is_exclusion(),
+        Some(e) => entries[e].is_exclusion() || first_word_past_return(&entries[e]),
         None => false,
     }
+}
+
+/// Is `entry` a stack entry that starts at the first word past the return
+/// address -- an ABI with no register home area (System V x86-64's `[rsp+8]`)?
+/// There a stack slot the body reads before writing it is the caller's
+/// outgoing argument area and nothing else, while Win64 starts its stack
+/// arguments at `[rsp+0x28]`, past the home area a body uses as scratch.
+fn first_word_past_return(entry: &ParamEntry) -> bool {
+    !entry.is_exclusion()
+        && entry.get_space().get_type() == unlace_base::space::spacetype::IPTR_SPACEBASE
+        && entry.get_base() == 8
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).

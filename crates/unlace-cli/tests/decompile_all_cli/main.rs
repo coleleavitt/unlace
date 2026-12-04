@@ -35,6 +35,7 @@ mod jobs_decode_lanes;
 mod jobs_pool;
 mod movereturn;
 mod noreturn;
+mod ownstackparams;
 mod printed_c_casts;
 mod printed_c_globals;
 mod raw_image;

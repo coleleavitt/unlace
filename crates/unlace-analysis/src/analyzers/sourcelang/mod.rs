@@ -508,16 +508,23 @@ fn comment_names_clang(comment: &[u8]) -> bool {
     comment_records(comment).any(|r| names_clang(record_text(r)))
 }
 
-/// Is `record` clang's toolchain record, `<vendor>clang version <N>...`? The
+/// Is `record` clang's toolchain record, `<vendor>clang version <N> (...)`? The
 /// vendor is empty in an upstream build and `Ubuntu `, `Debian `, `Apple `,
-/// `Homebrew `... in a distribution's, so the needle is not anchored at the
-/// record's start; the version digit after it keeps a format string such as
-/// `clang version %s` out.
+/// `Android (8490178, based on r450784d) `... in a distribution's, so the
+/// needle is not anchored at the record's start. The record ends at the
+/// version or goes on with its parenthesized source: a format string such as
+/// `clang version %s`, or a PE's `.rdata` message `error: clang version 18.0.0
+/// or newer required`, is no record.
 fn names_clang(record: &str) -> bool {
     const NEEDLE: &str = "clang version ";
-    record
-        .match_indices(NEEDLE)
-        .any(|(at, _)| record[at + NEEDLE.len()..].starts_with(|c: char| c.is_ascii_digit()))
+    record.match_indices(NEEDLE).any(|(at, _)| {
+        let rest = &record[at + NEEDLE.len()..];
+        let version = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || ".-+~_".contains(c)))
+            .unwrap_or(rest.len());
+        rest.starts_with(|c: char| c.is_ascii_digit())
+            && (rest[version..].is_empty() || rest[version..].starts_with(" ("))
+    })
 }
 
 /// Iterate the NUL-delimited records of a `.comment` blob, skipping empties.

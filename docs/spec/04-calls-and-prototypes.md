@@ -11515,7 +11515,8 @@ carries, while the values stay in the prologue (libedit `el_get`,
 block wins over one whose writes merely sit there: a `gp_offset` store that
 steps the offset after a `va_arg` gcc folded (`history_w`'s `H_LOAD` arm
 stores 0x20) sits beside the INDIRECTs of a call. It inserts `va_start(&X, last)`
-before the offset COPYs, turns those COPYs into indirect creations of it, and
+(printed `va_start(v1, last)`: `X` is mapped as the one-element array `va_list`
+is, below) before the offset COPYs, turns those COPYs into indirect creations of it, and
 feeds every write of each pointer value to its field from one new indirect
 creation of it per field, so the `va_list` keeps every later reader. `last` is the prototype's parameter
 `gp_offset/8 + (fp_offset-48)/16 - 1`, or, before a prototype exists and with

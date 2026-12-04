@@ -480,6 +480,14 @@ function failingTests(output: string): string[] {
 }
 
 /**
+ * Every test binary cargo ran printed its summary: none was killed (a stack overflow, a signal)
+ * before it reported all its tests, so its FAILED lines are all of its failures.
+ */
+function testsCompleted(output: string): boolean {
+  return (output.match(/^\s+Running /gm)?.length ?? 0) === (output.match(/^test result: /gm)?.length ?? 0);
+}
+
+/**
  * The tests `cmd` fails where the change started: the merge base of `checkout` with main, run
  * once per commit and cached. A change is held to what it newly breaks, not to what its base
  * already breaks; when main has moved on since the worktree was made, a test main has fixed
@@ -561,7 +569,7 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
       const failed = failingTests(u.output);
       const base = failed.length ? await baseFailures(checkout, `crate-${c}`, cmd) : new Set<string>();
       const fresh = failed.filter((n) => !base.has(n));
-      ok &&= u.ok || (failed.length > 0 && fresh.length === 0);
+      ok &&= u.ok || (failed.length > 0 && fresh.length === 0 && testsCompleted(u.output));
       lines.push(`tests of ${c}:`, ...u.output.split("\n").filter((l) => /FAILED|panicked|test result|assertion|left:|right:|^error/.test(l)).slice(-12));
       if (failed.length > fresh.length) lines.push(`(already failing where this change started, not counted: ${failed.filter((n) => base.has(n)).join(", ")})`);
     }
@@ -579,7 +587,8 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     const cliFailed = failingTests(cli.output);
     const cliBase = cliFailed.length ? await baseFailures(checkout, "tests-cli", ["python3", "-m", "scripts.repipe.clitests"], true) : new Set<string>();
     const cliFresh = cliFailed.filter((n) => !cliBase.has(n));
-    ok &&= cli.ok || (cliFailed.length > 0 && cliFresh.length === 0);
+    // The summary line is printed only when every probe ran.
+    ok &&= cli.ok || (cliFailed.length > 0 && cliFresh.length === 0 && /^tests\/cli: \d+\/\d+ passed$/m.test(cli.output));
     lines.push("tests/cli probes:", ...cli.output.split("\n").filter((l) => /FAIL|expected|passed|error/.test(l)).slice(-20));
     if (cliFailed.length > cliFresh.length) lines.push(`(already failing where this change started, not counted: ${cliFailed.filter((n) => cliBase.has(n)).join(", ")})`);
     return { ok, output: lines.slice(-160).join("\n") };

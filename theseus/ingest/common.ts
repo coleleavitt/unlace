@@ -201,7 +201,8 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
  * <dataset>/refs/<basename>.retdec.json, a map from each address to its function or to
  * "// decompile failed: <reason>", and <basename>.retdec.c, RetDec's whole output: the
  * prototypes and the globals (each commented with its address) the functions use.
- * <basename>.retdec.meta.json records the run's time. A binary whose JSON exists is not run again.
+ * <basename>.retdec.meta.json records the run's time. A binary whose JSON already holds every
+ * address of its job is not run again; a run adds its addresses to the JSON.
  */
 export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { parallel?: number; seconds?: number } = {}): Promise<Map<string, string>> {
   const refs = join(datasetDir(dataset), "refs");
@@ -210,7 +211,8 @@ export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { 
   await pool(jobs, opts.parallel ?? 4, async (j) => {
     const name = basename(j.binary);
     const json = join(refs, `${name}.retdec.json`);
-    if (!existsSync(json)) {
+    const done = existsSync(json) ? (JSON.parse(readFileSync(json, "utf8")) as Record<string, string>) : {};
+    if (!j.addresses.every((a) => a in done)) {
       const work = mkdtempSync(join(tmpdir(), "theseus-retdec-"));
       const ranges = j.addresses.map((a) => `${a}-0x${(BigInt(a) + 1n).toString(16)}`).join(",");
       const t0 = performance.now();
@@ -223,7 +225,7 @@ export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { 
       const fns = new Map<string, string>();
       for (const m of text.matchAll(/^\/\/ Address range: (0x[0-9a-f]+) - 0x[0-9a-f]+\n[\s\S]*?^\}$/gm)) fns.set(`0x${BigInt(m[1]!).toString(16)}`, m[0]);
       const why = text ? "RetDec printed no function at this address" : `RetDec failed: ${r.output.split("\n").filter(Boolean).slice(-1)[0] ?? "no output"}`;
-      writeFileSync(json, JSON.stringify(Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? `// decompile failed: ${why}`]))));
+      writeFileSync(json, JSON.stringify({ ...done, ...Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? `// decompile failed: ${why}`])) }));
       if (text) writeFileSync(join(refs, `${name}.retdec.c`), text);
       writeFileSync(join(refs, `${name}.retdec.meta.json`), JSON.stringify({ version: "5.0", seconds, functions: j.addresses.length }));
       rmSync(work, { recursive: true, force: true });

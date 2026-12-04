@@ -221,6 +221,22 @@ impl PrintC {
         let force_unsigned = force_unsigned && !signed_render;
         let (print_negsign, val, display_fmt) =
             resolve_integer_format(val, sz, sign, display_fmt_in, force_hex, force_dec);
+        // (unlace) C types an unsuffixed hex, octal or binary literal above
+        // INT_MAX that fits 32 bits as `unsigned int`, and negating it stays
+        // unsigned: `quot * -0x80000000` multiplies by +2^31 once the operand
+        // is converted to `long`. The decimal literal is a signed `long` (or
+        // `long long`), so a negative magnitude in that range prints in decimal.
+        let display_fmt = if self.lang().caps.integer_suffixes
+            && print_negsign
+            && (0x8000_0000..=0xffff_ffff).contains(&val)
+            && matches!(
+                display_fmt,
+                display_format::FORCE_HEX | display_format::FORCE_OCT | display_format::FORCE_BIN
+            ) {
+            display_format::FORCE_DEC
+        } else {
+            display_fmt
+        };
         // C++ `push_integer` (printc.cc:1417) gates the wide-char `L` prefix on
         // `doEmitWideCharPrefix()` (always true for PrintC) AND `sz > 1`.  The
         // earlier port passed `false` here, dropping the `L` from a size>1

@@ -758,6 +758,11 @@ so a cast whose type is an array is not printed in C
 load from `.rodata`, which printed `*(unsigned long *)&v1 = (int[2])dat_2004;`;
 strlen-5's table copies printed `(char[8])`.
 
+**A NaN with a payload (unlace).** C's `NAN` is the quiet NaN, so a float
+constant whose bits are another NaN (a payload, or an erased-flash
+`0xffffffff`) prints as a reinterpretation of those bits,
+`((union { unsigned int from; float to; }){ .from = 0x7fc00001 }).to`
+(`printc/constants.rs (push_float_ir)`); `NAN` changed them.
 **A pointer step at the element's size (unlace).** In C a `PTRADD` prints
 `&base[index]`, which steps by the size of what `base` points to; when that is
 `void` or a scalar of another size (a `va_list`'s `void *` `overflow_arg_area`

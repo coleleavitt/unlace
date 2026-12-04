@@ -135,9 +135,14 @@ count = 3
 literal = 'void fy(unsigned long a0,'
 
 [[match]]
-name = 'FLOATPARAM #6: bits handed back in an integer register stay an integer'
-count = 2
+name = 'FLOATPARAM #6: bits handed back in an integer register stay an integer (other targets; x86-64 in the `b` match below)'
+count = 1
 literal = 'unsigned long bits(unsigned long a0)'
+
+[[match]]
+name = 'FLOATPARAM #6b: on x86-64 the SSE register makes the parameter a float (`floatreg.rs (abi_float_input)`); the body still moves its bits'
+count = 1
+literal = 'uint8 bits(float8 a0)'
 
 [[match]]
 name = 'FLOATPARAM #7: a double copied into a global nothing else reads as an integer is a double'

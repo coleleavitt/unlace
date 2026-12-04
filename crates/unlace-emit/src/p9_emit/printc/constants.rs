@@ -403,6 +403,28 @@ impl PrintC {
                 return;
             }
         }
+        // (unlace) A NaN other than the quiet one `NAN` spells keeps its bits: a
+        // payload, or an erased-flash `0xffffffff`, printed `NAN` changed them.
+        if self.out_lang == crate::lang::OutLang::C
+            && matches!(sz, 4 | 8)
+            && let Some(format) = arch.translate().get_float_format(sz)
+            && format.get_host_float(val).1 == floatclass::nan
+        {
+            let (quiet, int, float) = if sz == 4 {
+                (0x7fc0_0000u64, "unsigned int", "float")
+            } else {
+                (0x7ff8_0000_0000_0000u64, "unsigned long long", "double")
+            };
+            let magnitude = val & !(1u64 << (sz * 8 - 1));
+            if magnitude != quiet {
+                self.push_atom(&Atom::syntax(
+                    format!("((union {{ {int} from; {float} to; }}){{ .from = 0x{val:x} }}).to"),
+                    TagType::Syntax,
+                    crate::printlanguage::SyntaxHighlight::const_color,
+                ));
+                return;
+            }
+        }
         let tok = match arch.translate().get_float_format(sz) {
             None => format_float_token(FloatClass::Unknown, false, "", force_scinote),
             Some(format) => {

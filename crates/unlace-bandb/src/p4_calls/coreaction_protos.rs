@@ -2418,6 +2418,7 @@ impl Action for ActionReturnRecovery {
                         tsize,
                     )
                     || crate::sretreturn::returns_sret_copy(data, &return_ops, slot, &taddr, tsize)
+                    || crate::floatreg::returns_float_bits(data, &return_ops, slot, &taddr, tsize)
                 {
                     active.get_trial_mut(i).mark_active();
                     self.base.count += 1;
@@ -3072,6 +3073,8 @@ impl Action for ActionOutputPrototype {
         };
         // (unlace `floatpairreturn`) Two doubles in two float registers.
         let out_type = crate::floatpairreturn::output_type(data, &out_type).unwrap_or(out_type);
+        let out_type =
+            crate::floatreg::abi_integer_output(data, trial0, &out_type).unwrap_or(out_type);
         let pieces = crate::fspec::ParameterPieces {
             addr: out_addr,
             type_: Some(out_type),

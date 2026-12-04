@@ -3323,6 +3323,45 @@ made a float, whose callers converted the same way: crazyflie's newlib `sinf`
 hands `sub_8004afc` the reduced argument out of a stack slot it types `unsigned
 int` (`vldr s0, [sp]`), and printed it converted.
 
+On x86-64 the register's class is the last word, over every vote above
+(`floatreg.rs (abi_float_input)`, applied after them in `build_localtypes`): a
+4- or 8-byte input in a float-class entry of the input list, not type-locked,
+of a function whose inputs are not locked, is `float` or `double` whatever the
+body does with its bits, unless the function hands it on (`floatreg.rs
+(handed_on)`): copies it whole into a global, passes it whole to a call, or
+returns anything computed from it in a float register. Each of those meets a
+type the rest of the program states -- the global's other readers, the
+callee's parameter, the callers that keep the result as an integer and so
+withdraw a float return -- and the other votes type such an input as before:
+`set_gi_bits(float f)` storing into the `int` global `gi` printed `gi = a0`, a
+conversion, and `negd`, flipping the sign bit of its `double` and returning it
+in `xmm0`, printed a float its integer readers withdrew, which left `wrapnegd`
+without the return it hands on. Hex-Rays types an argument from its location
+the same way. A body that only takes the value apart reads it as an integer, so
+`long bits(double x) { long r; memcpy(&r, &x, 8); return r >> 8; }` printed
+`long bits(long a0)`, which reads `rdi`, a register no caller of the recompiled
+function sets; and Polybench's `print_element(double, int, char *)`, which
+writes the double out a byte at a time, printed `(unsigned long a0, int a1,
+char *a2)`, so every `print_array` handed it its double in the wrong register.
+The integer reads of the float then print as reinterpretations of its bits
+(`bitcast.rs`). A vector-sized input (`__m128d`) and a named opaque type keep
+theirs. The other way, a value the x86-64 function returns in a general
+register is never a float (`floatreg.rs (abi_integer_output)`, in
+`ActionOutputPrototype`): `long same(double x)`, which hands the bits back in
+`rax`, would print `double same(double a0) { return a0; }`, which C returns in
+`xmm0`; it prints `unsigned long` and the reinterpretation of the bits. At
+`-O2` that function is `movq %xmm0,%rax; ret`, and the input is no parameter
+yet when the return's ancestry is checked, so both were dropped and it printed
+`void same(void)`; return recovery takes the general register when every
+return hands back a copy of an SSE input there (`floatreg.rs
+(returns_float_bits)`). `xmm0` itself is not taken that way: a variadic
+function's prologue spills the untouched `xmm0`, and the return that still
+holds it returns nothing (gcc torture `20000519-1` `foo` printed `double
+foo(double a0, int a1, ...)`). Of the 116 gcc torture and LLVM SingleSource functions this changes, 59 go from
+failing to passing their tests and one passes no more: `920625-1` `va1`, a
+variadic function printed with fourteen register parameters, which passed by
+chance.
+
 ### A global the program only moves through float registers holds a float (`floatglobals.rs`)
 
 The float votes above refuse a global because one function cannot see how the

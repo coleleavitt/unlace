@@ -2134,7 +2134,11 @@ than a separate `dat_105004` (`tests/stages/mapglobalsyms.toml`). The option
 is off by default because it makes a function's output depend on which
 functions were decompiled before it in the same session. A read that starts at a global data
 Symbol but is wider than it prints the Symbol's name with a leading `_`
-(`_small`, upstream `pushMismatchSymbol`); one that starts inside the Symbol
+(`_small`, upstream `pushMismatchSymbol`) in every language but C; in C that
+identifier is one no header declares, so the read is the Symbol's storage at
+the read's width, `*(int8 *)&small` (`printc/symbols.rs`, both the bound and
+the `naming.rs (global_overlap)` paths): gcc torture strlen-5's 8-byte reads of
+a 6-byte string `s_7b50` printed `_s_7b50`. One that starts inside the Symbol
 prints as unnamed storage. Function Symbols take no part: an import slot named
 after its function keeps its plain rendering
 (`tests/stages/mapglobals.toml`).

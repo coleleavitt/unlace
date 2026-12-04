@@ -2610,7 +2610,10 @@ object as a message receiver. With the option on, `PrintC::push_vn_explicit`
 renders a read of a Mach-O import slot whose import is a data object (the slots
 `machodataslots` classifies from the import's mangling, chapter
 [01](01-program-prep.md)) as `&<import>` instead of `dat_<slot>`, named by the same
-`query_function` lookup. A Mach-O function import's slot keeps its name, so a test of
+`query_function` lookup. An ELF `GLOB_DAT` slot of an undefined symbol is such a
+slot too (`elfgotimports` marks it): clang hoists `&stderr` out of a loop as one
+read of the slot, which printed `v6 = stderr_ptr;`, a name no object carries, and
+prints `v6 = &stderr;`. A Mach-O function import's slot keeps its name, so a test of
 a weak function's address still reads the slot. On a Windows PE (the loader's
 `image_windows_user` fact) a function import's IAT slot is read the same way as a data
 import's: MSVC caches an import's address in a register or frame slot before a loop
@@ -2622,6 +2625,15 @@ side effects (`INDIRECT`) and joins (`MULTIEQUAL`); a value the function stored 
 the slot keeps the slot name. So do a read narrower than the slot and a read by an
 operator C does not apply to a pointer (a mask, a shift, a multiply or a division:
 `dat_<slot> | 1`, never `&<import> | 1`); an addition stays `&<import> + 8`.
+
+The import is another image's object, which no header declares, so a
+`decompile-project` export that names it did not compile (`'stderr' undeclared`).
+Each body records the data imports it names this way with the type it gives
+each: the type of the LOAD a read through the slot yields, or the pointee of the
+pointer `&<import>` is. `callprototypes::declarations` adds `T name;` for an
+import with exactly one such type to the body's call declarations, which the
+header declares beside the call targets: `extern FILE *stderr;`. An import read
+at two types, or at none (an `undefined` read, a code type), gets no declaration.
 
 (unlace `neonintrin`, default on) AArch64 Advanced SIMD prints as the ACLE intrinsics of
 `<arm_neon.h>` on the ACLE vector types (`crates/unlace-middle/src/substrate/neonintrin.rs`).

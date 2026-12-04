@@ -128,6 +128,29 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             declarations.insert(text);
         }
     }
+    // (unlace `importdata`) A data import the body reads through its slot
+    // (`fputs(p,stderr)`) or hands on by address (`&stderr`) is another
+    // image's object, which no header declares: declared at the one type the
+    // body gives it, as the call targets are.
+    for (name, types) in arch.print().import_data_references() {
+        if sites.contains_key(name) || !is_identifier(name) {
+            continue;
+        }
+        let texts: BTreeSet<String> = types
+            .iter()
+            .filter(|t| {
+                t.get_size() > 0
+                    && !matches!(
+                        t.get_metatype(),
+                        type_metatype::TYPE_CODE | type_metatype::TYPE_VOID
+                    )
+            })
+            .map(|t| format!("{};", crate::printc::declaration_text(t, name, rt.clone())))
+            .collect();
+        if let [text] = texts.into_iter().collect::<Vec<_>>().as_slice() {
+            declarations.insert(text.clone());
+        }
+    }
     Ok(Declarations {
         declarations: declarations.into_iter().collect(),
         callwide_prototypes,

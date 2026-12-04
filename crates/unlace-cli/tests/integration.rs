@@ -884,6 +884,9 @@ mod float_literal_width;
 #[path = "project_call_declarations.rs"]
 mod project_call_declarations;
 
+#[path = "project_read_only_globals.rs"]
+mod project_read_only_globals;
+
 #[path = "parameter_spill_reuse.rs"]
 mod parameter_spill_reuse;
 

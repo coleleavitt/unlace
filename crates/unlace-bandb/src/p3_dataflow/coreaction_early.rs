@@ -684,6 +684,9 @@ impl Action for ActionVarnodeProps {
                     && (cachereadonly || dynreloc_fold || litpool_fold || floatpool_fold)
                     && is_read_only
                 {
+                    if floatpool_fold && !cachereadonly {
+                        crate::floatpoolconst::drop_return_guards(data, vn);
+                    }
                     if data.fillin_read_only(vn).unwrap_or(false) {
                         self.base.count += 1;
                     }

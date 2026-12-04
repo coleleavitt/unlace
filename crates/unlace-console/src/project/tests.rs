@@ -119,6 +119,27 @@ fn scalar_global_declarations_keep_conflicting_direct_types_diagnostic() {
 }
 
 #[test]
+fn a_byte_global_read_as_a_truth_value_and_a_char_is_declared_once() {
+    let byte = |ty: &str| super::GlobalInfo {
+        address: 0x1a020,
+        name: "dat_1a020".into(),
+        declaration: format!("{ty} dat_1a020"),
+        size: 1,
+        unknown: false,
+        direct: true,
+        aggregate: false,
+        elem: false,
+        integer: ty != "bool",
+    };
+    let mut result = streamed("void parse_options(void)", "int");
+    result.globals = vec![byte("bool"), byte("char")];
+    assert_eq!(
+        global_declarations(std::slice::from_ref(&result)),
+        "extern char dat_1a020; /* also used as: bool dat_1a020 */\n"
+    );
+}
+
+#[test]
 fn overlapping_direct_globals_are_not_split_into_two_objects() {
     let global = |address: u64, ty: &str, size: i64, direct: bool| super::GlobalInfo {
         address,

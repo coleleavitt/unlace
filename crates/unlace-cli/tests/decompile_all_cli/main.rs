@@ -25,6 +25,7 @@ mod callrettype;
 mod constentryarg;
 mod elemptr;
 mod float_roundtrip;
+mod floatconststore;
 mod floatreturns;
 mod fmtvastart;
 mod importdatadecl;

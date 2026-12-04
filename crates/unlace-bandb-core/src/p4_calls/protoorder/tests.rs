@@ -1296,3 +1296,14 @@ fn overflowing_pointee_access_is_not_a_one_object_access() {
         );
     }
 }
+
+#[test]
+fn a_constant_whose_bits_spell_a_short_float_is_no_integer() {
+    assert!(float_literal_bits(0x3f80_0000, 4)); // 1.0f
+    assert!(float_literal_bits(0xbf00_0000, 4)); // -0.5f
+    assert!(float_literal_bits(0x4059_0000_0000_0000, 8)); // 100.0
+    assert!(!float_literal_bits(1, 4)); // a denormal
+    assert!(!float_literal_bits(0x5f37_59df, 4)); // 1.3211836e19
+    assert!(!float_literal_bits(0x7fc0_0000, 4)); // NaN
+    assert!(!float_literal_bits(0x3f80_0000, 2));
+}

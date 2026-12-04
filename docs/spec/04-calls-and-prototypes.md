@@ -934,7 +934,13 @@ a0)` comparing `a0` with a local nothing writes; with the trial protected,
 step 4 fills the five registers and three words before it and the function is
 `sub_1200(long a0, .., long a9)` comparing `a9`. Trials sort into formal
 parameter order, so the hole-filling reaches no further than the last slot the
-body reads. It never makes a trial active that was not already active, so a
+body reads. The fill also runs where the stack word is a float the eight vector
+registers had no room for (`show9(double x8, int, ...)` reading its ninth
+double at `[rsp+8]`): the five unused integer registers become parameters
+before it, which costs five names but puts every argument where a caller
+compiled from the printed prototype passes it. The rule is gated to System V
+C images (`ParamActive::is_own_stack_args`: x86-64, not a Windows compiler
+spec, not Go, whose ABI0 assembly `goabi` recovers). It never makes a trial active that was not already active, so a
 register or slot the body does not read before writing is still not a
 parameter.
 

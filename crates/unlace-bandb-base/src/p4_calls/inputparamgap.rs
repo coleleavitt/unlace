@@ -158,7 +158,10 @@ pub fn trial_is_protected(
         return false;
     }
     match trial.get_entry() {
-        Some(e) => entries[e].is_exclusion() || first_word_past_return(&entries[e]),
+        Some(e) => {
+            entries[e].is_exclusion()
+                || (active.is_own_stack_args() && first_word_past_return(&entries[e]))
+        }
         None => false,
     }
 }

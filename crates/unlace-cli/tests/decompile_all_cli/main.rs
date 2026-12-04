@@ -29,6 +29,7 @@ mod inventory;
 mod jobs_dead_worker;
 mod jobs_decode_lanes;
 mod jobs_pool;
+mod movereturn;
 mod noreturn;
 mod printed_c_casts;
 mod printed_c_globals;

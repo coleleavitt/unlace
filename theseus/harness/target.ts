@@ -480,6 +480,14 @@ function failingTests(output: string): string[] {
 }
 
 /**
+ * Every test binary cargo ran printed its summary: none was killed (a stack overflow, a signal)
+ * before it reported all its tests, so its FAILED lines are all of its failures.
+ */
+function testsCompleted(output: string): boolean {
+  return (output.match(/^\s+Running /gm)?.length ?? 0) === (output.match(/^test result: /gm)?.length ?? 0);
+}
+
+/**
  * The tests `cmd` fails where the change started: the merge base of `checkout` with main, run
  * once per commit and cached. A change is held to what it newly breaks, not to what its base
  * already breaks; when main has moved on since the worktree was made, a test main has fixed
@@ -489,9 +497,9 @@ async function baseFailures(checkout: string, key: string, cmd: string[], cli = 
   const sha = (await run(["git", "merge-base", "HEAD", "main"], { cwd: checkout, tail: 1 })).output.trim();
   const path = join(ROOT, ".theseus", "test-baseline", sha, `${key}.json`);
   if (existsSync(path)) return new Set(JSON.parse(readFileSync(path, "utf8")) as string[]);
-  const main = (await run(["git", "rev-parse", "main"], { cwd: ROOT, tail: 1 })).output.trim();
+  const head = (await run(["git", "rev-parse", "HEAD"], { cwd: ROOT, tail: 1 })).output.trim();
   let tree = ROOT;
-  if (sha !== main) {
+  if (sha !== head) {
     tree = join(ROOT, ".theseus", "test-baseline", sha, "tree");
     if (!existsSync(tree)) await run(["git", "worktree", "add", "--detach", tree, sha], { cwd: ROOT, tail: 5 });
   }
@@ -513,12 +521,13 @@ The oracles, in order: unlace fails on the function (a crash, keyed by its class
 
 local_check decompiles a repro with your build and runs the same oracles, showing you everything. A repro is either a production case (case_id: these corpora are not private, so you may use the cases you are shown) or a program you write: c_source (the function non-static and marked __attribute__((noinline, noipa))) or rust_source (the function #[no_mangle] and #[inline(never)]), compiled, stripped, and also decompiled by IDA 9.5. A repro diverges when the oracles name this thread's aspect and category; it matches when they find nothing.
 
-unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests), which pins Ghidra parity, and the unit tests of every crate your change touches; all must stay green.`,
+unlace's own rules apply (AGENTS.md at the repository root): a fix ships without an option; a judgement call ships behind a named option in crates/unlace-decomp/phases.toml. run_tests runs the 675-assertion datatest corpus (cargo test -p unlace-harness --test parity datatests), which pins Ghidra parity, and the unit tests of every crate your change touches; all must stay green. A test that needs a binary of its own keeps its C source in crates/<crate>/tests/fixtures/ and builds it when it runs, as crates/unlace-cli/tests/project_call_declarations.rs does.`,
   paths: {
     legacy: [],
     // unlace's rules: a behavior change also updates its chapter of the live spec.
     port: ["crates/", "docs/spec/"],
-    writable: /^(crates\/.*\.(rs|toml)|docs\/spec\/.*\.md)$/,
+    // A test's C source sits beside the fixtures; the test builds the binary when it runs.
+    writable: /^(crates\/.*\.(rs|toml)|crates\/[^/]+\/tests\/fixtures\/[^/]+\.c|docs\/spec\/.*\.md)$/,
     code: ["crates/"],
     tests: "tests/",
     fixtures: "theseus/fixtures",
@@ -547,12 +556,18 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     const rustFiles = [...new Set(`${changed.output}\n${dirty.output}`.split("\n").filter((p) => p.endsWith(".rs") && existsSync(join(checkout, p))))];
     for (const f of rustFiles) {
       // Through stdin: on a file path rustfmt also checks every module the file declares.
-      const mine = await run(["sh", "-c", `rustfmt --edition 2024 --config style_edition=2024 --check < ${f}`], { cwd: checkout, tail: 400 });
+      const mine = await run(["sh", "-c", 'rustfmt --edition 2024 --config style_edition=2024 --check < "$1"', "sh", f], { cwd: checkout, tail: 400 });
       const hunks = mine.output.split("\n").filter((l) => l.startsWith("Diff in")).length;
       if (hunks > 0) {
         ok = false;
         lines.push(`rustfmt: ${f} has ${hunks} differences from rustfmt (CI runs cargo fmt --all --check); lay it out as rustfmt does:`, ...mine.output.split("\n").slice(0, 40));
       }
+    }
+    // Integration tests spawn other crates' binaries (unlace-cli's run decomp_dbg), which
+    // `cargo test -p <crate>` does not build.
+    if (crates.length) {
+      const bins = await run(["cargo", "build", "--workspace", "--bins"], { cwd: checkout, env: cargoEnv(cacheDir), tail: 400 });
+      if (!bins.ok) return { ok: false, output: `cargo build --workspace --bins:\n${bins.output}` };
     }
     // Each touched crate's tests; a test that already fails on main is reported, not held against the change.
     for (const c of crates) {
@@ -561,7 +576,7 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
       const failed = failingTests(u.output);
       const base = failed.length ? await baseFailures(checkout, `crate-${c}`, cmd) : new Set<string>();
       const fresh = failed.filter((n) => !base.has(n));
-      ok &&= u.ok || (failed.length > 0 && fresh.length === 0);
+      ok &&= u.ok || (failed.length > 0 && fresh.length === 0 && testsCompleted(u.output));
       lines.push(`tests of ${c}:`, ...u.output.split("\n").filter((l) => /FAILED|panicked|test result|assertion|left:|right:|^error/.test(l)).slice(-12));
       if (failed.length > fresh.length) lines.push(`(already failing where this change started, not counted: ${failed.filter((n) => base.has(n)).join(", ")})`);
     }
@@ -579,7 +594,8 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
     const cliFailed = failingTests(cli.output);
     const cliBase = cliFailed.length ? await baseFailures(checkout, "tests-cli", ["python3", "-m", "scripts.repipe.clitests"], true) : new Set<string>();
     const cliFresh = cliFailed.filter((n) => !cliBase.has(n));
-    ok &&= cli.ok || (cliFailed.length > 0 && cliFresh.length === 0);
+    // The summary line is printed only when every probe ran.
+    ok &&= cli.ok || (cliFailed.length > 0 && cliFresh.length === 0 && /^tests\/cli: \d+\/\d+ passed$/m.test(cli.output));
     lines.push("tests/cli probes:", ...cli.output.split("\n").filter((l) => /FAIL|expected|passed|error/.test(l)).slice(-20));
     if (cliFailed.length > cliFresh.length) lines.push(`(already failing where this change started, not counted: ${cliFailed.filter((n) => cliBase.has(n)).join(", ")})`);
     return { ok, output: lines.slice(-160).join("\n") };

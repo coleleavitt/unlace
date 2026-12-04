@@ -1659,7 +1659,8 @@ impl PrintC {
     }
 
     /// Opens the union that stores a float result's bits in the explicit word variable
-    /// `op` assigns ([`crate::bitcast::word_result`]); the result expression closes it.
+    /// `op` assigns ([`crate::bitcast::word_result`]), or the vector cast around an
+    /// integer form computing a vector; the result expression closes it.
     pub(super) fn push_word_result_open(&mut self, fd: &Funcdata, _arch: &Architecture, op: OpId) {
         if self.out_lang != crate::lang::OutLang::C {
             return;

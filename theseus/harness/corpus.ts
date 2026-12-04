@@ -59,9 +59,10 @@ export interface HarnessTest {
  * suite: GCC's c-torture, LLVM's SingleSource). `object` is its object file,
  * built -fPIC with semantic interposition, so every use of a global function
  * goes through its symbol. The target links a copy in which `function` is weak
- * with unlace's C, which defines it, and runs the program with `args` and
- * `stdin`; it passes when it prints what the original printed: the file
- * `expected` holds the original's stdout and stderr, then "exit <status>".
+ * with unlace's C, which defines it, and runs the program with `args` and the
+ * file `stdin` as its input (/dev/null when absent); it passes when it prints
+ * what the original printed: the file `expected` holds the original's stdout
+ * and stderr, then "exit <status>".
  * `tolerance` lets numbers in the output differ as the test suite allows
  * (fpcmp's -r and -a).
  */

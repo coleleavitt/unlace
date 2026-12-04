@@ -4662,13 +4662,16 @@ parameters, `T name(UNLACE_ANY_ARGS);` (`unprototyped_declaration`), `T`
 being the type the call's result has there: its parameters are unknown, and
 another call site may pass other arguments. The prelude defines
 `UNLACE_ANY_ARGS` (`decompile_drive.rs (RECOMPILE_ANY_ARGS)`) as nothing
-before C23, where `T name();` states no parameters and `(...)` alone is an
-error, and as `...` from C23 on (`__STDC_VERSION__ > 201710L`, which also
+before C23, where `T name();` leaves the parameters unspecified (so calls
+with different arguments compile) and `(...)` alone is an error, and as `...`
+from C23 on (`__STDC_VERSION__ > 201710L`, which also
 takes a compiler's `-std=c2x`), where `()` means `(void)`. The
 header (`project.rs (build_header_with_names)`) drops such a declaration when
 any function declares the name with a prototype, and of several that differ
 only in the result keeps a non-`void` one, so a body that reads the result
-compiles.
+compiles. Where bodies read the result at two non-`void` types, the first in
+sorted order is kept, and a body that reads it at the other type may need a
+conversion it does not print.
 
 A function the body names only as a value (`qsort(a, n, 4, sub_11b0)`, a
 `PTRSUB(spacebase, entry)` linked to a function Symbol) is no call target, and

@@ -153,6 +153,10 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
   const refs = join(datasetDir(dataset), "refs");
   mkdirSync(refs, { recursive: true });
   const seconds = opts.seconds ?? 120;
+  // A run that stops before its first function records its functions as failed (below): a missing
+  // or broken angr must stop here instead.
+  const angr = await run([ANGR_PYTHON, "-c", "import angr"], { cwd: tmpdir() });
+  if (!angr.ok) throw new Error(`${ANGR_PYTHON} cannot import angr:\n${angr.output}`);
   const out = new Map<string, string>();
   await pool(jobs, opts.parallel ?? 4, async (j) => {
     const json = join(refs, `${basename(j.binary)}.angr.json`);
@@ -167,10 +171,11 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
       const work = mkdtempSync(join(tmpdir(), "theseus-angr-"));
       writeFileSync(join(work, "addrs"), todo.join("\n") + "\n");
       const scope = statSync(j.binary).size > (opts.scopeBytes ?? 8 << 20) ? ["--scope"] : [];
-      // angr is pure Python: bound its memory, and the whole run by its functions' limits.
+      // angr is pure Python: bound its memory, and the whole run by its functions' limits. Its stderr
+      // goes to stdout, before the status line: run() puts stderr after all of stdout.
       const limit = 600 + seconds * todo.length;
       const cmd = ["timeout", String(limit), ANGR_PYTHON, join(HERE, "dump_angr.py"), j.binary, join(work, "addrs"), json, "--seconds", String(seconds), ...scope];
-      const r = await run(["sh", "-c", `ulimit -v ${16 << 20}; "$@"; echo "exit status $?"`, "sh", ...cmd], { cwd: work, tail: 20 });
+      const r = await run(["sh", "-c", `ulimit -v ${16 << 20}; "$@" 2>&1; echo "exit status $?"`, "sh", ...cmd], { cwd: work, tail: 20 });
       rmSync(work, { recursive: true, force: true });
       const lines = r.output.split("\n");
       const status = Number(lines.pop()?.replace("exit status ", ""));
@@ -182,7 +187,8 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
     if (left.length) {
       const done = existsSync(json) ? (JSON.parse(readFileSync(json, "utf8")) as Record<string, string>) : {};
       for (const a of left) done[a] = `// decompile failed: ${why}`;
-      writeFileSync(json, JSON.stringify(done));
+      writeFileSync(`${json}.tmp`, JSON.stringify(done));
+      renameSync(`${json}.tmp`, json);
     }
     if (existsSync(json)) out.set(j.binary, json);
   });
@@ -195,7 +201,8 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
  * <dataset>/refs/<basename>.retdec.json, a map from each address to its function or to
  * "// decompile failed: <reason>", and <basename>.retdec.c, RetDec's whole output: the
  * prototypes and the globals (each commented with its address) the functions use.
- * <basename>.retdec.meta.json records the run's time. A binary whose JSON exists is not run again.
+ * <basename>.retdec.meta.json records the run's time. A binary whose JSON already holds every
+ * address of its job is not run again; a run adds its addresses to the JSON.
  */
 export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { parallel?: number; seconds?: number } = {}): Promise<Map<string, string>> {
   const refs = join(datasetDir(dataset), "refs");
@@ -204,7 +211,8 @@ export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { 
   await pool(jobs, opts.parallel ?? 4, async (j) => {
     const name = basename(j.binary);
     const json = join(refs, `${name}.retdec.json`);
-    if (!existsSync(json)) {
+    const done = existsSync(json) ? (JSON.parse(readFileSync(json, "utf8")) as Record<string, string>) : {};
+    if (!j.addresses.every((a) => a in done)) {
       const work = mkdtempSync(join(tmpdir(), "theseus-retdec-"));
       const ranges = j.addresses.map((a) => `${a}-0x${(BigInt(a) + 1n).toString(16)}`).join(",");
       const t0 = performance.now();
@@ -217,7 +225,7 @@ export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { 
       const fns = new Map<string, string>();
       for (const m of text.matchAll(/^\/\/ Address range: (0x[0-9a-f]+) - 0x[0-9a-f]+\n[\s\S]*?^\}$/gm)) fns.set(`0x${BigInt(m[1]!).toString(16)}`, m[0]);
       const why = text ? "RetDec printed no function at this address" : `RetDec failed: ${r.output.split("\n").filter(Boolean).slice(-1)[0] ?? "no output"}`;
-      writeFileSync(json, JSON.stringify(Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? `// decompile failed: ${why}`]))));
+      writeFileSync(json, JSON.stringify({ ...done, ...Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? `// decompile failed: ${why}`])) }));
       if (text) writeFileSync(join(refs, `${name}.retdec.c`), text);
       writeFileSync(join(refs, `${name}.retdec.meta.json`), JSON.stringify({ version: "5.0", seconds, functions: j.addresses.length }));
       rmSync(work, { recursive: true, force: true });

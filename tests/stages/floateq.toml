@@ -187,10 +187,20 @@ regex = 'if \(ABS\(a0\) [!=]= 0\.0f?\)'
 
 [[match]]
 name = 'FLOATEQ #8: a float == stays a float comparison'
-count = 4
+count = 3
 regex = '\(?a0 == a1\)?( & 1)?;'
 
 [[match]]
+name = "FLOATEQ #8b: gcc's x86-64 float == returned in the whole register keeps its NaN test beside the comparison"
+count = 1
+literal = 'return !NAN(a0) && !NAN(a1);'
+
+[[match]]
 name = 'FLOATEQ #9: a double != stays a float comparison'
-count = 3
+count = 2
 regex = '\(?a0 != a1\)?( & 1)?;'
+
+[[match]]
+name = "FLOATEQ #9b: gcc's x86-64 double != returned in the whole register keeps its NaN test beside the comparison"
+count = 1
+literal = 'return NAN(a0) || NAN(a1);'

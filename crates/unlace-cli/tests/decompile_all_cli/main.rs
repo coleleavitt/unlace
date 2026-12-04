@@ -41,6 +41,7 @@ mod printed_c_globals;
 mod raw_image;
 mod sizes;
 mod te_image;
+mod valisttype;
 mod watchdog;
 mod xmmscalarreturn;
 

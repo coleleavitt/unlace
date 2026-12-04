@@ -480,11 +480,33 @@ fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult
             }
         }
         data.scope_local_mark_not_mapped(&stack, m.save_area, m.save_len as int4, false);
+        map_va_list(data, &stack, m.list);
     }
     if !data.get_func_proto().is_input_locked() {
         data.get_func_proto_mut().set_dotdotdot(true);
     }
     Ok(())
+}
+
+/// Map the `va_list` at stack offset `list` as one local of the System V type,
+/// `__va_list_tag[1]`, which C spells `va_list`. Otherwise its four fields are
+/// four locals: `va_start(&v1,a5)` of an `unsigned int v1` does not compile,
+/// and the 24 bytes `va_start` writes do not reach the other three.
+fn map_va_list(data: &mut Funcdata, stack: &std::rc::Rc<unlace_base::space::AddrSpace>, list: u64) {
+    let Some(types) = data.get_arch().types() else {
+        return;
+    };
+    let Some(va_list) = crate::coreaction_infertypes::va_list_tag(data)
+        .and_then(|tag| types.get_type_array(1, tag).ok())
+    else {
+        return;
+    };
+    let address = Address::new(std::rc::Rc::clone(stack), list);
+    if let Some(scope) = data.get_scope_local_mut() {
+        if let Ok(symbol) = scope.add_symbol("", va_list, &address, &Address::new_invalid()) {
+            scope.set_attribute(symbol, crate::varnode::varnode_flags::typelock);
+        }
+    }
 }
 
 /// Print the `va_start` prologue as one call (see the module docs).

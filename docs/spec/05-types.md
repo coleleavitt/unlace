@@ -3362,6 +3362,18 @@ failing to passing their tests and one passes no more: `920625-1` `va1`, a
 variadic function printed with fourteen register parameters, which passed by
 chance.
 
+The same rule types a call's arguments (`floatreg.rs (abi_float_argument)`): a
+4- or 8-byte value an x86-64 call passes in a float-class entry of its callee's
+input list is a `float` or `double`, unless the callee's inputs or that
+parameter are declared or recovered, which type their arguments themselves.
+Polybench's `print_array` loads each `double` and hands it to
+`print_element(double, int, char *)` in `xmm0`; decompiled on its own, with the
+callee not recovered, the load's integer type declared the callee
+`(unsigned long, int, char *)`, so the recompiled caller passed the value in
+`rdi` and every later argument one register on. Of the 108 gcc torture and LLVM
+SingleSource functions this changes, 67 go from failing to passing their tests
+and none from passing to failing.
+
 ### A global the program only moves through float registers holds a float (`floatglobals.rs`)
 
 The float votes above refuse a global because one function cannot see how the

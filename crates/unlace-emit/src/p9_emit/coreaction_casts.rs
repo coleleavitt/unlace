@@ -516,14 +516,6 @@ fn get_input_cast_load(
     } else {
         return tlst.get_type_pointer(in_size, reqtype, wordsize).ok();
     }
-    // (unlace) C dereferences no `void *`: a load through one (a `va_list`'s
-    // `overflow_arg_area`) reads through a pointer to what it loads,
-    // `*(double *)v1[0].overflow_arg_area`.
-    if curtype.get_metatype() == type_metatype::TYPE_VOID
-        && reqtype.get_metatype() != type_metatype::TYPE_VOID
-    {
-        return tlst.get_type_pointer(in_size, reqtype, wordsize).ok();
-    }
     let reqtype = tlst
         .get_qualified_type(
             crate::typequal::unqualified_value(reqtype),

@@ -765,8 +765,8 @@ stepped by a 4-byte element), the base prints through a pointer to the element
 first: the op's own pointer type when its pointee has the element's size, else
 the unsigned integer of that size (`printc/vnpush.rs (ptradd_element_pointer)`).
 `&((void *)ap[0].overflow_arg_area)[2]` stepped 2 bytes in GNU C, not 8. And C
-dereferences no `void *`: a load through one reads through a pointer to what it
-loads (`coreaction_casts.rs (get_input_cast_load)`).
+dereferences no `void *`: a `void *` member a load reads through prints at a
+pointer to what it loads (`printc/partial.rs (typed_pointer_read)`).
 
 **A negative literal past `INT_MAX` (unlace).** C types an unsuffixed hex,
 octal or binary literal above `INT_MAX` that fits 32 bits as `unsigned int`, and

@@ -11533,7 +11533,20 @@ and the `al` test, and an unlocked prototype is marked variadic. Lua 5.4
 x86-64 (DWARF): 6 functions, 489 lines to 230; ld.so: 8 functions (2 callers
 of `_dl_debug_printf` now return `void`, as the source does); stripped Lua:
 4 functions whose 14-parameter signatures become `(a0, a1, ...)`, e.g.
-`void sub_1019210(struct_33 *a0,unsigned long a1,...)`. 
+`void sub_1019210(struct_33 *a0,unsigned long a1,...)`. The `va_list` itself is
+mapped as one type-locked local of the System V type `__va_list_tag[1]`
+(`vastart.rs (map_va_list)`; the structure is
+`coreaction_infertypes.rs (va_list_tag)`, laid out on first use, since the
+builtin user op lays it out only when the printer names it), which a local
+declaration spells `va_list` (`<stdarg.h>`'s type: the header's own `struct
+__va_list_tag` is a different type to the compiler's `va_start`). Unmapped, the
+four fields were four locals and the call `va_start(&v1,a5)` of an `unsigned
+int v1`, which no compiler accepts and whose 24 bytes would not reach the other
+three; mapped, gcc -O0's `f(int n, ...)` prints `va_list v1; va_start(v1,a0);
+return g(a0,v1);`. The `va_list` a `va_arg` reads is typed `__va_list_tag *`
+too (`input_type_local`), and a parameter of that type prints `va_list`
+(`langc.rs (is_va_list_parameter)`), which C adjusts to exactly that pointer:
+`int g(int a0,va_list a1)` where it printed `void *a1`. 
 **va_arg** (`vaarg`, default on; unlace;
 `crates/unlace-bandb/src/p4_calls/vaarg.rs (ActionVaArg)`, run
 in the returnsplit group after `vastart`): the reading side of the same ABI.

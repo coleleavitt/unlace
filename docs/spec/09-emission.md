@@ -2070,9 +2070,11 @@ LOAD reads, `__builtin_memcpy` from another byte array, or a compound literal
 of the operand's scalar type. `printc/ (PrintC::emit_array_store)` handles the
 rest: a STORE through a pointer to an array of the stored width (`*a3 = x`
 through a `char (*a3)[16]`, `*(char (*)[16])&a0[6] = x`), and an op writing a
-global declared as such an array (`char dat_4154[16]` written by a 16-byte
-vector store). It runs after the `partialaccess` and `bytearrayc` forms, which
-keep their own. It prints `memcpy(dst,src,n)` with the exact width: the
+global declared as such an array, of a width C has no scalar for (`char
+dat_4154[16]` written by a 16-byte vector store; a float written into an
+`unsigned char whole[4]` already prints as a float store). Both run after the
+`partialaccess` and `bytearrayc` forms, which keep their own copies
+(`memcpy(&v1,&v2,0x10);`). It prints `memcpy(dst,src,n)` with the exact width: the
 destination is the pointer, or the array's name; the source is a local byte
 array's name, the pointer a LOAD reads, or `&(T){value}`, where `T` is the
 value's own type when C initializes it from the printed value (a scalar of

@@ -848,7 +848,11 @@ impl PrintC {
             size,
             name,
             offset: 0,
-            pointer_size: arch.manage().get_default_data_space()?.get_addr_size() as i32,
+            pointer_size: fd
+                .get_arch()
+                .manage()
+                .get_default_data_space()?
+                .get_addr_size() as i32,
         })
     }
 

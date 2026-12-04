@@ -805,12 +805,18 @@ impl PrintC {
     /// such type exists (a wider expression with no vector type).
     fn array_literal_type(
         &self,
+        fd: &Funcdata,
         arch: &Architecture,
         ty: &std::rc::Rc<crate::dtype::Datatype>,
         size: int4,
         constant: bool,
     ) -> Option<String> {
         use crate::dtype::type_metatype;
+        // The function's own factory, which the printed types come from.
+        let types: &dyn crate::dtype::TypeFactory = match fd.get_arch().types() {
+            Some(types) => types,
+            None => arch.types(),
+        };
         let scalar = matches!(
             ty.get_metatype(),
             type_metatype::TYPE_INT
@@ -823,12 +829,12 @@ impl PrintC {
             && (scalar
                 || ty.get_metatype() == type_metatype::TYPE_FLOAT
                 || crate::avxintrin::is_vector_type_name(ty.get_name()));
-        let pointer_size = arch.types().get_size_of_pointer();
+        let pointer_size = types.get_size_of_pointer();
         if own {
             let (front, back) = declarator_parts(ty, self.rt_ctx.clone());
             Some(format!("{front}{back}"))
         } else if crate::partialaccess::is_scalar_width(size) {
-            let unsigned = arch.types().get_base(size, type_metatype::TYPE_UINT).ok()?;
+            let unsigned = types.get_base(size, type_metatype::TYPE_UINT).ok()?;
             let (front, back) = declarator_parts(&unsigned, self.rt_ctx.clone());
             Some(format!("{front}{back}"))
         } else if size == 16 && pointer_size == 8 {
@@ -839,9 +845,11 @@ impl PrintC {
     }
 
     /// Does `vn` print as a global whose declaration is an array of exactly its
-    /// width (`char dat_4154[16]`)? A local one is
+    /// width (`char dat_4154[16]`), a width C has no scalar for? A write of a
+    /// scalar width (a float into `unsigned char whole[4]`) already prints as
+    /// a store of that scalar, and a local array is
     /// [`local_array_copy`](Self::local_array_copy)'s.
-    fn global_whole_array(&self, fd: &Funcdata, arch: &Architecture, vn: VarnodeId) -> bool {
+    fn global_whole_array(&self, fd: &Funcdata, vn: VarnodeId) -> bool {
         let Some(value) = fd.vbank().get(vn) else {
             return false;
         };
@@ -849,10 +857,12 @@ impl PrintC {
             || value.is_implied()
             || value.is_annotation()
             || value.get_high().is_none()
+            || crate::partialaccess::is_scalar_width(value.get_size())
         {
             return false;
         }
-        let data = arch
+        let data = fd
+            .get_arch()
             .manage()
             .get_default_data_space()
             .map(|d| d.get_index());
@@ -908,7 +918,7 @@ impl PrintC {
             let Some(out) = operation.get_out() else {
                 return false;
             };
-            if !self.global_whole_array(fd, arch, out) {
+            if !self.global_whole_array(fd, out) {
                 return false;
             }
             let copy = matches!(operation.code(), OpCode::CPUI_COPY | OpCode::CPUI_CAST);
@@ -940,7 +950,7 @@ impl PrintC {
                 if intrinsic && !crate::avxintrin::is_vector_type_name(ty.get_name()) {
                     return false;
                 }
-                match self.array_literal_type(arch, &ty, size, constant) {
+                match self.array_literal_type(fd, arch, &ty, size, constant) {
                     Some(t) => Some(t),
                     None => return false,
                 }
@@ -955,7 +965,7 @@ impl PrintC {
                     return false;
                 }
                 let ty = fd.vn_type_def_facing(dest);
-                match self.array_literal_type(arch, &ty, size, true) {
+                match self.array_literal_type(fd, arch, &ty, size, true) {
                     Some(t) => Some(t),
                     None => return false,
                 }

@@ -187,7 +187,8 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
     if (left.length) {
       const done = existsSync(json) ? (JSON.parse(readFileSync(json, "utf8")) as Record<string, string>) : {};
       for (const a of left) done[a] = `// decompile failed: ${why}`;
-      writeFileSync(json, JSON.stringify(done));
+      writeFileSync(`${json}.tmp`, JSON.stringify(done));
+      renameSync(`${json}.tmp`, json);
     }
     if (existsSync(json)) out.set(j.binary, json);
   });

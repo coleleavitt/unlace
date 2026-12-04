@@ -4,7 +4,7 @@
 # Read 1 or 2 bytes at a time, L"hellow" (68 00 00 00 65 00 00 00 ..) is a
 # one-character string, so no string fact is planted there: operand_refs
 # declines its one-character read (#870), and the call prints the address,
-# hashw(0x402004). The widestrings32 option (stage P1, code/data
+# hashw((unsigned long)&dat_402004). The widestrings32 option (stage P1, code/data
 # partition) adds the 4-byte width of the string markup and plants a
 # wchar4[7] at the literal, which the printer renders as L"hellow".
 #
@@ -77,7 +77,7 @@ commands = [
 [[match]]
 name = 'UNLACE-WIDESTRINGS32 #1: off, the literal prints as its address'
 count = 1
-literal = 'hashw(0x402004);'
+literal = 'hashw((unsigned long)&dat_402004);'
 
 [[match]]
 name = 'UNLACE-WIDESTRINGS32 #2: on, the literal prints as L"hellow"'

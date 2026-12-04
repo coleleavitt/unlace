@@ -394,7 +394,7 @@ regex = 'sub_4010b0\("kuna.txt",0x80000000\);'
 [[match]]
 name = 'CALLEEARGS #17: the caller of the alloca helper keeps four'
 count = 2
-literal = 'sub_401110(0x409,0,0x402010,4);'
+literal = 'sub_401110(0x409,0,(unsigned int)&dat_402010,4);'
 
 [[match]]
 name = 'CALLEEARGS #18: the callee reading its third argument past a push keeps three'

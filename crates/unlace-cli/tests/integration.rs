@@ -901,6 +901,9 @@ mod project_function_linkage;
 #[path = "aggregate_storage_cast.rs"]
 mod aggregate_storage_cast;
 
+#[path = "global_address_words.rs"]
+mod global_address_words;
+
 #[path = "x87_native_returns.rs"]
 mod x87_native_returns;
 

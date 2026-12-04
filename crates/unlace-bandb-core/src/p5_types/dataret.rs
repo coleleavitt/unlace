@@ -86,16 +86,54 @@ pub fn returned_address_vote(
 /// and a batch to agree in), and not for a table `elemptr` typed in this pass or
 /// one its batch blocked here because another function reads it at another
 /// element.
+///
+/// `op` may also be a same-width integer CAST whose output is the term: the
+/// printer meets the constant there once `ActionSetCasts` has run. The type
+/// pass asks only of a constant a sum reads directly.
 pub fn added_base_type(
     data: &Funcdata,
     vn: VarnodeId,
     op: crate::context::OpId,
 ) -> Option<Rc<Datatype>> {
+    added_base(data, vn, op, false)
+}
+
+/// [`added_base_type`], also answering for a sum the function uses as a `void
+/// *` (`memchr((void *)(v3 + 0x22ad), ...)`): the constant is the base of
+/// that pointer too, though it says nothing of the element. For the printer,
+/// which names the base behind its integer type; never a type to give it.
+pub fn added_base_pointer(
+    data: &Funcdata,
+    vn: VarnodeId,
+    op: crate::context::OpId,
+) -> Option<Rc<Datatype>> {
+    added_base(data, vn, op, true)
+}
+
+fn added_base(
+    data: &Funcdata,
+    vn: VarnodeId,
+    op: crate::context::OpId,
+    void: bool,
+) -> Option<Rc<Datatype>> {
     let o = data.obank().get(op)?;
-    if o.code() != OpCode::CPUI_INT_ADD {
-        return None;
-    }
     let v = data.vbank().get(vn)?;
+    // The printer may meet the constant under the integer CAST `ActionSetCasts`
+    // put between it and the sum (`v3 + (long)0x4010`); the sum is the cast's.
+    let (start, first) = match o.code() {
+        OpCode::CPUI_INT_ADD => (vn, op),
+        OpCode::CPUI_CAST => {
+            let out_id = o.get_out()?;
+            let out = data.vbank().get(out_id)?;
+            if out.get_size() != v.get_size()
+                || out.get_type().get_metatype() == type_metatype::TYPE_PTR
+            {
+                return None;
+            }
+            (out_id, data.lone_descend(out_id)?)
+        }
+        _ => return None,
+    };
     let arch = data.get_arch();
     let spc = arch.manage().get_default_data_space()?;
     let off = v.get_offset();
@@ -116,7 +154,7 @@ pub fn added_base_type(
     }
     // Up the additive chain the constant is a term of, to the first sum typed a
     // pointer; no other term on the way may be a pointer itself.
-    let (mut cur, mut add) = (vn, op);
+    let (mut cur, mut add) = (start, first);
     let mut depth = 0;
     let ptr = loop {
         depth += 1;
@@ -149,11 +187,10 @@ pub fn added_base_type(
         return None;
     }
     let to = ptr.get_ptr_to()?;
-    if matches!(
-        to.get_metatype(),
-        type_metatype::TYPE_VOID | type_metatype::TYPE_CODE | type_metatype::TYPE_SPACEBASE
-    ) {
-        return None;
+    match to.get_metatype() {
+        type_metatype::TYPE_CODE | type_metatype::TYPE_SPACEBASE => return None,
+        type_metatype::TYPE_VOID if !void => return None,
+        _ => {}
     }
     let addr = Address::new(Rc::clone(spc), off);
     if arch

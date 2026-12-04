@@ -46,7 +46,7 @@ regex = 'mallocgcSmallScanNoHeaderSC5\([^\n]*type:main.Record'
 [[match]]
 name = 'Go 1.27 i386 descriptor names respect the global display option'
 count = 1
-literal = 'mallocgcSmallScanNoHeaderSC1(8,0x8150528,1)'
+literal = 'mallocgcSmallScanNoHeaderSC1(8,(unsigned int)&dat_8150528,1)'
 
 [[match]]
 name = 'Go 1.27 i386 retains both node allocation and initialization'

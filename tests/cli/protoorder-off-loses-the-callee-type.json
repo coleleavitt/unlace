@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "a-27c4337dd324",
+  "probe_id": "a-1d12242277ac",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -33,10 +33,10 @@
     "stdout_matches": [
       "int callee\\(unsigned char \\*a0,int a1\\)",
       "unsigned long caller\\(unsigned long a0,int a1\\)",
-      "caller\\(0x402000,3\\);",
-      "vfmt\\(0x402004\\);",
+      "caller\\(\\(unsigned long\\)&dat_402000,3\\);",
+      "vfmt\\(\\(unsigned long\\)&dat_402004\\);",
       "thunk\\(a0,1,2,3,4\\);"
     ]
   },
-  "notes": "OFF: `callee` recovers `(unsigned char *, int)`, but nothing carries that to `caller`, whose own parameter stays `unsigned long a0` and whose caller passes a bare `0x402000`. `vfmt` and `thunk` are pinned here so the ON arm can be compared argument for argument."
+  "notes": "OFF: `callee` recovers `(unsigned char *, int)`, but nothing carries that to `caller`, whose own parameter stays `unsigned long a0` and whose caller passes `0x402000` as an unnamed data address cast to that integer. `vfmt` and `thunk` are pinned here so the ON arm can be compared argument for argument."
 }

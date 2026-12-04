@@ -77,7 +77,7 @@ literal = 'take('
 [[match]]
 name = "prunedssa #4: both passes keep escaped's 64 calls"
 count = 128
-regex = 'reg\(0x[0-9a-f]+,'
+regex = 'reg\(\(unsigned long\)&dat_[0-9a-f]+,'
 
 [[match]]
 name = 'prunedssa #5: both passes keep the 64 struct writes each callee may read'

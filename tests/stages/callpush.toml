@@ -54,7 +54,7 @@ literal = '*(unsigned long *)&v9[v5 + -0x18] = 0x1557;'
 [[match]]
 name = 'Call push #3: the call in the loop is kept'
 count = 1
-literal = '*v1 = weigh(0x2004,v7);'
+literal = '*v1 = weigh((unsigned long)&dat_2004,v7);'
 
 [[match]]
 name = 'Call push #4: a stack-passed argument is kept'

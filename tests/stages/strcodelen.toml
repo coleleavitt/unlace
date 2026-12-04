@@ -5,7 +5,7 @@
 # rustc lays them out back to back with no NUL, and no static record holds
 # their lengths. keep() passes the first pointer alone.
 #
-# Assert #1 is the off pass: keep's pointer stays a bare address (the bytes
+# Assert #1 is the off pass: keep's pointer stays an unnamed data address (the bytes
 # run into the next literal with no NUL, so no string covers them).
 # Asserts #2-#3 are the on pass: the pass bounds both literals by the lengths
 # greet loads beside them, so keep's pointer alone prints only its own text
@@ -53,7 +53,7 @@ commands = [
 [[match]]
 name = "strcodelen #1: off leaves keep's pointer as an address"
 count = 1
-literal = 'sink_ptr(0x200158);'
+literal = 'sink_ptr((unsigned long)&dat_200158);'
 
 [[match]]
 name = "strcodelen #2: on prints keep's pointer as its own literal"

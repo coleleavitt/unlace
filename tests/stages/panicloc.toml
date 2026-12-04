@@ -3,7 +3,7 @@
 # (a no_std rustc build, source and command beside it): pick() panics with a
 # message at tiny.rs:15:9.
 #
-# Assert #1 is the off pass: the Location argument is a bare address.
+# Assert #1 is the off pass: the Location argument is an unnamed data address.
 # Assert #2 is the on pass: the record is a data symbol typed
 # core::panic::Location and named after its position.
 
@@ -41,7 +41,7 @@ commands = [
 [[match]]
 name = 'panicloc #1: off passes the Location as an address'
 count = 1
-literal = ',0x14,0x2002c0);'
+literal = ',0x14,(unsigned long)&dat_2002c0);'
 
 [[match]]
 name = 'panicloc #2: on names the Location after its position'

@@ -5026,8 +5026,7 @@ once when its document starts, and records three facts:
 every range (a pointer-typed `0x1`, `0xffffffff` or `-1` is not an address, and
 is 21% of the corpus's constant casts); when a global Symbol already covers it
 (that is `ActionConstantPtr`'s case, and minting a second name would collide);
-when the same function reads the value as a number; when it uses the address at
-two different pointed-to types; when it also reads or writes the storage
+when the same function reads the value as a number; when it also reads or writes the storage
 directly at another start, width or type — `sigemptyset((sigset_t
 *)0x2b460)` beside `v2[1] = (void *)dat_2b460;` in `ls` would declare a
 `sigset_t` the next statement reads as a pointer, and a direct `int` read beside
@@ -5051,6 +5050,45 @@ or store into `void *` storage and an equality test against another `void *`, an
 does not for a compare against a pointer of another type. An address the function only ever
 uses through `void *` is declared at the one type it reads the storage at
 directly (`Plan::direct_type_at`), or as the unknown byte.
+
+**Two pointed-to types.** An address the function uses at two pointed-to
+types says nothing about the object behind it: clang -O3 passes a `static
+char result[100]` to `__strcpy_chk` as `char *` and walks it as `unsigned char
+*`. It is declared like a `void *` use, at the one type the function reads the
+storage at directly or as the unknown byte, and each reader whose pointed-to
+type is not that one casts the address: `__strcpy_chk((char *)&dat_4020,a0,100)`
+beside `v2 = (unsigned char *)&dat_4020;` (`Plan::decide` returns the cast).
+Before, both kept the bare number, which a recompiled PIE dereferences at the
+link address and crashes.
+
+**A data address stored as a word.** `ActionConstantPtr::isPointer` also lets
+a constant a COPY moves be a pointer, once a Symbol covers it. A stripped image
+has no Symbol, so an integer constant of pointer width that a STORE writes
+(`*a6 = 0x39800;` through an `unsigned long *` out-parameter) or a COPY writes
+into a global (`dat_4028 = 0x4038;`, gcc's `p = &c;`) stayed a number. When the
+value lies in program data, passes `isPointer`'s mask filter (`bit_transitions
+>= 3`), is not type-locked, and the function never reads it as a number
+(`globalref.rs (stored_word)`), it names the data behind a cast to its own
+integer type, `*a6 = (unsigned long)&dat_39800;`, so the stored word keeps its
+type and value (`Plan::decide_stored_word`). The object is declared like a
+`void *` use, or at the type a pointer reader of the same address names. A copy
+into a register or a local is not such a store, since the value may go on to
+arithmetic there. The same holds for an argument to a callee whose prototype
+nothing states (`isPointer`'s CALL arm): its recovered parameter is an integer
+only because the callee's own recovery saw a register, and gcc's `wrap(&G, ..)`
+printed `sub_1169(a0,0x4018)`, a number a recompiled PIE passes unrelocated;
+it prints `sub_1169(a0,(unsigned long)&dat_4018)`. A callee with a locked
+prototype (a header's, a library's) keeps the type it states.
+
+**The end of a table.** A loop that walks a table with a pointer stops at the
+address one past its last entry, `while (v16 != (unsigned long *)0x3d28)` for a
+13-entry table at 0x3cc0 in g++ -O1. That address belongs to no object and may
+lie outside program data (here in `.dynamic`). A pointer-typed constant that an
+equality or ordering compare tests against a pointer that walks, through joins,
+copies, casts and constant steps, from a single named start of the same
+pointed-to type is that start plus an element count, when it lies above the
+start by a whole number of elements and at most 64 KiB past it:
+`v16 != &dat_3cc0 + 0xd` (`Plan::decide_end_pointer`).
 
 **The declaration.** `decompile_drive.rs (extract_global_objects)` reads back
 off the printer, after `print_c`, every address the function named and every
@@ -5175,9 +5213,14 @@ each function body, so the same collision checks apply regardless of arrival
 order. A header built without complete body evidence keeps the diagnostic.
 With `globalref`
 on, a native `void *` constant into a complete mapped object is rendered relative
-to its base, including interior field addresses. Requesting type definitions
-(`structdefs on` or the shared header of a C project export) extends this to
-typed object pointers. An explicit cast retains
+to its base, including interior field addresses, and so is a constant pointer to
+a scalar (an integer, `bool` or float), which needs no type definition to read:
+`a0 == (char *)((unsigned char *)&s_4010 + 0x4)` for `a == temp+4`. A call
+argument is left out of the scalar case: a `char *` into read-only text there
+is mostly a tail-merged literal (`nanf("")` pointing at the end of `"%f\n"`),
+not an offset into the string whose symbol covers it. Requesting
+type definitions (`structdefs on` or the shared header of a C project export)
+extends this to every typed object pointer. An explicit cast retains
 the requested pointee type, even when a byte array owns the storage. Function
 pointers keep their separate rendering. Loader metadata remains numeric: only
 addresses in the loader’s program-data ranges can name relocated objects. This

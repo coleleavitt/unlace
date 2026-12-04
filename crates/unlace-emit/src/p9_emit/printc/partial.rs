@@ -798,6 +798,222 @@ impl PrintC {
         true
     }
 
+    /// The type of the compound literal that carries a `size`-byte value of
+    /// type `ty` into the bytes of an array: `ty` itself when C can initialize
+    /// it from the printed value (a scalar of that width, a float, an Intel or
+    /// ACLE vector), else the unsigned integer of the width. `None` when no
+    /// such type exists (a wider expression with no vector type).
+    fn array_literal_type(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        ty: &std::rc::Rc<crate::dtype::Datatype>,
+        size: int4,
+        constant: bool,
+    ) -> Option<String> {
+        use crate::dtype::type_metatype;
+        // The function's own factory, which the printed types come from.
+        let types: &dyn crate::dtype::TypeFactory = match fd.get_arch().types() {
+            Some(types) => types,
+            None => arch.types(),
+        };
+        let scalar = matches!(
+            ty.get_metatype(),
+            type_metatype::TYPE_INT
+                | type_metatype::TYPE_UINT
+                | type_metatype::TYPE_BOOL
+                | type_metatype::TYPE_PTR
+        ) && crate::partialaccess::is_scalar_width(size);
+        let own = !constant
+            && ty.get_size() == size
+            && (scalar
+                || ty.get_metatype() == type_metatype::TYPE_FLOAT
+                || crate::avxintrin::is_vector_type_name(ty.get_name()));
+        let pointer_size = types.get_size_of_pointer();
+        if own {
+            let (front, back) = declarator_parts(ty, self.rt_ctx.clone());
+            Some(format!("{front}{back}"))
+        } else if crate::partialaccess::is_scalar_width(size) {
+            let unsigned = types.get_base(size, type_metatype::TYPE_UINT).ok()?;
+            let (front, back) = declarator_parts(&unsigned, self.rt_ctx.clone());
+            Some(format!("{front}{back}"))
+        } else if size == 16 && pointer_size == 8 {
+            Some("unsigned __int128".to_string())
+        } else {
+            crate::partialaccess::padded_value_type(size, pointer_size).map(str::to_string)
+        }
+    }
+
+    /// Does `vn` print as a global whose declaration is an array of exactly its
+    /// width (`char dat_4154[16]`), a width C has no scalar for? A write of a
+    /// scalar width (a float into `unsigned char whole[4]`) already prints as
+    /// a store of that scalar, and a local array is
+    /// [`local_array_copy`](Self::local_array_copy)'s.
+    fn global_whole_array(&self, fd: &Funcdata, vn: VarnodeId) -> bool {
+        let Some(value) = fd.vbank().get(vn) else {
+            return false;
+        };
+        if value.is_constant()
+            || value.is_implied()
+            || value.is_annotation()
+            || value.get_high().is_none()
+            || crate::partialaccess::is_scalar_width(value.get_size())
+        {
+            return false;
+        }
+        let data = fd
+            .get_arch()
+            .manage()
+            .get_default_data_space()
+            .map(|d| d.get_index());
+        let ty = value.get_type();
+        value
+            .get_addr()
+            .get_space()
+            .is_some_and(|s| Some(s.get_index()) == data)
+            && ty.get_metatype() == crate::dtype::type_metatype::TYPE_ARRAY
+            && ty.get_size() == value.get_size()
+    }
+
+    /// A whole-array assignment, which C rejects, as `memcpy(dst, src, size)`:
+    /// a STORE through a pointer to an array of the stored width (`*p = x`
+    /// through a `char (*)[16]`), or an op writing a global declared as such
+    /// an array (`dat_4154 = 0`). The destination array or pointer is the
+    /// address; a local byte array source decays to its own; any other value
+    /// goes through a compound literal of
+    /// [`array_literal_type`](Self::array_literal_type).
+    pub(super) fn emit_array_store(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+    ) -> bool {
+        use crate::dtype::type_metatype;
+        if self.out_lang != crate::lang::OutLang::C {
+            return false;
+        }
+        let Some(operation) = fd.obank().get(op) else {
+            return false;
+        };
+        let store = operation.code() == OpCode::CPUI_STORE;
+        // The destination: the STORE's pointer, or the written array variable.
+        let (dest, val, size) = if store {
+            let (Some(ptr), Some(val)) = (operation.get_in(1), operation.get_in(2)) else {
+                return false;
+            };
+            let Some(size) = fd.vbank().get(val).map(|v| v.get_size()) else {
+                return false;
+            };
+            let pointer = fd.vn_type_read_facing(ptr, op);
+            let whole_array = pointer.get_metatype() == type_metatype::TYPE_PTR
+                && pointer.get_ptr_to().is_some_and(|pointee| {
+                    pointee.get_metatype() == type_metatype::TYPE_ARRAY
+                        && pointee.get_size() == size
+                });
+            if !whole_array || crate::stackmem::access(fd, op).is_some() {
+                return false;
+            }
+            (ptr, Some(val), size)
+        } else {
+            let Some(out) = operation.get_out() else {
+                return false;
+            };
+            if !self.global_whole_array(fd, out) {
+                return false;
+            }
+            let copy = matches!(operation.code(), OpCode::CPUI_COPY | OpCode::CPUI_CAST);
+            let size = fd.vbank().get(out).map_or(0, |v| v.get_size());
+            (out, if copy { operation.get_in(0) } else { None }, size)
+        };
+        // The source: an array name, or the literal's type.
+        let array_name = val.and_then(|v| {
+            self.local_byte_array_name(fd, arch, v)
+                .map(|(name, _)| (v, name))
+        });
+        // A LOAD into the array copies from the memory it reads.
+        let loaded = (!store && operation.code() == OpCode::CPUI_LOAD)
+            .then(|| operation.get_in(1))
+            .flatten();
+        let literal = match (&array_name, val) {
+            (Some(_), _) => None,
+            _ if loaded.is_some() => None,
+            (None, Some(v)) => {
+                let constant = fd.vbank().get(v).is_some_and(|x| x.is_constant());
+                let ty = fd.vn_type_read_facing(v, op);
+                // An intrinsic's value of no vector type has no integer twin.
+                let intrinsic = fd
+                    .vbank()
+                    .get(v)
+                    .and_then(|x| x.get_def())
+                    .and_then(|d| fd.obank().get(d))
+                    .is_some_and(|d| d.code() == OpCode::CPUI_CALLOTHER);
+                if intrinsic && !crate::avxintrin::is_vector_type_name(ty.get_name()) {
+                    return false;
+                }
+                match self.array_literal_type(fd, arch, &ty, size, constant) {
+                    Some(t) => Some(t),
+                    None => return false,
+                }
+            }
+            (None, None) => {
+                // The op's own expression, whose printed type is not the
+                // array's: an intrinsic's vector result has no integer twin.
+                if matches!(
+                    operation.code(),
+                    OpCode::CPUI_CALLOTHER | OpCode::CPUI_CALL | OpCode::CPUI_CALLIND
+                ) {
+                    return false;
+                }
+                let ty = fd.vn_type_def_facing(dest);
+                match self.array_literal_type(fd, arch, &ty, size, true) {
+                    Some(t) => Some(t),
+                    None => return false,
+                }
+            }
+        };
+        let key = Some(op_key(op));
+        self.push_op(&tokens::FUNCTION_CALL, key);
+        self.push_atom(&Atom::syntax(
+            "memcpy",
+            TagType::FuncToken,
+            crate::printlanguage::SyntaxHighlight::funcname_color,
+        ));
+        self.push_op(&tokens::COMMA, key);
+        self.push_op(&tokens::COMMA, key);
+        if store {
+            self.push_vn_ir(fd, arch, dest, op);
+        } else {
+            // An array name is its own address.
+            self.push_vn_explicit_ir(fd, arch, dest, op);
+        }
+        match (array_name, literal, val) {
+            (None, None, _) => {
+                if let Some(pointer) = loaded {
+                    self.push_vn_ir(fd, arch, pointer, op);
+                }
+            }
+            (Some((v, name)), _, _) => self.push_atom(&Atom::with_op_vn(
+                name,
+                TagType::VarToken,
+                crate::printlanguage::SyntaxHighlight::var_color,
+                op_key(op),
+                vn_key(v),
+            )),
+            (None, Some(ty), Some(v)) => {
+                self.push_compound_literal_open(&ty, op);
+                self.push_vn_ir(fd, arch, v, op);
+            }
+            (None, Some(ty), None) => {
+                self.push_compound_literal_open(&ty, op);
+                self.stmt_op = Some(op);
+                self.op_push_ir(fd, arch, op, None);
+                self.stmt_op = None;
+            }
+        }
+        self.push_constant_ir_fmt_sign(size as uintb, 0, op, display_format::NONE, false);
+        true
+    }
+
     /// (unlace `partialaccess`) A plain store or copy of a width C has no scalar
     /// for, into bytes no member names, as `memset`/`memcpy` of exactly those
     /// bytes. The source is a constant whose bytes are all equal, the same kind

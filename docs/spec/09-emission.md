@@ -2062,6 +2062,28 @@ stores and copies become 292 `memset` and 15 `memcpy` statements, 43 odd-width
 reads become `SUB` intrinsics, and 89 keep the token, each a store of an
 intrinsic's value. Nothing else changes.
 
+C cannot assign an array, so a statement whose destination prints as a whole
+array is a copy of its bytes in C output, whatever `partialaccess` says.
+`printc/ (PrintC::local_array_copy)` handles a local declared as a byte array
+(a vector register typed `char v[16]`): `__builtin_memmove` from the memory a
+LOAD reads, `__builtin_memcpy` from another byte array, or a compound literal
+of the operand's scalar type. `printc/ (PrintC::emit_array_store)` handles the
+rest: a STORE through a pointer to an array of the stored width (`*a3 = x`
+through a `char (*a3)[16]`, `*(char (*)[16])&a0[6] = x`), and an op writing a
+global declared as such an array, of a width C has no scalar for (`char
+dat_4154[16]` written by a 16-byte vector store; a float written into an
+`unsigned char whole[4]` already prints as a float store). Both run after the
+`partialaccess` and `bytearrayc` forms, which keep their own copies
+(`memcpy(&v1,&v2,0x10);`). It prints `memcpy(dst,src,n)` with the exact width: the
+destination is the pointer, or the array's name; the source is a local byte
+array's name, the pointer a LOAD reads, or `&(T){value}`, where `T` is the
+value's own type when C initializes it from the printed value (a scalar of
+that width, a float, an Intel or ACLE vector) and otherwise the unsigned
+integer of the width (`unsigned __int128` for 16 bytes on a 64-bit target, the
+padded types above for odd widths). A call's result, or an intrinsic's whose
+type is not a vector (an opaque `pshufb(...)`), declines and keeps the
+assignment, since no integer type initializes from it.
+
 **Leaves with no Symbol.** Not every leaf has one. When no mapped symbol covers
 the storage the leaf falls through to the upstream `pushUnnamedLocation`
 naming, `printc/ (unlace_unnamed_location_name)`: the register name covering

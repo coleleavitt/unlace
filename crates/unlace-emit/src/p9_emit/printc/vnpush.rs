@@ -769,6 +769,93 @@ impl PrintC {
         })
     }
 
+    /// A whole assignment to a local declared as a byte array (`char v1[16]`, a
+    /// vector register that byte-array evidence typed). C cannot assign an
+    /// array, so the copy prints as `__builtin_memmove` from the memory a LOAD
+    /// reads, `__builtin_memcpy` from another array, or a compound literal of
+    /// the operand's scalar type.
+    pub(super) fn local_array_copy(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        op: OpId,
+    ) -> Option<crate::stackassign::Assignment> {
+        use crate::dtype::type_metatype;
+        let operation = fd.obank().get(op)?;
+        let output = operation.get_out()?;
+        let size = fd.vbank().get(output)?.get_size();
+        let (name, _) = self.local_byte_array_name(fd, arch, output)?;
+        let declared = fd.vbank().get(output)?.get_high().and_then(|high| {
+            let (_, _, _, _, declared) = self.rendered_local_decl(fd, arch, high);
+            declared
+        })?;
+        let factory = arch.types();
+        let (operand, raw_constant, datatype) = match operation.code() {
+            OpCode::CPUI_LOAD => {
+                crate::stackassign::load_pointer(fd, op)?;
+                (None, false, declared)
+            }
+            OpCode::CPUI_COPY | OpCode::CPUI_CAST => {
+                let input = operation.get_in(0)?;
+                let value = fd.vbank().get(input)?;
+                if value.get_size() != size {
+                    return None;
+                }
+                if crate::stackassign::loaded_bytes(fd, input).is_some() {
+                    (Some(input), false, declared)
+                } else if value.is_constant() {
+                    if size > 8 {
+                        return None;
+                    }
+                    let ty = factory.get_base(size, type_metatype::TYPE_UINT).ok()?;
+                    (Some(input), true, ty)
+                } else {
+                    let ty = crate::printc::declared_variable_type(fd, input)
+                        .unwrap_or_else(|| fd.vn_type_read_facing(input, op));
+                    if ty.get_size() != size {
+                        return None;
+                    }
+                    let array = super::super::bytearrayc::byte_array(&ty);
+                    let scalar = matches!(
+                        ty.get_metatype(),
+                        type_metatype::TYPE_BOOL
+                            | type_metatype::TYPE_INT
+                            | type_metatype::TYPE_UINT
+                            | type_metatype::TYPE_UNKNOWN
+                            | type_metatype::TYPE_FLOAT
+                            | type_metatype::TYPE_PTR
+                    );
+                    if array {
+                        // Another array: it decays to its address.
+                        if self.local_byte_array_name(fd, arch, input).is_none() {
+                            return None;
+                        }
+                        (Some(input), false, declared)
+                    } else if scalar {
+                        (Some(input), false, ty)
+                    } else {
+                        return None;
+                    }
+                }
+            }
+            _ => return None,
+        };
+        Some(crate::stackassign::Assignment {
+            output,
+            operand,
+            raw_constant,
+            datatype,
+            size,
+            name,
+            offset: 0,
+            pointer_size: fd
+                .get_arch()
+                .manage()
+                .get_default_data_space()?
+                .get_addr_size() as i32,
+        })
+    }
+
     pub(super) fn emit_storage_assignment_ir(
         &mut self,
         fd: &Funcdata,
@@ -826,6 +913,14 @@ impl PrintC {
                 self.push_cast_open(&pointer_type, op);
             }
             self.push_vn_ir_m(fd, arch, pointer, reader, mods);
+            self.push_constant_ir(assignment.size as u64, 4, op);
+            return;
+        }
+        if super::super::bytearrayc::byte_array(&assignment.datatype)
+            && let Some(input) = assignment.operand
+        {
+            // An array source (from `local_array_copy`) decays to its address.
+            self.push_vn_ir_m(fd, arch, input, op, mods);
             self.push_constant_ir(assignment.size as u64, 4, op);
             return;
         }

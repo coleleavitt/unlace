@@ -628,6 +628,8 @@ mod stack_parameter_lifetimes;
 #[path = "stack_home_aliases.rs"]
 mod stack_home_aliases;
 
+#[path = "array_assign.rs"]
+mod array_assign;
 #[path = "stack_struct.rs"]
 mod stack_struct;
 

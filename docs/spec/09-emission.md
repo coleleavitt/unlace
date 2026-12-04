@@ -723,6 +723,34 @@ pointee prints as `xunknown4`, upstream's bit copy, and the store keeps
 upstream's text. A float narrower than C's `float` (a half float) has no C type
 to point at and is left alone. This is a correctness fix with no option.
 
+**An address a RIP-relative instruction reaches (unlace).** In a
+position-independent x86-64 image (`ArchContext::image_pic_x86_64`) the code has
+no other way to hold its own data's addresses than `lea X(%rip)`: a
+pointer-width integer constant in program data that some instruction of the
+function reaches RIP-relative, and that the reading instruction does not spell
+outright, is that address whatever reads it — a compare, a sum, a return — and
+prints `(T)&dat_<addr>` at the constant's own integer type
+(`globalref.rs (rip_targets, rip_word)`). `rip_targets` reads each basic
+block's original instruction bytes, which keep the `lea` a folded constant came
+out of, and takes every 4-byte window as a displacement from an instruction end
+0, 1, 2 or 4 bytes past it (an immediate may follow the displacement). gcc torture
+20021015-1's `*nextPtr != g_list` printed `*a4 != 0x4010`, which compiles to a
+compare with the number. An address whose value, followed through joins,
+copies and constant steps, is compared with a constant no instruction reaches
+RIP-relative stays a number with it (`globalref.rs (compared_with_number)`):
+gcc folds a loop's end into `lea 0x208(%rax),%rcx` after `lea bad_addr(%rip),%rax`,
+and naming the start alone made builtin-prefetch-6's `v1 = (long)&dat_4060; do
+v1 += 8; while (v1 != 17000);` loop forever. Of the 221 gcc torture and LLVM
+SingleSource functions this changes, 118 go from failing to passing their
+tests and none from passing to failing.
+
+**An array-typed global read as a value (unlace).** A whole read of unnamed data
+whose varnode is typed as an array prints `*(T *)dat_<addr>`, `T` the unsigned
+integer of the read's width (`unsigned __int128` for 16 bytes): an array name in C
+is its address (`printc/symbols.rs (array_value_pointer)`). clang's
+`xorps dat_5030(%rip),%xmm0` in linpack's `dmxpy` printed `v ^= dat_5030` against
+`extern char dat_5030[16];`.
+
 **No cast to an array type (unlace).** C has no conversion to an array type,
 so a cast whose type is an array is not printed in C
 (`printc/casts.rs (push_cast_open)`): the value keeps the type it has. clang

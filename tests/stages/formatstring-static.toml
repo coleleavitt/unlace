@@ -651,7 +651,7 @@ literal = 'void f_is(unsigned int a0,unsigned int a1)'
 [[match]]
 name = "FMTSTATIC #29: off leaves the version line's three phantom arguments while the four-byte string stays visible"
 count = 2
-literal = '__fprintf_chk(a8,1,"%s (%s) %s\n","demo","Demo Pkg",0x2004,0x20,v10,v11);'
+literal = '__fprintf_chk(a8,1,"%s (%s) %s\n","demo","Demo Pkg",(unsigned long)&dat_2004,0x20,v10,v11);'
 
 [[match]]
 name = 'FMTSTATIC #30: the default and full print the version line with its three strings'

@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use unlace_testkit::repo_root;
 
 mod aarch64_returns;
+mod arraycast;
 mod bejoin;
 mod callrettype;
 mod constentryarg;

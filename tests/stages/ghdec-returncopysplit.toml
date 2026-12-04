@@ -129,7 +129,7 @@ literal = 'v5[7] = s_92e50[0xf];'
 [[match]]
 name = 'returncopysplit #5: the rule-off pass pins the unsplit whole-half rendering'
 count = 1
-literal = 'v2._0_8_ = (char[8])s_92e50._0_8_;'
+literal = 'v2._0_8_ = s_92e50._0_8_;'
 
 [[match]]
 name = 'returncopysplit #6: every reference to the literal in the transcript is a read (16 in pass 1, 2 in pass 2)'

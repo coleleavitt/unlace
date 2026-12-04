@@ -1184,6 +1184,13 @@ impl PrintC {
                 self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
                 self.push_cast_type(ct);
             }
+            // (unlace) C has no conversion to an array type: the value keeps
+            // the type it has (`*(unsigned long *)v10 = *(unsigned long *)s_7b68;`
+            // printed `= (char[8])*(unsigned long *)s_7b68;`, which no compiler
+            // accepts).
+            crate::lang::CastForm::PrefixParen
+                if self.out_lang == crate::lang::OutLang::C
+                    && ct.get_metatype() == crate::dtype::type_metatype::TYPE_ARRAY => {}
             crate::lang::CastForm::PrefixParen => {
                 self.push_op(&tokens::TYPECAST, Some(op_key(op)));
                 self.push_cast_type(ct);

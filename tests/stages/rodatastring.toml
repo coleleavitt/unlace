@@ -72,6 +72,6 @@ count = 1
 literal = 'builtin_strncpy(v1,"the quick brown fox jumped once",0x20);'
 
 [[match]]
-name = 'rodatastring #2: rodatastring off restores the invalid array-typed cast (the filed bug)'
+name = 'rodatastring #2: rodatastring off restores the slice copy, without the invalid array-typed cast C prints no more'
 count = 1
-literal = 'v1._0_8_ = (char[8])msg._0_8_;'
+literal = 'v1._0_8_ = msg._0_8_;'

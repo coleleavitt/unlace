@@ -723,6 +723,13 @@ pointee prints as `xunknown4`, upstream's bit copy, and the store keeps
 upstream's text. A float narrower than C's `float` (a half float) has no C type
 to point at and is left alone. This is a correctness fix with no option.
 
+**No cast to an array type (unlace).** C has no conversion to an array type,
+so a cast whose type is an array is not printed in C
+(`printc/casts.rs (push_cast_open)`): the value keeps the type it has. clang
+-O0 initializes gcc torture pr42142's `int end[2] = { 10, 10 }` with one 8-byte
+load from `.rodata`, which printed `*(unsigned long *)&v1 = (int[2])dat_2004;`;
+strlen-5's table copies printed `(char[8])`.
+
 **A negative literal past `INT_MAX` (unlace).** C types an unsuffixed hex,
 octal or binary literal above `INT_MAX` that fits 32 bits as `unsigned int`, and
 negating it keeps it unsigned: gcc torture's divconst-2 `quot * (-0x7fffffffL -

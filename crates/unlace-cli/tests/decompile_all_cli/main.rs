@@ -26,6 +26,7 @@ mod elemptr;
 mod float_roundtrip;
 mod floatreturns;
 mod fmtvastart;
+mod importdatadecl;
 mod inventory;
 mod jobs_dead_worker;
 mod jobs_decode_lanes;

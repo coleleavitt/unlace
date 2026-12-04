@@ -487,6 +487,10 @@ impl PrintC {
             .then(|| import_slot_address(fd, arch, vn, op))
             .flatten()
         {
+            let object = (v.get_type().get_metatype() == crate::dtype::type_metatype::TYPE_PTR)
+                .then(|| v.get_type().get_ptr_to())
+                .flatten();
+            self.note_import_data(&name, object);
             self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
             self.push_atom(&Atom::with_op_vn(
                 name,
@@ -1000,6 +1004,29 @@ impl PrintC {
     /// names by address and the unnamed data it reads directly.
     pub fn named_global_references(&self) -> &crate::namedglobals::References {
         &self.named_globals
+    }
+
+    /// (unlace `importdata`) The data imports the last function printed names,
+    /// each with the object types its reads and addresses give it.
+    pub fn import_data_references(
+        &self,
+    ) -> &std::collections::BTreeMap<String, Vec<std::rc::Rc<crate::dtype::Datatype>>> {
+        &self.import_data
+    }
+
+    /// (unlace `importdata`) Note that the body names the data import `name` as an
+    /// object of type `ty` (`None` when the print gives it none).
+    pub(super) fn note_import_data(
+        &mut self,
+        name: &str,
+        ty: Option<std::rc::Rc<crate::dtype::Datatype>>,
+    ) {
+        let types = self.import_data.entry(name.to_string()).or_default();
+        if let Some(ty) = ty
+            && !types.iter().any(|t| std::rc::Rc::ptr_eq(t, &ty))
+        {
+            types.push(ty);
+        }
     }
 
     pub fn globalref_plan(&self) -> &crate::globalref::Plan {

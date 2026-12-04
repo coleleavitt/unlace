@@ -2940,6 +2940,9 @@ mod w10_printc_cast_render {
     #[path = "pointer_assignments.rs"]
     mod pointer_assignments;
 
+    #[path = "array_assignments.rs"]
+    mod array_assignments;
+
     #[path = "rust_integer_assignments.rs"]
     mod rust_integer_assignments;
 

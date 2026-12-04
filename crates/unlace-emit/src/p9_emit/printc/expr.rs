@@ -38,6 +38,16 @@ impl PrintC {
         if self.options.bytearray_c && self.emit_bytearray_store(fd, arch, op) {
             return;
         }
+        // A whole array cannot be assigned; the forms above keep their own copy.
+        if self.out_lang == crate::lang::OutLang::C
+            && let Some(assignment) = self.local_array_copy(fd, arch, op)
+        {
+            self.emit_storage_assignment_ir(fd, arch, op, assignment);
+            return;
+        }
+        if self.emit_array_store(fd, arch, op) {
+            return;
+        }
         // C++ `if (option_inplace_ops && emitInplaceOp(op)) return;`
         // (printc.cc:2546) — the in-place `OP=` render, unlace DIV-36 default-on
         // (`option inplaceops off` restores the upstream `out = out OP y` form).

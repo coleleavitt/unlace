@@ -11,8 +11,13 @@
 //! be a floating-point operand, or the function's return through storage the
 //! prototype model reserves for floating-point results (`XMM0` on x86-64), and
 //! the value must meet a float op: as its operand, or through a phi merging it
-//! with a float-op result. That op types the value, so the folded constant
-//! prints as a float literal and not as its IEEE-754 bits. Any other use (an
+//! with a float-op result, or be returned in that float storage. The op, or
+//! the float-register vote on the return, types the value, so the folded
+//! constant prints as a float literal and not as its IEEE-754 bits. A return
+//! counts because the register declares what it holds: clang -O3 returns
+//! `-9999999.0` from `.rodata` on one path and a double loaded from a buffer on
+//! the other, and the unfolded read left a global in the returned value, which
+//! the vote refuses, so the function printed `unsigned long`. Any other use (an
 //! integer op, a store, a call argument, whose callee may be untyped) leaves the
 //! read to `option readonly`.
 
@@ -63,6 +68,7 @@ pub fn read_only_as_float(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
                     if o.get_in(0) == Some(cur) || !returns_in_float_storage(data, cur) {
                         return false;
                     }
+                    float_evidence = true;
                 }
                 OpCode::CPUI_FLOAT_INT2FLOAT => return false,
                 code if is_float_op(code) => float_evidence = true,

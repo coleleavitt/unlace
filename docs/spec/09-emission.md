@@ -591,7 +591,12 @@ representation in C (`aggregatecast.rs`). Emission uses a union compound
 literal with the actual declared source and destination types, evaluating the
 source once. Both types and both varnodes must have the same positive size;
 field accesses use their field type. Numeric floating-point conversion opcodes,
-incomplete records, arrays, and unequal widths are excluded. Recursive layout
+incomplete records, arrays, and unequal widths are excluded, except sixteen
+raw bytes (an array of `undefined1`, `aggregatecast.rs (raw_bits)`). That is
+the factory's type for a 16-byte integer form such as `ZEXT816(0)`, whose value
+is an `unsigned __int128`, so the union names that type for that side: a pair of
+doubles returned in `xmm0:xmm1` prints as `((union { unsigned __int128 from;
+unlace_complex_double to; }){ .from = ZEXT816(0) }).to`. Recursive layout
 checks exclude padding, bitfields, and unions with shorter members; aggregate-typed
 constant inputs are also excluded.
 The operation's input-facing or definition-facing type must itself be an

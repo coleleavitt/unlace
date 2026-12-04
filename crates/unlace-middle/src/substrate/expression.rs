@@ -153,6 +153,9 @@ pub mod traverse_flags {
     pub const lsb_truncated: uint4 = 8;
     /// Original value has been concatented as \e most significant portion.
     pub const concat_high: uint4 = 0x10;
+    /// (unlace) Alternate path entered a MULTIEQUAL through a loop back edge:
+    /// what it reaches is computed in a later iteration.
+    pub const backedge: uint4 = 0x20;
 }
 
 /// Node for a forward traversal of a Varnode expression (C++ `TraverseNode`).

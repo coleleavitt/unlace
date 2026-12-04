@@ -24,6 +24,7 @@ mod bejoin;
 mod callrettype;
 mod elemptr;
 mod float_roundtrip;
+mod floatreturns;
 mod fmtvastart;
 mod inventory;
 mod jobs_dead_worker;

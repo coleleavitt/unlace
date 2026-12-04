@@ -2731,6 +2731,14 @@ impl Funcdata {
                             if o.get_in(trial.get_slot()) == Some(vn) {
                                 continue;
                             }
+                            // (unlace) Nor is another returned register computed
+                            // from this value only in a later loop iteration: a
+                            // loop's accumulator crosses the back edge into the
+                            // temporary that adds the next term, which the exit
+                            // also returns.
+                            if (cur_flags & traverse_flags::backedge) != 0 {
+                                continue;
+                            }
                         } else if active_output
                             && o.get_in(0) != Some(vn)
                             && !TraverseNode::is_alternate_path_valid(
@@ -2746,10 +2754,12 @@ impl Funcdata {
                         }
                         res = false;
                     }
-                    OpCode::CPUI_MULTIEQUAL
-                    | OpCode::CPUI_INT_SEXT
-                    | OpCode::CPUI_INT_ZEXT
-                    | OpCode::CPUI_CAST => {}
+                    OpCode::CPUI_MULTIEQUAL => {
+                        if self.enters_by_back_edge(op, vn) {
+                            cur_flags |= traverse_flags::backedge;
+                        }
+                    }
+                    OpCode::CPUI_INT_SEXT | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_CAST => {}
                     OpCode::CPUI_PIECE => {
                         if o.get_in(0) == Some(vn) {
                             if (cur_flags & traverse_flags::lsb_truncated) != 0 {
@@ -2842,6 +2852,23 @@ impl Funcdata {
             }
         }
         res && (!by_merge || reached_match)
+    }
+
+    /// (unlace) Does `vn` enter the MULTIEQUAL `op` along a loop back edge: an
+    /// in-edge whose source block the MULTIEQUAL's block dominates?
+    fn enters_by_back_edge(&self, op: OpId, vn: VarnodeId) -> bool {
+        let Some(o) = self.obank().get(op) else {
+            return false;
+        };
+        let Some(head) = o.get_parent() else {
+            return false;
+        };
+        let block = self.bblocks_ref().block(head);
+        (0..o.num_input()).any(|k| {
+            o.get_in(k) == Some(vn)
+                && k < block.size_in()
+                && self.bblocks_ref().dominates(head, Some(block.get_in(k)))
+        })
     }
 
     /// Test whether a Varnode's data-flow ancestry makes it a realistic

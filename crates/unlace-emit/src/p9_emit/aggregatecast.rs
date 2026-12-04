@@ -56,17 +56,16 @@ pub fn storage_transfer(fd: &Funcdata, op: OpId) -> Option<Transfer> {
         return None;
     }
     let supported = |ty: &Datatype| {
-        !ty.is_incomplete()
-            && padding_free(ty, 0)
-            && ty.get_size() == size
-            && (aggregate(ty)
-                || matches!(
-                    ty.get_metatype(),
-                    type_metatype::TYPE_INT
-                        | type_metatype::TYPE_UINT
-                        | type_metatype::TYPE_FLOAT
-                        | type_metatype::TYPE_UNKNOWN
-                ))
+        let scalar = matches!(
+            ty.get_metatype(),
+            type_metatype::TYPE_INT
+                | type_metatype::TYPE_UINT
+                | type_metatype::TYPE_FLOAT
+                | type_metatype::TYPE_UNKNOWN
+        );
+        ty.get_size() == size
+            && (raw_bits(ty)
+                || !ty.is_incomplete() && padding_free(ty, 0) && (aggregate(ty) || scalar))
     };
     if !(aggregate(&source) || aggregate(&target)) || !supported(&source) || !supported(&target) {
         return None;
@@ -76,6 +75,15 @@ pub fn storage_transfer(fd: &Funcdata, op: OpId) -> Option<Transfer> {
         source,
         target,
     })
+}
+
+/// Is `ty` sixteen raw bytes, an array of `undefined1`: the factory's type for a
+/// 16-byte integer form (`ZEXT816(0)`), whose value is an `unsigned __int128`.
+#[doc(hidden)]
+pub fn raw_bits(ty: &Datatype) -> bool {
+    ty.get_size() == 16
+        && matches!(&ty.kind, DatatypeKind::Array { arrayof, .. }
+            if arrayof.get_size() == 1 && arrayof.get_metatype() == type_metatype::TYPE_UNKNOWN)
 }
 
 /// Value initialization must not discard padding subsequently read as bits.

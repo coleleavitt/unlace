@@ -33,7 +33,7 @@ const GUARD_BIN: &str = "macho_cstringconst_guard_arm64";
 
 /// `(fixture, function VMA, expected off, expected on)`.
 const CASES: [(&str, u64, &str, &str); 5] = [
-    (BIN, 0x508, "(a0,0x610,0);", "(a0,\" (\",0);"),
+    (BIN, 0x508, "(a0,(unsigned long)&dat_610,0);", "(a0,\" (\",0);"),
     (BIN, 0x55c, "v1 = 0x613;", "v1 = \".SH\";"),
     (
         GUARD_BIN,
@@ -45,7 +45,7 @@ const CASES: [(&str, u64, &str, &str); 5] = [
     (
         GUARD_BIN,
         0x538,
-        "(a0,0x588,0x58b);",
+        "(a0,(unsigned long)&dat_588,0x58b);",
         "(a0,\"id\",\"hello world\");",
     ),
 ];

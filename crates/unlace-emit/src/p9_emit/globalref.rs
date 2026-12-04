@@ -333,6 +333,10 @@ fn stored_word(
                 && fd
                     .get_call_specs_index(op)
                     .is_none_or(|i| !fd.get_call_specs(i).is_input_locked())
+                // A literal `cstringconst` prints for the argument is the
+                // better spelling of the same address.
+                && crate::cstringconst::call_literal_char(arch, fd, op, vn, off, v.get_size())
+                    .is_none()
         }
         _ => false,
     }

@@ -27,7 +27,7 @@
       "eq": 0
     },
     "stdout_matches": [
-      "bool mix\\(unsigned char \\*a0,unsigned int a1,unsigned int a2\\)",
+      "unsigned int mix\\(unsigned char \\*a0,unsigned int a1,unsigned int a2\\)",
       "return mix\\(a0,a1 - 1 & 7,a2\\) == 0;",
       "unsigned int check\\(int a0\\)",
       "if \\(!validfd\\(a0\\)\\)",
@@ -39,5 +39,5 @@
     ]
   },
   "notes": "mix calls itself with key untouched in edx; its own body reads edx, so the call keeps it. validfd reads fd only by handing it to fcntl's declared int fd, which its bounded entry decode cannot see past, so protoorder states the hand-off: check forwards edi to it untouched (passthrough) and pick loads the value into edi and compares it too (calleereadarg), and both keep the argument.",
-  "probe_id": "p-aca306d35422"
+  "probe_id": "p-8c75c7a4ea1b"
 }

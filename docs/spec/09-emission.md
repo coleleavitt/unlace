@@ -3608,7 +3608,14 @@ escape string indexed by the parser state, and coreutils `sort` indexes a
 unbounded index declines the literal too. The bound is consulted only for a
 constant `elemptr` itself typed (`Funcdata::unlace_elemptr_typed_constant`): a
 character array another pass already recovered keeps the spelling it had
-(`sort`'s `"CCc"[v21]`, `tar`'s base64 alphabet, `&" %s"[v0]`). A declined
+(`sort`'s `"CCc"[v21]`, `tar`'s base64 alphabet, `&" %s"[v0]`). Any other
+literal, this one's and a read-only character-array symbol's alike, is declined
+when a term of its computed index steps past its last character
+(`elemptr.rs (computed_index_step)`: the largest constant factor of a term of
+the index, `x * 3`, `x << 2` or the `j * 10` of `i + j * 10`, times the element
+size): such an index reads the rows of a table, never the literal. gcc torture's `static const char a[2][3] = { "1", "12" }`
+read as `strlen(a[v1])` printed `strlen(&"1"[(long)dat_4010 * 3])`, which a
+recompiled program reads past the two-byte literal. A declined
 literal falls through to the address, and so to the array name `globalref` gives
 it (§9.9). A constant whose character-pointer type comes from `elemptr` alone —
 it reaches, through copies and merges, a pointer the rule typed or a callee's
@@ -3616,7 +3623,7 @@ parameter the rule typed and stated, and nothing reads it as a C string — neve
 prints as a literal (`elemptr.rs (reaches_element_pointer)`, 05-types
 §5.2): the reader indexes the bytes and may take more than a literal ending at
 the first zero byte holds. The upstream symbol path (a read-only character-array symbol) does
-not consult the bound.
+not consult the bound, only that step.
 
 **A character pointer the probe declines is still an address.** When the bytes
 at a `char *` constant do not decode as a string — the GB18030 quote glyphs

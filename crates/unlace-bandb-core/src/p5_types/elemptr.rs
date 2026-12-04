@@ -2863,6 +2863,82 @@ pub fn literal_index_bound(data: &Funcdata, op: OpId, vn: VarnodeId) -> Option<O
     Some(index_bound(data, idx, INDEX_DEPTH))
 }
 
+/// (printer) When `vn`, a constant or a global's address, is the base `op`
+/// indexes by a computed value -- a `PTRADD`'s base or an `INT_ADD` of a
+/// non-constant -- `Some(Some(step))`, the smallest nonzero byte offset that
+/// index takes: its stride, `3` for `x * 3`. A literal printed for the base
+/// holds only its own characters, and an index that steps over more than them
+/// reads the next row of a table, never the literal: gcc torture's
+/// `static const char a[2][3] = { "1", "12" }` read as `strlen(a[v1])` printed
+/// `strlen(&"1"[(long)dat_4010 * 3])`, past the two-byte literal.
+pub fn computed_index_step(data: &Funcdata, op: OpId, vn: VarnodeId) -> Option<Option<uintb>> {
+    step_through(data, op, vn, INDEX_DEPTH)
+}
+
+/// [`computed_index_step`] through the copies and casts that carry the base
+/// to the sum (`v = 0x2004; strlen(v + x * 3)` prints the copy inline).
+fn step_through(data: &Funcdata, op: OpId, vn: VarnodeId, depth: usize) -> Option<Option<uintb>> {
+    let o = data.obank().get(op)?;
+    if matches!(o.code(), OpCode::CPUI_COPY | OpCode::CPUI_CAST) && o.get_in(0) == Some(vn) {
+        let out = o.get_out()?;
+        if depth == 0 {
+            return None;
+        }
+        return data
+            .vbank()
+            .get(out)?
+            .descend_iter()
+            .filter_map(|r| step_through(data, r, out, depth - 1))
+            .max();
+    }
+    let other = match o.code() {
+        OpCode::CPUI_PTRADD if o.get_in(0) == Some(vn) => o.get_in(1)?,
+        OpCode::CPUI_INT_ADD if o.get_in(0) == Some(vn) => o.get_in(1)?,
+        OpCode::CPUI_INT_ADD if o.get_in(1) == Some(vn) => o.get_in(0)?,
+        _ => return None,
+    };
+    if data.vbank().get(other)?.is_constant() {
+        return None;
+    }
+    let element = match o.code() {
+        OpCode::CPUI_PTRADD => data.vbank().get(o.get_in(2)?)?.get_offset(),
+        _ => 1,
+    };
+    Some(stride(data, other, INDEX_DEPTH).checked_mul(element))
+}
+
+/// The constant factor every value of `x` is a multiple of, as far as its
+/// definition says (`x * 3`, `x << 2`); 1 otherwise.
+fn stride(data: &Funcdata, x: VarnodeId, depth: usize) -> uintb {
+    let Some(o) = data
+        .vbank()
+        .get(x)
+        .and_then(|v| v.get_def())
+        .and_then(|d| data.obank().get(d))
+    else {
+        return 1;
+    };
+    let konst = |i: int4| {
+        o.get_in(i)
+            .and_then(|v| data.vbank().get(v))
+            .filter(|v| v.is_constant())
+            .map(|v| v.get_offset())
+    };
+    match o.code() {
+        OpCode::CPUI_INT_MULT => konst(1)
+            .or_else(|| konst(0))
+            .filter(|&k| k > 0)
+            .unwrap_or(1),
+        OpCode::CPUI_INT_LEFT => konst(1).filter(|&s| s < 32).map_or(1, |s| 1 << s),
+        OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_INT_SEXT | OpCode::CPUI_INT_ZEXT
+            if depth > 0 =>
+        {
+            o.get_in(0).map_or(1, |i| stride(data, i, depth - 1))
+        }
+        _ => 1,
+    }
+}
+
 /// The largest value the index `x` can hold, when its definition says: a
 /// zero-extended narrower value, a mask, an unsigned remainder.
 fn index_bound(data: &Funcdata, x: VarnodeId, depth: usize) -> Option<uintb> {

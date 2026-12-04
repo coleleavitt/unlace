@@ -322,6 +322,7 @@ impl PrintC {
                         // past it.
                         let bound = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
                             crate::elemptr::literal_index_bound(fd, op, vn)
+                                .or_else(|| crate::elemptr::computed_index_step(fd, op, vn))
                         } else {
                             None
                         };
@@ -1446,6 +1447,13 @@ impl PrintC {
                         .get(op)
                         .map(|o| o.get_addr().clone())
                         .unwrap_or_default();
+                    // (unlace `elemptr`) The address a computed index walks
+                    // from is a literal only while the index stays inside it.
+                    let bound = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
+                        computed_index_of_output(fd, op)
+                    } else {
+                        None
+                    };
                     if self.push_ptr_char_constant_ir(
                         arch,
                         in1const,
@@ -1454,7 +1462,7 @@ impl PrintC {
                         &point,
                         op,
                         in1.unwrap_or_default(),
-                        None,
+                        bound,
                     ) {
                         return;
                     }
@@ -1739,4 +1747,16 @@ impl PrintC {
             self.push_constant_ir_fmt(val, ct.get_size(), op, ct.get_display_format());
         }
     }
+}
+
+/// The largest step of a computed index the output of `op` (a global's
+/// address) is walked by, over every reader that indexes it: `None` when no
+/// reader does.
+fn computed_index_of_output(fd: &Funcdata, op: OpId) -> Option<Option<uintb>> {
+    let out = fd.obank().get(op)?.get_out()?;
+    fd.vbank()
+        .get(out)?
+        .descend_iter()
+        .filter_map(|reader| crate::elemptr::computed_index_step(fd, reader, out))
+        .max()
 }

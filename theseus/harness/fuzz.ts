@@ -22,9 +22,10 @@
 // leave them valid, which are few); arrays of pointers to such buffers
 // (`char **words`, `int **grid`, an output slot `int **out`); a returned pointer or
 // pointer to pointers (to structs: their bytes), compared by where it points and what
-// it points to. Skipped: structs and unions passed or returned by value, pointers to
-// functions or incomplete types, deeper pointers, variadic functions, and a function
-// whose original writes its globals (an output nothing compares).
+// it points to (a buffer in the globals too: `static char res[50]; ... return res;`).
+// Skipped: structs and unions passed or returned by value, pointers to functions or
+// incomplete types, deeper pointers, variadic functions, and a function whose original
+// writes globals besides a buffer it returns (an output nothing compares).
 //
 // Inputs: the arguments the dataset's own tests pass (recorded by linking the test
 // harness with a recorder in place of the function), boundary values (among them the

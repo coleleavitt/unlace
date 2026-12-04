@@ -371,11 +371,15 @@ fn header_syntax_checks_when_a_type_shares_a_name_with_a_function() {
         let (_c, h, _asm, _r) = artifacts(&dir, "libctypes_stat_x86_64");
         let text = std::fs::read_to_string(&h).unwrap();
         // `stat` is an import stub, which the export does not define, so the
-        // clash is the call declaration's: it is suppressed, not declared.
+        // clash is the call declaration's: the call is declared under another
+        // name labelled `stat`, and a function-like macro sends the body's
+        // calls to it while `stat *` stays the type.
         assert!(
-            text.contains("/* Call target declaration conflicts with a type: int stat(")
+            text.contains("extern int unlace_fn_stat(")
+                && text.contains("__asm__(\"stat\");")
+                && text.contains("#define stat(...) unlace_fn_stat(__VA_ARGS__)")
                 && !text.contains("extern int stat("),
-            "libctypes {arm}: the `stat` prototype should be suppressed, not declared:\n{text}"
+            "libctypes {arm}: the `stat` call should go through its labelled declaration:\n{text}"
         );
         assert!(
             !text.contains("#error"),
@@ -385,7 +389,7 @@ fn header_syntax_checks_when_a_type_shares_a_name_with_a_function() {
         std::fs::write(
             &stub,
             format!(
-                "#define main unlace_recovered_main\n#include \"{}\"\nint stub_entry(void){{return 0;}}\n",
+                "#define main unlace_recovered_main\n#include \"{}\"\nint stub_entry(void){{return 0;}}\nint stub_stat(char *p, stat *b) {{ return stat(p, b); }}\n",
                 h.display()
             ),
         )

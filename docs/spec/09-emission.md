@@ -4672,10 +4672,18 @@ after it fails too. `crates/unlace-console/src/project.rs
 is one of the header's typedef names (`project.rs (typedef_names)`) has its
 prototype emitted as a comment carrying the full signature, instead of as a
 declaration. The type is what every other signature in the file depends on; the
-suppressed prototype is one line, and it is still printed. The rule is the
-header's alone: the body still spells a call to such a function and a cast to
-such a type with the one name they share, so the exported `.c` keeps the clash
-the header sheds.
+suppressed prototype is one line, and it is still printed. The body still spells
+a call to such a function and a cast to such a type with the one name they
+share, so for a call target the export does not define, the header declares the
+function under another name the linker resolves to the original symbol and
+sends the body's calls to it with a function-like macro (`project.rs
+(calls_through_label)`): `extern int unlace_fn_stat(char *,stat *)
+__asm__("stat");` and `#define stat(...) unlace_fn_stat(__VA_ARGS__)`. A
+function-like macro is expanded only before `(`, so `stat *` stays the type and
+`stat(file, &buf)` calls `stat`. Before it, every coreutils function that called
+`stat` or `sigaction` and carried the struct failed to compile (`expected
+expression before 'stat'`); of the 21, 18 now pass their tests. A function the
+export defines under a type's name keeps the comment.
 
 **The prototype — one token stream, two documents.** The prototype segment of
 §9.2's document walk was extracted verbatim into `printc/
@@ -5317,6 +5325,12 @@ function whose reads all accept any integer declares the symbol's type as a
 placeholder that yields to the integer type the other functions agree on;
 disagreeing types, or a placeholder against a pointer or float, are reported
 as read at two types and left undeclared, the existing rule for `dat_<addr>`.
+An unnamed object every direct access reads at one width, as an integer of
+either signedness or as a truth value (`bool`), is one object C converts
+between, and is declared once at the integer (`project.rs
+(global_declarations)`, `is_bool`): coreutils `tail`'s `dat_1a020 = v4 ==
+0x6e;` beside a `char` read of the same byte was left undeclared, and the
+function did not compile.
 
 The header exporter diagnoses one name at multiple addresses and multiple names
 sharing one address instead of silently combining or splitting their storage.

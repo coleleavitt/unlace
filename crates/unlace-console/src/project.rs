@@ -1648,6 +1648,30 @@ fn printed_library_declarations(code: &str, declarations: &mut Vec<String>) {
     }
 }
 
+/// Is `g` a global the body reads or writes as a C `bool`?
+fn is_bool(g: &GlobalInfo) -> bool {
+    g.declaration.starts_with("bool ")
+}
+
+/// The prefix of the name a call target that shares its name with a type is
+/// declared under.
+const LABELED_CALL: &str = "unlace_fn_";
+
+/// `declaration` (`int stat(char *,stat *);`) declaring the function under
+/// [`LABELED_CALL`]`name` with the assembler label `name`, so a call through
+/// the new name links to the original symbol.
+fn calls_through_label(name: &str, declaration: &str) -> Option<String> {
+    let call = format!("{name}(");
+    let at = declaration.find(&call)?;
+    let before = declaration[..at].chars().next_back();
+    if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let body = declaration.trim().strip_suffix(';')?;
+    let renamed = format!("{}{LABELED_CALL}{}", &body[..at], &body[at..]);
+    Some(format!("{renamed} __asm__(\"{name}\");"))
+}
+
 /// The identifier a C declarator declares — `X` in `struct X X`, `mystr` in
 /// `char *mystr`, but also `buf` in `char buf[8]` and `fn` in `int (*fn)(void)`,
 /// which do not END in their own name. `field_decl_text` composes all four
@@ -1984,10 +2008,23 @@ pub fn build_header_with_names(
         let text = declarations.iter().copied().collect::<Vec<_>>().join(" ");
         let quoted = text.replace("/*", "/ *").replace("*/", "* /");
         if shadowed.contains(&name) {
-            let _ = writeln!(
-                out,
-                "/* Call target declaration conflicts with a type: {quoted} */"
-            );
+            // (unlace) C keeps typedefs and functions in one namespace, so
+            // `stat` cannot name both `struct stat` and the function. The call
+            // is declared under another name that links to the symbol, and a
+            // function-like macro, expanded only before `(`, sends the body's
+            // calls to it while `stat *` stays the type.
+            match calls_through_label(&name, &text) {
+                Some(declaration) if declarations.len() == 1 => {
+                    let _ = writeln!(out, "extern {declaration}");
+                    let _ = writeln!(out, "#define {name}(...) {LABELED_CALL}{name}(__VA_ARGS__)");
+                }
+                _ => {
+                    let _ = writeln!(
+                        out,
+                        "/* Call target declaration conflicts with a type: {quoted} */"
+                    );
+                }
+            }
         } else if declarations.len() > 1 {
             let _ = writeln!(out, "/* Call target declarations disagree: {quoted} */");
         } else {
@@ -2195,12 +2232,18 @@ fn global_declarations(
             (None, [one]) if array.is_none() => one.to_string(),
             (None, []) => best(&mut decls.iter()).unwrap_or_default(),
             // One integer object the body stores or reads at two signednesses of its
-            // width (`dat_4014 = a1;` beside `dat_4014 = 0;`): C converts between them.
+            // width (`dat_4014 = a1;` beside `dat_4014 = 0;`), or as a truth value
+            // (`dat_1a020 = v4 == 0x6e;` beside `char dat_1a020`): C converts between
+            // them, and the integer is declared.
             (None, _)
                 if array.is_none()
-                    && direct.iter().all(|g| g.integer && g.size == direct[0].size) =>
+                    && direct
+                        .iter()
+                        .all(|g| (g.integer || is_bool(g)) && g.size == direct[0].size) =>
             {
-                best(&mut decls.iter().filter(|(g, _)| g.direct)).unwrap_or_default()
+                best(&mut decls.iter().filter(|(g, _)| g.direct && !is_bool(g)))
+                    .or_else(|| best(&mut decls.iter().filter(|(g, _)| g.direct)))
+                    .unwrap_or_default()
             }
             (None, _) => {
                 let all: Vec<String> = decls.iter().map(|(g, _)| quote(&g.declaration)).collect();

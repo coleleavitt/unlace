@@ -107,6 +107,10 @@ impl AnalysisPass for ElfGotImportPass {
             out.externref.push((slot, end));
             if !named.contains(&slot) {
                 out.import_slot_names.push((slot, minted_name(&name, mode)));
+                // A data slot holds the import's address: a read of the slot's
+                // own value (gcc keeping it in a register across several uses)
+                // is `&import`, as for a Mach-O `__got` data slot.
+                out.data_import_slots.push(slot);
             }
         }
         out

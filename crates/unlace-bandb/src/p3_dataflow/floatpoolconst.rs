@@ -73,6 +73,38 @@ pub fn read_only_as_float(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
     float_evidence
 }
 
+/// Remove the COPYs heritage put before each RETURN to carry the read-only
+/// storage `vn` reads past the end of the function (`guardReturns`' persist
+/// branch: `ram:2004 = COPY ram:2004`). The storage is never written, so it
+/// still holds its value at exit; folding `vn` to its constant would turn each
+/// such COPY into a store to the constant pool (`dat_2004 = -10000.0f;`).
+pub fn drop_return_guards(data: &mut Funcdata, vn: VarnodeId) {
+    let Some(v) = data.vbank().get(vn) else {
+        return;
+    };
+    let (addr, size) = (v.get_addr().clone(), v.get_size());
+    let guards: Vec<_> = v
+        .descend_iter()
+        .filter(|&op| {
+            data.obank().get(op).is_some_and(|o| {
+                o.code() == OpCode::CPUI_COPY
+                    && o.get_in(0) == Some(vn)
+                    && o.get_out()
+                        .and_then(|out| data.vbank().get(out))
+                        .is_some_and(|out| {
+                            out.get_addr() == &addr
+                                && out.get_size() == size
+                                && out.is_addr_force()
+                                && out.has_no_descend()
+                        })
+            })
+        })
+        .collect();
+    for op in guards {
+        data.op_destroy(op);
+    }
+}
+
 /// The bits of `vn` when it is (a copy or a low-to-high lane of) an unwritten
 /// read-only RAM Varnode: the bytes in the image are its run-time value.
 ///

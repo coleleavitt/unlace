@@ -487,6 +487,12 @@ impl PrintC {
             .then(|| import_slot_address(fd, arch, vn, op))
             .flatten()
         {
+            // The import is an object of the type the slot points to.
+            if self.out_lang == crate::lang::OutLang::C
+                && let Some(to) = v.get_type().get_ptr_to()
+            {
+                self.named_globals.record_import(&name, v.get_offset(), &to);
+            }
             self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
             self.push_atom(&Atom::with_op_vn(
                 name,
@@ -719,6 +725,16 @@ impl PrintC {
                     }
                     _ => name,
                 };
+                // (unlace `globalref`) A narrow read of unnamed data the body
+                // also accesses wider at the same address truncates the wide
+                // object the header declares: `(unsigned int)dat_4018`.
+                let narrow = v
+                    .is_persist()
+                    .then(|| self.narrow_global_read(fd, arch, vn, op, v.get_addr(), v.get_size()))
+                    .flatten();
+                if let Some(ct) = &narrow {
+                    self.push_cast_open(ct, op);
+                }
                 self.push_atom(&Atom::with_op_vn(
                     name,
                     TagType::VarToken,
@@ -726,6 +742,9 @@ impl PrintC {
                     op_key(op),
                     vn_key(vn),
                 ));
+                if let Some(ct) = &narrow {
+                    self.push_cast_close(ct);
+                }
                 return;
             }
         }
@@ -805,6 +824,12 @@ impl PrintC {
             Some(n) => n,
             None => return,
         };
+        let narrow = (!stack_pointer_storage)
+            .then(|| self.narrow_global_read(fd, arch, vn, op, &loc, size))
+            .flatten();
+        if let Some(ct) = &narrow {
+            self.push_cast_open(ct, op);
+        }
         self.push_atom(&Atom::with_op_vn(
             name,
             TagType::VarToken,
@@ -812,6 +837,38 @@ impl PrintC {
             op_key(op),
             vn_key(vn),
         ));
+        if let Some(ct) = &narrow {
+            self.push_cast_close(ct);
+        }
+    }
+
+    /// (unlace `globalref`) The type to cast a read of the unnamed data at
+    /// `loc` (`size` bytes) to, when the body also accesses that data wider at
+    /// the same address ([`crate::globalref::Plan::widened`]): the header
+    /// declares the wide object, and the narrow read is its truncation,
+    /// `(unsigned int)dat_4018`.
+    fn narrow_global_read(
+        &self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        op: OpId,
+        loc: &Address,
+        size: int4,
+    ) -> Option<std::rc::Rc<crate::dtype::Datatype>> {
+        let v = fd.vbank().get(vn)?;
+        let data = arch.manage().get_default_data_space()?.get_index();
+        if self.out_lang != crate::lang::OutLang::C
+            || self.options.nocasts
+            || v.get_size() != size
+            || loc.get_space().map(|s| s.get_index()) != Some(data)
+            || fd.obank().get(op).and_then(|o| o.get_out()) == Some(vn)
+        {
+            return None;
+        }
+        self.globalref
+            .widened(loc.get_offset(), size.max(1) as u64)
+            .map(|_| std::rc::Rc::clone(v.get_type()))
     }
 
     /// C++ `PrintC::opPtrsub` (printc.cc:953).  `&ptr->field` / `ptr->field`

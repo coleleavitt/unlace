@@ -181,6 +181,10 @@ pub trait MergeContext: HighContext {
     fn high_is_input(&mut self, high: HighVariableId) -> bool;
     /// `high->isPersist()`.
     fn high_is_persist(&mut self, high: HighVariableId) -> bool;
+    /// (unlace `rodatamerge`) `vn` is storage in read-only program data.
+    fn vn_is_read_only(&self, _vn: VarnodeId) -> bool {
+        false
+    }
     /// `high->isExtraOut()`.
     fn high_is_extra_out(&mut self, high: HighVariableId) -> bool;
     /// `high->isProtoPartial()`.
@@ -639,6 +643,63 @@ fn phi_is_arith_output(ctx: &dyn MergeContext, vn: VarnodeId, depth: u32) -> boo
     }
 }
 
+/// The walk [`Merge::computes_into_read_only`] makes back from a value through
+/// COPY, INDIRECT and MULTIEQUAL, noting whether it reaches anything but the
+/// read-only `constant` (address and size, unwritten) and whether it comes back
+/// to a varnode still on its own path (a loop).
+struct ReadOnlyWalk {
+    constant: (unlace_base::address::Address, int4),
+    on_path: Vec<VarnodeId>,
+    done: Vec<VarnodeId>,
+    computed: bool,
+    cycle: bool,
+}
+
+impl ReadOnlyWalk {
+    /// Varnodes walked before the value counts as computed.
+    const LIMIT: usize = 64;
+
+    fn visit(&mut self, ctx: &dyn MergeContext, vn: VarnodeId) {
+        if self.on_path.contains(&vn) {
+            self.cycle = true;
+            return;
+        }
+        if self.done.contains(&vn) {
+            return;
+        }
+        if self.done.len() + self.on_path.len() >= Self::LIMIT {
+            self.computed = true;
+            return;
+        }
+        let Some(def) = ctx.vn_def(vn) else {
+            let constant = ctx.vn_is_read_only(vn)
+                && ctx.vn_size(vn) == self.constant.1
+                && ctx.vn_loc_view(vn).addr == self.constant.0;
+            self.computed |= !constant;
+            self.done.push(vn);
+            return;
+        };
+        let inputs = match ctx.op_code(def) {
+            OpCode::CPUI_COPY | OpCode::CPUI_INDIRECT => 1,
+            OpCode::CPUI_MULTIEQUAL => ctx.op_num_input(def),
+            _ => {
+                self.computed = true;
+                self.done.push(vn);
+                return;
+            }
+        };
+        self.on_path.push(vn);
+        for i in 0..inputs {
+            match ctx.op_in(def, i) {
+                Some(input) => self.visit(ctx, input),
+                None => self.computed = true,
+            }
+        }
+        self.on_path.pop();
+        self.done.push(vn);
+    }
+}
+
 impl Merge {
     /// Required (non-Cover) tests to merge two HighVariables (C++
     /// `Merge::mergeTestRequired`, `merge.cc:102-166`).
@@ -678,6 +739,18 @@ impl Merge {
             if tied_in != tied_out {
                 return false;
             }
+        }
+
+        // (unlace) Read-only program data the function only reads is never the
+        // variable of a loop's running value. A loop-head phi merging the
+        // constant clang loads from `.rodata` (`float max = -10000;`) with the
+        // value the loop computes would make every write to that value a store
+        // to the constant pool (`dat_2004 = v2;`); the phi's input gets its own
+        // copy instead (`v2 = dat_2004;`), as upstream prints it.
+        if Self::computes_into_read_only(ctx, high_in, high_out)
+            || Self::computes_into_read_only(ctx, high_out, high_in)
+        {
+            return false;
         }
 
         if ctx.high_is_input(high_in) {
@@ -757,6 +830,40 @@ impl Merge {
             }
         }
         true
+    }
+
+    /// Would merging `other` into `storage` make read-only program data that
+    /// `storage` only reads the variable of a loop's running value? `storage`
+    /// must hold read-only instances, none of them written. Walking back from
+    /// `other` through COPY, INDIRECT and MULTIEQUAL must both reach a value
+    /// other than those read-only bytes (one the function computes) and come
+    /// back around a cycle of phis (the value is carried by a loop).
+    fn computes_into_read_only(
+        ctx: &dyn MergeContext,
+        storage: HighVariableId,
+        other: HighVariableId,
+    ) -> bool {
+        let instances =
+            |high| (0..ctx.high_num_instances(high)).map(move |i| ctx.high_get_instance(high, i));
+        let mut read_only = instances(storage).filter(|&vn| ctx.vn_is_read_only(vn));
+        let Some(first) = read_only.next() else {
+            return false;
+        };
+        if ctx.vn_def(first).is_some() || read_only.any(|vn| ctx.vn_def(vn).is_some()) {
+            return false;
+        }
+        let constant = (ctx.vn_loc_view(first).addr, ctx.vn_size(first));
+        let mut walk = ReadOnlyWalk {
+            constant,
+            on_path: Vec::new(),
+            done: Vec::new(),
+            computed: false,
+            cycle: false,
+        };
+        for vn in instances(other) {
+            walk.visit(ctx, vn);
+        }
+        walk.computed && walk.cycle
     }
 
     /// Adjacency tests for input/output of the same op (C++

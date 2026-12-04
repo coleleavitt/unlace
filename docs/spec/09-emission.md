@@ -2597,6 +2597,15 @@ the import only while some other printed statement still reads that local: when
 every read of it is such a load, the loads keep `*v2`, so naming the import never
 leaves the local's assignment dead.
 
+The import a load names is an object another image defines, and nothing else
+declares it, so `fputs(p,stderr)` did not compile against the
+`decompile-project` header. The printer records each one it names
+(`namedglobals.rs (References::record_import)`) with its slot's address and the
+type the load reads it at, and `decompile_drive.rs (extract_global_objects)`
+reports it as a global, which the header declares (`extern FILE *stderr;`) under
+the same rules as every other global (§9.9). The dynamic linker binds the
+declaration to the library's own object. A `void` or code type declares nothing.
+
 The slot's own value, used without a dereference, is the import's address: Swift
 passes a witness table, type metadata or a conformance descriptor to the runtime
 this way (`swift_getWitnessTable(conformance, type, args)`), and Objective-C a class
@@ -2617,6 +2626,13 @@ side effects (`INDIRECT`) and joins (`MULTIEQUAL`); a value the function stored 
 the slot keeps the slot name. So do a read narrower than the slot and a read by an
 operator C does not apply to a pointer (a mask, a shift, a multiply or a division:
 `dat_<slot> | 1`, never `&<import> | 1`); an addition stays `&<import> + 8`.
+An ELF `GLOB_DAT` slot of an undefined data symbol is such a slot too:
+`elfgotimports` lists every slot `elf_plt` does not name as a call slot in
+`data_import_slots`, so gcc's `mov rax,[stderr@GOT]` kept in a register across
+several uses (`fprintf(stderr, ...)` twice) prints `&stderr` and dereferences it,
+where it printed the undeclared `stderr_ptr`. The printer records the import at
+the slot pointer's pointee type, so the header declares it as for a load through
+the slot.
 
 (unlace `neonintrin`, default on) AArch64 Advanced SIMD prints as the ACLE intrinsics of
 `<arm_neon.h>` on the ACLE vector types (`crates/unlace-middle/src/substrate/neonintrin.rs`).
@@ -5034,6 +5050,32 @@ or store into `void *` storage and an equality test against another `void *`, an
 does not for a compare against a pointer of another type. An address the function only ever
 uses through `void *` is declared at the one type it reads the storage at
 directly (`Plan::direct_type_at`), or as the unknown byte.
+
+**A narrow read of a wider global.** One unnamed integer a function reads at a
+narrower width than it stores it at (clang's `mov eax,[b]; and eax,[c];
+mov [b],rax` for `uint64_t b; b &= c;`) printed `dat_4018` at both widths,
+which the header cannot declare (it is read at two types). On a little-endian
+image the narrow read is the low bytes of the wide object, so
+`globalref.rs (Plan::widened)` names the wide one, `direct_objects` reports only
+it, and the printer casts the read (`printc/symbols.rs (narrow_global_read)`):
+`dat_4018 = (unsigned long)((unsigned int)dat_4018 & dat_4050);`, as Ghidra
+prints it. Every direct access over the wide object must start at its address
+and be unnamed integer storage, and every narrower one must only be read (a phi,
+an INDIRECT or a truncation of the same storage is not a store): a narrow store
+is not a cast. A big-endian image or a float read keeps both widths.
+
+**An access printed at no type of its own.** gcc -O2's `t->link = tasklist; ...
+tasklist = t;` reads the global into an `undefined8` varnode the body prints only
+as `v1 = (unsigned long)dat_4090;`, and the store is `unsigned long *`; each call
+and store between them also carries the `undefined8` value along through
+INDIRECTs that print nothing. The header saw `dat_4090` at two types and declared
+neither. `globalref.rs (untyped_access)` marks a direct access the body never
+stores and reads only through INDIRECTs, phis and explicit integer or pointer
+casts of its width, and `direct_objects` drops it when the function also has an
+integer or pointer access of the same start and width that is not such an access
+(`Plan::typed_elsewhere`). The cast compiles against that declaration and keeps
+its bits (an integer-to-pointer cast of one width does not change them). Beside
+a float or record access, or alone, the untyped access is still reported.
 
 **The declaration.** `decompile_drive.rs (extract_global_objects)` reads back
 off the printer, after `print_c`, every address the function named and every

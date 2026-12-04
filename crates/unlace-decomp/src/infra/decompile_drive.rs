@@ -4048,6 +4048,28 @@ pub fn extract_global_objects(arch: &Architecture) -> Vec<GlobalInfo> {
             }
         }
     }
+    // (unlace `importdata`) An import the body reads through its slot
+    // (`stderr`) is an object another image defines; the header declares it
+    // at the type the body reads it at, under the slot's address.
+    for (name, slot, types) in print.named_global_references().imports() {
+        use crate::dtype::type_metatype::{TYPE_STRUCT, TYPE_UNION};
+        for ty in types {
+            let g = GlobalInfo {
+                address: slot,
+                name: name.to_string(),
+                declaration: crate::printc::declaration_text(ty, name, rt.clone()),
+                size: i64::from(ty.get_size()),
+                unknown: false,
+                direct: true,
+                aggregate: matches!(ty.get_metatype(), TYPE_STRUCT | TYPE_UNION),
+                elem: false,
+                integer: crate::namedglobals::is_integer(ty),
+            };
+            if !out.contains(&g) {
+                out.push(g);
+            }
+        }
+    }
     out
 }
 

@@ -90,6 +90,13 @@ struct Direct {
     /// (unlace `elemptr`) The rule typed it an element pointer: the header
     /// declares it, since a subscript of it reads the declared element.
     elem: bool,
+    /// The body stores to it: an op other than a phi, an INDIRECT or a
+    /// truncation of the storage at the same address defines it.
+    stored: bool,
+    /// The body prints it at no type of its own: never stored, and read only
+    /// by INDIRECTs, phis and explicit integer or pointer casts of its width
+    /// (`(unsigned long)dat_4090`), see `untyped_access`.
+    untyped: bool,
 }
 
 /// What one function reads an address at.
@@ -156,6 +163,9 @@ impl Seen {
 pub struct Plan {
     on: bool,
     trace: bool,
+    /// Program data is little-endian: a truncation of an object reads the
+    /// bytes at its own address.
+    little_endian: bool,
     numeric: HashSet<uintb>,
     direct: Vec<Direct>,
     /// The pointed-to types each in-range constant address is read at.
@@ -256,19 +266,37 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
             if elem && v.get_type().get_metatype() != type_metatype::TYPE_PTR {
                 continue;
             }
+            let stored = v
+                .get_def()
+                .and_then(|d| fd.obank().get(d))
+                .is_some_and(|d| match d.code() {
+                    OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT => false,
+                    OpCode::CPUI_SUBPIECE => !d
+                        .get_in(0)
+                        .and_then(|i| fd.vbank().get(i))
+                        .is_some_and(|i| i.get_addr() == v.get_addr()),
+                    _ => true,
+                });
             direct.push(Direct {
                 start: v.get_offset(),
                 size: v.get_size().max(1) as u64,
                 ty: Rc::clone(v.get_type()),
                 unnamed,
                 elem,
+                stored,
+                untyped: untyped_access(fd, vn),
             });
         }
     }
     let trace = unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some();
+    let little_endian = arch
+        .manage()
+        .get_default_data_space()
+        .is_some_and(|s| !s.is_big_endian());
     Plan {
         on: true,
         trace,
+        little_endian,
         numeric,
         direct,
         pointees,
@@ -276,6 +304,48 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
         sums,
         minted: BTreeMap::new(),
     }
+}
+
+/// Is an integer or pointer type: a cast between two of these of one width
+/// keeps the bits.
+fn bit_scalar(ty: &Datatype) -> bool {
+    matches!(
+        ty.get_metatype(),
+        type_metatype::TYPE_INT
+            | type_metatype::TYPE_UINT
+            | type_metatype::TYPE_UNKNOWN
+            | type_metatype::TYPE_PTR
+    )
+}
+
+/// Does the C print the global `vn` holds at no type of its own? Nothing the
+/// body prints stores it: its definition is a call's INDIRECT, a phi or the
+/// function's input. And every reader is an INDIRECT or a phi, which print
+/// nothing, or an explicit cast to an integer or pointer of its width, which
+/// compiles against any integer or pointer declaration of that width and
+/// keeps its bits.
+fn untyped_access(fd: &Funcdata, vn: VarnodeId) -> bool {
+    let Some(v) = fd.vbank().get(vn) else {
+        return false;
+    };
+    let unwritten = v
+        .get_def()
+        .and_then(|d| fd.obank().get(d))
+        .is_none_or(|d| matches!(d.code(), OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT));
+    let reads = v.descend_iter().all(|op| {
+        let Some(o) = fd.obank().get(op) else {
+            return false;
+        };
+        match o.code() {
+            OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT => true,
+            OpCode::CPUI_CAST => o
+                .get_out()
+                .and_then(|out| fd.vbank().get(out))
+                .is_some_and(|out| out.get_size() == v.get_size() && bit_scalar(out.get_type())),
+            _ => false,
+        }
+    });
+    unwritten && reads && bit_scalar(v.get_type())
 }
 
 /// (unlace `elemptr`) Is `vn` the base of the `PTRADD` `op`, indexed by a value
@@ -479,8 +549,73 @@ impl Plan {
     pub fn direct_objects(&self) -> impl Iterator<Item = (u64, &Rc<Datatype>, bool)> + '_ {
         self.direct
             .iter()
-            .filter(|d| d.unnamed)
+            .filter(|d| {
+                d.unnamed && self.widened(d.start, d.size).is_none() && !self.typed_elsewhere(d)
+            })
             .map(|d| (d.start, &d.ty, d.elem))
+    }
+
+    /// An untyped access (a value a call carries along, or a read printed only
+    /// as `(unsigned long)dat_4090`) beside an integer or pointer access of the
+    /// same object the body does print at its type (`dat_4090 = p;`): the
+    /// untyped one compiles against that type and keeps its bits, so the header
+    /// declares that one.
+    fn typed_elsewhere(&self, d: &Direct) -> bool {
+        d.untyped
+            && self.direct.iter().any(|o| {
+                !o.untyped
+                    && o.unnamed
+                    && o.start == d.start
+                    && o.size == d.size
+                    && bit_scalar(&o.ty)
+            })
+    }
+
+    /// The type of the wider object an unnamed direct read of `size` bytes at
+    /// `off` truncates, which the body then prints as `(T)dat_<off>`.
+    ///
+    /// One unnamed integer this function reads at a narrower width than it
+    /// stores or reads it at (clang's `mov eax,[b]; and eax,[c]; mov [b],rax`
+    /// for `uint64_t b; b &= c;`) would otherwise be `dat_4018` at two types,
+    /// which the header cannot declare. On a little-endian image the narrow
+    /// read is the low bytes of the wide object, so it is the wide one under
+    /// a truncating cast. Every direct access over the wide object must start
+    /// at `off`, be unnamed integer storage, and be no narrower than the wide
+    /// one unless it is only read: a narrow store is not a cast.
+    pub fn widened(&self, off: u64, size: u64) -> Option<Rc<Datatype>> {
+        if !self.on || !self.little_endian {
+            return None;
+        }
+        let wide = self
+            .direct
+            .iter()
+            .filter(|d| d.start == off)
+            .max_by_key(|d| d.size)?;
+        if wide.size <= size
+            || !self
+                .direct
+                .iter()
+                .any(|d| d.start == off && d.size == size && !d.stored)
+        {
+            return None;
+        }
+        let integer = |d: &Direct| {
+            matches!(
+                d.ty.get_metatype(),
+                type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
+            )
+        };
+        self.direct
+            .iter()
+            .filter(|d| overlaps(d, off, wide.size))
+            .all(|d| {
+                d.start == off
+                    && d.unnamed
+                    && !d.elem
+                    && integer(d)
+                    && (d.size == wide.size || !d.stored)
+            })
+            .then(|| Rc::clone(&wide.ty))
     }
 
     /// (unlace `elemptr`) The type a project header declares the global at `off`

@@ -43,7 +43,21 @@ pub(super) fn bounded_char_array(
 /// the same slot: `query_function` on the externref persist address. A pointer
 /// held in a named local resolves only while another statement still reads that
 /// local, so naming the import never leaves the local's assignment dead.
-pub(super) fn import_slot_name(fd: &Funcdata, mut vn: VarnodeId) -> Option<String> {
+pub(super) fn import_slot_name(fd: &Funcdata, vn: VarnodeId) -> Option<String> {
+    let slot = import_slot(fd, vn)?;
+    fd.get_arch()
+        .query_function(fd.vbank().get(slot)?.get_addr())
+        .map(|(name, _, _)| name)
+}
+
+/// The address of the slot [`import_slot_name`] reads the import through.
+pub(super) fn import_slot_storage(fd: &Funcdata, vn: VarnodeId) -> Option<u64> {
+    Some(fd.vbank().get(import_slot(fd, vn)?)?.get_offset())
+}
+
+/// The loader-marked external-reference slot a `LOAD` through `vn` reads the
+/// import through, following COPYs, as [`import_slot_name`] names it.
+fn import_slot(fd: &Funcdata, mut vn: VarnodeId) -> Option<VarnodeId> {
     let mut named = None;
     while let Some(v) = fd.vbank().get(vn).filter(|v| v.is_written()) {
         if named.is_none() && !v.is_implied() {
@@ -62,9 +76,7 @@ pub(super) fn import_slot_name(fd: &Funcdata, mut vn: VarnodeId) -> Option<Strin
     if named.is_some_and(|local| local != vn && !read_beyond_loads(fd, local, 4)) {
         return None;
     }
-    fd.get_arch()
-        .query_function(v.get_addr())
-        .map(|(name, _, _)| name)
+    Some(vn)
 }
 
 /// The import whose address `op` reads when `vn` is the slot of a data import

@@ -1,0 +1,21 @@
+[
+  {
+    "thread": "T145",
+    "root_cause": "On x86-64, when a float function also writes all of xmm0 (pxor, movaps, a vector loop), heritage gives the RETURN the whole 16-byte xmm0 or 8-byte XMM0_Qa as PIECE(stale upper lanes, scalar result). The output fill-in kept the wide entry, so the function returned `undefined16` or `unsigned long` (CONCAT44), which a recompiled caller reads from rax instead of xmm0.",
+    "case_id": "humaneval/004-c-gcc-O3"
+  },
+  {
+    "thread": "T145",
+    "root_cause": "On x86-64, when a float function also writes all of xmm0 (pxor, movaps, a vector loop), heritage gives the RETURN the whole 16-byte xmm0 or 8-byte XMM0_Qa as PIECE(stale upper lanes, scalar result). The output fill-in kept the wide entry, so the function returned `undefined16` or `unsigned long` (CONCAT44), which a recompiled caller reads from rax instead of xmm0.",
+    "c_source": "#include <math.h>\n#include <stdio.h>\n\n__attribute__((noinline, noipa)) float func0(const float *x, const float *y) {\n    float d[4];\n    for (int i = 0; i < 4; i++)\n        d[i] = x[i] - y[i];\n    float s = 0;\n    for (int i = 0; i < 4; i++)\n        s += d[i] * d[i];\n    return sqrtf(s) / 2.0f;\n}\n\nint main(void) {\n    float a[4] = {1, 2, 3, 4}, b[4] = {4, 3, 2, 1};\n    printf(\"%f\\n\", func0(a, b));\n    return 0;\n}\n",
+    "function": "func0",
+    "opt": "O2"
+  },
+  {
+    "thread": "T145",
+    "root_cause": "On x86-64, when a float function also writes all of xmm0 (pxor, movaps, a vector loop), heritage gives the RETURN the whole 16-byte xmm0 or 8-byte XMM0_Qa as PIECE(stale upper lanes, scalar result). The output fill-in kept the wide entry, so the function returned `undefined16` or `unsigned long` (CONCAT44), which a recompiled caller reads from rax instead of xmm0.",
+    "c_source": "#include <math.h>\n#include <stdio.h>\n\n__attribute__((noinline, noipa)) double func0(const double *x, int n) {\n    double s = 0;\n    for (int i = 0; i < n; i++)\n        s += x[i] * x[i];\n    double m = 0;\n    for (int i = 0; i < n; i++)\n        m += x[i];\n    return sqrt(s / n - (m / n) * (m / n));\n}\n\nint main(void) {\n    double a[6] = {1, 2, 3, 4, 5, 7};\n    printf(\"%f\\n\", func0(a, 6));\n    return 0;\n}\n",
+    "function": "func0",
+    "opt": "O3"
+  }
+]

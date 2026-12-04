@@ -931,10 +931,11 @@ fn an_integer_access_through_an_index_from_a_float_global_refuses_the_float() {
 }
 
 /// `floatparam_retreg_clang_O2` (clang -O2, stripped): `v1` (`sub_11c0`) returns
-/// `(float)geti()` in `xmm0`, but its recovery returns `rax`, and `main` reads
-/// the call's `xmm0`. The return a callee states in another register says
-/// nothing of what the caller reads, so the read is not printed as a
-/// reinterpretation of `sub_11c0`'s integer.
+/// `(float)geti()` in `xmm0` between clang's `push %rax` and `pop %rax`. Its
+/// recovery returned the restored `rax`, and `main`'s read of the call's `xmm0`
+/// must not print as a reinterpretation of that integer. `restoredreturn` now
+/// retires the restored `rax`: the function returns its float and `main` reads
+/// it as one.
 #[test]
 fn a_return_stated_in_another_register_is_not_reinterpreted() {
     let bin = repo_root()
@@ -946,8 +947,8 @@ fn a_return_stated_in_another_register_is_not_reinterpreted() {
     let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     assert!(
-        stdout.contains("unsigned long sub_11c0("),
-        "sub_11c0 no longer returns rax; re-pick the case:\n{stdout}"
+        stdout.contains("float sub_11c0("),
+        "sub_11c0 returns the rax it restored:\n{stdout}"
     );
     assert!(
         !stdout.contains(".from = sub_11c0("),

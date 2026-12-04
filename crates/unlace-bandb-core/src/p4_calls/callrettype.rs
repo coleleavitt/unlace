@@ -684,19 +684,19 @@ pub fn float_held_as_bits(data: &mut Funcdata, op: OpId) -> Option<Rc<Datatype>>
                 && s.ct.get_size() == s.size
                 && at(&s.addr, s.size))
             .then(|| Rc::clone(&s.ct))?,
-            None => {
-                if data.unlace_callee_returns(k) != Some(crate::voidret::Returns::Float) {
-                    return None;
+            None => match data.unlace_callee_returns(k) {
+                Some(crate::voidret::Returns::Float) => {
+                    let (addr, size) = data.unlace_callee_return_storage(k)?;
+                    if !at(addr, *size) {
+                        return None;
+                    }
+                    data.get_arch()
+                        .types()?
+                        .get_base(*size, type_metatype::TYPE_FLOAT)
+                        .ok()?
                 }
-                let (addr, size) = data.unlace_callee_return_storage(k)?;
-                if !at(addr, *size) {
-                    return None;
-                }
-                data.get_arch()
-                    .types()?
-                    .get_base(*size, type_metatype::TYPE_FLOAT)
-                    .ok()?
-            }
+                _ => return None,
+            },
         };
         (outvn, ct)
     };

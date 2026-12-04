@@ -5837,6 +5837,34 @@ libgcc's `__aeabi_drsub`), with no new decompile error. Off, nothing changes. On
 double-precision forms (`borrowcompare.rs`) fold its arithmetic and
 compares, instead of an `SBORROW4`/`CONCAT44` chain.
 
+### (unlace) A register restored to its incoming value (`restoredreturn.rs`)
+
+clang keeps the stack aligned around a call with `push rax` before it and `pop
+rax` before the `ret`, so `rax` comes back holding what it held at the push:
+the caller's own value, or one of the function's own (clang -O3 pushes the
+loop bound it kept in `rax`). Return recovery scores each output trial in its
+first pass, while the stack slot is still memory, so `rax` at the RETURN is a
+LOAD, which AncestorRealistic takes as solid, and the trial is active beside
+`xmm0`. Once `xmmscalarreturn` narrows `xmm0`'s trial to its eight-byte lane,
+the output fill-in chose `rax`: `return round(x * 100) / 100;` printed
+`unsigned long f(int, int)` returning an uninitialized `rax`, and the division
+was dead. Upstream's AncestorRealistic refuses the same value once it is seen
+as the incoming register: an input that cannot be a parameter is no result.
+
+Once the trials are fully checked,
+`crates/unlace-bandb-core/src/p4_calls/restoredreturn.rs (drop_restored)`
+retires an active trial whose value at every live RETURN is the incoming
+value of its own register, followed through COPY, MULTIEQUAL, the INDIRECTs a
+call carries it across, and a frame slot every store to which writes that
+same value or, by a one-byte `push` (`50+r`) the RETURN's `pop` (`58+r`)
+undoes, the register itself (the slot is matched by
+incoming base register, constant offset and width, since the stack is not yet
+renamed; any other overlapping store, or one through an address that is not an
+incoming register plus a constant, refuses). A register the model can pass a
+parameter in is left alone: there the value is a parameter handed back. A
+register pushed with a value of the function's own may carry its result across
+the call, so that trial is retired only where another output trial is active.
+
 ### (unlace) `retindexuse` — a return value that also indexes a load
 
 `Funcdata::onlyOpUse` walks every use of a RETURN trial's value forward and
@@ -11375,6 +11403,37 @@ Legacy-SSE integer and two-lane double code (`paddd`, `mulpd` without VEX)
 keeps its lanes at the default `lanefuse on` (chapter 02), so such a
 function's 16-byte arguments read as 8-byte lane pieces; `lanefuse all` gives
 it `__m128i`/`__m128d` arguments and returns.
+
+A scalar float returned in the low lane (`crates/unlace-bandb-core/src/p4_calls/xmmscalarreturn.rs
+(narrow_scalar)`, no option): a scalar SSE instruction (`divss`, `addsd`,
+`cvtsi2ss`, `sqrtsd`) writes the low 4 or 8 bytes of `xmm0` and leaves the
+rest as it was. When the body also writes all of `xmm0` (`pxor`, `movaps`),
+heritage hands the RETURN the whole register, and the fill-in took the widest
+entry: gcc -O3's `float mad(float *, int)` came out `undefined16` returning
+`*(unsigned __int128 *)v6`, gcc -O2's `float f(..)` whose `xmm0` last held a
+lane of a horizontal sum came out `unsigned long` returning `CONCAT44(v3,
+SQRT(v1) * 0.5f)`, and a caller reads both from `rax`. On x86-64 SysV (an
+image `vectorabi` widens), under either model, `ActionReturnRecovery` runs it
+on the checked trials before the output fill-in. A single active trial over
+`xmm0` wider than 4 bytes is narrowed to its low lane when, at every exit,
+through copies and merges, its value is `PIECE(upper, lane)` or `ZEXT(lane)`
+or what a call left there, every lane is 4 or 8 bytes of one width, and some
+lane is a float operation or a load (the others a constant, the incoming
+register, or a call's result). Each RETURN then reads a SUBPIECE of the lane's
+width at `xmm0`'s base. If heritage split the register instead (a low-lane
+trial beside trials above it), the trials above are retired under the same
+conditions. The upper bytes must be left over: every value the function
+computed that reaches them must be a lane cut from a wider value
+(`SUBPIECE(PIECE(h, l), |l|)` is `h` and is followed through), and none may be
+the incoming vector read whole. A lane cut from a register's carried state (a
+PIECE, merge, copy, extension or indirect effect: a loop accumulator assembled
+lane by lane) is left over; a lane cut from a vector an operation computed is
+left over only when something other than the return also reads those bytes (a
+lane a horizontal sum adds). So the
+imaginary part of a `float _Complex` or the `y` of a packed `struct { float x,
+y; }`, copied whole into the upper lane, keeps the pair, and
+`_mm_div_ss(_mm_add_ps(a, b), b)`, whose upper lanes only the return reads,
+stays a 16-byte vector. A declared output is never touched.
 
 
 **Helper-call roles** (`helperroles`, default on; unlace;

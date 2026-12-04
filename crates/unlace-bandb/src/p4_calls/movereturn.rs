@@ -19,10 +19,10 @@
 //! the live RETURNs is written by the function (none is its incoming register
 //! or an unknown call's effect), and at least one
 //! is written by a 64-bit `mov` between general-purpose registers whose
-//! destination is `rax` ([`register_move_into_rax`]), or by a `lea
-//! disp32(%rip),%rax` of a fixed object ([`rip_lea_into_rax`]: clang -O2 ends
-//! `static char str2[100]; ...; str2[j] = '\0'; return str2;` that way), and is
-//! used as a pointer only ([`addresses_only`]). A load into `rax` is not a move: gcc -O0 reloads a
+//! destination is `rax` ([`register_move_into_rax`]) and used as a pointer only
+//! ([`addresses_only`]), or by a `lea disp32(%rip),%rax` of a fixed object
+//! ([`rip_lea_into_rax`]: clang -O0 ends `return str2;` with a fresh `lea`)
+//! that nothing but the RETURN reads ([`returned_only`]). A load into `rax` is not a move: gcc -O0 reloads a
 //! spilled pointer with `mov -0x8(%rbp),%rax` to store through it in `void`
 //! functions too. Nor is clang's `mov %esi,%eax`, the zero extension of a loop
 //! bound, which a `float` function leaves in `rax`.
@@ -83,10 +83,8 @@ pub fn returns_moved_value(
     }
     let mut seen = crate::fasthash::FxHashSet::default();
     // A register move into `rax` settles it alone; a `lea` of a fixed object only
-    // when every value the RETURNs hand back is that address: a `void` function
-    // also ends with an address in `rax` it computed to store through
-    // (`lea table(%rip),%rax; mov %edi,0x8b8(%rax,%rdx,4); ret` in dmesg), and
-    // there the other RETURNs hand back an index or a count.
+    // when every value the RETURNs hand back is that address and the function
+    // does nothing else with it ([`returned_only`]).
     let (mut moved, mut lea, mut other) = (false, false, false);
     while let Some(vn) = stack.pop() {
         if !seen.insert(vn) {
@@ -128,7 +126,7 @@ pub fn returns_moved_value(
                     .is_ok();
                 if read && register_move_into_rax(&bytes) && addresses_only(data, vn) {
                     moved = true;
-                } else if read && fixed && rip_lea_into_rax(&bytes) && addresses_only(data, vn) {
+                } else if read && fixed && rip_lea_into_rax(&bytes) && returned_only(data, vn) {
                     lea = true;
                 } else {
                     other = true;
@@ -138,6 +136,42 @@ pub fn returns_moved_value(
         }
     }
     moved || (lea && !other)
+}
+
+/// Does `vn` reach the RETURN and nothing else: only the RETURN, the copies
+/// and joins that carry it there, and flag computations no one reads, read it?
+/// A fixed object's address the function also loads or stores through is a
+/// base it computed for itself: `void` functions end `lea w4(%rip),%rax;
+/// mov %rcx,(%rax); ret` at clang -O0 -fPIC and `lea table(%rip),%rax;
+/// mov %edi,0x8b8(%rax,%rdx,4); ret` at -O2. Whether such an address is also
+/// returned only its callers can tell (`voidret`).
+fn returned_only(data: &Funcdata, vn: VarnodeId) -> bool {
+    let mut seen = crate::fasthash::FxHashSet::default();
+    let mut stack = vec![vn];
+    while let Some(vn) = stack.pop() {
+        if !seen.insert(vn) {
+            continue;
+        }
+        if seen.len() > MAX_FOLLOWED {
+            return false;
+        }
+        let Some(v) = data.vbank().get(vn) else {
+            return false;
+        };
+        for reader in v.descend_iter() {
+            let Some(op) = data.obank().get(reader) else {
+                return false;
+            };
+            match op.code() {
+                OpCode::CPUI_RETURN => {}
+                OpCode::CPUI_INDIRECT if op.get_in(0) == Some(vn) => stack.extend(op.get_out()),
+                OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_COPY => stack.extend(op.get_out()),
+                _ if unread(data, reader) => {}
+                _ => return false,
+            }
+        }
+    }
+    true
 }
 
 /// Is `vn` used as a pointer and nothing else: it, or a sum or scaled index

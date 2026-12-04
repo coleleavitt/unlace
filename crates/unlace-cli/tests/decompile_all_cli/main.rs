@@ -36,6 +36,7 @@ mod raw_image;
 mod sizes;
 mod te_image;
 mod watchdog;
+mod xmmscalarreturn;
 
 fn fauxware() -> String {
     repo_root()

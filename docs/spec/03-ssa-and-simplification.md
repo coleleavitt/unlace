@@ -1941,6 +1941,23 @@ Different sources, changed low slices, wider floats, incompatible types and
 other unary operations decline. These are strict value-correctness repairs
 with no inference option; they add no floating-status or exception model.
 
+**Float literals read from read-only memory.** (unlace) x86 cannot encode a
+floating-point immediate, so `x * 2.5` loads the bytes of `2.5` from `.rodata`.
+With `option readonly` off,
+`crates/unlace-bandb/src/p3_dataflow/floatpoolconst.rs (read_only_as_float)`
+still folds such a read to its constant when every use reached through
+`COPY` and `MULTIEQUAL` is a float operand or the function's return in
+storage the model reserves for float results, and the value either meets a
+float operation (as its operand, or through a phi merging it with a float-op
+result) or is returned there. The returned register declares the value a
+float, and the float-register vote on the return then types the constant, so
+it prints as a float literal: clang -O3 returns `-9999999.0` from `.rodata` on
+one path and a double loaded from a buffer on another, and the unfolded read
+left a global in the returned value, which the vote refuses, so the function
+printed `unsigned long` and `return dat_2008;`. A read inside a type-locked symbol, a table
+declared or asserted (`--assert 'data 0x2000 float values[3]'`), does not
+fold: it prints as that table's element.
+
 **Sign masks read from read-only memory.** (unlace) SSE has no sign-bit
 instruction, so `fabs(x)` and `-x` are `andps`/`andpd` or `xorps`/`xorpd`
 with a 16-byte mask the compiler parks in `.rodata`. The lift reads the mask

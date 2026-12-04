@@ -2539,6 +2539,7 @@ impl Action for ActionReturnRecovery {
             crate::voidret::void_unless_returned(data);
             crate::armfloatreturn::type_returns(data, &active);
             crate::x87return::type_returns(data, &active);
+            crate::floatpairreturn::type_returns(data, &active);
             data.clear_active_output();
             self.base.count += 1;
         } else {
@@ -3013,6 +3014,8 @@ impl Action for ActionOutputPrototype {
         } else {
             out_type
         };
+        // (unlace `floatpairreturn`) Two doubles in two float registers.
+        let out_type = crate::floatpairreturn::output_type(data, &out_type).unwrap_or(out_type);
         let pieces = crate::fspec::ParameterPieces {
             addr: out_addr,
             type_: Some(out_type),

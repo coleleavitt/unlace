@@ -1657,8 +1657,16 @@ impl PrintC {
     ) {
         use crate::printlanguage::SyntaxHighlight;
         static BITS: OpToken = op_token("", " }).to", 2, 66, false, TokenType::Postsurround, 0, 0);
-        let from = type_name_for_decl(&transfer.source, self.rt_ctx.clone()).0;
-        let to = type_name_for_decl(&transfer.target, self.rt_ctx.clone()).0;
+        // Sixteen raw bytes are the value of an integer form: the GCC and Clang
+        // 16-byte integer, which the type factory has no type for.
+        let name = |ty: &std::rc::Rc<crate::dtype::Datatype>| {
+            if crate::aggregatecast::raw_bits(ty) {
+                "unsigned __int128".to_string()
+            } else {
+                type_name_for_decl(ty, self.rt_ctx.clone()).0
+            }
+        };
+        let (from, to) = (name(&transfer.source), name(&transfer.target));
         self.push_op(&BITS, Some(op_key(op)));
         self.push_atom(&Atom::syntax(
             format!("((union {{ {from} from; {to} to; }}){{ .from = "),

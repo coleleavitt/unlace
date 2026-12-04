@@ -5837,6 +5837,33 @@ libgcc's `__aeabi_drsub`), with no new decompile error. Off, nothing changes. On
 double-precision forms (`borrowcompare.rs`) fold its arithmetic and
 compares, instead of an `SBORROW4`/`CONCAT44` chain.
 
+### (unlace) A returned register that reaches another only around a loop
+
+`Funcdata::onlyOpUse` refuses a RETURN trial whose value reaches the same
+RETURN in another slot: a register that feeds another returned register is
+read as a temporary. A loop that keeps its accumulator in one register and the
+next term in another trips it both ways. clang -O1's `sum += (double)p[i].c;
+sum += p[i].x;` adds the converted `char` to `sum` in `xmm1` and the `float` to
+that in `xmm0`; `xmm1` at the exit feeds the returned `xmm0` directly, and the
+returned `xmm0` crosses the loop's back edge into the next iteration's `xmm1`.
+Both trials were refused and the function printed `void f(void)`, every load
+and add dead.
+
+The walk now sets a `backedge` flag (`expression.rs (traverse_flags)`) when it
+enters a MULTIEQUAL by an in-edge whose source block the MULTIEQUAL's block
+dominates (`funcdata_varnode.rs (enters_by_back_edge)`), and carries it on that
+path. A RETURN reached in another slot on such a path is not a use: that
+register is computed from this value only in a later iteration. The value
+that feeds the other register without crossing a back edge is still refused,
+so the loop above returns `xmm0` alone (`double f(long)`). A back edge into a
+MULTIEQUAL the RETURN reads in the trial's own slot, through COPYs and other
+MULTIEQUALs (`funcdata_varnode.rs (returned_phis)`), sets no flag: the walk
+then holds the returned value in the iteration that returns it. gcc -O2 loads
+the next table term into `rdx` at the bottom of `w_table`'s loop and the head
+merges it; the term the exit leaves in `rdx` is the one the returned sum just
+added, so `rdx` stays refused and the function returns `long`, not
+`undefined16`.
+
 ### (unlace) A register restored to its incoming value (`restoredreturn.rs`)
 
 clang keeps the stack aligned around a call with `push rax` before it and `pop
@@ -10305,6 +10332,24 @@ single `double` and leaves that value unused (an asm-forced evaluation, as in
 a floating output entry that a narrow write fills, so the rule changes nothing
 elsewhere. The stage test
 `tests/stages/gh873-zerofillreturn-a64.toml` runs clang and gcc AArch64 code.
+
+### (unlace) Two doubles in two float registers (`floatpairreturn.rs`)
+
+x86-64 SysV returns `_Complex double`, and any structure of two doubles, in
+`xmm0` and `xmm1`. Return recovery joins the two trials into one 16-byte value
+that nothing types, so the prototype printed `undefined16 f(void)`: recompiled,
+`f` returns a 16-byte integer in `rax:rdx`, and its caller reads garbage from
+`xmm0:xmm1` (gcc -O0 `__complex__ double f() { .. return c; }`).
+`floatpairreturn.rs (type_returns)` notes the function when exactly two used
+eight-byte trials sit at the starts of two eight-byte float-class output
+entries and every live RETURN reads them as one 16-byte value. Then
+`(output_type)`, called by `ActionOutputPrototype`, declares the output
+`struct unlace_complex_double { double real; double imag; }`, the layout the
+DWARF reader gives a complex double, where the value's own type is raw bytes
+(an `undefined16` array, which C cannot return) or an integer. The value keeps
+its type, so the RETURN casts it, which prints as a union reinterpretation of
+its bits (chapter 09, Casts). The System V classification returns the
+structure the way it returns the complex value.
 
 ### (unlace) A floating result in a higher vector register (`hfareturn.rs`)
 

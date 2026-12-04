@@ -1410,6 +1410,10 @@ pub struct ParamActive {
     /// recovery, with the register-gap tolerance enabled?  Set by
     /// `ActionInputPrototype`; see [`crate::p4_calls::inputparamgap`].
     own_input_gap: bool,
+    /// (unlace) `inputparamgap`: does the function's own model pass nothing
+    /// but arguments above the return address (System V x86-64 C), so a stack
+    /// slot the body reads before writing is a parameter?
+    own_stack_args: bool,
     /// (unlace) `stackarggap`: may an UNREFERENCED argument register end this CALL
     /// SITE's argument list when the next slot is on the stack?  Set by
     /// `ActionActiveParam`; see [`crate::p4_calls::stackarggap`].
@@ -1454,6 +1458,7 @@ impl ParamActive {
             join_reverse: false,
             vararg_stack_split: false,          // (unlace) varargstackargs
             own_input_gap: false,               // (unlace) inputparamgap
+            own_stack_args: false,              // (unlace) inputparamgap
             stack_arg_gap: false,               // (unlace) stackarggap
             forwarded_neutral: None,            // (unlace) passthrough
             callee_reads_registers: false,      // (unlace) calleereginputs
@@ -1587,6 +1592,18 @@ impl ParamActive {
     /// site's trials keep the upstream chain rule.
     pub fn set_own_input_gap(&mut self, val: bool) {
         self.own_input_gap = val;
+    }
+
+    /// (unlace) `inputparamgap`: is a stack slot these own input trials read a
+    /// parameter as surely as a register is?
+    pub fn is_own_stack_args(&self) -> bool {
+        self.own_stack_args
+    }
+
+    /// (unlace) `inputparamgap`: record that the function's model passes
+    /// nothing but arguments above the return address.
+    pub fn set_own_stack_args(&mut self, val: bool) {
+        self.own_stack_args = val;
     }
 
     /// (unlace) `stackarggap`: may an unreferenced argument register end this call

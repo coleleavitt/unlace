@@ -912,8 +912,9 @@ limit sits.
 
 Three clauses bound it, and the second was settled by measurement rather than
 argument. The flag is carried on that `ParamActive` and nothing sets it at a call
-site, so argument recovery everywhere else is untouched. Only an **active
-exclusion (register)** trial is protected — a stack trial's fate is left exactly
+site, so argument recovery everywhere else is untouched. An **active
+exclusion (register)** trial is protected, and under a model whose stack
+arguments sit past a home area (Win64) a stack trial's fate is left exactly
 to `seenchain`, because the evidence the option rests on is a register's: a
 caller-saved argument register read live-in can only be carrying what the caller
 placed there, while a positive-offset stack slot read live-in is much weaker,
@@ -922,11 +923,25 @@ same. A first design exempted any register *gap slot* instead; it fixed the
 witness and left the datatest corpus byte-identical, and it also let one Win64
 `sub_140010a57` span its four-register hole into the stack resource and promote
 eleven scratch slots of the caller's argument area into a fifteen-parameter
-signature. Because trials sort into formal parameter order, protecting only
-register trials additionally keeps step 4's hole-filling inside the register file,
-which is what bounds the recovered list to the ABI — six parameters on x86-64
-SysV, four on Win64. And it never makes a trial active that was not already
-active, so a register the body does not read before writing is still not a
+signature. A stack trial is protected too where the model's stack entry
+starts at the first word past the return address (`inputparamgap.rs
+(first_word_past_return)`: System V x86-64's `[rsp+8]`, no home area): there
+nothing above the return address is the function's own scratch, so a slot read
+there before it is written is the caller's argument as surely as a register is.
+gcc torture's `bug(double *Cref, .., double *C, int fdC)` reads `Cref` in `rdi`
+and `C` at `[rsp+0x20]` and nothing between, and printed `void sub_1200(long
+a0)` comparing `a0` with a local nothing writes; with the trial protected,
+step 4 fills the five registers and three words before it and the function is
+`sub_1200(long a0, .., long a9)` comparing `a9`. Trials sort into formal
+parameter order, so the hole-filling reaches no further than the last slot the
+body reads. The fill also runs where the stack word is a float the eight vector
+registers had no room for (`show9(double x8, int, ...)` reading its ninth
+double at `[rsp+8]`): the five unused integer registers become parameters
+before it, which costs five names but puts every argument where a caller
+compiled from the printed prototype passes it. The rule is gated to System V
+C images (`ParamActive::is_own_stack_args`: x86-64, not a Windows compiler
+spec, not Go, whose ABI0 assembly `goabi` recovers). It never makes a trial active that was not already active, so a
+register or slot the body does not read before writing is still not a
 parameter.
 
 Step 4's *promotion* half has a boundary problem of its own, and this one is a

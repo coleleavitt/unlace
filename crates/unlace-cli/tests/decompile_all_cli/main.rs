@@ -22,6 +22,7 @@ use unlace_testkit::repo_root;
 mod aarch64_returns;
 mod bejoin;
 mod callrettype;
+mod constentryarg;
 mod elemptr;
 mod float_roundtrip;
 mod floatreturns;

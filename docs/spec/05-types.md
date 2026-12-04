@@ -1830,7 +1830,11 @@ Three (unlace) escapes hook exactly here; the first two are always on:
   the function: the escape is also declined for a value the function reads as a
   number *anywhere*, which `ActionConstantPtr::apply` collects once per pass from
   the constant snapshot it already takes
-  (`crates/unlace-emit/src/p9_emit/coreaction_render.rs`).
+  (`crates/unlace-emit/src/p9_emit/coreaction_render.rs`). Nor is it taken for
+  a call input the callee's locked input list declares an integer
+  (`coreaction_render.rs (declared_integer_input)`): `posix_memalign(&p, 0x1000,
+  n)` passes a page alignment, and in a PIE whose `.init` is at `0x1000` it
+  printed `(unsigned long)_DT_INIT`, an undefined symbol at link time.
 - **(unlace `blobs`)** The embedded-file escape: a constant equal to the first
   address of an embedded image or archive (chapter 01, `blobs`) skips both the
   pointer-lower-bound rejection and the bit-transitions rejection

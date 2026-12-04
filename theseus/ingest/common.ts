@@ -167,10 +167,11 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
       const work = mkdtempSync(join(tmpdir(), "theseus-angr-"));
       writeFileSync(join(work, "addrs"), todo.join("\n") + "\n");
       const scope = statSync(j.binary).size > (opts.scopeBytes ?? 8 << 20) ? ["--scope"] : [];
-      // angr is pure Python: bound its memory, and the whole run by its functions' limits.
+      // angr is pure Python: bound its memory, and the whole run by its functions' limits. Its stderr
+      // goes to stdout, before the status line: run() puts stderr after all of stdout.
       const limit = 600 + seconds * todo.length;
       const cmd = ["timeout", String(limit), ANGR_PYTHON, join(HERE, "dump_angr.py"), j.binary, join(work, "addrs"), json, "--seconds", String(seconds), ...scope];
-      const r = await run(["sh", "-c", `ulimit -v ${16 << 20}; "$@"; echo "exit status $?"`, "sh", ...cmd], { cwd: work, tail: 20 });
+      const r = await run(["sh", "-c", `ulimit -v ${16 << 20}; "$@" 2>&1; echo "exit status $?"`, "sh", ...cmd], { cwd: work, tail: 20 });
       rmSync(work, { recursive: true, force: true });
       const lines = r.output.split("\n");
       const status = Number(lines.pop()?.replace("exit status ", ""));

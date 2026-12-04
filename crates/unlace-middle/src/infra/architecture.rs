@@ -493,10 +493,12 @@ pub struct Architecture {
     /// never runs the analyzer tier, so it stays `Unknown` there.
     pub source_lang_detected: crate::sourcelang::SourceLang,
     /// (unlace) Whether the loader detected GCC as the image's C toolchain (a
-    /// `GCC: ` toolchain record and no `clang version` one), with no forced
-    /// source language. A FACT written once at `load file`; rules that read a
-    /// GCC code-generation convention (`leavereturn`) test it. `false` on the
-    /// XML `<binaryimage>` bootstrap and on any image with no such record.
+    /// `GCC: ` toolchain record or a `GNU ` DWARF producer, and no `clang
+    /// version` record), with no source language forced at load. A FACT written
+    /// once at `load file`; the per-function context also clears it under an
+    /// `option sourcelang` force, and rules that read a GCC code-generation
+    /// convention (`leavereturn`) test that. `false` on the XML
+    /// `<binaryimage>` bootstrap and on any image with no such record.
     pub image_gcc: bool,
     /// Executable `runtime.chanrecv2` entry confirmed by the Go function table.
     pub go_chanrecv2: Option<u64>,
@@ -2201,7 +2203,14 @@ impl Architecture {
                 && self.print.out_lang() == crate::outlang::OutLang::C,
         ));
         ctx.image_linux_elf = self.image_linux_elf; // (unlace) linuxsyscall
-        ctx.image_gcc = self.image_gcc; // (unlace) leavereturn
+        // (unlace) leavereturn: an `option sourcelang` set after load overrides the
+        // detected toolchain as the load-time force does.
+        ctx.image_gcc = self.image_gcc
+            && self
+                .unlace_options
+                .get::<crate::sourcelang::SourceLangForced>()
+                .0
+                .is_none();
         ctx.octeon_memory_userops = crate::octeonops::userop_ids(
             &self.userops,
             self.unlace_options
@@ -2221,6 +2230,7 @@ impl Architecture {
             (self.pass_hooks().fastfailnoreturn_archid_is_windows)(self.get_description()); // (unlace) pebnames
         ctx.image_windows_user = self.image_windows_user;
         ctx.x86_64_image = self.archid.starts_with("x86:LE:64");
+        ctx.x86_image = self.archid.starts_with("x86:");
         ctx.aapcs64_va_list = self.archid.starts_with("AARCH64:")
             && !self.archid.contains(":AppleSilicon:")
             && !self.image_apple

@@ -7120,7 +7120,6 @@ the error. With the option off, output is byte-identical to before. The option i
 judgement call (readable partial output versus an empty body), so it ships default off;
 its catalog row is `crates/unlace-decomp/phases.toml` and its dispatch is
 `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
-||||||| 61aaf45f72
 
 ## (unlace) Synthetic local renumbering (`renumberlocals`) -- `option renumberlocals`, default off
 

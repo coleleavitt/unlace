@@ -401,12 +401,15 @@ impl PrintC {
                 }
                 if !v.is_synthetic_literal()
                     && self.out_lang == crate::lang::OutLang::C
-                    && !self.options.nocasts
                     && self.globalref.accesses_directly(off)
                 {
-                    self.push_cast_open(&ct, op);
+                    if !self.options.nocasts {
+                        self.push_cast_open(&ct, op);
+                    }
                     self.push_global_ref_ir(arch, off, op, vn);
-                    self.push_cast_close(&ct);
+                    if !self.options.nocasts {
+                        self.push_cast_close(&ct);
+                    }
                     return;
                 }
                 if self.out_lang == crate::lang::OutLang::Go {

@@ -186,3 +186,23 @@ fn the_option_parses_on_and_off_only() {
     assert!(!OptionGlobalRef.apply("off").unwrap().0);
     assert!(OptionGlobalRef.apply("maybe").is_err());
 }
+
+/// A pointer-typed constant `decide` refused is the address of the object the
+/// function also reads directly, unless the function also reads the constant
+/// as a number: then it keeps its value.
+#[test]
+fn a_direct_access_names_the_refused_address_unless_it_is_a_number() {
+    let byte = core(1, type_metatype::TYPE_UINT, "uint1");
+    let mut plan = Plan {
+        on: true,
+        direct: vec![direct(0x4018, 1, byte)],
+        ..Plan::default()
+    };
+    assert!(plan.accesses_directly(0x4018));
+    assert!(!plan.accesses_directly(0x4019), "not the object's start");
+    plan.numeric.insert(0x4018);
+    assert!(!plan.accesses_directly(0x4018));
+    plan.numeric.clear();
+    plan.on = false;
+    assert!(!plan.accesses_directly(0x4018));
+}

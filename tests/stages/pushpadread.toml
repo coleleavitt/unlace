@@ -74,7 +74,7 @@ literal = 'show(&v2,cells);'
 [[match]]
 name = "PUSHPADREAD #3: an argument forwarded as a format call's stack argument survives"
 count = 1
-literal = 'logit(0x2020,a0->field_0x0,a0->field_0x8);'
+literal = 'logit((unsigned long)&dat_2020,a0->field_0x0,a0->field_0x8);'
 
 [[match]]
 name = 'PUSHPADREAD #4: an argument forwarded to a same-binary nine-parameter callee survives'

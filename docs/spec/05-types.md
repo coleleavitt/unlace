@@ -3703,6 +3703,16 @@ keep an integer constant that a CAST turns into the pointer. For those,
 `globalref.rs (Plan::decide_sum_term)` asks the same question at print time.
 It names the global behind a cast to the constant's own integer type, so the
 byte arithmetic stays exact: `*(unsigned long *)(v14 * 8 + (long)&dat_3d50)`.
+The printer may also meet the constant under the same-width integer CAST
+`ActionSetCasts` put between it and the sum (clang -O3's byte-counter walk of a
+pointer table, `*(char **)(v3 + (long)0x4010)`); `added_base_type` then reads
+the sum the CAST feeds, and the CAST spells the type: `(long)&dat_4010`. The
+type pass still retypes only a constant the sum reads directly. A sum the
+function hands on as a `void *` (`memchr((void *)(v3 + 0x22ad),0,1 - v1)`)
+has a base too, though no element: `dataret.rs (added_base_pointer)` answers
+for it, for the printer only, which names the global as a `void *` use would
+declare it, `(void *)(v3 + (long)&dat_22ad)`; a recompiled PIE read the bare
+number as unmapped memory.
 
 `globalref` reads a one-byte unknown pointee or direct access as the type the
 surface spells it as (`globalref.rs (spelled_alike)`): the header declares by

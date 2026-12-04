@@ -27,12 +27,12 @@
       "eq": 0
     },
     "stdout_matches": [
-      "sub_1190\\(0x4018,v[0-9]+,a2\\) \\+ 1"
+      "sub_1190\\(\\(unsigned long\\)&dat_4018,v[0-9]+,a2\\) \\+ 1"
     ],
     "stdout_absent": [
-      "sub_1190\\(0x4018,a2\\)"
+      "sub_1190\\(\\(unsigned long\\)&dat_4018,a2\\)"
     ]
   },
   "notes": "sub_1190 is `if (!a) return 0; return ext3(o,a,b);` in plain C, with no function pointer anywhere: ext3 is a dynamic import nothing states a signature for, so nothing at that call site reads rdx and unlace recovers two parameters for sub_1190 -- exactly the arguments a drop leaves. The direct call to a target nothing accounts for declines it; answering every direct call accounted deletes it.",
-  "probe_id": "p-aa8e1023e1b8"
+  "probe_id": "p-ebdc6f065210"
 }

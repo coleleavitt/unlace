@@ -26,7 +26,7 @@
 # `swift_helpers_arm64_elf` (arm64 ELF shared object, swiftc 6.4.2
 # `-parse-stdlib`, `llvm-objcopy strip-all`) with `swiftmetadata on`.
 # Pass 1 (`swifthelpers off`, `swifttypes off`) reproduces the BUG:
-# `hf.useBox(_:)` calls `sub_112e4(0x31da0)` and `sub_11328()`, and
+# `hf.useBox(_:)` calls `sub_112e4((unsigned long)&dat_31da0)` and `sub_11328()`, and
 # `hf.pair(_:)` keeps the accessor result in a `long`. Pass 2 (the
 # defaults) is the FIX: the helper call names the cache after
 # `hf.Box<hf.Unit>`, the accessor is
@@ -85,9 +85,9 @@ commands = [
 ]
 
 [[match]]
-name = 'swifthelpers off: the helper call is anonymous and passes a bare constant'
+name = 'swifthelpers off: the helper call is anonymous and passes an unnamed data address'
 count = 1
-literal = 'v2 = sub_112e4(0x31da0);'
+literal = 'v2 = sub_112e4((unsigned long)&dat_31da0);'
 
 [[match]]
 name = 'swifthelpers off: the lazy witness table accessor is anonymous'

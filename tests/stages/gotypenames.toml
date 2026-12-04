@@ -17,8 +17,8 @@
 # sub-package type is spelled with its full import path, as the linker
 # spells the symbol (type:internal/bisect.Matcher, not
 # type:bisect.Matcher; go:itab.internal/poll.errNetClosing,error).
-# Assert #6 is the off pass of the same image: the allocation takes a bare
-# address.
+# Assert #6 is the off pass of the same image: the allocation takes the
+# descriptor's address as an unnamed data address (`&dat_4a29e0`).
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -94,6 +94,6 @@ count = 1
 literal = '= go:itab.internal/poll.errNetClosing,error;'
 
 [[match]]
-name = 'gotypenames #6: off passes a bare descriptor address'
+name = 'gotypenames #6: off passes the descriptor as an unnamed data address'
 count = 1
-literal = 'runtime.newobject(0x4a29e0)'
+literal = 'runtime.newobject((unsigned long)&dat_4a29e0)'

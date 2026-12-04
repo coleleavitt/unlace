@@ -6,8 +6,8 @@
 # library constructors inlined.
 #
 # Pass 1 (`uefi off`, the bug): the entry takes two untyped words, the boot
-# services call is an offset off a raw pointer, and the protocol GUIDs are bare
-# addresses.
+# services call is an offset off a raw pointer, and the protocol GUIDs are
+# unnamed data addresses.
 # Pass 2 (default, the fix): the entry is typed from the UEFI specification,
 # the call is a member call through EFI_BOOT_SERVICES, and the GUIDs carry
 # their EDK2 names.
@@ -44,7 +44,7 @@ commands = [
 [[match]]
 name = 'UEFI #1: off, the boot-services call is an offset off an untyped word'
 count = 1
-literal = '(v1 + 0x140))(0x18c0,0,0x1a60)'
+literal = '(v1 + 0x140))((unsigned long long)&dat_18c0,0,(unsigned long long)&dat_1a60)'
 
 [[match]]
 name = "UEFI #2: on, the entry carries the specification's prototype"

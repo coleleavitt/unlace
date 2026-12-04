@@ -1,6 +1,6 @@
 {
   "schema": "re-probe/1",
-  "probe_id": "a-2e40990cdce5",
+  "probe_id": "a-1309fc9f103c",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -33,10 +33,10 @@
     "stdout_matches": [
       "unsigned long vfmt\\(unsigned char \\*a0,unsigned long a1,unsigned long a2,unsigned long a3,unsigned long a4,unsigned long a5\\)",
       "void vfmtcaller\\(void\\)",
-      "  vfmt\\(0x402004\\);"
+      "  vfmt\\(\\(unsigned long\\)&dat_402004\\);"
     ],
     "stdout_absent": [
-      "vfmt\\(\\(unsigned char \\*\\)0x402004,a1",
+      "vfmt\\([^;]*402004,a1",
       "void vfmtcaller\\(unsigned long a0"
     ]
   },

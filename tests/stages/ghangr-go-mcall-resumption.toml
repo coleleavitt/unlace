@@ -46,7 +46,7 @@ count = 1
 regex = [
     '^void main\.yield\(void\)$',
     '^\{$',
-    '^\s+runtime\.mcall\(0x402000\);$',
+    '^\s+runtime\.mcall\(\(unsigned long\)&dat_402000\);$',
     '^\s+dat_[[:xdigit:]]+ = 0x5a;$',
     '^\}$',
 ]

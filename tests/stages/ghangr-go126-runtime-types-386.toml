@@ -46,7 +46,7 @@ regex = 'runtime\.newobject\([^\n]*type:main.Record'
 [[match]]
 name = 'Go 1.26 i386 descriptor naming respects the display option'
 count = 1
-literal = 'runtime.newobject(0x80cd920);'
+literal = 'runtime.newobject((unsigned int)&dat_80cd920);'
 
 [[match]]
 name = 'Go 1.26 i386 retains node initialization in both views'

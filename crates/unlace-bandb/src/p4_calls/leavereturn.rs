@@ -81,7 +81,9 @@ pub fn returns_call_result(
         let Some(call) = producing_call(data, vn) else {
             return false;
         };
-        declares_value(data, call, addr, size) && leave_follows(data, call, ret.get_addr())
+        (declares_value(data, call, addr, size) && leave_follows(data, call, ret.get_addr()))
+            || (states_value(data, call, addr, size)
+                && epilogue_follows(data, call, ret.get_addr()))
     })
 }
 
@@ -218,6 +220,76 @@ fn declares_value(data: &Funcdata, call: OpId, addr: &Address, size: int4) -> bo
         && out.get_size() == size
 }
 
+/// Does the callee of `call` state, in a declared or recovered prototype, a
+/// non-`void` return value in exactly the trial's storage?
+fn states_value(data: &Funcdata, call: OpId, addr: &Address, size: int4) -> bool {
+    (0..data.num_calls())
+        .map(|i| data.get_call_specs(i))
+        .find(|fc| fc.get_op() == call)
+        .is_some_and(|fc| {
+            let out = fc.proto().get_output();
+            fc.proto().is_output_locked()
+                && out
+                    .get_type()
+                    .is_some_and(|t| t.get_metatype() != crate::dtype::type_metatype::TYPE_VOID)
+                && out.get_address() == *addr
+                && out.get_size() == size
+        })
+}
+
+/// Is `call` an x86 direct call followed, up to the `ret` at `ret`, only by
+/// instructions that undo the frame ([`frame_undo_length`]): `call g; add
+/// $8,%rsp; ret`, `call g; pop %rbx; pop %rbp; ret`, `call g; leave; ret`?
+/// gcc at -O1 and up and clang at every level compile `void f() { g(); }` and
+/// `T f() { return g(); }` alike, so a callee that states its value hands it
+/// on, as Hex-Rays reads it; gcc -O0's `void` mark, the `nop` before the
+/// epilogue, is no frame undo and keeps the call's value out.
+fn epilogue_follows(data: &Funcdata, call: OpId, ret: &Address) -> bool {
+    let Some(at) = data.obank().get(call).map(|o| o.get_addr().clone()) else {
+        return false;
+    };
+    if at.get_space().map(|s| s.get_index()) != ret.get_space().map(|s| s.get_index()) {
+        return false;
+    }
+    let arch = data.get_arch();
+    let mut head = [0u8; 2];
+    if !arch.x86_image || arch.loader_fill(&mut head, &at).is_err() {
+        return false;
+    }
+    let Some(len) = direct_call_length(head) else {
+        return false;
+    };
+    let start = at.get_offset().wrapping_add(len);
+    let Some(gap) = ret.get_offset().checked_sub(start).filter(|&g| g <= 16) else {
+        return false;
+    };
+    let mut bytes = vec![0u8; gap as usize + 1];
+    if arch.loader_fill(&mut bytes, &(&at + len as i64)).is_err() || bytes[gap as usize] != RET {
+        return false;
+    }
+    let mut rest = &bytes[..gap as usize];
+    while !rest.is_empty() {
+        match frame_undo_length(rest) {
+            Some(n) => rest = &rest[n..],
+            None => return false,
+        }
+    }
+    true
+}
+
+/// The length of the x86-64 instruction that starts `code` when it only undoes
+/// the frame: `leave`, `pop` of a register, or `add $imm,%rsp`.
+fn frame_undo_length(code: &[u8]) -> Option<usize> {
+    match code {
+        [LEAVE, ..] => Some(1),
+        [0x58..=0x5f, ..] => Some(1),
+        [0x41, 0x58..=0x5f, ..] => Some(2),
+        [0x48, 0x83, 0xc4, _, ..] => Some(4),
+        [0x48, 0x81, 0xc4, _, _, _, _, ..] => Some(7),
+        _ => None,
+    }
+}
+
 /// Is `call` an x86 direct call (`e8 rel32`, or `ff 15 disp32` through the GOT
 /// under `-fno-plt`) followed with no byte between by gcc's frame epilogue
 /// ([`frame_epilogue`]) and the `ret` at `ret`?
@@ -264,7 +336,22 @@ fn direct_call_length(head: [u8; 2]) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{direct_call_length, frame_epilogue};
+    use super::{direct_call_length, frame_epilogue, frame_undo_length};
+
+    #[test]
+    fn only_instructions_that_undo_the_frame_sit_between_a_call_and_its_ret() {
+        assert_eq!(frame_undo_length(&[0x48, 0x83, 0xc4, 0x08]), Some(4));
+        assert_eq!(
+            frame_undo_length(&[0x48, 0x81, 0xc4, 0x00, 0x01, 0x00, 0x00]),
+            Some(7)
+        );
+        assert_eq!(frame_undo_length(&[0x5b]), Some(1));
+        assert_eq!(frame_undo_length(&[0x41, 0x5c]), Some(2));
+        assert_eq!(frame_undo_length(&[0xc9]), Some(1));
+        // gcc -O0's `void` mark, and a move into the result register.
+        assert_eq!(frame_undo_length(&[0x90]), None);
+        assert_eq!(frame_undo_length(&[0x89, 0xc0]), None);
+    }
 
     #[test]
     fn a_direct_call_is_read_by_its_opcode_and_an_indirect_one_is_not() {

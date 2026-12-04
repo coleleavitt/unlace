@@ -24,6 +24,7 @@ mod bejoin;
 mod callrettype;
 mod elemptr;
 mod float_roundtrip;
+mod floatconststore;
 mod floatreturns;
 mod fmtvastart;
 mod inventory;

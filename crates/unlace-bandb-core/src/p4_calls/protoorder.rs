@@ -1647,14 +1647,15 @@ pub fn moves_integers_beside(data: &Funcdata, load: OpId, size: int4) -> bool {
 
 /// Is the value `vn` an integer to the function: computed by or read by an
 /// integer op, handed to or produced by a call as one, or a constant other than
-/// zero?
+/// zero whose bits are not a float literal?
 fn carries_an_integer(data: &Funcdata, vn: VarnodeId) -> bool {
     value_family(data, vn).into_iter().any(|v| {
         let Some(node) = data.vbank().get(v) else {
             return false;
         };
         if node.is_constant() {
-            return node.get_offset() != 0;
+            return node.get_offset() != 0
+                && !float_literal_bits(node.get_offset(), node.get_size());
         }
         let defined = node
             .get_def()
@@ -1681,6 +1682,36 @@ fn carries_an_integer(data: &Funcdata, vn: VarnodeId) -> bool {
                 })
             })
     })
+}
+
+/// Are `bits`, read as a float of `size` bytes, a literal a source would write:
+/// a normal float whose shortest decimal has at most six significant digits?
+/// x86 has no float immediate, so `m[0] = 1.0f` beside `m[12] = x` stores
+/// `movl $0x3f800000`; that constant is the float `1.0`, not an integer moved
+/// beside the float parameter. An integer that small is a denormal, and one
+/// that large rarely has so short a float reading (`0x5f3759df` needs eight).
+fn float_literal_bits(bits: u64, size: int4) -> bool {
+    let shortest = match size {
+        4 => {
+            let f = f32::from_bits(bits as u32);
+            if !f.is_normal() {
+                return false;
+            }
+            format!("{:e}", f)
+        }
+        8 => {
+            let f = f64::from_bits(bits);
+            if !f.is_normal() {
+                return false;
+            }
+            format!("{:e}", f)
+        }
+        _ => return false,
+    };
+    let (mantissa, exponent) = shortest.split_once('e').unwrap_or((&shortest, "0"));
+    let digits = mantissa.chars().filter(char::is_ascii_digit).count();
+    let exponent: i32 = exponent.parse().unwrap_or(i32::MAX);
+    digits <= 6 && (-6..=9).contains(&exponent)
 }
 
 /// The class a call reads its argument `slot` as: the declared parameter's when

@@ -182,3 +182,64 @@ fn a_scalar_float_in_the_low_lane_of_xmm0_is_returned_as_that_lane() {
         }
     }
 }
+
+/// The source of [`a_register_restored_to_its_incoming_value_is_not_returned`],
+/// built with `clang -O3`.
+const RESTORED_SOURCE: &str = r#"#include <math.h>
+#include <stdio.h>
+__attribute__((noinline)) double rate(const int *nums, int n) {
+  int c = 0;
+  for (int i = 0; i < n; i++)
+    if (nums[i] == 0)
+      c++;
+  return round((double)c / n * 100) / 100;
+}
+int main(void) {
+  int a[7] = {0, 1, 0, 3, 0, 5, 6};
+  printf("%.2f\n", rate(a, 7));
+  return 0;
+}
+"#;
+
+/// (unlace `restoredreturn`) clang -O3 keeps the stack aligned around `rate`'s
+/// call to `round` with `push %rax` ... `pop %rax`, so `rax` at the `ret` is
+/// the caller's own value beside the `double` in `xmm0`. Once `xmm0`'s trial is
+/// its eight-byte lane, the two tie, and the output fill-in took `rax`:
+/// `unsigned long rate(..)` returning an uninitialized register. `rate`
+/// returns its `double`.
+#[test]
+fn a_register_restored_to_its_incoming_value_is_not_returned() {
+    if !cfg!(target_arch = "x86_64")
+        || process::optional_output(Command::new("clang").arg("--version")).is_none()
+    {
+        eprintln!("restoredreturn: no x86-64 clang, skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("unlace-restored-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("rate.c");
+    std::fs::write(&src, RESTORED_SOURCE).unwrap();
+    let exe = dir.join("rate");
+    let built = Command::new("clang")
+        .args(["-O3", "-o"])
+        .arg(&exe)
+        .arg(&src)
+        .arg("-lm")
+        .output()
+        .expect("spawn clang");
+    assert!(
+        built.status.success(),
+        "clang rejected the fixture:\n{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let sp = specs();
+    let (stdout, stderr, ok) =
+        run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(ok, "unlace decompile-all failed: {stderr}");
+    let text = function(&stdout, "rate");
+    assert!(
+        text.contains("double rate("),
+        "`rate` lost its double:\n{text}"
+    );
+}

@@ -5837,6 +5837,34 @@ libgcc's `__aeabi_drsub`), with no new decompile error. Off, nothing changes. On
 double-precision forms (`borrowcompare.rs`) fold its arithmetic and
 compares, instead of an `SBORROW4`/`CONCAT44` chain.
 
+### (unlace) A register restored to its incoming value (`restoredreturn.rs`)
+
+clang keeps the stack aligned around a call with `push rax` before it and `pop
+rax` before the `ret`, so `rax` comes back holding what it held at the push:
+the caller's own value, or one of the function's own (clang -O3 pushes the
+loop bound it kept in `rax`). Return recovery scores each output trial in its
+first pass, while the stack slot is still memory, so `rax` at the RETURN is a
+LOAD, which AncestorRealistic takes as solid, and the trial is active beside
+`xmm0`. Once `xmmscalarreturn` narrows `xmm0`'s trial to its eight-byte lane,
+the output fill-in chose `rax`: `return round(x * 100) / 100;` printed
+`unsigned long f(int, int)` returning an uninitialized `rax`, and the division
+was dead. Upstream's AncestorRealistic refuses the same value once it is seen
+as the incoming register: an input that cannot be a parameter is no result.
+
+Once the trials are fully checked,
+`crates/unlace-bandb-core/src/p4_calls/restoredreturn.rs (drop_restored)`
+retires an active trial whose value at every live RETURN is the incoming
+value of its own register, followed through COPY, MULTIEQUAL, the INDIRECTs a
+call carries it across, and a frame slot every store to which writes that
+same value or, by a one-byte `push` (`50+r`) the RETURN's `pop` (`58+r`)
+undoes, the register itself (the slot is matched by
+incoming base register, constant offset and width, since the stack is not yet
+renamed; any other overlapping store, or one through an address that is not an
+incoming register plus a constant, refuses). A register the model can pass a
+parameter in is left alone: there the value is a parameter handed back. A
+register pushed with a value of the function's own may carry its result across
+the call, so that trial is retired only where another output trial is active.
+
 ### (unlace) `retindexuse` — a return value that also indexes a load
 
 `Funcdata::onlyOpUse` walks every use of a RETURN trial's value forward and

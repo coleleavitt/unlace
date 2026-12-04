@@ -2493,6 +2493,7 @@ impl Action for ActionReturnRecovery {
             crate::hfareturn::keep_lower_results(data, &mut active, &return_ops);
             crate::armfloatreturn::narrow_returns(data, &mut active);
             crate::xmmscalarreturn::narrow_scalar(data, &mut active, &return_ops);
+            crate::restoredreturn::drop_restored(data, &mut active, &return_ops);
             crate::retsysreg::drop_set_aside(data, &mut active, &return_ops);
             crate::x87emptyreturn::drop_empty(data, &mut active, &return_ops);
             let own_input = crate::retcallhalf::accept(data, &mut active, &return_ops);

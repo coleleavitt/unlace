@@ -27,6 +27,7 @@ pub mod narrowargs; // (unlace) a parameter whose body reads only its low bytes 
 pub mod narrowret; // (unlace) a call reads the narrow value its callee returns zero-extended
 pub mod passthrough; // (unlace) a register forwarded untouched to a callee that reads it is a parameter
 pub mod protoorder; // (unlace) a callee's recovered prototype, parked for the callers decompiled after it
+pub mod restoredreturn; // (unlace) a register restored to its incoming value is not returned
 pub mod retcallhalf; // (unlace) a call's result handed back beside a computed second return register
 pub mod returnuncomputed;
 pub mod rustabi; // (unlace) the rustc two-register return: keep the pair, connect it at the call

@@ -153,6 +153,10 @@ export async function angrReferences(dataset: string, jobs: RefJob[], opts: { pa
   const refs = join(datasetDir(dataset), "refs");
   mkdirSync(refs, { recursive: true });
   const seconds = opts.seconds ?? 120;
+  // A run that stops before its first function records its functions as failed (below): a missing
+  // or broken angr must stop here instead.
+  const angr = await run([ANGR_PYTHON, "-c", "import angr"], { cwd: tmpdir() });
+  if (!angr.ok) throw new Error(`${ANGR_PYTHON} cannot import angr:\n${angr.output}`);
   const out = new Map<string, string>();
   await pool(jobs, opts.parallel ?? 4, async (j) => {
     const json = join(refs, `${basename(j.binary)}.angr.json`);

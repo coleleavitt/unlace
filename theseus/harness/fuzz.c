@@ -54,7 +54,7 @@ struct fz_param {
   int kind;     /* the scalar's kind, or a buffer's element kind (FZ_VOID: bytes) */
   int buffer;   /* a pointer to a buffer, which the function may read and write */
   int constant; /* the buffer's elements are const: a char buffer is an exact string */
-  int elems;    /* a buffer's element count, when not FZ_ELEMS (a pointer to arrays) */
+  int elems;    /* a buffer's element count, when not FZ_ELEMS (a pointer to arrays, or the bytes of FZ_ELEMS structs) */
   int ptrs;     /* the buffer holds FZ_PTRS pointers, each to its own buffer of `kind`, then NULL */
 };
 
@@ -102,6 +102,7 @@ static int fz_has_buffers(void) {
 
 /* The length a buffer of a fresh input holds. */
 static unsigned fz_cap(const struct fz_param *p) {
+  if (p->kind == FZ_VOID && p->elems) return p->elems;
   return p->kind == FZ_VOID || FZ_ISCHAR(p->kind) ? FZ_STRCAP : (p->elems ? p->elems : FZ_ELEMS) * fz_size[p->kind];
 }
 

@@ -17,12 +17,14 @@
 // its own buffer (a char buffer holds a NUL-terminated string, an exact one for a
 // const char *; other buffers hold FZ_ELEMS elements, and an integer argument
 // that may be their count is mostly drawn from 0..FZ_ELEMS); pointers to arrays of
-// scalars (`int m[][3]`, FZ_ELEMS rows); arrays of pointers to such buffers
+// scalars (`int m[][3]`, FZ_ELEMS rows); pointers to structs and unions, as buffers
+// of FZ_ELEMS structs' bytes (a struct that holds pointers runs only on inputs that
+// leave them valid, which are few); arrays of pointers to such buffers
 // (`char **words`, `int **grid`, an output slot `int **out`); a returned pointer or
-// pointer to pointers, compared by where it points and what it points to. Skipped:
-// structs and unions, pointers to structs or functions, deeper pointers, variadic
-// functions, and a function whose original writes its globals (an output nothing
-// compares).
+// pointer to pointers (to structs: their bytes), compared by where it points and what
+// it points to. Skipped: structs and unions passed or returned by value, pointers to
+// functions or incomplete types, deeper pointers, variadic functions, and a function
+// whose original writes its globals (an output nothing compares).
 //
 // Inputs: the arguments the dataset's own tests pass (recorded by linking the test
 // harness with a recorder in place of the function), boundary values (among them the
@@ -195,7 +197,7 @@ interface Param {
   kind: number;
   buffer: boolean;
   constant: boolean;
-  /** A pointer to arrays of this many elements (`int m[][3]`): the buffer holds that many times FZ_ELEMS. */
+  /** A pointer to arrays of this many elements (`int m[][3]`), or to a struct or union of this many bytes (kind 0): the buffer holds that many times FZ_ELEMS. */
   rowElems?: number;
   /** An array of pointers, each to its own buffer of `kind` (`char **`, `int *rows[]`). */
   ptrs?: boolean;
@@ -252,8 +254,19 @@ function rowProbeSource(def: Definition, name: string, p: string): string {
   return `\n${probeHead(def, name)}{\n  __asm__ volatile("#FZP rows %c0 %c1 %c2" :: "i"(_Generic((*${p}), ${pointerTo()}, default: -1)), "i"(_Generic((*${p}), ${pointerTo(() => 1).split(", ").filter((a) => a.startsWith("const")).join(", ")}, default: 0)), "i"(sizeof(*${p}) / sizeof(**${p})));\n}\n`;
 }
 
-/** The plan, or why the function cannot be fuzzed. `rows` probes a parameter that points to something else. */
-async function plan(def: Definition, asm: string, rows: (p: string) => Promise<string | undefined>): Promise<Plan | string> {
+/** For a parameter that points to something else: whether it points to a complete struct or union, and its size. */
+function structProbeSource(def: Definition, name: string, p: string): string {
+  return `\n${probeHead(def, name)}{\n  __asm__ volatile("#FZP struct %c0 %c1" :: "i"(__builtin_classify_type(*${p})), "i"(sizeof(*${p})));\n}\n`;
+}
+
+/** For a return type that is not a scalar or a pointer to scalars: whether it points to a struct or union. */
+function retStructProbeSource(def: Definition, name: string): string {
+  const call = `fz_probe_fn(${def.params.map((p) => p.name).join(", ")})`;
+  return `\n${probeHead(def, name)}{\n  __asm__ volatile("#FZP retstruct %c0" :: "i"(__builtin_classify_type(*(__typeof__(${call}))0)));\n}\n`;
+}
+
+/** The plan, or why the function cannot be fuzzed. `reprobe` compiles a further probe, of a parameter or the return type. */
+async function plan(def: Definition, name: string, asm: string, reprobe: (src: string) => Promise<string | undefined>): Promise<Plan | string> {
   const ret = asm.match(/#FZP ret (-?\d+) (-?\d+) (-?\d+)/);
   if (!ret) return "the probe printed nothing";
   const params: Param[] = [];
@@ -266,12 +279,18 @@ async function plan(def: Definition, asm: string, rows: (p: string) => Promise<s
     else if (pointee >= 0) params.push({ ...base, kind: pointee, constant: constant === 1 });
     else if (ptrs >= 0) params.push({ ...base, kind: ptrs, ptrs: true, constant: /\bconst\b[^*]*\*/.test(p.decl) });
     else {
-      const r = cls === 5 ? (await rows(p.name))?.match(/#FZP rows (-?\d+) (-?\d+) (\d+)/) : undefined;
+      const r = cls === 5 ? (await reprobe(rowProbeSource(def, name, p.name)))?.match(/#FZP rows (-?\d+) (-?\d+) (\d+)/) : undefined;
       if (r && Number(r[1]) > 0) {
         params.push({ ...base, kind: Number(r[1]), constant: r[2] === "1", rowElems: Number(r[3]) });
         continue;
       }
-      const what = cls === 12 || cls === 13 ? "a struct or union passed by value" : cls === 5 ? "a pointer to a struct, a function, or arrays of arrays" : "a type the fuzzer does not build";
+      // A struct is a buffer of bytes, its rows each one struct: the tests' structs are the seeds.
+      const s = cls === 5 ? (await reprobe(structProbeSource(def, name, p.name)))?.match(/#FZP struct (\d+) (\d+)/) : undefined;
+      if (s && (s[1] === "12" || s[1] === "13")) {
+        params.push({ ...base, kind: 0, rowElems: Number(s[2]) });
+        continue;
+      }
+      const what = cls === 12 || cls === 13 ? "a struct or union passed by value" : cls === 5 ? "a pointer to a function, an incomplete type, arrays of non-scalars or pointers to non-scalars" : "a type the fuzzer does not build";
       return `parameter ${def.kr ? p.name : `\`${p.decl}\``} is ${what}`;
     }
   }
@@ -279,7 +298,10 @@ async function plan(def: Definition, asm: string, rows: (p: string) => Promise<s
   if (r >= 0) return { params, ret: r, retPtr: 0, kr: def.kr };
   if (rp >= 0) return { params, ret: rp, retPtr: 1, kr: def.kr };
   if (rpp >= 0) return { params, ret: rpp, retPtr: 2, kr: def.kr };
-  return "the return type is a struct, a union, or a pointer to one";
+  // A returned pointer to structs is compared as one to bytes.
+  const s = (await reprobe(retStructProbeSource(def, name)))?.match(/#FZP retstruct (\d+)/);
+  if (s && (s[1] === "12" || s[1] === "13")) return { params, ret: 0, retPtr: 1, kr: def.kr };
+  return "the return type is a struct or union, or a pointer to a function, an incomplete type or pointers to non-scalars";
 }
 
 // ---- the case's part of the driver ---------------------------------------------------
@@ -437,12 +459,12 @@ async function fuzzIn(dir: string, unit: UnitBuilder, c: CorpusCase, test: Harne
   writeFileSync(join(dir, "probe.c"), original + probeSource(def, name));
   const probe = await sh([cc, "-S", "-o", "probe.s", ...originalFlags(c, cc), "probe.c"]);
   if (!probe.ok) return skip(`the probe does not build:\n${probe.output}`);
-  const rows = async (p: string) => {
-    writeFileSync(join(dir, "rows.c"), original + rowProbeSource(def, name, p));
+  const reprobe = async (probe: string) => {
+    writeFileSync(join(dir, "rows.c"), original + probe);
     const r = await sh([cc, "-S", "-o", "rows.s", ...originalFlags(c, cc), "rows.c"]);
     return r.ok ? readFileSync(join(dir, "rows.s"), "utf8") : undefined;
   };
-  const pl = await plan(def, readFileSync(join(dir, "probe.s"), "utf8"), rows);
+  const pl = await plan(def, name, readFileSync(join(dir, "probe.s"), "utf8"), reprobe);
   if (typeof pl === "string") return skip(pl);
   writeFileSync(join(dir, "case.c"), driverSource(name, pl, literals(src)));
   writeFileSync(join(dir, "harness.c"), test.harness);

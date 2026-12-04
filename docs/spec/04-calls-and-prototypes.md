@@ -938,7 +938,16 @@ body reads. The fill also runs where the stack word is a float the eight vector
 registers had no room for (`show9(double x8, int, ...)` reading its ninth
 double at `[rsp+8]`): the five unused integer registers become parameters
 before it, which costs five names but puts every argument where a caller
-compiled from the printed prototype passes it. The rule is gated to System V
+compiled from the printed prototype passes it. A float or double the body reads
+from such a stack slot with vector registers to spare is passed in memory only
+because it belongs to an aggregate passed there (gcc torture pr42248's `Scf10`
+of two `_Complex double`s): printed after `double a0,double a1` alone, a C
+compiler passes it in `xmm2`. So once one is seen
+(`ParamActive::is_float_stack_args`, set by `ActionInputPrototype` from the
+input's type), every float argument register fills before the stack, typed a
+float of its width (`coreaction_protos.rs (float_register_filler)`), as
+Hex-Rays prints it: `sub_1149(double a0, .., double a7, .., double a14,
+double a15)`. The rule is gated to System V
 C images (`ParamActive::is_own_stack_args`: x86-64, not a Windows compiler
 spec, not Go, whose ABI0 assembly `goabi` recovers). It never makes a trial active that was not already active, so a
 register or slot the body does not read before writing is still not a

@@ -27,6 +27,7 @@ mod elemptr;
 mod float_roundtrip;
 mod floatconststore;
 mod floatreturns;
+mod floatstackparams;
 mod fmtvastart;
 mod importdatadecl;
 mod intminliteral;

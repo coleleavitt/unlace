@@ -137,6 +137,9 @@ impl TypeSpeller for CSpeller {
     /// RPN `ptr_expr`/`array_expr` tokens encode. Stored code prototypes supply
     /// function suffixes through the same `CDeclarator::postfix` grouping rule.
     fn declarator(&self, cx: &SpellCtx, ct: &Rc<Datatype>) -> (String, String) {
+        if is_va_list_object(ct) {
+            return ("va_list".to_string(), String::new());
+        }
         // buildTypeStack: walk to the base (named) type, recording the modifiers.
         let mut stack: Vec<(Rc<Datatype>, u8)> = Vec::new();
         let mut cur = Rc::clone(ct);
@@ -230,6 +233,9 @@ impl TypeSpeller for CSpeller {
                             .and_then(|param| crate::indirectargs::source_type(proto, param));
                         let text = ty
                             .map(|ty| {
+                                if is_va_list_parameter(&ty) {
+                                    return "va_list".to_string();
+                                }
                                 let (front, back) = self.declarator(cx, &ty);
                                 format!("{front}{back}")
                             })
@@ -313,6 +319,33 @@ impl TypeSpeller for CSpeller {
             }
         }))
     }
+}
+
+/// The System V x86-64 `va_list` tag: `struct __va_list_tag`, 24 bytes.
+fn is_va_list_tag(ct: &Datatype) -> bool {
+    ct.get_metatype() == type_metatype::TYPE_STRUCT
+        && ct.get_size() == 24
+        && ct.get_name() == "__va_list_tag"
+}
+
+/// (unlace `vastart`) A `va_list` object, `__va_list_tag[1]`, which C spells
+/// `va_list`: `<stdarg.h>` declares it, and the compiler's `va_start` and
+/// `va_arg` take nothing else (the header's own `struct __va_list_tag` is a
+/// different type to them).
+pub(crate) fn is_va_list_object(ct: &Datatype) -> bool {
+    ct.get_metatype() == type_metatype::TYPE_ARRAY
+        && ct.num_elements() == Some(1)
+        && ct
+            .get_array_base()
+            .is_some_and(|base| is_va_list_tag(&base))
+}
+
+/// (unlace `vaarg`) A parameter that is a `__va_list_tag *`: a `va_list`
+/// parameter, which C adjusts to exactly that pointer, so `va_list` declares it
+/// and `va_arg` accepts it.
+pub(crate) fn is_va_list_parameter(ct: &Datatype) -> bool {
+    ct.get_metatype() == type_metatype::TYPE_PTR
+        && ct.get_ptr_to().is_some_and(|t| is_va_list_tag(&t))
 }
 
 #[cfg(test)]

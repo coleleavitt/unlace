@@ -378,6 +378,49 @@ fn vector_userop_type(
 }
 
 #[doc(hidden)]
+/// (unlace `vastart`, `vaarg`) The System V x86-64 `struct __va_list_tag`
+/// (`gp_offset`, `fp_offset`, `overflow_arg_area`, `reg_save_area`), its
+/// fields laid out the first time a pass asks: the builtin `va_start` user op
+/// lays them out only when the printer names it, after the passes that type a
+/// `va_list` by them. `None` off x86-64.
+#[doc(hidden)]
+pub fn va_list_tag(data: &Funcdata) -> Option<Rc<Datatype>> {
+    let arch = data.get_arch();
+    let types = arch.types()?;
+    if !arch.x86_image || types.get_size_of_pointer() != 8 {
+        return None;
+    }
+    // The builtin user op's layout, when it has been laid out: asking
+    // `get_type_struct` for a defined name is an error.
+    let tag = match types.find_by_name("__va_list_tag").ok().flatten() {
+        Some(tag) => tag,
+        None => types.get_type_struct("__va_list_tag").ok()?,
+    };
+    if tag.get_size() == 24 {
+        return Some(tag);
+    }
+    let uint = types.get_base(4, type_metatype::TYPE_UINT).ok()?;
+    let void_ptr = types
+        .get_type_pointer(8, types.get_type_void().ok()?, 1)
+        .ok()?;
+    let field = |ident, offset, name: &str, ty: &Rc<Datatype>| crate::dtype::TypeField {
+        ident,
+        offset,
+        name: name.to_string(),
+        field_type: Rc::clone(ty),
+    };
+    let fields = vec![
+        field(0, 0, "gp_offset", &uint),
+        field(1, 4, "fp_offset", &uint),
+        field(2, 8, "overflow_arg_area", &void_ptr),
+        field(3, 16, "reg_save_area", &void_ptr),
+    ];
+    types
+        .set_fields_struct_raw(&tag, fields, Vec::new(), 24, 8, 0)
+        .ok()
+        .filter(|tag| tag.get_size() == 24)
+}
+
 pub fn input_type_local(data: &Funcdata, op: OpId, slot: int4) -> Rc<Datatype> {
     input_type_local_with(data, op, slot, true)
 }
@@ -467,16 +510,27 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
         }
     }
 
-    // (unlace varargsave) `va_start(__va_list_tag *)`.
+    // (unlace varargsave) `va_start(__va_list_tag *)`, and (unlace `vaarg`) the
+    // `va_list` a `va_arg` reads, which a parameter holds when the function
+    // was handed one: `int g(int n, va_list ap) { return va_arg(ap, int); }`.
     if opcode == OpCode::CPUI_CALLOTHER
         && slot == 1
         && in_size == 8
         && o.get_in(0)
             .and_then(|v| data.vbank().get(v))
             .map(|v| v.get_offset())
-            == Some(crate::userop::BUILTIN_VA_START as u64)
+            .is_some_and(|id| {
+                id == crate::userop::BUILTIN_VA_START as u64
+                    || id == crate::userop::BUILTIN_VAARG as u64
+            })
+        && o.get_in(1)
+            .and_then(|v| data.vbank().get(v))
+            .is_some_and(|v| !v.is_constant())
         && let Some(tlst) = arch.types()
     {
+        if let Some(ptr) = va_list_tag(data).and_then(|tag| tlst.get_type_pointer(8, tag, 1).ok()) {
+            return ptr;
+        }
         for (name, size) in [("__va_list_tag", 24), ("__va_list", 32)] {
             if let Ok(ptr) = tlst
                 .get_type_struct(name)

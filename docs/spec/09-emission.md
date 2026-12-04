@@ -4669,6 +4669,17 @@ operand once, into a local of a GNU statement expression: the helpers nest
 sixteen deep in such a vector, and an operand written three times per level
 grew past what the preprocessor finishes. Without them a body
 that prints `return CONCAT31((undefined3)(v >> 8),v <= 1);` did not compile.
+`decompile_drive.rs (RECOMPILE_BIT_BUILTINS)` defines the bit and string
+helpers the printer names for user ops and p-code ops C has no operator for,
+each reading its operand once and at the operand's own width (`sizeof` on the
+copy, the bits masked to it, so a negative `int` is 32 bits): `bswap(x)`
+reverses the bytes, `ctz(x)` and `LZCOUNT(x)` count trailing and leading zero
+bits (the width for zero, as `tzcnt` and `lzcnt` give), `POPCOUNT(x)` the set
+bits, `rotl(x, n)` rotates left; `builtin_strncpy` is the compiler's
+`strncpy`, and `invalidInstructionException()` (a `ud2`) traps. Undeclared,
+gcc torture's `bswap`, `ctz`, `LZCOUNT`, `rotl` and `builtin_strncpy` bodies
+failed to compile (`implicit declaration of function`), 103 of them where IDA's
+compiled.
 An x86 target's prelude includes `<immintrin.h>`, and an AArch64
 target's `<arm_neon.h>`, each only on a host of that family, so a fused
 vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are

@@ -8929,6 +8929,20 @@ function's output is not locked, no other rule planted a read there, and every
 live RETURN ends a direct call to a callee with no locked output followed by
 the gcc epilogue above.
 
+A callee whose declared or locked prototype states a value is enough evidence
+at any level (`leavereturn.rs (states_value, epilogue_follows)`): gcc at -O1
+and up and clang at every level compile `void f() { g(); }` and `T f() {
+return g(); }` alike, so where the returned register is a direct call's result,
+the callee states a non-`void` value in exactly that storage, and only
+instructions that undo the frame (`leave`, `pop`, `add $imm,%rsp`) sit between
+the call and the `ret`, the function returns the call's value, as Hex-Rays
+reads it. gcc -O1's `int f(char *x) { return strlen(x); }` (`sub $8,%rsp; call
+strlen; add $8,%rsp; ret`) printed `void f(char *a0) { strlen(a0); }` in a
+single-function decompile, where no caller reads the result. gcc -O0's `nop`
+mark undoes no frame, so a `void` function there keeps its `void`. Of the 43
+gcc torture and LLVM SingleSource functions this changes, 2 go from failing to
+passing their tests and none from passing to failing.
+
 ### (unlace) `movereturn` — a register move into `rax` that reaches the RETURN
 
 (unlace) `crates/unlace-bandb/src/p4_calls/movereturn.rs` takes a return

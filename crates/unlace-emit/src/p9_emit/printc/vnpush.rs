@@ -275,17 +275,13 @@ impl PrintC {
             .then(|| import_slot_name(fd, ptr))
             .flatten()
         {
-            if self.out_lang == crate::lang::OutLang::C
-                && let Some((slot, ty)) = import_slot_storage(fd, ptr).zip(
-                    fd.obank()
-                        .get(op)
-                        .and_then(|o| o.get_out())
-                        .and_then(|out| fd.vbank().get(out))
-                        .map(|out| std::rc::Rc::clone(out.get_type())),
-                )
-            {
-                self.named_globals.record_import(&name, slot, &ty);
-            }
+            let read = fd
+                .obank()
+                .get(op)
+                .and_then(|o| o.get_out())
+                .and_then(|out| fd.vbank().get(out))
+                .map(|out| std::rc::Rc::clone(out.get_type()));
+            self.note_import_data(&name, read);
             self.push_atom(&Atom::with_op_vn(
                 name,
                 TagType::VarToken,

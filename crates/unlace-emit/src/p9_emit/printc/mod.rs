@@ -634,6 +634,10 @@ pub struct PrintC {
     /// [`crate::globalref`].
     globalref: crate::globalref::Plan,
     named_globals: crate::namedglobals::References,
+    /// (unlace `importdata`) Each data import the function's C names through its
+    /// slot, with the types it reads the import at (`stderr` read as `FILE *`,
+    /// `&stderr` handed on as `FILE **`); the export's header declares them.
+    import_data: std::collections::BTreeMap<String, Vec<std::rc::Rc<crate::dtype::Datatype>>>,
     /// Per-body spelling of a goto-target leaf whose address label another
     /// printed label already uses (see [`assign_label_names`](PrintC::assign_label_names)).
     label_names: std::collections::BTreeMap<BlockId, String>,

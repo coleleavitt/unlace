@@ -591,7 +591,12 @@ representation in C (`aggregatecast.rs`). Emission uses a union compound
 literal with the actual declared source and destination types, evaluating the
 source once. Both types and both varnodes must have the same positive size;
 field accesses use their field type. Numeric floating-point conversion opcodes,
-incomplete records, arrays, and unequal widths are excluded. Recursive layout
+incomplete records, arrays, and unequal widths are excluded, except sixteen
+raw bytes (an array of `undefined1`, `aggregatecast.rs (raw_bits)`). That is
+the factory's type for a 16-byte integer form such as `ZEXT816(0)`, whose value
+is an `unsigned __int128`, so the union names that type for that side: a pair of
+doubles returned in `xmm0:xmm1` prints as `((union { unsigned __int128 from;
+unlace_complex_double to; }){ .from = ZEXT816(0) }).to`. Recursive layout
 checks exclude padding, bitfields, and unions with shorter members; aggregate-typed
 constant inputs are also excluded.
 The operation's input-facing or definition-facing type must itself be an
@@ -2597,15 +2602,6 @@ the import only while some other printed statement still reads that local: when
 every read of it is such a load, the loads keep `*v2`, so naming the import never
 leaves the local's assignment dead.
 
-The import a load names is an object another image defines, and nothing else
-declares it, so `fputs(p,stderr)` did not compile against the
-`decompile-project` header. The printer records each one it names
-(`namedglobals.rs (References::record_import)`) with its slot's address and the
-type the load reads it at, and `decompile_drive.rs (extract_global_objects)`
-reports it as a global, which the header declares (`extern FILE *stderr;`) under
-the same rules as every other global (§9.9). The dynamic linker binds the
-declaration to the library's own object. A `void` or code type declares nothing.
-
 The slot's own value, used without a dereference, is the import's address: Swift
 passes a witness table, type metadata or a conformance descriptor to the runtime
 this way (`swift_getWitnessTable(conformance, type, args)`), and Objective-C a class
@@ -2614,7 +2610,10 @@ object as a message receiver. With the option on, `PrintC::push_vn_explicit`
 renders a read of a Mach-O import slot whose import is a data object (the slots
 `machodataslots` classifies from the import's mangling, chapter
 [01](01-program-prep.md)) as `&<import>` instead of `dat_<slot>`, named by the same
-`query_function` lookup. A Mach-O function import's slot keeps its name, so a test of
+`query_function` lookup. An ELF `GLOB_DAT` slot of an undefined symbol is such a
+slot too (`elfgotimports` marks it): clang hoists `&stderr` out of a loop as one
+read of the slot, which printed `v6 = stderr_ptr;`, a name no object carries, and
+prints `v6 = &stderr;`. A Mach-O function import's slot keeps its name, so a test of
 a weak function's address still reads the slot. On a Windows PE (the loader's
 `image_windows_user` fact) a function import's IAT slot is read the same way as a data
 import's: MSVC caches an import's address in a register or frame slot before a loop
@@ -2626,13 +2625,15 @@ side effects (`INDIRECT`) and joins (`MULTIEQUAL`); a value the function stored 
 the slot keeps the slot name. So do a read narrower than the slot and a read by an
 operator C does not apply to a pointer (a mask, a shift, a multiply or a division:
 `dat_<slot> | 1`, never `&<import> | 1`); an addition stays `&<import> + 8`.
-An ELF `GLOB_DAT` slot of an undefined data symbol is such a slot too:
-`elfgotimports` lists every slot `elf_plt` does not name as a call slot in
-`data_import_slots`, so gcc's `mov rax,[stderr@GOT]` kept in a register across
-several uses (`fprintf(stderr, ...)` twice) prints `&stderr` and dereferences it,
-where it printed the undeclared `stderr_ptr`. The printer records the import at
-the slot pointer's pointee type, so the header declares it as for a load through
-the slot.
+
+The import is another image's object, which no header declares, so a
+`decompile-project` export that names it did not compile (`'stderr' undeclared`).
+Each body records the data imports it names this way with the type it gives
+each: the type of the LOAD a read through the slot yields, or the pointee of the
+pointer `&<import>` is. `callprototypes::declarations` adds `T name;` for an
+import with exactly one such type to the body's call declarations, which the
+header declares beside the call targets: `extern FILE *stderr;`. An import read
+at two types, or at none (an `undefined` read, a code type), gets no declaration.
 
 (unlace `neonintrin`, default on) AArch64 Advanced SIMD prints as the ACLE intrinsics of
 `<arm_neon.h>` on the ACLE vector types (`crates/unlace-middle/src/substrate/neonintrin.rs`).
@@ -4668,6 +4669,17 @@ operand once, into a local of a GNU statement expression: the helpers nest
 sixteen deep in such a vector, and an operand written three times per level
 grew past what the preprocessor finishes. Without them a body
 that prints `return CONCAT31((undefined3)(v >> 8),v <= 1);` did not compile.
+`decompile_drive.rs (RECOMPILE_BIT_BUILTINS)` defines the bit and string
+helpers the printer names for user ops and p-code ops C has no operator for,
+each reading its operand once and at the operand's own width (`sizeof` on the
+copy, the bits masked to it, so a negative `int` is 32 bits): `bswap(x)`
+reverses the bytes, `ctz(x)` and `LZCOUNT(x)` count trailing and leading zero
+bits (the width for zero, as `tzcnt` and `lzcnt` give), `POPCOUNT(x)` the set
+bits, `rotl(x, n)` rotates left; `builtin_strncpy` is the compiler's
+`strncpy`, and `invalidInstructionException()` (a `ud2`) traps. Undeclared,
+gcc torture's `bswap`, `ctz`, `LZCOUNT`, `rotl` and `builtin_strncpy` bodies
+failed to compile (`implicit declaration of function`), 103 of them where IDA's
+compiled.
 An x86 target's prelude includes `<immintrin.h>`, and an AArch64
 target's `<arm_neon.h>`, each only on a host of that family, so a fused
 vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are

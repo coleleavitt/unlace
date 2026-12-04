@@ -32,42 +32,9 @@ pub struct References {
     /// so a repeat call would find the object it recorded already present or
     /// find the same reason to record nothing.
     asked: BTreeMap<(i32, u64), BTreeSet<String>>,
-    /// (unlace `importdata`) Each import the body names through its slot
-    /// (`stderr` for `*slot`), with the slot's address and every type it is
-    /// read at.
-    imports: BTreeMap<String, (u64, Vec<Rc<Datatype>>)>,
 }
 
 impl References {
-    /// (unlace `importdata`) The body names the import `name` whose slot is at
-    /// `slot`, reading the import itself at `ty`: the header declares it as an
-    /// object of that type, which the dynamic linker binds to the library's
-    /// own. A `void` or code type declares no object and is not recorded.
-    pub fn record_import(&mut self, name: &str, slot: u64, ty: &Rc<Datatype>) {
-        if !plain_identifier(name)
-            || ty.get_size() <= 0
-            || matches!(
-                ty.get_metatype(),
-                type_metatype::TYPE_VOID | type_metatype::TYPE_CODE
-            )
-        {
-            return;
-        }
-        let entry = self
-            .imports
-            .entry(name.to_string())
-            .or_insert_with(|| (slot, Vec::new()));
-        push_new(&mut entry.1, Rc::clone(ty));
-    }
-
-    /// The imports [`record_import`](Self::record_import) saw: name, slot
-    /// address and the types the body reads each at.
-    pub fn imports(&self) -> impl Iterator<Item = (&str, u64, &[Rc<Datatype>])> {
-        self.imports
-            .iter()
-            .map(|(name, (slot, types))| (name.as_str(), *slot, types.as_slice()))
-    }
-
     /// A whole-width read or write of a mapped scalar at `address`, `value`
     /// being the varnode read or written there, compiles against the type the
     /// printer gave that varnode, and a declaration at the symbol's own type

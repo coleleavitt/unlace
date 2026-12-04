@@ -10,10 +10,10 @@
 // a relocated pointer cannot be copied faithfully, so such a case is skipped
 // rather than failed.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { run } from "theseus";
-import type { CorpusCase, ProgramTest } from "./corpus.ts";
+import type { CorpusCase, ProgramRun, ProgramTest, SuiteTest } from "./corpus.ts";
 
 export type ExecStatus = "pass" | "fail" | "build_error" | "skipped";
 
@@ -138,8 +138,9 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
   rename(own, c.function);
   const local = new Set([c.function]);
   const symbolsOf = c.unstripped ? (await info(c.unstripped)).symbols : [];
-  for (const callee of new Set(code.match(/\bsub_[0-9a-f]+\b/g) ?? [])) {
-    const addr = parseInt(callee.slice(4), 16);
+  // unlace names an entry `sub_<addr>`, or `nullsub_<addr>` when its body is a bare return.
+  for (const callee of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) {
+    const addr = parseInt(callee.slice(callee.indexOf("_") + 1), 16);
     const sym = symbolsOf.find((s) => s.func && s.addr === addr);
     if (!sym) return { status: "skipped", detail: `calls ${callee}, which has no name to link against` };
     rename(callee, sym.name);
@@ -244,10 +245,11 @@ async function objectSymbols(object: string): Promise<Map<string, { section: str
 
 /**
  * The program, with the case's function weakened and `objcopy` applied to its
- * object, linked with `objects` and run as the test suite runs it. The ingest
- * runs it too: with no objects the original function runs and the case must
- * pass; with a stub that aborts it must fail, or the program never reaches the
- * function through its symbol.
+ * object, linked with `objects` and run as the test suite runs it: once, or
+ * under its tests in the suite (runSuite). The ingest runs it too: with no
+ * objects the original function runs and the case must pass; with a stub that
+ * aborts it must fail, or the program never reaches the function through its
+ * symbol.
  */
 export async function runProgram(c: ProgramCase, dir: string, objects: string[], objcopy: string[] = []): Promise<ExecResult> {
   const t = c.exec;
@@ -262,6 +264,7 @@ export async function runProgram(c: ProgramCase, dir: string, objects: string[],
     if (!missing || /^(sub|dat|s)_[0-9a-f]+$/.test(missing)) return { status: "skipped", detail: `link:\n${link.output}` };
     return { status: "build_error", detail: link.output, errorClass: `link_undefined_reference:${missing}` };
   }
+  if ("tests" in t) return runSuite(t, join(dir, "t"), dir);
   const seconds = String(Math.ceil((t.timeout_ms ?? 10_000) / 1000));
   const out = join(dir, "out");
   // Output past twice the original's (at least 1 MiB) cannot match: the program is stopped there (SIGXFSZ), not left to fill the disk.
@@ -275,6 +278,47 @@ export async function runProgram(c: ProgramCase, dir: string, objects: string[],
   const want = readFileSync(t.expected, "latin1");
   if (sameOutput(got, want, t.tolerance)) return { status: "pass", detail: "" };
   return { status: "fail", detail: outputDifference(got, want) };
+}
+
+/** A file a suite's test writes stops growing here (512-byte blocks, 1 GiB): a program that writes without end gets SIGXFSZ instead of filling the disk. */
+const SUITE_FILE_BLOCKS = 2 * 1024 * 1024;
+
+/** The suite's tests against the linked program `exe`, in order, up to the first that fails. */
+async function runSuite(t: SuiteTest, exe: string, dir: string): Promise<ExecResult> {
+  const tree = suiteTree(t, join(dir, "tree"), exe);
+  for (const test of t.tests) {
+    const r = await runSuiteTest(t, tree, test);
+    if (r.status === 0) continue;
+    // A test killed at its time limit leaves its directory behind, some of it read-only.
+    await run(["chmod", "-R", "u+rwx", tree], { cwd: dir });
+    const how = { 77: "skipped, where the original passed", 137: "was killed after the time limit", 153: "was stopped at its file size limit" }[r.status] ?? `failed (exit ${r.status})`;
+    return { status: "fail", detail: `${test} ${how}; the end of its output:\n${r.output}` };
+  }
+  return { status: "pass", detail: "" };
+}
+
+/** A copy of the suite's build tree in `dir`, made of links, in which the program's path links to `program`. */
+export function suiteTree(t: SuiteTest, dir: string, program: string): string {
+  const mirror = (from: string, to: string, path: string[]) => {
+    mkdirSync(to, { recursive: true });
+    for (const e of readdirSync(from)) {
+      if (e !== path[0]) symlinkSync(join(from, e), join(to, e));
+      else if (path.length > 1) mirror(join(from, e), join(to, e), path.slice(1));
+      else symlinkSync(program, join(to, e));
+    }
+  };
+  mirror(t.tree, dir, t.program.split("/"));
+  return dir;
+}
+
+/** One test of the suite in the copy `tree`: its exit status (0 passes, 77 skips) and the end of its output. */
+export async function runSuiteTest(t: SuiteTest, tree: string, test: string): Promise<{ status: number; output: string }> {
+  const seconds = String(Math.ceil((t.timeout_ms ?? 10_000) / 1000));
+  const r = await run(
+    ["sh", "-c", 'ulimit -c 0; ulimit -f "$1"; log=$2; shift 2; "$@" > "$log" 2>&1 < /dev/null; s=$?; tail -c 3000 "$log"; echo; echo "exit $s"', "sh", String(SUITE_FILE_BLOCKS), `${tree}.log`, "timeout", "-s", "KILL", seconds, "sh", t.runner, test],
+    { cwd: tree, tail: 200 },
+  );
+  return { status: Number(r.output.match(/exit (\d+)\s*$/)?.[1] ?? -1), output: r.output };
 }
 
 /** The first line where the output differs from the original's, and how the run ended. */
@@ -295,7 +339,7 @@ const NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/y;
  * The outputs are the same; with a tolerance, as fpcmp: numbers at the same place
  * may differ by it, and runs of blanks by their length (a sign takes a blank's place).
  */
-export function sameOutput(got: string, want: string, tolerance?: ProgramTest["tolerance"]): boolean {
+export function sameOutput(got: string, want: string, tolerance?: ProgramRun["tolerance"]): boolean {
   if (got === want) return true;
   if (!tolerance) return false;
   let i = 0;
@@ -346,16 +390,16 @@ async function programTest(c: ProgramCase, dir: string, u: ProgramUnit): Promise
   const objcopy: string[] = [];
   const data: string[] = [];
   // Callees from the code; globals from the header, which declares them (a local may be named s_2).
-  for (const name of new Set([...(code.match(/\bsub_[0-9a-f]+\b/g) ?? []), ...(header.match(/\b(?:dat|s)_[0-9a-f]+\b/g) ?? [])])) {
+  for (const name of new Set([...(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? []), ...(header.match(/\b(?:dat|s)_[0-9a-f]+\b/g) ?? [])])) {
     const addr = parseInt(name.slice(name.indexOf("_") + 1), 16);
     const covering = symbols.filter((s) => s.addr <= addr && addr < s.addr + Math.max(s.size, 1) && inObject.has(s.name));
     const sym = covering.find((s) => s.addr === addr) ?? covering[0];
     if (sym) {
       const at = inObject.get(sym.name)!;
-      objcopy.push("--add-symbol", `${name}=${at.section}:0x${(at.value + addr - sym.addr).toString(16)},global,${name.startsWith("sub_") ? "function" : "object"}`);
+      objcopy.push("--add-symbol", `${name}=${at.section}:0x${(at.value + addr - sym.addr).toString(16)},global,${/sub_/.test(name) ? "function" : "object"}`);
       continue;
     }
-    if (name.startsWith("sub_")) return { status: "skipped", detail: `calls ${name}, which no symbol of the program covers` };
+    if (/sub_/.test(name)) return { status: "skipped", detail: `calls ${name}, which no symbol of the program covers` };
     const b = await globalBytes(exe, addr);
     if (!b) return { status: "skipped", detail: `${name} is outside the image` };
     if (b.relocated) return { status: "skipped", detail: `${name} holds a relocated pointer` };

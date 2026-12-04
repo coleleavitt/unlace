@@ -43,21 +43,7 @@ pub(super) fn bounded_char_array(
 /// the same slot: `query_function` on the externref persist address. A pointer
 /// held in a named local resolves only while another statement still reads that
 /// local, so naming the import never leaves the local's assignment dead.
-pub(super) fn import_slot_name(fd: &Funcdata, vn: VarnodeId) -> Option<String> {
-    let slot = import_slot(fd, vn)?;
-    fd.get_arch()
-        .query_function(fd.vbank().get(slot)?.get_addr())
-        .map(|(name, _, _)| name)
-}
-
-/// The address of the slot [`import_slot_name`] reads the import through.
-pub(super) fn import_slot_storage(fd: &Funcdata, vn: VarnodeId) -> Option<u64> {
-    Some(fd.vbank().get(import_slot(fd, vn)?)?.get_offset())
-}
-
-/// The loader-marked external-reference slot a `LOAD` through `vn` reads the
-/// import through, following COPYs, as [`import_slot_name`] names it.
-fn import_slot(fd: &Funcdata, mut vn: VarnodeId) -> Option<VarnodeId> {
+pub(super) fn import_slot_name(fd: &Funcdata, mut vn: VarnodeId) -> Option<String> {
     let mut named = None;
     while let Some(v) = fd.vbank().get(vn).filter(|v| v.is_written()) {
         if named.is_none() && !v.is_implied() {
@@ -76,7 +62,9 @@ fn import_slot(fd: &Funcdata, mut vn: VarnodeId) -> Option<VarnodeId> {
     if named.is_some_and(|local| local != vn && !read_beyond_loads(fd, local, 4)) {
         return None;
     }
-    Some(vn)
+    fd.get_arch()
+        .query_function(v.get_addr())
+        .map(|(name, _, _)| name)
 }
 
 /// The import whose address `op` reads when `vn` is the slot of a data import
@@ -106,13 +94,47 @@ pub(super) fn import_slot_address(
         || v.get_size() as u32 != space.get_addr_size()
         || reader.get_out() == Some(vn)
         || integer_only_operator(reader.code())
-        || !crate::objcrettype::holds_loaded_value(fd, vn, 8)
+        || !holds_entry_value(fd, vn)
     {
         return None;
     }
     fd.get_arch()
         .query_function(v.get_addr())
         .map(|(name, _, _)| name)
+}
+
+/// Is `vn` the slot's value at entry, carried only across calls (`INDIRECT`)
+/// and joins (`MULTIEQUAL`)? Followed without a depth bound: gcc -O3 hoists
+/// `&stderr` out of a loop whose calls each carry the slot, and the read after
+/// the loop is a dozen INDIRECTs from the entry value.
+fn holds_entry_value(fd: &Funcdata, vn: VarnodeId) -> bool {
+    let mut todo = vec![vn];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(v) = todo.pop() {
+        if !seen.insert(v) {
+            continue;
+        }
+        if seen.len() > 4096 {
+            return false;
+        }
+        let Some(node) = fd.vbank().get(v) else {
+            return false;
+        };
+        if !node.is_written() {
+            continue;
+        }
+        let Some(def) = node.get_def().and_then(|d| fd.obank().get(d)) else {
+            return false;
+        };
+        match def.code() {
+            OpCode::CPUI_INDIRECT => todo.extend(def.get_in(0)),
+            OpCode::CPUI_MULTIEQUAL => {
+                todo.extend((0..def.num_input()).filter_map(|k| def.get_in(k)))
+            }
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// An operator whose C spelling rejects a pointer operand.

@@ -35,7 +35,7 @@
     "stdout_matches": [
       "long obsolete_count\\(int a0,char \\*\\*a1\\)",
       "strtol\\(a1\\[1\\],NULL,10\\)",
-      "bool main\\(int a0,char \\*\\*a1\\)",
+      "unsigned long main\\(int a0,char \\*\\*a1\\)",
       "unsigned int mode_of\\(struct_\\d+ \\*a0\\)"
     ],
     "stdout_absent": [
@@ -43,5 +43,5 @@
     ]
   },
   "notes": "CLOSED: `obsolete_count` reads only `argv[1]` and `argv[2]` of the `char **` main passes it and hands `getopt` (tail's parse_obsolete_option shape). The callers' type and getopt's declaration outrank a record read past its start; `mode_of`, which nothing outside types, is still one.",
-  "probe_id": "a-39398f57e878"
+  "probe_id": "a-4c82a1e8a816"
 }

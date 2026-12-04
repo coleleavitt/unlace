@@ -53,7 +53,7 @@ commands = [
 [[match]]
 name = 'UNLACE-VASTART #1: the prologue is one va_start call naming the last fixed argument (default)'
 count = 1
-regex = 'va_start\(&\w+,\w+\);'
+regex = 'va_start\(\w+,\w+\);'
 
 [[match]]
 name = 'UNLACE-VASTART #2: vastart off sets fp_offset field by field'

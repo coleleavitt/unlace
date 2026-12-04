@@ -1830,7 +1830,11 @@ Three (unlace) escapes hook exactly here; the first two are always on:
   the function: the escape is also declined for a value the function reads as a
   number *anywhere*, which `ActionConstantPtr::apply` collects once per pass from
   the constant snapshot it already takes
-  (`crates/unlace-emit/src/p9_emit/coreaction_render.rs`).
+  (`crates/unlace-emit/src/p9_emit/coreaction_render.rs`). Nor is it taken for
+  a call input the callee's locked input list declares an integer
+  (`coreaction_render.rs (declared_integer_input)`): `posix_memalign(&p, 0x1000,
+  n)` passes a page alignment, and in a PIE whose `.init` is at `0x1000` it
+  printed `(unsigned long)_DT_INIT`, an undefined symbol at link time.
 - **(unlace `blobs`)** The embedded-file escape: a constant equal to the first
   address of an embedded image or archive (chapter 01, `blobs`) skips both the
   pointer-lower-bound rejection and the bit-transitions rejection
@@ -3239,7 +3243,12 @@ The candidate stands only where every Varnode of the value's family is made and
 used the way a float is (`floatreg.rs (only_moved_as_a_float)`): copied,
 joined or cast; stored or loaded through a pointer, unless the function also
 moves integers through it at that width (`protoorder.rs
-(moves_integers_beside)`); computed with by a float op; the result of a call
+(moves_integers_beside)`; a constant other than zero counts as an integer
+unless its bits are a normal float whose shortest decimal has at most six
+significant digits, `protoorder.rs (float_literal_bits)`: x86 has no float
+immediate, so clang -O2 writes `m[0] = 1` beside `m[12] = x` as `movl
+$0x3f800000,(%rdi)`, and that store of `1.0` made `x`, `y` and `z` print
+`unsigned int`); computed with by a float op; the result of a call
 that returns a float; another input in a float register; or handed to a call
 that reads a float there -- by declaration or the type the callee's decompile
 stated -- or that passes the argument in a float-class register and reads it as

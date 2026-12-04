@@ -307,6 +307,7 @@ impl PrintC {
         // type-name chokepoint below reads `self.rt_ctx`.
         self.rt_ctx = RealTypeCtx::for_function(fd, arch, self.out_lang);
         self.named_globals = crate::namedglobals::References::default();
+        self.import_data.clear();
         self.globalref = crate::globalref::plan(
             fd,
             arch,

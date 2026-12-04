@@ -3527,7 +3527,9 @@ funcsym stream:
   function; the name goes through the `symbolnamechars` sanitizer like every name
   the loader mints) and paints it `externref`, so `PrintC::op_load`
   renders the read as the import (`importdata`, chapter [09](09-emission.md)):
-  `return imported_counter;`, `return environ;`, `stdout`. Painting the slot also
+  `return imported_counter;`, `return environ;`, `stdout`. The slot is also a data
+  import slot (`data_import_slots`, as `machodataslots` marks Mach-O's), so a read of
+  its own value is the import's address: `v6 = &stderr;`. Painting the slot also
   lets `ActionDeindirect` bind a call through it (`(*dat_e9f30)()` becomes
   `__cxa_finalize()`), the binding `peimportcall` gives a PE or Mach-O slot. A slot
   whose symbol the image defines is never taken. `dynrelocs` already fills it in and

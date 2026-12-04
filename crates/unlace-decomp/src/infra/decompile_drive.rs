@@ -3584,6 +3584,38 @@ pub const RECOMPILE_STRING_BUILTINS: &str = "#define builtin_memcpy __builtin_me
      static void __attribute__((unused)) builtin_memset64(void *d, unsigned long long v, \
      __SIZE_TYPE__ n) { unsigned long long *p = d; while (n--) *p++ = v; }\n";
 
+/// The recompile prelude's bit and string helpers: the names the printer gives
+/// user ops and p-code ops C has no operator for. Each reads its operand at the
+/// operand's own width, which a macro learns from `sizeof` on a copy (the
+/// operand is evaluated once): `bswap(x)` reverses its bytes, `ctz(x)` counts
+/// trailing zero bits and `LZCOUNT(x)` leading ones, both the width for zero
+/// (`tzcnt`, `lzcnt`), `POPCOUNT(x)` the set bits, `rotl(x, n)` rotates left;
+/// `builtin_strncpy` is the C library's, and `invalidInstructionException()`
+/// is the trap a `ud2` raises.
+pub const RECOMPILE_BIT_BUILTINS: &str = "#define UNLACE_MASK(v) (sizeof(v) >= 8 ? ~0ULL : (1ULL << (sizeof(v) * 8)) - 1)\n\
+     #define bswap(x) __extension__ ({ __auto_type unlace_v_ = (x); (__typeof__(unlace_v_))\
+     (sizeof unlace_v_ == 8 ? __builtin_bswap64((unsigned long long)unlace_v_) \
+     : sizeof unlace_v_ == 4 ? __builtin_bswap32((unsigned int)unlace_v_) \
+     : sizeof unlace_v_ == 2 ? __builtin_bswap16((unsigned short)unlace_v_) \
+     : (unsigned long long)unlace_v_); })\n\
+     #define ctz(x) __extension__ ({ __auto_type unlace_v_ = (x); \
+     unsigned long long unlace_u_ = (unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_); \
+     unlace_u_ ? __builtin_ctzll(unlace_u_) : (int)(sizeof unlace_v_ * 8); })\n\
+     #define LZCOUNT(x) __extension__ ({ __auto_type unlace_v_ = (x); \
+     unsigned long long unlace_u_ = (unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_); \
+     unlace_u_ ? __builtin_clzll(unlace_u_) - (64 - (int)(sizeof unlace_v_ * 8)) \
+     : (int)(sizeof unlace_v_ * 8); })\n\
+     #define POPCOUNT(x) __extension__ ({ __auto_type unlace_v_ = (x); \
+     __builtin_popcountll((unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_)); })\n\
+     #define rotl(x, n) __extension__ ({ __auto_type unlace_v_ = (x); \
+     int unlace_w_ = (int)(sizeof unlace_v_ * 8); int unlace_n_ = (int)((n) % unlace_w_); \
+     unsigned long long unlace_u_ = (unsigned long long)unlace_v_ & UNLACE_MASK(unlace_v_); \
+     (__typeof__(unlace_v_))(unlace_n_ ? ((unlace_u_ << unlace_n_) | (unlace_u_ >> (unlace_w_ - unlace_n_))) \
+     & UNLACE_MASK(unlace_v_) : unlace_u_); })\n\
+     #define builtin_strncpy __builtin_strncpy\n\
+     static __inline__ void *__attribute__((unused)) invalidInstructionException(void) \
+     { __builtin_trap(); return 0; }\n";
+
 /// The recompile prelude's parameter list for a callee whose parameters are
 /// unknown (`callprototypes.rs (unprototyped_declaration)`): `T
 /// name(UNLACE_ANY_ARGS);` takes whatever each call passes. Before C23 that is
@@ -3788,6 +3820,7 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     out.push_str("#ifndef alloca\n#define alloca(n) __builtin_alloca(n)\n#endif\n");
     out.push_str(RECOMPILE_FLOAT_NAMES);
     out.push_str(RECOMPILE_STRING_BUILTINS);
+    out.push_str(RECOMPILE_BIT_BUILTINS);
     out.push_str(RECOMPILE_ANY_ARGS);
     out.push_str(&recompile_pcode_helpers());
     // A vector body calls the Intel or ACLE intrinsics (`_mm_mul_ps`,
@@ -4042,28 +4075,6 @@ pub fn extract_global_objects(arch: &Architecture) -> Vec<GlobalInfo> {
                 aggregate: matches!(decl_type.get_metatype(), TYPE_STRUCT | TYPE_UNION),
                 elem: false,
                 integer: crate::namedglobals::is_integer(decl_type),
-            };
-            if !out.contains(&g) {
-                out.push(g);
-            }
-        }
-    }
-    // (unlace `importdata`) An import the body reads through its slot
-    // (`stderr`) is an object another image defines; the header declares it
-    // at the type the body reads it at, under the slot's address.
-    for (name, slot, types) in print.named_global_references().imports() {
-        use crate::dtype::type_metatype::{TYPE_STRUCT, TYPE_UNION};
-        for ty in types {
-            let g = GlobalInfo {
-                address: slot,
-                name: name.to_string(),
-                declaration: crate::printc::declaration_text(ty, name, rt.clone()),
-                size: i64::from(ty.get_size()),
-                unknown: false,
-                direct: true,
-                aggregate: matches!(ty.get_metatype(), TYPE_STRUCT | TYPE_UNION),
-                elem: false,
-                integer: crate::namedglobals::is_integer(ty),
             };
             if !out.contains(&g) {
                 out.push(g);

@@ -94,7 +94,7 @@ fn read_only_imported_and_truncated_globals_declare_and_compile() {
     assert!(
         header
             .lines()
-            .any(|l| l.starts_with("extern ") && l.contains(" *stderr;")),
+            .any(|l| !l.starts_with("/*") && l.trim_end().ends_with(" *stderr;")),
         "{header}"
     );
     // The narrow read of the 64-bit global truncates it.

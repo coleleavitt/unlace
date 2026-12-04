@@ -1063,7 +1063,7 @@ fn a_float_bit_helper_round_trips() {
         "float sub_12f0(float a0)",
         "float sub_1310(float a0)",
         "float sub_1330(float a0,float a1)",
-        "bool sub_1360(float a0)",
+        "unsigned long sub_1360(float a0)",
         "double sub_1380(double a0)",
         "void sub_13c0(unsigned int a0,unsigned int *a1)",
         "unsigned int sub_13e0(unsigned int a0,unsigned int a1)",

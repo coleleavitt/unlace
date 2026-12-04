@@ -138,8 +138,9 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
   rename(own, c.function);
   const local = new Set([c.function]);
   const symbolsOf = c.unstripped ? (await info(c.unstripped)).symbols : [];
-  for (const callee of new Set(code.match(/\bsub_[0-9a-f]+\b/g) ?? [])) {
-    const addr = parseInt(callee.slice(4), 16);
+  // unlace names an entry `sub_<addr>`, or `nullsub_<addr>` when its body is a bare return.
+  for (const callee of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) {
+    const addr = parseInt(callee.slice(callee.indexOf("_") + 1), 16);
     const sym = symbolsOf.find((s) => s.func && s.addr === addr);
     if (!sym) return { status: "skipped", detail: `calls ${callee}, which has no name to link against` };
     rename(callee, sym.name);
@@ -346,16 +347,16 @@ async function programTest(c: ProgramCase, dir: string, u: ProgramUnit): Promise
   const objcopy: string[] = [];
   const data: string[] = [];
   // Callees from the code; globals from the header, which declares them (a local may be named s_2).
-  for (const name of new Set([...(code.match(/\bsub_[0-9a-f]+\b/g) ?? []), ...(header.match(/\b(?:dat|s)_[0-9a-f]+\b/g) ?? [])])) {
+  for (const name of new Set([...(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? []), ...(header.match(/\b(?:dat|s)_[0-9a-f]+\b/g) ?? [])])) {
     const addr = parseInt(name.slice(name.indexOf("_") + 1), 16);
     const covering = symbols.filter((s) => s.addr <= addr && addr < s.addr + Math.max(s.size, 1) && inObject.has(s.name));
     const sym = covering.find((s) => s.addr === addr) ?? covering[0];
     if (sym) {
       const at = inObject.get(sym.name)!;
-      objcopy.push("--add-symbol", `${name}=${at.section}:0x${(at.value + addr - sym.addr).toString(16)},global,${name.startsWith("sub_") ? "function" : "object"}`);
+      objcopy.push("--add-symbol", `${name}=${at.section}:0x${(at.value + addr - sym.addr).toString(16)},global,${/sub_/.test(name) ? "function" : "object"}`);
       continue;
     }
-    if (name.startsWith("sub_")) return { status: "skipped", detail: `calls ${name}, which no symbol of the program covers` };
+    if (/sub_/.test(name)) return { status: "skipped", detail: `calls ${name}, which no symbol of the program covers` };
     const b = await globalBytes(exe, addr);
     if (!b) return { status: "skipped", detail: `${name} is outside the image` };
     if (b.relocated) return { status: "skipped", detail: `${name} holds a relocated pointer` };

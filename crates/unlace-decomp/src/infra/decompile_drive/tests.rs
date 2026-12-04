@@ -89,6 +89,30 @@ fn the_string_builtins_compile_and_fill_copy_and_compare() {
     builds_and_runs_under_gcc_and_clang("unlace-string-builtins", &source);
 }
 
+/// The bit and string helpers the printer names (`bswap`, `ctz`, `LZCOUNT`,
+/// `POPCOUNT`, `rotl`, `builtin_strncpy`) compile against the prelude and read
+/// each operand at its own width, a negative `int` included, under GCC and
+/// Clang, C89 and C11.
+#[test]
+fn the_bit_helpers_compute_at_the_operand_widths() {
+    let source = format!(
+        "{}\nint check(unsigned int a, unsigned short s, int neg) {{\n  \
+         if (bswap(a) != 0x44332211u || bswap(s) != 0x2211) return 1;\n  \
+         if (bswap(0x1122334455667788ULL) != 0x8877665544332211ULL) return 2;\n  \
+         if (ctz(8u) != 3 || ctz(0u) != 32 || ctz(neg) != 4 || ctz((unsigned char)0) != 8) return 3;\n  \
+         if (LZCOUNT(1u) != 31 || LZCOUNT(0u) != 32 || LZCOUNT(neg) != 0 \
+         || LZCOUNT((unsigned short)1) != 15) return 4;\n  \
+         if (POPCOUNT(neg) != 28 || POPCOUNT((unsigned char)0xff) != 8) return 5;\n  \
+         if (rotl(0x80000001u, 1) != 3u || rotl(0x12345678u, 0x18) != 0x78123456u \
+         || rotl((unsigned char)0x81, 1) != 3) return 6;\n  \
+         {{ char b[8]; builtin_strncpy(b, \"12345\", 6); if (b[4] != '5' || b[5] != 0) return 7; }}\n  \
+         return 0;\n}}\n\
+         int main(void) {{ return check(0x11223344u, 0x1122, -16); }}\n",
+        super::RECOMPILE_BIT_BUILTINS
+    );
+    builds_and_runs_under_gcc_and_clang("unlace-bit-helpers", &source);
+}
+
 /// The functional p-code forms the printer falls back to (`CONCAT31(h,l)`,
 /// `SUB41(x,1)`, `SEXT14(x)`, `CARRY4(x,y)`, ...) compile against the prelude
 /// and compute the p-code op, reading each operand's bits at its own width (a

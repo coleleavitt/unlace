@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
@@ -799,6 +800,9 @@ static void fz_args(const struct fz_input *in, int exact, union fz_val *args) {
   }
 }
 
+/* The stack limit for the next call; 0 keeps the inherited one. */
+static rlim_t fz_stack;
+
 /* A CPU time limit for the call (and ten times as much wall time); 0 lifts it. */
 static void fz_limit(long ms) {
   struct itimerval cpu = { { 0, 0 }, { ms / 1000, (ms % 1000) * 1000 } }, wall = { { 0, 0 }, { ms * 10 / 1000, (ms * 10 % 1000) * 1000 } };
@@ -819,6 +823,12 @@ static void fz_child(int which, const struct fz_input *in, int out_fd, long ms, 
   fz_args(in, 0, args);
   unsigned char *globals = which == 0 ? fz_globals_copy() : 0;
   memset(&ret, 0, sizeof ret);
+  if (fz_stack) {
+    struct rlimit s;
+    getrlimit(RLIMIT_STACK, &s);
+    s.rlim_cur = fz_stack;
+    setrlimit(RLIMIT_STACK, &s);
+  }
   o->phase = 1;
 #ifdef FZ_DIFF
   fz_nblocks = 0;
@@ -1385,6 +1395,12 @@ int main(int argc, char **argv) {
     }
     fz_run(2, &in, ms, ob, fb, &b);
     if (b.timeout) fz_run(2, &in, 5000, ob, fb, &b);
+    /* Recursion the original survives can still exhaust the stack in a build whose frames are larger: such a crash goes away with eight times the stack. */
+    else if (a.phase == 3 && WIFSIGNALED(b.status) && WTERMSIG(b.status) == SIGSEGV) {
+      fz_stack = 64 << 20;
+      fz_run(2, &in, ms, ob, fb, &b);
+      fz_stack = 0;
+    }
     if (!*fz_difference(&a, &b, label, sizeof label)) { same++; fz_free_input(&in); continue; }
     /* The second build of the original decides whether the input's result is defined. */
     fz_run(1, &in, b.timeout ? 5000 : ms, oc, fc, &c);

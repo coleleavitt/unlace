@@ -38,7 +38,9 @@
 // A divergent input is also run through a second build of the original (the other
 // compiler, another -O level); if the two builds of the original disagree, the
 // result depends on something the sanitizers do not see (an uninitialized read)
-// and the input is dropped as unstable.
+// and the input is dropped as unstable. A decompiled function that crashes where the
+// original returns is run again with eight times the stack: recursion as deep as the
+// original's needs more stack when the decompiled function's frames are larger.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

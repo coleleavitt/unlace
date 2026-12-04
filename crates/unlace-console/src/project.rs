@@ -2194,6 +2194,14 @@ fn global_declarations(
             (None, []) if array.is_some() => array.unwrap_or_default(),
             (None, [one]) if array.is_none() => one.to_string(),
             (None, []) => best(&mut decls.iter()).unwrap_or_default(),
+            // One integer object the body stores or reads at two signednesses of its
+            // width (`dat_4014 = a1;` beside `dat_4014 = 0;`): C converts between them.
+            (None, _)
+                if array.is_none()
+                    && direct.iter().all(|g| g.integer && g.size == direct[0].size) =>
+            {
+                best(&mut decls.iter().filter(|(g, _)| g.direct)).unwrap_or_default()
+            }
             (None, _) => {
                 let all: Vec<String> = decls.iter().map(|(g, _)| quote(&g.declaration)).collect();
                 let _ = writeln!(

@@ -100,6 +100,13 @@ fn scalar_global_declarations_keep_conflicting_direct_types_diagnostic() {
         global_declarations(std::slice::from_ref(&result)),
         "extern unsigned int dat_5000;\n"
     );
+    // The same width at the other signedness is the same object, declared the
+    // way the first access names it.
+    result.globals.push(direct("int"));
+    assert_eq!(
+        global_declarations(std::slice::from_ref(&result)),
+        "extern unsigned int dat_5000; /* also used as: int dat_5000 */\n"
+    );
     result.globals.push(direct("float"));
     let declarations = global_declarations(&[result]);
     assert!(!declarations.contains("extern "), "{declarations}");

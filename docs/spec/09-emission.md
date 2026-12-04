@@ -723,6 +723,15 @@ pointee prints as `xunknown4`, upstream's bit copy, and the store keeps
 upstream's text. A float narrower than C's `float` (a half float) has no C type
 to point at and is left alone. This is a correctness fix with no option.
 
+**A negative literal past `INT_MAX` (unlace).** C types an unsuffixed hex,
+octal or binary literal above `INT_MAX` that fits 32 bits as `unsigned int`, and
+negating it keeps it unsigned: gcc torture's divconst-2 `quot * (-0x7fffffffL -
+1L)` printed `a2 * -0x80000000`, which C reads as `a2` times +2^31 once the
+literal is converted to `long`, and the recompiled test aborted. A negative
+constant whose magnitude lies in `0x80000000..=0xffffffff` prints in decimal in
+C (`printc/constants.rs (integer_token)`): `-2147483648` is a signed `long` (or
+`long long`), and converts to `int` with the same value where it meets one.
+
 **A signed read of an unsigned-printing expression (unlace).** The `U` suffix
 `mark_explicit_unsigned` gives a constant makes its whole C expression
 unsigned (`a0 - 1U`), and so does an operand declared `unsigned` or

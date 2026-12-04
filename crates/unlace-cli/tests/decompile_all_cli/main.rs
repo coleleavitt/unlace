@@ -29,6 +29,7 @@ mod floatconststore;
 mod floatreturns;
 mod fmtvastart;
 mod importdatadecl;
+mod intminliteral;
 mod inventory;
 mod jobs_dead_worker;
 mod jobs_decode_lanes;

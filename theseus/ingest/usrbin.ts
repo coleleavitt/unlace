@@ -40,6 +40,12 @@ function language(bytes: Buffer, needed: string): Lang {
 }
 
 const SKIP = new Set(["_DT_INIT", "_DT_FINI", "_init", "_fini", "_start", "deregister_tm_clones", "register_tm_clones", "__do_global_dtors_aux", "frame_dummy"]);
+/**
+ * The bytes from the entry point that hold the C runtime's startup code: _start and crtstuff's
+ * functions up to frame_dummy, which starts at 0xe0 and is too small to be sampled. The program's
+ * own functions can start right after frame_dummy, at 0xe9.
+ */
+const CRT_BYTES = 0xe0;
 
 
 /** The entry point (`e_entry`) of a 64-bit ELF. */
@@ -101,7 +107,10 @@ async function main() {
     // program's, and the references disagree on it (IDA reads deregister_tm_clones' leftover rax
     // as a return).
     const entry = elfEntry(copy);
-    const usable = funcs.filter((f) => f.size >= 48 && !SKIP.has(f.name) && !(parseInt(f.address_hex, 16) - entry >= 0 && parseInt(f.address_hex, 16) - entry < 0x100));
+    const usable = funcs.filter((f) => {
+      const offset = parseInt(f.address_hex, 16) - entry;
+      return f.size >= 48 && !SKIP.has(f.name) && !(offset >= 0 && offset < CRT_BYTES);
+    });
     const buckets = { small: usable.filter((f) => f.size < 256), medium: usable.filter((f) => f.size >= 256 && f.size < 2048), large: usable.filter((f) => f.size >= 2048 && f.size < 32768) };
     const want = FUNCS[b.lang] ?? 12;
     const picked = [

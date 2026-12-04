@@ -182,7 +182,9 @@ impl PrintC {
     /// `((union { __m128d from; double to[2]; }){ .from = v }).to[1]`. A C cast
     /// would convert the value, and GCC and Clang refuse to convert a vector to a
     /// type of another size anyway. Declines a part that is not a whole lane of its
-    /// own size, or whose type is a vector, an array or a function.
+    /// own size, or whose type is a vector, an array, a function or `bool` (whose
+    /// lane bits need not be 0 or 1). On a big-endian vector the low lane is the
+    /// last element.
     pub(super) fn push_vector_lane(
         &mut self,
         fd: &Funcdata,
@@ -243,6 +245,7 @@ impl PrintC {
         let size = fd.vbank().get(output).map_or(0, |v| v.get_size());
         if size <= 0
             || to.get_size() != size
+            || to.get_metatype() == crate::dtype::type_metatype::TYPE_BOOL
             || crate::vectorvote::is_named_opaque(&to)
             || from.get_size() % size != 0
             || offset % size as u64 != 0
@@ -256,6 +259,15 @@ impl PrintC {
             return false;
         }
         let lanes = from.get_size() / size;
+        let mut lane = offset / size as u64;
+        if fd
+            .vbank()
+            .get(input)
+            .and_then(|v| v.get_addr().get_space())
+            .is_some_and(|s| s.is_big_endian())
+        {
+            lane = lanes as u64 - 1 - lane;
+        }
         self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
         self.push_op(&LANE_BITS, Some(op_key(op)));
         self.push_atom(&Atom::syntax(
@@ -264,7 +276,7 @@ impl PrintC {
             crate::printlanguage::SyntaxHighlight::type_color,
         ));
         self.push_vn_ir(fd, arch, input, reader);
-        self.push_constant_ir(offset / size as u64, 4, op);
+        self.push_constant_ir(lane, 4, op);
         true
     }
 

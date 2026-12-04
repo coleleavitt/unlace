@@ -38,7 +38,10 @@ console.error(`${dataset}: ${tool} on ${cases.length} functions of ${byBinary.si
 const t0 = performance.now();
 const jobs = [...byBinary].map(([binary, addrs]) => ({ binary, addresses: [...addrs] }));
 const parallel = Number(arg("--jobs") ?? 4);
+if (!Number.isInteger(parallel) || parallel < 1) throw new Error(`--jobs ${arg("--jobs")}: a positive integer`);
 const seconds = arg("--seconds") ? Number(arg("--seconds")) : undefined;
+// A time limit that is not a number would record every function as failed, and a failed function is not run again.
+if (seconds !== undefined && !(seconds > 0)) throw new Error(`--seconds ${arg("--seconds")}: a positive number`);
 const outputs = tool === "angr" ? await angrReferences(dataset, jobs, { parallel, seconds }) : await retdecReferences(dataset, jobs, { parallel, seconds });
 
 // The manifest is read again (it may have changed while the tool ran); writeManifest sets refs.<tool> from refs/.

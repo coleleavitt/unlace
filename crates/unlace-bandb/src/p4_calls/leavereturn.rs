@@ -230,7 +230,7 @@ fn leave_follows(data: &Funcdata, call: OpId, ret: &Address) -> bool {
     }
     let arch = data.get_arch();
     let mut head = [0u8; 2];
-    if arch.loader_fill(&mut head, &at).is_err() {
+    if !arch.x86_image || arch.loader_fill(&mut head, &at).is_err() {
         return false;
     }
     let Some(len) = direct_call_length(head) else {

@@ -225,8 +225,9 @@ pub fn dedup_by_name(types: &[Rc<Datatype>]) -> Vec<Rc<Datatype>> {
 
 /// ONE type's definition text, the line(s) `render_type_definitions` would give
 /// it in the `.h`: the body for a complete struct/union, the enum block, the
-/// `typedef <base> <name>;` line, and the forward declaration alone for an
-/// incomplete (opaque) composite.
+/// `typedef <base> <name>;` line, and for an incomplete (opaque) composite the
+/// forward declaration, or with a known size its storage-only body
+/// (`unsigned char _opaque[N]`).
 ///
 /// The machine-readable half of the preamble (`unlace decompile-all --json`'s
 /// per-function `types` array), so a consumer reads the recovered layout

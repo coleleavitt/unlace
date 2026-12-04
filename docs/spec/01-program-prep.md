@@ -5171,7 +5171,9 @@ moves.
   `typedef struct FILE FILE; /* opaque */` rather than as a struct with
   invented members. Because the width is known, the exporter follows that
   forward declaration with a storage-only body, `struct re_pattern_buffer {
-  unsigned char _opaque[64]; } __attribute__((aligned(8)));` (chapter 09, §9.7),
+  unsigned char _opaque[64]; } __attribute__((aligned(8)));`
+  (`crates/unlace-emit/src/p9_emit/printc/typedecl.rs
+  (compose_opaque_storage_body)`; chapter 09, §9.7),
   so a local of the type (`regex_t regex;`, printed `re_pattern_buffer preg;`)
   has a size; `DIR`, whose width 1 is a placeholder, keeps the forward
   declaration alone. The names are the bare DWARF spelling (`stat`, not

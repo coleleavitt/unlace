@@ -91,9 +91,14 @@ fn other_pairs_keep_type_order() {
     assert_eq!(order(&vec, &floats), None);
     let wide = f.get_base(32, type_metatype::TYPE_UNKNOWN).unwrap();
     assert_eq!(order(&vec, &wide), None);
-    let bytes = f.get_base(16, type_metatype::TYPE_UNKNOWN).unwrap();
-    let pbytes = f.get_type_pointer(8, Rc::clone(&bytes), 1).unwrap();
-    assert_eq!(order(&vec, &pbytes), None);
+    // A pointer to the vector against a placeholder array of the pointer's size.
+    let pvec = f.get_type_pointer(8, Rc::clone(&vec), 1).unwrap();
+    let bytes8 = f
+        .get_type_array(8, f.get_base(1, type_metatype::TYPE_UNKNOWN).unwrap())
+        .unwrap();
+    assert!(is_placeholder(&bytes8));
+    assert_eq!(order(&pvec, &bytes8), None);
+    assert_eq!(order(&bytes8, &pvec), None);
     assert_eq!(
         type_order(true, &floats, &vec),
         floats.type_order(&vec).unwrap()

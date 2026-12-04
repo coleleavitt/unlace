@@ -347,7 +347,7 @@ async function programTest(c: ProgramCase, dir: string, u: ProgramUnit): Promise
   const data: string[] = [];
   // Callees from the code; globals from the header, which declares them (a local may be named s_2).
   for (const name of new Set([...(code.match(/\bsub_[0-9a-f]+\b/g) ?? []), ...(header.match(/\b(?:dat|s)_[0-9a-f]+\b/g) ?? [])])) {
-    const addr = parseInt(name.slice(4), 16);
+    const addr = parseInt(name.slice(name.indexOf("_") + 1), 16);
     const covering = symbols.filter((s) => s.addr <= addr && addr < s.addr + Math.max(s.size, 1) && inObject.has(s.name));
     const sym = covering.find((s) => s.addr === addr) ?? covering[0];
     if (sym) {

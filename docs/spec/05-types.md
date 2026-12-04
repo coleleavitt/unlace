@@ -3701,7 +3701,7 @@ text, so an `undefined1` access is the same `char` object a `char *` names.
 A constant a few bytes below an object (`xs - 1`) is named on its own,
 `&dat_401f[n]`, as Ghidra names `&DAT_0010401f`.
 
-### A vector value has its intrinsic's type (`vectorvote.rs`, with `ctypes`)
+### (unlace) A vector value has its intrinsic's type (`vectorvote.rs`, with `ctypes`)
 
 A vector user-op (`divpd`, `vfmadd231ps_fma`, a `lanefuse` op) gives each
 operand and its result the Intel or ACLE vector type of its size and element
@@ -3730,21 +3730,27 @@ XML and stage corpora, which pin that vocabulary in `gh275-spillargtrial` and
 Whether `ctypes` is on or off, a vector-typed value is made to read as C:
 
 - `ActionSetCasts` casts an intrinsic argument whose type is not the vector
-  type the intrinsic takes (`vectorvote.rs (argument_cast)`; `castStandard`
+  type the intrinsic takes (`crates/unlace-bandb-core/src/p5_types/vectorvote.rs
+  (argument_cast)`; `castStandard`
   never casts to TYPE_UNKNOWN), and a cast that is the undefined-byte array an
   integer op on the vector's 16 bytes asks for prints as `(unsigned __int128)`
-  (`printc/casts.rs (vector_bits_view)`), as no C cast names an array.
+  (`crates/unlace-emit/src/p9_emit/printc/casts.rs (vector_bits_view)`), as no
+  C cast names an array.
 - An integer form whose result has a vector type (`CONCAT88`, `ZEXT816`, `^`,
   a 16-byte constant) prints with a cast to it, `(__m128d)CONCAT88(..)`
-  (`vectorvote.rs (integer_form_result)`, opened by `push_word_result_open`).
+  (`crates/unlace-bandb-core/src/p5_types/vectorvote.rs (integer_form_result)`,
+  opened by `crates/unlace-emit/src/p9_emit/printc/expr.rs
+  (push_word_result_open)`).
 - A SUBPIECE that takes one whole lane of a vector, directly or as
   `SUB168((unsigned __int128)v >> 0x40,0)`, reads the lane's bits through a
   union, `((union { __m128d from; double to[2]; }){ .from = v }).to[1]`
-  (`printc/casts.rs (push_vector_lane)`). A cast would convert the value, and
+  (`crates/unlace-emit/src/p9_emit/printc/casts.rs (push_vector_lane)`). A cast
+  would convert the value, and
   GCC and Clang refuse to convert a vector to a type of another size.
 - A vector type keeps its name in a declaration, and as an Intel pointee it is
   the unaligned, aliasing type the same headers declare, `__m128_u *`
-  (`langc.rs (relabel)`). `realtypes` spelled a pointer to it `void *`, and
+  (`crates/unlace-emit/src/p9_emit/langc.rs (relabel)`). `realtypes` spelled a
+  pointer to it `void *`, and
   `__m128 *` would promise the 16-byte alignment the recompiled load then
   faults on when the program reads vectors from a `float` array.
 

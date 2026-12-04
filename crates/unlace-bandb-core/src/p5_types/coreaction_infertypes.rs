@@ -841,7 +841,15 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
             }
         });
     }
-    if weighted && let Some(best) = crate::lvarvote::weighted_pick(&votes) {
+    // The vector rule holds over the vote too: the placeholder array a 16-byte
+    // LOAD asks for is no type the value has.
+    if weighted
+        && let Some(best) = crate::lvarvote::weighted_pick(&votes)
+        && !(vector_types
+            && ct.as_ref().is_some_and(|cur| {
+                crate::vectorvote::order(cur, &best) == Some(std::cmp::Ordering::Less)
+            }))
+    {
         ct = Some(best);
     }
     // C++ throws on a null local type; a live Varnode always has a def or a

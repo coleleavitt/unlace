@@ -586,7 +586,7 @@ async function build(job: Job): Promise<Built> {
     if (!(await strip(exe, join(work, "stripped")))) return { skip: "strip" };
     // In place by rename, so a reader of the dataset (a run, a Ghidra import) never sees half a file;
     // a program built anew drops its references.
-    if (place(join(work, "stripped"), files.binary)) for (const tool of ["ida", "ghidra"]) rmSync(join(ds, "refs", `${job.name}.${tool}.json`), { force: true });
+    if (place(join(work, "stripped"), files.binary)) for (const tool of ["ida", "ghidra", "angr", "retdec"]) rmSync(join(ds, "refs", `${job.name}.${tool}.json`), { force: true });
     place(object, files.object);
     place(exe, files.unstripped);
     place(join(work, "expected"), files.expected);

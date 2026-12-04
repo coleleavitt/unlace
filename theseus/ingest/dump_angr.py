@@ -90,6 +90,11 @@ for a, start in zip(todo, starts):
             text = dec.codegen.text if dec.codegen and dec.codegen.text else "// decompile failed: no code output"
     except TimeLimit:
         text = f"// decompile failed: time limit of {args.seconds:g} s"
+    except KeyboardInterrupt:
+        # Interrupted, not failed: the next run decompiles the function again.
+        del out[a]
+        save()
+        raise
     except Exception as e:
         text = f"// decompile failed: {type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")
     out[a] = text

@@ -40,6 +40,7 @@ fn is_runtime_table(name: &str) -> bool {
         ".pdata",
         ".xdata",
         ".reloc",
+        ".relro_padding",
         ".tls",
         "__got",
         "__la_symbol_ptr",

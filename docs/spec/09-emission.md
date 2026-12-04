@@ -5012,8 +5012,11 @@ zero-filled data is a place a program object can live; code is not, a TLS
 template is not (its addresses are offsets, not run-time locations), and
 neither are the tables the toolchain and the run-time loader own even when
 their kind says data — `.got`, `.plt`, `.eh_frame`, `.gcc_except_table`,
-`.interp`, `.dynamic`, the PE import/export/exception/relocation directories,
-the Mach-O symbol-pointer and unwind sections. The merged ranges reach the
+`.interp`, `.dynamic`, lld's `.relro_padding` (the zero-filled tail it pads
+the RELRO segment to a page with, where an integer argument such as curl's
+option `0x2712` would otherwise name a global), the PE
+import/export/exception/relocation directories, the Mach-O symbol-pointer and
+unwind sections. The merged ranges reach the
 engine as `infra/architecture.rs (Architecture::globalref_ranges)`, installed by
 the object bootstrap beside the `litpoolconst` ranges; every path without a
 section table leaves them empty, so the rule is inert for the XML datatest

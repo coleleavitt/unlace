@@ -305,6 +305,7 @@ fn stored_word(
     };
     let off = v.get_offset();
     if !v.is_constant()
+        || spelled_in_pic(fd, arch, op, off)
         || v.is_type_lock()
         || v.get_size() != spc.get_addr_size() as i32
         || !matches!(
@@ -335,6 +336,38 @@ fn stored_word(
         }
         _ => false,
     }
+}
+
+/// Does the x86-64 instruction `op` came from spell `off` outright, in a
+/// position-independent image? Such code reaches its own data RIP-relative
+/// (`lea 0x2eb5(%rip),%rax` encodes the distance, not the address), so a
+/// constant an instruction encodes as an immediate or a displacement is a
+/// number however near the data it lands: Stanford's `seed = 74755L` is
+/// `movq $0x12403,seed(%rip)`, and gcc torture pr60822's `p->b` at byte
+/// 800000 of a structure is `mov 0xc3500(%rdi),%eax`, both inside a large
+/// `.bss`. A constant another instruction computed reaches `op` without its
+/// bytes, and the bytes do not decide it.
+fn spelled_in_pic(fd: &Funcdata, arch: &Architecture, op: OpId, off: u64) -> bool {
+    let Ok(word) = u32::try_from(off) else {
+        return false;
+    };
+    if !arch.image_pic_x86_64 {
+        return false;
+    }
+    let Some(addr) = fd.obank().get(op).map(|o| o.get_addr().clone()) else {
+        return false;
+    };
+    let mut bytes = [0u8; 15];
+    let read = {
+        let loader_rc = arch.translate().loader_rc();
+        let mut loader = loader_rc.borrow_mut();
+        loader.load_fill(&mut bytes, &addr).is_ok()
+    };
+    if !read {
+        return false;
+    }
+    let needle = word.to_le_bytes();
+    bytes.windows(4).any(|w| w == needle)
 }
 
 /// How far past an object's start [`Plan::decide_end_pointer`] reads a compared
@@ -695,7 +728,7 @@ impl Plan {
         op: OpId,
         off: uintb,
     ) -> Option<u64> {
-        if !self.on || !self.sums.contains(&vn) {
+        if !self.on || !self.sums.contains(&vn) || spelled_in_pic(fd, arch, op, off) {
             return None;
         }
         let ptr = added_base_pointer(fd, vn, op)?;

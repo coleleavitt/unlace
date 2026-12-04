@@ -459,6 +459,11 @@ pub struct Architecture {
     /// `load file` and the target gate of `option spsolve`.  The XML
     /// `<binaryimage>` bootstrap never sets it.
     pub image_elf: bool,
+    /// (unlace `globalref`) Is the image an x86-64 ELF linked position
+    /// independent (`ET_DYN`)?  Its code reaches its own data RIP-relative, so
+    /// a constant an instruction spells outright is a number, never an address
+    /// in the image.  Written once at `load file`.
+    pub image_pic_x86_64: bool,
     /// (unlace) Is the image an Apple container (Mach-O, fat Mach-O or a dyld
     /// shared cache)?  A FACT, not an option: written once at `load file` and
     /// the target gate of `option chkstkdarwin`.  The XML `<binaryimage>`
@@ -1159,6 +1164,7 @@ impl Architecture {
             image_os_userland: false, // (unlace) a load-time fact; set by the console's `load file`
             image_linux_elf: false,   // (unlace) a load-time fact; set by the console's `load file`
             image_elf: false,         // (unlace) a load-time fact; set by the console's `load file`
+            image_pic_x86_64: false,  // (unlace) a load-time fact; set by the console's `load file`
             image_apple: false,       // (unlace) a load-time fact; set by the console's `load file`
 
             dwarf_reg_locals: std::collections::BTreeMap::new(),

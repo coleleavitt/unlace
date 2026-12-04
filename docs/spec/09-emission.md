@@ -5087,7 +5087,12 @@ integer type, `*a6 = (unsigned long)&dat_39800;`, so the stored word keeps its
 type and value (`Plan::decide_stored_word`). The object is declared like a
 `void *` use, or at the type a pointer reader of the same address names. A copy
 into a register or a local is not such a store, since the value may go on to
-arithmetic there. The same holds for an argument to a callee whose prototype
+arithmetic there. In a position-independent x86-64 image (`Architecture::
+image_pic_x86_64`) a constant the instruction spells outright, as an immediate
+or a displacement, is a number (`globalref.rs (spelled_in_pic)`): the code
+reaches its own data RIP-relative, and Stanford's `seed = 74755L`
+(`movq $0x12403,seed(%rip)`) would otherwise name a `.bss` object. The same
+holds for an argument to a callee whose prototype
 nothing states (`isPointer`'s CALL arm): its recovered parameter is an integer
 only because the callee's own recovery saw a register, and gcc's `wrap(&G, ..)`
 printed `sub_1169(a0,0x4018)`, a number a recompiled PIE passes unrelocated;

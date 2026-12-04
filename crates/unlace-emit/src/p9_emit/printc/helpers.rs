@@ -94,13 +94,47 @@ pub(super) fn import_slot_address(
         || v.get_size() as u32 != space.get_addr_size()
         || reader.get_out() == Some(vn)
         || integer_only_operator(reader.code())
-        || !crate::objcrettype::holds_loaded_value(fd, vn, 8)
+        || !holds_entry_value(fd, vn)
     {
         return None;
     }
     fd.get_arch()
         .query_function(v.get_addr())
         .map(|(name, _, _)| name)
+}
+
+/// Is `vn` the slot's value at entry, carried only across calls (`INDIRECT`)
+/// and joins (`MULTIEQUAL`)? Followed without a depth bound: gcc -O3 hoists
+/// `&stderr` out of a loop whose calls each carry the slot, and the read after
+/// the loop is a dozen INDIRECTs from the entry value.
+fn holds_entry_value(fd: &Funcdata, vn: VarnodeId) -> bool {
+    let mut todo = vec![vn];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(v) = todo.pop() {
+        if !seen.insert(v) {
+            continue;
+        }
+        if seen.len() > 4096 {
+            return false;
+        }
+        let Some(node) = fd.vbank().get(v) else {
+            return false;
+        };
+        if !node.is_written() {
+            continue;
+        }
+        let Some(def) = node.get_def().and_then(|d| fd.obank().get(d)) else {
+            return false;
+        };
+        match def.code() {
+            OpCode::CPUI_INDIRECT => todo.extend(def.get_in(0)),
+            OpCode::CPUI_MULTIEQUAL => {
+                todo.extend((0..def.num_input()).filter_map(|k| def.get_in(k)))
+            }
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// An operator whose C spelling rejects a pointer operand.

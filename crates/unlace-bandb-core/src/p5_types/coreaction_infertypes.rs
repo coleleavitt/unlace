@@ -834,7 +834,8 @@ fn call_output_type_local(data: &Funcdata, op: OpId, opcode: OpCode) -> Option<R
             .or_else(|| crate::callrettype::stated_return_type(data, op, fc))
             .or_else(|| crate::swiftinfer::pair_output_type(data, op))
             .or_else(|| crate::narrowret::stated_type(data, op, fc, size))
-            .or_else(|| crate::floatreg::jump_result_type(data, op, size));
+            .or_else(|| crate::floatreg::jump_result_type(data, op, size))
+            .or_else(|| crate::floatreg::abi_float_call_output(data, op, fc, size));
     }
     let ct = proto.get_output_type()?;
     if ct.get_metatype() == type_metatype::TYPE_VOID {

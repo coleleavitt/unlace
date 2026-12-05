@@ -1094,6 +1094,44 @@ fn call_returns_a_float(data: &Funcdata, op: crate::context::OpId) -> bool {
     }
 }
 
+/// (unlace) A value an x86-64 call leaves in an SSE register is a float of its
+/// width, as [`abi_float_input`] types the function's own and
+/// [`abi_float_argument`] its arguments: `mulsd %xmm0,%xmm0; ret` called as
+/// `sqr(x) + sqr(y)` has an output in `xmm0`, and with the callee not
+/// recovered (`decompile-project --addr` decompiles one function) the output
+/// had no type, so the sum printed `(double)sub_1169(a0)`, a conversion by
+/// value of what the callee returned, beside `extern unsigned long
+/// sub_1169(double)`. A callee whose output is declared, or whose own recovery
+/// stated a return (`callrettype`), types the call itself.
+#[doc(hidden)]
+pub fn abi_float_call_output(
+    data: &Funcdata,
+    op: crate::context::OpId,
+    fc: &crate::fspec::FuncCallSpecs,
+    size: int4,
+) -> Option<Rc<Datatype>> {
+    if !data.get_arch().x86_64_image || !matches!(size, 4 | 8) {
+        return None;
+    }
+    let o = data.obank().get(op)?;
+    if !matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND) {
+        return None;
+    }
+    let node = data.vbank().get(o.get_out()?)?;
+    let proto = fc.proto();
+    if node.is_type_lock()
+        || proto.is_output_locked()
+        || !proto.has_model()
+        || !float_class(data, proto.model().output_list(), node)
+    {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, type_metatype::TYPE_FLOAT)
+        .ok()
+}
+
 /// The type an import stub's jump through its slot hands back: the stub's own
 /// return, when that is a float -- declared (`double strtod(..)`) or the float
 /// its register makes it -- and the stub returns the jump's result.  Otherwise

@@ -183,7 +183,7 @@ declare_hooks! {
     /// `sharedpush::declared_arm_shares`.
     sharedpush_declared_arm_shares: fn(&Funcdata, OpId, OpId, VarnodeId, &ParamTrial) -> bool;
     /// `spillargtrial::store_is_caller_save_spill`.
-    spillargtrial_store_is_caller_save_spill: fn(&Funcdata, OpId, VarnodeId, OpId) -> bool;
+    spillargtrial_store_is_caller_save_spill: fn(&Funcdata, OpId, VarnodeId, OpId, VarnodeId) -> bool;
     /// `calleedeadarg::reads_register_on_entry`: does the body of the direct callee
     /// of the CALL read the register before writing it?
     spillargtrial_callee_reads_register: fn(&Funcdata, OpId, &Address, int4) -> bool;

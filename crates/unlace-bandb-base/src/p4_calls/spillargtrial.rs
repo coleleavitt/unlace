@@ -318,23 +318,10 @@ fn sse_argument_register(data: &Funcdata, vn: VarnodeId) -> Option<(unlace_base:
         return None;
     }
     let list = proto.model().input_opt()?;
-    // The walked value is often a temporary copy of the register's.
-    let mut cur = vn;
-    for _ in 0..8 {
-        let v = data.vbank().get(cur)?;
-        if list
-            .find_entry(v.get_addr(), v.get_size(), true)
-            .is_some_and(|i| list.get_entry()[i].get_type() == type_class::TYPECLASS_FLOAT)
-        {
-            return Some((v.get_addr().clone(), v.get_size()));
-        }
-        let def = v.get_def().and_then(|d| data.obank().get(d))?;
-        match (def.code(), def.get_in(0)) {
-            (OpCode::CPUI_COPY, Some(src)) => cur = src,
-            _ => return None,
-        }
-    }
-    None
+    let v = data.vbank().get(vn)?;
+    list.find_entry(v.get_addr(), v.get_size(), true)
+        .is_some_and(|i| list.get_entry()[i].get_type() == type_class::TYPECLASS_FLOAT)
+        .then(|| (v.get_addr().clone(), v.get_size()))
 }
 
 /// Should `only_op_use` tolerate this `CPUI_STORE` descendant of a trial Varnode?
@@ -347,32 +334,18 @@ pub fn store_is_caller_save_spill(
     store_op: OpId,
     vn: VarnodeId,
     call: OpId,
+    trial_vn: VarnodeId,
 ) -> bool {
     let level = data
         .get_arch()
         .unlace_options
         .get::<crate::spillargtrial::SpillArgTrial>()
         .0;
-    let sse = if level <= LEVEL_OFF && std::env::var_os("UNLACE_NOSPILL").is_none() {
-        sse_argument_register(data, vn)
-    } else {
-        None
-    };
-    if std::env::var_os("UNLACE_RETREC_TRACE").is_some() {
-        eprintln!(
-            "spill {} vn {:?} sse {:?} reads {:?}",
-            data.get_name(),
-            vn,
-            sse.as_ref().map(|(a, s)| (a.get_offset(), *s)),
-            sse.as_ref().map(|(a, s)| (data.hooks().spillargtrial_callee_reads_register)(
-                data, call, a, *s
-            ))
-        );
-    }
     let level = if level <= LEVEL_OFF
-        && sse.is_some_and(|(a, size)| {
+        && sse_argument_register(data, trial_vn).is_some_and(|(a, size)| {
             (data.hooks().spillargtrial_callee_reads_register)(data, call, &a, size)
-        }) {
+        })
+    {
         LEVEL_RELOAD
     } else {
         level

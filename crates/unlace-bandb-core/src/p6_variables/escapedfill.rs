@@ -251,6 +251,9 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         let count = (end - start) as int4;
         let at: uintb = space.wrap_offset(start as uintb);
         if !state.covers(at, count) {
+            if dbg {
+                eprintln!("EF not covered at={at:x} count={count}");
+            }
             continue;
         }
         let hints = state.hints_mut();
@@ -262,6 +265,11 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             .filter(|h| overlaps(h))
             .any(|h| !replaceable(h, start, end))
         {
+            if dbg {
+                for h in hints.iter().filter(|h| overlaps(h)) {
+                    eprintln!("EF hint {} {} {:?} flags={} ok={}", h.sstart, h.size, h.range_type, h.flags, replaceable(h, start, end));
+                }
+            }
             continue;
         }
         let Ok(array) = types.get_type_array(count, Rc::clone(&byte)) else {

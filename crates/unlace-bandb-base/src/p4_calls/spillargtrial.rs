@@ -311,9 +311,6 @@ fn sse_argument_register(data: &Funcdata, vn: VarnodeId) -> bool {
     if !data.get_arch().x86_64_image {
         return false;
     }
-    let Some(v) = data.vbank().get(vn) else {
-        return false;
-    };
     let proto = data.get_func_proto();
     if !proto.has_model() {
         return false;
@@ -321,8 +318,27 @@ fn sse_argument_register(data: &Funcdata, vn: VarnodeId) -> bool {
     let Some(list) = proto.model().input_opt() else {
         return false;
     };
-    list.find_entry(v.get_addr(), v.get_size(), true)
-        .is_some_and(|i| list.get_entry()[i].get_type() == type_class::TYPECLASS_FLOAT)
+    // The walked value is often a temporary copy of the register's.
+    let mut cur = vn;
+    for _ in 0..8 {
+        let Some(v) = data.vbank().get(cur) else {
+            return false;
+        };
+        if list
+            .find_entry(v.get_addr(), v.get_size(), true)
+            .is_some_and(|i| list.get_entry()[i].get_type() == type_class::TYPECLASS_FLOAT)
+        {
+            return true;
+        }
+        let Some(def) = v.get_def().and_then(|d| data.obank().get(d)) else {
+            return false;
+        };
+        match (def.code(), def.get_in(0)) {
+            (OpCode::CPUI_COPY, Some(src)) => cur = src,
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Should `only_op_use` tolerate this `CPUI_STORE` descendant of a trial Varnode?

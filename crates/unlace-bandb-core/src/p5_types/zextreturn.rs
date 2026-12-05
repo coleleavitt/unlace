@@ -70,7 +70,7 @@ pub fn unsigned_trim(
 /// unsigned whatever the type fold made of it, and a narrow unsigned type reads
 /// it as the binary's callers do.
 fn explicit_narrow_zext(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
-    if !data.get_arch().x86_image {
+    if !data.get_arch().x86_image || !(1..=2).contains(&size) {
         return false;
     }
     let mut cur = vn;

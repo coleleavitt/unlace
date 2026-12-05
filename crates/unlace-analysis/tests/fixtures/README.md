@@ -3771,3 +3771,14 @@ runtime: `thrower` throws an `Err`, a `Derived` and an `int` through `_CxxThrowE
 `catcher` has one try with `catch (Err &)`, `catch (Base &)` and `catch (...)` funclets under
 `__CxxFrameHandler3`, and `rethrower`'s catch funclet rethrows. Used by the
 `entry::unlace_msvceh` unit test.
+
+## escapedfill
+
+`escapedfill_gcc_O2_x86_64` and `escapedfill_clang_O0_x86_64` are built from `escapedfill_x86_64.c`
+(`gcc -O2 -fstack-protector-strong` and `clang -O0 -fstack-protector-all`, then `strip -s`; gcc 15.2.0,
+clang 18.1.3, glibc 2.43), SHA-256 `3bc44bd8089051fe5818065333d10c6c7d31363ec9f63013ff43a4e03036aec5` (gcc) and `df7877bb96657ae743d367158b9de9b58c4f4a52b32c0a0ad9b0f5600eb03a14` (clang). Each is a stripped x86-64 PIE
+with a `main` that calls `fill_ten` (ten bytes stored into a 100-byte buffer whose address goes to a callee),
+`fill_inner` (four bytes stored after an 8-byte head of a record whose address goes to the callee), `pick`,
+`leak_ret` (hand-written assembly: a `char` return written over the `rax` a canary check compared, as clang 22
+-O0 leaves it) and `die_after` (a canary prologue and no check, since it ends in `exit`). Read by
+`unlace-cli/tests/decompile_all_cli/escapedfill.rs` (`escapedfill`, `stackguard`).

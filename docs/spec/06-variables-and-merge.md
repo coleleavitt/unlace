@@ -2335,6 +2335,40 @@ moves. The implementation is
 `crates/unlace-bandb-core/src/p6_variables/stackstruct.rs`.
 
 
+**Frame bytes only a call reaches (unlace `escapedfill`, always on).** A frame address
+handed to a callee names an object whose length the function never states. The
+hints of the slots the function itself touched say how far it got, and the default
+layout makes a local of each: `g(&v1)` with `v2` and `v3` stored after it prints three
+variables, a C compiler may place them anywhere, and the callee reads the bytes
+after the first from whatever follows it. `crates/unlace-bandb-core/src/p6_variables/escapedfill.rs`
+runs in `restructure_varnode` just before `stackstruct` and lays one array over the
+address (`char v1 [104]`; its elements are the unknown byte, so a wider access
+prints as one cast access, `*(unsigned long *)v1 = …`, not as per-byte copies).
+
+The evidence is about each slot's own flow, never adjacency. A *slot* is a frame
+varnode some real operation writes or reads. It is the function's *own value* when
+an operation writes it and another operation (looking through `INDIRECT` and
+`MULTIEQUAL`, as `storereach.rs (is_read)` does) reads the value back; a slot that is only
+written, or only read as what a call defined, can reach the callee only through the
+escaped address, so it belongs to that object. The object starts at a frame address
+with no index that is a direct `CALL`/`CALLIND` argument and ends at the first of the
+next address-taken base, the first slot that is the function's own value, and the
+end of the local frame (the part of it the local scope covers). It is laid out
+only when at least one such slot sits after the first, the region is at most 4096
+bytes, and every slot and hint inside it is plain integer or unknown storage; a
+type lock, shared storage, a float, a pointer, a composite, an indexed open range, a
+hint that starts before the object, a slot that crosses its end, or the first slot
+itself being the function's own value declines it and the default layout stays. The
+first layout waits until type propagation has settled, as `stackstruct` does, and later
+passes keep it (`Funcdata::filled_frame_arrays`, kept across `clear`).
+
+This is not `callarrayextent`: that option sizes an array of integers from a declared
+pointer parameter and needs a read of a call's `INDIRECT`; this pass needs no
+prototype and takes the stores too. Measured against `theseus/loop-main` over gcc torture
+and LLVM SingleSource it gains 43 functions and loses none (`pr88693`
+`bar`/`baz`, `pr22141` `f6`, `pr89369` `baz`, `pr51877` `foo`, ...). Pinned by
+`crates/unlace-cli/tests/decompile_all_cli/escapedfill.rs`.
+
 **An indexed array's extent (unlace `arrayextent`, default `on`).** The [0,3]
 floor is all upstream knows about an indexed base whose guard the value-set
 refinement could not lock, and the refinement fails on ordinary loops: one that

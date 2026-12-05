@@ -2,7 +2,8 @@
  * stack-protector canary that a narrow return leaves in the return register.
  * gcc -O2 -fstack-protector-strong -o escapedfill_gcc_O2_x86_64 escapedfill_x86_64.c
  * clang -O0 -fstack-protector-all -o escapedfill_clang_O0_x86_64 escapedfill_x86_64.c
- * strip -s each binary, so the functions are the unnamed sub_ ones a stripped program has
+ * strip -s each binary, so the functions are the unnamed sub_ ones a stripped program has.
+ * gcc 15.2.0 (Ubuntu), clang 18.1.3, glibc 2.43. read by unlace-cli/tests/decompile_all_cli/escapedfill.rs
  */
 extern int puts(const char *);
 

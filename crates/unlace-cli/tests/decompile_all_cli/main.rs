@@ -25,6 +25,7 @@ mod bejoin;
 mod callrettype;
 mod constentryarg;
 mod elemptr;
+mod escapedfill;
 mod float_roundtrip;
 mod floatconststore;
 mod floatreturns;

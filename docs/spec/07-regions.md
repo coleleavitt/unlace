@@ -368,6 +368,31 @@ wrong is asymmetric by design: a missed canary just leaves the check in the
 output (the upstream rendering), while a false match would delete live code —
 hence the both-operands-derive rule and the handler-call gate.
 
+**A canary value left in the code (unlace, with `stackguard`).** Two shapes keep a read
+of `fs:0x28` in the C after the strip, and an `fs_offset` pseudo-variable nothing initializes
+turns that read into a crash.
+
+- *A canary byte in the return value.* clang -O0 reloads the canary into `rax` to
+  compare it, then writes a narrow return value into `al`; the rest of `rax` is the
+  reloaded canary, so the return reads `(canary & ~0xff) | v`. After the strip
+  (`stackguard.rs (zero_canary_leaks)`) every use of a canary value that is neither a
+  further canary compare nor a carry-on (a copy, cast, extension, zero-offset
+  piece, a call's `INDIRECT`, or a merge whose every input is canary) takes zero in
+  its place. Those bytes are unspecified by the function, so zero stands for them;
+  a merge with a non-canary value (a loop variable that shares the register) is not
+  followed, so real data is never zeroed. The return then reads `v` alone and the
+  return type narrows to what the register holds.
+- *A canary init no check reads.* A function that ends in a call that never
+  returns has no epilogue compare, so nothing strips the prologue's
+  `slot = *(fs:0x28)`. When the action finds no compare to strip it looks for
+  `FS_OFFSET + 0x28` loads whose value reaches only copies, casts, call
+  carry-overs and merges (`stackguard.rs (release_unread_canary_inits)`) and releases the
+  slots they fill exactly as a stripped check does, so dead-code removes the store
+  and the load. A load some other operation reads is untouched.
+
+Pinned by `crates/unlace-cli/tests/decompile_all_cli/escapedfill.rs`
+(`a_narrow_return_does_not_carry_the_canary`, `an_unread_canary_init_is_not_printed`).
+
 ## 7.4 unlace passes at the region tier: securitycheck (angr)
 
 The folder's second scheduled, output-changing pass:

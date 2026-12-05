@@ -582,8 +582,8 @@ Three tiers:
 | a local takes the most specific type one stray use proposes | [`lvarvote`](#lvarvote----on--off-default-off) |
 | a call result declared long and dereferenced as *(T *)(v1 + k) | [`ptrfromlocal`](#ptrfromlocal----on--off-default-off) |
 | a pointer loaded from a structure is declared long and cast at every use | [`ptrfromlocal`](#ptrfromlocal----on--off-default-off) |
-| a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast | [`ptrfromscaled`](#ptrfromscaled----on--off-default-off) |
-| a[i] over a 4 byte array prints as a byte offset on an -O2 loop | [`ptrfromscaled`](#ptrfromscaled----on--off-default-off) |
+| a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast | [`ptrfromscaled`](#ptrfromscaled----on--off-default-on) |
+| a[i] over a 4 byte array prints as a byte offset on an -O2 loop | [`ptrfromscaled`](#ptrfromscaled----on--off-default-on) |
 | a string parameter is declared unsigned long and every call site passes it to strlen or printf | [`charptr`](#charptr----on--off-default-off) |
 | a buffer indexed one byte at a time is declared void * | [`charptr`](#charptr----on--off-default-off) |
 | two functions take the same string and one says char * and the other unsigned long | [`charptr`](#charptr----on--off-default-off) |
@@ -682,6 +682,9 @@ Three tiers:
 | field stores into a fresh go allocation render as offset arithmetic on an integer local | [`gonewtype`](#gonewtype----on--off-default-on) |
 | harvested go record types visible at interface conversions but never on allocations | [`gonewtype`](#gonewtype----on--off-default-on) |
 | go allocation sites cast their result at every use instead of declaring the named pointer | [`gonewtype`](#gonewtype----on--off-default-on) |
+| go map lookup result prints as an untyped integer or a char array cast | [`gomaptypes`](#gomaptypes----on--off-default-off) |
+| go map store through mapassign writes at an offset from an undefined result | [`gomaptypes`](#gomaptypes----on--off-default-off) |
+| a go map of structs reads its element with raw offset arithmetic | [`gomaptypes`](#gomaptypes----on--off-default-off) |
 | every pointer store in a go function wrapped in if (writeBarrier flag) with a gcWriteBarrier call | [`gowritebarrier`](#gowritebarrier----off--auto--always-default-auto-destructive-opt-in) |
 | stores through an undefined local after a gcWriteBarrier call because the thunk's buffer register is not modeled | [`gowritebarrier`](#gowritebarrier----off--auto--always-default-auto-destructive-opt-in) |
 | go output doubled in size by GC bookkeeping diamonds | [`gowritebarrier`](#gowritebarrier----off--auto--always-default-auto-destructive-opt-in) |
@@ -824,8 +827,8 @@ Three tiers:
 | a sum or difference whose low bits are known from a mask prints with a wider non-zero mask than its known bits allow | [`nzmknown`](#nzmknown----on--off-default-off) |
 | a shift or mask keeps a bit that a known-zero input bit has already cleared | [`nzmknown`](#nzmknown----on--off-default-off) |
 | a rule that tests a non-zero mask misses a fold that the known bits prove | [`nzmknown`](#nzmknown----on--off-default-off) |
-| a variable that is dereferenced as a pointer is declared as a plain integer after a copy | [`copyaddrarith`](#copyaddrarith----on--off-default-off) |
-| a scalar computed by shifts or masks is merged into a variable used as a load address | [`copyaddrarith`](#copyaddrarith----on--off-default-off) |
+| a variable that is dereferenced as a pointer is declared as a plain integer after a copy | [`copyaddrarith`](#copyaddrarith----on--off-default-on) |
+| a scalar computed by shifts or masks is merged into a variable used as a load address | [`copyaddrarith`](#copyaddrarith----on--off-default-on) |
 | rule pools spend most of their time re-testing ops nothing changed | [`dirtypool`](#dirtypool----on--off-default-off) |
 | a large function's simplification repeats full sweeps for a handful of rewrites | [`dirtypool`](#dirtypool----on--off-default-off) |
 | a call to IsDebuggerPresent or ptrace prints as an ordinary call with nothing to say it is a debugger probe | [`antidebug`](#antidebug----off--warn-default-off) |
@@ -3041,13 +3044,13 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P5/type-propagation · unlace · type-inference · unlace-ptrfromlocal
 - **Example:** `option ptrfromlocal on`
 
-### `ptrfromscaled` -- on | off, default `off`
+### `ptrfromscaled` -- on | off, default `on`
 
 - **Symptoms:** a pointer parameter indexed by a shifted or scaled value prints as long and every access is cast; a[i] over a 4 byte array prints as a byte offset on an -O2 loop.
 - **What it does:** Let the parameter pointer walk (ptrfromuse) pass through an INT_ADD whose variable addend is a scaled index: INT_LEFT(x, c) with 0 < c < 64, or INT_MULT(x, k) with k above 1. Then base + (i << 2) and base + i * 24 are subscripts of base, so the walk reaches the LOAD or STORE the sum feeds and can offer the void * candidate. Upstream treats a variable addend as neutral and never sees that use.
-- **When to flip:** Turn on for -O2 code where a pointer parameter is indexed by a scaled value and prints as long (a[i] over a 4 or 8 byte element, or s[i].b over a struct array). Leave off to keep the walk unchanged. Measure on a decbench sweep before a default decision.
+- **When to flip:** On by default: -O2 code where a pointer parameter is indexed by a scaled value prints it as a pointer (a[i] over a 4 or 8 byte element, or a void * with the offset arithmetic over a struct array) instead of as long with every access cast. Measured on the 16,026 torture and LLVM functions: 733 print differently and none changes its exec result. Flip OFF to keep the walk unchanged.
 - **Where / provenance:** P5/type-propagation · unlace · type-inference · unlace-ptrfromscaled
-- **Example:** `option ptrfromscaled on`
+- **Example:** `option ptrfromscaled off`
 
 ### `charptr` -- on | off, default `off`
 
@@ -3248,6 +3251,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** On by default: every escaping Go allocation declares its result as a pointer to the program's own named record (`main.Point *p = runtime.newobject(&type:main.Point)`) and downstream field accesses render by name instead of offset arithmetic. Flip off to compare against the untyped rendering (triaging a suspect field layout back to the descriptor walk) or to let structsynth re-derive the layout from accesses alone. Non-Go binaries are byte-identical either way.
 - **Where / provenance:** P5/type-propagation · unlace · type-inference · unlace-multilang-gonewtype
 - **Example:** `option gonewtype off`
+
+### `gomaptypes` -- on | off, default `off`
+
+- **Symptoms:** go map lookup result prints as an untyped integer or a char array cast; go map store through mapassign writes at an offset from an undefined result; a go map of structs reads its element with raw offset arithmetic.
+- **What it does:** Type the result of a Go map runtime call from the map descriptor it passes: `runtime.mapaccess1*`, `runtime.mapaccess2*` and `runtime.mapassign*` return the address of the element slot, and their first argument is the map's `_type` record, which gotypeglobals names `type:map[K]V`. With the option on, the call's result is a pointer to `V`, asserted through the per-call-site output type lock that gonewtype uses. `V` resolves for a Go scalar (bool, intN, uintN, float32, float64, string), a pointer to one, and a complete named record the gotypes harvest interned; anything else (an array, slice, map or function element, an ambiguous or incomplete record) refuses. The map layout, old buckets or go1.24 swiss groups, does not matter: the name is the same under both.
+- **When to flip:** Off by default: the lock changes how every field read through a map slot prints (`v->X` instead of `*(long *)(v + 8)`), so it waits on a Go corpus sweep. Turn it on for a Go binary whose map accesses print an `undefined` result or a `char (*)[16]` cast, with gotypeglobals on, and compare. The key type is not used; the value of a `mapaccess2` pair result is refused until the register pair is split.
+- **Where / provenance:** P5/type-propagation · unlace · type-inference · 1142
+- **Example:** `option gomaptypes on`
 
 ### `gowritebarrier` -- off | auto | always, default `auto` (destructive opt-in)
 
@@ -3625,13 +3636,13 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P3/simplification-quiescence · unlace · new-analysis · unlace-1276
 - **Example:** `option nzmknown on`
 
-### `copyaddrarith` -- on | off, default `off`
+### `copyaddrarith` -- on | off, default `on`
 
 - **Symptoms:** a variable that is dereferenced as a pointer is declared as a plain integer after a copy; a scalar computed by shifts or masks is merged into a variable used as a load address.
-- **What it does:** Keep a COPY merge from joining a value that a load or store dereferences as an address with a value that pure integer arithmetic defines. The phi merge already refuses that pair; this applies the same structural test to the COPY merge pass. Off by default, because it changes which variables merge on every binary that copies an address into a computed scalar.
-- **When to flip:** Off by default. Flip on when a variable printed as a scalar is dereferenced elsewhere in the function, and the merged declaration is a plain integer where the source had a pointer.
+- **What it does:** Keep a COPY merge from joining a value that a load or store dereferences as an address with a value that pure integer arithmetic defines. The phi merge already refuses that pair; this applies the same structural test to the COPY merge pass. On by default (issue #1224): the phi merge refuses the same pair unconditionally, and the COPY merge changed 2 of 11,303 decbench O2 functions and none of the 16,026 torture and LLVM functions.
+- **When to flip:** On by default: a variable dereferenced as an address is not merged with one that pure integer arithmetic defines. Flip OFF to compare against the merged declaration.
 - **Where / provenance:** P6/copy-merge · unlace · opt-in-tool · unlace-1224
-- **Example:** `option copyaddrarith on`
+- **Example:** `option copyaddrarith off`
 
 ## Analysis & loader passes
 

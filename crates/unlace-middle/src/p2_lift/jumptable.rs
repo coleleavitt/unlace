@@ -3607,6 +3607,14 @@ impl JumpBasicModel {
                 })
                 .count()
         };
+        jt_trace!(
+            "switchtrim gate: maxtable {maxtablesize}, {} guards, range {}, varnode_index {}, {} common varnodes, {} loads below",
+            self.selectguards.len(),
+            self.jrange().get_size(),
+            self.varnode_index,
+            self.path_meld.num_common_varnode(),
+            loads_below(&self.path_meld, self.varnode_index)
+        );
         if maxtablesize < 2 || !self.selectguards.is_empty() || self.jrange().get_size() <= 0xffff {
             return false;
         }

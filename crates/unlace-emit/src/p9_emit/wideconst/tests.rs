@@ -9,3 +9,16 @@ fn shifts_and_prints_across_limbs() {
     assert_eq!(hex([0x2a, 0, 0, 0]), "0x2a");
     assert_eq!(hex([0, 1, 0, 0]), "0x10000000000000000");
 }
+
+#[test]
+fn c_spells_a_literal_above_sixty_four_bits_through_int128() {
+    assert_eq!(int128([0x2a, 0, 0, 0]), "0x2a");
+    assert_eq!(
+        int128([0, 1, 0, 0]),
+        "((unsigned __int128)0x1 << 0x40)"
+    );
+    assert_eq!(
+        int128([0xdead_beef, 0x7fff_ffff_ffff_ffff, 0, 0]),
+        "(((unsigned __int128)0x7fffffffffffffff << 0x40) | 0xdeadbeef)"
+    );
+}

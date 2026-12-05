@@ -98,7 +98,12 @@ fn value(fd: &Funcdata, vn: VarnodeId, root: bool, depth: u32) -> Option<Wide> {
 
 /// The literal for the value `op` computes, when `op` produces more than eight
 /// bytes from constants alone; `None` leaves the tree to the printer.
-pub fn wide_literal(fd: &Funcdata, op: OpId) -> Option<String> {
+///
+/// A C literal cannot exceed `unsigned long long`, so with `c_int128` a value of
+/// up to 128 bits prints through `unsigned __int128`: a `(unsigned __int128)HI << 0x40 | LO`
+/// of its two 64-bit halves, which GCC and Clang both take. A wider value (an EVM word)
+/// keeps the hexadecimal literal: C has no type to carry it.
+pub fn wide_literal(fd: &Funcdata, op: OpId, c_int128: bool) -> Option<String> {
     let o = fd.obank().get(op)?;
     if !matches!(o.code(), OpCode::CPUI_INT_LEFT | OpCode::CPUI_INT_OR) {
         return None;
@@ -108,7 +113,24 @@ pub fn wide_literal(fd: &Funcdata, op: OpId) -> Option<String> {
         return None;
     }
     let v = value(fd, out, true, 0)?;
+    if c_int128 && v[2] == 0 && v[3] == 0 {
+        return Some(int128(v));
+    }
     Some(hex(v))
+}
+
+/// `v` (at most 128 bits) as a C expression of type `unsigned __int128`; a value that
+/// fits 64 bits is an ordinary literal.
+fn int128(v: Wide) -> String {
+    if v[1] == 0 {
+        return format!("0x{:x}", v[0]);
+    }
+    let high = format!("((unsigned __int128)0x{:x} << 0x40)", v[1]);
+    if v[0] == 0 {
+        high
+    } else {
+        format!("({high} | 0x{:x})", v[0])
+    }
 }
 
 fn hex(v: Wide) -> String {

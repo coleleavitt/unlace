@@ -205,6 +205,10 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             }
         }
     }
+    let dbg = std::env::var_os("UNLACE_EF_DEBUG").is_some();
+    if dbg {
+        eprintln!("EF pass all={all:?} escaped={escaped:?} frame_end={frame_end}");
+    }
     escaped.sort_unstable();
     escaped.dedup();
     let Some(&lowest) = escaped.first() else {
@@ -214,6 +218,9 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
     let settled = fd.has_type_recovery_started()
         && !fd.is_type_recovery_exceeded()
         && fd.unlace_infertypes_settled();
+    if dbg {
+        eprintln!("EF known={known:?} settled={settled}");
+    }
     if known.is_empty() && !settled {
         return;
     }
@@ -221,6 +228,11 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         return;
     };
     let seen = slots(fd, space, lowest, frame_end);
+    if dbg {
+        for s in &seen {
+            eprintln!("EF slot off={} size={} own={} plain={}", s.off, s.size, s.own, s.plain);
+        }
+    }
     let mut taken_end = intb::MIN;
     for start in escaped {
         if start < taken_end {
@@ -232,6 +244,9 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             None if settled => measure(&seen, start, next_base, frame_end),
             None => None,
         };
+        if dbg {
+            eprintln!("EF start={start} next={next_base:?} end={end:?}");
+        }
         let Some(end) = end else { continue };
         let count = (end - start) as int4;
         let at: uintb = space.wrap_offset(start as uintb);

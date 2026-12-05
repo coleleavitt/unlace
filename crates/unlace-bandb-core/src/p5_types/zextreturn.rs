@@ -59,7 +59,51 @@ pub fn unsigned_trim(
     let Some((narrow, list)) = narrow_output(data, storage, size) else {
         return false;
     };
-    crate::narrowext::extends_by_sign(data.get_arch().narrow_ext.output, list, &narrow, size)
+    // x86 says nothing of a value's sign, but a function that zero-extends the
+    // narrow value itself (`movzbl`, `movzwl`) says it is unsigned.
+    explicit_narrow_zext(data, vn, size)
+        || crate::narrowext::extends_by_sign(data.get_arch().narrow_ext.output, list, &narrow, size)
+}
+
+/// Does the x86 function itself zero-extend a `size`-byte value into `vn`
+/// (`movzbl %al,%eax`, `movzwl (%rdi),%eax`)? The value is then unsigned
+/// whatever the type fold made of it, and a narrow unsigned type reads it as the
+/// binary's callers do.
+fn explicit_narrow_zext(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
+    if !data.get_arch().x86_image {
+        return false;
+    }
+    let mut cur = vn;
+    for _ in 0..6 {
+        let Some(def) = data
+            .vbank()
+            .get(cur)
+            .and_then(|v| v.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            return false;
+        };
+        let Some(input) = def.get_in(0) else {
+            return false;
+        };
+        match def.code() {
+            OpCode::CPUI_COPY => cur = input,
+            OpCode::CPUI_INT_ZEXT => {
+                let Some(width) = data.vbank().get(input).map(|i| i.get_size()) else {
+                    return false;
+                };
+                if width == size {
+                    return true;
+                }
+                if width < size {
+                    return false;
+                }
+                cur = input;
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Would trimming the RETURN input `vn` to the `size`-byte value under `mask`
@@ -102,7 +146,9 @@ pub fn zero_extended_word(
     if read_width(data, &narrow, size).is_some() {
         return true;
     }
-    if (size == 1 && zero_extended_truth(data, vn)) || zero_extended_sign(data, size, sign) {
+    if (size == 1 && zero_extended_truth(data, vn))
+        || (zero_extended_sign(data, size, sign) && !explicit_narrow_zext(data, vn, size))
+    {
         // The pair `rdx:rax` returns its low register alone, or is trimmed as
         // before when some RETURN does not.
         return !data.vbank().get(vn).is_some_and(|v| v.get_addr().is_join())
@@ -248,7 +294,9 @@ fn strip_high_of_narrow_pair(data: &mut Funcdata) -> bool {
             _ => return false,
         };
         let sign = (nz >> (size * 8 - 1)) & 1 != 0;
-        if !(size == 1 && nz == 1) && !zero_extended_sign(data, size, sign) {
+        if !(size == 1 && nz == 1)
+            && (!zero_extended_sign(data, size, sign) || explicit_narrow_zext(data, lo, size))
+        {
             return false;
         }
         fixes.push((retop, lo, def));

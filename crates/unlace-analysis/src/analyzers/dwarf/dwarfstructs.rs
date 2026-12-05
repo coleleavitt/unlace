@@ -218,6 +218,11 @@ pub(super) fn qualified_name(
         if let Some(a) = alias {
             return a.to_string();
         }
+        // (unlace `dwarflambda`) A lambda's closure type is named after its function, not
+        // by its size and member count, which every closure of that shape shares.
+        if super::dwarflambda::enabled() && super::dwarflambda::is_closure_class(die, dies) {
+            return super::dwarflambda::closure_type_name(die, dies);
+        }
         let nmem = die
             .children
             .iter()

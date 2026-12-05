@@ -1,0 +1,58 @@
+# Unlace option renumberlocals (default off): the sole returned local is `result`.
+#
+# The script loads the committed printeropts/printeropts_x86_64 (gcc -O1, source
+# printeropts_x86_64.c beside it). `settle` returns the one local it assigns twice. Off,
+# the naming pass spells it `v1` (#1); on, it is `result` in its declaration and in every
+# use (#2), as Hex-Rays names a function's sole returned local (#1243).
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'harness_stub' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'clear architecture',
+    'load file crates/unlace-cli/tests/fixtures/printeropts/printeropts_x86_64',
+    'read symbols',
+    'load function settle',
+    'decompile',
+    'print C',
+    'clear architecture',
+    'load file crates/unlace-cli/tests/fixtures/printeropts/printeropts_x86_64',
+    'option renumberlocals on',
+    'read symbols',
+    'load function settle',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'RENUMBERLOCALS #1: off, the returned local keeps the naming pass spelling'
+count = 1
+literal = [
+    'int v1; // eax',
+    'v1 = convert(a0);',
+    'if (4 <= v1)',
+    'v1 = convert(v1);',
+    'return v1;',
+]
+
+[[match]]
+name = 'RENUMBERLOCALS #2: on, the returned local is result throughout'
+count = 1
+literal = [
+    'int result; // eax',
+    'result = convert(a0);',
+    'if (4 <= result)',
+    'result = convert(result);',
+    'return result;',
+]

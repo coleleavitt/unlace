@@ -195,7 +195,7 @@ pub(super) fn qualified_name(
     dies: &BTreeMap<usize, DieSnap>,
     lambda: bool,
 ) -> String {
-    let mut path: Vec<&str> = Vec::new();
+    let mut path: Vec<std::borrow::Cow<str>> = Vec::new();
     let mut cur = die.parent;
     // The DIE tree is finite and acyclic, but bound the walk anyway: a corrupt
     // parent link must not hang the loader.
@@ -205,11 +205,11 @@ pub(super) fn qualified_name(
         if lambda && super::dwarflambda::is_closure_class(p, dies) {
             // (unlace `dwarflambda`) A closure is spelled `lambda` under the function
             // that declares it, so its operator() reads `run::lambda::operator()`.
-            path.push(super::dwarflambda::CLOSURE_SCOPE);
+            path.push(super::dwarflambda::closure_scope(p, dies).into());
             cur = p.parent;
             if let Some(f) = cur.and_then(|o| dies.get(&o)) {
                 if f.tag == gimli::DW_TAG_subprogram && !f.name.is_empty() {
-                    path.push(&f.name);
+                    path.push((&f.name[..]).into());
                 }
                 cur = f.parent;
             }
@@ -223,7 +223,7 @@ pub(super) fn qualified_name(
                 | gimli::DW_TAG_union_type
         ) && !p.name.is_empty()
         {
-            path.push(&p.name);
+            path.push((&p.name[..]).into());
         }
         cur = p.parent;
     }
@@ -231,7 +231,7 @@ pub(super) fn qualified_name(
         return die.name.clone();
     }
     path.reverse();
-    path.push(&die.name);
+    path.push((&die.name[..]).into());
     path.join("::")
 }
 

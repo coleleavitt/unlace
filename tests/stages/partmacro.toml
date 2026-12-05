@@ -1,0 +1,55 @@
+# Unlace option partmacro (default off): a part of a value prints as its part macro.
+#
+# The script loads the committed printeropts/printeropts_x86_64 (gcc -O1, source
+# printeropts_x86_64.c beside it). `parts` stores the high dword of a quad word, the
+# top byte of a dword and the low word of a quad word. Off, they print as shifts and
+# casts (#1); on, as HIDWORD, BYTE3 and LOWORD (#2). The fold of a part of a part, and
+# the dropped mask, are pinned by the unit tests in p9_emit/partmacro/tests.rs (#1351).
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'harness_stub' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'clear architecture',
+    'load file crates/unlace-cli/tests/fixtures/printeropts/printeropts_x86_64',
+    'read symbols',
+    'load function parts',
+    'decompile',
+    'print C',
+    'clear architecture',
+    'load file crates/unlace-cli/tests/fixtures/printeropts/printeropts_x86_64',
+    'option partmacro on',
+    'read symbols',
+    'load function parts',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'PARTMACRO #1: off, the three reads print as shifts and casts'
+count = 1
+literal = [
+    'sink32 = (int)(a1 >> 0x20);',
+    'sink8 = (char)(a0 >> 0x18);',
+    'sink16 = (short)a1;',
+]
+
+[[match]]
+name = 'PARTMACRO #2: on, the same reads print as HIDWORD, BYTE3 and LOWORD'
+count = 1
+literal = [
+    'sink32 = HIDWORD(a1);',
+    'sink8 = BYTE3(a0);',
+    'sink16 = LOWORD(a1);',
+]

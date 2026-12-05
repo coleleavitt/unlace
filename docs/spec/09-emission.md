@@ -7212,7 +7212,8 @@ knows them can read the text without the header.
 The option is off by default because it changes the text of every truncation of a
 scalar; the stage and datatest corpora were not measured with it on. Its catalog row is
 `crates/unlace-decomp/phases.toml`, and the dispatch arm is
-`crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`.
+`crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`. The end-to-end read of a high
+dword, a top byte and a low word is pinned by `tests/stages/partmacro.toml`.
 
 ## (unlace) Budget-stop goto fallback (`budgetgoto`) -- `option budgetgoto`, default off
 
@@ -7245,7 +7246,7 @@ With `option renumberlocals on`, the printer spells the synthetic locals (the un
 
 The sole returned local is the exception. The `RETURN` operations of the function name variables; when they name exactly one high and that high is a synthetic local, the local is printed as `result` and is left out of the numbering. Constant returns do not count. If `result` is already taken, the local keeps its `v<N>` spelling.
 
-Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`, `renumber_with_carriers`), called from `PrintC::emit_local_var_decls`. The carrier rule (added with #1243) applies only when the prototype declares no parameter names, so `main(void)` gets `v0` for its `a2`; the first such carrier takes `v0`, and any later carrier keeps its register name.
+Only names change; no statement moves. The option is off by default because the spelling is a readability choice, and the corpus was not measured with it on. Implementation: `crates/unlace-emit/src/p9_emit/renumberlocals.rs` (`sole_returned_high`, `renumber_with_result`, `renumber_with_carriers`), called from `PrintC::emit_local_var_decls`. The carrier rule (added with #1243) applies only when the prototype declares no parameter names, so `main(void)` gets `v0` for its `a2`; the first such carrier takes `v0`, and any later carrier keeps its register name. `tests/stages/renumberlocals.toml` pins the `result` rule on a gcc `-O1` function. A returned local whose declared high differs from the returned varnode's high (a value merged across an `if`/`else` that both assign it, as in a summing loop) keeps its `vN` spelling.
 
 ## Cmov cascade as a switch (`option cmovswitch`, default off)
 

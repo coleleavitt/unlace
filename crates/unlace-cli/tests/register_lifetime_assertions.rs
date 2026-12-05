@@ -569,8 +569,13 @@ fn same_instruction_register_and_temporary_names_survive_replay() {
                 &[("impliedrefs", "0")],
             );
             assert!(rejected.is_empty(), "{rejected:?}\n{code}");
+            // The product of two sixteen-byte temporaries is a number, so they are declared as
+            // the integers they are (`char operand [16]` cannot be multiplied in C).
             for name in ["operand", "multiplier"] {
-                assert!(code.contains(&format!("char {name} [16];")), "{code}");
+                assert!(
+                    code.contains(&format!("unsigned __int128 {name};")),
+                    "{code}"
+                );
             }
             assert!(code.contains("operand = ZEXT816(input);"), "{code}");
             assert!(code.contains("multiplier = ZEXT816(7);"), "{code}");

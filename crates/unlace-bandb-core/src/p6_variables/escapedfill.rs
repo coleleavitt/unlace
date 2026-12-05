@@ -138,10 +138,11 @@ fn is_store_effect(fd: &Funcdata, op: &crate::op::PcodeOp, out: &crate::varnode:
 }
 
 /// Is a hint over the region something this pass may replace?
-fn replaceable(h: &RangeHint, start: intb, end: intb) -> bool {
+fn replaceable(h: &RangeHint, start: intb, end: intb, indexed: bool) -> bool {
+    let own_index = indexed && h.sstart == start && h.size == 1;
     if h.flags & (TYPELOCK | SHARED_STORAGE) != 0
         || h.sstart < start
-        || (h.range_type == RangeType::Open && h.highind >= 0)
+        || (h.range_type == RangeType::Open && h.highind >= 0 && !own_index)
     {
         return false;
     }
@@ -193,7 +194,12 @@ fn measure(
 
 /// Replace the hints over each call-escaped frame object with one byte array.
 #[doc(hidden)]
-pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
+pub fn coalesce(
+    fd: &Funcdata,
+    state: &mut MapState,
+    space: &Rc<AddrSpace>,
+    folded: &[(uintb, uintb)],
+) {
     if space.get_word_size() != 1 {
         return;
     }
@@ -220,6 +226,24 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             }
         }
     }
+    // An indexed base the compiler folded a constant into (`buf[i - 1]` read as
+    // `[rsp + i - 0x29]`) points at the byte array that starts above it.
+    let indexed: Vec<intb> = {
+        let hints = state.hints_mut();
+        folded
+            .iter()
+            .map(|(_, target)| signed(*target))
+            .filter(|t| {
+                hints.iter().any(|h| {
+                    h.sstart == *t
+                        && h.size == 1
+                        && h.range_type == RangeType::Open
+                        && h.highind >= 0
+                })
+            })
+            .collect()
+    };
+    escaped.extend(indexed.iter().copied().filter(|t| *t < frame_end));
     escaped.sort_unstable();
     escaped.dedup();
     let Some(&lowest) = escaped.first() else {
@@ -267,7 +291,7 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         if hints
             .iter()
             .filter(|h| overlaps(h))
-            .any(|h| !replaceable(h, start, end))
+            .any(|h| !replaceable(h, start, end, indexed.contains(&start)))
         {
             continue;
         }

@@ -127,6 +127,21 @@ impl PrintC {
             }
         }
         let in0 = fd.obank().get(op).and_then(|o| o.get_in(0));
+        if let (Some(ct), Some(vn)) = (cast_ty.as_ref(), in0)
+            && self.array_as_vector(fd, op, vn, ct)
+            && let Ok(pointer) = arch.types().get_type_pointer(
+                arch.types().get_size_of_pointer(),
+                std::rc::Rc::clone(ct),
+                1,
+            )
+        {
+            self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+            self.push_cast_open(&pointer, op);
+            self.push_op(&tokens::ADDRESSOF, Some(op_key(op)));
+            self.push_vn_ir(fd, arch, vn, op);
+            self.push_cast_close(&pointer);
+            return;
+        }
         let whole = cast_ty
             .as_ref()
             .zip(in0)
@@ -165,6 +180,24 @@ impl PrintC {
             && from.get_size() == 16
             && crate::vectorvote::is_placeholder(ct)
             && ct.get_size() == 16
+    }
+
+    /// (unlace `vectorvote`) Whether the cast of `vn`, a value that is an array of
+    /// bytes (`*v3` through a `char (*)[16]`), to the vector type `ct` of its own
+    /// size reads the array's bytes as that vector. C has no cast from an array to a
+    /// vector (`cannot convert value to a vector`): the bytes are read through a
+    /// pointer, `*(__m128i *)&*v3`.
+    fn array_as_vector(
+        &self,
+        fd: &Funcdata,
+        op: OpId,
+        vn: VarnodeId,
+        ct: &std::rc::Rc<crate::dtype::Datatype>,
+    ) -> bool {
+        self.out_lang == crate::lang::OutLang::C && crate::vectorvote::is_named_opaque(ct) && {
+            let from = fd.vn_type_read_facing(vn, op);
+            from.get_metatype() == type_metatype::TYPE_ARRAY && from.get_size() == ct.get_size()
+        }
     }
 
     /// `(unsigned __int128)`, the 16-byte integer a vector's bits are read as.

@@ -62,34 +62,25 @@ long double r_ldmk(unsigned long m, unsigned short se) {
 }
 int main(void) {
   int bad = 0;
-  if (wv_big() != r_big()) { printf("big
-"); bad |= 1; }
-  if (wv_mix() != r_mix()) { printf("mix
-"); bad |= 2; }
+  if (wv_big() != r_big()) { printf("big\n"); bad |= 1; }
+  if (wv_mix() != r_mix()) { printf("mix\n"); bad |= 2; }
   s128 xs[] = { -5, 5, ((s128)-3 << 64) | 7, ((s128)0x7fff << 64) | 0x1234, (s128)1 << 100, -((s128)1 << 100) };
   int ys[] = { 0, 1, 7, 8, 63, 64, 65, 100, 127 };
   for (int i = 0; i < 6; i++)
     for (int j = 0; j < 9; j++) {
-      if (wv_sar(xs[i], ys[j]) != r_sar(xs[i], ys[j])) { printf("sar %d %d
-", i, ys[j]); bad |= 4; }
-      if (wv_shl((u128)xs[i], ys[j]) != r_shl((u128)xs[i], ys[j])) { printf("shl %d %d
-", i, ys[j]); bad |= 8; }
+      if (wv_sar(xs[i], ys[j]) != r_sar(xs[i], ys[j])) { printf("sar %d %d\n", i, ys[j]); bad |= 4; }
+      if (wv_shl((u128)xs[i], ys[j]) != r_shl((u128)xs[i], ys[j])) { printf("shl %d %d\n", i, ys[j]); bad |= 8; }
     }
   long double ls[] = { 1.5L, -2.25L, 0.0L, 3.14159265358979323846L, -1e300L };
   for (int i = 0; i < 5; i++) {
-    if (wv_ldexp(ls[i]) != r_ldexp(ls[i])) { printf("ldexp %d
-", i); bad |= 16; }
-    if (wv_ldman(ls[i]) != r_ldman(ls[i])) { printf("ldman %d
-", i); bad |= 32; }
+    if (wv_ldexp(ls[i]) != r_ldexp(ls[i])) { printf("ldexp %d\n", i); bad |= 16; }
+    if (wv_ldman(ls[i]) != r_ldman(ls[i])) { printf("ldman %d\n", i); bad |= 32; }
     unsigned long m = r_ldman(ls[i]);
     unsigned short se = r_ldexp(ls[i]);
     long double a = wv_ldmk(m, se), b = r_ldmk(m, se);
-    if (__builtin_memcmp(&a, &b, 10) != 0) { printf("ldmk %d
-", i); bad |= 64; }
+    if (__builtin_memcmp(&a, &b, 10) != 0) { printf("ldmk %d\n", i); bad |= 64; }
   }
-  printf(bad ? "FAIL %d
-" : "ok
-", bad);
+  printf(bad ? "FAIL %d\n" : "ok\n", bad);
   return bad;
 }
 "#;

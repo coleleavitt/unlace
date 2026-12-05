@@ -82,9 +82,22 @@ fn web(data: &Funcdata, start: VarnodeId) -> Option<BTreeSet<VarnodeId>> {
     Some(seen)
 }
 
-/// Whether `vn` is a step of the web: a constant, `x +/- constant`, or a copy, merge or piece
-/// of steps and values the web already holds.
-fn is_step(data: &Funcdata, web: &BTreeSet<VarnodeId>, vn: VarnodeId, depth: usize) -> bool {
+/// Whether `vn` is a MULTIEQUAL with an input over a loop back edge: the head of a carried value.
+fn is_loop_phi(data: &Funcdata, vn: VarnodeId) -> bool {
+    let Some(def) = data.vbank().get(vn).and_then(|v| v.get_def()) else {
+        return false;
+    };
+    data.obank().get(def).is_some_and(|o| {
+        o.code() == OpCode::CPUI_MULTIEQUAL
+            && (0..o.num_input() as int4).any(|k| back_edge(data, def, k).is_some())
+    })
+}
+
+/// Whether `vn`, a value a loop carries around its back edge, adds nothing the loop did not
+/// have: a constant, `x +/- constant`, the carried value itself (the head of a loop, or a copy
+/// of one) or a merge or piece of those. A value it loads, divides or takes from another
+/// register is data.
+fn is_step(data: &Funcdata, vn: VarnodeId, depth: usize) -> bool {
     if depth > STEP_DEPTH {
         return false;
     }
@@ -94,12 +107,15 @@ fn is_step(data: &Funcdata, web: &BTreeSet<VarnodeId>, vn: VarnodeId, depth: usi
     if v.is_constant() {
         return true;
     }
+    if is_loop_phi(data, vn) {
+        return true;
+    }
     let Some(def) = v.get_def().and_then(|d| data.obank().get(d)) else {
         return false;
     };
-    let neutral = |k: int4| {
+    let step = |k: int4| {
         def.get_in(k)
-            .is_some_and(|i| web.contains(&i) || is_step(data, web, i, depth + 1))
+            .is_some_and(|i| is_step(data, i, depth + 1))
     };
     match def.code() {
         OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB => (0..2).any(|k| {
@@ -107,9 +123,9 @@ fn is_step(data: &Funcdata, web: &BTreeSet<VarnodeId>, vn: VarnodeId, depth: usi
                 .and_then(|i| data.vbank().get(i))
                 .is_some_and(|i| i.is_constant())
         }),
-        OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_SUBPIECE => neutral(0),
-        OpCode::CPUI_PIECE => neutral(0) && neutral(1),
-        OpCode::CPUI_MULTIEQUAL => (0..def.num_input() as int4).all(neutral),
+        OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_SUBPIECE => step(0),
+        OpCode::CPUI_PIECE => step(0) && step(1),
+        OpCode::CPUI_MULTIEQUAL => (0..def.num_input() as int4).all(step),
         _ => false,
     }
 }
@@ -163,7 +179,11 @@ pub fn loop_blocks(data: &Funcdata, ret: OpId, slot: int4) -> Vec<BlockId> {
     let Some(value) = o.get_in(slot) else {
         return blocks;
     };
-    if crate::voidret::defined_width(data, value, &mut BTreeSet::new()) <= 0 {
+    let width = crate::voidret::defined_width(data, value, &mut BTreeSet::new());
+    if width <= 0 {
+        if std::env::var_os("UNLACE_RETREC_TRACE").is_some() {
+            eprintln!("loopreturn {} slot {} is not set on every path", data.get_name(), slot);
+        }
         return blocks;
     }
     let Some(web) = web(data, value) else {
@@ -186,11 +206,20 @@ pub fn loop_blocks(data: &Funcdata, ret: OpId, slot: int4) -> Vec<BlockId> {
             };
             if phi
                 .get_in(k)
-                .is_some_and(|carried| !is_step(data, &web, carried, 0))
+                .is_some_and(|carried| !is_step(data, carried, 0))
             {
                 loop_body(data, head, latch, &mut blocks);
             }
         }
+    }
+    if std::env::var_os("UNLACE_RETREC_TRACE").is_some() {
+        eprintln!(
+            "loopreturn {} slot {} web {} blocks {}",
+            data.get_name(),
+            slot,
+            web.len(),
+            blocks.len()
+        );
     }
     blocks
 }

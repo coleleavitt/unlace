@@ -44,6 +44,13 @@
 //! `gp_offset` in a register and splits the loop, so there is no `va_arg`
 //! operation left to name. A `-O0` spill of named arguments stores in the
 //! opposite order with no vector block, so it does not match.
+//!
+//! clang at `-O0` opens with the vector-count test and spills the integer
+//! registers in the block after it (`test al,al; je 1f; movaps ...; 1: mov
+//! [save+40],r9 ...`); the match takes the save area's slot from the vector
+//! stores and the integer run from the join block. The `va_list` set-up is
+//! looked for in the join block and then in every other block, because a body
+//! may check its named arguments before it starts the list.
 
 pub use crate::architecture::Regs;
 use crate::context::{OpId, VarnodeId};
@@ -434,6 +441,129 @@ fn save_area_touched(
     false
 }
 
+/// A matched register save area: the spills, the vector-count guard and where it sits.
+struct SaveAreaMatch {
+    /// The integer register spills, `(register index, store, slot)`.
+    gp: Vec<(usize, OpId, (Key, i64))>,
+    /// The vector register spills.
+    xmm: Vec<(usize, OpId, (Key, i64))>,
+    /// Whether the vector block is the branch's taken side.
+    vector_taken: bool,
+    /// The block both sides of the guard reach.
+    join: crate::context::BlockId,
+    /// The first integer register the spills cover (the named ones come before it).
+    first: usize,
+    /// The first vector register the spills cover.
+    first_xmm: usize,
+    /// The save area's slot: `(base register, offset)`.
+    save: (Key, i64),
+}
+
+/// The run of integer register spills at stride 8 that ends at `r9` in `all`,
+/// as `(first register, its stores)`: a named register spilled elsewhere (`rdi`
+/// at `-O0`) is not part of it.
+#[allow(clippy::type_complexity)]
+fn gp_run(
+    all: Vec<(usize, OpId, (Key, i64))>,
+    base: Key,
+    origin: i64,
+) -> Option<(usize, Vec<(usize, OpId, (Key, i64))>)> {
+    let at = |i: usize| {
+        all.iter()
+            .filter(|g| g.0 == i && g.2 == (base, origin + 8 * i as i64))
+            .map(|g| g.1)
+            .next()
+    };
+    at(5)?;
+    let first = (0..6)
+        .rev()
+        .take_while(|&i| at(i).is_some())
+        .last()
+        .unwrap_or(5);
+    let run: Vec<_> = all
+        .into_iter()
+        .filter(|g| g.0 >= first && g.2 == (base, origin + 8 * g.0 as i64))
+        .collect();
+    (run.len() == 6 - first).then_some((first, run))
+}
+
+/// Match the save area's spills around the entry block's vector-count branch.
+///
+/// gcc spills the integer registers in the entry block, before the branch;
+/// clang at `-O0` tests `al` first and spills them in the block the two sides
+/// join. Either way the vector block is one side of the branch and holds a
+/// complete suffix of the vector registers at stride 16 from `base+48`.
+fn find_save_area(
+    data: &Funcdata,
+    entry: crate::context::BlockId,
+    regs: &Regs,
+    seed: &Defs,
+) -> Option<SaveAreaMatch> {
+    let sp = key_of(&regs.sp);
+    let gp_entry = stores_of(data, entry, &regs.gp, &Defs::new(sp));
+    let b = data.bblocks_ref().block(entry);
+    if b.size_out() != 2 {
+        return None;
+    }
+    let (fall, taken) = (b.get_out(0), b.get_out(1));
+    let vector = |origin: Option<(Key, i64)>| {
+        [(fall, taken, false), (taken, fall, true)]
+            .into_iter()
+            .find_map(|(v, join, is_taken)| {
+                let vb = data.bblocks_ref().block(v);
+                if vb.size_out() != 1 || vb.get_out(0) != join || vb.size_in() != 1 {
+                    return None;
+                }
+                let xmm = stores_of(data, v, &regs.xmm, seed);
+                let first_xmm = xmm.iter().map(|x| x.0).min()?;
+                let (base, origin) = match origin {
+                    Some(o) => o,
+                    None => {
+                        let &(j, _, (base, at)) = xmm.iter().find(|x| x.0 == first_xmm)?;
+                        (base, at - 48 - 16 * j as i64)
+                    }
+                };
+                let complete = xmm.len() == 8 - first_xmm
+                    && (first_xmm..8).all(|j| {
+                        xmm.iter()
+                            .any(|x| x.0 == j && x.2 == (base, origin + 48 + 16 * j as i64))
+                    });
+                complete.then_some((xmm, is_taken, join, first_xmm, base, origin))
+            })
+    };
+    // spills before the branch
+    let r9 = gp_entry.iter().find(|g| g.0 == 5).map(|&(_, _, slot)| slot);
+    if let Some((base, last)) = r9 {
+        let origin = last - 40;
+        if let Some((first, gp)) = gp_run(gp_entry, base, origin)
+            && let Some((xmm, vector_taken, join, first_xmm, ..)) = vector(Some((base, origin)))
+        {
+            return Some(SaveAreaMatch {
+                gp,
+                xmm,
+                vector_taken,
+                join,
+                first,
+                first_xmm,
+                save: (base, origin),
+            });
+        }
+        return None;
+    }
+    // spills after it
+    let (xmm, vector_taken, join, first_xmm, base, origin) = vector(None)?;
+    let (first, gp) = gp_run(stores_of(data, join, &regs.gp, seed), base, origin)?;
+    Some(SaveAreaMatch {
+        gp,
+        xmm,
+        vector_taken,
+        join,
+        first,
+        first_xmm,
+        save: (base, origin),
+    })
+}
+
 /// Remove a matched register save area, mark the function variadic and turn
 /// its `va_list` set-up into `va_start(&ap)`.
 pub fn strip(data: &mut Funcdata, replace: bool) {
@@ -451,61 +581,35 @@ pub fn strip(data: &mut Funcdata, replace: bool) {
         return;
     }
     let sp = key_of(&regs.sp);
-    let gp = stores_of(data, entry, &regs.gp, &Defs::new(sp));
     let seed = Defs::exit_of(data, entry, sp);
-    // The run of saves at stride 8 that ends at r9; a named register spilled
-    // elsewhere (rdi at -O0) is not part of it.
-    let Some(&(_, _, (base, last))) = gp.iter().find(|g| g.0 == 5) else {
+    let Some(SaveAreaMatch {
+        gp,
+        xmm,
+        vector_taken,
+        join,
+        first,
+        first_xmm,
+        save,
+    }) = find_save_area(data, entry, &regs, &seed)
+    else {
         return;
     };
-    let origin = last - 40;
-    let at = |i: usize| {
-        gp.iter()
-            .filter(|g| g.0 == i && g.2 == (base, origin + 8 * i as i64))
-            .map(|g| g.1)
-            .next()
-    };
-    let first = (0..6)
-        .rev()
-        .take_while(|&i| at(i).is_some())
-        .last()
-        .unwrap_or(5);
-    let gp: Vec<_> = gp
-        .into_iter()
-        .filter(|g| g.0 >= first && g.2 == (base, origin + 8 * g.0 as i64))
+    let (base, origin) = save;
+    // The `va_list` set-up is in the join block, or in a later one when the body
+    // first checks its named arguments (`va-arg-4`'s `f` compares a struct).
+    let blocks: Vec<_> = std::iter::once(join)
+        .chain(
+            (0..data.bblocks_get_size())
+                .map(|i| data.bblocks_get_block(i))
+                .filter(|&b| b != join && b != entry),
+        )
         .collect();
-    if gp.len() != 6 - first {
-        return;
-    }
-    let b = data.bblocks_ref().block(entry);
-    if b.size_out() != 2 {
-        return;
-    }
-    let (fall, taken) = (b.get_out(0), b.get_out(1));
-    let vector_side = [(fall, taken, false), (taken, fall, true)]
-        .into_iter()
-        .find_map(|(v, join, is_taken)| {
-            let vb = data.bblocks_ref().block(v);
-            if vb.size_out() != 1 || vb.get_out(0) != join || vb.size_in() != 1 {
-                return None;
-            }
-            let xmm = stores_of(data, v, &regs.xmm, &seed);
-            let first_xmm = xmm.iter().map(|x| x.0).min()?;
-            let complete = xmm.len() == 8 - first_xmm
-                && (first_xmm..8).all(|j| {
-                    xmm.iter()
-                        .any(|x| x.0 == j && x.2 == (base, origin + 48 + 16 * j as i64))
-                });
-            complete.then_some((xmm, is_taken, join, first_xmm))
-        });
-    let Some((xmm, vector_taken, join, first_xmm)) = vector_side else {
+    let Some((va_block, va)) = blocks.into_iter().find_map(|block| {
+        va_start_stores(data, block, save, first, first_xmm, &seed).map(|va| (block, va))
+    }) else {
         return;
     };
-    let save = (base, origin);
-    let Some(va) = va_start_stores(data, join, save, first, first_xmm, &seed) else {
-        return;
-    };
-    if save_address_escapes(data, join, save, va[2], &seed) {
+    if save_address_escapes(data, va_block, save, va[2], &seed) {
         return;
     }
     let matched: Vec<OpId> = gp

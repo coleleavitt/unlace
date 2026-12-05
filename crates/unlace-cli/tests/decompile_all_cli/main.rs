@@ -52,6 +52,7 @@ mod ssefloatparam;
 mod te_image;
 mod truthreturn;
 mod valisttype;
+mod vectorlane;
 mod varargsavedefault;
 mod watchdog;
 mod widestringread;

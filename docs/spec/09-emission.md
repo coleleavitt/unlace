@@ -4716,6 +4716,12 @@ the `rdx:rax` pair ends `return *(unsigned __int128 *)v1;`, `SUB168(x,8)`
 reads one), which a struct cannot hold, so with the struct no such body
 compiled (tools/semantic `noreturn.checked_div`, `conversions.mul_hi`).
 
+The prelude also asks GCC for wrapping signed arithmetic (`#pragma GCC optimize
+("wrapv")`, under `__GNUC__` and not `__clang__`): machine integer arithmetic
+wraps, and GCC folds a signed comparison only an overflow could make true
+(`a0 + 2 < a0`, `a0 * c == k`, `0 <= abs(x)`) to a constant even at -O0, so
+gcc torture's pr55137, pr56899 and pr23047 aborted after recompilation.
+
 The prelude also gives meaning to the names a body prints that C does not
 declare: `alloca(n)` (the stack-allocation builtin) is `__builtin_alloca(n)`,
 and `decompile_drive.rs (RECOMPILE_FLOAT_NAMES)` serves both spellings of
@@ -4745,7 +4751,16 @@ is printed and defined with the widths apart, `CONCAT1_15` and `CONCAT11_5`
 as its bits at its own width: a wider C value (an `undefined3` held in an
 `unsigned int`, a sign-extended `char`) gives only its own bytes, and a
 `float` or `double` operand (`CONCAT44(v17,v18)` of two float lanes) gives
-its encoding, not its value converted to an integer. `UNLACE_BITS` writes its
+its encoding, not its value converted to an integer. A `char[16]` operand (a vector the body holds as bytes) is read as its 16
+bytes (`unlace_bytes16`): C turns an array into the address of its first
+element, so `SUB164(v1,0)` was the low bits of a stack address and every lane
+of gcc torture's pr51581 and pr53645 divisions was wrong. A `SUBnm` macro yields
+an unsigned integer, so the printer casts one whose value is a signed integer
+(`(int)SUB164(v1,8) >> 0x1f`), reads one whose value is a float or double
+through a union of the bits (`((union { unsigned long long from; double to; }){
+.from = SUB168(v,8) }).to`, the high half of a magic-number
+conversion), and a 16-byte vector bits view that a signed shift or compare
+reads is `(__int128)`. `UNLACE_BITS` writes its
 operand once, into a local of a GNU statement expression: the helpers nest
 sixteen deep in such a vector, and an operand written three times per level
 grew past what the preprocessor finishes. Without them a body

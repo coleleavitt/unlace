@@ -157,12 +157,7 @@ fn replaceable(h: &RangeHint, start: intb, end: intb) -> bool {
 }
 
 /// The end of the array at `start`, or `None` when the evidence declines it.
-fn measure(
-    slots: &[Slot],
-    start: intb,
-    next_base: Option<intb>,
-    frame_end: intb,
-) -> Option<intb> {
+fn measure(slots: &[Slot], start: intb, next_base: Option<intb>, frame_end: intb) -> Option<intb> {
     let mut limit = next_base.map_or(frame_end, |b| b.min(frame_end));
     let mut later = false;
     for s in slots {
@@ -261,9 +256,7 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             continue;
         }
         let hints = state.hints_mut();
-        let overlaps = |h: &RangeHint| {
-            h.sstart < end && h.sstart + (h.size as intb).max(1) > start
-        };
+        let overlaps = |h: &RangeHint| h.sstart < end && h.sstart + (h.size as intb).max(1) > start;
         if hints
             .iter()
             .filter(|h| overlaps(h))
@@ -306,4 +299,3 @@ impl FuncdataEscapedfillExt for crate::funcdata::Funcdata {
         all.push((start, end));
     }
 }
-

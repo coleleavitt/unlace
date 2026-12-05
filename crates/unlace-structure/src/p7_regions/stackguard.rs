@@ -590,7 +590,9 @@ fn carries_value(
 ) -> Option<VarnodeId> {
     let o = data.obank().get(op)?;
     let carries = match o.code() {
-        OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT => true,
+        OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT => {
+            true
+        }
         OpCode::CPUI_INDIRECT => o.get_in(0) == Some(vn),
         // A merge carries the canary only when every path does: a merge with
         // another value (a loop variable that shares the register) holds data.
@@ -635,7 +637,10 @@ fn canary_leaks(loads: &[OpId], data: &Funcdata) -> Vec<(OpId, int4, VarnodeId)>
                 continue;
             }
             if o.is_dead()
-                || matches!(o.code(), OpCode::CPUI_CBRANCH | OpCode::CPUI_LOAD | OpCode::CPUI_STORE)
+                || matches!(
+                    o.code(),
+                    OpCode::CPUI_CBRANCH | OpCode::CPUI_LOAD | OpCode::CPUI_STORE
+                )
                 || is_canary_compare_op(r, data)
             {
                 continue;
@@ -671,7 +676,8 @@ fn fs_canary_loads(data: &Funcdata) -> Vec<OpId> {
         .iter_alive()
         .filter(|op| {
             data.obank().get(*op).is_some_and(|o| {
-                o.code() == OpCode::CPUI_LOAD && o.get_in(1).is_some_and(|p| ptr_is_fs_canary(p, data))
+                o.code() == OpCode::CPUI_LOAD
+                    && o.get_in(1).is_some_and(|p| ptr_is_fs_canary(p, data))
             })
         })
         .collect()

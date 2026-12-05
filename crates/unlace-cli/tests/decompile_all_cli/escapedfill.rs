@@ -118,7 +118,9 @@ fn an_unread_canary_init_is_not_printed() {
         let out = decompile(name);
         let lines = body(&out, address);
         assert!(
-            lines.iter().all(|l| !l.contains("0x28") && !l.contains("fs_offset")),
+            lines
+                .iter()
+                .all(|l| !l.contains("0x28") && !l.contains("fs_offset")),
             "{name}: the canary is read:\n{}",
             lines.join("\n")
         );

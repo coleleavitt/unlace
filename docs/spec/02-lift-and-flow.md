@@ -1713,6 +1713,20 @@ and none of them fire). Deferring the decision until the flow work-stack drains,
 and then asking whether the function decoded `dest` by another path, is the sound
 fix; it is a change to the walk's ordering rather than to this predicate.
 
+*Computed form (`unlace_is_frame_teardown_tail_table`).* RISC-V reaches a far callee as
+`auipc t1,hi; jr lo(t1)`, which jump-table recovery resolves to a one-destination
+table. `tailcalljump` takes that table as a tail call only when the destination is a
+known function entry, so a callee no oracle found (a stripped image, where the callee
+is reached only by this jump) was followed as flow: its body was merged into the caller
+and the branch that led to the tail call was lost. `FlowInfo::tail_call_table_dest` now
+asks the frame rule second, with the same evidence as the direct form (the destination
+is not the entry, not already decoded, outside any declared extent, and the run before
+the jump tears down exactly the entry frame), for a `CPUI_BRANCHIND` whose recovered
+table names one address. It is gated by `option tailcallframe`, is vetoed by an applied
+`flow ... branch` override, and its warning reads `tailcallframe: recovered tail call`.
+`crates/unlace-cli/tests/riscv_tail_auipc.rs` pins the decompile of the stripped
+fixture.
+
 **(unlace) EVM internal calls — `option evmcalls`, default on,
 `crates/unlace-lift/src/p2_lift/evmcalls.rs (classify, ActionEvmCalls)`.** The
 EVM has no call instruction for code inside a contract: solc lowers an internal call

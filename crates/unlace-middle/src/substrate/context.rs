@@ -1080,8 +1080,11 @@ pub struct ArchContext {
     pub vector_userops: Rc<Vec<(unlace_base::types::uint4, u8)>>,
     /// (unlace `vectorabi`) The vector user-ops whose input element kind differs from their
     /// result's (`vcvtdq2ps`: integer input, float result), sorted by id. Consulted only for
-    /// ids that are also in `vector_userops`.
-    pub vector_userop_in_kinds: Rc<Vec<(unlace_base::types::uint4, u8)>>,
+    /// ids that are also in `vector_userops`. The last field is the bit mask of the
+    /// operands (bit n is the n-th argument after the user-op id) the kind applies to, 0 for
+    /// every operand; the others take the result's kind (`vpermt2ps`: integer index,
+    /// float tables).
+    pub vector_userop_in_kinds: Rc<Vec<(unlace_base::types::uint4, u8, u8)>>,
     /// (unlace `vectorabi`) The default model widened with the vector entries,
     /// used for a function whose body holds vector operations.
     pub vector_fp: Option<Rc<crate::fspec::ProtoModel>>,

@@ -88,6 +88,9 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
         return Some(rest_fma(rest, w));
     }
     let m = mnem.strip_prefix('v')?;
+    if let Some(named) = half_convert(m, ext, size, src) {
+        return Some(named);
+    }
     if let Some(named) = conversion(m, ext, size, src) {
         return Some((named, vec![0]));
     }
@@ -308,6 +311,30 @@ fn legacy_sse(name: &str, size: i32, src: i32) -> Option<(String, Vec<usize>)> {
     Some((intr.to_string(), order.to_vec()))
 }
 
+/// The half-precision and bfloat16 conversions of AVX-512: `vcvtph2ps` widens half floats
+/// (`_mm512_cvtph_ps(__m256i)`, named by the result width), `vcvtps2ph` narrows with a
+/// rounding immediate (`_mm512_cvtps_ph(a, imm8)`, named by the source width, result `__m256i`),
+/// and `vcvtneps2bf16` narrows to bfloat16 (`_mm512_cvtneps_pbh`, result `__m256bh`).
+/// Their operands differ in kind from the result: see `input_element_kind`.
+fn half_convert(m: &str, ext: &str, size: i32, src: i32) -> Option<(String, Vec<usize>)> {
+    if !matches!(ext, "avx512f" | "avx512vl") {
+        return None;
+    }
+    let wide = |bytes: i32| match bytes {
+        16 => Some(""),
+        32 => Some("256"),
+        64 => Some("512"),
+        _ => None,
+    };
+    match m {
+        "cvtph2ps" => Some((format!("_mm{}_cvtph_ps", wide(size)?), vec![0])),
+        "cvtps2ph" => Some((format!("_mm{}_cvtps_ph", wide(size.max(src))?), vec![0, 1])),
+        // The result is a narrower vector than the source: a zmm source makes a ymm result.
+        "cvtneps2bf16" => Some((format!("_mm{}_cvtneps_pbh", wide(size.max(src))?), vec![0])),
+        _ => None,
+    }
+}
+
 /// The element-pair conversions: `vpmovsx*` and `vpmovzx*` widen, named by the
 /// result width (`_mm256_cvtepi8_epi16`, `_mm256_cvtepu32_epi64`). The truncating and
 /// saturating narrowings (`vpmovdb`, `vpmovusdw`, `vpmovwb`) take their name from the
@@ -405,8 +432,14 @@ fn float_convert(m: &str, ext: &str, size: i32, src: i32) -> Option<String> {
 /// (`_mm256_cvtepi32_ps` takes integers, `_mm256_cvtpd_ps` doubles). `None` for every
 /// other intrinsic, whose operands share the result's kind (see `element_kind`).
 pub fn input_element_kind(intrinsic: &str) -> Option<u8> {
-    const INT: [&str; 2] = ["_cvtepi32_ps", "_cvtepi32_pd"];
-    const SINGLE: [&str; 3] = ["_cvtps_epi32", "_cvttps_epi32", "_cvtps_pd"];
+    const INT: [&str; 3] = ["_cvtepi32_ps", "_cvtepi32_pd", "_cvtph_ps"];
+    const SINGLE: [&str; 5] = [
+        "_cvtps_epi32",
+        "_cvttps_epi32",
+        "_cvtps_pd",
+        "_cvtps_ph",
+        "_cvtneps_pbh",
+    ];
     const DOUBLE: [&str; 2] = ["_cvtpd_ps", "_cvtpd_epi32"];
     if INT.iter().any(|s| intrinsic.contains(s)) {
         Some(b'i')
@@ -419,15 +452,48 @@ pub fn input_element_kind(intrinsic: &str) -> Option<u8> {
     }
 }
 
+/// The element kind of the operands of an intrinsic whose operands do not all share one kind,
+/// with the SLEIGH operands it applies to as a bit mask (bit n is the n-th argument after the
+/// user-op id; 0 means every operand). `order` is the intrinsic's argument order, so the
+/// intrinsic's own operand positions map onto SLEIGH's. The operands outside the mask take the
+/// result's kind.
+///
+/// - the two-table float permutes `_mm512_permutex2var_ps(a, idx, b)` take their index as an
+///   integer vector;
+/// - `_mm512_dpbf16_ps(src, a, b)` accumulates into a float vector from two bfloat16 vectors;
+/// - the conversions in [`input_element_kind`] change kind in every operand.
+pub fn input_kinds(intrinsic: &str, order: &[usize]) -> Option<(u8, u8)> {
+    if let Some(kind) = input_element_kind(intrinsic) {
+        return Some((kind, 0));
+    }
+    let bits = |positions: &[usize]| {
+        positions
+            .iter()
+            .try_fold(0u8, |m, &p| Some(m | 1u8.checked_shl(*order.get(p)? as u32)?))
+    };
+    if intrinsic.contains("_permutex2var_ps") || intrinsic.contains("_permutex2var_pd") {
+        return Some((b'i', bits(&[1])?));
+    }
+    if intrinsic.ends_with("_dpbf16_ps") {
+        return Some((b'b', bits(&[1, 2])?));
+    }
+    None
+}
+
 /// The element kind of an intrinsic's vectors: `b'f'` for `_ps`/`_ss`,
 /// `b'd'` for `_pd`/`_sd`, `b'i'` for the integer forms.
 pub fn element_kind(intrinsic: &str) -> u8 {
-    if intrinsic.ends_with("_ps") || intrinsic.ends_with("_ss") {
+    // `_mm512_cvtps_ph` returns the half floats as an `__m256i`, not an `__m256h`.
+    if intrinsic.ends_with("_cvtps_ph") {
+        b'i'
+    } else if intrinsic.ends_with("_ps") || intrinsic.ends_with("_ss") {
         b'f'
     } else if intrinsic.ends_with("_pd") || intrinsic.ends_with("_sd") {
         b'd'
-    } else if intrinsic.ends_with("_ph") {
+    } else if intrinsic.ends_with("_ph") || intrinsic.ends_with("_sh") {
         b'h'
+    } else if intrinsic.ends_with("_pbh") {
+        b'b'
     } else {
         b'i'
     }
@@ -446,6 +512,7 @@ pub fn vector_type_name(size: i32, kind: u8) -> Option<String> {
         b'f' => "",
         b'd' => "d",
         b'h' => "h",
+        b'b' => "bh",
         _ => "i",
     };
     Some(format!("__m{bits}{suffix}"))
@@ -455,8 +522,9 @@ pub fn vector_type_name(size: i32, kind: u8) -> Option<String> {
 /// (`__m128`, `__m256d`, `__m512i`) or an ACLE one (`int32x4_t`).
 pub fn is_vector_type_name(name: &str) -> bool {
     let intel = name.strip_prefix("__m").is_some_and(|rest| {
-        let digits = rest.trim_end_matches(['d', 'i', 'h']);
-        matches!(digits, "128" | "256" | "512") && rest.len() <= digits.len() + 1
+        let digits = rest.trim_end_matches(['d', 'i', 'h', 'b']);
+        matches!(digits, "128" | "256" | "512")
+            && (rest.len() <= digits.len() + 1 || rest.ends_with("bh") && rest.len() == digits.len() + 2)
     });
     intel || crate::neonintrin::parse_type_name(name).is_some()
 }
@@ -538,6 +606,7 @@ fn vnni_ifma_popcnt(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<usi
         ("vpdpbusds", "avx512" | "avx512_vnni") => ("dpbusds", "epi32", 3),
         ("vpdpwssd", "avx512" | "avx512_vnni") => ("dpwssd", "epi32", 3),
         ("vpdpwssds", "avx512" | "avx512_vnni") => ("dpwssds", "epi32", 3),
+        ("vdpbf16ps", "avx512f" | "avx512vl") => ("dpbf16", "ps", 3),
         ("vpmadd52luq", "avx512" | "avx512_ifma" | "avxifma") => ("madd52lo", "epu64", 3),
         ("vpmadd52huq", "avx512" | "avx512_ifma" | "avxifma") => ("madd52hi", "epu64", 3),
         _ => return None,
@@ -634,7 +703,14 @@ fn permute_expand_fp16(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<
         _ => return None,
     };
     if ext == "avx512fp16" {
-        let op = mnem.strip_prefix('v')?.strip_suffix("ph")?;
+        let body = mnem.strip_prefix('v')?;
+        // The scalar `_sh` forms work on the low half of an xmm: `_mm_add_sh(a, b)`, and
+        // `vsqrtsh` takes the upper lanes from its first operand, so it has two.
+        if let Some(op) = body.strip_suffix("sh") {
+            return matches!(op, "add" | "sub" | "mul" | "div" | "max" | "min" | "sqrt")
+                .then(|| (format!("_mm_{op}_sh"), vec![0, 1]));
+        }
+        let op = body.strip_suffix("ph")?;
         let n = match op {
             "add" | "sub" | "mul" | "div" | "max" | "min" => 2,
             "sqrt" => 1,
@@ -651,6 +727,10 @@ fn permute_expand_fp16(mnem: &str, ext: &str, size: i32) -> Option<(String, Vec<
         ("vpermi2q", "avx512f" | "avx512vl") => ([1, 0, 2], "epi64"),
         ("vpermi2w", "avx512bw" | "avx512vl") => ([1, 0, 2], "epi16"),
         ("vpermi2b", "avx512_vbmi" | "avx512vl") => ([1, 0, 2], "epi8"),
+        ("vpermt2ps", "avx512f" | "avx512vl") => ([0, 1, 2], "ps"),
+        ("vpermt2pd", "avx512f" | "avx512vl") => ([0, 1, 2], "pd"),
+        ("vpermi2ps", "avx512f" | "avx512vl") => ([1, 0, 2], "ps"),
+        ("vpermi2pd", "avx512f" | "avx512vl") => ([1, 0, 2], "pd"),
         _ => {
             let suffix = match mnem {
                 "vexpandps" => "ps",

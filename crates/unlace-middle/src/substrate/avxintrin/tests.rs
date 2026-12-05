@@ -364,3 +364,104 @@ fn crypto_gfni_and_renamed_avx512_tags() {
     // Deferred families keep their SLEIGH names (no valid Intel call from the spec's operands).
     assert_eq!(intrinsic("vgatherdps_avx512f", 64), None);
 }
+
+#[test]
+fn bf16_dot_product_takes_the_accumulator_first() {
+    assert_eq!(
+        intrinsic("vdpbf16ps_avx512f", 64),
+        Some(("_mm512_dpbf16_ps".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vdpbf16ps_avx512vl", 32),
+        Some(("_mm256_dpbf16_ps".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vdpbf16ps_avx512vl", 16),
+        Some(("_mm_dpbf16_ps".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(element_kind("_mm512_dpbf16_ps"), b'f');
+    // The two multiplicands are bfloat16 vectors; the accumulator takes the result's kind.
+    assert_eq!(input_kinds("_mm512_dpbf16_ps", &[0, 1, 2]), Some((b'b', 0b110)));
+    assert_eq!(vector_type_name(64, b'b').as_deref(), Some("__m512bh"));
+    assert!(is_vector_type_name("__m256bh"));
+    assert!(!is_vector_type_name("__m256bx"));
+}
+
+#[test]
+fn half_float_conversions_name_by_width() {
+    assert_eq!(
+        intrinsic("vcvtph2ps_avx512f", 64),
+        Some(("_mm512_cvtph_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vcvtph2ps_avx512vl", 32),
+        Some(("_mm256_cvtph_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vcvtph2ps_avx512vl", 16),
+        Some(("_mm_cvtph_ps".into(), vec![0]))
+    );
+    // A zmm source narrows into a ymm result: the intrinsic is named by the source.
+    assert_eq!(
+        intrinsic_sized("vcvtps2ph_avx512f", 32, 64),
+        Some(("_mm512_cvtps_ph".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic_sized("vcvtps2ph_avx512vl", 16, 32),
+        Some(("_mm256_cvtps_ph".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic_sized("vcvtneps2bf16_avx512f", 32, 64),
+        Some(("_mm512_cvtneps_pbh".into(), vec![0]))
+    );
+    // Half floats go in as integer vectors and come out as floats, and the reverse.
+    assert_eq!(input_kinds("_mm512_cvtph_ps", &[0]), Some((b'i', 0)));
+    assert_eq!(element_kind("_mm512_cvtph_ps"), b'f');
+    assert_eq!(input_kinds("_mm512_cvtps_ph", &[0, 1]), Some((b'f', 0)));
+    assert_eq!(element_kind("_mm512_cvtps_ph"), b'i');
+    assert_eq!(input_kinds("_mm512_cvtneps_pbh", &[0]), Some((b'f', 0)));
+    assert_eq!(element_kind("_mm512_cvtneps_pbh"), b'b');
+}
+
+#[test]
+fn float_two_table_permutes_type_the_index_as_integer() {
+    assert_eq!(
+        intrinsic("vpermt2ps_avx512f", 64),
+        Some(("_mm512_permutex2var_ps".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpermt2pd_avx512vl", 32),
+        Some(("_mm256_permutex2var_pd".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vpermi2ps_avx512f", 64),
+        Some(("_mm512_permutex2var_ps".into(), vec![1, 0, 2]))
+    );
+    assert_eq!(intrinsic("vpermi2pd_avx512f_mask", 64), None);
+    // vpermt2 passes (a, idx, b): the index is its second operand. vpermi2 writes the index
+    // as the destination and passes it first.
+    assert_eq!(
+        input_kinds("_mm512_permutex2var_ps", &[0, 1, 2]),
+        Some((b'i', 0b010))
+    );
+    assert_eq!(
+        input_kinds("_mm512_permutex2var_pd", &[1, 0, 2]),
+        Some((b'i', 0b001))
+    );
+    assert_eq!(input_kinds("_mm512_permutex2var_epi32", &[0, 1, 2]), None);
+    assert_eq!(element_kind("_mm512_permutex2var_ps"), b'f');
+}
+
+#[test]
+fn scalar_fp16_names() {
+    assert_eq!(
+        intrinsic("vaddsh_avx512fp16", 16),
+        Some(("_mm_add_sh".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vsqrtsh_avx512fp16", 16),
+        Some(("_mm_sqrt_sh".into(), vec![0, 1]))
+    );
+    assert_eq!(intrinsic("vcmpsh_avx512fp16", 16), None);
+    assert_eq!(element_kind("_mm_add_sh"), b'h');
+}

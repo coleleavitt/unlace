@@ -348,6 +348,7 @@ fn vector_userop_type_at(
 fn vector_userop_input_type(
     arch: &crate::context::ArchHandle,
     id: u64,
+    slot: int4,
     size: int4,
 ) -> Option<Rc<Datatype>> {
     let id = unlace_base::types::uint4::try_from(id).ok()?;
@@ -358,7 +359,12 @@ fn vector_userop_input_type(
         .vector_userop_in_kinds
         .binary_search_by_key(&id, |(i, _)| *i)
         .ok()?;
-    let kind = arch.vector_userop_in_kinds[at].1;
+    let (_, kind, operands) = arch.vector_userop_in_kinds[at];
+    // `operands` bit n is the n-th argument after the user-op id, which is input slot n + 1.
+    if operands != 0 && 1u32.checked_shl((slot - 1) as u32).is_none_or(|bit| u32::from(operands) & bit == 0)
+    {
+        return None;
+    }
     crate::avxintrin::vector_type(arch.types()?, size, kind)
 }
 
@@ -463,7 +469,7 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
             .and_then(|v| data.vbank().get(v))
             .map(|v| v.get_offset())
             .unwrap_or(0);
-        if let Some(t) = vector_userop_input_type(&arch, id, in_size) {
+        if let Some(t) = vector_userop_input_type(&arch, id, slot, in_size) {
             return t;
         }
         if let Some(t) = vector_userop_type_at(&arch, data, op, id, in_size) {

@@ -424,7 +424,7 @@ pub struct Architecture {
     pub vector_userop_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
     /// (unlace `vectorabi`) The input element kinds of the user-ops that take a different kind
     /// on input than on result, built once.
-    pub vector_userop_in_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8)>>>,
+    pub vector_userop_in_kinds: std::cell::OnceCell<Rc<Vec<(unlace_base::types::uint4, u8, u8)>>>,
 
     /// (unlace) The unlace passes' architecture-wide tables ([`crate::archstate`]): the
     /// compiled `<segmentop>` definitions, call mechanisms and jump assists, built while the
@@ -2394,13 +2394,14 @@ impl Architecture {
             Rc::new(Vec::new())
         };
         ctx.vector_userop_in_kinds = Rc::clone(self.vector_userop_in_kinds.get_or_init(|| {
-            let mut all: Vec<(unlace_base::types::uint4, u8)> = self
+            let mut all: Vec<(unlace_base::types::uint4, u8, u8)> = self
                 .userops
                 .named_ops()
                 .filter_map(|(i, nm)| {
-                    let (intr, _) =
+                    let (intr, order) =
                         (self.pass_hooks().avxintrin_intrinsic)(std::str::from_utf8(nm).ok()?, 32)?;
-                    Some((i, crate::avxintrin::input_element_kind(&intr)?))
+                    let (kind, operands) = crate::avxintrin::input_kinds(&intr, &order)?;
+                    Some((i, kind, operands))
                 })
                 .collect();
             all.sort_unstable();

@@ -143,8 +143,10 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
     const addr = parseInt(callee.slice(callee.indexOf("_") + 1), 16);
     const sym = symbolsOf.find((s) => s.func && s.addr === addr);
     if (!sym) return { status: "skipped", detail: `calls ${callee}, which has no name to link against` };
-    rename(callee, sym.name);
-    local.add(sym.name);
+    // A compiler-made clone is `foo.constprop.0` or `foo.isra.0`: not a C identifier.
+    const name = sym.name.replace(/[^A-Za-z0-9_]/g, "_");
+    rename(callee, name);
+    local.add(name);
   }
   writeFileSync(join(dir, "u", cFile), code);
   writeFileSync(join(dir, "u", hFile), header);

@@ -2115,6 +2115,16 @@ fn global_declarations(
     } else {
         BTreeMap::new()
     };
+    let piece_views = if names.covers(results) {
+        crate::pieceviews::declarations(
+            results.iter().flat_map(|r| r.globals.iter()),
+            names.occupied(),
+            header,
+            &string_views,
+        )
+    } else {
+        BTreeMap::new()
+    };
     let mut by_addr: BTreeMap<u64, (Vec<&GlobalInfo>, Vec<&GlobalInfo>)> = BTreeMap::new();
     for g in results.iter().flat_map(|r| r.globals.iter()) {
         let e = by_addr.entry(g.address).or_default();
@@ -2183,6 +2193,10 @@ fn global_declarations(
                     .collect::<Vec<_>>()
                     .join(", ")
             );
+            continue;
+        }
+        if let Some(declaration) = piece_views.get(&address) {
+            let _ = writeln!(out, "{declaration}");
             continue;
         }
         let mut decls: Vec<(&GlobalInfo, usize)> = Vec::new();

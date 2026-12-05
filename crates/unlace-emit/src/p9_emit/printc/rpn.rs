@@ -59,6 +59,7 @@ impl PrintC {
             stmt_op: None,
             globalref: crate::globalref::Plan::default(),
             named_globals: crate::namedglobals::References::default(),
+            printed_vns: std::collections::HashSet::new(),
             import_data: std::collections::BTreeMap::new(),
             label_names: std::collections::BTreeMap::new(),
             ctree: None,
@@ -531,6 +532,11 @@ impl PrintC {
     /// C++ `PrintLanguage::pushAtom` (printlanguage.cc:162).  Push a leaf token,
     /// draining as much of the RPN stack as is now complete.
     pub fn push_atom(&mut self, atom: &Atom) {
+        if let crate::printlanguage::AtomData::Vn(key) = atom.data
+            && atom.tag == TagType::VarToken
+        {
+            self.printed_vns.insert(key);
+        }
         if self.pending < self.nodepend.len() {
             self.recurse();
         }

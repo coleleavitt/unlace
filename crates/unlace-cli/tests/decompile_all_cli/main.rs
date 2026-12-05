@@ -30,6 +30,7 @@ mod floatconststore;
 mod floatreturns;
 mod floatstackparams;
 mod fmtvastart;
+mod globalviews;
 mod importdatadecl;
 mod intminliteral;
 mod inventory;

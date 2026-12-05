@@ -634,6 +634,10 @@ pub struct PrintC {
     /// [`crate::globalref`].
     globalref: crate::globalref::Plan,
     named_globals: crate::namedglobals::References,
+    /// The varnodes whose names the function's C printed: a variable token carries the key
+    /// of the varnode it spells ([`vn_key`]). The header declares the globals those names
+    /// stand for, not every varnode the plan saw at the address.
+    printed_vns: std::collections::HashSet<crate::printlanguage::IrKey>,
     /// (unlace `importdata`) Each data import the function's C names through its
     /// slot, with the types it reads the import at (`stderr` read as `FILE *`,
     /// `&stderr` handed on as `FILE **`); the export's header declares them.

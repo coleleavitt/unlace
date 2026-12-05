@@ -190,6 +190,39 @@ fn overlapping_direct_globals_are_not_split_into_two_objects() {
 }
 
 #[test]
+fn overlapping_scalar_pieces_become_views_over_the_owner_once_the_names_are_known() {
+    let global = |address: u64, ty: &str, size: i64| super::GlobalInfo {
+        address,
+        name: format!("dat_{address:x}"),
+        declaration: format!("{ty} dat_{address:x}"),
+        size,
+        unknown: false,
+        direct: true,
+        aggregate: false,
+        elem: false,
+        integer: true,
+    };
+    let mut result = streamed("void sample(void)", "int");
+    result.globals = vec![
+        global(0x5000, "unsigned long", 8),
+        global(0x5004, "unsigned int", 4),
+    ];
+    result.code = Some("void sample(void) { dat_5000 = CONCAT44(dat_5004,1); }".into());
+    assert_eq!(
+        global_declarations(&[result.clone()]),
+        "extern unsigned long dat_5000;\n#define dat_5004 (*(unsigned int *)((unsigned char *)&dat_5000 + 0x4))\n"
+    );
+    // The same storage named by a local is not shadowed by a macro.
+    result.code = Some("void sample(void) {\n  int dat_5004; // local\n  dat_5000 = 1;\n}".into());
+    let shadowed = global_declarations(&[result]);
+    assert!(!shadowed.contains("#define"), "{shadowed}");
+    assert!(
+        shadowed.contains("dat_5000 is overlapped by dat_5004"),
+        "{shadowed}"
+    );
+}
+
+#[test]
 fn overlapping_string_arrays_share_one_declared_owner() {
     let string = |name: &str, address, size| super::GlobalInfo {
         address,

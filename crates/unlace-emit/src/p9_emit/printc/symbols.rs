@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Addresses below this belong to no object of an image: the first page is never mapped.
+const ABSOLUTE_ADDRESS_LIMIT: u64 = 0x1000;
+
 impl PrintC {
     /// C++ `PrintC::pushAnnotation` (printc.cc:1929): render a volatile
     /// read/write annotation operand.  Compute the annotation size from the
@@ -942,6 +945,44 @@ impl PrintC {
             self.push_cast_close(&pointer);
             return;
         }
+        // (unlace) Storage in the low pages of the address space, which no section of
+        // the image holds (`*(char *)0 = 0`, a field of a null record), is no global the
+        // header can declare: it is the memory at that address, `*(char *)0x18`.
+        if self.out_lang == crate::lang::OutLang::C
+            && !stack_pointer_storage
+            && overlap.is_none()
+            && !self.options.nocasts
+            && loc.get_offset() < ABSOLUTE_ADDRESS_LIMIT
+            && !arch.globalref_ranges.is_empty()
+            && !crate::globalref::in_ranges(&arch.globalref_ranges, loc.get_offset())
+            && loc.get_space().is_some_and(|s| {
+                arch.manage()
+                    .get_default_data_space()
+                    .is_some_and(|d| d.get_index() == s.get_index())
+                    && unlace_global_naming(s)
+                    && arch
+                        .translate()
+                        .get_register_name(s, loc.get_offset(), size)
+                        .is_empty()
+            })
+            && let Ok(pointer) = arch.types().get_type_pointer(
+                arch.types().get_size_of_pointer(),
+                std::rc::Rc::clone(v.get_type()),
+                1,
+            )
+        {
+            self.push_op(&tokens::DEREFERENCE, Some(op_key(op)));
+            self.push_cast_open(&pointer, op);
+            self.push_atom(&Atom::with_op_vn(
+                format!("{:#x}", loc.get_offset()),
+                TagType::VarToken,
+                crate::printlanguage::SyntaxHighlight::special_color,
+                op_key(op),
+                vn_key(vn),
+            ));
+            self.push_cast_close(&pointer);
+            return;
+        }
         let name = match if stack_pointer_storage {
             unlace_storage_location_name(&loc)
         } else {
@@ -1275,6 +1316,11 @@ impl PrintC {
 
     pub fn globalref_plan(&self) -> &crate::globalref::Plan {
         &self.globalref
+    }
+
+    /// Did the last function printed spell the varnode `vn` as a name?
+    pub fn varnode_printed(&self, vn: VarnodeId) -> bool {
+        self.printed_vns.contains(&vn_key(vn))
     }
 
     pub(super) fn push_member_base_ir(

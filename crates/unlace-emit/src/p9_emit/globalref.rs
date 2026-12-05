@@ -82,6 +82,8 @@ pub struct Minted {
 /// A direct access this function makes to global storage.
 #[derive(Debug, Clone)]
 struct Direct {
+    /// The varnode the access reads or writes.
+    vn: VarnodeId,
     start: u64,
     size: u64,
     ty: Rc<Datatype>,
@@ -199,8 +201,20 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
     let mut indexed = HashSet::new();
     let mut sums = HashSet::new();
     let mut words = HashSet::new();
-    let rip = rip_targets(fd);
+    // The addresses a position-independent image reaches: computed when the first integer
+    // constant in program data asks for them.
+    let rip_cell: std::cell::OnceCell<HashSet<u64>> = std::cell::OnceCell::new();
+    let rip = || {
+        rip_cell.get_or_init(|| {
+            let mut reached = rip_targets(fd);
+            if fd.get_arch().image_pic_x86_64 {
+                reached.extend(relocated_targets(arch));
+            }
+            reached
+        })
+    };
     let rt = crate::printc::RealTypeCtx::from_arch(arch, crate::lang::OutLang::C);
+    let trace_direct = unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some();
     let elem_held = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
         fd.unlace_elemptr_verdicts()
     } else {
@@ -225,7 +239,9 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                     _ => Rc::clone(ct),
                 };
                 if ct.get_metatype() != type_metatype::TYPE_PTR {
-                    if rip_word(fd, arch, vn, op, &ct, &rip) {
+                    if in_ranges(&arch.globalref_ranges, off)
+                        && rip_word(fd, arch, vn, op, &ct, rip())
+                    {
                         words.insert(vn);
                     } else if reads_as_number(code) {
                         numeric.insert(off);
@@ -292,7 +308,30 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                         .is_some_and(|i| i.get_addr() == v.get_addr()),
                     _ => true,
                 });
+            if trace_direct {
+                let readers: Vec<String> = v
+                    .descend_iter()
+                    .filter_map(|o| fd.obank().get(o).map(|o| format!("{:?}", o.code())))
+                    .collect();
+                let def = v
+                    .get_def()
+                    .and_then(|d| fd.obank().get(d))
+                    .map(|d| format!("{:?}", d.code()));
+                eprintln!(
+                    "globalref direct 0x{:x}+{} ty={} unnamed={} elem={} stored={} untyped={} def={:?} readers={:?}",
+                    v.get_offset(),
+                    v.get_size(),
+                    v.get_type().get_name(),
+                    unnamed,
+                    elem,
+                    stored,
+                    untyped_access(fd, vn),
+                    def,
+                    readers
+                );
+            }
             direct.push(Direct {
+                vn,
                 start: v.get_offset(),
                 size: v.get_size().max(1) as u64,
                 ty: Rc::clone(v.get_type()),
@@ -303,7 +342,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
             });
         }
     }
-    let trace = unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some();
+    let trace = trace_direct;
     let little_endian = arch
         .manage()
         .get_default_data_space()
@@ -487,6 +526,51 @@ fn rip_targets(fd: &Funcdata) -> HashSet<u64> {
                     out.insert((first + p as u64 + tail).wrapping_add(d));
                 }
             }
+        }
+    }
+    out
+}
+
+/// The program-data addresses the image's relocated read-only slots hold (the GOT's `R_X86_64_GLOB_DAT`
+/// and `RELATIVE` words): a position-independent function reaches its own variable by
+/// loading the slot (`cmp 0x2e42(%rip),%rdi`), and the load folds to the constant the slot
+/// holds, which no instruction of the function reaches RIP-relative.
+fn relocated_targets(arch: &Architecture) -> HashSet<u64> {
+    const SLOTS: u64 = 4096;
+    let mut out = HashSet::new();
+    let Some(space) = arch.manage().get_default_data_space() else {
+        return out;
+    };
+    let width = u64::from(space.get_addr_size());
+    if width != 4 && width != 8 {
+        return out;
+    }
+    let loader = arch.translate().loader_rc();
+    let Ok(mut loader) = loader.try_borrow_mut() else {
+        return out;
+    };
+    for &(lo, hi) in arch.dynreloc_const.iter() {
+        if hi < lo || (hi - lo + 1) / width > SLOTS {
+            continue;
+        }
+        let mut slot = lo;
+        while slot.saturating_add(width - 1) <= hi {
+            let mut bytes = [0u8; 8];
+            let word = &mut bytes[..width as usize];
+            let at = Address::new(Rc::clone(space), slot);
+            if loader.load_fill(word, &at).is_ok() {
+                let value = if space.is_big_endian() {
+                    word.iter().fold(0u64, |v, &b| (v << 8) | u64::from(b))
+                } else {
+                    word.iter()
+                        .rev()
+                        .fold(0u64, |v, &b| (v << 8) | u64::from(b))
+                };
+                if in_ranges(&arch.globalref_ranges, value) {
+                    out.insert(value);
+                }
+            }
+            slot += width;
         }
     }
     out
@@ -986,12 +1070,58 @@ impl Plan {
     /// The unnamed program data this function reads or writes directly, by
     /// start and type: the `dat_<addr>` it prints that are not addresses taken.
     pub fn direct_objects(&self) -> impl Iterator<Item = (u64, &Rc<Datatype>, bool)> + '_ {
-        self.direct
-            .iter()
-            .filter(|d| {
-                d.unnamed && self.widened(d.start, d.size).is_none() && !self.typed_elsewhere(d)
-            })
-            .map(|d| (d.start, &d.ty, d.elem))
+        self.declared_directs().map(|d| (d.start, &d.ty, d.elem))
+    }
+
+    fn declared_directs(&self) -> impl Iterator<Item = &Direct> + '_ {
+        self.direct.iter().filter(|d| {
+            d.unnamed && self.widened(d.start, d.size).is_none() && !self.typed_elsewhere(d)
+        })
+    }
+
+    /// [`Self::direct_objects`] as the body's C printed them: the plan sees every varnode
+    /// at the address (the copy a call carries along, a value no statement prints, the
+    /// phi a loop merges), and each has the type its own producer gave it, so one global
+    /// the C names once looked like an object read at two types, which no header can
+    /// declare. Where `printed` says the C spelled at least one access at a start, only
+    /// those accesses declare it; a start none of whose accesses is known to be printed
+    /// keeps all of them.
+    pub fn printed_direct_objects<'a>(
+        &'a self,
+        printed: &'a dyn Fn(VarnodeId) -> bool,
+    ) -> impl Iterator<Item = (u64, &'a Rc<Datatype>, bool)> + 'a {
+        let seen: HashSet<u64> = self
+            .declared_directs()
+            .filter(|d| !d.elem && printed(d.vn))
+            .map(|d| d.start)
+            .collect();
+        // The accesses of one start and width are one storage, so one HighVariable, and
+        // the C types its name by the member that ranks best (`getTypeRepresentative`):
+        // an undefined word beside a float is the float.
+        let mut chosen: Vec<&Direct> = Vec::new();
+        for d in self
+            .declared_directs()
+            .filter(move |d| d.elem || !seen.contains(&d.start) || printed(d.vn))
+        {
+            match chosen
+                .iter_mut()
+                .find(|c| !c.elem && !d.elem && c.start == d.start && c.size == d.size)
+            {
+                Some(c) => {
+                    // The vector a 16-byte access names ranks before the byte array that
+                    // stands for the same bytes (`vectorvote`).
+                    let ranks_first = match crate::vectorvote::order(&d.ty, &c.ty) {
+                        Some(order) => order == std::cmp::Ordering::Less,
+                        None => 0 > d.ty.type_order_formal(&c.ty).unwrap_or(0),
+                    };
+                    if ranks_first {
+                        *c = d;
+                    }
+                }
+                None => chosen.push(d),
+            }
+        }
+        chosen.into_iter().map(|d| (d.start, &d.ty, d.elem))
     }
 
     /// An untyped access (a value a call carries along, or a read printed only
@@ -1018,9 +1148,11 @@ impl Plan {
     /// for `uint64_t b; b &= c;`) would otherwise be `dat_4018` at two types,
     /// which the header cannot declare. On a little-endian image the narrow
     /// read is the low bytes of the wide object, so it is the wide one under
-    /// a truncating cast. Every direct access over the wide object must start
-    /// at `off`, be unnamed integer storage, and be no narrower than the wide
-    /// one unless it is only read: a narrow store is not a cast.
+    /// a truncating cast. Every direct access over the wide object must be
+    /// unnamed integer storage that starts at `off` and is no narrower than the
+    /// wide one unless it is only read (a narrow store is not a cast), or that
+    /// lies inside the wide object from a later start, where the header names it
+    /// as a view of the object (`pieceviews`).
     pub fn widened(&self, off: u64, size: u64) -> Option<Rc<Datatype>> {
         if !self.on || !self.little_endian {
             return None;
@@ -1048,11 +1180,16 @@ impl Plan {
             .iter()
             .filter(|d| overlaps(d, off, wide.size))
             .all(|d| {
-                d.start == off
-                    && d.unnamed
+                d.unnamed
                     && !d.elem
                     && integer(d)
-                    && (d.size == wide.size || !d.stored)
+                    && if d.start == off {
+                        d.size == wide.size || !d.stored
+                    } else {
+                        // A piece inside the wide object: the header names it as a view
+                        // of the object, which is what its own accesses read and write.
+                        d.start > off && d.start.saturating_add(d.size) <= off + wide.size
+                    }
             })
             .then(|| Rc::clone(&wide.ty))
     }

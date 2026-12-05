@@ -56,6 +56,7 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             // whatever each call passes: `T name(UNLACE_ANY_ARGS);`.
             if is_identifier(&name)
                 && let Some(text) = unprototyped_declaration(arch, fd, op, proto, &name, &rt)
+                    .or_else(|| wide_return_declaration(fd, op, &name))
             {
                 declarations.insert(text);
             }
@@ -75,6 +76,9 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             snapshot
         } else if !locked {
             let Some(snapshot) = call_site_prototype(arch, fd, &sites[&name], proto, &name) else {
+                if let Some(text) = wide_return_declaration(fd, op, &name) {
+                    declarations.insert(text);
+                }
                 continue;
             };
             snapshot
@@ -107,6 +111,9 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
                 type_metatype::TYPE_ARRAY | type_metatype::TYPE_CODE
             )
         }) {
+            if let Some(text) = wide_return_declaration(fd, op, &name) {
+                declarations.insert(text);
+            }
             continue;
         }
         let mut code = Datatype::new(1, type_metatype::TYPE_CODE);
@@ -155,6 +162,17 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         declarations: declarations.into_iter().collect(),
         callwide_prototypes,
     })
+}
+
+/// `undefined16 name(UNLACE_ANY_ARGS);`, the declaration of a callee whose result is sixteen
+/// bytes (`rdx:rax`, a complex double, a `__int128`): the byte array the type recovery gives
+/// such a value cannot be a C return type, and a call to a callee declared nowhere is an
+/// implicit declaration. The prelude defines `undefined16` as `unsigned __int128`, as the
+/// prototype of a function that returns the value spells it.
+fn wide_return_declaration(fd: &Funcdata, op: &crate::op::PcodeOp, name: &str) -> Option<String> {
+    let out = fd.vbank().get(op.get_out()?)?;
+    (out.get_size() == 16 && is_identifier(name))
+        .then(|| format!("undefined16 {name}({ANY_ARGS});"))
 }
 
 /// The prototype the calls `sites` of one unlocked callee give it, the same

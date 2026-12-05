@@ -70,4 +70,5 @@ mod blobdata;
 mod dataidentifiers;
 mod iokittypes;
 mod msvcclasses;
+mod pieceviews;
 mod stringoverlaps;

@@ -1,0 +1,60 @@
+# Issue #1142: the result of a Go map runtime call is the element slot, and the map descriptor
+# the call passes (`&type:map[K]V`) names the element type.  With `option gomaptypes on` the
+# result of `runtime.mapaccess1*`, `runtime.mapaccess2*` and `runtime.mapassign*` is a pointer to
+# `V`: `main.lookup` returns `main.point` through it, and `main.store` writes the fields `X` and `Y`
+# by name.  go1.24 lays maps out as swiss-table groups (internal/abi.SwissMapType).
+#
+# Built from tests/fixtures/go-map-types/main.go (see its README): go 1.24.5, linux/amd64, -trimpath
+# -ldflags '-s -w'.  `main.lookup(m map[string]point, k string) point`, `main.store(m, k, p)`,
+# `main.count(m map[uint32]int64, k uint32) int64`.
+#
+# Pass 1 (option gomaptypes off): the result is untyped, `main.store` types it by its stores.
+# Pass 2 (on): the result is `main.point *` / `int8 *`.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'harness_stub' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'clear architecture',
+    'load file tests/fixtures/go-map-types/go1.24.5-amd64-stripped',
+    'option dwarf off',
+    'option gotypeglobals on',
+    'option gomaptypes off',
+    'read symbols',
+    'load function main.lookup',
+    'decompile',
+    'print C',
+    'load function main.store',
+    'decompile',
+    'print C',
+    'load function main.count',
+    'decompile',
+    'print C',
+    'option gomaptypes on',
+    'load function main.lookup',
+    'decompile',
+    'print C',
+    'load function main.store',
+    'decompile',
+    'print C',
+    'load function main.count',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'probe'
+min = 0
+max = 100
+regex = 'mapaccess1_faststr'

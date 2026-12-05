@@ -5688,6 +5688,12 @@ argument when the op has no result. The table covers:
 - packed integer arithmetic, saturating and unsigned forms, compares, shifts,
   min/max, averages, packs, unpacks and permutes (`_mm256_adds_epu8`,
   `_mm256_max_epu8`, `_mm256_cmpgt_epi32`, `_mm256_permutevar8x32_epi32`);
+- the AVX and AVX2 cross-lane permutes `vpermd`, `vpermps`, `vpermq`, `vpermpd`, `vperm2i128` and
+  `vperm2f128` (256-bit only). Their mnemonics have no packed-integer `p` prefix, so they are named
+  before the packed-integer table strips one; `vpermd`/`vpermps` take the index first in SLEIGH and
+  the data first in the intrinsic, so their two arguments swap
+  (`_mm256_permutevar8x32_epi32(src, idx)`). An unnamed `vpermd_avx2(...)` left its operands
+  `char[32]` (issue #1357), because only a named intrinsic types them;
 - the AVX-512 VNNI, IFMA and popcount forms `vpopcnt{b,w,d,q}`, `vpdpbusd(s)`,
   `vpdpwssd(s)` and `vpmadd52{l,h}uq`, which the spec tags `_avx512` or
   `_avxifma` (`_mm512_popcnt_epi8`, `_mm256_dpbusd_epi32`, `_mm512_madd52lo_epu64`);

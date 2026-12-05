@@ -130,6 +130,12 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
             }
         }
     }
+    // The AVX and AVX2 cross-lane permutes. Their mnemonics (`vpermd`, `vpermpd`, `vperm2f128`)
+    // carry no packed-integer `p` prefix to strip, so they are named here, before it is.
+    // `vpermd` and `vpermps` take the index first (`vexVVVV`), the intrinsic the data first.
+    if let Some(named) = cross_lane_permute(m, ext, &mm, si) {
+        return Some(named);
+    }
     // Packed integer.
     let p = m.strip_prefix('p')?;
     let elem = |c: char| match c {
@@ -207,9 +213,6 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
         "haddd" => mm("hadd", "epi32"),
         "hsubw" => mm("hsub", "epi16"),
         "hsubd" => mm("hsub", "epi32"),
-        "permd" => mm("permutevar8x32", "epi32"),
-        "permq" => mm("permute4x64", "epi64"),
-        "perm2i128" => mm("permute2x128", si),
         "conflictd" => mm("conflict", "epi32"),
         "conflictq" => mm("conflict", "epi64"),
         "lzcntd" => mm("lzcnt", "epi32"),
@@ -219,13 +222,44 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
         _ => return None,
     };
     let n = match p {
-        "shufd" | "shufhw" | "shuflw" | "permq" => 2,
-        "alignr" | "blendvb" | "blendw" | "blendd" | "perm2i128" => 3,
+        "shufd" | "shufhw" | "shuflw" => 2,
+        "alignr" | "blendvb" | "blendw" | "blendd" => 3,
         "ternlogd" | "ternlogq" => 4,
         "conflictd" | "conflictq" | "lzcntd" | "lzcntq" => 1,
         _ => 2,
     };
     Some((named, ident(n)))
+}
+
+/// The cross-lane permutes of AVX and AVX2, named by the mnemonic after its `v` (`permd`).
+/// `mm` forms `_mm256_<op>_<type>` and `si` is the whole-register integer suffix of the width.
+///
+/// - `vpermd` / `vpermps` (AVX2): `vpermd ymm1, idx, src` lifts to `vpermd_avx2(idx, src)`,
+///   the intrinsic is `_mm256_permutevar8x32_epi32(src, idx)`, so the arguments swap.
+/// - `vpermq` / `vpermpd` (AVX2): `_mm256_permute4x64_epi64(src, imm)` / `..._pd`.
+/// - `vperm2i128` (AVX2) and `vperm2f128` (AVX): `_mm256_permute2x128_si256(a, b, imm)` and
+///   `_mm256_permute2f128_ps(a, b, imm)`; the float form is the one compilers emit in the
+///   single-precision domain, and the user-op carries no domain of its own.
+///
+/// Only the 256-bit forms exist (`mm` is built from the result width); the EVEX forms of the
+/// same mnemonics take their index first and are not named here.
+fn cross_lane_permute(
+    m: &str,
+    ext: &str,
+    mm: &dyn Fn(&str, &str) -> String,
+    si: &str,
+) -> Option<(String, Vec<usize>)> {
+    let named = match (m, ext) {
+        ("permd", "avx2") => (mm("permutevar8x32", "epi32"), vec![1, 0]),
+        ("permps", "avx2") => (mm("permutevar8x32", "ps"), vec![1, 0]),
+        ("permq", "avx2") => (mm("permute4x64", "epi64"), vec![0, 1]),
+        ("permpd", "avx2") => (mm("permute4x64", "pd"), vec![0, 1]),
+        ("perm2i128", "avx2") => (mm("permute2x128", si), vec![0, 1, 2]),
+        ("perm2f128", "avx") => (mm("permute2f128", "ps"), vec![0, 1, 2]),
+        _ => return None,
+    };
+    // The user-op is 256 bits wide; a 128- or 512-bit result is a different instruction.
+    named.0.starts_with("_mm256_").then_some(named)
 }
 
 /// Whether `name` is one of the legacy SSE user-ops [`intrinsic`] maps, whose

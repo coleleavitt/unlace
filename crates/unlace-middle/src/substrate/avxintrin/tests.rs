@@ -389,3 +389,43 @@ fn audit_scratch() {
     eprintln!("AUDIT total={} unmapped={}: {}", names.len(), un.len(), un.join(" "));
     panic!("AUDIT {}", un.join(" "));
 }
+
+#[test]
+fn avx2_cross_lane_permutes_are_named_with_the_data_first() {
+    // `vpermd ymm1, idx, src` is `vpermd_avx2(idx, src)`; the intrinsic takes `(src, idx)`.
+    assert_eq!(
+        intrinsic("vpermd_avx2", 32),
+        Some(("_mm256_permutevar8x32_epi32".into(), vec![1, 0]))
+    );
+    assert_eq!(
+        intrinsic("vpermps_avx2", 32),
+        Some(("_mm256_permutevar8x32_ps".into(), vec![1, 0]))
+    );
+    assert_eq!(
+        intrinsic("vpermq_avx2", 32),
+        Some(("_mm256_permute4x64_epi64".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpermpd_avx2", 32),
+        Some(("_mm256_permute4x64_pd".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vperm2i128_avx2", 32),
+        Some(("_mm256_permute2x128_si256".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vperm2f128_avx", 32),
+        Some(("_mm256_permute2f128_ps".into(), vec![0, 1, 2]))
+    );
+}
+
+#[test]
+fn cross_lane_permutes_have_no_other_widths() {
+    // Only the 256-bit forms exist: a 128-bit `vpermd` result names nothing.
+    assert_eq!(intrinsic("vpermd_avx2", 16), None);
+    assert_eq!(intrinsic("vpermps_avx2", 64), None);
+    // The element kind the type vote reads: the float forms are `__m256`/`__m256d`.
+    assert_eq!(element_kind("_mm256_permutevar8x32_ps"), b'f');
+    assert_eq!(element_kind("_mm256_permute4x64_pd"), b'd');
+    assert_eq!(element_kind("_mm256_permutevar8x32_epi32"), b'i');
+}

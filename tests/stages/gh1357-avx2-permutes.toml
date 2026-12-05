@@ -1,0 +1,78 @@
+# Issue #1357: the AVX and AVX2 cross-lane permutes printed as the raw SLEIGH user-ops
+# (`vpermd_avx2(idx, src)`) and left their operands `char[32]`.  The packed-integer table
+# stripped the mnemonic's `p` before matching, so `vpermd`, `vpermq` and `vperm2i128` (which have
+# no packed-integer `p` to strip) could never match, and `vpermps`, `vpermpd` and `vperm2f128`
+# had no entry at all.
+#
+# gcc 15.2 -O2 -mavx2 -fno-asynchronous-unwind-tables -fcf-protection=none, x86-64:
+#   void permd(__m256i *d, const __m256i *idx, const __m256i *a)
+#     { _mm256_storeu_si256(d, _mm256_permutevar8x32_epi32(_mm256_loadu_si256(a), _mm256_loadu_si256(idx))); }
+#   void permps(float *d, const __m256i *idx, const float *a)
+#     { _mm256_storeu_ps(d, _mm256_permutevar8x32_ps(_mm256_loadu_ps(a), _mm256_loadu_si256(idx))); }
+#   void permq(__m256i *d, const __m256i *a)  { ... _mm256_permute4x64_epi64(..., 0x1b) ... }
+#   void permpd(double *d, const double *a)   { ... _mm256_permute4x64_pd(..., 0x4e) ... }
+#   void perm2i(__m256i *d, const __m256i *a, const __m256i *b) { ... _mm256_permute2x128_si256(.., .., 0x31) ... }
+#   void perm2f(float *d, const float *a, const float *b)       { ... _mm256_permute2f128_ps(.., .., 0x31) ... }
+#
+# Pass 1 (option avxintrinsics off): the SLEIGH names.  Pass 2 (default): the Intel intrinsics,
+# with `vpermd`/`vpermps` taking the data first and the index second.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401000', name = 'permd' },
+    { space = 'ram', offset = '0x401020', name = 'permps' },
+    { space = 'ram', offset = '0x401040', name = 'permq' },
+    { space = 'ram', offset = '0x401050', name = 'permpd' },
+    { space = 'ram', offset = '0x401060', name = 'perm2i' },
+    { space = 'ram', offset = '0x401080', name = 'perm2f' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+readonly = true
+hex = 'c5fe6f06c4e27d3602c5fe7f07c5f877c366662e0f1f8400000000000f1f4000c5fe6f06c4e27d1602c5fc1107c5f877c366662e0f1f8400000000000f1f4000c4e3fd00061bc5fe7f07c5f877c36690c4e3fd01064ec5fd1107c5f877c36690c5fe6f06c4e37d460231c5fe7f07c5f877c366662e0f1f8400000000000f1f00c5fc1006c4e37d060231c5fc1107c5f877c3'
+
+[script]
+commands = [
+    'option avxintrinsics off',
+    'lo fu permd',
+    'decompile',
+    'print C',
+    'lo fu permps',
+    'decompile',
+    'print C',
+    'lo fu permq',
+    'decompile',
+    'print C',
+    'lo fu permpd',
+    'decompile',
+    'print C',
+    'lo fu perm2i',
+    'decompile',
+    'print C',
+    'lo fu perm2f',
+    'decompile',
+    'print C',
+    'option avxintrinsics on',
+    'lo fu permd',
+    'decompile',
+    'print C',
+    'lo fu permps',
+    'decompile',
+    'print C',
+    'lo fu permq',
+    'decompile',
+    'print C',
+    'lo fu permpd',
+    'decompile',
+    'print C',
+    'lo fu perm2i',
+    'decompile',
+    'print C',
+    'lo fu perm2f',
+    'decompile',
+    'print C',
+    'quit',
+]

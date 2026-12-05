@@ -702,7 +702,7 @@ impl FuncdataSpacebaseExt for Funcdata {
         // gatherOpen(*fd): the open/array references the alias checker finds.
         let (unbounded, folded) = self.gather_open(&space, &mut state, bounds.as_ref());
         if let Some(lm) = self.get_scope_local_mut() {
-            lm.set_folded_bases(folded.clone());
+            lm.set_folded_bases(folded);
         }
         // gatherSymbols(maptable[space->getIndex()]): the already-mapped Symbols.
         let hints = match self.get_scope_local() {
@@ -742,7 +742,7 @@ impl FuncdataSpacebaseExt for Funcdata {
 
         crate::stackviews::gather(self, &mut state, &space);
 
-        super::escapedfill::coalesce(self, &mut state, &space, &folded);
+        super::escapedfill::coalesce(self, &mut state, &space);
         super::stackstruct::coalesce(self, &mut state, &space);
 
         // overlapProblems = restructure(state).  Clone the type factory `Rc` out

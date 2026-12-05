@@ -132,7 +132,7 @@ impl PrintC {
             .zip(in0)
             .is_some_and(|(ct, vn)| self.vector_bits_view(fd, op, vn, ct));
         match &cast_ty {
-            Some(_) if whole => self.push_vector_bits_cast(op),
+            Some(_) if whole => self.push_vector_bits_cast(fd, op),
             Some(ct) => self.push_cast_open(ct, op),
             None => {}
         }
@@ -167,11 +167,31 @@ impl PrintC {
             && ct.get_size() == 16
     }
 
-    /// `(unsigned __int128)`, the 16-byte integer a vector's bits are read as.
-    fn push_vector_bits_cast(&mut self, op: OpId) {
+    /// `(unsigned __int128)`, the 16-byte integer a vector's bits are read as;
+    /// `(__int128)` when a reader shifts or compares it as a signed value, since
+    /// an arithmetic shift of the unsigned view is a logical one.
+    fn push_vector_bits_cast(&mut self, fd: &Funcdata, op: OpId) {
+        let signed = fd
+            .obank()
+            .get(op)
+            .and_then(|o| o.get_out())
+            .is_some_and(|out| {
+                fd.descend_snapshot(out).into_iter().any(|reader| {
+                    fd.obank().get(reader).is_some_and(|r| {
+                        matches!(
+                            r.code(),
+                            OpCode::CPUI_INT_SRIGHT
+                                | OpCode::CPUI_INT_SDIV
+                                | OpCode::CPUI_INT_SREM
+                                | OpCode::CPUI_INT_SLESS
+                                | OpCode::CPUI_INT_SLESSEQUAL
+                        ) && r.get_in(0) == Some(out)
+                    })
+                })
+            });
         self.push_op(&tokens::TYPECAST, Some(op_key(op)));
         self.push_atom(&Atom::syntax(
-            "unsigned __int128",
+            if signed { "__int128" } else { "unsigned __int128" },
             TagType::TypeToken,
             crate::printlanguage::SyntaxHighlight::type_color,
         ));

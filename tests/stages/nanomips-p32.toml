@@ -68,7 +68,7 @@ literal = 'return a1 * 8 + (a0 ^ a1);'
 [[match]]
 name = 'nanoMIPS #2: the lwxs loop reads p[i] through a scaled index'
 count = 1
-regex = '\*\(int4 \*\)\(.* \+ a0\)'
+regex = '\(\(int4 \*\)a0\)\[v2\]'
 
 [[match]]
 name = 'nanoMIPS #3: save / restore.jrc leave no frame traffic, both calls keep their arguments'

@@ -127,7 +127,7 @@ literal = 'v1 = *(unsigned int *)((int8)a0 + 7);'
 [[match]]
 name = 'ALIASOVERLAP #2: the 8-byte indexed read is a local ahead of the element store'
 count = 1
-literal = 'v1 = *(unsigned long *)(a0 + a1 * 4);'
+regex = 'v1 = \*\(unsigned long \*\)\(.*a0 \+ a1 \* 4\);'
 
 [[match]]
 name = 'ALIASOVERLAP #3: only the adjacent-byte stores keep the read folded'

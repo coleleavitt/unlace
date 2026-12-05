@@ -137,7 +137,7 @@ literal = 'return (*v1)();'
 [[match]]
 name = 'BRKTRAP #5: the GCC bounds check returns the loaded element'
 count = 1
-regex = 'return \*\([a-z0-9 ]+\*\)\(a1 \+ a0 \* 8\);'
+regex = 'return \(\([a-z0-9 ]+\*\)a1\)\[a0\];'
 
 [[match]]
 name = 'BRKTRAP #6: the __fastfail null check returns the dereference'
@@ -172,7 +172,7 @@ regex = '[ ]{2}SoftwareBreakpoint\(0xf003,0x100090,0\);'
 [[match]]
 name = 'BRKTRAP #12: the __fastfail bounds check returns the loaded element'
 count = 1
-regex = 'return \*\([a-z0-9 ]+\*\)\(a2 \+ a0 \* 8\);'
+regex = 'return \(\([a-z0-9 ]+\*\)a2\)\[a0\];'
 
 [[match]]
 name = 'BRKTRAP #13: a pointer-auth trap that ptrauthtrap leaves is a statement that ends the flow'

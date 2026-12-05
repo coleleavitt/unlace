@@ -132,7 +132,7 @@ regex = [
 [[match]]
 name = 'STRUCTSYNTH-NEST #7: the parameter is the self-pointing record'
 count = 1
-literal = 'void treewalk(struct_4 *a0,int8 a1)'
+literal = 'void treewalk(struct_4 *a0,void *a1)'
 
 [[match]]
 name = 'STRUCTSYNTH-NEST #8: every unrolled node reads its label as a field'

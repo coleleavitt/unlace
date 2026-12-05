@@ -7262,6 +7262,16 @@ Nothing changes when the option is off.
 
 A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.
 
+## readableexpr (default off; `auto` turns it on)
+
+Expression spelling that reads the way Hex-Rays and hand-written C do, for C output only; the IR and every value are unchanged. Three rules, in `readableexpr.rs` and `printc/`:
+
+- **Grouped operator mixes** (`parentheses_top` in `printc/rpn.rs`, `readableexpr::wants_parens`). A binary operator whose operand is a binary operator of another family prints that operand in parentheses although precedence makes them redundant. Families: arithmetic (`+ - * / %`), shift, `&`, `^`, `|`, comparison, `&&`, `||`. A shift takes arithmetic and bit operators; a bit operator takes every other family; a comparison takes shifts; `&&`/`||` take bit operators, and `||` takes `&&`. Arithmetic over arithmetic (`a * b + c`) is unchanged.
+- **Subtraction of a magnitude** (`readableexpr::negated_add`, `op_binary_ir`). An `INT_ADD` whose second operand is a plain signed constant below zero and above -2^31 (no equate, no `U`/`L` print flag) prints `x - N`; the magnitude goes through the integer path of `push_vn_explicit_ir`.
+- **Decimal sizes** (`readableexpr::small_decimal`, `signed_decimal` in `printc/constants.rs`). A constant from 10 up to 0xffff that no `&`, `|` or `^` reads prints in decimal whatever its signedness; the count of a shift always does. A symbol or type that fixes a format still wins. `signeddec` keeps handling negative constants.
+
+With the option off nothing changes. `auto` carries `constright`, `signeddec` and `readableexpr` (`AUTO_OVERRIDES`), so the corpus, which runs no mode, is untouched. Readability is measured by `tools/readability/readab.py` on a fixed 300-function sample that passes in both unlace and IDA.
+
 ## dtorcall (default off)
 
 A call to an Itanium-mangled destructor (`_ZN3DogD1Ev`, `D0`, `D1`, `D2`) prints as a receiver call, `recv->~Dog();`, where the receiver is the first argument. With the option off the callee keeps its mangled spelling. The name is read by `itanium_dtor_class` in `printc/calls.rs`; only a nested name of plain identifiers is taken.

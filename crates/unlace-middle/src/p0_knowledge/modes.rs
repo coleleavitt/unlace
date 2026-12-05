@@ -300,7 +300,17 @@ const FAST_OVERRIDES: &[(&str, &str)] = &[
 /// emitted C is not part of that trade, so `ctypes` holds at every size,
 /// including the `reliable` tier between 500 KiB and 2 MiB. An explicit
 /// `--mode reliable` stays the catalog defaults.
-const AUTO_OVERRIDES: &[(&str, &str)] = &[("ctypes", "on")];
+const AUTO_OVERRIDES: &[(&str, &str)] = &[
+    ("ctypes", "on"),
+    // (unlace, readability) Presentation-only spellings a reader of the output takes as
+    // Hex-Rays' (value-first comparisons, decimal signed constants, grouped mixed
+    // operators, `x - N`, decimal sizes and shift counts).
+    // Shipped OFF because the datatest corpus pins Ghidra's spellings and applies no
+    // mode; the recompile A/B over the torture and LLVM suites moves no exec result.
+    ("constright", "on"),
+    ("signeddec", "on"),
+    ("readableexpr", "on"),
+];
 
 /// Select the concrete preset for `size_bytes` under the `auto` policy.
 pub fn auto_mode_for_size(size_bytes: u64) -> &'static str {

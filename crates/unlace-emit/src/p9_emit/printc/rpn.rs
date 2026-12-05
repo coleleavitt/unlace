@@ -926,6 +926,12 @@ impl PrintC {
             return true;
         }
         let top = self.revpol.last().expect("parentheses on empty revpol");
+        if self.options.readable_expr
+            && self.out_lang == crate::lang::OutLang::C
+            && crate::readableexpr::wants_parens(top.tok, op2)
+        {
+            return true;
+        }
         let prev = if self.revpol.len() > 1 {
             Some(self.revpol[self.revpol.len() - 2].tok)
         } else {

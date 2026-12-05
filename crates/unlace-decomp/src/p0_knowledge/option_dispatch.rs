@@ -95,6 +95,11 @@ unlace_options! { self, p1;
         self.print_mut().options.fs_read_intrin = value;
         Ok(format!("Segment-base reads as intrinsics turned {}", if value { "on" } else { "off" }))
     },
+    "readableexpr" => {
+        let value = on_or_off(p1)?;
+        self.print_mut().options.readable_expr = value;
+        Ok(format!("Readable expression spelling turned {}", if value { "on" } else { "off" }))
+    },
     "dtorcall" => {
         let value = on_or_off(p1)?;
         self.print_mut().options.dtor_call = value;

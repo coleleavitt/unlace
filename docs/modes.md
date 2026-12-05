@@ -43,7 +43,8 @@ front-end classifies the uploaded virtual file's byte length through the same
 Rust function. An explicit concrete `--mode` bypasses size selection, and a
 later explicit `--option` still overrides the selected preset.
 
-`auto` also carries an override of its own, `ctypes=on`, applied before the
+`auto` also carries overrides of its own, `ctypes=on` and the three readability
+spellings `constright`, `signeddec` and `readableexpr` (see below), applied before the
 selected preset's list (`AUTO_OVERRIDES`, resolved together with the preset by
 `resolve_overrides_for_size`). The size policy trades discovery and recovery
 depth for latency; how the emitted C spells a type is not part of that trade,
@@ -56,6 +57,14 @@ it: that preset stays the catalog defaults, which is also what the datatest
 corpus runs. The same kind of choice for a partial access, `partialaccess`
 (a typed pointer access `((short *)&v1)[2]` instead of Ghidra's `v1._4_2_`,
 which is not C), is a catalog default, so every mode prints it.
+
+The readability spellings are presentation only and ship in `auto` for the same reason
+`ctypes` does: the datatest corpus pins Ghidra's spellings and runs no mode, while a reader
+of a real decompile wants the variable first in a comparison (`constright`), small signed
+constants in decimal (`signeddec`), and grouped mixed operators, `x - N` for `x + -N` and
+decimal sizes and shift counts (`readableexpr`). They change no exec result: the
+torture and LLVM single-source recompile A/B (16,026 functions) moves zero functions between
+pass and fail.
 
 This makes small binaries favor maximum recovery while bounding the work a
 browser or bulk export attempts for large inputs. On private PE

@@ -1746,6 +1746,25 @@ tier = "transform"
 symptoms = "if (0x3b < x) where the source reads if (x > 59)|constant on the left of an ordered comparison"
 
 [[settable]]
+option = "readableexpr"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P9"
+subphase = "condition-form"
+strength = "HARD"
+rewind = "P9"
+issue = "unlace-readableexpr"
+summary = "Print expressions the way Hex-Rays and hand-written C spell them, with the IR and every value unchanged (C output only). (1) A binary operator whose operand is a binary operator of another family (arithmetic, shift, bit operator, comparison, logical) prints that operand in parentheses although C's precedence makes them redundant: `x + 1 & 0xff` prints `(x + 1) & 0xff`, `v >> 3 & 1` prints `(v >> 3) & 1`, `a & b | c` prints `(a & b) | c`, `a & 1 && c` prints `(a & 1) && c`. (2) An integer addition of a negative signed constant above -2^31 prints as the subtraction of its magnitude: `x + -16` prints `x - 16`. (3) A constant from 10 up to 0xffff that no bit operator reads prints in decimal whatever its signedness, and the count of a shift always does: `v << 0x10` prints `v << 16`, `memcpy(d,s,0x40)` prints `memcpy(d,s,64)`; the operand of `&`, `|` and `^` keeps its natural base. Printing only."
+use_when = "Turn on to read integer code the way Hex-Rays prints it: grouped mixed operators, subtraction of a constant, decimal sizes and shift counts. Leave off to keep Ghidra's minimal-parenthesis, natural-base spelling, which the datatest corpus and every existing expected text use. The shipped `auto` mode turns it on."
+example = "option readableexpr on"
+source_decompiler = "unlace"
+inspiration = "Hex-Rays parenthesizes every mixed bit/arithmetic operator pair and prints sizes and shift counts in decimal; clang's -Wbitwise-op-parentheses and gcc's -Wparentheses ask for the same grouping; notes/ida-gap/hexrays-ctree-printer.md"
+change_kind = "presentation-default"
+tier = "transform"
+symptoms = "x + 1 & 0xff with no parentheses|v >> 3 & 1|x + -16 where the source reads x - 16|v << 0x10 where the source reads v << 16|memcpy(d,s,0x40)"
+
+[[settable]]
 option = "signeddec"
 values = "on|off"
 default = "off"

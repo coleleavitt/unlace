@@ -617,6 +617,17 @@ impl PrintC {
                 return;
             }
         }
+        // (unlace `readableexpr`) `x + -N` prints as `x - N`.
+        if self.out_lang == crate::lang::OutLang::C
+            && self.options.readable_expr
+            && tok.print1 == "+"
+            && let Some(plan) = crate::readableexpr::negated_add(fd, op)
+        {
+            self.push_op(&tokens::BINARY_MINUS, Some(op_key(op)));
+            self.push_vn_ir(fd, arch, plan.lhs, op);
+            self.push_negated_constant(fd, arch, plan.constant, plan.magnitude, op);
+            return;
+        }
         // (unlace `constright`) `c < x` prints as `x > c`.
         let mirror = (self.out_lang == crate::lang::OutLang::C
             && arch.unlace_options.get::<crate::constright::ConstRight>().0

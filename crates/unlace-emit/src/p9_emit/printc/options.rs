@@ -71,6 +71,9 @@ pub struct PrintCOptions {
     /// (unlace) A call to an Itanium-mangled destructor prints as `recv->~Class();`
     /// (`option dtorcall`, default off). See `calls.rs`.
     pub dtor_call: bool,
+    /// (unlace `readableexpr`) Parenthesize mixed operator families, print `x + -N` as
+    /// `x - N` and small constants in decimal. See [`crate::readableexpr`].
+    pub readable_expr: bool,
     /// How function-declaration braces are formatted (C++ `option_brace_func`).
     pub brace_func: BraceStyle,
     /// How if/else-block braces are formatted (C++ `option_brace_ifelse`).
@@ -120,6 +123,7 @@ impl PrintCOptions {
             global_ref: true,      // (unlace) no upstream equivalent
             fs_read_intrin: false, // (unlace) fsreadintrin; default off
             dtor_call: false,      // (unlace) dtorcall; default off
+            readable_expr: false,  // (unlace) readableexpr; default off
             brace_func: BraceStyle::NextLine, // (unlace) DIV-34; upstream Emit::skip_line
             brace_ifelse: BraceStyle::SameLine, // Emit::same_line
             brace_loop: BraceStyle::SameLine, // Emit::same_line

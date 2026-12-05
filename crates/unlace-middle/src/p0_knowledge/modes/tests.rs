@@ -302,6 +302,11 @@ fn aggressive_carries_every_default_off_option() {
         "charnum",
         "constright",
         "signeddec",
+        // `readableexpr` (parenthesized operator mixes, `x - N`, decimal sizes) prints
+        // only. `constright`, `signeddec` and it are carried by `AUTO_OVERRIDES`, which
+        // every file front-end applies under every preset; the A/B that delivered them
+        // is in docs/spec/09-emission.md.
+        "readableexpr",
         // `strcmpfold` (notes/netstruct-gaps.md gap 2) is a printer idiom whose speed effect
         // was within noise; its preset membership waits on its own corpus sweep.
         "strcmpfold",

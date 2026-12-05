@@ -104,6 +104,44 @@ impl PrintC {
         {
             lit.display_fmt = display_format::FORCE_DEC;
         }
+        // (unlace `readableexpr`) A small constant no bit operator reads, and a shift
+        // count, print in decimal whatever their signedness.
+        if lit.display_fmt == display_format::NONE
+            && self.options.readable_expr
+            && self.out_lang == crate::lang::OutLang::C
+            && crate::readableexpr::small_decimal(fd, op, val, sz)
+        {
+            lit.display_fmt = display_format::FORCE_DEC;
+        }
+    }
+
+    /// (unlace `readableexpr`) The constant `vn` of `x + -N`, printed as the magnitude `N`
+    /// through the integer path every plain constant takes.
+    pub(super) fn push_negated_constant(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        vn: VarnodeId,
+        magnitude: uintb,
+        op: OpId,
+    ) {
+        let Some(v) = fd.vbank().get(vn) else {
+            return;
+        };
+        let sz = v.get_size();
+        let ct = fd.vn_type_read_facing(vn, op);
+        let mut lit = self.integer_literal(fd, arch, vn, &ct);
+        self.signed_decimal(fd, arch, op, magnitude, sz, &mut lit);
+        self.push_constant_ir_fmt_sign_flags(
+            magnitude,
+            sz,
+            op,
+            lit.display_fmt,
+            lit.sign,
+            lit.force_unsigned,
+            lit.force_sized,
+            lit.size_suffix,
+        );
     }
 
     pub(super) fn integer_literal(

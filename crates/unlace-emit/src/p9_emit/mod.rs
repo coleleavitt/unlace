@@ -30,6 +30,7 @@ pub mod catchsplit; // (unlace `catchsplit`) one catch per clause of a landing p
 pub mod cfstr; // (unlace) CFSTR("...") for a Mach-O __cfstring entry
 pub mod charnum; // (unlace) non-printable char constants as numbers in comparisons and arithmetic
 pub mod constright; // (unlace) value-first ordered comparisons against a constant
+pub mod readableexpr; // (unlace) parenthesized mixed operators, `x - N`, decimal small constants
 pub mod containerof; // (unlace `containerof`) `container_of(p, S, m)` for a pointer stepped back to its struct
 pub mod coreaction_casts;
 pub mod coreaction_render;

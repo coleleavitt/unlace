@@ -8379,6 +8379,25 @@ tier = "transform"
 symptoms = "go newobject results declared long or undefined8 while the call names its type: descriptor|field stores into a fresh go allocation render as offset arithmetic on an integer local|harvested go record types visible at interface conversions but never on allocations|go allocation sites cast their result at every use instead of declaring the named pointer"
 
 [[settable]]
+option = "gomaptypes"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P5"
+subphase = "type-propagation"
+strength = "HINT"
+rewind = "P5"
+issue = "1142"
+summary = "Type the result of a Go map runtime call from the map descriptor it passes: `runtime.mapaccess1*`, `runtime.mapaccess2*` and `runtime.mapassign*` return the address of the element slot, and their first argument is the map's `_type` record, which gotypeglobals names `type:map[K]V`. With the option on, the call's result is a pointer to `V`, asserted through the per-call-site output type lock that gonewtype uses. `V` resolves for a Go scalar (bool, intN, uintN, float32, float64, string), a pointer to one, and a complete named record the gotypes harvest interned; anything else (an array, slice, map or function element, an ambiguous or incomplete record) refuses. The map layout, old buckets or go1.24 swiss groups, does not matter: the name is the same under both."
+use_when = "Off by default: the lock changes how every field read through a map slot prints (`v->X` instead of `*(long *)(v + 8)`), so it waits on a Go corpus sweep. Turn it on for a Go binary whose map accesses print an `undefined` result or a `char (*)[16]` cast, with gotypeglobals on, and compare. The key type is not used; the value of a `mapaccess2` pair result is refused until the register pair is split."
+example = "option gomaptypes on"
+source_decompiler = "unlace"
+inspiration = "IDA's golang plugin builds each map type's struct view from its descriptor (plugins__golang sub_1B0B0), so map values and their runtime calls carry key and element types"
+change_kind = "type-inference"
+tier = "transform"
+symptoms = "go map lookup result prints as an untyped integer or a char array cast|go map store through mapassign writes at an offset from an undefined result|a go map of structs reads its element with raw offset arithmetic"
+
+[[settable]]
 option = "gowritebarrier"
 values = "off|auto|always"
 default = "auto"

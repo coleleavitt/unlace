@@ -232,6 +232,7 @@ unlace_options! { self, p1;
     "swiftstr" => registered!(crate::swiftstr::SwiftStr),
     "gobool" => registered!(crate::gobool::GoBoolMode),
     "gonewtype" => registered!(crate::gonewtype::GoNewType),
+    "gomaptypes" => registered!(crate::gomaptype::GoMapTypes),
     "rustprobestack" => registered!(crate::rustprobestack::RustProbestackMode),
     "gomorestack" => registered!(crate::gomorestack::GoMorestackMode),
     "goabi" => {

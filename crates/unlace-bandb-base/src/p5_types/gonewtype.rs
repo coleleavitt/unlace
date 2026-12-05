@@ -173,7 +173,7 @@ fn resolve_site(data: &Funcdata, op: OpId, slot: int4) -> Option<(Address, Rc<Da
 /// `geom.Box[q/store.T]`), so the directory part before the type arguments is
 /// dropped. A composite spelling (`*T`, `[]T`, `[4]T`, `map[K]V`, `func(..)`)
 /// is returned whole: it names no interned struct, so the site is refused.
-fn harvest_spelling(full: &str) -> &str {
+pub(crate) fn harvest_spelling(full: &str) -> &str {
     let head = &full[..full.find('[').unwrap_or(full.len())];
     match head.rfind('/') {
         Some(i) if !head.contains(['*', '(', ' ']) => &full[i + 1..],
@@ -183,7 +183,7 @@ fn harvest_spelling(full: &str) -> &str {
 
 /// The constant address the descriptor argument carries: the Varnode itself,
 /// or one COPY away (the lifted `lea`).
-fn descriptor_offset(data: &Funcdata, vn: crate::context::VarnodeId) -> Option<u64> {
+pub(crate) fn descriptor_offset(data: &Funcdata, vn: crate::context::VarnodeId) -> Option<u64> {
     let v = data.vbank().get(vn)?;
     if v.is_constant() {
         return Some(v.get_offset());

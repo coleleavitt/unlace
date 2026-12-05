@@ -133,6 +133,7 @@ impl Action for ActionSiteTypeLock {
     }
     fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
         crate::gonewtype::contribute(data);
+        crate::gomaptype::contribute(data);
         crate::swiftmetaresult::contribute(data);
         if apply_pending(data) {
             self.base.count += 1;

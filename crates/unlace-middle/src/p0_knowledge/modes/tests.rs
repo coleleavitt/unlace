@@ -469,6 +469,9 @@ fn aggressive_carries_every_default_off_option() {
         // `copyaddrarith` (issue unlace-1224) is a COPY-merge judgement; its preset
         // membership waits on a corpus sweep.
         "copyaddrarith",
+        // `gomaptypes` (issue #1142) types Go map slot results from their descriptors;
+        // preset membership waits on a Go corpus sweep.
+        "gomaptypes",
         // `registerpairs` (issue #1170) and `objwiden` (issue #1246) retype values
         // and whole objects; preset membership waits on a corpus sweep for each.
         "registerpairs",

@@ -11,6 +11,7 @@ pub mod double;
 pub mod fatstr; // (unlace) length-carried (ptr,len) string literals (docs/multilang.md W3/W4)
 pub mod fieldtype; // (unlace) a synthesized field some access holds as a pointer is declared as that pointer
 pub mod funcdata_union;
+pub mod gomaptype; // (unlace) type a Go map runtime call result from its type:map[K]V descriptor argument (option gomaptypes)
 pub mod gonewtype; // (unlace) type a runtime.newobject result from its descriptor argument (docs/multilang.md, Go pack)
 pub mod indexrescale;
 pub mod inferfuncentry;

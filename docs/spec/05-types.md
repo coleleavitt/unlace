@@ -2187,6 +2187,27 @@ deletes no statement. Off Go images it is structurally inert: the callee name,
 the `type:` symbol and the interned record only exist where the Go harvest
 ran.
 
+[`gomaptypes`](../options.md) (`on|off`, default off, issue #1142;
+`crates/unlace-bandb-base/src/p5_types/gomaptype.rs (contribute)`) is a client of the same
+lock for the Go map runtime. `runtime.mapaccess1*`, `runtime.mapaccess2*` and
+`runtime.mapassign*` (the suffix held to alphanumerics and underscores, so the
+`_fast32`/`_fast64`/`_faststr`/`_fast*ptr` variants match and `mapassign.func1` does not) return
+the address of the element slot, and take the map's `_type` record first. `gotypeglobals`
+names it `type:map[K]V`; the element spelling `V` (the text after the bracket that closes
+`map[`, so a key such as `[2]int` or `main.k[int]` is skipped) is resolved to a datatype: a Go
+scalar (`bool`, `intN`, `uintN`, `float32`, `float64`, with `int`/`uint`/`uintptr` one
+machine word), `string` (the `go.string` header), `*T` (a pointer to the resolved `T`, or
+`void *` when `T` does not resolve, to a depth of four), or a complete named record under the
+same rules as `gonewtype` (import path dropped, ambiguous reflection spellings refused). The
+site is locked to a pointer to that datatype. An array, slice, map or function element
+refuses, as does an output that is not one word (the `(ptr, bool)` pair of `mapaccess2`) and the
+other `gonewtype` refusals (non-constant descriptor, a phi with a value of other provenance).
+The key type is not used and the map layout does not matter: old bucket maps (go1.21 to
+go1.23, `gotypes/maptype.rs` `MapSlots::Buckets`) and swiss maps (go1.24 and later,
+`MapSlots::Swiss`) spell the descriptor the same. The option ships off until a Go corpus
+sweep shows the field reads it changes. Stage tests: `tests/stages/gh1142-gomaptypes.toml`
+(go1.24.5) and `tests/stages/gh1142-gomaptypes-buckets.toml` (go1.22.12).
+
 The second client, the call-site arm of [`swifttypes`](../options.md)
 (`crates/unlace-bandb/src/p5_types/swiftmetaresult.rs
 (contribute)`), locks the result of every call to a Swift type metadata

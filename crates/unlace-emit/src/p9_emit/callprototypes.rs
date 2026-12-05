@@ -103,6 +103,7 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
                 }
             }
         }
+        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] out type {name}: {:?} size={:?}", snapshot.get_output_type().map(|t| t.get_metatype()), snapshot.get_output_type().map(|t| t.get_size())); }
         if snapshot.get_output_type().is_some_and(|t| {
             matches!(
                 t.get_metatype(),

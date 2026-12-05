@@ -130,6 +130,9 @@ mod aif_lea_padding;
 #[path = "switchextent_cli.rs"]
 mod switchextent_cli;
 
+#[path = "switchtable_arch_cli.rs"]
+mod switchtable_arch_cli;
+
 #[path = "sbom_cli.rs"]
 mod sbom_cli;
 

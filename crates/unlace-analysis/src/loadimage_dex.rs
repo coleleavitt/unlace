@@ -269,10 +269,11 @@ fn vdex_sectioned(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
         for k in 0..sections.min(16) {
             let at = 12 + 12 * k;
             if le32(bytes, at).ok_or_else(|| bad_vdex("truncated section table"))? == kind {
-                let offset =
-                    le32(bytes, at + 4).ok_or_else(|| bad_vdex("truncated section table"))? as usize;
-                let size =
-                    le32(bytes, at + 8).ok_or_else(|| bad_vdex("truncated section table"))? as usize;
+                let offset = le32(bytes, at + 4)
+                    .ok_or_else(|| bad_vdex("truncated section table"))?
+                    as usize;
+                let size = le32(bytes, at + 8).ok_or_else(|| bad_vdex("truncated section table"))?
+                    as usize;
                 return Ok(Some((offset, size)));
             }
         }

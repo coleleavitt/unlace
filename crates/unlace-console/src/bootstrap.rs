@@ -10,11 +10,11 @@ use unlace_base::xml::Element;
 use unlace_decomp::loadoptions::{LoadOptions, LoadScope};
 
 use crate::engine::{
-    ArmIsa, ConsoleProgram, FileInput, Languages, RAW_IMAGE_INPUT_HINT, RawBytes, SaveFileParts, bootstrap_cil,
-    bootstrap_dex_bytes, bootstrap_esp_image, bootstrap_image, bootstrap_lua_bytes,
-    bootstrap_mz_bytes, bootstrap_object, bootstrap_raw_image, bootstrap_retro_bytes, bootstrap_te, bootstrap_te_bytes,
-    bootstrap_wasm_bytes, bootstrap_xml_image, bootstrap_xml_savefile, classify_file,
-    xml_root_image,
+    ArmIsa, ConsoleProgram, FileInput, Languages, RAW_IMAGE_INPUT_HINT, RawBytes, SaveFileParts,
+    bootstrap_cil, bootstrap_dex_bytes, bootstrap_esp_image, bootstrap_image, bootstrap_lua_bytes,
+    bootstrap_mz_bytes, bootstrap_object, bootstrap_raw_image, bootstrap_retro_bytes, bootstrap_te,
+    bootstrap_te_bytes, bootstrap_wasm_bytes, bootstrap_xml_image, bootstrap_xml_savefile,
+    classify_file, xml_root_image,
 };
 use unlace_decomp::unlace_savedb::RestoredDb;
 

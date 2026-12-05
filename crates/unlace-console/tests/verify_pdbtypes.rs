@@ -107,12 +107,18 @@ fn image_dir(tag: &str, with_sibling: bool) -> String {
     std::fs::create_dir_all(&dir).unwrap();
     let mut names = vec!["pdb_types_x86_64.exe", "pdb_types_x86_64.pdb"];
     if with_sibling {
-        names.extend(["pdb_types_sibling_x86_64.exe", "pdb_types_sibling_x86_64.pdb"]);
+        names.extend([
+            "pdb_types_sibling_x86_64.exe",
+            "pdb_types_sibling_x86_64.pdb",
+        ]);
     }
     for name in names {
         std::fs::copy(fixtures.join(name), dir.join(name)).unwrap();
     }
-    dir.join("pdb_types_x86_64.exe").to_str().unwrap().to_string()
+    dir.join("pdb_types_x86_64.exe")
+        .to_str()
+        .unwrap()
+        .to_string()
 }
 
 /// `pdbunify` renames the image's structs to the name a sibling PE's PDB gives
@@ -120,13 +126,18 @@ fn image_dir(tag: &str, with_sibling: bool) -> String {
 #[test]
 fn pdbunify_names_an_image_struct_after_its_sibling() {
     let path = image_dir("pdbunify-sibling", true);
-    let decompile_with = |options: &[(&str, &str)]| {
-        decompile_program(program_at(&path, options), "rect_area")
-    };
+    let decompile_with =
+        |options: &[(&str, &str)]| decompile_program(program_at(&path, options), "rect_area");
     let off = decompile_with(&[("pdbtypes", "on")]);
-    assert!(off.contains("geo::Rect *r"), "off keeps the image's name:\n{off}");
+    assert!(
+        off.contains("geo::Rect *r"),
+        "off keeps the image's name:\n{off}"
+    );
     let on = decompile_with(&[("pdbtypes", "on"), ("pdbunify", "on")]);
-    assert!(on.contains("lay::Frame *r"), "on takes the sibling's name:\n{on}");
+    assert!(
+        on.contains("lay::Frame *r"),
+        "on takes the sibling's name:\n{on}"
+    );
     assert!(!on.contains("geo::Rect"), "{on}");
     assert!(
         on.contains("(r->extent).x - (r->origin).x"),

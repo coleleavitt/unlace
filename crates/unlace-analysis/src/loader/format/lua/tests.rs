@@ -111,10 +111,7 @@ fn rejects_bad_signature_and_huge_count() {
 /// header, strings, prototype and upvalue sections out differently, so each is a
 /// separate read of a separate real file.
 fn real_chunk(name: &str) -> LuaChunk {
-    let path = format!(
-        "{}/tests/fixtures/lua/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let path = format!("{}/tests/fixtures/lua/{name}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(path).expect("the vendored luac chunk");
     assert!(is_lua_chunk(&bytes));
     LuaChunk::parse(&bytes).unwrap_or_else(|error| panic!("{name}: {error}"))
@@ -173,7 +170,11 @@ fn reads_a_real_lua_54_chunk() {
     assert_eq!(chunk.main.protos[0].code.len(), 14);
     assert_eq!(
         chunk.main.protos[0].upvalues,
-        vec![LuaUpvalueDesc { in_stack: false, index: 0, kind: 0 }]
+        vec![LuaUpvalueDesc {
+            in_stack: false,
+            index: 0,
+            kind: 0
+        }]
     );
     assert_eq!(chunk.main.upvalues.len(), 1);
     assert!(chunk.main.upvalues[0].in_stack);
@@ -240,7 +241,12 @@ fn reads_a_real_lua_51_chunk() {
 /// A chunk cut anywhere is an error, never a panic, in every release's layout.
 #[test]
 fn every_real_chunk_truncation_is_an_error() {
-    for name in ["t-5.4.7.luac", "t-5.3.6.luac", "t-5.2.4.luac", "t-5.1.5.luac"] {
+    for name in [
+        "t-5.4.7.luac",
+        "t-5.3.6.luac",
+        "t-5.2.4.luac",
+        "t-5.1.5.luac",
+    ] {
         let path = format!("{}/tests/fixtures/lua/{name}", env!("CARGO_MANIFEST_DIR"));
         let bytes = std::fs::read(path).unwrap();
         for n in 0..bytes.len() {

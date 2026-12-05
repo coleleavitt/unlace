@@ -64,7 +64,11 @@ const CHUNKS: [(&str, &str); 4] = [
 fn a_real_chunk_of_each_release_names_its_functions() {
     for (name, language) in CHUNKS {
         let prog = program(name, true).unwrap_or_else(|error| panic!("{name}: {error}"));
-        assert!(prog.description().starts_with(language), "{name}: {}", prog.description());
+        assert!(
+            prog.description().starts_with(language),
+            "{name}: {}",
+            prog.description()
+        );
         for function in ["lua_main", "lua_L1_1"] {
             assert!(prog.lookup_symbol(function).is_some(), "{name}: {function}");
         }
@@ -83,7 +87,13 @@ fn a_real_chunk_decompiles_its_nested_function() {
     for (name, _) in CHUNKS {
         let out = decompile(name, "lua_L1_1");
         println!("== {name}\n{out}");
-        assert!(!out.to_lowercase().contains("unimplemented"), "{name}\n{out}");
-        assert!(!out.to_lowercase().contains("bad instruction"), "{name}\n{out}");
+        assert!(
+            !out.to_lowercase().contains("unimplemented"),
+            "{name}\n{out}"
+        );
+        assert!(
+            !out.to_lowercase().contains("bad instruction"),
+            "{name}\n{out}"
+        );
     }
 }

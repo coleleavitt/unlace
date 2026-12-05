@@ -514,6 +514,44 @@ fn xor_with_sign_mask(data: &Funcdata, t: VarnodeId, s: VarnodeId) -> Option<Var
     (sign_mask_of(data, s)? == x).then_some(x)
 }
 
+/// Does a reader test the sign of `out` (a signed compare against -1, 0 or 1,
+/// or the sign bit shifted out)? `abs(INT_MIN)` is undefined in C, so a compiler
+/// folds `0 <= abs(x)` to true, while the cmov / `neg` lowering this rule reads
+/// yields `INT_MIN` there and the sign test sees it. A result whose sign is
+/// observed stays the explicit conditional negate.
+fn sign_observed(data: &Funcdata, out: VarnodeId) -> bool {
+    let Some(size) = data.vbank().get(out).map(|v| v.get_size()) else {
+        return false;
+    };
+    let bits = 8 * size as u32;
+    data.descend_snapshot(out).into_iter().any(|d| {
+        let Some(o) = data.obank().get(d) else {
+            return false;
+        };
+        let is_const = |v: Option<VarnodeId>| {
+            v.and_then(|v| data.vbank().get(v))
+                .filter(|c| c.is_constant())
+                .map(|c| {
+                    let c = c.get_offset();
+                    if bits >= 64 {
+                        c as i64
+                    } else {
+                        ((c << (64 - bits)) as i64) >> (64 - bits)
+                    }
+                })
+        };
+        match o.code() {
+            OpCode::CPUI_INT_SLESS | OpCode::CPUI_INT_SLESSEQUAL => [o.get_in(0), o.get_in(1)]
+                .into_iter()
+                .any(|v| is_const(v).is_some_and(|c| (-1..=1).contains(&c))),
+            OpCode::CPUI_INT_SRIGHT => {
+                o.get_in(0) == Some(out) && is_const(o.get_in(1)) == Some(i64::from(bits) - 1)
+            }
+            _ => false,
+        }
+    })
+}
+
 /// Branch-free abs: `INT_SUB(INT_XOR(x, s), s)` with `s = x s>> (W - 1)` is
 /// `abs(x)` for every `x` (`labs` at 8 bytes), rewritten in place as that call.
 fn xor_sign_abs(op: OpId, data: &mut Funcdata) -> int4 {
@@ -532,7 +570,7 @@ fn xor_sign_abs(op: OpId, data: &mut Funcdata) -> int4 {
     let Some(x) = xor_with_sign_mask(data, t, s) else {
         return 0;
     };
-    if data.vbank().get(x).is_none_or(|v| v.get_size() != size) {
+    if data.vbank().get(x).is_none_or(|v| v.get_size() != size) || sign_observed(data, out) {
         return 0;
     }
     let id = data.new_constant(4, builtin as uintb);
@@ -606,7 +644,10 @@ impl Rule for RuleIntAbs {
         // A MULTIEQUAL whose readers already moved to an abs call (one dead
         // code cannot remove, or one that reads itself) would take a new call
         // on every pass of the pool.
-        if x == out || data.vbank().get(out).is_none_or(|v| v.has_no_descend()) {
+        if x == out
+            || data.vbank().get(out).is_none_or(|v| v.has_no_descend())
+            || sign_observed(data, out)
+        {
             return 0;
         }
         let size = data.vbank().get(out).map_or(0, |v| v.get_size());

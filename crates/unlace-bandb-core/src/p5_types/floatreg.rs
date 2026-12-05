@@ -1350,7 +1350,7 @@ fn handed_on(data: &Funcdata, vn: VarnodeId) -> bool {
                     // A return the callers still read as a float is typed
                     // a float itself ([`abi_float_output`]), and the input it
                     // is computed from is the same register class.
-                    if float_return(v) {
+                    if float_return(v) && data.unlace_float_return_withdrawn() {
                         return true;
                     }
                 }

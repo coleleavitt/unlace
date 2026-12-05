@@ -353,7 +353,7 @@ pub fn store_is_caller_save_spill(
         .unlace_options
         .get::<crate::spillargtrial::SpillArgTrial>()
         .0;
-    let sse = if level <= LEVEL_OFF {
+    let sse = if level <= LEVEL_OFF && std::env::var_os("UNLACE_NOSPILL").is_none() {
         sse_argument_register(data, vn)
     } else {
         None

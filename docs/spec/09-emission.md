@@ -2078,6 +2078,16 @@ on a target with 8-byte pointers reads through `unsigned __int128`, the GCC
 and Clang 16-byte integer (`return *(unsigned __int128 *)v1;`), which is local
 to this rendering: the variable keeps the declaration it had.
 
+A float cut out of a scalar that is not a float is its bits, never a number to
+convert: a SUBPIECE at offset 0 of an integer, pointer or unknown scalar into a
+float used to take the `allowCast` arm's trailing cast and print `(float)a14`,
+which C evaluates as a conversion of the integer to float (`printc/
+(PrintC::partial_walk)`). With `partialaccess` on in C output the cast is not
+taken, so the walk ends on the artificial member and the access prints
+`*(float *)&a14`: the low four bytes of a stack word that a by-value record's
+float shares with its neighbours (gcc torture `pr23324` `callee_af7`). A float cut
+out of a wider float (a `double` into a `float`) keeps the cast.
+
 A store into the low half of a variable that heritage wrote as a new value of
 the whole variable, `v = PIECE(SUBPIECE(v_old, k), x)` with `v_old` and `v` one
 variable, prints as that store (`printc/ (PrintC::emit_half_store)`,
@@ -3679,8 +3689,15 @@ it reaches, through copies and merges, a pointer the rule typed or a callee's
 parameter the rule typed and stated, and nothing reads it as a C string — never
 prints as a literal (`elemptr.rs (reaches_element_pointer)`, 05-types
 §5.2): the reader indexes the bytes and may take more than a literal ending at
-the first zero byte holds. The upstream symbol path (a read-only character-array symbol) does
-not consult the bound, only that step.
+the first zero byte holds. The upstream symbol path (a read-only character-array symbol) consults the
+step and a bound the index's own definition states (`elemptr.rs
+(known_index_bound)`): a mask, an unsigned remainder or a right shift by a
+constant, seen through the zero extension that carries it to an address (a
+bare widening such as a zero-extended 32-bit counter is no bound). The ntz
+table of the LLVM `Popcount-ffs-fls` test, `" "` as the one-character literal
+its first bytes spell, is indexed by `(x & -x) * 0x450fbaf >> 26`, which
+reaches 63: past the literal it is read as, so the base prints as the address
+`globalref` names.
 
 **A character pointer the probe declines is still an address.** When the bytes
 at a `char *` constant do not decode as a string — the GB18030 quote glyphs

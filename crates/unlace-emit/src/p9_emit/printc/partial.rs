@@ -269,7 +269,17 @@ impl PrintC {
                     .unwrap_or(false);
                 if let (Some(outtype), Some(strat)) = (outtype, cast_strategy_for(arch)) {
                     let off_u = if off >= 0 { off as uint4 } else { 0 };
-                    if strat.is_subpiece_cast_endian(&outtype, &cur, off_u, is_big) {
+                    // (unlace `partialaccess`) A float cut out of an integer is the
+                    // integer's bits, which `(float)a14` would convert as a number: it
+                    // falls to the artificial member, which `partialaccess` prints as
+                    // `*(float *)&a14`.
+                    let converts_bits = self.options.partial_access
+                        && self.out_lang == crate::lang::OutLang::C
+                        && outtype.get_metatype() == type_metatype::TYPE_FLOAT
+                        && cur.get_metatype() != type_metatype::TYPE_FLOAT;
+                    if !converts_bits
+                        && strat.is_subpiece_cast_endian(&outtype, &cur, off_u, is_big)
+                    {
                         finalcast = Some(outtype);
                         ct = None;
                         succeeded = true;

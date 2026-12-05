@@ -2138,6 +2138,9 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
     let mut retire: Vec<int4> = Vec::new();
     for i in 0..fc.active_input().get_num_trials() {
         let t = fc.active_input().get_trial(i);
+        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
+            eprintln!("[w2dbg] capture self trial {} off={:?} size={} used={} defnot={} unref={} slot={}", i, t.get_address().get_offset(), t.get_size(), t.is_used(), t.is_definitely_not_used(), t.is_unref(), t.get_slot());
+        }
         if t.is_used() || t.is_definitely_not_used() || t.is_unref() || t.get_slot() < 1 {
             continue;
         }
@@ -2156,13 +2159,22 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
             })
             .unwrap_or(false)
             || forwarded_own_input(data, vn, &addr, size);
+        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
+            let v = data.vbank().get(vn);
+            eprintln!("[w2dbg]   trial slot {} off={:?} own_input={} vn input={:?} written={:?} def={:?}", t.get_slot(), addr.get_offset(), own_input, v.map(|v| v.is_input()), v.map(|v| v.is_written()), v.and_then(|v| v.get_def()).and_then(|d| data.obank().get(d)).map(|o| o.code()));
+        }
         if !own_input
             && !crate::armfloatargs::is_forwarded_input(data, vn, &addr, size)
             && !reassembled(data, vn, &addr, size)
         {
             continue;
         }
-        if let Some(width) = stated_width(data, fc, &addr, size) {
+        let sw = stated_width(data, fc, &addr, size);
+        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
+            let v = data.vbank().get(vn);
+            eprintln!("[w2dbg]   cand off={:?} own_input={} stated_width={:?} vn input={:?} written={:?} def={:?}", addr.get_offset(), own_input, sw, v.map(|v| v.is_input()), v.map(|v| v.is_written()), v.and_then(|v| v.get_def()).and_then(|d| data.obank().get(d)).map(|o| o.code()));
+        }
+        if let Some(width) = sw {
             candidates.push((addr, width, vn));
         }
     }

@@ -45,6 +45,7 @@ mod pieripaddress;
 mod printed_c_casts;
 mod printed_c_globals;
 mod raw_image;
+mod recursepassthrough;
 mod rowliteral;
 mod sizes;
 mod ssefloatarg;

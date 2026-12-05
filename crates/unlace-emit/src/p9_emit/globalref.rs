@@ -214,6 +214,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
         })
     };
     let rt = crate::printc::RealTypeCtx::from_arch(arch, crate::lang::OutLang::C);
+    let trace_direct = unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some();
     let elem_held = if arch.unlace_options.get::<crate::elemptr::ElemPtr>().0 {
         fd.unlace_elemptr_verdicts()
     } else {
@@ -307,7 +308,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                         .is_some_and(|i| i.get_addr() == v.get_addr()),
                     _ => true,
                 });
-            if unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some() {
+            if trace_direct {
                 let readers: Vec<String> = v
                     .descend_iter()
                     .filter_map(|o| fd.obank().get(o).map(|o| format!("{:?}", o.code())))
@@ -341,7 +342,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
             });
         }
     }
-    let trace = unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some();
+    let trace = trace_direct;
     let little_endian = arch
         .manage()
         .get_default_data_space()

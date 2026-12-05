@@ -23,6 +23,7 @@ pub mod entryreads; // (unlace) the incoming registers a function's own body rea
 pub mod floatpairreturn; // (unlace) two doubles returned in two float registers are a pair
 pub mod hfareturn; // (unlace) a float result in a higher vector register implies the lower ones
 pub mod inputhints; // (unlace) unlocked names and types for recovered inputs
+pub mod loopreturn; // (unlace) a value a loop carries and returns keeps its in-loop uses
 pub mod mixedtailret; // (unlace) a value returned beside a claimed tail-call result is returned too
 pub mod narrowargs; // (unlace) a parameter whose body reads only its low bytes is declared that narrow
 pub mod narrowret; // (unlace) a call reads the narrow value its callee returns zero-extended

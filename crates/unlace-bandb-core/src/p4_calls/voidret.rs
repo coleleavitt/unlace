@@ -2657,7 +2657,7 @@ fn read_width(data: &Funcdata, addr: &Address, size: int4) -> Option<int4> {
 /// parameter arrives in; a `PIECE` holds its low piece, and its high one too
 /// when the low piece is whole.  A value met again around a loop is taken as
 /// set, the answer the first path decides.
-fn defined_width(
+pub(crate) fn defined_width(
     data: &Funcdata,
     vn: crate::context::VarnodeId,
     seen: &mut BTreeSet<crate::context::VarnodeId>,

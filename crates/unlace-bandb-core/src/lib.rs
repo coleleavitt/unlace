@@ -31,6 +31,7 @@ pub fn provide_all(slots: &mut crate::passhooks::UnlaceHookSlots) {
     crate::stackparamviews::provide(slots);
     crate::stackviews::provide(slots);
     crate::voidret::provide(slots);
+    crate::loopreturn::provide(slots);
     crate::coreaction_infertypes::provide(slots);
     crate::armfloatargs::provide(slots);
     crate::armfloatreturn::provide(slots);

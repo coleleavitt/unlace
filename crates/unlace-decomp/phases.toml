@@ -4382,6 +4382,25 @@ tier = "analysis"
 symptoms = "a function returning a long long sum prints void on xtensa|a 64-bit add whose carry is a bgeu branch loses the return value|mul_wide returns void after call8 __umulsidi3"
 
 [[settable]]
+option = "loopreturn"
+values = "on|off"
+default = "on"
+destructive = false
+phase = "P4"
+subphase = "output-prototype"
+strength = "HARD"
+rewind = "P4"
+issue = "unlace-1814"
+summary = "Keep a returned value that a loop carries and also uses inside the loop. Upstream's onlyOpUse (funcdata_varnode.cc:1851) refuses a RETURN trial whose value reaches a branch, a load or a store, so a running maximum (if (a[i] > m) m = a[i]; return m;), a find-first loop, a remainder carried through a long division and the previous node of a list reversal printed void when no caller in the same decompile read the result, and a caller linked against the emitted body read garbage. With the option on, the value is proved a loop result when every path into the RETURN sets the register, the merges that carry it include one whose input arrives over a loop back edge, and some back-edge value is not a step (x +/- constant of the web, or a merge of such steps), so a counter a void loop leaves in the register keeps upstream's verdict. A branch, load or store of the value in the body of such a loop is then not a competing use; a store after the loop, and a call that reads the value, still are."
+use_when = "On by default. Turn off to compare with upstream's verdict when a void function's loop value prints as a return."
+example = "option loopreturn off"
+source_decompiler = "unlace"
+inspiration = "gcc -O2 array_max in the relink-and-run check of the -O2 corpus (unlace#1814): void array_max(int *a0, int a1) with no return on the early exit or the loop exit"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a function that returns a running maximum, minimum or first match prints void|return v2; is missing after a loop that tests the value it returns|a list reversal or long division in a loop returns nothing"
+
+[[settable]]
 option = "regsigned"
 values = "on|off"
 default = "off"

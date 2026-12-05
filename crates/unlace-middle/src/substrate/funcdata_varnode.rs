@@ -12,7 +12,7 @@ use unlace_base::types::{Wrap, int4, uint1, uint4, uintb, uintm};
 
 use unlace_num::opcodes::OpCode;
 
-use crate::context::{OpId, VarnodeId};
+use crate::context::{BlockId, OpId, VarnodeId};
 use crate::dtype::{Datatype, type_metatype};
 use crate::fspec::effect_type;
 use crate::funcdata::Funcdata;
@@ -2580,6 +2580,7 @@ impl Funcdata {
         let result_argument = (self.hooks().callresultuse_scoring_argument)(self, opmatch, invn);
         let call_return = (self.hooks().exclusivecallret_applies)(self, opmatch, trial);
         let returned_phis = self.returned_phis(opmatch, trial.get_slot());
+        let mut loop_blocks: Option<Vec<BlockId>> = None;
         let mut reached_match = false;
         let mut i = 0;
         while i < varlist.len() {
@@ -2634,9 +2635,17 @@ impl Funcdata {
                 }
                 match code {
                     OpCode::CPUI_BRANCH | OpCode::CPUI_CBRANCH | OpCode::CPUI_BRANCHIND => {
+                        // (unlace) `loopreturn`: a loop result's own test.  See
+                        // [`crate::p4_calls::loopreturn`].
+                        if in_returned_loop(self, &mut loop_blocks, opmatch, trial.get_slot(), op) {
+                            continue;
+                        }
                         res = false;
                     }
                     OpCode::CPUI_LOAD => {
+                        if in_returned_loop(self, &mut loop_blocks, opmatch, trial.get_slot(), op) {
+                            continue;
+                        }
                         // (unlace) `exclusivearguse` — a dereference on a path that
                         // cannot co-execute with the matched call is not a competing
                         // use of the pointer the call is passed, and the value it
@@ -2656,6 +2665,9 @@ impl Funcdata {
                         res = false;
                     }
                     OpCode::CPUI_STORE => {
+                        if in_returned_loop(self, &mut loop_blocks, opmatch, trial.get_slot(), op) {
+                            continue;
+                        }
                         // (unlace) `spillargtrial off|reload|spill` — upstream rejects
                         // on every STORE (`off`); the other levels tolerate the
                         // caller's own caller-save spill of the argument value.  See
@@ -3294,6 +3306,26 @@ impl Funcdata {
             _ => Ancestry::of(self.only_op_use(invn, op, trial, main_flags)),
         }
     }
+}
+
+/// (unlace `loopreturn`) Is `op` in the body of a loop that carries the value `slot` of the RETURN
+/// `opmatch` to it as its result?  The loops are worked out on the first call and kept in
+/// `cache`.
+fn in_returned_loop(
+    fd: &Funcdata,
+    cache: &mut Option<Vec<BlockId>>,
+    opmatch: OpId,
+    slot: int4,
+    op: OpId,
+) -> bool {
+    let blocks =
+        cache.get_or_insert_with(|| (fd.hooks().loopreturn_loop_blocks)(fd, opmatch, slot));
+    !blocks.is_empty()
+        && fd
+            .obank()
+            .get(op)
+            .and_then(|o| o.get_parent())
+            .is_some_and(|b| blocks.contains(&b))
 }
 
 // ===========================================================================

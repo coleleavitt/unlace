@@ -172,6 +172,8 @@ declare_hooks! {
     retindexuse_index_only_load: fn(&Funcdata, OpId, OpId, VarnodeId) -> bool;
     /// `carryuse::carry_test`.
     carryuse_carry_test: fn(&Funcdata, OpId, OpId, VarnodeId) -> bool;
+    /// `loopreturn::loop_blocks`.
+    loopreturn_loop_blocks: fn(&Funcdata, OpId, int4) -> Vec<BlockId>;
     /// `exclusivecallret::applies`.
     exclusivecallret_applies: fn(&Funcdata, OpId, &ParamTrial) -> bool;
     /// `exclusivecallret::skips_use`.

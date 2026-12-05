@@ -291,6 +291,7 @@ unlace_options! { self, p1;
     "registerpairs" => registered!(crate::registerpairs::RegisterPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
+    "loopreturn" => registered!(crate::loopreturn::LoopReturn),
     "narrowret" => registered!(crate::narrowret::NarrowRet),
     "regsigned" => registered!(crate::regnarrow::NarrowSigned),
     "narrowext" => {

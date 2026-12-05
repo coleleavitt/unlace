@@ -94,7 +94,12 @@ fn run(cc: &str, opt: &str) -> Vec<(String, String)> {
     {
         return Vec::new();
     }
-    let dir = std::env::temp_dir().join(format!("unlace-widevalues-{cc}-{opt}-{}", std::process::id()));
+    static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let run_id = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "unlace-widevalues-{cc}-{opt}-{}-{run_id}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let (src, drv, so, out) = (
         dir.join("wide.c"),

@@ -570,13 +570,23 @@ impl Solver {
 
 /// Are `a` and `b` equal for every value of their `n` leaves at `bits` bits (1 to 64)? At most
 /// `max_conflicts` conflicts are spent before the answer is [`Sat::Unknown`].
-pub(crate) fn prove_equal_sat(a: &Expr, b: &Expr, n: usize, bits: u32, max_conflicts: u64) -> Decision {
+pub(crate) fn prove_equal_sat(
+    a: &Expr,
+    b: &Expr,
+    n: usize,
+    bits: u32,
+    max_conflicts: u64,
+) -> Decision {
     decide(a, b, n, bits, max_conflicts)
 }
 
 fn decide(a: &Expr, b: &Expr, n: usize, bits: u32, max_conflicts: u64) -> Decision {
     assert!((1..=64).contains(&bits), "width {bits} is outside 1 to 64");
-    let mask = if bits == 64 { u64::MAX } else { (1u64 << bits) - 1 };
+    let mask = if bits == 64 {
+        u64::MAX
+    } else {
+        (1u64 << bits) - 1
+    };
     let mut builder = Builder::new();
     let leaves: Vec<Vec<Lit>> = (0..n)
         .map(|_| (0..bits).map(|_| builder.fresh()).collect())

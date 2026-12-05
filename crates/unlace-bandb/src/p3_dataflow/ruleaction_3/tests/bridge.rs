@@ -31,14 +31,32 @@ const BUDGET: u64 = 1 << 20;
 
 /// Rules of the pool this bridge does not model, and why.
 const UNMODELLED: &[(&str, &str)] = &[
-    ("RuleBooleanDedup", "needs boolean-valued inputs of two ops sharing a subexpression"),
+    (
+        "RuleBooleanDedup",
+        "needs boolean-valued inputs of two ops sharing a subexpression",
+    ),
     ("RuleBoolZext", "zext changes the varnode size"),
-    ("RuleLogic2Bool", "bool ops assume 0/1 inputs, which the checker does not constrain"),
-    ("RuleIndirectCollapse", "INDIRECT is a marker, not arithmetic"),
-    ("RuleMultiCollapse", "MULTIEQUAL is a marker, not arithmetic"),
+    (
+        "RuleLogic2Bool",
+        "bool ops assume 0/1 inputs, which the checker does not constrain",
+    ),
+    (
+        "RuleIndirectCollapse",
+        "INDIRECT is a marker, not arithmetic",
+    ),
+    (
+        "RuleMultiCollapse",
+        "MULTIEQUAL is a marker, not arithmetic",
+    ),
     ("RuleShiftPiece", "PIECE and zext change the varnode size"),
-    ("RuleTransformCpool", "constant-pool references are not arithmetic"),
-    ("RulePropagateCopy", "rewrites readers of a copy, not the copy"),
+    (
+        "RuleTransformCpool",
+        "constant-pool references are not arithmetic",
+    ),
+    (
+        "RulePropagateCopy",
+        "rewrites readers of a copy, not the copy",
+    ),
 ];
 
 /// Rules that have at least one instance below.
@@ -81,7 +99,11 @@ struct Lowering {
 
 impl Lowering {
     fn varnode(&mut self, fd: &Funcdata, vn: VarnodeId) -> Expr {
-        assert_eq!(vn_size(fd, vn), 1, "the bridge models one-byte varnodes only");
+        assert_eq!(
+            vn_size(fd, vn),
+            1,
+            "the bridge models one-byte varnodes only"
+        );
         if vn_is_constant(fd, vn) {
             return Expr::Const(vn_offset(fd, vn));
         }
@@ -151,7 +173,11 @@ impl Lowering {
                 let sum = bin(BinOp::Add, a.clone(), b.clone());
                 let agree = un(UnOp::Not, bin(BinOp::Xor, a.clone(), b));
                 let flipped = bin(BinOp::Xor, a, sum);
-                bin(BinOp::Shr, bin(BinOp::And, agree, flipped), k(u64::from(WIDTH - 1)))
+                bin(
+                    BinOp::Shr,
+                    bin(BinOp::And, agree, flipped),
+                    k(u64::from(WIDTH - 1)),
+                )
             }
             // Signed overflow of a - b: a and b differ in sign and the difference differs from a.
             OpCode::CPUI_INT_SBORROW => {
@@ -159,7 +185,11 @@ impl Lowering {
                 let diff = bin(BinOp::Sub, a.clone(), b.clone());
                 let differ = bin(BinOp::Xor, a.clone(), b);
                 let flipped = bin(BinOp::Xor, a, diff);
-                bin(BinOp::Shr, bin(BinOp::And, differ, flipped), k(u64::from(WIDTH - 1)))
+                bin(
+                    BinOp::Shr,
+                    bin(BinOp::And, differ, flipped),
+                    k(u64::from(WIDTH - 1)),
+                )
             }
             other => panic!("the bridge has no model for {other:?}"),
         }
@@ -204,7 +234,11 @@ fn instance(
     let (op, root) = build(&mut fd);
     let mut lowering = Lowering::default();
     let lhs = lowering.varnode(&fd, root);
-    assert_ne!(rule.apply_op(op, &mut fd), 0, "{name}: the rule should fire here");
+    assert_ne!(
+        rule.apply_op(op, &mut fd),
+        0,
+        "{name}: the rule should fire here"
+    );
     let rhs = lowering.varnode(&fd, root);
     EquivRule {
         name,
@@ -236,7 +270,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
         (OpCode::CPUI_INT_SRIGHT, 0),
     ] {
         let name = leak(format!("trivial_shift_{opc:?}_{c}"));
-        add("RuleTrivialShift", instance(name, &mut RuleTrivialShift, unary_const(opc, c)));
+        add(
+            "RuleTrivialShift",
+            instance(name, &mut RuleTrivialShift, unary_const(opc, c)),
+        );
     }
 
     for (opc, c) in [
@@ -249,7 +286,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
         (OpCode::CPUI_BOOL_OR, 0),
     ] {
         let name = leak(format!("identity_el_{opc:?}_{c}"));
-        add("RuleIdentityEl", instance(name, &mut RuleIdentityEl, unary_const(opc, c)));
+        add(
+            "RuleIdentityEl",
+            instance(name, &mut RuleIdentityEl, unary_const(opc, c)),
+        );
     }
 
     for shift in [1u64, 2, 3, 7, 8] {
@@ -305,19 +345,39 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
 
     for c in [0u64, 1, 0x80, 0xFF] {
         let name = leak(format!("carry_elim_{c:#x}"));
-        add("RuleCarryElim", instance(name, &mut RuleCarryElim, unary_const(OpCode::CPUI_INT_CARRY, c)));
+        add(
+            "RuleCarryElim",
+            instance(
+                name,
+                &mut RuleCarryElim,
+                unary_const(OpCode::CPUI_INT_CARRY, c),
+            ),
+        );
     }
 
-    add("RuleSub2Add", instance("sub2add_variable", &mut RuleSub2Add, |fd| {
-        let (x, y) = (input(fd, 0), input(fd, 1));
-        emit(fd, OpCode::CPUI_INT_SUB, &[x, y])
-    }));
-    add("RuleSub2Add", instance("sub2add_constant", &mut RuleSub2Add, unary_const(OpCode::CPUI_INT_SUB, 5)));
+    add(
+        "RuleSub2Add",
+        instance("sub2add_variable", &mut RuleSub2Add, |fd| {
+            let (x, y) = (input(fd, 0), input(fd, 1));
+            emit(fd, OpCode::CPUI_INT_SUB, &[x, y])
+        }),
+    );
+    add(
+        "RuleSub2Add",
+        instance(
+            "sub2add_constant",
+            &mut RuleSub2Add,
+            unary_const(OpCode::CPUI_INT_SUB, 5),
+        ),
+    );
 
-    add("Rule2Comp2Mult", instance("twocomp2mult", &mut Rule2Comp2Mult, |fd| {
-        let x = input(fd, 0);
-        emit(fd, OpCode::CPUI_INT_2COMP, &[x])
-    }));
+    add(
+        "Rule2Comp2Mult",
+        instance("twocomp2mult", &mut Rule2Comp2Mult, |fd| {
+            let x = input(fd, 0);
+            emit(fd, OpCode::CPUI_INT_2COMP, &[x])
+        }),
+    );
 
     // (V ^ W) ==/!= 0 becomes V ==/!= W; (V ^ c) ==/!= d becomes V ==/!= (c ^ d).
     for cmp in [OpCode::CPUI_INT_EQUAL, OpCode::CPUI_INT_NOTEQUAL] {
@@ -328,7 +388,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
             let zero = konst(fd, 0);
             emit(fd, cmp, &[xored, zero])
         };
-        add("RuleXorCollapse", instance(name, &mut RuleXorCollapse, build));
+        add(
+            "RuleXorCollapse",
+            instance(name, &mut RuleXorCollapse, build),
+        );
         let name = leak(format!("xor_collapse_constant_{cmp:?}"));
         let build = move |fd: &mut Fd| {
             let x = input(fd, 0);
@@ -337,7 +400,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
             let want = konst(fd, 0x33);
             emit(fd, cmp, &[xored, want])
         };
-        add("RuleXorCollapse", instance(name, &mut RuleXorCollapse, build));
+        add(
+            "RuleXorCollapse",
+            instance(name, &mut RuleXorCollapse, build),
+        );
     }
 
     // ((V + c) + d) and ((V * c) * d) fold the constants, including across a wrap.
@@ -355,7 +421,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
             let d = konst(fd, d);
             emit(fd, opc, &[inner, d])
         };
-        add("RuleAddMultCollapse", instance(name, &mut RuleAddMultCollapse, build));
+        add(
+            "RuleAddMultCollapse",
+            instance(name, &mut RuleAddMultCollapse, build),
+        );
     }
 
     // sborrow(a, b) compared with the sign of a - b is a signed compare of a with b.
@@ -369,7 +438,11 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
                 let (_, negated) = emit(fd, OpCode::CPUI_INT_MULT, &[b, minus_one]);
                 let (_, diff) = emit(fd, OpCode::CPUI_INT_ADD, &[a, negated]);
                 let zero = konst(fd, 0);
-                let sign_ins = if zero_first { [zero, diff] } else { [diff, zero] };
+                let sign_ins = if zero_first {
+                    [zero, diff]
+                } else {
+                    [diff, zero]
+                };
                 let (_, sign) = emit(fd, OpCode::CPUI_INT_SLESS, &sign_ins);
                 let (op, borrow) = emit(fd, OpCode::CPUI_INT_SBORROW, &[a, b]);
                 let (_, root) = emit(fd, cmp, &[borrow, sign]);
@@ -378,7 +451,14 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
             add("RuleSborrow", instance(name, &mut RuleSborrow, build));
         }
     }
-    add("RuleSborrow", instance("sborrow_zero", &mut RuleSborrow, unary_const(OpCode::CPUI_INT_SBORROW, 0)));
+    add(
+        "RuleSborrow",
+        instance(
+            "sborrow_zero",
+            &mut RuleSborrow,
+            unary_const(OpCode::CPUI_INT_SBORROW, 0),
+        ),
+    );
 
     // scarry(a, c) compared with the sign of a + c is a signed compare of a with -c.
     for cmp in [OpCode::CPUI_INT_NOTEQUAL, OpCode::CPUI_INT_EQUAL] {
@@ -397,7 +477,14 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
             add("RuleScarry", instance(name, &mut RuleScarry, build));
         }
     }
-    add("RuleScarry", instance("scarry_zero", &mut RuleScarry, unary_const(OpCode::CPUI_INT_SCARRY, 0)));
+    add(
+        "RuleScarry",
+        instance(
+            "scarry_zero",
+            &mut RuleScarry,
+            unary_const(OpCode::CPUI_INT_SCARRY, 0),
+        ),
+    );
 
     // A boolean compared with 0 or 1 is the boolean or its negation.
     for (cmp, c) in [
@@ -413,11 +500,22 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
             let c = konst(fd, c);
             emit(fd, cmp, &[flag, c])
         };
-        add("RuleBooleanNegate", instance(name, &mut RuleBooleanNegate, build));
+        add(
+            "RuleBooleanNegate",
+            instance(name, &mut RuleBooleanNegate, build),
+        );
     }
 
     // Every modelled opcode folded over a grid of constants.
-    let grid = [(0u64, 0u64), (1, 0xFF), (0x80, 1), (0x7F, 0x80), (200, 9), (3, 7), (0xFF, 0xFF)];
+    let grid = [
+        (0u64, 0u64),
+        (1, 0xFF),
+        (0x80, 1),
+        (0x7F, 0x80),
+        (200, 9),
+        (3, 7),
+        (0xFF, 0xFF),
+    ];
     let binary = [
         OpCode::CPUI_INT_ADD,
         OpCode::CPUI_INT_SUB,
@@ -445,7 +543,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
                 let (a, b) = (konst(fd, a), konst(fd, b));
                 emit(fd, opc, &[a, b])
             };
-            add("RuleCollapseConstants", instance(name, &mut RuleCollapseConstants, build));
+            add(
+                "RuleCollapseConstants",
+                instance(name, &mut RuleCollapseConstants, build),
+            );
         }
     }
     for opc in [OpCode::CPUI_INT_2COMP, OpCode::CPUI_INT_NEGATE] {
@@ -455,7 +556,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
                 let a = konst(fd, a);
                 emit(fd, opc, &[a])
             };
-            add("RuleCollapseConstants", instance(name, &mut RuleCollapseConstants, build));
+            add(
+                "RuleCollapseConstants",
+                instance(name, &mut RuleCollapseConstants, build),
+            );
         }
     }
     out
@@ -492,7 +596,10 @@ fn every_modelled_rule_has_an_instance() {
         );
     }
     for (owner, _) in &pool {
-        assert!(MODELLED.contains(owner), "{owner} has an instance but is not listed");
+        assert!(
+            MODELLED.contains(owner),
+            "{owner} has an instance but is not listed"
+        );
     }
 }
 
@@ -518,7 +625,11 @@ fn the_bridge_reads_the_rewritten_ops_not_a_stored_model() {
     let after = lowering.varnode(&fd, root);
     assert_eq!(
         after,
-        bin(BinOp::Add, Expr::Var(0), bin(BinOp::Mul, Expr::Var(1), k(0xFF)))
+        bin(
+            BinOp::Add,
+            Expr::Var(0),
+            bin(BinOp::Mul, Expr::Var(1), k(0xFF))
+        )
     );
 }
 

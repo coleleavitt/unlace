@@ -35,7 +35,15 @@ fn build_fd() -> Funcdata {
     .unwrap();
     let glb = Rc::new(ArchContext::new(m));
     let ram = Rc::clone(glb.manage().get_space_by_name("ram").unwrap());
-    Funcdata::new("func", "func", glb, Address::new(ram, 0x1000), 0x1000_0000, 0x40).unwrap()
+    Funcdata::new(
+        "func",
+        "func",
+        glb,
+        Address::new(ram, 0x1000),
+        0x1000_0000,
+        0x40,
+    )
+    .unwrap()
 }
 
 /// Appends `outs = opc(ins)` to the end of `bl`, alive and wired like a lifted op.
@@ -161,7 +169,10 @@ fn a_phi_input_from_the_wrong_edge_is_reported() {
     let join = d.join;
     emit(&mut d.fd, join, OpCode::CPUI_MULTIEQUAL, &[d.r, d.l]);
     let text = message(verify_dataflow(&d.fd));
-    assert!(text.contains("does not dominate that predecessor"), "{text}");
+    assert!(
+        text.contains("does not dominate that predecessor"),
+        "{text}"
+    );
 }
 
 #[test]

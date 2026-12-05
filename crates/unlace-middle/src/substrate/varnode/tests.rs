@@ -981,7 +981,13 @@ fn location_order_depends_on_the_definition_point_not_on_creation_order() {
                 creation as uint4 + 1,
             );
             let id = bank
-                .create_def(4, Address::new(space(&m, 3), reg), dt(4), def, &mut no_replace())
+                .create_def(
+                    4,
+                    Address::new(space(&m, 3), reg),
+                    dt(4),
+                    def,
+                    &mut no_replace(),
+                )
                 .unwrap();
             made.insert(id, (reg, pc));
         }

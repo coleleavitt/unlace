@@ -143,7 +143,10 @@ fn the_conflict_budget_ends_the_search() {
         }
     }
     let nvars = (pigeons * holes) as usize;
-    assert_eq!(Solver::new(nvars, clauses.clone()).solve(1), Solved::Unknown);
+    assert_eq!(
+        Solver::new(nvars, clauses.clone()).solve(1),
+        Solved::Unknown
+    );
     assert_eq!(Solver::new(nvars, clauses).solve(u64::MAX), Solved::Unsat);
 }
 
@@ -157,13 +160,23 @@ fn the_luby_sequence_starts_one_one_two() {
 
 #[test]
 fn known_identities_are_equal_at_32_and_64_bits() {
-    let xor_plus_twice_and = add(b(Expr::Xor(x(), y())), b(Expr::Mul(b(Expr::And(x(), y())), 2)));
+    let xor_plus_twice_and = add(
+        b(Expr::Xor(x(), y())),
+        b(Expr::Mul(b(Expr::And(x(), y())), 2)),
+    );
     let or_plus_and = add(b(Expr::Or(x(), y())), b(Expr::And(x(), y())));
-    let twice_or_minus_xor = Expr::Sub(b(Expr::Mul(b(Expr::Or(x(), y())), 2)), b(Expr::Xor(x(), y())));
+    let twice_or_minus_xor = Expr::Sub(
+        b(Expr::Mul(b(Expr::Or(x(), y())), 2)),
+        b(Expr::Xor(x(), y())),
+    );
     let sum = add(x(), y());
     for bits in [32, 64] {
         for lhs in [&xor_plus_twice_and, &or_plus_and, &twice_or_minus_xor] {
-            assert_eq!(decide_at(lhs, &sum, 2, bits), Sat::Equal, "{lhs:?} at {bits}");
+            assert_eq!(
+                decide_at(lhs, &sum, 2, bits),
+                Sat::Equal,
+                "{lhs:?} at {bits}"
+            );
         }
     }
     // x - y == x + ~y + 1, and -x == ~x + 1.
@@ -197,7 +210,11 @@ fn a_product_is_commutative_and_matches_its_polynomial_mba() {
 fn a_product_is_beyond_the_circuit_but_not_this_procedure() {
     let xy = Expr::Prod(x(), y());
     let yx = Expr::Prod(y(), x());
-    assert_eq!(prove_equal(&xy, &yx, 2, 6), None, "the circuit gives no answer");
+    assert_eq!(
+        prove_equal(&xy, &yx, 2, 6),
+        None,
+        "the circuit gives no answer"
+    );
     assert_eq!(decide_at(&xy, &yx, 2, 6), Sat::Equal);
     // Twelve input bits are inside the 16 the enumeration walks (a proof at that width), but
     // two 12-bit leaves are not: it can only sample there.
@@ -210,7 +227,11 @@ fn a_difference_comes_back_with_an_input_that_shows_it() {
     let wrong = add(b(Expr::Xor(x(), y())), b(Expr::And(x(), y())));
     let sum = add(x(), y());
     for bits in [8, 32, 64] {
-        let mask = if bits == 64 { u64::MAX } else { (1u64 << bits) - 1 };
+        let mask = if bits == 64 {
+            u64::MAX
+        } else {
+            (1u64 << bits) - 1
+        };
         let Sat::Refuted(model) = decide_at(&wrong, &sum, 2, bits) else {
             panic!("(x ^ y) + (x & y) is not x + y at {bits}");
         };
@@ -225,7 +246,10 @@ fn a_difference_comes_back_with_an_input_that_shows_it() {
 
 #[test]
 fn identical_expressions_need_no_search() {
-    let f = add(b(Expr::Xor(x(), y())), b(Expr::Mul(b(Expr::And(x(), y())), 2)));
+    let f = add(
+        b(Expr::Xor(x(), y())),
+        b(Expr::Mul(b(Expr::And(x(), y())), 2)),
+    );
     let d = prove_equal_sat(&f, &f.clone(), 2, 64, 0);
     assert_eq!((d.verdict, d.conflicts), (Sat::Equal, 0));
 }
@@ -292,13 +316,19 @@ fn it_matches_the_enumeration_on_random_small_pairs() {
             Sat::Unknown => panic!("{lhs:?} vs {rhs:?} at {bits} bits ran out of budget"),
         }
     }
-    assert!(equal > 100 && different > 100, "equal {equal}, different {different}");
+    assert!(
+        equal > 100 && different > 100,
+        "equal {equal}, different {different}"
+    );
 }
 
 #[test]
 fn wherever_the_circuit_answers_this_procedure_gives_the_same_answer() {
     let pairs: Vec<(Expr, Expr)> = {
-        let xor_plus = add(b(Expr::Xor(x(), y())), b(Expr::Mul(b(Expr::And(x(), y())), 2)));
+        let xor_plus = add(
+            b(Expr::Xor(x(), y())),
+            b(Expr::Mul(b(Expr::And(x(), y())), 2)),
+        );
         let sum = add(x(), y());
         let off_by_one = add(b(add(x(), y())), b(Expr::Const(1)));
         let or_minus_and = Expr::Sub(b(Expr::Or(x(), y())), b(Expr::And(x(), y())));
@@ -336,7 +366,10 @@ fn wherever_the_circuit_answers_this_procedure_gives_the_same_answer() {
 
 #[test]
 fn the_instance_stays_small_for_the_32_bit_sum() {
-    let xor_plus = add(b(Expr::Xor(x(), y())), b(Expr::Mul(b(Expr::And(x(), y())), 2)));
+    let xor_plus = add(
+        b(Expr::Xor(x(), y())),
+        b(Expr::Mul(b(Expr::And(x(), y())), 2)),
+    );
     let d = prove_equal_sat(&xor_plus, &add(x(), y()), 2, 32, BUDGET);
     assert_eq!(d.verdict, Sat::Equal);
     assert!(d.clauses < 10_000, "{} clauses", d.clauses);

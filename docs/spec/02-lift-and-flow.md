@@ -3977,7 +3977,17 @@ memory) instead (`tests/stages/switchtrimindex.toml`, `switchtrimload.toml`). Wh
 would start at the table address itself (the smallest range is a stride-8 pointer,
 fewer values than the 64-bit index that scales into it), the start steps back over
 the `PTRADD` / `INT_ADD` / `INT_MULT` / `INT_LEFT` scaling to the index, so rows are
-read at the index values, not at addresses `0..`. Emulation stops at the first row it
+read at the index values, not at addresses `0..`. These widenings (a later
+start, an index read from memory, a start that steps back from the address) take
+only a table whose entries are 4 bytes or wider: the bytes after such a table
+rarely read as valid code addresses, so its end shows. A compact table (the 1- and
+2-byte entries of AArch64 and Thumb `TBB`/`TBH` shapes) keeps the earlier rule,
+because a byte array that follows it reads as more rows
+(`tests/stages/switchextent-a64.toml`). With them, an image-base-relative table
+whose index is bounded on other paths than the dispatch's own (the memmove of
+`ghangr-switchmultipred-memmove.toml`) is read by `switchtrim` without
+`switchmultipred`; that stage runs with `switchtrim off` so it still pins the
+guard-bounded recovery. Emulation stops at the first row it
 cannot read instead of failing the table, and the sanity check keeps the rows
 before the first one that breaks the table's layout
 (`switchtrim.rs (trimmed_rows)`, IDA's `trim_jtable` stop rules): a row

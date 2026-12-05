@@ -3595,30 +3595,33 @@ impl JumpBasicModel {
     /// `[0, maxtablesize)` and let the sanity check end it where its layout
     /// does (see [`crate::switchtrim`]).
     fn unlace_try_trimmed_table(&mut self, fd: &Funcdata, maxtablesize: uint4) -> bool {
-        let loads = (0..self.path_meld.num_ops())
-            .filter(|&i| {
-                self.path_meld
-                    .get_op(i)
-                    .and_then(|op| fd.obank().get(op))
-                    .is_some_and(|o| o.code() == OpCode::CPUI_LOAD)
-            })
-            .count();
-        if loads != 1
-            || maxtablesize < 2
-            || !self.selectguards.is_empty()
-            || self.jrange().get_size() <= 0xffff
-        {
+        // The table LOADs between common varnode `i` and the indirect jump.
+        let loads_below = |meld: &PathMeld, i: int4| -> usize {
+            (0..i)
+                .filter(|&j| {
+                    fd.vbank()
+                        .get(meld.get_varnode(j))
+                        .and_then(|v| v.get_def())
+                        .and_then(|def| fd.obank().get(def))
+                        .is_some_and(|o| o.code() == OpCode::CPUI_LOAD)
+                })
+                .count()
+        };
+        if maxtablesize < 2 || !self.selectguards.is_empty() || self.jrange().get_size() <= 0xffff {
             return false;
         }
         // The smallest-range rule can pick the table's *contents* (a 4-byte
         // entry sign-extended, narrower than the index) as the switch variable;
         // an emulation started there never reads the table. A table row is read
-        // through the index, so start at the earliest value that reaches the LOAD.
-        if !self.path_meld.is_load_in_path(fd, self.varnode_index) {
+        // through the index, so start at the value that feeds the one table LOAD:
+        // the earliest one when the index is a parameter, or the output of an
+        // earlier LOAD that fetched it.
+        let mut loads = loads_below(&self.path_meld, self.varnode_index);
+        if loads == 0 {
             let n = self.path_meld.num_common_varnode();
             let Some(pos) = (self.varnode_index + 1..n)
                 .rev()
-                .find(|&i| self.path_meld.is_load_in_path(fd, i))
+                .find(|&i| loads_below(&self.path_meld, i) == 1)
             else {
                 return false;
             };
@@ -3633,6 +3636,10 @@ impl JumpBasicModel {
             let jr = self.jrange_range_mut();
             jr.set_start_vn(vn);
             jr.set_start_op(op);
+            loads = 1;
+        }
+        if loads != 1 {
+            return false;
         }
         let Some(start_vn) = self.jrange().get_start_varnode() else {
             return false;
@@ -5309,7 +5316,10 @@ impl JumpBasicModel {
             let raw = match emul.emulate_path(val, &self.path_meld, startop, startvn) {
                 Ok(raw) => raw,
                 Err(e) if self.trim_rows && !addresstable.is_empty() => {
-                    jt_trace!("switchtrim: row {} stops emulation: {e:?}", addresstable.len());
+                    jt_trace!(
+                        "switchtrim: row {} stops emulation: {e:?}",
+                        addresstable.len()
+                    );
                     break;
                 }
                 Err(e) => return Err(e),
@@ -5320,7 +5330,6 @@ impl JumpBasicModel {
                     UnlaceError::lowlevel("buildAddresses: loadcounts without loadpoints")
                 })?;
                 let stalled = lc.last().is_some_and(|&prev| prev as usize >= count) || count == 0;
-                jt_trace!("switchtrim: row {} raw {raw:#x} loads {count} stalled {stalled}", addresstable.len());
                 lc.push(count as int4);
                 if self.trim_rows && (stalled || raw == 0) {
                     break;

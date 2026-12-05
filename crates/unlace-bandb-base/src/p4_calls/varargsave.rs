@@ -48,9 +48,7 @@
 //! clang at `-O0` opens with the vector-count test and spills the integer
 //! registers in the block after it (`test al,al; je 1f; movaps ...; 1: mov
 //! [save+40],r9 ...`); the match takes the save area's slot from the vector
-//! stores and the integer run from the join block. The `va_list` set-up is
-//! looked for in the join block and then in every other block, because a body
-//! may check its named arguments before it starts the list.
+//! stores and the integer run from the join block.
 
 pub use crate::architecture::Regs;
 use crate::context::{OpId, VarnodeId};
@@ -595,18 +593,8 @@ pub fn strip(data: &mut Funcdata, replace: bool) {
         return;
     };
     let (base, origin) = save;
-    // The `va_list` set-up is in the join block, or in a later one when the body
-    // first checks its named arguments (`va-arg-4`'s `f` compares a struct).
-    let blocks: Vec<_> = std::iter::once(join)
-        .chain(
-            (0..data.bblocks_get_size())
-                .map(|i| data.bblocks_get_block(i))
-                .filter(|&b| b != join && b != entry),
-        )
-        .collect();
-    let Some((va_block, va)) = blocks.into_iter().find_map(|block| {
-        va_start_stores(data, block, save, first, first_xmm, &seed).map(|va| (block, va))
-    }) else {
+    let va_block = join;
+    let Some(va) = va_start_stores(data, va_block, save, first, first_xmm, &seed) else {
         return;
     };
     if save_address_escapes(data, va_block, save, va[2], &seed) {

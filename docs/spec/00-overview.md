@@ -3753,8 +3753,12 @@ definition is its op, each input is among its varnode's descendants, each descen
 varnode, and each basic block's op list is a chain whose length and tail match the block record.
 It makes no dominance or definedness claim. Once heritage has run, `verify_dataflow` adds the dataflow
 tier: every input of an op is a constant, an input, or defined by an op that dominates the reader (or comes
-earlier in the same block), and a MULTIEQUAL input's definition dominates the predecessor on its edge. The
-dominators are recomputed from the current edges, and only blocks reachable from the entry are checked.
+earlier in the same block), and a MULTIEQUAL input's definition dominates the predecessor on its edge. A MULTIEQUAL
+must also have exactly one input per predecessor of its block. The dominators are recomputed from the current edges,
+and only blocks reachable from the entry are checked. Unit tests on hand-built CFGs
+(`crates/unlace-middle/src/substrate/irverify/tests.rs`) pin each report: a read its definition does not dominate, a
+read before its definition in one block, a phi with too many or too few inputs, a phi input taken from the wrong edge,
+and a varnode written by two ops; a well-formed diamond reports nothing.
 
 The scheduler calls `verify_pass_output` after each pass that made a change, but only under the `irverify`
 option (off by default; `ActionContext::irverify`, set in `run_pipeline`). The first failure becomes one header

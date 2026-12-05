@@ -67,6 +67,16 @@ pub fn weighted_pick(votes: &[Rc<Datatype>]) -> Option<Rc<Datatype>> {
     if class.iter().any(|&(g, _)| is_pointer(&votes[g])) {
         class.retain(|&(g, _)| is_pointer(&votes[g]));
     }
+    // Float-first: a float vote comes from an op that only reads floats (`FLOAT_ADD`, a float
+    // compare, a conversion), while the integer votes on the same bits come from ops that read
+    // any bits (`AND`, `XOR`, a `movq` copy). Counting the integer votes together (they
+    // support one another) let them outvote the float and turned a `double` parameter into
+    // `unsigned long`. A pointer vote still outranks it (see above).
+    if !class.iter().any(|&(g, _)| is_pointer(&votes[g]))
+        && class.iter().any(|&(g, _)| is_float(&votes[g]))
+    {
+        class.retain(|&(g, _)| is_float(&votes[g]));
+    }
     let support = |g: usize| -> i32 {
         class
             .iter()
@@ -83,6 +93,11 @@ pub fn weighted_pick(votes: &[Rc<Datatype>]) -> Option<Rc<Datatype>> {
 /// Is this vote a pointer? The pointer-first preference keys on it.
 fn is_pointer(t: &Datatype) -> bool {
     t.get_metatype() == type_metatype::TYPE_PTR
+}
+
+/// Is this vote a float? The float-first preference keys on it.
+fn is_float(t: &Datatype) -> bool {
+    t.get_metatype() == type_metatype::TYPE_FLOAT
 }
 
 /// The signed/unsigned majority (original ballot `apply_sign`): an integer winner takes the
@@ -161,6 +176,30 @@ mod tests {
             ty(4, type_metatype::TYPE_INT),
             ty(4, type_metatype::TYPE_INT),
             ty(4, type_metatype::TYPE_PTR),
+        ];
+        let won = weighted_pick(&votes).expect("votes disagree");
+        assert_eq!(won.get_metatype(), type_metatype::TYPE_PTR);
+    }
+
+    #[test]
+    fn a_float_vote_outranks_a_majority_of_integer_votes() {
+        // `double a0` read by a float compare and by two bit ops that see the same eight bytes.
+        let votes = [
+            ty(8, type_metatype::TYPE_UINT),
+            ty(8, type_metatype::TYPE_FLOAT),
+            ty(8, type_metatype::TYPE_UINT),
+            ty(8, type_metatype::TYPE_INT),
+        ];
+        let won = weighted_pick(&votes).expect("votes disagree");
+        assert_eq!(won.get_metatype(), type_metatype::TYPE_FLOAT);
+    }
+
+    #[test]
+    fn a_pointer_vote_still_outranks_a_float_vote() {
+        let votes = [
+            ty(8, type_metatype::TYPE_FLOAT),
+            ty(8, type_metatype::TYPE_PTR),
+            ty(8, type_metatype::TYPE_UINT),
         ];
         let won = weighted_pick(&votes).expect("votes disagree");
         assert_eq!(won.get_metatype(), type_metatype::TYPE_PTR);

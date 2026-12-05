@@ -559,7 +559,13 @@ unknown type loses to a known one; then the group the most votes support (a vote
 converts to without loss, so two integers of one width support each other); then the group's own vote
 count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
 class, only pointer groups stay in the ballot. Its `not_pointer` evidence hint is not carried (it comes from the
-uses, not the votes), so any competing pointer vote wins. The signed/unsigned majority is ported too: an integer
+uses, not the votes), so any competing pointer vote wins. Float-first follows when no pointer competes:
+a float group in the best-penalty class is the only group left. A float vote comes from an op that reads
+only floats, while the integer votes on the same bits come from ops that read any bits (`AND`, `XOR`, a
+`movq` copy) and, being compatible with one another, outvoted it: `double a0` came out as `unsigned long a0`
+on `gcc_torture/pr35456-gcc-O1/not_fabs` and `llvm_singlesource/UnitTests_Float_classify-clang-O1/test_fcNegNormal_double`
+(both pass to fail in the exec A/B of #1244; `lvarvote` is still default off).
+The signed/unsigned majority is ported too: an integer
 winner takes the signedness most same-width integer votes state, and a tie keeps the winner's own type.
 
 When `ptrfromuse` is `byte` or `void` (shipped `void`),

@@ -107,6 +107,13 @@ fn page_mask(m: i64) -> bool {
     m <= -4096 && m.unsigned_abs().is_power_of_two()
 }
 
+/// A page remainder mask `p - 1`, `p` a power of two of at least 4096: what gcc's
+/// stack-clash allocation subtracts after its probe loop took the whole pages
+/// (`and edx,0xfff` of a size the code already rounded).
+fn page_remainder_mask(m: i64) -> bool {
+    m >= 0xfff && (m & m.wrapping_add(1)) == 0
+}
+
 /// The remainder mask `p - a` that a stack-clash allocation subtracts after
 /// its probe loop (`and $0xff0`).
 fn remainder_mask(m: i64) -> bool {
@@ -149,6 +156,14 @@ fn strip_extension(data: &Funcdata, vn: VarnodeId) -> VarnodeId {
 fn unrounded(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
     let vn = strip_extension(data, vn);
     let sum = match def(data, vn)? {
+        (OpCode::CPUI_INT_AND, ins)
+            if ins.len() == 2
+                && signed(data, ins[1]).is_some_and(page_remainder_mask) =>
+        {
+            // The size itself: the probe loop took its whole pages and this
+            // subtracts the rest, so together they allocate what the code rounded.
+            return Some(strip_extension(data, ins[0]));
+        }
         (OpCode::CPUI_INT_AND, ins)
             if ins.len() == 2
                 && signed(data, ins[1]).is_some_and(|m| align_mask(m) || remainder_mask(m)) =>
@@ -272,9 +287,9 @@ pub fn rewrite_raw(data: &mut Funcdata) {
                         .is_some_and(|k| rounded.contains(&k))
                 };
                 let is_rounded = match op.code() {
-                    OpCode::CPUI_INT_AND => {
-                        mask.is_some_and(|m| align_mask(m) || remainder_mask(m))
-                    }
+                    OpCode::CPUI_INT_AND => mask.is_some_and(|m| {
+                        align_mask(m) || remainder_mask(m) || page_remainder_mask(m)
+                    }),
                     OpCode::CPUI_INT_LEFT => mask.is_some_and(|k| (2..=6).contains(&k)),
                     OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT => carried(),
                     _ => false,
@@ -483,6 +498,47 @@ fn is_limit(data: &Funcdata, vn: VarnodeId) -> bool {
     negated(data, ins[1]).is_some_and(|amount| is_page_part(data, amount))
 }
 
+/// Is `vn` the stack pointer of a probe loop: the stack pointer, or a merge of it
+/// with itself lowered by a constant page each time round?
+fn loop_stack_pointer(data: &Funcdata, vn: VarnodeId) -> bool {
+    if stack_pointer(data, vn) {
+        return true;
+    }
+    let Some((OpCode::CPUI_MULTIEQUAL, ins)) = def(data, vn) else {
+        return false;
+    };
+    ins.iter().all(|&i| {
+        i == vn
+            || stack_pointer(data, i)
+            || matches!(def(data, i), Some((OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB, a))
+                if a.len() == 2 && a[0] == vn && constant(data, a[1]).is_some())
+    })
+}
+
+/// A block whose branch tests the loop it heads: one successor is a block that
+/// only returns to it, the other leaves. The pair is the loop side and the
+/// side that skips it.
+fn header_loop(
+    data: &Funcdata,
+    block: crate::context::BlockId,
+) -> Option<(crate::context::BlockId, crate::context::BlockId)> {
+    let graph = data.bblocks_ref();
+    let bb = graph.block(block);
+    if bb.size_out() != 2 {
+        return None;
+    }
+    let (false_out, true_out) = (bb.get_false_out(), bb.get_true_out());
+    let is_body = |s: crate::context::BlockId| {
+        let b = graph.block(s);
+        s != block && b.size_in() == 1 && b.size_out() == 1 && b.get_out(0) == block
+    };
+    match (is_body(false_out), is_body(true_out)) {
+        (true, false) => Some((false_out, true_out)),
+        (false, true) => Some((true_out, false_out)),
+        _ => None,
+    }
+}
+
 /// The comparison a CBRANCH tests, as its two operands.
 fn compared(data: &Funcdata, cbranch: OpId) -> Option<(VarnodeId, VarnodeId)> {
     let cond = data.obank().get(cbranch)?.get_in(1)?;
@@ -599,9 +655,9 @@ impl Rule for RuleAllocaProbe {
         let Some((a, b)) = compared(data, op) else {
             return 0;
         };
-        let limit = if is_limit(data, a) && stack_pointer(data, b) {
+        let limit = if is_limit(data, a) && loop_stack_pointer(data, b) {
             a
-        } else if is_limit(data, b) && stack_pointer(data, a) {
+        } else if is_limit(data, b) && loop_stack_pointer(data, a) {
             b
         } else {
             return 0;
@@ -621,7 +677,12 @@ impl Rule for RuleAllocaProbe {
         ) {
             (true, false) => (false_out, true_out),
             (false, true) => (true_out, false_out),
-            _ => return 0,
+            // gcc -O0 tests at the loop's head: `cmp rsp,rdx; je done` over a body
+            // that lowers the stack pointer a page and probes it.
+            _ => match header_loop(data, block) {
+                Some(sides) => sides,
+                None => return 0,
+            },
         };
         let _ = loop_side;
         let taken = (skip == true_out) != flip;

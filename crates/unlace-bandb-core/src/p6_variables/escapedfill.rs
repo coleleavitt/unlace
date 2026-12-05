@@ -224,7 +224,7 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
     if known.is_empty() && !settled {
         return;
     }
-    let Ok(byte) = types.get_base(1, type_metatype::TYPE_INT) else {
+    let Ok(byte) = types.get_base(1, type_metatype::TYPE_UNKNOWN) else {
         return;
     };
     let seen = slots(fd, space, lowest, frame_end);

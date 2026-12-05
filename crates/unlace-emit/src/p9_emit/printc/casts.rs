@@ -202,11 +202,18 @@ impl PrintC {
                 let from = fd.vn_type_read_facing(vn, op);
                 from.get_metatype() == type_metatype::TYPE_ARRAY && from.get_size() == ct.get_size()
             }
-            && fd.vbank().get(vn).is_some_and(|v| {
-                v.get_def()
+            && {
+                let def = fd
+                    .vbank()
+                    .get(vn)
+                    .and_then(|v| v.get_def())
                     .and_then(|d| fd.obank().get(d))
-                    .is_some_and(|d| d.code() == OpCode::CPUI_LOAD)
-            })
+                    .map(|d| d.code());
+                // A load through a pointer to the array, or the global array's own name.
+                def == Some(OpCode::CPUI_LOAD)
+                    || fd.vbank().get(vn).is_some_and(|v| v.is_persist())
+                        && matches!(def, None | Some(OpCode::CPUI_COPY))
+            }
     }
 
     /// `(unsigned __int128)`, the 16-byte integer a vector's bits are read as.

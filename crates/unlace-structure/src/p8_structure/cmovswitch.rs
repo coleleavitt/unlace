@@ -159,6 +159,82 @@ pub fn fold_chain(start: u64, links: &[ChainLink], mask: u64) -> Option<ChainSwi
     })
 }
 
+/// How a clang cmov-chain link's `then` arm sets the link's destination.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkThen<V> {
+    /// `d = value;`: a constant, carried as the caller's handle for it.
+    Const(V),
+    /// `d = prev;`: the previous link's destination.
+    Prev,
+}
+
+/// One link as the printer reads it from the tree: `d = setup; if (x == key) d = then;` when
+/// `eq`, `if (x != key) d = then;` otherwise. `V` is the caller's handle for a constant value
+/// (the `COPY` op that carries it), so the fold never needs the numbers themselves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawLink<V> {
+    /// The constant the discriminant is compared with.
+    pub key: u64,
+    /// The printed test is `x == key` (otherwise `x != key`).
+    pub eq: bool,
+    /// The constant the link's destination is set to before the test.
+    pub setup: V,
+    /// What the test's body sets the destination to.
+    pub then: LinkThen<V>,
+}
+
+/// A chain of links folded to a switch: `switch (x) { case key: dest = value; ... default: dest =
+/// default; }`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChainFold<V> {
+    /// The case value and the value the destination takes for it, in link order.
+    pub arms: Vec<(u64, V)>,
+    /// The value for every discriminant no link matches.
+    pub default: V,
+}
+
+/// Folds the links of a clang cmov chain, in order, into a switch.
+///
+/// The first link has a constant `then`: `d = c; if (x == K) d = t;` is `x == K ? t : c`, and
+/// `d = c; if (x != K) d = t;` is `x == K ? c : t`. Every later link reads the previous link's
+/// destination in a `!=` test, `d2 = c2; if (x != K2) d2 = d1;`, which is `x == K2 ? c2 : d1`.
+/// A later link with an `==` test or a constant `then` does not extend the chain, so it gives
+/// `None`. So does a chain shorter than `MIN_CMOV_CASES` links.
+///
+/// The keys must be distinct. Then the nested conditionals are exactly one switch on the
+/// discriminant, whatever its range: the link whose key matches is the only one that sets a value of
+/// its own, and every other link passes the previous value on. (A repeated key would need the
+/// last-link-wins order a switch does not keep.)
+pub fn fold_raw_chain<V: Clone>(links: &[RawLink<V>]) -> Option<ChainFold<V>> {
+    if links.len() < MIN_CMOV_CASES {
+        return None;
+    }
+    let mut arms: Vec<(u64, V)> = Vec::with_capacity(links.len());
+    let mut default = None;
+    for (index, link) in links.iter().enumerate() {
+        if arms.iter().any(|(key, _)| *key == link.key) {
+            return None;
+        }
+        match (&link.then, index) {
+            (LinkThen::Const(then), 0) => {
+                if link.eq {
+                    default = Some(link.setup.clone());
+                    arms.push((link.key, then.clone()));
+                } else {
+                    default = Some(then.clone());
+                    arms.push((link.key, link.setup.clone()));
+                }
+            }
+            (LinkThen::Prev, 1..) if !link.eq => arms.push((link.key, link.setup.clone())),
+            _ => return None,
+        }
+    }
+    Some(ChainFold {
+        arms,
+        default: default?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,5 +403,85 @@ mod tests {
         }
         let out = collapse_cmov_runs(nodes, classify, |run, _| Node::Switch(run.values.len()));
         assert_eq!(out, vec![Node::Switch(3), Node::Other(7), Node::Switch(4)]);
+    }
+
+    fn raw(key: u64, eq: bool, setup: u32, then: LinkThen<u32>) -> RawLink<u32> {
+        RawLink {
+            key,
+            eq,
+            setup,
+            then,
+        }
+    }
+
+    #[test]
+    fn raw_chain_folds_the_clang_shape() {
+        // r = 44; if (x == 0) r = 11; v2 = 22; if (x != 1) v2 = r; v1 = 33; if (x != 2) v1 = v2;
+        let links = vec![
+            raw(0, true, 44, LinkThen::Const(11)),
+            raw(1, false, 22, LinkThen::Prev),
+            raw(2, false, 33, LinkThen::Prev),
+        ];
+        let fold = fold_raw_chain(&links).expect("a chain");
+        assert_eq!(fold.arms, vec![(0, 11), (1, 22), (2, 33)]);
+        assert_eq!(fold.default, 44);
+    }
+
+    #[test]
+    fn raw_chain_reads_a_not_equal_first_link_with_its_sides_swapped() {
+        // v = 5; if (x != 7) v = 9; is 9 unless x == 7.
+        let links = vec![
+            raw(7, false, 5, LinkThen::Const(9)),
+            raw(1, false, 22, LinkThen::Prev),
+            raw(2, false, 33, LinkThen::Prev),
+        ];
+        let fold = fold_raw_chain(&links).expect("a chain");
+        assert_eq!(fold.arms, vec![(7, 5), (1, 22), (2, 33)]);
+        assert_eq!(fold.default, 9);
+    }
+
+    #[test]
+    fn raw_chain_rejects_a_repeated_key() {
+        let links = vec![
+            raw(1, true, 44, LinkThen::Const(11)),
+            raw(1, false, 22, LinkThen::Prev),
+            raw(2, false, 33, LinkThen::Prev),
+        ];
+        assert_eq!(fold_raw_chain(&links), None);
+    }
+
+    #[test]
+    fn raw_chain_rejects_a_later_link_that_is_not_not_equal_prev() {
+        let equal = vec![
+            raw(0, true, 44, LinkThen::Const(11)),
+            raw(1, true, 22, LinkThen::Prev),
+            raw(2, false, 33, LinkThen::Prev),
+        ];
+        assert_eq!(fold_raw_chain(&equal), None);
+        let constant = vec![
+            raw(0, true, 44, LinkThen::Const(11)),
+            raw(1, false, 22, LinkThen::Const(5)),
+            raw(2, false, 33, LinkThen::Prev),
+        ];
+        assert_eq!(fold_raw_chain(&constant), None);
+    }
+
+    #[test]
+    fn raw_chain_rejects_a_first_link_that_reads_a_previous_value() {
+        let links = vec![
+            raw(0, false, 44, LinkThen::Prev),
+            raw(1, false, 22, LinkThen::Prev),
+            raw(2, false, 33, LinkThen::Prev),
+        ];
+        assert_eq!(fold_raw_chain(&links), None);
+    }
+
+    #[test]
+    fn raw_chain_needs_three_links() {
+        let links = vec![
+            raw(0, true, 44, LinkThen::Const(11)),
+            raw(1, false, 22, LinkThen::Prev),
+        ];
+        assert_eq!(fold_raw_chain(&links), None);
     }
 }

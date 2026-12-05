@@ -350,6 +350,28 @@ impl PrintC {
                 self.emit_cmov_switch(fd, arch, blk, disc, op, &arms);
                 true
             }
+            StmtKind::CmovChain {
+                cond,
+                pre,
+                disc,
+                op,
+                dest,
+                arms,
+                default,
+            } => {
+                let chain = super::cmovswitch::ChainPrint {
+                    head: blk,
+                    cond,
+                    pre: &pre,
+                    disc,
+                    op,
+                    dest,
+                    arms: &arms,
+                    default,
+                };
+                self.emit_cmov_chain(fd, arch, &chain);
+                true
+            }
             StmtKind::Opaque => false,
             _ if ty == BlockType::If => {
                 match self.switch_of(blk) {
@@ -693,7 +715,7 @@ impl PrintC {
 
     /// The test `emit_any_label_statement` makes for the block `blk` in C: a label line for its
     /// front leaf when that leaf is an unstructured target that is not a label-free join.
-    fn label_line_wanted(&self, fd: &Funcdata, blk: BlockId) -> bool {
+    pub(super) fn label_line_wanted(&self, fd: &Funcdata, blk: BlockId) -> bool {
         let sb = fd.sblocks_ref();
         if sb.block(blk).is_label_bump_up() {
             return false;

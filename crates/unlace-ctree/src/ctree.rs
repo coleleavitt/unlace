@@ -209,6 +209,21 @@ pub enum StmtKind {
         op: OpId,
         arms: Vec<(u64, StmtId)>,
     },
+    /// (unlace `cmovswitch`) A clang cmov chain (`d1 = c; if (x == K) d1 = a; d2 = b; if (x != L) d2 = d1;
+    /// ...`) printed as one `switch (x)` that sets the chain's last destination `dest` in every
+    /// case. `cond` is the first test's condition block and `pre` the ops of it that still print
+    /// above the switch; `disc` is the tested varnode and `op` the first comparison; each of
+    /// `arms` is a case value and the `COPY` op that carries the value `dest` takes for it, and
+    /// `default` is the `COPY` for every other value.
+    CmovChain {
+        cond: BlockId,
+        pre: Vec<OpId>,
+        disc: VarnodeId,
+        op: OpId,
+        dest: VarnodeId,
+        arms: Vec<(u64, OpId)>,
+        default: OpId,
+    },
     /// Not modelled yet: printed from its origin block.
     Opaque,
 }
@@ -584,6 +599,7 @@ impl CTree {
             | StmtKind::SwitchOf { .. }
             | StmtKind::Try { .. }
             | StmtKind::JavaTry
+            | StmtKind::CmovChain { .. }
             | StmtKind::Opaque => Vec::new(),
         }
     }
@@ -612,6 +628,7 @@ impl CTree {
             StmtKind::Try { pad, .. } => format!("try pad={pad:#x}"),
             StmtKind::JavaTry => "java-try".to_string(),
             StmtKind::CmovSwitch { arms, .. } => format!("cmovswitch[{}]", arms.len()),
+            StmtKind::CmovChain { arms, .. } => format!("cmovchain[{}]", arms.len()),
             StmtKind::Opaque => "opaque".to_string(),
         };
         match stmt.origin {

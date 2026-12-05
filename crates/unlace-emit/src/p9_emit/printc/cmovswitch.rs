@@ -4,10 +4,17 @@
 //! This module reads each test from the tree, rewrites the run's first statement into a
 //! `StmtKind::CmovSwitch` and the rest into empty sequences, and prints the switch. Only C output
 //! takes it, and only with `option cmovswitch on`.
+//!
+//! A clang cmov chain (`d1 = c; if (x == K) d1 = a; d2 = b; if (x != L) d2 = d1; ...`, one
+//! destination per link) is the second form: `crate::cmovswitch::fold_raw_chain` folds it, the first
+//! test becomes a `StmtKind::CmovChain` and the other tests empty sequences, and the switch sets the
+//! last destination in each case. The earlier destinations must have no reader outside the chain.
 
 use super::modifiers;
 use super::*;
 use crate::block::BlockType;
+use crate::cmovswitch::{LinkThen, RawLink};
+use crate::context::HighVariableId;
 use crate::ctree::{CTree, ExprKind, StmtId, StmtKind};
 
 /// One cmov test read from the tree.
@@ -29,6 +36,52 @@ struct CmovPlan {
     arms: Vec<(u64, StmtId)>,
 }
 
+/// One link of a clang cmov chain read from the tree: `d = setup; if (x == key) d = then;`.
+struct ChainLeaf {
+    /// The `if`, its condition block and the block of its body: the blocks that must print no label.
+    blocks: [BlockId; 3],
+    /// The tree statement of the `if`.
+    stmt: StmtId,
+    /// The condition block, and the ops of it other than the setup copy.
+    cond: BlockId,
+    rest: Vec<OpId>,
+    /// The tested varnode and the comparison that tests it.
+    disc: VarnodeId,
+    cmp: OpId,
+    /// The link, its values as the `COPY` ops that carry them.
+    link: RawLink<OpId>,
+    setup: OpId,
+    then: OpId,
+    /// The destination's high variable, and for a `then` that copies a variable, that variable's.
+    dest: HighVariableId,
+    then_src: Option<HighVariableId>,
+}
+
+/// A chain to rewrite: `head` becomes the switch, `rest` become empty sequences.
+struct ChainPlan {
+    head: StmtId,
+    rest: Vec<StmtId>,
+    cond: BlockId,
+    pre: Vec<OpId>,
+    disc: VarnodeId,
+    op: OpId,
+    dest: VarnodeId,
+    arms: Vec<(u64, OpId)>,
+    default: OpId,
+}
+
+/// What `emit_cmov_chain` prints: the `CmovChain` node's parts.
+pub(super) struct ChainPrint<'a> {
+    pub head: BlockId,
+    pub cond: BlockId,
+    pub pre: &'a [OpId],
+    pub disc: VarnodeId,
+    pub op: OpId,
+    pub dest: VarnodeId,
+    pub arms: &'a [(u64, OpId)],
+    pub default: OpId,
+}
+
 impl PrintC {
     /// Row `cmovswitch` (`option cmovswitch on`, C output): in each block list, every run of cmov
     /// tests that `find_cmov_run` accepts becomes one switch statement.
@@ -38,11 +91,12 @@ impl PrintC {
         {
             return;
         }
-        let plans = {
+        let (plans, chains) = {
             let Some(tree) = self.ctree.as_ref() else {
                 return;
             };
             let mut plans = Vec::new();
+            let mut chains = Vec::new();
             for id in tree.stmt_ids() {
                 let stmt = tree.stmt(id);
                 let StmtKind::Seq(children) = &stmt.kind else {
@@ -56,9 +110,21 @@ impl PrintC {
                 {
                     continue;
                 }
+                let mut taken = vec![false; children.len()];
+                for (start, len, plan) in self.cmov_chains(fd, tree, children) {
+                    taken[start..start + len].fill(true);
+                    chains.push(plan);
+                }
                 let leaves: Vec<Option<CmovLeaf>> = children
                     .iter()
-                    .map(|child| self.cmov_leaf(fd, tree, *child))
+                    .enumerate()
+                    .map(|(k, child)| {
+                        if taken[k] {
+                            None
+                        } else {
+                            self.cmov_leaf(fd, tree, *child)
+                        }
+                    })
                     .collect();
                 let tests: Vec<Option<crate::cmovswitch::CmovTest<VarnodeId, VarnodeId>>> = leaves
                     .iter()
@@ -84,11 +150,25 @@ impl PrintC {
                     base = end;
                 }
             }
-            plans
+            (plans, chains)
         };
         let Some(tree) = self.ctree.as_mut() else {
             return;
         };
+        for plan in chains {
+            tree.stmt_mut(plan.head).kind = StmtKind::CmovChain {
+                cond: plan.cond,
+                pre: plan.pre,
+                disc: plan.disc,
+                op: plan.op,
+                dest: plan.dest,
+                arms: plan.arms,
+                default: plan.default,
+            };
+            for sid in plan.rest {
+                tree.stmt_mut(sid).kind = StmtKind::Seq(Vec::new());
+            }
+        }
         for plan in plans {
             tree.stmt_mut(plan.head).kind = StmtKind::CmovSwitch {
                 disc: plan.disc,
@@ -101,8 +181,8 @@ impl PrintC {
         }
     }
 
-    /// The cmov test `id` is, when it is one: an `if` without else whose condition is a bare
-    /// basic block ending in a `CBRANCH` on `x == K` (one side a constant), with the polarity
+    /// The cmov test `id` is, when it is one: an `if` without else whose condition is a basic
+    /// block (or its copy) that prints nothing but its `CBRANCH`, a `CBRANCH` on `x == K` (one side a constant), with the polarity
     /// the printer did not flip, and whose body is a single `COPY` of a constant to one
     /// destination.
     fn cmov_leaf(&self, fd: &Funcdata, tree: &CTree, id: StmtId) -> Option<CmovLeaf> {
@@ -119,11 +199,12 @@ impl PrintC {
         let ExprKind::Branch(cb) = tree.expr(*cond).kind else {
             return None;
         };
-        if fd.sblocks_ref().block(cb).get_type() != BlockType::Basic {
+        let under = self.cond_ops_block(fd, cb)?;
+        if self.cond_prints_statements(fd, under) {
             return None;
         }
         let mut branch = None;
-        let mut cur = fd.bb_op_head(cb);
+        let mut cur = fd.bb_op_head(under);
         while let Some(op) = cur {
             cur = fd.bb_op_next(op);
             if fd
@@ -163,6 +244,263 @@ impl PrintC {
             },
             op: eq,
             body,
+        })
+    }
+
+    /// The basic block (in the flow graph) whose ops the condition block `cb` holds.
+    fn cond_ops_block(&self, fd: &Funcdata, cb: BlockId) -> Option<BlockId> {
+        match fd.sblocks_ref().block(cb).get_type() {
+            BlockType::Copy => fd.sblocks_ref().block(cb).get_copy(),
+            BlockType::Basic => Some(cb),
+            _ => None,
+        }
+    }
+
+    /// The ops of the basic block `under`, in order.
+    fn block_ops(fd: &Funcdata, under: BlockId) -> Vec<OpId> {
+        let mut ops = Vec::new();
+        let mut cur = fd.bb_op_head(under);
+        while let Some(op) = cur {
+            ops.push(op);
+            cur = fd.bb_op_next(op);
+        }
+        ops
+    }
+
+    /// Whether `op` prints as a statement of its block: not a branch, not suppressed and not
+    /// folded into the expression that reads its output.
+    fn prints_statement(&self, fd: &Funcdata, op: OpId) -> bool {
+        let Some(o) = fd.obank().get(op) else {
+            return false;
+        };
+        if o.is_branch() || self.is_suppressed_statement(fd, op) {
+            return false;
+        }
+        !o.get_out()
+            .and_then(|out| fd.vbank().get(out))
+            .is_some_and(|v| v.is_implied())
+    }
+
+    /// Whether the condition block `under` prints any statement above its test.
+    fn cond_prints_statements(&self, fd: &Funcdata, under: BlockId) -> bool {
+        Self::block_ops(fd, under)
+            .into_iter()
+            .any(|op| self.prints_statement(fd, op))
+    }
+
+    /// The one `COPY` the block `blk` holds besides its branch.
+    fn sole_copy(&self, fd: &Funcdata, blk: BlockId) -> Option<OpId> {
+        let under = match fd.sblocks_ref().block(blk).get_type() {
+            BlockType::Copy => fd.sblocks_ref().block(blk).get_copy()?,
+            BlockType::Basic => blk,
+            _ => return None,
+        };
+        let ops: Vec<OpId> = Self::block_ops(fd, under)
+            .into_iter()
+            .filter(|op| fd.obank().get(*op).is_some_and(|o| !o.is_branch()))
+            .collect();
+        let [op] = ops[..] else {
+            return None;
+        };
+        let o = fd.obank().get(op)?;
+        (o.code() == OpCode::CPUI_COPY && o.get_out().is_some()).then_some(op)
+    }
+
+    /// The test a condition block makes, as the printer prints it: the tested varnode, the
+    /// comparison, the constant, and whether the printed test is `==` (otherwise `!=`).
+    fn eq_test(&self, fd: &Funcdata, branch: OpId) -> Option<(VarnodeId, OpId, u64, bool)> {
+        let br = fd.obank().get(branch)?;
+        if br.code() != OpCode::CPUI_CBRANCH {
+            return None;
+        }
+        let flip = br.is_boolean_flip() != self.flipped_branches.contains(&branch);
+        let cmp_op = fd.vbank().get(br.get_in(1)?)?.get_def()?;
+        let cmp = fd.obank().get(cmp_op)?;
+        let equal = match cmp.code() {
+            OpCode::CPUI_INT_EQUAL => true,
+            OpCode::CPUI_INT_NOTEQUAL => false,
+            _ => return None,
+        };
+        let (a, b) = (cmp.get_in(0)?, cmp.get_in(1)?);
+        let (disc, konst) = if fd.vbank().get(b)?.is_constant() {
+            (a, b)
+        } else if fd.vbank().get(a)?.is_constant() {
+            (b, a)
+        } else {
+            return None;
+        };
+        let key = fd.vbank().get(konst)?.get_offset();
+        Some((disc, cmp_op, key, equal != flip))
+    }
+
+    /// The link of a clang cmov chain the `if` `id` is, when it is one: `d = c;` as the last
+    /// statement its condition block prints, then `if (x == K)` or `if (x != K)` over a body that
+    /// is one `COPY` into the same variable.
+    fn chain_leaf(&self, fd: &Funcdata, tree: &CTree, id: StmtId) -> Option<ChainLeaf> {
+        let stmt = tree.stmt(id);
+        let StmtKind::If {
+            cond,
+            then,
+            els: None,
+            ..
+        } = &stmt.kind
+        else {
+            return None;
+        };
+        let ExprKind::Branch(cb) = tree.expr(*cond).kind else {
+            return None;
+        };
+        let under = self.cond_ops_block(fd, cb)?;
+        let all = Self::block_ops(fd, under);
+        let (disc, cmp, key, eq) = self.eq_test(fd, *all.last()?)?;
+        let setup = *all.iter().rfind(|op| self.prints_statement(fd, **op))?;
+        let setup_op = fd.obank().get(setup)?;
+        if setup_op.code() != OpCode::CPUI_COPY
+            || !fd.vbank().get(setup_op.get_in(0)?)?.is_constant()
+        {
+            return None;
+        }
+        let dest = fd.vbank().get(setup_op.get_out()?)?.get_high()?;
+        let then_blk = tree.stmt(*then).origin?;
+        let then_op = self.sole_copy(fd, then_blk)?;
+        let t = fd.obank().get(then_op)?;
+        if fd.vbank().get(t.get_out()?)?.get_high()? != dest {
+            return None;
+        }
+        let source = fd.vbank().get(t.get_in(0)?)?;
+        let (then, then_src) = if source.is_constant() {
+            (LinkThen::Const(then_op), None)
+        } else {
+            (LinkThen::Prev, Some(source.get_high()?))
+        };
+        Some(ChainLeaf {
+            blocks: [stmt.origin?, cb, then_blk],
+            stmt: id,
+            cond: cb,
+            rest: all.into_iter().filter(|op| *op != setup).collect(),
+            disc,
+            cmp,
+            link: RawLink {
+                key,
+                eq,
+                setup,
+                then,
+            },
+            setup,
+            then: then_op,
+            dest,
+            then_src,
+        })
+    }
+
+    /// Whether the variable the link `prev` sets is read only by the `COPY` `reader` and by the
+    /// merges of its own variable, and written only by the chain: then no value of it outlives
+    /// the chain.
+    fn chain_dest_private(&self, fd: &Funcdata, prev: &ChainLeaf, reader: OpId) -> bool {
+        let Some(high) = fd.high_bank().get(prev.dest) else {
+            return false;
+        };
+        let merges_into_dest = |op: OpId| {
+            fd.obank().get(op).is_some_and(|o| {
+                o.code() == OpCode::CPUI_MULTIEQUAL
+                    && o.get_out()
+                        .and_then(|out| fd.vbank().get(out))
+                        .and_then(|v| v.get_high())
+                        == Some(prev.dest)
+            })
+        };
+        (0..high.num_instances()).all(|k| {
+            let Some(v) = fd.vbank().get(high.get_instance(k)) else {
+                return false;
+            };
+            v.get_def()
+                .is_some_and(|def| def == prev.setup || def == prev.then || merges_into_dest(def))
+                && v.descend_iter()
+                    .all(|user| user == reader || merges_into_dest(user))
+        })
+    }
+
+    /// The clang cmov chains of one block list: runs of at least `MIN_CMOV_CASES` links (see
+    /// `fold_raw_chain`) whose earlier destinations nothing else reads and that need no label.
+    /// Each result is the run's first index, its length and the rewrite.
+    fn cmov_chains(
+        &self,
+        fd: &Funcdata,
+        tree: &CTree,
+        children: &[StmtId],
+    ) -> Vec<(usize, usize, ChainPlan)> {
+        let leaves: Vec<Option<ChainLeaf>> = children
+            .iter()
+            .map(|child| self.chain_leaf(fd, tree, *child))
+            .collect();
+        let mut found = Vec::new();
+        let mut i = 0;
+        while i < leaves.len() {
+            let Some(first) = &leaves[i] else {
+                i += 1;
+                continue;
+            };
+            if !matches!(first.link.then, LinkThen::Const(_)) {
+                i += 1;
+                continue;
+            }
+            let mut j = i + 1;
+            while let (Some(prev), Some(next)) =
+                (&leaves[j - 1], leaves.get(j).and_then(|l| l.as_ref()))
+            {
+                if next.disc != first.disc
+                    || next.link.then != LinkThen::Prev
+                    || next.link.eq
+                    || !next.rest.iter().all(|op| !self.prints_statement(fd, *op))
+                    || next.then_src != Some(prev.dest)
+                    || next.dest == prev.dest
+                {
+                    break;
+                }
+                j += 1;
+            }
+            let run: Vec<&ChainLeaf> = leaves[i..j].iter().flatten().collect();
+            let plan = self.chain_plan(fd, &run);
+            match plan {
+                Some(plan) => {
+                    found.push((i, run.len(), plan));
+                    i = j;
+                }
+                None => i += 1,
+            }
+        }
+        found
+    }
+
+    /// The rewrite of one run of chain links, when it folds and nothing outside the chain would
+    /// notice.
+    fn chain_plan(&self, fd: &Funcdata, run: &[&ChainLeaf]) -> Option<ChainPlan> {
+        let links: Vec<RawLink<OpId>> = run.iter().map(|leaf| leaf.link.clone()).collect();
+        let fold = crate::cmovswitch::fold_raw_chain(&links)?;
+        if run
+            .iter()
+            .any(|leaf| leaf.blocks.iter().any(|b| self.label_line_wanted(fd, *b)))
+        {
+            return None;
+        }
+        if run
+            .windows(2)
+            .any(|pair| !self.chain_dest_private(fd, pair[0], pair[1].then))
+        {
+            return None;
+        }
+        let first = run.first()?;
+        let last = run.last()?;
+        Some(ChainPlan {
+            head: first.stmt,
+            rest: run[1..].iter().map(|leaf| leaf.stmt).collect(),
+            cond: first.cond,
+            pre: first.rest.clone(),
+            disc: first.disc,
+            op: first.cmp,
+            dest: fd.obank().get(last.setup)?.get_out()?,
+            arms: fold.arms,
+            default: fold.default,
         })
     }
 
@@ -242,5 +580,88 @@ impl PrintC {
         self.emit
             .close_brace_indent(self.lang().kw_close_curly, brace_id);
         self.context.pop_mod();
+    }
+
+    /// Print a `CmovChain`: the ops of the first test's condition block that still print, then
+    /// `switch (x) {`, one `case K:` per arm and a `default:`, each setting `dest` to its value and
+    /// ending in `break;`.
+    pub(super) fn emit_cmov_chain(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        chain: &ChainPrint<'_>,
+    ) {
+        let size = fd.vbank().get(chain.disc).map_or(4, |v| v.get_size());
+        self.context.push_mod();
+        self.context
+            .unset_mod(modifiers::NO_BRANCH | modifiers::ONLY_BRANCH);
+        if !chain.pre.is_empty() {
+            self.context.push_mod();
+            self.context.set_mod(modifiers::NO_BRANCH);
+            match fd.sblocks_ref().block(chain.cond).get_type() {
+                BlockType::Copy => self.emit_block_copy_body(fd, arch, chain.cond, Some(chain.pre)),
+                _ => self.emit_basic_block_ops_in(fd, arch, chain.cond, false, Some(chain.pre)),
+            }
+            self.context.pop_mod();
+        }
+        self.emit.tag_line();
+        self.emit
+            .print(self.lang().kw_switch, SyntaxHighlight::KeywordColor);
+        self.emit.spaces(1, 0);
+        self.emit.print("(", SyntaxHighlight::NoColor);
+        self.push_vn_ir(fd, arch, chain.disc, chain.op);
+        self.recurse();
+        self.emit.print(")", SyntaxHighlight::NoColor);
+        let brace_id = self.emit.open_brace_indent(
+            self.lang().kw_open_curly,
+            self.output_brace(self.options.brace_switch),
+        );
+        for &(value, copy) in chain.arms {
+            self.emit_numeric_case_label(value, size, false, None);
+            self.emit_chain_case_body(fd, arch, chain, copy);
+        }
+        self.emit_default_case_label(0, &MarkupRef::none());
+        self.emit_chain_case_body(fd, arch, chain, chain.default);
+        self.emit.tag_line();
+        self.emit
+            .close_brace_indent(self.lang().kw_close_curly, brace_id);
+        self.context.pop_mod();
+    }
+
+    /// The body of one case of a chain switch: `dest = <value of copy>;` and `break;`.
+    fn emit_chain_case_body(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        chain: &ChainPrint<'_>,
+        copy: OpId,
+    ) {
+        let indent = self.emit.start_indent();
+        let block = self.emit.begin_block(0);
+        self.emit.tag_line();
+        let markup = self.op_markup(fd, copy);
+        let statement = self.emit.begin_statement(&markup);
+        self.push_vn_explicit_ir(fd, arch, chain.dest, copy);
+        self.emit.spaces(1, 0);
+        self.emit.tag_op(
+            self.op_spelling(&tokens::ASSIGNMENT),
+            SyntaxHighlight::NoColor,
+            &MarkupRef::none(),
+        );
+        self.emit.spaces(1, 0);
+        self.op_push_ir(fd, arch, copy, None);
+        self.recurse();
+        self.emit.end_statement(statement);
+        self.emit
+            .print(self.lang().kw_semicolon, SyntaxHighlight::NoColor);
+        self.emit.tag_line();
+        self.emit_goto_statement(
+            fd,
+            chain.head,
+            chain.head,
+            crate::block::block_flags::f_break_goto,
+        );
+        self.emit.end_block(block);
+        self.emit.stop_indent(indent);
     }
 }

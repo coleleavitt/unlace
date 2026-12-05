@@ -1,4 +1,8 @@
 //! Scalar declarations for inferred sixteen-byte register temporaries.
+//!
+//! A sixteen-byte temporary the body only combines as a number (`ZEXT816`, `SEXT816`, a
+//! multiply, a compare) is declared `unsigned __int128`: the byte array the type recovery
+//! gives an oversize unknown cannot be assigned or multiplied in C.
 
 use crate::context::{HighVariableId, VarnodeId};
 use crate::dtype::type_metatype;
@@ -38,6 +42,20 @@ pub fn scalar_bits(fd: &Funcdata, high: HighVariableId) -> bool {
                         | OpCode::CPUI_INT_AND
                         | OpCode::CPUI_INT_OR
                         | OpCode::CPUI_INT_XOR
+                        | OpCode::CPUI_INT_ADD
+                        | OpCode::CPUI_INT_SUB
+                        | OpCode::CPUI_INT_MULT
+                        | OpCode::CPUI_INT_NEGATE
+                        | OpCode::CPUI_INT_2COMP
+                        | OpCode::CPUI_INT_LEFT
+                        | OpCode::CPUI_INT_RIGHT
+                        | OpCode::CPUI_INT_SRIGHT
+                        | OpCode::CPUI_INT_EQUAL
+                        | OpCode::CPUI_INT_NOTEQUAL
+                        | OpCode::CPUI_INT_LESS
+                        | OpCode::CPUI_INT_LESSEQUAL
+                        | OpCode::CPUI_INT_SLESS
+                        | OpCode::CPUI_INT_SLESSEQUAL
                 )
             })
         })

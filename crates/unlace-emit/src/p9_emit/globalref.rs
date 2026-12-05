@@ -292,6 +292,28 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                         .is_some_and(|i| i.get_addr() == v.get_addr()),
                     _ => true,
                 });
+            if unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some() {
+                let readers: Vec<String> = v
+                    .descend_iter()
+                    .filter_map(|o| fd.obank().get(o).map(|o| format!("{:?}", o.code())))
+                    .collect();
+                let def = v
+                    .get_def()
+                    .and_then(|d| fd.obank().get(d))
+                    .map(|d| format!("{:?}", d.code()));
+                eprintln!(
+                    "globalref direct 0x{:x}+{} ty={} unnamed={} elem={} stored={} untyped={} def={:?} readers={:?}",
+                    v.get_offset(),
+                    v.get_size(),
+                    v.get_type().get_name(),
+                    unnamed,
+                    elem,
+                    stored,
+                    untyped_access(fd, vn),
+                    def,
+                    readers
+                );
+            }
             direct.push(Direct {
                 start: v.get_offset(),
                 size: v.get_size().max(1) as u64,

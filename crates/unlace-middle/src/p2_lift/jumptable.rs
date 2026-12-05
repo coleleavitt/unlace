@@ -5284,7 +5284,10 @@ impl JumpBasicModel {
                 .ok_or_else(|| UnlaceError::lowlevel("buildAddresses: no start vn"))?;
             let raw = match emul.emulate_path(val, &self.path_meld, startop, startvn) {
                 Ok(raw) => raw,
-                Err(_) if self.trim_rows && !addresstable.is_empty() => break,
+                Err(e) if self.trim_rows && !addresstable.is_empty() => {
+                    jt_trace!("switchtrim: row {} stops emulation: {e:?}", addresstable.len());
+                    break;
+                }
                 Err(e) => return Err(e),
             };
             addresstable.push(Self::destination(&spc, mask, raw));
@@ -5293,6 +5296,7 @@ impl JumpBasicModel {
                     UnlaceError::lowlevel("buildAddresses: loadcounts without loadpoints")
                 })?;
                 let stalled = lc.last().is_some_and(|&prev| prev as usize >= count) || count == 0;
+                jt_trace!("switchtrim: row {} raw {raw:#x} loads {count} stalled {stalled}", addresstable.len());
                 lc.push(count as int4);
                 if self.trim_rows && (stalled || raw == 0) {
                     break;

@@ -8,12 +8,12 @@
 //! [`loops::recognize_api_hash_loops`] finds the hash loops, and [`seed`] reports
 //! them behind the default-off `apihash` option.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use unlace_num::opcodes::OpCode;
 
 use crate::architecture::Architecture;
-use crate::context::{BlockId, VarnodeId};
+use crate::context::{BlockId, OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 
 use loops::{HashBlock, HashBlockId, HashCfg, HashOp};
@@ -188,25 +188,77 @@ fn resolved_constants(fd: &Funcdata) -> Vec<(u32, String, HashAlgo)> {
     out
 }
 
-/// The constant a varnode of the fresh p-code holds, with the size of the constant
-/// varnode it comes from: the varnode itself when it is a constant, else the constant a
-/// chain of copies and extensions (`INT_SEXT` of the immediate in an x86 `imul`) carries.
-/// The value keeps the low bits of the constant; the chain is followed `depth` steps.
-fn constant_of(fd: &Funcdata, id: VarnodeId, depth: u8) -> Option<(u64, i32)> {
+/// The copies and extensions that write a temporary, by the instruction they belong to. Before
+/// heritage a temporary an op reads is a free varnode with no defining op, so the writer is
+/// found by the instruction address and the temporary's own address; a `unique` temporary is
+/// written once per instruction.
+struct Temporaries {
+    writers: HashMap<(u64, u64, i32), OpId>,
+}
+
+impl Temporaries {
+    fn new(fd: &Funcdata) -> Self {
+        let mut writers = HashMap::new();
+        for op_id in fd.obank().iter_alive() {
+            let Some(op) = fd.obank().get(op_id) else {
+                continue;
+            };
+            if !matches!(
+                op.code(),
+                OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT
+            ) {
+                continue;
+            }
+            let Some(out) = op.get_out().and_then(|vid| fd.vbank().get(vid)) else {
+                continue;
+            };
+            if out.get_space().get_name() == "unique" {
+                writers.insert(
+                    (op.get_addr().get_offset(), out.get_offset(), out.get_size()),
+                    op_id,
+                );
+            }
+        }
+        Temporaries { writers }
+    }
+}
+
+/// The constant a varnode read by an op of the instruction at `at` holds, with the size of the
+/// constant varnode it comes from: the varnode itself when it is a constant, else the constant a
+/// chain of copies and extensions (`INT_SEXT` of the immediate in an x86 `imul`) carries. The
+/// value keeps the low bits of the constant; the chain is followed `depth` steps.
+fn constant_of(
+    fd: &Funcdata,
+    temporaries: &Temporaries,
+    at: u64,
+    id: VarnodeId,
+    depth: u8,
+) -> Option<(u64, i32)> {
     let vn = fd.vbank().get(id)?;
     if vn.is_constant() {
         return Some((vn.get_offset(), vn.get_size()));
     }
-    let def = fd.obank().get(vn.get_def()?)?;
-    if depth == 0
-        || !matches!(
-            def.code(),
-            OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT
-        )
-    {
+    if depth == 0 {
         return None;
     }
-    constant_of(fd, def.get_in(0)?, depth - 1)
+    let writer = vn.get_def().or_else(|| {
+        (vn.get_space().get_name() == "unique")
+            .then(|| {
+                temporaries
+                    .writers
+                    .get(&(at, vn.get_offset(), vn.get_size()))
+                    .copied()
+            })
+            .flatten()
+    })?;
+    let writer = fd.obank().get(writer)?;
+    if !matches!(
+        writer.code(),
+        OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT
+    ) {
+        return None;
+    }
+    constant_of(fd, temporaries, at, writer.get_in(0)?, depth - 1)
 }
 
 /// The distinct 4-byte constants that a comparison names: the operand of an equality or
@@ -214,6 +266,7 @@ fn constant_of(fd: &Funcdata, id: VarnodeId, depth: u8) -> Option<(u64, i32)> {
 /// x86 `cmp eax, imm` has no `INT_EQUAL` against the immediate in its fresh p-code).
 fn compare_constants(fd: &Funcdata) -> BTreeSet<u32> {
     let mut values = BTreeSet::new();
+    let temporaries = Temporaries::new(fd);
     for op_id in fd.obank().iter_alive() {
         let Some(op) = fd.obank().get(op_id) else {
             continue;
@@ -229,7 +282,10 @@ fn compare_constants(fd: &Funcdata) -> BTreeSet<u32> {
             continue;
         }
         for slot in 0..op.num_input() {
-            let Some((value, 4)) = op.get_in(slot).and_then(|vid| constant_of(fd, vid, 3)) else {
+            let Some((value, 4)) = op
+                .get_in(slot)
+                .and_then(|vid| constant_of(fd, &temporaries, op.get_addr().get_offset(), vid, 3))
+            else {
                 continue;
             };
             values.insert(value as u32);
@@ -251,6 +307,7 @@ fn hash_cfg(fd: &Funcdata) -> Option<HashCfg> {
         return None;
     }
     let mut ops_by_block: BTreeMap<u32, Vec<HashOp>> = BTreeMap::new();
+    let temporaries = Temporaries::new(fd);
     for op_id in fd.obank().iter_alive() {
         let Some(op) = fd.obank().get(op_id) else {
             continue;
@@ -260,7 +317,7 @@ fn hash_cfg(fd: &Funcdata) -> Option<HashCfg> {
         };
         let constant = (0..op.num_input()).find_map(|slot| {
             op.get_in(slot)
-                .and_then(|vid| constant_of(fd, vid, 3))
+                .and_then(|vid| constant_of(fd, &temporaries, op.get_addr().get_offset(), vid, 3))
                 .map(|(value, _)| value)
         });
         let kind = match op.code() {

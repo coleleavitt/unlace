@@ -620,7 +620,7 @@ crate::unlace_flag!(
     "apihash",
     "API-hash loop hint",
     unset: false,
-    shipped: true
+    shipped: false
 );
 
 crate::unlace_flag!(

@@ -32,7 +32,7 @@ use unlace_base::types::{int4, intb, uintb};
 use unlace_num::opcodes::OpCode;
 
 use crate::context::VarnodeId;
-use crate::dtype::type_metatype;
+use crate::dtype::{TypeFactory, type_metatype};
 use crate::funcdata::Funcdata;
 use crate::varmap::{MapState, RangeHint, RangeType, SHARED_STORAGE, TYPELOCK};
 

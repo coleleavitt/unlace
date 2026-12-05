@@ -190,11 +190,8 @@ impl PrintC {
         opc: OpCode,
     ) {
         if arch.unlace_options.get::<crate::wideconst::WideConst>().0
-            && let Some(tok) = crate::wideconst::wide_literal(
-                fd,
-                op,
-                self.out_lang == crate::lang::OutLang::C,
-            )
+            && let Some(tok) =
+                crate::wideconst::wide_literal(fd, op, self.out_lang == crate::lang::OutLang::C)
         {
             self.push_atom(&Atom::with_op(
                 tok,

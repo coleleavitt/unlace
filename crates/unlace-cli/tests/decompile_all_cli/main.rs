@@ -38,6 +38,7 @@ mod jobs_dead_worker;
 mod jobs_decode_lanes;
 mod jobs_pool;
 mod movereturn;
+mod narrowzext;
 mod noreturn;
 mod ownstackparams;
 mod pieimmediate;

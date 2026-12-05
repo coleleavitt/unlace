@@ -99,7 +99,10 @@ pub fn zero_extended_word(
     if any || by_type {
         return any && sign;
     }
-    if read_width(data, &narrow, size).is_some() || (size == 1 && zero_extended_truth(data, vn)) {
+    if read_width(data, &narrow, size).is_some()
+        || (size == 1 && zero_extended_truth(data, vn))
+        || zero_extended_sign(data, size, sign)
+    {
         return true;
     }
     data.unlace_note_zext_word(narrow, size, sign);
@@ -116,6 +119,15 @@ pub fn zero_extended_word(
 /// callers of the binary's function read at the width it extended to.
 fn zero_extended_truth(data: &Funcdata, vn: VarnodeId) -> bool {
     data.get_arch().x86_image && data.vbank().get(vn).is_some_and(|v| v.get_nz_mask() == 1)
+}
+
+/// Does the x86 function zero-extend a `size`-byte value whose sign bit may be
+/// set (`sign`)? A narrow C return type is signed (`char`, `short`), and its
+/// promotion in the printed callers sign-extends what the binary's callers read
+/// zero-extended: `(-(a < b) & 0x7f) + 0xd` is 13 or 140, not -116. Only the
+/// register holds it; the printed function returns it at the register's width.
+fn zero_extended_sign(data: &Funcdata, size: i32, sign: bool) -> bool {
+    sign && size <= 2 && data.get_arch().x86_image
 }
 
 /// How many bytes of the register holding the `size`-byte value at `narrow`
@@ -148,22 +160,105 @@ fn narrow_output(
 ) -> Option<(Address, &ParamListStandard)> {
     let v = data.vbank().get(storage)?;
     let addr = v.get_addr();
-    let space = addr.get_space()?;
-    if v.is_constant() || addr.is_join() || size >= v.get_size() {
+    if v.is_constant() || size >= v.get_size() {
+        return None;
+    }
+    // A pair held in join space (x86-64 `RDX:RAX`): the narrow value is the low
+    // bytes of its low register.
+    let (space, offset, width) = if addr.is_join() {
+        let rec = data.get_arch().manage().find_join(addr.get_offset()).ok()?;
+        let lo = rec.get_piece(rec.num_pieces() - 1);
+        (Rc::clone(lo.space.as_ref()?), lo.offset, lo.size as i32)
+    } else {
+        (Rc::clone(addr.get_space()?), addr.get_offset(), v.get_size())
+    };
+    if size >= width {
         return None;
     }
     let skip = if space.is_big_endian() {
-        (v.get_size() - size) as u64
+        (width - size) as u64
     } else {
         0
     };
-    let narrow = Address::new(Rc::clone(space), addr.get_offset() + skip);
+    let narrow = Address::new(space, offset + skip);
     let proto = data.get_func_proto();
     let list = proto
         .has_model()
         .then(|| proto.model().output_list())
         .flatten()?;
     Some((narrow, list))
+}
+
+/// (unlace) A pair `RDX:RAX` whose low register the function zero-extends from
+/// a narrow value that a narrow C type would misread ([`zero_extended_word`]
+/// refused its trim) returns that register alone: the high register holds what
+/// `cltd`, `cqto` or `idiv` left in it, as gcc -O0 and clang -O0 leave it
+/// after every division. Without this the pair stays a 16-byte return.
+#[doc(hidden)]
+pub fn strip_high_of_narrow_pair(data: &mut Funcdata) -> bool {
+    if !data.get_arch().x86_image {
+        return false;
+    }
+    let mut fixes: Vec<(OpId, VarnodeId, OpId)> = Vec::new();
+    for retop in data
+        .obank()
+        .iter_code(OpCode::CPUI_RETURN)
+        .collect::<Vec<_>>()
+    {
+        let Some(o) = data.obank().get(retop) else {
+            continue;
+        };
+        if o.is_dead() || o.get_halt_type() != 0 || o.num_input() != 2 {
+            continue;
+        }
+        let Some(joined) = o.get_in(1) else { continue };
+        let Some(v) = data.vbank().get(joined) else {
+            continue;
+        };
+        if !v.get_addr().is_join() || crate::rustabi::holds_scalar_pair(data, joined) {
+            continue;
+        }
+        let Some(def) = v.get_def() else { continue };
+        let Some(piece) = data
+            .obank()
+            .get(def)
+            .filter(|p| p.code() == OpCode::CPUI_PIECE && p.num_input() == 2)
+        else {
+            continue;
+        };
+        let Some(lo) = piece.get_in(1) else { continue };
+        let Some(nz) = data.vbank().get(lo).map(|l| l.get_nz_mask()) else {
+            continue;
+        };
+        let size = match nz {
+            0 => continue,
+            1..=0xff => 1,
+            0x100..=0xffff => 2,
+            _ => continue,
+        };
+        if !(size == 1 && nz == 1) && !zero_extended_sign(data, size, nz >> (size * 8 - 1) & 1 != 0)
+        {
+            continue;
+        }
+        fixes.push((retop, lo, def));
+    }
+    let any = !fixes.is_empty();
+    let mut scratch: Vec<OpId> = Vec::new();
+    for (retop, lo, piece) in fixes {
+        if data.op_set_input(retop, lo, 1).is_err() {
+            continue;
+        }
+        let unused = data
+            .obank()
+            .get(piece)
+            .and_then(|o| o.get_out())
+            .and_then(|v| data.vbank().get(v))
+            .is_some_and(|v| v.has_no_descend());
+        if unused {
+            data.op_destroy_recursive(piece, &mut scratch);
+        }
+    }
+    any
 }
 
 /// Record on the RETURN `op`, just trimmed, whether the trim was [`unsigned_trim`].

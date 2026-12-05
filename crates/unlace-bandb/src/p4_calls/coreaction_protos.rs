@@ -3033,6 +3033,7 @@ impl Action for ActionOutputPrototype {
         // function never wrote. Here, unlike at recovery time, heritage has
         // finished and the leftover half is plainly an unwritten Varnode.
         crate::returnuncomputed::strip_uncomputed_return_piece(data);
+        crate::zextreturn::strip_high_of_narrow_pair(data);
         let retop = match data.get_first_return_op() {
             Some(op) => op,
             None => return 0,

@@ -119,6 +119,8 @@ fn a_pointer_and_an_integer_in_one_slot_share_a_pointer_parameter() {
     let verdict = compiles_strictly(&dir, "siteptr");
     let _ = std::fs::remove_dir_all(&dir);
     verdict.unwrap_or_else(|err| panic!("the printed function does not compile:\n{err}\n{c}\n{h}"));
+    assert!(c.contains("((unsigned long *)v1,a1)"), "{c}");
+    assert!(h.contains("(unsigned long *,unsigned long);"), "{h}");
 }
 
 /// Two calls of a callee that read different numbers of its argument registers
@@ -166,4 +168,37 @@ main:
     let verdict = compiles_strictly(&dir, "sitearity");
     let _ = std::fs::remove_dir_all(&dir);
     verdict.unwrap_or_else(|err| panic!("the printed function does not compile:\n{err}\n{c}\n{h}"));
+    assert!(c.contains("(a0,1,2,3);") && c.contains("(5);"), "{c}");
+    assert!(h.contains("(UNLACE_ANY_ARGS);"), "{h}");
+}
+
+const RECURSION: &str = r#"
+#include <stdlib.h>
+struct Node { struct Node *child; };
+__attribute__((noinline)) void walk(struct Node *m, int c) {
+  if (m == 0) return;
+  walk(m->child, c);
+  if (c) free(m);
+}
+int main(int argc, char **argv) { struct Node *n = malloc(sizeof *n); n->child = 0; walk(n, argc); return 0; }
+"#;
+
+/// The recursive call passes the pointer it loaded from the node, which the
+/// printed signature spells `unsigned long *` and the load types as an integer.
+/// The call casts it to the type the definition prints.
+#[test]
+fn a_recursive_call_casts_an_argument_of_the_other_class_to_its_own_parameter() {
+    let Some((c, h, dir)) = decompile_stripped(
+        "siterec",
+        "siterec.c",
+        RECURSION,
+        &["-O0", "-fno-pie", "-no-pie"],
+        "walk",
+    ) else {
+        return;
+    };
+    let verdict = compiles_strictly(&dir, "siterec");
+    let _ = std::fs::remove_dir_all(&dir);
+    verdict.unwrap_or_else(|err| panic!("the printed function does not compile:\n{err}\n{c}\n{h}"));
+    assert!(c.contains("((unsigned long *)*a0,a1);"), "{c}");
 }

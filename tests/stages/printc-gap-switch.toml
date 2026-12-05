@@ -1,0 +1,49 @@
+# Stacked case labels of a switch on a char (issue #1247, the master's switch_stacked_case_labels and
+# switch_return_suppresses_break): five vowels share one body, so they print as consecutive labels
+# with one return after the last. Main prints the labels as numbers where a comparison on the same
+# selector prints character literals; the numeric form is what is pinned (notes/printc-gap-check.md,
+# group switch, lists it as a difference from the master).
+#
+# Source (gcc 15.2 -O0 -fno-pie -fno-asynchronous-unwind-tables -fcf-protection=none -c):
+#
+#   int chars_o0(char c) { switch (c) { case 'a': case 'e': case 'i': case 'o': case 'u': return 1;
+#                                       case ' ': return 2; case '\n': return 3; default: return 0; } }
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'chars_o0' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '554889e589f88845fc0fbe45fc83f875743983f8757f4983f86f742f83f86f7f3f83f869742583f8697f3583f865741b83f8657f2b83f861741183f8617f2183f80a741583f8207409eb15b801000000eb13b802000000eb0cb803000000eb05b8000000005dc3'
+
+[script]
+commands = [
+    'load function chars_o0',
+    'decompile',
+    'print C',
+]
+
+[[match]]
+name = 'the selector is a char'
+count = 1
+literal = 'unsigned long chars_o0(char a0)'
+
+[[match]]
+name = 'five stacked labels share one return'
+count = 1
+literal = ['    case 0x61:', '    case 0x65:', '    case 0x69:', '    case 0x6f:', '    case 0x75:', '      return 1;']
+
+[[match]]
+name = 'the single labels each end in their own return'
+count = 1
+literal = ['    case 10:', '      return 3;', '    case 0x20:', '      return 2;']
+
+[[match]]
+name = 'the default label opens the switch'
+count = 1
+literal = ['  switch(a0) {', '    default:', '      return 0;']

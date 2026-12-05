@@ -1,0 +1,141 @@
+# Printer behaviours of the archived master's c_printer tests (issue #1247) that main implements and
+# no stage test pinned: the POPCOUNT idiom at 4 and 8 bytes, unsigned division, remainder, comparison
+# and shift in one expression, a do-while with compound updates, a ternary lowered to a guarded
+# assignment, a negative constant operand, and a char literal in a comparison.
+# Map: notes/printc-gap-check.md (groups simplify, casts, compound_assign, ternary, strings).
+#
+# Source (gcc 15.2 -O2 -mpopcnt -fno-pie -fno-asynchronous-unwind-tables -fcf-protection=none -c; the
+# .text bytes of each function verbatim below, at image base 0x100000):
+#
+#   int popcnt32(unsigned x) { return __builtin_popcount(x); }
+#   int popcnt64(unsigned long x) { return __builtin_popcountl(x); }
+#   unsigned udiv_cmp(unsigned a, unsigned b, int c, int d) { return (a / b) + (a % b) + (a < b) + (c < d) + (a >> 3); }
+#   int do_while(int n) { int s = 0; do { s += n * n; n--; } while (n > 0); return s; }
+#   int ternary(int a, int b) { return a > b ? a - b : b - a; }
+#   int neg_consts(int a) { return (a < -5) ? a + -100 : a - -1; }
+#   int chars(char c) { switch (c) { case 'a': case 'e': case 'i': case 'o': case 'u': return 1;
+#                                    case ' ': return 2; case '\n': return 3; default: return 0; } }
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'popcnt32' },
+    { space = 'ram', offset = '0x100010', name = 'popcnt64' },
+    { space = 'ram', offset = '0x1000a0', name = 'chars' },
+    { space = 'ram', offset = '0x100140', name = 'neg_consts' },
+    { space = 'ram', offset = '0x1001e0', name = 'do_while' },
+    { space = 'ram', offset = '0x100200', name = 'udiv_cmp' },
+    { space = 'ram', offset = '0x1002c0', name = 'ternary' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '31c0f30fb8c7c3660f1f840000000000'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100010'
+readonly = true
+hex = '31c0f3480fb8c7c30f1f840000000000'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1000a0'
+readonly = true
+hex = 'b8020000004080ff2074307f1331c04080ff0a0f94c08d0440c3660f1f44000083ef61b811411000480fa3f80f92c031d24080ff150fb6c00f43c2c30f1f4000'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100140'
+readonly = true
+hex = '8d579c8d470183fffa0f4ec2c30f1f00'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1001e0'
+readonly = true
+hex = '31c066662e0f1f8400000000000f1f0089fa0fafd783ef0101d085ff7ff2c390'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100200'
+readonly = true
+hex = '4189d089f831d2f7f601d031d24139c80f9cc201d089fac1ea0339f711d0c390'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1002c0'
+readonly = true
+hex = '89fa89f029f229f839f70f4fc2c3'
+
+[script]
+commands = [
+    'load function popcnt32',
+    'decompile',
+    'print C',
+    'load function popcnt64',
+    'decompile',
+    'print C',
+    'load function chars',
+    'decompile',
+    'print C',
+    'load function neg_consts',
+    'decompile',
+    'print C',
+    'load function do_while',
+    'decompile',
+    'print C',
+    'load function udiv_cmp',
+    'decompile',
+    'print C',
+    'load function ternary',
+    'decompile',
+    'print C',
+]
+
+[[match]]
+name = 'POPCOUNT of a 4-byte argument'
+count = 1
+regex = '^int4 popcnt32\(unsigned int a0\)$'
+
+[[match]]
+name = 'POPCOUNT of an 8-byte argument'
+count = 1
+regex = '^int8 popcnt64\(unsigned long a0\)$'
+
+[[match]]
+name = 'the popcount idiom is one POPCOUNT call at both widths'
+count = 2
+regex = '^  return POPCOUNT\(a0\);$'
+
+[[match]]
+name = 'unsigned division, remainder, shift and both comparisons stay unsigned or int as the source has them'
+count = 1
+regex = '''^  return a0 / a1 \+ a0 % a1 \+ \(uint4\)\(a2 < a3\) \+ \(a0 >> 3\) \+ \(uint4\)\(a0 < a1\);$'''
+
+[[match]]
+name = 'a do-while updates with compound assignments'
+count = 1
+literal = ['  do {', '    v2 = a0 * a0;', '    a0 -= 1;', '    v1 += v2;', '  } while (0 < a0);']
+
+[[match]]
+name = 'a ternary is a guarded assignment over the else value'
+count = 1
+literal = ['  v1 = a1 - a0;', '  if (a1 < a0)', '    v1 = a0 - a1;']
+
+[[match]]
+name = 'a negative constant operand prints with its sign'
+count = 1
+literal = '    v1 = a0 + -100;'
+
+[[match]]
+name = 'a char constant compared in a comparison prints as a character literal'
+count = 1
+regex = '''^  return \(uint4\)\(v1 == '\\n'\) \* 3;$'''
+
+[[match]]
+name = 'and the space the same way'
+count = 1
+literal = "  if (v1 == ' ')"

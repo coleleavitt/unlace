@@ -3649,7 +3649,17 @@ repeated null checks. Folding a test the compiler duplicated into two
 predecessors can decide one copy only, which can leave a goto where the
 copies used to merge.
 
-**Stack-address equality** (`option addrcompare`, default **on**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space; that is a judgement, not a proof, and it is why the whole fold stays behind the option. Addresses from different bases or global addresses are not classified yet.
+**Stack-address equality** (`option addrcompare`, default **on**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space; that is a judgement, not a proof, and it is why the whole fold stays behind the option. Addresses from different bases are not classified.
+
+A stack address compared for equality with a constant that is an address in the program
+image is never equal to it (unlace#1787): the stack never overlaps the image. A constant
+carries no pointer marker at P3, so the image proves it an address (`addrcompare.rs
+(image_address)`: the load image maps its byte, or a global symbol covers it, and the
+constant is as wide as a pointer) and the stack address proves the other operand a
+pointer. `INT_EQUAL` folds to false and `INT_NOTEQUAL` to true; the order of a stack
+address against a global one is a property of the process layout, so the ordering
+comparisons are left alone. This is design 3 of the issue (a known address), read from the
+load image and the global symbol table rather than a new symbol map in `Funcdata`.
 
 ## 3.5 unlace peephole rewrites
 

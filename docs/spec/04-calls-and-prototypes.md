@@ -5969,6 +5969,34 @@ evidence` return it joined first register low, its halves swapped
 (`tests/stages/callwide.toml`, `bejoin-mipsclang.toml`). Every other use, and every
 use on an argument trial, is scored as before.
 
+### (unlace) `loopreturn` — a value a loop carries and returns
+
+`Funcdata::onlyOpUse` refuses a RETURN trial whose value reaches a branch, a load
+or a store, so a loop that keeps its result in the return register and also tests it,
+indexes with it or stores what it computes printed `void`: a running maximum
+(`if (a[i] > m) m = a[i]; return m;`, which clang -O1 and gcc -O2 compile to a
+`cmov` or a branch on the compare of `eax` itself), a find-first loop, a
+remainder carried through a long division (`r = cur % d; limbs[i] = cur / d;`), the
+previous node of a list reversal (`h->next = p; p = h`). With a caller in the same
+decompile, `voidret` already forces the return; the relink-and-run check of the -O2
+corpus decompiles the function where its callers inline it, and the emitted `void`
+body read by the unchanged caller gave a wrong result (unlace#1814).
+
+With option `loopreturn` (default `on`),
+`crates/unlace-bandb-core/src/p4_calls/loopreturn.rs (loop_blocks)` proves the value a
+loop result: every path into the RETURN sets it (`voidret.rs (defined_width)`), the
+MULTIEQUAL, COPY, ZEXT, SUBPIECE and PIECE web that carries it to the RETURN has a
+MULTIEQUAL with an input over a back edge (an in-edge whose source the MULTIEQUAL's block
+dominates), and that back-edge value is not a *step*: not `x +/- constant` of a web
+value, nor a copy or merge of such steps. `only_op_use_walk` then does not count a
+branch, load or store as a competing use when the op lies in the body of one of those
+loops (`funcdata_varnode.rs (in_returned_loop)`, the natural loop of the back edge). The
+value of a counter a void loop leaves in the register, and a total a void function
+stores after the loop, keep upstream's verdict; so does a call that reads the value.
+
+`tests/decompile_all_cli/loopreturn.rs` pins the four shapes under gcc -O2 and clang
+-O1/-O2 and the two void controls.
+
 ### (unlace) `returnpair` — the register-pair return split
 
 Provenance: upstream issue GH-6990, implemented unlace-side

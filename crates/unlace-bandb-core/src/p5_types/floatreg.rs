@@ -1498,10 +1498,10 @@ fn handed_on(data: &Funcdata, vn: VarnodeId) -> bool {
             };
             match op.code() {
                 OpCode::CPUI_RETURN => {
-                    // A return the callers still read as a float is typed
-                    // a float itself ([`abi_float_output`]), and the input it
-                    // is computed from is the same register class.
-                    if float_return(v) && data.unlace_float_return_withdrawn() {
+                    // A return made of the input by bit operations is typed a
+                    // float itself ([`abi_float_output`]), and the input it is
+                    // computed from is the same register class.
+                    if float_return(v) && !bit_twiddled_float(data, v) {
                         return true;
                     }
                 }

@@ -177,6 +177,17 @@ jobs:
           path: .sla-cache
           key: ${{ steps.sla.outputs.cache-primary-key }}
 
+      # The baseline ledger (tests/golden/triage.toml [[baseline]]): a failing datatest assertion,
+      # and a key a PR drops from docs/baseline.json, each need a classified row with a reason.
+      - name: baseline ledger -- every failing or retired assertion has a row
+        run: python3 scripts/check_golden_triage.py --parity-ledger target/parity-ledger.toml
+
+      - name: baseline ledger -- a PR does not drop a pinned key without a row
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          python3 scripts/check_golden_triage.py --base FETCH_HEAD --parity-ledger target/parity-ledger.toml
+
       - name: spec anchors and phase-folder ownership (tools/check_spec.py)
         run: python3 tools/check_spec.py
 

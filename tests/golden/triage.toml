@@ -11,6 +11,16 @@
 #   stale-golden  the stored file is out of date with the producer; re-capture only with a reason
 #   producer-bug  the stored file is right and the producer is wrong; the fix belongs in the producer
 #
+# docs/baseline.json (the datatest baseline) has its own rows, [[baseline]], one per key. The passing list
+# is the exact-pass set and needs no rows. A key leaves it only with a row:
+#   key           "data:<assertion name>" as the baseline spells it
+#   class         stale-golden or mixed: the assertion was retired (deleted, renamed, moved to a stage test);
+#                 producer-bug: the assertion is right and fails now (counted in data_footer's failures)
+#   reason, next_action as for a golden row
+# scripts/check_golden_triage.py --base origin/main fails a commit whose baseline drops a key without a row,
+# and --parity-ledger target/parity-ledger.toml checks the rows against a full parity run. Today the
+# baseline pins every assertion (675/675), so there are no rows.
+#
 # The static checks cannot see whether a row matches. The replay test named by `consumer` does that,
 # and a row marked exact-pass that stops matching fails that test.
 

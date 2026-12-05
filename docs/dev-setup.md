@@ -197,7 +197,12 @@ not in the baseline are listed as newly passing and do not fail. A bless rewrite
 keys and `data_footer` and keeps the file's other keys. A baseline is a JSON object whose
 `passing` array holds strings; a record without one is an error, never an empty baseline.
 `docs/baseline.json` is re-recorded only for a sanctioned change (a deliberate default
-flip the commit message names), never to absorb a regression.
+flip the commit message names), never to absorb a regression. The rule is a check:
+`tests/golden/triage.toml` carries one `[[baseline]]` row (key, class, reason, next action) for every
+key that leaves the passing list (`stale-golden` or `mixed`: the assertion was retired) or fails
+(`producer-bug`), and `python3 scripts/check_golden_triage.py --base origin/main --parity-ledger
+target/parity-ledger.toml` fails a baseline that drops a key without one, a failing assertion with no
+row, and a row the run contradicts (the CI parity job runs it).
 
 `scripts/check_layers.py` (run by the unittest line) fails on a new module path (`crate::`,
 `super::`, `self::`) from a lower band to a higher one (middle < lift < structure < bandb < emit <

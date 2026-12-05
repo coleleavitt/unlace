@@ -106,6 +106,7 @@ impl PrintC {
                     continue;
                 };
                 if std::env::var_os("UNLACE_CMOV_TRACE").is_some() {
+                    eprintln!("{}", tree.dump());
                     eprintln!(
                         "cmovchain: {} seq {id:?} type {:?} node {}",
                         fd.get_name(),
@@ -387,6 +388,17 @@ impl PrintC {
                 .and_then(|vn| fd.vbank().get(vn))
                 .is_some_and(|v| v.is_constant())
         {
+            if std::env::var_os("UNLACE_CMOV_TRACE").is_some() {
+                for op in &all {
+                    if let Some(o) = fd.obank().get(*op) {
+                        eprintln!(
+                            "cmovchain:   op {op:?} {:?} prints={}",
+                            o.code(),
+                            self.prints_statement(fd, *op)
+                        );
+                    }
+                }
+            }
             return Err("last statement is not a constant copy");
         }
         let dest = setup_op

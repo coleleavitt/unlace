@@ -769,7 +769,28 @@ impl PrintC {
                 let implied = self.implied_cast_drops(fd, arch, op, read_op);
                 self.op_type_cast_ir_with(fd, arch, op, implied)
             }
-            None => self.op_func_ir(fd, arch, op),
+            None => {
+                // The `SUBnm` macro the functional form names yields an unsigned
+                // integer, so a signed lane read as a signed value (an arithmetic
+                // shift, a signed compare) says so.
+                let signed = if self.out_lang == crate::lang::OutLang::C
+                    && !self.options.nocasts
+                    && let Some(out) = fd.obank().get(op).and_then(|o| o.get_out())
+                    && fd.vbank().get(out).is_some_and(|v| matches!(v.get_size(), 1 | 2 | 4 | 8))
+                {
+                    Some(fd.vn_type_def_facing(out))
+                        .filter(|t| t.get_metatype() == crate::dtype::type_metatype::TYPE_INT)
+                } else {
+                    None
+                };
+                if let Some(signed) = &signed {
+                    self.push_cast_open(signed, op);
+                }
+                self.op_func_ir(fd, arch, op);
+                if let Some(signed) = &signed {
+                    self.push_cast_close(signed);
+                }
+            }
         }
     }
 

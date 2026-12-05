@@ -1296,6 +1296,18 @@ pub fn abi_float_call_output(
     {
         return None;
     }
+    // A callee the run recovered states its own return, which is the type.
+    let entry = fc.get_entry_address();
+    if let Some(k) = entry
+        .get_space()
+        .map(|s| (s.get_index(), entry.get_offset()))
+        && (data.unlace_callret_stated(k).is_some()
+            || data
+                .unlace_callee_returns(k)
+                .is_some_and(|r| r != crate::voidret::Returns::Float))
+    {
+        return None;
+    }
     data.get_arch()
         .types()?
         .get_base(size, type_metatype::TYPE_FLOAT)

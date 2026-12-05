@@ -43,6 +43,10 @@ impl RuleLoadPhi {
     }
 }
 
+fn trace() -> bool {
+    unlace_base::env::var_os("UNLACE_LOADPHI_TRACE").is_some()
+}
+
 fn def_of(data: &Funcdata, vn: VarnodeId, code: OpCode) -> Option<OpId> {
     let d = data.vbank().get(vn).filter(|v| v.is_written())?.get_def()?;
     (data.obank().get(d)?.code() == code).then_some(d)
@@ -168,7 +172,14 @@ impl Rule for RuleLoadPhi {
         let (Some(out), Some(bl)) = (o.get_out(), o.get_parent()) else {
             return 0;
         };
-        if n < 2 || data.bblocks_ref().block(bl).size_in() != n || !jump_reads(data, bl, out) {
+        let jump = jump_reads(data, bl, out);
+        if trace() && jump {
+            eprintln!(
+                "loadphi: phi with {n} inputs in a block of {} predecessors",
+                data.bblocks_ref().block(bl).size_in()
+            );
+        }
+        if n < 2 || data.bblocks_ref().block(bl).size_in() != n || !jump {
             return 0;
         }
         let mut reads = Vec::with_capacity(n as usize);
@@ -178,6 +189,11 @@ impl Rule for RuleLoadPhi {
                 return 0;
             }
             let Some(r) = Self::read_of(data, op, i, pred) else {
+                if trace() {
+                    eprintln!(
+                        "loadphi: input {i} is not a table read at the end of its predecessor"
+                    );
+                }
                 return 0;
             };
             reads.push(r);

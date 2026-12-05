@@ -257,7 +257,7 @@ pub fn split(
         debug_shape(fd, *top, 0);
     }
     let sb = fd.sblocks_ref();
-    let (setup, mut cur): (Vec<BlockId>, BlockId) = match sb.block(*top).get_type() {
+    let (setup, cur): (Vec<BlockId>, BlockId) = match sb.block(*top).get_type() {
         BlockType::If => (Vec::new(), *top),
         BlockType::Ls => {
             let n = sb.block(*top).get_size();
@@ -276,6 +276,63 @@ pub fn split(
         return None;
     }
     let first_if = (sb.block(cur).get_type() == BlockType::If).then_some(cur);
+    let setup_cond = first_if
+        .map(|f| sb.block(f).get_block(0))
+        .filter(|&c| block_reads_exception(fd, c));
+    split_chain(fd, pad, setup, cur, setup_cond, false)
+}
+
+/// The handler of a landing pad whose first selector test is the branch of the pad's own leaf.
+/// At `-O2` the pad's exception read and its first compare share one leaf, which the structurer
+/// makes the last block of the condition list of the `if` that holds every selector test; the
+/// `try` prints that list, so the handler [`split`] sees is the leaf alone. Returns the catch
+/// arms, the leaf (the setup each arm repeats) and the `if`, which the printer must not print
+/// again after the catches. Declines unless every arm ends the function (nothing is left to
+/// fall into after the `if`).
+pub fn split_pad_leaf(
+    fd: &Funcdata,
+    pad: u64,
+    leaf: BlockId,
+) -> Option<(Vec<CatchArm>, Option<BlockId>, BlockId)> {
+    let sb = fd.sblocks_ref();
+    if sb.block(leaf).get_type() != BlockType::Copy {
+        return None;
+    }
+    let list = sb.block(leaf).get_parent()?;
+    if sb.block(list).get_type() != BlockType::Ls || sb.block(list).get_list().last() != Some(&leaf)
+    {
+        return None;
+    }
+    let top = sb.block(list).get_parent()?;
+    if sb.block(top).get_type() != BlockType::If
+        || sb.block(top).get_size() != 3
+        || sb.block(top).get_block(0) != list
+    {
+        return None;
+    }
+    let (arms, setup_cond) = split_chain(
+        fd,
+        pad,
+        Vec::new(),
+        top,
+        Some(leaf).filter(|&l| block_reads_exception(fd, l)),
+        true,
+    )?;
+    Some((arms, setup_cond, top))
+}
+
+/// The arms of the selector-test chain that starts at `cur`, after `setup` blocks each arm
+/// repeats and with `setup_cond` as the exception read each arm repeats first. `must_exit`
+/// requires every arm to end the function.
+fn split_chain(
+    fd: &Funcdata,
+    pad: u64,
+    setup: Vec<BlockId>,
+    mut cur: BlockId,
+    setup_cond: Option<BlockId>,
+    must_exit: bool,
+) -> Option<(Vec<CatchArm>, Option<BlockId>)> {
+    let sb = fd.sblocks_ref();
     let mut tests: Vec<(i64, BlockId)> = Vec::new();
     while sb.block(cur).get_type() == BlockType::If {
         let Some((k, eq, ne)) = selector_test(fd, cur) else {
@@ -325,10 +382,12 @@ pub fn split(
         return None;
     }
     let rest = catch_all[0];
-    // The first test's condition block reads the exception: its statement is the setup.
-    let setup_cond = first_if
-        .map(|f| sb.block(f).get_block(0))
-        .filter(|&c| block_reads_exception(fd, c));
+    if must_exit
+        && (sb.block(cur).size_out() != 0
+            || tests.iter().any(|&(_, body)| sb.block(body).size_out() != 0))
+    {
+        return None;
+    }
 
     let mut arms = Vec::new();
     let mut seen = Vec::new();

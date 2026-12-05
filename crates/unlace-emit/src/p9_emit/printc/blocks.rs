@@ -234,6 +234,12 @@ impl PrintC {
         self.context.set_mod(modifiers::NO_BRANCH);
         self.emit_block(fd, arch, cond_block);
         self.context.pop_mod();
+        // (unlace `catchsplit`) The condition list printed the `try` and every catch the
+        // selector tests of this `if` make.
+        if self.catch_split_ifs.remove(&blk) {
+            self.context.pop_mod();
+            return;
+        }
         // emitCommentBlockTree(condBlock): emit any comments under the condition
         // subtree before deciding `else if` vs `else {` — a comment forces the
         // pending brace to fire (suppressing the `else if` collapse).

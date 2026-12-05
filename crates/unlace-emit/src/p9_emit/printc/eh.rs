@@ -389,12 +389,28 @@ impl PrintC {
         let split_on = arch.unlace_options.get::<crate::catchsplit::CatchSplit>().0;
         // (unlace `catchsplit`) The setup condition block a split catch repeats first.
         let mut items: Vec<(String, Option<BlockId>, Vec<BlockId>)> = Vec::new();
+        // (unlace `catchsplit`) At `-O2` the pad is one leaf that is the last block of the
+        // condition list of the `if` holding the selector tests; the `if` is printed whole
+        // here, so every catch is closed and the `if` prints nothing after the catches.
+        let mut keep_open = keep_open;
         for &(pad, handler) in clauses {
-            let arms = if split_on {
+            let mut arms = if split_on {
                 crate::catchsplit::split(fd, pad, handler)
             } else {
                 None
             };
+            if arms.is_none()
+                && split_on
+                && keep_open
+                && clauses.len() == 1
+                && let [leaf] = handler
+                && let Some((arms_of_leaf, cond, top)) =
+                    crate::catchsplit::split_pad_leaf(fd, pad, *leaf)
+            {
+                self.catch_split_ifs.insert(top);
+                keep_open = false;
+                arms = Some((arms_of_leaf, cond));
+            }
             match arms {
                 Some((arms, cond)) => {
                     items.extend(arms.into_iter().map(|a| (a.header, cond, a.blocks)));

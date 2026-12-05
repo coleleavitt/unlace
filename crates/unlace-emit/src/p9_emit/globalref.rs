@@ -1036,9 +1036,27 @@ impl Plan {
             .filter(|d| !d.elem && printed(d.vn))
             .map(|d| d.start)
             .collect();
-        self.declared_directs()
+        // The accesses of one start and width are one storage, so one HighVariable, and
+        // the C types its name by the member that ranks best (`getTypeRepresentative`):
+        // an undefined word beside a float is the float.
+        let mut chosen: Vec<&Direct> = Vec::new();
+        for d in self
+            .declared_directs()
             .filter(move |d| d.elem || !seen.contains(&d.start) || printed(d.vn))
-            .map(|d| (d.start, &d.ty, d.elem))
+        {
+            match chosen
+                .iter_mut()
+                .find(|c| !c.elem && !d.elem && c.start == d.start && c.size == d.size)
+            {
+                Some(c) => {
+                    if 0 > d.ty.type_order_formal(&c.ty).unwrap_or(0) {
+                        *c = d;
+                    }
+                }
+                None => chosen.push(d),
+            }
+        }
+        chosen.into_iter().map(|d| (d.start, &d.ty, d.elem))
     }
 
     /// An untyped access (a value a call carries along, or a read printed only

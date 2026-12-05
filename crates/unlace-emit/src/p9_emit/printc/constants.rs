@@ -470,6 +470,7 @@ impl PrintC {
     /// through to the integer print otherwise).
     pub(super) fn push_ptr_char_constant_ir(
         &mut self,
+        fd: &Funcdata,
         arch: &Architecture,
         val: uintb,
         ptr_size: int4,
@@ -515,6 +516,25 @@ impl PrintC {
         };
         if !printed {
             return false;
+        }
+        // (unlace `literalreach`) A literal holds its characters and its NUL; a
+        // table whose first word reads as text is read past them.
+        if s.is_ascii() {
+            let start = fd
+                .obank()
+                .get(op)
+                .filter(|o| o.code() == OpCode::CPUI_PTRSUB && o.get_in(1) == Some(vn))
+                .and_then(|o| o.get_out())
+                .unwrap_or(vn);
+            let size = u64::from(subct.get_size().max(1) as u32);
+            if crate::literalreach::runs_past_literal(
+                fd,
+                start,
+                (chars_emitted as u64 + 1) * size,
+                subct.get_size(),
+            ) {
+                return false;
+            }
         }
         // (unlace `elemptr`) `indexed` is `Some(bound)` for the base of an access
         // indexed by a computed value, `bound` the largest index it can take when

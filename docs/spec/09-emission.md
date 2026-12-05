@@ -3682,6 +3682,19 @@ prints as a literal (`elemptr.rs (reaches_element_pointer)`, 05-types
 the first zero byte holds. The upstream symbol path (a read-only character-array symbol) does
 not consult the bound, only that step.
 
+**A table read past its first zero byte is not a literal (`literalreach`).** A
+literal holds its characters and its NUL. `push_ptr_char_constant_ir` follows the
+constant through copies and casts, through adds of a constant, and through the merges a
+loop carries a stepped pointer in (`literalreach.rs (runs_past_literal)`), to every
+`LOAD` and `STORE` it addresses. It declines the literal when an access at a known
+offset ends past the literal, or when an access at an unknown offset (a loop's
+pointer) is wider than a character: a string is walked a character at a time. A
+64-bit prime table opens `35 00 00 00 00 00 00 00`, which reads as `"5"`, and
+gcc torture's `ht_create` printed `v = "5"; ... *(unsigned long *)&v[0x10]`, a
+recompiled literal of two bytes read eight at a time. The declined constant takes
+the address, and `globalref` the array name (§9.9), as for any other declined
+literal.
+
 **A character pointer the probe declines is still an address.** When the bytes
 at a `char *` constant do not decode as a string — the GB18030 quote glyphs
 gnulib's `gettext_quote` returns (`a1 07 65 00`) are the common case — the

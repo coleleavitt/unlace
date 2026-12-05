@@ -46,6 +46,7 @@ pub mod floatstore;
 pub mod funcptrnames;
 pub mod functionwarnings; // (unlace) the analysis warnings a render wrote, where the engine recorded them
 pub mod globalref; // (unlace) a constant address used as a pointer prints as its global
+pub mod literalreach; // (unlace) a pointer constant read past its literal is not that literal
 pub mod goatomicreturn;
 pub mod gobyteextract;
 pub mod gobyteview;

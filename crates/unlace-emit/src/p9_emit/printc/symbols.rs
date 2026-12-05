@@ -327,6 +327,7 @@ impl PrintC {
                             None
                         };
                         if self.push_ptr_char_constant_ir(
+                            fd,
                             arch,
                             off,
                             ct.get_size(),
@@ -524,7 +525,7 @@ impl PrintC {
                     .get(op)
                     .map(|o| o.get_addr().clone())
                     .unwrap_or_default();
-                if self.push_ptr_char_constant_ir(arch, off, sz, &sub, &point, op, vn, None) {
+                if self.push_ptr_char_constant_ir(fd, arch, off, sz, &sub, &point, op, vn, None) {
                     return;
                 }
             }
@@ -1629,7 +1630,8 @@ impl PrintC {
                         None
                     };
                     if self.push_ptr_char_constant_ir(
-                        arch,
+                        fd,
+                            arch,
                         in1const,
                         ptr_size,
                         &elem,

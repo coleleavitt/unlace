@@ -4,6 +4,17 @@
 //! `value`, `max_entries` as pointer-to-array fields), so the flow shows the
 //! map's shape instead of an untyped blob.
 //!
+//! The same option types the object's functions. Each BTF `FUNC` that names a
+//! defined function of the image (a global or static one; an `extern` has no body
+//! here) becomes a prototype at that function's address, with the return and
+//! parameter types and the parameter names of its `FUNC_PROTO`: an XDP program
+//! reads `int xdp_prog(xdp_md *ctx)` where it read `a0`. A parameter pointing at
+//! a type this converter does not handle becomes a pointer to an unknown byte;
+//! any other parameter or return type it does not handle drops that function's
+//! prototype. An object that carries DWARF already has the same prototypes from
+//! DWARF, so none are emitted for it, and a name that two functions share is
+//! skipped rather than guessed.
+//!
 //! Default-OFF (`--option btf_types on`): it changes the output. The BTF
 //! type records come from [`crate::loader::btf`], and a type this converter does
 //! not handle (unions, bitfields, function types) declines just that map.
@@ -17,8 +28,9 @@ use std::rc::Rc;
 
 pub mod lines;
 
-use object::{Object, ObjectSection};
+use object::{Object, ObjectSection, ObjectSymbol, SymbolKind};
 use unlace_decomp::dtype::{Datatype, TypeFactory, TypeField, type_metatype};
+use unlace_decomp::fspec::PrototypePieces;
 
 use crate::loader::btf::{Btf, BtfKind};
 use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, Phase, TypedDataFact};
@@ -86,8 +98,47 @@ impl AnalysisPass for BtfTypesPass {
                 });
             }
         }
+        if ctx.file.section_by_name(".debug_info").is_none() {
+            let entries = function_entries(ctx.file);
+            for ty in &btf.types {
+                let BtfKind::Func { proto, linkage } = &ty.kind else {
+                    continue;
+                };
+                let Some(name) = btf.name(ty.name_off) else {
+                    continue;
+                };
+                if *linkage == 2 {
+                    continue;
+                }
+                let Some(Some(addr)) = entries.get(name) else {
+                    continue;
+                };
+                if let Some(pieces) = conv.prototype(name, *proto) {
+                    out.prototypes_at.push((*addr, pieces));
+                }
+            }
+        }
         out
     }
+}
+
+/// The address of each defined function symbol by name; `None` for a name that
+/// two symbols define.
+fn function_entries<'a>(file: &'a object::File<'a>) -> HashMap<&'a str, Option<u64>> {
+    let mut entries: HashMap<&str, Option<u64>> = HashMap::new();
+    for symbol in file.symbols() {
+        if symbol.kind() != SymbolKind::Text || symbol.is_undefined() {
+            continue;
+        }
+        let Ok(name) = symbol.name() else {
+            continue;
+        };
+        entries
+            .entry(name)
+            .and_modify(|at| *at = None)
+            .or_insert(Some(symbol.address()));
+    }
+    entries
 }
 
 /// Builds unlace data-types from BTF type ids. Results are cached by id, so a
@@ -111,6 +162,65 @@ impl Converter<'_> {
         let built = self.build(id)?;
         self.cache.insert(id, Rc::clone(&built));
         Some(built)
+    }
+
+    /// The prototype of the `FUNC_PROTO` record `proto`, named `name`. A parameter
+    /// whose type has no unlace form but is a pointer reads as a pointer to an
+    /// unknown byte; any other such type, or a void parameter, declines it.
+    fn prototype(&mut self, name: &str, proto: u32) -> Option<PrototypePieces> {
+        let btf = self.btf;
+        let BtfKind::FuncProto { ret, params } = &btf.type_by_id(proto)?.kind else {
+            return None;
+        };
+        let outtype = if *ret == 0 {
+            self.types.get_type_void().ok()?
+        } else {
+            self.ty(*ret)?
+        };
+        let mut intypes = Vec::with_capacity(params.len());
+        let mut innames = Vec::with_capacity(params.len());
+        for param in params {
+            let ty = match self.ty(param.ty) {
+                Some(ty) => ty,
+                None if self.is_pointer(param.ty) => {
+                    let unknown = self.types.get_base(1, type_metatype::TYPE_UNKNOWN).ok()?;
+                    self.types
+                        .get_type_pointer(self.word as i32, unknown, self.word)
+                        .ok()?
+                }
+                None => return None,
+            };
+            innames.push(btf.name(param.name_off).unwrap_or("").to_owned());
+            intypes.push(ty);
+        }
+        Some(PrototypePieces {
+            name: name.to_owned(),
+            outtype: Some(outtype),
+            intypes,
+            innames,
+            first_var_arg_slot: -1,
+            output_storage: None,
+            input_storage: Vec::new(),
+            unlace_library_names: None,
+        })
+    }
+
+    /// Whether type `id` is a pointer once typedefs and qualifiers are peeled.
+    fn is_pointer(&self, mut id: u32) -> bool {
+        for _ in 0..32 {
+            match self.btf.type_by_id(id).map(|ty| &ty.kind) {
+                Some(BtfKind::Ptr { .. }) => return true,
+                Some(
+                    BtfKind::Typedef { target }
+                    | BtfKind::Volatile { target }
+                    | BtfKind::Const { target }
+                    | BtfKind::Restrict { target }
+                    | BtfKind::TypeTag { target },
+                ) => id = *target,
+                _ => return false,
+            }
+        }
+        false
     }
 
     fn build(&mut self, id: u32) -> Option<Rc<Datatype>> {

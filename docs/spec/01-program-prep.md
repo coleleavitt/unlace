@@ -16023,6 +16023,18 @@ because it changes the output. Without the option nothing is read. The
 
 A PE export can be a name forwarder: its address field names `DLL.Symbol` instead of code. `loader/peforward.rs` reads the image's own name forwarders and follows each import slot's name through them inside the image only (at most five hops, cycles stopped, the target DLL never opened). When the landing symbol differs from the imported name, the Listing consumer `peforwardnames` adds `forwarded to <landing>` as a comment on each reference from a function to that slot. Nothing is renamed and no symbol moves scope. The option is default off and needs `--option listing on`. It fires only when the analysed image exports the imported name itself, so it is rare on ordinary PE files.
 
+The same `btf_types` option types the object's functions from their BTF `FUNC` records
+(`btftypes/mod.rs (Converter::prototype)`): each global or static `FUNC` (not an
+`extern` declaration) that names a defined function symbol of the loaded image gets a
+prototype at that address from its `FUNC_PROTO`: the return type (`void` for id 0), the
+parameter types and the parameter names, so an XDP program reads
+`int xdp_prog(xdp_md *ctx)` where it read `unsigned long long xdp_prog(unsigned long long a0)`.
+A parameter whose type has no unlace form (a union, a bitfield-bearing struct) becomes a
+pointer to an unknown byte when it is a pointer and drops the prototype when it is not.
+An object with `.debug_info` is skipped, since DWARF already gives the same prototypes,
+and a function name defined twice is skipped rather than guessed. Pinned by
+`crates/unlace-console/tests/verify_btftypes.rs` on `bpf_btf.o`, an object with BTF and no DWARF.
+
 The `btflines` pass (same directory, `lines.rs`) reads the `.BTF.ext` line table
 and attaches each instruction's `file:line` as a comment. It is default-OFF
 (`--option btf_lines on`). The line number is the high 22 bits of `line_col`.

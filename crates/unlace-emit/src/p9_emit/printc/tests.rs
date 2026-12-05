@@ -3597,7 +3597,8 @@ mod w10_printc_cast_render {
             printer.set_output_stream();
             printer.op_push_ir(&fd, &arch, op, None);
             let text = printer.emit_mut().output_str();
-            assert!(text.starts_with("SUB"), "{text}");
+            // The macro yields an unsigned integer, so a `short` lane is cast to it.
+            assert!(text.starts_with("(short)SUB"), "{text}");
             assert!(!text.contains("union"), "{text}");
             let zero = fd.new_constant(4, 0);
             fd.op_set_input(op, zero, 1).unwrap();
@@ -3619,7 +3620,7 @@ mod w10_printc_cast_render {
             printer.set_output_stream();
             printer.op_push_ir(&fd, &arch, op, None);
             let text = printer.emit_mut().output_str();
-            assert!(text.starts_with("SUB"), "{text}");
+            assert!(text.starts_with("(short)SUB"), "{text}");
             assert!(!text.contains("union"), "{text}");
         }
     }

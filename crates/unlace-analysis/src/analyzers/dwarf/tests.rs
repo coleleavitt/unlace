@@ -584,3 +584,84 @@ fn array_storage_includes_every_dimension_and_checks_overflow() {
         assert_eq!(built.map(|ty| ty.get_size()), expected_bytes);
     }
 }
+
+/// `DW_OP_implicit_pointer` in real gcc output (#1788): a pointer local that has no storage
+/// because the object it pointed at was optimized into registers. The location list of each
+/// `p` classifies as an implicit pointer, and its DIE reference resolves, through the unit's
+/// section offset, to the named variable it points at: the mapping a consumer would use.
+/// Fixture: `fixtures/dwarf_implicit_pointer.c`, `gcc -O2 -gdwarf-5 -no-pie` with a `sink` in a
+/// second file.
+#[test]
+fn implicit_pointer_locals_resolve_to_the_pointed_at_variable() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/dwarf_implicit_pointer_x86_64"
+    );
+    let bytes = std::fs::read(path).expect("read dwarf fixture");
+    let file = object::File::parse(bytes.as_slice()).expect("parse fixture");
+    let load = |id: gimli::SectionId| -> Result<Vec<u8>, gimli::Error> {
+        Ok(file
+            .section_by_name(id.name())
+            .and_then(|s| s.uncompressed_data().ok())
+            .map(|d| d.into_owned())
+            .unwrap_or_default())
+    };
+    let sections = gimli::DwarfSections::load(load).expect("load dwarf");
+    let dwarf = sections.borrow(|b| gimli::EndianSlice::new(b, gimli::RunTimeEndian::Little));
+    let mut found: Vec<(String, String, i64)> = Vec::new();
+    let mut units = dwarf.units();
+    while let Ok(Some(header)) = units.next() {
+        let unit = dwarf.unit(header).expect("unit");
+        let text = |value| -> Option<String> {
+            let raw = dwarf.attr_string(&unit, value).ok()?;
+            Some(raw.to_string_lossy().ok()?.into_owned())
+        };
+        let start = unit
+            .header
+            .offset()
+            .as_debug_info_offset()
+            .expect("unit in .debug_info")
+            .0;
+        let offset_size = unit.header.format().word_size();
+        let mut cursor = unit.entries();
+        while let Ok(Some(entry)) = cursor.next_dfs() {
+            if entry.tag() != gimli::DW_TAG_variable {
+                continue;
+            }
+            let Some(location) = entry.attr_value(gimli::DW_AT_location) else {
+                continue;
+            };
+            let Some(name) = entry.attr_value(gimli::DW_AT_name).and_then(text) else {
+                continue;
+            };
+            let Ok(Some(mut list)) = dwarf.attr_locations(&unit, location) else {
+                continue;
+            };
+            while let Ok(Some(range)) = list.next() {
+                let Some(dwarflocation::Location::ImplicitPointer { die, offset }) =
+                    dwarflocation::classify(range.data.0.slice(), offset_size)
+                else {
+                    continue;
+                };
+                let target = unit
+                    .entry(gimli::UnitOffset(usize::try_from(die).unwrap() - start))
+                    .expect("the implicit pointer names a DIE of this unit");
+                let target_name = target
+                    .attr_value(gimli::DW_AT_name)
+                    .and_then(text)
+                    .expect("the target variable has a name");
+                assert_eq!(target.tag(), gimli::DW_TAG_variable);
+                found.push((name, target_name, offset));
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    assert_eq!(
+        found,
+        vec![
+            ("p".to_string(), "a".to_string(), 0),
+            ("p".to_string(), "s".to_string(), 0)
+        ]
+    );
+}

@@ -10,6 +10,7 @@
 //! a constant, an input, or defined by an op that dominates the reader (or comes earlier in the same
 //! block), and a MULTIEQUAL input's definition dominates the predecessor on its edge. Only blocks
 //! reachable from the entry are checked, and the dominators are recomputed from the current edges.
+//! A MULTIEQUAL must also have exactly one input per predecessor of its block.
 //!
 //! The scheduler calls [`verify_pass_output`] after each pass only under the `irverify` option
 //! ([`report_first_break`]), which reports the first pass that leaves the IR broken.
@@ -260,6 +261,13 @@ pub fn verify_dataflow(fd: &Funcdata) -> Result<(), VerifyError> {
         };
         let multi = matches!(op.code(), OpCode::CPUI_MULTIEQUAL);
         let block = bblocks.block(bo);
+        if multi && op.num_input() != block.size_in() {
+            return Err(VerifyError(format!(
+                "phi {op_id:?} in block {bo:?} has {} inputs for {} predecessors",
+                op.num_input(),
+                block.size_in()
+            )));
+        }
         for slot in 0..op.num_input() {
             let Some(input) = op.get_in(slot) else {
                 continue;
@@ -417,3 +425,6 @@ fn dominates(idom: &BTreeMap<BlockId, BlockId>, dom: BlockId, mut bl: BlockId) -
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

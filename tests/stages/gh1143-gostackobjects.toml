@@ -1,0 +1,76 @@
+# Issue #1143: the Go `FUNCDATA_StackObjects` table of an address-taken, pointer-bearing local, read
+# from the pclntab (`option gopcln on`): the frame offset, size and pointer prefix of each
+# object, its pointer words decoded from the GC bitmap at `moduledata.rodata + gcdataoff`, and the
+# object typed by that map as a local of the function.
+#
+# `main.main` of tests/fixtures/go-map-types/main.go holds three such objects.  The compiler's own
+# listing (`go build -gcflags=-S`, symbol `main.main.stkobj`) gives the ground truth:
+#   go1.24.5  off -368 size 264 ptrdata 240 gcbits 22222222;  off -104 size 48 ptrdata 24 gcbits 04;
+#             off -48 size 48 ptrdata 24 gcbits 04
+#             (0x22 per byte: words 1 and 5 of each eight)
+#   go1.22.12 off -376 size 272 ptrdata 272 gcbits aaaa000002;  off -104 size 48 ptrdata 48 gcbits 2c;
+#             off -48 size 48 ptrdata 48 gcbits 2c
+# Pass 1 (gopcln off): no stack-object comment, no `go_obj_<n>` local.  Pass 2 (go1.24.5, on) and
+# pass 3 (go1.22.12, on): the header comment, and each object a local `go_stackobj_<entry>_<n>
+# go_obj_<n>` whose pointer words are `void *` fields and the others unknown words.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'harness_stub' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = 'c3'
+
+[script]
+commands = [
+    'clear architecture',
+    'load file tests/fixtures/go-map-types/go1.24.5-amd64-stripped',
+    'option dwarf off',
+    'option gopcln off',
+    'read symbols',
+    'load function main.main',
+    'decompile',
+    'print C',
+    'clear architecture',
+    'load file tests/fixtures/go-map-types/go1.24.5-amd64-stripped',
+    'option dwarf off',
+    'option gopcln on',
+    'read symbols',
+    'load function main.main',
+    'decompile',
+    'print C',
+    'clear architecture',
+    'load file tests/fixtures/go-map-types/go1.22.12-amd64-stripped',
+    'option dwarf off',
+    'option gopcln on',
+    'read symbols',
+    'load function main.main',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'GH1143 #1: off, no stack object is listed'
+count = 0
+literal = 'stack objects:'
+
+[[match]]
+name = 'GH1143 #2: go1.24 swiss-map build, the three records and their pointer words match the compiler listing'
+count = 1
+literal = 'stack objects: frame -368 size 264 ptrdata 240 pointers -360,-328,-296,-264,-232,-200,-168,-136; frame -104 size 48 ptrdata 24 pointers -88; frame -48 size 48 ptrdata 24 pointers -32'
+
+[[match]]
+name = 'GH1143 #3: go1.22 bucket-map build, the three records and their pointer words match the compiler listing'
+count = 1
+literal = 'stack objects: frame -376 size 272 ptrdata 272 pointers -368,-352,-336,-320,-304,-288,-272,-256,-112; frame -104 size 48 ptrdata 48 pointers -88,-80,-64; frame -48 size 48 ptrdata 48 pointers -32,-24,-8'
+
+[[match]]
+name = 'GH1143 #4: each stack object with a pointer word is a typed local at its frame slot'
+count = 6
+regex = 'go_stackobj_[0-9a-f]+_[02] go_obj_[02];'

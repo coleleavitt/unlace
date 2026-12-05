@@ -3783,15 +3783,36 @@ pub fn recompile_pcode_helpers() -> String {
     // nest (`CONCAT115(.., CONCAT114(.., ..))` for a vector built a byte at a
     // time), and an operand the macro copied three times grew as 3^depth, which
     // GCC did not finish preprocessing.
+    //
+    // An x87 `long double` is ten bytes of an `unsigned __int128`'s sixteen: a
+    // read takes those ten and zeroes the rest (the padding of a `long double`
+    // is not defined), and `unlace_bits_ldouble` is the inverse. Where there is no
+    // `unsigned __int128` a `long double` is read as it is, as before.
     const BITS: &str = "static __inline__ unsigned int unlace_float_bits(float f) \
          { unsigned int u; __builtin_memcpy(&u, &f, sizeof u); return u; }\n\
          static __inline__ unsigned long long unlace_double_bits(double d) \
          { unsigned long long u; __builtin_memcpy(&u, &d, sizeof u); return u; }\n\
+         #if defined(__SIZEOF_INT128__)\n\
+         static __inline__ unsigned __int128 unlace_ldouble_bits(long double d) \
+         { unsigned __int128 u = 0; \
+         __builtin_memcpy(&u, &d, __LDBL_MANT_DIG__ == 64 ? 10 : sizeof d); return u; }\n\
+         static __inline__ long double unlace_bits_ldouble(unsigned __int128 u) \
+         { long double d = 0; \
+         __builtin_memcpy(&d, &u, __LDBL_MANT_DIG__ == 64 ? 10 : sizeof d); return d; }\n\
          #define UNLACE_BITS(x) __extension__ ({ __auto_type unlace_bits_ = (x); \
          _Generic(unlace_bits_, \
          float: unlace_float_bits(_Generic(unlace_bits_, float: unlace_bits_, default: 0.0f)), \
          double: unlace_double_bits(_Generic(unlace_bits_, double: unlace_bits_, default: 0.0)), \
-         default: unlace_bits_); })\n";
+         long double: unlace_ldouble_bits(_Generic(unlace_bits_, long double: unlace_bits_, \
+         default: 0.0L)), \
+         default: unlace_bits_); })\n\
+         #else\n\
+         #define UNLACE_BITS(x) __extension__ ({ __auto_type unlace_bits_ = (x); \
+         _Generic(unlace_bits_, \
+         float: unlace_float_bits(_Generic(unlace_bits_, float: unlace_bits_, default: 0.0f)), \
+         double: unlace_double_bits(_Generic(unlace_bits_, double: unlace_bits_, default: 0.0)), \
+         default: unlace_bits_); })\n\
+         #endif\n";
     format!(
         "/* p-code helpers: CONCATab, SUBab, ZEXTab, SEXTab, CARRYa, SCARRYa, SBORROWa */\n\
          {BITS}{narrow}#if defined(__SIZEOF_INT128__)\n{wide}#endif\n"

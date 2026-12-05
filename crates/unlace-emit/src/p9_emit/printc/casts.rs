@@ -437,6 +437,22 @@ impl PrintC {
         }
     }
 
+    /// (unlace) Whether the extension `op` reads a value of a size no C integer has
+    /// (3, 5, 6, 7 or 9 to 15 bytes) in C output. The recompile prelude spells those
+    /// `undefinedN` as the next larger integer, so a cast to one truncates nothing and a
+    /// cast from one to a wider type neither clears nor propagates the bits of the
+    /// narrower size: `(long)(undefined7)x` zero-extends 8 bytes of `x`. The `ZEXTab` and
+    /// `SEXTab` macros read the operand at its own width.
+    pub(super) fn reads_widened_typedef(&self, fd: &Funcdata, op: OpId) -> bool {
+        self.out_lang == crate::lang::OutLang::C
+            && fd
+                .obank()
+                .get(op)
+                .and_then(|operation| operation.get_in(0))
+                .and_then(|input| fd.vbank().get(input))
+                .is_some_and(|input| widened_typedef_size(input.get_size()))
+    }
+
     /// C++ `PrintC::opIntZext` (printc.cc:806): a zero-extension renders as an
     /// explicit `(uintN)`/`(intN)` cast when the cast strategy says the ZEXT is a
     /// cast (`isZextCast`), is hidden (`opHiddenFunc`) when the extension is
@@ -450,6 +466,9 @@ impl PrintC {
         op: OpId,
         read_op: Option<OpId>,
     ) {
+        if self.reads_widened_typedef(fd, op) {
+            return self.op_func_ir(fd, arch, op);
+        }
         let strat = match cast_strategy_for(arch) {
             Some(s) => s,
             // No type factory bound: degrade to the functional form, exactly as
@@ -485,6 +504,9 @@ impl PrintC {
         op: OpId,
         read_op: Option<OpId>,
     ) {
+        if self.reads_widened_typedef(fd, op) {
+            return self.op_func_ir(fd, arch, op);
+        }
         let strat = match cast_strategy_for(arch) {
             Some(s) => s,
             None => return self.op_func_ir(fd, arch, op),
@@ -740,6 +762,22 @@ impl PrintC {
         }
         if self.push_part_macro(fd, arch, op) {
             return;
+        }
+        // (unlace) A truncation to a size no C integer has is not a cast: `undefined7`
+        // is the 8-byte integer, so `(undefined7)x` keeps the byte above. `SUBab` masks.
+        // A `CONCATab` operand is masked by the macro itself and keeps the short form.
+        if self.out_lang == crate::lang::OutLang::C
+            && fd
+                .obank()
+                .get(op)
+                .and_then(|operation| operation.get_out())
+                .and_then(|out| fd.vbank().get(out))
+                .is_some_and(|out| widened_typedef_size(out.get_size()))
+            && !read_op
+                .and_then(|read| fd.obank().get(read))
+                .is_some_and(|read| read.code() == OpCode::CPUI_PIECE)
+        {
+            return self.op_func_ir(fd, arch, op);
         }
         // Non-special-print SUBPIECE (printc.cc:892-897): isSubpieceCast decides
         // between opTypeCast and opFunc.
@@ -1254,4 +1292,10 @@ impl PrintC {
         }
         name
     }
+}
+
+/// Is `size` a width the recompile prelude spells as a larger integer (`undefined3`,
+/// `undefined5` to `undefined7`, `undefined9` to `undefined15`)?
+pub(super) fn widened_typedef_size(size: int4) -> bool {
+    matches!(size, 3 | 5..=7 | 9..=15)
 }

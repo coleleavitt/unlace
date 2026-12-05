@@ -96,7 +96,9 @@ pub fn storage_transfer(
             .flatten()
     };
     let size = src.get_size();
-    if !matches!(size, 4 | 8) || dst.get_size() != size {
+    // The x87 extended `long double` (ten bytes) has no integer of its width: it
+    // is read through the `unlace_ldouble_bits` helpers.
+    if !matches!(size, 4 | 8 | 10) || dst.get_size() != size {
         return None;
     }
     let slot = operation.get_slot(input);

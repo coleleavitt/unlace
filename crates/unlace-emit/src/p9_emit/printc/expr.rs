@@ -232,7 +232,9 @@ impl PrintC {
             return;
         }
         let printed = |vn, slot| self.partial_piece_type(fd, arch, vn, op, slot);
-        if let Some(transfer) = crate::bitcast::storage_transfer(fd, op, printed) {
+        if let Some(transfer) = crate::bitcast::storage_transfer(fd, op, printed)
+            && (transfer.size != 10 || self.out_lang == crate::lang::OutLang::C)
+        {
             self.op_bit_transfer_ir(fd, arch, op, transfer);
             return;
         }
@@ -1733,6 +1735,23 @@ impl PrintC {
         );
         if self.out_lang == crate::lang::OutLang::Go {
             self.op_go_bit_transfer(fd, arch, op, transfer);
+            return;
+        }
+        if transfer.size == 10 {
+            // (unlace) A ten-byte `long double` and the `undefined10` that holds its
+            // bits: the prelude's helpers copy the ten bytes, where a cast would
+            // convert the value.
+            self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
+            self.push_atom(&Atom::syntax(
+                if transfer.to_float {
+                    "unlace_bits_ldouble"
+                } else {
+                    "unlace_ldouble_bits"
+                },
+                TagType::FuncToken,
+                SyntaxHighlight::funcname_color,
+            ));
+            self.push_vn_ir_body(fd, arch, transfer.input, op);
             return;
         }
         let rust = self.out_lang == crate::lang::OutLang::Rust;

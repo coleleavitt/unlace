@@ -24,7 +24,7 @@ pub struct Slice {
 pub fn recognize(fd: &Funcdata, op: OpId) -> Option<Slice> {
     let operation = fd.obank().get(op)?;
     if operation.code() != OpCode::CPUI_SUBPIECE {
-        return None;
+        { if std::env::var_os("W2DBG").is_some() { eprintln!("floatslice none #1"); } return None; }
     }
     let input = operation.get_in(0)?;
     let source = fd.vbank().get(input)?;
@@ -39,17 +39,19 @@ pub fn recognize(fd: &Funcdata, op: OpId) -> Option<Slice> {
         || !offset.is_constant()
         || offset.get_offset() > (from_size - width) as u64
     {
-        return None;
+        { if std::env::var_os("W2DBG").is_some() { eprintln!("floatslice none #2"); } return None; }
     }
+    if std::env::var_os("W2DBG").is_some() { eprintln!("floatslice cand w={} from_size={} off={} out_ty={} in_ty={}", width, from_size, offset.get_offset(), fd.vn_type_def_facing(output).get_name(), fd.vn_type_read_facing(input, op).get_name()); }
     let target = crate::stackviews::access_type(fd, output, op, -1)
         .unwrap_or_else(|| fd.vn_type_def_facing(output));
     if target.get_size() != width || target.get_metatype() != type_metatype::TYPE_FLOAT {
-        return None;
+        { if std::env::var_os("W2DBG").is_some() { eprintln!("floatslice none #3"); } return None; }
     }
     let from = crate::stackviews::access_type(fd, input, op, operation.get_slot(input))
         .or_else(|| crate::printc::declared_variable_type(fd, input))
         .unwrap_or_else(|| fd.vn_type_read_facing(input, op));
     let from = from.get_stripped().unwrap_or(from);
+    if std::env::var_os("W2DBG").is_some() { eprintln!("floatslice from={} meta={:?} implied={}", from.get_name(), from.get_metatype(), source.is_implied()); }
     if from.get_size() != from_size
         || !matches!(
             from.get_metatype(),
@@ -62,7 +64,7 @@ pub fn recognize(fd: &Funcdata, op: OpId) -> Option<Slice> {
             && source.is_implied()
             && !crate::bitcast::reinterprets_to_float(fd, input)
     {
-        return None;
+        { if std::env::var_os("W2DBG").is_some() { eprintln!("floatslice none #4"); } return None; }
     }
     let types = fd.get_arch().types()?;
     let source_float = from.get_metatype() == type_metatype::TYPE_FLOAT;
@@ -73,7 +75,7 @@ pub fn recognize(fd: &Funcdata, op: OpId) -> Option<Slice> {
         || source_float && from_size == 8 && types.get_size_of_double() != 8
         || source_float && from_size == 4 && types.get_size_of_float() != 4
     {
-        return None;
+        { if std::env::var_os("W2DBG").is_some() { eprintln!("floatslice none #5"); } return None; }
     }
     Some(Slice {
         input,

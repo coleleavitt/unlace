@@ -1113,7 +1113,7 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
     let size = node.get_size();
     if !data.get_arch().x86_64_image
         || size != 8
-        || data.get_arch().unlace_float_scan_batch
+        || data.get_arch().float_batch
         || node.is_type_lock()
         || node.is_input()
         || ct.get_metatype() == type_metatype::TYPE_FLOAT
@@ -1505,7 +1505,7 @@ fn handed_on(data: &Funcdata, vn: VarnodeId) -> bool {
                     // float itself ([`abi_float_output`]), and the input it is
                     // computed from is the same register class.
                     if float_return(v)
-                        && (data.get_arch().unlace_float_scan_batch || !bit_twiddled_float(data, v))
+                        && (data.get_arch().float_batch || !bit_twiddled_float(data, v))
                     {
                         return true;
                     }

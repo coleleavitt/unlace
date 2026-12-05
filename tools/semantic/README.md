@@ -14,6 +14,7 @@ program is run with the original and with the decompiled function on the same fi
 | `vector.h` | The Intel vector types the emitted C names (`__m128i`, `__m256d`, ...) and the `ZEXT1632`, `ZEXT1664`, `ZEXT3264` widths. Included before `orig.h`, because the header uses some of them. |
 | `shim.h` | The p-code helper spellings unlace prints (`CONCATxy`, `SUBxy`, `ZEXTxy`, `SEXTxy`, `CARRYn`, `SCARRYn`, `SBORROWn`, `NAN`, `POPCOUNT`, `builtin_memcpy`, ...). Everything else comes from unlace's own export header. |
 | `run.py` | The driver (Python 3, stdlib only). |
+| `corpus.py` | `run.py --corpus`: the same check over the real programs of `tests/corpus` (below). |
 | `baseline.toml` | Outcome of every row on the host named in `notes/semantic-results.md`. |
 
 ## How a function is checked
@@ -24,8 +25,9 @@ For each configuration (compiler + target), optimisation level and case:
    reference executable. Its weak `T` symbols are the functions under test. Local data symbols
    are made global in a copy of the object so emitted C can name them. DWARF is stripped from
    the reference (zig's static compiler_rt brings its own; `--keep-debug` keeps it).
-2. `unlace decompile-project <ref> --functions <T list>,main --option protoorder cycles` writes
-   `orig.c` and `orig.h`. `main` is decompiled but not checked: it is the caller of every function
+2. `unlace decompile-project <ref> --functions <T list>,main --option protoorder cycles --option symbolnamechars ident` writes
+   `orig.c` and `orig.h`. `symbolnamechars ident` spells a symbol that is no C identifier (gcc's `CSWTCH.2`
+   switch table) as one (`CSWTCH_2`), because the export is meant to be recompiled; step 4 links that spelling to the symbol. `main` is decompiled but not checked: it is the caller of every function
    under test, and a decompile-all run settles some return types by what the callers read. The
    option is the default named explicitly: a run narrowed by `--functions` otherwise skips the
    callee-first order (`docs/cli.md`), and `main` would never see the parameter types the functions
@@ -36,8 +38,8 @@ For each configuration (compiler + target), optimisation level and case:
    `#include "orig.h"`, `#include "shim.h"` and that function's body from `orig.c`, compiled `-std=c11 -O0 -fwrapv
    -fno-strict-aliasing` (`--emit-opt` changes the level). Because the original is weak, linking
    that object beside the case object makes every call reach the decompiled body.
-4. A name the emitted object needs by address (`dat_402070`, `sub_401200`) is resolved against
-   the reference image, because the relinked program has a different layout. It becomes an alias
+4. A name the emitted object needs by address (`dat_402070`, `sub_401200`), or by the reduced spelling of a
+   symbol (`CSWTCH_2`), is resolved against the reference image, because the relinked program has a different layout. It becomes an alias
    of the symbol covering that address, or, for read-only data with no symbol, a label into a copy
    of the original section's bytes. Nothing else is added: a name the header does not declare is a
    compile failure.
@@ -67,11 +69,23 @@ python3 tools/semantic/run.py --unlace ... --baseline tools/semantic/baseline.to
 (each case's object, reference output, export and the per-function `.c`, `.o`, `.out.txt`) stay
 under `--work` (default `tools/semantic/work/`, git-ignored) for inspection. With `--baseline`
 the exit status is 1 only when a row that passes in the baseline no longer passes; newly passing
-rows are listed so they can be blessed with `--save-baseline`. Without it, any row that does not
+rows are listed so they can be blessed with `--save-baseline`, which replaces only the rows of the
+configurations, levels and cases this run covered and keeps the rest (a one-configuration run does not
+drop the others). Without it, any row that does not
 pass gives exit status 1.
 
 A full run (58 functions, 3 configurations, 2 levels: 348 rows) takes about 45 s on 6 jobs; the
 x86_64-gcc configuration alone about 4 s.
+
+## The real-program corpus
+
+`run.py --corpus [DIR]` runs the check over `tests/corpus` (its README has the layout, the matrix and the
+metrics): 25 programs built at -O2, each function of the program's own sources swapped in turn for its
+decompiled C in an -O0 build of the same sources, exit status and stdout compared with the original build.
+Rows are `<config> O2 corpus/<program>.<function>` against `tests/corpus/outcomes.toml`. `--metrics-json`
+writes the per-function text counters that `python3 -m scripts.quality.corpusgate check` gates against
+`tests/corpus/metrics.toml` (docs/quality-harness.md, "The corpus output gate"). Configurations: the two
+x86_64 ones; aarch64-zig is not run in corpus mode.
 
 ## Adding a case
 

@@ -6,35 +6,35 @@ be measured on optimized code. The 15 golden fixtures cannot show `-O2`
 problems; this corpus can. See `docs/architecture/pipeline-redesign-2026-10.md`
 ("Measurement").
 
+Three checks read it (the first two on main; `cargo xtask corpus`, which the archived master had, is gone):
+
 ```bash
-cargo xtask corpus                    # build, decompile, measure; writes <target>/corpus/
-cargo xtask corpus --program bst      # one program (no baseline check)
-cargo xtask corpus --skip-recompile   # metrics only
-cargo xtask corpus --engine ghidra    # measure another engine (no baseline check)
-cargo xtask corpus --check            # gate: fail if worse than baseline.toml
-cargo xtask corpus --update-baseline  # rewrite baseline.toml and BASELINE.md
+# 1. recompile-and-run with the semantic suite's resolver, gated per row (tools/semantic/run.py --corpus)
+python3 tools/semantic/run.py --unlace target/release/unlace --sleighpath specs --corpus \
+    --config x86_64-gcc,x86_64-clang --jobs "$(nproc)" --details \
+    --baseline tests/corpus/outcomes.toml --metrics-json out/corpus-metrics.json
+# 2. the text counters of every function, gated against tests/corpus/metrics.toml
+python3 -m scripts.quality.corpusgate check out/corpus-metrics.json
+python3 -m scripts.quality.corpusgate compare off.json on.json     # per-function delta of an option A/B
+# 3. DWARF-scored metrics and an A/B per option (scripts/quality, "Quality harness" below)
 ```
 
-`<target>` is `$CARGO_TARGET_DIR` or `target/`. Outputs:
-
-- `corpus/corpus.json`, `corpus/corpus.md`: per-function and total metrics.
-- `corpus/c/<toolchain>/<program>[.stripped].c`: the decompiled C of every
-  build, for before/after diffs.
-- `corpus/bin/`: the binaries (never committed).
-
-## Build matrix
-
-| toolchain | flags |
-|---|---|
-| `gcc-x86_64` | `-O2 -g -fPIE -pie -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fcf-protection=full` |
-| `clang-x86_64` | same |
-| `clang-aarch64-freestanding` | `--target=aarch64-linux-gnu -O2 -g -ffreestanding`, static `ld.lld` link with `rt/freestanding.c` (no AArch64 libc on the host; runs under `qemu-aarch64`) |
-
-Each toolchain produces an unstripped binary (DWARF kept) and an
-`llvm-objcopy --strip-all` copy, so function addresses match across the pair.
-Paths are mapped with `-ffile-prefix-map` so outputs do not depend on the
-checkout location. A toolchain whose compiler is missing is reported as
-unavailable and skipped.
+The first two build every program at -O2 (the x86_64 configurations of tools/semantic: `-fno-pie
+-fno-stack-protector -fcf-protection=none`, `-no-pie`), strip the build, decompile the stripped twin,
+and swap each function of the program's own sources, one at a time, for its decompiled C in an -O0
+build of the same sources (`-ffunction-sections`, the measured symbol weakened, the decompiled
+`sub_<addr>` names renamed to the symbols they stand for, by-address data resolved against the -O2
+image as tools/semantic does). The relinked program must reproduce the original build's exit status
+and stdout. A function that is, or calls, a compiler clone (`f.part.0`) is reported untestable.
+`--programs a,b` runs some programs; `--option NAME VALUE` runs with an option (run both arms with
+`--metrics-json` and `corpusgate compare` them). `outcomes.toml` pins every row and the run fails
+only when a row that passes there stops passing; `metrics.toml` pins the text counters, and
+`corpusgate check` fails when a counter of a function rose, a function vanished, or a config's printed
+lines per source line rose by more than 2%. Re-pin only in a commit that says why. Not run: the PIE and
+hardened (`-fstack-protector-strong`, `-fcf-protection=full`) builds and the aarch64 freestanding build
+of the archived master's matrix (`rt/`, `include/freestanding/` are its inputs; no runner for them).
+`baseline.toml` and `BASELINE.md` are the archived master's last measurement of that matrix, kept as the
+record; nothing on main reads them.
 
 ## Metrics
 
@@ -76,11 +76,11 @@ skipped.
 
 1. Add `src/<name>.c` (or vendor sources under `third_party/` with their license
    and upstream commit). Programs must be deterministic, read no input, print
-   their results with `printf`, and avoid libc in the measured functions other
-   than what `include/freestanding/` provides, so the AArch64 build links.
-2. Add a `[[program]]` entry to `corpus.toml`.
-3. Run `cargo xtask corpus --update-baseline` and commit `baseline.toml` and
-   `BASELINE.md` with the program.
+   their results with `printf`, and define every function at column 0 with a global symbol (the
+   source-text counters of `scripts/quality/srcmetrics.py` read it that way).
+2. Add a `[[program]]` entry to `corpus.toml` and one to `scripts/quality/corpus.toml`.
+3. Run the first two commands above with `--save-baseline tests/corpus/outcomes.toml` and
+   `corpusgate pin out/corpus-metrics.json`, and commit both files with the program.
 
 ## Licensing
 
@@ -94,5 +94,5 @@ into this directory), so `python3 -m scripts.quality build` and `score` measure 
 truth, as the synthetic and package units already are. That path reports metrics and a `-fsyntax-only`
 recompile check. The relink-and-run check is `python3 -m scripts.quality.relink --unit <name>`: it
 builds each program at -O0 with its defined functions weakened, relinks each function as decompiled
-from the -O2 image, and compares exit status and stdout. The semantic suite (`tools/semantic`) runs
-its own cases, not these programs.
+from the -O2 image, and compares exit status and stdout. `tools/semantic/run.py --corpus` (above) is the same
+relink-and-run with by-address names resolved, from the stripped -O2 build, and it is the gated one.

@@ -14,7 +14,8 @@ optimisation level, the driver
 
 Outcome per function: pass, wrong (different output, crash or timeout),
 nocompile (the emitted C or its link fails), decomp (unlace reported an error
-or emitted nothing for it). See README.md.
+or emitted nothing for it). See README.md. With --corpus the same check runs over the real
+programs of tests/corpus instead (corpus.py).
 """
 import argparse
 import concurrent.futures
@@ -54,6 +55,7 @@ CONFIGS = {
 }
 
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+NON_IDENT = re.compile(r"[^A-Za-z0-9_]")
 HEADER = re.compile(r"^// Function: (\S+) @ (0x[0-9a-fA-F]+)(.*)$")
 BY_ADDRESS = re.compile(r"^(?:dat|DAT|sub|FUN|PTR|ptr|LAB|lab)_([0-9a-fA-F]+)$")
 MAIN_DECL = re.compile(r"^[A-Za-z_][^;{}#\n]*\bmain\s*\([^;{}]*\)\s*;[^\n]*\n", re.MULTILINE)
@@ -94,6 +96,11 @@ class Elf:
                 return s
         return None
 
+    def reduced_names(self):
+        """{identifier a symbol name reduces to: address} for the symbols whose name is no C identifier
+        (gcc's CSWTCH.2, a static's counter.0), as 'symbolnamechars ident' spells them in the export."""
+        return {NON_IDENT.sub("_", name): value for value, size, name in self.symbols if not IDENT.match(name)}
+
     def symbol_at(self, addr):
         best = None
         for value, size, name in self.symbols:
@@ -112,13 +119,18 @@ def resolve_by_address(image, names, linkable):
     """Assembly that defines each by-address name (dat_402070, sub_401200) the
     emitted object needs: as an alias of the symbol that covers the address in
     the original image when that symbol is linkable, else, for read-only data,
-    as a label into a copy of the original section bytes."""
+    as a label into a copy of the original section bytes. A name that is the reduction of a
+    symbol that is no C identifier (CSWTCH_2 for CSWTCH.2) resolves the same way, by that symbol's address."""
     lines, copies, unresolved = [], {}, []
+    reduced = image.reduced_names()
     for name in sorted(names):
         m = BY_ADDRESS.match(name)
-        if not m:
+        if m:
+            addr = int(m.group(1), 16)
+        elif name not in linkable and name in reduced:
+            addr = reduced[name]
+        else:
             continue
-        addr = int(m.group(1), 16)
         sym = image.symbol_at(addr)
         if sym and sym[1] in linkable:
             lines.append(".globl %s\n.set %s, %s + %d" % (name, name, sym[1], addr - sym[0]))
@@ -254,10 +266,12 @@ def run_case(args, cfg_name, opt, case):
     # named (docs/cli.md, "--option protoorder"); without it main never sees the types
     # the functions under test recovered, and a double constant main loads into a GPR
     # for a call stays an integer. Name the default so the suite gets the whole-program
-    # behaviour; a --option on the command line comes after it and still wins.
+    # behaviour; a --option on the command line comes after it and still wins. symbolnamechars
+    # ident spells a name that is no C identifier (gcc's CSWTCH.2) as one (CSWTCH_2), as an export
+    # that is meant to be recompiled needs; resolve_by_address links that spelling to the symbol.
     cmd = args.wrap + [args.unlace, "decompile-project", str(orig), "-o", str(proj),
                        "--functions", ",".join(funcs + ["main"]), "--sleighpath", args.sleighpath,
-                       "--option", "protoorder", "cycles"]
+                       "--option", "protoorder", "cycles", "--option", "symbolnamechars", "ident"]
     for name, value in args.option:
         cmd += ["--option", name, value]
     rc, out, err = sh(cmd, timeout=args.decomp_timeout)
@@ -296,8 +310,8 @@ def run_case(args, cfg_name, opt, case):
         extra = []
         rc, out, err = sh([nm, "--undefined-only", str(fobj)])
         wanted = {l.split()[-1] for l in out.splitlines() if l.strip()}
-        if any(BY_ADDRESS.match(n) for n in wanted):
-            asm, unresolved = resolve_by_address(image, wanted, linkable)
+        asm, unresolved = resolve_by_address(image, wanted, linkable)
+        if asm.strip():
             (work / (fn + ".data.s")).write_text(asm)
             extra = [str(work / (fn + ".data.s"))]
         rc, out, err = sh(cc + [str(ref_obj), str(fobj)] + extra + ["-o", str(exe)] + cfg["link"] + ["-lm"])
@@ -340,10 +354,37 @@ def write_outcomes(path, outcomes):
     Path(path).write_text("\n".join(lines) + "\n")
 
 
+def merge_outcomes(path, outcomes):
+    """The saved rows of an earlier run, minus those this run covers (same config, level and case), plus
+    this run's: a subset run (one config, a few cases) re-pins its rows and leaves the others."""
+    def cell(key):
+        config, opt, rest = key.split(" ", 2)
+        return config, opt, rest.rsplit(".", 1)[0]
+
+    ran = {cell(k) for k in outcomes}
+    try:
+        kept = {k: v for k, v in read_outcomes(path).items() if cell(k) not in ran}
+    except FileNotFoundError:
+        kept = {}
+    return {**kept, **outcomes}
+
+
 def read_outcomes(path):
     """The {row: outcome} map a --save-baseline run wrote."""
     with open(path, "rb") as f:
         return tomllib.load(f)["outcomes"]
+
+
+def compare_baseline(path, outcomes):
+    """Print the rows that stopped passing and the newly passing ones; 1 when a passing row regressed."""
+    base = read_outcomes(path)
+    lost = sorted(k for k, v in base.items() if v == "pass" and outcomes.get(k, "pass") != "pass")
+    gained = sorted(k for k, v in outcomes.items() if v == "pass" and base.get(k, "pass") != "pass")
+    for k in lost:
+        print("REGRESSED %s: %s" % (k, outcomes[k]))
+    for k in gained:
+        print("NEWLY PASSING %s (bless with --save-baseline)" % k)
+    return 1 if lost else 0
 
 
 def main():
@@ -366,8 +407,15 @@ def main():
     ap.add_argument("--baseline", help="compare with this saved run: exit 1 only when a row it passes no longer passes")
     ap.add_argument("--save-baseline", help="write {row: outcome} for this run here")
     ap.add_argument("--details", action="store_true", help="print the detail of every row that did not pass")
+    ap.add_argument("--corpus", nargs="?", const=str(REPO / "tests" / "corpus"), metavar="DIR",
+                    help="check the real-program corpus (default tests/corpus) instead of cases/*.c; see corpus.py")
+    ap.add_argument("--programs", default="", help="with --corpus: comma list of program names (default: all)")
+    ap.add_argument("--metrics-json", help="with --corpus: write the per-function text counters here")
     args = ap.parse_args()
     args.wrap = args.wrap.split()
+    if args.corpus:
+        import corpus
+        return corpus.main(args)
     cases = sorted((HERE / "cases").glob("*.c"))
     if args.cases:
         want = set(args.cases.split(","))
@@ -395,18 +443,11 @@ def main():
         Path(args.markdown).write_text(table)
     outcomes = {"%(config)s %(opt)s %(case)s.%(function)s" % r: r["outcome"] for r in rows}
     if args.save_baseline:
-        write_outcomes(args.save_baseline, outcomes)
+        write_outcomes(args.save_baseline, merge_outcomes(args.save_baseline, outcomes))
     if any(r["outcome"] == "setup" for r in rows):
         return 2
     if args.baseline:
-        base = read_outcomes(args.baseline)
-        lost = sorted(k for k, v in base.items() if v == "pass" and outcomes.get(k, "pass") != "pass")
-        gained = sorted(k for k, v in outcomes.items() if v == "pass" and base.get(k, "pass") != "pass")
-        for k in lost:
-            print("REGRESSED %s: %s" % (k, outcomes[k]))
-        for k in gained:
-            print("NEWLY PASSING %s (bless with --save-baseline)" % k)
-        return 1 if lost else 0
+        return compare_baseline(args.baseline, outcomes)
     return 0 if all(r["outcome"] == "pass" for r in rows) else 1
 
 

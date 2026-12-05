@@ -119,6 +119,14 @@ fn remainder_mask(m: i64) -> bool {
             .is_some_and(|s| s >= 4096 && (s as u64).is_power_of_two())
 }
 
+/// The page-remainder mask `p - 1` (`and eax,0xfff`), `p` a power of two of at
+/// least 4096: gcc's stack-clash allocation subtracts `size & 0xfff` after the
+/// probe loop took `size & -4096`, `size` being the 16-aligned total computed
+/// before the loop (`-O0`/`-O1`) rather than folded into one `and` (`-O2`).
+fn page_remainder_mask(m: i64) -> bool {
+    m >= 4095 && (m as u64 + 1).is_power_of_two()
+}
+
 /// `(n + c) & -4096`: the page part a stack-clash probe loop allocates.
 fn is_page_part(data: &Funcdata, vn: VarnodeId) -> bool {
     matches!(def(data, vn), Some((OpCode::CPUI_INT_AND, a)) if a.len() == 2 && signed(data, a[1]).is_some_and(page_mask))
@@ -143,12 +151,58 @@ fn strip_extension(data: &Funcdata, vn: VarnodeId) -> VarnodeId {
     vn
 }
 
-/// The size before a 16-byte round-up `(n + c) & -16` (or `>> 4 << 4`), or
-/// before the remainder part `(n + c) & 0xff0` of a stack-clash allocation,
-/// whose page part the probe loop has already taken.
+/// The whole allocation behind a page remainder `total & 0xfff`: the size
+/// before its round-up when that is recognized, else `total` itself (the
+/// rounded size is still the whole allocation, the probe loop's page part and
+/// this remainder together).
+fn page_remainder_total(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
+    let vn = strip_extension(data, vn);
+    match def(data, vn)? {
+        (OpCode::CPUI_INT_AND, ins)
+            if ins.len() == 2 && signed(data, ins[1]).is_some_and(page_remainder_mask) =>
+        {
+            let total = strip_extension(data, ins[0]);
+            Some(unrounded(data, total).unwrap_or(total))
+        }
+        _ => None,
+    }
+}
+
+/// `x / k * k` or `x >> j * 2^j` for `k = 2^j`: gcc -O0 rounds a size down to
+/// the stack alignment with a `div` and an `imul`.
+fn rounded_down(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
+    let (OpCode::CPUI_INT_MULT, ins) = def(data, vn)? else {
+        return None;
+    };
+    if ins.len() != 2 {
+        return None;
+    }
+    let factor = constant(data, ins[1]).filter(|k| (4..=64).contains(k) && k.is_power_of_two())?;
+    match def(data, ins[0])? {
+        (OpCode::CPUI_INT_DIV, r) if r.len() == 2 && constant(data, r[1]) == Some(factor) => {
+            Some(r[0])
+        }
+        (OpCode::CPUI_INT_RIGHT, r)
+            if r.len() == 2
+                && constant(data, r[1]) == Some(u64::from(factor.trailing_zeros())) =>
+        {
+            Some(r[0])
+        }
+        _ => None,
+    }
+}
+
+/// The size before a 16-byte round-up `(n + c) & -16` (or `>> 4 << 4`, or
+/// `(n + c) / 16 * 16`), or before the remainder part `(n + c) & 0xff0` of a
+/// stack-clash allocation, whose page part the probe loop has already taken.
+/// A page remainder `total & 0xfff` stands for the whole `total`.
 fn unrounded(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
     let vn = strip_extension(data, vn);
+    if let Some(total) = page_remainder_total(data, vn) {
+        return Some(total);
+    }
     let sum = match def(data, vn)? {
+        (OpCode::CPUI_INT_MULT, _) => rounded_down(data, vn)?,
         (OpCode::CPUI_INT_AND, ins)
             if ins.len() == 2
                 && signed(data, ins[1]).is_some_and(|m| align_mask(m) || remainder_mask(m)) =>
@@ -272,9 +326,8 @@ pub fn rewrite_raw(data: &mut Funcdata) {
                         .is_some_and(|k| rounded.contains(&k))
                 };
                 let is_rounded = match op.code() {
-                    OpCode::CPUI_INT_AND => {
-                        mask.is_some_and(|m| align_mask(m) || remainder_mask(m))
-                    }
+                    OpCode::CPUI_INT_AND => mask
+                        .is_some_and(|m| align_mask(m) || remainder_mask(m) || page_remainder_mask(m)),
                     OpCode::CPUI_INT_LEFT => mask.is_some_and(|k| (2..=6).contains(&k)),
                     OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT => carried(),
                     _ => false,
@@ -334,6 +387,8 @@ impl Rule for RuleAlloca {
         vec![
             OpCode::CPUI_INT_ADD,
             OpCode::CPUI_INT_AND,
+            OpCode::CPUI_INT_LEFT,
+            OpCode::CPUI_INT_MULT,
             OpCode::CPUI_CALLOTHER,
         ]
     }
@@ -368,6 +423,39 @@ impl Rule for RuleAlloca {
                 return 0;
             };
             return i32::from(data.op_set_input(op, size, 1).is_ok());
+        }
+        if matches!(o.code(), OpCode::CPUI_INT_LEFT | OpCode::CPUI_INT_MULT) {
+            // `((alloca(n) + c) >> k) << k`, or `* 2^k`: the element alignment
+            // gcc gives a variable-length array of `int`, `long`, ...
+            let k = match o.code() {
+                OpCode::CPUI_INT_LEFT => constant(data, b),
+                _ => constant(data, b)
+                    .filter(|m| m.is_power_of_two())
+                    .map(|m| u64::from(m.trailing_zeros())),
+            };
+            let Some(k) = k.filter(|k| (1..=4).contains(k)) else {
+                return 0;
+            };
+            let Some((OpCode::CPUI_INT_RIGHT, shifted)) = def(data, a) else {
+                return 0;
+            };
+            if shifted.len() != 2 || constant(data, shifted[1]) != Some(k) {
+                return 0;
+            }
+            let Some((OpCode::CPUI_INT_ADD, sum)) = def(data, shifted[0]) else {
+                return 0;
+            };
+            if sum.len() != 2
+                || !is_alloca(data, sum[0])
+                || !constant(data, sum[1]).is_some_and(|c| c < 1 << k)
+            {
+                return 0;
+            }
+            if data.op_set_all_input(op, &[sum[0]]).is_err() {
+                return 0;
+            }
+            data.op_set_opcode(op, crate::typeop::type_op_for(OpCode::CPUI_COPY));
+            return 1;
         }
         if o.code() == OpCode::CPUI_INT_AND {
             // `(alloca(n) + 15) & -16`: the buffer alloca returns is aligned.

@@ -28,6 +28,7 @@ mod constentryarg;
 mod elemptr;
 mod float_roundtrip;
 mod floatconststore;
+mod gprfloat;
 mod floatreturns;
 mod floatstackparams;
 mod fmtvastart;

@@ -1172,6 +1172,56 @@ pub fn abi_float_input(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Opt
         .ok()
 }
 
+/// (unlace) A parameter an x86-64 convention passes in a general register is an
+/// integer of its width, whatever float ops the body runs on its bits: C passes
+/// a `float` in an SSE register, so `float a8` for a value that arrives in
+/// `edi` declares a parameter no caller set and, once the SSE registers are
+/// used up, one on the stack, moving every later parameter a register over.
+/// gcc torture's `pr23324` `callee_af7` takes a `float` that a caller of
+/// its record passes in `edi`; `float_bits` and the cast printer then read the
+/// integer's bits as a float. A declared type, a vector and a model with no
+/// float-class entry (a soft-float convention) keep theirs.
+#[doc(hidden)]
+pub fn abi_integer_input(
+    data: &Funcdata,
+    vn: VarnodeId,
+    ct: &Rc<Datatype>,
+) -> Option<Rc<Datatype>> {
+    let node = data.vbank().get(vn)?;
+    let size = node.get_size();
+    if !data.get_arch().x86_64_image
+        || !node.is_input()
+        || !matches!(size, 4 | 8)
+        || node.is_type_lock()
+        || ct.get_metatype() != type_metatype::TYPE_FLOAT
+        || ct.get_size() != size
+        || !crate::calleearitybody::is_register(node.get_addr())
+    {
+        return None;
+    }
+    let proto = data.get_func_proto();
+    if !proto.has_model() || proto.is_input_locked() {
+        return None;
+    }
+    let list = proto.model().input_opt()?;
+    let class = |e: &crate::fspec::ParamEntry| e.get_type();
+    if !list
+        .get_entry()
+        .iter()
+        .any(|e| class(e) == type_class::TYPECLASS_FLOAT)
+    {
+        return None;
+    }
+    let at = list.find_entry(node.get_addr(), size, true)?;
+    if class(&list.get_entry()[at]) == type_class::TYPECLASS_FLOAT {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, type_metatype::TYPE_UINT)
+        .ok()
+}
+
 /// (unlace) A value an x86-64 call passes in an SSE register is a float of its
 /// width, as [`abi_float_input`] types the function's own: Polybench's
 /// `print_array` loads each `double` and hands it to `print_element(double,

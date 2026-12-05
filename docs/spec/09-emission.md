@@ -2088,6 +2088,18 @@ taken, so the walk ends on the artificial member and the access prints
 float shares with its neighbours (gcc torture `pr23324` `callee_af7`). A float cut
 out of a wider float (a `double` into a `float`) keeps the cast.
 
+**A parameter in a general register is an integer (`floatreg.rs (abi_integer_input)`).**
+On an x86-64 image whose convention has SSE registers, an unlocked parameter that
+arrives in a general register is an unsigned integer of its width even when the
+body only runs float operations on it (`movd %edi,%xmm0; addss` for a `union`
+of a `float` and an `int` passed by value): C passes a `float` in an SSE register,
+so `float sub_1140(float a0)` declared a parameter no caller set, and with the
+eight SSE registers used (gcc torture `pr23324` `callee_af7`, a `float` a caller
+passes in `edi` behind eight `double`s) put it on the stack, one register over
+for every later parameter. The float operations read the integer's bits through
+the cast printer's reinterpretation (`*(float *)&a0`). A declared prototype, a
+vector and a convention with no float-class register keep their types.
+
 A store into the low half of a variable that heritage wrote as a new value of
 the whole variable, `v = PIECE(SUBPIECE(v_old, k), x)` with `v_old` and `v` one
 variable, prints as that store (`printc/ (PrintC::emit_half_store)`,

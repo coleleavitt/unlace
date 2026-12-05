@@ -1190,17 +1190,31 @@ impl PrintC {
             if high.num_instances() == 0 {
                 continue;
             }
-            let Some(rep) = fd.vbank().get(high.get_instance(0)) else {
+            let Some(name) = self.emitted_high_name(fd, id) else {
                 continue;
+            };
+            // A mapped symbol's own extent, else the declared representative's
+            // (a local array declared from its varnode's type).
+            let (rep, offset_in, size) = match self.emitted_high_symbol(fd, id) {
+                Some((_, sym_off, Some(ty))) if sym_off >= -1 => {
+                    let Some(rep) = fd.vbank().get(high.get_instance(0)) else {
+                        continue;
+                    };
+                    (rep, sym_off.max(0) as u64, ty.get_size().max(0) as u64)
+                }
+                _ => {
+                    let Some(rep) = super::helpers::decl_rep_varnode(fd, id)
+                        .and_then(|vn| fd.vbank().get(vn))
+                    else {
+                        continue;
+                    };
+                    (rep, 0, rep.get_type().get_size().max(0) as u64)
+                }
             };
             if !std::rc::Rc::ptr_eq(rep.get_space(), space) {
                 continue;
             }
-            let Some((name, sym_off, Some(ty))) = self.emitted_high_symbol(fd, id) else {
-                continue;
-            };
-            let start = rep.get_offset().wrapping_sub(sym_off.max(0) as u64);
-            let size = ty.get_size().max(0) as u64;
+            let start = rep.get_offset().wrapping_sub(offset_in);
             let delta = off.wrapping_sub(start);
             if size == 0 || delta > size {
                 continue;

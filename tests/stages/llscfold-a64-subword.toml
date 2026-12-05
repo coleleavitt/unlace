@@ -1,0 +1,56 @@
+# unlace_atomics (option llscfold, docs/spec/02-lift-and-flow.md) on AArch64: the byte and
+# halfword compare-exchange retry loops of libgcc's outline-atomics helpers (__aarch64_cas1_*,
+# __aarch64_cas2_*) fold into one __sync_val_compare_and_swap. The expected value is widened
+# before the loop (uxtb w16,w0 / uxth) and the loaded old value widens by the load itself
+# (ldaxrb w0 / ldaxrh), so the loop compares two extensions, not the loaded byte; cas4 is the
+# word-sized control, whose compare needs no extension.
+#
+# Assembled with llvm-mc -triple=aarch64 and ld.lld -Ttext=0x10000 (LLVM 22.1.8), the shape of
+# libgcc's non-LSE fallback:
+#     cas1_loop: uxtb w16,w0; L: ldaxrb w0,[x2]; cmp w0,w16; b.ne E; stxrb w17,w1,[x2]; cbnz w17,L; E: ret
+#     cas4_loop: mov w16,w0;  L: ldaxr  w0,[x2]; cmp w0,w16; b.ne E; stxr  w17,w1,[x2]; cbnz w17,L; E: ret
+#     cas2_loop: uxth w16,w0; L: ldaxrh w0,[x2]; cmp w0,w16; b.ne E; stxrh w17,w1,[x2]; cbnz w17,L; E: ret
+
+[image]
+arch = 'AARCH64:LE:64:v8A:default'
+symbols = [
+    { space = 'ram', offset = '0x10000', name = 'cas1_loop' },
+    { space = 'ram', offset = '0x1001c', name = 'cas4_loop' },
+    { space = 'ram', offset = '0x10038', name = 'cas2_loop' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x10000'
+readonly = true
+hex = '101c005340fc5f081f00106b61000054417c110891ffff35c0035fd6f003002a40fc5f881f00106b61000054417c118891ffff35c0035fd6103c005340fc5f481f00106b61000054417c114891ffff35c0035fd6'
+
+[script]
+commands = [
+    'option atomics auto',
+    'option llscfold on',
+    'load function cas1_loop',
+    'decompile',
+    'print C',
+    'load function cas2_loop',
+    'decompile',
+    'print C',
+    'load function cas4_loop',
+    'decompile',
+    'print C',
+    'option llscfold off',
+    'load function cas1_loop',
+    'decompile',
+    'print C',
+]
+
+[[match]]
+name = 'the byte, halfword and word compare-exchange loops each fold'
+count = 3
+regex = '__sync_val_compare_and_swap\('
+
+[[match]]
+name = "llscfold off keeps the byte loop's monitor test"
+min = 1
+max = 4
+regex = 'ExclusiveMonitorPass'

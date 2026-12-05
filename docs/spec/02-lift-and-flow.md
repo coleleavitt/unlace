@@ -178,6 +178,12 @@ anything but `clrex`. An operand no storage holds at the load (`~x` for an outli
 monitor's pass and status become the constants 1 and 0, and the STORE a dead
 copy; dead-branch removal then deletes the back edge. A compare-exchange that
 fails stores nothing, as the loop did, and keeps its exit (with its `clrex`).
+A byte or halfword compare-exchange widens both sides of the head's compare to the register: the
+expected value once before the loop (`uxtb w16, w0`) and the loaded old value by the load itself
+(`ldaxrb w0`, `ldaxrh w0`), as libgcc's outline-atomics `__aarch64_cas1_*` and `__aarch64_cas2_*`
+fallbacks do. Two extensions of one kind to one width, from operands of the access width,
+are equal exactly when their operands are, so the compare reads as `Old == E` and the loop folds
+(`atomics.rs (equality_of_in)`; `tests/stages/llscfold-a64-subword.toml`).
 
 clang rotates an ARM and Thumb compare-exchange: `ldrex r0, [r0]; cmp r0, r1;
 bne fail; dmb ish; L: strex r3, r2, [r12]; cbz r3, done; ldrex r0, [r12]; cmp
@@ -4025,7 +4031,7 @@ the extent ends that way.
 
 ### String-hash switch tables
 
-A switch on a string compiles to `switch (hash(s))` whose case constants are the folded hashes of its literals. `stringhashswitch.rs` holds the hash functions such switches use (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, and the Java/Swift string hash) and builds a `hash -> string` table over a binary's string pool. The table is an annotation for case labels. With `option stringhashcase on` the C printer names the string a case constant hashes to, in a comment after the label, from `Architecture::string_hash_pool` (filled at object load from the strings `unlace strings` finds). The option is off by default, so the output of every function is unchanged unless it is set. The discriminator loop is not matched yet, so the table is consulted for every case constant; recognising the hash loop in lowered p-code is the next step.
+A switch on a string compiles to `switch (hash(s))` whose case constants are the folded hashes of its literals. `stringhashswitch.rs` holds the hash functions such switches use (CRC32, CRC32C, FNV-1 and FNV-1a, djb2 and djb2a, sdbm, Murmur3, Jenkins one-at-a-time, and the Java/Swift string hash) and builds a `hash -> string` table over a binary's string pool. The table is an annotation for case labels. With `option stringhashcase on` the C printer names the string a case constant hashes to, in a comment after the label, from `Architecture::string_hash_pool` (filled at object load from the strings `unlace strings` finds). The same comment follows a constant that `==` or `!=` compares, because a compare tree over the hash prints as an `if` chain rather than a `switch` (`if (v1 == 0xf176c2b /* "alpha" */)`); a signed constant is matched on its low `size` bytes. The table is built on the printer's first lookup, so only a run with the option on hashes the binary's strings. The option is off by default, so the output of every function is unchanged unless it is set. The discriminator loop is not matched yet, so the table is consulted for every case constant; recognising the hash loop in lowered p-code is the next step.
 
 ## 2.4 No-return at lift time
 

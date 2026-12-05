@@ -491,16 +491,26 @@ fn fold(code: OpCode, args: &[Expr]) -> Option<u64> {
 
 /// `Old == E` for a branch condition `cond` that went `taken`.
 fn equality(cond: &Expr, taken: bool) -> Option<Expr> {
-    equality_of(cond, taken, &Expr::Old)
+    equality_in(cond, taken, 0)
+}
+
+/// [`equality`] for an access of `width` bytes (0: unknown).
+fn equality_in(cond: &Expr, taken: bool, width: i32) -> Option<Expr> {
+    equality_of_in(cond, taken, &Expr::Old, width)
 }
 
 /// `target == E` for a branch condition `cond` that went `taken`, with `E`
 /// independent of `Old`. A flag tested against 1 or 0 (`if (ZF == 1)`) is
 /// the comparison that set it.
 fn equality_of(cond: &Expr, taken: bool, target: &Expr) -> Option<Expr> {
+    equality_of_in(cond, taken, target, 0)
+}
+
+/// [`equality_of`] for a compare of values `width` bytes wide (0: unknown).
+fn equality_of_in(cond: &Expr, taken: bool, target: &Expr, width: i32) -> Option<Expr> {
     let (code, args) = match cond {
         Expr::Op(OpCode::CPUI_BOOL_NEGATE, _, args) => {
-            return equality_of(&args[0], !taken, target);
+            return equality_of_in(&args[0], !taken, target, width);
         }
         Expr::Op(code @ (OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL), _, args) => {
             (*code, args)
@@ -517,7 +527,7 @@ fn equality_of(cond: &Expr, taken: bool, target: &Expr) -> Option<Expr> {
     ) = (&args[0], &args[1])
     {
         let same = (code == OpCode::CPUI_INT_EQUAL) == (*c == 1);
-        return equality_of(flag, taken == same, target);
+        return equality_of_in(flag, taken == same, target, width);
     }
     if taken != (code == OpCode::CPUI_INT_EQUAL) {
         return None;
@@ -525,6 +535,23 @@ fn equality_of(cond: &Expr, taken: bool, target: &Expr) -> Option<Expr> {
     let (mut a, mut b) = (&args[0], &args[1]);
     if let (Expr::Op(OpCode::CPUI_INT_SUB, _, diff), Expr::Const(0, _)) = (a, b) {
         (a, b) = (&diff[0], &diff[1]);
+    }
+    // A byte or halfword compare-exchange widens both sides to the register
+    // before it compares (`uxtb w16,w0` outside the loop, `ldaxrb w0` inside):
+    // two extensions of one kind from one width are equal exactly when their
+    // operands are.
+    if let (
+        Expr::Op(ca @ (OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT), wa, xa),
+        Expr::Op(cb, wb, xb),
+    ) = (a, b)
+        && ca == cb
+        && wa == wb
+        && let ([x], [y]) = (xa.as_slice(), xb.as_slice())
+        && width > 0
+        && x.size(width) == width
+        && y.size(width) == width
+    {
+        (a, b) = (x, y);
     }
     if a == target && !b.has_old() {
         Some(b.clone())
@@ -689,7 +716,7 @@ fn plan(eval: &Eval) -> Option<Plan> {
     if cond != other_cond || taken == other_taken {
         return None;
     }
-    let expected = equality(cond, *taken)?;
+    let expected = equality_in(cond, *taken, eval.width)?;
     let accumulator = match (&expected, store.store_state.as_ref()) {
         (Expr::Start(s), Some(state))
             if other.old_writes.contains(s) && !state.keys().any(|k| k.overlaps(*s)) =>
@@ -1977,7 +2004,7 @@ fn reload_matches(
         data.obank().get(data.bb_op_tail(r)?)?.get_in(1)?,
     )?;
     let to_p = successor(data, r, true)? == p;
-    (equality(&cond, to_p)? == *expected).then_some(path.state)
+    (equality_in(&cond, to_p, sub.width)? == *expected).then_some(path.state)
 }
 
 /// The storages the ops `ops` write.
@@ -2217,7 +2244,7 @@ fn fold_loop(data: &mut Funcdata, p: BlockId) -> Option<()> {
     } else {
         let to_p = successor(data, h, true)? == d.unwrap_or(p);
         let exit = successor(data, h, !to_p)?;
-        let expected = equality(h_cond.as_ref()?, to_p)?;
+        let expected = equality_in(h_cond.as_ref()?, to_p, width)?;
         if stored.has_old() || !quiet_exit(data, h, exit) {
             return None;
         }

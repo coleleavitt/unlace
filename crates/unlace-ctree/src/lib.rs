@@ -11,6 +11,7 @@ pub mod ctree;
 pub mod ctreebuild;
 pub mod ctreehooks;
 pub mod loopexitmerge;
+pub mod loopexitrest;
 
 #[doc(hidden)]
 pub use unlace_middle::*;

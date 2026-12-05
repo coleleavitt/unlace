@@ -103,7 +103,12 @@ const BUILTIN_REWRITES: [(&str, CMaturity, BuiltinRewrite); 17] = [
         CMaturity::Statements,
         PrintC::ctree_cmov_switches,
     ),
-    ("loopexitmerge", CMaturity::Rewritten, |p, _, arch| {
+    ("loopexitmerge", CMaturity::Rewritten, |p, fd, arch| {
+        if std::env::var_os("UNLACE_LOOPEXIT_TRACE").is_some()
+            && let Some(tree) = p.ctree.as_ref()
+        {
+            crate::loopexitrest::census(tree, fd);
+        }
         if arch
             .unlace_options
             .get::<crate::loopexitmerge::LoopExitMerge>()

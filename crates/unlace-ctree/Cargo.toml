@@ -13,6 +13,7 @@ doctest = false
 [dependencies]
 unlace-base.workspace = true
 unlace-middle.workspace = true
+unlace-num.workspace = true
 
 [lints]
 workspace = true

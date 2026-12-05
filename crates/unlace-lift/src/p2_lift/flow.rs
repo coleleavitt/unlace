@@ -5400,6 +5400,16 @@ truncating the fall-through here"
                         run_pipeline,
                         &mut shared_partial,
                     );
+                    if unlace_base::env::var_os("UNLACE_JUMPTABLE_TRACE").is_some() {
+                        eprintln!(
+                            "jumptable: recovery at {at:#x}, with the function's tables: {}",
+                            match &mode {
+                                Ok(Some(_)) => "recovered".to_string(),
+                                Ok(None) => "no table".to_string(),
+                                Err(m) => format!("failed ({m:?})"),
+                            }
+                        );
+                    }
                 }
                 wanted = self.data.unlace_later_wanted.take();
             }

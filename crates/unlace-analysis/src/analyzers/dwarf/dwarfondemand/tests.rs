@@ -80,8 +80,5 @@ fn a_reachable_die_keeps_its_ancestors_but_not_their_other_children() {
     let mut other_class = die(gimli::DW_TAG_class_type, 2);
     other_class.parent = Some(1);
     dies.insert(5, other_class);
-    assert_eq!(
-        reachable_from_definitions(&dies),
-        BTreeSet::from([1, 2, 3])
-    );
+    assert_eq!(reachable_from_definitions(&dies), BTreeSet::from([1, 2, 3]));
 }

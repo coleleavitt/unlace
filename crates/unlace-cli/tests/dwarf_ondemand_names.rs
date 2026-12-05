@@ -12,7 +12,8 @@ fn functions(ondemand: &str) -> String {
         .to_str()
         .unwrap()
         .to_owned();
-    let (stdout, stderr, code) = run_unlace(&["functions", &bin, "--option", "dwarfondemand", ondemand]);
+    let (stdout, stderr, code) =
+        run_unlace(&["functions", &bin, "--option", "dwarfondemand", ondemand]);
     assert_eq!(code, 0, "{stderr}");
     stdout
 }

@@ -54,7 +54,11 @@ fn evm_push32_continuations_decode() {
 /// functions, four of them outside the built-in ERC-20 list) with extra `--option` pairs.
 fn decompile_solc_token(options: &[&str]) -> String {
     let fixtures = repo_root().join("crates/unlace-cli/tests/fixtures/evm");
-    let bin = fixtures.join("solc_token_runtime.bin").to_str().unwrap().to_owned();
+    let bin = fixtures
+        .join("solc_token_runtime.bin")
+        .to_str()
+        .unwrap()
+        .to_owned();
     let mut args = vec![
         "decompile".to_owned(),
         bin,
@@ -69,7 +73,11 @@ fn decompile_solc_token(options: &[&str]) -> String {
         args.push("--option".to_owned());
         args.push(pair[0].to_owned());
         args.push(if pair[1] == "<signatures>" {
-            fixtures.join("solc_token_signatures.toml").to_str().unwrap().to_owned()
+            fixtures
+                .join("solc_token_signatures.toml")
+                .to_str()
+                .unwrap()
+                .to_owned()
         } else {
             pair[1].to_owned()
         });
@@ -82,7 +90,10 @@ fn decompile_solc_token(options: &[&str]) -> String {
 
 fn named_selectors(out: &str) -> Vec<String> {
     out.lines()
-        .filter_map(|l| l.split_once("// warn: evmselectors: ").map(|(_, n)| n.to_owned()))
+        .filter_map(|l| {
+            l.split_once("// warn: evmselectors: ")
+                .map(|(_, n)| n.to_owned())
+        })
         .collect()
 }
 
@@ -97,7 +108,13 @@ fn evmselectors_on_a_solc_runtime() {
 
     let strip = |s: &str| -> String {
         s.lines()
-            .map(|l| l.split(" // warn: evmselectors:").next().unwrap().to_owned() + "\n")
+            .map(|l| {
+                l.split(" // warn: evmselectors:")
+                    .next()
+                    .unwrap()
+                    .to_owned()
+                    + "\n"
+            })
             .collect()
     };
 

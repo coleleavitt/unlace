@@ -3639,6 +3639,21 @@ impl JumpBasicModel {
             &self.path_meld,
             self.path_meld.get_varnode(self.varnode_index),
         );
+        // The shape this option has always opened: the one LOAD of the path
+        // after the smallest-range variable. The widenings below must not take
+        // a compact table (1- or 2-byte entries: AArch64 TBB/TBH shapes), whose
+        // end the data after it cannot show.
+        let total_loads = (0..self.path_meld.num_ops())
+            .filter(|&i| {
+                self.path_meld
+                    .get_op(i)
+                    .and_then(|op| fd.obank().get(op))
+                    .is_some_and(|o| o.code() == OpCode::CPUI_LOAD)
+            })
+            .count();
+        let legacy = total_loads == 1
+            && !start_is_address
+            && loads_below(&self.path_meld, self.varnode_index) == 1;
         for _ in 0..3 {
             if !start_is_address {
                 break;
@@ -3703,6 +3718,17 @@ impl JumpBasicModel {
         }
         if loads != 1 {
             return false;
+        }
+        if !legacy {
+            let width = (0..self.varnode_index).find_map(|j| {
+                let vn = self.path_meld.get_varnode(j);
+                let v = fd.vbank().get(vn)?;
+                let def = fd.obank().get(v.get_def()?)?;
+                (def.code() == OpCode::CPUI_LOAD).then(|| v.get_size())
+            });
+            if width.is_none_or(|w| w < 4) {
+                return false;
+            }
         }
         let Some(start_vn) = self.jrange().get_start_varnode() else {
             return false;

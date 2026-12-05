@@ -20,14 +20,15 @@
 //! Only a merge block that ends in `BRANCHIND` reading the merged value is
 //! rewritten, and only when each input is a `LOAD` that is the last memory
 //! operation of its own single-exit predecessor, from the same space at
-//! `base + index * size` with the same base and element size, so reading the
-//! entry at the head of the merge block reads exactly what the predecessor did.
+//! `tab + index * size` (a `PTRADD` or the `INT_ADD`/`INT_MULT` it is before
+//! pointer recovery) with the same table and element size, so reading the entry at
+//! the head of the merge block reads exactly what the predecessor did.
 
 use unlace_base::types::int4;
 use unlace_num::opcodes::OpCode;
 
 use crate::action::{ActionGroupList, Rule};
-use crate::context::{OpId, VarnodeId};
+use crate::context::{BlockId, OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 
 /// Move the table loads of a shared dispatch below their merge.
@@ -52,13 +53,13 @@ fn def_of(data: &Funcdata, vn: VarnodeId, code: OpCode) -> Option<OpId> {
     (data.obank().get(d)?.code() == code).then_some(d)
 }
 
-fn constant(data: &Funcdata, vn: VarnodeId) -> Option<(i32, u64)> {
+fn constant(data: &Funcdata, vn: VarnodeId) -> Option<(int4, u64)> {
     let v = data.vbank().get(vn).filter(|v| v.is_constant())?;
     Some((v.get_size(), v.get_offset()))
 }
 
 /// Does the jump at the end of `bl` read `vn` through copies and casts only?
-fn jump_reads(data: &Funcdata, bl: crate::context::BlockId, vn: VarnodeId) -> bool {
+fn jump_reads(data: &Funcdata, bl: BlockId, vn: VarnodeId) -> bool {
     let Some(tail) = data.bb_op_tail(bl) else {
         return false;
     };
@@ -91,14 +92,6 @@ fn jump_reads(data: &Funcdata, bl: crate::context::BlockId, vn: VarnodeId) -> bo
     false
 }
 
-/// One input's table read: the load, the address op, base, index, element size.
-struct Read {
-    load: OpId,
-    ptradd: OpId,
-    base: VarnodeId,
-    index: VarnodeId,
-}
-
 fn side_effect(code: OpCode) -> bool {
     matches!(
         code,
@@ -113,13 +106,51 @@ fn side_effect(code: OpCode) -> bool {
     )
 }
 
+/// How a read forms its address from the table and the index.
+#[derive(Clone, PartialEq, Eq)]
+enum Form {
+    /// `PTRADD(base, index, size)` over this pointer varnode.
+    PtrAdd(VarnodeId, (int4, u64)),
+    /// `INT_ADD(INT_MULT(index, size), table)` with this constant table address.
+    Scaled((int4, u64), (int4, u64)),
+}
+
+/// One input's table read.
+struct Read {
+    load: OpId,
+    index: VarnodeId,
+    form: Form,
+    /// The variable-index op that goes away with the old address.
+    space: VarnodeId,
+}
+
+/// `(index, form)` of the address `ptr`, when it is `table + index * size`.
+fn address_of(data: &Funcdata, ptr: VarnodeId) -> Option<(VarnodeId, Form)> {
+    if let Some(p) = def_of(data, ptr, OpCode::CPUI_PTRADD) {
+        let o = data.obank().get(p)?;
+        return Some((
+            o.get_in(1)?,
+            Form::PtrAdd(o.get_in(0)?, constant(data, o.get_in(2)?)?),
+        ));
+    }
+    let add = data.obank().get(def_of(data, ptr, OpCode::CPUI_INT_ADD)?)?;
+    let (a, b) = (add.get_in(0)?, add.get_in(1)?);
+    let (scaled, table) = if constant(data, b).is_some() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let mult = data
+        .obank()
+        .get(def_of(data, scaled, OpCode::CPUI_INT_MULT)?)?;
+    Some((
+        mult.get_in(0)?,
+        Form::Scaled(constant(data, table)?, constant(data, mult.get_in(1)?)?),
+    ))
+}
+
 impl RuleLoadPhi {
-    fn read_of(
-        data: &Funcdata,
-        phi: OpId,
-        slot: int4,
-        pred: crate::context::BlockId,
-    ) -> Option<Read> {
+    fn read_of(data: &Funcdata, phi: OpId, slot: int4, pred: BlockId) -> Option<Read> {
         let why = |msg: &str| {
             if trace() {
                 eprintln!("loadphi: input {slot}: {msg}");
@@ -150,47 +181,19 @@ impl RuleLoadPhi {
             why("a memory operation follows the LOAD");
             return None;
         }
-        let Some(ptradd) = def_of(data, ptr, OpCode::CPUI_PTRADD) else {
-            if trace() {
-                let d = data
-                    .vbank()
-                    .get(ptr)
-                    .and_then(|v| v.get_def())
-                    .and_then(|d| data.obank().get(d));
-                eprintln!(
-                    "loadphi: input {slot}: the address is {:?} of {:?}",
-                    d.map(|o| o.code()),
-                    d.map(|o| (0..o.num_input())
-                        .map(|i| {
-                            o.get_in(i).and_then(|v| data.vbank().get(v)).map(|v| {
-                                v.get_def()
-                                    .and_then(|d| data.obank().get(d))
-                                    .map(|d| format!("{:?}", d.code()))
-                                    .unwrap_or_else(|| {
-                                        if v.is_constant() {
-                                            format!("const {:#x}", v.get_offset())
-                                        } else {
-                                            "input".to_string()
-                                        }
-                                    })
-                            })
-                        })
-                        .collect::<Vec<_>>())
-                );
-            }
-            why("the address is not a PTRADD");
+        let Some((index, form)) = address_of(data, ptr) else {
+            why("the address is not table + index * size");
             return None;
         };
         if data.descend_snapshot(ptr) != [load] {
             why("the address has another reader");
             return None;
         }
-        let po = data.obank().get(ptradd)?;
         Some(Read {
             load,
-            ptradd,
-            base: po.get_in(0)?,
-            index: po.get_in(1)?,
+            index,
+            form,
+            space: lo.get_in(0)?,
         })
     }
 }
@@ -214,14 +217,7 @@ impl Rule for RuleLoadPhi {
         let (Some(out), Some(bl)) = (o.get_out(), o.get_parent()) else {
             return 0;
         };
-        let jump = jump_reads(data, bl, out);
-        if trace() && jump {
-            eprintln!(
-                "loadphi: phi with {n} inputs in a block of {} predecessors",
-                data.bblocks_ref().block(bl).size_in()
-            );
-        }
-        if n < 2 || data.bblocks_ref().block(bl).size_in() != n || !jump {
+        if n < 2 || data.bblocks_ref().block(bl).size_in() != n || !jump_reads(data, bl, out) {
             return 0;
         }
         let mut reads = Vec::with_capacity(n as usize);
@@ -231,63 +227,56 @@ impl Rule for RuleLoadPhi {
                 return 0;
             }
             let Some(r) = Self::read_of(data, op, i, pred) else {
-                if trace() {
-                    eprintln!(
-                        "loadphi: input {i} is not a table read at the end of its predecessor"
-                    );
-                }
                 return 0;
             };
             reads.push(r);
         }
-        // The loads must agree on space, width, element size, index width and base.
+        // The loads must agree on space, width, element size, index width and table.
         let size = |data: &Funcdata, v: VarnodeId| data.vbank().get(v).map_or(0, |v| v.get_size());
         let first = &reads[0];
-        let (Some(l0), Some(p0)) = (data.obank().get(first.load), data.obank().get(first.ptradd))
-        else {
+        let Some(space0) = constant(data, first.space) else {
             return 0;
         };
-        let (Some(space_in), Some(esz_in)) = (l0.get_in(0), p0.get_in(2)) else {
-            return 0;
-        };
-        let (Some(space0), Some(esz0)) = (constant(data, space_in), constant(data, esz_in)) else {
-            return 0;
-        };
-        let (out_size, idx_size, base_size) = (
-            size(data, out),
-            size(data, first.index),
-            size(data, first.base),
-        );
-        let mut same_base = true;
-        let mut const_bases = Vec::new();
+        let (out_size, idx_size) = (size(data, out), size(data, first.index));
+        let mut same_table = true;
         for r in &reads {
-            let (Some(l), Some(p)) = (data.obank().get(r.load), data.obank().get(r.ptradd)) else {
-                return 0;
-            };
-            if l.get_in(0).and_then(|s| constant(data, s)) != Some(space0)
-                || p.get_in(2).and_then(|e| constant(data, e)) != Some(esz0)
+            if constant(data, r.space) != Some(space0)
                 || size(data, r.index) != idx_size
-                || l.get_out().map(|v| size(data, v)) != Some(out_size)
+                || data
+                    .obank()
+                    .get(r.load)
+                    .and_then(|l| l.get_out())
+                    .map(|v| size(data, v))
+                    != Some(out_size)
             {
                 return 0;
             }
-            same_base &= r.base == first.base;
-            // A base the paths spell separately must be one constant offset.
-            const_bases.push(def_of(data, r.base, OpCode::CPUI_PTRSUB).and_then(|d| {
+            same_table &= r.form == first.form;
+        }
+        // A pointer base the paths spell separately must be one constant offset.
+        let ptrsub_of = |data: &Funcdata, base: VarnodeId| {
+            def_of(data, base, OpCode::CPUI_PTRSUB).and_then(|d| {
                 let b = data.obank().get(d)?;
                 Some((constant(data, b.get_in(0)?)?, constant(data, b.get_in(1)?)?))
-            }));
-        }
-        let uniform_const_base =
-            const_bases[0].is_some() && const_bases.iter().all(|b| *b == const_bases[0]);
-        if !same_base && !uniform_const_base {
-            return 0;
+            })
+        };
+        if !same_table {
+            let bases: Vec<_> = reads
+                .iter()
+                .map(|r| match r.form {
+                    Form::PtrAdd(base, esz) => ptrsub_of(data, base).map(|c| (c, esz)),
+                    Form::Scaled(..) => None,
+                })
+                .collect();
+            if bases[0].is_none() || bases.iter().any(|b| *b != bases[0]) {
+                return 0;
+            }
         }
         let Some(addr) = data.obank().get(op).map(|o| o.get_addr().clone()) else {
             return 0;
         };
-        // Build everything unlinked first: i = MULTIEQUAL(indices),
-        // [base = PTRSUB(a, b)], ptr = PTRADD(base, i, size), out = LOAD(ptr).
+        // Build everything unlinked first: i = MULTIEQUAL(indices), the address
+        // from the first read's form over i, and out = LOAD(address).
         let mi = data.new_op(n, addr.clone());
         data.op_set_opcode_code(mi, OpCode::CPUI_MULTIEQUAL);
         let Ok(iout) = data.new_unique_out(idx_size, mi) else {
@@ -298,44 +287,87 @@ impl Rule for RuleLoadPhi {
                 return 0;
             }
         }
-        let mut new_base_op = None;
-        let base = if same_base {
-            first.base
-        } else {
-            let Some(bo) = def_of(data, first.base, OpCode::CPUI_PTRSUB) else {
-                return 0;
-            };
-            let (Some(a), Some(b)) = (
-                data.obank().get(bo).and_then(|o| o.get_in(0)),
-                data.obank().get(bo).and_then(|o| o.get_in(1)),
-            ) else {
-                return 0;
-            };
-            let ps = data.new_op(2, addr.clone());
-            data.op_set_opcode_code(ps, OpCode::CPUI_PTRSUB);
-            let Ok(pout) = data.new_unique_out(base_size, ps) else {
-                return 0;
-            };
-            let (ca, cb) = (data.clone_varnode(a), data.clone_varnode(b));
-            if data.op_set_input(ps, ca, 0).is_err() || data.op_set_input(ps, cb, 1).is_err() {
-                return 0;
+        let ptr_size = size(
+            data,
+            data.obank()
+                .get(first.load)
+                .and_then(|l| l.get_in(1))
+                .unwrap_or(first.space),
+        );
+        let mut chain: Vec<OpId> = Vec::new();
+        let ptr = match first.form {
+            Form::PtrAdd(base, (esz_size, esz)) => {
+                let base = if same_table {
+                    base
+                } else {
+                    let Some(bo) = def_of(data, base, OpCode::CPUI_PTRSUB) else {
+                        return 0;
+                    };
+                    let (Some(a), Some(b)) = (
+                        data.obank().get(bo).and_then(|o| o.get_in(0)),
+                        data.obank().get(bo).and_then(|o| o.get_in(1)),
+                    ) else {
+                        return 0;
+                    };
+                    let bsize = size(data, base);
+                    let ps = data.new_op(2, addr.clone());
+                    data.op_set_opcode_code(ps, OpCode::CPUI_PTRSUB);
+                    let Ok(pout) = data.new_unique_out(bsize, ps) else {
+                        return 0;
+                    };
+                    let (ca, cb) = (data.clone_varnode(a), data.clone_varnode(b));
+                    if data.op_set_input(ps, ca, 0).is_err()
+                        || data.op_set_input(ps, cb, 1).is_err()
+                    {
+                        return 0;
+                    }
+                    chain.push(ps);
+                    pout
+                };
+                let pa = data.new_op(3, addr.clone());
+                data.op_set_opcode_code(pa, OpCode::CPUI_PTRADD);
+                let Ok(pout) = data.new_unique_out(ptr_size, pa) else {
+                    return 0;
+                };
+                let esz = data.new_constant(esz_size, esz);
+                if data.op_set_input(pa, base, 0).is_err()
+                    || data.op_set_input(pa, iout, 1).is_err()
+                    || data.op_set_input(pa, esz, 2).is_err()
+                {
+                    return 0;
+                }
+                chain.push(pa);
+                pout
             }
-            new_base_op = Some(ps);
-            pout
+            Form::Scaled((tsize, table), (ssize, scale)) => {
+                let mul = data.new_op(2, addr.clone());
+                data.op_set_opcode_code(mul, OpCode::CPUI_INT_MULT);
+                let Ok(mout) = data.new_unique_out(idx_size, mul) else {
+                    return 0;
+                };
+                let sc = data.new_constant(ssize, scale);
+                if data.op_set_input(mul, iout, 0).is_err()
+                    || data.op_set_input(mul, sc, 1).is_err()
+                {
+                    return 0;
+                }
+                chain.push(mul);
+                let add = data.new_op(2, addr.clone());
+                data.op_set_opcode_code(add, OpCode::CPUI_INT_ADD);
+                let Ok(aout) = data.new_unique_out(ptr_size, add) else {
+                    return 0;
+                };
+                let tb = data.new_constant(tsize, table);
+                if data.op_set_input(add, mout, 0).is_err()
+                    || data.op_set_input(add, tb, 1).is_err()
+                {
+                    return 0;
+                }
+                chain.push(add);
+                aout
+            }
         };
-        let ptradd = data.new_op(3, addr);
-        data.op_set_opcode_code(ptradd, OpCode::CPUI_PTRADD);
-        let Ok(pout) = data.new_unique_out(base_size, ptradd) else {
-            return 0;
-        };
-        let esz = data.clone_varnode(esz_in);
-        if data.op_set_input(ptradd, base, 0).is_err()
-            || data.op_set_input(ptradd, iout, 1).is_err()
-            || data.op_set_input(ptradd, esz, 2).is_err()
-        {
-            return 0;
-        }
-        let space = data.clone_varnode(space_in);
+        let space = data.clone_varnode(first.space);
         // The phi becomes the load, below the block's other phis.
         data.op_insert_begin(mi, bl);
         data.op_uninsert(op);
@@ -344,12 +376,11 @@ impl Rule for RuleLoadPhi {
             data.op_insert_begin(op, bl);
             return 0;
         };
-        if let Some(ps) = new_base_op {
-            data.op_insert_before(ps, anchor);
+        for c in chain {
+            data.op_insert_before(c, anchor);
         }
-        data.op_insert_before(ptradd, anchor);
         data.op_set_opcode_code(op, OpCode::CPUI_LOAD);
-        if data.op_set_all_input(op, &[space, pout]).is_err() {
+        if data.op_set_all_input(op, &[space, ptr]).is_err() {
             return 0;
         }
         data.op_insert_before(op, anchor);
@@ -358,7 +389,7 @@ impl Rule for RuleLoadPhi {
 }
 
 /// The first op of `bl` that is not a MULTIEQUAL.
-fn first_non_phi(data: &Funcdata, bl: crate::context::BlockId) -> Option<OpId> {
+fn first_non_phi(data: &Funcdata, bl: BlockId) -> Option<OpId> {
     data.bb_ops(bl).into_iter().find(|&o| {
         data.obank()
             .get(o)

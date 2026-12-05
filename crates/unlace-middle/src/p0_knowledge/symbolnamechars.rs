@@ -43,7 +43,7 @@
 //! |---|---|
 //! | `off` | verbatim — what the binary literally claims, for someone auditing exactly that |
 //! | `safe` | **default**. Only the structural set below. A no-op on every clone suffix |
-//! | `ident` | the full identifier reduction ([`sanitize_ident_chain`]) — every non-`[A-Za-z0-9_]` character per `::` component folded away |
+//! | `ident` | the full identifier reduction ([`sanitize_symbol_ident`]) — every non-`[A-Za-z0-9_]` character per `::` component folded away, the underscores the name spells kept |
 //!
 //! `ident` never DELETES a name: the reduction drops empty components, so a name
 //! made only of non-identifier characters (`***`) would reduce to nothing and put
@@ -260,7 +260,7 @@ pub fn sanitize_symbol_name_bytes(name: &[u8], mode: NameChars) -> Cow<'_, [u8]>
             let safe = sanitize_safe_bytes(name);
             // `safe` guarantees valid UTF-8, so this decode never loses a byte.
             let text = String::from_utf8_lossy(&safe);
-            let ident = sanitize_ident_chain(&text);
+            let ident = sanitize_symbol_ident(&text);
             // A name made only of non-identifier characters (`***`, `...`)
             // reduces to nothing, and `ident` must never DELETE a name — that
             // would put every such symbol under one empty name, which is the
@@ -319,8 +319,34 @@ pub fn sanitize_symbol_name(name: &str, mode: NameChars) -> Cow<'_, str> {
 /// first place); the `symbolnamechars` gate decides only whether the *loader's*
 /// symbol names go through it too.
 pub fn sanitize_ident_chain(name: &str) -> String {
-    let mut components: Vec<String> = Vec::new();
-    let mut current = String::new();
+    fold_ident_chain(name, false)
+}
+
+/// [`sanitize_ident_chain`] for a loader symbol name, which is already an
+/// identifier more often than not: an underscore the name itself spells is kept
+/// where it stands (`__printf_chk`, `_start`, `a__b`), and only the underscores
+/// the reduction itself writes for a folded character are collapsed and trimmed.
+/// The RTTI class-name recovery keeps the plain reduction, whose results its
+/// stage tests pin.
+///
+/// ```text
+/// __printf_chk                      -> __printf_chk
+/// a__b                              -> a__b          (and a_b stays a_b)
+/// CSWTCH.2                          -> CSWTCH_2
+/// _x._y                             -> _x_y
+/// .hidden                           -> hidden
+/// ```
+pub fn sanitize_symbol_ident(name: &str) -> String {
+    fold_ident_chain(name, true)
+}
+
+/// One component's characters, each with whether the reduction wrote it for a
+/// folded character (or, without `keep_underscores`, for any underscore).
+type Chars = Vec<(char, bool)>;
+
+fn fold_ident_chain(name: &str, keep_underscores: bool) -> String {
+    let mut components: Vec<Chars> = Vec::new();
+    let mut current: Chars = Vec::new();
     let mut depth: i32 = 0;
     let chars: Vec<char> = name.chars().collect();
     let mut i = 0;
@@ -329,40 +355,54 @@ pub fn sanitize_ident_chain(name: &str) -> String {
         match c {
             '<' | '(' | '[' => {
                 depth += 1;
-                current.push('_');
+                current.push(('_', true));
             }
             '>' | ')' | ']' => {
                 depth -= 1.min(depth);
-                current.push('_');
+                current.push(('_', true));
             }
             ':' if depth == 0 && chars.get(i + 1) == Some(&':') => {
                 components.push(std::mem::take(&mut current));
                 i += 2;
                 continue;
             }
-            _ if c.is_ascii_alphanumeric() || c == '_' => current.push(c),
-            _ => current.push('_'),
+            '_' => current.push(('_', !keep_underscores)),
+            _ if c.is_ascii_alphanumeric() => current.push((c, false)),
+            _ => current.push(('_', true)),
         }
         i += 1;
     }
     components.push(current);
     components
-        .into_iter()
-        .map(|c| {
-            // Collapse `_` runs and trim the edges, so `vector<std::pair<int, int> >`
-            // becomes `vector_std_pair_int_int` rather than a wall of underscores.
-            let mut out = String::with_capacity(c.len());
-            for ch in c.chars() {
-                if ch == '_' && out.ends_with('_') {
-                    continue;
-                }
-                out.push(ch);
-            }
-            out.trim_matches('_').to_string()
-        })
+        .iter()
+        .map(|c| tidy(c, keep_underscores))
         .filter(|c| !c.is_empty())
         .collect::<Vec<_>>()
         .join("::")
+}
+
+/// Collapse the underscores the reduction wrote and trim them from the edges, so
+/// `vector<std::pair<int, int> >` becomes `vector_std_pair_int_int` rather than
+/// a wall of underscores. With `keep_underscores` a written underscore also
+/// yields to one the name spells next to it (`_x._y` is `_x_y`), and the name's
+/// own underscores are never touched.
+fn tidy(c: &[(char, bool)], keep_underscores: bool) -> String {
+    let mut out: Chars = Vec::with_capacity(c.len());
+    for (i, &(ch, written)) in c.iter().enumerate() {
+        if ch == '_' && written {
+            if out.last().is_some_and(|&(prev, _)| prev == '_') {
+                continue;
+            }
+            if keep_underscores && c.get(i + 1).is_some_and(|&(next, w)| next == '_' && !w) {
+                continue;
+            }
+        }
+        out.push((ch, written));
+    }
+    let is_written = |&(ch, written): &(char, bool)| ch == '_' && written;
+    let start = out.iter().position(|e| !is_written(e)).unwrap_or(out.len());
+    let end = out.iter().rposition(|e| !is_written(e)).map_or(start, |p| p + 1);
+    out[start..end].iter().map(|&(ch, _)| ch).collect()
 }
 
 impl crate::optionset::UnlaceOption for NameChars {

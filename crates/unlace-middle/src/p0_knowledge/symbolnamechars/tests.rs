@@ -152,6 +152,27 @@ fn ident_folds_the_clone_suffixes_safe_leaves_alone() {
     assert_eq!(ident(b"a\nb"), "a_x0ab");
 }
 
+/// A name that is already a C identifier is not touched by `ident`: the reduction
+/// used to collapse every underscore run and trim both edges, so `__printf_chk`
+/// came out `printf_chk` (an export that calls it no longer links), `_start` came
+/// out `start`, and `a__b` and `a_b` became one name. Only the underscores the
+/// reduction writes for a folded character are collapsed and trimmed.
+#[test]
+fn ident_keeps_the_underscores_a_name_spells() {
+    for name in ["__printf_chk", "_start", "__stack_chk_fail", "a__b", "x_", "_", "__"] {
+        assert_eq!(ident(name.as_bytes()), name, "ident changed an identifier");
+    }
+    assert_ne!(ident(b"a__b"), ident(b"a_b"));
+    // What it folds still comes out as before.
+    assert_eq!(ident(b"CSWTCH.2"), "CSWTCH_2");
+    assert_eq!(ident(b"__x86.get_pc_thunk.bx"), "__x86_get_pc_thunk_bx");
+    assert_eq!(ident(b"_x._y"), "_x_y");
+    assert_eq!(ident(b".hidden"), "hidden");
+    assert_eq!(ident(b"a::__b::_c"), "a::__b::_c");
+    // The RTTI class-name reduction is the plain one and keeps its results.
+    assert_eq!(sanitize_ident_chain("__cxxabiv1::_Foo"), "cxxabiv1::Foo");
+}
+
 /// `ident` must never DELETE a name. The identifier reduction drops empty
 /// components, so a name made only of non-identifier characters reduces to
 /// nothing — and an empty name would put every such symbol under ONE name, the

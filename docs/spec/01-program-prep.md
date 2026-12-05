@@ -942,10 +942,16 @@ no name a real toolchain emits. A lone `*` or `/` is left alone (it is not a
 comment delimiter), as are `.`, `$`, `@`, `-`, `+`, `<`, `>`, `(`, `)`, `;`, `{`,
 `}` and all valid multi-byte UTF-8; `::` survives intact, because §0.4's scope
 splitter reads it. `ident` additionally reduces each `::` component to
-`[A-Za-z0-9_]` through the same routine the Itanium RTTI recovery uses for a
+`[A-Za-z0-9_]` through the routine the Itanium RTTI recovery uses for a
 class name (`unlace_symbolnamechars (sanitize_ident_chain)`, called unconditionally
 by `unlace_itaniumrtti (sanitize_class_name)`), which is what a reader who intends
-to *compile* the export wants; it is not the default because the most common
+to *compile* the export wants. For a loader symbol name the reduction
+(`sanitize_symbol_ident`) keeps the underscores the name spells: `__printf_chk`,
+`_start` and `a__b` come out as written, `CSWTCH.2` as `CSWTCH_2`, and only the
+underscores the reduction writes for a folded character are collapsed and trimmed
+(the RTTI class-name reduction still trims and collapses every underscore, as its
+stage tests pin). Before, `__printf_chk` came out `printf_chk` and an export
+calling it no longer linked, and `a__b` and `a_b` became one name; it is not the default because the most common
 name in the wild that is not valid C is gcc's clone suffix
 (`err_fatal.constprop.0`, `main.part.1`, `add_fdes.cold`), which appears on most
 `-O2` binaries and which `safe` is a measured no-op on. `off` restores the

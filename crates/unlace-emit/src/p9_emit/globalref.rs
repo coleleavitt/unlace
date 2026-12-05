@@ -1107,7 +1107,13 @@ impl Plan {
                 .find(|c| !c.elem && !d.elem && c.start == d.start && c.size == d.size)
             {
                 Some(c) => {
-                    if 0 > d.ty.type_order_formal(&c.ty).unwrap_or(0) {
+                    // The vector a 16-byte access names ranks before the byte array that
+                    // stands for the same bytes (`vectorvote`).
+                    let ranks_first = match crate::vectorvote::order(&d.ty, &c.ty) {
+                        Some(order) => order == std::cmp::Ordering::Less,
+                        None => 0 > d.ty.type_order_formal(&c.ty).unwrap_or(0),
+                    };
+                    if ranks_first {
                         *c = d;
                     }
                 }

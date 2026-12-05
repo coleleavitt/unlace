@@ -2197,18 +2197,6 @@ impl Heritage {
                     }
                 }
             }
-            if unlace_base::env::var("UNLACE_W2_TRACE").is_ok() && tryregister {
-                eprintln!(
-                    "w2-trace guard_calls call={:?} addr={:?} trans={:?} size={} effect={} preserved={} input_active={}",
-                    fd.obank().get(op).map(|o| o.get_addr().get_offset()),
-                    addr,
-                    trans_addr,
-                    size,
-                    effecttype,
-                    preserved,
-                    fc.is_input_active()
-                );
-            }
             if preserved {
                 effecttype = effect_type::UNAFFECTED;
             }
@@ -2512,23 +2500,6 @@ impl Heritage {
             return;
         }
         let ic = fc.proto().characterize_as_input_param(trans_addr, size);
-        if unlace_base::env::var("UNLACE_W2_TRACE").is_ok() {
-            eprintln!(
-                "w2-trace guard_call_input addr={:?} trans={:?} size={} ic={:?} level={} auto={}",
-                addr,
-                trans_addr,
-                size,
-                ic as i32,
-                overlap_level,
-                (fd.hooks().calloverlap_auto_register)(
-                    fd.get_arch().manage(),
-                    fc.proto(),
-                    trans_addr,
-                    size,
-                    false,
-                )
-            );
-        }
         if ic == Containment::ContainsJustified {
             if fc.get_active_input().which_trial(trans_addr, size) < 0 {
                 fc.get_active_input().register_trial(trans_addr, size);

@@ -563,20 +563,6 @@ pub fn check_input_trial_use(
         // when no callee could be returning through it.
         crate::hiddenretarg::rescore_active_trial(data, idx, i);
 
-        if unlace_base::env::var("UNLACE_W2_TRACE").is_ok() {
-            let t = data.get_call_specs(idx).active_input().get_trial(i);
-            eprintln!(
-                "w2-trace trial call={:?} i={} addr={:?} size={} active={} nouse={} killed={} isinput={}",
-                data.obank().get(op).map(|o| o.get_addr().get_offset()),
-                i,
-                t.get_address(),
-                t.get_size(),
-                t.is_active(),
-                t.is_definitely_not_used(),
-                t.is_killed_by_call(),
-                vn_is_input
-            );
-        }
         // If definitely not used, free up the dataflow.
         if data
             .get_call_specs_mut(idx)

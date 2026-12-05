@@ -812,6 +812,29 @@ the clause at work beyond GH-1497: the `persistcalls` and `prunedssa`
 `sink` that writes only `RAX`, and printed it as hundreds of locals nothing
 assigns until the read across the call kept it.
 
+**A floating-point argument register the callee reads is not left alone.** `xmm0`
+is the first floating-point argument register and the float return register at
+once. A callee that takes a `double` there and only spills it (gcc -O0 reads the
+spill back through general registers, `movsd %xmm0,-0x18(%rbp); mov
+-0x18(%rbp),%rax`, as a `memcpy` of the parameter or an `(char *)&d` does)
+never writes `xmm0`, so the body readings above called it a register the callee
+leaves alone and the caller's value flowed on across the call. That value then
+also reached the function's own return, which reads `xmm0` as a possible float
+result, so the argument's trial was shared and scored inactive, and the call lost
+the double: `put(v1,a2)` with `put` declared `(int, unsigned long)` instead of
+`put(*(double *)(a0 + v1 * 8L),v1,a2)`. A register that the model passes a
+floating-point argument in and that the entry-liveness probe
+(`calleedeadarg.rs (CalleeEntryDead::proves_read)`) shows the callee reading
+before it writes it is not kept across the call by the body readings
+(`calleepreserves.rs (callee_takes_float_argument)`). The caller's own read
+after the call (`caller_relies_on`) still keeps it, and a general-purpose
+argument register is unchanged. A callee that overwrites `xmm0` was never
+affected, since its write is the clobber the call keeps. The same drop showed on
+an unstripped binary as `put(v1,a2)` against `extern void put(UNLACE_ANY_ARGS);`,
+because a call to a named callee is declared with any arguments and so compiles
+whatever it passes; the declaration is unchanged and the call now passes all
+three arguments.
+
 **The return register is a different question.** That positive finding — a write
 to a register the model marks `<unaffected>` — is the signature of a hand-rolled
 helper, and a helper that clobbers only what its convention already allows never

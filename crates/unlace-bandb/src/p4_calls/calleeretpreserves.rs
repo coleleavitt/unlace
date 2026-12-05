@@ -328,11 +328,6 @@ pub fn callee_never_writes(
     if writes_some_return_storage(data, fc, w) {
         return returns_elsewhere(data, fc, w, addr, size);
     }
-    if unlace_base::env::var("UNLACE_W2_EXP").is_ok_and(|v| v == "1")
-        && crate::rustabi::passes_arguments_in(crate::rustabi::call_model(fc.proto()), addr, size)
-    {
-        return false;
-    }
     body_is_a_body(data, fc, w)
 }
 

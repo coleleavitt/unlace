@@ -157,24 +157,31 @@ pub fn callee_preserves_range(
     if !w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size) {
         return false;
     }
-    let relies = crate::calleeiparead::caller_relies_on(data, fc, w, addr, size);
-    let mode = unlace_base::env::var("UNLACE_W2_EXP").unwrap_or_default();
-    let blocked = match mode.as_str() {
-        "off" => false,
-        "2" => crate::rustabi::passes_arguments_in(crate::rustabi::call_model(fc.proto()), addr, size),
-        _ => callee_takes_float_argument(data, fc, entry, addr, size),
-    };
-    if blocked && !relies {
+    // The caller's own read after the call is the one evidence that holds even
+    // for an argument register; the two body readings below do not.
+    if crate::calleeiparead::caller_relies_on(data, fc, w, addr, size) {
+        return true;
+    }
+    if callee_takes_float_argument(data, fc, entry, addr, size) {
         return false;
     }
     body_departs_from_convention(data, fc, w)
         || crate::calleescratchbody::scratch_body_is_a_body(data, w)
-        || relies
 }
 
 /// Does the callee's own body read the floating-point argument register
 /// `[addr, addr+size)` of the call's model, so that the register carries one of
 /// its arguments?
+///
+/// `xmm0` is the first argument register and the return register at once. A
+/// callee that takes a `double` there and only spills it (gcc -O0 reads the
+/// spill back through general registers: `movsd %xmm0,-0x18(%rbp); mov
+/// -0x18(%rbp),%rax`) never writes it, so the body readings above call it a
+/// register the callee leaves alone and the caller's value flows on across the
+/// call. That value then also reaches the function's own return, the argument
+/// trial reads as shared, and the call loses the argument. A register the
+/// callee reads before it writes is its input, so the body readings do not
+/// answer for it.
 fn callee_takes_float_argument(
     data: &Funcdata,
     fc: &FuncCallSpecs,

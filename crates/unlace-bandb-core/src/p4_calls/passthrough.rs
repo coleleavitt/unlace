@@ -958,6 +958,7 @@ fn pair_claim(
 /// other call clobber it, and a register that survives only on paper is no
 /// argument.
 pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size: int4) -> bool {
+    let dbg = std::env::var_os("W2DBG").is_some();
     let mut todo = vec![vn];
     let mut seen = vec![vn];
     let mut found = false;
@@ -966,10 +967,12 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             return false;
         };
         if v.get_size() != size {
+            if dbg { eprintln!("[w2dbg] fwd: size {} != {}", v.get_size(), size); }
             return false;
         }
         if v.is_input() {
             if v.get_addr() != addr {
+                if dbg { eprintln!("[w2dbg] fwd: other input"); }
                 return false;
             }
             found = true;
@@ -986,7 +989,10 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             {
                 op.get_in(0).into_iter().collect()
             }
-            _ => return false,
+            c => {
+                if dbg { eprintln!("[w2dbg] fwd: stops at {:?} creation={}", c, op.is_indirect_creation()); }
+                return false;
+            }
         };
         for next in ins {
             if !seen.contains(&next) {
@@ -1026,6 +1032,9 @@ fn call_leaves_alone(
     };
     let fc = data.get_call_specs(idx);
     let entry = fc.get_entry_address();
+    if std::env::var_os("W2DBG").is_some() {
+        eprintln!("[w2dbg] call_leaves_alone self={} probe={} proves={:?}", entry == data.get_address(), data.unlace_callee_ret_writes(entry).is_some(), data.unlace_callee_ret_writes(entry).map(|w| w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size)));
+    }
     !entry.is_invalid()
         && fc.plt_stub().is_none()
         && data.unlace_callee_ret_writes(entry).is_some_and(|w| {

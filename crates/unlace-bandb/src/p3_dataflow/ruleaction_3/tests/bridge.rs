@@ -364,7 +364,10 @@ fn pool() -> Vec<(&'static str, EquivRule)> {
             let name = leak(format!("sborrow_{cmp:?}_zero_first_{zero_first}"));
             let build = move |fd: &mut Fd| {
                 let (a, b) = (input(fd, 0), input(fd, 1));
-                let (_, diff) = emit(fd, OpCode::CPUI_INT_SUB, &[a, b]);
+                // The lifted form of a - b: a + b * -1.
+                let minus_one = konst(fd, 0xFF);
+                let (_, negated) = emit(fd, OpCode::CPUI_INT_MULT, &[b, minus_one]);
+                let (_, diff) = emit(fd, OpCode::CPUI_INT_ADD, &[a, negated]);
                 let zero = konst(fd, 0);
                 let sign_ins = if zero_first { [zero, diff] } else { [diff, zero] };
                 let (_, sign) = emit(fd, OpCode::CPUI_INT_SLESS, &sign_ins);

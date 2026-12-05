@@ -676,13 +676,18 @@ mod tests {
         assert_eq!(apply_bin(BinOp::FLe, 0b011, 0b001, 3), 0);
     }
 
-    /// The bit pattern of 1.0 at `width`: biased exponent `bias`, mantissa 0 (a
-    /// subnormal step at width 3, where the bias is 0).
+    /// The bit pattern of 1.0 at `width`: biased exponent `bias` and mantissa 0.
     fn one(width: u32) -> u64 {
         let exp_bits = (width - 1) / 2;
         let man_bits = width - 1 - exp_bits;
         let bias = (1u64 << (exp_bits - 1)) - 1;
-        if bias == 0 { 1 } else { bias << man_bits }
+        // With a zero bias the exponent field 0 is also exponent 1, so 1.0 is the subnormal
+        // whose mantissa is 2^(man_bits - 1).
+        if bias == 0 {
+            1 << (man_bits - 1)
+        } else {
+            bias << man_bits
+        }
     }
 
     #[test]

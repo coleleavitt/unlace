@@ -770,6 +770,37 @@ impl PrintC {
                 self.op_type_cast_ir_with(fd, arch, op, implied)
             }
             None => {
+                // The macro yields an integer, so a lane the code reads as a float
+                // takes its bits through a union: a conversion would round the
+                // integer, as `(double)SUB168(x,8)` does a bias-encoded magic number.
+                let float_lane = if self.out_lang == crate::lang::OutLang::C
+                    && !self.options.nocasts
+                    && let Some(operation) = fd.obank().get(op)
+                    && let (Some(input), Some(out)) = (operation.get_in(0), operation.get_out())
+                    && fd.vbank().get(out).is_some_and(|v| matches!(v.get_size(), 4 | 8))
+                    && fd.vn_type_def_facing(out).get_metatype()
+                        == crate::dtype::type_metatype::TYPE_FLOAT
+                    && fd.vbank().get(input).is_some_and(|v| v.get_size() > 8)
+                    && fd.vn_type_read_facing(input, op).get_metatype()
+                        != crate::dtype::type_metatype::TYPE_FLOAT
+                {
+                    let size = fd.vbank().get(out).map_or(0, |v| v.get_size());
+                    Some(if size == 4 { ("unsigned int", "float") } else { ("unsigned long long", "double") })
+                } else {
+                    None
+                };
+                if let Some((word, float)) = float_lane {
+                    static LANE_FLOAT: OpToken =
+                        op_token("", " }).to", 2, 66, false, TokenType::Postsurround, 0, 0);
+                    self.push_op(&LANE_FLOAT, Some(op_key(op)));
+                    self.push_atom(&Atom::syntax(
+                        format!("((union {{ {word} from; {float} to; }}){{ .from = "),
+                        TagType::TypeToken,
+                        crate::printlanguage::SyntaxHighlight::type_color,
+                    ));
+                    self.op_func_ir(fd, arch, op);
+                    return;
+                }
                 // The `SUBnm` macro the functional form names yields an unsigned
                 // integer, so a signed lane read as a signed value (an arithmetic
                 // shift, a signed compare) says so.

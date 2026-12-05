@@ -101,9 +101,14 @@ pub(super) fn printed_integer_signedness(
     ct: &crate::dtype::Datatype,
     signed_text_byte: bool,
 ) -> Option<bool> {
-    use crate::dtype::type_metatype::{TYPE_ENUM_INT, TYPE_ENUM_UINT, TYPE_INT, TYPE_UINT};
+    use crate::dtype::type_metatype::{
+        TYPE_ENUM_INT, TYPE_ENUM_UINT, TYPE_INT, TYPE_UINT, TYPE_UNKNOWN,
+    };
     match ct.get_metatype() {
         TYPE_INT if ct.is_char_print() && ct.is_core_type() => Some(signed_text_byte),
+        // A byte the type system never committed to prints as `char` (see
+        // `bytehonest`), so its labels follow the language's text byte.
+        TYPE_UNKNOWN if ct.get_size() == 1 => Some(signed_text_byte),
         TYPE_INT | TYPE_ENUM_INT => Some(true),
         TYPE_UINT | TYPE_ENUM_UINT => Some(false),
         _ => None,

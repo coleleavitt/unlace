@@ -117,6 +117,32 @@ fn hashed(
     (0..o.num_input()).find_map(|s| o.get_in(s).and_then(|x| hashed(fd, x, keccak, depth + 1)))
 }
 
+/// The memory offset and value of a write of one memory word by `op`: a `STORE` through a
+/// constant pointer, or, once `RuleStoreVarnode` has folded such a store, an op whose output is a
+/// 32-byte varnode in the `mem` space (a `COPY` stores its input; any other op stores its output,
+/// as `dat_0 = sub_57f(4, calldatasize())` does).
+fn memory_word_write(fd: &Funcdata, op: OpId) -> Option<(u64, VarnodeId)> {
+    let o = fd.obank().get(op)?;
+    if o.code() == OpCode::CPUI_STORE {
+        let target = fd
+            .vbank()
+            .get(o.get_in(1)?)
+            .filter(|p| p.is_constant())?;
+        return Some((target.get_offset(), o.get_in(2)?));
+    }
+    let out = o.get_out()?;
+    let v = fd.vbank().get(out)?;
+    if v.get_size() != 0x20 || v.get_space().get_name() != "mem" {
+        return None;
+    }
+    let value = if o.code() == OpCode::CPUI_COPY {
+        o.get_in(0)?
+    } else {
+        out
+    };
+    Some((v.get_offset(), value))
+}
+
 /// The key and base slot words a 64-byte `keccak256(key . slot)` at `keccak` hashes: the
 /// values stored at the call's offset and at offset + 0x20 by constant-address stores earlier in
 /// the same basic block. `None` when the offset is not constant or either word is not stored
@@ -136,21 +162,11 @@ fn mapping_words(fd: &Funcdata, keccak: OpId) -> Option<(VarnodeId, VarnodeId)> 
         if op == keccak {
             break;
         }
-        if let Some(store) = fd
-            .obank()
-            .get(op)
-            .filter(|o| o.code() == OpCode::CPUI_STORE)
-        {
-            let target = store
-                .get_in(1)
-                .and_then(|p| fd.vbank().get(p))
-                .filter(|p| p.is_constant());
-            if let (Some(target), Some(value)) = (target, store.get_in(2)) {
-                if target.get_offset() == at {
-                    key = Some(value);
-                } else if target.get_offset() == at.wrapping_add(0x20) {
-                    base = Some(value);
-                }
+        if let Some((offset, value)) = memory_word_write(fd, op) {
+            if offset == at {
+                key = Some(value);
+            } else if offset == at.wrapping_add(0x20) {
+                base = Some(value);
             }
         }
         cur = fd.bb_op_next(op);

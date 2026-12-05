@@ -590,6 +590,99 @@ pub fn strip(data: &mut Funcdata, replace: bool) {
     data.get_func_proto_mut().set_dotdotdot(true);
 }
 
+/// (unlace `varargsave`) A vector-count guard whose block only spills vector
+/// registers runs unconditionally.
+///
+/// A variadic function opens with `test al,al; je 1f` around a block of
+/// `movaps [slot],xmmN` spills. When the body names no `va_list` field the
+/// full prologue above is not there (gcc keeps only the spills that are read
+/// back, often just `xmm0` for a named `double`), but the guard is: the body
+/// reads the spill slot, and with the guard kept as a condition on the
+/// uninitialized `al` the slot is "sometimes unwritten", which prints as
+/// `if (al) v = a0;` and reads `v` after it. The caller of a variadic function
+/// sets `al` to at least the number of vector registers it passes, so a spill
+/// the body reads back is always executed: the branch is made to enter the
+/// block, which leaves the spill an ordinary store of the argument register.
+///
+/// Matches before heritage, after [`strip`] had its turn: the entry block ends
+/// in a CBRANCH whose block reads `al`, one successor has the entry as its only
+/// predecessor and the other as its only successor, holds nothing but stores of
+/// vector registers (and the address arithmetic for them) and has no call. A
+/// save area `strip` left for `vastart` to fold is not touched.
+pub fn run_vector_guard(data: &mut Funcdata) {
+    let Some(regs) = data.get_arch().vararg_regs.clone() else {
+        return;
+    };
+    if data.bblocks_get_size() < 3 || data.get_override().save_area() != SaveArea::None {
+        return;
+    }
+    let entry = data.bblocks_get_block(0);
+    let ops = data.bb_ops(entry);
+    let Some(&branch) = ops.last() else {
+        return;
+    };
+    let Some(cond) = data.obank().get(branch).and_then(|o| {
+        (o.code() == OpCode::CPUI_CBRANCH)
+            .then(|| o.get_in(1))
+            .flatten()
+    }) else {
+        return;
+    };
+    if data.vbank().get(cond).is_none_or(|c| c.is_constant()) {
+        return;
+    }
+    let Some(al) = data
+        .get_arch()
+        .get_register_varnode(b"AL")
+        .ok()
+        .and_then(|v| key_of(&v))
+    else {
+        return;
+    };
+    let tests_al = ops.iter().any(|&id| {
+        data.obank().get(id).is_some_and(|op| {
+            (0..op.num_input())
+                .filter_map(|i| op.get_in(i))
+                .any(|v| key(data, v) == Some(al))
+        })
+    });
+    if !tests_al {
+        return;
+    }
+    let b = data.bblocks_ref().block(entry);
+    if b.size_out() != 2 {
+        return;
+    }
+    let (fall, taken) = (b.get_out(0), b.get_out(1));
+    let sp = key_of(&regs.sp);
+    let seed = Defs::exit_of(data, entry, sp);
+    let vector_taken = [(fall, taken, false), (taken, fall, true)]
+        .into_iter()
+        .find_map(|(v, join, is_taken)| {
+            let vb = data.bblocks_ref().block(v);
+            if vb.size_out() != 1 || vb.get_out(0) != join || vb.size_in() != 1 {
+                return None;
+            }
+            let mut stores = 0;
+            for id in data.bb_ops(v) {
+                match data.obank().get(id)?.code() {
+                    OpCode::CPUI_STORE => stores += 1,
+                    OpCode::CPUI_CALL | OpCode::CPUI_CALLIND | OpCode::CPUI_CALLOTHER => {
+                        return None;
+                    }
+                    _ => {}
+                }
+            }
+            let spilled = stores_of(data, v, &regs.xmm, &seed);
+            (stores > 0 && spilled.len() == stores).then_some(is_taken)
+        });
+    let Some(vector_taken) = vector_taken else {
+        return;
+    };
+    let enter = data.new_constant(1, u64::from(vector_taken));
+    let _ = data.op_set_input(branch, enter, 1);
+}
+
 /// Fill this pass's hooks ([`crate::passhooks`]).
 pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.varargsave_regs = Some(regs);

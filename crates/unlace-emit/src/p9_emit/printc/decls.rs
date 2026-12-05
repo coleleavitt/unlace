@@ -812,7 +812,13 @@ impl PrintC {
             self.local_name_aliases.extend(collapsed);
         }
         decls.sort_by(|a, b| a.1.cmp(&b.1));
-        if decls.is_empty() {
+        // (unlace `vaarg`) A body whose only local is the promoted `va_list ap` has
+        // no HighVariable to declare, but still prints `va_start(ap,..)`: it needs
+        // the `ap` declaration below.
+        if decls.is_empty()
+            && !(matches!(self.lang().forms.decl, crate::lang::DeclForm::CTypeThenName)
+                && Self::prints_local_va_list(fd))
+        {
             return false;
         }
         // (unlace) The scalar analogue of the composite collapse above, keyed on the

@@ -134,6 +134,7 @@ impl Action for ActionStart {
             .get::<crate::vastart::VaStartRewrite>()
             .0;
         crate::varargsave::strip(data, without_vastart);
+        crate::varargsave::run_vector_guard(data);
         crate::vaargconst::rewrite(data);
         crate::vaargaapcs::rewrite(data);
         crate::x87emptyreturn::capture(data);

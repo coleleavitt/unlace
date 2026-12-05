@@ -1424,6 +1424,24 @@ impl PrintC {
                         {
                             return;
                         }
+                        // A record the header declares only as its size
+                        // (`unsigned char _opaque[56]`: a libc `struct tm`, `struct
+                        // stat`, `struct dirent`) has no member to name, so the
+                        // address is the pointer plus the offset, as bytes.
+                        if ct.is_incomplete()
+                            && !valueon
+                            && !is_rel
+                            && self.out_lang == crate::lang::OutLang::C
+                            && let Ok(byte) = arch.types().get_type_char(1)
+                            && let Ok(bytes) = arch.types().get_type_pointer(ptr_size, byte, 1)
+                        {
+                            self.push_op(&tokens::BINARY_PLUS, Some(op_key(op)));
+                            self.push_cast_open(&bytes, op);
+                            self.push_vn_ir_m(fd, arch, in0, op, m);
+                            self.push_cast_close(&bytes);
+                            self.push_constant_ir(suboff_bytes as u64, 4, op);
+                            return;
+                        }
                         // Default field name `field_0x<hex>`.
                         (
                             format!("field_0x{suboff_bytes:x}"),

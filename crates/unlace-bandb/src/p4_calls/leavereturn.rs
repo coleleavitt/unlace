@@ -84,7 +84,7 @@ pub fn returns_call_result(
         };
         (declares_value(data, call, addr, size) && leave_follows(data, call, ret.get_addr()))
             || (states_value(data, call, addr, size)
-                && epilogue_follows(data, call, ret.get_addr()))
+                && (epilogue_follows(data, call, ret.get_addr()) || is_tail_jump(data, call)))
     })
 }
 
@@ -134,9 +134,20 @@ pub fn plant(data: &mut Funcdata) {
                 .is_some_and(|o| !o.is_dead() && o.get_halt_type() == 0)
         })
         .collect();
+    // A call whose callee leaves its value in the result register, declared or
+    // not, gives the epilogue's `ret` its value.
     let calls: Vec<OpId> = (0..data.num_calls())
         .map(|i| data.get_call_specs(i))
-        .filter(|fc| !fc.proto().is_output_locked())
+        .filter(|fc| {
+            !fc.proto().is_output_locked() || {
+                let out = fc.proto().get_output();
+                out.get_address() == addr
+                    && out.get_size() <= size
+                    && out.get_type().is_some_and(|t| {
+                        t.get_metatype() != crate::dtype::type_metatype::TYPE_VOID
+                    })
+            }
+        })
         .map(|fc| fc.get_op())
         .collect();
     let every = !rets.is_empty()
@@ -218,7 +229,7 @@ fn declares_value(data: &Funcdata, call: OpId, addr: &Address, size: int4) -> bo
     out.get_type()
         .is_some_and(|t| t.get_metatype() != crate::dtype::type_metatype::TYPE_VOID)
         && out.get_address() == *addr
-        && out.get_size() == size
+        && out.get_size() <= size
 }
 
 /// Does the callee of `call` state, in a declared or recovered prototype, a
@@ -234,8 +245,26 @@ fn states_value(data: &Funcdata, call: OpId, addr: &Address, size: int4) -> bool
                     .get_type()
                     .is_some_and(|t| t.get_metatype() != crate::dtype::type_metatype::TYPE_VOID)
                 && out.get_address() == *addr
-                && out.get_size() == size
+                && out.get_size() <= size
         })
+}
+
+/// Is `call` the CALL a `jmp g` made of (a tail call): an x86 `jmp rel32`,
+/// `jmp rel8` or `jmp *disp32(%rip)` rather than a `call`? The function ends
+/// on it, so the callee's value is what the function returns to its caller.
+fn is_tail_jump(data: &Funcdata, call: OpId) -> bool {
+    let Some(at) = data.obank().get(call).map(|o| o.get_addr().clone()) else {
+        return false;
+    };
+    let arch = data.get_arch();
+    let mut head = [0u8; 2];
+    arch.x86_image && arch.loader_fill(&mut head, &at).is_ok() && tail_jump_opcode(head)
+}
+
+/// Do the first two bytes of an x86 instruction make it an unconditional `jmp`
+/// to a direct or GOT target?
+fn tail_jump_opcode(head: [u8; 2]) -> bool {
+    matches!(head, [0xe9, _] | [0xeb, _] | [0xff, 0x25])
 }
 
 /// Is `call` an x86 direct call followed, up to the `ret` at `ret`, only by

@@ -653,6 +653,8 @@ struct ProbeEmit {
     temp_consts: Vec<(u64, int4, u64)>,
     /// The `intloc` temp a matched `swi(0x29)` wrote, as `(offset, size)`.
     fastfail_intloc: Option<(u64, int4)>,
+    /// The entry the probe walks from: a call of the body to itself.
+    own_entry: Option<Address>,
 }
 
 impl ProbeEmit {
@@ -693,8 +695,17 @@ impl ProbeEmit {
 
     fn resolve_calls(&mut self, no_return: &impl Fn(&Address) -> bool) -> Vec<(Address, bool)> {
         let mut facts = Vec::new();
-        for target in self.calls.drain(..) {
+        let calls: Vec<Address> = self.calls.drain(..).collect();
+        for target in calls {
             let terminal = no_return(&target);
+            // A body that calls itself writes, through that call, what the walk
+            // records for the body already: the call leaves the answer as it is
+            // and the walk goes on past it (gcc `-fipa-ra` keeps a recursive
+            // function's untouched argument registers across the call).
+            if !terminal && self.own_entry.as_ref() == Some(&target) {
+                facts.push((target, false));
+                continue;
+            }
             facts.push((target, terminal));
             if terminal && !self.internal_branch {
                 self.ends_flow = true;
@@ -932,6 +943,7 @@ pub fn probe_callee_return_writes<T: unlace_sleigh::translate::Translate + ?Size
         let mut emit = ProbeEmit {
             fastfail_swi: userops.fastfail_swi,
             mode_switch: userops.mode_switch,
+            own_entry: Some(entry.clone()),
             ..ProbeEmit::default()
         };
         let len = match tr.one_instruction(&mut emit, &at) {

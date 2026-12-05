@@ -942,3 +942,58 @@ fn geometry_methods() {
     assert!(!a.intersects(&other));
     assert_eq!(a.characterize_overlap(&other), 0);
 }
+
+/// Every ordering of `items`, by swapping into place.
+fn permutations<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
+    if items.len() <= 1 {
+        return vec![items.to_vec()];
+    }
+    let mut out = Vec::new();
+    for i in 0..items.len() {
+        let mut rest = items.to_vec();
+        let head = rest.remove(i);
+        for mut tail in permutations(&rest) {
+            tail.insert(0, head.clone());
+            out.push(tail);
+        }
+    }
+    out
+}
+
+/// Default local numbers are handed out along the location walk, so that walk must be a function
+/// of where each version is stored and defined, never of the order the versions were created in
+/// (the SSA version number). Five writes of two registers are created in every order; each time
+/// the walk is the same (storage, defining instruction) sequence.
+#[test]
+fn location_order_depends_on_the_definition_point_not_on_creation_order() {
+    let m = build_manager();
+    // (register offset, defining pc)
+    let writes: [(u64, u64); 5] = [(0, 0x10), (0, 0x20), (0, 0x30), (0, 0x40), (4, 0x25)];
+    let mut walks = Vec::new();
+    for order in permutations(&writes) {
+        let mut bank = VarnodeBank::new(&m, 0).unwrap();
+        let mut idc = 0u32;
+        let mut made = std::collections::HashMap::new();
+        for (creation, (reg, pc)) in order.into_iter().enumerate() {
+            let def = def_info(
+                &mut idc,
+                Address::new(space(&m, 2), pc),
+                creation as uint4 + 1,
+            );
+            let id = bank
+                .create_def(4, Address::new(space(&m, 3), reg), dt(4), def, &mut no_replace())
+                .unwrap();
+            made.insert(id, (reg, pc));
+        }
+        walks.push(
+            bank.iter_loc()
+                .map(|id| made[&id])
+                .collect::<Vec<(u64, u64)>>(),
+        );
+    }
+    assert_eq!(walks.len(), 120);
+    let expected = vec![(0, 0x10), (0, 0x20), (0, 0x30), (0, 0x40), (4, 0x25)];
+    for walk in walks {
+        assert_eq!(walk, expected);
+    }
+}

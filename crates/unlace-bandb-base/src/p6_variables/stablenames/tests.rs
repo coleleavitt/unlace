@@ -101,3 +101,44 @@ fn an_instance_matches_only_its_storage_and_defining_instruction() {
         "an unwritten varnode is no instance"
     );
 }
+
+#[test]
+fn numbers_follow_the_place_for_every_assignment_of_local_ids() {
+    // Two locals both claim numbers 3 and 4 with equal evidence. Whatever ids the locals were
+    // given, the one defined earlier keeps 3 and the later one gets 4.
+    let ids = [(0, 1), (1, 0), (0, 7), (7, 0), (3, 2), (2, 3)];
+    for (early_id, late_id) in ids {
+        let (early, late) = (HighVariableId(early_id), HighVariableId(late_id));
+        let options = vec![
+            ((2, 0), 4, Some(10_u8), early),
+            ((2, 0), 3, Some(20_u8), late),
+            ((2, 0), 3, Some(10_u8), early),
+            ((2, 0), 4, Some(20_u8), late),
+        ];
+        let assigned = assign_by_evidence(options);
+        assert_eq!(assigned.get(&early), Some(&3), "ids {early_id}, {late_id}");
+        assert_eq!(assigned.get(&late), Some(&4), "ids {early_id}, {late_id}");
+    }
+}
+
+#[test]
+fn the_order_the_options_arrive_in_does_not_change_the_assignment() {
+    let base = vec![
+        ((3, 0), 5, Some(30_u8), HighVariableId(4)),
+        ((3, 0), 5, Some(10_u8), HighVariableId(9)),
+        ((3, 0), 6, Some(10_u8), HighVariableId(9)),
+        ((1, 0), 5, Some(20_u8), HighVariableId(2)),
+        ((1, 0), 6, Some(20_u8), HighVariableId(2)),
+    ];
+    let expected = assign_by_evidence(base.clone());
+    let mut shuffled = base;
+    for _ in 0..shuffled.len() {
+        shuffled.rotate_left(1);
+        assert_eq!(assign_by_evidence(shuffled.clone()), expected);
+        shuffled.reverse();
+        assert_eq!(assign_by_evidence(shuffled.clone()), expected);
+    }
+    assert_eq!(expected.get(&HighVariableId(9)), Some(&5));
+    assert_eq!(expected.get(&HighVariableId(4)), None);
+    assert_eq!(expected.get(&HighVariableId(2)), Some(&6));
+}

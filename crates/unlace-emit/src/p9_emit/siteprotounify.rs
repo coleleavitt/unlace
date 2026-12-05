@@ -106,7 +106,12 @@ fn pointee_compatible(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {
             _ => false,
         };
     }
-    let integral = |m| matches!(m, TYPE_INT | TYPE_UINT | TYPE_UNKNOWN | TYPE_ENUM_INT | TYPE_ENUM_UINT);
+    let integral = |m| {
+        matches!(
+            m,
+            TYPE_INT | TYPE_UINT | TYPE_UNKNOWN | TYPE_ENUM_INT | TYPE_ENUM_UINT
+        )
+    };
     if integral(ma) && integral(mb) {
         return a.get_size() == b.get_size();
     }
@@ -116,7 +121,9 @@ fn pointee_compatible(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {
     match ma {
         TYPE_FLOAT | TYPE_BOOL => a.get_size() == b.get_size(),
         TYPE_CODE => true,
-        _ => !a.get_name().is_empty() && a.get_name() == b.get_name() && a.get_size() == b.get_size(),
+        _ => {
+            !a.get_name().is_empty() && a.get_name() == b.get_name() && a.get_size() == b.get_size()
+        }
     }
 }
 
@@ -125,12 +132,10 @@ fn pointee_compatible(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {
 /// to types C does not convert between.
 fn needs_cast(declared: &Rc<Datatype>, site: &Rc<Datatype>) -> bool {
     match (class(declared), class(site)) {
-        (Class::Pointer, Class::Pointer) => {
-            match (declared.get_ptr_to(), site.get_ptr_to()) {
-                (Some(d), Some(s)) => !pointee_compatible(&d, &s),
-                _ => false,
-            }
-        }
+        (Class::Pointer, Class::Pointer) => match (declared.get_ptr_to(), site.get_ptr_to()) {
+            (Some(d), Some(s)) => !pointee_compatible(&d, &s),
+            _ => false,
+        },
         (Class::Pointer, Class::Integer) | (Class::Integer, Class::Pointer) => {
             declared.get_size() == site.get_size()
         }
@@ -171,19 +176,26 @@ pub fn unify(fd: &Funcdata, types: &dyn TypeFactory, sites: &[&PcodeOp]) -> Opti
             args.push(argument(fd, site, slot)?);
         }
         let real: Vec<&Arg> = args.iter().filter(|a| !a.zero).collect();
-        let pointers: Vec<&&Arg> = real.iter().filter(|a| class(&a.ty) == Class::Pointer).collect();
+        let pointers: Vec<&&Arg> = real
+            .iter()
+            .filter(|a| class(&a.ty) == Class::Pointer)
+            .collect();
         if pointers.is_empty() {
             out.push(Rc::clone(&args[0].ty));
             continue;
         }
         let chosen = pointers[0];
-        if real.iter().any(|a| class(&a.ty) == Class::Other) || real.iter().any(|a| a.size != chosen.size) {
+        if real.iter().any(|a| class(&a.ty) == Class::Other)
+            || real.iter().any(|a| a.size != chosen.size)
+        {
             return Some(Unified::AnyArgs);
         }
-        let agree = pointers.iter().all(|p| match (chosen.ty.get_ptr_to(), p.ty.get_ptr_to()) {
-            (Some(c), Some(p)) => pointee_compatible(&c, &p),
-            _ => false,
-        });
+        let agree = pointers
+            .iter()
+            .all(|p| match (chosen.ty.get_ptr_to(), p.ty.get_ptr_to()) {
+                (Some(c), Some(p)) => pointee_compatible(&c, &p),
+                _ => false,
+            });
         if agree {
             out.push(Rc::clone(&chosen.ty));
         } else {
@@ -238,7 +250,10 @@ pub fn cast(data: &Funcdata, op: OpId, slot: int4) -> Option<Rc<Datatype>> {
     {
         return None;
     }
-    if crate::callwide::call_prototype(data, call, &name).ok()?.is_some() {
+    if crate::callwide::call_prototype(data, call, &name)
+        .ok()?
+        .is_some()
+    {
         return None;
     }
     let sites = live_sites(data, entry);
@@ -247,7 +262,8 @@ pub fn cast(data: &Funcdata, op: OpId, slot: int4) -> Option<Rc<Datatype>> {
         return None;
     };
     let declared = declared.get((slot - 1) as usize)?;
-    (class(declared) == Class::Pointer && arg.size == declared.get_size()).then(|| Rc::clone(declared))
+    (class(declared) == Class::Pointer && arg.size == declared.get_size())
+        .then(|| Rc::clone(declared))
 }
 
 /// The cast an argument of a recursive call needs to meet the parameter of the
@@ -270,5 +286,6 @@ pub fn own_parameter_cast(data: &Funcdata, op: OpId, slot: int4) -> Option<Rc<Da
     let declared = crate::indirectargs::source_type(proto, param)?;
     let this = data.obank().get(op)?;
     let arg = argument(data, this, slot)?;
-    (!arg.zero && arg.size == declared.get_size() && needs_cast(&declared, &arg.ty)).then_some(declared)
+    (!arg.zero && arg.size == declared.get_size() && needs_cast(&declared, &arg.ty))
+        .then_some(declared)
 }

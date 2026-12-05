@@ -490,8 +490,9 @@ fn get_input_cast_op(
                 .or_else(|| {
                     (opc == OpCode::CPUI_CALL)
                         .then(|| {
-                            crate::siteprotounify::cast(data, op, slot)
-                                .or_else(|| crate::siteprotounify::own_parameter_cast(data, op, slot))
+                            crate::siteprotounify::cast(data, op, slot).or_else(|| {
+                                crate::siteprotounify::own_parameter_cast(data, op, slot)
+                            })
                         })
                         .flatten()
                 })

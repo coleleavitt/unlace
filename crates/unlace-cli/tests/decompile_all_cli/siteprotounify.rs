@@ -46,7 +46,10 @@ fn decompile_stripped(
         })
         .next()
         .unwrap_or_else(|| panic!("no symbol {caller} in:\n{symbols}"));
-    let stripped = Command::new("strip").arg(&exe).output().expect("spawn strip");
+    let stripped = Command::new("strip")
+        .arg(&exe)
+        .output()
+        .expect("spawn strip");
     assert!(stripped.status.success());
     let out = dir.join("out");
     let sp = specs();

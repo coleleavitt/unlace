@@ -1110,7 +1110,7 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
     let node = data.vbank().get(vn)?;
     let size = node.get_size();
     if !data.get_arch().x86_64_image
-        || !matches!(size, 4 | 8)
+        || size != 8
         || node.is_type_lock()
         || node.is_input()
         || ct.get_metatype() == type_metatype::TYPE_FLOAT

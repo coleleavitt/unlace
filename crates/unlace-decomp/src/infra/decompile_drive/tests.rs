@@ -106,6 +106,7 @@ fn the_bit_helpers_compute_at_the_operand_widths() {
          if (rotl(0x80000001u, 1) != 3u || rotl(0x12345678u, 0x18) != 0x78123456u \
          || rotl((unsigned char)0x81, 1) != 3) return 6;\n  \
          {{ char b[8]; builtin_strncpy(b, \"12345\", 6); if (b[4] != '5' || b[5] != 0) return 7; }}\n  \
+         {{ static int cell; LOCK(); cell = 3; UNLOCK(); if (cell != 3) return 8; }}\n  \
          return 0;\n}}\n\
          int main(void) {{ return check(0x11223344u, 0x1122, -16); }}\n",
         super::RECOMPILE_BIT_BUILTINS

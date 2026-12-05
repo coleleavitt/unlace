@@ -4757,7 +4757,9 @@ copy, the bits masked to it, so a negative `int` is 32 bits): `bswap(x)`
 reverses the bytes, `ctz(x)` and `LZCOUNT(x)` count trailing and leading zero
 bits (the width for zero, as `tzcnt` and `lzcnt` give), `POPCOUNT(x)` the set
 bits, `rotl(x, n)` rotates left; `builtin_strncpy` is the compiler's
-`strncpy`, and `invalidInstructionException()` (a `ud2`) traps. Undeclared,
+`strncpy`, `LOCK()` and `UNLOCK()` bracket a locked instruction (`lock xadd`, the
+`lock or [rsp],0` barrier: no-op and full fence, the original's atomicity kept only as
+the fence), and `invalidInstructionException()` (a `ud2`) traps. Undeclared,
 gcc torture's `bswap`, `ctz`, `LZCOUNT`, `rotl` and `builtin_strncpy` bodies
 failed to compile (`implicit declaration of function`), 103 of them where IDA's
 compiled.

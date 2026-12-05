@@ -3590,8 +3590,10 @@ pub const RECOMPILE_STRING_BUILTINS: &str = "#define builtin_memcpy __builtin_me
 /// operand is evaluated once): `bswap(x)` reverses its bytes, `ctz(x)` counts
 /// trailing zero bits and `LZCOUNT(x)` leading ones, both the width for zero
 /// (`tzcnt`, `lzcnt`), `POPCOUNT(x)` the set bits, `rotl(x, n)` rotates left;
-/// `builtin_strncpy` is the C library's, and `invalidInstructionException()`
-/// is the trap a `ud2` raises.
+/// `builtin_strncpy` is the C library's, `LOCK()` and `UNLOCK()` bracket a
+/// locked instruction (the lock prefix of an atomic read-modify-write or of
+/// the `lock or [rsp],0` barrier; the unlock is a full fence), and
+/// `invalidInstructionException()` is the trap a `ud2` raises.
 pub const RECOMPILE_BIT_BUILTINS: &str = "#define UNLACE_MASK(v) (sizeof(v) >= 8 ? ~0ULL : (1ULL << (sizeof(v) * 8)) - 1)\n\
      #define bswap(x) __extension__ ({ __auto_type unlace_v_ = (x); (__typeof__(unlace_v_))\
      (sizeof unlace_v_ == 8 ? __builtin_bswap64((unsigned long long)unlace_v_) \
@@ -3613,6 +3615,8 @@ pub const RECOMPILE_BIT_BUILTINS: &str = "#define UNLACE_MASK(v) (sizeof(v) >= 8
      (__typeof__(unlace_v_))(unlace_n_ ? ((unlace_u_ << unlace_n_) | (unlace_u_ >> (unlace_w_ - unlace_n_))) \
      & UNLACE_MASK(unlace_v_) : unlace_u_); })\n\
      #define builtin_strncpy __builtin_strncpy\n\
+     #define LOCK() ((void)0)\n\
+     #define UNLOCK() __sync_synchronize()\n\
      static __inline__ void *__attribute__((unused)) invalidInstructionException(void) \
      { __builtin_trap(); return 0; }\n";
 

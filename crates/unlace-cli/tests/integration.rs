@@ -361,6 +361,9 @@ mod disassemble_cli;
 #[path = "divopt_modulo_cli.rs"]
 mod divopt_modulo_cli;
 
+#[path = "elf_blank_section_table.rs"]
+mod elf_blank_section_table;
+
 #[path = "elf_definition_selectors.rs"]
 mod elf_definition_selectors;
 

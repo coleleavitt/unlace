@@ -773,6 +773,17 @@ that parse the image themselves rather than through the loader (`strings`, `cryp
 `xrefs`, `decompile-graph`, the call graph) read it through the same normalization
 (`elf_shdr (read_image)`), so a recovered image is recovered everywhere.
 
+A table `object` accepts but that describes nothing is dropped the same way: when
+every header after section 0 is `SHT_NULL` (a stripped firmware image whose table was
+zeroed in place, section count and `e_shstrndx` left standing), no section names
+code and every "does this image have sections" test downstream saw sections that
+held none, so discovery returned nothing where the same image with no table at all
+was discovered from its executable `PT_LOAD` segments. The table is cleared as above
+(`typeless_reason`), with the note "all N section headers are SHT_NULL". A table with
+even one typed header is kept verbatim. Pinned by `elf_shdr/tests.rs
+(all_null_section_headers_are_cleared_like_a_missing_table)` and the CLI test
+`elf_blank_section_table.rs`.
+
 (unlace) **A PE DOS header whose `e_magic` is not `MZ` is repaired, not fatal**
 (`crates/unlace-analysis/src/loader/pe_dosmagic.rs
 (tolerate_corrupt_dos_magic)`). The DOS header's only load-bearing fields are

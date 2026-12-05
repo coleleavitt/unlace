@@ -45,6 +45,11 @@ Discovery then works from the executable `PT_LOAD` segments, so `functions`,
 but its load segments are a decompressor stub, and the zero-discovery diagnostic
 pointing at `unlace unpack` is the more useful answer.
 
+A section table whose every header is `SHT_NULL` (the table zeroed in place, count and
+`e_shstrndx` still standing) is dropped the same way, because no section then names code:
+`[unlace] ELF section table unusable (all 7 section headers are SHT_NULL, so no section
+names code); continuing from the program headers (entry …)`.
+
 A PE whose **data-directory count does not fit its own optional header** is loaded
 anyway, from the directories that are really there. `NumberOfRvaAndSizes` is
 declared separately from the room `SizeOfOptionalHeader` leaves for the array;

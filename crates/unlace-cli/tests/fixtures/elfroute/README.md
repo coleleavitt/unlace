@@ -21,3 +21,8 @@
   then `ptxas -c -arch=sm_80 -O3` (CUDA 13).
 - `sm80_strlen.o`: `clang --target=nvptx64 -march=sm_80 -O2 -fno-builtin -S sm80_strlen.c` (LLVM 22),
   then `ptxas -c -arch=sm_80` (CUDA 13.4): the `retindexuse` default on SASS (#865).
+
+- `riscv64_stripped.elf` (#1825): a three-function `t.c` (`_start` calling `f` calling `g`, `volatile` result)
+  built with `clang --target=riscv64-unknown-elf -march=rv64gc -O2 -mno-relax -ffreestanding -nostdlib
+  -fuse-ld=lld -static -Wl,-e,_start` (LLVM 22) and `llvm-objcopy --strip-all`. `elf_blank_section_table.rs`
+  zeroes its section header table in place.

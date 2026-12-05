@@ -161,7 +161,9 @@ pub fn tolerate_unusable_section_table(bytes: Vec<u8>) -> (Vec<u8>, Option<Strin
     let Some((layout, le)) = elf_layout(&bytes) else {
         return (bytes, None);
     };
-    let Some(reason) = unusable_reason(&bytes, layout, le) else {
+    let Some(reason) =
+        unusable_reason(&bytes, layout, le).or_else(|| typeless_reason(&bytes, layout, le))
+    else {
         return (bytes, None);
     };
 
@@ -264,6 +266,52 @@ fn unusable_reason(bytes: &[u8], layout: &HeaderLayout, le: bool) -> Option<Stri
         ));
     }
     None
+}
+
+/// A table `object` accepts but that describes nothing: every header after
+/// section 0 is `SHT_NULL`, which is what zeroing the table in place leaves (the
+/// section names and types are gone, the program headers are not). Every
+/// downstream "does this image have sections" test then sees sections that name
+/// no code, finds no `SHF_EXECINSTR` and discovers nothing, where the same image
+/// with the table removed is discovered from its executable `PT_LOAD` segments.
+/// So it is treated as the same thing: no section table.
+///
+/// Only called on a table [`unusable_reason`] already bounds-checked. A table
+/// with a single real header (a lone `.shstrtab`, a stripped section) is kept.
+fn typeless_reason(bytes: &[u8], layout: &HeaderLayout, le: bool) -> Option<String> {
+    let shoff = read_uint(bytes, layout.shoff, layout.shoff_width, le);
+    if shoff == 0 {
+        return None;
+    }
+    let mut shnum = read_uint(bytes, layout.shnum, 2, le);
+    if shnum == 0 {
+        shnum = read_uint(
+            bytes,
+            (shoff as usize).checked_add(layout.sh_size)?,
+            layout.sh_size_width,
+            le,
+        );
+    }
+    // Section 0 is the null header by definition; a table of only that one
+    // already presents no sections.
+    if shnum < 2 {
+        return None;
+    }
+    let first = (shoff as usize).checked_add(layout.entsize as usize)?;
+    for index in 0..(shnum - 1) {
+        let header = first.checked_add((index as usize).checked_mul(layout.entsize as usize)?)?;
+        if bytes.len() < header.checked_add(layout.entsize as usize)? {
+            return None;
+        }
+        // The `sh_type` word sits 4 bytes into a section header in both classes.
+        if read_uint(bytes, header + 4, 4, le) != 0 {
+            return None;
+        }
+    }
+    Some(format!(
+        "all {} section headers are SHT_NULL, so no section names code",
+        shnum - 1
+    ))
 }
 
 fn read_uint(bytes: &[u8], off: usize, width: usize, le: bool) -> u64 {

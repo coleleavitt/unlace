@@ -114,6 +114,62 @@ fn out_of_range_section_table_is_cleared_and_program_headers_survive() {
     );
 }
 
+/// The repro of #1825: every section header zeroed in place (a stripped
+/// firmware image whose table was blanked). `object` accepts it, but no section
+/// then names code, so discovery found nothing; the same image with no table at
+/// all was discovered from its `PT_LOAD`. A blanked table is that same image.
+#[test]
+fn all_null_section_headers_are_cleared_like_a_missing_table() {
+    const SHOFF: usize = 84;
+    let blanked = elf32(|b| {
+        // Section 1 was a real section; the blanking zeroes its whole header.
+        b[48..50].copy_from_slice(&8u16.to_le_bytes()); // e_shnum = 8
+        b.resize(SHOFF + 8 * 40, 0);
+        b[SHOFF + 40..].fill(0); // every header after section 0, and the old string table
+    });
+    assert!(
+        object::File::parse(blanked.as_slice()).is_ok(),
+        "object accepts a table of SHT_NULL headers, which is why nothing repaired it"
+    );
+    assert!(
+        object::File::parse(blanked.as_slice())
+            .unwrap()
+            .sections()
+            .next()
+            .is_some(),
+        "fixture presents sections that name nothing"
+    );
+
+    let (out, note) = tolerate_unusable_section_table(blanked);
+    let note = note.expect("the repair must say the table was ignored");
+    assert!(
+        note.contains("all 7 section headers are SHT_NULL"),
+        "note should name the cause: {note}"
+    );
+    assert!(note.contains("0x8048054"), "note keeps the entry: {note}");
+    let file = object::File::parse(out.as_slice()).expect("repaired image parses");
+    assert_eq!(
+        file.sections().count(),
+        0,
+        "the blank table is gone, as for a missing one"
+    );
+    assert_eq!(file.segments().count(), 1, "the PT_LOAD map is intact");
+}
+
+/// One typed header is a section table with information in it, however little:
+/// it must come back verbatim.
+#[test]
+fn a_table_with_one_typed_header_is_kept() {
+    const SHOFF: usize = 84;
+    let bytes = elf32(|b| {
+        b[48..50].copy_from_slice(&8u16.to_le_bytes());
+        b.resize(b.len().max(SHOFF + 8 * 40), 0);
+    });
+    let (out, note) = tolerate_unusable_section_table(bytes.clone());
+    assert_eq!(out, bytes);
+    assert!(note.is_none(), "{note:?}");
+}
+
 /// A section table whose name-string index was zeroed in place: `object` refuses
 /// the whole file over a name table nothing in the decompiler reads.
 #[test]

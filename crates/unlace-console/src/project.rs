@@ -2448,8 +2448,17 @@ fn names_any_type_in(results: &[FuncResult], names: &[String]) -> bool {
 /// `<name>.c`: the header include + the exact `decompile-all` concatenated-C
 /// rendering (`render_c` — `// Function: <name> @ <addr>` blocks, failures as
 /// `(error: …)` comments).
+///
+/// Machine integer arithmetic wraps. GCC folds a signed comparison that only an
+/// overflow could make true (`a + 2 < a`, `a * c == k`) even at -O0, so the
+/// bodies ask for wrapping semantics. The pragma follows the include and sits in
+/// the `.c` rather than the header: a declaration after it gets the attribute,
+/// and one that follows a definition of the same name made without it is an error.
 pub fn build_c(file_name: &str, results: &[FuncResult]) -> String {
-    format!("#include \"{file_name}.h\"\n\n{}", render_c(results))
+    format!(
+        "#include \"{file_name}.h\"\n#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC optimize (\"wrapv\")\n#endif\n\n{}",
+        render_c(results)
+    )
 }
 
 // --- dat_ collection ------------------------------------------------------

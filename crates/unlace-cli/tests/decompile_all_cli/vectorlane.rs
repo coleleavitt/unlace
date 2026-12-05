@@ -1,5 +1,5 @@
 //! A vector kept as bytes is read lane by lane through the pcode helper macros,
-//! and the recompile prelude asks GCC for wrapping signed arithmetic.
+//! and the project source asks GCC for wrapping signed arithmetic.
 
 use super::*;
 
@@ -71,9 +71,14 @@ fn lanes_of_a_byte_array_vector_and_wrapping_compares_recompile_to_the_same_outp
     ]);
     assert!(ok, "unlace decompile-project failed: {stderr}");
     let header = std::fs::read_to_string(dir.join("proj/foo.o.h")).unwrap();
+    let body = std::fs::read_to_string(dir.join("proj/foo.o.c")).unwrap();
     assert!(
-        header.contains("#pragma GCC optimize (\"wrapv\")"),
-        "no wrapv in the prelude"
+        body.contains("#pragma GCC optimize (\"wrapv\")"),
+        "no wrapv in the project source"
+    );
+    assert!(
+        !header.contains("#pragma GCC optimize"),
+        "the pragma is in the header, where it follows other definitions"
     );
     assert!(
         header.contains("unlace_bytes16"),

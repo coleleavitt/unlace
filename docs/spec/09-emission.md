@@ -4716,11 +4716,15 @@ the `rdx:rax` pair ends `return *(unsigned __int128 *)v1;`, `SUB168(x,8)`
 reads one), which a struct cannot hold, so with the struct no such body
 compiled (tools/semantic `noreturn.checked_div`, `conversions.mul_hi`).
 
-The prelude also asks GCC for wrapping signed arithmetic (`#pragma GCC optimize
-("wrapv")`, under `__GNUC__` and not `__clang__`): machine integer arithmetic
-wraps, and GCC folds a signed comparison only an overflow could make true
-(`a0 + 2 < a0`, `a0 * c == k`, `0 <= abs(x)`) to a constant even at -O0, so
-gcc torture's pr55137, pr56899 and pr23047 aborted after recompilation.
+The project `.c` asks GCC for wrapping signed arithmetic (`#pragma GCC optimize
+("wrapv")` after its `#include`, under `__GNUC__` and not `__clang__`; `project.rs
+(build_c)`): machine integer arithmetic wraps, and GCC folds a signed comparison
+only an overflow could make true (`a0 + 2 < a0`, `a0 * c == k`, `0 <= abs(x)`) to a
+constant even at -O0, so gcc torture's pr55137, pr56899 and pr23047 aborted after
+recompilation. The pragma is in the `.c`, not the header: a declaration after it
+gets the `optimize` attribute, and one that follows a definition of the same name
+made without it (a driver that defines `consume` before including the project)
+is an error under `-Werror=attributes`.
 
 The prelude also gives meaning to the names a body prints that C does not
 declare: `alloca(n)` (the stack-allocation builtin) is `__builtin_alloca(n)`,

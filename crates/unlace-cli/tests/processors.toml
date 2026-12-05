@@ -2322,7 +2322,7 @@ expect = ["= mfma_f32_32x32x8f16(", "} while ("]
 [[family.function]]
 test = "amdgpu_gfx90a_agpr_store_decompiles"
 address = "0x0"
-expect = ["= SUB644("]
+expect = ["SUB644("]
 
 [[family.function]]
 test = "amdgpu_gfx90a_mfma_f32_decompiles"

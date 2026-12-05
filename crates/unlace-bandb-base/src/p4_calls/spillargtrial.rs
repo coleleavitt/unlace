@@ -353,10 +353,26 @@ pub fn store_is_caller_save_spill(
         .unlace_options
         .get::<crate::spillargtrial::SpillArgTrial>()
         .0;
+    let sse = if level <= LEVEL_OFF {
+        sse_argument_register(data, vn)
+    } else {
+        None
+    };
+    if std::env::var_os("UNLACE_RETREC_TRACE").is_some() {
+        eprintln!(
+            "spill {} vn {:?} sse {:?} reads {:?}",
+            data.get_name(),
+            vn,
+            sse.as_ref().map(|(a, s)| (a.get_offset(), *s)),
+            sse.as_ref().map(|(a, s)| (data.hooks().spillargtrial_callee_reads_register)(
+                data, call, a, *s
+            ))
+        );
+    }
     let level = if level <= LEVEL_OFF
-        && sse_argument_register(data, vn)
-            .is_some_and(|(a, size)| (data.hooks().spillargtrial_callee_reads_register)(data, call, &a, size))
-    {
+        && sse.is_some_and(|(a, size)| {
+            (data.hooks().spillargtrial_callee_reads_register)(data, call, &a, size)
+        }) {
         LEVEL_RELOAD
     } else {
         level

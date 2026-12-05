@@ -85,7 +85,7 @@ literal = 'sendto(a0,&v3,0x28,0,(sockaddr *)&v2,0x10);'
 [[match]]
 name = 'SOCKFAMILY #7: off, the port is stored into sa_data a byte at a time in both functions'
 count = 2
-literal = '.sa_data[1] = SUB21(v1,1);'
+literal = '.sa_data[1] = (char)SUB21(v1,1);'
 
 [[match]]
 name = 'SOCKFAMILY #8: off, the IPv4 address is split into four shifted bytes'

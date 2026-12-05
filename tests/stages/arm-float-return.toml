@@ -151,7 +151,7 @@ literal = 'unsigned int fixed(void)'
 [[match]]
 name = 'armfloatreturn #4: off cuts the double that scale returns to its low word'
 count = 1
-literal = 'return SUB84(v1 * 1.5,0);'
+literal = 'return (int4)SUB84(v1 * 1.5,0);'
 
 [[match]]
 name = 'armfloatreturn #5: on returns the whole double and takes the d0 parameter'

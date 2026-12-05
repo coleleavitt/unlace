@@ -114,7 +114,7 @@ regex = 'SUB[0-9][0-9]\('
 [[match]]
 name = 'subright #7: the rule-off pass pins the pre-fix truncation rendering'
 count = 1
-literal = '*a0 = SUB41(a1,3);'
+literal = '*a0 = (char)SUB41(a1,3);'
 
 [[match]]
 name = 'subright #8: the rule-off pass pins the pre-fix un-lumped rendering'

@@ -113,7 +113,7 @@ literal = 'v3 = CFStringFindWithOptions(a0,a1,a2,a3,4,&v2);'
 [[match]]
 name = 'SDKPROTOS #4: without headers a two-word struct return is an integer pair'
 count = 1
-literal = 'return SUB168(v1,0) + SUB168(v1,8);'
+literal = 'return (int8)SUB168(v1,0) + (int8)SUB168(v1,8);'
 
 [[match]]
 name = 'SDKPROTOS #5: with headers the callee takes the string'

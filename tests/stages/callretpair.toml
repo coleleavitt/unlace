@@ -78,7 +78,7 @@ literal = 'v1 = read_value(a0,a1,0x10,1);'
 [[match]]
 name = 'CALLRETPAIR #3: both halves are SUBPIECEs of the call output instead of locals with no definition'
 count = 1
-literal = 'return *SUB168(v1,0) + SUB168(v1,8);'
+literal = 'return *SUB168(v1,0) + (int8)SUB168(v1,8);'
 
 [[match]]
 name = 'CALLRETPAIR #4: no unassigned rdx local survives, in the pair or in the control'

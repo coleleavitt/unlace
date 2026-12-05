@@ -86,14 +86,14 @@ commands = [
 [[match]]
 name = "GH275 #1: default (spillargtrial off) drops the first call's second argument to the caller-save spill"
 count = 1
-regex = 'atan2\(SUB168\(v[0-9]+\._0_16_,0\)\);'
+regex = 'atan2\(\(\(union \{ unsigned long long from; double to; \}\)\{ \.from = SUB168\(v[0-9]+\._0_16_,0\) \}\)\.to\);'
 
 [[match]]
 name = "GH275 #2: spillargtrial reload recovers the first call's second argument"
 count = 1
-regex = 'atan2\(SUB168\(v[0-9]+\._0_16_,0\),SUB164\(v[0-9]+\._0_16_,8\)\);'
+regex = 'atan2\(\(\(union \{ unsigned long long from; double to; \}\)\{ \.from = SUB168\(v[0-9]+\._0_16_,0\) \}\)\.to,\(\(union \{ unsigned int from; float to; \}\)\{ \.from = SUB164\(v[0-9]+\._0_16_,8\) \}\)\.to\);'
 
 [[match]]
 name = "GH275 #3: wide-slice reduction binds the second call's argument directly in both passes"
 count = 2
-regex = 'atan2\(v[0-9]+,SUB164\(v[0-9]+\._0_16_,8\)\)'
+regex = 'atan2\(v[0-9]+,\(\(union \{ unsigned int from; float to; \}\)\{ \.from = SUB164\(v[0-9]+\._0_16_,8\) \}\)\.to\)'

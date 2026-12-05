@@ -557,12 +557,12 @@ literal = 'void f_conv(int4 a0)'
 [[match]]
 name = 'FMTSTATIC #11: ARM hard-float prints the converted value'
 count = 3
-literal = '__printf_chk(2,"x=%f\n",SUB84((float8)(int8)a0,0)'
+literal = '__printf_chk(2,"x=%f\n",(int4)SUB84((float8)(int8)a0,0)'
 
 [[match]]
 name = 'FMTSTATIC #12: ARM hard-float prints a + b, not d0'
 count = 3
-regex = '__printf_chk\(2,"sum=%f a=%f\\n",SUB84\((v1 \+ v2|v2 \+ v3),0\)'
+regex = '__printf_chk\(2,"sum=%f a=%f\\n",\(int4\)SUB84\((v1 \+ v2|v2 \+ v3),0\)'
 
 [[match]]
 name = 'FMTSTATIC #13: full still types an ARM integer-only site'

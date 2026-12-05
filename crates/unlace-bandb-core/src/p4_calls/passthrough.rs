@@ -1026,6 +1026,9 @@ fn call_leaves_alone(
     };
     let fc = data.get_call_specs(idx);
     let entry = fc.get_entry_address();
+    if std::env::var_os("W2DBG").is_some() {
+        eprintln!("[w2dbg] call_leaves_alone self={} probe={} proves={:?} plt={}", entry == data.get_address(), data.unlace_callee_ret_writes(entry).is_some(), data.unlace_callee_ret_writes(entry).map(|w| w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size)), fc.plt_stub().is_some());
+    }
     !entry.is_invalid()
         && fc.plt_stub().is_none()
         && data.unlace_callee_ret_writes(entry).is_some_and(|w| {

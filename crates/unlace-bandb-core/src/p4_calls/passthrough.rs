@@ -1040,21 +1040,20 @@ fn call_leaves_alone(
 /// probe of its entry, which reads the call through) never writes
 /// `addr:size`?
 fn self_call_leaves_alone(data: &Funcdata, call: OpId, addr: &Address, size: int4) -> bool {
-    let Some(target) = data
+    let own = data.get_address();
+    let Some(dest) = data
         .obank()
         .get(call)
+        .filter(|o| o.code() == OpCode::CPUI_CALL)
         .and_then(|o| o.get_in(0))
         .and_then(|v| data.vbank().get(v))
-        .map(|v| v.get_addr().clone())
     else {
         return false;
     };
-    let r = target == *data.get_address()
+    dest.get_offset() == own.get_offset()
         && data
-            .unlace_callee_ret_writes(&target)
-            .is_some_and(|w| w.proves_untouched(addr, size));
-    if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] self_call_leaves_alone off={:?} -> {} (target is self: {}, probe: {})", addr.get_offset(), r, target == *data.get_address(), data.unlace_callee_ret_writes(&target).is_some()); }
-    r
+            .unlace_callee_ret_writes(own)
+            .is_some_and(|w| w.proves_untouched(addr, size))
 }
 
 /// The function's own incoming Varnode at `addr:size`, if it is still unread

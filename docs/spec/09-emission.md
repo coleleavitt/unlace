@@ -2743,7 +2743,28 @@ in 256-bit arithmetic over constants, `INT_ZEXT`s, constant `INT_LEFT`s and `INT
 descending only through implied Varnodes (a named variable stops it), each result masked to
 its Varnode's size; when the whole tree is constant, the hexadecimal literal is pushed as one
 constant atom in place of the tree. `PIECE` is not folded: a two-word `CONCAT` of constants
-is a Go or Swift pair, which keeps its form (the stage corpus pins those).
+is a Go or Swift pair, which keeps its form (the stage corpus pins those). In C a literal
+above `unsigned long long` is no literal, so a value of up to 128 bits prints as
+`((unsigned __int128)0x<hi> << 0x40)`, or `(((unsigned __int128)0x<hi> << 0x40) | 0x<lo>)`
+when the low half is not zero; a value that fits 64 bits keeps the plain literal, and a wider
+one (an EVM word) the hexadecimal literal.
+
+(unlace) A size no C integer has (3, 5, 6, 7 and 9 to 15 bytes) is spelled by the recompile
+prelude as the next larger integer (`undefined7` is an 8-byte `unsigned long long`), so in
+C output a cast to or from one converts nothing at that width: `(long)(undefined7)x >> 0x37`
+zero-extends eight bytes of `x`, where the lifted `SEXT78(SUB87(x,1)) >> 0x37` takes the sign of
+bit 55. In C, `op_int_zext_ir` and `op_int_sext_ir` print an extension whose operand has such a
+size as the `ZEXTab`/`SEXTab` helper macro, which reads its operand at its own width, and
+`op_subpiece_ir` prints a SUBPIECE whose output has such a size as `SUBab` unless a `CONCATab`
+reads it (the macro masks its operands itself, and the stage corpus pins that short form).
+
+(unlace) A ten-byte x87 `long double` and the `undefined10` that holds its bits are one value in
+two types, so a CAST or COPY between them (`bitcast.rs` `storage_transfer`, size 10) prints as
+`unlace_ldouble_bits(x)` or `unlace_bits_ldouble(x)`, the prelude helpers that copy the ten bytes
+(the six bytes above them are zero on the way to the integer, and ignored on the way back),
+where the cast printed `(unsigned short)((undefined10)a6 >> 0x40)`, a conversion of the value.
+`UNLACE_BITS` reads a `long double` through the same helper, so `SUB108(x,0)` and `CONCAT28(h,l)`
+of one take its bits. Without `unsigned __int128` a `long double` is read as it was.
 
 (unlace `selectmul`, default on) A select the lifter wrote as arithmetic prints as C's
 conditional operator (`crates/unlace-emit/src/p9_emit/selectmul.rs`). SLEIGH has no

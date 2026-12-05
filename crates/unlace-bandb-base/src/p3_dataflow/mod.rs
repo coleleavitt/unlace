@@ -39,6 +39,7 @@ pub mod loopcounterstore;
 pub mod maskjoin;
 pub mod mba; // (unlace `mba`) linear mixed boolean-arithmetic simplification
 pub mod mbaoracle; // (unlace) value fingerprints for the planned simplest-form MBA oracle (#1136)
+pub mod mbasat; // (unlace) wide-input decision procedure for MBA candidates, unwired (#1779)
 pub mod memoryguard;
 pub mod minmax;
 pub mod mulblob; // (unlace) keep a widened multiply operand a value, not an aggregate

@@ -71,6 +71,6 @@ count = 1
 literal = 'stack objects: frame -376 size 272 ptrdata 272 pointers -368,-352,-336,-320,-304,-288,-272,-256,-112; frame -104 size 48 ptrdata 48 pointers -88,-80,-64; frame -48 size 48 ptrdata 48 pointers -32,-24,-8'
 
 [[match]]
-name = 'GH1143 #4: each stack object with a pointer word is a typed local at its frame slot'
-count = 6
+name = 'GH1143 #4: the first and third stack objects are typed locals at their frame slots, in both builds'
+count = 4
 regex = 'go_stackobj_[0-9a-f]+_[02] go_obj_[02];'

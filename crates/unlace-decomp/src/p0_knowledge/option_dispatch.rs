@@ -290,6 +290,7 @@ unlace_options! { self, p1;
     "straightenpairs" => registered!(crate::straightenpairs::StraightenPairs),
     "registerpairs" => registered!(crate::registerpairs::RegisterPairs),
     "retindexuse" => registered!(crate::retindexuse::RetIndexUse),
+    "retshareduse" => registered!(crate::retshareduse::RetSharedUse),
     "carryuse" => registered!(crate::carryuse::CarryUse),
     "narrowret" => registered!(crate::narrowret::NarrowRet),
     "regsigned" => registered!(crate::regnarrow::NarrowSigned),

@@ -4363,6 +4363,25 @@ tier = "transform"
 symptoms = "a strlen-like loop function prints void and its counter is declared with the return register's storage|a search loop that returns its index prints void on BPF or SASS"
 
 [[settable]]
+option = "retshareduse"
+values = "off|branch|on"
+default = "off"
+destructive = false
+phase = "P4"
+subphase = "output-prototype"
+strength = "HARD"
+rewind = "P4"
+issue = "w2-datasets"
+summary = "Keep a RETURN trial whose value the function also branches on, indexes with or stores. Funcdata::onlyOpUse (funcdata_varnode.cc:1851) refuses a return-register trial when any branch, LOAD or STORE is reached through the value, taking the register for a scratch value. Optimized code returns such values: a counter compared to end its loop and then returned, a running maximum compared at every step, a value loaded, incremented and stored back (return a[3]++;). Each prints void with its result dropped. branch lets a CBRANCH that tests the value stand; on also lets a LOAD or STORE read it. Only a RETURN trial is scored so; an argument trial and a value that reaches a CALL keep every refusal."
+use_when = "Turn it on when functions that return a loop counter, a running extremum or a loaded-and-updated value print void: the oracle cases lost their return value, so a caller reads garbage. The price is a void function whose scratch register survives to the RETURN printing a return value nothing reads."
+example = "option retshareduse on"
+source_decompiler = "unlace"
+inspiration = "mbpp and exebench exec failures: int functions whose loop counter or running maximum is also compared print void; upstream Funcdata::onlyOpUse (funcdata_varnode.cc:1851)"
+change_kind = "new-analysis"
+tier = "transform"
+symptoms = "a function that returns the maximum of an array prints void and the running maximum is a local|a function that counts until a sentinel prints void and its counter is a local|a function that returns the old value of a field it increments prints void"
+
+[[settable]]
 option = "carryuse"
 values = "on|off"
 default = "on"

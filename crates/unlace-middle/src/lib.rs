@@ -42,6 +42,7 @@ pub fn provide_all(slots: &mut crate::passhooks::UnlaceHookSlots) {
     crate::revisitrefine::provide(slots);
     crate::calloverlap::provide(slots);
     crate::retindexuse::provide(slots);
+    crate::retshareduse::provide(slots);
     crate::carryuse::provide(slots);
     crate::modelrules::provide(slots);
 }

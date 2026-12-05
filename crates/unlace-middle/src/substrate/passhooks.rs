@@ -170,6 +170,8 @@ declare_hooks! {
     exclusivearguse_access_cannot_reach_call: fn(&Funcdata, OpId, OpId, VarnodeId) -> bool;
     /// `retindexuse::index_only_load`.
     retindexuse_index_only_load: fn(&Funcdata, OpId, OpId, VarnodeId) -> bool;
+    /// `retshareduse::shared_use`.
+    retshareduse_shared_use: fn(&Funcdata, OpId, OpId, VarnodeId) -> bool;
     /// `carryuse::carry_test`.
     carryuse_carry_test: fn(&Funcdata, OpId, OpId, VarnodeId) -> bool;
     /// `exclusivecallret::applies`.

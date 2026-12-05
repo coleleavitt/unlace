@@ -2634,7 +2634,10 @@ impl Funcdata {
                 }
                 match code {
                     OpCode::CPUI_BRANCH | OpCode::CPUI_CBRANCH | OpCode::CPUI_BRANCHIND => {
-                        res = false;
+                        // (unlace) `retshareduse`: see [`crate::p4_calls::retshareduse`].
+                        if !(self.hooks().retshareduse_shared_use)(self, opmatch, op, vn) {
+                            res = false;
+                        }
                     }
                     OpCode::CPUI_LOAD => {
                         // (unlace) `exclusivearguse` — a dereference on a path that
@@ -2653,6 +2656,10 @@ impl Funcdata {
                         if (self.hooks().retindexuse_index_only_load)(self, opmatch, op, vn) {
                             continue;
                         }
+                        // (unlace) `retshareduse`: see [`crate::p4_calls::retshareduse`].
+                        if (self.hooks().retshareduse_shared_use)(self, opmatch, op, vn) {
+                            continue;
+                        }
                         res = false;
                     }
                     OpCode::CPUI_STORE => {
@@ -2665,6 +2672,9 @@ impl Funcdata {
                         if (self.hooks().exclusivearguse_access_cannot_reach_call)(
                             self, opmatch, op, vn,
                         ) {
+                            continue;
+                        }
+                        if (self.hooks().retshareduse_shared_use)(self, opmatch, op, vn) {
                             continue;
                         }
                         if !(self.hooks().spillargtrial_store_is_caller_save_spill)(self, op, vn) {

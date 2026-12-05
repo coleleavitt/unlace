@@ -97,6 +97,9 @@ use crate::varnode::varnode_flags;
 /// reaches 100k guards and triples a whole firmware decompile, and at 2048 the
 /// guards still cost that firmware 6% of its time.
 pub const GLOBAL_STORE_BUDGET: usize = 1024;
+/// (unlace `escapedstores`) The most INDIRECTs one function spends on frame ranges
+/// an unresolved STORE may reach.
+pub const ESCAPED_STORE_BUDGET: usize = 2048;
 
 /// How many global LOAD guard `COPY`s one heritage pass builds before it stops
 /// guarding further ranges.
@@ -1000,6 +1003,9 @@ pub struct Heritage {
     /// (unlace `indexaliasguard global`) The global STORE guards built for this
     /// function so far.
     global_store_guards: usize,
+    /// (unlace `escapedstores`) The INDIRECTs built so far for a frame range an
+    /// unresolved STORE may reach.
+    escaped_store_guards: usize,
     /// (unlace `indexaliasguard global`) This pass's live STOREs into one space,
     /// keyed by the space's index.
     global_stores: Option<(int4, Vec<crate::context::OpId>)>,
@@ -1069,6 +1075,7 @@ impl Heritage {
             store_frame_unresolved: None,
             store_frame_guarded: false,
             global_store_guards: 0,
+            escaped_store_guards: 0,
             global_stores: None,
             global_store_ranges: Vec::new(),
             global_load_guards: 0,
@@ -1248,6 +1255,7 @@ impl Heritage {
         self.merge.clear();
         self.clear_info_list();
         self.global_store_guards = 0;
+        self.escaped_store_guards = 0;
         self.global_store_ranges.clear();
         self.partial_global_loads.clear();
         self.load_reads.clear();
@@ -1833,6 +1841,9 @@ impl Heritage {
                 Vec::new()
             };
             if high_ptr_possible && level < LEVEL_FULL && !stack_effects {
+                if add_indirects {
+                    self.guard_escaped_stores(fd, addr, size, write, &mut guarded_stores);
+                }
                 if guard_stack_indexed {
                     self.guard_indexed_stores(fd, addr, size, write, &mut guarded_stores);
                 } else if add_indirects {
@@ -3561,6 +3572,94 @@ impl Heritage {
             self.indexed_store_guards.push((indop, store));
             fd.note_indexed_guard_store(store, indop);
             guarded.push(store);
+        }
+    }
+
+    /// (unlace `escapedstores`) A frame range whose address reaches code (a call
+    /// argument, a stored pointer) can be written by any STORE through a pointer
+    /// the function reloaded from memory. Each such STORE keeps an INDIRECT on the
+    /// range, so a value stored to it before the STORE is not read back as the
+    /// constant it was (`x = 10; *p = 1; return x;` with `p` pointing at `x`). A
+    /// STORE through the stack pointer plus a constant, or through a constant
+    /// address, cannot reach the range this way and is not guarded; neither is a
+    /// range no pointer reaches.
+    fn guard_escaped_stores(
+        &mut self,
+        fd: &mut crate::funcdata::Funcdata,
+        addr: &Address,
+        size: int4,
+        write: &mut Vec<crate::context::VarnodeId>,
+        guarded: &mut Vec<crate::context::OpId>,
+    ) {
+        use crate::op::pcodeop_flags;
+        use unlace_num::opcodes::OpCode;
+
+        let Some(spc) = addr.get_space().cloned() else {
+            return;
+        };
+        let is_stack = fd
+            .get_arch()
+            .manage()
+            .get_stack_space()
+            .is_some_and(|stack| Rc::ptr_eq(&spc, stack));
+        let Some(container) = spc.get_contain().cloned() else {
+            return;
+        };
+        if !is_stack || self.escaped_store_guards >= ESCAPED_STORE_BUDGET || self.deadline_passed()
+        {
+            return;
+        }
+        let stores: Vec<crate::context::OpId> = fd
+            .obank()
+            .iter_code(OpCode::CPUI_STORE)
+            .filter(|&op| {
+                !guarded.contains(&op)
+                    && fd.obank().get(op).is_some_and(|o| {
+                        !o.is_dead()
+                            && o.code() == OpCode::CPUI_STORE
+                            && !o.uses_spacebase_ptr()
+                            && o.get_in(0)
+                                .and_then(|v| store_space_from_const(fd, v))
+                                .is_some_and(|s| Rc::ptr_eq(&s, &container))
+                    })
+                    && (fd.hooks().stackeffects_unresolved_store)(fd, op)
+            })
+            .collect();
+        if stores.is_empty() {
+            return;
+        }
+        if self.protostack_alias.is_none() {
+            self.protostack_alias = Some((fd.hooks().build_alias_checker_deferred)(fd));
+        }
+        let escaped = match self.protostack_alias.as_mut().and_then(|c| c.as_mut()) {
+            Some(checker) => (fd.hooks().stack_slot_aliased)(fd, checker, &spc, addr.get_offset()),
+            None => false,
+        };
+        if !escaped {
+            return;
+        }
+        for op in stores {
+            if self.escaped_store_guards >= ESCAPED_STORE_BUDGET {
+                break;
+            }
+            let indop = (fd.hooks().renamereads_new_indirect)(
+                fd,
+                op,
+                addr,
+                size,
+                pcodeop_flags::indirect_store,
+                &mut self.rename_reads,
+                &mut self.guard_iops,
+            );
+            self.escaped_store_guards += 1;
+            guarded.push(op);
+            let Some(out) = fd.obank().get(indop).and_then(|o| o.get_out()) else {
+                continue;
+            };
+            if let Some(v) = fd.vbank_mut().get_mut(out) {
+                v.set_active_heritage();
+            }
+            write.push(out);
         }
     }
 

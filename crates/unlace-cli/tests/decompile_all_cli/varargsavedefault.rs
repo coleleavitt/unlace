@@ -26,7 +26,10 @@ int main(void) { printf("%ld %g\n", sum3(1, 2L, 3L, 4L), dsum2(1, 0.5, 0.25)); r
 /// area the compiler already knows: `sum3` printed `long sum3(int a0)` reading
 /// three uninitialized locals, and `dsum2` the register arguments as
 /// `(double a0,double a1,int a2)`. The function is variadic, starts a
-/// `va_list`, and reads the save area through it.
+/// `va_list`, and reads the save area through it. clang `-O0` tests `al` before
+/// it spills the integer registers (the spills sit in the block after the
+/// vector spills), which the old match, spills in the entry block, did not
+/// see: `sum3` printed `void sum3(void)` over uninitialized slots.
 #[test]
 fn inlined_va_args_read_the_save_area_of_a_started_va_list() {
     if !cfg!(target_arch = "x86_64") {
@@ -37,7 +40,7 @@ fn inlined_va_args_read_the_save_area_of_a_started_va_list() {
     let src = dir.join("va.c");
     std::fs::write(&src, SOURCE).unwrap();
     let sp = specs();
-    for (cc, opt) in [("gcc", "-O0"), ("clang", "-O1")] {
+    for (cc, opt) in [("gcc", "-O0"), ("clang", "-O0"), ("clang", "-O1")] {
         if process::optional_output(Command::new(cc).arg("--version")).is_none() {
             continue;
         }

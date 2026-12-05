@@ -50,6 +50,7 @@ mod ssefloatarg;
 mod ssefloatparam;
 mod te_image;
 mod truthreturn;
+mod vaaponly;
 mod valisttype;
 mod varargsavedefault;
 mod watchdog;

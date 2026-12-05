@@ -120,13 +120,23 @@ impl RuleLoadPhi {
         slot: int4,
         pred: crate::context::BlockId,
     ) -> Option<Read> {
+        let why = |msg: &str| {
+            if trace() {
+                eprintln!("loadphi: input {slot}: {msg}");
+            }
+        };
         let vn = data.obank().get(phi)?.get_in(slot)?;
-        let load = def_of(data, vn, OpCode::CPUI_LOAD)?;
+        let Some(load) = def_of(data, vn, OpCode::CPUI_LOAD) else {
+            why("not defined by a LOAD");
+            return None;
+        };
         if data.descend_snapshot(vn) != [phi] {
+            why("the loaded value has another reader");
             return None;
         }
         let lo = data.obank().get(load)?;
         if lo.get_parent() != Some(pred) {
+            why("the LOAD is not in the predecessor block");
             return None;
         }
         let ptr = lo.get_in(1)?;
@@ -137,10 +147,15 @@ impl RuleLoadPhi {
             .iter()
             .any(|&o| data.obank().get(o).is_none_or(|o| side_effect(o.code())))
         {
+            why("a memory operation follows the LOAD");
             return None;
         }
-        let ptradd = def_of(data, ptr, OpCode::CPUI_PTRADD)?;
+        let Some(ptradd) = def_of(data, ptr, OpCode::CPUI_PTRADD) else {
+            why("the address is not a PTRADD");
+            return None;
+        };
         if data.descend_snapshot(ptr) != [load] {
+            why("the address has another reader");
             return None;
         }
         let po = data.obank().get(ptradd)?;

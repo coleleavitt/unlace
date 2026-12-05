@@ -40,7 +40,7 @@ pub fn is_odex(bytes: &[u8]) -> bool {
 }
 
 /// Is `bytes` a VDEX (`vdex` and a three-digit version, Android 8 and later)?
-/// Only version 027 (Android 12 and later) loads; the others are refused by
+/// Versions 006, 010, 019, 021 and 027 load; any other is refused by name by
 /// [`vdex_dex_files`] rather than misread as another container.
 pub fn is_vdex(bytes: &[u8]) -> bool {
     bytes.len() >= 12
@@ -136,28 +136,143 @@ fn bad_odex(what: &str) -> UnlaceError {
     UnlaceError::lowlevel(format!("malformed ODEX: {what}"))
 }
 
-/// The DEX files of a VDEX's DEX section: one per checksum, each starting
-/// 4-byte aligned after the previous one's `file_size`. A compact DEX file's
-/// data may lie in a section shared after the last file, so each runs to the
-/// section's end.
+/// The VDEX versions whose DEX files load, with the layout each uses:
+///
+/// * `006` (Android 8.0) and `010` (8.1): a 24-byte header (magic, version, the
+///   DEX file count, the DEX, verifier-deps and quickening byte sizes), the
+///   per-file checksums, then the DEX files back to back (4-byte aligned from `010`).
+/// * `019` (Android 9, 10) and `021` (Android 10, 11): a verifier-deps header (20 bytes;
+///   28 from `021`, which adds the boot-classpath and class-loader-context
+///   sizes), the checksums, and, when the DEX section version is `002`, a
+///   12-byte DEX section header (DEX, shared-data and quickening sizes) ahead of
+///   the files. Each file is preceded by a 4-byte quickening-table offset.
+/// * `027` (Android 12 and later): a section table ([`vdex_sectioned`]).
+///
+/// The sizes and offsets are `art/runtime/vdex_file.h` at the matching release.
+/// The quickened bytecode of the first three layouts is not decoded back to its
+/// plain form: a quickened opcode reads as an unused one.
 fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
-    let bad = |what: &str| UnlaceError::lowlevel(format!("malformed VDEX: {what}"));
     let version = bytes.get(4..7).unwrap_or_default();
-    if version != b"027" {
-        return Err(UnlaceError::lowlevel(format!(
+    match version {
+        b"006" => vdex_legacy(bytes, false),
+        b"010" => vdex_legacy(bytes, true),
+        b"019" => vdex_dex_section(bytes, 20),
+        b"021" => vdex_dex_section(bytes, 28),
+        b"027" => vdex_sectioned(bytes),
+        _ => Err(UnlaceError::lowlevel(format!(
             "Unsupported VDEX version {}",
             String::from_utf8_lossy(version)
-        )));
+        ))),
     }
-    let sections = le32(bytes, 8).ok_or_else(|| bad("truncated header"))? as usize;
+}
+
+fn bad_vdex(what: &str) -> UnlaceError {
+    UnlaceError::lowlevel(format!("malformed VDEX: {what}"))
+}
+
+/// The DEX file at `at` in a VDEX DEX region that ends at `end`: its own size from
+/// its header, and where the next file starts (4-byte aligned). The file must
+/// carry a DEX or compact DEX magic and lie inside the region.
+fn vdex_dex_at(bytes: &[u8], at: usize, end: usize) -> UnlaceResult<(usize, usize)> {
+    let file_size = le32(bytes, at.saturating_add(0x20))
+        .ok_or_else(|| bad_vdex("truncated DEX header"))? as usize;
+    if file_size < 0x70 || at.checked_add(file_size).is_none_or(|stop| stop > end) {
+        return Err(bad_vdex("DEX file past the section end"));
+    }
+    if !is_dex(&bytes[at..]) {
+        return Err(bad_vdex("DEX section entry without a DEX magic"));
+    }
+    Ok((file_size, (at + file_size + 3) & !3))
+}
+
+/// Versions `006` and `010`: the DEX files follow the checksums, one region of
+/// `dex_size` bytes.
+fn vdex_legacy(bytes: &[u8], aligned: bool) -> UnlaceResult<Vec<Vec<u8>>> {
+    let field = |at: usize| le32(bytes, at).ok_or_else(|| bad_vdex("truncated header"));
+    let count = field(8)? as usize;
+    let dex_size = field(12)? as usize;
+    let start = count
+        .checked_mul(4)
+        .and_then(|checksums| checksums.checked_add(24))
+        .ok_or_else(|| bad_vdex("checksum array past the end"))?;
+    if count == 0 || dex_size == 0 {
+        return Err(bad_vdex("no DEX section: the DEX files are in the APK"));
+    }
+    let end = start
+        .checked_add(dex_size)
+        .filter(|&e| e <= bytes.len())
+        .ok_or_else(|| bad_vdex("DEX section past the end"))?;
+    let mut files = Vec::with_capacity(count.min(bytes.len() / 0x70));
+    let mut at = start;
+    for _ in 0..count {
+        let (file_size, next) = vdex_dex_at(bytes, at, end)?;
+        files.push(bytes[at..at + file_size].to_vec());
+        at = if aligned { next } else { at + file_size };
+    }
+    Ok(files)
+}
+
+/// Versions `019` and `021`: a DEX section header after the checksums, and each
+/// DEX file after a 4-byte quickening-table offset. A compact DEX file's data may
+/// lie in the shared-data region after the files, so each file runs to the end
+/// of the section.
+fn vdex_dex_section(bytes: &[u8], header_len: usize) -> UnlaceResult<Vec<Vec<u8>>> {
+    let field = |at: usize| le32(bytes, at).ok_or_else(|| bad_vdex("truncated header"));
+    let section_version = bytes.get(8..11).unwrap_or_default();
+    match section_version {
+        b"002" => {}
+        b"000" => return Err(bad_vdex("no DEX section: the DEX files are in the APK")),
+        other => {
+            return Err(UnlaceError::lowlevel(format!(
+                "Unsupported VDEX {} DEX section version",
+                String::from_utf8_lossy(other)
+            )));
+        }
+    }
+    let count = field(12)? as usize;
+    let header = count
+        .checked_mul(4)
+        .and_then(|checksums| checksums.checked_add(header_len))
+        .ok_or_else(|| bad_vdex("checksum array past the end"))?;
+    let dex_size = field(header)? as usize;
+    let shared_size = field(header + 4)? as usize;
+    let start = header + 12;
+    let dex_end = start
+        .checked_add(dex_size)
+        .filter(|&e| e <= bytes.len())
+        .ok_or_else(|| bad_vdex("DEX section past the end"))?;
+    let end = dex_end
+        .checked_add(shared_size)
+        .filter(|&e| e <= bytes.len())
+        .ok_or_else(|| bad_vdex("shared data past the end"))?;
+    if count == 0 || dex_size == 0 {
+        return Err(bad_vdex("no DEX section: the DEX files are in the APK"));
+    }
+    let mut files = Vec::with_capacity(count.min(bytes.len() / 0x70));
+    let mut cursor = start;
+    for _ in 0..count {
+        let at = cursor
+            .checked_add(4)
+            .ok_or_else(|| bad_vdex("DEX file past the section end"))?;
+        let (_, next) = vdex_dex_at(bytes, at, dex_end)?;
+        files.push(bytes[at..end].to_vec());
+        cursor = next;
+    }
+    Ok(files)
+}
+
+/// Version `027`: the header lists its sections. A compact DEX file's data may
+/// lie in a section shared after the last file, so each runs to the section's end.
+fn vdex_sectioned(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
+    let sections = le32(bytes, 8).ok_or_else(|| bad_vdex("truncated header"))? as usize;
     let section = |kind: u32| -> UnlaceResult<Option<(usize, usize)>> {
         for k in 0..sections.min(16) {
             let at = 12 + 12 * k;
-            if le32(bytes, at).ok_or_else(|| bad("truncated section table"))? == kind {
+            if le32(bytes, at).ok_or_else(|| bad_vdex("truncated section table"))? == kind {
                 let offset =
-                    le32(bytes, at + 4).ok_or_else(|| bad("truncated section table"))? as usize;
+                    le32(bytes, at + 4).ok_or_else(|| bad_vdex("truncated section table"))? as usize;
                 let size =
-                    le32(bytes, at + 8).ok_or_else(|| bad("truncated section table"))? as usize;
+                    le32(bytes, at + 8).ok_or_else(|| bad_vdex("truncated section table"))? as usize;
                 return Ok(Some((offset, size)));
             }
         }
@@ -165,24 +280,18 @@ fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
     };
     let count = section(0)?.map_or(0, |(_, size)| size / 4);
     let Some((start, size)) = section(1)?.filter(|&(_, size)| size > 0) else {
-        return Err(bad("no DEX section: the DEX files are in the APK"));
+        return Err(bad_vdex("no DEX section: the DEX files are in the APK"));
     };
     let end = start
         .checked_add(size)
         .filter(|&e| e <= bytes.len())
-        .ok_or_else(|| bad("DEX section past the end"))?;
+        .ok_or_else(|| bad_vdex("DEX section past the end"))?;
     let mut files = Vec::with_capacity(count);
     let mut at = start;
     for _ in 0..count {
-        let file_size = le32(bytes, at + 0x20).ok_or_else(|| bad("truncated DEX header"))? as usize;
-        if at + file_size > end || file_size < 0x70 {
-            return Err(bad("DEX file past the section end"));
-        }
-        if !is_dex(&bytes[at..]) {
-            return Err(bad("DEX section entry without a DEX magic"));
-        }
+        let (_, next) = vdex_dex_at(bytes, at, end)?;
         files.push(bytes[at..end].to_vec());
-        at = (at + file_size + 3) & !3;
+        at = next;
     }
     Ok(files)
 }
@@ -570,10 +679,144 @@ mod tests {
 
     #[test]
     fn a_vdex_of_another_version_is_refused_by_name() {
-        let bytes = vdex(b"019", &hello());
-        assert!(is_vdex(&bytes));
-        let err = load_dex_models(bytes).err().unwrap().to_string();
-        assert!(err.contains("Unsupported VDEX version 019"), "{err}");
+        for version in [b"004", b"028"] {
+            let bytes = vdex(version, &hello());
+            assert!(is_vdex(&bytes));
+            let err = load_dex_models(bytes).err().unwrap().to_string();
+            assert!(
+                err.contains(&format!(
+                    "Unsupported VDEX version {}",
+                    String::from_utf8_lossy(version)
+                )),
+                "{err}"
+            );
+        }
+    }
+
+    /// `dex` padded to the 4-byte boundary the next file would start on.
+    fn padded(dex: &[u8]) -> Vec<u8> {
+        let mut out = dex.to_vec();
+        out.resize(out.len().div_ceil(4) * 4, 0);
+        out
+    }
+
+    /// A version 006 or 010 VDEX of `files`: the 24-byte header (count, DEX size,
+    /// verifier-deps size, quickening size), one checksum each, then the files.
+    fn vdex_legacy(version: &[u8; 3], files: &[Vec<u8>], align: bool) -> Vec<u8> {
+        let mut region = Vec::new();
+        for file in files {
+            region.extend_from_slice(if align { &padded(file) } else { file });
+        }
+        let mut out = b"vdex".to_vec();
+        out.extend_from_slice(version);
+        out.push(0);
+        out.extend_from_slice(&(files.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(region.len() as u32).to_le_bytes());
+        out.extend_from_slice(&0x30u32.to_le_bytes());
+        out.extend_from_slice(&0x10u32.to_le_bytes());
+        out.extend(files.iter().flat_map(|_| 0xabcd_ef01u32.to_le_bytes()));
+        out.extend_from_slice(&region);
+        out.extend_from_slice(&[0x55; 0x40]);
+        out
+    }
+
+    /// A version 019 or 021 VDEX: the verifier-deps header (the 021 one has the
+    /// boot-classpath and class-loader-context sizes too), the checksums, a DEX
+    /// section header and the files, each behind a quickening-table offset, then
+    /// `shared` data.
+    fn vdex_section(
+        version: &[u8; 3],
+        section_version: &[u8; 3],
+        files: &[Vec<u8>],
+        shared: &[u8],
+    ) -> Vec<u8> {
+        let mut region = Vec::new();
+        for file in files {
+            region.extend_from_slice(&0x1234u32.to_le_bytes());
+            region.extend_from_slice(&padded(file));
+        }
+        let mut out = b"vdex".to_vec();
+        out.extend_from_slice(version);
+        out.push(0);
+        out.extend_from_slice(section_version);
+        out.push(0);
+        out.extend_from_slice(&(files.len() as u32).to_le_bytes());
+        out.extend_from_slice(&0x20u32.to_le_bytes());
+        if version == b"021" {
+            out.extend_from_slice(&0x18u32.to_le_bytes());
+            out.extend_from_slice(&0x08u32.to_le_bytes());
+        }
+        out.extend(files.iter().flat_map(|_| 0xabcd_ef01u32.to_le_bytes()));
+        out.extend_from_slice(&(region.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(shared.len() as u32).to_le_bytes());
+        out.extend_from_slice(&0x10u32.to_le_bytes());
+        out.extend_from_slice(&region);
+        out.extend_from_slice(shared);
+        out.extend_from_slice(&[0x55; 0x40]);
+        out
+    }
+
+    #[test]
+    fn a_legacy_vdex_yields_its_dex_files() {
+        let hello = hello();
+        for (version, align) in [(b"006", false), (b"010", true)] {
+            let bytes = vdex_legacy(version, &[hello.clone(), hello.clone()], align);
+            assert!(is_dex_image(&bytes));
+            let models = load_dex_models(bytes).unwrap();
+            assert_eq!(models.len(), 2, "{version:?}");
+            for model in &models {
+                assert_eq!(model.file.bytes(), &hello[..], "{version:?}");
+            }
+            assert_eq!(models[1].base, 0x1_0000);
+        }
+    }
+
+    #[test]
+    fn a_sectioned_vdex_yields_its_dex_files_past_the_quickening_offsets() {
+        let hello = hello();
+        let shared = [0xee; 16];
+        for version in [b"019", b"021"] {
+            let bytes = vdex_section(version, b"002", &[hello.clone(), hello.clone()], &shared);
+            let models = load_dex_models(bytes).unwrap();
+            assert_eq!(models.len(), 2, "{version:?}");
+            for model in &models {
+                let file = model.file.bytes();
+                assert_eq!(&file[..hello.len()], &hello[..], "{version:?}");
+                assert!(file.ends_with(&shared), "a file runs to the section's end");
+            }
+            let first = models[0].file.bytes().len();
+            let second = models[1].file.bytes().len();
+            assert_eq!(first, second + 4 + padded(&hello).len());
+        }
+    }
+
+    #[test]
+    fn a_vdex_without_a_dex_section_or_with_an_unknown_one_is_refused() {
+        let hello = hello();
+        let empty = vdex_section(b"021", b"000", &[hello.clone()], &[]);
+        let err = load_dex_models(empty).err().unwrap().to_string();
+        assert!(err.contains("no DEX section"), "{err}");
+        let future = vdex_section(b"019", b"009", &[hello], &[]);
+        let err = load_dex_models(future).err().unwrap().to_string();
+        assert!(
+            err.contains("Unsupported VDEX 009 DEX section version"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_truncated_legacy_or_sectioned_vdex_is_an_error_not_a_panic() {
+        let hello = hello();
+        let legacy = vdex_legacy(b"010", &[hello.clone()], true);
+        let sectioned = vdex_section(b"021", b"002", &[hello], &[]);
+        for bytes in [legacy, sectioned] {
+            for cut in (0..bytes.len().min(0x200)).step_by(7) {
+                let _ = load_dex_models(bytes[..cut].to_vec());
+            }
+        }
+        let mut bytes = vdex_legacy(b"006", &[hello()], false);
+        bytes[8..12].copy_from_slice(&0xffff_ffffu32.to_le_bytes());
+        assert!(load_dex_models(bytes).is_err());
     }
 
     #[test]

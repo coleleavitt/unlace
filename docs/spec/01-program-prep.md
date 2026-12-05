@@ -2072,8 +2072,21 @@ instructions an optimized file may contain (`loadimage_dex.rs (dex_language)`).
 A version-027 **VDEX** (Android 12 and later) lists its sections in its header;
 the DEX section holds one DEX file per checksum, each 4-byte aligned after the
 previous one's `file_size`, and runs to the section's end so a compact DEX file's
-shared data stays reachable. Each entry must carry a DEX or compact DEX magic,
-and a VDEX of any version other than 027 is refused as `Unsupported VDEX version`. An **OAT** file is an ELF whose `oatdata` dynamic
+shared data stays reachable. Each entry must carry a DEX or compact DEX magic.
+The older layouts load too (`loadimage_dex.rs (vdex_dex_files)`, sizes from ART's
+`vdex_file.h` at each release): `006` (Android 8.0) and `010` (8.1) have a 24-byte
+header (file count, DEX size, verifier-deps size, quickening size), the checksums,
+then the files back to back (4-byte aligned from 010). `019` (Android 9, 10) and
+`021` (Android 10, 11) have a verifier-deps header (20 bytes; 28 from 021, which adds
+the boot-classpath and class-loader-context sizes), the checksums and, when the
+DEX section version is `002`, a 12-byte DEX section header (DEX size, shared-data
+size, quickening size); each file sits behind a 4-byte quickening-table offset and
+runs to the section's end like the 027 files. A DEX section version of `000` means
+the DEX files stay in the APK and is refused (`no DEX section`); any other is
+`Unsupported VDEX <v> DEX section version`. A VDEX of a version outside 006, 010,
+019, 021 and 027 is refused as `Unsupported VDEX version`. The quickened bytecode
+of 006 to 021 is not rewritten to its plain form (ART's `Unquicken`): a quickened
+opcode decodes as an unused one under `Dalvik:LE:32:DEX_Android12`. An **OAT** file is an ELF whose `oatdata` dynamic
 symbol starts with `oat\n` and a version; up to Android 7 it embeds the DEX
 files, which are found by their own headers (a DEX magic on a 4-byte boundary
 whose header size, endian tag and file size hold up), since the `OatDexFile`

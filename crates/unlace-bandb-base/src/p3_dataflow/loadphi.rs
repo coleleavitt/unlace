@@ -53,8 +53,25 @@ fn def_of(data: &Funcdata, vn: VarnodeId, code: OpCode) -> Option<OpId> {
     (data.obank().get(d)?.code() == code).then_some(d)
 }
 
+/// `vn` with the COPYs that define it skipped.
+fn through(data: &Funcdata, mut vn: VarnodeId) -> VarnodeId {
+    for _ in 0..4 {
+        let Some(c) = def_of(data, vn, OpCode::CPUI_COPY) else {
+            break;
+        };
+        match data.obank().get(c).and_then(|o| o.get_in(0)) {
+            Some(src) => vn = src,
+            None => break,
+        }
+    }
+    vn
+}
+
 fn constant(data: &Funcdata, vn: VarnodeId) -> Option<(int4, u64)> {
-    let v = data.vbank().get(vn).filter(|v| v.is_constant())?;
+    let v = data
+        .vbank()
+        .get(through(data, vn))
+        .filter(|v| v.is_constant())?;
     Some((v.get_size(), v.get_offset()))
 }
 

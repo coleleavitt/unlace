@@ -160,6 +160,23 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
     })
 }
 
+/// The type a declaration can give a result of `ty`: C cannot return an array,
+/// and a call that leaves a 9..16-byte value in `rdx:rax` (a 16-byte structure
+/// of integers, `unsigned __int128`) types its output as a byte array, which
+/// printed `undefined16 name(...)` for the callee's own definition and nothing at
+/// all for a callee outside the export -- an implicit declaration its caller
+/// cannot compile against. The sized unknown type prints `undefined<N>`, the
+/// typedef the header gives the callee's definition the same way.
+fn returnable(arch: &Architecture, ty: Rc<Datatype>) -> Option<Rc<Datatype>> {
+    if ty.get_metatype() == type_metatype::TYPE_ARRAY && (1..=16).contains(&ty.get_size()) {
+        return arch
+            .types()
+            .get_base(ty.get_size(), type_metatype::TYPE_UNKNOWN)
+            .ok();
+    }
+    Some(ty)
+}
+
 /// The prototype the calls `sites` of one unlocked callee give it, the same
 /// for each so the header has one declaration: a parameter per argument the
 /// first of the calls passing the most passes, and the result of the first call
@@ -180,7 +197,7 @@ fn call_site_prototype(
         .map(|i| type_of(widest.get_in(i)?))
         .collect::<Option<Vec<_>>>()?;
     let outtype = match sites.iter().find_map(|op| op.get_out()) {
-        Some(out) => type_of(out)?,
+        Some(out) => returnable(arch, type_of(out)?)?,
         None => arch.types().get_type_void().ok()?,
     };
     let pieces = crate::fspec::PrototypePieces {

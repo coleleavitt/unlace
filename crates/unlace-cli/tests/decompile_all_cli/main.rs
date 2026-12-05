@@ -22,6 +22,7 @@ use unlace_testkit::repo_root;
 mod aarch64_returns;
 mod arraycast;
 mod bejoin;
+mod bytetable;
 mod callrettype;
 mod constentryarg;
 mod elemptr;

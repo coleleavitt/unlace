@@ -2905,7 +2905,15 @@ fn step_through(data: &Funcdata, op: OpId, vn: VarnodeId, depth: usize) -> Optio
         OpCode::CPUI_PTRADD => data.vbank().get(o.get_in(2)?)?.get_offset(),
         _ => 1,
     };
-    Some(stride(data, other, INDEX_DEPTH).checked_mul(element))
+    // (unlace) An index the definition bounds -- `x * c >> 26` is at most 63 --
+    // reaches as far as that bound says, whatever its factors: a byte table a
+    // symbol of two bytes covers is not the literal its first bytes spell.
+    let reach = known_index_bound(data, other, INDEX_DEPTH).and_then(|b| b.checked_mul(element));
+    Some(
+        stride(data, other, INDEX_DEPTH)
+            .checked_mul(element)
+            .map(|step| step.max(reach.unwrap_or(0))),
+    )
 }
 
 /// The largest constant factor a term of `x` steps by, as far as its
@@ -2967,8 +2975,47 @@ fn index_bound(data: &Funcdata, x: VarnodeId, depth: usize) -> Option<uintb> {
         }
         OpCode::CPUI_INT_AND => konst(1).or_else(|| konst(0)),
         OpCode::CPUI_INT_REM => konst(1).filter(|&m| m > 0).map(|m| m - 1),
+        OpCode::CPUI_INT_RIGHT => {
+            let size = data.vbank().get(o.get_in(0)?)?.get_size();
+            let shift = konst(1).filter(|&s| s < 64)?;
+            let top = if size >= 8 { u64::MAX } else { (1u64 << (8 * size as u32)) - 1 };
+            Some(top >> shift)
+        }
         OpCode::CPUI_COPY | OpCode::CPUI_CAST if depth > 0 => {
             index_bound(data, o.get_in(0)?, depth - 1)
+        }
+        _ => None,
+    }
+}
+
+/// [`index_bound`] for a caller that must not take a widening for a bound: a
+/// zero-extended 4-byte value is only the width of the integer the program
+/// counted in, but the shift or mask under the extension is a bound the
+/// program computed (`(x * c) >> 26` is at most 63).
+fn known_index_bound(data: &Funcdata, x: VarnodeId, depth: usize) -> Option<uintb> {
+    let o = data
+        .vbank()
+        .get(x)?
+        .get_def()
+        .and_then(|d| data.obank().get(d))?;
+    match o.code() {
+        OpCode::CPUI_INT_ZEXT => {
+            let inner = o.get_in(0)?;
+            let s = data.vbank().get(inner)?.get_size();
+            if s < 4 {
+                index_bound(data, x, depth)
+            } else if depth > 0 {
+                known_index_bound(data, inner, depth - 1)
+            } else {
+                None
+            }
+        }
+        OpCode::CPUI_COPY | OpCode::CPUI_CAST if depth > 0 => {
+            known_index_bound(data, o.get_in(0)?, depth - 1)
+        }
+        OpCode::CPUI_INT_AND | OpCode::CPUI_INT_REM | OpCode::CPUI_INT_RIGHT => {
+            // A mask or shift that leaves the whole 32-bit range bounds nothing.
+            index_bound(data, x, depth).filter(|&b| b < u32::MAX as uintb)
         }
         _ => None,
     }

@@ -94,9 +94,6 @@ fn slots(fd: &Funcdata, space: &Rc<AddrSpace>, lo: intb, hi: intb) -> Vec<Slot> 
         let Some(v) = fd.vbank().get(vn) else {
             continue;
         };
-        if std::env::var_os("UNLACE_EF_DEBUG").is_some() {
-            eprintln!("EF vn off={} size={} free={} def={:?}", sign_extend(v.get_offset() as intb, bits), v.get_size(), v.is_free(), v.get_def().and_then(|d| fd.obank().get(d)).map(|o| o.code()));
-        }
         if v.is_free() || v.get_space().get_index() != space.get_index() {
             continue;
         }
@@ -107,7 +104,7 @@ fn slots(fd: &Funcdata, space: &Rc<AddrSpace>, lo: intb, hi: intb) -> Vec<Slot> 
         let real_def = v
             .get_def()
             .and_then(|d| fd.obank().get(d))
-            .is_some_and(|o| !is_plumbing(o.code()));
+            .is_some_and(|o| !is_plumbing(o.code()) || is_store_effect(fd, o, v));
         let read = super::storereach::is_read(fd, vn);
         if !real_def && !read {
             continue;
@@ -123,6 +120,21 @@ fn slots(fd: &Funcdata, space: &Rc<AddrSpace>, lo: intb, hi: intb) -> Vec<Slot> 
         slot.plain &= plain;
     }
     by_slot.into_values().collect()
+}
+
+/// Is an `INDIRECT` a write the call stands for: it reads a value that does not
+/// live at the output's own slot (a store the pass that moved it to the call
+/// folded in), rather than the same slot's earlier value a call may change?
+fn is_store_effect(fd: &Funcdata, op: &crate::op::PcodeOp, out: &crate::varnode::Varnode) -> bool {
+    op.code() == OpCode::CPUI_INDIRECT
+        && op
+            .get_in(0)
+            .and_then(|i| fd.vbank().get(i))
+            .is_some_and(|input| {
+                input.get_space().get_index() != out.get_space().get_index()
+                    || input.get_offset() != out.get_offset()
+                    || input.get_size() != out.get_size()
+            })
 }
 
 /// Is a hint over the region something this pass may replace?

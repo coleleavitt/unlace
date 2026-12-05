@@ -30,7 +30,9 @@ and stdout. A function that is, or calls, a compiler clone (`f.part.0`) is repor
 `--metrics-json` and `corpusgate compare` them). `outcomes.toml` pins every row and the run fails
 only when a row that passes there stops passing; `metrics.toml` pins the text counters, and
 `corpusgate check` fails when a counter of a function rose, a function vanished, or a config's printed
-lines per source line rose by more than 2%. Re-pin only in a commit that says why. Not run: the PIE and
+lines per source line rose by more than 2%. Re-pin only in a commit that says why. Limit of the relink check: read-only data is linked as a copy of the
+original section's bytes, so a table of pointers into the -O2 build's strings keeps stale addresses;
+`calendar.weekday_name` and `tokenizer.kind_name` read `wrong` for that reason, not because of the decompiled C. Not run: the PIE and
 hardened (`-fstack-protector-strong`, `-fcf-protection=full`) builds and the aarch64 freestanding build
 of the archived master's matrix (`rt/`, `include/freestanding/` are its inputs; no runner for them).
 `baseline.toml` and `BASELINE.md` are the archived master's last measurement of that matrix, kept as the

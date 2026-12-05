@@ -769,6 +769,9 @@ mod go_dwarf_storage_names;
 #[path = "zero_extended_returns.rs"]
 mod zero_extended_returns;
 
+#[path = "zero_extended_arguments.rs"]
+mod zero_extended_arguments;
+
 #[path = "zext_pair_returns.rs"]
 mod zext_pair_returns;
 

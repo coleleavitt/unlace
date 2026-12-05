@@ -85,7 +85,10 @@ decompiled C in an -O0 build of the same sources, exit status and stdout compare
 Rows are `<config> O2 corpus/<program>.<function>` against `tests/corpus/outcomes.toml`. `--metrics-json`
 writes the per-function text counters that `python3 -m scripts.quality.corpusgate check` gates against
 `tests/corpus/metrics.toml` (docs/quality-harness.md, "The corpus output gate"). Configurations: the two
-x86_64 ones; aarch64-zig is not run in corpus mode.
+x86_64 ones; aarch64-zig is not run in corpus mode. Known limit: a by-address name in read-only data is
+linked to a copy of the original section's bytes, so a table of pointers into the -O2 build's strings
+keeps stale absolute addresses; `calendar.weekday_name` and `tokenizer.kind_name` print garbage for that
+reason and say nothing about the decompiled C (their baseline rows are `wrong`).
 
 ## Adding a case
 

@@ -663,6 +663,11 @@ pub fn universal_sched_hooked(
             crate::egraph::RuleEgraphSimplify::new("analysis")
         ),
         rrow!(
+            "loadphi",
+            "analysis",
+            crate::loadphi::RuleLoadPhi::new("analysis")
+        ),
+        rrow!(
             "pairlocal",
             "analysis",
             crate::pairphi::RulePairPhi::new("analysis")

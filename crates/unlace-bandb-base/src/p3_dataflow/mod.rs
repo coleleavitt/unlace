@@ -35,6 +35,7 @@ pub mod inputrefinement;
 pub mod inputtile;
 pub mod intfloatround;
 pub mod latecse;
+pub mod loadphi; // (unlace `loadphi`) a shared computed jump reads its table below the merge of its paths
 pub mod loopcounterstore;
 pub mod maskjoin;
 pub mod mba; // (unlace `mba`) linear mixed boolean-arithmetic simplification

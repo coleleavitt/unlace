@@ -39,7 +39,7 @@ crate::unlace_flag!(
     "addrcompare",
     "stack-address equality folding",
     unset: true,
-    shipped: false
+    shipped: true
 );
 
 /// The spacebase value an address is taken from, and the constant offset from it.

@@ -4830,6 +4830,11 @@ flip decision waits for a measurement of these counts over the corpus. A pointer
 compared unsigned and offset by a signed index reads as `Pointer`, not `Conflict`; the
 index's signedness is not recovered. Whether this beats the vote is the open measurement.
 
+`UNLACE_TYPESHADOW=rows` adds one `typeshadow-row:` line per named high where the solve and the
+vote disagree (function, variable, kind, solved class, vote verdict; `typeshadow::row_lines`),
+so the (solved, vote) pairs can be counted and the functions behind the largest pair read to
+see which side is right.
+
 
 ## PDB cross-module struct names (`pdbunify`, default off)
 

@@ -274,8 +274,49 @@ fn trace_on() -> bool {
 /// changes no output.
 pub fn trace_report(fd: &Funcdata) {
     if trace_on() {
-        eprintln!("{}", summary_line(fd.get_name(), &shadow(fd)));
+        let report = shadow(fd);
+        eprintln!("{}", summary_line(fd.get_name(), &report));
+        if rows_on() {
+            for line in row_lines(fd, &report) {
+                eprintln!("{line}");
+            }
+        }
     }
+}
+
+/// Whether `UNLACE_TYPESHADOW=rows` asks for one line per disagreeing high as well.
+fn rows_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        unlace_base::env::var_os("UNLACE_TYPESHADOW").is_some_and(|v| v == "rows")
+    })
+}
+
+/// One line per named high where the solve and the vote do not agree:
+/// `typeshadow-row: <function> <variable> <kind> solved=<class> vote=<verdict>`. A tool can
+/// count the (solved, vote) pairs from these, and a reader can open the function to see which
+/// side is right.
+pub fn row_lines(fd: &Funcdata, report: &ShadowReport) -> Vec<String> {
+    report
+        .rows
+        .iter()
+        .filter(|r| r.kind() != ShadowKind::Agree)
+        .map(|r| {
+            let name = fd
+                .high_bank()
+                .get(r.high)
+                .and_then(|h| h.unlace_name())
+                .unwrap_or("?");
+            format!(
+                "typeshadow-row: {} {} {:?} solved={:?} vote={:?}",
+                fd.get_name(),
+                name,
+                r.kind(),
+                r.solved,
+                r.vote
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -115,12 +115,16 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
         ("blendv", "blendv"),
         ("blend", "blend"),
         ("permil", "permute"),
+        ("cmp", "cmp"),
+        ("dp", "dp"),
+        ("round", "round"),
+        ("movmsk", "movemask"),
     ] {
         for ty in ["ps", "pd"] {
             if m.strip_prefix(op) == Some(ty) {
-                let n = if matches!(op, "sqrt" | "rcp" | "rsqrt") {
+                let n = if matches!(op, "sqrt" | "rcp" | "rsqrt" | "movmsk") {
                     1
-                } else if matches!(op, "blendv" | "blend" | "shuf") {
+                } else if matches!(op, "blendv" | "blend" | "shuf" | "cmp" | "dp") {
                     3
                 } else {
                     2
@@ -135,6 +139,20 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
     // `vpermd` and `vpermps` take the index first (`vexVVVV`), the intrinsic the data first.
     if let Some(named) = cross_lane_permute(m, ext, &mm, si) {
         return Some(named);
+    }
+    // The scalar min/max, the duplicating moves and the 128-bit high/low moves: each one
+    // user-op, named by the whole mnemonic.
+    match (m, size) {
+        ("maxss", 16) => return Some((mm("max", "ss"), ident(2))),
+        ("maxsd", 16) => return Some((mm("max", "sd"), ident(2))),
+        ("minss", 16) => return Some((mm("min", "ss"), ident(2))),
+        ("minsd", 16) => return Some((mm("min", "sd"), ident(2))),
+        ("movshdup", 16 | 32) => return Some((mm("movehdup", "ps"), ident(1))),
+        ("movsldup", 16 | 32) => return Some((mm("moveldup", "ps"), ident(1))),
+        ("movhlps", 16) => return Some((mm("movehl", "ps"), ident(2))),
+        ("movlhps", 16) => return Some((mm("movelh", "ps"), ident(2))),
+        ("mpsadbw", 16 | 32) => return Some((mm("mpsadbw", "epu8"), ident(3))),
+        _ => {}
     }
     // Packed integer.
     let p = m.strip_prefix('p')?;
@@ -181,6 +199,19 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
             return Some((mm(op, &format!("{ty}{b}")), ident(n)));
         }
     }
+    // `vpunpck{l,h}{bw,wd,dq,qdq}`: the element is a two- or three-letter suffix.
+    for (pre, op) in [("unpckl", "unpacklo"), ("unpckh", "unpackhi")] {
+        if let Some(sfx) = p.strip_prefix(pre) {
+            let elem = match sfx {
+                "bw" => "epi8",
+                "wd" => "epi16",
+                "dq" => "epi32",
+                "qdq" => "epi64",
+                _ => return None,
+            };
+            return Some((mm(op, elem), ident(2)));
+        }
+    }
     let named = match p {
         "and" | "andd" | "andq" => mm("and", si),
         "andn" | "andnd" | "andnq" => mm("andnot", si),
@@ -205,10 +236,17 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
         "blendvb" => mm("blendv", "epi8"),
         "blendw" => mm("blend", "epi16"),
         "blendd" => mm("blend", "epi32"),
-        "packsswb" => mm("packs", "epi16"),
-        "packssdw" => mm("packs", "epi32"),
-        "packuswb" => mm("packus", "epi16"),
-        "packusdw" => mm("packus", "epi32"),
+        // `vpacksswb` is `v` + `packsswb`: `p` is the one `pack` begins with, left after the
+        // packed-integer `p` is stripped from `vpacksswb`'s `packsswb`.
+        "acksswb" => mm("packs", "epi16"),
+        "ackssdw" => mm("packs", "epi32"),
+        "ackuswb" => mm("packus", "epi16"),
+        "ackusdw" => mm("packus", "epi32"),
+        "haddsw" => mm("hadds", "epi16"),
+        "hsubsw" => mm("hsubs", "epi16"),
+        "slldq" => mm("slli", si),
+        "srldq" => mm("srli", si),
+        "hminposuw" if size == 16 => mm("minpos", "epu16"),
         "haddw" => mm("hadd", "epi16"),
         "haddd" => mm("hadd", "epi32"),
         "hsubw" => mm("hsub", "epi16"),
@@ -222,7 +260,7 @@ pub fn intrinsic_sized(name: &str, size: i32, src: i32) -> Option<(String, Vec<u
         _ => return None,
     };
     let n = match p {
-        "shufd" | "shufhw" | "shuflw" => 2,
+        "shufd" | "shufhw" | "shuflw" | "slldq" | "srldq" => 2,
         "alignr" | "blendvb" | "blendw" | "blendd" => 3,
         "ternlogd" | "ternlogq" => 4,
         "conflictd" | "conflictq" | "lzcntd" | "lzcntq" => 1,

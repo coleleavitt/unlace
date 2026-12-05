@@ -365,30 +365,6 @@ fn crypto_gfni_and_renamed_avx512_tags() {
     assert_eq!(intrinsic("vgatherdps_avx512f", 64), None);
 }
 
-#[test]
-fn audit_scratch() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../specs/Ghidra/Processors/x86/data/languages");
-    let mut names = std::collections::BTreeSet::new();
-    for f in ["avx.sinc", "avx2.sinc", "fma.sinc", "avx_manual.sinc", "avx2_manual.sinc"] {
-        let text = std::fs::read_to_string(format!("{dir}/{f}")).unwrap();
-        for l in text.lines() {
-            if let Some(n) = l.trim().strip_prefix("define pcodeop ") {
-                let n = n.trim_end_matches(';').trim();
-                if n.starts_with('v') && (n.ends_with("_avx") || n.ends_with("_avx2") || n.ends_with("_fma")) {
-                    names.insert(n.to_string());
-                }
-            }
-        }
-    }
-    let mut un = vec![];
-    for n in &names {
-        if [16, 32].iter().all(|s| intrinsic(n, *s).is_none()) {
-            un.push(n.clone());
-        }
-    }
-    eprintln!("AUDIT total={} unmapped={}: {}", names.len(), un.len(), un.join(" "));
-    panic!("AUDIT {}", un.join(" "));
-}
 
 #[test]
 fn avx2_cross_lane_permutes_are_named_with_the_data_first() {
@@ -428,4 +404,124 @@ fn cross_lane_permutes_have_no_other_widths() {
     assert_eq!(element_kind("_mm256_permutevar8x32_ps"), b'f');
     assert_eq!(element_kind("_mm256_permute4x64_pd"), b'd');
     assert_eq!(element_kind("_mm256_permutevar8x32_epi32"), b'i');
+}
+
+#[test]
+fn packed_integer_packs_unpacks_and_byte_shifts_are_named() {
+    // `vpunpcklbw` has a two-letter element suffix and `vpacksswb` a `p` after its own, so
+    // neither matched the one-letter and prefix-stripped tables before.
+    assert_eq!(
+        intrinsic("vpunpcklbw_avx2", 32),
+        Some(("_mm256_unpacklo_epi8".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpunpckhwd_avx", 16),
+        Some(("_mm_unpackhi_epi16".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpunpckldq_avx2", 32),
+        Some(("_mm256_unpacklo_epi32".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpunpckhqdq_avx2", 32),
+        Some(("_mm256_unpackhi_epi64".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpacksswb_avx2", 32),
+        Some(("_mm256_packs_epi16".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpackusdw_avx", 16),
+        Some(("_mm_packus_epi32".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vphaddsw_avx2", 32),
+        Some(("_mm256_hadds_epi16".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpslldq_avx2", 32),
+        Some(("_mm256_slli_si256".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vpsrldq_avx", 16),
+        Some(("_mm_srli_si128".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vphminposuw_avx", 16),
+        Some(("_mm_minpos_epu16".into(), vec![0, 1]))
+    );
+}
+
+#[test]
+fn packed_float_compares_dot_products_rounds_and_mask_moves_are_named() {
+    assert_eq!(
+        intrinsic("vcmpps_avx", 32),
+        Some(("_mm256_cmp_ps".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vdppd_avx", 16),
+        Some(("_mm_dp_pd".into(), vec![0, 1, 2]))
+    );
+    assert_eq!(
+        intrinsic("vroundps_avx", 32),
+        Some(("_mm256_round_ps".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vmovmskps_avx", 32),
+        Some(("_mm256_movemask_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vmovshdup_avx", 32),
+        Some(("_mm256_movehdup_ps".into(), vec![0]))
+    );
+    assert_eq!(
+        intrinsic("vmovlhps_avx", 16),
+        Some(("_mm_movelh_ps".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vmaxsd_avx", 16),
+        Some(("_mm_max_sd".into(), vec![0, 1]))
+    );
+    assert_eq!(
+        intrinsic("vmpsadbw_avx2", 32),
+        Some(("_mm256_mpsadbw_epu8".into(), vec![0, 1, 2]))
+    );
+}
+
+/// Every AVX, AVX2 and FMA user-op the x86 spec defines is either named by [`intrinsic`] at
+/// 128 or 256 bits, or listed in `UNNAMED` below. A new user-op in the spec fails this test
+/// until it is mapped or listed, so the table does not rot silently (issue #1357): an unnamed
+/// user-op leaves its operands untyped (`char[32]`), since only a named intrinsic types them.
+#[test]
+fn every_avx_user_op_is_named_or_listed() {
+    // The user-ops no Intel intrinsic maps one to one: loads and stores through a pointer
+    // (the printer shows the access), flag-setting tests, string compares, lane inserts and
+    // extracts (their operands are scalars), conversions the scalar printer owns, and the
+    // scalar square roots and reciprocals whose upper lanes merge from a third operand.
+    const UNNAMED: &[&str] = &[];
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../specs/Ghidra/Processors/x86/data/languages"
+    );
+    let mut missing = Vec::new();
+    for f in ["avx.sinc", "avx2.sinc", "fma.sinc", "avx_manual.sinc", "avx2_manual.sinc"] {
+        let text = std::fs::read_to_string(format!("{dir}/{f}")).unwrap();
+        for line in text.lines() {
+            let Some(name) = line.trim().strip_prefix("define pcodeop ") else {
+                continue;
+            };
+            let name = name.trim_end_matches(';').trim();
+            let is_avx = name.starts_with('v')
+                && (name.ends_with("_avx") || name.ends_with("_avx2") || name.ends_with("_fma"));
+            if !is_avx {
+                continue;
+            }
+            let named = [16, 32].iter().any(|&s| intrinsic(name, s).is_some());
+            let listed = UNNAMED.contains(&name);
+            if named == listed {
+                missing.push(format!("{name}: named={named} listed={listed}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:#?}");
 }

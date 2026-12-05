@@ -11,7 +11,8 @@ const SOURCE: &str = r#"#include <stdlib.h>
 
 char buf[16];
 unsigned long d;
-float e, b;
+float e;
+int b;
 int f, g;
 long v;
 typedef struct { long a, b; } pair;
@@ -138,9 +139,34 @@ fn pieces_of_one_global_and_wide_values_declare_and_compile() {
     // Every global the C prints is declared: none is left to a comment.
     assert!(!header.contains("is read at two types"), "{header}");
     assert!(!header.contains("is overlapped by"), "{header}");
+    // `e` and `b` are stored as floats, and `b` is also stored an integer the C prints as the
+    // float it is: the varnodes the C does not print do not make a second type.
+    let floats_declared = header
+        .lines()
+        .filter(|l| l.starts_with("extern float dat_"))
+        .count();
+    assert_eq!(floats_declared, 2, "{header}");
+    // The four bytes `memcpy` leaves in `buf` beside the whole store of eight are a view of
+    // the owner that is declared as used.
+    let view = header
+        .lines()
+        .find(|l| l.starts_with("#define dat_"))
+        .unwrap_or_else(|| panic!("{header}"));
+    assert!(
+        view.contains("(*(unsigned int *)((unsigned char *)&dat_") && view.ends_with(" + 0x4))"),
+        "{view}"
+    );
+    assert!(
+        header
+            .lines()
+            .any(|l| l.starts_with("extern unsigned long dat_")),
+        "{header}"
+    );
     // The callee that returns sixteen bytes is declared where the call is.
     assert!(
-        header.contains(&format!("undefined16 {two}(UNLACE_ANY_ARGS);")),
+        header
+            .lines()
+            .any(|l| l == format!("extern undefined16 {two}(UNLACE_ANY_ARGS);")),
         "{header}"
     );
     // Storage below the first page is the memory at that address.

@@ -54,9 +54,12 @@ impl PrintC {
         // Applied to standalone `;`-terminated statements only: comma contexts
         // (for-loop headers, condition-block side effects) keep the upstream
         // `out = out OP y` form, so `for (...; i = i + 1)` renders unchanged.
+        // (unlace `readableexpr`) The comma contexts take the in-place form too:
+        // `for (...; i += 1)` and `while (n -= 1, n)`.
         if self.out_lang != crate::lang::OutLang::Go
             && self.options.inplace_ops
-            && !self.context.is_set(modifiers::COMMA_SEPARATE)
+            && (!self.context.is_set(modifiers::COMMA_SEPARATE)
+                || (self.options.readable_expr && self.out_lang == crate::lang::OutLang::C))
             && self.emit_inplace_op(fd, arch, op)
         {
             return;

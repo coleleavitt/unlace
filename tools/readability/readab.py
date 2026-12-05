@@ -219,6 +219,7 @@ def metrics(text):
         "negadd": len(re.findall(r"[+]\s*-\s*(?:0[xX][0-9a-fA-F]+|\d)", code)),
         "prec": unparenthesized_mixes(code),
         "hexnoise": hex_noise(code),
+        "narr": sum(1 for l in lines if re.search(r"\S.*//\s*(?:no-return|branch-flip|return-dupe|tail-call|early-return|jump-as-call|ternary)\b", l)),
         "regcmt": sum(1 for l in lines if re.search(r"//\s*(?:[a-z]+\d*[a-z]*\s*\|\s*)+", l)),
         "depth": max((l.count("(") for l in code.splitlines()), default=0),
         "toklen": len(re.findall(r"\w+|[^\s\w]", code)),
@@ -226,9 +227,9 @@ def metrics(text):
     return m
 
 
-KEYS = ["lines", "stmts", "gotos", "casts", "temps", "helpers", "reinterp", "derefs_addr", "decls", "toklen", "yoda", "negadd", "prec", "hexnoise", "regcmt"]
+KEYS = ["lines", "stmts", "gotos", "casts", "temps", "helpers", "reinterp", "derefs_addr", "decls", "toklen", "yoda", "negadd", "prec", "hexnoise", "regcmt", "narr"]
 # the one number: a weighted sum of what makes C hard to read
-W = {"lines": 1.0, "gotos": 4.0, "casts": 1.5, "temps": 0.5, "helpers": 3.0, "reinterp": 3.0, "derefs_addr": 1.0, "yoda": 1.0, "negadd": 1.0, "prec": 1.0, "hexnoise": 0.5, "regcmt": 0.5}
+W = {"lines": 1.0, "gotos": 4.0, "casts": 1.5, "temps": 0.5, "helpers": 3.0, "reinterp": 3.0, "derefs_addr": 1.0, "yoda": 1.0, "negadd": 1.0, "prec": 1.0, "hexnoise": 0.5, "regcmt": 0.5, "narr": 0.5}
 
 
 def score(m):
@@ -253,10 +254,20 @@ def score_file(path, top=0):
         worse += su > si * 1.15
         n += 1
     print(f"{path}: {n} pairs; unlace worse than IDA (score >1.15x) in {worse}")
-    print(f"{'metric':12} {'unlace':>8} {'ida':>8} {'ratio':>6}")
+    # per function, so a few huge outliers cannot carry a total: functions where unlace spends more / less than IDA
+    loss = {k: 0 for k in KEYS}
+    win = {k: 0 for k in KEYS}
+    for v in d.values():
+        if not v["unlace"] or not v["ida"]:
+            continue
+        mu, mi = metrics(v["unlace"]), metrics(v["ida"])
+        for k in KEYS:
+            loss[k] += mu[k] > mi[k]
+            win[k] += mu[k] < mi[k]
+    print(f"{'metric':12} {'unlace':>8} {'ida':>8} {'ratio':>6} {'worse':>6} {'better':>6}  (functions)")
     for key in KEYS:
         u, i = tot["unlace"][key], tot["ida"][key]
-        print(f"{key:12} {u:8d} {i:8d} {u / max(i, 1):6.2f}")
+        print(f"{key:12} {u:8d} {i:8d} {u / max(i, 1):6.2f} {loss[key]:6d} {win[key]:6d}")
     su = sum(p[2] for p in per)
     si = sum(p[3] for p in per)
     print(f"{'SCORE':12} {su:8.0f} {si:8.0f} {su / si:6.2f}")

@@ -631,12 +631,8 @@ pub fn run_vector_guard(data: &mut Funcdata) {
     if data.vbank().get(cond).is_none_or(|c| c.is_constant()) {
         return;
     }
-    let Some(al) = data
-        .get_arch()
-        .get_register_varnode(b"AL")
-        .ok()
-        .and_then(|v| key_of(&v))
-    else {
+    // `al` is the low byte of `rax` (little endian)
+    let Some(al) = named(&regs, b"RAX").map(|(space, offset, _)| (space, offset, 1)) else {
         return;
     };
     let tests_al = ops.iter().any(|&id| {

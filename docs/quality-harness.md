@@ -252,6 +252,26 @@ SELECT opt, compiler, avg(value), count(*) FROM scores
 WHERE label = 'baseline' AND metric = 'proto_exact' GROUP BY opt, compiler;
 ```
 
+## The corpus output gate
+
+`tests/corpus` (25 small -O2 programs, README there) is the real-program set the text counters gate on.
+`tools/semantic/run.py --corpus --metrics-json out.json` decompiles each stripped build and measures
+the printed C of every function the program's sources define, one record per function: the six
+`txt_` counters of the table above plus `gotos`, `arity_mismatch` (the printed parameter count differs
+from the source's prototype; `scripts/quality/srcmetrics.py` reads the source text, no DWARF needed),
+`lines` and `src_lines` (printed non-comment lines against the source function's). Every value is
+lower-is-better.
+
+`python3 -m scripts.quality.corpusgate` works on those documents:
+
+- `check [--baseline tests/corpus/metrics.toml] out.json` exits 1 when a gated counter of a function rose,
+  a baselined function is missing, or a config's lines per source line rose by more than 2%; it lists the
+  counters that fell and the new functions so a commit can re-pin them with `pin out.json`. Re-pin only in
+  a commit that says why, as for `docs/baseline.json`.
+- `compare off.json on.json` is the per-function delta of an option A/B: per counter how many functions got
+  better and worse and the net change, then the largest movers. Run `run.py --corpus --option X off
+  --metrics-json off.json` and the same with `on`; it needs no database.
+
 ## Output-shape sanity counters
 
 Five source-free counters (`null_deref_sites`, `impossible_lvalue_sites`,

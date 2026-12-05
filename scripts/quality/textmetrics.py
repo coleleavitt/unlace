@@ -51,7 +51,7 @@ class _Var:
 
 def measure(body: str) -> dict[str, int]:
     """Counters for one function; `body` runs from the signature line through the closing brace."""
-    lines = _split_lines(body)
+    lines = split_lines(body)
     counts = dict.fromkeys(COUNTERS, 0)
     variables: dict[str, _Var] = {}
     flag_vars: set[str] = set()
@@ -122,7 +122,7 @@ def measure(body: str) -> dict[str, int]:
     return counts
 
 
-def _split_lines(body: str) -> list[_Line]:
+def split_lines(body: str) -> list[_Line]:
     """Each printed line split into its code and its trailing // or /* */ comment."""
     parts = body.split("\n")
     if parts and parts[-1] == "":
@@ -168,6 +168,11 @@ def _split_lines(body: str) -> list[_Line]:
             i += 1
         out.append(_Line("".join(code), comment))
     return out
+
+
+def code_lines(body: str) -> int:
+    """Lines that hold code once the comments are removed."""
+    return sum(1 for line in split_lines(body) if line.code.strip())
 
 
 def _params(signature: str) -> str:

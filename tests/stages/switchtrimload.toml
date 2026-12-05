@@ -1,0 +1,47 @@
+# unlace switchtrim: an index read from memory still trims the table.
+#
+# gcc -O2 -fPIE -pie of GCC's 20040302-1.c:
+#     void bar(int *pc) { static const void *l[] = {&&lab0, &&end};
+#       foo(0); goto *l[*pc]; lab0: foo(0); pc++; goto *l[*pc]; end: return; }
+# both jumps are `movsxd rax,[rbx]; jmp [rbp + rax*8]`: two LOADs on the path,
+# the index and the table row. The table gate counted every LOAD of the path
+# and declined, so each jump stayed a computed call through an undeclared
+# address table. It now counts the LOADs from the switch variable on, and the
+# index load that feeds it is not one of them.
+#
+# Stage: P2 switch model, default options.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x1160', name = 'f' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1150'
+hex = 'f30f1efac74424fcffffffffc30f1f00f30f1efa55488d2d742c0000534889fb31ff4883ec08e8d5ffffff486303ff64c500660f1f440000f30f1efa31ff4883c304e8b9ffffff486303ff64c5006690f30f1efa4883c4085b5dc300'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x3de0'
+hex = '8811000000000000a011000000000000'
+
+[script]
+commands = [
+    'lo fu f',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'SWITCHTRIMLOAD #1: both dispatches are switches on the index'
+count = 2
+regex = '^ *switch\(\*a0\) \{'
+
+[[match]]
+name = 'SWITCHTRIMLOAD #2: the second table row ends the function'
+count = 2
+regex = '^ *return;$'
+

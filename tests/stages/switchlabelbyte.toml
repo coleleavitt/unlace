@@ -1,0 +1,58 @@
+# unlace switch labels: an uncommitted byte selector prints as `char`, so a label
+# with the byte's sign bit set is negative.
+#
+# clang -O0 -fPIE -pie of GCC's pr48809.c:
+#     int foo (signed char x) { int y = 0; switch (x) { case 0: ... case 98: ...
+#                               case -62: y = 19; break; } return y; }
+# keeps the argument in a one-byte stack slot, sign-extends it and indexes a
+# 161-entry table with x + 62. Nothing types that byte, so the selector is
+# `char a0` and the label for x == -62 was printed `case 0xc2:`, which a
+# promoted (signed) `char` never equals: the recompiled function returned 0
+# for -62. The label now reads `case -0x3e:`, as it does when the byte is typed.
+#
+# Stage: P2 switch recovery and P9 case labels, default options.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x1150', name = 'f' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1150'
+hex = 'f30f1efa554889e54088f88845ffc745f8000000000fbe45ff83c03e89c148894df02da00000000f878a010000488b4df0488d057c0e000048630c884801c83effe0c745f801000000e969010000c745f807000000e95d010000c745f802000000e951010000c745f813000000e945010000c745f805000000e939010000c745f811000000e92d010000c745f81f000000e921010000c745f808000000e915010000c745f81c000000e909010000c745f810000000e9fd000000c745f81f000000e9f1000000c745f80c000000e9e5000000c745f80f000000e9d9000000c745f86f000000e9cd000000c745f811000000e9c1000000c745f80a000000e9b5000000c745f81f000000e9a9000000c745f807000000e99d000000c745f802000000e991000000c745f813000000e985000000c745f805000000eb7cc745f86b000000eb73c745f81f000000eb6ac745f808000000eb61c745f81c000000eb58c745f86a000000eb4fc745f81f000000eb46c745f866000000eb3dc745f869000000eb34c745f86f000000eb2bc745f811000000eb22c745f80a000000eb19c745f81f000000eb10c745f812000000eb07c745f8130000008b45f85dc30f1f4000'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x2004'
+hex = 'fcf2ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff8ef1ffff9af1ffffa6f1ffffb2f1ffffbef1ffffcaf1ffffd6f1ffffe2f1ffffeef1fffffaf1ffff06f2ffff12f2ffff1ef2ffff2af2ffff36f2ffff42f2ffff4ef2ffff5af2ffff66f2ffff72f2ffff7ef2ffff87f2ffff90f2ffff99f2ffffa2f2ffffabf2ffffb4f2ffffbdf2ffffc6f2ffffcff2ffffd8f2ffffe1f2ffffeaf2ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3ffff03f3fffff3f2ffff'
+
+[script]
+commands = [
+    'lo fu f',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'SWITCHLABELBYTE #1: the table is recovered as a switch'
+count = 1
+regex = '^  switch\(a0\) \{'
+
+[[match]]
+name = 'SWITCHLABELBYTE #2: the byte -62 prints as a negative label'
+count = 1
+literal = '    case -0x3e:'
+
+[[match]]
+name = 'SWITCHLABELBYTE #3: no label names the byte unsigned'
+count = 0
+literal = 'case 0xc2:'
+
+[[match]]
+name = 'SWITCHLABELBYTE #4: the case after the dense range stays 0x62'
+count = 1
+literal = '    case 0x62:'
+

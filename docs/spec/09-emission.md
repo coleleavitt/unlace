@@ -847,6 +847,14 @@ value already extends the way that type does
 case labels already follow the selector's type. Only output languages with C's
 integer promotion get the cast. This is a correctness fix with no option.
 
+A selector byte the type system never committed to (a size-1 `TYPE_UNKNOWN`, which
+`realtypes` prints as `char`) takes its labels' sign from the language's text byte
+too (`switchdecl.rs (printed_integer_signedness)`). Without that, a one-byte stack
+argument that clang `-O0` sign-extends and indexes a table with printed the label
+for -62 as `case 0xc2:`, which a promoted signed `char` never equals
+(`tests/stages/switchlabelbyte.toml`, GCC's `pr48809`). Other unknown widths print as
+unsigned types and are unchanged.
+
 **A narrow equality of mixed sign (unlace).** An `INT_EQUAL` or `INT_NOTEQUAL`
 of operands narrower than `int` compares their bytes, but C promotes each side
 to `int` by the sign of its own type before it compares. The upstream rule casts

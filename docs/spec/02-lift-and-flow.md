@@ -3965,9 +3965,15 @@ guard bounds at all: no guard was found and the index range is wider than
 `jmp [table + idx*8]` with no range check, so the index range is its whole
 width and every extension above declines. `switchextent` runs first and ends
 such a table at the function's next table; only a table it leaves unbounded
-(a function's last one) reaches this step. There, a table whose path
-holds exactly one `LOAD` has its range opened to `[0, jumptablemax)`
-(`jumptable.rs (unlace_try_trimmed_table)`). Emulation stops at the first row it
+(a function's last one) reaches this step. There, a table with exactly one
+`LOAD` between its switch variable and the jump has its range opened to
+`[0, jumptablemax)` (`jumptable.rs (unlace_try_trimmed_table)`). A `LOAD` that
+fetched the index itself (`goto *l[*pc]`) is before the switch variable and does not count.
+The smallest-range rule can choose the loaded entry as the switch variable (a 4-byte
+entry sign-extended is narrower than the index, as in the label-difference tables
+GCC emits for computed `goto` with `&&lab1 - &&lab0`); the range is then opened on
+the earliest value that feeds the table `LOAD` (the index, or the index read from
+memory) instead (`tests/stages/switchtrimindex.toml`, `switchtrimload.toml`). Emulation stops at the first row it
 cannot read instead of failing the table, and the sanity check keeps the rows
 before the first one that breaks the table's layout
 (`switchtrim.rs (trimmed_rows)`, IDA's `trim_jtable` stop rules): a row

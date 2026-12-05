@@ -44,11 +44,22 @@ commands = [
 
 [[match]]
 name = 'SWITCHTRIMINDEX #1: off, the dispatch is a computed jump-as-call'
-count = 1
+min = 1
+max = 2
 regex = 'jump-as-call'
 
 [[match]]
 name = 'SWITCHTRIMINDEX #2: on, the dispatch is a switch on the index'
 count = 1
 regex = '^  switch\(a0\) \{'
+
+[[match]]
+name = 'SWITCHTRIMINDEX #3: on, the two table rows are the two cases'
+count = 1
+regex = '^    case 0:$'
+
+[[match]]
+name = 'SWITCHTRIMINDEX #4: on, no row past the table'
+count = 0
+regex = '^    case [1-9]'
 

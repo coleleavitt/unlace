@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use unlace_num::opcodes::OpCode;
 
 use crate::architecture::Architecture;
-use crate::context::BlockId;
+use crate::context::{BlockId, VarnodeId};
 use crate::funcdata::Funcdata;
 
 use loops::{HashBlock, HashBlockId, HashCfg, HashOp};
@@ -117,7 +117,7 @@ pub mod loops;
 
 /// Report API-hash evidence in the fresh p-code of `fd` as warnings on the
 /// function, when the `apihash` option is on. Two kinds: each loop header that
-/// hashes (DJB2 or ROR13), and each 32-bit constant compared for equality that
+/// hashes (DJB2 or ROR13), and each 32-bit constant a comparison names that
 /// resolves, under one of the three hash algorithms, to a known name (the
 /// API roster plus the global symbol names). Off by default: the seed returns
 /// before reading any block, so default output does not change.
@@ -126,8 +126,10 @@ pub fn seed(arch: &Architecture, fd: &mut Funcdata) {
         return;
     }
     let entry = fd.get_address().clone();
+    let mut loop_algos: BTreeSet<HashAlgo> = BTreeSet::new();
     if let Some(cfg) = hash_cfg(fd) {
         for finding in loops::recognize_api_hash_loops(&cfg) {
+            loop_algos.insert(finding.algo_hint);
             fd.warning(
                 &format!(
                     "api-hash loop ({}) at block {}",
@@ -139,9 +141,14 @@ pub fn seed(arch: &Architecture, fd: &mut Funcdata) {
         }
     }
     for (value, name, algo) in resolved_constants(fd) {
+        let confirmed = if loop_algos.contains(&algo) {
+            "; this function has a hash loop of the same algorithm"
+        } else {
+            ""
+        };
         fd.warning(
             &format!(
-                "api-hash constant {value:#010x} resolves to {name} ({})",
+                "api-hash constant {value:#010x} resolves to {name} ({}){confirmed}",
                 algo_label(algo)
             ),
             &entry,
@@ -181,7 +188,30 @@ fn resolved_constants(fd: &Funcdata) -> Vec<(u32, String, HashAlgo)> {
     out
 }
 
-/// The distinct 4-byte constants that an equality or inequality compares with.
+/// The constant a varnode of the fresh p-code holds, with the size of the constant
+/// varnode it comes from: the varnode itself when it is a constant, else the constant a
+/// chain of copies and extensions (`INT_SEXT` of the immediate in an x86 `imul`) carries.
+/// The value keeps the low bits of the constant; the chain is followed `depth` steps.
+fn constant_of(fd: &Funcdata, id: VarnodeId, depth: u8) -> Option<(u64, i32)> {
+    let vn = fd.vbank().get(id)?;
+    if vn.is_constant() {
+        return Some((vn.get_offset(), vn.get_size()));
+    }
+    let def = fd.obank().get(vn.get_def()?)?;
+    if depth == 0
+        || !matches!(
+            def.code(),
+            OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT
+        )
+    {
+        return None;
+    }
+    constant_of(fd, def.get_in(0)?, depth - 1)
+}
+
+/// The distinct 4-byte constants that a comparison names: the operand of an equality or
+/// inequality, and of the subtraction or borrow test a flag-setting `cmp` lowers to (an
+/// x86 `cmp eax, imm` has no `INT_EQUAL` against the immediate in its fresh p-code).
 fn compare_constants(fd: &Funcdata) -> BTreeSet<u32> {
     let mut values = BTreeSet::new();
     for op_id in fd.obank().iter_alive() {
@@ -190,17 +220,19 @@ fn compare_constants(fd: &Funcdata) -> BTreeSet<u32> {
         };
         if !matches!(
             op.code(),
-            OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL
+            OpCode::CPUI_INT_EQUAL
+                | OpCode::CPUI_INT_NOTEQUAL
+                | OpCode::CPUI_INT_SUB
+                | OpCode::CPUI_INT_LESS
+                | OpCode::CPUI_INT_SBORROW
         ) {
             continue;
         }
         for slot in 0..op.num_input() {
-            let Some(vn) = op.get_in(slot).and_then(|vid| fd.vbank().get(vid)) else {
+            let Some((value, 4)) = op.get_in(slot).and_then(|vid| constant_of(fd, vid, 3)) else {
                 continue;
             };
-            if vn.is_constant() && vn.get_size() == 4 {
-                values.insert(vn.get_offset() as u32);
-            }
+            values.insert(value as u32);
         }
     }
     values
@@ -228,15 +260,16 @@ fn hash_cfg(fd: &Funcdata) -> Option<HashCfg> {
         };
         let constant = (0..op.num_input()).find_map(|slot| {
             op.get_in(slot)
-                .and_then(|vid| fd.vbank().get(vid))
-                .filter(|vn| vn.is_constant())
-                .map(|vn| vn.get_offset())
+                .and_then(|vid| constant_of(fd, vid, 3))
+                .map(|(value, _)| value)
         });
         let kind = match op.code() {
             OpCode::CPUI_INT_RIGHT => HashOp::ShiftRight,
             OpCode::CPUI_INT_LEFT => HashOp::ShiftLeft,
             OpCode::CPUI_INT_OR => HashOp::Or,
             OpCode::CPUI_INT_MULT => HashOp::Mul { constant },
+            OpCode::CPUI_INT_XOR => HashOp::Xor { constant },
+            OpCode::CPUI_INT_AND => HashOp::And { constant },
             _ => HashOp::Other,
         };
         ops_by_block

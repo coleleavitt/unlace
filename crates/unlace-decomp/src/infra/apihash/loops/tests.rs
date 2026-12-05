@@ -135,3 +135,69 @@ fn findings_come_back_in_header_order() {
         .collect();
     assert_eq!(headers, vec![HashBlockId(1), HashBlockId(3)]);
 }
+
+#[test]
+fn shift_right_beside_the_crc_polynomial_is_crc32() {
+    for polynomial_op in [
+        HashOp::Xor {
+            constant: Some(0xEDB8_8320),
+        },
+        HashOp::And {
+            constant: Some(0xEDB8_8320),
+        },
+    ] {
+        let graph = cfg(vec![
+            block(0, &[1], vec![]),
+            block(1, &[1, 2], vec![HashOp::ShiftRight, polynomial_op]),
+            block(2, &[], vec![]),
+        ]);
+        assert_eq!(
+            recognize_api_hash_loops(&graph),
+            vec![ApiHashFinding {
+                loop_header: HashBlockId(1),
+                algo_hint: HashAlgo::Crc32,
+            }]
+        );
+    }
+}
+
+#[test]
+fn an_xor_with_another_constant_or_no_shift_is_not_crc32() {
+    for ops in [
+        vec![
+            HashOp::ShiftRight,
+            HashOp::Xor {
+                constant: Some(0x1234_5678),
+            },
+        ],
+        vec![HashOp::ShiftRight, HashOp::Xor { constant: None }],
+        vec![HashOp::Xor {
+            constant: Some(0xEDB8_8320),
+        }],
+    ] {
+        let graph = cfg(vec![
+            block(0, &[1], vec![]),
+            block(1, &[1, 2], ops),
+            block(2, &[], vec![]),
+        ]);
+        assert!(recognize_api_hash_loops(&graph).is_empty());
+    }
+}
+
+#[test]
+fn the_crc_polynomial_outside_a_loop_is_not_reported() {
+    let graph = cfg(vec![
+        block(0, &[1], vec![]),
+        block(
+            1,
+            &[],
+            vec![
+                HashOp::ShiftRight,
+                HashOp::Xor {
+                    constant: Some(0xEDB8_8320),
+                },
+            ],
+        ),
+    ]);
+    assert!(recognize_api_hash_loops(&graph).is_empty());
+}

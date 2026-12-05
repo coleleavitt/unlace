@@ -31,6 +31,10 @@ pub enum HashOp {
     Or,
     /// Integer multiplication. `constant` is the value of a constant operand, if any.
     Mul { constant: Option<u64> },
+    /// Bitwise exclusive or. `constant` is the value of a constant operand, if any.
+    Xor { constant: Option<u64> },
+    /// Bitwise and. `constant` is the value of a constant operand, if any.
+    And { constant: Option<u64> },
     /// Any operation the recognizer does not look at.
     Other,
 }
@@ -69,7 +73,8 @@ pub struct ApiHashFinding {
 /// A block is a loop header when some reachable predecessor reaches it along a
 /// back edge, i.e. the block dominates that predecessor. A multiply by 33 suggests
 /// DJB2; otherwise a rotate idiom (shift right, shift left and or in one block)
-/// suggests ROR13. Findings come back in ascending header order.
+/// suggests ROR13; otherwise a shift right beside an xor or and with the reflected CRC-32
+/// polynomial ([`CRC32_POLYNOMIAL`]) suggests CRC32. Findings come back in ascending header order.
 pub fn recognize_api_hash_loops(cfg: &HashCfg) -> Vec<ApiHashFinding> {
     let dominators = dominator_sets(cfg);
 
@@ -122,11 +127,23 @@ fn algo_hint(block: &HashBlock) -> Option<HashAlgo> {
     let has_left = block.ops.contains(&HashOp::ShiftLeft);
     let has_or = block.ops.contains(&HashOp::Or);
     if has_right && has_left && has_or {
-        Some(HashAlgo::Ror13)
-    } else {
-        None
+        return Some(HashAlgo::Ror13);
     }
+    let has_polynomial = block.ops.iter().any(|op| {
+        matches!(
+            op,
+            HashOp::Xor {
+                constant: Some(CRC32_POLYNOMIAL)
+            } | HashOp::And {
+                constant: Some(CRC32_POLYNOMIAL)
+            }
+        )
+    });
+    (has_right && has_polynomial).then_some(HashAlgo::Crc32)
 }
+
+/// The reflected CRC-32 polynomial a bitwise CRC loop xors in (or masks with) at each set bit.
+pub const CRC32_POLYNOMIAL: u64 = 0xEDB8_8320;
 
 /// Dominator set of every block reachable from the entry, keyed by block.
 /// A block's set contains the block itself and every block on all paths from

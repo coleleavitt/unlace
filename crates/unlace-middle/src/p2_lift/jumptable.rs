@@ -2681,7 +2681,13 @@ impl JumpBasicModel {
                     break;
                 }
                 let read_op = fd.vbank().get(vn).unwrap().get_def().unwrap();
-                match circlerange_pull_back(fd, &mut rng, read_op, usenzmask) {
+                let pulled = circlerange_pull_back(fd, &mut rng, read_op, usenzmask);
+                jt_trace!(
+                    "guard pull-back through {:?} (usenzmask {usenzmask}): {}",
+                    fd.obank().get(read_op).map(|o| o.code()),
+                    if pulled.is_some() { "ok" } else { "refused" }
+                );
+                match pulled {
                     None => break,
                     Some(newvn) => vn = newvn,
                 }

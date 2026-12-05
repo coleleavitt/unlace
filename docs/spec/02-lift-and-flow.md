@@ -178,12 +178,6 @@ anything but `clrex`. An operand no storage holds at the load (`~x` for an outli
 monitor's pass and status become the constants 1 and 0, and the STORE a dead
 copy; dead-branch removal then deletes the back edge. A compare-exchange that
 fails stores nothing, as the loop did, and keeps its exit (with its `clrex`).
-A byte or halfword compare-exchange widens both sides of the head's compare to the register: the
-expected value once before the loop (`uxtb w16, w0`) and the loaded old value by the load itself
-(`ldaxrb w0`, `ldaxrh w0`), as libgcc's outline-atomics `__aarch64_cas1_*` and `__aarch64_cas2_*`
-fallbacks do. Two extensions of one kind to one width, from operands of the access width,
-are equal exactly when their operands are, so the compare reads as `Old == E` and the loop folds
-(`atomics.rs (equality_of_in)`; `tests/stages/llscfold-a64-subword.toml`).
 
 clang rotates an ARM and Thumb compare-exchange: `ldrex r0, [r0]; cmp r0, r1;
 bne fail; dmb ish; L: strex r3, r2, [r12]; cbz r3, done; ldrex r0, [r12]; cmp

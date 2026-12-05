@@ -1133,6 +1133,17 @@ fn loaded_function_names(
     names
 }
 
+/// (unlace) Whether a function the image defines under a libc name is the
+/// program's own, not the library's: an ELF program that names a dynamic loader
+/// (`.interp`) links libc in, so it has no copy of libc to name. `int atoi(char *s,
+/// int *out, int base)` defined and exported by such a program is its own
+/// function, and libc's `int atoi(const char *)` would drop two of its parameters.
+/// A shared object and a statically linked image keep the by-name match: they
+/// carry libc's own definitions.
+fn defines_its_own_libc_names(file: &object::File) -> bool {
+    file.format() == object::BinaryFormat::Elf && file.section_by_name(".interp").is_some()
+}
+
 impl AnalysisPass for LibProtoPass {
     fn phase(&self) -> Phase {
         Phase::P1
@@ -1154,7 +1165,11 @@ impl AnalysisPass for LibProtoPass {
             ctx.bytes,
             ctx.image.expect("load-time analysis image"),
         );
-        let present = loaded_function_names(ctx.file, ctx.bytes, &reloc_imports, false);
+        let mut present = loaded_function_names(ctx.file, ctx.bytes, &reloc_imports, false);
+        if defines_its_own_libc_names(ctx.file) {
+            let own = unambiguous_defined_function_names(ctx.file, ctx.bytes, &reloc_imports);
+            present.retain(|name| !own.contains(name));
+        }
         let types = ctx.arch.types();
         let (_addr_size, word_size) = ctx.arch.data_org();
         seed_named_prototypes(

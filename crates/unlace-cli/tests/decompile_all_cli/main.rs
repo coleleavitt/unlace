@@ -39,6 +39,7 @@ mod jobs_decode_lanes;
 mod jobs_pool;
 mod movereturn;
 mod noreturn;
+mod ownlibcname;
 mod ownstackparams;
 mod pieimmediate;
 mod pieripaddress;

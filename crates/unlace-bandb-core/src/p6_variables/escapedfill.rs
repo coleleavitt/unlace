@@ -47,6 +47,7 @@ struct Slot {
     size: int4,
     own: bool,
     plain: bool,
+    text: bool,
 }
 
 fn is_plumbing(code: OpCode) -> bool {
@@ -115,9 +116,11 @@ fn slots(fd: &Funcdata, space: &Rc<AddrSpace>, lo: intb, hi: intb) -> Vec<Slot> 
             size: v.get_size(),
             own: false,
             plain: true,
+            text: false,
         });
         slot.own |= real_def && read;
         slot.plain &= plain;
+        slot.text |= stores_text(fd, v);
     }
     by_slot.into_values().collect()
 }
@@ -135,6 +138,30 @@ fn is_store_effect(fd: &Funcdata, op: &crate::op::PcodeOp, out: &crate::varnode:
                     || input.get_offset() != out.get_offset()
                     || input.get_size() != out.get_size()
             })
+}
+
+/// Does the operation that defines `out` store the bytes of text, a string built in
+/// place? The string rules fold such stores into one copy of the literal, and
+/// they read the array as characters.
+fn stores_text(fd: &Funcdata, out: &crate::varnode::Varnode) -> bool {
+    let Some(op) = out.get_def().and_then(|d| fd.obank().get(d)) else {
+        return false;
+    };
+    let value = match op.code() {
+        OpCode::CPUI_COPY => op.get_in(0),
+        OpCode::CPUI_INDIRECT if is_store_effect(fd, op, out) => op.get_in(0),
+        _ => None,
+    };
+    let Some(c) = value
+        .and_then(|i| fd.vbank().get(i))
+        .filter(|c| c.is_constant())
+    else {
+        return false;
+    };
+    let bytes: Vec<u8> = (0..out.get_size().clamp(0, 8) as u32)
+        .map(|i| ((c.get_offset() >> (8 * i)) & 0xff) as u8)
+        .collect();
+    crate::structsynth::bytes_text(&bytes) == Some(true)
 }
 
 /// Is a hint over the region something this pass may replace?
@@ -157,7 +184,12 @@ fn replaceable(h: &RangeHint, start: intb, end: intb) -> bool {
 }
 
 /// The end of the array at `start`, or `None` when the evidence declines it.
-fn measure(slots: &[Slot], start: intb, next_base: Option<intb>, frame_end: intb) -> Option<intb> {
+fn measure(
+    slots: &[Slot],
+    start: intb,
+    next_base: Option<intb>,
+    frame_end: intb,
+) -> Option<(intb, bool)> {
     let mut limit = next_base.map_or(frame_end, |b| b.min(frame_end));
     let mut later = false;
     for s in slots {
@@ -183,7 +215,10 @@ fn measure(slots: &[Slot], start: intb, next_base: Option<intb>, frame_end: intb
         }
         later |= s.off > start;
     }
-    (later && limit > start && limit - start <= MAX_BYTES).then_some(limit)
+    let text = slots
+        .iter()
+        .any(|s| s.text && s.off >= start && s.off + s.size as intb <= limit);
+    (later && limit > start && limit - start <= MAX_BYTES).then_some((limit, text))
 }
 
 /// Replace the hints over each call-escaped frame object with one byte array.
@@ -227,7 +262,10 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
     if known.is_empty() && !settled {
         return;
     }
-    let Ok(byte) = types.get_base(1, type_metatype::TYPE_UNKNOWN) else {
+    let (Ok(byte), Ok(unknown)) = (
+        types.get_base(1, type_metatype::TYPE_INT),
+        types.get_base(1, type_metatype::TYPE_UNKNOWN),
+    ) else {
         return;
     };
     let seen = slots(fd, space, lowest, frame_end);
@@ -237,8 +275,8 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             continue;
         }
         let next_base = all.iter().copied().filter(|b| *b > start).min();
-        let end = match known.iter().find(|(s, _)| *s == start) {
-            Some((_, e)) => Some(*e),
+        let end = match known.iter().find(|(s, _, _)| *s == start) {
+            Some((_, e, text)) => Some((*e, *text)),
             None if settled => {
                 let at: uintb = space.wrap_offset(start as uintb);
                 let mut reach = frame_end;
@@ -249,7 +287,7 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             }
             None => None,
         };
-        let Some(end) = end else { continue };
+        let Some((end, text)) = end else { continue };
         let count = (end - start) as int4;
         let at: uintb = space.wrap_offset(start as uintb);
         if !state.covers(at, count) {
@@ -264,12 +302,15 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         {
             continue;
         }
-        let Ok(array) = types.get_type_array(count, Rc::clone(&byte)) else {
+        // Text reads as characters; every other storage is the unknown byte, whose
+        // wider accesses print as one cast access and are not split per byte.
+        let element = if text { &byte } else { &unknown };
+        let Ok(array) = types.get_type_array(count, Rc::clone(element)) else {
             continue;
         };
         hints.retain(|h| !overlaps(h));
         state.add_range_pub(at, Some(array), 0, RangeType::Fixed, -1);
-        fd.record_filled_frame_array(start, end);
+        fd.record_filled_frame_array(start, end, text);
         taken_end = end;
     }
 }
@@ -277,25 +318,25 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
 /// The arrays a pass laid out: signed start and end. Kept across `Funcdata::clear` so later
 /// passes keep the first measured layout.
 #[derive(Default)]
-struct FilledSlot(RefCell<Vec<(intb, intb)>>);
+struct FilledSlot(RefCell<Vec<(intb, intb, bool)>>);
 crate::unlace_func_state!(FilledSlot, keep_across_clear: true);
 
 /// The `escapedfill` pass's methods on [`Funcdata`], as an extension trait so the type can live
 /// in a lower crate.
 pub trait FuncdataEscapedfillExt {
-    /// The frame arrays earlier passes laid out, as signed `(start, end)`.
-    fn filled_frame_arrays(&self) -> Vec<(intb, intb)>;
+    /// The frame arrays earlier passes laid out, as signed `(start, end, text)`.
+    fn filled_frame_arrays(&self) -> Vec<(intb, intb, bool)>;
     /// Remember a frame array, replacing one at the same start.
-    fn record_filled_frame_array(&self, start: intb, end: intb);
+    fn record_filled_frame_array(&self, start: intb, end: intb, text: bool);
 }
 
 impl FuncdataEscapedfillExt for crate::funcdata::Funcdata {
-    fn filled_frame_arrays(&self) -> Vec<(intb, intb)> {
+    fn filled_frame_arrays(&self) -> Vec<(intb, intb, bool)> {
         self.unlace_state::<FilledSlot>().0.borrow().clone()
     }
-    fn record_filled_frame_array(&self, start: intb, end: intb) {
+    fn record_filled_frame_array(&self, start: intb, end: intb, text: bool) {
         let mut all = self.unlace_state::<FilledSlot>().0.borrow_mut();
-        all.retain(|(s, _)| *s != start);
-        all.push((start, end));
+        all.retain(|(s, _, _)| *s != start);
+        all.push((start, end, text));
     }
 }

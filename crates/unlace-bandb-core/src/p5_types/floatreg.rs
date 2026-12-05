@@ -1131,16 +1131,35 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
 /// returns `SUB168(xmm0, 0)`)? An integer-typed cut prints as the macro, which
 /// C would convert by value to the float it is returned as.
 fn cut_from_a_vector(data: &Funcdata, vn: VarnodeId) -> bool {
-    data.vbank()
-        .get(vn)
-        .and_then(|n| n.get_def())
-        .and_then(|d| data.obank().get(d))
-        .is_some_and(|o| {
-            o.code() == OpCode::CPUI_SUBPIECE
-                && o.get_in(0)
+    let mut todo = vec![vn];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(v) = todo.pop() {
+        if !seen.insert(v) || seen.len() > 32 {
+            continue;
+        }
+        let Some(o) = data
+            .vbank()
+            .get(v)
+            .and_then(|n| n.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            continue;
+        };
+        match o.code() {
+            OpCode::CPUI_SUBPIECE
+                if o.get_in(0)
                     .and_then(|i| data.vbank().get(i))
-                    .is_some_and(|i| i.get_size() > 8)
-        })
+                    .is_some_and(|i| i.get_size() > 8) =>
+            {
+                return true;
+            }
+            OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_MULTIEQUAL => {
+                todo.extend((0..o.num_input()).filter_map(|i| o.get_in(i)));
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Is `vn` computed from a register a call may have written, which the call's

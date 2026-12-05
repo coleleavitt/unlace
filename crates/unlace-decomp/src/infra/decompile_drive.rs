@@ -3776,6 +3776,10 @@ pub fn recompile_pcode_helpers() -> String {
             ),
         );
     }
+    // A `char[16]` operand (a vector held as bytes) is read as its 16 bytes: C turns
+    // an array into the address of its first element, which would otherwise be
+    // the bits the macro shifts and truncates.
+    //
     // A `float` or `double` operand is read as its bits. The inner selections
     // give each call an argument of its own type whichever branch is taken, so
     // an integer or pointer operand also compiles, and is read as it is. The
@@ -3787,11 +3791,23 @@ pub fn recompile_pcode_helpers() -> String {
          { unsigned int u; __builtin_memcpy(&u, &f, sizeof u); return u; }\n\
          static __inline__ unsigned long long unlace_double_bits(double d) \
          { unsigned long long u; __builtin_memcpy(&u, &d, sizeof u); return u; }\n\
+         #if defined(__SIZEOF_INT128__)\n\
+         static __inline__ unsigned __int128 unlace_bytes16(const char *p) \
+         { unsigned __int128 u; __builtin_memcpy(&u, p, sizeof u); return u; }\n\
+         #define UNLACE_BITS(x) __extension__ ({ __auto_type unlace_bits_ = (x); \
+         __builtin_choose_expr(__builtin_types_compatible_p(__typeof__(x), char[16]), \
+         unlace_bytes16(_Generic(unlace_bits_, char *: unlace_bits_, default: (char *)0)), \
+         _Generic(unlace_bits_, \
+         float: unlace_float_bits(_Generic(unlace_bits_, float: unlace_bits_, default: 0.0f)), \
+         double: unlace_double_bits(_Generic(unlace_bits_, double: unlace_bits_, default: 0.0)), \
+         default: unlace_bits_)); })\n\
+         #else\n\
          #define UNLACE_BITS(x) __extension__ ({ __auto_type unlace_bits_ = (x); \
          _Generic(unlace_bits_, \
          float: unlace_float_bits(_Generic(unlace_bits_, float: unlace_bits_, default: 0.0f)), \
          double: unlace_double_bits(_Generic(unlace_bits_, double: unlace_bits_, default: 0.0)), \
-         default: unlace_bits_); })\n";
+         default: unlace_bits_); })\n\
+         #endif\n";
     format!(
         "/* p-code helpers: CONCATab, SUBab, ZEXTab, SEXTab, CARRYa, SCARRYa, SBORROWa */\n\
          {BITS}{narrow}#if defined(__SIZEOF_INT128__)\n{wide}#endif\n"

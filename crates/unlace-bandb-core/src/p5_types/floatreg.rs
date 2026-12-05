@@ -1102,8 +1102,10 @@ fn call_returns_a_float(data: &Funcdata, op: crate::context::OpId) -> bool {
 /// sign mask, and the integer `xor` printed `unsigned long dp_neg(unsigned long
 /// a0)`, returning in `rax` what the callers read in `xmm0`. The bit ops then
 /// read the float's bits, which the cast printer spells as a reinterpretation.
-/// A vector, a function's own input (its callers type it) and a declared type
-/// keep theirs, and a function whose callers withdrew the float return
+/// Only a run of one function applies it: a batch has callers that read what
+/// the function hands back, and types the bit operations integer for them
+/// (`wrapneg` hands on `negf`'s result). A vector, a function's own input
+/// (its callers type it) and a declared type keep theirs, and a function whose callers withdrew the float return
 /// ([`returned_in_a_float_register`]) keeps the integer.
 #[doc(hidden)]
 pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Option<Rc<Datatype>> {
@@ -1111,6 +1113,7 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
     let size = node.get_size();
     if !data.get_arch().x86_64_image
         || size != 8
+        || data.get_arch().unlace_float_scan_batch
         || node.is_type_lock()
         || node.is_input()
         || ct.get_metatype() == type_metatype::TYPE_FLOAT
@@ -1501,7 +1504,9 @@ fn handed_on(data: &Funcdata, vn: VarnodeId) -> bool {
                     // A return made of the input by bit operations is typed a
                     // float itself ([`abi_float_output`]), and the input it is
                     // computed from is the same register class.
-                    if float_return(v) && !bit_twiddled_float(data, v) {
+                    if float_return(v)
+                        && (data.get_arch().unlace_float_scan_batch || !bit_twiddled_float(data, v))
+                    {
                         return true;
                     }
                 }

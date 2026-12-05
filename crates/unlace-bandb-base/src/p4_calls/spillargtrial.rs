@@ -308,7 +308,10 @@ fn has_later_reload(
 /// `movsd %xmm2,8(%rsp)` beside `call` shows in Perlin's `noise`, where the call
 /// printed with its third argument gone. A leftover the callee never reads
 /// (`fade(t)` called with the `floor` result still in `xmm1`) is not one.
-fn sse_argument_register(data: &Funcdata, vn: VarnodeId) -> Option<(unlace_base::address::Address, int4)> {
+fn sse_argument_register(
+    data: &Funcdata,
+    vn: VarnodeId,
+) -> Option<(unlace_base::address::Address, int4)> {
     use crate::dtype::type_class;
     if !data.get_arch().x86_64_image {
         return None;
@@ -344,8 +347,7 @@ pub fn store_is_caller_save_spill(
     let level = if level <= LEVEL_OFF
         && sse_argument_register(data, trial_vn).is_some_and(|(a, size)| {
             (data.hooks().spillargtrial_callee_reads_register)(data, call, &a, size)
-        })
-    {
+        }) {
         LEVEL_RELOAD
     } else {
         level

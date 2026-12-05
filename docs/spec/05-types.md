@@ -3374,6 +3374,25 @@ callee not recovered, the load's integer type declared the callee
 SingleSource functions this changes, 67 go from failing to passing their tests
 and none from passing to failing.
 
+The register class types what a call leaves and what a function returns the
+same way. A call's output in a float-class entry of its callee's output list
+(`xmm0`) is a `float` or `double` of its width unless the callee's output is
+declared or its own recovery stated a return (`floatreg.rs
+(abi_float_call_output)`): `mulsd %xmm0,%xmm0; ret`, called as `sqr(x) +
+sqr(y)` from a function decompiled on its own, printed `(double)sub_N(a0)`
+beside `extern unsigned long sub_N(double)`, a conversion by value of the
+callee's bits. A value a function returns in `xmm0` is a `float` or `double`
+whatever its body did to the bits (`floatreg.rs (abi_float_output)`):
+`double neg(double a) { return -a; }` is `xorpd` with the sign mask, and the
+integer `xor` made it `unsigned long neg(unsigned long)`, returning in `rax`
+what its callers read in `xmm0`. The parameter such a return is computed from is
+a float too, unless the callers withdrew the float return (`handed_on`). Three
+shapes keep the integer: a function's own input returned whole, a value that is
+the low bytes of a wider register (`float u2f(unsigned)` returns `SUB168(xmm0,
+0)`, an integer macro C would convert by value), and one computed from a
+register a call clobbered that the call's recovery gave no output (`_Complex
+float bar(double x) { return foo(x); }` hands on `foo`'s `xmm0`).
+
 ### A global the program only moves through float registers holds a float (`floatglobals.rs`)
 
 The float votes above refuse a global because one function cannot see how the

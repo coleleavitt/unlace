@@ -2491,6 +2491,15 @@ classified:
   caller-save spill/reload pair; at `spill` the reload requirement is dropped and
   any caller-frame store of the value is tolerated.
 
+  (unlace) On x86-64 the tolerance of `reload` is on for an SSE argument
+  register whatever the option says, when the direct callee's own body reads that
+  register before writing it (`spillargtrial.rs (sse_argument_register)`, the
+  entry probe of `calleedeadarg.rs (reads_register_on_entry)`). Perlin's `noise`
+  stores `z - 1.0` to its frame and reloads it after `grad(x, y, z, h)`, and the
+  call printed with `z` gone. The callee's read is the evidence: without it a
+  value left in `xmm1` by an earlier `floor()` and spilled is no argument of
+  `fade(t)`, which reads `xmm0` alone.
+
   Two constraints shape how the frame slot is recognised. `ActionActiveParam`
   runs before `ActionStackPtrFlow`, so `RuleStoreVarnode` has not yet folded the
   frame STORE into a direct stack-space write and the pointer is still the raw

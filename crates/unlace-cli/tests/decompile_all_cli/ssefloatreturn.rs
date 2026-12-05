@@ -96,7 +96,10 @@ fn a_double_an_unrecovered_callee_leaves_in_xmm0_is_a_double() {
             .lines()
             .find(|l| l.starts_with("extern ") && l.contains("sub_"))
             .unwrap_or_default();
-        assert!(callee.starts_with("extern double sub_"), "{cc} {opt}: {callee}\n{c}");
+        assert!(
+            callee.starts_with("extern double sub_"),
+            "{cc} {opt}: {callee}\n{c}"
+        );
         assert!(!c.contains("(double)sub_"), "{cc} {opt}: {c}");
     }
 }

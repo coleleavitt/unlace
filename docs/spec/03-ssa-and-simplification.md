@@ -953,8 +953,8 @@ Under `option calloverlap` two dedicated guards recover them. Its default
 named low four-byte general ABI slot, only when the default data space is
 truncated to four-byte addresses. For e500, this retains scalar arguments
 produced by arithmetic as well as moves, and makes the call define its scalar
-result. `auto` also applies the input guard to a named register whose only
-contained input slot is a floating-point slot at its justified low end, on
+result. `auto` also applies both guards to a named register whose only
+contained slot is a floating-point slot at its justified low end, on
 every target (`crates/unlace-middle/src/p3_dataflow/calloverlap.rs
 (auto_register)`): x86-64 `movq %rdi,%xmm0` and gcc's `pxor %xmm0,%xmm0;
 cvtsi2sd %rdi,%xmm0` write all sixteen bytes of `XMM0` before a call, and the
@@ -970,8 +970,12 @@ converted into past `al = 1` is not an argument either. Argument trials still
 pass through normal use scoring.
 The output guard kills the surrounding bytes independently; it does not
 preserve unknown upper bits across a call or narrow other uses of the physical
-register. Floating-point return slots, ambiguous contained entries, unnamed
-ranges, other address widths and memory ranges are excluded. `off` disables
+register. The output guard also takes the floating-point return slot at the
+low end of a whole-register xmm write: `double plus_one(long x) { double d;
+memcpy(&d, &x, 8); return id(d) + 1.0; }` writes all of `xmm0` with `movq
+%rax,%xmm0` before `call id`, and without the output trial the call defined no
+`xmm0` and the sum read an unassigned variable (#1839). Ambiguous contained
+entries, unnamed ranges, other address widths and memory ranges are excluded. `off` disables
 the partial-range guards; `in` and `full` retain their broader opt-in behavior.
 
 Trial scoring for this shape has one companion rule, `exclusivecallret.rs`

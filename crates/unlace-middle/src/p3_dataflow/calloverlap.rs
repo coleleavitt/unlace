@@ -29,10 +29,10 @@
 //!   multi-slot register ranges are partitioned by `unlace_multiregargs`.
 //! * [`LEVEL_AUTO`] (the default) — both guards for a named eight-byte
 //!   register's low four-byte general ABI slot on a truncated 32-bit address
-//!   target, including e500 GPRs, and the input guard for the one
-//!   floating-point ABI slot at the low end of a wider named register (x86-64
-//!   `XMM0_Qa` inside an `XMM0` that `movq`, `pxor` or `movdqa` wrote whole,
-//!   #1834).
+//!   target, including e500 GPRs, and both guards for the one floating-point
+//!   ABI slot at the low end of a wider named register (x86-64 `XMM0_Qa`
+//!   inside an `XMM0` that `movq`, `pxor` or `movdqa` wrote whole: #1834 on
+//!   the input side, #1839 on the output side).
 //! * [`LEVEL_IN`] — the input guard only.  Recovers the dropped argument but
 //!   leaves the call's return value unrecovered.
 //! * [`LEVEL_FULL`] — both upstream partial-range guards. Complete register partitions
@@ -128,9 +128,9 @@ impl OptionCallOverlap {
 /// range is a named register whose contained ABI slots (of the side asked
 /// about) are one named exclusion entry at its justified low end, and that
 /// slot is either a four-byte general slot inside an eight-byte register on a
-/// truncated 32-bit address target (both sides) or a floating-point slot
-/// (input side: the x86-64 `XMM0_Qa` inside an `XMM0` that `movq`, `pxor` or
-/// `movdqa` wrote whole).
+/// truncated 32-bit address target or a floating-point slot (the x86-64
+/// `XMM0_Qa` inside an `XMM0` that `movq`, `pxor` or `movdqa` wrote whole),
+/// both sides.
 #[doc(hidden)]
 pub fn auto_register(
     manager: &unlace_base::space::AddrSpaceManager,
@@ -206,7 +206,7 @@ pub fn auto_register(
                     .get_default_data_space()
                     .is_some_and(|s| s.is_truncated() && s.get_addr_size() == 4)
         }
-        type_class::TYPECLASS_FLOAT => !output,
+        type_class::TYPECLASS_FLOAT => true,
         _ => false,
     }
 }

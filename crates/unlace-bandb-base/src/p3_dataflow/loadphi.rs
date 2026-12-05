@@ -151,6 +151,33 @@ impl RuleLoadPhi {
             return None;
         }
         let Some(ptradd) = def_of(data, ptr, OpCode::CPUI_PTRADD) else {
+            if trace() {
+                let d = data
+                    .vbank()
+                    .get(ptr)
+                    .and_then(|v| v.get_def())
+                    .and_then(|d| data.obank().get(d));
+                eprintln!(
+                    "loadphi: input {slot}: the address is {:?} of {:?}",
+                    d.map(|o| o.code()),
+                    d.map(|o| (0..o.num_input())
+                        .map(|i| {
+                            o.get_in(i).and_then(|v| data.vbank().get(v)).map(|v| {
+                                v.get_def()
+                                    .and_then(|d| data.obank().get(d))
+                                    .map(|d| format!("{:?}", d.code()))
+                                    .unwrap_or_else(|| {
+                                        if v.is_constant() {
+                                            format!("const {:#x}", v.get_offset())
+                                        } else {
+                                            "input".to_string()
+                                        }
+                                    })
+                            })
+                        })
+                        .collect::<Vec<_>>())
+                );
+            }
             why("the address is not a PTRADD");
             return None;
         };

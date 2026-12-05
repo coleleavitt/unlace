@@ -48,6 +48,7 @@ mod rowliteral;
 mod sizes;
 mod ssefloatarg;
 mod ssefloatparam;
+mod switchtrimindex;
 mod te_image;
 mod truthreturn;
 mod valisttype;

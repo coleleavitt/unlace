@@ -190,7 +190,7 @@ crate::unlace_flag!(
     "sysveightbyte",
     "SysV x86-64 eightbyte classification of struct arguments and returns",
     unset: false,
-    shipped: false
+    shipped: true
 );
 
 crate::unlace_flag!(

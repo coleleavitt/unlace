@@ -1638,8 +1638,8 @@ Three tiers:
 | a read has no dominating definition after heritage and the output has a value from nowhere | [`irverify`](#irverify----on--off-default-off) |
 | a C++ throw of a new object prints as __cxa_allocate_exception and a constructor call before throw *p | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
 | the thrown type appears only in the typeinfo argument of __cxa_throw | [`itaniumthrowfold`](#itaniumthrowfold----on--off-default-off) |
-| a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
-| a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-off) |
+| a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register | [`sysveightbyte`](#sysveightbyte----on--off-default-on) |
+| a struct of two doubles returned by value is not split across xmm0 and xmm1 | [`sysveightbyte`](#sysveightbyte----on--off-default-on) |
 | a multi-clause try prints catch (MyErr  | [`catchsplit`](#catchsplit----on--off-default-off) |
 |  Other  | [`catchsplit`](#catchsplit----on--off-default-off) |
 |  ...) with the selector tests inside the handler | [`catchsplit`](#catchsplit----on--off-default-off) |
@@ -5409,13 +5409,13 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **Where / provenance:** P9/readability-rewrites · unlace · presentation-default · unlace-1313
 - **Example:** `option itaniumthrowfold on`
 
-### `sysveightbyte` -- on | off, default `off`
+### `sysveightbyte` -- on | off, default `on`
 
 - **Symptoms:** a 9-to-16-byte struct passed by value takes one register where the ABI splits it between an integer and an SSE register; a struct of two doubles returned by value is not split across xmm0 and xmm1.
 - **What it does:** Assign SysV AMD64 struct and union arguments and returns by psABI eightbyte class (section 3.2.3). Each eightbyte of a 1-to-16-byte aggregate takes the next free register of its class: INTEGER eightbytes in the general registers, SSE eightbytes in the xmm registers, and the pieces join into one storage address. An aggregate the classifier marks MEMORY, or one whose registers run out, keeps the model's own placement. Applies to x86:LE:64:default:gcc only.
-- **When to flip:** Off by default until a datatest run shows 0 changed assertions. Turn it on for x86-64 code that passes or returns a small struct by value, such as struct { long a; double b; } split across RDI and XMM0.
+- **When to flip:** On by default: a struct or union of 1 to 16 bytes passed or returned by value is placed by its psABI eightbyte classes, as the compiler did. Turn it off to see the model's own placement, which gives such an aggregate one register or the stack. A Rust, Go or Swift image keeps the model's own placement either way (rustc returns a 16-byte enum through sret, not RAX:RDX).
 - **Where / provenance:** P4/input-prototype · unlace · correctness-fix · GH-1359
-- **Example:** `option sysveightbyte on`
+- **Example:** `option sysveightbyte off`
 
 ### `catchsplit` -- on | off, default `off`
 

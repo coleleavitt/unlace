@@ -446,7 +446,6 @@ fn aggressive_carries_every_default_off_option() {
         "pdbunify",
         "dwarfondemand",
         "cmovswitch",
-        "sysveightbyte",
         "nzmknown",
         // Default-off options added after the list above, with no preset entry
         // and no measurement yet. Preset membership waits on a sweep for each.

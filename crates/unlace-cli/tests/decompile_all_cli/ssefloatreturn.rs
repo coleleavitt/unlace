@@ -88,7 +88,8 @@ fn decompile_alone(cc: &str, opt: &str, function: &str) -> Option<(String, Strin
 /// conversion by value of the bits the callee returned.
 #[test]
 fn a_double_an_unrecovered_callee_leaves_in_xmm0_is_a_double() {
-    for (cc, opt) in [("gcc", "-O1"), ("clang", "-O1"), ("gcc", "-O0")] {
+    let mut bad = Vec::new();
+    for (cc, opt) in [("gcc", "-O1"), ("clang", "-O1"), ("gcc", "-O2")] {
         let Some((c, h)) = decompile_alone(cc, opt, "sumsq") else {
             continue;
         };
@@ -96,12 +97,11 @@ fn a_double_an_unrecovered_callee_leaves_in_xmm0_is_a_double() {
             .lines()
             .find(|l| l.starts_with("extern ") && l.contains("sub_"))
             .unwrap_or_default();
-        assert!(
-            callee.starts_with("extern double sub_"),
-            "{cc} {opt}: {callee}\n{c}"
-        );
-        assert!(!c.contains("(double)sub_"), "{cc} {opt}: {c}");
+        if !callee.starts_with("extern double sub_") || c.contains("(double)sub_") {
+            bad.push(format!("{cc} {opt}: {callee}\n{c}"));
+        }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// `-a` is `xorpd` with the sign mask, and the integer `xor` made the function
@@ -109,6 +109,7 @@ fn a_double_an_unrecovered_callee_leaves_in_xmm0_is_a_double() {
 /// read in `xmm0`.
 #[test]
 fn a_double_negated_with_the_sign_mask_returns_a_double() {
+    let mut bad = Vec::new();
     for (cc, opt) in [("gcc", "-O0"), ("gcc", "-O2"), ("clang", "-O1")] {
         for (function, ty) in [("neg", "double"), ("negf", "float")] {
             let Some((c, _)) = decompile_alone(cc, opt, function) else {
@@ -118,10 +119,10 @@ fn a_double_negated_with_the_sign_mask_returns_a_double() {
                 .lines()
                 .find(|l| l.contains("sub_") && !l.starts_with("//"))
                 .unwrap_or_default();
-            assert!(
-                head.starts_with(&format!("{ty} sub_")) && head.contains(&format!("({ty} a0)")),
-                "{cc} {opt} {function}: {head}\n{c}"
-            );
+            if !(head.starts_with(&format!("{ty} sub_")) && head.contains(&format!("({ty} a0)"))) {
+                bad.push(format!("{cc} {opt} {function}: {head}"));
+            }
         }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

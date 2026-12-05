@@ -744,6 +744,15 @@ v1 += 8; while (v1 != 17000);` loop forever. Of the 221 gcc torture and LLVM
 SingleSource functions this changes, 118 go from failing to passing their
 tests and none from passing to failing.
 
+A function can also reach its own variable through the GOT: `cmp 0x2e42(%rip),%rdi`
+loads the word of a relocated read-only slot, and the load folds to the address the slot
+holds, which no instruction of the function reaches RIP-relative (gcc torture 931017-1's
+`if (a0 != 0x4014) abort();` for `if (a != &x)`). `globalref.rs (relocated_targets)` reads
+every slot of the `dynreloc_const` ranges (at most 4096 per range) and adds the values
+that lie in program data to the addresses the image reaches, so the constant prints
+`(long)&dat_4014`. The set is read when the function has an integer constant in program
+data to decide, not for every function.
+
 **An array-typed global read as a value (unlace).** A whole read of unnamed data
 whose varnode is typed as an array prints `*(T *)dat_<addr>`, `T` the unsigned
 integer of the read's width (`unsigned __int128` for 16 bytes): an array name in C

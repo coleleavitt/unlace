@@ -37,6 +37,7 @@ mod inventory;
 mod jobs_dead_worker;
 mod jobs_decode_lanes;
 mod jobs_pool;
+mod libcnamesglobal;
 mod movereturn;
 mod noreturn;
 mod ownstackparams;

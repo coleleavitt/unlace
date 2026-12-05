@@ -1019,7 +1019,10 @@ for a directive replay, and only then does `libcnames.rs (apply)` give a
 candidate still printed under its number the library's name, recording the
 pair on the function (`Funcdata::unlace_library_aliases`). So `v4` is the same
 variable whether or not the option is on, and the locals after a named one do
-not renumber. The evidence, strongest first: the value a library call returns
+not renumber. Only a local takes a library name: a global of the program
+(`libcnames.rs (is_global_high)`: a `&symbol` reference or persistent storage)
+that an unstripped binary spells like a number (`v1`) keeps its own name, where
+the rename by number once printed it as the local's `len`. The evidence, strongest first: the value a library call returns
 (`fd = open(a0,0);`), counted only when every library result the local holds
 has the same name; a library argument the local is passed whole as, when the
 name says what the value is (`read(fd,...)` names `fd`, `write(a0,a1,n)` names

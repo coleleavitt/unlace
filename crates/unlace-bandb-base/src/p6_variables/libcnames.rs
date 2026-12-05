@@ -658,6 +658,12 @@ pub fn apply(fd: &mut Funcdata, candidates: &[Candidate]) {
             .collect();
         let highs: Vec<HighVariableId> = fd.high_bank().iter().map(|(id, _)| id).collect();
         for high in highs {
+            // A global of the binary may be spelled like a number (`v1`, a
+            // symbol of an unstripped binary): it is not the local that number
+            // was given to.
+            if is_global_high(fd, high) {
+                continue;
+            }
             let alias = fd
                 .high_bank()
                 .get(high)
@@ -670,6 +676,19 @@ pub fn apply(fd: &mut Funcdata, candidates: &[Candidate]) {
         }
     }
     fd.set_unlace_library_aliases(out);
+}
+
+/// Is `high` a global of the program (a `&symbol` reference resolved through
+/// the global scope, or persistent storage), whatever its name is spelled like?
+fn is_global_high(fd: &Funcdata, high: HighVariableId) -> bool {
+    fd.high_bank().get(high).is_some_and(|h| {
+        h.unlace_global()
+            || (0..h.num_instances()).any(|i| {
+                fd.vbank()
+                    .get(h.get_instance(i))
+                    .is_some_and(|v| v.is_persist())
+            })
+    })
 }
 
 /// Did a directive or the binary choose `name`, though it is shaped like a

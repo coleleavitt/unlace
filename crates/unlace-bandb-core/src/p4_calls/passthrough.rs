@@ -793,6 +793,7 @@ fn claim_untouched_registers_mode(data: &mut Funcdata, pass: ClaimPass) {
     }
     let after_go_stack_guard = pass == ClaimPass::GoStackGuard;
     if !after_go_stack_guard {
+        note_self_calls(data);
         data.unlace_set_passthrough_variadic(reads_the_vararg_count(data));
     }
     if data.unlace_passthrough_variadic() {
@@ -966,12 +967,10 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             return false;
         };
         if v.get_size() != size {
-            if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] fwd off={:?}: size {} != {}", addr.get_offset(), v.get_size(), size); }
             return false;
         }
         if v.is_input() {
             if v.get_addr() != addr {
-                if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] fwd off={:?}: other input {:?}", addr.get_offset(), v.get_addr().get_offset()); }
                 return false;
             }
             found = true;
@@ -988,10 +987,7 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             {
                 op.get_in(0).into_iter().collect()
             }
-            c => {
-                if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] fwd off={:?}: stops at {:?} creation={}", addr.get_offset(), c, op.is_indirect_creation()); }
-                return false;
-            }
+            _ => return false,
         };
         for next in ins {
             if !seen.contains(&next) {
@@ -1028,9 +1024,12 @@ fn call_leaves_alone(
     }
     let Some(idx) = data.get_call_specs_index(call) else {
         // `ActionActiveParam` holds the call specs out of the function while it
-        // scores the trials this is asked from. A call of the function to itself
-        // is still known by its target.
-        return self_call_leaves_alone(data, call, addr, size);
+        // scores the trials this is asked from; a call of the function to itself
+        // was noted before ([`note_self_calls`]).
+        return data.unlace_state::<SelfCalls>().0.contains(&call)
+            && data
+                .unlace_callee_ret_writes(data.get_address())
+                .is_some_and(|w| w.proves_untouched(addr, size));
     };
     let fc = data.get_call_specs(idx);
     let entry = fc.get_entry_address();
@@ -1041,26 +1040,22 @@ fn call_leaves_alone(
         })
 }
 
-/// Is `call` a direct call of the function to itself, whose own body (the
-/// probe of its entry, which reads the call through) never writes
-/// `addr:size`?
-fn self_call_leaves_alone(data: &Funcdata, call: OpId, addr: &Address, size: int4) -> bool {
-    let own = data.get_address();
-    let Some(dest) = data
-        .obank()
-        .get(call)
-        .filter(|o| o.code() == OpCode::CPUI_CALL)
-        .and_then(|o| o.get_in(0))
-        .and_then(|v| data.vbank().get(v))
-    else {
-        return false;
-    };
-    let r = dest.get_offset() == own.get_offset()
-        && data
-            .unlace_callee_ret_writes(own)
-            .is_some_and(|w| w.proves_untouched(addr, size));
-    if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] self_call off={:?} dest={:x} own={:x} probe={} -> {}", addr.get_offset(), dest.get_offset(), own.get_offset(), data.unlace_callee_ret_writes(own).is_some(), r); }
-    r
+/// The CALL ops of the function to itself, noted while its call specs are in
+/// place ([`note_self_calls`]).
+#[derive(Default)]
+struct SelfCalls(Vec<OpId>);
+crate::unlace_func_state!(SelfCalls, keep_across_clear: false);
+
+/// Note which calls of `data` are calls of the function to itself, for
+/// [`call_leaves_alone`], which is asked after the call specs are taken out.
+fn note_self_calls(data: &mut Funcdata) {
+    let own = data.get_address().clone();
+    let calls: Vec<OpId> = (0..data.num_calls())
+        .map(|i| data.get_call_specs(i))
+        .filter(|fc| *fc.get_entry_address() == own)
+        .map(|fc| fc.get_op())
+        .collect();
+    data.unlace_state_mut::<SelfCalls>().0 = calls;
 }
 
 /// The function's own incoming Varnode at `addr:size`, if it is still unread
@@ -2192,11 +2187,7 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
         {
             continue;
         }
-        let sw = stated_width(data, fc, &addr, size);
-        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
-            eprintln!("[w2dbg] cand off={:?} own_input={} stated_width={:?}", addr.get_offset(), own_input, sw);
-        }
-        if let Some(width) = sw {
+        if let Some(width) = stated_width(data, fc, &addr, size) {
             candidates.push((addr, width, vn));
         }
     }
@@ -2254,7 +2245,6 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     }
     let have: Vec<Address> = current.iter().map(|(a, _)| a.clone()).collect();
     let offered: Vec<Address> = p.candidates.iter().map(|(a, _, _)| a.clone()).collect();
-    if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] extend_one have={:?} stated={:?} offered={:?}", have.iter().map(|a| a.get_offset()).collect::<Vec<_>>(), stated.iter().map(|a| a.get_offset()).collect::<Vec<_>>(), offered.iter().map(|a| a.get_offset()).collect::<Vec<_>>()); }
     let added: Vec<(Address, int4, VarnodeId)> = extension(&have, &stated, &offered)
         .into_iter()
         .map(|k| p.candidates[k].clone())

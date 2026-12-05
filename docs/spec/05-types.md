@@ -3381,12 +3381,16 @@ declared or its own recovery stated a return (`floatreg.rs
 (abi_float_call_output)`): `mulsd %xmm0,%xmm0; ret`, called as `sqr(x) +
 sqr(y)` from a function decompiled on its own, printed `(double)sub_N(a0)`
 beside `extern unsigned long sub_N(double)`, a conversion by value of the
-callee's bits. A value a function returns in `xmm0` is a `float` or `double`
-whatever its body did to the bits (`floatreg.rs (abi_float_output)`):
-`double neg(double a) { return -a; }` is `xorpd` with the sign mask, and the
-integer `xor` made it `unsigned long neg(unsigned long)`, returning in `rax`
-what its callers read in `xmm0`. The parameter such a return is computed from is
-a float too, unless the callers withdrew the float return (`handed_on`). Three
+callee's bits. A `double` a function returns in `xmm0`, made of its float
+inputs and masks read from data by float and bit operations, is a `double`
+whatever the bit operations did (`floatreg.rs (abi_float_output)`, with
+`bit_twiddled_float`): `double neg(double a) { return -a; }` is `xorpd` with the
+sign mask, and the integer `xor` made it `unsigned long neg(unsigned long)`,
+returning in `rax` what its callers read in `xmm0`; the parameter it is made from
+is a double too (`handed_on`). A run of one function only: a batch
+(`decompile-all`, `ArchContext::float_batch`) has callers that read what each hands
+back, and keeps the integer the bit operations typed (`wrapneg` hands on
+`negf`'s result; the `floatret_wrap` round trips pin it). Three
 shapes keep the integer: a function's own input returned whole, a value that is
 the low bytes of a wider register (`float u2f(unsigned)` returns `SUB168(xmm0,
 0)`, an integer macro C would convert by value), and one computed from a

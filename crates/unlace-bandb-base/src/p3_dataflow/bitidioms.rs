@@ -520,15 +520,14 @@ fn xor_with_sign_mask(data: &Funcdata, t: VarnodeId, s: VarnodeId) -> Option<Var
 /// yields `INT_MIN` there and the sign test sees it. A result whose sign is
 /// observed stays the explicit conditional negate.
 fn sign_observed(data: &Funcdata, out: VarnodeId) -> bool {
-    let Some(size) = data.vbank().get(out).map(|v| v.get_size()) else {
-        return false;
-    };
-    let bits = 8 * size as u32;
-    data.descend_snapshot(out).into_iter().any(|d| {
-        let Some(o) = data.obank().get(d) else {
-            return false;
+    // `test eax, eax` is `INT_AND(x, x)` until the AND collapses: read through it and COPYs.
+    let mut reads = vec![(out, 0)];
+    while let Some((vn, depth)) = reads.pop() {
+        let Some(size) = data.vbank().get(vn).map(|v| v.get_size()) else {
+            continue;
         };
-        let is_const = |v: Option<VarnodeId>| {
+        let bits = 8 * size as u32;
+        let constant = |v: Option<VarnodeId>| {
             v.and_then(|v| data.vbank().get(v))
                 .filter(|c| c.is_constant())
                 .map(|c| {
@@ -540,16 +539,33 @@ fn sign_observed(data: &Funcdata, out: VarnodeId) -> bool {
                     }
                 })
         };
-        match o.code() {
-            OpCode::CPUI_INT_SLESS | OpCode::CPUI_INT_SLESSEQUAL => [o.get_in(0), o.get_in(1)]
-                .into_iter()
-                .any(|v| is_const(v).is_some_and(|c| (-1..=1).contains(&c))),
-            OpCode::CPUI_INT_SRIGHT => {
-                o.get_in(0) == Some(out) && is_const(o.get_in(1)) == Some(i64::from(bits) - 1)
+        for d in data.descend_snapshot(vn) {
+            let Some(o) = data.obank().get(d) else {
+                continue;
+            };
+            let seen = match o.code() {
+                OpCode::CPUI_INT_SLESS | OpCode::CPUI_INT_SLESSEQUAL => [o.get_in(0), o.get_in(1)]
+                    .into_iter()
+                    .any(|v| constant(v).is_some_and(|c| (-1..=1).contains(&c))),
+                OpCode::CPUI_INT_SRIGHT => {
+                    o.get_in(0) == Some(vn) && constant(o.get_in(1)) == Some(i64::from(bits) - 1)
+                }
+                OpCode::CPUI_COPY if depth < 3 => {
+                    reads.extend(o.get_out().map(|w| (w, depth + 1)));
+                    false
+                }
+                OpCode::CPUI_INT_AND if depth < 3 && o.get_in(0) == o.get_in(1) => {
+                    reads.extend(o.get_out().map(|w| (w, depth + 1)));
+                    false
+                }
+                _ => false,
+            };
+            if seen {
+                return true;
             }
-            _ => false,
         }
-    })
+    }
+    false
 }
 
 /// Branch-free abs: `INT_SUB(INT_XOR(x, s), s)` with `s = x s>> (W - 1)` is

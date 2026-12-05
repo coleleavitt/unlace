@@ -144,6 +144,24 @@ pub(crate) struct VoteRecord {
     pub(crate) high: u32,
     pub(crate) size: i32,
     pub(crate) witness: Counterexample,
+    /// The voted variable's instances ([`instance_key`]): the high's id changes when later
+    /// passes rebuild the high variables, its instances' storage and defining address do not.
+    pub(crate) keys: Vec<InstanceKey>,
+}
+
+/// One instance of a variable: its space index, offset and size, and the address of the op
+/// that defines it (`u64::MAX` for a function input).
+pub(crate) type InstanceKey = (i64, u64, i32, u64);
+
+/// The [`InstanceKey`] of `vn`.
+pub(crate) fn instance_key(data: &Funcdata, vn: VarnodeId) -> Option<InstanceKey> {
+    let v = data.vbank().get(vn)?;
+    let at = v.get_addr();
+    let def = match v.get_def() {
+        Some(op) => data.obank().get(op)?.get_addr().get_offset(),
+        None => u64::MAX,
+    };
+    Some((at.get_space()?.get_index() as i64, at.get_offset(), v.get_size(), def))
 }
 
 /// Print a recorded witness when `UNLACE_TYPEVOTE_TRACE` is set: the value, how
@@ -175,20 +193,45 @@ pub fn witness_text(func: u64, high: u32) -> Option<String> {
             .iter()
             .rev()
             .find(|rec| rec.func == func && rec.high == high)
-            .map(|rec| {
-                let w = &rec.witness;
-                let float = typewitness::float_value(w.value, w.width_bits / 8)
-                    .map_or_else(|| String::from("n/a"), |f| format!("{f:e}"));
-                format!(
-                    "/* typewitness: {:#x} reads {} signed, {} unsigned, {float} float; chose {:?} over {:?} */",
-                    w.value,
-                    typewitness::signed_value(w.value, w.width_bits),
-                    w.value,
-                    w.chosen,
-                    w.rejected
-                )
-            })
+            .map(record_text)
     })
+}
+
+/// The comment text for the last recorded vote of the function at `func` on a variable one of
+/// whose instances is among `keys` ([`instance_key`]). Unlike [`witness_text`] it does not
+/// depend on the high variable's id, which the passes after the vote renumber.
+pub(crate) fn witness_text_for_instances(func: u64, keys: &[InstanceKey]) -> Option<String> {
+    VOTE_RECORDS.with(|records| {
+        records
+            .borrow()
+            .iter()
+            .rev()
+            .find(|rec| rec.func == func && rec.keys.iter().any(|k| keys.contains(k)))
+            .map(record_text)
+    })
+}
+
+/// [`witness_text_for_instances`] for the high variable `high` of `data`.
+pub fn witness_text_at(data: &Funcdata, high: crate::context::HighVariableId) -> Option<String> {
+    let h = data.high_bank().get(high)?;
+    let keys: Vec<InstanceKey> = (0..h.num_instances())
+        .filter_map(|i| instance_key(data, h.get_instance(i)))
+        .collect();
+    witness_text_for_instances(data.get_address().get_offset(), &keys)
+}
+
+fn record_text(rec: &VoteRecord) -> String {
+    let w = &rec.witness;
+    let float = typewitness::float_value(w.value, w.width_bits / 8)
+        .map_or_else(|| String::from("n/a"), |f| format!("{f:e}"));
+    format!(
+        "/* typewitness: {:#x} reads {} signed, {} unsigned, {float} float; chose {:?} over {:?} */",
+        w.value,
+        typewitness::signed_value(w.value, w.width_bits),
+        w.value,
+        w.chosen,
+        w.rejected
+    )
 }
 
 /// The type a vote settled on, with the witness when the vote weighed two readings.
@@ -287,6 +330,10 @@ impl Action for ActionTypeVote {
         {
             return 0;
         }
+        // A rerun of the same function (a restart, a second decompile in this thread) starts
+        // its ledger afresh.
+        let func = data.get_address().get_offset();
+        VOTE_RECORDS.with(|r| r.borrow_mut().retain(|rec| rec.func != func));
         let mut seen = std::collections::BTreeSet::new();
         let all: Vec<VarnodeId> = data.vbank().iter_loc().collect();
         for vn in all {
@@ -336,6 +383,10 @@ impl Action for ActionTypeVote {
                     high: h.0,
                     size: ht.get_size(),
                     witness: w,
+                    keys: instances
+                        .iter()
+                        .filter_map(|&i| instance_key(data, i))
+                        .collect(),
                 };
                 trace_witness(&rec);
                 VOTE_RECORDS.with(|r| r.borrow_mut().push(rec));
@@ -380,6 +431,7 @@ mod witness_text_tests {
                 chosen: Reading::Float,
                 rejected: Reading::Signed,
             },
+            keys: vec![(1, 0x20, 4, 0x1004)],
         };
         VOTE_RECORDS.with(|r| r.borrow_mut().push(rec));
         let text = witness_text(0x1000, 7).expect("the vote on high 7 was recorded");
@@ -387,5 +439,18 @@ mod witness_text_tests {
         assert!(text.ends_with("chose Float over Signed */"));
         assert_eq!(witness_text(0x1000, 8), None);
         assert_eq!(witness_text(0x2000, 7), None);
+    }
+
+    #[test]
+    fn witness_text_follows_the_instances_when_the_high_is_renumbered() {
+        // The vote saw the variable as high 7; a later pass renumbered it, but one of its
+        // instances is still the register at 0x20 written at 0x1004.
+        let same = [(1, 0x20, 4, 0x1004), (1, 0x30, 4, 0x1010)];
+        let text = witness_text_for_instances(0x1000, &same).expect("an instance matches");
+        assert!(text.starts_with("/* typewitness: 0x1 reads 1 signed"));
+        // The same storage written elsewhere, or another size, is another variable.
+        assert_eq!(witness_text_for_instances(0x1000, &[(1, 0x20, 4, 0x1008)]), None);
+        assert_eq!(witness_text_for_instances(0x1000, &[(1, 0x20, 8, 0x1004)]), None);
+        assert_eq!(witness_text_for_instances(0x2000, &same), None);
     }
 }

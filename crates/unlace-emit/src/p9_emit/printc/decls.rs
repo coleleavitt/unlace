@@ -1613,5 +1613,5 @@ fn witness_comment(
     {
         return None;
     }
-    crate::typevote::witness_text(fd.get_address().get_offset(), high.0)
+    crate::typevote::witness_text_at(fd, high)
 }

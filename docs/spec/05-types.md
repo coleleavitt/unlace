@@ -4792,7 +4792,10 @@ all ones) for the first value on which the readings disagree: the sign bit for
 signed against unsigned, and the bit pattern of one for a float against a signed
 integer (a denormal float against the integer one). Each witness is filed in a
 run ledger (`VOTE_RECORDS`, one per thread, in `typevote.rs`) with the function, the
-high variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
+high variable and the reading chosen, and with the storage and defining address of the variable's instances: the
+high's id changes when the passes after the vote rebuild the highs, so the printer finds the variable
+by its instances (`typevote::witness_text_at`), and a function's records are dropped when the vote runs on it again.
+`UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
 output. Explaining a choice made by another pass (an MBA candidate or a type
 pass), and writing the ledger into the printed output, are not yet done.
 

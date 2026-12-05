@@ -2020,6 +2020,15 @@ change the IR or the volatile access count. GCC/Clang's wide-integer extension
 is the same one used by the existing sixteen-byte pointer views. Other
 wide-container cases retain their existing rendering.
 
+A byte array that a vector intrinsic reads whole (`_mm_slli_epi16((__m128i)*v3, 8)` over a
+`char (*v3)[16]`, or a global declared `char dat_41e0[16]`) has no C cast to a vector
+(`cannot convert value to a vector`): the bytes are read through a pointer to the vector,
+`*(__m128i_u *)&*v3` (`printc/casts.rs (array_as_vector)`). It applies to a load through a
+pointer to the array and to a global's own name, which are objects with an address, and not
+to an expression the printer spells as a number (`(__m128)CONCAT412(..)`), which C casts. When
+a global is read at both a vector and the undefined-byte array of its size, the header declares
+the vector, as the type recovery ranks it (`vectorvote`).
+
 **Standard C for mapped byte arrays.** `bytearrayc` (default **off**,
 `crates/unlace-emit/src/p9_emit/bytearrayc.rs`) provides a C11
 rendering choice for direct integer accesses of two, four or eight bytes within

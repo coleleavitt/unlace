@@ -124,7 +124,7 @@ fn remainder_mask(m: i64) -> bool {
 /// probe loop took `size & -4096`, `size` being the 16-aligned total computed
 /// before the loop (`-O0`/`-O1`) rather than folded into one `and` (`-O2`).
 fn page_remainder_mask(m: i64) -> bool {
-    m >= 4095 && (m as u64 + 1).is_power_of_two()
+    (4095..1 << 20).contains(&m) && (m as u64 + 1).is_power_of_two()
 }
 
 /// `(n + c) & -4096`: the page part a stack-clash probe loop allocates.

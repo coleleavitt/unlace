@@ -5948,6 +5948,25 @@ all real, and changed nothing else. Thumb-2 widened nine `int` returns to
 the constant-offset and high-word checks), so the other targets keep
 upstream's test unless `on` is set.
 
+### (unlace) `retshareduse` — a return value the function also branches on, indexes with or stores
+
+`Funcdata::onlyOpUse` walks every use of a RETURN trial's value forward and
+refuses the trial at any branch, LOAD or STORE on the way, taking a register the
+function also inspects or writes through for a scratch value. Optimized code
+returns exactly such values: a counter compared to end its loop and then
+returned (`for (i = 0; i < n; i++) if (a[i] == -1) break; return i;`, which gcc
+-O2 compiles with the counter in `eax`), a running maximum compared at every
+step (`if (a[i] > m) m = a[i]; return m;`, `cmovg eax, esi` in a loop), a value
+loaded, incremented and stored back (`return a[3]++;`). Each printed `void` with
+its result dropped, and a caller then read an unset register. With option
+`retshareduse` (`off`, `branch`, `on`),
+`crates/unlace-middle/src/p4_calls/retshareduse.rs (shared_use)` exempts, for a
+RETURN trial only, a CBRANCH on the walk (`branch`), and also a LOAD or a STORE
+(`on`): the walk goes on without that use. An argument trial keeps every
+refusal, and so does a value that reaches a CALL or whose ancestry is not
+realistic at the RETURN. The price is a `void` function whose scratch register
+survives to the RETURN printing a return value that nothing reads.
+
 ### (unlace) `carryuse` — a returned sum that is also tested for its carry
 
 `Funcdata::onlyOpUse` also refuses a RETURN trial whose value reaches a branch. A

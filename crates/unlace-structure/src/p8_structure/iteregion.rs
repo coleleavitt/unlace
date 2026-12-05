@@ -389,13 +389,22 @@ pub fn printed_ops(data: &Funcdata, bb: BlockId) -> Vec<OpId> {
 }
 
 /// Do two varnodes render as the **same variable** — same storage space, offset,
-/// and size?  (The two post-SSA COPY outputs of a merged diamond share storage.)
+/// and size, **and the same high-level variable**?  The two post-SSA COPY outputs
+/// of a merged diamond share both.  Storage alone is not enough: at -O0 two
+/// different source variables can be assigned through one register
+/// (`r = mid - 1` and `l = mid + 1`, both computed into `eax` and then stored to
+/// two stack slots), and the diamond `if (c) r = A; else l = B;` is then no
+/// `dest = c ? A : B` at all, since the arm that is not taken leaves its variable
+/// as it was.  The merge has given such outputs two variables.
 #[doc(hidden)]
 pub fn same_storage(data: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
     let (ra, rb) = match (data.vbank().get(a), data.vbank().get(b)) {
         (Some(x), Some(y)) => (x, y),
         _ => return false,
     };
+    if ra.get_high() != rb.get_high() {
+        return false;
+    }
     let aa = ra.get_addr();
     let ab = rb.get_addr();
     let a_space = aa.get_space().map(|s| s.get_name().to_string());

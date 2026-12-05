@@ -167,7 +167,7 @@ fn clean(cc: &str, opt: &str, tags: &[&str]) {
     for (tc, got) in run(cc, opt) {
         let wrong: Vec<&str> = got
             .lines()
-            .filter(|line| tags.iter().any(|tag| line.split(' ').next() == Some(tag)))
+            .filter(|line| tags.iter().any(|tag| line.split(' ').next() == Some(*tag)))
             .collect();
         assert!(
             wrong.is_empty(),

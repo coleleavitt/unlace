@@ -71,6 +71,15 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             continue;
         }
         let has_wide_contract = wide.is_some();
+        let array_out = if has_wide_contract || locked {
+            None
+        } else {
+            sites[&name]
+                .iter()
+                .find_map(|op| op.get_out())
+                .and_then(|out| fd.vbank().get(out))
+                .and_then(|v| array_result_size(v.get_type()))
+        };
         let mut snapshot = if let Some((snapshot, contract)) = wide {
             callwide_prototypes.push(contract);
             snapshot
@@ -116,10 +125,16 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         code.kind = DatatypeKind::Code {
             proto: Some(Rc::new(snapshot)),
         };
-        declarations.insert(format!(
+        let mut text = format!(
             "{};",
             crate::printc::declaration_text(&Rc::new(code), &name, rt.clone())
-        ));
+        );
+        if let Some(size) = array_out
+            && let Some(rest) = text.strip_prefix("void ")
+        {
+            text = format!("undefined{size} {rest}");
+        }
+        declarations.insert(text);
     }
     // A function the body names as a value (`qsort(a, n, 0xc, sub_1190)`)
     // prints under its global Symbol's name, which no header declares either.
@@ -160,21 +175,16 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
     })
 }
 
-/// The type a declaration can give a result of `ty`: C cannot return an array,
-/// and a call that leaves a 9..16-byte value in `rdx:rax` (a 16-byte structure
-/// of integers, `unsigned __int128`) types its output as a byte array, which
-/// printed `undefined16 name(...)` for the callee's own definition and nothing at
-/// all for a callee outside the export -- an implicit declaration its caller
-/// cannot compile against. The sized unknown type prints `undefined<N>`, the
-/// typedef the header gives the callee's definition the same way.
-fn returnable(arch: &Architecture, ty: Rc<Datatype>) -> Option<Rc<Datatype>> {
-    if ty.get_metatype() == type_metatype::TYPE_ARRAY && (1..=16).contains(&ty.get_size()) {
-        return arch
-            .types()
-            .get_base(ty.get_size(), type_metatype::TYPE_UNKNOWN)
-            .ok();
-    }
-    Some(ty)
+/// The byte size of a result no C declaration can return: a call that leaves a
+/// 9..16-byte value in `rdx:rax` (a 16-byte structure of integers,
+/// `unsigned __int128`) types its output as a byte array. The callee's own
+/// definition prints `undefined16 name(...)`; a callee outside the export had no
+/// declaration at all, an implicit one its caller cannot compile against. Such a
+/// declaration is spelled with `undefined<N>`, the typedef the header gives that
+/// definition.
+fn array_result_size(ty: &Datatype) -> Option<i32> {
+    (ty.get_metatype() == type_metatype::TYPE_ARRAY && (9..=16).contains(&ty.get_size()))
+        .then(|| ty.get_size())
 }
 
 /// The prototype the calls `sites` of one unlocked callee give it, the same
@@ -197,7 +207,14 @@ fn call_site_prototype(
         .map(|i| type_of(widest.get_in(i)?))
         .collect::<Option<Vec<_>>>()?;
     let outtype = match sites.iter().find_map(|op| op.get_out()) {
-        Some(out) => returnable(arch, type_of(out)?)?,
+        Some(out) => {
+            let ty = type_of(out)?;
+            if array_result_size(&ty).is_some() {
+                arch.types().get_type_void().ok()?
+            } else {
+                ty
+            }
+        }
         None => arch.types().get_type_void().ok()?,
     };
     let pieces = crate::fspec::PrototypePieces {

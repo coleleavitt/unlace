@@ -1127,6 +1127,21 @@ impl PrintC {
             ));
             return;
         }
+        if !valueon
+            && constant_offset
+            && self.out_lang() == crate::lang::OutLang::C
+            && let Some(text) = loc
+                .as_ref()
+                .and_then(|loc| self.frame_offset_from_local(fd, loc))
+        {
+            self.push_atom(&Atom::with_op(
+                text,
+                TagType::VarToken,
+                crate::printlanguage::SyntaxHighlight::special_color,
+                op_key(op),
+            ));
+            return;
+        }
         let name = loc.and_then(|loc| unlace_unnamed_location_name(arch, &loc, ptr_size));
         let name = match name {
             Some(n) => n,
@@ -1148,10 +1163,92 @@ impl PrintC {
         ));
     }
 
+    /// (unlace) The address of a frame location no local covers, spelled from a
+    /// declared local: `((char *)&v11 + 0xc8)` for the pointer one past the end of
+    /// `v11`'s 200 bytes (a loop's end pointer, or the slot of a stripped
+    /// stack-protector canary). Printing the location as an identifier
+    /// (`&Stackffffffffffffffd0`) names a variable nothing declares. The
+    /// declared local is the one whose bytes contain the location or end at it;
+    /// when several do, the one that ends at it, then the one starting last.
+    pub(super) fn frame_offset_from_local(
+        &self,
+        fd: &Funcdata,
+        loc: &unlace_base::address::Address,
+    ) -> Option<String> {
+        let space = loc.get_space()?;
+        if !fd
+            .get_arch()
+            .manage()
+            .get_stack_space()
+            .is_some_and(|stack| std::rc::Rc::ptr_eq(stack, space))
+        {
+            return None;
+        }
+        let off = loc.get_offset();
+        let mut best: Option<(String, u64, u64, bool)> = None;
+        for (id, high) in fd.high_bank().iter() {
+            if high.num_instances() == 0 {
+                continue;
+            }
+            let Some(rep) = fd.vbank().get(high.get_instance(0)) else {
+                continue;
+            };
+            if !std::rc::Rc::ptr_eq(rep.get_space(), space) {
+                continue;
+            }
+            let Some((name, sym_off, Some(ty))) = self.emitted_high_symbol(fd, id) else {
+                continue;
+            };
+            let start = rep.get_offset().wrapping_sub(sym_off.max(0) as u64);
+            let size = ty.get_size().max(0) as u64;
+            let delta = off.wrapping_sub(start);
+            if size == 0 || delta > size {
+                continue;
+            }
+            let ends = delta == size;
+            let better = match &best {
+                None => true,
+                Some((_, bstart, _, bends)) => {
+                    if ends != *bends {
+                        ends
+                    } else {
+                        start > *bstart
+                    }
+                }
+            };
+            if better {
+                best = Some((name, start, size, ends));
+            }
+        }
+        let (name, start, _, _) = best?;
+        let delta = off.wrapping_sub(start);
+        Some(format!("((char *)&{name} + {delta:#x})"))
+    }
+
     /// CFA references must retain their own call frame when the C is rebuilt.
     pub(super) fn caller_stack_function(&self, fd: &Funcdata, arch: &Architecture) -> bool {
         if arch.archid != "x86:LE:64:default:gcc" {
             return false;
+        }
+        // (unlace `returnaddress`) The return address and the caller's frame
+        // pointer name this call's frame as well.
+        if fd.obank().iter_alive().any(|op| {
+            fd.obank()
+                .get(op)
+                .filter(|o| o.code() == OpCode::CPUI_CALLOTHER)
+                .and_then(|o| o.get_in(0))
+                .and_then(|v| fd.vbank().get(v))
+                .is_some_and(|v| {
+                    v.is_constant()
+                        && [
+                            crate::userop::BUILTIN_RETURN_ADDRESS,
+                            crate::userop::BUILTIN_FRAME_ADDRESS,
+                        ]
+                        .iter()
+                        .any(|&id| v.get_offset() == u64::from(id))
+                })
+        }) {
+            return true;
         }
         fd.obank().iter_alive().any(|op| {
             let Some(o) = fd

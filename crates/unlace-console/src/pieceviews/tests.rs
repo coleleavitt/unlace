@@ -77,7 +77,15 @@ fn a_group_the_owner_does_not_cover_stays_diagnostic() {
     assert!(declarations(both.iter(), &BTreeSet::new(), &[], &taken).is_empty());
     let occupied = BTreeSet::from(["dat_4044".to_string()]);
     assert!(declarations(both.iter(), &occupied, &[], &BTreeMap::new()).is_empty());
-    assert!(declarations(both.iter(), &BTreeSet::new(), &["int dat_4044;"], &BTreeMap::new()).is_empty());
+    assert!(
+        declarations(
+            both.iter(),
+            &BTreeSet::new(),
+            &["int dat_4044;"],
+            &BTreeMap::new()
+        )
+        .is_empty()
+    );
 }
 
 fn string(name: &str, address: u64, size: i64) -> GlobalInfo {

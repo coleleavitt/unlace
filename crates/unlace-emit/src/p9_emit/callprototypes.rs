@@ -169,11 +169,7 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
 /// such a value cannot be a C return type, and a call to a callee declared nowhere is an
 /// implicit declaration. The prelude defines `undefined16` as `unsigned __int128`, as the
 /// prototype of a function that returns the value spells it.
-fn wide_return_declaration(
-    fd: &Funcdata,
-    op: &crate::op::PcodeOp,
-    name: &str,
-) -> Option<String> {
+fn wide_return_declaration(fd: &Funcdata, op: &crate::op::PcodeOp, name: &str) -> Option<String> {
     let out = fd.vbank().get(op.get_out()?)?;
     (out.get_size() == 16 && is_identifier(name))
         .then(|| format!("undefined16 {name}({ANY_ARGS});"))

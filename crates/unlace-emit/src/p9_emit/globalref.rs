@@ -561,7 +561,9 @@ fn relocated_targets(arch: &Architecture) -> HashSet<u64> {
                 let value = if space.is_big_endian() {
                     word.iter().fold(0u64, |v, &b| (v << 8) | u64::from(b))
                 } else {
-                    word.iter().rev().fold(0u64, |v, &b| (v << 8) | u64::from(b))
+                    word.iter()
+                        .rev()
+                        .fold(0u64, |v, &b| (v << 8) | u64::from(b))
                 };
                 if in_ranges(&arch.globalref_ranges, value) {
                     out.insert(value);

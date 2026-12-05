@@ -159,7 +159,10 @@ fn the_printed_accesses_declare_the_object() {
         .collect();
     assert_eq!(
         declared,
-        vec![(0x402c, "float4".to_string()), (0x4030, "uint4".to_string())],
+        vec![
+            (0x402c, "float4".to_string()),
+            (0x4030, "uint4".to_string())
+        ],
         "the printed float; the start nothing printed keeps its access"
     );
     let both = |vn: VarnodeId| vn == printed || vn == other_vn;
@@ -171,7 +174,10 @@ fn the_printed_accesses_declare_the_object() {
         .collect();
     assert_eq!(
         one,
-        vec![(0x402c, "float4".to_string()), (0x4030, "uint4".to_string())],
+        vec![
+            (0x402c, "float4".to_string()),
+            (0x4030, "uint4".to_string())
+        ],
         "one storage is one type: the better ranked of the two"
     );
 }

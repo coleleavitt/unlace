@@ -22,10 +22,7 @@ pub(crate) fn declarations<'a>(
     header: &[&str],
     taken: &BTreeMap<u64, String>,
 ) -> BTreeMap<u64, String> {
-    let reserved: BTreeSet<&str> = header
-        .iter()
-        .flat_map(|text| words(text))
-        .collect();
+    let reserved: BTreeSet<&str> = header.iter().flat_map(|text| words(text)).collect();
     let mut by_address: BTreeMap<u64, Vec<&GlobalInfo>> = BTreeMap::new();
     let mut names: BTreeMap<&str, BTreeSet<u64>> = BTreeMap::new();
     for global in globals {

@@ -216,7 +216,10 @@ fn overlapping_scalar_pieces_become_views_over_the_owner_once_the_names_are_know
     result.code = Some("void sample(void) {\n  int dat_5004; // local\n  dat_5000 = 1;\n}".into());
     let shadowed = global_declarations(&[result]);
     assert!(!shadowed.contains("#define"), "{shadowed}");
-    assert!(shadowed.contains("dat_5000 is overlapped by dat_5004"), "{shadowed}");
+    assert!(
+        shadowed.contains("dat_5000 is overlapped by dat_5004"),
+        "{shadowed}"
+    );
 }
 
 #[test]

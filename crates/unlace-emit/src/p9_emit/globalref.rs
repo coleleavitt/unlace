@@ -1083,9 +1083,11 @@ impl Plan {
     /// for `uint64_t b; b &= c;`) would otherwise be `dat_4018` at two types,
     /// which the header cannot declare. On a little-endian image the narrow
     /// read is the low bytes of the wide object, so it is the wide one under
-    /// a truncating cast. Every direct access over the wide object must start
-    /// at `off`, be unnamed integer storage, and be no narrower than the wide
-    /// one unless it is only read: a narrow store is not a cast.
+    /// a truncating cast. Every direct access over the wide object must be
+    /// unnamed integer storage that starts at `off` and is no narrower than the
+    /// wide one unless it is only read (a narrow store is not a cast), or that
+    /// lies inside the wide object from a later start, where the header names it
+    /// as a view of the object (`pieceviews`).
     pub fn widened(&self, off: u64, size: u64) -> Option<Rc<Datatype>> {
         if !self.on || !self.little_endian {
             return None;
@@ -1113,11 +1115,16 @@ impl Plan {
             .iter()
             .filter(|d| overlaps(d, off, wide.size))
             .all(|d| {
-                d.start == off
-                    && d.unnamed
+                d.unnamed
                     && !d.elem
                     && integer(d)
-                    && (d.size == wide.size || !d.stored)
+                    && if d.start == off {
+                        d.size == wide.size || !d.stored
+                    } else {
+                        // A piece inside the wide object: the header names it as a view
+                        // of the object, which is what its own accesses read and write.
+                        d.start > off && d.start.saturating_add(d.size) <= off + wide.size
+                    }
             })
             .then(|| Rc::clone(&wide.ty))
     }

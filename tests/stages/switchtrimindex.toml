@@ -1,0 +1,54 @@
+# unlace switchtrim: the index that reaches the table LOAD starts the opened range.
+#
+# gcc -O2 -fPIE -pie of GCC's pr70460.c (a computed goto through a table of
+# label differences, no range check):
+#     static int b[] = { &&lab1 - &&lab0, &&lab2 - &&lab0 };
+#     void *a = &&lab0 + b[x]; goto *a;
+# dispatches with `movsxd rdi,edi; movsxd rax,[table + rdi*4]; add rax,base;
+# jmp rax`. The table's 4-byte entries are narrower than the index, so the
+# smallest-range rule picks the loaded entry as the switch variable and an
+# emulation from there never reads the table: a single row, no table, a
+# computed call. Opening the range on the index instead reads the rows until
+# the bytes after the table (an `.eh_frame_hdr` header here) point outside the
+# code.
+#
+# Stage: P2 switch model, option switchtrim off|on.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x11a0', name = 'f' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x11a0'
+hex = 'f30f1efa4863ff488d055a0e0000488d1528000000486304b84801d0488d15512e0000ffe00f1f00f30f1efa488d15412e0000830202f30f1efa830201f30f1efac3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x2008'
+hex = 'ebfffffff9ffffff011b033b44000000'
+
+[script]
+commands = [
+    'option switchtrim off',
+    'lo fu f',
+    'decompile',
+    'print C',
+    'option switchtrim on',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'SWITCHTRIMINDEX #1: off, the dispatch is a computed jump-as-call'
+count = 1
+regex = 'jump-as-call'
+
+[[match]]
+name = 'SWITCHTRIMINDEX #2: on, the dispatch is a switch on the index'
+count = 1
+regex = '^  switch\(a0\) \{'
+

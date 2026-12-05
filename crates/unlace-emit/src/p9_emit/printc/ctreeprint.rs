@@ -297,6 +297,10 @@ impl PrintC {
         let Some(blk) = stmt.origin else {
             return false;
         };
+        // (unlace `catchsplit`) A block the catches printed.
+        if self.catch_split_skip.contains(&blk) {
+            return true;
+        }
         let ty = fd.sblocks_ref().block(blk).get_type();
         match stmt.kind {
             StmtKind::Label { body } => self.emit_label_node(fd, arch, blk, ty, body),

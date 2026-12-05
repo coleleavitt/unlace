@@ -155,15 +155,54 @@ fn reads_selector(fd: &Funcdata, blk: BlockId) -> bool {
     }
 }
 
-/// The selector test `blk` is: `(value, eq_arm, ne_arm)`, the arm entered when
-/// `eh_selector() == value` and the arm entered otherwise. The test's condition block
-/// may hold only the selector read, copies, negations, the compare and the branch.
-fn selector_test(fd: &Funcdata, blk: BlockId) -> Option<(i64, BlockId, BlockId)> {
+/// The blocks that stand for one arm of a test: an arm that is a list opening with an `if`
+/// is its items, so the next test of the chain can start at that `if`.
+fn arm_blocks(fd: &Funcdata, arm: BlockId) -> Vec<BlockId> {
+    let sb = fd.sblocks_ref();
+    if sb.block(arm).get_type() != BlockType::Ls {
+        return vec![arm];
+    }
+    let list = sb.block(arm).get_list();
+    if list
+        .first()
+        .is_some_and(|&b| sb.block(b).get_type() == BlockType::If)
+    {
+        list.to_vec()
+    } else {
+        vec![arm]
+    }
+}
+
+/// Does control leave the function at the end of `blocks`?
+fn ends_function(fd: &Funcdata, blocks: &[BlockId]) -> bool {
+    blocks
+        .last()
+        .is_some_and(|&b| fd.sblocks_ref().block(b).size_out() == 0)
+}
+
+/// The selector test `blk` is, with `rest` the blocks that follow it in its list:
+/// `(value, eq_arm, ne_arm)`, the arm entered when `eh_selector() == value` and the arm
+/// entered otherwise. The test's condition block may hold only the selector read, copies,
+/// negations, the compare and the branch. An `if` with an `else` has the two arms as its
+/// children and nothing after it; an `if` without one has a body that ends the function, and
+/// the blocks after it are the other arm.
+fn selector_test(
+    fd: &Funcdata,
+    blk: BlockId,
+    rest: &[BlockId],
+) -> Option<(i64, Vec<BlockId>, Vec<BlockId>)> {
     let sb = fd.sblocks_ref();
     let ifb = sb.block(blk);
-    if ifb.get_type() != BlockType::If || ifb.get_size() != 3 {
+    if ifb.get_type() != BlockType::If {
         return None;
     }
+    let (a1, a2): (Vec<BlockId>, Vec<BlockId>) = match ifb.get_size() {
+        3 if rest.is_empty() => (vec![ifb.get_block(1)], vec![ifb.get_block(2)]),
+        2 if !rest.is_empty() && sb.block(ifb.get_block(1)).size_out() == 0 => {
+            (vec![ifb.get_block(1)], rest.to_vec())
+        }
+        _ => return None,
+    };
     let cond = ifb.get_block(0);
     let leaf = sb.get_exit_leaf(cond)?;
     let bb = sb.block(leaf).get_copy()?;
@@ -227,11 +266,13 @@ fn selector_test(fd: &Funcdata, blk: BlockId) -> Option<(i64, BlockId, BlockId)>
     } else {
         basic.get_true_out()
     };
-    let front = |arm: BlockId| sb.get_front_leaf(arm).and_then(|l| sb.block(l).get_copy());
-    let (a1, a2) = (ifb.get_block(1), ifb.get_block(2));
-    let (z_true, z_false) = if front(a1) == Some(target) {
+    let front = |arm: &[BlockId]| {
+        sb.get_front_leaf(*arm.first()?)
+            .and_then(|l| sb.block(l).get_copy())
+    };
+    let (z_true, z_false) = if front(&a1) == Some(target) {
         (a1, a2)
-    } else if front(a2) == Some(target) {
+    } else if front(&a2) == Some(target) {
         (a2, a1)
     } else {
         return None;
@@ -279,29 +320,45 @@ pub fn split(
     let setup_cond = first_if
         .map(|f| sb.block(f).get_block(0))
         .filter(|&c| block_reads_exception(fd, c));
-    split_chain(fd, pad, setup, cur, setup_cond, false)
+    split_chain(fd, pad, setup, vec![cur], setup_cond, false)
+}
+
+/// What [`split_pad_leaf`] found.
+pub struct PadLeafSplit {
+    /// The catch arms.
+    pub arms: Vec<CatchArm>,
+    /// The leaf whose statements each arm repeats first.
+    pub setup: Option<BlockId>,
+    /// The `if` that holds the first test: the printer must not print it after the catches.
+    pub top: BlockId,
+    /// The blocks after `top` in its list, which the arms took over: not printed again.
+    pub consumed: Vec<BlockId>,
 }
 
 /// The handler of a landing pad whose first selector test is the branch of the pad's own leaf.
 /// At `-O2` the pad's exception read and its first compare share one leaf, which the structurer
-/// makes the last block of the condition list of the `if` that holds every selector test; the
-/// `try` prints that list, so the handler [`split`] sees is the leaf alone. Returns the catch
-/// arms, the leaf (the setup each arm repeats) and the `if`, which the printer must not print
-/// again after the catches. Declines unless every arm ends the function (nothing is left to
-/// fall into after the `if`).
-pub fn split_pad_leaf(
-    fd: &Funcdata,
-    pad: u64,
-    leaf: BlockId,
-) -> Option<(Vec<CatchArm>, Option<BlockId>, BlockId)> {
+/// makes the last block of the condition list of the `if` that holds the selector tests; the
+/// `try` prints that list, so the handler [`split`] sees is the leaf alone. The `if` has an
+/// `else`, or its body ends the function and the blocks after it in its list are the other arm
+/// (`if (sel != 1) { ...; return } <arm for 1>`). Declines unless every arm ends the function,
+/// so that nothing is left to fall into after the tests.
+pub fn split_pad_leaf(fd: &Funcdata, pad: u64, leaf: BlockId) -> Option<PadLeafSplit> {
     let sb = fd.sblocks_ref();
     if std::env::var_os("UNLACE_CATCHSPLIT_DEBUG").is_some() {
         let up = |b: BlockId| sb.block(b).get_parent();
-        let ty = |b: Option<BlockId>| b.map(|b| format!("{:?}/{}", sb.block(b).get_type(), sb.block(b).get_size()));
+        let ty = |b: Option<BlockId>| {
+            b.map(|b| format!("{:?}/{}", sb.block(b).get_type(), sb.block(b).get_size()))
+        };
         let l1 = up(leaf);
         let l2 = l1.and_then(up);
         let l3 = l2.and_then(up);
-        eprintln!("pad leaf parents: {:?} {:?} {:?} {:?}", ty(Some(leaf)), ty(l1), ty(l2), ty(l3));
+        eprintln!(
+            "pad leaf parents: {:?} {:?} {:?} {:?}",
+            ty(Some(leaf)),
+            ty(l1),
+            ty(l2),
+            ty(l3)
+        );
     }
     if sb.block(leaf).get_type() != BlockType::Copy {
         return None;
@@ -312,50 +369,74 @@ pub fn split_pad_leaf(
         return None;
     }
     let top = sb.block(list).get_parent()?;
-    if sb.block(top).get_type() != BlockType::If
-        || sb.block(top).get_size() != 3
-        || sb.block(top).get_block(0) != list
-    {
+    if sb.block(top).get_type() != BlockType::If || sb.block(top).get_block(0) != list {
         return None;
     }
-    let (arms, setup_cond) = split_chain(
+    let consumed: Vec<BlockId> = if sb.block(top).get_size() == 2 {
+        let outer = sb.block(top).get_parent()?;
+        if sb.block(outer).get_type() != BlockType::Ls {
+            return None;
+        }
+        let items = sb.block(outer).get_list();
+        let at = items.iter().position(|&b| b == top)?;
+        items[at + 1..].to_vec()
+    } else {
+        Vec::new()
+    };
+    let mut start = vec![top];
+    start.extend(consumed.iter().copied());
+    let (arms, setup) = split_chain(
         fd,
         pad,
         Vec::new(),
-        top,
+        start,
         Some(leaf).filter(|&l| block_reads_exception(fd, l)),
         true,
     )?;
-    Some((arms, setup_cond, top))
+    Some(PadLeafSplit {
+        arms,
+        setup,
+        top,
+        consumed,
+    })
 }
 
-/// The arms of the selector-test chain that starts at `cur`, after `setup` blocks each arm
-/// repeats and with `setup_cond` as the exception read each arm repeats first. `must_exit`
-/// requires every arm to end the function.
+/// The arms of the selector-test chain that starts at the blocks `seq`, after `setup` blocks
+/// each arm repeats and with `setup_cond` as the exception read each arm repeats first.
+/// `must_exit` requires every arm to end the function.
 fn split_chain(
     fd: &Funcdata,
     pad: u64,
     setup: Vec<BlockId>,
-    mut cur: BlockId,
+    mut seq: Vec<BlockId>,
     setup_cond: Option<BlockId>,
     must_exit: bool,
 ) -> Option<(Vec<CatchArm>, Option<BlockId>)> {
     let sb = fd.sblocks_ref();
-    let mut tests: Vec<(i64, BlockId)> = Vec::new();
-    while sb.block(cur).get_type() == BlockType::If {
-        let Some((k, eq, ne)) = selector_test(fd, cur) else {
+    let mut tests: Vec<(i64, Vec<BlockId>)> = Vec::new();
+    while let Some(&first) = seq.first()
+        && sb.block(first).get_type() == BlockType::If
+    {
+        let Some((k, eq, ne)) = selector_test(fd, first, &seq[1..]) else {
             break;
         };
         tests.push((k, eq));
-        cur = ne;
+        seq = if ne.len() == 1 {
+            arm_blocks(fd, ne[0])
+        } else {
+            ne
+        };
         if tests.len() > 64 {
             return None;
         }
     }
-    if tests.is_empty() || reads_selector(fd, cur) {
+    if tests.is_empty() || seq.iter().any(|&b| reads_selector(fd, b)) {
         return None;
     }
-    if tests.iter().any(|&(_, b)| reads_selector(fd, b)) {
+    if tests
+        .iter()
+        .any(|(_, body)| body.iter().any(|&b| reads_selector(fd, b)))
+    {
         return None;
     }
 
@@ -391,8 +472,7 @@ fn split_chain(
     }
     let rest = catch_all[0];
     if must_exit
-        && (sb.block(cur).size_out() != 0
-            || tests.iter().any(|&(_, body)| sb.block(body).size_out() != 0))
+        && (!ends_function(fd, &seq) || tests.iter().any(|(_, body)| !ends_function(fd, body)))
     {
         return None;
     }
@@ -406,7 +486,7 @@ fn split_chain(
         }
         seen.push(*k);
         let mut blocks = setup.clone();
-        blocks.push(*body);
+        blocks.extend(body.iter().copied());
         arms.push(CatchArm {
             header: format!("catch ({name})"),
             blocks,
@@ -417,7 +497,7 @@ fn split_chain(
         return None;
     }
     let mut blocks = setup;
-    blocks.push(cur);
+    blocks.extend(seq);
     arms.push(CatchArm {
         header: "catch (...)".to_string(),
         blocks,

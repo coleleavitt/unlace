@@ -22,6 +22,7 @@ impl PrintC {
             eh_open_pad: None,
             eh_open_catch: Vec::new(),
             catch_split_ifs: std::collections::HashSet::new(),
+            catch_split_skip: std::collections::HashSet::new(),
             java_new: std::collections::HashMap::new(),
             java_ctor_calls: std::collections::HashMap::new(),
             itanium_throw_folds: std::collections::HashMap::new(),

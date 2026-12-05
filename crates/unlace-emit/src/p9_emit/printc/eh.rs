@@ -393,6 +393,7 @@ impl PrintC {
         // condition list of the `if` holding the selector tests; the `if` is printed whole
         // here, so every catch is closed and the `if` prints nothing after the catches.
         let mut keep_open = keep_open;
+        let mut consumed: Vec<BlockId> = Vec::new();
         for &(pad, handler) in clauses {
             let mut arms = if split_on {
                 crate::catchsplit::split(fd, pad, handler)
@@ -404,12 +405,12 @@ impl PrintC {
                 && keep_open
                 && clauses.len() == 1
                 && let [leaf] = handler
-                && let Some((arms_of_leaf, cond, top)) =
-                    crate::catchsplit::split_pad_leaf(fd, pad, *leaf)
+                && let Some(found) = crate::catchsplit::split_pad_leaf(fd, pad, *leaf)
             {
-                self.catch_split_ifs.insert(top);
+                self.catch_split_ifs.insert(found.top);
+                consumed.extend(found.consumed);
                 keep_open = false;
-                arms = Some((arms_of_leaf, cond));
+                arms = Some((found.arms, found.setup));
             }
             match arms {
                 Some((arms, cond)) => {
@@ -445,5 +446,7 @@ impl PrintC {
                 self.emit.close_brace_indent(self.lang().kw_close_curly, id);
             }
         }
+        // The blocks the arms took over print nothing where their list reaches them.
+        self.catch_split_skip.extend(consumed);
     }
 }

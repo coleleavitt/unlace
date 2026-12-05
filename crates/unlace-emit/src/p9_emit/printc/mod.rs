@@ -529,6 +529,8 @@ pub struct PrintC {
     /// (unlace `catchsplit`) The `if`s whose selector tests the `try` printed as catches:
     /// the `if` prints nothing after its condition list.
     catch_split_ifs: std::collections::HashSet<BlockId>,
+    /// (unlace `catchsplit`) Blocks the catches printed already: they print nothing again.
+    catch_split_skip: std::collections::HashSet<BlockId>,
     /// (unlace `javanew`) This function's `<init>` calls that print as `new T(args)`.
     java_new: std::collections::HashMap<OpId, crate::javanew::NewInit>,
     /// (unlace `javanew`) A constructor's `this(...)` / `super(...)` calls.

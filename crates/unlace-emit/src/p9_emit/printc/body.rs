@@ -116,6 +116,8 @@ impl PrintC {
         self.label_names.clear();
         self.ctree = None;
         self.flipped_branches.clear();
+        self.catch_split_ifs.clear();
+        self.catch_split_skip.clear();
         debug_assert!(self.jump_scopes.is_empty(), "a goto region left open");
         self.goto_plan = Default::default();
         self.jump_scopes.clear();
@@ -186,6 +188,9 @@ impl PrintC {
     /// The block printer's own dispatch, for a block the C syntax tree leaves to it.
     pub(super) fn emit_block_raw(&mut self, fd: &Funcdata, arch: &Architecture, blk: BlockId) {
         use crate::block::BlockType;
+        if self.catch_split_skip.contains(&blk) {
+            return;
+        }
         match fd.sblocks_ref().block(blk).get_type() {
             BlockType::Copy => self.emit_block_copy(fd, arch, blk),
             BlockType::Basic => self.emit_block_basic(fd, arch, blk),

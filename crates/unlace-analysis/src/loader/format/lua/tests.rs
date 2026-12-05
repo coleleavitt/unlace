@@ -257,3 +257,27 @@ fn every_real_chunk_truncation_is_an_error() {
         }
     }
 }
+
+fn function_names(file: &str) -> Vec<String> {
+    let layout = super::layout::LuaLayout::plan(&real_chunk(file)).expect("plan");
+    layout.functions.iter().map(|f| f.name.clone()).collect()
+}
+
+/// A function takes the name of the local it is bound to, or of the global its
+/// defining code stores it under, in each release's own instruction encoding. A name
+/// two functions would share, and a function bound to neither, keep `lua_L<line>_<index>`.
+#[test]
+fn functions_are_named_for_what_they_are_bound_to() {
+    for version in ["5.1.5", "5.2.4", "5.3.6", "5.4.7"] {
+        assert_eq!(
+            function_names(&format!("t-{version}.luac")),
+            ["lua_main", "inc"],
+            "t-{version}: a `local function`"
+        );
+        assert_eq!(
+            function_names(&format!("g-{version}.luac")),
+            ["lua_main", "greet", "dup", "lua_L3_3"],
+            "g-{version}: a global function, a local, and the local's namesake"
+        );
+    }
+}

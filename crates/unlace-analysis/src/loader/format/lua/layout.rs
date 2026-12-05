@@ -5,9 +5,9 @@
 //! checked arithmetic, and both regions are capped. It reads only a
 //! [`LuaChunk`] that [`LuaChunk::parse`] has already checked, and maps nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::{LuaChunk, LuaConstant, LuaProto, LuaResult, MAX_PROTO_DEPTH};
+use super::{LuaChunk, LuaConstant, LuaProto, LuaResult, LuaVersion, MAX_PROTO_DEPTH};
 
 /// Base of the code region. Prototypes are placed from here in depth-first order.
 pub const LUA_CODE_BASE: u64 = 0x4000_0000;
@@ -32,7 +32,10 @@ pub struct LuaFunctionLayout {
     pub addr: u64,
     /// Bytes of instruction words, four per instruction.
     pub code_len: u64,
-    /// `lua_main` for the main chunk, otherwise `lua_L<line>_<index>`.
+    /// `lua_main` for the main chunk. Another function is named for the variable the
+    /// debug information or the defining code binds it to (`local function inc`,
+    /// `function inc`) when that is an identifier no other function took, and
+    /// otherwise `lua_L<line>_<index>`.
     pub name: String,
 }
 
@@ -61,9 +64,11 @@ pub struct LuaLayout {
 
 /// Next free address in each region, and the next prototype index.
 struct Cursor {
+    version: LuaVersion,
     code: u64,
     strings: u64,
     ordinal: usize,
+    names: BTreeSet<String>,
 }
 
 impl LuaLayout {
@@ -75,11 +80,13 @@ impl LuaLayout {
             ..Self::default()
         };
         let mut cursor = Cursor {
+            version: chunk.header.version,
             code: LUA_CODE_BASE,
             strings: LUA_STRING_BASE,
             ordinal: 0,
+            names: BTreeSet::from([MAIN_NAME.to_string()]),
         };
-        place(&chunk.main, 0, &mut cursor, &mut layout)?;
+        place(&chunk.main, 0, None, &mut cursor, &mut layout)?;
         layout.code_end = cursor.code;
         layout.string_end = cursor.strings;
         Ok(layout)
@@ -106,7 +113,15 @@ fn check_region(end: u64, base: u64, what: &str) -> LuaResult<()> {
     Ok(())
 }
 
-fn place(proto: &LuaProto, depth: usize, cur: &mut Cursor, out: &mut LuaLayout) -> LuaResult<()> {
+const MAIN_NAME: &str = "lua_main";
+
+fn place(
+    proto: &LuaProto,
+    depth: usize,
+    hint: Option<String>,
+    cur: &mut Cursor,
+    out: &mut LuaLayout,
+) -> LuaResult<()> {
     if depth > MAX_PROTO_DEPTH {
         return Err(format!("prototype nesting exceeds {MAX_PROTO_DEPTH}"));
     }
@@ -127,9 +142,13 @@ fn place(proto: &LuaProto, depth: usize, cur: &mut Cursor, out: &mut LuaLayout) 
     check_region(cur.code, LUA_CODE_BASE, "code region")?;
 
     let name = if depth == 0 {
-        "lua_main".to_string()
+        MAIN_NAME.to_string()
     } else {
-        format!("lua_L{}_{index}", proto.line_defined)
+        let name = hint
+            .filter(|name| !cur.names.contains(name))
+            .unwrap_or_else(|| format!("lua_L{}_{index}", proto.line_defined));
+        cur.names.insert(name.clone());
+        name
     };
     out.functions.push(LuaFunctionLayout {
         index,
@@ -144,10 +163,106 @@ fn place(proto: &LuaProto, depth: usize, cur: &mut Cursor, out: &mut LuaLayout) 
             place_string(bytes, cur, out)?;
         }
     }
-    for child in &proto.protos {
-        place(child, depth + 1, cur, out)?;
+    let hints = closure_names(proto, cur.version);
+    for (child, hint) in proto.protos.iter().zip(hints) {
+        place(child, depth + 1, hint, cur, out)?;
     }
     Ok(())
+}
+
+/// The fields of one instruction word the naming reads: opcode, `A`, `Bx` and the
+/// `B`, `C`, `k` operands. Lua 5.1 to 5.3 put `C` below `B`; 5.4 puts `B` below `C`.
+struct Word {
+    op: u32,
+    a: u32,
+    bx: u32,
+    b: u32,
+    c: u32,
+    k: bool,
+}
+
+fn decode(version: LuaVersion, word: u32) -> Word {
+    if version == LuaVersion::V54 {
+        Word {
+            op: word & 0x7f,
+            a: (word >> 7) & 0xff,
+            bx: word >> 15,
+            b: (word >> 16) & 0xff,
+            c: word >> 24,
+            k: word & 0x8000 != 0,
+        }
+    } else {
+        Word {
+            op: word & 0x3f,
+            a: (word >> 6) & 0xff,
+            bx: word >> 14,
+            b: word >> 23,
+            c: (word >> 14) & 0x1ff,
+            k: false,
+        }
+    }
+}
+
+/// `OP_CLOSURE`, from each release's `lopcodes.h`.
+fn closure_op(version: LuaVersion) -> u32 {
+    match version {
+        LuaVersion::V51 => 36,
+        LuaVersion::V52 => 37,
+        LuaVersion::V53 => 44,
+        LuaVersion::V54 => 79,
+    }
+}
+
+fn is_identifier(name: &[u8]) -> Option<String> {
+    let first = *name.first()?;
+    (first.is_ascii_alphabetic() || first == b'_')
+        .then_some(())
+        .filter(|()| name.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_'))
+        .map(|()| String::from_utf8_lossy(name).into_owned())
+}
+
+/// The name each nested prototype of `proto` is bound to, by child index: the debug
+/// local that comes into scope right after the `CLOSURE` that creates it, else
+/// the string constant the next instruction stores that closure's register under in
+/// the globals table (`function inc() end`). `None` where neither says.
+fn closure_names(proto: &LuaProto, version: LuaVersion) -> Vec<Option<String>> {
+    let mut names: Vec<Option<String>> = vec![None; proto.protos.len()];
+    for (pc, word) in proto.code.iter().enumerate() {
+        let closure = decode(version, *word);
+        if closure.op != closure_op(version) {
+            continue;
+        }
+        let Some(slot) = names.get_mut(closure.bx as usize).filter(|n| n.is_none()) else {
+            continue;
+        };
+        let local = proto
+            .locals
+            .iter()
+            .find(|local| local.start_pc as usize == pc + 1)
+            .and_then(|local| is_identifier(&local.name));
+        *slot = local.or_else(|| {
+            let store = decode(version, *proto.code.get(pc + 1)?);
+            let key = match version {
+                // OP_SETGLOBAL A Bx: _G[K[Bx]] = R[A].
+                LuaVersion::V51 => (store.op == 7 && store.a == closure.a).then_some(store.bx)?,
+                // OP_SETTABUP A B C: UpValue[A][RK(B)] = RK(C), with the constant bit 0x100.
+                LuaVersion::V52 | LuaVersion::V53 => (store.op == 8
+                    && store.b & 0x100 != 0
+                    && store.c & 0x100 == 0
+                    && store.c == closure.a)
+                    .then_some(store.b & 0xff)?,
+                // OP_SETTABUP A B C: UpValue[A][K[B]] = RK(C), with k set for a constant.
+                LuaVersion::V54 => {
+                    (store.op == 15 && !store.k && store.c == closure.a).then_some(store.b)?
+                }
+            };
+            match proto.constants.get(key as usize)? {
+                LuaConstant::String(bytes) => is_identifier(bytes),
+                _ => None,
+            }
+        });
+    }
+    names
 }
 
 /// Give a string its pool slot the first time it is seen; later uses share it.

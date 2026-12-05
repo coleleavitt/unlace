@@ -59,7 +59,7 @@ const CHUNKS: [(&str, &str); 4] = [
     ("t-5.4.7.luac", "Lua 5.4 virtual machine"),
 ];
 
-/// `t.lua` has a main function and the one it defines at line 1.
+/// `t.lua` has a main function and `inc`, the local function it defines at line 1.
 #[test]
 fn a_real_chunk_of_each_release_names_its_functions() {
     for (name, language) in CHUNKS {
@@ -69,7 +69,7 @@ fn a_real_chunk_of_each_release_names_its_functions() {
             "{name}: {}",
             prog.description()
         );
-        for function in ["lua_main", "lua_L1_1"] {
+        for function in ["lua_main", "inc"] {
             assert!(prog.lookup_symbol(function).is_some(), "{name}: {function}");
         }
     }
@@ -85,7 +85,7 @@ fn a_chunk_does_not_load_with_the_lua_option_off() {
 #[test]
 fn a_real_chunk_decompiles_its_nested_function() {
     for (name, _) in CHUNKS {
-        let out = decompile(name, "lua_L1_1");
+        let out = decompile(name, "inc");
         println!("== {name}\n{out}");
         assert!(
             !out.to_lowercase().contains("unimplemented"),

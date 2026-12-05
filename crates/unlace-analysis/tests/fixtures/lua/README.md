@@ -12,3 +12,6 @@ for v in 5.4.7 5.3.6 5.2.4 5.1.5; do
   lua-$v/src/luac -o t-$v.luac t.lua
 done
 ```
+
+`g-5.1.5.luac` .. `g-5.4.7.luac` are `g.lua` (a global function, a local function and a second local of the same
+name) built the same way; they pin the function names the chunk's debug information and defining code give.

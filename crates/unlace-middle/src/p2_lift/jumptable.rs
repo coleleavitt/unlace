@@ -3610,6 +3610,30 @@ impl JumpBasicModel {
         {
             return false;
         }
+        // The smallest-range rule can pick the table's *contents* (a 4-byte
+        // entry sign-extended, narrower than the index) as the switch variable;
+        // an emulation started there never reads the table. A table row is read
+        // through the index, so start at the earliest value that reaches the LOAD.
+        if !self.path_meld.is_load_in_path(fd, self.varnode_index) {
+            let n = self.path_meld.num_common_varnode();
+            let Some(pos) = (self.varnode_index + 1..n)
+                .rev()
+                .find(|&i| self.path_meld.is_load_in_path(fd, i))
+            else {
+                return false;
+            };
+            let Some(op) = self.path_meld.get_earliest_op(pos) else {
+                return false;
+            };
+            let vn = self.path_meld.get_varnode(pos);
+            if fd.vbank().get(vn).is_none_or(|v| v.is_constant()) {
+                return false;
+            }
+            self.varnode_index = pos;
+            let jr = self.jrange_range_mut();
+            jr.set_start_vn(vn);
+            jr.set_start_op(op);
+        }
         let Some(start_vn) = self.jrange().get_start_varnode() else {
             return false;
         };

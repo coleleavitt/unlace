@@ -1017,6 +1017,7 @@ fn call_leaves_alone(
     size: int4,
 ) -> bool {
     let Some(iop) = ind.get_in(1).and_then(|i| data.vbank().get(i)) else {
+        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] cla: no iop"); }
         return false;
     };
     let call = OpId::from(slotmap::KeyData::from_ffi(iop.get_offset()));
@@ -1025,9 +1026,11 @@ fn call_leaves_alone(
         .get(call)
         .is_some_and(|o| !o.is_dead() && o.code() == OpCode::CPUI_CALL)
     {
+        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] cla: iop op is {:?}", data.obank().get(call).map(|o| (o.is_dead(), o.code()))); }
         return false;
     }
     let Some(idx) = data.get_call_specs_index(call) else {
+        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] cla: no call specs"); }
         return false;
     };
     let fc = data.get_call_specs(idx);

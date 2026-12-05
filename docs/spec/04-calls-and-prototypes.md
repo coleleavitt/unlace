@@ -6905,7 +6905,8 @@ different predicate over the three pieces of evidence a call site actually has:
    shared with flow construction (`calleenoreturn.rs (is_no_return)`), so
    explicit marks, loader facts and enabled name rules have the same meaning.
    The probe stops at that call without decoding its callee or fall-through.
-   A returning or unknown nested call, an unresolved indirect branch, a user op
+   A returning or unknown nested call (a call of the body to itself is read
+   through), an unresolved indirect branch, a user op
    other than the `setISAMode` an ARM or MIPS return runs, an undecodable
    instruction or the instruction budget makes the summary *incomplete*, which
    proves nothing. A summary completed only by reading through `setISAMode`

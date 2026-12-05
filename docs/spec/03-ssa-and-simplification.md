@@ -701,7 +701,11 @@ and resolved machine branch targets, ends a path at a `RETURN` or an
 unconditional direct call with the same known no-return contract used by flow
 construction, and declares itself *incomplete* — proving nothing — at a
 returning or unknown nested call, an unresolved `BRANCHIND`, a user op (`CALLOTHER`),
-an undecodable instruction, or its instruction budget. A complete
+an undecodable instruction, or its instruction budget. A call of the body to
+itself is not a nested call in that sense: it writes what the walk records for
+the body already, so it neither ends the path nor leaves the summary open (gcc
+`-fipa-ra` keeps a recursive function's argument registers across the call, and
+`passthrough` then finds them still the function's own inputs at the call). A complete
 walk that records no write to the range downgrades *killed by call* to
 *unaffected* for that one call, so no INDIRECT is planted and the caller's value
 flows across (`crates/unlace-bandb/src/p4_calls/calleepreserves.rs

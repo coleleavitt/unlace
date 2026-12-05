@@ -194,10 +194,22 @@ impl PrintC {
         vn: VarnodeId,
         ct: &std::rc::Rc<crate::dtype::Datatype>,
     ) -> bool {
-        self.out_lang == crate::lang::OutLang::C && crate::vectorvote::is_named_opaque(ct) && {
-            let from = fd.vn_type_read_facing(vn, op);
-            from.get_metatype() == type_metatype::TYPE_ARRAY && from.get_size() == ct.get_size()
-        }
+        // An expression the printer spells as a number (`CONCAT412(..)`) is no object to
+        // take the address of, and C casts the integer it is to the vector.
+        self.out_lang == crate::lang::OutLang::C
+            && crate::vectorvote::is_named_opaque(ct)
+            && {
+                let from = fd.vn_type_read_facing(vn, op);
+                from.get_metatype() == type_metatype::TYPE_ARRAY && from.get_size() == ct.get_size()
+            }
+            && fd.vbank().get(vn).is_some_and(|v| {
+                v.is_explicit()
+                    || v.is_input()
+                    || v.is_persist()
+                    || v.get_def()
+                        .and_then(|d| fd.obank().get(d))
+                        .is_some_and(|d| d.code() == OpCode::CPUI_LOAD)
+            })
     }
 
     /// `(unsigned __int128)`, the 16-byte integer a vector's bits are read as.

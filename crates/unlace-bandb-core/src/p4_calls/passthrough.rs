@@ -2159,6 +2159,10 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
             })
             .unwrap_or(false)
             || forwarded_own_input(data, vn, &addr, size);
+        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
+            let v = data.vbank().get(vn);
+            eprintln!("[w2dbg]   slot {} own_input={} vn input={:?} written={:?} size={:?} offs={:?} def={:?} trialsize={}", t.get_slot(), own_input, v.map(|v| v.is_input()), v.map(|v| v.is_written()), v.map(|v| v.get_size()), v.map(|v| v.get_addr().get_offset()), v.and_then(|v| v.get_def()).and_then(|d| data.obank().get(d)).map(|o| o.code()), size);
+        }
         if !own_input
             && !crate::armfloatargs::is_forwarded_input(data, vn, &addr, size)
             && !reassembled(data, vn, &addr, size)

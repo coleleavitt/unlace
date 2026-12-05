@@ -3903,6 +3903,19 @@ is never changed, only what counts as a bound.
   first value whose routing flips from `v = 0`'s. Opt-in for the same
   over-bounding reason: the guard↔index correspondence is asserted across a
   memory round-trip dataflow cannot prove.
+- **(unlace) `switchlowbound`, default off —**
+  `jumptable.rs (low_word_bounds_input, in circlerange_pull_back)`. A PowerPC64
+  `switch` on an `unsigned int` argument compares the low word of its register
+  (`cmplwi r3,11; bgt`: `ZEXT(SUBPIECE(r3,0)) <= 11`) and then scales the whole
+  64-bit register into the table (`sldi r3,r3,2; lwax r3,r3,r5`). The pull-back
+  through the zero-offset `SUBPIECE` refuses a range when the register's nonzero
+  mask reaches past the truncation, so the table has no bound and the dispatch
+  prints as a computed call behind an `(a0 & 0xffffffff) <= N` check. With the
+  option on, the range pulled back through that `SUBPIECE` is kept as the range
+  of the register when the register is a function input: the ABI hands a narrow
+  unsigned argument over zero-extended. Opt-in because nothing in the function
+  proves it, and a caller passing high bits would index outside the table.
+  `switchtable_ppc64le` pins it (`unlace-cli/tests/switchtable_arch_cli.rs`).
 - **(angr) `switchsharedcase`, default on (DIV-14) —**
   `jumptable.rs (JumpBasicModel::unlace_try_loop_carried_guard_table)` (option
   shell: `crates/unlace-lift/src/p2_lift/switchsharedcase.rs`).

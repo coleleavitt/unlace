@@ -1764,6 +1764,19 @@ fn tests_one_value(fd: &Funcdata, vn: VarnodeId) -> bool {
     false
 }
 
+/// (unlace `switchlowbound`) With the option on, does a range on the low word of `vn` stand
+/// for the whole register? True for a function's input register: the ABI hands a narrow
+/// unsigned argument over zero-extended, so the check a compiler makes on its low word
+/// (`cmplwi r3,11`) is the bound of the full-width index it then scales and loads with.
+fn low_word_bounds_input(fd: &Funcdata, vn: VarnodeId) -> bool {
+    fd.vbank().get(vn).is_some_and(|v| v.is_input())
+        && fd
+            .get_arch()
+            .unlace_options
+            .get::<crate::jumptable::SwitchLowBound>()
+            .0
+}
+
 pub fn circlerange_pull_back(
     fd: &Funcdata,
     rng: &mut CircleRange,
@@ -1814,7 +1827,7 @@ pub fn circlerange_pull_back(
                 // still have a range.
                 let mut msbset = mostsigbit_set(fd.vbank().get(res).unwrap().get_nz_mask());
                 msbset = (msbset + 8) / 8;
-                if outsize < msbset {
+                if outsize < msbset && !low_word_bounds_input(fd, res) {
                     return None;
                 } else {
                     // Keep the range but make the mask bigger.
@@ -8081,6 +8094,18 @@ crate::unlace_flag!(
     SwitchGuardBound,
     "switchguardbound",
     "Switch CBRANCH-guard index bound",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
+    /// (unlace `switchlowbound`) A range check on the low word of a function's input
+    /// register bounds the jump-table index that is that whole register: the ABI
+    /// zero-extends a narrow unsigned argument, so the compare of its low word
+    /// (`cmplwi r3,11`) says what the scaled full-width index holds.
+    SwitchLowBound,
+    "switchlowbound",
+    "Low-word range check bounds the whole input register",
     unset: false,
     shipped: false
 );

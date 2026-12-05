@@ -3,8 +3,10 @@
 //!
 //! A switch on a string compiles to `switch (hash(s))`, so each case prints a bare hash. With the
 //! option on, a case constant that is the hash of a string in the binary's string table
-//! ([`Architecture::string_hash_pool`]) prints as `case 0x...: /* "text" */`. The case value and
-//! the code are unchanged; the match is a guess until the discriminator loop is recognised.
+//! ([`Architecture::string_hash_pool`]) prints as `case 0x...: /* "text" */`. The same comment
+//! follows a constant that `==` or `!=` compares, because a compare tree over the hash prints as
+//! an `if` chain, not a `switch` (`v1 == 0xf176c2b /* "alpha" */`). The case value and the code
+//! are unchanged; the match is a guess until the discriminator loop is recognised.
 
 use crate::architecture::Architecture;
 
@@ -44,13 +46,15 @@ impl crate::optionset::UnlaceOption for StringHashCase {
     }
 }
 
-/// The comment that follows the case label `value`, when `option stringhashcase` is on and the
-/// binary's string table names a string that hashes to `value`. `None` otherwise, so the label
+/// The comment that follows the case label or comparison constant `value` (of `size` bytes, a
+/// signed one possibly sign-extended to 64 bits), when `option stringhashcase` is on and the
+/// binary's string table names a string that hashes to it. `None` otherwise, so the label
 /// prints exactly as it did before the option existed.
-pub fn label_comment(arch: &Architecture, value: u64) -> Option<String> {
+pub fn label_comment(arch: &Architecture, value: u64, size: i32) -> Option<String> {
     if arch.unlace_options.get::<StringHashCase>() != StringHashCase::On {
         return None;
     }
+    let value = value & unlace_base::address::calc_mask(size);
     let text = arch.string_hash_pool.get(&value)?;
     // `*/` would end the comment early; escape it so the text stays one comment.
     let quoted = format!("{text:?}").replace("*/", "*\\/");

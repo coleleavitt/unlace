@@ -264,6 +264,7 @@ unlace_options! { self, p1;
     "rawswitch" => registered!(crate::rawswitch::RawSwitch),
     "jumptablework" => registered!(crate::jumptablework::JumpTableWork),
     "switchguardbound" => registered!(crate::jumptable::SwitchGuardBound),
+    "switchlowbound" => registered!(crate::jumptable::SwitchLowBound),
     "highsliceguard" => registered!(crate::jumptable::HighsliceGuard),
     "switchsharedcase" => registered!(crate::jumptable::SwitchSharedCase),
     "switchmultipred" => registered!(crate::jumptable::SwitchMultiPred),

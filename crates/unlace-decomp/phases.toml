@@ -3316,6 +3316,25 @@ live_true = "on"
 live_false = "off"
 
 [[settable]]
+option = "switchlowbound"
+values = "on|off"
+default = "off"
+destructive = true
+phase = "P2"
+subphase = "switch-model"
+strength = "HARD"
+rewind = "P2"
+issue = "ida-gap-ppc-switch"
+summary = "Let a range check on the low word of a function's input register bound the jump-table index that is the whole register. A PowerPC64 `switch` on an `unsigned int` argument compares its low word (`cmplwi r3,11; bgt`, p-code `ZEXT(r3:4) <= 11`) and then scales the full 64-bit register into the table (`sldi r3,r3,2; lwax r3,r3,r5`), because the ABI hands a narrow unsigned argument over zero-extended. The basic model cannot pull the check back through the truncation, since nothing proves the high word of the register is zero, so the table has no bound and the dispatch prints as a computed call. With the option on, the range pulled back through a zero-offset `SUBPIECE` of an input varnode is kept as the range of the whole register."
+use_when = "Set on PER PROGRAM when a PowerPC64 (or another 64-bit target whose ABI zero-extends narrow arguments) switch on an unsigned argument prints as `(*(code *)(...))(); // jump-as-call` behind an `(a0 & 0xffffffff) <= N` check. DESTRUCTIVE as a global default: a caller that passes a value with high bits set would index outside the table, which the check on the low word does not prevent."
+example = "option switchlowbound on"
+source_decompiler = "unlace"
+inspiration = "IDA's PowerPC module reads the table from its instruction shape and takes the bound from the compare whatever the register's high word holds; the switchtable_ppc64le fixture (clang -O2, powerpc64le)"
+change_kind = "opt-in-tool"
+tier = "transform"
+symptoms = "a powerpc64 switch on an unsigned int argument ends in jump-as-call behind an (a0 & 0xffffffff) <= N check|a jump table indexed by a full register whose range check compares only its low 32 bits"
+
+[[settable]]
 option = "switchguardmerge"
 values = "on|off"
 default = "on"

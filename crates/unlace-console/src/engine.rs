@@ -7307,8 +7307,12 @@ pub(crate) fn bootstrap_object(
     // (unlace `cstringconst`) ... and the sections that hold only string literals.
     prog.arch_mut().cstring_ranges = std::rc::Rc::new(cstring_ranges);
     // (unlace `stringhashcase`) The string-hash table the C case-label comment reads. Built
-    // from the file again here; empty when it cannot be read, so a load never fails on it.
-    prog.arch_mut().string_hash_pool = std::rc::Rc::new(string_hash_pool_of(path));
+    // from the file when the printer first asks (only with the option on); empty when it
+    // cannot be read, so a load never fails on it.
+    let hash_path = path.to_string();
+    prog.arch_mut().string_hash_pool = std::rc::Rc::new(
+        unlace_decomp::architecture::StringHashPool::lazy(move || string_hash_pool_of(&hash_path)),
+    );
 
     // NB: the analysis-pass facts are committed later, gated, in
     // `commit_analysis_passes` (called from `IfcReadSymbols`), after the per-pass

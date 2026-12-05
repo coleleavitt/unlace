@@ -368,7 +368,7 @@ pub struct Architecture {
     /// string-hash family in `unlace-lift`'s `stringhashswitch`. Filled by the object
     /// bootstrap; read by the C case-label printer only when `option stringhashcase` is on.
     /// Empty on every other path, so it is inert by default.
-    pub string_hash_pool: Rc<std::collections::BTreeMap<u64, String>>,
+    pub string_hash_pool: Rc<StringHashPool>,
     /// Infer pointers from likely-address constants (C++ `infer_pointers`).
     pub infer_pointers: bool,
     /// How many bits of alignment a function ptr has (C++ `funcptr_align`).
@@ -1038,6 +1038,41 @@ pub enum HelperAbi {
 
 pub use crate::passhooks::default_pass_hooks;
 
+/// (unlace `stringhashcase`) The `hash -> string` table over a binary's strings, built on the
+/// first lookup. A load only stores the builder, so a run that never turns
+/// `option stringhashcase` on never hashes a string.
+#[derive(Default)]
+pub struct StringHashPool {
+    build: Option<Box<dyn Fn() -> std::collections::BTreeMap<u64, String>>>,
+    table: std::cell::OnceCell<std::collections::BTreeMap<u64, String>>,
+}
+
+impl StringHashPool {
+    /// A pool that runs `build` once, at the first [`get`](Self::get).
+    pub fn lazy(build: impl Fn() -> std::collections::BTreeMap<u64, String> + 'static) -> Self {
+        StringHashPool {
+            build: Some(Box::new(build)),
+            table: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// A pool holding `table` already.
+    pub fn of(table: std::collections::BTreeMap<u64, String>) -> Self {
+        StringHashPool {
+            build: None,
+            table: std::cell::OnceCell::from(table),
+        }
+    }
+
+    /// The string whose hash is `hash`, building the table on the first call.
+    pub fn get(&self, hash: &u64) -> Option<&String> {
+        let table = self
+            .table
+            .get_or_init(|| self.build.as_ref().map(|build| build()).unwrap_or_default());
+        table.get(hash)
+    }
+}
+
 impl Architecture {
     /// The pass hooks this architecture's contexts start with ([`crate::passhooks`]).
     pub fn pass_hooks(&self) -> &'static crate::passhooks::UnlaceHooks {
@@ -1135,7 +1170,7 @@ impl Architecture {
             func_sizes: Rc::new(Vec::new()),
             globalref_ranges: Rc::new(Vec::new()),
             cstring_ranges: Rc::new(Vec::new()),
-            string_hash_pool: Rc::new(std::collections::BTreeMap::new()),
+            string_hash_pool: Rc::new(StringHashPool::default()),
             infer_pointers: false,
             funcptr_align: 0,
             flowoptions: 0,

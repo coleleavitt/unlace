@@ -538,6 +538,30 @@ impl PrintC {
             if let Some(unsigned) = self.widen_suffix(fd, arch, vn, op) {
                 lit.suffix_as_long(arch, unsigned);
             }
+            // (unlace `stringhashcase`) A constant an equality test compares may be the folded
+            // hash of a string the binary holds.
+            if matches!(
+                fd.obank().get(op).map(|o| o.code()),
+                Some(OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL)
+            ) && let Some(comment) = crate::stringhashcase::label_comment(arch, off, sz)
+            {
+                let tok = self.integer_token(
+                    off,
+                    sz,
+                    lit.display_fmt,
+                    lit.sign,
+                    lit.force_unsigned,
+                    lit.force_sized,
+                    lit.size_suffix,
+                );
+                self.push_atom(&Atom::with_op(
+                    format!("{tok} {comment}"),
+                    TagType::Syntax,
+                    crate::printlanguage::SyntaxHighlight::const_color,
+                    op_key(op),
+                ));
+                return;
+            }
             self.push_constant_ir_fmt_sign_flags(
                 off,
                 sz,

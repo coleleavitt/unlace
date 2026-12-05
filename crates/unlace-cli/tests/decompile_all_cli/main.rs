@@ -45,6 +45,7 @@ mod printed_c_casts;
 mod printed_c_globals;
 mod raw_image;
 mod rowliteral;
+mod siteprotounify;
 mod sizes;
 mod ssefloatarg;
 mod ssefloatparam;

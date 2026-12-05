@@ -4784,7 +4784,21 @@ which no header can declare, so it is declared even unlocked, with the
 prototype its calls in the function give it (`call_site_prototype`: one
 parameter per argument the first of the calls passing the most passes, at that
 argument's type, and the type of the result of the first call that has one,
-or `void`), so every call of it in one function declares the same thing. Calls in
+or `void`), so every call of it in one function declares the same thing. Before
+that prototype is taken, `siteprotounify.rs (unify)` reads every call of the
+callee, not only the first. Calls that pass different numbers of arguments
+cannot share a parameter list, so the callee is declared
+`T name(UNLACE_ANY_ARGS);` as an unknown callee is. A parameter some call fills
+with a pointer is declared a pointer (the first such call's type; `void *` when
+the pointers' targets are types C does not convert between, where integer
+signedness never counts), and a call that passes an integer there casts it to
+that type (`siteprotounify.rs (cast)`, reached from `get_input_cast`); a constant
+`0` is a null pointer constant and never conflicts. A parameter some call fills with a
+pointer where another passes a float, a structure or an integer of another width
+has no single C spelling and takes `UNLACE_ANY_ARGS` too. Parameters no call
+fills with a pointer keep the first call's type. A function's own recursive
+call is checked against the parameter types its definition prints, and casts an
+argument of the other class (`siteprotounify.rs (own_parameter_cast)`). Calls in
 two functions can still recover different prototypes; the header then has a
 comment for the name instead of an `extern`. A header that also prints that
 function's own prototype keeps it instead. Any other named callee nothing locked (an import no table declares,

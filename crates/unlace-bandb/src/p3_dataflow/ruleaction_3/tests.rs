@@ -53,6 +53,8 @@ use unlace_num::opcodes::OpCode;
 
 use crate::context::ArchContext;
 
+mod bridge;
+
 // --- harness ----------------------------------------------------------
 
 fn build_manager() -> AddrSpaceManager {

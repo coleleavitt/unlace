@@ -82,8 +82,49 @@ pub(crate) fn deferred_call_name(fd: &Funcdata, arch: &Architecture, funcval: u6
     }
 }
 
-/// A `runtime.deferproc` of a constant funcval: the op's address (the program order
-/// proxy), its block and the funcval's name.
+/// The defer wrapper a `runtime.deferprocStack` at `call_addr` registers. The stack form
+/// passes the defer record, not the funcval: the frame builds the closure of the deferred call
+/// (Go 1.17 and later wrap every `defer f(args)` in `<function>.deferwrap<N>`), whose first word is
+/// the wrapper's entry address, in the ops that precede the call. The wrapper is the one whose
+/// address the nearest earlier op carries as a constant; `None` when no earlier op does.
+pub(crate) fn stack_record_wrapper(
+    fd: &Funcdata,
+    arch: &Architecture,
+    call_addr: u64,
+) -> Option<String> {
+    let space = fd.get_address().get_space().map(Rc::clone)?;
+    let mut nearest: Option<(u64, String)> = None;
+    for id in fd.obank().iter_alive() {
+        let Some(op) = fd.obank().get(id) else {
+            continue;
+        };
+        let at = op.get_addr().get_offset();
+        if at >= call_addr || nearest.as_ref().is_some_and(|(best, _)| *best > at) {
+            continue;
+        }
+        for slot in 0..op.num_input() {
+            let Some(value) = op
+                .get_in(slot)
+                .and_then(|vn| fd.vbank().get(vn))
+                .filter(|vn| vn.is_constant() && vn.get_offset() != 0)
+                .map(|vn| vn.get_offset())
+            else {
+                continue;
+            };
+            let name = arch
+                .symboltab
+                .function_display_name_across_scopes(&Address::new(Rc::clone(&space), value));
+            if let Some(name) = name.filter(|n| super::godefer::is_defer_wrapper(n)) {
+                nearest = Some((at, name));
+            }
+        }
+    }
+    nearest.map(|(_, name)| name)
+}
+
+/// A `runtime.deferproc` of a constant funcval, or a `runtime.deferprocStack` whose wrapper
+/// [`stack_record_wrapper`] finds: the op's address (the program order proxy), its block and
+/// the funcval's name.
 struct Registration {
     addr: u64,
     block: BlockId,
@@ -102,12 +143,24 @@ fn registrations(fd: &Funcdata, arch: &Architecture) -> Vec<Registration> {
         let Some(index) = fd.get_call_specs_index(id) else {
             continue;
         };
-        if fd.get_call_specs(index).get_name() != "runtime.deferproc" {
-            continue;
-        }
+        let stack_form = match fd.get_call_specs(index).get_name() {
+            "runtime.deferproc" => false,
+            "runtime.deferprocStack" => true,
+            _ => continue,
+        };
         let Some(block) = op.get_parent() else {
             continue;
         };
+        if stack_form {
+            if let Some(name) = stack_record_wrapper(fd, arch, op.get_addr().get_offset()) {
+                out.push(Registration {
+                    addr: op.get_addr().get_offset(),
+                    block,
+                    name,
+                });
+            }
+            continue;
+        }
         if op.num_input() < 2 {
             continue;
         }

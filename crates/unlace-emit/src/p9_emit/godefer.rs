@@ -76,6 +76,19 @@ pub(crate) fn header_lines(fd: &Funcdata, arch: &Architecture) -> Vec<String> {
                     None => opaque = true,
                 }
             }
+            "runtime.deferprocStack" => {
+                registered = true;
+                match super::godefer_exits::stack_record_wrapper(
+                    fd,
+                    arch,
+                    op.get_addr().get_offset(),
+                ) {
+                    Some(name) => {
+                        wrappers.insert(name);
+                    }
+                    None => opaque = true,
+                }
+            }
             "runtime.gorecover" => recover = true,
             name if is_defer_wrapper(name) => {
                 wrappers.insert(name.to_string());

@@ -3128,7 +3128,18 @@ sub_1350(int a0)`, and its test, calling through `int`, read the bits above
 sub_1350(int a0)`, as Hex-Rays prints `_BOOL8`. Of 1,079 gcc torture and LLVM
 functions Hex-Rays' output passed and unlace's failed, 178 printed `bool`. A
 trim to a 32-bit value keeps the width a 32-bit write already gives the
-register.
+register. The same holds for a zero-extended value of one or two bytes whose
+sign bit may be set (`zero_extended_sign`): a narrow C return type is signed, so
+`(-(a < b) & 0x7f) + 0xd`, which is 13 or 140, printed `char` reads 140 as -116
+in the printed callers and the binary's callers read it zero-extended; it prints
+`int`. And a pair `rdx:rax` is no reason to trim: `cltd; idivl` leaves a
+remainder in `rdx` that the return recovery counts as a second returned
+register, the pull then trimmed the pair to the low byte (clang -O0 `int test4(int
+x) { return x / -10 != 0; }` printed `bool`), and where the low register's value
+is such a zero-extended truth value or sign-bit byte the RETURN takes the low
+register alone (`zextreturn.rs (strip_high_of_narrow_pair)`, every RETURN of the
+function or none, never a Rust discriminant pair), so it prints `unsigned long`
+as the single-register case does.
 A convention that extends the value by its type's sign (`inttype`) leaves the
 trim alone, since there a caller may read the whole register of an `unsigned
 int`. Each trim the pull makes of a zero-extended value is noted on the

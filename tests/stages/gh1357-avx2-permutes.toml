@@ -76,3 +76,51 @@ commands = [
     'print C',
     'quit',
 ]
+
+# Pass 1: the SLEIGH user-op names.
+[[match]]
+name = 'GH1357 #1: vpermd keeps its SLEIGH name with the index first (option off)'
+count = 1
+literal = 'vpermd_avx2('
+
+[[match]]
+name = 'GH1357 #2: vpermps keeps its SLEIGH name (option off)'
+count = 1
+literal = 'vpermps_avx2('
+
+[[match]]
+name = 'GH1357 #3: vpermq, vpermpd, vperm2i128 and vperm2f128 keep their SLEIGH names (option off)'
+count = 4
+regex = 'vperm(q_avx2|pd_avx2|2i128_avx2|2f128_avx)\('
+
+# Pass 2: the Intel intrinsics, data first.
+[[match]]
+name = 'GH1357 #4: vpermd is _mm256_permutevar8x32_epi32(data, idx)'
+count = 1
+regex = '_mm256_permutevar8x32_epi32\(\*a2,\*a1\)'
+
+[[match]]
+name = 'GH1357 #5: vpermps is _mm256_permutevar8x32_ps(data, idx)'
+count = 1
+regex = '_mm256_permutevar8x32_ps\(\*a2,\*a1\)'
+
+[[match]]
+name = 'GH1357 #6: vpermq is _mm256_permute4x64_epi64(src, imm)'
+count = 1
+regex = '_mm256_permute4x64_epi64\(\*a1,0x1b\)'
+
+[[match]]
+name = 'GH1357 #7: vpermpd is _mm256_permute4x64_pd(src, imm)'
+count = 1
+regex = '_mm256_permute4x64_pd\(\*a1,0x4e\)'
+
+[[match]]
+name = 'GH1357 #8: vperm2i128 is _mm256_permute2x128_si256(a, b, imm)'
+count = 1
+regex = '_mm256_permute2x128_si256\(\*a1,\*a2,0x31\)'
+
+[[match]]
+name = 'GH1357 #9: vperm2f128 is _mm256_permute2f128_ps(a, b, imm)'
+count = 1
+regex = '_mm256_permute2f128_ps\(\*a1,\*a2,0x31\)'
+

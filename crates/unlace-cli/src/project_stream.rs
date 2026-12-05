@@ -680,9 +680,9 @@ impl ProjectWriter {
         let dir = layout.out_dir.clone();
         let file_name = layout.file_name.clone();
         let mut c = create(&dir.join(format!("{file_name}.c")))?;
-        c.write_all(format!("#include \"{file_name}.h\"\n\n").as_bytes())
+        c.write_all(unlace_console::project::c_prefix(&file_name).as_bytes())
             .map_err(|e| format!("cannot write {file_name}.c: {e}"))?;
-        let c_bytes = format!("#include \"{file_name}.h\"\n\n").len() as u64;
+        let c_bytes = unlace_console::project::c_prefix(&file_name).len() as u64;
         let index = create(&dir.join(INDEX_FILE))?;
         let now = Instant::now();
         let writer = Self {
@@ -873,7 +873,7 @@ fn index_line(seq: usize, r: &FuncResult, span: Option<(u64, usize)>) -> String 
 /// The finished `index.jsonl` of a `.c` built from `results`: one line per
 /// function in that order, each with the span of its block.
 pub(crate) fn address_index(file_name: &str, results: &[FuncResult]) -> String {
-    let mut offset = format!("#include \"{file_name}.h\"\n\n").len() as u64;
+    let mut offset = unlace_console::project::c_prefix(file_name).len() as u64;
     let mut index = String::new();
     for (seq, r) in results.iter().enumerate() {
         let len = render_c(std::slice::from_ref(r)).len();

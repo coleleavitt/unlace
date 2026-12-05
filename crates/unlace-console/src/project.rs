@@ -2455,9 +2455,14 @@ fn names_any_type_in(results: &[FuncResult], names: &[String]) -> bool {
 /// the `.c` rather than the header: a declaration after it gets the attribute,
 /// and one that follows a definition of the same name made without it is an error.
 pub fn build_c(file_name: &str, results: &[FuncResult]) -> String {
+    format!("{}{}", c_prefix(file_name), render_c(results))
+}
+
+/// What `<name>.c` holds before its first function block: the `index.jsonl`
+/// offsets of every block count from its end.
+pub fn c_prefix(file_name: &str) -> String {
     format!(
-        "#include \"{file_name}.h\"\n#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC optimize (\"wrapv\")\n#endif\n\n{}",
-        render_c(results)
+        "#include \"{file_name}.h\"\n#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC optimize (\"wrapv\")\n#endif\n\n"
     )
 }
 

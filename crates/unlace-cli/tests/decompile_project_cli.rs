@@ -1280,7 +1280,7 @@ fn progress_project(fixture_name: &str, tag: &str, extra: &[&str]) -> PathBuf {
 fn assert_final_index(dir: &std::path::Path, file_name: &str) -> String {
     let c = std::fs::read_to_string(dir.join(format!("{file_name}.c"))).unwrap();
     let index = std::fs::read_to_string(dir.join("index.jsonl")).unwrap();
-    let mut end = format!("#include \"{file_name}.h\"\n\n").len();
+    let mut end = unlace_console::project::c_prefix(file_name).len();
     let mut last_addr = None;
     for (seq, line) in index.lines().enumerate() {
         assert_eq!(json_field(line, "seq"), seq.to_string(), "{line}");

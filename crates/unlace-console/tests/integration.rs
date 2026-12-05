@@ -602,6 +602,9 @@ mod verify_bootstrap;
 #[path = "verify_btftypes.rs"]
 mod verify_btftypes;
 
+#[path = "verify_luachunk.rs"]
+mod verify_luachunk;
+
 #[path = "mips_weak_imports.rs"]
 mod mips_weak_imports;
 

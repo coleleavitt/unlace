@@ -9892,7 +9892,7 @@ fn is_apple_container(bytes: &[u8]) -> bool {
         && unlace_analysis::loader::kernelcache::is_container(bytes)
 }
 
-const RAW_IMAGE_INPUT_HINT: &str = "unrecognized input format; for a headerless image use --raw-image --target <SLEIGH-language-id> --base <address> and at least one --entry/--addr <address>";
+pub(crate) const RAW_IMAGE_INPUT_HINT: &str = "unrecognized input format; for a headerless image use --raw-image --target <SLEIGH-language-id> --base <address> and at least one --entry/--addr <address>";
 
 /// Bootstrap from a file path (the `decomp_dbg` `load file [<target>] <path>`
 /// body). Detects the format by its leading bytes: `VZ` routes to the direct TE
@@ -9930,6 +9930,7 @@ pub(crate) enum FileInput {
     Class(Vec<u8>),
     Esp(unlace_analysis::loader::firmware::esp::EspImage),
     Cil(Box<CilImage>),
+    Lua(Vec<u8>),
     Retro(Vec<u8>),
     Object,
     Xml(Rc<Element>),
@@ -9967,6 +9968,11 @@ pub(crate) fn classify_file(path: &str) -> UnlaceResult<FileInput> {
     }
     if let Some(image) = cil_image(&bytes) {
         return Ok(FileInput::Cil(Box::new(image)));
+    }
+    if unlace_decomp::luachunk::lua_enabled()
+        && unlace_analysis::loader::format::lua::is_lua_chunk(&bytes)
+    {
+        return Ok(FileInput::Lua(bytes));
     }
     if unlace_analysis::loader::retroimage::is_retro_image(&bytes) {
         return Ok(FileInput::Retro(bytes));

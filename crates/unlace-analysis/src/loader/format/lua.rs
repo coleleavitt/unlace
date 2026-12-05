@@ -50,9 +50,9 @@ pub struct LuaHeader {
     /// The format byte; 0 is the official format.
     pub format: u8,
     pub little_endian: bool,
-    /// `sizeof(int)`, 4 or 8. Lua 5.3 and 5.4 fix it at 4.
+    /// `sizeof(int)`, 4 or 8. Lua 5.4 fixes it at 4.
     pub int_size: u8,
-    /// `sizeof(size_t)`, 4 or 8. Lua 5.3 and 5.4 do not record it; 8 is assumed.
+    /// `sizeof(size_t)`, 4 or 8. Lua 5.4 does not record it; 8 is assumed.
     pub size_t_size: u8,
     /// `sizeof(Instruction)`; always 4 here.
     pub instruction_size: u8,
@@ -127,7 +127,7 @@ pub struct LuaProto {
 pub struct LuaChunk {
     pub header: LuaHeader,
     /// The main closure's upvalue count, written before the main prototype in
-    /// 5.2 and later. Zero for 5.1, whose count sits in the prototype.
+    /// 5.3 and later. Zero for 5.1, whose count sits in the prototype, and 5.2.
     pub main_upvalues: u8,
     pub main: LuaProto,
 }
@@ -138,10 +138,12 @@ impl LuaChunk {
     pub fn parse(bytes: &[u8]) -> LuaResult<Self> {
         let mut r = Reader::new(bytes);
         let header = parse_header(&mut r)?;
-        let main_upvalues = if header.version == LuaVersion::V51 {
-            0
-        } else {
+        // 5.3 and 5.4 write the main closure's upvalue count before its prototype;
+        // 5.1 and 5.2 do not.
+        let main_upvalues = if matches!(header.version, LuaVersion::V53 | LuaVersion::V54) {
             r.byte()?
+        } else {
+            0
         };
         let main = parse_proto(&mut r, 0)?;
         Ok(Self {
@@ -263,28 +265,32 @@ impl<'a> Reader<'a> {
         Ok(n)
     }
 
-    /// A `size_t` as the release writes it.
-    fn size(&mut self) -> LuaResult<u64> {
-        if self.version == LuaVersion::V54 {
-            self.varint()
-        } else {
-            let size = self.size_t_size;
-            self.uint_fixed(size)
-        }
-    }
-
-    /// A string, or `None` for the NULL encoding (size 0). Lua 5.1 to 5.3 count
-    /// the trailing NUL in the size; Lua 5.4 stores the length plus one.
+    /// A string, or `None` for the NULL encoding. Each release writes its own length
+    /// prefix: Lua 5.1 and 5.2 a `size_t` that counts the trailing NUL and is followed
+    /// by it; 5.3 a single byte holding the length plus one (`0xFF` for a long
+    /// string, then a `size_t`), with no NUL; 5.4 the length plus one as a varint.
     fn string(&mut self) -> LuaResult<Option<Vec<u8>>> {
-        let raw = self.size()?;
+        let (raw, nul) = match self.version {
+            LuaVersion::V54 => (self.varint()?, false),
+            LuaVersion::V53 => {
+                let short = self.byte()?;
+                let raw = if short == 0xFF {
+                    let size = self.size_t_size;
+                    self.uint_fixed(size)?
+                } else {
+                    u64::from(short)
+                };
+                (raw, false)
+            }
+            LuaVersion::V51 | LuaVersion::V52 => {
+                let size = self.size_t_size;
+                (self.uint_fixed(size)?, true)
+            }
+        };
         if raw == 0 {
             return Ok(None);
         }
-        let on_wire = if self.version == LuaVersion::V54 {
-            raw - 1
-        } else {
-            raw
-        };
+        let on_wire = if nul { raw } else { raw - 1 };
         if on_wire > self.remaining() as u64 {
             return Err(format!(
                 "string of {raw} bytes at offset {} overruns the chunk",
@@ -292,12 +298,11 @@ impl<'a> Reader<'a> {
             ));
         }
         let bytes = self.take(on_wire as usize)?;
-        let text = if self.version == LuaVersion::V54 {
-            bytes
+        Ok(Some(if nul {
+            bytes[..bytes.len() - 1].to_vec()
         } else {
-            &bytes[..bytes.len() - 1]
-        };
-        Ok(Some(text.to_vec()))
+            bytes.to_vec()
+        }))
     }
 
     /// A string where the NULL encoding means the empty string.
@@ -386,26 +391,32 @@ fn parse_header(r: &mut Reader<'_>) -> LuaResult<LuaHeader> {
             r.number_is_integer = r.byte()? != 0;
         }
         LuaVersion::V52 => {
-            // LUAC_TAIL, then the sizes and the integral-number flag. A 5.2
-            // header carries no byte-order mark, so little-endian is assumed.
-            r.take(6)?;
-            r.little_endian = true;
+            // The byte-order flag, the sizes and the integral-number flag, then
+            // LUAC_TAIL (the same six bytes 5.3 calls LUAC_DATA).
+            r.little_endian = r.byte()? == 1;
             r.int_size = r.byte()?;
             r.size_t_size = r.byte()?;
             instruction_size = r.byte()?;
             r.number_size = r.byte()?;
             r.number_is_integer = r.byte()? != 0;
+            r.take(6)?;
         }
         LuaVersion::V53 | LuaVersion::V54 => {
-            // LUAC_DATA, the instruction, lua_Integer and lua_Number sizes, then
-            // LUAC_INT (0x5678) in the writer's byte order, which gives the
-            // endianness, and LUAC_NUM (370.5), which is read but not checked.
+            // LUAC_DATA, then the sizes (5.3: int, size_t, Instruction, lua_Integer,
+            // lua_Number; 5.4 drops the first two and fixes int at 4 and size_t as a
+            // varint), then LUAC_INT (0x5678) in the writer's byte order, which gives
+            // the endianness, and LUAC_NUM (370.5), which is read but not checked.
             r.take(6)?;
+            if version == LuaVersion::V53 {
+                r.int_size = r.byte()?;
+                r.size_t_size = r.byte()?;
+            } else {
+                r.int_size = 4;
+                r.size_t_size = 8;
+            }
             instruction_size = r.byte()?;
             r.integer_size = r.byte()?;
             r.number_size = r.byte()?;
-            r.int_size = 4;
-            r.size_t_size = 8;
             let integer_size = r.integer_size;
             let check = r.take(usize::from(integer_size))?;
             let as_le = check
@@ -454,12 +465,49 @@ fn parse_header(r: &mut Reader<'_>) -> LuaResult<LuaHeader> {
     })
 }
 
+fn read_upvalues(r: &mut Reader<'_>) -> LuaResult<Vec<LuaUpvalueDesc>> {
+    let mut upvalues = Vec::new();
+    if r.version == LuaVersion::V51 {
+        return Ok(upvalues);
+    }
+    let n_upvalues = r.count(2)?;
+    for _ in 0..n_upvalues {
+        let in_stack = r.byte()? != 0;
+        let index = r.byte()?;
+        let kind = if r.version == LuaVersion::V54 {
+            r.byte()?
+        } else {
+            0
+        };
+        upvalues.push(LuaUpvalueDesc {
+            in_stack,
+            index,
+            kind,
+        });
+    }
+    Ok(upvalues)
+}
+
+fn read_protos(r: &mut Reader<'_>, depth: usize) -> LuaResult<Vec<LuaProto>> {
+    let n_protos = r.count(1)?;
+    let mut protos = Vec::new();
+    for _ in 0..n_protos {
+        protos.push(parse_proto(r, depth + 1)?);
+    }
+    Ok(protos)
+}
+
 /// One prototype, in the field order of the release's `LoadFunction`.
 fn parse_proto(r: &mut Reader<'_>, depth: usize) -> LuaResult<LuaProto> {
     if depth > MAX_PROTO_DEPTH {
         return Err(format!("prototype nesting exceeds {MAX_PROTO_DEPTH}"));
     }
-    let source = r.string()?;
+    // Lua 5.2 writes the source name at the head of the debug section instead.
+    let mut source = if r.version == LuaVersion::V52 {
+        None
+    } else {
+        r.string()?
+    };
     let line_defined = r.int()?;
     let last_line_defined = r.int()?;
     let num_upvalues = if r.version == LuaVersion::V51 {
@@ -484,32 +532,21 @@ fn parse_proto(r: &mut Reader<'_>, depth: usize) -> LuaResult<LuaProto> {
         constants.push(r.constant()?);
     }
 
-    let mut upvalues = Vec::new();
-    if r.version != LuaVersion::V51 {
-        let n_upvalues = r.count(2)?;
-        for _ in 0..n_upvalues {
-            let in_stack = r.byte()? != 0;
-            let index = r.byte()?;
-            let kind = if r.version == LuaVersion::V54 {
-                r.byte()?
-            } else {
-                0
-            };
-            upvalues.push(LuaUpvalueDesc {
-                in_stack,
-                index,
-                kind,
-            });
-        }
-    }
+    // Lua 5.2 writes the nested prototypes before the upvalue descriptors; 5.3
+    // and 5.4 after them; 5.1 has no descriptors.
+    let (protos, upvalues) = if r.version == LuaVersion::V52 {
+        let protos = read_protos(r, depth)?;
+        (protos, read_upvalues(r)?)
+    } else {
+        let upvalues = read_upvalues(r)?;
+        (read_protos(r, depth)?, upvalues)
+    };
 
-    let n_protos = r.count(1)?;
-    let mut protos = Vec::new();
-    for _ in 0..n_protos {
-        protos.push(parse_proto(r, depth + 1)?);
+    // Debug section: the 5.2 source name, line numbers, 5.4 absolute anchors,
+    // locals, upvalue names.
+    if r.version == LuaVersion::V52 {
+        source = r.string()?;
     }
-
-    // Debug section: line numbers, 5.4 absolute anchors, locals, upvalue names.
     let n_lines = r.count(1)?;
     let mut line_info = Vec::new();
     for _ in 0..n_lines {

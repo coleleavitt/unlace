@@ -10,9 +10,9 @@ use unlace_base::xml::Element;
 use unlace_decomp::loadoptions::{LoadOptions, LoadScope};
 
 use crate::engine::{
-    ArmIsa, ConsoleProgram, FileInput, Languages, RawBytes, SaveFileParts, bootstrap_cil,
-    bootstrap_dex_bytes, bootstrap_esp_image, bootstrap_image, bootstrap_mz_bytes,
-    bootstrap_object, bootstrap_raw_image, bootstrap_retro_bytes, bootstrap_te, bootstrap_te_bytes,
+    ArmIsa, ConsoleProgram, FileInput, Languages, RAW_IMAGE_INPUT_HINT, RawBytes, SaveFileParts, bootstrap_cil,
+    bootstrap_dex_bytes, bootstrap_esp_image, bootstrap_image, bootstrap_lua_bytes,
+    bootstrap_mz_bytes, bootstrap_object, bootstrap_raw_image, bootstrap_retro_bytes, bootstrap_te, bootstrap_te_bytes,
     bootstrap_wasm_bytes, bootstrap_xml_image, bootstrap_xml_savefile, classify_file,
     xml_root_image,
 };
@@ -174,6 +174,15 @@ impl<'a, L: LanguageSource + ?Sized> Bootstrap<'a, L> {
             FileInput::Cil(image) => {
                 let _load = self.enter();
                 bootstrap_cil(path, *image, self.languages)
+            }
+            FileInput::Lua(bytes) => {
+                if unlace_analysis::loadimage_object::explicit_language_target(self.target)
+                    .is_some_and(|language| !language.starts_with("Lua:"))
+                {
+                    return Err(UnlaceError::lowlevel(RAW_IMAGE_INPUT_HINT));
+                }
+                let _load = self.enter();
+                bootstrap_lua_bytes(path, &bytes, self.target, self.languages)
             }
             FileInput::Object => self.object(path),
             FileInput::Xml(root) => self.xml_root(&root),

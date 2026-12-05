@@ -20,6 +20,7 @@ fn void() -> Rc<Datatype> {
 
 fn direct(start: u64, size: u64, ty: Rc<Datatype>) -> Direct {
     Direct {
+        vn: VarnodeId::default(),
         start,
         size,
         ty,
@@ -87,11 +88,21 @@ fn a_narrow_read_of_a_wider_global_truncates_it() {
         plan(vec![
             direct(0x4018, 4, Rc::clone(&uint)),
             stored(0x4018, 8, Rc::clone(&ulong)),
-            direct(0x401c, 4, Rc::clone(&uint)),
+            stored(0x401c, 4, Rc::clone(&uint)),
+        ])
+        .widened(0x4018, 4)
+        .is_some_and(|t| Rc::ptr_eq(&t, &ulong)),
+        "a piece inside the wide object is a view of it, which the header declares"
+    );
+    assert!(
+        plan(vec![
+            direct(0x4018, 4, Rc::clone(&uint)),
+            stored(0x4018, 8, Rc::clone(&ulong)),
+            direct(0x401c, 8, Rc::clone(&ulong)),
         ])
         .widened(0x4018, 4)
         .is_none(),
-        "an access from another start inside the wide object"
+        "an access from another start that runs past the wide object"
     );
     assert!(
         plan(vec![
@@ -111,6 +122,58 @@ fn a_narrow_read_of_a_wider_global_truncates_it() {
     big.little_endian = true;
     big.on = false;
     assert!(big.widened(0x4018, 4).is_none(), "the option off");
+}
+
+/// The header declares the accesses the C printed: of the varnodes at one start, an
+/// undefined word beside the float the C names is the float, and a start none of whose
+/// accesses is printed keeps every one.
+#[test]
+fn the_printed_accesses_declare_the_object() {
+    let unknown = core(4, type_metatype::TYPE_UNKNOWN, "undefined4");
+    let float = core(4, type_metatype::TYPE_FLOAT, "float4");
+    let uint = core(4, type_metatype::TYPE_UINT, "uint4");
+    let mut keys: slotmap::SlotMap<VarnodeId, ()> = slotmap::SlotMap::with_key();
+    let mut at = |d: Direct| Direct {
+        vn: keys.insert(()),
+        ..d
+    };
+    let word = at(stored(0x402c, 4, Rc::clone(&unknown)));
+    let named = at(stored(0x402c, 4, Rc::clone(&float)));
+    let other = at(direct(0x4030, 4, Rc::clone(&uint)));
+    let (printed, other_vn) = (named.vn, other.vn);
+    let plan = Plan {
+        on: true,
+        little_endian: true,
+        direct: vec![word, named, other],
+        ..Plan::default()
+    };
+    assert_eq!(
+        plan.direct_objects().count(),
+        3,
+        "every varnode the plan saw"
+    );
+    let only_float = |vn: VarnodeId| vn == printed;
+    let declared: Vec<_> = plan
+        .printed_direct_objects(&only_float)
+        .map(|(a, t, _)| (a, t.get_name().to_string()))
+        .collect();
+    assert_eq!(
+        declared,
+        vec![(0x402c, "float4".to_string()), (0x4030, "uint4".to_string())],
+        "the printed float; the start nothing printed keeps its access"
+    );
+    let both = |vn: VarnodeId| vn == printed || vn == other_vn;
+    assert_eq!(plan.printed_direct_objects(&both).count(), 2);
+    let all = |_: VarnodeId| true;
+    let one: Vec<_> = plan
+        .printed_direct_objects(&all)
+        .map(|(a, t, _)| (a, t.get_name().to_string()))
+        .collect();
+    assert_eq!(
+        one,
+        vec![(0x402c, "float4".to_string()), (0x4030, "uint4".to_string())],
+        "one storage is one type: the better ranked of the two"
+    );
 }
 
 /// A value a call carries along, or a read printed only as an explicit cast

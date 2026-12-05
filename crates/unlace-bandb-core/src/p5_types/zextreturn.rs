@@ -269,7 +269,11 @@ fn narrow_output(
         let lo = rec.get_piece(rec.num_pieces() - 1);
         (Rc::clone(lo.space.as_ref()?), lo.offset, lo.size as i32)
     } else {
-        (Rc::clone(addr.get_space()?), addr.get_offset(), v.get_size())
+        (
+            Rc::clone(addr.get_space()?),
+            addr.get_offset(),
+            v.get_size(),
+        )
     };
     if size >= width {
         return None;

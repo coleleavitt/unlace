@@ -73,5 +73,8 @@ fn a_zero_extended_byte_with_its_sign_bit_set_keeps_the_register() {
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let f = callrettype_functions(&stdout, &["pick"]);
     assert!(!f.contains("char pick("), "{f}");
-    assert!(f.contains("unsigned long pick(") || f.contains("unsigned int pick("), "{f}");
+    assert!(
+        f.contains("unsigned long pick(") || f.contains("unsigned int pick("),
+        "{f}"
+    );
 }

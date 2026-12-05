@@ -1156,7 +1156,7 @@ fn bit_twiddled_float(data: &Funcdata, vn: VarnodeId) -> bool {
         let Some(node) = data.vbank().get(v) else {
             return false;
         };
-        if node.is_constant() {
+        if node.is_constant() || global_read(data, v).is_some() {
             continue;
         }
         if node.is_input() {

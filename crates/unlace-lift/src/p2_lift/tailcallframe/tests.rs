@@ -541,3 +541,120 @@ fn an_alignment_only_frame_still_fires() {
         Some(&sp)
     ));
 }
+
+/// The teardown shape of `build_teardown_shape`, ending in a computed jump whose
+/// recovered table names `dest` (the `auipc t1; jr lo(t1)` form).
+fn build_teardown_table_shape(fd: &mut Funcdata, dest: u64) -> OpId {
+    emit_sp_arith(fd, 0x1000, OpCode::CPUI_INT_SUB, 8);
+    emit_sp_arith(fd, 0x1001, OpCode::CPUI_INT_SUB, 0x10);
+    emit_filler(fd, 0x1005);
+    emit_sp_arith(fd, 0x1100, OpCode::CPUI_INT_ADD, 0x10);
+    emit_sp_arith(fd, 0x1104, OpCode::CPUI_INT_ADD, 8);
+    let ram = space_of(fd, "ram");
+    let op = fd
+        .obank_mut()
+        .create_at(1, Address::new(Rc::clone(&ram), 0x1105));
+    fd.obank_mut()
+        .change_opcode(op, TypeOp::new(OpCode::CPUI_BRANCHIND, 0, "op"));
+    let vn = fd
+        .vbank_mut()
+        .create(8, Address::new(ram, dest), unk_type(8));
+    fd.obank_mut().get_mut(op).unwrap().set_input(Some(vn), 0);
+    op
+}
+
+#[test]
+fn computed_jump_after_an_exact_teardown_is_a_tail_table() {
+    let mut fd = build_fd();
+    let op = build_teardown_table_shape(&mut fd, 0x2000);
+    let sp = sp_loc(&fd);
+    let (e, d) = (entry_addr(&fd), dest_addr(&fd, 0x2000));
+    assert!(unlace_is_frame_teardown_tail_table(
+        &fd,
+        op,
+        true,
+        &e,
+        &d,
+        Some(&sp)
+    ));
+    // The direct rule still refuses the computed jump.
+    assert!(!unlace_is_frame_teardown_tail_call(
+        &fd,
+        op,
+        true,
+        &e,
+        &d,
+        Some(&sp)
+    ));
+}
+
+#[test]
+fn tail_table_gate_off_and_direct_branch_decline() {
+    let mut fd = build_fd();
+    let op = build_teardown_table_shape(&mut fd, 0x2000);
+    let sp = sp_loc(&fd);
+    let (e, d) = (entry_addr(&fd), dest_addr(&fd, 0x2000));
+    assert!(!unlace_is_frame_teardown_tail_table(
+        &fd,
+        op,
+        false,
+        &e,
+        &d,
+        Some(&sp)
+    ));
+    let mut fd = build_fd();
+    let br = build_teardown_shape(&mut fd, 0x2000);
+    let sp = sp_loc(&fd);
+    let (e, d) = (entry_addr(&fd), dest_addr(&fd, 0x2000));
+    assert!(!unlace_is_frame_teardown_tail_table(
+        &fd,
+        br,
+        true,
+        &e,
+        &d,
+        Some(&sp)
+    ));
+}
+
+#[test]
+fn tail_table_declines_without_a_frame_or_inside_the_body() {
+    // A destination this function already decoded is flow, not a tail call.
+    let mut fd = build_fd();
+    let op = build_teardown_table_shape(&mut fd, 0x1005);
+    let sp = sp_loc(&fd);
+    let (e, d) = (entry_addr(&fd), dest_addr(&fd, 0x1005));
+    assert!(!unlace_is_frame_teardown_tail_table(
+        &fd,
+        op,
+        true,
+        &e,
+        &d,
+        Some(&sp)
+    ));
+    // A partial teardown (only 8 of the 0x18 bytes given back) is not a tail call.
+    let mut fd = build_fd();
+    emit_sp_arith(&mut fd, 0x1000, OpCode::CPUI_INT_SUB, 8);
+    emit_sp_arith(&mut fd, 0x1001, OpCode::CPUI_INT_SUB, 0x10);
+    emit_filler(&mut fd, 0x1005);
+    emit_sp_arith(&mut fd, 0x1104, OpCode::CPUI_INT_ADD, 8);
+    let ram = space_of(&fd, "ram");
+    let op = fd
+        .obank_mut()
+        .create_at(1, Address::new(Rc::clone(&ram), 0x1105));
+    fd.obank_mut()
+        .change_opcode(op, TypeOp::new(OpCode::CPUI_BRANCHIND, 0, "op"));
+    let vn = fd
+        .vbank_mut()
+        .create(8, Address::new(ram, 0x2000), unk_type(8));
+    fd.obank_mut().get_mut(op).unwrap().set_input(Some(vn), 0);
+    let sp = sp_loc(&fd);
+    let (e, d) = (entry_addr(&fd), dest_addr(&fd, 0x2000));
+    assert!(!unlace_is_frame_teardown_tail_table(
+        &fd,
+        op,
+        true,
+        &e,
+        &d,
+        Some(&sp)
+    ));
+}

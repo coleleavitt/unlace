@@ -980,6 +980,34 @@ impl FlowEnvironment for ArchFlowEnv {
         self.return_discard_verdicts(dest).0
     }
 
+    fn is_frame_teardown_tail_table(
+        &self,
+        fd: &Funcdata,
+        op: crate::context::OpId,
+        dest: &Address,
+    ) -> bool {
+        let arch = self.arch();
+        let gate = arch
+            .unlace_options
+            .get::<crate::tailcallframe::TailCallFrame>()
+            .0;
+        if !gate {
+            return false;
+        }
+        let sp = arch
+            .manage()
+            .get_stack_space()
+            .and_then(|spc| spc.get_spacebase_full(0).ok());
+        crate::tailcallframe::unlace_is_frame_teardown_tail_table(
+            fd,
+            op,
+            gate,
+            fd.get_address(),
+            dest,
+            sp.as_ref(),
+        )
+    }
+
     fn is_frame_teardown_tail_call(
         &self,
         fd: &Funcdata,

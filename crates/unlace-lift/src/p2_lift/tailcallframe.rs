@@ -378,6 +378,37 @@ pub fn unlace_is_frame_teardown_tail_call(
     dest: &Address,
     sp: Option<&VarnodeStorage>,
 ) -> bool {
+    frame_teardown_to(data, op, OpCode::CPUI_BRANCH, gate, entry, dest, sp)
+}
+
+/// (unlace) The computed-jump form of [`unlace_is_frame_teardown_tail_call`]: is
+/// the `CPUI_BRANCHIND` `op`, whose recovered jump table names the single address
+/// `dest`, a tail call because the instructions before it tear the entry frame
+/// down exactly?  RISC-V reaches a far callee as `auipc t1,hi; jr lo(t1)`, which
+/// jump-table recovery resolves to one destination; when no discovery oracle
+/// knows that destination, the frame is the only evidence.  Every other
+/// condition is the direct rule's.
+pub fn unlace_is_frame_teardown_tail_table(
+    data: &Funcdata,
+    op: OpId,
+    gate: bool,
+    entry: &Address,
+    dest: &Address,
+    sp: Option<&VarnodeStorage>,
+) -> bool {
+    frame_teardown_to(data, op, OpCode::CPUI_BRANCHIND, gate, entry, dest, sp)
+}
+
+/// The shared body: `op` must have the opcode `jump`.
+fn frame_teardown_to(
+    data: &Funcdata,
+    op: OpId,
+    jump: OpCode,
+    gate: bool,
+    entry: &Address,
+    dest: &Address,
+    sp: Option<&VarnodeStorage>,
+) -> bool {
     if !gate {
         return false;
     }
@@ -385,7 +416,7 @@ pub fn unlace_is_frame_teardown_tail_call(
     let Some(o) = data.obank().get(op) else {
         return false;
     };
-    if o.code() != OpCode::CPUI_BRANCH {
+    if o.code() != jump {
         return false;
     }
     if dest == entry || dest == o.get_addr() {

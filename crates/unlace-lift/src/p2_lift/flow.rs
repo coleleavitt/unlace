@@ -481,6 +481,15 @@ pub trait FlowEnvironment {
         false
     }
 
+    /// (unlace `tailcallframe`) The computed-jump form of
+    /// [`is_frame_teardown_tail_call`](FlowEnvironment::is_frame_teardown_tail_call):
+    /// the `CPUI_BRANCHIND` `op` has the single recovered destination `dest`, which
+    /// the symbol table does not know. See
+    /// [`unlace_is_frame_teardown_tail_table`](crate::tailcallframe::unlace_is_frame_teardown_tail_table).
+    fn is_frame_teardown_tail_table(&self, _fd: &Funcdata, _op: OpId, _dest: &Address) -> bool {
+        false
+    }
+
     /// (unlace `evmcalls`) The image's classified EVM internal calls and
     /// returns. See [`unlace_evmcalls`](crate::evmcalls). The default
     /// shell has none.
@@ -2144,7 +2153,7 @@ following this call as a branch"
     /// (unlace `tailcalljump`) The destination of the computed jump `op` when its
     /// recovered table `jt_idx` names exactly one address and the environment
     /// accepts that address as a tail-call target.
-    fn tail_call_table_dest(&self, op: OpId, jt_idx: usize) -> Option<Address> {
+    fn tail_call_table_dest(&self, op: OpId, jt_idx: usize) -> Option<(Address, &'static str)> {
         let dest = crate::tailcalljump::unlace_sole_table_destination(
             self.data.get_jump_table(jt_idx as int4),
         )?;
@@ -2152,9 +2161,19 @@ following this call as a branch"
             return None;
         }
         let outside = dest < self.baddr || self.eaddr < dest;
+        if self.env.is_tail_call_table(&self.data, op, &dest, outside) {
+            return Some((dest, "tailcalljump"));
+        }
+        // (unlace `tailcallframe`) A destination no discovery oracle knows: the
+        // frame the jump tears down first is the evidence, as for a direct jump.
+        // An applied `flow ... branch` override at the site vetoes the inference.
+        let site = self.data.obank().get(op)?.get_addr();
+        if self.applied_branch_overrides.contains(site) || self.eh_pad_stub.contains(site) {
+            return None;
+        }
         self.env
-            .is_tail_call_table(&self.data, op, &dest, outside)
-            .then_some(dest)
+            .is_frame_teardown_tail_table(&self.data, op, &dest)
+            .then_some((dest, "tailcallframe"))
     }
 
     /// (unlace `tailcalljump`) Turn the computed jump `op` into a tail call to its
@@ -2163,7 +2182,12 @@ following this call as a branch"
     /// switch, and the resulting direct jump takes the direct tail-call rewrite.
     /// The register that carried the address is recorded on the call spec so it
     /// is not recovered as an argument.
-    fn recover_table_tail_call(&mut self, op: OpId, dest: &Address) -> UnlaceResult<()> {
+    fn recover_table_tail_call(
+        &mut self,
+        op: OpId,
+        dest: &Address,
+        tailkind: &str,
+    ) -> UnlaceResult<()> {
         let oldin = self.data.obank().get(op).and_then(|o| o.get_in(0));
         let carrier = self.jump_target_carrier(op);
         let coderef = self.data.new_code_ref(dest);
@@ -2178,7 +2202,7 @@ following this call as a branch"
                 self.data.delete_varnode(vn)?;
             }
         }
-        self.recover_tail_call(op, dest, "tailcalljump")?;
+        self.recover_tail_call(op, dest, tailkind)?;
         if let (Some(storage), Some(idx)) = (carrier, self.data.get_call_specs_index(op)) {
             self.data
                 .get_call_specs_mut(idx)
@@ -5423,12 +5447,12 @@ truncating the fall-through here"
             match mode {
                 Ok(Some(jt_idx)) => {
                     let tail = (!for_inline).then(|| self.tail_call_table_dest(op, jt_idx));
-                    if let Some(dest) = tail.flatten() {
+                    if let Some((dest, tailkind)) = tail.flatten() {
                         self.data.remove_jump_table(jt_idx);
                         for idx in new_tables.iter_mut().filter(|idx| **idx > jt_idx) {
                             *idx -= 1;
                         }
-                        self.recover_table_tail_call(op, &dest)?;
+                        self.recover_table_tail_call(op, &dest, tailkind)?;
                         continue;
                     }
                     // jt->isPartial(): if incomplete and there is more flow, the

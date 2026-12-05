@@ -203,12 +203,9 @@ impl PrintC {
                 from.get_metatype() == type_metatype::TYPE_ARRAY && from.get_size() == ct.get_size()
             }
             && fd.vbank().get(vn).is_some_and(|v| {
-                v.is_explicit()
-                    || v.is_input()
-                    || v.is_persist()
-                    || v.get_def()
-                        .and_then(|d| fd.obank().get(d))
-                        .is_some_and(|d| d.code() == OpCode::CPUI_LOAD)
+                v.get_def()
+                    .and_then(|d| fd.obank().get(d))
+                    .is_some_and(|d| d.code() == OpCode::CPUI_LOAD)
             })
     }
 

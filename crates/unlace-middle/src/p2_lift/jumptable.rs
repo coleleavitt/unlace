@@ -3624,6 +3624,47 @@ impl JumpBasicModel {
         // through the index, so start at the value that feeds the one table LOAD:
         // the earliest one when the index is a parameter, or the output of an
         // earlier LOAD that fetched it.
+        // The smallest range can also be the table address itself (a stride-8
+        // pointer has fewer values than the 64-bit index that scales into it):
+        // rows read at the raw values `0..` would be garbage, so step back over
+        // the scaling to the index.
+        for _ in 0..3 {
+            let vn = self.path_meld.get_varnode(self.varnode_index);
+            let Some(def) = fd
+                .vbank()
+                .get(vn)
+                .filter(|v| v.is_written())
+                .and_then(|v| v.get_def())
+                .and_then(|d| fd.obank().get(d))
+            else {
+                break;
+            };
+            let is_const = |i: int4| {
+                def.get_in(i)
+                    .and_then(|v| fd.vbank().get(v))
+                    .is_some_and(|v| v.is_constant())
+            };
+            let src = match def.code() {
+                OpCode::CPUI_PTRADD => def.get_in(1),
+                OpCode::CPUI_INT_ADD if is_const(1) => def.get_in(0),
+                OpCode::CPUI_INT_ADD if is_const(0) => def.get_in(1),
+                OpCode::CPUI_INT_MULT | OpCode::CPUI_INT_LEFT if is_const(1) => def.get_in(0),
+                _ => None,
+            };
+            let Some(src) = src else { break };
+            let Some(pos) = (0..self.path_meld.num_common_varnode())
+                .find(|&i| self.path_meld.get_varnode(i) == src)
+            else {
+                break;
+            };
+            let Some(op) = self.path_meld.get_earliest_op(pos) else {
+                break;
+            };
+            self.varnode_index = pos;
+            let jr = self.jrange_range_mut();
+            jr.set_start_vn(src);
+            jr.set_start_op(op);
+        }
         let mut loads = loads_below(&self.path_meld, self.varnode_index);
         if loads == 0 {
             let n = self.path_meld.num_common_varnode();

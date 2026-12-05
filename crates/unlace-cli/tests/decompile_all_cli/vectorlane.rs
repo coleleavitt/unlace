@@ -71,9 +71,24 @@ fn lanes_of_a_byte_array_vector_and_wrapping_compares_recompile_to_the_same_outp
     ]);
     assert!(ok, "unlace decompile-project failed: {stderr}");
     let header = std::fs::read_to_string(dir.join("proj/foo.o.h")).unwrap();
-    assert!(header.contains("#pragma GCC optimize (\"wrapv\")"), "no wrapv in the prelude");
-    assert!(header.contains("unlace_bytes16"), "no byte-array read in the prelude");
-    gcc(&["-O0", "-w", "-I", "proj", "-c", "proj/foo.o.c", "-o", "rebuilt.o"]);
+    assert!(
+        header.contains("#pragma GCC optimize (\"wrapv\")"),
+        "no wrapv in the prelude"
+    );
+    assert!(
+        header.contains("unlace_bytes16"),
+        "no byte-array read in the prelude"
+    );
+    gcc(&[
+        "-O0",
+        "-w",
+        "-I",
+        "proj",
+        "-c",
+        "proj/foo.o.c",
+        "-o",
+        "rebuilt.o",
+    ]);
     gcc(&["rebuilt.o", "main.o", "-o", "rebuilt"]);
     let got = run(&mut Command::new(dir.join("rebuilt")));
     let _ = std::fs::remove_dir_all(&dir);

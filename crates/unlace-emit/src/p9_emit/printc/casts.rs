@@ -191,7 +191,11 @@ impl PrintC {
             });
         self.push_op(&tokens::TYPECAST, Some(op_key(op)));
         self.push_atom(&Atom::syntax(
-            if signed { "__int128" } else { "unsigned __int128" },
+            if signed {
+                "__int128"
+            } else {
+                "unsigned __int128"
+            },
             TagType::TypeToken,
             crate::printlanguage::SyntaxHighlight::type_color,
         ));
@@ -797,7 +801,10 @@ impl PrintC {
                     && !self.options.nocasts
                     && let Some(operation) = fd.obank().get(op)
                     && let (Some(input), Some(out)) = (operation.get_in(0), operation.get_out())
-                    && fd.vbank().get(out).is_some_and(|v| matches!(v.get_size(), 4 | 8))
+                    && fd
+                        .vbank()
+                        .get(out)
+                        .is_some_and(|v| matches!(v.get_size(), 4 | 8))
                     && fd.vn_type_def_facing(out).get_metatype()
                         == crate::dtype::type_metatype::TYPE_FLOAT
                     && fd.vbank().get(input).is_some_and(|v| v.get_size() > 8)
@@ -805,7 +812,11 @@ impl PrintC {
                         != crate::dtype::type_metatype::TYPE_FLOAT
                 {
                     let size = fd.vbank().get(out).map_or(0, |v| v.get_size());
-                    Some(if size == 4 { ("unsigned int", "float") } else { ("unsigned long long", "double") })
+                    Some(if size == 4 {
+                        ("unsigned int", "float")
+                    } else {
+                        ("unsigned long long", "double")
+                    })
                 } else {
                     None
                 };
@@ -827,7 +838,10 @@ impl PrintC {
                 let signed = if self.out_lang == crate::lang::OutLang::C
                     && !self.options.nocasts
                     && let Some(out) = fd.obank().get(op).and_then(|o| o.get_out())
-                    && fd.vbank().get(out).is_some_and(|v| matches!(v.get_size(), 1 | 2 | 4 | 8))
+                    && fd
+                        .vbank()
+                        .get(out)
+                        .is_some_and(|v| matches!(v.get_size(), 1 | 2 | 4 | 8))
                 {
                     Some(fd.vn_type_def_facing(out))
                         .filter(|t| t.get_metatype() == crate::dtype::type_metatype::TYPE_INT)

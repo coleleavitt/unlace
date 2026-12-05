@@ -47,7 +47,9 @@ fn an_abs_result_whose_sign_is_tested_is_not_an_abs_call() {
     ]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let body = |name: &str| -> String {
-        let at = stdout.find(&format!(" {name}(")).unwrap_or_else(|| panic!("{name} in {stdout}"));
+        let at = stdout
+            .find(&format!(" {name}("))
+            .unwrap_or_else(|| panic!("{name} in {stdout}"));
         let rest = &stdout[at..];
         rest[..rest.find("\n}").unwrap_or(rest.len())].to_string()
     };

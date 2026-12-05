@@ -3837,7 +3837,9 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
     // Machine integer arithmetic wraps. GCC folds a signed comparison that only
     // an overflow could make true (`a + 2 < a`, `a * c == k`) even at -O0, so the
     // recompile asks for the wrapping semantics of the code it names.
-    out.push_str("#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC optimize (\"wrapv\")\n#endif\n");
+    out.push_str(
+        "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC optimize (\"wrapv\")\n#endif\n",
+    );
     out.push_str(RECOMPILE_FLOAT_NAMES);
     out.push_str(RECOMPILE_STRING_BUILTINS);
     out.push_str(RECOMPILE_BIT_BUILTINS);

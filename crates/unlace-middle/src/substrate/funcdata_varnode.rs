@@ -2667,7 +2667,8 @@ impl Funcdata {
                         ) {
                             continue;
                         }
-                        if !(self.hooks().spillargtrial_store_is_caller_save_spill)(self, op, vn) {
+                        if !(self.hooks().spillargtrial_store_is_caller_save_spill)(self, op, vn, opmatch)
+                        {
                             res = false;
                         }
                     }

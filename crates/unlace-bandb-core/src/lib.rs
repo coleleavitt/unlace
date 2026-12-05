@@ -28,6 +28,7 @@ pub fn provide_all(slots: &mut crate::passhooks::UnlaceHookSlots) {
     crate::funcdata_spacebase::provide(slots);
     crate::funcdata_facing::provide(slots);
     crate::calleereginputs::provide(slots);
+    crate::calleedeadarg::provide(slots);
     crate::stackparamviews::provide(slots);
     crate::stackviews::provide(slots);
     crate::voidret::provide(slots);

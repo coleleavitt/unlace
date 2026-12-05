@@ -2325,3 +2325,29 @@ crate::unlace_arch_table!(CalleeForwardCache);
 #[cfg(test)]
 #[path = "calleedeadarg/tests.rs"]
 mod tests;
+
+/// (unlace `spillargtrial`) Does the body of the direct callee of the CALL `call`
+/// read the register `[addr, addr+size)` before writing it, as far as the
+/// probe taken at the call can tell? A callee not probed, or one the walk could
+/// not finish, answers no.
+pub fn reads_register_on_entry(
+    data: &Funcdata,
+    call: crate::context::OpId,
+    addr: &Address,
+    size: int4,
+) -> bool {
+    use crate::calleedeadarg::FuncdataCalleedeadargExt;
+    let Some(fc) = data
+        .get_call_specs_index(call)
+        .map(|i| data.get_call_specs(i))
+    else {
+        return false;
+    };
+    data.unlace_callee_entry_dead(fc.get_entry_address())
+        .is_some_and(|dead| dead.proves_input(addr, size))
+}
+
+/// Fill this pass's hooks ([`crate::passhooks`]).
+pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
+    hooks.spillargtrial_callee_reads_register = Some(reads_register_on_entry);
+}

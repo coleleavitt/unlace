@@ -4784,7 +4784,12 @@ which no header can declare, so it is declared even unlocked, with the
 prototype its calls in the function give it (`call_site_prototype`: one
 parameter per argument the first of the calls passing the most passes, at that
 argument's type, and the type of the result of the first call that has one,
-or `void`), so every call of it in one function declares the same thing. Calls in
+or `void`), so every call of it in one function declares the same thing. A
+result of 9 to 16 bytes (a 16-byte structure of integers, or an `unsigned
+__int128`, in `rdx:rax`) has the type of a byte array at the call, and C cannot
+return an array: the declaration names it `undefined<N>`, the typedef the
+header gives the callee's own definition (`array_result_size`), where it was
+left out and the call compiled as an implicit declaration. Calls in
 two functions can still recover different prototypes; the header then has a
 comment for the name instead of an `extern`. A header that also prints that
 function's own prototype keeps it instead. Any other named callee nothing locked (an import no table declares,

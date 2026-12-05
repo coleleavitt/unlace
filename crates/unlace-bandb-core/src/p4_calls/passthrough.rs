@@ -1026,9 +1026,6 @@ fn call_leaves_alone(
     };
     let fc = data.get_call_specs(idx);
     let entry = fc.get_entry_address();
-    if std::env::var_os("W2DBG").is_some() {
-        eprintln!("[w2dbg] call_leaves_alone self={} probe={} proves={:?} plt={}", entry == data.get_address(), data.unlace_callee_ret_writes(entry).is_some(), data.unlace_callee_ret_writes(entry).map(|w| w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size)), fc.plt_stub().is_some());
-    }
     !entry.is_invalid()
         && fc.plt_stub().is_none()
         && data.unlace_callee_ret_writes(entry).is_some_and(|w| {
@@ -2141,9 +2138,6 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
     let mut retire: Vec<int4> = Vec::new();
     for i in 0..fc.active_input().get_num_trials() {
         let t = fc.active_input().get_trial(i);
-        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
-            eprintln!("[w2dbg] capture self trial {} addr={:?} size={} used={} defnot={} unref={} slot={}", i, t.get_address(), t.get_size(), t.is_used(), t.is_definitely_not_used(), t.is_unref(), t.get_slot());
-        }
         if t.is_used() || t.is_definitely_not_used() || t.is_unref() || t.get_slot() < 1 {
             continue;
         }
@@ -2162,21 +2156,13 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
             })
             .unwrap_or(false)
             || forwarded_own_input(data, vn, &addr, size);
-        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
-            let v = data.vbank().get(vn);
-            eprintln!("[w2dbg]   slot {} own_input={} vn input={:?} written={:?} size={:?} offs={:?} def={:?} trialsize={}", t.get_slot(), own_input, v.map(|v| v.is_input()), v.map(|v| v.is_written()), v.map(|v| v.get_size()), v.map(|v| v.get_addr().get_offset()), v.and_then(|v| v.get_def()).and_then(|d| data.obank().get(d)).map(|o| o.code()), size);
-        }
         if !own_input
             && !crate::armfloatargs::is_forwarded_input(data, vn, &addr, size)
             && !reassembled(data, vn, &addr, size)
         {
             continue;
         }
-        let sw = stated_width(data, fc, &addr, size);
-        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
-            eprintln!("[w2dbg]   self cand addr={:?} stated_width={:?} own_input={}", addr, sw, own_input);
-        }
-        if let Some(width) = sw {
+        if let Some(width) = stated_width(data, fc, &addr, size) {
             candidates.push((addr, width, vn));
         }
     }
@@ -2234,7 +2220,6 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     }
     let have: Vec<Address> = current.iter().map(|(a, _)| a.clone()).collect();
     let offered: Vec<Address> = p.candidates.iter().map(|(a, _, _)| a.clone()).collect();
-    if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] extend_one have={:?} stated={:?} offered={:?}", have, stated, offered); }
     let added: Vec<(Address, int4, VarnodeId)> = extension(&have, &stated, &offered)
         .into_iter()
         .map(|k| p.candidates[k].clone())

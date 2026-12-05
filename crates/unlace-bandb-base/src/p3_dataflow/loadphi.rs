@@ -197,6 +197,34 @@ impl RuleLoadPhi {
             return None;
         }
         let Some((index, form)) = address_of(data, ptr) else {
+            if trace() {
+                let d = data
+                    .vbank()
+                    .get(ptr)
+                    .and_then(|v| v.get_def())
+                    .and_then(|d| data.obank().get(d));
+                let name = |v: Option<VarnodeId>| {
+                    v.and_then(|v| data.vbank().get(v)).map(|v| {
+                        v.get_def()
+                            .and_then(|d| data.obank().get(d))
+                            .map(|d| format!("{:?}", d.code()))
+                            .unwrap_or_else(|| {
+                                if v.is_constant() {
+                                    format!("const {:#x}", v.get_offset())
+                                } else {
+                                    "input".to_string()
+                                }
+                            })
+                    })
+                };
+                eprintln!(
+                    "loadphi: input {slot}: the address is {:?} of {:?}",
+                    d.map(|o| o.code()),
+                    d.map(|o| (0..o.num_input())
+                        .map(|i| name(o.get_in(i)))
+                        .collect::<Vec<_>>())
+                );
+            }
             why("the address is not table + index * size");
             return None;
         };

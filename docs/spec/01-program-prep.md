@@ -7652,8 +7652,15 @@ every other binary's pass list is byte-identical to before the pass existed):
   `FUNCDATA_StackObjects` table (funcdata index 2): a `uintptr` count, then
   16-byte records `off, size, ptrdata, gcdataoff`, read as
   `stack objects: frame <off> size <n> ptrdata <n>; ...`, at most eight objects
-  and then `+N more`. The frame offsets are not yet applied to the stack
-  variables, so the clause is a comment only. Each object also lists its pointer
+  and then `+N more`. On amd64 each object below the frame's var pointer also becomes a named
+  local `go_obj_<n>` at its frame slot (`stack_locals`), so the decompiler prints it where it
+  would print a bare stack offset. Its type is the object's GC pointer map laid out word by word
+  (`pointer_map_type`): a struct `go_stackobj_<entry>_<n>` whose `field_0x<offset>` is a `void *`
+  where the map marks a pointer and an unknown word elsewhere; an object with no pointer word, a
+  size that is not whole words, or one over 4,096 bytes keeps a size-only type (an unknown word,
+  or a byte array). The pointer map was checked against the compiler's own `-S` listing of the
+  `stkobj` symbol (`runtime.gcbits.22222222` is words 1 and 5 of each 8 words) on go1.24 and
+  go1.22 (`tests/fixtures/go-map-types`, `tests/stages/gh1143-gostackobjects.toml`). Each object also lists its pointer
   slots as `pointers <frame offsets>`: the GC bitmap at `moduledata.rodata + gcdataoff` (`moduledata.rodata` is word `types + 2` from go1.18, `gomodlayout`) decoded one bit per
   word, LSB first, through `gostackobjects::pointer_words`.
   With `lines`, a second pass (`gopcln_lines`) also comments `<file>:<line>`

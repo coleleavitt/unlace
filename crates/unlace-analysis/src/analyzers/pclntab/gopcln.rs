@@ -570,16 +570,21 @@ fn stack_locals(
         if o.off >= 0 || o.size <= 0 {
             continue;
         }
+        // The GC pointer map lays the object out word by word (pointer or not); an object
+        // with no pointer word, or a size the map does not cover, keeps the size-only type.
         // A size with no base type of its own is an array of bytes instead, so the
         // local keeps its extent rather than dropping out of the frame.
-        let ty = match types.get_base(o.size, type_metatype::TYPE_UNKNOWN) {
-            Ok(ty) => ty,
-            Err(_) => match types
-                .get_base(1, type_metatype::TYPE_UNKNOWN)
-                .and_then(|byte| types.get_type_array(o.size, byte))
-            {
-                Ok(array) => array,
-                Err(_) => continue,
+        let ty = match pointer_map_type(types, img, t, f.entry, i, o) {
+            Some(ty) => ty,
+            None => match types.get_base(o.size, type_metatype::TYPE_UNKNOWN) {
+                Ok(ty) => ty,
+                Err(_) => match types
+                    .get_base(1, type_metatype::TYPE_UNKNOWN)
+                    .and_then(|byte| types.get_type_array(o.size, byte))
+                {
+                    Ok(array) => array,
+                    Err(_) => continue,
+                },
             },
         };
         out.locals.push(LocalFact {
@@ -591,6 +596,56 @@ fn stack_locals(
             cfa_shiftable: false,
         });
     }
+}
+
+/// The most bytes of a stack object [`pointer_map_type`] lays out word by word.
+const MAX_POINTER_MAP_BYTES: i32 = 4096;
+
+/// The struct a stack object's GC pointer map lays out: one field per pointer-sized word,
+/// `void *` where the map marks a pointer and an unknown word elsewhere, named
+/// `field_0x<offset>`. `None` when the object holds no pointer word the map names, its size is
+/// not a whole number of words or is over [`MAX_POINTER_MAP_BYTES`], or the map cannot be read
+/// (a GC program, a bitmap outside the image).
+fn pointer_map_type(
+    types: &dyn unlace_decomp::dtype::TypeFactory,
+    img: &ImageBytes,
+    t: &Tables,
+    entry: u64,
+    index: usize,
+    o: &gostackobjects::StackObject,
+) -> Option<std::rc::Rc<unlace_decomp::dtype::Datatype>> {
+    let ps = i32::from(t.h.ptr_size);
+    if ps == 0 || o.size % ps != 0 || o.size > MAX_POINTER_MAP_BYTES {
+        return None;
+    }
+    let slots = object_slots(img, t, o).filter(|s| !s.is_empty())?;
+    let name = format!("go_stackobj_{entry:x}_{index}");
+    if let Some(held) = types.find_by_name(&name).ok().flatten() {
+        let same = held.get_metatype() == type_metatype::TYPE_STRUCT
+            && !held.is_incomplete()
+            && held.get_size() == o.size;
+        return same.then_some(held);
+    }
+    let ptr = types
+        .get_type_pointer(ps, types.get_type_void().ok()?, 1)
+        .ok()?;
+    let word = types.get_base(ps, type_metatype::TYPE_UNKNOWN).ok()?;
+    let fields: Vec<unlace_decomp::dtype::TypeField> = (0..o.size / ps)
+        .map(|w| {
+            let off = w * ps;
+            let is_pointer = slots.contains(&(i64::from(o.off) + i64::from(off)));
+            unlace_decomp::dtype::TypeField::new(
+                w,
+                off,
+                format!("field_0x{off:x}"),
+                std::rc::Rc::clone(if is_pointer { &ptr } else { &word }),
+            )
+        })
+        .collect();
+    let shell = types.get_type_struct(&name).ok()?;
+    types
+        .set_fields_struct_raw(&shell, fields, Vec::new(), o.size, ps, 0)
+        .ok()
 }
 
 /// The header position, the inlined-call markers and (`lines`) the

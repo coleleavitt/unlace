@@ -122,6 +122,7 @@ pub mod rustuserop;
 pub mod rustwrapping;
 pub mod signeddec; // (unlace) decimal signed constants
 pub mod signedread; // (unlace) a signed read of an expression that prints unsigned casts it back
+pub mod siteprotounify; // (unlace `siteprotounify`) one prototype over every call of an unlocked callee, casts at the sites that differ
 pub mod srcmap;
 pub mod stackassign;
 pub mod stackbytes;

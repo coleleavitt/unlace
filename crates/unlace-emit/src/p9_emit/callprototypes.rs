@@ -74,10 +74,16 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             callwide_prototypes.push(contract);
             snapshot
         } else if !locked {
-            let Some(snapshot) = call_site_prototype(arch, fd, &sites[&name], proto, &name) else {
-                continue;
-            };
-            snapshot
+            match call_site_prototype(arch, fd, &sites[&name], proto, &name) {
+                Some(SiteDeclaration::Prototype(snapshot)) => snapshot,
+                Some(SiteDeclaration::AnyArgs(outtype)) => {
+                    if let Some(text) = any_args_declaration(arch, proto, outtype, &name, &rt) {
+                        declarations.insert(text);
+                    }
+                    continue;
+                }
+                None => continue,
+            }
         } else {
             let mut snapshot = crate::fspec::FuncProto::new();
             snapshot.copy(proto);
@@ -157,28 +163,34 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
     })
 }
 
+/// What the calls of one unlocked callee declare it as.
+enum SiteDeclaration {
+    Prototype(crate::fspec::FuncProto),
+    /// The calls disagree on its parameter list; the result type it takes.
+    AnyArgs(Rc<Datatype>),
+}
+
 /// The prototype the calls `sites` of one unlocked callee give it, the same
 /// for each so the header has one declaration: a parameter per argument the
 /// first of the calls passing the most passes, and the result of the first call
 /// that has one (`void` without one), each with the type it has at that call.
+/// Calls that cannot share a parameter list ([`crate::siteprotounify`]) declare
+/// the callee with the list that takes whatever each passes.
 fn call_site_prototype(
     arch: &Architecture,
     fd: &Funcdata,
     sites: &[&crate::op::PcodeOp],
     proto: &crate::fspec::FuncProto,
     name: &str,
-) -> Option<crate::fspec::FuncProto> {
+) -> Option<SiteDeclaration> {
     let type_of = |vn| fd.vbank().get(vn).map(|v| v.get_type().clone());
-    let widest = sites
-        .iter()
-        .copied()
-        .reduce(|a, b| if b.num_input() > a.num_input() { b } else { a })?;
-    let intypes = (1..widest.num_input())
-        .map(|i| type_of(widest.get_in(i)?))
-        .collect::<Option<Vec<_>>>()?;
     let outtype = match sites.iter().find_map(|op| op.get_out()) {
         Some(out) => type_of(out)?,
         None => arch.types().get_type_void().ok()?,
+    };
+    let intypes = match crate::siteprotounify::unify(fd, arch.types(), sites)? {
+        crate::siteprotounify::Unified::Typed(intypes) => intypes,
+        crate::siteprotounify::Unified::AnyArgs => return Some(SiteDeclaration::AnyArgs(outtype)),
     };
     let pieces = crate::fspec::PrototypePieces {
         name: name.to_string(),
@@ -193,7 +205,7 @@ fn call_site_prototype(
     snapshot
         .set_pieces(&pieces, None, arch.types(), arch.manage())
         .ok()?;
-    Some(snapshot)
+    Some(SiteDeclaration::Prototype(snapshot))
 }
 
 /// Whether `name` is a C identifier a declaration can name.

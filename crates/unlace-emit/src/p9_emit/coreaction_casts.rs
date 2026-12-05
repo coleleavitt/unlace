@@ -487,6 +487,14 @@ fn get_input_cast_op(
                         .flatten()
                 })
                 .or_else(|| crate::calltargettype::uncallable_target_cast(data, op, slot, &curtype))
+                .or_else(|| {
+                    (opc == OpCode::CPUI_CALL)
+                        .then(|| {
+                            crate::siteprotounify::cast(data, op, slot)
+                                .or_else(|| crate::siteprotounify::own_parameter_cast(data, op, slot))
+                        })
+                        .flatten()
+                })
                 .or_else(|| crate::truncarg::narrowed_arg_cast(data, strat, op, slot))
         }
     }

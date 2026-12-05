@@ -4646,8 +4646,14 @@ moves.
   synthetic target addresses receive the same signature as ordinary imports;
   data-only relocations and undefined symbols without code relocation evidence
   or a function symbol kind do not qualify. A same-spelled
-  definition still suppresses ambiguous name-only parking. The `libcsigs` and
-  `libctypes` passes use this same import evidence.
+  definition still suppresses ambiguous name-only parking. A dynamically linked
+  ELF program (one that names a dynamic loader, `.interp`) links libc in and holds
+  no copy of it, so a function it defines under a libc name is its own: the
+  name-only match skips it and its recovered parameters stand (an exported
+  `void atoi(char *, int *, int)` was typed `int atoi(const char *)` and lost two
+  parameters). A shared object and a static image keep the match, since they carry
+  libc's own definitions. The `libcsigs` and `libctypes` passes use this same
+  import evidence.
   The extension adds no option of its own: it is more evidence for the same
   passes. Code imports
   the loader cannot establish, including untyped x86 `PC32` direct calls and

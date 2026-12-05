@@ -1251,7 +1251,12 @@ addl-flag on the matched CBRANCH; the S9 printer
 genuinely new piece (upstream printc has no ternary operator). No p-code is
 touched; the arm COPYs stay live so later uses render unchanged. *Failure:*
 declines any deviation — multi-statement arms, different destinations, a
-side effect riding the condition. **`iteexpr` (option, default-off)** broadens
+side effect riding the condition. "The same destination" is the same storage
+**and** the same high-level variable (`iteregion.rs (same_storage)`): at -O0 the
+arms of `if (c) r = mid - 1; else l = mid + 1;` both compute into `eax` and
+store to their own stack slot, so their outputs share a register while the merge
+has made them two variables, and the ternary `r = c ? mid - 1 : mid + 1;` it
+printed never updated `l`. `iteboolean` shares the check. **`iteexpr` (option, default-off)** broadens
 `single_assign_arm` from a plain `COPY` arm to any single **computed** pure-value
 op (`v = *p`, `v = b + 5` — a `LOAD`/`INT_*`/`PTR*`/`CAST`/`SUBPIECE`, whose
 second-level operands are single-use implied varnodes), rejecting only

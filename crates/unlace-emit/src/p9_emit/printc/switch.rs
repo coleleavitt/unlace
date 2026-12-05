@@ -252,6 +252,16 @@ impl PrintC {
                 .and_then(|op| native_switch_label_signedness(fd, arch, op, text_signed))
                 .unwrap_or(jt.unlace_has_signed_labels()),
         };
+        if unlace_base::env::var_os("UNLACE_JUMPTABLE_TRACE").is_some() {
+            eprintln!(
+                "switchlabel: size {sz} lowered_var {:?} signed_labels {} lowered {:?} native {:?} -> signed {signed}",
+                jt.unlace_lowered_var().is_some(),
+                jt.unlace_has_signed_labels(),
+                lowered.as_ref().map(|l| l.0),
+                jt.get_indirect_op()
+                    .and_then(|op| native_switch_label_signedness(fd, arch, op, text_signed)),
+            );
+        }
         (sz, mask, signed)
     }
 

@@ -56,8 +56,8 @@ commands = [
 ]
 
 [[match]]
-name = 'GH1143 #1: off, no stack object is listed'
-count = 0
+name = 'GH1143 #1: only the two gopcln-on passes list stack objects'
+count = 2
 literal = 'stack objects:'
 
 [[match]]

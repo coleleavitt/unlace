@@ -65,10 +65,10 @@ pub fn unsigned_trim(
         || crate::narrowext::extends_by_sign(data.get_arch().narrow_ext.output, list, &narrow, size)
 }
 
-/// Does the x86 function itself zero-extend a `size`-byte value into `vn`
-/// (`movzbl %al,%eax`, `movzwl (%rdi),%eax`)? The value is then unsigned
-/// whatever the type fold made of it, and a narrow unsigned type reads it as the
-/// binary's callers do.
+/// Does the x86 function itself zero-extend a loaded or passed `size`-byte value
+/// into `vn` (`movzbl %dil,%eax`, `movzwl (%rdi),%eax`)? The value is then
+/// unsigned whatever the type fold made of it, and a narrow unsigned type reads
+/// it as the binary's callers do.
 fn explicit_narrow_zext(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
     if !data.get_arch().x86_image {
         return false;
@@ -93,7 +93,28 @@ fn explicit_narrow_zext(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
                     return false;
                 };
                 if width == size {
-                    return true;
+                    // A load or a parameter the compiler extends at the return
+                    // keeps its narrow unsigned type; a value the function
+                    // computed in a wider register does not (gcc -O0 `not
+                    // %eax; movzbl %al,%eax`), and a function compiled from the
+                    // narrow type need not set the bytes above it.
+                    let mut src = input;
+                    for _ in 0..4 {
+                        let Some(d) = data
+                            .vbank()
+                            .get(src)
+                            .and_then(|v| v.get_def())
+                            .and_then(|d| data.obank().get(d))
+                        else {
+                            return true;
+                        };
+                        match (d.code(), d.get_in(0)) {
+                            (OpCode::CPUI_LOAD, _) => return true,
+                            (OpCode::CPUI_COPY, Some(next)) => src = next,
+                            _ => return false,
+                        }
+                    }
+                    return false;
                 }
                 if width < size {
                     return false;

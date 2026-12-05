@@ -1252,6 +1252,24 @@ pub fn used_storage(data: &Funcdata, out: crate::context::VarnodeId) -> Option<(
     Some((low, width))
 }
 
+/// Is `v` an argument of the call `op`? The callee reads the whole register an
+/// argument takes, whatever width the function that set it declared:
+/// `printf("%lu", f())` and `sink(f())` with `long sink(long)` both read all eight
+/// bytes of `f`'s `rax`. How many of its bytes flow there is
+/// [`operated_bits`]'s `valid` mask: a value narrowed or extended on the way (`mov
+/// %eax,%edi`, a `movzbl`) carries only the bits it keeps.
+fn passed_to_call(
+    data: &Funcdata,
+    op: crate::context::OpId,
+    v: crate::context::VarnodeId,
+) -> bool {
+    use unlace_num::opcodes::OpCode::*;
+    data.obank()
+        .get(op)
+        .filter(|o| matches!(o.code(), CPUI_CALL | CPUI_CALLIND))
+        .is_some_and(|o| (1..o.num_input()).any(|slot| o.get_in(slot) == Some(v)))
+}
+
 /// The bits of the `size`-byte call result `out` the ops of `data` compute
 /// with, following the value through copies, joins, pieces, extensions, shifts
 /// and masks by constants, which move bits without computing with them (each
@@ -1292,6 +1310,7 @@ fn operated_bits(data: &Funcdata, out: crate::context::VarnodeId, size: int4) ->
                         o.code(),
                         CPUI_RETURN | CPUI_CALL | CPUI_CALLIND | CPUI_CALLOTHER
                     )
+                    || passed_to_call(data, r, v)
                 {
                     bits |= to_result(valid, shift);
                 }
@@ -1306,6 +1325,7 @@ fn operated_bits(data: &Funcdata, out: crate::context::VarnodeId, size: int4) ->
                     .map(|i| i.get_offset())
             };
             let used = match o.code() {
+                CPUI_CALL | CPUI_CALLIND if shift == 0 && passed_to_call(data, r, v) => valid,
                 CPUI_CALL | CPUI_CALLIND | CPUI_CALLOTHER if shift == 0 => continue,
                 CPUI_CALL | CPUI_CALLIND | CPUI_CALLOTHER => valid,
                 CPUI_COPY | CPUI_MULTIEQUAL | CPUI_INDIRECT | CPUI_CAST | CPUI_INT_ZEXT => {

@@ -3113,7 +3113,14 @@ whole register (`add $1,%rax` after the call) relies on the zero-extension the
 callee performs, and its printed C sign-extended the `int` result. In
 `decompile-all` such a function is decompiled again with the width its callers
 compute with (`Funcdata::unlace_wide_return`, `voidret` in chapter
-[04](04-calls-and-prototypes.md)). Wherever a caller computes with more of the
+[04](04-calls-and-prototypes.md)). An argument of a call is such a use too: the
+callee reads the whole register it takes, so `printf("%lu", f())` and `sink(f())` with
+`long sink(long)`, `f` zero-extending a byte into `rax` and the caller passing `rax` on
+whole, read all eight bytes (`voidret.rs (passed_to_call)`); a value narrowed or extended on
+the way (`mov %eax,%edi`, `movzbl`) carries only the bits it keeps, so it widens nothing it
+did not. Before, an argument only handed the register on and counted for nothing, and the
+printed `char f(char)` came back sign-extended into `printf("%lu")` and `sink` where the
+binary passes 253. Wherever a caller computes with more of the
 register than the trimmed value, the pull refuses the trim the same way
 (`zero_extended_word`) and the function returns the width its callers read: a
 narrower C type would not make the compiled function set those bytes (chapter

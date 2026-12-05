@@ -156,12 +156,27 @@ impl RuleLoadPhi {
                 eprintln!("loadphi: input {slot}: {msg}");
             }
         };
-        let vn = data.obank().get(phi)?.get_in(slot)?;
+        let mut vn = data.obank().get(phi)?.get_in(slot)?;
+        let mut reader = phi;
+        // Copies heritage leaves between the load and the phi go with them.
+        for _ in 0..4 {
+            let Some(copy) = def_of(data, vn, OpCode::CPUI_COPY) else {
+                break;
+            };
+            if data.descend_snapshot(vn) != [reader]
+                || data.obank().get(copy)?.get_parent() != Some(pred)
+            {
+                why("a copy of the loaded value has another reader");
+                return None;
+            }
+            vn = data.obank().get(copy)?.get_in(0)?;
+            reader = copy;
+        }
         let Some(load) = def_of(data, vn, OpCode::CPUI_LOAD) else {
             why("not defined by a LOAD");
             return None;
         };
-        if data.descend_snapshot(vn) != [phi] {
+        if data.descend_snapshot(vn) != [reader] {
             why("the loaded value has another reader");
             return None;
         }

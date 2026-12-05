@@ -80,6 +80,43 @@ fn a_group_the_owner_does_not_cover_stays_diagnostic() {
     assert!(declarations(both.iter(), &BTreeSet::new(), &["int dat_4044;"], &BTreeMap::new()).is_empty());
 }
 
+fn string(name: &str, address: u64, size: i64) -> GlobalInfo {
+    let mut g = scalar(name, address, "char", size);
+    g.declaration = format!("char {name}[{size}]");
+    g.integer = false;
+    g
+}
+
+#[test]
+fn a_string_owner_grows_to_cover_the_words_read_past_it() {
+    let declared = views(&[
+        string("s_2060", 0x2060, 11),
+        scalar("dat_2068", 0x2068, "unsigned long", 8),
+    ]);
+    assert_eq!(declared[&0x2060], "extern char s_2060[16];");
+    assert_eq!(
+        declared[&0x2068],
+        "#define dat_2068 (*(unsigned long *)((unsigned char *)&s_2060 + 0x8))"
+    );
+}
+
+#[test]
+fn a_string_piece_is_an_array_view_and_a_scalar_owner_does_not_grow() {
+    let declared = views(&[
+        scalar("dat_4038", 0x4038, "unsigned long", 8),
+        string("s_403c", 0x403c, 4),
+    ]);
+    assert_eq!(
+        declared[&0x403c],
+        "#define s_403c (*(char (*)[4])((unsigned char *)&dat_4038 + 0x4))"
+    );
+    let past = views(&[
+        scalar("dat_4038", 0x4038, "double", 8),
+        string("s_403f", 0x403f, 6),
+    ]);
+    assert!(past.is_empty(), "{past:?}");
+}
+
 #[test]
 fn two_declarations_of_one_start_stay_diagnostic() {
     let group = [

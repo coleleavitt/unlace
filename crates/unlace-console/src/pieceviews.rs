@@ -7,8 +7,9 @@
 //! The owner is the lowest start of a connected group of overlaps; when it holds every byte
 //! of the group, it is declared as it is used and each other piece is a macro over its
 //! address, `#define dat_4044 (*(unsigned int *)((unsigned char *)&dat_4040 + 0x4))`, so a
-//! store through either reaches the same bytes. Character-array groups keep
-//! [`crate::stringoverlaps`], which spells the views as arrays.
+//! store through either reaches the same bytes. A character array that is the owner (a
+//! literal the neighbouring words are read past) grows to cover the group; a group of
+//! character arrays only keeps [`crate::stringoverlaps`], which spells the views as arrays.
 use std::collections::{BTreeMap, BTreeSet};
 
 use unlace_decomp::decompile_drive::GlobalInfo;
@@ -62,6 +63,8 @@ struct Piece<'a> {
     size: u64,
     declaration: &'a str,
     ty: &'a str,
+    /// A `char` array: its length is the size, and a view of it is an array pointer.
+    string: bool,
 }
 
 fn declare_group(
@@ -92,24 +95,38 @@ fn declare_group(
     let Some(end) = owner.address.checked_add(owner.size) else {
         return;
     };
-    if pieces
+    let Some(reach) = pieces
         .iter()
-        .any(|p| p.address.checked_add(p.size).is_none_or(|e| e > end))
-    {
+        .map(|p| p.address.checked_add(p.size))
+        .collect::<Option<Vec<_>>>()
+        .and_then(|ends| ends.into_iter().max())
+    else {
         return;
-    }
-    result.insert(owner.address, format!("extern {};", owner.declaration));
+    };
+    // A string literal is the front of the object its neighbours read past: the owner
+    // that is one grows to cover them, as the bytes are there.
+    let owner_declaration = if reach <= end {
+        owner.declaration.to_string()
+    } else if owner.string {
+        format!("char {}[{}]", owner.name, reach - owner.address)
+    } else {
+        return;
+    };
+    result.insert(owner.address, format!("extern {owner_declaration};"));
     for p in &pieces[1..] {
-        result.insert(
-            p.address,
+        let offset = p.address - owner.address;
+        let view = if p.string {
+            format!(
+                "#define {} (*(char (*)[{}])((unsigned char *)&{} + 0x{:x}))",
+                p.name, p.size, owner.name, offset,
+            )
+        } else {
             format!(
                 "#define {} (*({} *)((unsigned char *)&{} + 0x{:x}))",
-                p.name,
-                p.ty,
-                owner.name,
-                p.address - owner.address,
-            ),
-        );
+                p.name, p.ty, owner.name, offset,
+            )
+        };
+        result.insert(p.address, view);
     }
 }
 
@@ -120,13 +137,18 @@ fn piece<'a>(
 ) -> Option<Piece<'a>> {
     let first = *entries.first()?;
     let size = u64::try_from(first.size).ok()?;
-    let ty = first
-        .declaration
-        .strip_suffix(first.name.as_str())?
-        .trim_end();
+    let string = first.declaration == format!("char {}[{}]", first.name, first.size);
+    let ty = if string {
+        "char"
+    } else {
+        first
+            .declaration
+            .strip_suffix(first.name.as_str())?
+            .trim_end()
+    };
     if !crate::projectfunctionnames::identifier(&first.name)
         || names.get(first.name.as_str())?.len() != 1
-        || !matches!(size, 1 | 2 | 4 | 8 | 16)
+        || !(string && size > 0 || matches!(size, 1 | 2 | 4 | 8 | 16))
         || ty.is_empty()
         || ty.contains(['[', '(', '{'])
         || entries.iter().any(|g| {
@@ -144,6 +166,7 @@ fn piece<'a>(
         size,
         declaration: &first.declaration,
         ty,
+        string,
     })
 }
 

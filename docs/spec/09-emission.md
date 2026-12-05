@@ -1996,7 +1996,9 @@ of the `CONCAT88(0,x) << 64` idiom; neither is done here.
 
 For C output with `partialaccess` enabled on a 64-bit target, an inferred
 sixteen-byte register temporary used only for bit extraction, copying, merging,
-or bitwise operations is declared `unsigned __int128` instead of `char[16]`
+or bitwise operations, or combined as a number (a sum, a difference, a product, a
+shift, a compare: `SEXT816(v2) != v1 * SEXT816(a0[v4])` after `__builtin_mul_overflow`),
+is declared `unsigned __int128` instead of `char[16]`
 (`crates/unlace-emit/src/p9_emit/widelocal.rs`). This keeps a
 whole-width scalar load and its local assignment consistent. The rule requires
 unmapped, unlocked, non-address-tied values whose type is an inferred array of
@@ -4813,6 +4815,14 @@ prototype of the locked function-pointer parameter it is passed to (qsort's
 own type, else as `int name(UNLACE_ANY_ARGS);`, the declaration C gives a
 function it has not seen (`function_value_declaration`).
 
+A callee whose result is sixteen bytes (`rdx:rax`, a pair of doubles in `xmm0:xmm1`)
+has no C return type the type factory can spell: the recovered result is a byte array,
+which a prototype cannot return, so the declaration was dropped and every call of
+the callee was an implicit declaration. `callprototypes.rs (wide_return_declaration)`
+declares it `undefined16 name(UNLACE_ANY_ARGS);` where the other declarations give up
+(`undefined16` is `unsigned __int128` in the prelude, as in the prototype of a function
+that returns the value).
+
 An ELF import stub (a `.plt`-family entry the loader named after the import
 its GOT slot is bound to, `ConsoleProgram::is_import_stub`) is not defined by
 a project export: `project.rs (decompile_pulled)` prints a comment in its
@@ -5171,6 +5181,39 @@ integer or pointer access of the same start and width that is not such an access
 (`Plan::typed_elsewhere`). The cast compiles against that declaration and keeps
 its bits (an integer-to-pointer cast of one width does not change them). Beside
 a float or record access, or alone, the untyped access is still reported.
+
+**Names the C printed.** The plan sees every varnode at an address, and each carries the
+type its own producer gave it: the copy a call carries along, a loop's phi, a value
+no statement prints. One global the C names once (`dat_402c = (float)x;`) was then
+several accesses at `float` and at an undefined word, and the header left it
+undeclared as read at two types (`globalref.rs (Plan::printed_direct_objects)`). The
+printer records the varnodes whose names it spelled (`printed_vns`, filled by `push_atom`),
+and the export declares from those: at a start where the C printed at least one access,
+only the printed accesses count, and the accesses of one start and width are one
+storage, so one HighVariable, typed by the member that ranks best, as
+`getTypeRepresentative` does. A start none of whose accesses is known to be printed
+keeps every access it had.
+
+**Pieces of one object.** A function that stores a wide global as a whole and reads or
+writes a part of it (gcc's `movl` of `"abc"` beside a `movabs` of eight bytes, a four-byte
+read of the upper half) names `dat_4040` and `dat_4044`, whose bytes overlap, and two
+`extern`s would make one storage two objects. `pieceviews.rs` handles each
+connected group of overlaps whose lowest start holds every byte of the group: that
+owner is declared as it is used and each other start is a macro over its address,
+`#define dat_4044 (*(unsigned int *)((unsigned char *)&dat_4040 + 0x4))`, so a
+store through either reaches the same bytes. Each start must have one
+declaration, a name nothing else in the export uses, and a size of one, two,
+four, eight or sixteen bytes (the prelude's `undefined3` or `undefined7` is wider than
+its decompiler size, and a store through it would write past the owner); a group
+that fails any of these keeps the comment. Character-array groups stay with
+`stringoverlaps.rs`. `globalref.rs (Plan::widened)` accepts pieces inside the wide
+object when a narrow read at its start is printed as a truncation of it.
+
+**Storage no image holds.** An unnamed location below the first page, in an image whose
+sections the loader reported (`*(char *)0 = 0;` in a function that is only run
+when the test passes, a field of a null record), is no global the header can declare.
+`printc/symbols.rs` prints it as the memory at that address, `*(unsigned long *)0x18`,
+instead of the undeclared `dat_18`.
 
 **Two pointed-to types.** An address the function uses at two pointed-to
 types says nothing about the object behind it: clang -O3 passes a `static

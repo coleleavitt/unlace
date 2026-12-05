@@ -1390,7 +1390,7 @@ impl PrintC {
                     order = args.iter().map(|&a| a as int4 + 1).collect();
                 }
             }
-            let csr_clear = nm == "riscv_clear_csr";
+            let csr_clear = nm == "riscv_clear_csr" || nm == "riscv_read_clear_csr";
             self.push_op(&tokens::FUNCTION_CALL, Some(op_key(op)));
             self.push_atom(&Atom::with_op(
                 nm,

@@ -147,7 +147,22 @@ fn same_loc(fd: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
     }
 }
 
-/// Whether the op-list reads `out` only in ops that write register x0 (offset 0), and
+/// Whether `vn` is the hard-wired zero register, by the language's own register name
+/// (`zero` in SLEIGH's RISC-V spec; its offset is not 0).
+fn is_x0(fd: &Funcdata, vn: VarnodeId) -> bool {
+    let Some(v) = fd.vbank().get(vn) else {
+        return false;
+    };
+    v.get_space().get_name() == "register"
+        && matches!(
+            fd.get_arch()
+                .get_register_name(v.get_space(), v.get_offset(), v.get_size())
+                .as_str(),
+            "zero" | "x0"
+        )
+}
+
+/// Whether the op-list reads `out` only in ops that write register x0, and
 /// at least one reads it, or no op reads a temporary: the read is then dead.
 fn feeds_only_x0(fd: &Funcdata, ops: &[OpId], out: VarnodeId) -> bool {
     let mut readers = 0usize;
@@ -161,11 +176,7 @@ fn feeds_only_x0(fd: &Funcdata, ops: &[OpId], out: VarnodeId) -> bool {
             continue;
         }
         readers += 1;
-        let x0 = op.get_out().is_some_and(|o| {
-            in_space(fd, Some(o), "register")
-                && fd.vbank().get(o).is_some_and(|v| v.get_offset() == 0)
-        });
-        if !x0 {
+        if !op.get_out().is_some_and(|o| is_x0(fd, o)) {
             return false;
         }
     }
@@ -238,11 +249,7 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
             csr_vn = csr_vn.or(Some(vn));
             // A read whose result goes to x0 is the copy csrw lowers to: it is dead,
             // so it stays as it lifted.
-            let to_x0 = out.is_some_and(|o| feeds_only_x0(fd, ops, o))
-                || (in_space(fd, out, "register")
-                    && out
-                        .and_then(|o| fd.vbank().get(o))
-                        .is_some_and(|v| v.get_offset() == 0));
+            let to_x0 = out.is_some_and(|o| feeds_only_x0(fd, ops, o) || is_x0(fd, o));
             if !to_x0 {
                 if read_op.is_some() {
                     return false;
@@ -323,6 +330,28 @@ pub fn rewrite(fd: &mut Funcdata, ops: &[OpId]) -> bool {
             .is_some_and(|t| same_loc(fd, t, v))
     }) {
         return false;
+    }
+    if let (Some(r), Some(w)) = (read_op, csr_writer) {
+        // A read and a write: one user op that reads, modifies and writes, as IDA
+        // names it. The read op becomes the call and keeps its output (the old
+        // value); the write is left a dead copy into a temporary.
+        let Some(form) = classify(CsrEffects {
+            writes_csr: true,
+            rd_gets_old: true,
+            write: mode,
+        }) else {
+            return false;
+        };
+        let id = fd.new_constant(4, u64::from(builtin(form)));
+        let csr_const = fd.new_constant(4, csr_number);
+        let mut inputs = vec![id, csr_const];
+        inputs.extend(operand);
+        fd.op_set_opcode_code(r, OpCode::CPUI_CALLOTHER);
+        if fd.op_set_all_input(r, &inputs).is_err() {
+            return false;
+        }
+        fd.op_unset_output(w);
+        return fd.new_unique_out(csr_size, w).is_ok();
     }
     if let Some(r) = read_op {
         let read_id = fd.new_constant(4, u64::from(builtin(CsrForm::Read)));

@@ -65,6 +65,48 @@ pub fn unsigned_trim(
         || crate::narrowext::extends_by_sign(data.get_arch().narrow_ext.output, list, &narrow, size)
 }
 
+/// Is `vn` a piece of a value the function computed by arithmetic or logic,
+/// looking through copies, pieces and extensions?
+fn computed_in_wider_register(data: &Funcdata, vn: VarnodeId) -> bool {
+    let mut cur = vn;
+    for _ in 0..8 {
+        let Some(def) = data
+            .vbank()
+            .get(cur)
+            .and_then(|v| v.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            return false;
+        };
+        match def.code() {
+            OpCode::CPUI_COPY
+            | OpCode::CPUI_SUBPIECE
+            | OpCode::CPUI_INT_ZEXT
+            | OpCode::CPUI_INT_SEXT => match def.get_in(0) {
+                Some(input) => cur = input,
+                None => return false,
+            },
+            OpCode::CPUI_INT_ADD
+            | OpCode::CPUI_INT_SUB
+            | OpCode::CPUI_INT_MULT
+            | OpCode::CPUI_INT_NEGATE
+            | OpCode::CPUI_INT_2COMP
+            | OpCode::CPUI_INT_XOR
+            | OpCode::CPUI_INT_AND
+            | OpCode::CPUI_INT_OR
+            | OpCode::CPUI_INT_LEFT
+            | OpCode::CPUI_INT_RIGHT
+            | OpCode::CPUI_INT_SRIGHT
+            | OpCode::CPUI_INT_DIV
+            | OpCode::CPUI_INT_SDIV
+            | OpCode::CPUI_INT_REM
+            | OpCode::CPUI_INT_SREM => return true,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Does the x86 function itself zero-extend a loaded or passed `size`-byte value
 /// into `vn` (`movzbl %dil,%eax`, `movzwl (%rdi),%eax`)? The value is then
 /// unsigned whatever the type fold made of it, and a narrow unsigned type reads
@@ -93,28 +135,12 @@ fn explicit_narrow_zext(data: &Funcdata, vn: VarnodeId, size: i32) -> bool {
                     return false;
                 };
                 if width == size {
-                    // A load or a parameter the compiler extends at the return
-                    // keeps its narrow unsigned type; a value the function
-                    // computed in a wider register does not (gcc -O0 `not
-                    // %eax; movzbl %al,%eax`), and a function compiled from the
-                    // narrow type need not set the bytes above it.
-                    let mut src = input;
-                    for _ in 0..4 {
-                        let Some(d) = data
-                            .vbank()
-                            .get(src)
-                            .and_then(|v| v.get_def())
-                            .and_then(|d| data.obank().get(d))
-                        else {
-                            return true;
-                        };
-                        match (d.code(), d.get_in(0)) {
-                            (OpCode::CPUI_LOAD, _) => return true,
-                            (OpCode::CPUI_COPY, Some(next)) => src = next,
-                            _ => return false,
-                        }
-                    }
-                    return false;
+                    // A byte or halfword the function took from memory or a
+                    // parameter keeps its narrow unsigned type; one it computed
+                    // in a wider register does not (gcc -O0 `not %eax; movzbl
+                    // %al,%eax`): a function compiled from the narrow type
+                    // need not set the bytes above it.
+                    return !computed_in_wider_register(data, input);
                 }
                 if width < size {
                     return false;

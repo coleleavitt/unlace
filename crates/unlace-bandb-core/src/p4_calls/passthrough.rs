@@ -966,10 +966,12 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             return false;
         };
         if v.get_size() != size {
+            if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] fwd off={:?}: size {} != {}", addr.get_offset(), v.get_size(), size); }
             return false;
         }
         if v.is_input() {
             if v.get_addr() != addr {
+                if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] fwd off={:?}: other input {:?}", addr.get_offset(), v.get_addr().get_offset()); }
                 return false;
             }
             found = true;
@@ -986,7 +988,10 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             {
                 op.get_in(0).into_iter().collect()
             }
-            _ => return false,
+            c => {
+                if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] fwd off={:?}: stops at {:?} creation={}", addr.get_offset(), c, op.is_indirect_creation()); }
+                return false;
+            }
         };
         for next in ins {
             if !seen.contains(&next) {
@@ -1050,10 +1055,12 @@ fn self_call_leaves_alone(data: &Funcdata, call: OpId, addr: &Address, size: int
     else {
         return false;
     };
-    dest.get_offset() == own.get_offset()
+    let r = dest.get_offset() == own.get_offset()
         && data
             .unlace_callee_ret_writes(own)
-            .is_some_and(|w| w.proves_untouched(addr, size))
+            .is_some_and(|w| w.proves_untouched(addr, size));
+    if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] self_call off={:?} dest={:x} own={:x} probe={} -> {}", addr.get_offset(), dest.get_offset(), own.get_offset(), data.unlace_callee_ret_writes(own).is_some(), r); }
+    r
 }
 
 /// The function's own incoming Varnode at `addr:size`, if it is still unread

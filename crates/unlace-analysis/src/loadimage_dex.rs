@@ -706,7 +706,11 @@ mod tests {
     fn vdex_legacy(version: &[u8; 3], files: &[Vec<u8>], align: bool) -> Vec<u8> {
         let mut region = Vec::new();
         for file in files {
-            region.extend_from_slice(if align { &padded(file) } else { file });
+            if align {
+                region.extend_from_slice(&padded(file));
+            } else {
+                region.extend_from_slice(file);
+            }
         }
         let mut out = b"vdex".to_vec();
         out.extend_from_slice(version);
@@ -815,7 +819,7 @@ mod tests {
                 let _ = load_dex_models(bytes[..cut].to_vec());
             }
         }
-        let mut bytes = vdex_legacy(b"006", &[hello()], false);
+        let mut bytes = vdex_legacy(b"006", &[hello.clone()], false);
         bytes[8..12].copy_from_slice(&0xffff_ffffu32.to_le_bytes());
         assert!(load_dex_models(bytes).is_err());
     }

@@ -388,8 +388,14 @@ fn a_redone_recursive_function_reads_no_statement_of_its_own() {
             walk, look,
             "{value}: walk and look name different structures:\n{got}"
         );
+        // The recursive call hands its parameter a child loaded as an integer, so
+        // it casts to the parameter's own structure (`siteprotounify`); any other
+        // pointer cast is a layout the survivor superseded.
+        let own = walk.iter().next().unwrap();
         assert!(
-            !chunk("walk").contains(" *)"),
+            !chunk("walk")
+                .replace(&format!("({own} *)"), "")
+                .contains(" *)"),
             "{value}: walk casts a pointer:\n{}",
             chunk("walk")
         );

@@ -445,6 +445,20 @@ mod witness_text_tests {
     fn witness_text_follows_the_instances_when_the_high_is_renumbered() {
         // The vote saw the variable as high 7; a later pass renumbered it, but one of its
         // instances is still the register at 0x20 written at 0x1004.
+        VOTE_RECORDS.with(|r| {
+            r.borrow_mut().push(VoteRecord {
+                func: 0x1000,
+                high: 7,
+                size: 4,
+                witness: Counterexample {
+                    value: 1,
+                    width_bits: 32,
+                    chosen: Reading::Float,
+                    rejected: Reading::Signed,
+                },
+                keys: vec![(1, 0x20, 4, 0x1004)],
+            })
+        });
         let same = [(1, 0x20, 4, 0x1004), (1, 0x30, 4, 0x1010)];
         let text = witness_text_for_instances(0x1000, &same).expect("an instance matches");
         assert!(text.starts_with("/* typewitness: 0x1 reads 1 signed"));

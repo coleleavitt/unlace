@@ -157,9 +157,40 @@ pub fn callee_preserves_range(
     if !w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size) {
         return false;
     }
+    let relies = crate::calleeiparead::caller_relies_on(data, fc, w, addr, size);
+    let mode = unlace_base::env::var("UNLACE_W2_EXP").unwrap_or_default();
+    let blocked = match mode.as_str() {
+        "off" => false,
+        "2" => crate::rustabi::passes_arguments_in(crate::rustabi::call_model(fc.proto()), addr, size),
+        _ => callee_takes_float_argument(data, fc, entry, addr, size),
+    };
+    if blocked && !relies {
+        return false;
+    }
     body_departs_from_convention(data, fc, w)
         || crate::calleescratchbody::scratch_body_is_a_body(data, w)
-        || crate::calleeiparead::caller_relies_on(data, fc, w, addr, size)
+        || relies
+}
+
+/// Does the callee's own body read the floating-point argument register
+/// `[addr, addr+size)` of the call's model, so that the register carries one of
+/// its arguments?
+fn callee_takes_float_argument(
+    data: &Funcdata,
+    fc: &FuncCallSpecs,
+    entry: &Address,
+    addr: &Address,
+    size: int4,
+) -> bool {
+    use crate::calleedeadarg::FuncdataCalleedeadargExt;
+    let Some(input) = crate::rustabi::call_model(fc.proto()).and_then(|m| m.input_opt()) else {
+        return false;
+    };
+    input.get_entry().iter().any(|e| {
+        e.contained_by(addr, size) && e.get_type() == crate::dtype::type_class::TYPECLASS_FLOAT
+    }) && data
+        .unlace_callee_entry_dead(entry)
+        .is_some_and(|d| d.proves_read(addr, size))
 }
 
 /// Does the decoded body demonstrably depart from the convention the effect list

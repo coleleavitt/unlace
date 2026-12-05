@@ -28,6 +28,7 @@ pub mod paramcopyhoist;
 pub mod pkthdr;
 pub mod pointeevalue;
 pub mod registerepochs;
+pub mod returnaddress; // (unlace `returnaddress`) the return address and the caller's frame pointer as builtins
 pub mod slotptr;
 pub mod sockfamily;
 pub mod spphistack; // (unlace `spphistack`) a bare input stack pointer at a phi is a stack address

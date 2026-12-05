@@ -125,8 +125,10 @@ pub fn output_type_local(data: &Funcdata, op: OpId) -> Rc<Datatype> {
         {
             return t;
         }
-        // (unlace alloca) `void *alloca(size_t)`.
-        if in0_off == crate::userop::BUILTIN_ALLOCA as u64
+        // (unlace alloca, returnaddress) `void *alloca(size_t)` and the frame builtins.
+        if (in0_off == crate::userop::BUILTIN_ALLOCA as u64
+            || in0_off == crate::userop::BUILTIN_RETURN_ADDRESS as u64
+            || in0_off == crate::userop::BUILTIN_FRAME_ADDRESS as u64)
             && let Some(tlst) = arch.types()
         {
             let ws = arch

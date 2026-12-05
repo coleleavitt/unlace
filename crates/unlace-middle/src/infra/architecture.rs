@@ -3580,6 +3580,9 @@ impl Architecture {
             // (unlace alloca, varargsave) the dynamic allocation and va_list set-up.
             userops.register_builtin(BUILTIN_ALLOCA, &adapter)?;
             userops.register_builtin(BUILTIN_VA_START, &adapter)?;
+            // (unlace returnaddress) the return address and the caller's frame pointer.
+            userops.register_builtin(crate::userop::BUILTIN_RETURN_ADDRESS, &adapter)?;
+            userops.register_builtin(crate::userop::BUILTIN_FRAME_ADDRESS, &adapter)?;
             // (unlace bitidioms, helperroles) abs, bit reverse, count trailing zeros, strcpy.
             userops.register_builtin(BUILTIN_ABS, &adapter)?;
             userops.register_builtin(BUILTIN_LABS, &adapter)?;

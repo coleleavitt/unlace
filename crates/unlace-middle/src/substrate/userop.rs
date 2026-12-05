@@ -195,6 +195,12 @@ pub const BUILTIN_VAARG: uint4 = 0x10000020;
 pub const BUILTIN_MIN: uint4 = 0x10000021;
 /// (unlace) Built-in id for `max`, the larger of two signed values (`minmax`).
 pub const BUILTIN_MAX: uint4 = 0x10000022;
+/// (unlace `returnaddress`) Built-in id for `__builtin_return_address`, the caller's
+/// return address a function reads from its own frame.
+pub const BUILTIN_RETURN_ADDRESS: uint4 = 0x10000023;
+/// (unlace `returnaddress`) Built-in id for `__builtin_frame_address`, the frame
+/// pointer a function inherited from its caller (`__builtin_frame_address(1)`).
+pub const BUILTIN_FRAME_ADDRESS: uint4 = 0x10000024;
 /// (unlace) Built-in id for `saturated_mul`, a multiply that yields all-ones on
 /// overflow (`satmul`).
 pub const BUILTIN_SATURATED_MUL: uint4 = 0x10000038;
@@ -1518,6 +1524,17 @@ impl UserOpManage {
                     Some(ptr_type),
                     &[Some(size_type)],
                 )
+            }
+            BUILTIN_RETURN_ADDRESS | BUILTIN_FRAME_ADDRESS => {
+                let ptr_size = types.get_size_of_pointer();
+                let word_size = types.get_default_data_space_word_size();
+                let ptr_type = types.get_type_pointer(ptr_size, types.get_type_void(), word_size);
+                let name: &[u8] = if i == BUILTIN_RETURN_ADDRESS {
+                    b"__builtin_return_address"
+                } else {
+                    b"__builtin_frame_address"
+                };
+                UserPcodeOp::new_datatype(name, i as int4, Some(ptr_type), &[Some(types.get_base_int(4))])
             }
             BUILTIN_VA_START => match types.get_va_list_pointer() {
                 Some(ptr) => UserPcodeOp::new_datatype(

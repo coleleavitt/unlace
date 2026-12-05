@@ -1486,6 +1486,9 @@ pub fn universal_sched_hooked(
             act!(ActionReturnRecovery::boxed("protorecovery")),
             act!(ActionRestrictLocal::boxed("localrecovery")),
             act!(ActionDeadCode::boxed("deadcode")),
+            // (unlace) returnaddress: the return address and the caller's frame
+            // pointer an x86 function reads are builtins, not uninitialized inputs.
+            act!(crate::returnaddress::ActionReturnAddress::boxed("stackvars")),
             act!(ActionDynamicMapping::boxed("dynamic")),
             act!(ActionSpacebase::boxed("base")),
             act!(ActionNonzeroMask::boxed("analysis")),

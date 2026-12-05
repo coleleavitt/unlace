@@ -9,6 +9,7 @@ pub mod calleepop;
 pub mod calleepopframe;
 pub mod calleepopslot;
 pub mod coreaction_stackptr;
+pub mod derefextent;
 pub mod endptrbound;
 pub mod foldedbase;
 pub mod funcdata_facing;

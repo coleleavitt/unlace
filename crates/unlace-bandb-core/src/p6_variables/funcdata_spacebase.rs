@@ -743,6 +743,7 @@ impl FuncdataSpacebaseExt for Funcdata {
         crate::stackviews::gather(self, &mut state, &space);
 
         super::stackstruct::coalesce(self, &mut state, &space);
+        super::derefextent::coalesce(self, &mut state, &space);
 
         // overlapProblems = restructure(state).  Clone the type factory `Rc` out
         // first so the &mut ScopeLocal borrow does not alias the &self arch read.

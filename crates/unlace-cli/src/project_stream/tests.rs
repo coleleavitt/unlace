@@ -397,7 +397,10 @@ fn actual_callers_wait_for_their_selected_producer_without_changing_c() {
         .unwrap();
     assert_eq!(
         std::fs::read_to_string(dir.join("mips32_be_declared.elf.c")).unwrap(),
-        format!("#include \"mips32_be_declared.elf.h\"\n\n{expected}")
+        format!(
+            "{}{expected}",
+            unlace_console::project::c_prefix("mips32_be_declared.elf")
+        )
     );
     assert_eq!(
         writer

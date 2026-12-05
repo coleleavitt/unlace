@@ -227,6 +227,20 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                     _ => Rc::clone(ct),
                 };
                 if ct.get_metatype() != type_metatype::TYPE_PTR {
+                    if unlace_base::env::var_os("UNLACE_GLOBALREF_TRACE").is_some()
+                        && in_ranges(&arch.globalref_ranges, off)
+                    {
+                        eprintln!(
+                            "globalref const 0x{off:x} size={} ct={:?} code={code:?} rip={} lock={} pic={} compared={} words={}",
+                            v.get_size(),
+                            ct.get_metatype(),
+                            rip.contains(&off),
+                            v.is_type_lock(),
+                            spelled_in_pic(fd, op, off),
+                            compared_with_number(fd, op, &rip),
+                            rip_word(fd, arch, vn, op, &ct, &rip),
+                        );
+                    }
                     if rip_word(fd, arch, vn, op, &ct, &rip) {
                         words.insert(vn);
                     } else if reads_as_number(code) {

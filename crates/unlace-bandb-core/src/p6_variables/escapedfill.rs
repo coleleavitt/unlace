@@ -244,6 +244,12 @@ pub fn coalesce(
             .collect()
     };
     escaped.extend(indexed.iter().copied().filter(|t| *t < frame_end));
+    if std::env::var_os("UNLACE_EF_DEBUG").is_some() {
+        eprintln!("EF folded={folded:?} indexed={indexed:?} escaped={escaped:?} all={all:?}");
+        for h in state.hints_mut().iter() {
+            eprintln!("EF H {} {} {:?} hi={}", h.sstart, h.size, h.range_type, h.highind);
+        }
+    }
     escaped.sort_unstable();
     escaped.dedup();
     let Some(&lowest) = escaped.first() else {

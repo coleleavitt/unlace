@@ -46,8 +46,9 @@ crate::unlace_flag!(
 /// How far below a back-edge value a step is looked for.
 const STEP_DEPTH: usize = 6;
 
-/// The Varnodes that reach `start` through the ops a returned register is built from, each
-/// defined by one of those ops (a load or an add the web is fed from is not in it).
+/// The Varnodes that reach `start` through the ops a returned register is built from, and the
+/// ones such ops make of them, each defined by one of those ops (a load or an add the web is fed
+/// from is not in it).
 fn web(data: &Funcdata, start: VarnodeId) -> Option<BTreeSet<VarnodeId>> {
     let mut seen = BTreeSet::new();
     let mut work = vec![start];
@@ -77,6 +78,37 @@ fn web(data: &Funcdata, start: VarnodeId) -> Option<BTreeSet<VarnodeId>> {
                 work.extend(def.get_in(0));
             }
             _ => {}
+        }
+    }
+    // The merges and copies that take a web value on: a value computed in the loop body and
+    // returned from there reaches the head of the loop as the input over the back edge.
+    let mut work: Vec<VarnodeId> = seen.iter().copied().chain([start]).collect();
+    while let Some(vn) = work.pop() {
+        let Some(v) = data.vbank().get(vn) else {
+            continue;
+        };
+        for op in v.descend_iter() {
+            let Some(o) = data.obank().get(op) else {
+                continue;
+            };
+            if !matches!(
+                o.code(),
+                OpCode::CPUI_MULTIEQUAL
+                    | OpCode::CPUI_COPY
+                    | OpCode::CPUI_INT_ZEXT
+                    | OpCode::CPUI_SUBPIECE
+                    | OpCode::CPUI_PIECE
+            ) {
+                continue;
+            }
+            if let Some(out) = o.get_out()
+                && seen.insert(out)
+            {
+                if seen.len() > 512 {
+                    return None;
+                }
+                work.push(out);
+            }
         }
     }
     Some(seen)

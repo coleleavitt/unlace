@@ -209,6 +209,11 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
     if dbg {
         eprintln!("EF pass all={all:?} escaped={escaped:?} frame_end={frame_end}");
     }
+    if dbg {
+        for h in state.hints_mut().iter() {
+            eprintln!("EF H {} {} {:?} hi={} fl={}", h.sstart, h.size, h.range_type, h.highind, h.flags);
+        }
+    }
     escaped.sort_unstable();
     escaped.dedup();
     let Some(&lowest) = escaped.first() else {

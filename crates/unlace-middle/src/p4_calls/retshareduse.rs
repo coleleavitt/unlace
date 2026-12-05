@@ -95,6 +95,20 @@ pub fn shared_use(data: &Funcdata, opmatch: OpId, op: OpId, _vn: VarnodeId) -> b
 /// another use.
 fn register_allocated(data: &Funcdata) -> bool {
     let (obank, vbank) = (data.obank(), data.vbank());
+    if std::env::var_os("UNLACE_RETREC_TRACE").is_some() {
+        let stores = obank.iter_code(OpCode::CPUI_STORE).count();
+        let copies = obank
+            .iter_code(OpCode::CPUI_COPY)
+            .filter(|&op| {
+                obank
+                    .get(op)
+                    .and_then(|o| o.get_out())
+                    .and_then(|out| vbank.get(out))
+                    .is_some_and(|v| v.get_space().get_type() == spacetype::IPTR_SPACEBASE)
+            })
+            .count();
+        eprintln!("retshared {} stores {stores} stackcopies {copies}", data.get_name());
+    }
     let input_register = |vn: VarnodeId| vbank.get(vn).is_some_and(|v| v.is_input() && !v.is_constant());
     for op in obank.iter_code(OpCode::CPUI_STORE) {
         let Some(o) = obank.get(op).filter(|o| !o.is_dead()) else {

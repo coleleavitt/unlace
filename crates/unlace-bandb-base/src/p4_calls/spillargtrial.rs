@@ -328,7 +328,9 @@ fn sse_argument_register(data: &Funcdata, vn: VarnodeId) -> bool {
             .find_entry(v.get_addr(), v.get_size(), true)
             .is_some_and(|i| list.get_entry()[i].get_type() == type_class::TYPECLASS_FLOAT)
         {
-            return true;
+            // The function's own parameter spilled at entry is not an
+            // argument of a call it is merely live across.
+            return !v.is_input();
         }
         let Some(def) = v.get_def().and_then(|d| data.obank().get(d)) else {
             return false;

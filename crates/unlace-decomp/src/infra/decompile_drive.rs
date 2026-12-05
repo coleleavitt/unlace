@@ -3616,6 +3616,13 @@ pub const RECOMPILE_BIT_BUILTINS: &str = "#define UNLACE_MASK(v) (sizeof(v) >= 8
      static __inline__ void *__attribute__((unused)) invalidInstructionException(void) \
      { __builtin_trap(); return 0; }\n";
 
+/// The recompile prelude's signed-overflow contract: GCC folds `a + 4 < a` to
+/// false even at -O0 (signed overflow is undefined in C), while the machine
+/// code wraps. `-fwrapv` by pragma, so the contract travels with the text.
+pub const RECOMPILE_WRAPV: &str = "#if defined(__GNUC__) && !defined(__clang__)\n\
+#pragma GCC optimize (\"wrapv\")\n\
+#endif\n";
+
 /// The recompile prelude's parameter list for a callee whose parameters are
 /// unknown (`callprototypes.rs (unprototyped_declaration)`): `T
 /// name(UNLACE_ANY_ARGS);` takes whatever each call passes. Before C23 that is
@@ -3842,6 +3849,12 @@ pub fn print_c_recompile_prelude(arch: &Architecture) -> String {
         out.push_str("#if defined(__aarch64__)\n#include <arm_neon.h>\n#endif\n");
     }
     out.push_str(&crate::partmacro::prelude(arch));
+    // The machine code wraps on signed overflow, so the C it came from does too
+    // (`a + 4 < a` is false only for the values that do not wrap). Standard C
+    // calls that undefined, and GCC folds such a compare away even at -O0.
+    // After the system headers: GCC will not inline an always_inline intrinsic
+    // into a function whose `-fwrapv` differs from its own.
+    out.push_str(RECOMPILE_WRAPV);
     // A recovered aggregate can hold target pointers, and a host that compiles
     // this header for a different data model sizes them differently and moves
     // every field after such a member -- which also moves what `p[1]` means in

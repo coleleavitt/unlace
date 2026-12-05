@@ -4761,6 +4761,13 @@ bits, `rotl(x, n)` rotates left; `builtin_strncpy` is the compiler's
 gcc torture's `bswap`, `ctz`, `LZCOUNT`, `rotl` and `builtin_strncpy` bodies
 failed to compile (`implicit declaration of function`), 103 of them where IDA's
 compiled.
+The prelude ends with `#pragma GCC optimize ("wrapv")` (GCC only,
+`decompile_drive.rs (RECOMPILE_WRAPV)`): the machine code wraps on signed
+overflow, while C leaves it undefined, and GCC folds `a + 4 < a` to false
+even at -O0, so a recompiled `pr28651`-style compare disagreed at INT_MAX.
+The pragma comes after the system headers because GCC will not inline an
+always_inline intrinsic into a function whose `-fwrapv` differs from its
+own.
 An x86 target's prelude includes `<immintrin.h>`, and an AArch64
 target's `<arm_neon.h>`, each only on a host of that family, so a fused
 vector op's intrinsic (`_mm_mul_ps`, `vaddq_s32`) and its vector types are

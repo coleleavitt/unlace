@@ -18,18 +18,22 @@
 //! function whose scratch register happens to survive to the RETURN printing a return value
 //! nothing reads; the other choice drops a real result, which a caller reads.
 
+use unlace_base::space::spacetype;
 use unlace_num::opcodes::OpCode;
 
 use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 
 /// The value of option `retshareduse`: upstream's test, branches only, or branches, loads
-/// and stores.
+/// and stores; each of the last two on register-allocated functions only, or on every
+/// function (`-all`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RetSharedUse {
     Off,
     Branch,
     On,
+    BranchAll,
+    OnAll,
 }
 
 impl crate::optionset::UnlaceOption for RetSharedUse {
@@ -47,11 +51,13 @@ impl crate::optionset::UnlaceOption for RetSharedUse {
     fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
         let (choice, what) = match value.trim() {
             "off" => (RetSharedUse::Off, "refuses"),
-            "branch" => (RetSharedUse::Branch, "keeps one a branch tests"),
-            "on" => (RetSharedUse::On, "keeps one a branch, a load or a store uses"),
+            "branch" => (RetSharedUse::Branch, "of a register-allocated function keeps one a branch tests"),
+            "on" => (RetSharedUse::On, "of a register-allocated function keeps one a branch, a load or a store uses"),
+            "branch-all" => (RetSharedUse::BranchAll, "keeps one a branch tests"),
+            "on-all" => (RetSharedUse::OnAll, "keeps one a branch, a load or a store uses"),
             other => {
                 return Err(unlace_base::error::UnlaceError::parse(format!(
-                    "retshareduse: expected off, branch or on, got {other:?}"
+                    "retshareduse: expected off, branch, on, branch-all or on-all, got {other:?}"
                 )));
             }
         };
@@ -71,9 +77,74 @@ pub fn shared_use(data: &Funcdata, opmatch: OpId, op: OpId, _vn: VarnodeId) -> b
     if obank.get(opmatch).map(|o| o.code()) != Some(OpCode::CPUI_RETURN) {
         return false;
     }
-    match obank.get(op).map(|o| o.code()) {
+    let wide = matches!(level, RetSharedUse::On | RetSharedUse::OnAll);
+    let applies = match obank.get(op).map(|o| o.code()) {
         Some(OpCode::CPUI_CBRANCH) => true,
-        Some(OpCode::CPUI_LOAD | OpCode::CPUI_STORE) => level == RetSharedUse::On,
+        Some(OpCode::CPUI_LOAD | OpCode::CPUI_STORE) => wide,
+        _ => false,
+    };
+    applies && (matches!(level, RetSharedUse::BranchAll | RetSharedUse::OnAll) || register_allocated(data))
+}
+
+/// Whether `data` keeps its values in registers: nothing it stores to the stack is more
+/// than an input register put aside (an argument spilled, a callee-saved register
+/// pushed). A function compiled without optimization keeps every local in a stack
+/// slot (`mov dword [rbp-4], 0`) and leaves whatever it computed last in the return
+/// register, so a value there that it also branches on or stores says nothing of a
+/// return; optimized code leaves the register only to return it, or for want of
+/// another use.
+fn register_allocated(data: &Funcdata) -> bool {
+    let (obank, vbank) = (data.obank(), data.vbank());
+    let input_register = |vn: VarnodeId| vbank.get(vn).is_some_and(|v| v.is_input() && !v.is_constant());
+    for op in obank.iter_code(OpCode::CPUI_STORE) {
+        let Some(o) = obank.get(op).filter(|o| !o.is_dead()) else {
+            continue;
+        };
+        if let (Some(addr), Some(value)) = (o.get_in(1), o.get_in(2))
+            && stack_address(data, addr, 8)
+            && !input_register(value)
+        {
+            return false;
+        }
+    }
+    for op in obank.iter_code(OpCode::CPUI_COPY) {
+        let Some(o) = obank.get(op).filter(|o| !o.is_dead()) else {
+            continue;
+        };
+        let in_stack = o
+            .get_out()
+            .and_then(|out| vbank.get(out))
+            .is_some_and(|v| v.get_space().get_type() == spacetype::IPTR_SPACEBASE);
+        if in_stack && !o.get_in(0).is_some_and(input_register) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `vn` is the entry stack pointer plus other terms, through at most `depth` ops.
+fn stack_address(data: &Funcdata, vn: VarnodeId, depth: u32) -> bool {
+    let Some(v) = data.vbank().get(vn) else {
+        return false;
+    };
+    if v.is_spacebase() && v.is_input() {
+        return true;
+    }
+    if depth == 0 {
+        return false;
+    }
+    let Some(def) = v.get_def().and_then(|d| data.obank().get(d)) else {
+        return false;
+    };
+    match def.code() {
+        OpCode::CPUI_INT_ADD | OpCode::CPUI_PTRADD | OpCode::CPUI_PTRSUB | OpCode::CPUI_INT_SUB => {
+            (0..def.num_input())
+                .filter_map(|i| def.get_in(i))
+                .any(|i| stack_address(data, i, depth - 1))
+        }
+        OpCode::CPUI_COPY | OpCode::CPUI_CAST => def
+            .get_in(0)
+            .is_some_and(|i| stack_address(data, i, depth - 1)),
         _ => false,
     }
 }

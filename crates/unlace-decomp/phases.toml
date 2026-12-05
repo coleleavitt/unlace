@@ -4364,7 +4364,7 @@ symptoms = "a strlen-like loop function prints void and its counter is declared 
 
 [[settable]]
 option = "retshareduse"
-values = "off|branch|on"
+values = "off|branch|on|branch-all|on-all"
 default = "off"
 destructive = false
 phase = "P4"

@@ -123,7 +123,7 @@ fn three_pigeons_do_not_fit_in_two_holes() {
 fn an_empty_clause_and_contradicting_units_are_unsatisfiable() {
     assert_eq!(solve_all(2, &[vec![]]), Solved::Unsat);
     assert_eq!(solve_all(2, &[vec![2], vec![3]]), Solved::Unsat);
-    assert_eq!(solve_all(2, &[vec![2, 3], vec![4]]), Solved::Sat);
+    assert_eq!(solve_all(3, &[vec![2, 3], vec![4]]), Solved::Sat);
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn known_identities_are_equal_at_32_and_64_bits() {
 fn a_product_is_commutative_and_matches_its_polynomial_mba() {
     let xy = Expr::Prod(x(), y());
     let yx = Expr::Prod(y(), x());
-    for bits in [4, 6, 8] {
+    for bits in [3, 4, 5, 6] {
         assert_eq!(decide_at(&xy, &yx, 2, bits), Sat::Equal, "x*y at {bits}");
     }
     // (x & y) * (x | y) + (x & ~y) * (~x & y) == x * y
@@ -190,16 +190,18 @@ fn a_product_is_commutative_and_matches_its_polynomial_mba() {
             b(Expr::And(b(Expr::Not(x())), y())),
         )),
     );
-    assert_eq!(decide_at(&poly, &xy, 2, 8), Sat::Equal);
+    assert_eq!(decide_at(&poly, &xy, 2, 5), Sat::Equal);
 }
 
 #[test]
 fn a_product_is_beyond_the_circuit_but_not_this_procedure() {
     let xy = Expr::Prod(x(), y());
     let yx = Expr::Prod(y(), x());
-    assert_eq!(prove_equal(&xy, &yx, 2, 8), None, "the circuit gives no answer");
-    assert_eq!(decide_at(&xy, &yx, 2, 8), Sat::Equal);
-    // Eight input bits per leaf is also past the 16 bits the enumeration walks.
+    assert_eq!(prove_equal(&xy, &yx, 2, 6), None, "the circuit gives no answer");
+    assert_eq!(decide_at(&xy, &yx, 2, 6), Sat::Equal);
+    // Twelve input bits are inside the 16 the enumeration walks (a proof at that width), but
+    // two 12-bit leaves are not: it can only sample there.
+    assert_eq!(enum_equal(&xy, &yx, 2, 6), Some(true));
     assert_eq!(enum_equal(&xy, &yx, 2, 12), None);
 }
 

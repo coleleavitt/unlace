@@ -94,6 +94,9 @@ fn slots(fd: &Funcdata, space: &Rc<AddrSpace>, lo: intb, hi: intb) -> Vec<Slot> 
         let Some(v) = fd.vbank().get(vn) else {
             continue;
         };
+        if std::env::var_os("UNLACE_EF_DEBUG").is_some() {
+            eprintln!("EF vn off={} size={} free={} def={:?}", sign_extend(v.get_offset() as intb, bits), v.get_size(), v.is_free(), v.get_def().and_then(|d| fd.obank().get(d)).map(|o| o.code()));
+        }
         if v.is_free() || v.get_space().get_index() != space.get_index() {
             continue;
         }

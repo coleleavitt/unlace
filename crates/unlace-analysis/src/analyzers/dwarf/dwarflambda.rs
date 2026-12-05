@@ -78,3 +78,13 @@ pub(super) fn closure_type_name(die: &DieSnap, dies: &BTreeMap<usize, DieSnap>) 
         _ => scope,
     }
 }
+
+/// Is `die` the `operator()` of a lambda's closure class?
+pub(super) fn is_closure_operator(die: &DieSnap, dies: &BTreeMap<usize, DieSnap>) -> bool {
+    die.tag == gimli::DW_TAG_subprogram
+        && die.name == "operator()"
+        && die
+            .parent
+            .and_then(|p| dies.get(&p))
+            .is_some_and(|p| is_closure_class(p, dies))
+}

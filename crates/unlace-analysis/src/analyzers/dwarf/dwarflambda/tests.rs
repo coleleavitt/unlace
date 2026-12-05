@@ -94,3 +94,12 @@ fn a_closure_outside_any_function_is_plain_lambda() {
     dies.get_mut(&0x10).unwrap().tag = gimli::DW_TAG_namespace;
     assert_eq!(closure_type_name(&dies[&0x20], &dies), "lambda");
 }
+
+#[test]
+fn only_the_call_operator_of_a_closure_is_a_closure_operator() {
+    let mut dies = lambda_dies();
+    dies.get_mut(&0x20).unwrap().tag = gimli::DW_TAG_structure_type;
+    assert!(is_closure_operator(&dies[&0x30], &dies));
+    dies.get_mut(&0x30).unwrap().name = "helper".into();
+    assert!(!is_closure_operator(&dies[&0x30], &dies));
+}

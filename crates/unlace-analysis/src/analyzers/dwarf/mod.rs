@@ -1810,7 +1810,11 @@ impl DwarfPass {
                             continue;
                         }
                         if !snap.name.is_empty() {
-                            let name = if signatures {
+                            // (unlace `dwarflambda`) A closure's call operator is the symbol
+                            // under its scoped name, not the bare `operator()`.
+                            let closure_operator = dwarflambda::enabled()
+                                && dwarflambda::is_closure_operator(snap, &dies);
+                            let name = if signatures && !closure_operator {
                                 snap.name.clone()
                             } else {
                                 cppproto::resolve_subprogram(snap, &dies)
@@ -1898,7 +1902,9 @@ impl DwarfPass {
                         // Only a name the arm above could not produce is new; a
                         // definition that already carried its own unqualified name is
                         // installed once, by that arm.
-                        if res.chased || res.name != snap.name {
+                        if (res.chased || res.name != snap.name)
+                            && !(dwarflambda::enabled() && dwarflambda::is_closure_operator(snap, &dies))
+                        {
                             out.cpp_dwarf.symbols.push(SymFact {
                                 addr: low_pc,
                                 name: res.name.clone(),

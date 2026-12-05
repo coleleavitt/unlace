@@ -364,3 +364,28 @@ fn crypto_gfni_and_renamed_avx512_tags() {
     // Deferred families keep their SLEIGH names (no valid Intel call from the spec's operands).
     assert_eq!(intrinsic("vgatherdps_avx512f", 64), None);
 }
+
+#[test]
+fn audit_scratch() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../specs/Ghidra/Processors/x86/data/languages");
+    let mut names = std::collections::BTreeSet::new();
+    for f in ["avx.sinc", "avx2.sinc", "fma.sinc", "avx_manual.sinc", "avx2_manual.sinc"] {
+        let text = std::fs::read_to_string(format!("{dir}/{f}")).unwrap();
+        for l in text.lines() {
+            if let Some(n) = l.trim().strip_prefix("define pcodeop ") {
+                let n = n.trim_end_matches(';').trim();
+                if n.starts_with('v') && (n.ends_with("_avx") || n.ends_with("_avx2") || n.ends_with("_fma")) {
+                    names.insert(n.to_string());
+                }
+            }
+        }
+    }
+    let mut un = vec![];
+    for n in &names {
+        if [16, 32].iter().all(|s| intrinsic(n, *s).is_none()) {
+            un.push(n.clone());
+        }
+    }
+    eprintln!("AUDIT total={} unmapped={}: {}", names.len(), un.len(), un.join(" "));
+    panic!("AUDIT {}", un.join(" "));
+}

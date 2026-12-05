@@ -99,11 +99,14 @@ pub fn zero_extended_word(
     if any || by_type {
         return any && sign;
     }
-    if read_width(data, &narrow, size).is_some()
-        || (size == 1 && zero_extended_truth(data, vn))
-        || zero_extended_sign(data, size, sign)
-    {
+    if read_width(data, &narrow, size).is_some() {
         return true;
+    }
+    if (size == 1 && zero_extended_truth(data, vn)) || zero_extended_sign(data, size, sign) {
+        // The pair `rdx:rax` returns its low register alone, or is trimmed as
+        // before when some RETURN does not.
+        return !data.vbank().get(vn).is_some_and(|v| v.get_addr().is_join())
+            || strip_high_of_narrow_pair(data);
     }
     data.unlace_note_zext_word(narrow, size, sign);
     false
@@ -166,6 +169,9 @@ fn narrow_output(
     // A pair held in join space (x86-64 `RDX:RAX`): the narrow value is the low
     // bytes of its low register.
     let (space, offset, width) = if addr.is_join() {
+        if !data.get_arch().x86_image {
+            return None;
+        }
         let rec = data.get_arch().manage().find_join(addr.get_offset()).ok()?;
         let lo = rec.get_piece(rec.num_pieces() - 1);
         (Rc::clone(lo.space.as_ref()?), lo.offset, lo.size as i32)
@@ -191,11 +197,12 @@ fn narrow_output(
 
 /// (unlace) A pair `RDX:RAX` whose low register the function zero-extends from
 /// a narrow value that a narrow C type would misread ([`zero_extended_word`]
-/// refused its trim) returns that register alone: the high register holds what
+/// refuses its trim) returns that register alone: the high register holds what
 /// `cltd`, `cqto` or `idiv` left in it, as gcc -O0 and clang -O0 leave it
-/// after every division. Without this the pair stays a 16-byte return.
-#[doc(hidden)]
-pub fn strip_high_of_narrow_pair(data: &mut Funcdata) -> bool {
+/// after every division. Without this the pair stays a 16-byte return. Every
+/// RETURN of the function takes it or none does, since the function returns one
+/// type: false, with nothing changed, when a RETURN's pair or value does not fit.
+fn strip_high_of_narrow_pair(data: &mut Funcdata) -> bool {
     if !data.get_arch().x86_image {
         return false;
     }
@@ -213,36 +220,42 @@ pub fn strip_high_of_narrow_pair(data: &mut Funcdata) -> bool {
         }
         let Some(joined) = o.get_in(1) else { continue };
         let Some(v) = data.vbank().get(joined) else {
-            continue;
+            return false;
         };
-        if !v.get_addr().is_join() || crate::rustabi::holds_scalar_pair(data, joined) {
-            continue;
+        if !v.get_addr().is_join() {
+            return false;
         }
-        let Some(def) = v.get_def() else { continue };
-        let Some(piece) = data
-            .obank()
-            .get(def)
-            .filter(|p| p.code() == OpCode::CPUI_PIECE && p.num_input() == 2)
+        if crate::rustabi::holds_scalar_pair(data, joined) {
+            return false;
+        }
+        let Some(piece) = v
+            .get_def()
+            .and_then(|d| data.obank().get(d).map(|p| (d, p)))
+            .filter(|(_, p)| p.code() == OpCode::CPUI_PIECE && p.num_input() == 2)
         else {
-            continue;
+            return false;
         };
-        let Some(lo) = piece.get_in(1) else { continue };
+        let (def, piece) = piece;
+        let Some(lo) = piece.get_in(1) else {
+            return false;
+        };
         let Some(nz) = data.vbank().get(lo).map(|l| l.get_nz_mask()) else {
-            continue;
+            return false;
         };
         let size = match nz {
-            0 => continue,
             1..=0xff => 1,
             0x100..=0xffff => 2,
-            _ => continue,
+            _ => return false,
         };
-        if !(size == 1 && nz == 1) && !zero_extended_sign(data, size, nz >> (size * 8 - 1) & 1 != 0)
-        {
-            continue;
+        let sign = (nz >> (size * 8 - 1)) & 1 != 0;
+        if !(size == 1 && nz == 1) && !zero_extended_sign(data, size, sign) {
+            return false;
         }
         fixes.push((retop, lo, def));
     }
-    let any = !fixes.is_empty();
+    if fixes.is_empty() {
+        return false;
+    }
     let mut scratch: Vec<OpId> = Vec::new();
     for (retop, lo, piece) in fixes {
         if data.op_set_input(retop, lo, 1).is_err() {
@@ -258,7 +271,7 @@ pub fn strip_high_of_narrow_pair(data: &mut Funcdata) -> bool {
             data.op_destroy_recursive(piece, &mut scratch);
         }
     }
-    any
+    true
 }
 
 /// Record on the RETURN `op`, just trimmed, whether the trim was [`unsigned_trim`].

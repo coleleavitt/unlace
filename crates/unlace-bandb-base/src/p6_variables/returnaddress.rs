@@ -53,8 +53,25 @@ fn builtin_for(fd: &Funcdata, vn: VarnodeId) -> Option<(u32, uintb)> {
         .then_some((BUILTIN_FRAME_ADDRESS, 1))
 }
 
-/// Does an operation other than a copy, a merge, a call's carry-over or the
-/// RETURN's own address operand read `vn`, directly or through those?
+/// Is `op` a `__builtin_return_address` or `__builtin_frame_address` call? Its value
+/// is a function of the frame, so one nothing reads is dead.
+#[doc(hidden)]
+pub fn is_frame_builtin(fd: &Funcdata, op: OpId) -> bool {
+    fd.obank()
+        .get(op)
+        .filter(|o| o.code() == OpCode::CPUI_CALLOTHER)
+        .and_then(|o| o.get_in(0))
+        .and_then(|v| fd.vbank().get(v))
+        .is_some_and(|v| {
+            v.is_constant()
+                && (v.get_offset() == uintb::from(BUILTIN_RETURN_ADDRESS)
+                    || v.get_offset() == uintb::from(BUILTIN_FRAME_ADDRESS))
+        })
+}
+
+/// Does an operation other than a copy into a local, a merge, a call's
+/// carry-over or the RETURN's own address operand read `vn`, directly or
+/// through those? A copy into a global is a write the program sees.
 fn really_read(fd: &Funcdata, vn: VarnodeId) -> bool {
     let mut seen: HashSet<VarnodeId> = HashSet::new();
     let mut work = vec![vn];
@@ -72,6 +89,9 @@ fn really_read(fd: &Funcdata, vn: VarnodeId) -> bool {
             match o.code() {
                 OpCode::CPUI_COPY | OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_INDIRECT => {
                     if let Some(out) = o.get_out() {
+                        if fd.vbank().get(out).is_some_and(|v| v.is_persist()) {
+                            return true;
+                        }
                         work.push(out);
                     }
                 }
@@ -150,6 +170,14 @@ impl Action for ActionReturnAddress {
     }
     fn apply(&mut self, fd: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
         if !fd.get_arch().x86_image {
+            return 0;
+        }
+        // Wait for the frame to be heritaged and its dead stores gone: until then
+        // `push rbp` is a STORE that reads the register.
+        let Some(stack) = fd.get_arch().manage().get_stack_space().cloned() else {
+            return 0;
+        };
+        if !fd.dead_removal_allowed(&stack) {
             return 0;
         }
         let inputs: Vec<VarnodeId> = fd.vbank().iter_def_flag(varnode_flags::input).collect();

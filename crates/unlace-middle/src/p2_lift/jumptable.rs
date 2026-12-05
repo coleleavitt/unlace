@@ -3628,7 +3628,21 @@ impl JumpBasicModel {
         // pointer has fewer values than the 64-bit index that scales into it):
         // rows read at the raw values `0..` would be garbage, so step back over
         // the scaling to the index.
+        let reads_address = |meld: &PathMeld, vn: VarnodeId| {
+            (0..meld.num_ops()).any(|i| {
+                meld.get_op(i)
+                    .and_then(|op| fd.obank().get(op))
+                    .is_some_and(|o| o.code() == OpCode::CPUI_LOAD && o.get_in(1) == Some(vn))
+            })
+        };
+        let start_is_address = reads_address(
+            &self.path_meld,
+            self.path_meld.get_varnode(self.varnode_index),
+        );
         for _ in 0..3 {
+            if !start_is_address {
+                break;
+            }
             let vn = self.path_meld.get_varnode(self.varnode_index);
             let Some(def) = fd
                 .vbank()

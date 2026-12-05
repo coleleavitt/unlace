@@ -1049,10 +1049,12 @@ fn self_call_leaves_alone(data: &Funcdata, call: OpId, addr: &Address, size: int
     else {
         return false;
     };
-    target == *data.get_address()
+    let r = target == *data.get_address()
         && data
             .unlace_callee_ret_writes(&target)
-            .is_some_and(|w| w.proves_untouched(addr, size))
+            .is_some_and(|w| w.proves_untouched(addr, size));
+    if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] self_call_leaves_alone off={:?} -> {} (target is self: {}, probe: {})", addr.get_offset(), r, target == *data.get_address(), data.unlace_callee_ret_writes(&target).is_some()); }
+    r
 }
 
 /// The function's own incoming Varnode at `addr:size`, if it is still unread
@@ -2184,7 +2186,11 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
         {
             continue;
         }
-        if let Some(width) = stated_width(data, fc, &addr, size) {
+        let sw = stated_width(data, fc, &addr, size);
+        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
+            eprintln!("[w2dbg] cand off={:?} own_input={} stated_width={:?}", addr.get_offset(), own_input, sw);
+        }
+        if let Some(width) = sw {
             candidates.push((addr, width, vn));
         }
     }
@@ -2242,6 +2248,7 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     }
     let have: Vec<Address> = current.iter().map(|(a, _)| a.clone()).collect();
     let offered: Vec<Address> = p.candidates.iter().map(|(a, _, _)| a.clone()).collect();
+    if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] extend_one have={:?} stated={:?} offered={:?}", have.iter().map(|a| a.get_offset()).collect::<Vec<_>>(), stated.iter().map(|a| a.get_offset()).collect::<Vec<_>>(), offered.iter().map(|a| a.get_offset()).collect::<Vec<_>>()); }
     let added: Vec<(Address, int4, VarnodeId)> = extension(&have, &stated, &offered)
         .into_iter()
         .map(|k| p.candidates[k].clone())

@@ -29,6 +29,7 @@ mod elemptr;
 mod escapedstores;
 mod float_roundtrip;
 mod floatconststore;
+mod frameend;
 mod floatreturns;
 mod floatstackparams;
 mod fmtvastart;

@@ -104,10 +104,11 @@ fn a_double_a_call_returns_after_a_whole_xmm0_write_is_read() {
                 let l = l.trim();
                 l.starts_with("sub_") && l.ends_with(");")
             });
-            let read = c
-                .lines()
-                .any(|l| l.trim().starts_with("return") && l.contains("sub_"))
-                || c.lines().any(|l| l.contains("= sub_") || l.contains("=sub_"));
+            let read = c.lines().any(|l| {
+                let l = l.trim();
+                (l.starts_with("return ") || l.contains("= (double)sub_") || l.contains("= sub_"))
+                    && l.contains("sub_")
+            });
             if dropped || !read {
                 bad.push(format!("{cc} {opt} {function}:\n{c}"));
             }

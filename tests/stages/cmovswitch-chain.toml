@@ -1,0 +1,37 @@
+# (unlace `cmovswitch`) GH-1748: a clang cmov chain printed as one switch.
+#
+# Source (clang -O2 -g):
+#   int sw(unsigned x) { int r = 44;
+#     if (x % 4 == 0) r = 11; if (x % 4 == 1) r = 22; if (x % 4 == 2) r = 33; return r; }
+# Compiled: and $3,%edi ; mov $0xb,%eax ; mov $0x2c,%ecx ; cmove %eax,%ecx ; cmp $1,%edi ;
+#   mov $0x16,%edx ; cmovne %ecx,%edx ; cmp $2,%edi ; mov $0x21,%eax ; cmovne %edx,%eax ; ret
+# Each link writes a different register, so the run of one destination the option used to match
+# never fires on it. With `option cmovswitch on` the chain prints as `switch (x)` with the last
+# variable set in each case; the statement `x &= 3;` before the chain stays above the switch. With
+# the option off the cascade of ifs prints unchanged.
+#
+# Phase: P9 `cmovswitch` row of the C tree schedule (docs/spec/09-emission.md).
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'sw' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '83e703b80b000000b92c0000000f44c883ff01ba160000000f45d183ff02b8210000000f45c2c3'
+
+[script]
+commands = [
+    'parse line extern int4 sw(uint4 x);',
+    'lo fu sw',
+    'decompile',
+    'print C',
+    'option cmovswitch on',
+    'decompile',
+    'print C',
+    'quit',
+]

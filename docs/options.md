@@ -3516,7 +3516,7 @@ The control surface: each of these can make output worse on the wrong source sha
 ### `cmovswitch` -- on | off, default `off`
 
 - **Symptoms:** a run of if (x == K) r = valK; tests on one value; a compiler cmov cascade for a small dense switch.
-- **What it does:** C output only: print a run of three or more compare-and-assign tests on one value and one destination, in one list, with distinct case values, as one switch: `if (x == 0) r = a; if (x == 1) r = b; if (x == 2) r = c;` prints `switch (x) { case 0: r = a; break; ... }`. This is the cmov cascade a compiler emits for a small dense switch. A rewrite of the C syntax tree (`docs/architecture/ctree.md`).
+- **What it does:** C output only: print a run of three or more compare-and-assign tests on one value and one destination, in one list, with distinct case values, as one switch: `if (x == 0) r = a; if (x == 1) r = b; if (x == 2) r = c;` prints `switch (x) { case 0: r = a; break; ... }`. This is the cmov cascade a compiler emits for a small dense switch. A clang cmov chain, which writes a different variable at each link (`r = a; if (x == K) r = b; v2 = c; if (x != L) v2 = r; ...`), prints as one switch that sets the last variable in each case, when the earlier variables are read nowhere else. A rewrite of the C syntax tree (`docs/architecture/ctree.md`).
 - **When to flip:** Off by default until a decbench case shows the cascade on main. Turn it on for a switch that gcc -O2 lowered to a cmov cascade, such as switch (x % 4).
 - **Where / provenance:** P9/condition-form · unlace · structure-recovery · unlace-cmovswitch
 - **Example:** `option cmovswitch on`

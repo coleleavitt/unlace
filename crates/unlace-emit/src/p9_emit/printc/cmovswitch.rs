@@ -105,10 +105,25 @@ impl PrintC {
                 let Some(blk) = stmt.origin else {
                     continue;
                 };
+                if std::env::var_os("UNLACE_CMOV_TRACE").is_some() {
+                    eprintln!(
+                        "cmovchain: {} seq {id:?} type {:?} node {}",
+                        fd.get_name(),
+                        fd.sblocks_ref().block(blk).get_type(),
+                        tree.node_for(blk) == Some(id)
+                    );
+                }
                 if tree.node_for(blk) != Some(id)
                     || fd.sblocks_ref().block(blk).get_type() != BlockType::Ls
                 {
                     continue;
+                }
+                if std::env::var_os("UNLACE_CMOV_TRACE").is_some() {
+                    eprintln!(
+                        "cmovchain: {} list {id:?} of {} items",
+                        fd.get_name(),
+                        children.len()
+                    );
                 }
                 let mut taken = vec![false; children.len()];
                 for (start, len, plan) in self.cmov_chains(fd, tree, children) {
@@ -335,8 +350,13 @@ impl PrintC {
 
     /// The link of a clang cmov chain the `if` `id` is, when it is one: `d = c;` as the last
     /// statement its condition block prints, then `if (x == K)` or `if (x != K)` over a body that
-    /// is one `COPY` into the same variable.
-    fn chain_leaf(&self, fd: &Funcdata, tree: &CTree, id: StmtId) -> Option<ChainLeaf> {
+    /// is one `COPY` into the same variable. The error says why `id` is not one.
+    fn chain_leaf(
+        &self,
+        fd: &Funcdata,
+        tree: &CTree,
+        id: StmtId,
+    ) -> Result<ChainLeaf, &'static str> {
         let stmt = tree.stmt(id);
         let StmtKind::If {
             cond,
@@ -345,36 +365,59 @@ impl PrintC {
             ..
         } = &stmt.kind
         else {
-            return None;
+            return Err("not an if without else");
         };
         let ExprKind::Branch(cb) = tree.expr(*cond).kind else {
-            return None;
+            return Err("condition is not a branch block");
         };
-        let under = self.cond_ops_block(fd, cb)?;
+        let under = self.cond_ops_block(fd, cb).ok_or("condition block kind")?;
         let all = Self::block_ops(fd, under);
-        let (disc, cmp, key, eq) = self.eq_test(fd, *all.last()?)?;
-        let setup = *all.iter().rfind(|op| self.prints_statement(fd, **op))?;
-        let setup_op = fd.obank().get(setup)?;
+        let (disc, cmp, key, eq) = all
+            .last()
+            .and_then(|branch| self.eq_test(fd, *branch))
+            .ok_or("test is not x ==/!= constant")?;
+        let setup = *all
+            .iter()
+            .rfind(|op| self.prints_statement(fd, **op))
+            .ok_or("condition block prints no statement")?;
+        let setup_op = fd.obank().get(setup).ok_or("stale op")?;
         if setup_op.code() != OpCode::CPUI_COPY
-            || !fd.vbank().get(setup_op.get_in(0)?)?.is_constant()
+            || !setup_op
+                .get_in(0)
+                .and_then(|vn| fd.vbank().get(vn))
+                .is_some_and(|v| v.is_constant())
         {
-            return None;
+            return Err("last statement is not a constant copy");
         }
-        let dest = fd.vbank().get(setup_op.get_out()?)?.get_high()?;
-        let then_blk = tree.stmt(*then).origin?;
-        let then_op = self.sole_copy(fd, then_blk)?;
-        let t = fd.obank().get(then_op)?;
-        if fd.vbank().get(t.get_out()?)?.get_high()? != dest {
-            return None;
+        let dest = setup_op
+            .get_out()
+            .and_then(|vn| fd.vbank().get(vn))
+            .and_then(|v| v.get_high())
+            .ok_or("setup copy has no high variable")?;
+        let then_blk = tree.stmt(*then).origin.ok_or("body has no block")?;
+        let then_op = self.sole_copy(fd, then_blk).ok_or("body is not one copy")?;
+        let t = fd.obank().get(then_op).ok_or("stale op")?;
+        let then_high = t
+            .get_out()
+            .and_then(|vn| fd.vbank().get(vn))
+            .and_then(|v| v.get_high());
+        if then_high != Some(dest) {
+            return Err("body writes another variable");
         }
-        let source = fd.vbank().get(t.get_in(0)?)?;
+        let source = t
+            .get_in(0)
+            .and_then(|vn| fd.vbank().get(vn))
+            .ok_or("body copy has no source")?;
         let (then, then_src) = if source.is_constant() {
             (LinkThen::Const(then_op), None)
         } else {
-            (LinkThen::Prev, Some(source.get_high()?))
+            (
+                LinkThen::Prev,
+                Some(source.get_high().ok_or("source has no high variable")?),
+            )
         };
-        Some(ChainLeaf {
-            blocks: [stmt.origin?, cb, then_blk],
+        Ok(ChainLeaf {
+            blocks: [stmt.origin.ok_or("if has no block")?, cb, then_blk],
             stmt: id,
             cond: cb,
             rest: all.into_iter().filter(|op| *op != setup).collect(),
@@ -429,9 +472,18 @@ impl PrintC {
         tree: &CTree,
         children: &[StmtId],
     ) -> Vec<(usize, usize, ChainPlan)> {
+        let trace = std::env::var_os("UNLACE_CMOV_TRACE").is_some();
         let leaves: Vec<Option<ChainLeaf>> = children
             .iter()
-            .map(|child| self.chain_leaf(fd, tree, *child))
+            .map(|child| match self.chain_leaf(fd, tree, *child) {
+                Ok(leaf) => Some(leaf),
+                Err(why) => {
+                    if trace {
+                        eprintln!("cmovchain: {} {child:?}: not a link: {why}", fd.get_name());
+                    }
+                    None
+                }
+            })
             .collect();
         let mut found = Vec::new();
         let mut i = 0;
@@ -461,6 +513,13 @@ impl PrintC {
             }
             let run: Vec<&ChainLeaf> = leaves[i..j].iter().flatten().collect();
             let plan = self.chain_plan(fd, &run);
+            if trace {
+                eprintln!(
+                    "cmovchain: {} links {i}..{j}: plan {}",
+                    fd.get_name(),
+                    plan.is_some()
+                );
+            }
             match plan {
                 Some(plan) => {
                     found.push((i, run.len(), plan));

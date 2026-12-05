@@ -7258,6 +7258,25 @@ one block list, one discriminant, one destination, distinct case values. The pri
 `StmtKind::CmovSwitch` node and the rest become empty sequences, so the list keeps one child per block.
 Nothing changes when the option is off.
 
+A clang cmov chain is the second form. Clang lowers `r = 44; if (x == 0) r = 11; if (x == 1) r = 22; ...`
+to one cmov per link, and each link writes a new register, so structuring leaves
+`r = 0x2c; if (!x) r = 0xb; v2 = 0x16; if (x != 1) v2 = r; v1 = 0x21; if (x != 2) v1 = v2;` (a
+different variable per link, so the one-destination run above never matches). The printer reads each
+`if` as a link: the last statement its condition block prints is `d = c;` (a `COPY` of a constant), the
+test is `x == K` or `x != K` (polarity from the `CBRANCH` flip, as printed), and the body is one `COPY`
+into the same high variable. `fold_raw_chain` (`cmovswitch.rs` in `unlace-structure`) folds the links:
+the first link has a constant body (`d = c; if (x == K) d = t;` is `x == K ? t : c`, and with `!=` the two
+values swap), every later link is `d2 = c2; if (x != K2) d2 = d1;` (`x == K2 ? c2 : d1`), and the keys must
+be distinct, which makes the chain exactly `switch (x) { case K: value; ... default: start; }` for every
+`x`. The printer then also requires that every destination but the last is read only by the next link's
+`COPY` and by merges of its own variable and written only by the chain, that at least three links fold,
+and that none of the chain's blocks prints a label. The first test becomes a `StmtKind::CmovChain`
+(its condition block's other statements, such as `x &= 3;`, still print above the switch) and the other
+tests become empty sequences; each case, and `default`, sets the last destination from the `COPY` that
+carries its value. A gcc branch chain or arithmetic form has no such links and stays as it is. The
+one-destination run now also accepts a condition block held as a `BlockCopy` and refuses one whose block
+prints a statement of its own, so no statement is dropped.
+
 ## fsreadintrin (default off)
 
 A LOAD whose address is the x86 FS or GS register input plus a constant prints as the compiler intrinsic `__readfsqword(0xNN)` (or `__readfsdword`, `__readfsword`, `__readfsbyte` and the `gs` forms for other widths). With the option off (the default) the load keeps the cast form. The rule is in `printc/vnpush.rs` (`fs_read_spelling`). It applies only when the offset is a constant; a non-constant offset keeps the `tlsnames` naming.

@@ -205,6 +205,13 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             }
         }
     }
+    let dbg = std::env::var_os("UNLACE_EF_DEBUG").is_some();
+    if dbg {
+        eprintln!("EF all={all:?} escaped={escaped:?} frame_end={frame_end}");
+        for h in state.hints_mut().iter() {
+            eprintln!("EF H {} {} {:?} hi={} fl={} ty={:?}", h.sstart, h.size, h.range_type, h.highind, h.flags, h.type_.get_metatype());
+        }
+    }
     escaped.sort_unstable();
     escaped.dedup();
     let Some(&lowest) = escaped.first() else {
@@ -221,6 +228,12 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         return;
     };
     let seen = slots(fd, space, lowest, frame_end);
+    if dbg {
+        eprintln!("EF settled={settled} known={known:?}");
+        for s in &seen {
+            eprintln!("EF slot off={} size={} own={} plain={}", s.off, s.size, s.own, s.plain);
+        }
+    }
     let mut taken_end = intb::MIN;
     for start in escaped {
         if start < taken_end {
@@ -239,6 +252,9 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
             }
             None => None,
         };
+        if dbg {
+            eprintln!("EF start={start} next={next_base:?} end={end:?}");
+        }
         let Some(end) = end else { continue };
         let count = (end - start) as int4;
         let at: uintb = space.wrap_offset(start as uintb);

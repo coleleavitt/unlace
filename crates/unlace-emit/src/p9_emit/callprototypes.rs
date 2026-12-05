@@ -40,6 +40,7 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
         let name = call.fspec_printed_name(arch.unlace_name_style());
         let wide = crate::callwide::call_prototype(fd, call, &name)?;
         let proto = call.proto();
+        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] call {name} wide={} locked={} out={:?}", wide.is_some(), proto.has_store() && proto.is_input_locked() && proto.is_output_locked(), sites[&name].iter().map(|o| o.get_out().map(|v| fd.vbank().get(v).map(|x| x.get_size()))).collect::<Vec<_>>()); }
         // A callee the image defines without a symbol prints under the name
         // unlace made up for it (`sub_11b0`), which no header declares. Its
         // prototype is the one its calls here recover, so it is declared even
@@ -75,6 +76,7 @@ pub fn declarations(arch: &Architecture, fd: &Funcdata) -> Result<Declarations, 
             snapshot
         } else if !locked {
             let Some(snapshot) = call_site_prototype(arch, fd, &sites[&name], proto, &name) else {
+                if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] call_site_prototype None for {name}"); }
                 continue;
             };
             snapshot
@@ -190,9 +192,10 @@ fn call_site_prototype(
     };
     let mut snapshot = crate::fspec::FuncProto::new();
     snapshot.copy(proto);
-    snapshot
-        .set_pieces(&pieces, None, arch.types(), arch.manage())
-        .ok()?;
+    if let Err(e) = snapshot.set_pieces(&pieces, None, arch.types(), arch.manage()) {
+        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] set_pieces err {name}: {e:?}"); }
+        return None;
+    }
     Some(snapshot)
 }
 

@@ -292,8 +292,6 @@ fn aggressive_carries_every_default_off_option() {
     const UNEVALUATED: &[&str] = &[
         // `ptrfromlocal` (Hex-Rays printer survey row 1) is measured in its own sweep.
         "ptrfromlocal",
-        // `ptrfromscaled` (issue #1356) is measured in its own run-lane sweep before a preset or default decision.
-        "ptrfromscaled",
         // `lvarvote` (issue #1244) changes only conflicting locals; its preset membership waits on a decbench sweep.
         "lvarvote",
         // `charnum`, `constright` and `signeddec` (the Hex-Rays printer survey,
@@ -466,9 +464,6 @@ fn aggressive_carries_every_default_off_option() {
         // `catchsplit` (issue unlace-1313) splits a multi-clause catch header per
         // clause; its preset membership waits on a C++ corpus sweep.
         "catchsplit",
-        // `copyaddrarith` (issue unlace-1224) is a COPY-merge judgement; its preset
-        // membership waits on a corpus sweep.
-        "copyaddrarith",
         // `gomaptypes` (issue #1142) types Go map slot results from their descriptors;
         // preset membership waits on a Go corpus sweep.
         "gomaptypes",

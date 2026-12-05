@@ -198,7 +198,7 @@ crate::unlace_flag!(
     "ptrfromscaled",
     "use-derived pointer through scaled index additions",
     unset: false,
-    shipped: false
+    shipped: true
 );
 
 /// Is the scaled-index extension (`ptrfromscaled`) on for this run?

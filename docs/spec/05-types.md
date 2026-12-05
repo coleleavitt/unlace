@@ -544,10 +544,10 @@ walk (`unlace_ptrfromuse::pointer_from_local_use`) to a pointer-width value a `C
 and the walk finds a memory-base use and no refusing use, a `void *` candidate is folded by
 `type_order` (`folds_over`). A pointer, float or composite vote keeps its type.
 
-With `option ptrfromscaled on` (default off), the `ptrfromuse` walk passes through an `INT_ADD`
+With `option ptrfromscaled on` (default on since #1356), the `ptrfromuse` walk passes through an `INT_ADD`
 whose variable addend is a scaled index (`INT_LEFT(x, c)` with 0 < c < 64, or `INT_MULT(x, k)` with
 k > 1), so `base + (i << 2)` reaches the LOAD or STORE it feeds and the parameter can be a pointer.
-Upstream treats that variable addend as neutral. A constant offset added to the scaled index
+Upstream treats that variable addend as neutral. The exec A/B over the 16,026 torture and LLVM functions changes the printed C of 733 and the result of none; `a[i]` over a 4 or 8 byte element prints as `((T *)a)[i]` and a parameter indexed by a scale other than its access width prints as `void *` with the offset arithmetic (`tests/stages/gh1356-scaledindex.toml`). A constant offset added to the scaled index
 (`base + (i * 24 + 8)`) is looked through, so the walk still reaches the LOAD or STORE.
 
 With `option lvarvote on` (default off), a local whose votes disagree is decided by a weighted

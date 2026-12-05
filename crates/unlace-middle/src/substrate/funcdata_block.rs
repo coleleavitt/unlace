@@ -5375,12 +5375,12 @@ crate::unlace_flag!(
     /// (unlace `copyaddrarith`, issue unlace-1224) Keep a COPY merge from joining a
     /// value dereferenced as an address with a pure integer arithmetic result, the
     /// same test the phi merge already applies (`Merge::phi_address_arith_conflict`).
-    /// Default off.
+    /// Default on.
     CopyAddrArith,
     "copyaddrarith",
     "copy merge address guard",
     unset: false,
-    shipped: false
+    shipped: true
 );
 
 /// \brief A helper describing the number of bytes in a machine instruction and

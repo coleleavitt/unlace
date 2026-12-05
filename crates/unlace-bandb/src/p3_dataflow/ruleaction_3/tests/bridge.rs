@@ -27,6 +27,30 @@ use crate::p3_dataflow::ruleequiv::{
 };
 
 const WIDTH: u32 = 8;
+
+/// A float-format provider with none registered: the integer behaviors never ask for one.
+struct NoFormats;
+
+impl unlace_num::opbehavior::FloatFormatProvider for NoFormats {
+    fn get_float_format(&self, _size: i32) -> Option<&unlace_num::float::FloatFormat> {
+        None
+    }
+}
+
+/// The harness function of `tests.rs`, with the op-behavior table installed so that
+/// `RuleCollapseConstants` can evaluate ops the way the engine does.
+fn build_fd_with_behaviors() -> Fd {
+    let mut glb = ArchContext::new(build_manager());
+    let provider: Rc<dyn unlace_num::opbehavior::FloatFormatProvider> = Rc::new(NoFormats);
+    unlace_num::opbehavior::register_instructions(&mut glb.opbehaviors, &provider);
+    let glb = Rc::new(glb);
+    let ram = Rc::clone(glb.manage().get_space_by_name("ram").unwrap());
+    let addr = Address::new(ram, 0x1000);
+    let mut fd = Funcdata::new("func", "func", glb, addr, 0x10000000, 0x40).unwrap();
+    let root = fd.bblocks_root_pub();
+    let block = fd.bblocks_mut().new_block_basic(root);
+    Fd { fd, block }
+}
 const BUDGET: u64 = 1 << 20;
 
 /// Rules of the pool this bridge does not model, and why.
@@ -230,7 +254,7 @@ fn instance(
     rule: &mut dyn Rule,
     build: impl FnOnce(&mut Fd) -> (OpId, VarnodeId),
 ) -> EquivRule {
-    let mut fd = build_fd();
+    let mut fd = build_fd_with_behaviors();
     let (op, root) = build(&mut fd);
     let mut lowering = Lowering::default();
     let lhs = lowering.varnode(&fd, root);

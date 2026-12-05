@@ -520,7 +520,8 @@ fn xor_with_sign_mask(data: &Funcdata, t: VarnodeId, s: VarnodeId) -> Option<Var
 /// yields `INT_MIN` there and the sign test sees it. A result whose sign is
 /// observed stays the explicit conditional negate.
 fn sign_observed(data: &Funcdata, out: VarnodeId) -> bool {
-    // `test eax, eax` is `INT_AND(x, x)` until the AND collapses: read through it and COPYs.
+    // `test eax, eax` is `INT_AND(x, x)` and `cmp x, 0` an `INT_SUB(x, 0)` until they
+    // collapse: read through them and COPYs.
     let mut reads = vec![(out, 0)];
     while let Some((vn, depth)) = reads.pop() {
         let Some(size) = data.vbank().get(vn).map(|v| v.get_size()) else {
@@ -555,6 +556,13 @@ fn sign_observed(data: &Funcdata, out: VarnodeId) -> bool {
                     false
                 }
                 OpCode::CPUI_INT_AND if depth < 3 && o.get_in(0) == o.get_in(1) => {
+                    reads.extend(o.get_out().map(|w| (w, depth + 1)));
+                    false
+                }
+                // `cmp x, 0` is `INT_SUB(x, 0)` until the subtraction collapses.
+                OpCode::CPUI_INT_SUB | OpCode::CPUI_INT_ADD
+                    if depth < 3 && o.get_in(0) == Some(vn) && constant(o.get_in(1)) == Some(0) =>
+                {
                     reads.extend(o.get_out().map(|w| (w, depth + 1)));
                     false
                 }

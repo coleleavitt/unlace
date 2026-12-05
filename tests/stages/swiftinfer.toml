@@ -87,7 +87,7 @@ literal = 'int8 v2; // r13'
 [[match]]
 name = 'swiftcall off: the pair is a 128-bit integer split apart'
 count = 1
-literal = 'return SUB168(v1,0) - SUB168(v1,8);'
+literal = 'return (int8)SUB168(v1,0) - (int8)SUB168(v1,8);'
 
 [[match]]
 name = 'swiftcall on: the closure takes its context as swiftself'

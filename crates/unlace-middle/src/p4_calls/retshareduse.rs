@@ -108,6 +108,25 @@ fn register_allocated(data: &Funcdata) -> bool {
             })
             .count();
         eprintln!("retshared {} stores {stores} stackcopies {copies}", data.get_name());
+        for op in obank.iter_code(OpCode::CPUI_STORE) {
+            let Some(o) = obank.get(op) else { continue };
+            let mut chain = String::new();
+            let mut cur = o.get_in(1);
+            for _ in 0..8 {
+                let Some(v) = cur.and_then(|c| vbank.get(c)) else { break };
+                chain += &format!(
+                    "[{} in={} sb={} const={}]",
+                    v.get_size(),
+                    v.is_input(),
+                    v.is_spacebase(),
+                    v.is_constant()
+                );
+                let Some(d) = v.get_def().and_then(|d| obank.get(d)) else { break };
+                chain += &format!(" <-{:?}- ", d.code());
+                cur = d.get_in(0);
+            }
+            eprintln!("retshared store addr {chain}");
+        }
     }
     let input_register = |vn: VarnodeId| vbank.get(vn).is_some_and(|v| v.is_input() && !v.is_constant());
     for op in obank.iter_code(OpCode::CPUI_STORE) {

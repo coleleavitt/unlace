@@ -19,13 +19,11 @@
 //! as nothing. The return address read by the RETURN itself is left alone.
 
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use unlace_base::types::uintb;
 use unlace_num::opcodes::OpCode;
 
 use crate::action::{Action, ActionBase, ActionContext, ActionGroupList, ApplyResult};
-use crate::architecture::Architecture;
 use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 use crate::userop::{BUILTIN_FRAME_ADDRESS, BUILTIN_RETURN_ADDRESS};
@@ -33,7 +31,7 @@ use crate::varnode::varnode_flags;
 
 /// The builtin and its level argument for the input `vn`, when it is the return
 /// address or the incoming frame pointer of an x86 function.
-fn builtin_for(fd: &Funcdata, arch: &Architecture, vn: VarnodeId) -> Option<(u32, uintb)> {
+fn builtin_for(fd: &Funcdata, vn: VarnodeId) -> Option<(u32, uintb)> {
     let v = fd.vbank().get(vn)?;
     if !v.is_input() || !v.is_unaffected() {
         return None;
@@ -41,14 +39,18 @@ fn builtin_for(fd: &Funcdata, arch: &Architecture, vn: VarnodeId) -> Option<(u32
     if v.is_return_address() {
         return Some((BUILTIN_RETURN_ADDRESS, 0));
     }
-    let ptr = arch.manage().get_default_data_space()?.get_addr_size();
-    if i64::from(v.get_size()) != i64::from(ptr) {
-        return None;
-    }
-    let name = arch
-        .translate()
-        .get_register_name(v.get_space(), v.get_offset(), v.get_size());
-    matches!(name.as_str(), "RBP" | "EBP").then_some((BUILTIN_FRAME_ADDRESS, 1))
+    let lookup = fd.get_arch().manage().register_lookup()?;
+    ["RBP", "EBP"]
+        .into_iter()
+        .filter_map(|name| lookup.probe_register(name))
+        .any(|frame| {
+            frame.space.as_ref().is_some_and(|space| {
+                space.get_index() == v.get_space().get_index()
+                    && frame.offset == v.get_offset()
+                    && i64::from(frame.size) == i64::from(v.get_size())
+            })
+        })
+        .then_some((BUILTIN_FRAME_ADDRESS, 1))
 }
 
 /// Does an operation other than a copy, a merge, a call's carry-over or the
@@ -147,14 +149,13 @@ impl Action for ActionReturnAddress {
         groups.contains(&group).then(|| Self::boxed(&group))
     }
     fn apply(&mut self, fd: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
-        let arch: Rc<Architecture> = Rc::clone(fd.get_arch());
-        if !arch.archid.starts_with("x86:LE:") {
+        if !fd.get_arch().x86_image {
             return 0;
         }
         let inputs: Vec<VarnodeId> = fd.vbank().iter_def_flag(varnode_flags::input).collect();
         let mut changed = 0;
         for vn in inputs {
-            let Some((id, level)) = builtin_for(fd, &arch, vn) else {
+            let Some((id, level)) = builtin_for(fd, vn) else {
                 continue;
             };
             if really_read(fd, vn) && rewrite(fd, vn, id, level).is_some() {

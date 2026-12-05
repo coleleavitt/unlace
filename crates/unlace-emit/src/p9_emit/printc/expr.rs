@@ -555,6 +555,12 @@ impl PrintC {
                 self.emit_arm_register_lsl(fd, arch, op, plan);
                 return;
             }
+            if matches!(tok.print1, "<<" | ">>")
+                && let Some(plan) = crate::shiftwidth::plan(fd, op)
+            {
+                self.emit_full_width_shift(fd, arch, tok, op, plan);
+                return;
+            }
             if let Some(plan) = self.widened_add_plan(fd, arch, op) {
                 if let Some(ty) = &plan.signed {
                     self.push_cast_open(ty, op);
@@ -710,6 +716,26 @@ impl PrintC {
         self.context.pop_mod();
         self.push_vn_ir(fd, arch, plan.yes.0, plan.yes.1);
         self.push_vn_ir(fd, arch, plan.no.0, plan.no.1);
+    }
+
+    /// (unlace) A shift by `W - y` of a `W`-bit value as the two shifts `v << 1 << (W - 1 - y)`,
+    /// which C defines for every `y` below `W` and which are zero at `y == 0` as the p-code
+    /// shift is; see [`crate::shiftwidth`].
+    pub(super) fn emit_full_width_shift(
+        &mut self,
+        fd: &Funcdata,
+        arch: &Architecture,
+        tok: &'static OpToken,
+        op: OpId,
+        plan: crate::shiftwidth::FullWidthShift,
+    ) {
+        self.push_op(tok, Some(op_key(op)));
+        self.push_op(tok, Some(op_key(op)));
+        self.push_vn_ir(fd, arch, plan.lhs, op);
+        self.push_constant_ir(1, 4, op);
+        self.push_op(&tokens::BINARY_MINUS, Some(op_key(op)));
+        self.push_constant_ir(plan.rest, 4, op);
+        self.push_vn_ir(fd, arch, plan.below, op);
     }
 
     /// Emit a planned ARM LSL as a guarded C shift. The unsigned shift avoids

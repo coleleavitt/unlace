@@ -277,6 +277,13 @@ impl PrintC {
             (Some(a), Some(b)) if a == b => {}
             _ => return false,
         }
+        // A shift by the operand's width prints as two shifts, which no compound assignment holds.
+        if self.out_lang == crate::lang::OutLang::C
+            && !self.context.is_set(modifiers::NEGATETOKEN)
+            && crate::shiftwidth::plan(fd, op).is_some()
+        {
+            return false;
+        }
         // Compound assignment cannot guard an overshift or cast its signed shiftee.
         if opc == OpCode::CPUI_INT_LEFT
             && self.out_lang == crate::lang::OutLang::C

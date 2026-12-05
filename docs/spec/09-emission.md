@@ -2766,6 +2766,15 @@ where the cast printed `(unsigned short)((undefined10)a6 >> 0x40)`, a conversion
 `UNLACE_BITS` reads a `long double` through the same helper, so `SUB108(x,0)` and `CONCAT28(h,l)`
 of one take its bits. Without `unsigned __int128` a `long double` is read as it was.
 
+(unlace) A double-width shift (`shld`, `shrd`, an `__int128` `x >> n`) is lifted as
+`(lo >> n) | (hi << (W - n))` with `n` masked below `W`, and at `n == 0` the count is `W`.
+p-code defines a shift by the width as zero; C leaves `hi << 64` undefined, and the
+instruction a compiler emits for it masks the count to zero and ORs `hi` into the result.
+`shiftwidth.rs` selects, in `op_binary_ir`, a 4- or 8-byte shift whose implied count is
+`INT_SUB(W, y)` with `y` known below `W` (its non-zero mask) and prints `v << 1 << W-1 - y`
+(`>>` likewise): `W - y` bits in all, each shift defined, zero at `y == 0`. A statement
+that would fold into a compound assignment keeps the two shifts.
+
 (unlace `selectmul`, default on) A select the lifter wrote as arithmetic prints as C's
 conditional operator (`crates/unlace-emit/src/p9_emit/selectmul.rs`). SLEIGH has no
 select, so a spec that picks one of two values without a branch computes

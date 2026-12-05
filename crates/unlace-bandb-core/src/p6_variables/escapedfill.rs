@@ -241,7 +241,14 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         let next_base = all.iter().copied().filter(|b| *b > start).min();
         let end = match known.iter().find(|(s, _)| *s == start) {
             Some((_, e)) => Some(*e),
-            None if settled => measure(&seen, start, next_base, frame_end),
+            None if settled => {
+                let at: uintb = space.wrap_offset(start as uintb);
+                let mut reach = frame_end;
+                while reach > start && !state.covers(at, (reach - start) as int4) {
+                    reach -= 1;
+                }
+                measure(&seen, start, next_base, reach)
+            }
             None => None,
         };
         if dbg {

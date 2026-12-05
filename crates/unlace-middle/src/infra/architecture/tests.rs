@@ -50,3 +50,25 @@ fn version_constants_via_capability() {
 // ===========================================================================
 // w9x-arch-engine-glue: owned-subsystem accessors + ArchOptionContext.
 // ===========================================================================
+
+#[test]
+fn string_hash_pool_builds_once_at_the_first_lookup() {
+    use std::cell::Cell;
+    let built = Rc::new(Cell::new(0));
+    let counter = Rc::clone(&built);
+    let pool = StringHashPool::lazy(move || {
+        counter.set(counter.get() + 1);
+        std::collections::BTreeMap::from([(0xf176c2b, "alpha".to_string())])
+    });
+    assert_eq!(built.get(), 0, "a load only stores the builder");
+    assert_eq!(pool.get(&0xf176c2b).map(String::as_str), Some("alpha"));
+    assert_eq!(pool.get(&1), None);
+    assert_eq!(built.get(), 1, "the table is built on the first lookup only");
+}
+
+#[test]
+fn string_hash_pool_without_a_builder_is_empty() {
+    assert_eq!(StringHashPool::default().get(&5381), None);
+    let pool = StringHashPool::of(std::collections::BTreeMap::from([(5381, "x".to_string())]));
+    assert_eq!(pool.get(&5381).map(String::as_str), Some("x"));
+}

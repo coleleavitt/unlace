@@ -133,6 +133,9 @@ mod switchextent_cli;
 #[path = "switchtable_arch_cli.rs"]
 mod switchtable_arch_cli;
 
+#[path = "stringhashcase_cli.rs"]
+mod stringhashcase_cli;
+
 #[path = "sbom_cli.rs"]
 mod sbom_cli;
 

@@ -1764,12 +1764,19 @@ fn tests_one_value(fd: &Funcdata, vn: VarnodeId) -> bool {
     false
 }
 
-/// (unlace `switchlowbound`) With the option on, does a range on the low word of `vn` stand
-/// for the whole register? True for a function's input register: the ABI hands a narrow
-/// unsigned argument over zero-extended, so the check a compiler makes on its low word
-/// (`cmplwi r3,11`) is the bound of the full-width index it then scales and loads with.
-fn low_word_bounds_input(fd: &Funcdata, vn: VarnodeId) -> bool {
-    fd.vbank().get(vn).is_some_and(|v| v.is_input())
+/// (unlace `switchlowbound`) With the option on, does the range `rng` of `vn & mask`, the low
+/// word of `vn` (`mask` is `2^k - 1`), stand for the whole register `vn`? True for a function's
+/// input register when the range lies inside the mask: the ABI hands a narrow unsigned
+/// argument over zero-extended, so the check a compiler makes on its low word
+/// (`cmplwi r3,11`, `(r3 & 0xffffffff) <= 11`) is the bound of the full-width index it then
+/// scales and loads with.
+fn low_word_bounds_input(fd: &Funcdata, rng: &CircleRange, vn: VarnodeId, mask: uintb) -> bool {
+    mask != 0
+        && mask & mask.wrapping_add(1) == 0
+        && !rng.is_empty()
+        && rng.get_min() <= rng.get_max()
+        && rng.get_max() <= mask
+        && fd.vbank().get(vn).is_some_and(|v| v.is_input())
         && fd
             .get_arch()
             .unlace_options
@@ -1827,12 +1834,14 @@ pub fn circlerange_pull_back(
                 // still have a range.
                 let mut msbset = mostsigbit_set(fd.vbank().get(res).unwrap().get_nz_mask());
                 msbset = (msbset + 8) / 8;
-                if outsize < msbset && !low_word_bounds_input(fd, res) {
+                if outsize < msbset {
                     return None;
                 } else {
                     // Keep the range but make the mask bigger.
                     rng.set_mask(unlace_base::address::calc_mask(insize));
                 }
+            } else if opc == OpCode::CPUI_INT_AND && low_word_bounds_input(fd, rng, res, val) {
+                // The range of the masked low word is kept as the range of the register.
             } else {
                 return None;
             }

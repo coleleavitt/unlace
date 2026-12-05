@@ -32,23 +32,30 @@ fn body(stdout: &str, address: &str) -> Vec<String> {
 }
 
 fn decompile(fixture_name: &str) -> String {
-    let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
-        &fixture(fixture_name),
-        "--sleighpath",
-        &specs(),
-    ]);
+    decompile_with(fixture_name, &[])
+}
+
+fn decompile_with(fixture_name: &str, extra: &[&str]) -> String {
+    let fixture = fixture(fixture_name);
+    let sp = specs();
+    let mut args = vec!["decompile-all", fixture.as_str(), "--sleighpath", sp.as_str()];
+    args.extend_from_slice(extra);
+    let (stdout, stderr, ok) = run_unlace(&args);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     stdout
 }
 
+const ON: [&str; 3] = ["--option", "escapedfill", "on"];
+
+/// With the option off the same stores stay separate locals, which is what the default prints.
+///
 /// gcc -O2 writes ten bytes of a 100-byte buffer and passes its address to a callee
 /// that reads the string: the eight-byte store and the two bytes after it are
 /// the buffer's own bytes, not two locals, and the buffer reaches the canary slot.
 /// The record after the head of `struct outer` is the same shape with one store.
 #[test]
 fn stores_before_a_call_are_bytes_of_the_array_the_call_gets() {
-    let out = decompile("escapedfill_gcc_O2_x86_64");
+    let out = decompile_with("escapedfill_gcc_O2_x86_64", &ON);
     assert_eq!(
         body(&out, "1260"),
         [
@@ -78,7 +85,7 @@ fn stores_before_a_call_are_bytes_of_the_array_the_call_gets() {
 /// record whose address goes to the callee; they are bytes 8 to 11 of one array.
 #[test]
 fn byte_stores_after_the_escaped_address_join_its_array() {
-    let out = decompile("escapedfill_clang_O0_x86_64");
+    let out = decompile_with("escapedfill_clang_O0_x86_64", &ON);
     assert_eq!(
         body(&out, "1260"),
         [
@@ -130,4 +137,21 @@ fn an_unread_canary_init_is_not_printed() {
             lines.join("\n")
         );
     }
+}
+
+/// The option is off by default: the stores stay separate locals.
+#[test]
+fn escapedfill_is_off_by_default() {
+    let out = decompile("escapedfill_gcc_O2_x86_64");
+    let lines = body(&out, "1260");
+    assert!(
+        lines.iter().all(|l| !l.contains("char v1 [104]")),
+        "{}",
+        lines.join("\n")
+    );
+    let out = decompile_with("escapedfill_gcc_O2_x86_64", &["--mode", "aggressive"]);
+    assert!(
+        body(&out, "1260").iter().any(|l| l.contains("char v1 [104]")),
+        "aggressive turns it on"
+    );
 }

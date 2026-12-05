@@ -2335,7 +2335,7 @@ moves. The implementation is
 `crates/unlace-bandb-core/src/p6_variables/stackstruct.rs`.
 
 
-**Frame bytes only a call reaches (unlace `escapedfill`, always on).** A frame address
+**Frame bytes only a call reaches (unlace `escapedfill`, default `off`, on in `aggressive`).** A frame address
 handed to a callee names an object whose length the function never states. The
 hints of the slots the function itself touched say how far it got, and the default
 layout makes a local of each: `g(&v1)` with `v2` and `v3` stored after it prints three
@@ -2360,13 +2360,20 @@ type lock, shared storage, a float, a pointer, a composite, an indexed open rang
 hint that starts before the object, a slot that crosses its end, or the first slot
 itself being the function's own value declines it and the default layout stays. The
 first layout waits until type propagation has settled, as `stackstruct` does, and later
-passes keep it (`Funcdata::filled_frame_arrays`, kept across `clear`).
+passes keep it (`Funcdata::filled_frame_arrays`, kept across `clear`). The elements are the
+unknown byte, so a wider access prints as one cast access; when a slot stores the bytes of text
+(`structsynth::bytes_text`) they are characters, so the string rules fold the stores into one
+copy of the literal. An `INDIRECT` at a call whose input does not live at its own slot is a
+store the call stands for (`escapedfill.rs (is_store_effect)`), not a carry-over, and counts as
+a write.
 
 This is not `callarrayextent`: that option sizes an array of integers from a declared
 pointer parameter and needs a read of a call's `INDIRECT`; this pass needs no
-prototype and takes the stores too. Measured against `theseus/loop-main` over gcc torture
-and LLVM SingleSource it gains 43 functions and loses none (`pr88693`
-`bar`/`baz`, `pr22141` `f6`, `pr89369` `baz`, `pr51877` `foo`, ...). Pinned by
+prototype and takes the stores too. Measured against `theseus/loop-main` over gcc torture and LLVM SingleSource with `--mode auto` (which
+selects `aggressive` for these binaries) it gains 53 functions and loses none (`pr88693`
+`bar`/`baz`, `pr22141` `f6`, `pr89369` `baz`, `pr51877` `foo`, `pr65369` `bar`, ...). The option is
+shipped off because the array overrides the layouts the stage pins of `callarrayextent`,
+`stackstruct` and `nulterminator` assert. Pinned by
 `crates/unlace-cli/tests/decompile_all_cli/escapedfill.rs`.
 
 **An indexed array's extent (unlace `arrayextent`, default `on`).** The [0,3]

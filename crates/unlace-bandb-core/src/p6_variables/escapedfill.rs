@@ -224,7 +224,13 @@ fn measure(
 /// Replace the hints over each call-escaped frame object with one byte array.
 #[doc(hidden)]
 pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
-    if space.get_word_size() != 1 {
+    if !fd
+        .get_arch()
+        .unlace_options
+        .get::<crate::escapedfill::EscapedFill>()
+        .0
+        || space.get_word_size() != 1
+    {
         return;
     }
     let Some(types) = fd.get_arch().types_rc() else {
@@ -314,6 +320,16 @@ pub fn coalesce(fd: &Funcdata, state: &mut MapState, space: &Rc<AddrSpace>) {
         taken_end = end;
     }
 }
+
+crate::unlace_flag!(
+    /// (unlace `escapedfill`) Lay one array over a call-escaped frame address. See
+    /// [`crate::escapedfill`].
+    EscapedFill,
+    "escapedfill",
+    "Call-escaped frame array",
+    unset: false,
+    shipped: false
+);
 
 /// The arrays a pass laid out: signed start and end. Kept across `Funcdata::clear` so later
 /// passes keep the first measured layout.

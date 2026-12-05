@@ -105,6 +105,8 @@ build failure. The options it enables:
   typed pointer access instead of `name._<off>_<size>_`), `stackstruct` (an
   address-taken frame record read at several widths is one synthesized
   structure),
+  `escapedfill` (a call-escaped frame address and the slots only stored to after it are one
+  array),
   `calltargettype` (an indirect call's target takes the function-pointer type
   the call states, so the call compiles as C),
   `libcnames` (a local takes the name of the library call it meets:

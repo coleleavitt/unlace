@@ -246,6 +246,11 @@ pub fn unlace_live_value(conf: &Architecture, option: &str) -> Option<Cow<'stati
                 .get::<unlace_decomp::stackstruct::StackStruct>()
                 .0,
         ),
+        "escapedfill" => on_off(
+            conf.unlace_options
+                .get::<unlace_decomp::escapedfill::EscapedFill>()
+                .0,
+        ),
         "globalarrayanchor" => on_off(
             conf.unlace_options
                 .get::<unlace_decomp::globalarrayanchor::GlobalArrayAnchor>()

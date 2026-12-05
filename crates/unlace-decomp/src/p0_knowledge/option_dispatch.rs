@@ -311,6 +311,7 @@ unlace_options! { self, p1;
     "indexaliasguard" => registered!(crate::indexaliasguard::IndexAliasGuard),
     "callarrayextent" => registered!(crate::callarrayextent::CallArrayExtent),
     "stackstruct" => registered!(crate::stackstruct::StackStruct),
+    "escapedfill" => registered!(crate::escapedfill::EscapedFill),
     "arrayextent" => registered!(crate::arrayextent::ArrayExtent),
     "arraysize" => registered!(crate::arraysize::ArraySize),
     "devectorize" => registered!(crate::devectorize::DevectorizeReduction),

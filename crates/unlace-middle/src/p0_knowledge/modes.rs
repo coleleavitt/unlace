@@ -175,6 +175,11 @@ const AGGRESSIVE_OVERRIDES: &[(&str, &str)] = &[
     // hypothesis and its program-wide name renumbers later synthesized
     // structures; 0/675 datatest assertions move with it on.
     ("stackstruct", "on"),
+    // (unlace) Lay one array over a call-escaped frame address and the slots the
+    // function only stores to or reads as what the call defined. Shipped OFF: the
+    // array is a layout hypothesis that overrides the stage pins of the options
+    // that decide the same storage; 0/675 datatest assertions move with it on.
+    ("escapedfill", "on"),
     // (unlace DIV-98) Elide a void function's trailing bare `return;`, the statement
     // the C source it came from does not have. A shipped default; kept so the
     // preset owns it.

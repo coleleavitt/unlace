@@ -1118,6 +1118,7 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
         || !returned_in_a_float_register(data, vn, node)
         || cut_from_a_vector(data, vn)
         || reads_what_a_call_clobbered(data, vn)
+        || !bit_twiddled_float(data, vn)
     {
         return None;
     }
@@ -1125,6 +1126,76 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
         .types()?
         .get_base(size, type_metatype::TYPE_FLOAT)
         .ok()
+}
+
+/// Is `vn` made of float-register inputs, constants and masks read from
+/// constant data, by float operations and by bit operations on the bits
+/// (`xorpd` with a sign mask), with at least one of the bit operations? The
+/// shapes [`float_register_vote`] refuses because an integer op computes with
+/// the value, and none it refuses for a reason of the program around the
+/// function: a call's result, a global another function reads, a pointer
+/// the function also moves integers through, a value that is no input of its.
+fn bit_twiddled_float(data: &Funcdata, vn: VarnodeId) -> bool {
+    let proto = data.get_func_proto();
+    if !proto.has_model() {
+        return false;
+    }
+    let mut todo = vec![vn];
+    let mut seen = std::collections::HashSet::new();
+    let mut bits = false;
+    while let Some(v) = todo.pop() {
+        if !seen.insert(v) {
+            continue;
+        }
+        if seen.len() > 128 {
+            return false;
+        }
+        let Some(node) = data.vbank().get(v) else {
+            return false;
+        };
+        if node.is_constant() {
+            continue;
+        }
+        if node.is_input() {
+            if float_class(data, proto.model().input_opt(), node) {
+                continue;
+            }
+            return false;
+        }
+        let Some(d) = node.get_def() else {
+            return false;
+        };
+        let Some(op) = data.obank().get(d) else {
+            return false;
+        };
+        match op.code() {
+            OpCode::CPUI_INT_XOR
+            | OpCode::CPUI_INT_AND
+            | OpCode::CPUI_INT_OR
+            | OpCode::CPUI_INT_NEGATE => bits = true,
+            OpCode::CPUI_LOAD => {
+                if op
+                    .get_in(1)
+                    .is_some_and(|p| constant_global(data, d, p).is_some())
+                {
+                    continue;
+                }
+                return false;
+            }
+            OpCode::CPUI_COPY
+            | OpCode::CPUI_CAST
+            | OpCode::CPUI_MULTIEQUAL
+            | OpCode::CPUI_PIECE
+            | OpCode::CPUI_SUBPIECE
+            | OpCode::CPUI_INT_ZEXT
+            | OpCode::CPUI_INT_LEFT
+            | OpCode::CPUI_INT_RIGHT => {}
+            code if makes_a_float(code) || reads_a_float(code) => {}
+            _ => return false,
+        }
+        todo.extend((0..op.num_input()).filter_map(|i| op.get_in(i)));
+    }
+    bits
 }
 
 /// Is `vn` the low bytes of a wider register value (`float u2f(unsigned x)`

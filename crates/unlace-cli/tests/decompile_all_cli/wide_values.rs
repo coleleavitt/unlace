@@ -113,8 +113,9 @@ fn run(cc: &str, opt: &str) -> Vec<(String, String)> {
     );
     std::fs::write(&src, SOURCE).unwrap();
     std::fs::write(&drv, DRIVER).unwrap();
+    let level = format!("-{opt}");
     let built = Command::new(cc)
-        .args(["-shared", "-fPIC", "-w", &format!("-{opt}"), "-o"])
+        .args(["-shared", "-fPIC", "-w", level.as_str(), "-o"])
         .arg(&so)
         .arg(&src)
         .output()

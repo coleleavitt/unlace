@@ -1258,6 +1258,19 @@ underlying LOAD's pointer and full byte footprint with the pull's value cover
 therefore does not erase its dependency on an intervening global write.
 
 
+**Frame ranges an unresolved STORE may write (unlace `escapedstores`, always on).** A local whose
+address reaches code (a call argument, a stored pointer) can be written by a STORE through a pointer
+the function reloaded from memory, and nothing in the SSA said so: in `g(&x); x = 10; *p = 1; return x;`
+with `p` aimed at `x` the return read the constant, `return 10`. At the levels below `full`, heritage now
+also guards each such frame range with an `indirect_store` INDIRECT at every live STORE whose pointer
+is not a constant, whose space is the stack space's container and that does not go through the stack
+pointer (`heritage.rs (Heritage::guard_escaped_stores)`). The range must be one a pointer can reach
+(`varmap::AliasChecker`, as `calleeprotostack` asks), and a function spends at most
+`ESCAPED_STORE_BUDGET` (2048) such INDIRECTs. A range no pointer reaches is not guarded, so a local
+whose address never escapes still collapses. `option stackviews` already did this and more (it also
+guards the stores through the stack pointer); this is its narrow part, taken by default.
+Pinned by `crates/unlace-cli/tests/decompile_all_cli/escapedstores.rs`.
+
 At `global` heritage also gives a global the LOAD guard
 (`heritage.rs (Heritage::guard_global_loads)`). Upstream builds load guards only for indexed stack
 accesses, so a pointer LOAD reads no global at all in the SSA: in
@@ -3957,6 +3970,8 @@ NaN whose quieting would be observed keeps its operation. `x + +0.0` is left alo
 turns `-0.0` into `+0.0`, so it is not an identity (the original unlace folded it).
 
 **alloca** (unlace) — `crates/unlace-bandb-base/src/p3_dataflow/alloca.rs (RuleAlloca, RuleAllocaProbe, rewrite_raw)`, group `analysis`, live gate `alloca_calls` (`option alloca`, default on). A dynamic stack allocation becomes `alloca(size)` (builtin `BUILTIN_ALLOCA`, output typed `void *`). At `ActionStart`, before heritage, `sp = sp - reg` (directly, or through the temporary SLEIGH stages it in) becomes `sp = alloca(reg)`, unless the same block loaded the register as a constant: `mov eax,N; call __chkstk; sub rsp,rax` is a fixed frame. Rewriting the raw op gives the stack pointer one definition that later rules cannot duplicate. `RuleAlloca` then takes the size back to the `n` the source wrote when it is the round-up `(n + c) & -a` (`a` from 4 to 64, `c` below 64, also as `>> k << k`, through the zero extension a 32-bit `and` adds) or the stack-clash remainder `(n + c) & (p - a)`. It also rewrites an `INT_ADD` of a stack-pointer value (the entry stack pointer, or an earlier `alloca` result, plus constants) and the negation of a non-constant rounded size, which is how clang computes the new stack pointer in another register first, and it drops the realignment `(alloca(n) + c) & -a` of the result. It leaves that `INT_ADD` alone when its result meets another stack-derived pointer in a `MULTIEQUAL` (`p = n > k ? alloca(n) : buf`), because the frame array `buf` is laid out from the stack arithmetic the merge sees. Under stack-clash protection the page part is taken by a probe loop guarded by `sp == limit`. `RuleAllocaProbe` removes each probe, a store back of the word the same instruction just loaded from the same stack-derived address (`or qword [rsp+0xff8],0`, `xor qword [rsp],0`). A load and a store from two instructions are not a probe: another store can change the slot between them, so the second store restores an earlier value. CPython's `r = []; ...; return r` lost its return value this way, because `STORE_FAST r` pops the slot that `LOAD_FAST r` later pushes back into. It also pins a guard that compares a stack pointer with the loop's limit (an `alloca` result, or the stack pointer less the page part) to the successor that does not test the limit again, which makes the loop unreachable. The stack arguments an i386 caller pushes after the allocation stay unrecovered, as before, because the stack model has one frame base and after the allocation the stack pointer is not that base plus a constant. Exercised by `tests/stages/alloca.toml`.
+
+gcc -O0's stack-clash form differs in two ways, and both are taken. The size is rounded by a division and a multiplication, `(n + 27) / 16 * 16`, and the stack pointer is lowered by `size & 0xfff` after the loop, where the loop took `size & -4096`. A mask `p - 1` of at least `0xfff` is a page remainder (`page_remainder_mask`): the raw rewrite counts a value it masks as rounded, and `unrounded` gives the masked value itself as the size, since the loop and the remainder together allocate it. The probe loop tests at its head, `cmp rsp,rdx; je done`, over a body that only lowers the stack pointer and probes it, so its stack pointer is a merge of the entry pointer and itself less a constant (`loop_stack_pointer`) and the guard `RuleAllocaProbe` pins is the head's own branch: the loop side is the successor whose only successor is the head (`header_loop`), and the other side leaves. Exercised by `crates/unlace-cli/tests/decompile_all_cli/allocaprobe.rs`.
 
 **cancelbytearithmetic** (repipe `cancelling-byte-arithmetic-splits`) —
 `crates/unlace-bandb-base/src/p3_dataflow/cancelbytearithmetic.rs`

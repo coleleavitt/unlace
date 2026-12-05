@@ -4723,6 +4723,34 @@ array at offset 0 (MIPS o32's home area for `a0`..`a3`) or `&Stack00000000`.
 Off, no op is added and the phi keeps the stack pointer's storage name. Stage
 tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 
+### (unlace) `returnaddress` — the return address and the caller's frame pointer
+
+x86 code that asks for its return address loads it from the slot the `call` pushed (`mov rax,[rbp+8]`,
+`mov rax,[rsp]`), and the caller's frame is the incoming `rbp` (`mov rax,[rbp]`, then `[rax+8]` for
+`__builtin_return_address(1)`). Both are inputs nothing in the function writes, so they printed as
+uninitialized locals (`unsigned long v1; return v1;`) and as a read of the register
+(`*(unsigned long *)(v1 + 8)` with `v1` the incoming `rbp`); the recompiled function returned garbage.
+`crates/unlace-bandb-base/src/p6_variables/returnaddress.rs (ActionReturnAddress)`, scheduled after
+`ActionDeadCode` in the main loop, defines an input that is the return address (the stack input flagged
+`return_address`) or the incoming `RBP`/`EBP` of an x86 function by a `__builtin_return_address(0)` or
+`__builtin_frame_address(1)` call (`BUILTIN_RETURN_ADDRESS`, `BUILTIN_FRAME_ADDRESS`, output `void *`)
+at the head of the entry block, and reads that value in its place everywhere but the RETURN's own
+address operand. It acts only when something other than a copy, merge, call carry-over or the RETURN's
+address operand reads the input (`really_read`): the `rbp` a function saves with `push` and restores
+with `pop` is only copied, so an ordinary frame prints as before. A function that prints either builtin
+is marked `noinline` like the `__builtin_dwarf_cfa` ones (`printc/ (PrintC::caller_stack_function)`),
+because inlining would change the frame it names. Pinned by
+`crates/unlace-cli/tests/decompile_all_cli/returnaddress.rs`.
+
+### (unlace) An unmapped frame address spelled from a local
+
+A frame address no local covers printed as `&Stackffffffffffffffd0`, an identifier nothing declares:
+the pointer one past the end of a local array (a loop's end pointer, `while (p != end)`) or the slot of a
+stripped stack-protector canary right after it. `printc/ (PrintC::frame_offset_from_local)` finds the
+declared local whose bytes contain the address or end at it (the one that ends at it first, then the
+one that starts last) and prints `((char *)&v11 + 0xc8)`, which stays right whatever frame the C compiler
+lays out. A location no declared local reaches keeps the `Stack<hex>` leaf.
+
 **User variable directives.** `split`, `map` and `noprop` are in the `--assert` grammar and are stored in a project as verbatim rows, so a project written today keeps its meaning when the stages land. No stage applies them yet: each one is reported on its own row with the reason `parsed, but no engine stage applies it yet`, and the output of the run is unchanged. A directive is never dropped silently.
 
 

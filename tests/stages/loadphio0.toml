@@ -1,0 +1,48 @@
+# unlace loadphi: the same shared dispatch at -O0, where the table is an `INT_ADD`
+# of a constant and the scaled index.
+#
+# gcc -O0 -fPIE -pie of GCC's 20040302-1.c (see loadphi.toml). The address of each
+# table read is `INT_ADD(COPY(table), INT_MULT(index, 8))` when the rule runs, before
+# the constant folds into a pointer, and the table lives in writable `.data`.
+#
+# Stage: P3 simplification (rule loadphi), P2 switchtrim, default options.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x113e', name = 'f' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1129'
+hex = 'f30f1efa554889e5897decc745fcffffffff905dc3f30f1efa554889e54883ec1048897df8bf00000000e8d1ffffff488b45f88b004898488d14c500000000488d05c12e0000488b0402eb2ff30f1efabf00000000e8a6ffffff488345f804488b45f88b004898488d14c500000000488d05912e0000488b040290ffe0f30f1efa90c9c3f30f1efa554889e5488d05542e00004889c7e87affffffb8000000005dc300'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x4030'
+hex = '7511000000000000a611000000000000'
+
+[script]
+commands = [
+    'lo fu f',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'LOADPHIO0 #1: the dispatch is a switch on the loaded index'
+count = 1
+regex = '^ *switch\(v1\) \{'
+
+[[match]]
+name = 'LOADPHIO0 #2: case 0 is the first label, case 1 the second'
+count = 2
+regex = '^ *case [01]:$'
+
+[[match]]
+name = 'LOADPHIO0 #3: the table is not named in the output'
+count = 0
+literal = 'AddrTable'
+

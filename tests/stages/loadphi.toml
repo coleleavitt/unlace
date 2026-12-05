@@ -1,0 +1,60 @@
+# unlace loadphi: the table reads of a shared computed jump move below their merge.
+#
+# gcc -O1 -fPIE -pie of GCC's 20040302-1.c:
+#     void bar(int *pc) { static const void *l[] = {&&lab0, &&end};
+#       foo(0); goto *l[*pc]; lab0: foo(0); pc++; goto *l[*pc]; end: return; }
+# gcc factors the two computed gotos into one `jmp rax`, so the dispatch block
+# merges two loaded label addresses: rax = MULTIEQUAL(*(tab + i1*8), *(tab + i2*8)).
+# The jump-table model then saw only the merged address and printed
+# `switch((unsigned long)AddrTable[v1])` with the labels' link-time addresses as
+# cases, naming an undeclared table that a recompile cannot link. RuleLoadPhi reads
+# the table once, at the head of the dispatch block, from the merged index
+# (`i = MULTIEQUAL(i1, i2); rax = *(tab + i*8)`), so the jump is an ordinary
+# table dispatch whose cases are the table's two indices.
+#
+# Stage: P3 simplification (rule loadphi), P2 switchtrim, default options.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x1136', name = 'f' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x1129'
+hex = 'f30f1efac74424fcffffffffc3f30f1efa55534883ec084889fbbf00000000e8dcffffff486313488d05892c0000488b04d0488d2d7e2c0000eb1af30f1efabf00000000e8b7ffffff4883c304486303488b44c500ffe0f30f1efa4883c4085b5dc3f3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x3de0'
+hex = '64110000000000008011000000000000'
+
+[script]
+commands = [
+    'lo fu f',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'LOADPHI #1: the dispatch is a switch on the loaded index'
+count = 1
+regex = '^ *switch\(v1\) \{'
+
+[[match]]
+name = 'LOADPHI #2: case 0 is the first label, case 1 the second'
+count = 2
+regex = '^ *case [01]:$'
+
+[[match]]
+name = 'LOADPHI #3: the table is not named in the output'
+count = 0
+literal = 'AddrTable'
+
+[[match]]
+name = 'LOADPHI #4: no jump is left a computed call'
+count = 0
+literal = 'jump-as-call'
+

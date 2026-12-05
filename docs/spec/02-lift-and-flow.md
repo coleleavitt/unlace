@@ -3973,7 +3973,11 @@ The smallest-range rule can choose the loaded entry as the switch variable (a 4-
 entry sign-extended is narrower than the index, as in the label-difference tables
 GCC emits for computed `goto` with `&&lab1 - &&lab0`); the range is then opened on
 the earliest value that feeds the table `LOAD` (the index, or the index read from
-memory) instead (`tests/stages/switchtrimindex.toml`, `switchtrimload.toml`). Emulation stops at the first row it
+memory) instead (`tests/stages/switchtrimindex.toml`, `switchtrimload.toml`). When the range
+would start at the table address itself (the smallest range is a stride-8 pointer,
+fewer values than the 64-bit index that scales into it), the start steps back over
+the `PTRADD` / `INT_ADD` / `INT_MULT` / `INT_LEFT` scaling to the index, so rows are
+read at the index values, not at addresses `0..`. Emulation stops at the first row it
 cannot read instead of failing the table, and the sanity check keeps the rows
 before the first one that breaks the table's layout
 (`switchtrim.rs (trimmed_rows)`, IDA's `trim_jtable` stop rules): a row

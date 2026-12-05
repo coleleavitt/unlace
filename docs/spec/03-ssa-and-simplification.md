@@ -5363,6 +5363,39 @@ add-with-carry chains, `CONCAT44(hi - (lo1 < lo2), lo1 - lo2)`), and pairs in
 memory (`CONCAT44(dat_4, dat_0)`).
 
 
+## (unlace) Shared computed jump — `loadphi`, no option
+
+**`crates/unlace-bandb-base/src/p3_dataflow/loadphi.rs (RuleLoadPhi)`, in the
+`analysis` group** (so also in the jump-table partial's rule pool). gcc factors
+the computed gotos of one function (`goto *tab[*p++]`, an interpreter's dispatch)
+into a single `jmp rax` at -O0 and -O1 (`factor_computed_gotos`; -O2 duplicates it
+back). Each path loads its own table entry and the dispatch block merges the
+loaded label addresses: `rax = MULTIEQUAL(*(tab + i1*8), *(tab + i2*8))`. The
+jump-table model then sees only the merged address as the switch variable, and the
+output was `switch((unsigned long)AddrTable00003de0[v1])` with the labels'
+link-time addresses as cases: a recompile cannot link the undeclared table, and
+the case values are not the ones the running (PIE) program holds.
+
+The rule fires on a MULTIEQUAL in a block that ends in `BRANCHIND` reading its
+output (through copies and casts), with one input per predecessor, when each input
+is a `LOAD` that is the last memory operation of a single-exit predecessor, nothing
+else reads the loaded value or its address, and every input reads the same space,
+width, table and element size. The address is `PTRADD(table, index, size)` or,
+before pointer recovery, `INT_ADD(INT_MULT(index, size), table)`; copies of a
+constant table are looked through, and a pointer base that each path spells as its
+own `PTRSUB(0, c)` must be one constant. A new MULTIEQUAL of the indices goes at
+the head of the dispatch block, the address is rebuilt over it, and the old merge
+becomes the single `LOAD` (below the block's other phis). Reading at the head of the
+dispatch block reads exactly what each predecessor read, because the load was the
+last memory operation on its path. The jump is then an ordinary table dispatch
+over the index: `switchtrim` (chapter 02) opens it to `[0, jumptablemax)`, starting
+at the index rather than the scaled table address, and ends it where the table's
+layout ends, so the cases are the table's indices (`case 0:`, `case 1:`).
+Pinned by `tests/stages/loadphi.toml` (gcc -O1) and `loadphio0.toml` (gcc -O0, the
+unfolded `INT_ADD` form, the table in `.data`). Not done: dispatches whose merged
+value is not a direct table load (`goto *(base + off)` with runtime `off`), and
+merges with a non-load input (the other inputs stay a merged jump).
+
 ## (unlace) Program slices — read-only query, no option
 
 `unlace-middle/src/p3_dataflow/programslice.rs` ports the two slice functions of the archived

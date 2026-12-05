@@ -450,6 +450,17 @@ pub fn record(arch: &mut Architecture, entry: &Address, data: &Funcdata) {
                 data.vbank().get(result).and_then(read_storage),
             ),
         };
+        if std::env::var_os("UNLACE_VOIDRET_TRACE").is_some() {
+            let size = data.vbank().get(result).map(|v| v.get_size());
+            let outsize = data.vbank().get(outvn).map(|v| v.get_size());
+            eprintln!(
+                "voidret trace: own={own:?} callee={callee:?} result_size={size:?} out_size={outsize:?} used={used:?} read={read:?} word={:?}",
+                arch.unlace_tables
+                    .get::<crate::voidret::Ledger>()
+                    .words
+                    .get(&callee)
+            );
+        }
         if let Some(used) = used {
             file_use(arch, callee, used);
         }

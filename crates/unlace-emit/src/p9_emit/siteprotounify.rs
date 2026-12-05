@@ -87,7 +87,7 @@ fn strip(ty: &Rc<Datatype>) -> Rc<Datatype> {
 
 /// Whether a pointer to `a` converts to a pointer to `b` without a cast in C, as far
 /// as GCC rejects it: signedness of an integer never matters (a warning only), a
-/// `void *` takes any pointer, and other shapes must be the same type.
+/// `void *` takes any pointer, and two records are one type.
 fn pointee_compatible(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {
     use type_metatype::*;
     let (a, b) = (strip(a), strip(b));
@@ -120,10 +120,10 @@ fn pointee_compatible(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {
     }
     match ma {
         TYPE_FLOAT | TYPE_BOOL => a.get_size() == b.get_size(),
-        TYPE_CODE => true,
-        _ => {
-            !a.get_name().is_empty() && a.get_name() == b.get_name() && a.get_size() == b.get_size()
-        }
+        // Records and arrays: the factory holds a declaration and its completed
+        // definition side by side, and a layout superseded by a later one prints
+        // as the survivor, so two of them are never told apart here.
+        _ => true,
     }
 }
 

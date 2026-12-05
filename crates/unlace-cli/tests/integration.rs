@@ -4,6 +4,8 @@
 mod arcv2_loops;
 #[path = "chip8.rs"]
 mod chip8;
+#[path = "dwarf_ondemand_names.rs"]
+mod dwarf_ondemand_names;
 mod common;
 #[path = "evm.rs"]
 mod evm;

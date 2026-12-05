@@ -9,7 +9,9 @@
 //! as roots. The edges are the references a type mapper follows (`DW_AT_type`,
 //! `DW_AT_specification`/`DW_AT_abstract_origin`, `DW_AT_discr`) plus the DIE-tree
 //! children. The walk is iterative, so a deep or cyclic type chain in a hostile file
-//! cannot exhaust the stack. The option is off by default; the filter in the DWARF
+//! cannot exhaust the stack. Each reachable DIE also keeps its ancestors (the namespace,
+//! class and impl DIEs that qualify its name), but not their other children: a filtered
+//! import must name a function `ns::Class::method` as the eager one does. The option is off by default; the filter in the DWARF
 //! pass only runs when it is on.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -53,7 +55,17 @@ fn walk(dies: &BTreeMap<usize, DieSnap>, is_seed: impl Fn(&DieSnap) -> bool) -> 
         stack.extend(die.discr_ref);
         stack.extend(die.children.iter().copied());
     }
-    seen
+    let mut kept = seen.clone();
+    for off in &seen {
+        let mut parent = dies.get(off).and_then(|d| d.parent);
+        while let Some(p) = parent {
+            if !kept.insert(p) {
+                break;
+            }
+            parent = dies.get(&p).and_then(|d| d.parent);
+        }
+    }
+    kept
 }
 
 /// A root: a defined (not declaration-only) subprogram, or a CU-level variable
@@ -79,6 +91,7 @@ pub(super) fn reachable_offsets(unit: &gimli::Unit<Reader<'_>>) -> BTreeSet<usiz
     let mut roots = Vec::new();
     let mut edges: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let mut parents: Vec<(usize, isize)> = Vec::new();
+    let mut parent_of: BTreeMap<usize, usize> = BTreeMap::new();
     let mut cursor = unit.entries();
     while let Ok(Some(entry)) = cursor.next_dfs() {
         let off = entry.offset().0;
@@ -92,6 +105,7 @@ pub(super) fn reachable_offsets(unit: &gimli::Unit<Reader<'_>>) -> BTreeSet<usiz
         }
         if let Some(&(parent, _)) = parents.last() {
             edges.entry(parent).or_default().push(off);
+            parent_of.insert(off, parent);
         }
         let tag = entry.tag();
         let declaration = matches!(
@@ -130,7 +144,17 @@ pub(super) fn reachable_offsets(unit: &gimli::Unit<Reader<'_>>) -> BTreeSet<usiz
             stack.extend(next.iter().copied());
         }
     }
-    seen
+    let mut kept = seen.clone();
+    for off in &seen {
+        let mut parent = parent_of.get(off).copied();
+        while let Some(p) = parent {
+            if !kept.insert(p) {
+                break;
+            }
+            parent = parent_of.get(&p).copied();
+        }
+    }
+    kept
 }
 
 #[cfg(test)]

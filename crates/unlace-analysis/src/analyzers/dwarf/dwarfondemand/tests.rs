@@ -58,3 +58,30 @@ fn a_type_cycle_terminates() {
     dies.insert(2, ptr);
     assert_eq!(reachable_from_definitions(&dies), BTreeSet::from([1, 2]));
 }
+
+#[test]
+fn a_reachable_die_keeps_its_ancestors_but_not_their_other_children() {
+    let mut dies = BTreeMap::new();
+    let mut namespace = die(gimli::DW_TAG_namespace, 1);
+    namespace.children = vec![2, 5];
+    dies.insert(1, namespace);
+    let mut class = die(gimli::DW_TAG_class_type, 2);
+    class.parent = Some(1);
+    class.children = vec![3, 4];
+    dies.insert(2, class);
+    let mut method = die(gimli::DW_TAG_subprogram, 3);
+    method.low_pc = Some(0x1000);
+    method.parent = Some(2);
+    dies.insert(3, method);
+    let mut other_declaration = die(gimli::DW_TAG_subprogram, 3);
+    other_declaration.declaration = true;
+    other_declaration.parent = Some(2);
+    dies.insert(4, other_declaration);
+    let mut other_class = die(gimli::DW_TAG_class_type, 2);
+    other_class.parent = Some(1);
+    dies.insert(5, other_class);
+    assert_eq!(
+        reachable_from_definitions(&dies),
+        BTreeSet::from([1, 2, 3])
+    );
+}

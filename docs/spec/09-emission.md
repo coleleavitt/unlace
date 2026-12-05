@@ -2755,8 +2755,12 @@ C output a cast to or from one converts nothing at that width: `(long)(undefined
 zero-extends eight bytes of `x`, where the lifted `SEXT78(SUB87(x,1)) >> 0x37` takes the sign of
 bit 55. In C, `op_int_zext_ir` and `op_int_sext_ir` print an extension whose operand has such a
 size as the `ZEXTab`/`SEXTab` helper macro, which reads its operand at its own width, and
-`op_subpiece_ir` prints a SUBPIECE whose output has such a size as `SUBab` unless a `CONCATab`
-reads it (the macro masks its operands itself, and the stage corpus pins that short form).
+`op_subpiece_ir` prints a SUBPIECE whose output has such a size as `SUBab` where an arithmetic,
+bitwise, shift or comparison op reads it (`reads_arithmetic_operand`). A value that is stored,
+passed, extended or joined keeps the cast: a `CONCATab` masks its operands itself (the stage
+corpus pins that short form), and an assignment to an `undefined7` global writes eight bytes
+whichever way the value is spelled, so masking it would zero the byte the program stored past
+the seventh (gcc torture `memset-2` `reset`).
 
 (unlace) A ten-byte x87 `long double` and the `undefined10` that holds its bits are one value in
 two types, so a CAST or COPY between them (`bitcast.rs` `storage_transfer`, size 10) prints as

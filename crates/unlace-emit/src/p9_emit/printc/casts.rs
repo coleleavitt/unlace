@@ -764,8 +764,12 @@ impl PrintC {
             return;
         }
         // (unlace) A truncation to a size no C integer has is not a cast: `undefined7`
-        // is the 8-byte integer, so `(undefined7)x` keeps the byte above. `SUBab` masks.
-        // A `CONCATab` operand is masked by the macro itself and keeps the short form.
+        // is the 8-byte integer, so `(undefined7)x` keeps the byte above. `SUBab` masks it
+        // where an arithmetic, bitwise, shift or comparison operand reads the value. A value
+        // that is only stored, passed, extended (`ZEXTab`/`SEXTab` read their operand at its
+        // own width) or joined (`CONCATab` masks its operands) keeps the cast: an assignment
+        // to an `undefined7` global writes eight bytes whichever way the value is spelled, and
+        // the byte past the seventh is then the one the program stored there.
         if self.out_lang == crate::lang::OutLang::C
             && fd
                 .obank()
@@ -773,9 +777,9 @@ impl PrintC {
                 .and_then(|operation| operation.get_out())
                 .and_then(|out| fd.vbank().get(out))
                 .is_some_and(|out| widened_typedef_size(out.get_size()))
-            && !read_op
+            && read_op
                 .and_then(|read| fd.obank().get(read))
-                .is_some_and(|read| read.code() == OpCode::CPUI_PIECE)
+                .is_some_and(|read| reads_arithmetic_operand(read.code()))
         {
             return self.op_func_ir(fd, arch, op);
         }
@@ -1298,4 +1302,29 @@ impl PrintC {
 /// `undefined5` to `undefined7`, `undefined9` to `undefined15`)?
 pub(super) fn widened_typedef_size(size: int4) -> bool {
     matches!(size, 3 | 5..=7 | 9..=15)
+}
+
+/// Does an operation of this code compute with the bits of its operands, so that a byte
+/// a truncation left above the value's size changes its result?
+fn reads_arithmetic_operand(code: OpCode) -> bool {
+    matches!(
+        code,
+        OpCode::CPUI_INT_AND
+            | OpCode::CPUI_INT_OR
+            | OpCode::CPUI_INT_XOR
+            | OpCode::CPUI_INT_NEGATE
+            | OpCode::CPUI_INT_2COMP
+            | OpCode::CPUI_INT_ADD
+            | OpCode::CPUI_INT_SUB
+            | OpCode::CPUI_INT_MULT
+            | OpCode::CPUI_INT_LEFT
+            | OpCode::CPUI_INT_RIGHT
+            | OpCode::CPUI_INT_SRIGHT
+            | OpCode::CPUI_INT_EQUAL
+            | OpCode::CPUI_INT_NOTEQUAL
+            | OpCode::CPUI_INT_LESS
+            | OpCode::CPUI_INT_LESSEQUAL
+            | OpCode::CPUI_INT_SLESS
+            | OpCode::CPUI_INT_SLESSEQUAL
+    )
 }

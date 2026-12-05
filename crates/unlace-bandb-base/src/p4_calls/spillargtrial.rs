@@ -301,6 +301,30 @@ fn has_later_reload(
     false
 }
 
+/// Is `vn` a value in an SSE argument register of an x86-64 function's model?
+/// Spill tolerance is on for those whatever the option says: a double in
+/// `xmm2` stored to the frame and reloaded after the call is the argument and
+/// live across the call, which `movsd %xmm2,8(%rsp)` beside `call` shows in
+/// Perlin's `noise` where the call printed with its third argument gone.
+fn sse_argument_register(data: &Funcdata, vn: VarnodeId) -> bool {
+    use crate::dtype::type_class;
+    if !data.get_arch().x86_64_image {
+        return false;
+    }
+    let Some(v) = data.vbank().get(vn) else {
+        return false;
+    };
+    let proto = data.get_func_proto();
+    if !proto.has_model() {
+        return false;
+    }
+    let Some(list) = proto.model().input_opt() else {
+        return false;
+    };
+    list.find_entry(v.get_addr(), v.get_size(), true)
+        .is_some_and(|i| list.get_entry()[i].get_type() == type_class::TYPECLASS_FLOAT)
+}
+
 /// Should `only_op_use` tolerate this `CPUI_STORE` descendant of a trial Varnode?
 ///
 /// True only when the store writes `vn`'s own value (operand 2, never the
@@ -312,6 +336,11 @@ pub fn store_is_caller_save_spill(data: &Funcdata, store_op: OpId, vn: VarnodeId
         .unlace_options
         .get::<crate::spillargtrial::SpillArgTrial>()
         .0;
+    let level = if level <= LEVEL_OFF && sse_argument_register(data, vn) {
+        LEVEL_RELOAD
+    } else {
+        level
+    };
     if level <= LEVEL_OFF {
         return false;
     }

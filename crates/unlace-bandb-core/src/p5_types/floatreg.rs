@@ -1094,6 +1094,37 @@ fn call_returns_a_float(data: &Funcdata, op: crate::context::OpId) -> bool {
     }
 }
 
+/// (unlace) A value an x86-64 function returns in an SSE register is a float of
+/// its width in the last say over every other vote, as [`abi_float_input`]
+/// types its parameters: C returns an integer in `rax`, so a function that
+/// hands back `xmm0` returns a `float` or `double` whatever its body did to the
+/// bits on the way. `double dp_neg(double a) { return -a; }` is `xorpd` with the
+/// sign mask, and the integer `xor` printed `unsigned long dp_neg(unsigned long
+/// a0)`, returning in `rax` what the callers read in `xmm0`. The bit ops then
+/// read the float's bits, which the cast printer spells as a reinterpretation.
+/// A vector, a function's own input (its callers type it) and a declared type
+/// keep theirs, and a function whose callers withdrew the float return
+/// ([`returned_in_a_float_register`]) keeps the integer.
+#[doc(hidden)]
+pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Option<Rc<Datatype>> {
+    let node = data.vbank().get(vn)?;
+    let size = node.get_size();
+    if !data.get_arch().x86_64_image
+        || !matches!(size, 4 | 8)
+        || node.is_type_lock()
+        || node.is_input()
+        || ct.get_metatype() == type_metatype::TYPE_FLOAT
+        || crate::vectorvote::is_named_opaque(ct)
+        || !returned_in_a_float_register(data, vn, node)
+    {
+        return None;
+    }
+    data.get_arch()
+        .types()?
+        .get_base(size, type_metatype::TYPE_FLOAT)
+        .ok()
+}
+
 /// (unlace) A value an x86-64 call leaves in an SSE register is a float of its
 /// width, as [`abi_float_input`] types the function's own and
 /// [`abi_float_argument`] its arguments: `mulsd %xmm0,%xmm0; ret` called as

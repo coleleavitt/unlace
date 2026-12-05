@@ -1124,6 +1124,7 @@ fn build_localtypes(data: &mut Funcdata) {
                 .unwrap_or(ct);
             crate::floatreg::abi_float_input(data, vn, &ct)
                 .or_else(|| crate::floatreg::abi_float_argument(data, vn, &ct))
+                .or_else(|| crate::floatreg::abi_float_output(data, vn, &ct))
                 .unwrap_or(ct)
         };
         let ct = if from_seed {

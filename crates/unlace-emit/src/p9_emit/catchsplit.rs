@@ -295,6 +295,14 @@ pub fn split_pad_leaf(
     leaf: BlockId,
 ) -> Option<(Vec<CatchArm>, Option<BlockId>, BlockId)> {
     let sb = fd.sblocks_ref();
+    if std::env::var_os("UNLACE_CATCHSPLIT_DEBUG").is_some() {
+        let up = |b: BlockId| sb.block(b).get_parent();
+        let ty = |b: Option<BlockId>| b.map(|b| format!("{:?}/{}", sb.block(b).get_type(), sb.block(b).get_size()));
+        let l1 = up(leaf);
+        let l2 = l1.and_then(up);
+        let l3 = l2.and_then(up);
+        eprintln!("pad leaf parents: {:?} {:?} {:?} {:?}", ty(Some(leaf)), ty(l1), ty(l2), ty(l3));
+    }
     if sb.block(leaf).get_type() != BlockType::Copy {
         return None;
     }

@@ -53,6 +53,7 @@ mod truthreturn;
 mod valisttype;
 mod varargsavedefault;
 mod watchdog;
+mod wide_values;
 mod widestringread;
 mod xmmscalarreturn;
 

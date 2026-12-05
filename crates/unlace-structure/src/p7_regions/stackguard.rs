@@ -564,6 +564,175 @@ fn block_has_call(bb: BlockId, data: &Funcdata) -> bool {
     false
 }
 
+/// Is `op` a canary compare: an equality test whose two operands both derive
+/// from a canary LOAD?  Such a compare belongs to a check a later pass strips.
+fn is_canary_compare_op(op: OpId, data: &Funcdata) -> bool {
+    let Some(o) = data.obank().get(op) else {
+        return false;
+    };
+    if !matches!(o.code(), OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL) {
+        return false;
+    }
+    let (Some(a), Some(b)) = (o.get_in(0), o.get_in(1)) else {
+        return false;
+    };
+    derives_from_canary_load(a, CANARY_WALK_DEPTH, &mut BTreeSet::new(), data)
+        && derives_from_canary_load(b, CANARY_WALK_DEPTH, &mut BTreeSet::new(), data)
+}
+
+/// Does the value `vn` pass through `op` unchanged (a copy, a cast, an extension,
+/// the low piece, a call's carry-over, a merge)?  Returns the op's output.
+fn carries_value(
+    op: OpId,
+    vn: VarnodeId,
+    data: &Funcdata,
+    known: Option<&BTreeSet<VarnodeId>>,
+) -> Option<VarnodeId> {
+    let o = data.obank().get(op)?;
+    let carries = match o.code() {
+        OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT => true,
+        OpCode::CPUI_INDIRECT => o.get_in(0) == Some(vn),
+        // A merge carries the canary only when every path does: a merge with
+        // another value (a loop variable that shares the register) holds data.
+        OpCode::CPUI_MULTIEQUAL => known.is_none_or(|known| {
+            (0..o.num_input()).all(|i| o.get_in(i).is_some_and(|x| x == vn || known.contains(&x)))
+        }),
+        OpCode::CPUI_SUBPIECE => data
+            .vbank()
+            .get(o.get_in(1)?)
+            .is_some_and(|c| c.is_constant() && c.get_offset() == 0),
+        _ => false,
+    };
+    if carries { o.get_out() } else { None }
+}
+
+/// The operations that use a canary value for something other than carrying it
+/// on or comparing it: `(op, slot)` pairs, from every canary LOAD in `loads`.
+fn canary_leaks(loads: &[OpId], data: &Funcdata) -> Vec<(OpId, int4, VarnodeId)> {
+    let mut seen: BTreeSet<VarnodeId> = BTreeSet::new();
+    let mut work: Vec<VarnodeId> = loads
+        .iter()
+        .filter_map(|l| data.obank().get(*l).and_then(|o| o.get_out()))
+        .collect();
+    let mut leaks = Vec::new();
+    while let Some(vn) = work.pop() {
+        if !seen.insert(vn) {
+            continue;
+        }
+        let Some(v) = data.vbank().get(vn) else {
+            continue;
+        };
+        let readers: Vec<OpId> = v.descend_iter().collect();
+        for r in readers {
+            if let Some(out) = carries_value(r, vn, data, Some(&seen)) {
+                work.push(out);
+                continue;
+            }
+            let Some(o) = data.obank().get(r) else {
+                continue;
+            };
+            if o.code() == OpCode::CPUI_MULTIEQUAL {
+                continue;
+            }
+            if o.is_dead()
+                || matches!(o.code(), OpCode::CPUI_CBRANCH | OpCode::CPUI_LOAD | OpCode::CPUI_STORE)
+                || is_canary_compare_op(r, data)
+            {
+                continue;
+            }
+            for slot in 0..o.num_input() {
+                if o.get_in(slot) == Some(vn) {
+                    leaks.push((r, slot, vn));
+                }
+            }
+        }
+    }
+    leaks
+}
+
+/// Replace the canary value in every use that is not a canary check or a carry:
+/// the bytes of a register the canary was loaded into and a narrower value later
+/// overwrote (clang -O0 returns a `char` in the register the reload used), which the
+/// C would otherwise print as a read of the thread pointer.  The bytes are
+/// unspecified, so zero stands for them.
+fn zero_canary_leaks(loads: &[OpId], data: &mut Funcdata) {
+    for (op, slot, vn) in canary_leaks(loads, data) {
+        let Some(size) = data.vbank().get(vn).map(|v| v.get_size()) else {
+            continue;
+        };
+        let zero = data.new_constant(size, 0);
+        let _ = data.op_set_input(op, zero, slot);
+    }
+}
+
+/// Every operation that loads the canary from the thread pointer.
+fn fs_canary_loads(data: &Funcdata) -> Vec<OpId> {
+    data.obank()
+        .iter_alive()
+        .filter(|op| {
+            data.obank().get(*op).is_some_and(|o| {
+                o.code() == OpCode::CPUI_LOAD && o.get_in(1).is_some_and(|p| ptr_is_fs_canary(p, data))
+            })
+        })
+        .collect()
+}
+
+/// Release the frame slot of an entry-side canary init when no check reads it
+/// back: the function ends in a call that does not return, so no epilogue
+/// compares the canary and nothing strips the init. Returns whether it changed
+/// anything.
+fn release_unread_canary_inits(data: &mut Funcdata) -> bool {
+    let loads = fs_canary_loads(data);
+    if loads.is_empty() {
+        return false;
+    }
+    let mut changed = false;
+    for load in loads {
+        if value_is_compared(load, data) {
+            continue;
+        }
+        let mut slots: Vec<(Address, int4)> = Vec::new();
+        collect_value_slots(&[load], data, &mut slots);
+        let forced = slots.iter().any(|(addr, size)| {
+            data.vbank()
+                .iter_loc_size_addr(*size, addr)
+                .any(|vn| data.vbank().get(vn).is_some_and(|v| v.is_addr_force()))
+        });
+        if forced {
+            release_canary_slots(data, &slots);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Does a compare or a branch read the canary value `load` produced, however
+/// it is carried?
+fn value_is_compared(load: OpId, data: &Funcdata) -> bool {
+    let mut seen: BTreeSet<VarnodeId> = BTreeSet::new();
+    let mut work: Vec<VarnodeId> = data
+        .obank()
+        .get(load)
+        .and_then(|o| o.get_out())
+        .into_iter()
+        .collect();
+    while let Some(vn) = work.pop() {
+        if !seen.insert(vn) {
+            continue;
+        }
+        let Some(v) = data.vbank().get(vn) else {
+            continue;
+        };
+        for r in v.descend_iter() {
+            match carries_value(r, vn, data, None) {
+                Some(out) => work.push(out),
+                None => return true,
+            }
+        }
+    }
+    false
+}
+
 /// (unlace) Strip a glibc `-fstack-protector` canary epilogue
 /// (C++ `ActionStripStackGuard`, `unlace_stackguard.hh:59`).
 ///
@@ -747,9 +916,14 @@ impl Action for ActionStripStackGuard {
             // angr `statements.pop(stmt_idx)` step) so the following
             // ActionDeadCode collects it with the compare/reload residue.
             release_canary_slots(data, &slots);
+            zero_canary_leaks(&loads, data);
             self.base.count += 1;
             // One canary per apply; the fullloop re-invokes and self-gates (the
             // compare/handler are gone on the next pass).
+            return 1;
+        }
+        if release_unread_canary_inits(data) {
+            self.base.count += 1;
             return 1;
         }
         0

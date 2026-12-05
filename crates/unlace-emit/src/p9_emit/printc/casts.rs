@@ -210,9 +210,7 @@ impl PrintC {
                     .and_then(|d| fd.obank().get(d))
                     .map(|d| d.code());
                 // A load through a pointer to the array, or the global array's own name.
-                def == Some(OpCode::CPUI_LOAD)
-                    || fd.vbank().get(vn).is_some_and(|v| v.is_persist())
-                        && matches!(def, None | Some(OpCode::CPUI_COPY))
+                def == Some(OpCode::CPUI_LOAD) || fd.vbank().get(vn).is_some_and(|v| v.is_persist())
             }
     }
 

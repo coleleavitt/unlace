@@ -14,14 +14,17 @@ use unlace_console::ifaceterm::ConsoleCommands;
 use unlace_testkit::repo_root;
 
 fn program(options: &[(&str, &str)]) -> ConsoleProgram {
-    let root = repo_root();
-    let spec_roots = vec![root.join("specs").to_str().unwrap().to_string()];
-    let path = root
+    let path = repo_root()
         .join("crates/unlace-analysis/tests/fixtures/pdb_types_x86_64.exe")
         .to_str()
         .expect("UTF-8 fixture path")
         .to_string();
-    let mut prog = bootstrap_from_object(&path, "", &spec_roots)
+    program_at(&path, options)
+}
+
+fn program_at(path: &str, options: &[(&str, &str)]) -> ConsoleProgram {
+    let spec_roots = vec![repo_root().join("specs").to_str().unwrap().to_string()];
+    let mut prog = bootstrap_from_object(path, "", &spec_roots)
         .expect("bootstrap fixture with built processor specs");
     for (name, value) in options {
         prog.arch_mut()
@@ -34,7 +37,10 @@ fn program(options: &[(&str, &str)]) -> ConsoleProgram {
 }
 
 fn decompile(func: &str, options: &[(&str, &str)]) -> String {
-    let prog = program(options);
+    decompile_program(program(options), func)
+}
+
+fn decompile_program(prog: ConsoleProgram, func: &str) -> String {
     let cmds: Vec<String> = [
         format!("load function {func}"),
         "decompile".into(),
@@ -89,4 +95,52 @@ fn pdblines_comments_the_body() {
     assert!(!off.contains("pdb_types.cpp:"), "got:\n{off}");
     let on = decompile("rect_area", &[("pdblines", "on")]);
     assert!(on.contains("pdb_types.cpp:"), "got:\n{on}");
+}
+
+/// A directory holding the fixture image and its `.pdb`, plus the sibling pair
+/// when `with_sibling`: the same source built with `geo` renamed `lay`, `Rect`
+/// `Frame` and `Point` `Pos`, so each struct has the layout of the image's under
+/// another name. Returns the image's path in it.
+fn image_dir(tag: &str, with_sibling: bool) -> String {
+    let fixtures = repo_root().join("crates/unlace-analysis/tests/fixtures");
+    let dir = crate::common::scratch_file(tag, "d");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut names = vec!["pdb_types_x86_64.exe", "pdb_types_x86_64.pdb"];
+    if with_sibling {
+        names.extend(["pdb_types_sibling_x86_64.exe", "pdb_types_sibling_x86_64.pdb"]);
+    }
+    for name in names {
+        std::fs::copy(fixtures.join(name), dir.join(name)).unwrap();
+    }
+    dir.join("pdb_types_x86_64.exe").to_str().unwrap().to_string()
+}
+
+/// `pdbunify` renames the image's structs to the name a sibling PE's PDB gives
+/// the same layout: `rect_area` takes the sibling's `lay::Frame *`, not `geo::Rect *`.
+#[test]
+fn pdbunify_names_an_image_struct_after_its_sibling() {
+    let path = image_dir("pdbunify-sibling", true);
+    let decompile_with = |options: &[(&str, &str)]| {
+        decompile_program(program_at(&path, options), "rect_area")
+    };
+    let off = decompile_with(&[("pdbtypes", "on")]);
+    assert!(off.contains("geo::Rect *r"), "off keeps the image's name:\n{off}");
+    let on = decompile_with(&[("pdbtypes", "on"), ("pdbunify", "on")]);
+    assert!(on.contains("lay::Frame *r"), "on takes the sibling's name:\n{on}");
+    assert!(!on.contains("geo::Rect"), "{on}");
+    assert!(
+        on.contains("(r->extent).x - (r->origin).x"),
+        "only the name moves, the layout and member names do not:\n{on}"
+    );
+}
+
+/// With no sibling beside the image there is nothing to take a name from.
+#[test]
+fn pdbunify_without_a_sibling_changes_nothing() {
+    let path = image_dir("pdbunify-alone", false);
+    let alone = decompile_program(
+        program_at(&path, &[("pdbtypes", "on"), ("pdbunify", "on")]),
+        "rect_area",
+    );
+    assert!(alone.contains("geo::Rect *r"), "{alone}");
 }

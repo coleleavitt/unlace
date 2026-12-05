@@ -2635,6 +2635,20 @@ is vendored) holds one struct of bitfields: TPI `0x1002` forward-references `Fla
 `0x1006` is its field list (`a:3`, `b:5` in an `unsigned` at 0, `c:9` in an
 `unsigned short` at 4, `d` at 8, 12 bytes).
 
+`pdb_types_sibling_x86_64.exe`/`.pdb` (`pdbunify` end-to-end test, `crates/unlace-console/tests/verify_pdbtypes.rs`) are
+the same source with every type renamed, so each struct has the layout of the image's under another name
+(`geo::Rect` is `lay::Frame`, `Point` is `Pos`, `Shape` is `Body`, `Square` is `Cube`). clang 18 clang-cl needs
+`/Zc:sizedDealloc` for the sized `operator delete` the source defines:
+
+```sh
+clang-cl --target=x86_64-pc-windows-msvc /Od /Z7 /GS- /GR- /EHs-c- /Brepro -fno-builtin /Zc:sizedDealloc \
+    -ffile-compilation-dir=. -Dgeo=lay -DRect=Frame -DPoint=Pos -DShape=Body -DSquare=Cube \
+    /c pdb_types.cpp /Fopdb_types_sibling_x86_64.obj
+lld-link /Brepro /pdbsourcepath:C:\\src /entry:mainCRTStartup /subsystem:console /nodefaultlib /debug \
+    /pdbaltpath:pdb_types_sibling_x86_64.pdb /out:pdb_types_sibling_x86_64.exe \
+    /pdb:pdb_types_sibling_x86_64.pdb pdb_types_sibling_x86_64.obj
+```
+
 Pinned (`llvm-pdbutil dump --types --symbols`): x64 ImageBase `0x140000000`,
 `rect_area` at `0x140001020`; TPI `0x1002` is the forward reference to
 `geo::Rect` (32 bytes), `0x1008` `geo::Color`, `0x1009` `geo::Word`, `0x1016`

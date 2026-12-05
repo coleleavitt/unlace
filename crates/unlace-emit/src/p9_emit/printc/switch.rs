@@ -261,6 +261,18 @@ impl PrintC {
                 jt.get_indirect_op()
                     .and_then(|op| native_switch_label_signedness(fd, arch, op, text_signed)),
             );
+            if let Some(op) = jt.get_indirect_op()
+                && let Some(vid) = fd.obank().get(op).and_then(|o| o.get_in(0))
+            {
+                let declared = switch_variable_type(fd, arch, op);
+                let vt = fd.vbank().get(vid).map(|v| v.get_type_read_facing(op).clone());
+                eprintln!(
+                    "switchlabel: selector vn {:?} declared {:?} read-facing {:?}",
+                    fd.vbank().get(vid).map(|v| (v.get_size(), v.get_def().is_some())),
+                    declared.map(|t| (t.get_metatype(), t.get_size(), t.is_char_print())),
+                    vt.map(|t| (t.get_metatype(), t.get_size(), t.is_char_print())),
+                );
+            }
         }
         (sz, mask, signed)
     }

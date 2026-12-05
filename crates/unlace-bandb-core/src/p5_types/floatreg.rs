@@ -1116,6 +1116,8 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
         || ct.get_metatype() == type_metatype::TYPE_FLOAT
         || crate::vectorvote::is_named_opaque(ct)
         || !returned_in_a_float_register(data, vn, node)
+        || cut_from_a_vector(data, vn)
+        || reads_what_a_call_clobbered(data, vn)
     {
         return None;
     }
@@ -1123,6 +1125,53 @@ pub fn abi_float_output(data: &Funcdata, vn: VarnodeId, ct: &Rc<Datatype>) -> Op
         .types()?
         .get_base(size, type_metatype::TYPE_FLOAT)
         .ok()
+}
+
+/// Is `vn` the low bytes of a wider register value (`float u2f(unsigned x)`
+/// returns `SUB168(xmm0, 0)`)? An integer-typed cut prints as the macro, which
+/// C would convert by value to the float it is returned as.
+fn cut_from_a_vector(data: &Funcdata, vn: VarnodeId) -> bool {
+    data.vbank()
+        .get(vn)
+        .and_then(|n| n.get_def())
+        .and_then(|d| data.obank().get(d))
+        .is_some_and(|o| {
+            o.code() == OpCode::CPUI_SUBPIECE
+                && o.get_in(0)
+                    .and_then(|i| data.vbank().get(i))
+                    .is_some_and(|i| i.get_size() > 8)
+        })
+}
+
+/// Is `vn` computed from a register a call may have written, which the call's
+/// recovery gave no output (`_Complex float bar(double x) { return foo(x); }`
+/// hands on `foo`'s `xmm0`, read in pieces)? The pieces are uninitialised
+/// locals as C reads them, and returned as the float they stay in `xmm0`
+/// whatever the function says, where a float returned from them is garbage.
+fn reads_what_a_call_clobbered(data: &Funcdata, vn: VarnodeId) -> bool {
+    let mut todo = vec![vn];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(v) = todo.pop() {
+        if !seen.insert(v) {
+            continue;
+        }
+        if seen.len() > 96 {
+            return false;
+        }
+        let Some(op) = data
+            .vbank()
+            .get(v)
+            .and_then(|n| n.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            continue;
+        };
+        if op.code() == OpCode::CPUI_INDIRECT && op.is_indirect_creation() {
+            return true;
+        }
+        todo.extend((0..op.num_input()).filter_map(|i| op.get_in(i)));
+    }
+    false
 }
 
 /// (unlace) A value an x86-64 call leaves in an SSE register is a float of its

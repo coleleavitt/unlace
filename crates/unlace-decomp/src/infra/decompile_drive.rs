@@ -4050,7 +4050,8 @@ pub fn extract_global_objects(arch: &Architecture) -> Vec<GlobalInfo> {
         .iter()
         .map(|(&address, m)| info(address, &m.decl_type, m.unknown, false, m.array, false))
         .collect();
-    for (address, ty, elem) in plan.direct_objects() {
+    let printed = |vn| print.varnode_printed(vn);
+    for (address, ty, elem) in plan.printed_direct_objects(&printed) {
         let g = info(address, ty, false, true, false, elem);
         if !out.contains(&g) {
             out.push(g);

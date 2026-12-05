@@ -82,6 +82,8 @@ pub struct Minted {
 /// A direct access this function makes to global storage.
 #[derive(Debug, Clone)]
 struct Direct {
+    /// The varnode the access reads or writes.
+    vn: VarnodeId,
     start: u64,
     size: u64,
     ty: Rc<Datatype>,
@@ -315,6 +317,7 @@ pub fn plan(fd: &Funcdata, arch: &Architecture, on: bool, is_c: bool) -> Plan {
                 );
             }
             direct.push(Direct {
+                vn,
                 start: v.get_offset(),
                 size: v.get_size().max(1) as u64,
                 ty: Rc::clone(v.get_type()),
@@ -1008,11 +1011,33 @@ impl Plan {
     /// The unnamed program data this function reads or writes directly, by
     /// start and type: the `dat_<addr>` it prints that are not addresses taken.
     pub fn direct_objects(&self) -> impl Iterator<Item = (u64, &Rc<Datatype>, bool)> + '_ {
-        self.direct
-            .iter()
-            .filter(|d| {
-                d.unnamed && self.widened(d.start, d.size).is_none() && !self.typed_elsewhere(d)
-            })
+        self.declared_directs().map(|d| (d.start, &d.ty, d.elem))
+    }
+
+    fn declared_directs(&self) -> impl Iterator<Item = &Direct> + '_ {
+        self.direct.iter().filter(|d| {
+            d.unnamed && self.widened(d.start, d.size).is_none() && !self.typed_elsewhere(d)
+        })
+    }
+
+    /// [`Self::direct_objects`] as the body's C printed them: the plan sees every varnode
+    /// at the address (the copy a call carries along, a value no statement prints, the
+    /// phi a loop merges), and each has the type its own producer gave it, so one global
+    /// the C names once looked like an object read at two types, which no header can
+    /// declare. Where `printed` says the C spelled at least one access at a start, only
+    /// those accesses declare it; a start none of whose accesses is known to be printed
+    /// keeps all of them.
+    pub fn printed_direct_objects<'a>(
+        &'a self,
+        printed: &'a dyn Fn(VarnodeId) -> bool,
+    ) -> impl Iterator<Item = (u64, &'a Rc<Datatype>, bool)> + 'a {
+        let seen: HashSet<u64> = self
+            .declared_directs()
+            .filter(|d| !d.elem && printed(d.vn))
+            .map(|d| d.start)
+            .collect();
+        self.declared_directs()
+            .filter(move |d| d.elem || !seen.contains(&d.start) || printed(d.vn))
             .map(|d| (d.start, &d.ty, d.elem))
     }
 

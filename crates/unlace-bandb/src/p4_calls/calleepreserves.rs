@@ -155,18 +155,11 @@ pub fn callee_preserves_range(
         return false;
     };
     if !w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size) {
-        if std::env::var_os("W2DBG").is_some() && entry == data.get_address() {
-            eprintln!("[w2dbg] preserves self: not untouched complete={} addr={:?}", w.is_complete(), addr.get_offset());
-        }
         return false;
     }
-    let r = body_departs_from_convention(data, fc, w)
+    body_departs_from_convention(data, fc, w)
         || crate::calleescratchbody::scratch_body_is_a_body(data, w)
-        || crate::calleeiparead::caller_relies_on(data, fc, w, addr, size);
-    if std::env::var_os("W2DBG").is_some() && entry == data.get_address() {
-        eprintln!("[w2dbg] preserves self addr={:?} -> {} (departs={})", addr.get_offset(), r, body_departs_from_convention(data, fc, w));
-    }
-    r
+        || crate::calleeiparead::caller_relies_on(data, fc, w, addr, size)
 }
 
 /// Does the decoded body demonstrably depart from the convention the effect list

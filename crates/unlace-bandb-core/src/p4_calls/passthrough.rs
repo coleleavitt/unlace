@@ -958,7 +958,6 @@ fn pair_claim(
 /// other call clobber it, and a register that survives only on paper is no
 /// argument.
 pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size: int4) -> bool {
-    let dbg = std::env::var_os("W2DBG").is_some();
     let mut todo = vec![vn];
     let mut seen = vec![vn];
     let mut found = false;
@@ -967,12 +966,10 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             return false;
         };
         if v.get_size() != size {
-            if dbg { eprintln!("[w2dbg] fwd: size {} != {}", v.get_size(), size); }
             return false;
         }
         if v.is_input() {
             if v.get_addr() != addr {
-                if dbg { eprintln!("[w2dbg] fwd: other input"); }
                 return false;
             }
             found = true;
@@ -989,10 +986,7 @@ pub fn forwarded_own_input(data: &Funcdata, vn: VarnodeId, addr: &Address, size:
             {
                 op.get_in(0).into_iter().collect()
             }
-            c => {
-                if dbg { eprintln!("[w2dbg] fwd: stops at {:?} creation={}", c, op.is_indirect_creation()); }
-                return false;
-            }
+            _ => return false,
         };
         for next in ins {
             if !seen.contains(&next) {
@@ -1017,7 +1011,6 @@ fn call_leaves_alone(
     size: int4,
 ) -> bool {
     let Some(iop) = ind.get_in(1).and_then(|i| data.vbank().get(i)) else {
-        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] cla: no iop"); }
         return false;
     };
     let call = OpId::from(slotmap::KeyData::from_ffi(iop.get_offset()));
@@ -1026,23 +1019,40 @@ fn call_leaves_alone(
         .get(call)
         .is_some_and(|o| !o.is_dead() && o.code() == OpCode::CPUI_CALL)
     {
-        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] cla: iop op is {:?}", data.obank().get(call).map(|o| (o.is_dead(), o.code()))); }
         return false;
     }
     let Some(idx) = data.get_call_specs_index(call) else {
-        if std::env::var_os("W2DBG").is_some() { eprintln!("[w2dbg] cla: no call specs"); }
-        return false;
+        // `ActionActiveParam` holds the call specs out of the function while it
+        // scores the trials this is asked from. A call of the function to itself
+        // is still known by its target.
+        return self_call_leaves_alone(data, call, addr, size);
     };
     let fc = data.get_call_specs(idx);
     let entry = fc.get_entry_address();
-    if std::env::var_os("W2DBG").is_some() {
-        eprintln!("[w2dbg] call_leaves_alone self={} probe={} proves={:?}", entry == data.get_address(), data.unlace_callee_ret_writes(entry).is_some(), data.unlace_callee_ret_writes(entry).map(|w| w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size)));
-    }
     !entry.is_invalid()
         && fc.plt_stub().is_none()
         && data.unlace_callee_ret_writes(entry).is_some_and(|w| {
             w.proves_untouched_for(crate::rustabi::call_model(fc.proto()), addr, size)
         })
+}
+
+/// Is `call` a direct call of the function to itself, whose own body (the
+/// probe of its entry, which reads the call through) never writes
+/// `addr:size`?
+fn self_call_leaves_alone(data: &Funcdata, call: OpId, addr: &Address, size: int4) -> bool {
+    let Some(target) = data
+        .obank()
+        .get(call)
+        .and_then(|o| o.get_in(0))
+        .and_then(|v| data.vbank().get(v))
+        .map(|v| v.get_addr().clone())
+    else {
+        return false;
+    };
+    target == *data.get_address()
+        && data
+            .unlace_callee_ret_writes(&target)
+            .is_some_and(|w| w.proves_untouched(addr, size))
 }
 
 /// The function's own incoming Varnode at `addr:size`, if it is still unread
@@ -2150,9 +2160,6 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
     let mut retire: Vec<int4> = Vec::new();
     for i in 0..fc.active_input().get_num_trials() {
         let t = fc.active_input().get_trial(i);
-        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
-            eprintln!("[w2dbg] capture self trial {} off={:?} size={} used={} defnot={} unref={} slot={}", i, t.get_address().get_offset(), t.get_size(), t.is_used(), t.is_definitely_not_used(), t.is_unref(), t.get_slot());
-        }
         if t.is_used() || t.is_definitely_not_used() || t.is_unref() || t.get_slot() < 1 {
             continue;
         }
@@ -2171,22 +2178,13 @@ pub fn capture(fc: &mut FuncCallSpecs, data: &Funcdata) -> Option<PendingPassThr
             })
             .unwrap_or(false)
             || forwarded_own_input(data, vn, &addr, size);
-        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
-            let v = data.vbank().get(vn);
-            eprintln!("[w2dbg]   trial slot {} off={:?} own_input={} vn input={:?} written={:?} def={:?}", t.get_slot(), addr.get_offset(), own_input, v.map(|v| v.is_input()), v.map(|v| v.is_written()), v.and_then(|v| v.get_def()).and_then(|d| data.obank().get(d)).map(|o| o.code()));
-        }
         if !own_input
             && !crate::armfloatargs::is_forwarded_input(data, vn, &addr, size)
             && !reassembled(data, vn, &addr, size)
         {
             continue;
         }
-        let sw = stated_width(data, fc, &addr, size);
-        if std::env::var_os("W2DBG").is_some() && fc.get_entry_address() == data.get_address() {
-            let v = data.vbank().get(vn);
-            eprintln!("[w2dbg]   cand off={:?} own_input={} stated_width={:?} vn input={:?} written={:?} def={:?}", addr.get_offset(), own_input, sw, v.map(|v| v.is_input()), v.map(|v| v.is_written()), v.and_then(|v| v.get_def()).and_then(|d| data.obank().get(d)).map(|o| o.code()));
-        }
-        if let Some(width) = sw {
+        if let Some(width) = stated_width(data, fc, &addr, size) {
             candidates.push((addr, width, vn));
         }
     }

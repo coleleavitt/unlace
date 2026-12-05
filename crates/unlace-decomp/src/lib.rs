@@ -93,6 +93,7 @@ pub mod prelude {
     pub use crate::elemptr::FuncdataElemptrExt;
     pub use crate::elfmaindecl::FuncdataElfmaindeclExt;
     pub use crate::entryreads::FuncdataEntryreadsExt;
+    pub use crate::escapedfill::FuncdataEscapedfillExt;
     pub use crate::funcdata_facing::FuncdataFacingExt;
     pub use crate::funcdata_merge::FuncdataMergeExt;
     pub use crate::funcdata_resolveflow::FuncdataResolveFlowExt;

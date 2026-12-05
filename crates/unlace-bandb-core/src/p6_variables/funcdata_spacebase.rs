@@ -742,6 +742,7 @@ impl FuncdataSpacebaseExt for Funcdata {
 
         crate::stackviews::gather(self, &mut state, &space);
 
+        super::escapedfill::coalesce(self, &mut state, &space);
         super::stackstruct::coalesce(self, &mut state, &space);
 
         // overlapProblems = restructure(state).  Clone the type factory `Rc` out

@@ -3996,8 +3996,11 @@ it as `switch(a0 >> 0x3e)` with every case
 **`fdeflowbound`, default on** (`flow.rs (leaves_own_fde)`). An unwind-table
 extent (an `.eh_frame` FDE from `fdeinterior` or a Go `functab` entry from the
 `gopclntab` pass, the extents the analysis tier hands the commit in
-`AnalysisOutput::fde_bodies`) states where its function ends. A PE `.pdata` record is
-not used, because it can be one chunk of a chained function. A call to
+`AnalysisOutput::fde_bodies`) states where its function ends. On a Windows image no
+extent bounds flow, because a `.pdata` record can be one chunk of a chained
+function; the commit skips the whole list there
+(`crates/unlace-console/src/engine.rs (commit_pending_analysis)`), so a Go PE's
+`functab` extents are not used either. A call to
 an import that unlace cannot know never returns (`call mydie@plt` as a function's
 last instruction, `call [GOT _Unwind_Resume]` closing a cleanup rung) is taken
 to return. Flow then walks off the function's end into whatever bytes follow:
@@ -4549,8 +4552,9 @@ register 63 reads `pcl`, the instruction address with its low two bits clear.
 The operand mode bits select `a = b op c`, `a = b op u6`, `b = b op s12` or
 the conditional `b = b op c|u6`, whose condition skips the instruction when it
 fails. The `F` bit selects a second constructor that also sets the flags the
-instruction defines: `Z`, `N`, `C` and `V` for the arithmetic forms, `Z` and `N`
-alone for a move or a logical operation (`mov.f`, `and.f`); carry on a
+instruction defines: `Z`, `N`, `C` and `V` for add and subtract, `Z`, `N` and
+`V` for a multiply (`mpy.f` leaves `C`), and `Z` and `N` alone for a move or a
+logical operation (`mov.f`, `and.f`); carry on a
 subtraction is the borrow. A `.d` branch, jump or call
 evaluates its condition and target first, then runs the delay slot whether
 or not the condition holds, and only then branches. A delayed `bl`/`jl` links

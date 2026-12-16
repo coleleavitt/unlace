@@ -342,6 +342,32 @@ class CorpusCellTests(unittest.TestCase):
         self.assertEqual(record["skipped"], "strip failed")
         self.assertEqual(record["binaries"], [])
 
+    def test_a_failed_strip_leaves_the_previous_stripped_twin(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from scripts.quality import corpus
+        unit = corpus.Unit("u", "program", [Path("u.c")], [], [], "exe", {})
+        cell = corpus.Cell(unit, "gcc", "O2", "x86_64")
+        manifest = {"arch": {"x86_64": {"link": True, "host": True}}, "matrix": {}}
+
+        def run(cmd, *args, **kwargs):
+            if cmd[0] == "strip":
+                # GNU strip deletes its -o file when it fails part-way.
+                Path(cmd[cmd.index("-o") + 1]).unlink(missing_ok=True)
+                return mock.Mock(returncode=1, stderr="strip: File size limit exceeded")
+            return mock.Mock(returncode=0, stderr="")
+
+        with tempfile.TemporaryDirectory() as out:
+            twin = Path(out) / "u" / cell.tag / "u.stripped"
+            twin.parent.mkdir(parents=True)
+            twin.write_bytes(b"previous build")
+            with mock.patch.object(corpus, "driver", return_value=["cc"]), \
+                    mock.patch.object(corpus, "strip_tool", return_value="strip"), \
+                    mock.patch.object(corpus, "_run", side_effect=run):
+                corpus.build_cell(cell, manifest, Path(out), False, None)
+            self.assertEqual(twin.read_bytes(), b"previous build")
+
 
 if __name__ == "__main__":
     unittest.main()

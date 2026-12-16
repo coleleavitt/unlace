@@ -5519,7 +5519,7 @@ moves.
   `PEI SERV`) types the table a core module defines statically (`mBootServices`,
   ...). Every ARM PEI-services getter (Thumb `mrc p15,0,r0,c13,c0,2; bx lr`, the
   A32 form, AArch64 `mrs x0, tpidr_el0; ret`) in a code section becomes
-  `ArmReadTpidrurw` returning `EFI_PEI_SERVICES **` (`analyzers/uefi/mod.rs
+  `ArmReadTpidrurw` returning `EFI_PEI_SERVICES **` (`crates/unlace-analysis/src/analyzers/uefi/mod.rs
   (pei_getters)`); the byte patterns are matched on an EFI image of any
   architecture, as the scan does not check it. A typed data fact outranks a
   string literal the string scan found at the same address (a table's
@@ -8926,10 +8926,11 @@ both
   function type, or an await/suspend resume partial of one) to
   `__swiftasynccall` / `__swiftasynccall_throws`, which also take the task's
   context in the `swiftasync` register (x22 / r14; hinted as
-  `swift.AsyncContext *async_context`). A function no symbol names is found
-  `async` (or throwing) from its own body in the decompile drive instead: its
-  calls into the task runtime within its own extent, or a read of the
-  `swiftasync` register on entry (chapter 04, `swiftcall`). A payload-less enum
+  `swift.AsyncContext *async_context`). A function no symbol names is classified
+  from its own body in the decompile drive instead (chapter 04, `swiftcall`):
+  it is `async` when it calls the task runtime's suspension entry points within
+  its own extent or reads the `swiftasync` register on entry, and throwing when
+  it calls `swift_willThrow` or `swift_willThrowTypedImpl`. A payload-less enum
   with a static layout is a C enum of its cases in declaration order (the
   values the runtime gives them, 0, 1, …) at the width its value witness
   table states, so a field or a return of that type prints its case by name;
@@ -15581,7 +15582,7 @@ names no target the Listing can see. `terminal_slot_calls` therefore decodes eac
 x86 `call [rip+disp32]` (x86-64) or `call [abs32]` (i386), `notrack` allowed, and
 each AArch64 `blr xN` whose register an `ldr` at most four instructions earlier
 loaded from the slot, its base set by an `adrp` at most four instructions before
-that `ldr` (`noreturn_propagate/mod.rs (aarch64_call_slot)`), whose static target is unknown, and a call whose slot
+that `ldr` (`crates/unlace-analysis/src/analyzers/noreturn_propagate/mod.rs (aarch64_call_slot)`), whose static target is unknown, and a call whose slot
 is a no-return seed ends its
 path in both rules exactly as a call to a terminal function does, so a `die()`
 ending in `exit()` through the GOT is concluded no-return as its PLT twin is.

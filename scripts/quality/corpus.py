@@ -353,10 +353,15 @@ def build_cell(cell: Cell, manifest: dict, out: Path, clang_ast: bool, sysroot: 
     for binary, mode in artifacts:
         stripped = binary.with_name(binary.name + ".stripped")
         how = "--strip-unneeded" if mode == "object" else "--strip-all"
-        p = _run([strip, how, "-o", str(stripped), str(binary)])
+        # A failing strip may delete its -o file, so the previous build's stripped twin is
+        # replaced only once the new one is complete.
+        partial = binary.with_name(binary.name + ".stripped.tmp")
+        p = _run([strip, how, "-o", str(partial), str(binary)])
         if p.returncode != 0:
+            partial.unlink(missing_ok=True)
             record.setdefault("errors", []).append(f"strip {binary.name}: {p.stderr.strip()[-300:]}")
             continue
+        os.replace(partial, stripped)
         meta = {"unit": cell.unit.name, "kind": cell.unit.kind, "compiler": cell.compiler,
                 "compiler_version": compiler_version(cmd[0]), "opt": cell.opt,
                 "arch": cell.arch, "mode": mode, "flags": flags, "stripped": str(stripped)}

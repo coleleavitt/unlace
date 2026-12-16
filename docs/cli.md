@@ -1769,8 +1769,9 @@ and `--slice` are rejected. Support covers `decompile` (text and JSON),
 last three take `--raw-image --target T --base VMA --entry VMA` too). For a
 byte-addressed target the call graph, the analysis passes and the scanners
 read an ELF view of the image (`objectview`); a word-addressed target (AVR,
-PIC) gets no such view, so `--summary`, `--reachable-from` and
-`decompile-graph` stop there with an object-parse error. `disassemble`/`read` take no
+PIC) gets no such view, so `--summary` and `--reachable-from` stop there with
+an object-parse error, and `decompile-graph` with `decompile-graph needs a
+byte-addressed --raw-image target`. `disassemble`/`read` take no
 raw-image flags. A headerless file used without `--raw-image`
 reports the required raw-image command shape, including when its first byte is
 `<`; only a parsed document containing `<binaryimage>` is treated as XML. Quoted
@@ -1845,7 +1846,8 @@ regions of the ARMv7-M/ARMv8-M map (`0x40000000+0x20000000`,
 `0xe0000000+0x20000000`) as `--assert volatile`, so a peripheral
 read-modify-write survives. A line on stderr reports what was found. An
 explicit `--base` turns the probe off; an explicit `--target` does too, unless
-it is a 32-bit little-endian ARM one and `--raw-image` is given as well. Object files (ELF, PE, TE, Mach-O,
+it is a 32-bit little-endian ARM one and `--raw-image` is given as well, in which
+case the probe keeps that target instead of adding `--target ARM:LE:32:Cortex`. Object files (ELF, PE, TE, Mach-O,
 archives) are never probed.
 
 ```sh
@@ -5438,7 +5440,9 @@ external (`data-offset`, `data-position`).
 A tar or zip archive that holds no object file is left to the loader unless a
 member is named, so it fails as it did before. A gzip stream that is not a
 tar, and a device tree with no `/images` node, are not archives. An inflated member is
-limited to 1 GiB; a stored one is read in place, as large as the input.
+limited to 1 GiB; a stored one is read in place, as large as the input. A
+`.tar.gz` is inflated whole before a member is chosen, so the 1 GiB limit is on
+the whole decompressed tar: two 600 MiB members fail together.
 
 ## `--rules FILE` — p-code rewrite rules from a file
 

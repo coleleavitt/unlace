@@ -4584,8 +4584,9 @@ partner back along the same `MULTIEQUAL` arms the word came through. A
 partner `MULTIEQUAL` of the same block takes the same input slot; one of
 another block takes the arm its branch selects when both branches test the
 same condition (one varnode, or the same pure operation on the same inputs,
-under at most four `BOOL_NEGATE`s; a deeper chain is not matched and the word
-stays unpaired) on the same side, which is how a run of
+under `BOOL_NEGATE`s: up to four are peeled from each condition and the rest
+is compared as one pure operation, so five still match and a deeper chain
+leaves the word unpaired) on the same side, which is how a run of
 `csel`s, one per register of the string, stays paired (`swiftstr.rs (same_arm)`). An object word an
 `INT_EQUAL` / `INT_NOTEQUAL` compares (a string's equality fast path,
 `x0 == count && x1 == object` before the runtime compare) is paired with the
@@ -4596,8 +4597,11 @@ string's two words: some call or return takes them as consecutive inputs, or a
 recognizes must agree on one constant count word, or the word is left alone
 (a small literal is never decoded unpaired), so the halves of two arms are
 never joined into a string neither arm holds; a consumer of another kind is
-not a partner and is passed over. A store's partner is the nearest store
-eight bytes below that writes a different constant, not every candidate. The
+not a partner and is passed over. A store's partner comes from the first store to the slot eight bytes below
+found searching forward in the block, then the first found searching back;
+each direction stops at the first store to that slot, and the first one
+writing a constant other than the object word wins, so a later store can win
+over a closer earlier one and not every candidate is checked. The
 searches are bounded and give up silently past their bounds: a store's
 partner is looked for within 24 ops of it in its block (`MAX_SCAN`), and the
 flow walk passes at most 8 `MULTIEQUAL`s on one way and visits at most 64

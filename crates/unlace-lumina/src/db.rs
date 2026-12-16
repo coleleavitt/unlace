@@ -15,7 +15,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 use crate::helo::Helo;
-use crate::messages::{FuncInfo, FuncInfoAndFrequency, PushMd, codes, push_mode};
+use crate::messages::{FuncInfo, FuncInfoAndFrequency, PATTERN_MD5, PushMd, codes, push_mode};
 use crate::server::{
     FuncRecord, Handler, HeloAccept, HistoryRecord, LuminaStats, MAX_QUERY_ITEMS, PushBatch,
     Session,
@@ -23,6 +23,9 @@ use crate::server::{
 
 /// SHA-256 rounds of the stored password hash.
 const PASSWORD_ROUNDS: u32 = 100_000;
+
+/// Longest password accepted, in bytes; a longer one is refused before it is hashed.
+pub const MAX_PASSWORD_LEN: usize = 1024;
 
 pub struct SqliteStore {
     db: Mutex<Connection>,
@@ -46,6 +49,14 @@ impl SqliteStore {
     }
 
     fn init(conn: Connection) -> io::Result<Self> {
+        let had_push_funcs: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'push_funcs'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(map_err)?
+            != 0;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS funcs (
                  hash BLOB PRIMARY KEY,
@@ -92,6 +103,20 @@ impl SqliteStore {
              );",
         )
         .map_err(map_err)?;
+        if !had_push_funcs {
+            // A store from before `push_funcs`: link each push to the history rows written by the
+            // same user in the same second, when no other push shares that user and second.
+            conn.execute(
+                "INSERT INTO push_funcs(push_id, history_id)
+                 SELECT p.id, h.id FROM pushes p
+                 JOIN history h ON h.username = p.username AND h.ts = p.ts
+                 WHERE (SELECT COUNT(*) FROM pushes q
+                        WHERE q.username = p.username AND q.ts = p.ts) = 1
+                 ORDER BY p.id, h.id",
+                [],
+            )
+            .map_err(map_err)?;
+        }
         Ok(Self {
             db: Mutex::new(conn),
         })
@@ -109,7 +134,13 @@ impl SqliteStore {
                 "a user needs a name",
             ));
         }
-        let salt = random_salt();
+        if password.len() > MAX_PASSWORD_LEN {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("a password is at most {MAX_PASSWORD_LEN} bytes"),
+            ));
+        }
+        let salt = random_salt(Path::new("/dev/urandom"))?;
         let hash = password_hash(&salt, password);
         self.conn()
             .execute(
@@ -133,29 +164,49 @@ impl SqliteStore {
         Ok(u64::try_from(n).unwrap_or(0))
     }
 
-    /// `(is_admin, features)` for a valid login, `None` otherwise.
-    fn authenticate(&self, username: &str, password: &str) -> io::Result<Option<(bool, u32)>> {
-        let conn = self.conn();
-        let row: Option<(Vec<u8>, Vec<u8>, i64, i64)> = conn
-            .query_row(
-                "SELECT password_hash, salt, is_admin, features FROM users WHERE username = ?1",
-                params![username],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .optional()
-            .map_err(map_err)?;
-        let Some((stored, salt, is_admin, features)) = row else {
-            return Ok(None);
+    /// The login check: `Open` while no user exists, else `(is_admin, features)` for a valid login.
+    /// The user count and the user's row come from one read, and the password is hashed after the
+    /// lock is released so a slow hash never stalls other requests.
+    fn authenticate(&self, username: &str, password: &str) -> io::Result<Login> {
+        type UserRow = (Vec<u8>, Vec<u8>, i64, i64);
+        let (users, row): (i64, Option<UserRow>) = {
+            let mut conn = self.conn();
+            let tx = conn.transaction().map_err(map_err)?;
+            let users = tx
+                .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
+                .map_err(map_err)?;
+            let row = tx
+                .query_row(
+                    "SELECT password_hash, salt, is_admin, features FROM users WHERE username = ?1",
+                    params![username],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()
+                .map_err(map_err)?;
+            tx.commit().map_err(map_err)?;
+            (users, row)
         };
-        if !constant_time_eq(&password_hash(&salt, password), &stored) {
-            return Ok(None);
+        if users == 0 {
+            return Ok(Login::Open);
         }
-        conn.execute(
-            "UPDATE users SET last_active = ?1 WHERE username = ?2",
-            params![i64_of(crate::server::unix_now()), username],
-        )
-        .map_err(map_err)?;
-        Ok(Some((is_admin != 0, features as u32)))
+        let Some((stored, salt, is_admin, features)) = row else {
+            return Ok(Login::Refused);
+        };
+        if password.len() > MAX_PASSWORD_LEN
+            || !constant_time_eq(&password_hash(&salt, password), &stored)
+        {
+            return Ok(Login::Refused);
+        }
+        self.conn()
+            .execute(
+                "UPDATE users SET last_active = ?1 WHERE username = ?2",
+                params![i64_of(crate::server::unix_now()), username],
+            )
+            .map_err(map_err)?;
+        Ok(Login::User {
+            is_admin: is_admin != 0,
+            features: features as u32,
+        })
     }
 
     /// The stored record for one key.
@@ -184,20 +235,25 @@ fn func_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FuncInfoAndFrequency> {
     })
 }
 
-fn random_salt() -> [u8; 16] {
+enum Login {
+    Open,
+    Refused,
+    User { is_admin: bool, features: u32 },
+}
+
+/// A salt from the system's random source; without one no login is stored, since a guessable salt
+/// lets an attacker precompute hashes.
+fn random_salt(source: &Path) -> io::Result<[u8; 16]> {
     let mut salt = [0u8; 16];
-    let filled = std::fs::File::open("/dev/urandom")
+    std::fs::File::open(source)
         .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut salt))
-        .is_ok();
-    if !filled {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let digest = Sha256::digest(now.to_le_bytes());
-        salt.copy_from_slice(&digest.as_slice()[..16]);
-    }
-    salt
+        .map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("no random salt from {}: {e}", source.display()),
+            )
+        })?;
+    Ok(salt)
 }
 
 fn password_hash(salt: &[u8], password: &str) -> [u8; 32] {
@@ -220,25 +276,35 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 impl Handler for SqliteStore {
     fn handle_helo(&self, _peer: SocketAddr, helo: &Helo) -> io::Result<HeloAccept> {
         let username = helo.username.clone().unwrap_or_default();
-        if self.user_count()? == 0 {
-            return Ok(HeloAccept {
+        let password = helo.password.as_deref().unwrap_or("");
+        match self.authenticate(&username, password)? {
+            Login::Open => Ok(HeloAccept {
                 username,
                 is_admin: false,
                 features: u32::MAX,
-            });
-        }
-        let password = helo.password.as_deref().unwrap_or("");
-        match self.authenticate(&username, password)? {
-            Some((is_admin, features)) => Ok(HeloAccept {
+                open: true,
+            }),
+            Login::User { is_admin, features } => Ok(HeloAccept {
                 username,
                 is_admin,
                 features,
+                open: false,
             }),
-            None => Err(io::Error::new(
+            Login::Refused => Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "Invalid user name or password",
             )),
         }
+    }
+
+    fn admit(&self, session: &Session) -> io::Result<()> {
+        if session.open && self.user_count()? != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "this server now requires a login; reconnect with a user name and password",
+            ));
+        }
+        Ok(())
     }
 
     fn pull(
@@ -270,7 +336,7 @@ impl Handler for SqliteStore {
         let mut history_ids: Vec<i64> = Vec::new();
         for c in &push.contents {
             let key = &c.pattern.data;
-            if key.is_empty() || key.len() > 64 {
+            if c.pattern.kind != PATTERN_MD5 || key.is_empty() || key.len() > 64 {
                 out.push(codes::BAD_PATTERN);
                 continue;
             }

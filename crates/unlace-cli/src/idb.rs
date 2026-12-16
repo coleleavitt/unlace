@@ -71,22 +71,37 @@ fn cached(path: &str) -> Result<std::sync::Arc<Database>, String> {
     Ok(db)
 }
 
-/// The entry of the function called `name` (its IDA name, or that name spelled as a C
-/// identifier).
-fn find_function(db: &Database, name: &str) -> Option<u64> {
-    db.functions
+/// The entry of the function called `name`: its IDA name, else that name spelled as a C
+/// identifier when exactly one function's name spells that way.
+fn find_function(db: &Database, path: &str, name: &str) -> Result<u64, String> {
+    if let Some(f) = db.functions.iter().find(|f| f.name == name) {
+        return Ok(f.start);
+    }
+    let spelled: Vec<&Function> = db
+        .functions
         .iter()
-        .find(|f| f.name == name)
-        .or_else(|| db.functions.iter().find(|f| c_identifier(&f.name) == name))
-        .map(|f| f.start)
+        .filter(|f| c_identifier(&f.name) == name)
+        .collect();
+    match spelled.as_slice() {
+        [f] => Ok(f.start),
+        [] => Err(format!(
+            "{path}: the database has no function named {name:?}"
+        )),
+        many => Err(format!(
+            "{path}: {name:?} is the C spelling of {} functions ({}); name one by its IDA name",
+            many.len(),
+            many.iter()
+                .map(|f| format!("{:?} at {:#x}", f.name, f.start))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
 }
 
 /// `decompile <db> <name>`: the function's entry as the `0x` address a raw load selects by.
 pub(crate) fn function_address(path: &str, name: &str) -> Result<String, String> {
     let db = cached(path)?;
-    find_function(&db, name)
-        .map(hex)
-        .ok_or_else(|| format!("{path}: the database has no function named {name:?}"))
+    find_function(&db, path, name).map(hex)
 }
 
 /// Rewrite the arguments of a command given a database in place of a binary into a raw
@@ -138,9 +153,16 @@ pub(crate) fn prepare_args(
         && let Some(names) = args.get(i + 1).cloned()
     {
         args.drain(i..i + 2);
-        for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-            let address = find_function(&db, name)
-                .ok_or_else(|| format!("{path}: the database has no function named {name:?}"))?;
+        let names: Vec<&str> = names
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .collect();
+        if names.is_empty() {
+            return Err("--functions names no function".to_string());
+        }
+        for name in names {
+            let address = find_function(&db, &path, name)?;
             args.extend(["--addr".to_string(), hex(address)]);
         }
     }
@@ -156,14 +178,9 @@ pub(crate) fn prepare_args(
     };
     let k = knowledge(&db, selection);
     if !k.directives.is_empty() {
-        let stem = Path::new(&path)
-            .file_name()
-            .map_or("db".into(), |n| n.to_string_lossy().to_string());
-        let file =
-            std::env::temp_dir().join(format!("unlace-idb-{}-{stem}.assert", std::process::id()));
         let mut text = k.directives.join("\n");
         text.push('\n');
-        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+        let file = crate::scratchfile::write("unlace-idb", &path, "assert", text.as_bytes())?;
         args.extend(["--assert".to_string(), format!("@{}", file.display())]);
         temp.push(file);
     }
@@ -303,8 +320,13 @@ pub(crate) struct Knowledge {
 /// (`unlace_analysis::protos::til`): the local types from its type library section,
 /// and each function's prototype, named by its C identifier.
 fn render_types(db: &mut Database) {
-    let ptr_size = u8::try_from(db.info.bitness / 8).unwrap_or(8);
-    let (til, _) = local_til(db.til.as_deref(), &db.info);
+    let (til, error) = local_til(db.til.as_deref(), &db.info);
+    if let Some(e) = error {
+        db.errors.push(format!(
+            "type library: {e}; local types and the prototypes using them are left out"
+        ));
+    }
+    let ptr_size = data_pointer_size(&db.info);
     db.types = til::c_declarations(&til, ptr_size)
         .into_iter()
         .map(|(ordinal, name, declaration)| LocalType {
@@ -324,6 +346,21 @@ fn render_types(db: &mut Database) {
             );
         }
     }
+}
+
+/// The size of a data pointer: from IDA's memory model (`cm_t`) when it says, else the bitness.
+/// A type library that records its own pointer size overrides this.
+pub(crate) fn data_pointer_size(info: &unlace_idb::Info) -> u8 {
+    let cm = info.memory_model;
+    let far_data = matches!(cm & 0x0C, 0x04 | 0x08);
+    let from_model = match cm & 0x03 {
+        0x01 if info.size_int > 2 => Some(8),
+        0x01 => Some(if far_data { 2 } else { 1 }),
+        0x02 => Some(if far_data { 4 } else { 2 }),
+        0x03 => Some(if far_data { 6 } else { 4 }),
+        _ => None,
+    };
+    from_model.unwrap_or_else(|| u8::try_from(info.bitness / 8).unwrap_or(8))
 }
 
 /// The database's type library parsed, or an empty one sized by the root record, with why

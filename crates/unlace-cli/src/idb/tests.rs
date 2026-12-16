@@ -315,3 +315,87 @@ fn export_publish_replaces_only_with_force() {
     assert_eq!(std::fs::read(&fresh).unwrap(), b"first");
     assert!(!temp.exists());
 }
+
+#[test]
+fn the_assert_file_does_not_follow_a_planted_name() {
+    let _turn = ASSERT_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let victim = dir.path().join("victim");
+    std::fs::write(&victim, b"keep").unwrap();
+    let planted =
+        std::env::temp_dir().join(format!("unlace-idb-{}-cat.i64.assert", std::process::id()));
+    let _ = std::fs::remove_file(&planted);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&victim, &planted).unwrap();
+    let mut args = strings(&[FIXTURE]);
+    let mut temp = Vec::new();
+    prepare_args("decompile-all", &mut args, &mut temp).unwrap();
+    let _ = std::fs::remove_file(&planted);
+    assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
+    assert_eq!(temp.len(), 1);
+    assert_ne!(temp[0], planted);
+    for path in temp {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[test]
+fn a_c_spelling_shared_by_two_functions_is_ambiguous() {
+    let db = Database {
+        functions: vec![function(0x1000, "a.b", None), function(0x2000, "a$b", None)],
+        ..Database::default()
+    };
+    assert!(
+        find_function(&db, "db", "a_b")
+            .unwrap_err()
+            .contains("2 functions")
+    );
+    assert_eq!(find_function(&db, "db", "a.b").unwrap(), 0x1000);
+    assert!(find_function(&db, "db", "zzz").is_err());
+}
+
+#[test]
+fn an_empty_functions_list_is_refused() {
+    let _turn = ASSERT_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut args = strings(&[FIXTURE, "--functions", " , "]);
+    let mut temp = Vec::new();
+    assert!(prepare_args("decompile-all", &mut args, &mut temp).is_err());
+    assert!(after(&args, "--entry").is_empty());
+}
+
+#[test]
+fn data_pointers_follow_the_memory_model() {
+    let info = |memory_model: u8, bitness: u32, size_int: u8| unlace_idb::Info {
+        memory_model,
+        bitness,
+        size_int,
+        ..unlace_idb::Info::default()
+    };
+    assert_eq!(data_pointer_size(&info(0x00, 16, 2)), 2);
+    assert_eq!(
+        data_pointer_size(&info(0x06, 16, 2)),
+        4,
+        "large model: far data"
+    );
+    assert_eq!(
+        data_pointer_size(&info(0x02, 16, 2)),
+        2,
+        "small model: near data"
+    );
+    assert_eq!(data_pointer_size(&info(0x03, 32, 4)), 4);
+    assert_eq!(data_pointer_size(&info(0x01, 64, 4)), 8);
+}
+
+#[test]
+fn an_unreadable_type_library_is_reported() {
+    let mut db = Database {
+        til: Some(b"IDATIL\0garbage".to_vec()),
+        ..Database::default()
+    };
+    render_types(&mut db);
+    assert!(
+        db.errors.iter().any(|e| e.starts_with("type library:")),
+        "{:?}",
+        db.errors
+    );
+}

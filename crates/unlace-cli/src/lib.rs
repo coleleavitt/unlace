@@ -50,6 +50,7 @@ mod rawfront;
 mod runtime_hints;
 mod rust_signatures;
 mod sbom;
+mod scratchfile;
 mod sdktypes;
 mod skill;
 mod slicecmd;

@@ -132,9 +132,7 @@ pub fn prepare(
                 format,
                 bytes: inner,
             }) => {
-                let path = temp_path(&binary, "elf");
-                std::fs::write(&path, &inner)
-                    .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+                let path = crate::scratchfile::write("unlace-firmware", &binary, "elf", &inner)?;
                 eprintln!(
                     "[unlace firmware] {format}: loading the ELF it wraps ({} bytes)",
                     inner.len()
@@ -155,9 +153,8 @@ pub fn prepare(
                 if let Some(note) = &flat.note {
                     eprintln!("[unlace firmware] {}: {note}", flat.format);
                 }
-                let path = temp_path(&binary, "bin");
-                std::fs::write(&path, &flat.bytes)
-                    .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+                let path =
+                    crate::scratchfile::write("unlace-firmware", &binary, "bin", &flat.bytes)?;
                 eprintln!(
                     "[unlace firmware] {}: {} bytes at {:#x}, target {}, entries {:x?}",
                     flat.format,
@@ -175,14 +172,17 @@ pub fn prepare(
                     out.extend(["--assert".into(), directive.clone()]);
                 }
                 if !flat.symbols.is_empty() {
-                    let list = temp_path(&binary, "functions");
                     let text: String = flat
                         .symbols
                         .iter()
                         .map(|(a, n)| format!("{a:#x}={n}\n"))
                         .collect();
-                    std::fs::write(&list, text)
-                        .map_err(|e| format!("could not write {}: {e}", list.display()))?;
+                    let list = crate::scratchfile::write(
+                        "unlace-firmware",
+                        &binary,
+                        "functions",
+                        text.as_bytes(),
+                    )?;
                     out.extend(["--define-function".into(), format!("@{}", list.display())]);
                     prepared.temp.push(list);
                 }
@@ -354,16 +354,6 @@ fn take_flag(args: &mut Vec<String>, flag: &str) -> Option<String> {
     let value = args.get(i + 1).cloned();
     args.drain(i..(i + 2).min(args.len()));
     value
-}
-
-fn temp_path(binary: &str, ext: &str) -> std::path::PathBuf {
-    let stem = std::path::Path::new(binary)
-        .file_name()
-        .map_or("image".into(), |n| n.to_string_lossy().to_string());
-    std::env::temp_dir().join(format!(
-        "unlace-firmware-{}-{stem}.{ext}",
-        std::process::id()
-    ))
 }
 
 /// Formats the loader parses itself.

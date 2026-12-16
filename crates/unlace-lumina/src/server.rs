@@ -17,13 +17,14 @@ use std::time::Duration;
 
 use crate::helo::{FEATURE_ADMIN, Helo, HeloResult, LicenseInfo, MAX_PROTOCOL_VERSION};
 use crate::messages::{
-    FuncInfo, FuncInfoAndFrequency, PullMd, PullMdResult, PushMd, PushMdResult, RpcFail, codes,
+    FuncInfo, FuncInfoAndFrequency, PATTERN_MD5, PullMd, PullMdResult, PushMd, PushMdResult,
+    RpcFail, codes,
 };
 use crate::protocol::{ADMIN_BIT, Packet, auth_mask, features};
 use crate::tls::Acceptor;
 use crate::wire::{
-    DEFAULT_MAX_PAYLOAD, Frame, max_payload_for, read_frame_limited, read_vuint32, write_cstring,
-    write_frame, write_raw_bytes, write_u64_split, write_vuint32,
+    DEFAULT_MAX_PAYLOAD, Frame, max_request_payload, read_frame_limited, read_vuint32,
+    write_cstring, write_frame, write_raw_bytes, write_u64_split, write_vuint32,
 };
 
 /// What the server reports for `GET_LUMINA_INFO`.
@@ -53,6 +54,8 @@ pub struct Session {
     pub is_admin: bool,
     /// Feature bits (`protocol::features`) the session holds.
     pub features: u32,
+    /// Admitted without a login because the store had no users at HELO time.
+    pub open: bool,
 }
 
 /// A handler's verdict on a HELO.
@@ -61,6 +64,8 @@ pub struct HeloAccept {
     pub username: String,
     pub is_admin: bool,
     pub features: u32,
+    /// Admitted without a login (see [`Session::open`]).
+    pub open: bool,
 }
 
 /// Counts for `GET_LUMINA_STATS`.
@@ -109,7 +114,14 @@ pub trait Handler: Send + Sync {
             username: helo.username.clone().unwrap_or_default(),
             is_admin: false,
             features: u32::MAX,
+            open: true,
         })
+    }
+
+    /// Checked before every request: a store may revoke a session it admitted, e.g. an open session
+    /// once a login has been provisioned.
+    fn admit(&self, _session: &Session) -> io::Result<()> {
+        Ok(())
     }
 
     /// One answer per key (a `PatternId` data), `None` when the key is unknown.
@@ -313,11 +325,15 @@ pub fn serve_connection<S: Read + Write, H: Handler + ?Sized>(
 ) -> io::Result<()> {
     let session = handshake(&mut stream, peer, handler)?;
     loop {
-        let frame = match read_frame_limited(&mut stream, max_payload_for) {
+        let frame = match read_frame_limited(&mut stream, max_request_payload) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
             Err(e) => return Err(e),
         };
+        if let Err(e) = handler.admit(&session) {
+            let _ = fail(&mut stream, e.to_string());
+            return Err(e);
+        }
         match dispatch(&frame, &session, handler) {
             Ok(reply) => send(&mut stream, &reply)?,
             Err(e) => fail(&mut stream, e.to_string())?,
@@ -378,6 +394,7 @@ fn handshake<S: Read + Write, H: Handler + ?Sized>(
         username: accept.username,
         is_admin: accept.is_admin,
         features: accept.features,
+        open: accept.open,
     })
 }
 
@@ -387,7 +404,7 @@ pub fn refusal(id: u8, session: &Session) -> Option<&'static str> {
     if mask & ADMIN_BIT != 0 && !session.is_admin {
         return Some("Operation not permitted: administrator only");
     }
-    let gated = mask & (features::DECOMPILE | features::TELEMETRY);
+    let gated = mask & (features::METADATA | features::DECOMPILE | features::TELEMETRY);
     if gated & !session.features != 0 {
         return Some("Operation not permitted: feature not enabled for this user");
     }
@@ -460,7 +477,18 @@ fn dispatch<H: Handler + ?Sized>(
     match Packet::from_u8(frame.id) {
         Some(Packet::PullMd) => {
             let req = PullMd::decode(&frame.payload)?;
-            let keys: Vec<Vec<u8>> = req.patterns.into_iter().map(|p| p.data).collect();
+            // Stores key on MD5 data alone; another pattern kind gets no answer.
+            let keys: Vec<Vec<u8>> = req
+                .patterns
+                .into_iter()
+                .map(|p| {
+                    if p.kind == PATTERN_MD5 {
+                        p.data
+                    } else {
+                        Vec::new()
+                    }
+                })
+                .collect();
             let answers = handler.pull(session, &keys)?;
             if answers.len() != keys.len() {
                 return Err(io::Error::other(

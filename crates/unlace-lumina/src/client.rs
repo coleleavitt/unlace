@@ -12,7 +12,7 @@ use crate::messages::{
 use crate::protocol::Packet;
 use crate::tls::{self, ClientTls};
 use crate::wire::{
-    DEFAULT_MAX_PAYLOAD, Frame, MAX_PUSH_PAYLOAD, read_cstring, read_frame_limited, write_frame,
+    Frame, MAX_PUSH_PAYLOAD, max_reply_payload, read_cstring, read_frame_limited, write_frame,
 };
 
 /// Keys per `PULL_MD`.
@@ -205,13 +205,7 @@ impl Client {
     /// Send one frame and read the reply.
     pub fn request(&mut self, frame: &Frame) -> io::Result<Frame> {
         write_frame(&mut self.stream, frame, MAX_PUSH_PAYLOAD)?;
-        read_frame_limited(&mut self.stream, |id| {
-            if id == Packet::PullMdResult.as_u8() {
-                MAX_PUSH_PAYLOAD
-            } else {
-                DEFAULT_MAX_PAYLOAD
-            }
-        })
+        read_frame_limited(&mut self.stream, max_reply_payload)
     }
 }
 

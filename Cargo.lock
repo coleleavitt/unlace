@@ -1405,6 +1405,7 @@ dependencies = [
 name = "unlace-sleigh"
 version = "0.1.0"
 dependencies = [
+ "toml",
  "unlace-base",
  "unlace-num",
  "unlace-slacomp",

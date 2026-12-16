@@ -89,7 +89,8 @@ function build() {
 
 function groupKey(file, scope) {
   if (scope === "crates") {
-    if (file.crate === "unlace-decomp") return `unlace-decomp / ${file.phase || "(crate root)"}`;
+    if (file.phase) return `${file.crate} / ${file.phase}`;
+    if (file.crate === "unlace-decomp") return "unlace-decomp / (crate root)";
     return file.crate || "(workspace files)";
   }
   const parts = file.path.split("/");

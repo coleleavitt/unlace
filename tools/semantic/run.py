@@ -213,6 +213,14 @@ def describe_diff(ref, got):
 
 
 def run_case(args, cfg_name, opt, case):
+    """Build, decompile, recompile and run one case; return its rows.
+
+    The decompile names `--option protoorder cycles`: a run narrowed by --functions skips
+    the callee-first order unless protoorder is named (docs/cli.md, "--option protoorder"),
+    and without it main never sees the types the functions under test recovered, so a
+    double constant main loads into a GPR for a call stays an integer. A --option on the
+    command line comes after it and still wins.
+    """
     cfg = CONFIGS[cfg_name]
     work = Path(args.work) / cfg_name / opt / case.stem
     shutil.rmtree(work, ignore_errors=True)
@@ -249,11 +257,6 @@ def run_case(args, cfg_name, opt, case):
     (work / "reference.txt").write_text("exit %s\n%s" % ref)
 
     proj = work / "proj"
-    # A run narrowed by --functions skips the callee-first order unless protoorder is
-    # named (docs/cli.md, "--option protoorder"); without it main never sees the types
-    # the functions under test recovered, and a double constant main loads into a GPR
-    # for a call stays an integer. Name the default so the suite gets the whole-program
-    # behaviour; a --option on the command line comes after it and still wins.
     cmd = args.wrap + [args.unlace, "decomp_all", str(orig),
                        "--functions", ",".join(funcs + ["main"]), "--sleighpath", args.sleighpath,
                        "--option", "protoorder", "cycles"]

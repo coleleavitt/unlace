@@ -385,9 +385,6 @@ def derive(repo=None, unlace=None) -> dict:
     return {
         "repo": str(_root(repo)),
         "settables": len(rows),
-        # The static catalog JSON separates records with "},\n", so the last record
-        # has none: one fewer than the settable count. Its own site, because a
-        # regex that fixed it to `settables` would write the wrong number.
         "settables_phases_toml": toml_n,
         "settables_catalog": len(rows),
         "settables_fixture": fixture_n,

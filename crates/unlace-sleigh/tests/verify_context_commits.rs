@@ -183,7 +183,11 @@ const SOME_TRUE: &[&str] = &["PIC", "M16C", "x86"];
 #[test]
 fn context_commits_agree_with_the_globalset_sources() {
     let corpus = vendored_sla();
-    assert!(!corpus.is_empty(), "no vendored languages found");
+    assert!(
+        corpus.len() >= 469,
+        "the vendored language corpus shrank to {} (469 at the floor's last raise)",
+        corpus.len()
+    );
 
     let mut answers: Vec<(String, String, bool, usize)> = Vec::new();
     for (processor, name, path) in &corpus {

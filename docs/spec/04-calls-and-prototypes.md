@@ -11392,11 +11392,17 @@ definition (a comparison, carry/borrow, boolean-logic or float-predicate
 opcode), any other 7+1 concatenation is left alone, and the dead
 concatenation is collected by ordinary dead-code elimination — the stale
 bytes' content is deliberately replaced by zero, the declared reading. The
-`ZEXT` output is created at the concatenation's own storage, the return
-register, never in a unique: the output storage `updateOutputTypes` records is
-the `RETURN` varnode's address, and a unique there read as a return wider than
-any declared slot, so `callbacktype` refused a C `xor eax,eax; setg al`
-callback the `void *` of its `pthread_create` slot. The
+`ZEXT` output is created at the storage of the value the `RETURN` reads (the
+phi's output in the phi form, not each input's), the return register, never in
+a unique (`crates/unlace-bandb-base/src/p4_calls/gobool.rs (return_storage)`):
+the output storage `updateOutputTypes`
+(`crates/unlace-bandb/src/p4_calls/coreaction_protos.rs`) records is the
+`RETURN` varnode's address, and a unique there reads as a return wider than
+any declared slot. `callbacktype`
+(`crates/unlace-bandb/src/p4_calls/callbacktype.rs (is_callback_slot)`) then
+refused to type a C `xor eax,eax; setg al` callback passed to `pthread_create`
+as the `void *(*)(void *)` start routine that slot declares. A `RETURN` that
+already reads a unique is left unnarrowed. The
 narrow then cascades: the return type recovers as `bool`, and on the measured
 stripped go1.22 hello-world 57 functions change (CONCAT71-carrying functions
 64 → 34; the remainder are mid-function assignments outside a `RETURN`, which

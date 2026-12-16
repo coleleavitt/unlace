@@ -417,3 +417,23 @@ regex = '^\s*int8 v2 \[5\]; // '
 name = 'INDEXEDSTOREGUARD #17: cb_m8 returns the sum read back from buf after the indexed store, not the stale arguments'
 count = 0
 literal = 'return (a1 + a0) * 3;'
+
+[[match]]
+name = 'INDEXEDSTOREGUARD #18: cb_m8 stores buf[0] and buf[1], stores through p, and returns the sum it reads back from buf'
+count = 1
+regex = [
+    '^\s*v2\[0\] = \(int8\)a0;$',
+    '^\s*v2\[1\] = \(int8\)\(int4\)a1;$',
+    '^\s*v3\[a1 & 3\] = 3;$',
+    '^\s*v1 = \(int4\)v2\[1\] \+ \(int4\)v2\[0\];$',
+    '^\s*cb_m8_sink\(v3\);$',
+    '^\s*return v1 \* 3;$',
+]
+
+[[match]]
+name = "INDEXEDSTOREGUARD #19: cb_m8's p is buf when it is not alloca'd"
+count = 1
+regex = [
+    '^\s*v3 = v2;$',
+    '^\s*if \(\(a1 & 0x1f\) >= 0x10\)$',
+]

@@ -1,5 +1,10 @@
+import json
+import re
+import shutil
+import subprocess
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 
 from scripts.observatory import churn
 
@@ -17,6 +22,28 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(churn._classify("docs/spec/05-types.md")["crate"], None)
         self.assertIsNone(churn._classify("specs/Ghidra/Processors/x86/foo.sinc"))
         self.assertIsNone(churn._classify("go.pid"))
+
+
+PAGES = Path(__file__).resolve().parents[1] / "observatory" / "pages"
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class GroupKeyTests(unittest.TestCase):
+    def group(self, path):
+        page = (PAGES / "churn.html").read_text(encoding="utf-8")
+        fn = re.search(r"^function groupKey\(.*?^}$", page, re.S | re.M).group(0)
+        file = dict(churn._classify(path), path=path)
+        script = "%s\nprocess.stdout.write(groupKey(%s, 'crates'));" % (fn, json.dumps(file))
+        return subprocess.run(["node", "-e", script], capture_output=True, text=True,
+                              check=True).stdout
+
+    def test_every_phase_crate_groups_by_phase(self):
+        self.assertEqual(self.group("crates/unlace-bandb/src/p4_calls/callbacktype.rs"),
+                         "unlace-bandb / P4")
+        self.assertEqual(self.group("crates/unlace-middle/src/substrate/op.rs"),
+                         "unlace-middle / substrate")
+        self.assertEqual(self.group("crates/unlace-decomp/src/lib.rs"), "unlace-decomp / (crate root)")
+        self.assertEqual(self.group("crates/unlace-cli/src/main.rs"), "unlace-cli")
 
 
 class AggregateTests(unittest.TestCase):

@@ -225,10 +225,13 @@ fn aggressive_carries_every_default_off_option() {
         // object's `.BTF.ext`: a comment per source line.
         "pdblines",
         "btf_lines",
-        // `typewitness` prints a comment per weighed type vote and `spsolveloop`
-        // retries a failed x86-32 stack solve: both are aids for comparing with
-        // the default, not readings the preset should pick.
+        // `typewitness` prints a comment per weighed type vote: an aid for
+        // comparing with the default, not a reading the preset should pick.
         "typewitness",
+        // `spsolveloop` starts an x86-32 stack-probe loop from a fresh stack
+        // pointer, which changes which stack solves are feasible and leaves the
+        // pointer after the loop unknown: a behavioural recovery still awaiting
+        // its measurement.
         "spsolveloop",
         // `libgccsigs` costs a SPARC32 caller that returns arithmetic on
         // the `__divdi3` quotient its low word or its whole return (see its

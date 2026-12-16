@@ -72,14 +72,16 @@ const FP_AREA_END: u64 = GP_AREA + 8 * 16;
 ///
 /// gcc's two four-byte words count as a pair only as one `va_list`'s: stored
 /// at adjacent offsets off the same base register, at most [`PAIR_INSNS`]
-/// instructions apart, with no transfer of control and no write to the base
-/// register between them. A struct or array that happens to hold two such
-/// constants elsewhere is no `va_start`.
+/// instructions apart, with no transfer of control (a call, a jump, a return)
+/// between them, and nothing between them writing the base register or storing
+/// over either word. A struct or array that happens to hold two such constants
+/// elsewhere is no `va_start`.
 pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCache) -> Option<u64> {
     let end = inp.listing.next_function_after(entry).map(|f| f.entry);
     let mut found: Option<u64> = None;
     let mut words: Vec<(Key, u64, u64, usize)> = Vec::new();
     let mut writes: Vec<(Key, usize)> = Vec::new();
+    let mut stores: Vec<(Key, u64, u64, usize)> = Vec::new();
     let mut flows: Vec<usize> = Vec::new();
     let mut seen = 0usize;
     for (&vma, insn) in inp.listing.instructions_in_range(entry, end) {
@@ -87,7 +89,7 @@ pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCach
         if seen > BODY_INSNS {
             break;
         }
-        if insn.flow.is_call || insn.flow.is_jump {
+        if insn.flow.is_call || insn.flow.is_jump || insn.fall_through.is_none() {
             flows.push(seen);
         }
         let Some(lifted) = fmtstatic::lift(inp.ctx, vma, lifts) else {
@@ -102,6 +104,9 @@ pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCach
             }
             if *opc != OpCode::CPUI_STORE || ins.len() != 3 {
                 continue;
+            }
+            if let Some((base, off)) = pointer_base(&lifted.ops, &ins[1]) {
+                stores.push((base, off, u64::from(ins[2].size), seen));
             }
             let Some(value) = stored_constant(inp, inp.listing, vma, &lifted.ops, &ins[2], lifts)
             else {
@@ -125,19 +130,26 @@ pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCach
             }
         }
     }
-    let together = |base: Key, a: usize, b: usize| {
+    let together = |base: Key, off: u64, a: usize, b: usize| {
         let (lo, hi) = (a.min(b), a.max(b));
         hi - lo <= PAIR_INSNS
             && !flows.iter().any(|&f| lo <= f && f < hi)
             && !writes
                 .iter()
                 .any(|&(k, w)| lo < w && w < hi && overlap(k, base) != 0)
+            && !stores.iter().any(|&(k, o, size, w)| {
+                lo < w
+                    && w < hi
+                    && k == base
+                    && o < off.wrapping_add(8)
+                    && off < o.wrapping_add(size)
+            })
     };
     for &(base, off, gp, at) in &words {
         for &(base2, off2, fp, at2) in &words {
             if base2 == base
                 && off2 == off.wrapping_add(4)
-                && together(base, at, at2)
+                && together(base, off, at, at2)
                 && let Some(n) = pair(gp, fp)
             {
                 if found.is_some_and(|f| f != n) {

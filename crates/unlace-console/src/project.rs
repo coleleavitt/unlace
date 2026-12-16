@@ -1567,14 +1567,20 @@ pub fn render_c(funcs: &[FuncResult]) -> String {
     for f in funcs {
         match (&f.code, &f.error) {
             (Some(code), _) => {
-                out.push_str(&format!("// Function: {} @ 0x{:x}\n", f.name, f.address));
+                out.push_str(&format!(
+                    "// Function: {} @ 0x{:x}\n",
+                    comment_text(&f.name),
+                    f.address
+                ));
                 out.push_str(code);
                 out.push_str("\n\n");
             }
             (None, Some(err)) => {
                 out.push_str(&format!(
                     "// Function: {} @ 0x{:x}  (error: {})\n\n",
-                    f.name, f.address, err
+                    comment_text(&f.name),
+                    f.address,
+                    comment_text(err)
                 ));
             }
             (None, None) => {}
@@ -1965,7 +1971,7 @@ pub fn build_header_with_names(
             "\n/* C name conflicts: the generated C does not compile until these are renamed */\n",
         );
         for conflict in conflicts {
-            let _ = writeln!(out, "/* {conflict} */");
+            let _ = writeln!(out, "/* {} */", comment_text(&conflict.to_string()));
         }
     }
     let globals = global_declarations(results, names, &[prelude, types]);
@@ -2233,7 +2239,7 @@ fn global_declarations(
             let _ = writeln!(
                 out,
                 "/* {} is indexed at two element types, so it is not declared: {} */",
-                name,
+                comment_text(name),
                 arrays.join(", ")
             );
             continue;
@@ -2262,7 +2268,7 @@ fn global_declarations(
                 let _ = writeln!(
                     out,
                     "/* {} is read at two types, so it is not declared: {} */",
-                    name,
+                    comment_text(name),
                     all.join(", ")
                 );
                 continue;
@@ -2275,7 +2281,9 @@ fn global_declarations(
             } else {
                 let _ = writeln!(
                     out,
-                    "/* {name} is overlapped by {other}, so it is not declared: {} */",
+                    "/* {} is overlapped by {}, so it is not declared: {} */",
+                    comment_text(name),
+                    comment_text(&other.to_string()),
                     quote(&chosen)
                 );
             }

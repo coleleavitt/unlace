@@ -69,9 +69,30 @@ cmov_printf:
     movaps %xmm0, 0x50(%rsp)
 1:  body
 
+    .globl ret_printf
+    .type ret_printf, @function
+ret_printf:
+    test %al, %al
+    je 2f
+    movl $0x10, (%r8)
+    ret
+2:  movl $0x30, 4(%r8)
+    ret
+
+    .globl ovw_printf
+    .type ovw_printf, @function
+ovw_printf:
+    test %al, %al
+    movl $0x10, (%r8)
+    mov %ecx, (%r8)
+    movl $0x30, 4(%r8)
+    ret
+
     caller call_xor, xor_printf
     caller call_mov, mov_printf
     caller call_cmov, cmov_printf
+    caller call_ret, ret_printf
+    caller call_ovw, ovw_printf
 "#;
 
 fn function<'a>(text: &'a str, name: &str) -> &'a str {
@@ -87,11 +108,8 @@ fn function<'a>(text: &'a str, name: &str) -> &'a str {
 /// A hidden slot zeroed by `xor %esi,%esi` or written by `mov %edi,%esi` is
 /// dead, so its call passes only the format and the conversions; one a `cmove`
 /// may leave alone stays an argument, the caller's own incoming `rsi`.
-#[test]
-fn a_hidden_slot_is_dead_only_where_the_entry_writes_all_of_it() {
-    if process::optional_output(Command::new("gcc").arg("--version")).is_none() {
-        return;
-    }
+/// `SOURCE` assembled and linked by gcc, then `decomp_all`'s output.
+fn decompile_source() -> String {
     let source = common::scratch_file("fmtvastart-entry", "s");
     let binary = source.with_extension("elf");
     std::fs::write(&source, SOURCE).unwrap();
@@ -119,6 +137,19 @@ fn a_hidden_slot_is_dead_only_where_the_entry_writes_all_of_it() {
         "{text}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    text
+}
+
+fn have_gcc() -> bool {
+    process::optional_output(Command::new("gcc").arg("--version")).is_some()
+}
+
+#[test]
+fn a_hidden_slot_is_dead_only_where_the_entry_writes_all_of_it() {
+    if !have_gcc() {
+        return;
+    }
+    let text = decompile_source();
     for (caller, callee) in [("call_xor", "xor_printf"), ("call_mov", "mov_printf")] {
         let body = function(&text, caller);
         assert!(
@@ -131,4 +162,23 @@ fn a_hidden_slot_is_dead_only_where_the_entry_writes_all_of_it() {
         body.contains("cmov_printf(\"a=%d b=%d\\n\",a1,7,9);"),
         "call_cmov: {body}"
     );
+}
+
+/// Two constants that look like a `gp_offset`/`fp_offset` pair but are no
+/// `va_list`'s state no named slot: one pair is split by a `ret`, the other's
+/// `gp_offset` is overwritten before the `fp_offset` store. The format stays the
+/// last named parameter, so the conversions start right after it.
+#[test]
+fn constants_split_by_a_return_or_an_overwrite_are_no_va_start() {
+    if !have_gcc() {
+        return;
+    }
+    let text = decompile_source();
+    for (caller, callee) in [("call_ret", "ret_printf"), ("call_ovw", "ovw_printf")] {
+        let body = function(&text, caller);
+        assert!(
+            body.contains(&format!("{callee}(\"a=%d b=%d\\n\",a1,7);")),
+            "{caller}: {body}"
+        );
+    }
 }

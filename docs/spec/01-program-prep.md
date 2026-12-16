@@ -10234,8 +10234,9 @@ both
   eight-byte constant (`movabs $0x3000000010,%rax; mov %rax,(%rsp)`), gcc as
   two four-byte words beside each other. gcc's two words count only as one
   `va_list`'s: at adjacent offsets off the same base register, at most eight
-  instructions apart, with no call, jump or write to the base register between
-  them; and a `gp_offset` of 0 is no format function's, which names its format.
+  instructions apart, with no call, jump or return between them and nothing
+  between them writing the base register or storing over either word; and a
+  `gp_offset` of 0 is no format function's, which names its format.
   The entry check only requires an `AL` read; it does not prove the function
   ran `va_start`, and the pair search may find no pair even for an admitted
   function. When the count names general slots after the format, the

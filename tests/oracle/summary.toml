@@ -1,0 +1,236 @@
+# unlace vs Hex-Rays on the oracle corpus, per metric.
+# Written by `python3 -m scripts.oracle report --write-summary`; do not edit by hand.
+# corpus: scripts/quality corpus.toml synthetic programs, x86_64, gcc+clang x O0/O2/Os (156 binaries, 1312 functions)
+# unlace git rev: 7e494df7f3e977dcef0ce29c1041d9cde2105dc3
+
+[callee_recall]
+n = 323
+unlace = 0.8373
+ida = 0.8156
+unlace_better = 8
+unlace_worse = 1
+higher_is_better = true
+
+[casts]
+n = 1046
+unlace = 4.782
+ida = 4.827
+unlace_better = 487
+unlace_worse = 239
+higher_is_better = false
+
+[cfg_exact]
+n = 1046
+unlace = 0.5124
+ida = 0.4809
+unlace_better = 80
+unlace_worse = 47
+higher_is_better = true
+
+[cfg_ged]
+n = 1046
+unlace = 10.0296
+ida = 10.4015
+unlace_better = 223
+unlace_worse = 164
+higher_is_better = false
+
+[cfg_ged_norm]
+n = 1046
+unlace = 1.0555
+ida = 1.1352
+unlace_better = 223
+unlace_worse = 164
+higher_is_better = false
+
+[decompiled]
+n = 1046
+unlace = 1.0
+ida = 1.0
+unlace_better = 0
+unlace_worse = 0
+higher_is_better = true
+
+[found]
+n = 1312
+unlace = 1.0
+ida = 0.7973
+unlace_better = 266
+unlace_worse = 0
+higher_is_better = true
+
+[gotos]
+n = 1046
+unlace = 0.1759
+ida = 0.3222
+unlace_better = 50
+unlace_worse = 18
+higher_is_better = false
+
+[gotos_excess]
+n = 1046
+unlace = 0.1759
+ida = 0.3222
+unlace_better = 50
+unlace_worse = 18
+higher_is_better = false
+
+[if_count_err]
+n = 1046
+unlace = 1.2008
+ida = 1.3642
+unlace_better = 159
+unlace_worse = 50
+higher_is_better = false
+
+[impossible_lvalue_sites]
+n = 1202
+unlace = 0.0
+ida = 0.0
+unlace_better = 0
+unlace_worse = 0
+higher_is_better = false
+
+[loop_count_err]
+n = 1046
+unlace = 0.3939
+ida = 0.3948
+unlace_better = 14
+unlace_worse = 11
+higher_is_better = false
+
+[lost_frame_offset_sites]
+n = 1202
+unlace = 0.0
+ida = 0.0
+unlace_better = 0
+unlace_worse = 0
+higher_is_better = false
+
+[noreturn_agree]
+n = 1046
+unlace = 0.9943
+ida = 0.9943
+unlace_better = 0
+unlace_worse = 0
+higher_is_better = true
+
+[null_deref_sites]
+n = 1202
+unlace = 0.0
+ida = 0.0
+unlace_better = 0
+unlace_worse = 0
+higher_is_better = false
+
+[param_count_err]
+n = 1046
+unlace = 0.4876
+ida = 1.0239
+unlace_better = 89
+unlace_worse = 15
+higher_is_better = false
+
+[param_count_exact]
+n = 1046
+unlace = 0.8327
+ida = 0.7859
+unlace_better = 63
+unlace_worse = 14
+higher_is_better = true
+
+[param_trex]
+n = 878
+unlace = 5.1151
+ida = 4.1062
+unlace_better = 491
+unlace_worse = 90
+higher_is_better = true
+
+[proto_exact]
+n = 1046
+unlace = 0.3059
+ida = 0.0306
+unlace_better = 294
+unlace_worse = 6
+higher_is_better = true
+
+[return_trex]
+n = 1046
+unlace = 5.4503
+ida = 4.0994
+unlace_better = 727
+unlace_worse = 11
+higher_is_better = true
+
+[stale_return_result]
+n = 1202
+unlace = 0.0
+ida = 0.0017
+unlace_better = 2
+unlace_worse = 0
+higher_is_better = false
+
+[struct_field_f1]
+n = 200
+unlace = 0.0
+ida = 0.0
+unlace_better = 0
+unlace_worse = 0
+higher_is_better = true
+
+[switch_count_err]
+n = 1046
+unlace = 0.0296
+ida = 0.0325
+unlace_better = 8
+unlace_worse = 5
+higher_is_better = false
+
+[txt_dead_stores]
+n = 1046
+unlace = 0.4044
+ida = 0.2533
+unlace_better = 29
+unlace_worse = 65
+higher_is_better = false
+
+[txt_empty_blocks]
+n = 1046
+unlace = 0.0134
+ida = 0.0
+unlace_better = 0
+unlace_worse = 14
+higher_is_better = false
+
+[txt_flag_vars]
+n = 1046
+unlace = 0.0
+ida = 0.001
+unlace_better = 1
+unlace_worse = 0
+higher_is_better = false
+
+[txt_raw_stack_accesses]
+n = 1046
+unlace = 0.0
+ida = 0.022
+unlace_better = 10
+unlace_worse = 0
+higher_is_better = false
+
+[txt_register_carriers]
+n = 1046
+unlace = 1.2572
+ida = 4.7208
+unlace_better = 528
+unlace_worse = 41
+higher_is_better = false
+
+[variadic_match]
+n = 1046
+unlace = 0.999
+ida = 0.9627
+unlace_better = 38
+unlace_worse = 0
+higher_is_better = true

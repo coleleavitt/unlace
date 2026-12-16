@@ -350,17 +350,23 @@ def build_cell(cell: Cell, manifest: dict, out: Path, clang_ast: bool, sysroot: 
                    + [f"-I{i}" for i in cell.unit.include]
                    + ([f"--sysroot={sysroot}"] if sysroot else []))
     strip = strip_tool()
+    # All or nothing: every artifact is stripped to a temporary path first (a failing strip
+    # may delete its -o file), and the previous build's stripped twins are replaced only when
+    # every strip succeeded, so a cell is never part new and part old.
+    partials = []
     for binary, mode in artifacts:
-        stripped = binary.with_name(binary.name + ".stripped")
         how = "--strip-unneeded" if mode == "object" else "--strip-all"
-        # A failing strip may delete its -o file, so the previous build's stripped twin is
-        # replaced only once the new one is complete.
         partial = binary.with_name(binary.name + ".stripped.tmp")
         p = _run([strip, how, "-o", str(partial), str(binary)])
         if p.returncode != 0:
-            partial.unlink(missing_ok=True)
             record.setdefault("errors", []).append(f"strip {binary.name}: {p.stderr.strip()[-300:]}")
-            continue
+        partials.append(partial)
+    if record.get("errors"):
+        for partial in partials:
+            partial.unlink(missing_ok=True)
+        return {**record, "skipped": "strip failed"}
+    for (binary, mode), partial in zip(artifacts, partials):
+        stripped = binary.with_name(binary.name + ".stripped")
         os.replace(partial, stripped)
         meta = {"unit": cell.unit.name, "kind": cell.unit.kind, "compiler": cell.compiler,
                 "compiler_version": compiler_version(cmd[0]), "opt": cell.opt,
@@ -373,19 +379,19 @@ def build_cell(cell: Cell, manifest: dict, out: Path, clang_ast: bool, sysroot: 
             "path": str(binary), "stripped": str(stripped), "gt": str(gt_path), "mode": mode,
             "sha256": _sha256(stripped), "functions": len(doc["functions"]),
         })
-    if not record["binaries"]:
-        record["skipped"] = "strip failed"
     return record
 
 
 def merge_cells(previous: list[dict], results: list[dict]) -> list[dict]:
     """The index's cells after a build: each rebuilt cell replaces its old record, except that
-    a retry that was skipped keeps the cell's earlier successful build."""
+    a retry that was skipped keeps the cell's earlier successful build, marked `stale` with
+    the retry's reason so the index says its binaries predate the current inputs."""
     key = lambda r: (r["unit"], r["compiler"], r["opt"], r["arch"])
     cells = {key(r): r for r in previous}
     for r in results:
         old = cells.get(key(r))
         if r.get("skipped") and old is not None and not old.get("skipped"):
+            cells[key(r)] = {**old, "stale": r["skipped"]}
             continue
         cells[key(r)] = r
     return sorted(cells.values(), key=key)

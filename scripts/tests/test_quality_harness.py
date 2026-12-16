@@ -318,8 +318,9 @@ class CorpusCellTests(unittest.TestCase):
         from scripts.quality import corpus
         built = self._cell(binaries=[{"id": "u/b"}])
         retry = self._cell(skipped="compile failed")
-        self.assertEqual(corpus.merge_cells([built], [retry]), [built])
+        self.assertEqual(corpus.merge_cells([built], [retry]), [{**built, "stale": "compile failed"}])
         self.assertEqual(corpus.merge_cells([retry], [built]), [built])
+        self.assertEqual(corpus.merge_cells([{**built, "stale": "compile failed"}], [built]), [built])
         self.assertEqual(corpus.merge_cells([], [retry]), [retry])
 
     def test_a_cell_whose_every_strip_fails_is_skipped(self):
@@ -367,6 +368,37 @@ class CorpusCellTests(unittest.TestCase):
                     mock.patch.object(corpus, "_run", side_effect=run):
                 corpus.build_cell(cell, manifest, Path(out), False, None)
             self.assertEqual(twin.read_bytes(), b"previous build")
+
+    def test_one_failed_strip_of_several_replaces_no_twin(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from scripts.quality import corpus
+        unit = corpus.Unit("u", "program", [Path("a.c"), Path("b.c")], [], [], "exe", {})
+        cell = corpus.Cell(unit, "gcc", "O2", "x86_64")
+        manifest = {"arch": {"x86_64": {"link": False, "host": True}}, "matrix": {}}
+
+        def run(cmd, *args, **kwargs):
+            if cmd[0] == "strip":
+                out = Path(cmd[cmd.index("-o") + 1])
+                if "a.o" in cmd[-1]:
+                    out.write_bytes(b"new a")
+                    return mock.Mock(returncode=0, stderr="")
+                return mock.Mock(returncode=1, stderr="strip: bad b")
+            return mock.Mock(returncode=0, stderr="")
+
+        with tempfile.TemporaryDirectory() as out:
+            obj = Path(out) / "u" / cell.tag / "obj"
+            obj.mkdir(parents=True)
+            (obj / "a.o.stripped").write_bytes(b"old a")
+            with mock.patch.object(corpus, "driver", return_value=["cc"]), \
+                    mock.patch.object(corpus, "strip_tool", return_value="strip"), \
+                    mock.patch.object(corpus, "_run", side_effect=run):
+                record = corpus.build_cell(cell, manifest, Path(out), False, None)
+            self.assertEqual(record["skipped"], "strip failed")
+            self.assertEqual(record["binaries"], [])
+            self.assertEqual((obj / "a.o.stripped").read_bytes(), b"old a")
+            self.assertEqual(list(obj.glob("*.tmp")), [])
 
 
 if __name__ == "__main__":

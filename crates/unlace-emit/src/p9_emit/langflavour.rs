@@ -193,6 +193,10 @@ impl<'doc> Draft<'doc> {
                     base_name(base)
                 ),
             ),
+            GotoForm::CGoto if draft.forms.label == LabelForm::CommentOnly => refuse(
+                "forms.goto",
+                "\"c-goto\" needs forms.label = \"c-colon\": a goto's target prints only as a comment",
+            ),
             GotoForm::Unrepresentable if respelled => refuse(
                 "keywords.goto",
                 format!(

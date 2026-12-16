@@ -319,6 +319,17 @@ fn arch_option_context_proto_model_registry() {
 
 /// (unlace) `jumptablemax`: ships at upstream's 1024, takes a positive decimal
 /// count, and refuses anything else rather than reading a prefix of it.
+/// A bare `option opaquepredicate` turns folding on, as a bare toggle does.
+#[test]
+fn a_bare_opaquepredicate_turns_folding_on() {
+    let mut arch = Architecture::new("t", bare_sleigh());
+    arch.set_unlace_option("opaquepredicate", "").unwrap();
+    let mode = arch
+        .unlace_options
+        .get::<crate::coreoptions::OpaquePredicate>();
+    assert!(mode.on && !mode.globals);
+}
+
 #[test]
 fn jumptablemax_defaults_to_1024_and_parses_strictly() {
     let mut arch = Architecture::new("t", bare_sleigh());

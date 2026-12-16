@@ -371,40 +371,38 @@ impl CTree {
 
     /// Replace the child `old` of the statement `parent` with `new`, in the slot it holds.
     pub fn replace_child(&mut self, parent: StmtId, old: StmtId, new: StmtId) {
-        fn swap(slot: &mut StmtId, old: StmtId, new: StmtId) {
-            if *slot == old {
+        self.replace_children(parent, &|child| (child == old).then_some(new));
+    }
+
+    /// Replace each child of the statement `parent` that `with` maps, in one pass over its
+    /// slots.
+    pub fn replace_children(&mut self, parent: StmtId, with: &dyn Fn(StmtId) -> Option<StmtId>) {
+        let swap = |slot: &mut StmtId| {
+            if let Some(new) = with(*slot) {
                 *slot = new;
             }
-        }
+        };
         match &mut self.stmts[parent.index()].kind {
             StmtKind::Seq(list) | StmtKind::Switch { parts: list } => {
-                for slot in list.iter_mut() {
-                    swap(slot, old, new);
-                }
+                list.iter_mut().for_each(swap);
             }
             StmtKind::If { pre, then, els, .. } => {
-                if let Some(slot) = pre.as_mut() {
-                    swap(slot, old, new);
-                }
-                swap(then, old, new);
-                if let Some(slot) = els.as_mut() {
-                    swap(slot, old, new);
-                }
+                pre.iter_mut().for_each(swap);
+                swap(then);
+                els.iter_mut().for_each(swap);
             }
             StmtKind::While { pre, body, .. } => {
-                if let Some(slot) = pre.as_mut() {
-                    swap(slot, old, new);
-                }
-                swap(body, old, new);
+                pre.iter_mut().for_each(swap);
+                swap(body);
             }
             StmtKind::DoWhile { body, .. }
             | StmtKind::For { body, .. }
             | StmtKind::Loop { body } => {
-                swap(body, old, new);
+                swap(body);
             }
             StmtKind::CmovSwitch { arms, .. } => {
                 for (_, body) in arms.iter_mut() {
-                    swap(body, old, new);
+                    swap(body);
                 }
             }
             _ => {}

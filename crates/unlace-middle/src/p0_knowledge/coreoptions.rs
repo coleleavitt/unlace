@@ -378,7 +378,7 @@ impl crate::optionset::UnlaceOption for OpaquePredicate {
     fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
         let (on, globals) = match value {
             "off" => (false, false),
-            "on" => (true, false),
+            "" | "on" => (true, false),
             "globals" => (true, true),
             other => {
                 return Err(unlace_base::error::UnlaceError::parse(format!(

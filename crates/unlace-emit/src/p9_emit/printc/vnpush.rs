@@ -1370,6 +1370,11 @@ impl PrintC {
 /// `__readfsqword(0x28)` for an eight-byte load. `None` for a width C has no
 /// intrinsic for.
 pub(super) fn segment_read_intrinsic(segment: &str, width: i32, offset: u64) -> Option<String> {
+    // The intrinsics take a 32-bit unsigned offset, so a 64-bit displacement below the
+    // segment base (`fs:[-0x10]`) has no spelling and keeps the plain load.
+    if offset > u64::from(u32::MAX) {
+        return None;
+    }
     let ty = match width {
         1 => "byte",
         2 => "word",

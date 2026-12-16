@@ -333,6 +333,43 @@ fn every_model_mutation_revokes_an_already_seeded_drive() {
 }
 
 #[test]
+fn restating_callwide_or_bejoin_keeps_the_proof_and_a_change_drops_it() {
+    let (_fd, proof) = data_and_proof();
+    let mut arch = architecture();
+    *arch.unlace_tables.get_mut::<crate::callwide::ProofSlot>() = ProofSlot(Some(proof));
+    let held = |arch: &Architecture| {
+        arch.unlace_tables
+            .get::<crate::callwide::ProofSlot>()
+            .0
+            .is_some()
+    };
+    let callwide = arch.unlace_options.get::<crate::callwide::CallWide>().0;
+    let current = if callwide { "on" } else { "off" };
+    arch.set_unlace_option("callwide", current).unwrap();
+    assert!(held(&arch));
+    let bejoin = arch
+        .unlace_options
+        .get::<crate::bejoin::BeJoinMode>()
+        .as_str();
+    arch.set_unlace_option("bejoin", bejoin).unwrap();
+    assert!(held(&arch));
+    arch.set_unlace_option("callwide", if callwide { "off" } else { "on" })
+        .unwrap();
+    assert!(!held(&arch));
+}
+
+#[test]
+fn turning_objcresolve_off_drops_the_installed_retargets() {
+    let mut arch = architecture();
+    arch.set_unlace_option("objcresolve", "on").unwrap();
+    arch.unlace_objc_retargets.insert(0x1000, 0x2000);
+    arch.set_unlace_option("objcresolve", "on").unwrap();
+    assert_eq!(arch.unlace_objc_retargets.len(), 1);
+    arch.set_unlace_option("objcresolve", "off").unwrap();
+    assert!(arch.unlace_objc_retargets.is_empty());
+}
+
+#[test]
 fn replaying_the_same_declared_model_does_not_split_a_batch() {
     let (fd, proof) = data_and_proof();
     let mut arch = architecture();

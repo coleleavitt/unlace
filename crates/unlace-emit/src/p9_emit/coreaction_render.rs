@@ -1617,7 +1617,9 @@ fn is_pointer(
             OpCode::CPUI_CALLOTHER => {
                 let rep = glb.unlace_options.get::<crate::repstring::RepString>().0
                     && crate::repstring::input_type(data, op, slot).is_some();
-                if !rep && crate::atomics::input_type(data, op, slot).is_none() {
+                let atomic_address = crate::atomics::input_type(data, op, slot)
+                    .is_some_and(|t| t.get_metatype() == type_metatype::TYPE_PTR);
+                if !rep && !atomic_address {
                     return None;
                 }
             }
@@ -2707,7 +2709,7 @@ fn map_globals(data: &mut Funcdata) {
             if a != addr {
                 uncovered.push((a, next.get_size()));
             }
-            end = a.get_offset().wrapping_add(next.get_size() as u64);
+            end = extend_end(end, a.get_offset(), next.get_size());
             if next.get_size() > maxvn.get_size() {
                 maxvn = next;
             }
@@ -2867,7 +2869,21 @@ fn dc_is_vector_register(data: &Funcdata, vn: VarnodeId) -> bool {
         data.get_arch()
             .translate()
             .get_register_name(space, addr.get_offset(), v.get_size());
-    ["xmm", "ymm", "zmm"].iter().any(|p| name.starts_with(p))
+    is_vector_register_name(&name)
+}
+
+/// An XMM, YMM or ZMM register name in any case (`XMM0`, `XMM0_Qa`, `ymm3`).
+fn is_vector_register_name(name: &str) -> bool {
+    let prefix = name.get(..3).unwrap_or("");
+    ["xmm", "ymm", "zmm"]
+        .iter()
+        .any(|p| prefix.eq_ignore_ascii_case(p))
+}
+
+/// The end of a run of overlapping storage after `size` bytes at `offset` join it: a
+/// shorter access nested inside the run does not shrink it.
+fn extend_end(end: u64, offset: u64, size: int4) -> u64 {
+    end.max(offset.wrapping_add(size as u64))
 }
 
 /// C++ `ActionDeadCode::pushConsumed` (coreaction.cc:3714).

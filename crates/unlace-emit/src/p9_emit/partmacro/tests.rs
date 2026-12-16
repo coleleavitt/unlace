@@ -1,4 +1,13 @@
-use super::{macro_name, mask_keeps_part};
+use super::{macro_name, mask_keeps_part, reads_as_part};
+use crate::dtype::type_metatype::{TYPE_FLOAT, TYPE_INT, TYPE_UINT, TYPE_UNKNOWN};
+
+#[test]
+fn a_signed_part_keeps_its_cast() {
+    assert!(reads_as_part(TYPE_INT, TYPE_UINT));
+    assert!(reads_as_part(TYPE_UINT, TYPE_UNKNOWN));
+    assert!(!reads_as_part(TYPE_UINT, TYPE_INT));
+    assert!(!reads_as_part(TYPE_FLOAT, TYPE_UINT));
+}
 
 #[test]
 fn names_follow_the_part_macros() {

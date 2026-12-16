@@ -11,7 +11,7 @@
 //!                        [--isa auto|arm|thumb] [--slice ARCH] [--target T] [--sleighpath D]
 //! ```
 //!
-//! One in-process load, like `decompile-all` and `decompile-project` — and the
+//! One in-process load, like `decompile-all` — and the
 //! same policies, read from the same helpers rather than restated here:
 //!
 //! * which entries exist, and which of them have bodies worth decompiling
@@ -52,9 +52,8 @@ const SCHEMA_VERSION: u64 = 4;
 /// `unlace decompile-graph` entry point.
 ///
 /// A wrapper parse for the two flags only this surface has, then the shared
-/// `decompile-all` parser for everything else — the same split
-/// `decompile-project` uses, so the load/decompile flags cannot drift between
-/// the whole-binary surfaces.
+/// `decompile-all` parser for everything else, so the load/decompile flags
+/// cannot drift between the whole-binary surfaces.
 pub fn run(argv: &[String]) -> i32 {
     let mut output: Option<String> = None;
     let mut label = String::new();
@@ -123,7 +122,7 @@ pub fn run(argv: &[String]) -> i32 {
 /// address that is not executable content — the row's `kind` says so, and an
 /// explicit selection does not buy an exception.
 ///
-/// (unlace outlang) C-only, for the reason `decompile-project` is: honouring
+/// (unlace outlang) C-only: honouring
 /// `--language rust` would put Rust in a field called `codeC`. The auto policy
 /// is off for this command too (`parse_args_with_filters`), so a rustc-built
 /// binary does not trip the refusal on its own.
@@ -187,7 +186,6 @@ fn export(args: &Args, label: &str) -> Result<String, String> {
             &entries,
             /* want_proto= */ true,
             /* want_provenance= */ false,
-            /* want_types= */ false,
             load_seconds,
             synth_base(&prog),
             // (unlace `protoorder`) This surface never takes the callee-first

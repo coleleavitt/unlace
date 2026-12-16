@@ -21,12 +21,10 @@ use unlace_decomp::structsynth::shard::{self, Replay, SynthRequest};
 
 mod scratch;
 mod synth;
-mod type_blocks;
 mod wire;
 
 use scratch::{ScratchDir, pool_scratch};
-use synth::{Named, name_structs_serially};
-pub(crate) use type_blocks::merge_type_definitions;
+use synth::name_structs_serially;
 pub(crate) use wire::{ResultWriter, decode_result, encode_result, read_spec};
 use wire::{decode_results, encode_spec};
 
@@ -130,8 +128,7 @@ pub(crate) struct TargetSpec {
 /// What a worker does with the synthesized-structure ledger (`--jobs-synth`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SynthWorker {
-    /// `structsynth off`: the `--stream` pool, whose serial run keeps no
-    /// convergence to reproduce either.
+    /// `structsynth off`: a serial run keeps no convergence to reproduce.
     Off,
     /// Record every lookup and let the worker's own ledger answer.
     Record,
@@ -188,12 +185,7 @@ pub(crate) struct PoolConfig<'a> {
     pub(crate) want_tokens: bool,
     /// Ask each worker for every function's C syntax tree (`--ctree`).
     pub(crate) want_ctree: bool,
-    /// Ask each worker for its rendered user-defined type definitions — the
-    /// `decompile-project` `.h` block, which is a whole-program artifact built
-    /// after the loop from types the loop itself interns.
-    pub(crate) want_types: bool,
-    /// Ask each worker for [`FuncResult::callee_hints`] — the `--stream`
-    /// scheduler's frontier, and the only reason a worker reports one.
+    /// Ask each worker for [`FuncResult::callee_hints`].
     pub(crate) want_callee_hints: bool,
     /// Ask each worker for [`FuncResult::pointerargs`]; the parent reconciles
     /// the complete result set.
@@ -228,8 +220,7 @@ pub(crate) struct PoolConfig<'a> {
     /// (unlace `armframes`) The parent's frame-recovery record, which a worker
     /// replays instead of searching the image again.
     pub(crate) arm_frames: Option<String>,
-    /// Told about the first decompile of every target as its chunk lands — the
-    /// `decompile-project --progress` feed.
+    /// Told about the first decompile of every target as its chunk lands.
     pub(crate) watch: Option<&'a dyn PoolWatch>,
 }
 
@@ -286,19 +277,15 @@ pub(crate) fn parse_jobs(value: &str) -> Result<(usize, bool), String> {
 /// the type-definition block if the caller asked for one.
 pub(crate) struct PoolOutput {
     pub(crate) results: Vec<FuncResult>,
-    pub(crate) types: Option<String>,
 }
 
-/// How a pool run brands its stderr: `--jobs` for the static plan, `--stream`
-/// for the dynamic frontier, so every line of one run reads as one run.
+/// How a pool run brands its stderr, so every line of one run reads as one run.
 pub(crate) const JOBS_TAG: &str = "--jobs";
-pub(crate) const STREAM_TAG: &str = "--stream";
 
 /// Where a pool thread gets its next chunk.
 ///
-/// The static plan a `--jobs N` run computes up front and the dynamic,
-/// result-steered frontier `--stream` schedules from are the same thing to the
-/// pool: a source of slot-index lists that eventually runs dry.  Each entry is a
+/// The static plan a `--jobs N` run computes up front is, to the
+/// pool, a source of slot-index lists that eventually runs dry.  Each entry is a
 /// list of **slot indices** into the caller's target list, so output order
 /// travels independently of the order work is done in.
 pub(crate) trait ChunkSource: Sync {
@@ -336,7 +323,6 @@ pub(crate) fn run_pool(
     if total == 0 {
         return Ok(PoolOutput {
             results: Vec::new(),
-            types: None,
         });
     }
     let jobs = affordable_jobs(cfg, JOBS_TAG);
@@ -363,21 +349,13 @@ pub(crate) fn run_pool(
         )
     };
     let mut run = run_planned(cfg, &session, jobs, targets, plan, &first, &banner)?;
-    let named = match &cfg.synth_base {
-        Some(base) => name_structs_serially(cfg, &session, jobs, targets, base.clone(), &mut run)?,
-        None => Named {
-            kind: first.synth,
-            table: None,
-        },
-    };
-    let blocks = session.close(cfg, &named);
+    if let Some(base) = &cfg.synth_base {
+        name_structs_serially(cfg, &session, jobs, targets, base.clone(), &mut run)?;
+    }
+    session.close();
     let PlannedRun { results, retries } = run;
     warn_about_anomalies(&results, cfg.max_fn_seconds, retries);
-    // After the anomaly warnings, which report the run itself: the type-shard
-    // disagreement is a note about one artifact.
-    let types =
-        (cfg.want_types && !blocks.is_empty()).then(|| merge_type_definitions(&blocks, JOBS_TAG));
-    Ok(PoolOutput { results, types })
+    Ok(PoolOutput { results })
 }
 
 /// What one pool over a fixed plan brought back: a result per target, in
@@ -419,7 +397,6 @@ fn run_planned(
             tag: JOBS_TAG,
             banner,
             workers,
-            finish_delivered: false,
         },
         &|indices: &[usize], produced: Vec<FuncResult>| {
             if let Some(watch) = phase.watch {
@@ -448,88 +425,17 @@ struct Phase<'t> {
     watch: Option<&'t dyn PoolWatch>,
 }
 
-/// The `--stream` pool: the same workers over a caller-supplied dynamic
-/// [`ChunkSource`], with each finished chunk handed to `sink` as it lands
-/// instead of being filed into a slot table.  Returns each retired worker's
-/// type block, unmerged — the streamed caller merges its own factory in as one
-/// more shard — and what re-running a dead worker's targets recovered, for the
-/// caller's anomaly warnings.
-///
-/// `workers_out` reports how many workers the memory trim actually left, which
-/// is what `.streaming` publishes.
-///
-/// The caller owns the record keeping a streamed run needs: one record per
-/// target, the anomaly warnings and the end-of-run reconciliation.
-pub(crate) fn run_pool_streaming(
-    cfg: &PoolConfig,
-    targets: &[TargetSpec],
-    inventory: &[TargetSpec],
-    source: &dyn ChunkSource,
-    workers_out: &AtomicUsize,
-    sink: &(dyn Fn(&[usize], Vec<FuncResult>) + Sync),
-) -> Result<(Vec<String>, Retries), String> {
-    let total = targets.len();
-    if total == 0 {
-        return Ok((Vec::new(), Retries::default()));
-    }
-    let workers = affordable_jobs(cfg, STREAM_TAG).min(total);
-    workers_out.store(workers, Ordering::SeqCst);
-    let banner = format!(
-        "[unlace --stream] {total} functions, entry-point-first dynamic scheduling, \
-         {workers} worker process(es)"
-    );
-    let session = Session::open(cfg, inventory)?;
-    let retries = run_pool_with(
-        cfg,
-        &session,
-        &Phase {
-            synth: SynthWorker::Off,
-            table: None,
-            watch: None,
-        },
-        targets,
-        source,
-        &PoolReport {
-            tag: STREAM_TAG,
-            banner,
-            workers,
-            finish_delivered: true,
-        },
-        sink,
-    )?;
-    let blocks = session.close(
-        cfg,
-        &Named {
-            kind: SynthWorker::Off,
-            table: None,
-        },
-    );
-    Ok((blocks, retries))
-}
-
 /// What the pools of one run share: the scratch directory every worker was
 /// started on, the chunk and retirement counters, the live workers one pool
-/// hands to the next, and every retired worker's type blocks with the kind of
-/// worker it was when it rendered them.
+/// hands to the next.
 struct Session {
     scratch: ScratchDir,
     chunk_ids: AtomicUsize,
     retired: AtomicUsize,
     idle: Mutex<Vec<Worker>>,
-    blocks: Mutex<Vec<RetiredBlocks>>,
     /// Which replayed table sits in the scratch directory, 0 for none and one
     /// more each time a different one is written, and its bytes.
     table: Mutex<(usize, Vec<u8>)>,
-}
-
-/// One retired worker's type blocks: rendered with everything its factory
-/// held, and (a worker that took part in naming structures) once more
-/// without the structures it minted or installed.
-struct RetiredBlocks {
-    kind: SynthWorker,
-    table: usize,
-    full: String,
-    rest: Option<String>,
 }
 
 impl Session {
@@ -555,7 +461,6 @@ impl Session {
             chunk_ids: AtomicUsize::new(0),
             retired: AtomicUsize::new(0),
             idle: Mutex::new(Vec::new()),
-            blocks: Mutex::new(Vec::new()),
             table: Mutex::new((0, Vec::new())),
         })
     }
@@ -582,100 +487,39 @@ impl Session {
         Ok(held.0)
     }
 
-    /// The number of the table in the scratch directory, when it is `table`.
-    fn table_id(&self, table: &[u8]) -> Option<usize> {
-        let held = self.table.lock().unwrap_or_else(|e| e.into_inner());
-        (held.0 > 0 && held.1 == table).then_some(held.0)
-    }
-
     /// The number of the latest table.
     fn latest_table(&self) -> usize {
         self.table.lock().unwrap_or_else(|e| e.into_inner()).0
     }
 
-    /// Does a live or retired worker hold `table`?
-    fn holds_table(&self, table: &[u8]) -> bool {
-        let Some(id) = self.table_id(table) else {
-            return false;
-        };
-        let holds = |kind: SynthWorker, t: usize| kind == SynthWorker::Force && t == id;
-        self.idle
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .any(|w| holds(w.synth, w.table))
-            || self
-                .blocks
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .iter()
-                .any(|b| holds(b.kind, b.table))
-    }
-
-    /// Retiring a worker is where its type blocks come from.
-    fn retire(&self, cfg: &PoolConfig, w: Worker) {
+    fn retire(&self, w: Worker) {
         let token = self.retired.fetch_add(1, Ordering::SeqCst);
-        let (kind, table) = (w.synth, w.table);
-        if let Some((full, rest)) = w.quit(cfg, self.path(), token) {
-            self.blocks
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .push(RetiredBlocks {
-                    kind,
-                    table,
-                    full,
-                    rest,
-                });
-        }
+        w.quit(token);
     }
 
-    /// Retire every worker still alive, in parallel, and return the type
-    /// blocks that speak for the document: in full from each worker that
-    /// ended as `named.kind` (holding `named.table`, when there is one), first;
-    /// then every other worker's without the structures it minted, for the
-    /// types its functions interned.
-    fn close(&self, cfg: &PoolConfig, named: &Named) -> Vec<String> {
+    /// Retire every worker still alive, in parallel.
+    fn close(&self) {
         let idle = std::mem::take(&mut *self.idle.lock().unwrap_or_else(|e| e.into_inner()));
         std::thread::scope(|scope| {
             for w in idle {
-                scope.spawn(move || self.retire(cfg, w));
+                scope.spawn(move || self.retire(w));
             }
         });
-        let table = named.table.as_deref().and_then(|t| self.table_id(t));
-        let speaks = |b: &RetiredBlocks| {
-            b.kind == named.kind && (named.kind != SynthWorker::Force || Some(b.table) == table)
-        };
-        let blocks = std::mem::take(&mut *self.blocks.lock().unwrap_or_else(|e| e.into_inner()));
-        let (full, other): (Vec<RetiredBlocks>, Vec<RetiredBlocks>) =
-            blocks.into_iter().partition(speaks);
-        // A worker that numbered structures of its own and could not say what
-        // it held without them says nothing.
-        let rest = other.into_iter().filter_map(|b| match b.kind {
-            SynthWorker::Record | SynthWorker::Force => b.rest,
-            SynthWorker::Off | SynthWorker::Serial => Some(b.full),
-        });
-        full.into_iter().map(|b| b.full).chain(rest).collect()
     }
 }
 
 /// The stderr brand of a pool run.
 struct PoolReport {
-    /// `--jobs` or `--stream`: every line this run prints is `[unlace <tag>]`.
+    /// Every line this run prints is `[unlace <tag>]`.
     tag: &'static str,
     banner: String,
     workers: usize,
-    /// Does the closing line count the targets asked for, or the results that
-    /// came back?  A `--jobs` run serves every chunk it planned, so the two are
-    /// the same; a streamed one stops where its writer died, and `done: <every
-    /// target>` above the error that stopped it reads as a finished export.
-    finish_delivered: bool,
 }
 
 /// The pool itself: `report.workers` threads, each driving one worker process
 /// through chunk after chunk of `source` until it runs dry, with every target's
 /// final record handed to `sink` exactly once as `(slot indices, results)`.
-/// Returns one rendered user-defined type block per retired worker when
-/// `cfg.want_types` asked for them, and what the re-runs recovered.
+/// Returns what the re-runs recovered.
 fn run_pool_with(
     cfg: &PoolConfig,
     session: &Session,
@@ -740,7 +584,7 @@ fn run_pool_with(
                         .is_some_and(|w| w.functions_done >= RECYCLE_AFTER)
                         && let Some(w) = worker.take()
                     {
-                        session.retire(cfg, w);
+                        session.retire(w);
                     }
                 }
                 // Parked for the run's next pool; [`Session::close`] retires it.
@@ -755,15 +599,7 @@ fn run_pool_with(
         }
     });
 
-    let delivered = completed.load(Ordering::SeqCst);
-    progress.finish(
-        if report.finish_delivered {
-            delivered
-        } else {
-            total
-        },
-        start,
-    );
+    progress.finish(total, start);
     Ok(pool.retries())
 }
 
@@ -890,7 +726,7 @@ impl Pool<'_> {
                 w.synth == self.synth
             };
             if !usable && let Some(w) = worker.take() {
-                self.session.retire(self.cfg, w);
+                self.session.retire(w);
             }
         }
         if let Err(e) = std::fs::write(self.scratch.join(spec_name(idx)), encode_spec(chunk)) {
@@ -1219,9 +1055,6 @@ impl Worker {
         if cfg.want_ctree {
             cmd.arg("--jobs-ctree");
         }
-        if cfg.want_types {
-            cmd.arg("--jobs-types");
-        }
         if cfg.want_callee_hints {
             cmd.arg("--jobs-callees");
         }
@@ -1445,17 +1278,7 @@ impl Worker {
     /// Retire a worker that is between chunks: `quit <token>` on the assignment
     /// pipe, so it exits without mistaking the closed pipe for a dead parent and
     /// sweeping the scratch directory its siblings are still using.
-    ///
-    /// `quit` is also when a `--jobs-types` worker renders its type block, and
-    /// the token names the file it leaves it in.  Per WORKER, not per chunk: a
-    /// worker's type factory accumulates over every chunk it served, so its final
-    /// rendering is the only one that speaks for all of them.
-    fn quit(
-        self,
-        cfg: &PoolConfig,
-        scratch: &Path,
-        token: usize,
-    ) -> Option<(String, Option<String>)> {
+    fn quit(self, token: usize) {
         let Self {
             mut child,
             mut stdin,
@@ -1476,17 +1299,6 @@ impl Worker {
                 Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             }
         }
-        if !cfg.want_types {
-            return None;
-        }
-        let read = |rest: bool| {
-            let path = scratch.join(types_name(token, rest));
-            let block = std::fs::read_to_string(&path).ok();
-            let _ = std::fs::remove_file(&path);
-            block
-        };
-        let rest = read(true);
-        Some((read(false)?, rest))
     }
 }
 
@@ -1516,9 +1328,7 @@ fn stall_deadline(cfg: &PoolConfig, warm: bool) -> Option<Duration> {
 }
 
 /// Why a pool gives its workers `structsynth off`, or `None` when the run had
-/// turned it off anyway: the `--stream` pool, whose serial run writes each body
-/// as it lands and runs no convergence sweep for [`name_structs_serially`] to
-/// reproduce.
+/// turned it off anyway.
 ///
 /// A synthesized `struct_N` is named by the process that minted it, so two
 /// workers can each define a different `struct_0`: one document would use a name
@@ -1594,19 +1404,6 @@ fn count_error_anomalies<'a>(errors: impl Iterator<Item = &'a str>) -> (usize, u
 /// function it left behind was recovered.
 fn warn_about_anomalies(results: &[FuncResult], max_fn_seconds: u64, retries: Retries) {
     for line in anomaly_lines(count_anomalies(results), max_fn_seconds, JOBS_TAG, retries) {
-        eprintln!("{line}");
-    }
-}
-
-/// The same warnings for a run whose results were consumed as they landed
-/// (`--stream`), which keeps only the error strings.
-pub(crate) fn warn_about_streamed_anomalies(
-    errors: &[String],
-    max_fn_seconds: u64,
-    retries: Retries,
-) {
-    let counts = count_error_anomalies(errors.iter().map(String::as_str));
-    for line in anomaly_lines(counts, max_fn_seconds, STREAM_TAG, retries) {
         eprintln!("{line}");
     }
 }
@@ -1809,13 +1606,6 @@ fn merge_chunk(
         .unzip()
 }
 
-/// The `error` record a target gets when nothing produced one for it — the
-/// `--stream` reconciliation's filler, classified as a lost function by
-/// [`warn_about_streamed_anomalies`] exactly as the pool's own gap is.
-pub(crate) fn missing_result(t: &TargetSpec) -> FuncResult {
-    lost_result(t, NO_RECORD)
-}
-
 fn lost_chunk(chunk: &[TargetSpec], reason: &str) -> Vec<FuncResult> {
     chunk.iter().map(|t| lost_result(t, reason)).collect()
 }
@@ -1884,13 +1674,12 @@ pub(crate) fn listen_for_assignments(scratch: &str) -> std::sync::mpsc::Receiver
                 continue;
             }
             let sent = match line.strip_prefix(QUIT_PREFIX) {
-                Some(token) => match token.parse::<usize>() {
-                    Ok(token) => {
-                        let _ = tx.send(Assignment::Quit(token));
-                        return;
+                Some(token) => {
+                    if token.parse::<usize>().is_ok() {
+                        let _ = tx.send(Assignment::Quit);
                     }
-                    Err(_) => return,
-                },
+                    return;
+                }
                 None => match line.parse::<usize>() {
                     Ok(idx) => tx.send(Assignment::Chunk(idx)).is_ok(),
                     Err(_) => continue,
@@ -1912,8 +1701,8 @@ pub(crate) fn listen_for_assignments(scratch: &str) -> std::sync::mpsc::Receiver
 pub(crate) enum Assignment {
     /// Decompile the targets in this chunk's spec file.
     Chunk(usize),
-    /// Stop.  The token names the file to leave a `--jobs-types` block in.
-    Quit(usize),
+    /// Stop.
+    Quit,
     /// Forget the structures this worker minted, install the replayed table and
     /// answer every lookup from the chunk specs from now on.
     Force,
@@ -1927,24 +1716,6 @@ pub(crate) fn spec_name(idx: usize) -> String {
 
 pub(crate) fn result_name(idx: usize) -> String {
     format!("chunk{idx}.res")
-}
-
-fn types_name(token: usize, rest: bool) -> String {
-    format!("types{token}{}.blk", if rest { ".rest" } else { "" })
-}
-
-/// Leave this worker's rendered user-defined type definitions where the parent's
-/// `quit` said to (see [`merge_type_definitions`]); `rest` is the rendering
-/// without the synthesized structures ([`Session::close`]).
-pub(crate) fn write_type_block(
-    scratch: &str,
-    token: usize,
-    rest: bool,
-    text: &str,
-) -> Result<(), String> {
-    let path = Path::new(scratch).join(types_name(token, rest));
-    std::fs::write(&path, text)
-        .map_err(|e| format!("cannot write the worker type block {}: {e}", path.display()))
 }
 
 /// The inventory hand-off file, written once by the parent and read by every

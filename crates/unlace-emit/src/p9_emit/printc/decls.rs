@@ -21,7 +21,7 @@ impl PrintC {
     ///
     /// Off by default, and a no-op for a function that names none.  The text is
     /// [`render_type_definitions`] over the referenced subset — the SAME
-    /// renderer `unlace decompile-project` builds its `.h` type block with, so a
+    /// renderer the WASM export builds its `.h` type block with, so a
     /// preamble line and a header line for one type are one line.  A project
     /// export's bodies therefore suppress it (they include that header);
     /// see [`crate::structdefs`].
@@ -35,7 +35,7 @@ impl PrintC {
         }
         // (unlace outlang) The renderer is C by contract -- it builds a `.h` --
         // and a `struct X { … };` block in a Rust document is neither valid
-        // Rust nor readable C. `unlace decompile-project` refuses a non-C output
+        // Rust nor readable C. The WASM export refuses a non-C output
         // language for the same reason rather than half-honouring it; here the
         // preamble declines and the body is emitted as it would be anyway.
         // Teaching the definition renderer the language plane belongs to that
@@ -69,7 +69,7 @@ impl PrintC {
     /// [`emit_function_document`](PrintC::emit_function_document) (byte-identical
     /// there) so [`doc_prototype`](PrintC::doc_prototype) can emit the IDENTICAL
     /// token sequence standalone — the `.h`-prototype == `.c`-definition-line
-    /// contract of `unlace decompile-project`.
+    /// contract of the WASM export.
     pub(super) fn emit_prototype_declaration(
         &mut self,
         fd: &Funcdata,

@@ -73,7 +73,7 @@ fn rust_signature_application_keeps_discovery_independent_of_selection() {
         let flags: Vec<_> = common.into_iter().chain(extra).collect();
         assert!(parse("functions", &flags).is_err(), "{flags:?}");
     }
-    for command in ["decompile-all", "decompile-project", "decompile-graph"] {
+    for command in ["decompile-all", "decompile-graph"] {
         assert!(parse(command, &common).is_err(), "{command}");
     }
 }
@@ -91,12 +91,7 @@ fn rust_signature_manifest_requires_the_unmodified_json_summary_surface() {
         filters.rust_signature_manifest.as_deref(),
         Some("manifest.json")
     );
-    for cmd in [
-        "decompile-all",
-        "decompile-project",
-        "decompile-graph",
-        "decompile",
-    ] {
+    for cmd in ["decompile-all", "decompile-graph", "decompile"] {
         assert!(parse(cmd, &valid).is_err(), "{cmd}");
     }
     for flags in [
@@ -175,15 +170,6 @@ fn the_triage_flags_parse_on_both_whole_binary_surfaces() {
         assert!(filters.summary, "{cmd}");
         assert_eq!(filters.largest_wanted(), 4, "{cmd}");
     }
-}
-
-/// `decompile-project` does not act on a narrowing, so it must reject one
-/// rather than silently discard it.
-#[test]
-fn decompile_project_rejects_the_triage_flags() {
-    let e = err(parse("decompile-project", &["--filter", "main"]));
-    assert!(e.contains("unknown option --filter"), "{e}");
-    assert!(parse("decompile-project", &["--summary"]).is_err());
 }
 
 #[test]

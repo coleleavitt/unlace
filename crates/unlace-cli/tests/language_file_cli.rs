@@ -557,10 +557,6 @@ fn the_file_names_the_language() {
             "--option outlang go does not apply with --language-file",
         ),
         (
-            vec!["decompile-project", &ptx()],
-            "--language-file does not apply to decompile-project",
-        ),
-        (
             vec!["decompile-graph", &ptx()],
             "--language-file does not apply to decompile-graph",
         ),

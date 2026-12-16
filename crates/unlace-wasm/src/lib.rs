@@ -6,8 +6,8 @@
 //! dependency-light CLI that reads its inputs from the (virtual) filesystem and
 //! writes JSON/C to stdout — exactly the contract a browser WASI shim provides.
 //! The decompile loop and the project-export artifact builders are the shared
-//! decompile-project core (`unlace_console::project`, also behind `unlace
-//! decompile-all` / `unlace decompile-project`); this crate keeps only the
+//! whole-binary core (`unlace_console::project`, also behind `unlace
+//! decompile-all`); this crate keeps only the
 //! wasm-safe wrapper (`unlace-cli`'s subprocess/CLI machinery cannot compile for
 //! `wasm32-wasip1`). The Node-WASI parity test in `integrations/web/test/`
 //! pins native-vs-wasm output equality; the `--json` shape is the
@@ -497,8 +497,8 @@ fn resolve_mode(
     })
 }
 
-/// The `project` command: the `unlace decompile-project` flow
-/// (`decompile_project.rs::decompile_project`) with the folder write replaced
+/// The `project` command: the whole-binary export flow of
+/// `unlace_console::project` with the folder write replaced
 /// by one JSON document of the four artifacts. Whole binary only; the display
 /// name (default: the binary's basename) names the artifacts. No
 /// `canonicalize()` — WASI virtual paths are used as given.

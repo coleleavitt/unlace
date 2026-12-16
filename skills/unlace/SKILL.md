@@ -14,15 +14,12 @@ byte offsets. These examples focus on CTF reversing.
 
 ## Choose the scope, then decompile
 
-Default to exporting the entire binary to disk:
+Default to decompiling the entire binary:
 
 ```bash
-unlace decompile-project ./challenge --stream --jobs auto --option warnlevel caveats -o ./challenge.unlace
+unlace decompile-all ./challenge --jobs auto --option warnlevel caveats > challenge.c
 ```
 
-After initial loading, `--stream` makes completed functions readable while the export
-continues. Start reading then; the scheduler prioritizes the entry point, `main`, and
-their callees when discovered, but parallel completion can interleave other functions.
 
 `--jobs auto` sizes parallel processing using CPU and memory availability. Use an
 explicit count when resources are known, or `--jobs 1` for small workloads where
@@ -49,31 +46,15 @@ unlace decompile ./challenge 0x401230 --addr --json
 ```
 
 Batch multiple functions instead of looping over `decompile`. Use `decompile-all --json`
-for structured batch output; project export does not accept `--json`. When only the code
-is needed, `--omit aliases,line_mappings,variables,types` on either `--json` drops those
-collections (named in the document's `omitted`), keeping it near the size of the C.
+for structured batch output. When only the code is needed,
+`--omit aliases,line_mappings,variables,types` drops those collections (named in the
+document's `omitted`), keeping it near the size of the C.
 
-## Navigate the export
-
-| Artifact | How to use it |
-|---|---|
-| `index.jsonl` | Search this index first: `name`, `addr`, `size`, `error`, and the C block's byte span, `c_offset`/`c_len`. Every export writes it, in address order at the end or, under `--stream`, as each function finishes. |
-| `<name>.c` | Function bodies under `// Function: <name> @ <addr>` headers. |
-| `<name>.h` | Prototypes and recompile prelude; recovered type definitions arrive at finalization. |
-| `<name>.asm` | Disassembly and data bytes; often much larger than the C. Search by symbol or address. |
-| `README.md` | Image details, progress, and success/failure counts. |
-| `.streaming` | Live status and operational failures while exporting. |
-
-While `.streaming` exists, read only newline-terminated index records: each announces a
-complete C block. Defer an unfinished last record until the next read. Streamed C
-follows completion order, so locate functions by the index rather than position.
-
-Check per-function errors even after a successful exit or removal of `.streaming`.
-Retry relevant failures individually; adjust `--max-fn-seconds` for budget overruns.
+Check per-function errors even after a successful exit. Retry relevant failures
+individually; adjust `--max-fn-seconds` for budget overruns.
 
 Keep notes, solver scripts, symbols, addresses, and useful settings outside generated
-artifacts, which another export can replace. Summarize findings instead of pasting
-large C or assembly regions.
+output. Summarize findings instead of pasting large C or assembly regions.
 
 ## Use the embedded documentation
 
@@ -97,8 +78,8 @@ issues; even a small error matters if it changes the checker's comparison.
 
 Supply known prototypes/types with `--assert`, or function entries with
 `--define-function`; consult `unlace docs cli` for syntax. Save reusable assertions in
-an `@file` and check acceptance. `--assert` requires decompilation without `--stream`
-and without a worker pool (`--jobs 1`).
+an `@file` and check acceptance. `--assert` requires decompilation without a worker
+pool (`--jobs 1`).
 
 ## Follow challenge clues and verify critical operations
 

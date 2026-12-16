@@ -216,7 +216,7 @@ fn effective_return_and_callreturn_overrides_precede_boundary_recovery() {
 }
 
 #[test]
-fn shared_whole_image_and_project_paths_retain_the_recovered_body() {
+fn shared_whole_image_paths_retain_the_recovered_body() {
     let path = fixture(32);
     let single = decompile(&path, &["--json"]);
     let all = Command::new(env!("CARGO_BIN_EXE_unlace"))
@@ -229,31 +229,18 @@ fn shared_whole_image_and_project_paths_retain_the_recovered_body() {
         String::from_utf8_lossy(&all.stderr)
     );
     assert_eq!(single.stdout, all.stdout);
-    let dir = common::scratch_file("mapped-flow-project", "export");
-    let out = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .args([
-            "decompile-project",
-            path.to_str().unwrap(),
-            "--output",
-            dir.to_str().unwrap(),
-        ])
+    let text_out = Command::new(env!("CARGO_BIN_EXE_unlace"))
+        .args(["decompile-all", path.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
-        out.status.success(),
+        text_out.status.success(),
         "{}",
-        String::from_utf8_lossy(&out.stderr)
+        String::from_utf8_lossy(&text_out.stderr)
     );
-    let mut text = String::new();
-    for entry in std::fs::read_dir(&dir).unwrap() {
-        let file = entry.unwrap().path();
-        if file.extension().is_some_and(|ext| ext == "c") {
-            text.push_str(&std::fs::read_to_string(file).unwrap());
-        }
-    }
+    let text = String::from_utf8_lossy(&text_out.stdout);
     assert!(text.contains("return 7;"), "{text}");
     assert!(text.contains("halt_missing"), "{text}");
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

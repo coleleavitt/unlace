@@ -1192,8 +1192,7 @@ a whole-binary `decompile-all`, a `--jobs` run and a single-function
 **The function's own parameters keep their `aN` names.** Naming a parameter
 that flows unchanged into a library call after that call's parameter (`a0` as
 `file` for `open(a0,0)`) is deliberately not done. A parameter's name is the
-function's interface, printed in the signature every caller, the
-`decompile-project` header, `--json` and the Ghidra and web front-ends read,
+function's interface, printed in the signature every caller, the former whole-binary export header, `--json` and the Ghidra and web front-ends read,
 while the evidence would be one callee's use of it; IDA likewise names locals
 after callee parameters but leaves a function's own arguments `a1`, `a2`
 unless a declared type names them. Over the
@@ -1708,7 +1707,7 @@ that the body prints as `&p[-(long)q]` reports `char *`, and a register variable
 that merges an `lseek` result with an `errno` pointer reports `int *` for the
 slot the `lseek` result was spilled to. Like `bytehonest` this changes no p-code
 and no emitted C; it moves only `variables[]` and the `; stack:` comments
-`decompile-project` writes into its `.asm` files from the same rows.
+the whole-binary export writes into its `.asm` files from the same rows.
 
 The JSON use evidence is joined after extraction. A scalar high can be matched by
 its exact storage, but an array's emitted uses normally belong to smaller highs for
@@ -1773,7 +1772,7 @@ addresses mean exactly what a stack row's do.
 it has a frame offset, and `register` otherwise (`decompile_drive.rs
 (VarInfo::kind)`), so the batch workers' wire format carries it unchanged. The
 option moves no p-code and no emitted C, and the two consumers that read
-`variables[]` as the frame keep their output: `decompile-project`'s `.asm`
+`variables[]` as the frame keep their output: the whole-binary export's `.asm`
 variable comments list parameters and frame rows only, and the callee-first
 redo check (`same_arity`) compares frame rows, so a redo that moves only the
 register declarations is accepted or refused exactly as before. Over the
@@ -1830,7 +1829,7 @@ Symbol's offset, the row reports that type, whatever it is. That includes
 own uncommitted type as `unsigned int` reads `undefined4`, as its declaration
 does. The option changes no p-code and no emitted C. The rows it types reach
 the `variables` array of `--json` (`decompile-all` and `decompile`) and the
-browser decompiler, and the `; stack:` header lines of `decompile-project`'s
+browser decompiler, and the `; stack:` header lines of the whole-binary export's
 `.asm`; the `.c` and `.h` files are unchanged. The index is built for every
 function `decompile-all` decompiles, text mode included, unless `--no-vars`
 skips the variables. It costs a few tenths of a percent at most: against
@@ -1885,7 +1884,7 @@ and it counts rows without the mark, so the split, which follows the declared
 types a redo may change, never decides which C is kept. The option changes no
 p-code and no emitted C; the rows reach the same surfaces as `slotreport`'s
 (`--json`, the browser decompiler, the `; stack:` lines of
-`decompile-project`'s `.asm`). Over the four decbench sets of the type
+the whole-binary export's `.asm`). Over the four decbench sets of the type
 campaign it turns a net 738 stack-local matches from wrong to right: 503 to a
 typed piece and 240 to a width-only gap the metric credits by width, against
 5 it turns wrong. 125 functions reach a perfect score and none leave it, 711

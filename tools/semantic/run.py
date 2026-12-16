@@ -5,10 +5,10 @@ emitted C in place of the original, run both, compare what they print.
 For every case in cases/*.c, every configuration (compiler + target) and every
 optimisation level, the driver
   1. compiles the case to one object and links the reference executable;
-  2. runs "unlace decompile-project" over the case's functions under test (the
+  2. runs "unlace decompile-all" over the case's functions under test (the
      weak T functions of the object);
-  3. for each such function, compiles its emitted body with the project's own
-     header (<name>.h) and shim.h, links that object beside the case object
+  3. for each such function, compiles its emitted body with
+     vector.h and shim.h, links that object beside the case object
      (the decompiled strong definition replaces the weak original), runs the
      result and compares its stdout and exit status with the reference.
 
@@ -56,7 +56,6 @@ CONFIGS = {
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HEADER = re.compile(r"^// Function: (\S+) @ (0x[0-9a-fA-F]+)(.*)$")
 BY_ADDRESS = re.compile(r"^(?:dat|DAT|sub|FUN|PTR|ptr|LAB|lab)_([0-9a-fA-F]+)$")
-MAIN_DECL = re.compile(r"^[A-Za-z_][^;{}#\n]*\bmain\s*\([^;{}]*\)\s*;[^\n]*\n", re.MULTILINE)
 SHF_WRITE, SHF_ALLOC, SHT_NOBITS, SHT_SYMTAB = 1, 2, 8, 2
 
 
@@ -255,26 +254,24 @@ def run_case(args, cfg_name, opt, case):
     # the functions under test recovered, and a double constant main loads into a GPR
     # for a call stays an integer. Name the default so the suite gets the whole-program
     # behaviour; a --option on the command line comes after it and still wins.
-    cmd = args.wrap + [args.unlace, "decompile-project", str(orig), "-o", str(proj),
+    cmd = args.wrap + [args.unlace, "decompile-all", str(orig),
                        "--functions", ",".join(funcs + ["main"]), "--sleighpath", args.sleighpath,
                        "--option", "protoorder", "cycles"]
     for name, value in args.option:
         cmd += ["--option", name, value]
     rc, out, err = sh(cmd, timeout=args.decomp_timeout)
     (work / "decompile.log").write_text(out + err)
+    proj.mkdir(parents=True, exist_ok=True)
     c_file = proj / "orig.c"
-    if rc != 0 or not c_file.exists():
+    if rc == 0:
+        c_file.write_text(out)
+    if rc != 0 or not out.strip():
         for fn in funcs:
-            row(fn, "decomp", "decompile-project: " + first_error(out + err))
+            row(fn, "decomp", "decompile-all: " + first_error(out + err))
         return rows
     chunks = split_project(c_file.read_text())
-    # main is decompiled only to give the functions under test their callers, and no
-    # tested function calls it. Its recovered prototype (`unsigned long main(unsigned
-    # long a0,char *a1)`, eight parameters on aarch64) is not a declaration C allows for
-    # main, and clang and zig cc reject the whole header for it.
-    header = proj / "orig.h"
-    if header.exists():
-        header.write_text(MAIN_DECL.sub("", header.read_text()))
+    # decompile-all emits no header; orig.h stays empty so the includes below resolve.
+    (proj / "orig.h").write_text("")
 
     for fn in funcs:
         code, rest = chunks.get(fn, ("", "not in the export"))

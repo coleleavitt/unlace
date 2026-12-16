@@ -2,7 +2,7 @@
 //!
 //! ## The defect
 //!
-//! `function_entries_executable` — what `unlace decompile-all`, `decompile-project`
+//! `function_entries_executable` — what `unlace decompile-all`
 //! and the browser inventory loop over — kept only entries inside a section
 //! flagged executable. That is a guess about where code lives, and a packer
 //! defeats it for free by not setting the bit: the reported NEOLite-packed PE

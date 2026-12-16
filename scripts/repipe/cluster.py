@@ -56,7 +56,7 @@ def _as_probe(probe):
 def _subcommand(probe):
     """The unlace subcommand a probe drives, which is most of a friction report's identity."""
     cmd = _as_probe(probe).get("cmd") or []
-    known = {"decompile", "decompile-all", "decompile-project", "functions",
+    known = {"decompile", "decompile-all", "functions",
              "test", "catalog", "modes", "specs", "fid"}
     for tok in cmd[1:]:
         if tok in known:
@@ -153,7 +153,7 @@ def _pick_witness(obs_group):
 
 
 TRACK_BY_SUBCOMMAND = {
-    "decompile": "quality", "decompile-all": "quality", "decompile-project": "quality",
+    "decompile": "quality", "decompile-all": "quality",
     "functions": "tooling", "catalog": "tooling", "modes": "tooling",
 }
 

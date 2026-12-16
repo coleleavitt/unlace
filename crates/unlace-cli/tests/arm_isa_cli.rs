@@ -286,30 +286,6 @@ fn thumb_coff_reaches_loading_and_inspection_surfaces() {
 }
 
 #[test]
-fn thumb_coff_project_keeps_section_metadata() {
-    let path = common::scratch_file("thumb-coff-project", "obj");
-    let directory = common::scratch_file("thumb-coff-project", "output");
-    std::fs::write(&path, arm_images::thumb_coff()).unwrap();
-    let out = run(
-        "decompile-project",
-        path.to_str().unwrap(),
-        &["-o", directory.to_str().unwrap()],
-    );
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let readme = std::fs::read_to_string(directory.join("README.md")).unwrap();
-    assert!(
-        readme.contains("`.text`") && readme.contains("`.rdata`"),
-        "{readme}"
-    );
-    std::fs::remove_file(path).unwrap();
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
-#[test]
 fn armnt_machine_decodes_thumb_without_flags() {
     let mut bytes = std::fs::read(
         repo_root().join("crates/unlace-analysis/tests/fixtures/armv4t_thumb_pe.exe"),

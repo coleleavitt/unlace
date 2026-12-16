@@ -1,4 +1,4 @@
-//! A data import the printed C names is declared in the export's header.
+//! A data import the printed C names is printed as the import, not as its GOT slot.
 
 use super::*;
 
@@ -15,10 +15,10 @@ int main(void) {
 "#;
 
 /// clang -O2 -fPIC reads `stderr` through its GOT slot, and hoists the slot's
-/// value out of the loop. The body named the slot (`stderr_ptr`), and the header
-/// declared neither, so the export failed with `'stderr' undeclared`.
+/// value out of the loop. The body named the slot (`stderr_ptr`) rather than
+/// the import.
 #[test]
-fn a_data_import_read_through_its_slot_is_declared() {
+fn a_data_import_read_through_its_slot_is_named_as_the_import() {
     if !cfg!(target_arch = "x86_64")
         || process::optional_output(Command::new("clang").arg("--version")).is_none()
     {
@@ -40,20 +40,10 @@ fn a_data_import_read_through_its_slot_is_declared() {
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
-    let project = dir.join("project");
     let sp = specs();
-    let (_, stderr, ok) = run_unlace(&[
-        "decompile-project",
-        exe.to_str().unwrap(),
-        "-o",
-        project.to_str().unwrap(),
-        "--sleighpath",
-        &sp,
-    ]);
-    assert!(ok, "unlace decompile-project failed: {stderr}");
-    let header = std::fs::read_to_string(project.join("warn.h")).unwrap();
-    let code = std::fs::read_to_string(project.join("warn.c")).unwrap();
+    let (stdout, stderr, ok) =
+        run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(header.contains("extern FILE *stderr;"), "{header}");
-    assert!(!code.contains("stderr_ptr"), "{code}");
+    assert!(ok, "unlace decompile-all failed: {stderr}");
+    assert!(!stdout.contains("stderr_ptr"), "{stdout}");
 }

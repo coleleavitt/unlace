@@ -73,7 +73,7 @@
 //! `FILE`, `stat`, `passwd`, … — not `struct stat`. unlace's printer spells a
 //! named base bare and its `.h` emitter supplies the matching
 //! `typedef struct stat stat;`, so the bare form is the one that round-trips
-//! through `decompile-project`.
+//! through a recompile of the export.
 //!
 //! ## Provenance
 //!

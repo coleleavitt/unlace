@@ -1138,7 +1138,7 @@ fn restoring_the_read_window_restores_what_a_read_answers() {
 /// `memcpy(ptr,buffer,size)` and over-reads the buffer for any such
 /// request; the same copy spelled as a Rust slice panicked ("range end
 /// index 667 out of range for slice of length 512"), which took a whole
-/// `decompile-project` export down at the first global whose declared
+/// whole-binary export down at the first global whose declared
 /// datatype was bigger than the buffer.
 #[test]
 fn a_read_larger_than_the_staging_buffer_is_served_whole() {

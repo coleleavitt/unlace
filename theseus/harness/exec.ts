@@ -2,9 +2,8 @@
 // the case's own test harness, then run. A case from a compiler's test suite
 // has no harness: the program it came from is the test (see programTest).
 //
-// `decompile-project` writes the function with its recompile header (the
-// typedef prelude, the globals the code names by address, the declared
-// callees). The function is renamed to its source name, the callees it calls by
+// `decompile-all` prints the function as bare C, so this file prepends a minimal
+// prelude and declares the callees and globals the code names by address. The function is renamed to its source name, the callees it calls by
 // address are renamed from the unstripped binary's symbols, and every global
 // `dat_<addr>` is defined from the binary's own bytes. A global whose bytes hold
 // a relocated pointer cannot be copied faithfully, so such a case is skipped
@@ -115,25 +114,35 @@ export interface Unit {
  * renamed, every `dat_<addr>` global defined from the binary's bytes. `options` are
  * extra unlace arguments (`--option NAME VALUE` pairs) for the decompile.
  */
+const PRELUDE = `#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#include <math.h>
+`;
+
+function declarations(code: string): string {
+  const out: string[] = [];
+  for (const f of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) out.push(`extern long ${f}();`);
+  for (const g of new Set(code.match(/\b(?:dat|s)_[0-9a-f]{4,}\b/g) ?? [])) out.push(`extern unsigned char ${g}[];`);
+  return out.join("\n") + "\n";
+}
+
 export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env: Record<string, string>, options: string[] = []): Promise<Unit | ExecResult> {
   if (!c.function) return { status: "skipped", detail: "no source name" };
-  const dp = await run([unlace, "decompile-project", c.binary, "-o", join(dir, "u"), "--addr", c.address, "--max-fn-seconds", "60", ...options], { cwd: dir, env, tail: 40 });
-  const files = existsSync(join(dir, "u")) ? readdirSync(join(dir, "u")) : [];
-  const cFile = files.find((f) => f.endsWith(".c"));
-  const hFile = files.find((f) => f.endsWith(".h"));
-  if (!dp.ok || !cFile || !hFile) return { status: "build_error", detail: `decompile-project failed:\n${dp.output}`, errorClass: "decompile_project_failed" };
-  let code = readFileSync(join(dir, "u", cFile), "utf8");
-  let header = readFileSync(join(dir, "u", hFile), "utf8");
+  const dp = await run([unlace, "decompile-all", c.binary, "--addr", c.address, "--max-fn-seconds", "60", ...options], { cwd: dir, env, tail: 10_000_000 });
+  const cFile = "f.c";
+  if (!dp.ok || !dp.output.includes("// Function:")) return { status: "build_error", detail: `decompile-all failed:\n${dp.output}`, errorClass: "decompile_failed" };
+  mkdirSync(join(dir, "u"), { recursive: true });
+  let code = dp.output;
   const own = code.match(/\/\/ Function: (\S+) @/)?.[1];
   if (!own) return { status: "skipped", detail: "no function in the export" };
   if (/\(error:/.test(code.split("\n").find((l) => l.startsWith("// Function:")) ?? "")) return { status: "skipped", detail: "unlace failed on the function" };
-  if (c.exec && "object" in c.exec) return programTest({ ...c, exec: c.exec, function: c.function }, dir, { cFile, hFile, code, header, own });
+  if (c.exec && "object" in c.exec) return programTest({ ...c, exec: c.exec, function: c.function }, dir, { cFile, code, own });
 
   // Names: the function itself, then its callees by address.
   const rename = (from: string, to: string) => {
     const re = new RegExp(`\\b${from}\\b`, "g");
     code = code.replace(re, to);
-    header = header.replace(re, to);
   };
   rename(own, c.function);
   const local = new Set([c.function]);
@@ -146,11 +155,10 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
     rename(callee, sym.name);
     local.add(sym.name);
   }
-  writeFileSync(join(dir, "u", cFile), code);
-  writeFileSync(join(dir, "u", hFile), header);
+  writeFileSync(join(dir, "u", cFile), PRELUDE + declarations(code) + code);
 
   // Globals named by address, defined from the binary's bytes.
-  const globals = [...new Set(header.match(/\bdat_[0-9a-f]+\b/g) ?? [])];
+  const globals = [...new Set(code.match(/\bdat_[0-9a-f]+\b/g) ?? [])];
   const data: string[] = [];
   for (const g of globals) {
     const b = await globalBytes(c.unstripped ?? c.binary, parseInt(g.slice(4), 16));
@@ -160,7 +168,7 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
   }
   writeFileSync(join(dir, "data.c"), data.join("\n") + "\n");
 
-  const cu = await run(["cc", "-c", ...cflagsOf(c), "-I", join(dir, "u"), join(dir, "u", cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
+  const cu = await run(["cc", "-c", "-std=gnu11", ...cflagsOf(c), "-I", join(dir, "u"), join(dir, "u", cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
   if (!cu.ok) return { status: "build_error", detail: cu.output, errorClass: errorClass(cu.output, local) };
   const cd = await run(["cc", "-c", "-w", join(dir, "data.c"), "-o", join(dir, "data.o")], { cwd: dir, tail: 30 });
   if (!cd.ok) return { status: "skipped", detail: `the data does not build:\n${cd.output}` };
@@ -201,9 +209,7 @@ type ProgramCase = CorpusCase & { exec: ProgramTest; function: string };
 
 interface ProgramUnit {
   cFile: string;
-  hFile: string;
   code: string;
-  header: string;
   /** unlace's name for the function, sub_<addr>. */
   own: string;
 }
@@ -384,13 +390,12 @@ export function sameOutput(got: string, want: string, tolerance?: ProgramRun["to
 async function programTest(c: ProgramCase, dir: string, u: ProgramUnit): Promise<ExecResult> {
   const re = new RegExp(`\\b${u.own}\\b`, "g");
   const code = u.code.replace(re, c.function);
-  const header = u.header.replace(re, c.function);
   const exe = c.unstripped ?? c.binary;
   const [symbols, inObject, { segments }] = await Promise.all([sizedSymbols(exe), objectSymbols(c.exec.object), info(exe)]);
   const objcopy: string[] = [];
   const data: string[] = [];
-  // Callees from the code; globals from the header, which declares them (a local may be named s_2).
-  for (const name of new Set([...(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? []), ...(header.match(/\b(?:dat|s)_[0-9a-f]+\b/g) ?? [])])) {
+  // Callees and globals named by address (a global's digits run to four or more; a local may be named s_2).
+  for (const name of new Set([...(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? []), ...(code.match(/\b(?:dat|s)_[0-9a-f]{4,}\b/g) ?? [])])) {
     const addr = parseInt(name.slice(name.indexOf("_") + 1), 16);
     const covering = symbols.filter((s) => s.addr <= addr && addr < s.addr + Math.max(s.size, 1) && inObject.has(s.name));
     const sym = covering.find((s) => s.addr === addr) ?? covering[0];
@@ -406,12 +411,11 @@ async function programTest(c: ProgramCase, dir: string, u: ProgramUnit): Promise
     if (segments.find((s) => addr >= s.vaddr && addr < s.vaddr + s.memsz)?.writable) return { status: "skipped", detail: `${name} is writable data no symbol covers` };
     data.push(`__attribute__((aligned(16))) unsigned char ${name}[${b.bytes.length}] = {${[...b.bytes].join(",")}};`);
   }
-  writeFileSync(join(dir, "u", u.cFile), code);
-  writeFileSync(join(dir, "u", u.hFile), header);
+  writeFileSync(join(dir, "u", u.cFile), PRELUDE + declarations(code) + code);
   writeFileSync(join(dir, "data.c"), data.join("\n") + "\n");
 
   const cflags = ["-O0", "-w", "-fno-strict-aliasing", "-fPIC", ...(c.exec.cflags ?? [])];
-  const cu = await run(["cc", "-c", ...cflags, "-I", join(dir, "u"), join(dir, "u", u.cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
+  const cu = await run(["cc", "-c", "-std=gnu11", ...cflags, "-I", join(dir, "u"), join(dir, "u", u.cFile), "-o", join(dir, "u.o")], { cwd: dir, tail: 30 });
   if (!cu.ok) return { status: "build_error", detail: cu.output, errorClass: errorClass(cu.output, new Set([c.function])) };
   const cd = await run(["cc", "-c", "-w", "-fPIC", join(dir, "data.c"), "-o", join(dir, "data.o")], { cwd: dir, tail: 30 });
   if (!cd.ok) return { status: "skipped", detail: `the data does not build:\n${cd.output}` };

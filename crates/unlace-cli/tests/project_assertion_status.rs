@@ -46,47 +46,27 @@ _adjust:
     Some(binary)
 }
 
-fn export(binary: &Path, directive: &str, strict: bool) -> std::process::Output {
-    let directory = common::scratch_file("project-assertion-output", "dir");
+fn decompile_sample(binary: &Path, directive: &str, strict: bool) -> std::process::Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
-    command
-        .arg("decompile-project")
-        .arg(binary)
-        .args([
-            "--functions",
-            "_sample",
-            "--assert",
-            "prototype _sample int __cdecl _sample(int value)",
-            "--assert",
-            directive,
-        ])
-        .arg("-o")
-        .arg(&directory);
+    command.arg("decompile-all").arg(binary).args([
+        "--functions",
+        "_sample",
+        "--assert",
+        "prototype _sample int __cdecl _sample(int value)",
+        "--assert",
+        directive,
+    ]);
     if strict {
         command.arg("--assert-strict");
     }
-    let output = command.output().unwrap();
-    let name = binary.file_name().unwrap().to_str().unwrap();
-    for suffix in ["c", "h", "asm"] {
-        assert!(
-            directory.join(format!("{name}.{suffix}")).is_file(),
-            "{output:?}"
-        );
-    }
-    assert!(directory.join("README.md").is_file(), "{output:?}");
-    assert!(
-        String::from_utf8_lossy(&output.stdout).contains("wrote "),
-        "{output:?}"
-    );
-    std::fs::remove_dir_all(directory).unwrap();
-    output
+    command.output().unwrap()
 }
 
 #[test]
-fn rejected_callee_contract_is_reported_and_strict_export_fails() {
+fn rejected_callee_contract_is_reported_and_strict_run_fails() {
     let Some(binary) = fixture() else { return };
     for strict in [false, true] {
-        let output = export(
+        let output = decompile_sample(
             &binary,
             "prototype _adjust void missing_model _adjust(int value)",
             strict,
@@ -101,10 +81,10 @@ fn rejected_callee_contract_is_reported_and_strict_export_fails() {
 }
 
 #[test]
-fn rejected_local_directive_is_reported_and_strict_export_fails() {
+fn rejected_local_directive_is_reported_and_strict_run_fails() {
     let Some(binary) = fixture() else { return };
     for strict in [false, true] {
-        let output = export(&binary, "type _sample::no_such_local int", strict);
+        let output = decompile_sample(&binary, "type _sample::no_such_local int", strict);
         assert_eq!(output.status.code(), Some(i32::from(strict)), "{output:?}");
         let error = String::from_utf8_lossy(&output.stderr);
         assert!(
@@ -115,9 +95,9 @@ fn rejected_local_directive_is_reported_and_strict_export_fails() {
 }
 
 #[test]
-fn applied_contracts_keep_strict_export_successful() {
+fn applied_contracts_keep_strict_run_successful() {
     let Some(binary) = fixture() else { return };
-    let output = export(
+    let output = decompile_sample(
         &binary,
         "prototype _adjust int __cdecl _adjust(int value)",
         true,

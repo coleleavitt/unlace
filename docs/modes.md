@@ -8,7 +8,7 @@ they reference existing option names and live in one table,
 by `Architecture::apply_mode` (a fan-out over `set_unlace_option`).
 
 Select a mode with `--mode <name>` on `unlace decompile`, `unlace decompile-all`,
-`unlace decompile-project`, or `unlace functions`. If the flag is omitted, these
+or `unlace functions`. If the flag is omitted, these
 file-based front-ends use `auto`. The console `mode <name>` command accepts the
 three concrete presets; `auto` must be resolved by a front-end that knows the
 input file size. A mode's overrides are applied **before** the user's
@@ -294,7 +294,7 @@ The first three disable the exhaustive program-wide decode and speculative
 discovery paths that dominate large-binary latency. Naming `listing` suppresses
 its default injection on all three decompile surfaces; naming
 `funcstart_patterns` and `aif` suppresses their non-x86-64 injections on
-`decompile-all` and `decompile-project`. `funcstart_patterns` is independently
+`decompile-all`. `funcstart_patterns` is independently
 important: on private PE
 `bc4c15d826aaebeace3fec6360eb687e5662cba8745605093254931dcdb3ae1b`,
 enabling it with the other two disabled expands the inventory from 693 to 4,452
@@ -360,8 +360,8 @@ An explicit option selectively restores analysis while keeping the rest of the
 preset:
 
 ```bash
-unlace decompile-project ./a.out --mode fast --option listing on
-unlace decompile-project ./a.out --mode fast --option fast_funcdisc off
+unlace decompile-all ./a.out --mode fast --option listing on
+unlace decompile-all ./a.out --mode fast --option fast_funcdisc off
 ```
 
 Because explicit options are applied after the mode, the first command restores

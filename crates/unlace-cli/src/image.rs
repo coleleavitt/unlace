@@ -111,7 +111,7 @@ fn retro_object_view_error(binary: &str) -> String {
     format!(
         "{binary}: this executable format has no object-file view, which this operation needs; \
          its support covers decompile, decompile-all, functions, disassemble/read, \
-         decompile-project, and the console"
+         and the console"
     )
 }
 
@@ -122,7 +122,7 @@ fn mz_object_view_error(binary: &str) -> String {
     format!(
         "{binary}: MS-DOS MZ input has no object-file view, which this operation needs; \
          MZ support covers decompile, decompile-all, functions, disassemble/read, \
-         decompile-project, and the console"
+         and the console"
     )
 }
 
@@ -132,7 +132,7 @@ fn wasm_object_view_error(binary: &str) -> String {
     format!(
         "{binary}: WebAssembly input has no object-file view, which this operation needs; \
          WebAssembly support covers decompile, decompile-all, functions, disassemble/read, \
-         raw-pcode, decompile-project, and the console"
+         raw-pcode, and the console"
     )
 }
 

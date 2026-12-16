@@ -147,31 +147,6 @@ fn te_image_auto_detects_entry_mapping_and_thumb_context() {
         "TE decompiled stale image bytes:\n{stdout}"
     );
 
-    let project_dir = common::scratch_file("te-project", "dir");
-    let (_stdout, stderr, ok) = run_unlace(&[
-        "decompile-project",
-        &binary,
-        "-o",
-        project_dir.to_str().unwrap(),
-        "--sleighpath",
-        &sp,
-    ]);
-    assert!(ok, "TE project export failed: {stderr}");
-    let readme = std::fs::read_to_string(project_dir.join("README.md")).unwrap();
-    assert!(
-        readme.contains("| Entry point | `0x401000` |"),
-        "TE README omitted its entry point:\n{readme}"
-    );
-    assert!(
-        readme.contains("## Sections"),
-        "TE README omitted its sections:\n{readme}"
-    );
-    assert!(
-        readme.contains("| `.text` | `0x401000` | `0x4` | Text |"),
-        "TE README omitted its named code section:\n{readme}"
-    );
-    std::fs::remove_dir_all(project_dir).unwrap();
-
     std::fs::remove_file(path).unwrap();
 }
 

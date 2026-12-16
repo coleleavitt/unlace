@@ -176,17 +176,6 @@ fn a_dos_function_ends_where_its_flow_does() {
         "{inside}"
     );
 
-    let project = common::scratch_file("dos-extent-project", "d");
-    run(&["decompile-project", exe, "-o", project.to_str().unwrap()]);
-    let asm_name = format!("{}.asm", path.file_name().unwrap().to_str().unwrap());
-    let asm = std::fs::read_to_string(project.join(asm_name)).unwrap();
-    let tail = asm.split("\nsub_10010:").nth(1).expect("sub_10010 label");
-    let end = "  ; end of sub_10010: its flow reaches none of the 44 bytes from here to 0x10040\n";
-    assert!(
-        tail.contains(&format!("RET\n{end}")),
-        "the .asm marks where sub_10010's flow ends: {tail}"
-    );
-    std::fs::remove_dir_all(&project).unwrap();
     std::fs::remove_file(&path).unwrap();
 }
 

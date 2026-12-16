@@ -4,9 +4,9 @@
 (`unlace decompile-all <stripped> --json` with the run's `--option` arms), pairs
 the records with the ground-truth functions, scores each pair (`metrics.score`)
 and writes one `results` row per metric. `--project` also runs
-`decompile-project` and adds `recompiles` (a `clang -fsyntax-only` pass over the
-exported .c, errors attributed to the function they fall in) and
-`global_type_trex` (the header's `extern` declarations against DWARF globals).
+`decompile-all` for the whole-binary C and adds `recompiles` (a
+`clang -fsyntax-only` pass over it, errors attributed to the function they
+fall in).
 
 `ingest` scores a decompile-all-shaped JSON document another tool produced (a
 reference decompiler's exporter), so a reference run sits in the same tables.
@@ -162,26 +162,23 @@ def score_binary(gt: dict, doc: dict) -> tuple[dict, dict]:
 # --------------------------------------------------------------------------
 
 _FN_HEADER = re.compile(r"^// Function: (\S+) @ (0x[0-9a-fA-F]+|\S+)", re.M)
-_EXTERN = re.compile(r"^extern\s+(.+?)\s*\b([A-Za-z_]\w*)\s*(\[[^\]]*\])?\s*;", re.M)
-_DAT = re.compile(r"^(?:dat|DAT|g)_([0-9a-fA-F]+)$")
-
 
 def project_scores(exe: str, binary: str, options, extra: list[str], timeout: int,
-                   max_fn_seconds: int, gt: dict, shift: int) -> tuple[dict, dict]:
-    """-> ({pred function name: recompiles 0/1}, {"global_type_trex": mean} or {})."""
+                   max_fn_seconds: int) -> dict:
+    """-> {pred function name: recompiles 0/1}."""
     out_dir = Path(tempfile.mkdtemp(prefix="quality-project-"))
     try:
-        cmd = [exe, "decompile-project", binary, "-o", str(out_dir),
+        cmd = [exe, "decompile-all", binary,
                "--max-fn-seconds", str(max_fn_seconds)] + option_args(options) + extra
         try:
-            subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
-            return {}, {}
-        cs = sorted(out_dir.glob("*.c"))
-        hs = sorted(out_dir.glob("*.h"))
-        if not cs:
-            return {}, {}
-        c_text = cs[0].read_text(errors="replace")
+            return {}
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return {}
+        cs = [out_dir / "out.c"]
+        cs[0].write_text(proc.stdout)
+        c_text = proc.stdout
         spans = []
         for m in _FN_HEADER.finditer(c_text):
             spans.append((c_text.count("\n", 0, m.start()) + 1, m.group(1)))
@@ -196,26 +193,7 @@ def project_scores(exe: str, binary: str, options, extra: list[str], timeout: in
         for i, (line, name) in enumerate(spans):
             end = spans[i + 1][0] if i + 1 < len(spans) else 1 << 30
             recompiles[name] = float(not any(line <= b < end for b in bad_lines))
-        binary_metrics = {}
-        if hs and gt.get("globals"):
-            by_addr = {int(k, 16) + shift: g for k, g in gt["globals"].items()}
-            by_name = {g["name"]: g for g in gt["globals"].values() if g.get("name")}
-            scores = []
-            for m in _EXTERN.finditer(hs[0].read_text(errors="replace")):
-                spelling, name = m.group(1), m.group(2)
-                if "(" in spelling:
-                    continue
-                g = by_name.get(name)
-                dm = _DAT.match(name)
-                if g is None and dm:
-                    g = by_addr.get(int(dm.group(1), 16))
-                if g is None:
-                    continue
-                s, _ = metrics._trex(spelling + (" *" if m.group(3) else ""), g["type"])
-                scores.append(s)
-            if scores:
-                binary_metrics["global_type_trex"] = sum(scores) / len(scores)
-        return recompiles, binary_metrics
+        return recompiles
     finally:
         shutil.rmtree(out_dir, ignore_errors=True)
 
@@ -225,11 +203,10 @@ def project_scores(exe: str, binary: str, options, extra: list[str], timeout: in
 # --------------------------------------------------------------------------
 
 def _store(con, run_id: int, b: dict, gt: dict, cards: dict, doc: dict | None,
-           keep_code: bool, binary_metrics: dict | None = None) -> None:
+           keep_code: bool) -> None:
     bid = db.upsert_binary(con, b)
     paired = pair(gt, doc)[0] if (doc and keep_code) else {}
-    if doc:
-        binary_metrics = {**metrics.binary_source_free(doc), **(binary_metrics or {})}
+    binary_metrics = metrics.binary_source_free(doc) if doc else None
     rows = []
     for key, fn in gt["functions"].items():
         fid = db.upsert_function(con, bid, fn.get("key") or key, fn["name"], fn["entry"],
@@ -262,9 +239,7 @@ def score_run(con, bins: list[dict], label: str, options: list[tuple[str, str]],
         doc, err, seconds = decompile_all(exe, b["stripped"], options, extra, timeout, max_fn_seconds)
         proj = None
         if doc is not None and project:
-            _, shift, _ = pair(gt, doc)
-            proj = project_scores(exe, b["stripped"], options, extra, timeout, max_fn_seconds,
-                                  gt, shift)
+            proj = project_scores(exe, b["stripped"], options, extra, timeout, max_fn_seconds)
         return b, gt, doc, err, seconds, proj
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
@@ -273,14 +248,13 @@ def score_run(con, bins: list[dict], label: str, options: list[tuple[str, str]],
                 cards, stats = {k: {"found": 0.0} for k in gt["functions"]}, {}
             else:
                 cards, stats = score_binary(gt, doc)
-            binary_metrics = None
             if proj:
-                recompiles, binary_metrics = proj
+                recompiles = proj
                 paired = pair(gt, doc)[0]
                 for key, rec in paired.items():
                     if rec.get("name") in recompiles:
                         cards[key]["recompiles"] = recompiles[rec["name"]]
-            _store(con, run_id, b, gt, cards, doc, keep_code, binary_metrics)
+            _store(con, run_id, b, gt, cards, doc, keep_code)
             con.execute("INSERT OR REPLACE INTO run_binaries(run_id, binary_id, status, seconds, error, "
                         "shift, gt_functions, predicted, matched) VALUES(?,?,?,?,?,?,?,?,?)",
                         (run_id, db.upsert_binary(con, b), "ok" if doc is not None else "failed",

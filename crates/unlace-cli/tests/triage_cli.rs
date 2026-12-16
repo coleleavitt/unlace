@@ -581,15 +581,6 @@ fn a_narrowed_run_on_a_packed_image_still_fails_loudly() {
     assert!(summary.contains("UPX-packed"), "{summary}");
 }
 
-/// The triage flags belong to the two surfaces that act on them. Offering them
-/// where they are ignored would be worse than not offering them.
-#[test]
-fn triage_flags_are_not_offered_where_they_do_nothing() {
-    let (_, err, code) = run_unlace(&["decompile-project", &fauxware(), "--filter", "main"]);
-    assert_eq!(code, 2, "{err}");
-    assert!(err.contains("unknown option --filter"), "{err}");
-}
-
 /// An inventory made only of import pointer slots is a total discovery failure
 /// wearing a healthy listing's clothes.
 ///

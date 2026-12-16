@@ -106,7 +106,7 @@ fn non_callable_slot_declarations_do_not_clone_the_current_function_prototype() 
 }
 
 #[test]
-fn default_single_batch_and_project_surfaces_keep_the_import_argument() {
+fn default_single_and_batch_surfaces_keep_the_import_argument() {
     let bin = fixture();
     let sp = specs();
 
@@ -128,26 +128,17 @@ fn default_single_batch_and_project_surfaces_keep_the_import_argument() {
     assert!(ok, "batch decompile failed: {stderr}");
     assert!(batch.contains("printf(a0)"), "batch call lost a0:\n{batch}");
 
-    let out_dir = std::env::temp_dir().join(format!(
-        "unlace_typed_macho_tail_{}_{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let (_stdout, stderr, ok) = run(&[
-        "decompile-project",
+    let (listed, stderr, ok) = run(&[
+        "decompile-all",
         &bin,
         "--functions",
         "printf",
-        "-o",
-        out_dir.to_str().unwrap(),
         "--sleighpath",
         &sp,
     ]);
-    assert!(ok, "project decompile failed: {stderr}");
-    let c = std::fs::read_to_string(out_dir.join("macho_imports.c")).expect("project C artifact");
-    let _ = std::fs::remove_dir_all(&out_dir);
-    assert!(c.contains("printf(a0)"), "project call lost a0:\n{c}");
+    assert!(ok, "listed batch decompile failed: {stderr}");
+    assert!(
+        listed.contains("printf(a0)"),
+        "listed batch call lost a0:\n{listed}"
+    );
 }

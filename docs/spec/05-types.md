@@ -1021,7 +1021,7 @@ to make it: one function can index a buffer by bytes that another reads four
 bytes at a time, and a table one function zero-extends another sign-extends. The
 claim ends up as one declaration in an export's header, which every body is
 compiled against, and a body reads `dat_4020[i]` at the declared element. So
-`decompile-all` and `decompile-project` keep a ledger
+`decompile-all` keep a ledger
 (`elemptr.rs (Ledger)`, on the `Architecture` beside `calleevote`'s) over two
 kinds of object (`Obj`): the pointer a global holds (`dat_5068`, typed `char *`)
 and the table at a constant address (`dat_5020`, declared `unsigned char
@@ -1081,7 +1081,7 @@ disagreement are decided again: on bash -O2 that is 17 functions instead of 23,
 and 3.6 s of redo instead of 14.7 s.
 
 Only a batch that decides its functions together types an object at all: the
-callee-first driver of `decompile-all` and `decompile-project`
+callee-first driver of `decompile-all`
 (`elemptr.rs (start)` with `objects`), and a batch of one function (a
 single-function `decompile`, one `--addr`), whose declarations it alone reads.
 Several functions decompiled with nobody to agree on their globals type none of
@@ -1164,7 +1164,7 @@ pins the batch leaving the global and the table untyped, and
 `tests/cli/elemptr-passes-a-table-with-a-zero-byte-as-its-address.json` a caller
 passing the table to a callee's stated parameter.
 `decompile_all_cli/ (element_pointers_under_jobs_match_the_serial_run)` pins
-`decompile-all` and `decompile-project` under `--jobs 4` to their `--jobs 1`
+`decompile-all` under `--jobs 4` to their `--jobs 1`
 output with `--option protoorder off`, neither typing the global that is stepped
 by bytes.
 
@@ -1684,8 +1684,7 @@ which leaves `ctypes` off, prints `code *`. The Ghidra front-end sets it off aft
 the `aggressive` preset (`crates/unlace-ghidra/src/process.rs
 (apply_ghidra_mode_defaults)`): Java's
 `PcodeDataTypeManager` reads an anonymous code type back as `undefined1`, so a
-retyped local would reach the program database as `undefined1 *`. Over the
-decompile-project export of 26 binaries (x86-64 decbench binaries at -O0, -O2
+retyped local would reach the program database as `undefined1 *`. Over the former whole-binary export of 26 binaries (x86-64 decbench binaries at -O0, -O2
 and -O2-noinline, and ARM Cortex-M firmware), compared with the option off on
 the same build, the `called object is not a function` errors fall from 1,634 to
 762 under gcc 11 and gcc 15 (gnu17 and gnu23) and from 1,902 to 1,025 under
@@ -1694,7 +1693,7 @@ no statement gains an error; under gcc 15, 15 statements whose call no longer
 fails report the pre-existing assignment type error gcc 15 stopped at the call
 before. Those figures predate the parameters, globals, record fields, DWARF
 types and casts at the call above. With them, on the -O2 decbench gzip, dash,
-diff and bash under `decompile-project --mode aggressive` and gcc 11, compared
+diff and bash under `whole-binary export --mode aggressive` and gcc 11, compared
 with the build before them, the `called object is not a function` errors fall
 from 63 to 0, and the casts of `decompile-all` from 17,288 to 16,687 (38 added,
 636 removed, most by the record identity; casts on a call's target 28 to 44).
@@ -2038,7 +2037,7 @@ renders as a cast of the field (`(uint4)w->b`); a field narrower than an access
 loses the field name altogether (`*(uint1 **)w`).
 
 The layout is then **pruned to one a C compiler reproduces byte for byte**. The
-declaration is exported as source by `unlace decompile-project`, so it is only
+declaration is exported as source by the former whole-binary export, so it is only
 worth anything if the compiler reading it back puts `field_0xK` at offset K, and
 three shapes of access break that without changing a character of the body,
 which goes on naming its fields as though the header agreed: an access whose
@@ -2627,7 +2626,7 @@ printed prototype never changes. The change is signalled by bumping the action's
 `count`, the only signal `Action::perform` reads.
 
 Because the ledger lives in the program's `TypeFactory`, `struct_N` is
-program-wide under `unlace decompile-all` and `unlace decompile-project`, which load
+program-wide under `unlace decompile-all` and the former whole-binary export, which load
 once; `unlace decompile` spawns one engine per function, so there each function
 numbers from `struct_0` again, and so would each worker process of a `--jobs N`
 run if it were left to itself. It is not. The decision a lookup takes reads only
@@ -2701,7 +2700,7 @@ function's C names reach, so `--option structdefs on --option structsynth param`
 puts `struct struct_0 { ... };` — filler members and all — above the function
 whose parameter this pass retyped, and carries the same text in the per-function
 `types` array of `decompile-all --json`. `structdefs` is off by default, so the
-layouts of a default run live in the `decompile-project` header and nowhere in a
+layouts of a default run live in the former whole-binary export header and nowhere in a
 function's own text.
 
 **Nested records (`nest`).** Under `param` a field that holds a pointer keeps
@@ -3057,7 +3056,7 @@ the stored value from the entry's locked `EFI_SYSTEM_TABLE *` parameter, and
 every other function reads an untyped word and renders each boot-services call
 as an offset off it. `storetype` (default `uefi`) is a whole-program ledger in
 the `elemptr` style. After each decompile of a `decompile-all` or
-`decompile-project` batch,
+the whole-binary export batch,
 `crates/unlace-bandb-base/src/p5_types/storetype.rs (record)` files,
 for every persistent varnode in the processor space, the function as a reader
 of that address, and, when the varnode is written by anything but an
@@ -3679,7 +3678,7 @@ the RETURN pull does not trim a zero-extended word whose sign bit may be set
 [03](03-ssa-and-simplification.md)), and the function returns the register.
 
 Under those conventions the function's callers can still say it, in
-`decompile-all` and `decompile-project` (`voidret`, chapter
+`decompile-all` (`voidret`, chapter
 [04](04-calls-and-prototypes.md)). A caller that computes with the register
 above the trimmed value relies on the zero-extension, since no convention lets a
 caller read bits a narrow return leaves unspecified: x86 gcc and clang extend a

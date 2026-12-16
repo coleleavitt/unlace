@@ -17,7 +17,7 @@ unlace-base.workspace = true
 unlace-num.workspace = true
 unlace-sleigh.workspace = true
 unlace-analysis.workspace = true
-# The shared decompile-project core (`src/project.rs`) re-parses the binary via
+# The shared whole-binary export core (`src/project.rs`) re-parses the binary via
 # `object` for the README metadata (entry point + named sections — the engine's
 # LoadImage sections carry no names); the Listing/xref tier integration test
 # (`tests/verify_listing_core.rs`) also parses the fixture ELF into an

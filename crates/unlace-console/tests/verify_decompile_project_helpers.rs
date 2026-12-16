@@ -1,5 +1,5 @@
 //! End-to-end gate for the **whole-binary export helpers** on [`ConsoleProgram`]
-//! that back `unlace decompile-project` (the `.asm`/README surface):
+//! that back the whole-binary export core (the `.asm`/README surface):
 //!
 //! ```text
 //!   sections()             (vma, size, flags) — the loader's section map
@@ -555,10 +555,7 @@ fn progress_readme_describes_the_final_artifacts() {
         running.contains("**This export is still streaming**"),
         "{running}"
     );
-    assert!(
-        running.contains("decompile-project --progress"),
-        "{running}"
-    );
+    assert!(running.contains("--progress"), "{running}");
     assert!(running.contains("address-ordered"), "{running}");
     assert!(!running.contains("DECOMPILE order"), "{running}");
     assert!(!running.contains("; --- variables ---"), "{running}");

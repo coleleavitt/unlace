@@ -27,12 +27,6 @@ fn decomp_dbg() -> String {
         .into_owned()
 }
 
-fn project_out_dir() -> PathBuf {
-    repo_root()
-        .join("target")
-        .join(format!("entry-selectors-project-{}", std::process::id()))
-}
-
 fn run(args: &[&str]) -> (String, String, bool) {
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args(args)
@@ -283,34 +277,24 @@ fn invalid_object_coordinates_fail_with_actionable_diagnostics() {
 }
 
 #[test]
-fn decompile_project_accepts_a_section_index_selector() {
+fn decompile_all_accepts_a_section_index_selector_for_plain_c_output() {
     let binary = fixture();
     let sleigh = specs();
-    let output = project_out_dir();
-    let _ = std::fs::remove_dir_all(&output);
 
     let (stdout, stderr, ok) = run(&[
-        "decompile-project",
+        "decompile-all",
         &binary,
         "--addr",
         "6:0x0",
-        "--output",
-        output.to_str().unwrap(),
         "--sleighpath",
         &sleigh,
         "--mode",
         "reliable",
     ]);
-    assert!(ok, "section-index project export failed: {stderr}");
-    assert!(stdout.contains("functions: 1 ok, 0 failed"), "{stdout}");
-
-    let c_path = output.join("entry_selectors_x86_64.o.c");
-    let c = std::fs::read_to_string(&c_path)
-        .unwrap_or_else(|error| panic!("could not read {}: {error}", c_path.display()));
-    assert!(c.contains("return 2;"), "{c}");
+    assert!(ok, "section-index decompile-all failed: {stderr}");
+    assert!(stdout.contains("return 2;"), "{stdout}");
     assert!(
-        !c.contains("return 1;"),
-        "unselected section A leaked into project:\n{c}"
+        !stdout.contains("return 1;"),
+        "unselected section A leaked into output:\n{stdout}"
     );
-    let _ = std::fs::remove_dir_all(&output);
 }

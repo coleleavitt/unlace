@@ -180,7 +180,7 @@ impl PrintC {
 }
 
 /// The C definitions of the part macros `macro_name` can name, for the recompile prelude
-/// of a `decompile-project` header. Each is guarded so a host header that already has it
+/// of an exported header. Each is guarded so a host header that already has it
 /// keeps its own.
 pub fn prelude(arch: &Architecture) -> String {
     if !arch.unlace_options.get::<PartMacro>().0 {

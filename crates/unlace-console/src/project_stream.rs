@@ -1,5 +1,5 @@
 //! The **streaming** half of the project export: the pieces
-//! `unlace decompile-project --stream` needs that the one-shot builders in
+//! a streaming export needs that the one-shot builders in
 //! [`crate::project`] do not expose.
 //!
 //! A streamed export writes its artifacts while it runs, so the two artifacts a
@@ -125,10 +125,7 @@ impl AsmSweep {
         code_secs.sort_unstable();
         let done = code_secs.is_empty();
         Self {
-            header: format!(
-                "; unlace decompile-project — {file_name}\n; arch: {}\n",
-                prog.description()
-            ),
+            header: format!("; unlace — {file_name}\n; arch: {}\n", prog.description()),
             labels: map,
             ends,
             code_secs,

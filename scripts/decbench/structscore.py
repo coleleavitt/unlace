@@ -2,21 +2,8 @@
 
 `type_match` is blind to this lane by construction: a synthesized `struct_0 *`
 never matches a DWARF `Word *`, so a pass that recovers a perfect layout scores
-exactly what a pass that recovers nothing scores. Three measurements, all
+exactly what a pass that recovers nothing scores. Two measurements, all
 read-only, all against the unstripped twin's DWARF:
-
-**--layout** (RecStruct §4.1 / Tasks 1-2, function PARAMETERS only, which is
-also the only place `structsynth param` can act). Ground truth is the *binary*
-layout: typedefs resolved, anonymous struct/union members expanded in place,
-gaps made explicit as padding (padding is reported but never scored -- it is not
-a recovered field). A field matches on `(offset, size)`; layout-F1 is the
-field-level P/R/F1 and nesting-F1 scores `(offset -> pointee struct)` pairs, a
-pair counting as recovered when unlace both puts a pointer at the right offset and
-recovers at least one field of what it points to. The predicted side is unlace's
-own: `decompile-all --json` for each parameter's type, and the struct bodies
-from a `decompile-project` header. **unlace synthesizes no structs today, so the
-score is 0 by construction** — the number that matters right now is the
-denominator it is 0 out of.
 
 **--trex** (TRex §5.2 Figure 6). The prioritized score
 `Defined? -> IsCPointer? -> PointerLevel? -> IsCStruct? -> SignIgnoredPrimitive?
@@ -75,8 +62,7 @@ Usage (needs the decbench venv python)::
     python3 -m scripts.decbench.structscore --selftest   # decbench only for pairing
 
 The unstripped twin defaults to the decbench convention (``/stripped/`` ->
-``/compiled/``). Nothing is written anywhere unless ``--out`` is given; the
-``decompile-project`` export goes to a temporary directory that is removed.
+``/compiled/``). Nothing is written anywhere unless ``--out`` is given.
 """
 from __future__ import annotations
 
@@ -84,10 +70,8 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from . import config
@@ -495,57 +479,6 @@ def dwarf_functions(unstripped: Path) -> dict:
 
 
 # --------------------------------------------------------------------------
-# predicted layouts (unlace's own header)
-# --------------------------------------------------------------------------
-
-STRUCT_RE = re.compile(r"^struct\s+(\w+)\s*\{(.*?)^\};", re.M | re.S)
-MEMBER_RE = re.compile(r"^\s*(?P<type>[\w\s]+?)\s*(?P<stars>\**)\s*(?P<name>\w+)"
-                       r"(?:\[(?P<count>\d+)\])?;\s*$")
-FIELD_OFFSET_RE = re.compile(r"^(?:field|_pad)_?(0x[0-9a-fA-F]+|\d+)$")
-
-
-def header_layouts(header: str) -> dict:
-    """Parse `decompile-project`'s .h into {struct name: layout}.
-
-    Offsets come from the member names when unlace encodes them (`field_0x28`,
-    `_pad4`) and from running sizes otherwise; a struct with an unsized member
-    is reported with the offsets it could compute and ``complete: false``.
-    """
-    sizes = dict(PRIMITIVES)
-    layouts: dict[str, dict] = {}
-    # A pointer member may name a struct defined later in the header, or the
-    # struct it belongs to; every header forward-declares them all first.
-    defined = {name for name, _ in STRUCT_RE.findall(header)}
-    for name, body in STRUCT_RE.findall(header):
-        fields, cursor, complete = [], 0, True
-        for line in body.split("\n"):
-            m = MEMBER_RE.match(line)
-            if not m:
-                if line.strip() and not line.strip().startswith(("/*", "//", "*")):
-                    complete = False
-                continue
-            base = " ".join(m.group("type").split())
-            ptr = len(m.group("stars"))
-            size = POINTER_SIZE if ptr else sizes.get(base, (None, None))[1]
-            if size is not None and m.group("count"):
-                size *= int(m.group("count"))
-            named = FIELD_OFFSET_RE.match(m.group("name"))
-            offset = int(named.group(1), 0) if named else cursor
-            if size is None:
-                nested = layouts.get(base)
-                size = nested["size"] if nested else None
-            if size is None:
-                complete = False
-            fields.append({"offset": offset, "size": size, "name": m.group("name"),
-                           "kind": "pointer" if ptr else "scalar", "ptr": ptr,
-                           "pointee": base if ptr == 1 and base in defined else None})
-            cursor = offset + (size or 0)
-        layouts[name] = {"name": name, "size": cursor, "fields": fields,
-                         "complete": complete}
-    return layouts
-
-
-# --------------------------------------------------------------------------
 # running unlace
 # --------------------------------------------------------------------------
 
@@ -572,19 +505,6 @@ def run_text(binary: Path, options, timeout: int) -> str:
     if not p.stdout.strip():
         raise RuntimeError(f"unlace text empty ({p.returncode}): {p.stderr[-300:]}")
     return p.stdout
-
-
-def run_header(binary: Path, options, timeout: int) -> str:
-    """The project export's .h, written to a temporary directory and removed."""
-    out = Path(tempfile.mkdtemp(prefix="structscore-"))
-    try:
-        cmd = [config.unlace_bin(), "decompile-project", str(binary), "-o", str(out),
-               "--max-fn-seconds", "120"] + _options(options)
-        subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        headers = sorted(out.glob("*.h"))
-        return headers[0].read_text() if headers else ""
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------
@@ -820,70 +740,6 @@ def measure_trex(payload: dict, gt_by_name: dict, addr2name: dict,
         "points_possible": 6 * total,
         "points_lost": lost,
         "loss": loss,
-    }
-
-
-def measure_layout(payload: dict, header: str, functions: dict) -> dict:
-    """Field-level layout F1 and nesting F1 over pointer-to-struct parameters."""
-    layouts = header_layouts(header)
-    by_addr = {int(f.get("address") or -1): f for f in payload.get("functions") or []}
-    gt_by_identity = {p["struct"]["name"]: p["struct"]
-                      for info in functions.values() for p in info["params"] if p["struct"]}
-    gt_fields = pred_fields = tp = 0
-    gt_nest = pred_nest = tp_nest = 0
-    params = predicted_params = 0
-    for low, info in functions.items():
-        fn = by_addr.get(low)
-        for param in info["params"]:
-            layout = param["struct"]
-            if not layout:
-                continue
-            params += 1
-            gt_real = [f for f in layout["fields"] if f["kind"] != "pad"]
-            gt_fields += len(gt_real)
-            gt_nest += sum(1 for f in gt_real if f["pointee"])
-            predicted = None
-            if fn:
-                for v in fn.get("variables") or []:
-                    if v.get("arg_index") == param["index"]:
-                        rec = parse_type(v.get("type"))
-                        if rec["kind"] == "struct":
-                            predicted = layouts.get(rec["base"])
-                        break
-            if not predicted:
-                continue
-            predicted_params += 1
-            pred_fields += len(predicted["fields"])
-            gt_keys = {(f["offset"], f["size"]) for f in gt_real}
-            for field in predicted["fields"]:
-                if (field["offset"], field["size"]) in gt_keys:
-                    tp += 1
-            for field in predicted["fields"]:
-                if not field["pointee"]:
-                    continue
-                pred_nest += 1
-                inner = layouts.get(field["pointee"])
-                target = next((f for f in gt_real if f["offset"] == field["offset"]
-                               and f["pointee"]), None)
-                if not (inner and target):
-                    continue
-                gt_inner = gt_by_identity.get(target["pointee"])
-                if gt_inner and {(f["offset"], f["size"]) for f in inner["fields"]} & \
-                        {(f["offset"], f["size"]) for f in gt_inner["fields"] if f["kind"] != "pad"}:
-                    tp_nest += 1
-    def f1(tp_, pred_, gt_):
-        precision = tp_ / pred_ if pred_ else 0.0
-        recall = tp_ / gt_ if gt_ else 0.0
-        return {"tp": tp_, "predicted": pred_, "ground_truth": gt_,
-                "precision": round(precision, 4), "recall": round(recall, 4),
-                "f1": round(2 * precision * recall / (precision + recall), 4)
-                if precision + recall else 0.0}
-    return {
-        "ptr_to_struct_params": params,
-        "params_unlace_typed_as_a_struct": predicted_params,
-        "structs_in_header": len(layouts),
-        "layout": f1(tp, pred_fields, gt_fields),
-        "nesting": f1(tp_nest, pred_nest, gt_nest),
     }
 
 
@@ -1140,9 +996,6 @@ def measure(binary: Path, unstripped: Path, modes: set, options, timeout: int,
                          for info in functions.values()}
         out["trex"] = measure_trex(payload, gt_by_name, addr2name, strict_defined,
                                    signs_by_name, shift)
-    if "layout" in modes:
-        out["layout"] = measure_layout(payload, run_header(binary, options, timeout),
-                                       functions)
     if "census" in modes:
         out["census"] = measure_census(run_text(binary, options, timeout), payload,
                                        gt_by_name, addr2name, shift)
@@ -1182,19 +1035,6 @@ def report(rows: list[dict]) -> str:
                 for s in TREX_STEPS)
             lines.append(f"| {Path(r['binary']).name} | {t['points_lost']} | {cells} |")
         lines.append("")
-    if any("layout" in r for r in rows):
-        lines += ["## layout / nesting F1 vs DWARF (pointer-to-struct parameters)", "",
-                  "| binary | GT params | unlace struct params | GT fields | layout F1 | "
-                  "GT nestings | nesting F1 |", "|---|---|---|---|---|---|---|"]
-        for r in rows:
-            l = r.get("layout")
-            if not l:
-                continue
-            lines.append(f"| {Path(r['binary']).name} | {l['ptr_to_struct_params']} | "
-                         f"{l['params_unlace_typed_as_a_struct']} | "
-                         f"{l['layout']['ground_truth']} | {l['layout']['f1']} | "
-                         f"{l['nesting']['ground_truth']} | {l['nesting']['f1']} |")
-        lines.append("")
     if any("census" in r for r in rows):
         for channel, title in (
                 ("offset_or_field",
@@ -1220,27 +1060,6 @@ def report(rows: list[dict]) -> str:
             lines.append("")
     return "\n".join(lines) + "\n"
 
-
-SELFTEST_HEADER = """
-struct struct_0 {
-    char *field_0x0;
-    unsigned int field_0x8;
-};
-
-struct nest_1 {
-    struct_0 *field_0x0;
-    long field_0x8;
-};
-
-struct node_2 {
-    node_2 *field_0x0;
-    later_3 *field_0x8;
-};
-
-struct later_3 {
-    long field_0x0;
-};
-"""
 
 SELFTEST_TEXT = """// Function: sub_3000 @ 0x3000
 void sub_3000(long a0)
@@ -1345,7 +1164,6 @@ def selftest() -> int:
     # form list for a DWARF `long unsigned int`. Reading the sign off that list
     # scored the WRONG spelling 6; with the sign from DWARF it scores 5.
     gt_stripped = gt_parse_forms(["long int", "long long", "long unsigned int"])
-    header = header_layouts(SELFTEST_HEADER)
     census = census_function(SELFTEST_TEXT.split("// Function: ")[1])
     index_census = census_function(SELFTEST_INDEX.split("// Function: ")[1])["candidates"]
     checks = [
@@ -1387,14 +1205,6 @@ def selftest() -> int:
          gt_parse_forms(["size_t", "unsigned long"])["kind"] == "primitive"),
         ("GT pointer-to-struct is composite",
          (lambda r: r["ptr"] == 1 and r["kind"] == "struct")(gt_parse_forms(["Word*"]))),
-        ("header offsets come from the field names",
-         [f["offset"] for f in header["struct_0"]["fields"]] == [0, 8]),
-        ("a struct-pointer member records its pointee",
-         header["nest_1"]["fields"][0]["pointee"] == "struct_0"),
-        ("a member pointing at its own struct records it",
-         header["node_2"]["fields"][0]["pointee"] == "node_2"),
-        ("a member pointing at a struct defined later records it",
-         header["node_2"]["fields"][1]["pointee"] == "later_3"),
         ("a base with 3 distinct offsets is a candidate",
          census["candidates"].get("a0")
          == {"offsets": ["0x0", "0x8", "0xc"], "offset_or_field": True}),
@@ -1431,11 +1241,10 @@ def main(argv=None) -> int:
     ap.add_argument("binary", nargs="*", type=Path, help="stripped binary to score")
     ap.add_argument("--unstripped", type=Path,
                     help="the DWARF twin (default: /stripped/ -> /compiled/)")
-    ap.add_argument("--layout", action="store_true", help="layout + nesting F1")
     ap.add_argument("--trex", action="store_true", help="TRex Fig. 6 prioritized score")
     ap.add_argument("--census", action="store_true",
                     help="struct-candidate census (>= 2 distinct offsets/fields)")
-    ap.add_argument("--all", action="store_true", help="all three")
+    ap.add_argument("--all", action="store_true", help="both")
     ap.add_argument("--strict-defined", action="store_true",
                     help="score an uncommitted spelling (undefined8) as undefined")
     ap.add_argument("--option", nargs=2, action="append", metavar=("NAME", "VALUE"),
@@ -1449,9 +1258,9 @@ def main(argv=None) -> int:
         return selftest()
     if not args.binary:
         ap.error("need at least one binary")
-    modes = {m for m in ("layout", "trex", "census") if getattr(args, m)}
+    modes = {m for m in ("trex", "census") if getattr(args, m)}
     if args.all or not modes:
-        modes = {"layout", "trex", "census"}
+        modes = {"trex", "census"}
 
     try:
         import decbench.metrics.type_match  # noqa: F401

@@ -1,11 +1,11 @@
 //! (unlace) The per-function type-definition preamble — no upstream Ghidra
 //! equivalent, and the one half of `docTypeDefinitions` that never had a caller
-//! outside `unlace decompile-project`.
+//! outside the WASM export.
 //!
 //! A decompiled body that reads `*(int *)(a0 + 8)` and one that reads
 //! `f->_flags` are the same recovery; only the second one tells the reader what
 //! the argument IS.  unlace already knows: the type factory holds the composite,
-//! and `unlace decompile-project` writes every one of them into the export's
+//! and the WASM export writes every one of them into its
 //! `.h`.  A single function printed to a terminal got none of it — the struct
 //! name appeared in the signature (`int get_prefix(FILE *f)`) and nothing said
 //! what a `FILE` was, so the layout the decompiler recovered stayed invisible to
@@ -40,7 +40,7 @@
 //! ## One rendering, two surfaces
 //!
 //! The text is `printc::render_type_definitions`, the same renderer
-//! that builds `unlace decompile-project`'s `.h` type block, over the subset:
+//! that builds the WASM export's `.h` type block, over the subset:
 //! the forward-declaration block, then bodies, with an incomplete struct
 //! printing as `typedef struct FILE FILE; /* opaque */`.  So a preamble line and
 //! the header line for the same type are the same line, and a project export's

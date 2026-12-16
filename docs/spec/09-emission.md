@@ -1003,7 +1003,7 @@ on all of them to fix the few whose callee reads the full register.
 
 **Byte-pointer arguments
 (`crates/unlace-emit/src/p9_emit/pointerargs.rs`).** Buffered
-`decompile-all`, `decompile-project` and `decompile-graph` reconcile C calls after selecting their
+`decompile-all` and `decompile-graph` reconcile C calls after selecting their
 final successful function results. When a caller passes the address of a whole
 scalar local or parameter to a character-pointer parameter (`char *`,
 `unsigned char *`, or an undefined byte printed as `char`), the call is cast to
@@ -1029,7 +1029,7 @@ The inserted text contains no newlines. A result that carries a token map
 (`decompile-all --json --tokens`) has each applied cast added to the map
 (§9.2, "The token map on the command line"), and the map ships only if it still
 rebuilds the edited text.
-Structure renaming first adjusts the recorded byte columns. Streamed exports, non-C output and standalone `decompile` do not
+Structure renaming first adjusts the recorded byte columns. Non-C output and standalone `decompile` do not
 reconcile incomplete batches. The worker path still matches
 serial output with `--option protoorder off` on both.
 
@@ -2692,8 +2692,7 @@ the slot keeps the slot name. So do a read narrower than the slot and a read by 
 operator C does not apply to a pointer (a mask, a shift, a multiply or a division:
 `dat_<slot> | 1`, never `&<import> | 1`); an addition stays `&<import> + 8`.
 
-The import is another image's object, which no header declares, so a
-`decompile-project` export that names it did not compile (`'stderr' undeclared`).
+The import is another image's object, which no header declares, so a recompile of the output that names it did not compile (`'stderr' undeclared`).
 Each body records the data imports it names this way with the type it gives
 each: the type of the LOAD a read through the slot yields, or the pointee of the
 pointer `&<import>` is. `callprototypes::declarations` adds `T name;` for an
@@ -3923,7 +3922,7 @@ the base, and installs the flavour once the options are applied; `--language` an
 `setlanguage` for another language are refused with it, and a `--jobs` worker reads the file
 again. The console command `language file <path>` does the same in a script. The facade's is
 `Decompiler::with_language_file` in `crates/unlace/src/unstable/flavour.rs`.
-`decompile-project` and `decompile-graph` refuse the flag: their output is C by contract.
+`decompile-graph` refuse the flag: their output is C by contract.
 
 **(unlace) The rust-language back-end.** `option setlanguage rust-language` selects
 it (`p0_knowledge/options.rs (OptionSetLanguage)`, the upstream selector, which
@@ -4224,11 +4223,10 @@ pointer, opaque and width-mismatched values retain their existing handling;
 this conversion does not reinterpret their representations. It also does not
 change local partial-field assignments, which use a separate emission path.
 
-Two surfaces refuse the language rather than half-honouring it. `unlace-ghidra`
+One surface refuses the language rather than half-honouring it. `unlace-ghidra`
 pins its Clang token-markup document to C (`process.rs`), because that document
 is consumed by Ghidra's C token model and Rust text in C token slots is a GUI
-regression. `unlace decompile-project` errors, because its `.c`/`.h`/`.asm` export
-is C-shaped end to end.
+regression.
 
 **Verified Go pairs.** `p9_emit/gopairreturns.rs` renders the pair-result
 metadata imported by `godwarfsig` when that option is on (formerly also gated by
@@ -4579,26 +4577,13 @@ object (`cpoolprint.rs (op_new_ir)`, upstream `opNewOp`); the constructor
 call follows as its own statement, as in upstream's output, unless Java's
 `javanew` folds the two.
 
-## 9.7 Whole-program document renders (`unlace decompile-project`, `unlace decompile-graph`)
+## 9.7 Whole-program document renders (`unlace decompile-graph`)
 
-**(unlace) Three additive render surfaces** back the `unlace decompile-project`
-project export (the CLI driver is
-`crates/unlace-cli/src/decompile_project.rs`; usage in
-`CLAUDE.md`). All three are pure *readers* of finished state — they run
+**(unlace) Three additive render surfaces** back `unlace decompile-graph` and the
+wasm `project` command. All three are pure *readers* of finished state — they run
 after analysis, insert no ops, flip no options, and change no byte of any
 existing render path (the datatest / stages / `decompile-all --json` outputs
 are untouched), which is why none carries a `phases.toml` row or a DIV entry.
-That still holds under `--stream`, one level down: the streamed export
-drives these same renders and changes no byte any of them produces, but the
-project folder it assembles from them has a layout of its own — the single
-documented exception, described at the end of this section.
-
-After writing the artifacts, a serial project export reports every rejected
-assertion on stderr. Ordinary rejections leave the export successful unless
-`--assert-strict` requests a nonzero exit. A directive accepted and later refused
-by the pipeline always makes the export fail. These checks include declarations
-for callees outside the selected bodies and unresolved local directives; accepted
-directives keep their final applied outcomes.
 
 **Type definitions — the `docTypeDefinitions` port.** `printc/
 (PrintC::doc_type_definitions)` is the previously-unported C++
@@ -4831,39 +4816,10 @@ console engine, `crates/unlace-console/src/engine.rs
 (ConsoleProgram::sections, disassemble_at, read_bytes, global_data_symbols)`,
 not in this folder.
 
-**The streamed layout.** `unlace decompile-project --stream` (chapter
-[00](00-overview.md)) drives these same renders one result at a time and
-adds three pieces of its own, none of which a non-stream export can see.
-The linear disassembly walk becomes **resumable**
-(`crates/unlace-console/src/project_stream.rs (AsmSweep)`): the
-same section-by-section walk
-`crates/unlace-console/src/project.rs (build_asm)` performs,
-cut into steps against a code-byte budget, carrying its scratch state —
-above all an in-progress `db` run — across the cut, so a chopped budget
-shifts which step a byte is written in and not which byte is written.
-`header_lines()` plus every step plus the data tail is the non-stream
-`.asm` exactly. The **variables section** (`project_stream.rs
-(render_variables_section)`) then carries what the labels lost: a
-streamed sweep runs to completion long before any function has
-variables, and an append-only file cannot go back under a label, so the
-per-function `; arg:` / `; stack:` blocks are collected into one address-then-name
-ordered `; --- variables ---` section appended after the sweep, ahead of the unchanged
-`; --- data ---` tail (`project_stream.rs (render_data_tail)`). The set of comment
-lines is exactly the set removed from under the labels. Finally the
-README gains a second **layout** and an in-progress render
-(`crates/unlace-console/src/project.rs (render_readme,
-ReadmeLayout, render_readme_streaming)`), the first describing the
-streamed `.c`/`.asm`, the feed form of `index.jsonl` and `.streaming`, the second adding a banner
-and a status table while the export runs. The `Standard` layout lists the
-address-ordered `index.jsonl` that every non-stream CLI export writes
-(`crates/unlace-cli/src/project_stream.rs (address_index)`). `Document`, the
-layout the wasm `project` command renders, is the same without that entry,
-because that one-document export carries no index.
-A third layout, `Progress`, is only ever rendered while a run is going: a
-`--progress` export writes the `Standard` artifacts at the end, so
-its running README inventories those, adds the feed form of `index.jsonl` and
-`.streaming`, and says the `.c`/`.h`/`.asm` do not exist until the export
-completes; the completed export writes the `Standard` README itself.
+The README has two layouts (`crates/unlace-console/src/project.rs
+(render_readme, ReadmeLayout)`). `Standard` lists the artifacts a CLI export
+writes; `Document`, the layout the wasm `project` command renders, is the same
+without an index entry, because that one-document export carries no index.
 
 **The graph document.** `unlace decompile-graph`
 (`crates/unlace-cli/src/decompile_graph.rs`) is another additive reader
@@ -5004,15 +4960,12 @@ forward-declaration block first, then bodies, an incomplete struct printing as
 has a width), a padding gap as `undefined1
 _pad<hexoff>[N];`. It is emitted as whole lines rather than tokens, before
 `begin_function`, because a type definition has no `PcodeOp` or `Varnode` for
-the markup back-end to bind to. A `unlace decompile-project` export therefore
-*suppresses* the preamble in its bodies
+the markup back-end to bind to. The project export core (used by the browser front-end) therefore *suppresses* the preamble in its bodies
 (`crates/unlace-console/src/project.rs (decompile_pulled)`): those
 bodies include a header that already carries every definition, and printing them
 again above each body would redefine them. The suppression is keyed on a batch
 option that says exactly that — *this caller renders a header that defines these
-types* (`DecompileOptions::header_carries_types`, set by the export surfaces and
-by a `--jobs` worker serving one, which is the worker the export asks for the
-`.h` type block with `--jobs-types`). It is deliberately **not** keyed on
+types* (`DecompileOptions::header_carries_types`, set by the export surfaces). It is deliberately **not** keyed on
 `want_proto`: `unlace decompile-graph` asks for prototypes too, and its document
 is per-function C with no header artifact, so it keeps the preamble inside
 `codeC` exactly as `decompile-all` keeps it in `code`. The preamble is
@@ -5037,8 +4990,7 @@ does not name is almost always a dependency of one it does.
 **The preamble is C, and says so by declining.** The renderer builds the
 project export's `.h`, so its output is C whatever the active output language
 is: under `--language rust` a `struct X { … };` block carrying Rust-spelled
-field types would be neither valid Rust nor readable C. `unlace
-decompile-project` refuses a non-C output language outright for exactly that
+field types would be neither valid Rust nor readable C. The project export refuses a non-C output language outright for exactly that
 reason (§9.6, §9.7); the preamble takes the same decision one step smaller —
 it declines, and the body is emitted as it would have been. Teaching the
 definition renderer the language plane is that plane's work, not this option's.
@@ -5229,8 +5181,7 @@ declaration the structure-member declarator builds for it (`printc/
 access, or is a record or union. They travel as `FuncResult::globals`, which
 the `--jobs` wire carries like the type records, and
 `crates/unlace-console/src/project.rs (global_declarations)` turns
-them into one `extern` line per named address in the `decompile-project`
-header, in a block of its own between the type definitions and the
+them into one `extern` line per named address in the project export header, in a block of its own between the type definitions and the
 prototypes. The header can hold one declaration per address, and every
 function declares the object at the type *it* uses it at, so the choice is
 constrained by what the declaration does to the other functions: it is what
@@ -5582,13 +5533,13 @@ declarator builder, including nested pointer types and variadic parameters.
 Call-only type dependencies join the referenced type roots. Headers deduplicate
 these declarations after type definitions and keep typedef collisions diagnostic.
 A target that is itself one of the exported functions keeps only its own
-prototype, so a whole-binary export declares each function once. Two differing
+prototype, so a project export header declares each function once. Two differing
 declarations of one target become a comment rather than conflicting externs.
 A target whose return type is an array or function type is not declared,
 because C cannot spell it (a 16-byte integer the type system holds as
 `char[16]`). Unknown or partially inferred targets do not acquire invented
 signatures.
-The declarations survive worker serialization and streamed body removal, and
+The declarations survive worker serialization and body removal, and
 remain roots when pruning synthesized types. Capture is implemented in
 `crates/unlace-emit/src/p9_emit/callprototypes.rs`.
 
@@ -5600,7 +5551,7 @@ neither recovers nor regroups inputs. Canonical unknown eight-byte results use
 the C speller's existing unsigned representation; ignored results obtain only
 their proved width and physical pair. Unsupported storage, types or arity
 withhold that function's C with an export error. Private typed contracts survive
-workers and streamed body removal. A selected producer's exact definition may
+workers and body removal. A selected producer's exact definition may
 resolve signed versus unsigned four-byte input words, preserving their ABI
 bits; its output representation and arity must agree. External-only conflicts
 remain errors. Streams may retain conflicting records, in order and within
@@ -5632,9 +5583,9 @@ This aligns definitions with calls when debug information names a function
 differently from its linker symbol. Analysis, selector aliases, and standalone
 output retain their existing names. The original display is restored after
 rendering. Namespaced and nonidentifier spellings are not guessed. A separate
-optional emitted C name travels through worker records and survives stream
+optional emitted C name travels through worker records and survives body
 compaction, so the header checks every successful prototype record, including
-streamed bodies whose text was released. Multiple entries claiming one C name
+bodies whose text was released. Multiple entries claiming one C name
 (duplicate static functions from separate translation units, or a PLT stub
 beside the definition it reaches), or a function conflicting with a data or
 typedef declaration, are listed in address-only header comments. They are not
@@ -7205,7 +7156,7 @@ clears any byte of the part keeps the `&`.
 The printer pushes the macro as a one-argument function call from
 `op_subpiece_ir`, after the struct-member, byte-array and bit-cast arms, so those keep
 their own spelling. With the option on, `print_c_recompile_prelude` defines every macro
-the naming can produce, each under `#ifndef`, so a `decompile-project` header compiles.
+the naming can produce, each under `#ifndef`, so a header built from these definitions compiles.
 Single-function output carries no definitions; the names are IDA's, so a reader who
 knows them can read the text without the header.
 

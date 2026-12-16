@@ -17,7 +17,6 @@ mod result_store;
 pub(crate) mod storagejson;
 mod tokenmap;
 
-pub(crate) use callee_first::decompile_callee_first;
 use callee_first::decompile_entries_callee_first;
 pub(crate) use omit::Omit;
 
@@ -41,7 +40,7 @@ use unlace_console::engine::{
     ArmIsa, Bootstrap, ConsoleProgram, EntryLookupError, EntrySelector, FunctionEntry,
     ObjectLocation,
 };
-// The decompile loop + result shape live in the shared decompile-project core
+// The decompile loop + result shape live in the shared project core
 // (`unlace_console::project` — also reused by the `unlace_wasm` front-end).
 use unlace_console::project::{
     BatchOutcome, DecompileOptions, FuncResult, converge_synthesized_structs, decompile_pulled,
@@ -51,7 +50,7 @@ use unlace_console::project::{
 // section/segment walks the zero-discovery diagnosis reads.
 use object::{Object, ObjectSection, ObjectSegment};
 use unlace_decomp::architecture::Architecture;
-use unlace_decomp::decompile_drive::{LineMapping, TypeInfo, VarInfo, print_c_types};
+use unlace_decomp::decompile_drive::{LineMapping, TypeInfo, VarInfo};
 use unlace_decomp::option_dispatch::UNLACE_OPTION_NAMES;
 use unlace_decomp::options::OptionDatabase;
 use unlace_decomp::structsynth::shard::{self, ShardHook};
@@ -67,8 +66,7 @@ use crate::loadtime::is_loadtime_gate;
 use crate::loadtime::last_option_value;
 use crate::paths;
 
-/// Parsed `decompile-all` / `functions` arguments (the two share a loader;
-/// `decompile-project` reuses the same parse via its own wrapper).
+/// Parsed `decompile-all` / `functions` arguments (the two share a loader).
 pub(crate) struct Args {
     pub(crate) binary: String,
     /// Explicitly trusted, hashed Rust banks; consumed once before target selection.
@@ -94,7 +92,7 @@ pub(crate) struct Args {
     pub(crate) omit: Omit,
     /// The opt-in record members (`decompile-all --json`, `decompile --json`).
     pub(crate) extra: Extra,
-    /// `--max-fn-seconds N` (decompile-all / decompile-project): per-function
+    /// `--max-fn-seconds N` (decompile-all / decompile-graph): per-function
     /// decompile watchdog budget in seconds; `0` disables.  A function that
     /// exceeds it is recorded as that function's `error` (the batch continues)
     /// instead of hanging the whole run — the defensive cap for the known
@@ -157,9 +155,7 @@ pub(crate) struct Args {
     /// load still resolves every call the serial run did.
     pub(crate) jobs_worker: Option<String>,
     /// Internal: what the worker's caller needs beyond the C — prototypes
-    /// (`decompile-project` / `decompile-graph`), markup provenance
-    /// (`decompile-all --json`), and the rendered type definitions the `.h`
-    /// block is built from.
+    /// (`decompile-graph`) and markup provenance (`decompile-all --json`).
     pub(crate) jobs_proto: bool,
     pub(crate) jobs_provenance: bool,
     /// Worker mode: fill each variable's storage (`--storage` in the parent).
@@ -168,9 +164,7 @@ pub(crate) struct Args {
     pub(crate) jobs_tokens: bool,
     /// Worker mode: carry each function's C syntax tree (`--ctree` in the parent).
     pub(crate) jobs_ctree: bool,
-    pub(crate) jobs_types: bool,
-    /// Report each function's callee hints — the `--stream` scheduler's
-    /// frontier, asked for by `--jobs-callees`.
+    /// Report each function's callee hints, asked for by `--jobs-callees`.
     pub(crate) jobs_callees: bool,
     /// Record pointer-argument facts for the parent to reconcile, asked for by
     /// `--jobs-pointerargs`.
@@ -226,7 +220,6 @@ impl Args {
             jobs_storage: false,
             jobs_tokens: false,
             jobs_ctree: false,
-            jobs_types: false,
             jobs_callees: false,
             jobs_pointerargs: false,
             jobs_synth: None,
@@ -827,32 +820,13 @@ fn run_jobs_worker(args: &Args) -> Result<(), String> {
     let converge = args.jobs_synth == Some(jobs::SynthWorker::Serial);
 
     while let Ok(assignment) = assignments.recv() {
-        // The type block is rendered ONCE, when the parent retires this worker:
-        // the factory accumulates over every chunk served, so only its final
-        // state speaks for all of them.
         let idx = match assignment {
             jobs::Assignment::Chunk(idx) => idx,
             jobs::Assignment::Force => {
                 synth_hook = Some(take_synth_table(&mut prog, scratch, &at_load)?);
                 continue;
             }
-            jobs::Assignment::Quit(token) => {
-                if args.jobs_types {
-                    jobs::write_type_block(scratch, token, false, &print_c_types(prog.arch_mut()))?;
-                    // Whether this worker's structures are the document's is the
-                    // parent's to know, so it also gets the block without them.
-                    if synth_hook.is_some() {
-                        shard::forget_minted(prog.arch().types_impl(), at_load.held())?;
-                        jobs::write_type_block(
-                            scratch,
-                            token,
-                            true,
-                            &print_c_types(prog.arch_mut()),
-                        )?;
-                    }
-                }
-                break;
-            }
+            jobs::Assignment::Quit => break,
         };
         let targets = jobs::read_spec(&dir.join(jobs::spec_name(idx)).to_string_lossy())?;
         let answers: Vec<Vec<Option<String>>> = targets
@@ -879,18 +853,13 @@ fn run_jobs_worker(args: &Args) -> Result<(), String> {
                 want_proto: args.jobs_proto,
                 want_provenance: args.jobs_provenance,
                 want_callee_hints: args.jobs_callees,
-                // `--jobs-types` is what a project export asks its workers for:
-                // the `.h` type block. A worker serving that surface therefore
-                // leaves the `structdefs` preamble out of the bodies, exactly as
-                // the serial export does; a `decompile-all`/`decompile-graph`
-                // worker does not set it and keeps the preamble.
-                header_carries_types: args.jobs_types,
                 park_recovered_proto: false,
                 single_target: false,
                 want_tokens: args.jobs_tokens,
                 want_storage: args.jobs_storage,
                 want_pointer_arguments: args.jobs_pointerargs,
                 want_ctree: args.jobs_ctree,
+                header_carries_types: false,
             };
             let mut pending = entries.into_iter();
             let mut pulled = 0usize;
@@ -1069,7 +1038,6 @@ pub(crate) fn decompile_targets_pooled(
     inventory: &[FunctionEntry],
     want_proto: bool,
     want_provenance: bool,
-    want_types: bool,
     load_seconds: f64,
     synth_base: Option<shard::Replay>,
     serial_callee_first: bool,
@@ -1082,7 +1050,6 @@ pub(crate) fn decompile_targets_pooled(
         args,
         want_proto,
         want_provenance,
-        want_types,
         /* want_callee_hints= */ false,
         load_seconds,
     );
@@ -1159,12 +1126,11 @@ pub(crate) fn flatten_targets(entries: &[FunctionEntry]) -> Vec<jobs::TargetSpec
 }
 
 /// The worker command line this run implies, resolved once so every pool —
-/// the static `--jobs` one and the `--stream` one — spawns identical workers.
+/// every pool — spawns identical workers.
 pub(crate) fn pool_config<'a>(
     args: &'a Args,
     want_proto: bool,
     want_provenance: bool,
-    want_types: bool,
     want_callee_hints: bool,
     load_seconds: f64,
 ) -> jobs::PoolConfig<'a> {
@@ -1188,7 +1154,6 @@ pub(crate) fn pool_config<'a>(
         want_storage: args.extra.storage,
         want_tokens: args.extra.tokens,
         want_ctree: args.extra.ctree,
-        want_types,
         want_callee_hints,
         want_pointer_arguments: false,
         max_fn_seconds: args.max_fn_seconds,
@@ -1553,7 +1518,6 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
             &inventory,
             /* want_proto= */ false,
             /* want_provenance= */ args.wants_provenance(),
-            /* want_types= */ false,
             load_seconds,
             synth,
             callee_first,
@@ -1688,8 +1652,7 @@ pub(crate) fn decompile_entries_with(
 /// whether the option was named on the command line.
 ///
 /// A narrowed run, or a raw image, skips the order unless the option is named.  Every whole-program driver asks here, so the
-/// two that keep a ledger -- `decompile-all` and `decompile-project` -- visit
-/// the program in the same order and a `struct_N` means one record on both.
+/// drivers that keep a ledger visit the program in the same order.
 pub(crate) fn callee_first_decision(
     prog: &ConsoleProgram,
     args: &Args,
@@ -1729,8 +1692,8 @@ pub fn warn_protoorder_inert(options: &[(String, String)], surface: &str) {
     for option in inert.chain(custom.then_some("calleereginputs custom")) {
         eprintln!(
             "warning: --option {option} has no effect on `unlace {surface}`: the callee-first \
-             order belongs to a buffered whole-program run (`decompile-all`, \
-             `decompile-project`; see docs/cli.md)"
+             order belongs to a buffered whole-program run (`decompile-all`; \
+             see docs/cli.md)"
         );
     }
 }
@@ -1787,7 +1750,7 @@ pub(crate) enum DriverDefaults {
     Inventory,
     /// `unlace functions` — inventory without body-only string markup.
     Functions,
-    /// `unlace decompile-all` / `unlace decompile-project` — enumeration plus bodies.
+    /// `unlace decompile-all` — enumeration plus bodies.
     Decompile,
     /// `unlace xrefs` — a reference query that runs its OWN recursive descent, so
     /// the Listing tier would only decode the program a second time over the
@@ -3136,9 +3099,8 @@ fn object_location_json(location: Option<&ObjectLocation>) -> Json {
     }
 }
 
-/// One recovered type definition (`unlace decompile-project`'s `.h` text for that
-/// one type, plus its name and size) — the layout a consumer would otherwise
-/// have to parse back out of the C.
+/// One recovered type definition (its `.h` text, name and size) — the layout a
+/// consumer would otherwise have to parse back out of the C.
 fn type_json(t: &TypeInfo) -> Json {
     Json::Object(vec![
         ("name".into(), Json::Str(t.name.clone())),
@@ -3318,7 +3280,7 @@ fn is_i386_pe(binary: &str) -> bool {
 
 /// Parse `argv` for `cmd`, discarding the triage half.
 ///
-/// The surfaces that do not narrow (`decompile-project`, `unlace decompile --json`)
+/// The surfaces that do not narrow (`unlace decompile --json`)
 /// call this so their [`Args`] shape and their parse are untouched by triage.
 pub(crate) fn parse_args(argv: &[String], cmd: &str) -> Result<Args, String> {
     Ok(parse_args_with_filters(argv, cmd)?.0)
@@ -3327,7 +3289,7 @@ pub(crate) fn parse_args(argv: &[String], cmd: &str) -> Result<Args, String> {
 /// The full parse: the load/decompile arguments plus the triage selection.
 ///
 /// The triage flags are accepted only on the two surfaces that act on them, so a
-/// `decompile-project` run cannot silently swallow a `--filter` it would ignore.
+/// `decompile-graph` run cannot silently swallow a `--filter` it would ignore.
 pub(crate) fn parse_args_with_filters(
     argv: &[String],
     cmd: &str,
@@ -3373,7 +3335,6 @@ pub(crate) fn parse_args_with_filters(
     let mut jobs_storage = false;
     let mut jobs_tokens = false;
     let mut jobs_ctree = false;
-    let mut jobs_types = false;
     let mut jobs_callees = false;
     let mut jobs_pointerargs = false;
     let mut jobs_objects = false;
@@ -3384,10 +3345,7 @@ pub(crate) fn parse_args_with_filters(
     // discovery walk's decode lanes, which `functions` very much does run, so
     // that one flag is accepted there too while `--jobs-chunk` /
     // `--jobs-full-load` / `--jobs-worker` stay pool-only.
-    let batch = matches!(
-        cmd,
-        "decompile-all" | "decompile-project" | "decompile-graph"
-    );
+    let batch = matches!(cmd, "decompile-all" | "decompile-graph");
     let jobs_flag = batch || cmd == "functions";
 
     let mut i = 0;
@@ -3463,7 +3421,6 @@ pub(crate) fn parse_args_with_filters(
             "--jobs-storage" if cmd == "decompile-all" => jobs_storage = true,
             "--jobs-tokens" if cmd == "decompile-all" => jobs_tokens = true,
             "--jobs-ctree" if cmd == "decompile-all" => jobs_ctree = true,
-            "--jobs-types" if cmd == "decompile-all" => jobs_types = true,
             "--jobs-callees" if cmd == "decompile-all" => jobs_callees = true,
             "--jobs-pointerargs" if cmd == "decompile-all" => jobs_pointerargs = true,
             "--jobs-objects" if cmd == "decompile-all" => jobs_objects = true,
@@ -3475,10 +3432,7 @@ pub(crate) fn parse_args_with_filters(
                 )?)?);
             }
             "--max-fn-seconds"
-                if matches!(
-                    cmd,
-                    "decompile" | "decompile-all" | "decompile-project" | "decompile-graph"
-                ) =>
+                if matches!(cmd, "decompile" | "decompile-all" | "decompile-graph") =>
             {
                 let v = take(argv, &mut i, "--max-fn-seconds")?;
                 max_fn_seconds = Some(
@@ -3488,10 +3442,7 @@ pub(crate) fn parse_args_with_filters(
                 );
             }
             "--max-fn-memory"
-                if matches!(
-                    cmd,
-                    "decompile" | "decompile-all" | "decompile-project" | "decompile-graph"
-                ) =>
+                if matches!(cmd, "decompile" | "decompile-all" | "decompile-graph") =>
             {
                 max_fn_memory = Some(parse_max_fn_memory(&take(
                     argv,
@@ -3695,16 +3646,14 @@ pub(crate) fn parse_args_with_filters(
     }
 
     // (unlace outlang, DIV-80) The auto policy: with no `--language` and no
-    // explicit `--option setlanguage`, follow the binary. `decompile-project` and
-    // `decompile-graph` are excluded -- a `.c`/`.h`/`.asm` export and a `codeC`
-    // field are C-shaped by construction and refuse any other language, so
-    // auto-selecting one there would turn a working export into an error.
+    // explicit `--option setlanguage`, follow the binary. `decompile-graph` is
+    // excluded -- a `codeC` field is C-shaped by construction and refuses any
+    // other language, so auto-selecting one there would turn a working run
+    // into an error.
     // A `--jobs` worker takes the parent's resolved options verbatim, including
-    // whatever language the parent settled on. Re-running the auto policy here
-    // would let a `decompile-project` shard emit Rust into a C-only `.h`.
+    // whatever language the parent settled on.
     if !saw_language
         && jobs_worker.is_none()
-        && cmd != "decompile-project"
         && cmd != "decompile-graph"
         && crate::loadtime::explicit_output_language(&options).is_none()
         && let Some(lang) = detected_output_language(&binary, &options)
@@ -3717,7 +3666,7 @@ pub(crate) fn parse_args_with_filters(
     // PREPENDED so an explicit `--option` still wins (last-write). Every
     // downstream consumer (`apply_loadtime_env`, the listing/funcstart
     // auto-inject skips, `apply_runtime_options`) reads `args.options`, so this
-    // is the single wire point for decompile-all, decompile-project, and
+    // is the single wire point for decompile-all, decompile-graph, and
     // functions.
     let ResolvedMode {
         name: concrete_mode,
@@ -3734,10 +3683,7 @@ pub(crate) fn parse_args_with_filters(
     let whole_binary = batch && names.is_none() && addrs.is_empty();
     let max_fn_seconds =
         max_fn_seconds.unwrap_or_else(|| default_fn_budget_seconds(concrete_mode, whole_binary));
-    let decompiles = matches!(
-        cmd,
-        "decompile" | "decompile-all" | "decompile-project" | "decompile-graph"
-    );
+    let decompiles = matches!(cmd, "decompile" | "decompile-all" | "decompile-graph");
     let max_fn_memory = if decompiles { max_fn_memory } else { Some(0) };
     // The pool re-execs this binary, so a policy it cannot express is one the
     // shards would silently drop rather than honour. Pool-only: on `functions`
@@ -3840,7 +3786,6 @@ pub(crate) fn parse_args_with_filters(
         jobs_storage,
         jobs_tokens,
         jobs_ctree,
-        jobs_types,
         jobs_callees,
         jobs_pointerargs,
         jobs_synth,

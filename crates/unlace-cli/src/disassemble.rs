@@ -21,9 +21,8 @@
 //! decodes anything itself. Each row comes from
 //! [`ConsoleProgram::disassemble_at_into`] — the same
 //! `Translate::print_assembly` seam the console's own `disassemble` command
-//! (`IfcPrintdisasm`, `unlace-console/src/ifacedecomp.rs`) and the
-//! `decompile-project` `.asm` export already print, so a mnemonic that differs
-//! from theirs is a lifter difference, not a formatting one. The bytes are the
+//! (`IfcPrintdisasm`, `unlace-console/src/ifacedecomp.rs`) already prints, so a
+//! mnemonic that differs from its output is a lifter difference, not a formatting one. The bytes are the
 //! load image's own (`ConsoleProgram::read_bytes_into`).
 //!
 //! What the console command could not supply is the *range*. Its no-argument

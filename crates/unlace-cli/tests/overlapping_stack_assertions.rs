@@ -59,10 +59,10 @@ API unsigned run_span(const unsigned char *input,unsigned n) {
     ];
     let root_type = "type _run_span::v2 Span".to_owned();
     let tail_type = "type _run_span::v4 unsigned char[4]".to_owned();
-    let build_command = |label: &str, assertions: &[&str]| {
+    let build_command = |assertions: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
         command
-            .arg("decompile-project")
+            .arg("decompile-all")
             .arg(&binary)
             .args([
                 "--addr",
@@ -73,9 +73,7 @@ API unsigned run_span(const unsigned char *input,unsigned n) {
                 "--assert-strict",
                 "--sleighpath",
             ])
-            .arg(common::repo_root().join("specs"))
-            .arg("-o")
-            .arg(root.join(label));
+            .arg(common::repo_root().join("specs"));
         for declaration in &declarations {
             command.args(["--assert", declaration]);
         }
@@ -84,11 +82,8 @@ API unsigned run_span(const unsigned char *input,unsigned n) {
         }
         command
     };
-    for (label, assertions) in [
-        ("tail-first", [&*tail_type, &*root_type]),
-        ("root-first", [&*root_type, &*tail_type]),
-    ] {
-        let output = build_command(label, &assertions).output().unwrap();
+    for assertions in [[&*tail_type, &*root_type], [&*root_type, &*tail_type]] {
+        let output = build_command(&assertions).output().unwrap();
         let diagnostic = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
@@ -104,27 +99,13 @@ API unsigned run_span(const unsigned char *input,unsigned n) {
         );
     }
     // A single complete layout owns all three fields and remains supported.
-    process::required_output(&mut build_command("one-layout", &[&root_type]));
-    let generated = root.join("one-layout/sample.dll.c");
-    let code = std::fs::read_to_string(&generated).unwrap();
+    let one = process::required_output(&mut build_command(&[&root_type]));
+    let code = String::from_utf8_lossy(&one.stdout).into_owned();
     assert!(code.contains("v2.stride = 3;"), "{code}");
     assert!(code.contains("v2.stride = 2;"), "{code}");
-    process::required_output(
-        Command::new("clang")
-            .args([
-                "--target=i686-w64-windows-gnu",
-                "-ffreestanding",
-                "-nostdlibinc",
-                "-Werror",
-                "-c",
-            ])
-            .arg(&generated)
-            .arg("-o")
-            .arg(root.join("generated.o")),
-    );
     // A separate adjacent local and repeated statements on one object are valid.
     let adjacent = "type _run_span::v1 unsigned int".to_owned();
-    process::required_output(&mut build_command("adjacent", &[&root_type, &adjacent]));
-    process::required_output(&mut build_command("repeat", &[&root_type, &root_type]));
+    process::required_output(&mut build_command(&[&root_type, &adjacent]));
+    process::required_output(&mut build_command(&[&root_type, &root_type]));
     let _ = std::fs::remove_dir_all(root);
 }

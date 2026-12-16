@@ -29,7 +29,7 @@
 //! ```
 //!
 //! Two objects of the same name and different types in one scope is not valid C,
-//! so a `decompile-project` export of such a function cannot be recompiled.
+//! so an export of such a function cannot be recompiled.
 //!
 //! This module supplies the Symbol-identity test the storage test cannot make:
 //! a high bound to a `function_parameter` Symbol IS that parameter, wherever its

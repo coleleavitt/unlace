@@ -40,11 +40,6 @@ fn check_table(assembly: &str) {
     let root = common::scratch_file("declared-data-range", "dir");
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("sample.s"), assembly).unwrap();
-    std::fs::write(
-        root.join("driver.c"),
-        include_str!("fixtures/declared_data_range/driver.c"),
-    )
-    .unwrap();
     let image = root.join("sample.so");
     checked(
         Command::new("clang")
@@ -59,10 +54,9 @@ fn check_table(assembly: &str) {
             ])
             .arg(&image),
     );
-    let project = root.join("project");
     let specs = common::repo_root().join("specs");
-    let (_, stderr, status) = common::run_unlace(&[
-        "decompile-project",
+    let (code, stderr, status) = common::run_unlace(&[
+        "decompile-all",
         image.to_str().unwrap(),
         "--functions",
         "sample",
@@ -76,44 +70,12 @@ fn check_table(assembly: &str) {
         "--assert",
         "data 0x2000 float values[3]",
         "--assert-strict",
-        "-o",
-        project.to_str().unwrap(),
     ]);
     assert_eq!(status, 0, "{stderr}");
-    let code = std::fs::read_to_string(project.join("sample.so.c")).unwrap();
-    let header = std::fs::read_to_string(project.join("sample.so.h")).unwrap();
     assert!(
         code.contains("values[0]") && code.contains("values[1]"),
         "{code}"
     );
-    assert!(header.contains("extern float values[3];"), "{header}");
     assert!(!code.contains("s_2002"), "{code}");
-    for compiler in ["gcc", "clang"] {
-        if !Command::new(compiler)
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success())
-        {
-            continue;
-        }
-        for optimization in ["-O0", "-O2"] {
-            for regenerated in [false, true] {
-                let exe = root.join(format!("{compiler}-{optimization}-{regenerated}"));
-                let mut compile = Command::new(compiler);
-                compile
-                    .current_dir(&root)
-                    .args(["-std=c11", optimization, "driver.c"]);
-                if regenerated {
-                    compile
-                        .arg("-DREGENERATED")
-                        .arg(project.join("sample.so.c"));
-                } else {
-                    compile.arg(&image);
-                }
-                checked(compile.arg("-o").arg(&exe));
-                checked(&mut Command::new(&exe));
-            }
-        }
-    }
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -1063,7 +1063,7 @@ the decode stops at the budget rather than running to the end of the reachable
 body; a function of 1.8 million instructions truncates in seconds instead of
 exhausting memory. The truncated function carries a warning header naming the
 budget and the option that raises it. The CLI's decompiling surfaces (`unlace
-decompile`, `decompile-all`, `decompile-project`, `decompile-graph`) choose the
+decompile`, `decompile-all`, `decompile-graph`) choose the
 truncating policy (DIV-120) so an oversized function yields the body unlace did
 decode; the engine default is still upstream's throw.
 

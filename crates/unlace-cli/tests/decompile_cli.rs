@@ -604,9 +604,9 @@ fn hostile_scope() -> String {
         .to_string()
 }
 
-/// GH-337: all four surfaces must answer one binary-load failure with one
+/// GH-337: all three surfaces must answer one binary-load failure with one
 /// string.  `unlace decompile` drives `decomp_dbg` as a subprocess, so it has to
-/// recover the reason from the transcript; the other three hold the
+/// recover the reason from the transcript; the other two hold the
 /// `LowlevelError` itself.  This is the test that would catch a console-side
 /// print reorder — the recorded-transcript unit tests would not.  The failure
 /// is a `--sleighpath` that holds no specification for the image's language.
@@ -618,29 +618,10 @@ fn every_surface_reports_the_same_load_failure() {
         .to_str()
         .unwrap()
         .to_string();
-    let project_out = std::env::temp_dir().join(format!(
-        "unlace_clidiag_proj_{}_{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let project_out = project_out.to_str().unwrap().to_string();
-
-    let surfaces: [(&str, Vec<&str>); 4] = [
+    let surfaces: [(&str, Vec<&str>); 3] = [
         ("decompile", vec!["decompile", bin.as_str(), "main"]),
         ("functions", vec!["functions", bin.as_str()]),
         ("decompile-all", vec!["decompile-all", bin.as_str()]),
-        (
-            "decompile-project",
-            vec![
-                "decompile-project",
-                bin.as_str(),
-                "-o",
-                project_out.as_str(),
-            ],
-        ),
     ];
 
     let mut reports: Vec<(&str, String)> = Vec::new();
@@ -658,7 +639,6 @@ fn every_surface_reports_the_same_load_failure() {
         );
         reports.push((name, stderr.trim().to_string()));
     }
-    let _ = std::fs::remove_dir_all(&project_out);
 
     let prefix = format!(
         "error: could not build an architecture for {}: No sleigh specification for x86:LE:64:default",
@@ -1236,16 +1216,7 @@ fn an_address_inside_a_function_is_decompiled_with_a_note_naming_it() {
         "one note per record: {stderr}"
     );
 
-    let out = std::env::temp_dir().join(format!("unlace_interior_project_{}", std::process::id()));
-    let (_, stderr) = run(&[
-        "decompile-project",
-        &bin,
-        "--addr",
-        "0x400668",
-        "-o",
-        out.to_str().unwrap(),
-    ]);
-    let _ = std::fs::remove_dir_all(&out);
+    let (_, stderr) = run(&["decompile-all", &bin, "--addr", "0x400668"]);
     assert_eq!(stderr.matches(&fauxware_note).count(), 1, "{stderr}");
 
     let thumb = fixture("arm_thumb_linked_le32");

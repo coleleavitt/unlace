@@ -17,13 +17,7 @@
 
 use unlace_analysis::loader::firmware::{avrvectors, containers, cortexm, esp, svd};
 
-pub(crate) const RAW_COMMANDS: [&str; 5] = [
-    "decompile",
-    "decompile-all",
-    "decompile-project",
-    "functions",
-    "map",
-];
+pub(crate) const RAW_COMMANDS: [&str; 4] = ["decompile", "decompile-all", "functions", "map"];
 const CORTEX_TARGET: &str = "ARM:LE:32:Cortex";
 /// The ARMv7-M/ARMv8-M Device memory regions: Peripheral and System (PPB).
 const DEVICE_REGIONS: [&str; 2] = ["0x40000000+0x20000000", "0xe0000000+0x20000000"];

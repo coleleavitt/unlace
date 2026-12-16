@@ -452,7 +452,7 @@ Four front-ends drive one engine assembly:
   never an instruction boundary; elsewhere an odd address is genuine and is left
   alone. `unlace functions` and wasm `list` report this complete canonical
   inventory, including callable import pointer slots. Unfiltered
-  `decompile-all`, `decompile-project`, and wasm whole-binary runs derive their
+  `decompile-all`, and wasm whole-binary runs derive their
   default target set through
   `crates/unlace-console/src/engine.rs (ConsoleProgram::function_entries_executable)`:
   only entries inside a loader section carrying `CODE` are treated as function
@@ -532,12 +532,9 @@ Four front-ends drive one engine assembly:
   run.** Selection succeeded and individual failures were isolated, but a non-empty
   result set with no `FuncResult::code` body is not a usable decompilation. The shared
   `crates/unlace-console/src/project.rs (BatchOutcome)` classifier makes
-  `decompile-all` and both `decompile-project` writers report that state as a
-  run-level error. This is an aggregate verdict, not fail-fast: all text/JSON records
-  and all project artifacts are finished first; one body keeps a mixed batch at exit
-  zero and every failed function remains its own error record. A streamed all-failed
-  export is complete rather than interrupted, so it finalizes the README and
-  `index.jsonl`, removes `.streaming`, then returns exit one. An empty narrowed
+  `decompile-all` and `decompile-graph` report that state as a run-level error. This is an aggregate verdict, not fail-fast: all text/JSON records
+  and the graph document are finished first; one body keeps a mixed batch at exit
+  zero and every failed function remains its own error record. An empty narrowed
   selection has no result set and remains an ordinary filter answer.
 
   Explicit selection of an entry with **no mapped bytes** — a relocatable
@@ -567,7 +564,7 @@ Four front-ends drive one engine assembly:
   imports-and-thunks group off that predicate
   (`crates/unlace-console/src/classify.rs`), which a name test cannot
   do: loader names are demangled (`CellClass::Cell_Coord`) and symbol-table names
-  are not. That classifier sits beside the shared decompile-project core rather
+  are not. That classifier sits beside the shared project core rather
   than in either front-end because two surfaces answer "what kind of function is
   this" — the browser inventory and the `unlace decompile-graph` document (§9.7) —
   and they must not answer it differently.
@@ -1520,7 +1517,7 @@ value, since a `&Box<dyn Any + Send>` downcasts as the box and loses the
 message). Each front-end then decides how to report it, and every one of them
 must make the failure observable:
 
-- `decompile-all` / `decompile-project` / wasm record it as the function's
+- `decompile-all` / wasm record it as the function's
   `error` field and continue the batch (above).
 - The console keeps the session alive — it prints `Skipping <fn>: <reason>` and
   returns success, so a datatest's `<stringmatch>` rules still evaluate rather
@@ -1637,7 +1634,7 @@ console `decompile` command
 (`crates/unlace-console/src/ifacedecomp.rs`, `IfcDecompile`) and the
 whole-binary loop
 (`crates/unlace-console/src/project.rs (decompile_targets)`, behind
-`decompile-all` / `decompile-project` / wasm) go through it. Duplicating the
+`decompile-all` / wasm) go through it. Duplicating the
 step is a defect, not a variation: while the loop lived only in the console
 command, `--option formatstring on` was a **silent no-op** on every whole-binary
 surface even though `--mode aggressive` — and therefore `auto` under 500 KiB —
@@ -1943,7 +1940,7 @@ function decompiled later can measure more of a record that an earlier one has
 already named. The layout ledger then mints the larger layout beside the older
 one instead of widening it (chapter [05](05-types.md) §5.2, struct synthesis).
 After an eager batch (`decompile_targets` behind `decompile-all`,
-`decompile_export_targets` behind a non-stream `decompile-project`),
+`decompile_export_targets` behind the browser front-end's project export),
 `crates/unlace-console/src/project.rs (converge_synthesized_structs)`
 asks the ledger which names have been superseded and decompiles again, once,
 exactly the results that spell one. The default callee-first order
@@ -1979,34 +1976,19 @@ it.
 
 (unlace) Which `struct_N` a layout becomes is decided by the order the program is
 visited in, so the whole-program surfaces that keep a ledger take the SAME
-order. `decompile-project` asks
-`crates/unlace-cli/src/decompile_all.rs (callee_first_decision)` the
-question `decompile-all` asks and runs the same loop with the export's own
-per-function options
-(`crates/unlace-console/src/project.rs (export_options)`), so a name in
-the exported header is the record `decompile-all` means by it. Without that the
-two disagreed wherever the orders diverged -- on coreutils `du` -O2, 29 of 30
-synthesized names -- and nothing on either surface said so. A streamed export
-writes each body as it finishes and cannot buffer a plan, so it keeps the
-address-order schedule and says on stderr that the option does not reach it; the
-browser front-end's `project` export calls the eager batch directly
-(`crates/unlace-wasm/src/lib.rs`) and keeps that schedule too, since the
-plan is a `unlace-cli` driver. If a redo fails where the first pass
+order. The browser front-end's `project` export calls the eager batch directly (`crates/unlace-wasm/src/lib.rs`) and keeps the eager schedule, since the plan is a `unlace-cli` driver. If a redo fails where the first pass
 succeeded, for example because it ran past a watchdog budget that the first pass
 fit in, the first body is kept. That body still names a structure that is
-defined. The streamed export has already written its bodies before any name can
-be superseded, so it runs no sweep. On both paths the header declares only what
+defined. The header declares only what
 the document names. `build_header` passes the type block through
 `prune_unreferenced_synth_types`, which keeps a synthesized `struct_<digits>`
 definition only when a prototype, a body, an exported variable row or a field of
-another kept definition names it. The test reads names and never needs a body,
-so it also holds for streamed records, whose `code` is already `None` by the
-time the header is built.
+another kept definition names it.
 
 (unlace) **The worker pool.** The per-function loop is ~96% of a whole-binary run's
 wall clock, and the engine is structurally single-threaded: a `Funcdata` holds
 `Rc<ArchContext>` and the flow environment a raw `*const Architecture`, so nothing
-in the pipeline is `Send`. `--jobs N` on `decompile-all`, `decompile-project` and
+in the pipeline is `Send`. `--jobs N` on `decompile-all` and
 `decompile-graph` therefore fans the loop out over **processes**, re-executing the
 `unlace` binary itself (`crates/unlace-cli/src/jobs.rs`) in a hidden worker
 mode. `--jobs 1` is the default and is the in-process loop above, unchanged; the
@@ -2062,9 +2044,7 @@ index and results are filed positionally, so the merged document is identical to
 `--jobs 1 --option protoorder off`: the serial default decompiles callees first
 (chapter [04](04-calls-and-prototypes.md)) and a worker cannot see another
 worker's callees, so a pool never takes that order and says so on stderr before
-it starts. `decompile-project` takes the order serially and reports the same
-serial run; `decompile-graph` does not, so there the serial run is the plain
-one. What the pool cannot make
+it starts. `decompile-graph` does not take it, so there the serial run is the plain one. What the pool cannot make
 identical is the emission the engine already makes depend on decompile history:
 a handful of type and symbol decisions are first-toucher-wins inside one
 process's database, so they follow the SET of functions that process decompiled,
@@ -2152,37 +2132,17 @@ only functions that take part in it, and stderr says so. Only a function the
 watchdog or a worker failure cut short in the first pool is exempt from the
 checks, since it asks a different number of questions on every run.
 
-A `decompile-project` header is rendered by the workers
-(`crates/unlace-cli/src/jobs/type_blocks.rs (merge_type_definitions)`). The workers that hold the replayed structures
-render their block in full; when no function was decompiled again, every idle
-worker installs them before it retires
-(`crates/unlace-cli/src/jobs.rs (install_on_idle_workers)`). Every
-other worker, including every worker the one-worker path did not use, renders
-its block without the structures it minted or installed, so the types its own
-functions interned (a `TEB` read by a function that synthesizes nothing) still
-reach the header. A block that holds every definition any block holds is the
-serial answer and is emitted as is; otherwise the parent warns and emits the
-union. The merger parses each block once and borrows complete definition spans
-from canonical printer text. Membership and subset checks do not determine
-emission order: the first containing block wins, or definitions are appended in
-block/item order. CRLF and missing-final-newline input retain the earlier
-normalization for comparison and appended items; a selected whole block, and
-the first block of a union, remain byte-for-byte as supplied.
+
 Across thirty-two binaries (seventeen projects at O0, O2 and
 O2-noinline, stripped and with DWARF, an ARM firmware ELF and two PEs) at
-`--jobs 2` and `--jobs 4`, `decompile-all` (text and `--json`),
-`decompile-graph` and every `decompile-project` artifact are byte-identical to
-the serial run, with 788 of the 852 functions that synthesize renamed at
+`--jobs 2` and `--jobs 4`, `decompile-all` (text and `--json`) and `decompile-graph` are byte-identical to the serial run, with 788 of the 852 functions that synthesize renamed at
 `--jobs 4`, 93 decompiled again and none sent to the one-worker path; a third
 pass that forces every one of them to decompile again lands on the same
 documents. (On `decompile-all` the serial side of that comparison is
 `--option protoorder off`, above.) What a pool cannot repair is a header type
 it never touches: `dash` with DWARF still places one debug-info structure in
 one of two spots from one serial run to the next, since the type tree orders it
-by an address. `decompile-project --stream` writes each body as
-it lands and runs no sweep, so its workers still run with `structsynth off` and
-say so
-(`crates/unlace-cli/src/jobs.rs (structsynth_shard_note)`). The parent resolves the concrete
+by an address. The parent resolves the concrete
 `--mode`, every `--option` and the watchdog budget once and passes them to every
 worker, so a shard cannot resolve a different policy just because the run was
 sharded. `--assert` and `--raw-image` are refused with a pool: assertion outcomes
@@ -2324,118 +2284,8 @@ Re-runs stay on the thread whose worker died.
 That keeps termination structural — a thread re-runs at most the targets of the
 chunk it holds and never waits on another thread — and costs no parallelism,
 because that chunk was that thread's serial work to begin with. Every target
-still reaches the result sink exactly once, which the positional merge and the
-streamed writer below both depend on, and the closing warning reports what the
+still reaches the result sink exactly once, which the positional merge depends on, and the closing warning reports what the
 re-runs recovered separately from what is still lost.
-
-(unlace) **The streamed export.** `decompile-project --stream`
-(`crates/unlace-cli/src/project_stream.rs`) is the same pool and the
-same per-function loop with the opposite contract. It is driver policy too — a
-flag rather than a `phases.toml` row, and off by default — and it exists
-because the non-stream contract has a cost the pool cannot pay down: a document
-that only exists when it is complete makes the whole run dead time for whoever
-is waiting on it, which on a 147 MB image is about twenty-one minutes (1,248 s)
-at `--jobs 14` before the first line of C. A streamed run writes the folder as it
-goes and starts from the entry point, so availability rather than a reproducible
-file order is what it optimizes.
-
-That inverts the two things the pool paragraph above rests on. First, the static
-plan is replaced by a **dynamic, result-steered scheduler**
-(`crates/unlace-cli/src/project_stream.rs (Scheduler)`), handed to the
-same worker threads through the chunk-source seam
-(`crates/unlace-cli/src/jobs.rs (ChunkSource, run_pool_streaming)`)
-that `run_pool`'s longest-first plan now also goes through: seeds (the image
-entry point and `main`) first, then the frontier their results open up, then the
-remaining targets in address order. The steering comes from the results
-themselves because the alternative does not fit the budget — building the static
-call graph on that image costs ~85 s, which is the wait the flag exists to
-remove — so each finished function reports the entries it reaches
-(`crates/unlace-console/src/project.rs (FuncResult::callee_hints)`) and
-the scheduler intersects them with the resolved target set. Those hints are a
-**scheduling hint and not an edge model**: they are never serialized into any
-artifact, they are not what `unlace decompile-graph` or `--reachable-from`
-traverse — that is `crates/unlace-cli/src/callgraph.rs
-(CallGraph::callees_of)`, built from the reference index — and intersecting
-rather than unioning is what keeps an `--addr`/`--functions` export from growing
-callees it was not asked for. The seeds are pool chunks like any other, which is
-what keeps one function from ending the export: a stack overflow aborts rather
-than unwinding, so a seed decompiled in the parent took the whole run down with
-it, where a seed decompiled in a worker costs its own record and nothing else.
-That is paid for in the order. Nothing fills the frontier before the pool
-starts, so at `--jobs N` the workers that do not draw the seeds spend the first
-round on the address cursor and the seeds' neighbourhood lands later in the `.c`
-than it did when the parent decompiled them; `--jobs 1`, which keeps the
-breadth-first walk exactly, is the setting for a reader who wants the
-neighbourhood first, and is also the one setting a dying function can still end.
-Second, the contract is **deliberately observable**: the `.c` is in decompile order, and under `--jobs N` its
-interleaving is worker completion order and is not reproducible. That is the
-feature, not a leak — a reader gets the entry point's neighbourhood in seconds —
-and it is paid for by `index.jsonl`, the append-only address-to-offset index
-written after each block, which gives back the random access the address
-ordering used to provide. The function set, the prototypes and the disassembly
-are still what the same selection produces serially. The engine's own
-first-toucher dependence rides along with the order, so a streamed run can
-differ from a non-stream one in the same handful of bodies the pool already can,
-at every job count including `--jobs 1`.
-
-The arrangement is forced by the same `!Send` reality the pool works around, one
-level in. Nothing derived from the program crosses a thread: the targets are
-flattened to plain specs and the README's program facts snapshotted on the main
-thread before the scope opens (`crates/unlace-console/src/project.rs
-(ReadmeFacts::snapshot)`), so what the pool thread sees is data. The **main
-thread keeps the program** and runs the disassembly sweep on it, one resumable
-step at a time (`crates/unlace-console/src/project_stream.rs
-(AsmSweep)`), which is also why the variable comments a non-stream `.asm` prints
-under each label move to their own appended section: the sweep completes long
-before the variables exist. A separate **writer thread owns every text
-artifact** the results feed — the `.c`, the `.h`, `index.jsonl`, `README.md` and
-the `.streaming` status file — and drives them off its own clock rather than off
-the result stream, so a run whose functions land in bursts still reports at a
-steady rate. At `--jobs 1` there is no pool thread and the main thread
-alternates decompile batches with sweep steps instead, so a serial streamed run
-starts producing C after its first function and still finishes its `.asm` early.
-
-Owning every artifact also makes the writer the run's failure oracle. A write it
-cannot complete means nothing a reader polls is advancing, so it records its own
-error, publishes the `failed` status itself and raises a stop flag that the
-serial pull closure and the scheduler both read: each producer finishes the
-function or chunk it is on and stops, and the run reports the writer's error
-rather than the closed channel its producers saw. What a failed run leaves behind
-follows the same rule from the other end — until this run has truncated an
-artifact of its own, the folder still describes the previous export, so a
-failure before that point restores its `README.md` and leaves the status file as
-the only trace. Progress writes are the exception in both directions: the status
-file and the running README report on the export rather than being it, so a
-failed rewrite of either warns and is retried on the next tick.
-
-(unlace) **Progress without streaming.** `decompile-project --progress`
-(`crates/unlace-cli/src/project_stream/progress.rs`) keeps the half of
-the streamed contract a pipeline polls — `.streaming` and a per-function feed —
-and drops the incremental artifacts, which is what cost reproducibility. It does not
-schedule or write anything itself: it runs the non-stream export
-(`crates/unlace-cli/src/decompile_project.rs (decompile_project,
-ExportWatch)`) with an observer attached, so the static plan, the
-structure-naming replay, the positional merge and the artifacts are that
-export's, byte for byte, and the folder is exactly as independent of the job
-count as the non-stream export is. The observer is told about the load, the
-resolved target set, every target's *first* result — from the pool's planned
-first pass through `crates/unlace-cli/src/jobs.rs (PoolWatch)`, a chunk
-at a time, or from the serial and callee-first loops one function at a time
-(`crates/unlace-console/src/project.rs
-(decompile_export_targets_watched)`) — the start of finalization, and the
-written artifacts. Later decisions about a function (the structure-naming pass,
-the convergence sweeps) are not reported, because the feed is progress, not the
-answer: it is appended to `index.jsonl` in completion order with no `.c` span,
-and the file is replaced at the end by the address-ordered index computed from
-the final results, the one every non-stream export writes beside its `.c`
-(`crates/unlace-cli/src/project_stream.rs (address_index)`), so a reader finds
-functions by offset whether or not the run streamed; `.streaming` is the one
-file this layout adds. One clock thread publishes
-`.streaming` throughout and the running README until every function is in; a
-lock shared with the move to `finalizing` keeps a late running README from
-landing on top of the export's own. The previous export's `.c`, `.h` and `.asm`
-are removed where `--stream` would truncate them, so the folder never
-pairs a new feed with an old body.
 
 (unlace) **Declared function boundaries.** Every function boundary the engine knows
 is derived: discovery supplies the entries, and the extent is the
@@ -2489,7 +2339,7 @@ from the address width for a small size, and keys the name with `as` so a
 declaration that gives a name but no extent cannot have its name read as the end
 address. The CLI flag is `--define-function <start[-end][=name] | @file>`
 (`crates/unlace-cli/src/funcdecl.rs`), repeatable, honored by
-`decompile`, `decompile-all`, `functions`, `decompile-project`, `decompile-graph`,
+`decompile`, `decompile-all`, `functions`, `decompile-graph`,
 `disassemble`, `read` and `raw-pcode`.
 `end` is exclusive. The script surface emits the console command AFTER `read
 symbols` and BEFORE the load, and the in-process surfaces apply the declarations
@@ -2922,7 +2772,7 @@ which enumerates the inventory once for a whole batch of targets). An address
 that is itself an entry, or that no extent covers, has no answer. `unlace
 decompile` asks the console with `function containing <selector>` before
 installing the selection's symbol and reads the answer off the transcript; the
-in-process surfaces (`decompile --json`, `decompile-all`, `decompile-project`)
+in-process surfaces (`decompile --json`, `decompile-all`)
 ask about the targets their selection already resolved and deduplicated
 (`crates/unlace-cli/src/interior.rs (selections)`), and an unfiltered
 run, which selects inventory entries only, asks nothing. `decompile-graph` does

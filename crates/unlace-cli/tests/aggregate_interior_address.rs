@@ -6,7 +6,7 @@ use object::{Object, ObjectSymbol};
 use std::process::Command;
 
 #[test]
-fn mapped_struct_array_fields_recompile_with_independent_storage() {
+fn mapped_struct_array_fields_use_independent_storage() {
     if process::optional_output(Command::new("clang").arg("--version")).is_none() {
         return;
     }
@@ -38,10 +38,9 @@ int main(void){return 0;}
         .find(|s| s.name().ok() == Some("samples"))
         .unwrap()
         .address();
-    let project = root.join("project");
     let mapping = format!("data 0x{address:x} sample_pair validation_samples[4]");
-    let (_, stderr, rc) = common::run_unlace(&[
-        "decompile-project",
+    let (printed, stderr, rc) = common::run_unlace(&[
+        "decompile-all",
         sample.to_str().unwrap(),
         "--functions",
         "imaginary,real,numeric",
@@ -56,67 +55,12 @@ int main(void){return 0;}
         "--assert",
         "prototype numeric unsigned long numeric(unsigned int index)",
         "--assert-strict",
-        "-o",
-        project.to_str().unwrap(),
     ]);
     assert_eq!(rc, 0, "{stderr}");
-    let printed = std::fs::read_to_string(project.join("sample.c")).unwrap();
     let memory_functions = printed.split("// Function: numeric").next().unwrap();
     assert!(
         !memory_functions.contains(&format!("0x{:x}", address + 4)),
         "{printed}"
     );
-    let regenerated = project.join("regenerated.c");
-    std::fs::write(
-        &regenerated,
-        format!(
-            r#"
-#define imaginary printed_imaginary
-#define real printed_real
-#define numeric printed_numeric
-{printed}
-sample_pair validation_samples[4]={{{{19,23}},{{29,31}},{{37,41}},{{43,47}}}};
-"#
-        ),
-    )
-    .unwrap();
-    let driver = root.join("driver.c");
-    std::fs::write(
-        &driver,
-        r#"
-float imaginary(unsigned);float real(unsigned);
-float printed_imaginary(unsigned);float printed_real(unsigned);
-unsigned long numeric(unsigned);unsigned long printed_numeric(unsigned);
-int main(void){
- const float expected_real[]={19,29,37,43},expected_imag[]={23,31,41,47};
- for(unsigned i=0;i<256;++i){
-  if(printed_real(i)!=expected_real[i&3] || printed_imaginary(i)!=expected_imag[i&3])return 1;
-  if(printed_real(i)==real(i) || printed_imaginary(i)==imaginary(i))return 2;
-  if(printed_numeric(i)!=EXPECTED_ADDRESS+4+i)return 3;
- }
- return 0;
-}
-"#,
-    )
-    .unwrap();
-    for cc in ["clang", "gcc"] {
-        if process::optional_output(Command::new(cc).arg("--version")).is_none() {
-            continue;
-        }
-        for opt in ["-O0", "-O2"] {
-            let exe = root.join(format!("roundtrip-{cc}-{opt}"));
-            process::required_output(
-                Command::new(cc)
-                    .arg(opt)
-                    .arg(format!("-DEXPECTED_ADDRESS={address}UL"))
-                    .arg(&original)
-                    .arg(&regenerated)
-                    .arg(&driver)
-                    .arg("-o")
-                    .arg(&exe),
-            );
-            process::required_output(&mut Command::new(exe));
-        }
-    }
     std::fs::remove_dir_all(root).unwrap();
 }

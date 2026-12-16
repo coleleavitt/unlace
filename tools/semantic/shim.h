@@ -1,7 +1,7 @@
-/* Shim for compiling unlace output beside the generated decompile-project
-   header: the p-code helper spellings the printer emits (Ghidra's CONCATxy,
+/* Shim for compiling unlace output beside the decompile-all
+   output: the p-code helper spellings the printer emits (Ghidra's CONCATxy,
    SUBxy, ZEXTxy, SEXTxy, CARRYn, SCARRYn, SBORROWn, NAN, POPCOUNT, ...) and the
-   builtin_* names. Included after <name>.h, which supplies the scalar typedefs. */
+   builtin_* names. Included after vector.h. */
 #ifndef SEMANTIC_SHIM_H
 #define SEMANTIC_SHIM_H
 #include <stdint.h>

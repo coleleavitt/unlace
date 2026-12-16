@@ -12,7 +12,7 @@
 //!
 //! When on, such a constant prints as `&dat_<addr>` -- the name unlace already
 //! gives an unnamed global it reads directly -- and the function records the
-//! global as an object of the pointed-to type, which the `decompile-project`
+//! global as an object of the pointed-to type, which the exported
 //! header declares. The expression has exactly the constant's pointer type, so
 //! the cast is gone because the object is declared at that type, and its value
 //! is the address it replaces wherever `dat_<addr>` is placed at `<addr>`.

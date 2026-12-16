@@ -60,7 +60,7 @@ such as a kernel address, reads as a negative number, so print one with `printf(
 
 ## How the decompiler uses it
 
-`unlace decompile` and `unlace decompile-all` (and `functions`, `decompile-project` and
+`unlace decompile` and `unlace decompile-all` (and `functions`, the whole-binary export and
 `decompile-graph`, which share that parser) take `--project FILE`. The project's rows are rendered
 back into `--assert` directives in the table order above:
 1. types first, so later directives can name them;

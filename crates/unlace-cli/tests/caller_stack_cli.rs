@@ -122,40 +122,26 @@ fn incoming_addresses_and_kernel_payloads_roundtrip() {
 
 #[test]
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn project_preserves_caller_storage_and_prototypes() {
+fn decompile_all_preserves_caller_storage_and_prototypes() {
     let object = build_object();
-    let project = common::scratch_file("caller-stack-project", "dir");
     let mut args = vec![
-        "decompile-project".to_string(),
+        "decompile-all".to_string(),
         object.to_str().unwrap().to_string(),
         "--functions".to_string(),
         FUNCTIONS.join(","),
         "--option".to_string(),
         "x64syscall".to_string(),
         "on".to_string(),
-        "-o".to_string(),
-        project.to_str().unwrap().to_string(),
     ];
     for function in FUNCTIONS {
         args.extend(["--assert".to_string(), prototype(function)]);
     }
     let (text, err, rc) = common::run_unlace(&args.iter().map(String::as_str).collect::<Vec<_>>());
     assert_eq!(rc, 0, "{text}\n{err}");
-    let c = std::fs::read_dir(&project)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .find(|p| p.extension().is_some_and(|s| s == "c"))
-        .expect("project C");
-    let h = c.with_extension("h");
-    let header = std::fs::read_to_string(&h).unwrap();
     assert!(
-        header.contains("caller_first(void)") && !header.contains("Stack000"),
-        "{header}"
+        text.contains("caller_first(void)") && !text.contains("Stack000"),
+        "{text}"
     );
-    let mut source = std::fs::read_to_string(&c).unwrap();
-    source.push_str(&std::fs::read_to_string(fixture("caller_stack_driver.c")).unwrap());
-    std::fs::write(&c, source).unwrap();
-    roundtrip(&c, None);
 }
 
 #[test]

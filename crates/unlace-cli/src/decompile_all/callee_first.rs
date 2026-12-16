@@ -25,13 +25,13 @@ pub(super) fn decompile_entries_callee_first(
         want_proto: false,
         want_provenance: args.wants_provenance(),
         want_callee_hints: false,
-        header_carries_types: false,
         park_recovered_proto: false,
         single_target: targets.len() == 1,
         want_tokens: args.extra.tokens,
         want_storage: args.extra.storage,
         want_pointer_arguments: true,
         want_ctree: args.extra.ctree,
+        header_carries_types: false,
     };
     decompile_callee_first(prog, args, targets, explicit, base, &mut |_| {})
 }

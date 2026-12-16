@@ -91,7 +91,7 @@ fn callee_shape(fd: &Funcdata, call: OpId) -> Option<Shape> {
 /// nothing about it can be shown better.
 #[doc(hidden)]
 pub fn recover(fd: &Funcdata, arch: &Architecture, call: OpId) -> Option<Plan> {
-    if !arch.unlace_options.get::<crate::oslog::OsLogArgs>().0 {
+    if !arch.unlace_options.get::<crate::oslog::OsLogArgs>().0 || !arch.image_apple {
         return None;
     }
     let shape = callee_shape(fd, call)?;
@@ -120,7 +120,7 @@ pub fn recover(fd: &Funcdata, arch: &Architecture, call: OpId) -> Option<Plan> {
 #[doc(hidden)]
 pub fn hidden_ops(fd: &Funcdata, arch: &Architecture) -> BTreeSet<OpId> {
     let mut hidden = BTreeSet::new();
-    if !arch.unlace_options.get::<crate::oslog::OsLogArgs>().0 {
+    if !arch.unlace_options.get::<crate::oslog::OsLogArgs>().0 || !arch.image_apple {
         return hidden;
     }
     for call in fd.obank().iter_alive() {
@@ -179,22 +179,45 @@ fn header_name(fd: &Funcdata, arch: &Architecture, id: VarnodeId) -> Option<Stri
     Some(name.to_string())
 }
 
-fn constant(fd: &Funcdata, mut id: VarnodeId) -> Option<u64> {
-    for _ in 0..8 {
-        let value = fd.vbank().get(id)?;
-        if value.is_constant() {
-            return Some(value.get_offset());
-        }
-        let op = fd.obank().get(value.get_def()?)?;
-        match op.code() {
-            OpCode::CPUI_COPY
-            | OpCode::CPUI_CAST
-            | OpCode::CPUI_INT_ZEXT
-            | OpCode::CPUI_INT_SEXT => id = op.get_in(0)?,
-            _ => return None,
-        }
+/// The constant `id` holds through copies and extensions, at its own width.
+fn constant(fd: &Funcdata, id: VarnodeId) -> Option<u64> {
+    constant_within(fd, id, 8)
+}
+
+fn constant_within(fd: &Funcdata, id: VarnodeId, depth: u32) -> Option<u64> {
+    let value = fd.vbank().get(id)?;
+    if value.is_constant() {
+        return Some(value.get_offset());
     }
-    None
+    if depth == 0 {
+        return None;
+    }
+    let op = fd.obank().get(value.get_def()?)?;
+    let source = op.get_in(0)?;
+    match op.code() {
+        OpCode::CPUI_COPY | OpCode::CPUI_CAST | OpCode::CPUI_INT_ZEXT => {
+            constant_within(fd, source, depth - 1)
+        }
+        OpCode::CPUI_INT_SEXT => {
+            let bits = 8 * fd.vbank().get(source)?.get_size().clamp(1, 8) as u32;
+            let low = constant_within(fd, source, depth - 1)?;
+            let shift = 64 - bits;
+            let wide = (((low << shift) as i64) >> shift) as u64;
+            let out_bits = 8 * value.get_size().clamp(1, 8) as u32;
+            Some(if out_bits == 64 {
+                wide
+            } else {
+                wide & ((1u64 << out_bits) - 1)
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether every byte of `id` is known, as [`decode`] reads a cell.
+fn fully_known(fd: &Funcdata, id: VarnodeId) -> bool {
+    let bytes = known_bytes(fd, id, 0);
+    !bytes.is_empty() && bytes.iter().all(Option::is_some)
 }
 
 /// The bytes of `id` that are constant, least significant first: through
@@ -418,7 +441,7 @@ fn decode(
     }
     for cell in &cells {
         if let Some(fill) = cell.fill.as_ref().filter(|fill| fill.hideable)
-            && constant(fd, cell.input).is_some()
+            && fully_known(fd, cell.input)
         {
             fills.push(fill.op);
         }

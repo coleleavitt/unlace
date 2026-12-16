@@ -97,6 +97,53 @@ fn constructor_of(fd: &Funcdata, alloc: OpId, throw: OpId, object: VarnodeId) ->
     None
 }
 
+/// Whether the constructor `ctor`'s arguments still hold their values at `throw`, where
+/// the folded `throw T(args)` prints them: no op in between calls, stores, or writes
+/// the storage of an argument.
+fn arguments_hold_until(fd: &Funcdata, ctor: OpId, throw: OpId) -> bool {
+    let Some(c) = fd.obank().get(ctor) else {
+        return false;
+    };
+    let storage = |vn: VarnodeId| {
+        let v = fd.vbank().get(vn)?;
+        let space = v.get_addr().get_space()?.get_index();
+        Some((space, v.get_offset(), v.get_size() as u64))
+    };
+    let args: Vec<(i32, u64, u64)> = (2..c.num_input())
+        .filter_map(|k| c.get_in(k))
+        .filter(|&vn| fd.vbank().get(vn).is_some_and(|v| !v.is_constant()))
+        .filter_map(storage)
+        .collect();
+    let mut cur = fd.bb_op_next(ctor);
+    while let Some(op) = cur {
+        if op == throw {
+            return true;
+        }
+        let Some(o) = fd.obank().get(op) else {
+            return false;
+        };
+        match o.code() {
+            OpCode::CPUI_INDIRECT => {}
+            OpCode::CPUI_STORE
+            | OpCode::CPUI_CALL
+            | OpCode::CPUI_CALLIND
+            | OpCode::CPUI_CALLOTHER
+            | OpCode::CPUI_NEW => return false,
+            _ => {
+                if let Some((space, offset, size)) = o.get_out().and_then(storage)
+                    && args.iter().any(|&(s, o, n)| {
+                        s == space && offset < o.wrapping_add(n) && o < offset.wrapping_add(size)
+                    })
+                {
+                    return false;
+                }
+            }
+        }
+        cur = fd.bb_op_next(op);
+    }
+    false
+}
+
 /// Every `__cxa_throw` whose object is a fresh allocation constructed in the same block,
 /// keyed by the throw.
 pub fn pairs(fd: &Funcdata) -> HashMap<OpId, ThrowFold> {
@@ -118,7 +165,9 @@ pub fn pairs(fd: &Funcdata) -> HashMap<OpId, ThrowFold> {
         let Some(alloc) = def_of(fd, object).filter(|&d| is_cxa_allocate(fd, d)) else {
             continue;
         };
-        let Some(ctor) = constructor_of(fd, alloc, throw, object) else {
+        let Some(ctor) = constructor_of(fd, alloc, throw, object)
+            .filter(|&ctor| arguments_hold_until(fd, ctor, throw))
+        else {
             continue;
         };
         let Some(class) = ctor_class(&callee_name(fd, ctor)) else {

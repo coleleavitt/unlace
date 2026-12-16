@@ -3894,7 +3894,8 @@ outside comments and constants. A key that leaves one behind is not offered for 
   `(*p).f` at every member access, the constant-pool reference of `printc/cpoolprint.rs`
   included. Rust takes `goto = "c-goto"` (with `keywords.goto`, which Rust lacks) and
   `label = "c-colon"`: the jump Rust renders as a diverging marker prints as a `goto`
-  statement and its target as a label line, so no marker is counted.
+  statement and its target as a label line, so no marker is counted. The goto form without
+  the label form is refused: its targets would print only as comments.
 - **Capabilities.** C takes `implicit_bool_conditions = false`, which is `truthycond off`:
   the capability is read at the one site that option acts on. No other capability is
   overridable. Ten are read by nothing. `c_for`, `integer_promotion` and

@@ -232,8 +232,16 @@ pub fn rules_of(path: &Path, source: &str) -> Result<Vec<RewriteRule>, String> {
 }
 
 /// Add `rules` to the default pipeline of `arch`, in order, each behind the
-/// last rule of its group ([`Architecture::add_rule`]).
+/// last rule of its group ([`Architecture::add_rule`]). A rule whose name is
+/// already registered refuses the whole list before any rule is added.
 pub fn register_rules(arch: &mut Architecture, rules: Vec<RewriteRule>) -> UnlaceResult<()> {
+    let hooks = arch.unlace_tables.get::<crate::hooks::HookRegistry>();
+    if let Some(taken) = rules.iter().find(|rule| hooks.has_rule(rule.name())) {
+        return Err(unlace_base::error::UnlaceError::lowlevel(format!(
+            "A rule is already named: {}",
+            taken.name()
+        )));
+    }
     for rule in rules {
         let state = RuleState::new(rule.group(), 0, rule.name());
         let group = rule.group().to_string();

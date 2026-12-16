@@ -24,6 +24,7 @@ use unlace_decomp::funcdata::Funcdata;
 use unlace_decomp::hooks::HookRegistry;
 use unlace_decomp::options::register_option_elements;
 use unlace_decomp::phases::UnlacePhase;
+use unlace_decomp::rewritefile::{parse_rules, register_rules};
 use unlace_decomp::sleigh_arch::{LanguageDatabase, register_sleigh_arch_ids};
 use unlace_decomp::universalaction::{ActionListFilter, universal_sched, universal_sched_hooked};
 use unlace_decomp::varnode::varnode_flags;
@@ -286,6 +287,43 @@ fn registration_errors_name_the_missing_anchor() {
 }
 
 #[test]
+fn registered_rule_keeps_its_breakpoint() {
+    let mut hooks = HookRegistry::default();
+    let mut state = RuleState::new("analysis", 0, "orandsum");
+    state.breakpoint = 0x2;
+    hooks
+        .add_rule("analysis", state, Box::new(RuleOrAndSum))
+        .unwrap();
+    let mut root = universal_sched_hooked(None, None, vec![], false, &hooks).materialize();
+    let mut breakpoint = None;
+    assert!(root.with_sub_rule("orandsum", &mut |st| breakpoint = Some(st.breakpoint)));
+    assert_eq!(breakpoint, Some(0x2));
+}
+
+#[test]
+fn a_refused_rule_file_registers_none_of_its_rules() {
+    let (mut xarch, _) = fixture();
+    let arch = xarch.sleigh_mut().base_mut().expect("Architecture base");
+    arch.add_rule(
+        "analysis",
+        RuleState::new("analysis", 0, "second"),
+        Box::new(RuleOrAndSum),
+    )
+    .expect("add_rule");
+    let rule = |name: &str| {
+        format!(
+            "[[rule]]\nname = \"{name}\"\ngroup = \"analysis\"\nmatch = \"INT_ADD(INT_OR(x, y), INT_AND(x, y))\"\nreplace = \"INT_ADD(x, y)\"\n\n"
+        )
+    };
+    let rules = parse_rules(&format!("{}{}", rule("first"), rule("second"))).expect("parse");
+    let err = register_rules(arch, rules).unwrap_err();
+    assert!(format!("{err}").contains("second"), "{err}");
+    let hooks = arch.unlace_tables.get::<HookRegistry>();
+    assert!(hooks.has_rule("second"));
+    assert!(!hooks.has_rule("first"));
+}
+
+#[test]
 fn hooks_appear_in_the_listing_at_their_schedule_points() {
     let mut hooks = HookRegistry::default();
     hooks
@@ -350,6 +388,31 @@ fn hooks_appear_in_the_listing_at_their_schedule_points() {
     assert_eq!(after("copymarker"), "phasehook_p6");
     assert_eq!(after("phasehook_p7"), "prefercomplement");
     assert_eq!(after("phasehook_p8"), "prototypewarnings");
+}
+
+#[test]
+fn a_root_without_a_phases_work_runs_none_of_its_callbacks() {
+    let mut hooks = HookRegistry::default();
+    for phase in [
+        UnlacePhase::P2,
+        UnlacePhase::P3,
+        UnlacePhase::P4,
+        UnlacePhase::P5,
+    ] {
+        hooks.on_phase(phase, Box::new(|_| ())).unwrap();
+    }
+    let listed = |groups: &[&str]| {
+        universal_sched_hooked(None, None, vec![], false, &hooks)
+            .list_action_dump(&ActionListFilter::from_names(groups.iter().copied()))
+    };
+    let firstpass = listed(&["base"]);
+    assert!(firstpass.contains("phasehook_p2"), "{firstpass}");
+    for hook in ["phasehook_p3", "phasehook_p4", "phasehook_p5"] {
+        assert!(!firstpass.contains(hook), "{hook}\n{firstpass}");
+    }
+    let register = listed(&["base", "analysis", "canonicalcompare", "subvar"]);
+    assert!(register.contains("phasehook_p3"), "{register}");
+    assert!(!register.contains("phasehook_p5"), "{register}");
 }
 
 #[test]

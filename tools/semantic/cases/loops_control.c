@@ -1,5 +1,5 @@
 #include "case.h"
-T int first_neg(const int *v, int n) { int i = 0; do { if (v[i] < 0) break; i++; } while (i < n); return i < n ? i : -1; }
+T int first_neg(const int *v, int n) { int i = 0; if (n <= 0) return -1; do { if (v[i] < 0) break; i++; } while (i < n); return i < n ? i : -1; }
 T int sum_skip(const int *v, int n) { int s = 0; for (int i = 0; i < n; i++) { if (v[i] % 3 == 0) continue; if (v[i] > 100) break; s += v[i]; } return s; }
 T int find2d(int (*m)[4], int rows, int want) { for (int r = 0; r < rows; r++) for (int c = 0; c < 4; c++) if (m[r][c] == want) return r * 4 + c; return -1; }
 T int countdown(unsigned n) { int steps = 0; while (n--) steps += n & 1; return steps; }

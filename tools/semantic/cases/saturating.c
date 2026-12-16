@@ -5,6 +5,6 @@ T int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 T uint8_t to_byte(int v) { return (uint8_t)clamp(v, 0, 255); }
 int main(void) {
   P("%d %d %d", sat_add16(30000, 5000), sat_add16(-30000, -5000), sat_add16(100, -50));
-  P("%u %u", sat_sub8(10, 20), sat_sub8(200, 55)); P("%u %u %u", to_byte(-4), to_byte(300), to_byte(128));
+  P("%u %u", (unsigned)(sat_sub8(10, 20)), (unsigned)(sat_sub8(200, 55))); P("%u %u %u", (unsigned)(to_byte(-4)), (unsigned)(to_byte(300)), (unsigned)(to_byte(128)));
   return 0;
 }

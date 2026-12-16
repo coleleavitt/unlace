@@ -72,15 +72,18 @@ the exit status is 1 only when a row that passes in the baseline no longer passe
 rows are listed so they can be blessed with `--save-baseline`. Without it, any row that does not
 pass gives exit status 1.
 
-A full run (58 functions, 3 configurations, 2 levels: 348 rows) takes about 45 s on 6 jobs; the
-x86_64-gcc configuration alone about 4 s.
+A full run (173 functions, 3 configurations, 2 levels: 1,038 rows) takes about 40 s on 12 jobs.
 
 ## Adding a case
 
-Write `cases/<construct>.c`: `#include "case.h"`, mark each function under test `T`, keep data
-non-static and every output deterministic (no uninitialised reads, no evaluation-order
-dependence between a call and its arguments), and print each result with `P`. Run it, check the
-new rows, and re-save the baseline in the same change.
+Write `cases/<construct>.c`: `#include "case.h"`, mark each function under test `T`, keep the
+data the functions under test share with `main` non-static (a `static` in a function under test is
+fine, and `statics.c` tests exactly that), and keep every output deterministic: no undefined
+behaviour (no negative left shifts, no out-of-range reads), no uninitialised or padding bits in a
+printed value, no evaluation-order dependence between a call and its arguments, and every `%u`/`%x`
+argument cast to `unsigned`. Check it under `-fsanitize=undefined,address` and that gcc -O0 and
+clang -O2 print the same thing. Run it on every configuration, check the new rows, and re-save the
+baseline in the same change, so each configuration's new rows are checked.
 
 ## Running it in CI
 

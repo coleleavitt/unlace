@@ -184,7 +184,7 @@ pub(crate) fn export(
     let temp = output.with_file_name(temp_name);
     let _ = std::fs::remove_file(&temp);
     let written = write(&temp, &records, pseudocode_dir).and_then(|outcome| {
-        std::fs::rename(&temp, output)
+        publish(&temp, output, force)
             .map(|()| outcome)
             .map_err(|e| format!("{}: {e}", output.display()))
     });
@@ -192,6 +192,23 @@ pub(crate) fn export(
         let _ = std::fs::remove_file(&temp);
     }
     written
+}
+
+/// Move the finished file into place: over `output` with `force`, else only if nothing has
+/// taken the name since the check (a hard link fails on an existing name).
+pub(crate) fn publish(temp: &Path, output: &Path, force: bool) -> std::io::Result<()> {
+    if force {
+        return std::fs::rename(temp, output);
+    }
+    match std::fs::hard_link(temp, output) {
+        Ok(()) => std::fs::remove_file(temp),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(std::io::Error::new(
+            e.kind(),
+            "created during the export; pass --force to replace it",
+        )),
+        Err(_) if !output.exists() => std::fs::rename(temp, output),
+        Err(e) => Err(e),
+    }
 }
 
 fn write(path: &Path, records: &Records, pseudocode_dir: Option<&Path>) -> Result<Outcome, String> {

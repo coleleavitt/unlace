@@ -32,7 +32,7 @@ const USAGE: &str = "usage: unlace idb <info|list|import|export-sqlite> <db.i64|
       store the database's functions, names, prototypes, local types and comments in a\n\
       project file: FILE (existing), else <BIN>.unlace bound to BIN, else <db>.unlace bound\n\
       to the database itself (for 'unlace decompile <db> --project <db>.unlace')\n\
-  unlace idb export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR] [--json]\n\
+  unlace idb export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR] [--json|--jsonl]\n\
       write the database to SQLite in idb-rs's export-sqlite schema: meta, segments,\n\
       functions, function_chunks, function_regvars, names, comments, imports, exports,\n\
       heads, strings, xrefs, netnodes, the local types (tils, til_*), pseudocode (from a\n\

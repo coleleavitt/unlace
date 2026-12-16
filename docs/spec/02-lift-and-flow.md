@@ -614,7 +614,7 @@ has whole-access forms for both halves, selected by the context bit
 (the higher on a little-endian one) loads or stores the whole word, and the
 other does nothing. Ghidra's `MipsPreAnalyzer` sets the bit;
 `crates/unlace-lift/src/p2_lift/mipsunaligned.rs (paint)`
-does the same once per image, at the first flow (and before `callwide`'s
+does the same once per image, on MIPS and on the MIPS-encoded Allegrex, at the first flow (and before `callwide`'s
 whole-image proof); the painting is always on.
 It reads the image's executable ranges, collects the target of every direct
 branch and jump, and pairs a half with the other half of the same width, base
@@ -1363,7 +1363,8 @@ recovered switch table.
   `x<N>`, a retain's result in `x0`, outside every calling convention — are the
   same per register, `x0` through `x28`: a retain copies `x<N>` into `x0`, a
   release has no effect. Registration is guarded by language (arm64 when
-  `x0`..`x30` resolve at an 8-byte code space, x86-64 when `RAX`/`RDI`/`RSI`/`RSP`
+  `x0`, `x28` and `x30` resolve at an 8-byte code space (the three probes stand
+  for the range), x86-64 when `RAX`/`RDI`/`RSI`/`RSP`
   do; the x86-64 bodies pop the `CALL`'s pushed return address as above). The
   install is where the gate lives: the analysis-tier call-fixup installer drops
   every `unlace_objcarc_` payload from its map under `option objcarc off`, and —
@@ -2098,7 +2099,7 @@ naming the pad does not depend on asserting that the process dies there. `option
 int3pad off` restores the unannotated rendering. Exercised by
 `tests/stages/int3pad.toml`.
 
-**(unlace) A `ud2` after a call is a no-return call site — `option trapaftercall`, default on, `crates/unlace-lift/src/p2_lift/flow.rs (trap_follows_call)`.** clang with trap-unreachable (the Darwin and rustc default) emits `ud2` after every call it knows cannot return. A stripped image gives such a callee no name, so no name list marks it no-return, and flow walks into the trap. `FlowInfo::check_for_flow_modification` checks that the instruction is a machine `call` (E8, or FF /2, after prefixes; a tail `jmp` turned into a call does not count) and reads the two bytes after it (its size is the visited record's); `0F 0B` plants the artificial halt, the same path a named no-return callee takes, and marks a direct call's spec no-return. An indirect call (rustc calls through GOT slots) gets the halt only: `ActionDeindirect` would find a no-return mark disagreeing with the resolved callee's prototype and restart the function, doubling its cost. IDA also reads two `int3` bytes (MSVC) this way; unlace does not, because anti-debug code returns into an `int3` pad on purpose (`int3pad` above). The evidence is per call site and x86 language ids only (`ctx.trap_after_call`). Exercised by `tests/stages/trapaftercall.toml`.
+**(unlace) A `ud2` after a call is a no-return call site — `option trapaftercall`, default on, `crates/unlace-lift/src/p2_lift/flow.rs (trap_follows_call)`.** clang with trap-unreachable (the Darwin and rustc default) emits `ud2` after every call it knows cannot return. A stripped image gives such a callee no name, so no name list marks it no-return, and flow walks into the trap. `FlowInfo::check_for_flow_modification` checks that the instruction is a machine `call` (E8, or FF /2, after at most four REX, `66`, `2E`, `3E` or `F2` prefixes, so an `FS`/`GS`-prefixed call is not seen; a tail `jmp` turned into a call does not count) and reads the two bytes after it (its size is the visited record's); `0F 0B` plants the artificial halt, the same path a named no-return callee takes, and marks a direct call's spec no-return. An indirect call (rustc calls through GOT slots) gets the halt only: `ActionDeindirect` would find a no-return mark disagreeing with the resolved callee's prototype and restart the function, doubling its cost. IDA also reads two `int3` bytes (MSVC) this way; unlace does not, because anti-debug code returns into an `int3` pad on purpose (`int3pad` above). The evidence is per call site and x86 language ids only (`ctx.trap_after_call`). Exercised by `tests/stages/trapaftercall.toml`.
 
 **(unlace) A retpoline thunk is an indirect call — `option retpolinethunk`, default on, `crates/unlace-lift/src/p2_lift/retpolinethunk.rs (thunk_register)`.** `-mretpoline` (clang) and `-mindirect-branch=thunk` (gcc) compile each indirect call into a direct call to a per-register thunk, `call 1f; 2: pause; lfence; jmp 2b; 1: mov %reg,(%rsp); ret`, which returns into the target the register holds. The cspecs model it as the `x86_indirect_thunk_<reg>` call-fixups, which the call-fixup installer tags onto functions by gcc's thunk name only; clang names its thunks `__llvm_retpoline_<reg>`, and a stripped image names neither. When the flow builder asks for a direct callee's inject id and the callee has none, the decompile driver (`decompile_drive.rs (query_call_inject_id)`) reads the callee's first bytes: an `E8` call over the `F3 90 0F AE E8 EB F9` spin to a `[REX] 89 /r 24` store of a register over the return address followed by `C3`. The register picks the `x86_indirect_thunk_<reg>` fixup, which is then injected like any other call-fixup. x86 language ids only; a register the cspec has no fixup for keeps the plain call. Exercised by `tests/stages/retpolinethunk.toml`.
 
@@ -3337,15 +3338,17 @@ run after `ActionSwitchNorm`): gcc and clang lower a switch with a far outlier
 (`case 100:` beside `case 0 ... 6:`) to a range guard around the jump table and
 `x == 100` tests on the guard's other side, or (clang) to a chain of such tests
 that the guard folding makes the switch's default. Such a chain is a run of
-single-entry blocks that only compute, each testing the switch variable (the
-BRANCHIND's input) against one constant that is not already a case, and none
-defining a value read outside it (a `sub eax, 100; je` block leaves `eax` for
-its case, which the merged path would not compute). When the
+at most eight single-entry blocks that only compute, each testing the switch
+variable (the BRANCHIND's input) against one constant that is not already a
+case (`equality_chain`), and none defining a value read outside it (a
+`sub eax, 100; je` block leaves `eax` for its case, which the merged path would
+not compute); a longer chain off a guard is left as it is, and a default chain
+merges its first eight tests. When the
 chain hangs off a guard, the walk up from the switch passes only blocks that
-compute and guards whose other side is the default, the guard and every block
+compute and guards whose other side is the default; the guard and every block
 on the way are evaluated (`strlenscan.rs (eval)`) on each constant (it must
-reach the chain, then pass straight to the switch) and on every case label (it
-must stay on the switch side), and the default's MULTIEQUALs must read the same
+reach the chain, then pass straight to the switch), the guard alone on every
+case label (it must send the label to the switch side), and the default's MULTIEQUALs must read the same
 value from the chain and the switch. Each constant then becomes a case
 (`add_block_to_switch` and `push_branch`, as guard folding adds a default) and
 the guard's edge to the chain is removed. A chain that is the default ends at
@@ -3994,9 +3997,13 @@ it as `switch(a0 >> 0x3e)` with every case
 (`tests/stages/relswitch-a64.toml`).
 
 **`fdeflowbound`, default on** (`flow.rs (leaves_own_fde)`). An unwind-table
-extent (an `.eh_frame` FDE or a Go `functab` entry: the extents the analysis tier
-hands `fdeinterior`) states where its function ends. A PE `.pdata` record is
-not used, because it can be one chunk of a chained function. A call to
+extent (an `.eh_frame` FDE from `fdeinterior` or a Go `functab` entry from the
+`gopclntab` pass, the extents the analysis tier hands the commit in
+`AnalysisOutput::fde_bodies`) states where its function ends. On a Windows image no
+extent bounds flow, because a `.pdata` record can be one chunk of a chained
+function; the commit skips the whole list there
+(`crates/unlace-console/src/engine.rs (commit_pending_analysis)`), so a Go PE's
+`functab` extents are not used either. A call to
 an import that unlace cannot know never returns (`call mydie@plt` as a function's
 last instruction, `call [GOT _Unwind_Resume]` closing a cleanup rung) is taken
 to return. Flow then walks off the function's end into whatever bytes follow:
@@ -4547,8 +4554,11 @@ immediate, register 62 in a destination field discards the result, and
 register 63 reads `pcl`, the instruction address with its low two bits clear.
 The operand mode bits select `a = b op c`, `a = b op u6`, `b = b op s12` or
 the conditional `b = b op c|u6`, whose condition skips the instruction when it
-fails. The `F` bit selects a second constructor that writes `Z`, `N`, `C` and
-`V`; carry on a subtraction is the borrow. A `.d` branch, jump or call
+fails. The `F` bit selects a second constructor that also sets the flags the
+instruction defines: `Z`, `N`, `C` and `V` for add and subtract, `Z`, `N` and
+`V` for a multiply (`mpy.f` leaves `C`), and `Z` and `N` alone for a move or a
+logical operation (`mov.f`, `and.f`); carry on a
+subtraction is the borrow. A `.d` branch, jump or call
 evaluates its condition and target first, then runs the delay slot whether
 or not the condition holds, and only then branches. A delayed `bl`/`jl` links
 `blink` to the instruction after the delay slot.
@@ -4580,12 +4590,14 @@ That define drops the ARCv2-only forms (the `ldi`/`aex`/`bi`/`bih` group, the
 set-on-compare family, `dbnz`, the shift-by-8/16 and bit-scan group, `xbfu`,
 `bmskn`, `mpyw`/`mpyuw`) and substitutes the ARCompact ones: `mpyh`/`mpyhu`,
 `sexw`/`extw`, and the branch forms with the `brh3` bit (`BRT0`/`BRT1`).
-The ARCompact 32-bit operand layout is not separately verified beyond the
-`processors.toml` row `arcompact` (`j_s [blink]`, `nop_s`); no ARC toolchain is
-on the test host, so the other encodings are unchecked against hardware. Exercised by
-`tests/stages/arcv2-zeroloop.toml` and
-`unlace-sleigh/tests/arcv2_decode.rs` (one vector per instruction class and
-operand form, assembled by the GNU ARC assembler).
+The ARCompact 32-bit operand layout has no test coverage: the
+`crates/unlace-cli/tests/processors.toml` row `arcompact` (`j_s [blink]`, `nop_s`)
+tests only two 16-bit instructions, and no ARC toolchain is on the test host, so
+the other encodings are unchecked against hardware. ARCv2 is exercised by
+`tests/stages/arcv2-zeroloop.toml`,
+`crates/unlace-sleigh/tests/arcv2_decode.rs` (one vector per instruction class and
+operand form, assembled by the GNU ARC assembler) and
+`crates/unlace-cli/tests/arcv2_loops.rs` (the loop decompilation).
 
 ### TMS320C28x (#98)
 
@@ -6667,14 +6679,14 @@ tail-branches into another library, is not inlined and stays a call. The
 detection is name based, like IDA's: a stripped image keeps its fragments as
 calls. Pinned by `tests/stages/outlined.toml`.
 
-## 2.14 AArch64 system registers and Apple instructions
+## 2.14 (unlace) AArch64 system registers and Apple instructions
 
 The AARCH64 SLEIGH spec named 304 system registers by hand; any other
 `MRS`/`MSR` lifted to `UnkSytemRegRead(op0, op1, CRn, CRm, op2)` /
 `UnkSytemRegWrite(..., Xt)`. `AARCH64_sysregs.sinc` defines 1,612 more as
 volatile 8-byte registers at `register:0x8000` (the `AARCH64.pspec` volatile
 ranges cover them), and `AARCH64_sysregs_cop.sinc` adds a `CopReg`
-constructor for each. The names come from two public tables: LLVM's AArch64
+constructor for each (all under `specs/Ghidra/Processors/AARCH64/data/languages/`). The names come from two public tables: LLVM's AArch64
 system-register table, read back by disassembling every MRS/MSR encoding,
 and the Apple implementation-defined registers of the Asahi Linux m1n1
 project (`HID*`, `SPRR_*`, `GXF_*`, `CTRR_*`, `PMC*`, ...). Where the read
@@ -6688,9 +6700,11 @@ permanently undefined on other cores, so decoding them costs nothing there.
 The group is in bits 15..10: `MUL53LO`/`MUL53HI Vd, Vn` (0, 1),
 `WKDMC`/`WKDMD Xd, Xn` (2, 3; they replace two `NotYetImplemented`
 placeholders), AMX (4, `AARCH64_AMXext.sinc`), and in group 5 `GEXIT`,
-`GENTER #imm5` and `SDSB #imm5` (bits 9..5 = 0, 1, 3). Each lifts to an
-opaque pcodeop over its register operands, because the semantics are not
-documented. An iOS kernelcache function that used to stop at its first
+`GENTER #imm5` and `SDSB #imm5` (bits 9..5 = 0, 1, 3) (`AARCH64_apple.sinc`,
+the `mul53lo` ... `sdsb` constructors). Each lifts to an opaque pcodeop,
+because the semantics are not documented: `MUL53LO`/`MUL53HI` and
+`WKDMC`/`WKDMD` over their register operands, `GENTER` and `SDSB` over their
+`#imm5`, and `GEXIT` over nothing. An iOS kernelcache function that used to stop at its first
 `GENTER` with a bad-instruction halt now decodes through it. These are
 decode-table corrections with no option. Pinned by
 `tests/stages/a64-sysregs.toml`.

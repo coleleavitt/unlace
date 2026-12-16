@@ -45,19 +45,19 @@
         <pentry minsize="1" maxsize="10" metatype="float" extension="float"><register name="f13"/></pentry>
         <pentry minsize="1" maxsize="10" metatype="float" extension="float"><register name="f14"/></pentry>
         <pentry minsize="1" maxsize="10" metatype="float" extension="float"><register name="f15"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r32"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r33"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r34"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r35"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r36"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r37"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r38"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r39"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r32"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r33"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r34"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r35"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r36"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r37"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r38"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r39"/></pentry>
         <pentry minsize="1" maxsize="500" align="8"><addr offset="16" space="stack"/></pentry>
       </input>
       <output>
         <pentry minsize="1" maxsize="10" metatype="float" extension="float"><register name="f8"/></pentry>
-        <pentry minsize="1" maxsize="8" extension="sign"><register name="r8"/></pentry>
+        <pentry minsize="1" maxsize="8" extension="inttype"><register name="r8"/></pentry>
         <pentry minsize="9" maxsize="16"><addr space="join" piece1="r9" piece2="r8"/></pentry>
       </output>
       <unaffected>

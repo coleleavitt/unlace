@@ -137,6 +137,8 @@ pub enum StmtKind {
     If { pre: Option<StmtId>, cond: ExprId, then: StmtId, els: Option<StmtId> },
     While { pre: Option<StmtId>, cond: ExprId, body: StmtId },
     DoWhile { body: StmtId, cond: ExprId },
+    // Needs both ops: a loop with an iterator and no initializer is a `While`, though its
+    // block still prints as `for (; cond; step)`.
     For { init: OpId, cond: ExprId, step: OpId, body: StmtId },
     Loop { body: StmtId },
     Switch { block: BlockId, cases: Vec<Case> },

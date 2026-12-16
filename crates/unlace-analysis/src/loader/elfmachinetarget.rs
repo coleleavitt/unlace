@@ -19,6 +19,15 @@
 //! - `EM_CSKY`: ABIv1 (`e_flags` bits 28-31 = 1) or ABIv2, in the header's byte order.
 //! - `EM_CUDA`: the SASS language of the `sm_NN` in `e_flags` (bits 8-15 from ELF ABI
 //!   version 8, bits 0-7 before); an architecture without a language has none.
+//! - `EM_MCORE`: the M·CORE language of the header's byte order.
+//! - `EM_860`: `i860:LE:32:XP` (the header does not tell XR from XP; XP is the superset).
+//! - `EM_F2MC16`: `F2MC:LE:24:default` (the near-call compiler spec).
+//! - `EM_VIDEOCORE3`: `vc4:LE:32:default`.
+//! - `EM_TI_PRU`: `PRU:LE:32:v4` (V4 decodes V3 firmware too).
+//! - JieLi 240, 241 and 242: `pi32`, `pi32v2` and `q32s`.
+//! - Telink `0x8800`: `TC32:LE:32:default`.
+//! - `EM_MICROBLAZE` (and the old `0xbaab`): the MicroBlaze language of the header's byte order
+//!   and ELF class.
 use object::Endian;
 use object::read::elf::FileHeader;
 
@@ -34,6 +43,17 @@ const EM_XTENSA: u16 = 94;
 const EM_CUDA: u16 = 190;
 const EM_CSKY: u16 = 252;
 const EM_TI_C2000: u16 = 141;
+const EM_MCORE: u16 = 39;
+const EM_860: u16 = 7;
+const EM_F2MC16: u16 = 104;
+const EM_VIDEOCORE3: u16 = 137;
+const EM_TI_PRU: u16 = 144;
+const EM_JIELI_PI32: u16 = 240;
+const EM_JIELI_PI32V2: u16 = 241;
+const EM_JIELI_Q32S: u16 = 242;
+const EM_TELINK_TC32: u16 = 0x8800;
+const EM_MICROBLAZE: u16 = 189;
+const EM_MICROBLAZE_OLD: u16 = 0xbaab;
 
 const GFX9: &[u32] = &[0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x3f, 0x51];
 const GFX10: &[u32] = &[
@@ -79,6 +99,20 @@ pub(crate) fn language_ids() -> impl Iterator<Item = String> {
         "SASS:LE:64:SM90:default",
         "SASS:LE:64:SM100:default",
         "SASS:LE:64:SM120:default",
+        "MCORE:BE:32:default:default",
+        "MCORE:LE:32:default:default",
+        "i860:LE:32:XP:default",
+        "F2MC:LE:24:default:default",
+        "vc4:LE:32:default:default",
+        "PRU:LE:32:v4:default",
+        "pi32:LE:32:default:default",
+        "pi32v2:LE:32:default:default",
+        "q32s:LE:32:default:default",
+        "TC32:LE:32:default:default",
+        "MicroBlaze:BE:32:default:default",
+        "MicroBlaze:LE:32:default:default",
+        "MicroBlaze:BE:64:default:default",
+        "MicroBlaze:LE:64:default:default",
     ]
     .into_iter()
     .map(String::from)
@@ -94,6 +128,14 @@ fn select(machine: u16, flags: u32, wide: bool) -> Option<&'static str> {
         EM_MSP430 => "TI_MSP430:LE:16:default:default",
         EM_HEXAGON => "Hexagon:LE:32:default:default",
         EM_LANAI => "lanai:BE:32:default:default",
+        EM_860 => "i860:LE:32:XP:default",
+        EM_F2MC16 => "F2MC:LE:24:default:default",
+        EM_VIDEOCORE3 => "vc4:LE:32:default:default",
+        EM_TI_PRU => "PRU:LE:32:v4:default",
+        EM_JIELI_PI32 => "pi32:LE:32:default:default",
+        EM_JIELI_PI32V2 => "pi32v2:LE:32:default:default",
+        EM_JIELI_Q32S => "q32s:LE:32:default:default",
+        EM_TELINK_TC32 => "TC32:LE:32:default:default",
         EM_LOONGARCH => match (wide, flags & 7 == 2) {
             (true, true) => "Loongarch:LE:64:lp64f:default",
             (true, false) => "Loongarch:LE:64:lp64d:default",
@@ -116,6 +158,19 @@ fn select(machine: u16, flags: u32, wide: bool) -> Option<&'static str> {
     })
 }
 
+/// MicroBlaze: the language of the header's byte order and ELF class.
+fn select_microblaze(machine: u16, big: bool, wide: bool) -> Option<&'static str> {
+    if machine != EM_MICROBLAZE && machine != EM_MICROBLAZE_OLD {
+        return None;
+    }
+    Some(match (big, wide) {
+        (true, false) => "MicroBlaze:BE:32:default:default",
+        (false, false) => "MicroBlaze:LE:32:default:default",
+        (true, true) => "MicroBlaze:BE:64:default:default",
+        (false, true) => "MicroBlaze:LE:64:default:default",
+    })
+}
+
 /// The machines whose language follows the header's byte order (`big`) or its ELF ABI
 /// version (`abi`, the CUDA `e_flags` layout).
 fn select_by_header(machine: u16, flags: u32, big: bool, abi: u8) -> Option<&'static str> {
@@ -130,6 +185,8 @@ fn select_by_header(machine: u16, flags: u32, big: bool, abi: u8) -> Option<&'st
             }
         }
         EM_TI_C2000 => "tms320c28:LE:32:default:default",
+        EM_MCORE if big => "MCORE:BE:32:default:default",
+        EM_MCORE => "MCORE:LE:32:default:default",
         EM_OPENRISC if big => "OpenRISC:BE:32:default:default",
         EM_OPENRISC => "OpenRISC:LE:32:default:default",
         EM_XTENSA if big => "Xtensa:BE:32:default:default",
@@ -193,6 +250,7 @@ pub(crate) fn language_id(file: &object::File<'_>) -> Option<String> {
     };
     select(machine, flags, wide)
         .or_else(|| select_by_header(machine, flags, big, abi))
+        .or_else(|| select_microblaze(machine, big, wide))
         .map(String::from)
 }
 

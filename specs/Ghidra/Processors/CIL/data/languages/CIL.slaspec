@@ -67,6 +67,7 @@ define pcodeop newobj;
 define pcodeop box;
 define pcodeop unbox;
 define pcodeop isinst;
+define pcodeop castclass;
 define pcodeop fmod;
 
 # The stack slot the instruction pushes into (P) and the slots below the top:
@@ -556,7 +557,7 @@ with : ok=1 {
 :ldstr Abs     is op=0x72; Abs & P { P = &Abs; }
 :ldtoken ud    is op=0xd0; ud & P { P = ud; }
 :ldftn Abs     is op=0xfe; xop=0x06; Abs & P { P = &Abs; }
-:castclass ud  is op=0x74; ud { }
+:castclass ud  is op=0x74; ud & T1 { local tok:4 = ud; T1 = castclass(T1, tok); }
 :isinst ud     is op=0x75; ud & T1 { T1 = isinst(T1); }
 :box ud        is op=0x8c; ud & T1 { T1 = box(T1); }
 :unbox.any ud  is op=0xa5; ud & k=0 & T1 { local v:4 = unbox(T1); T1 = sext(v); }

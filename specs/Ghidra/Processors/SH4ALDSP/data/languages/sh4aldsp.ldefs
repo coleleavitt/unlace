@@ -10,7 +10,7 @@
             processorspec="sh4aldsp.pspec"
             id="SH4ALDSP:BE:32:default">
     <description>Renesas SH4AL-DSP (SH-4A integer core without FPU, plus the SH-DSP unit), big endian</description>
-    <compiler name="default" spec="sh4aldsp.cspec" id="default"/>
+    <compiler name="default" spec="sh4aldsp_be.cspec" id="default"/>
     <external_name tool="DWARF.register.mapping.file" name="sh4aldsp.dwarf"/>
   </language>
   <language processor="SH4ALDSP"
@@ -22,7 +22,7 @@
             processorspec="sh4aldsp.pspec"
             id="SH4ALDSP:LE:32:default">
     <description>Renesas SH4AL-DSP (SH-4A integer core without FPU, plus the SH-DSP unit), little endian</description>
-    <compiler name="default" spec="sh4aldsp.cspec" id="default"/>
+    <compiler name="default" spec="sh4aldsp_le.cspec" id="default"/>
     <external_name tool="DWARF.register.mapping.file" name="sh4aldsp.dwarf"/>
   </language>
 </language_definitions>

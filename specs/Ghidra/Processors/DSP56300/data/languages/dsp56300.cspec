@@ -93,12 +93,12 @@
         <register name="y1"/>
         <register name="la"/>
         <register name="lc"/>
-      </killedbycall>
-      <likelytrash>
         <register name="r0"/> <register name="r1"/> <register name="r2"/> <register name="r3"/>
         <register name="r4"/> <register name="r5"/> <register name="r6"/> <register name="r7"/>
         <register name="n0"/> <register name="n1"/> <register name="n2"/> <register name="n3"/>
         <register name="n4"/> <register name="n5"/> <register name="n6"/> <register name="n7"/>
+      </killedbycall>
+      <likelytrash>
         <register name="C"/> <register name="V"/> <register name="Z"/> <register name="N"/>
         <register name="U"/> <register name="E"/> <register name="L"/>
         <register name="mv1"/> <register name="mv2"/> <register name="alu_r"/>

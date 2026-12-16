@@ -60,9 +60,10 @@ def run(cmd, **kw):
 
 
 def constants(asm: str, label: str):
-    """The `.quad` operands the compiler emitted for the array `label`."""
+    """The operands the compiler emitted for the `unsigned long` array `label`: `.quad` on a
+    64-bit target, `.long` on a 32-bit one."""
     body = asm.split(f"{label}:")[-1]
-    return re.findall(r"^\s*\.quad\s+(\S+)", body, re.M)
+    return re.findall(r"^\s*\.(?:quad|long)\s+(\S+)", body, re.M)
 
 
 def fetch_musl(workdir: pathlib.Path) -> pathlib.Path:
@@ -105,11 +106,13 @@ class Model:
 
     `records[name]` is `(kind, probe, members)`: `probe` spells the record's
     type in C, and each member is `(name, type, path)` with `path` the member
-    access from the record that reaches it.
+    access from the record that reaches it. `outermost[name]` is the named
+    record an anonymous nested one sits in.
     """
 
     def __init__(self, ast):
         self.records = {}
+        self.outermost = {}
         self.typedefs = {}
         self.functions = {}
         self.enums = {}
@@ -207,6 +210,7 @@ class Model:
                 continue
             if ANON.search(qual) and nested is not None and "name" not in nested:
                 inner = f'{name}__{item["name"]}'
+                self.outermost[inner] = self.outermost.get(name, name)
                 element = f"__typeof__((({probe} *)0)->{path}{'[0]' * qual.count('[')})"
                 self._record(inner, nested, element)
                 text = ANON.sub(inner, qual)
@@ -373,7 +377,7 @@ def write_library(model: Model, layouts, differs, arch, out: pathlib.Path):
         kind, probe, members = model.records[name]
         size, align, placed = layouts[name]
         nested = "__typeof__" in probe
-        held = flag("S " + name.split("__")[0]).split("=")[0] if nested else flag("S " + name)
+        held = flag("S " + model.outermost[name]).split("=")[0] if nested else flag("S " + name)
         lines.append(f"{'U' if kind == 'union' else 'S'} {name} {held} {size} {align}")
         lines.extend(f" {off} {member}\t{text}" for (member, text, _), (off, _) in zip(members, placed))
     for name in sorted(model.functions):
@@ -390,6 +394,9 @@ def main():
     ap.add_argument("--cc", default="cc", help="compiler with glibc headers, for --measure-glibc")
     args = ap.parse_args()
     differs_file = pathlib.Path(__file__).resolve().parent / f"glibc-{args.arch}.differs"
+    if not args.measure_glibc and not differs_file.exists():
+        sys.exit(f"{differs_file.name} is missing: run once with --measure-glibc (and --cc for "
+                 f"a {args.arch} compiler with glibc headers) to write it")
     with tempfile.TemporaryDirectory(prefix="unlace-typelib-") as tmp:
         workdir = pathlib.Path(tmp)
         src = args.musl_src or fetch_musl(workdir)

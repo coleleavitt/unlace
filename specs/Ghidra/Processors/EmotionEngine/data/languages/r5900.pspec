@@ -300,6 +300,6 @@
 		<memory_block name="registers.gs"   start_address="0x12000000" length="0x00002000"    initialized="false" mode="rwv"/>
 		<memory_block name="scratchpad"     start_address="0x70000000" length="0x00004000"    initialized="false" mode="rw"/>
 		<memory_block name="iop_ram"        start_address="0x1C000000" length="0x02000000"    initialized="false" mode="rwx"/>
-		<memory_block name="rom0"           start_address="0x1FC00000" length="0x04000000"    initialized="false" mode="r"/>
+		<memory_block name="rom0"           start_address="0x1FC00000" length="0x00400000"    initialized="false" mode="r"/>
     </default_memory_blocks>
 </processor_spec>

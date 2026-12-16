@@ -12,7 +12,7 @@
             processorspec="sh.pspec"
             id="sh3:BE:32:default">
     <description>Hitachi/Renesas SH-3, 32-bit big-endian</description>
-    <compiler name="default" spec="sh.cspec" id="default"/>
+    <compiler name="default" spec="sh_be.cspec" id="default"/>
     <external_name tool="DWARF.register.mapping.file" name="sh.dwarf"/>
   </language>
   <language processor="SH3"
@@ -24,7 +24,7 @@
             processorspec="sh.pspec"
             id="sh3:LE:32:default">
     <description>Hitachi/Renesas SH-3, 32-bit little-endian</description>
-    <compiler name="default" spec="sh.cspec" id="default"/>
+    <compiler name="default" spec="sh_le.cspec" id="default"/>
     <external_name tool="DWARF.register.mapping.file" name="sh.dwarf"/>
   </language>
   <language processor="SH3E"
@@ -36,7 +36,7 @@
             processorspec="sh.pspec"
             id="sh3e:BE:32:default">
     <description>Hitachi/Renesas SH-3E (SH-3 with FPU), 32-bit big-endian</description>
-    <compiler name="default" spec="sh_fpu.cspec" id="default"/>
+    <compiler name="default" spec="sh_fpu_be.cspec" id="default"/>
     <external_name tool="DWARF.register.mapping.file" name="sh_fpu.dwarf"/>
   </language>
   <language processor="SH3E"
@@ -48,7 +48,7 @@
             processorspec="sh.pspec"
             id="sh3e:LE:32:default">
     <description>Hitachi/Renesas SH-3E (SH-3 with FPU), 32-bit little-endian</description>
-    <compiler name="default" spec="sh_fpu.cspec" id="default"/>
+    <compiler name="default" spec="sh_fpu_le.cspec" id="default"/>
     <external_name tool="DWARF.register.mapping.file" name="sh_fpu.dwarf"/>
   </language>
   <language processor="SH2E"
@@ -60,7 +60,7 @@
             processorspec="sh.pspec"
             id="sh2e:BE:32:default">
     <description>Hitachi/Renesas SH-2E (SH-2 with FPU), 32-bit big-endian</description>
-    <compiler name="default" spec="sh_fpu.cspec" id="default"/>
+    <compiler name="default" spec="sh_fpu_be.cspec" id="default"/>
     <external_name tool="DWARF.register.mapping.file" name="sh_fpu.dwarf"/>
   </language>
 </language_definitions>

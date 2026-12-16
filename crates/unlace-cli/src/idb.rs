@@ -18,10 +18,11 @@ use unlace_project::{BinaryIdentity, Project};
 
 use crate::args::take_value;
 
+mod export_sqlite;
 #[cfg(test)]
 mod tests;
 
-const USAGE: &str = "usage: unlace idb <info|list|import> <db.i64|db.idb> ...\n\
+const USAGE: &str = "usage: unlace idb <info|list|import|export-sqlite> <db.i64|db.idb> ...\n\
 \n\
   unlace idb info <db> [--json]\n\
       processor, the SLEIGH target it maps to, bitness, input file hashes, segments, counts\n\
@@ -31,12 +32,18 @@ const USAGE: &str = "usage: unlace idb <info|list|import> <db.i64|db.idb> ...\n\
       store the database's functions, names, prototypes, local types and comments in a\n\
       project file: FILE (existing), else <BIN>.unlace bound to BIN, else <db>.unlace bound\n\
       to the database itself (for 'unlace decompile <db> --project <db>.unlace')\n\
+  unlace idb export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR] [--json]\n\
+      write the database to SQLite in idb-rs's export-sqlite schema: meta, segments,\n\
+      functions, function_chunks, function_regvars, names, comments, imports, exports,\n\
+      heads, strings, xrefs, netnodes, the local types (tils, til_*), pseudocode (from a\n\
+      Hex-Rays dump DIR of '// name @ 0xEA' .c files) and export_errors; prints rows per table\n\
 \n\
   decompile, decompile-all and functions also take a database in place of a binary.\n\
 \n\
   --json roots: info {path,processor,target,address_bits,bitness,big_endian,version,file_format,\n\
   compiler,input,image_base,segments,counts,errors}; list {kind,records}; import {project,binary,\n\
-  stored,counts,skipped}. --jsonl prints one record per line.";
+  stored,counts,skipped}; export-sqlite {path,output,tables,errors}. --jsonl prints one record\n\
+  per line.";
 
 /// Does the file at `path` start like an IDA database?
 pub(crate) fn is_database_file(path: &str) -> bool {
@@ -297,26 +304,7 @@ pub(crate) struct Knowledge {
 /// and each function's prototype, named by its C identifier.
 fn render_types(db: &mut Database) {
     let ptr_size = u8::try_from(db.info.bitness / 8).unwrap_or(8);
-    let til = db
-        .til
-        .as_deref()
-        .and_then(|bytes| til::Til::parse(bytes).ok())
-        .unwrap_or_else(|| til::Til {
-            header: til::Header {
-                format: 0x12,
-                flags: 0,
-                title: String::new(),
-                compiler: 0,
-                size_int: db.info.size_int,
-                size_bool: db.info.size_bool,
-                size_enum: db.info.size_enum,
-                size_long_double: 0,
-                ptr_size: 0,
-            },
-            symbols: Vec::new(),
-            types: Vec::new(),
-            aliases: BTreeMap::new(),
-        });
+    let til = local_til(db.til.as_deref(), &db.info).unwrap_or_else(|(til, _)| til);
     db.types = til::c_declarations(&til, ptr_size)
         .into_iter()
         .map(|(ordinal, name, declaration)| LocalType {
@@ -335,6 +323,35 @@ fn render_types(db: &mut Database) {
                 ptr_size,
             );
         }
+    }
+}
+
+/// The database's type library parsed, or an empty one sized by the root record (with why
+/// when the section is there but does not parse).
+pub(crate) fn local_til(
+    bytes: Option<&[u8]>,
+    info: &unlace_idb::Info,
+) -> Result<til::Til, (til::Til, Option<String>)> {
+    let empty = || til::Til {
+        header: til::Header {
+            format: 0x12,
+            flags: 0,
+            title: String::new(),
+            compiler: 0,
+            size_int: info.size_int,
+            size_bool: info.size_bool,
+            size_enum: info.size_enum,
+            size_long_double: 0,
+            ptr_size: 0,
+        },
+        symbols: Vec::new(),
+        types: Vec::new(),
+        aliases: BTreeMap::new(),
+    };
+    match bytes.map(til::Til::parse) {
+        Some(Ok(til)) => Ok(til),
+        Some(Err(e)) => Err((empty(), Some(e))),
+        None => Err((empty(), None)),
     }
 }
 
@@ -491,6 +508,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
     let mut comments = true;
     let mut project: Option<String> = None;
     let mut binary: Option<String> = None;
+    let mut pseudocode_dir: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
     let mut i = 1;
     while i < argv.len() {
@@ -503,6 +521,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
             "--no-comments" => comments = false,
             "--project" => project = Some(take_value(argv, &mut i, a)?),
             "--binary" => binary = Some(take_value(argv, &mut i, a)?),
+            "--pseudocode-dir" => pseudocode_dir = Some(take_value(argv, &mut i, a)?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => positional.push(a.to_string()),
         }
@@ -562,6 +581,24 @@ fn main(argv: &[String]) -> Result<i32, String> {
                 outcome["skipped_count"]
             );
             Ok(emit(json || jsonl, outcome, text))
+        }
+        "export-sqlite" => {
+            let Some(output) = positional.get(1) else {
+                return Err(format!("idb export-sqlite needs <out.sqlite>\n{USAGE}"));
+            };
+            if positional.len() > 2 {
+                return Err(format!("unexpected argument {:?}", positional[2]));
+            }
+            let output = PathBuf::from(output);
+            let outcome = export_sqlite::export(
+                &path,
+                &output,
+                force,
+                pseudocode_dir.as_deref().map(Path::new),
+            )?;
+            let text = export_sqlite::outcome_text(&output, &outcome);
+            let value = export_sqlite::outcome_json(&path, &output, &outcome);
+            Ok(emit(json || jsonl, value, text))
         }
         other => Err(format!("unknown idb command {other:?}\n{USAGE}")),
     }

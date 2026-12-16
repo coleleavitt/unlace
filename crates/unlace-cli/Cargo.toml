@@ -23,6 +23,8 @@ flate2.workspace = true
 unlace-project.workspace = true
 # `unlace idb` and IDA databases in place of a binary.
 unlace-idb.workspace = true
+# `unlace idb export-sqlite`; the version unlace-project links (one libsqlite3-sys only).
+rusqlite = { version = "0.43", features = ["bundled"] }
 # FID and FLIRT construction also read archive members.
 object = { workspace = true, features = ["archive"] }
 memchr.workspace = true

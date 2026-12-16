@@ -15,8 +15,9 @@
 #
 # Stage: P3 heritage call guarding, option calloverlap. `auto` now also runs
 # the input guard for the one floating-point ABI slot at the low end of a
-# wider named register. Pass 1 (off) pins the bug, pass 2 (the default auto)
-# pins the fix, pass 3 (full) shows the opt-in guards give the same arguments.
+# wider named register. Pass 1 runs before any `option calloverlap`, so it
+# pins the shipped default (auto) and the fix; pass 2 (off) pins the bug; pass
+# 3 (full) shows the opt-in guards give the same arguments.
 #
 # Two shapes the wider guard must leave alone, from the CLI round trips
 # (variadic_xmm_whole.rs, float_roundtrip.rs). z0 is gcc's `vr(k)` for
@@ -138,17 +139,6 @@ hex = '00000040'
 [script]
 commands = [
     'parse line extern float8 vr(int4 n, ...);',
-    'option calloverlap off',
-    'lo fu f_movq',
-    'decompile',
-    'print C',
-    'lo fu f_cvt',
-    'decompile',
-    'print C',
-    'lo fu f_fc',
-    'decompile',
-    'print C',
-    'option calloverlap auto',
     'lo fu f_movq',
     'decompile',
     'print C',
@@ -162,6 +152,16 @@ commands = [
     'decompile',
     'print C',
     'lo fu cp1',
+    'decompile',
+    'print C',
+    'option calloverlap off',
+    'lo fu f_movq',
+    'decompile',
+    'print C',
+    'lo fu f_cvt',
+    'decompile',
+    'print C',
+    'lo fu f_fc',
     'decompile',
     'print C',
     'option calloverlap full',

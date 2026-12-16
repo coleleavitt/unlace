@@ -104,3 +104,21 @@ fn other_pairs_keep_type_order() {
         floats.type_order(&vec).unwrap()
     );
 }
+
+/// `lvarvote`'s winner replaces the fold's type, except where the fold picked a
+/// vector type and the vote the placeholder array of its size (with the rule
+/// on): two 16-byte LOADs asking for `undefined1[16]` outvote one intrinsic.
+#[test]
+fn the_vote_does_not_replace_a_vector_type_with_its_placeholder() {
+    let f = factory();
+    let vec = f
+        .get_base_named(16, type_metatype::TYPE_UNKNOWN, "__m128d")
+        .unwrap();
+    let bytes = f.get_base(16, type_metatype::TYPE_UNKNOWN).unwrap();
+    let float = f.get_base(4, type_metatype::TYPE_FLOAT).unwrap();
+    assert!(!vote_replaces(true, Some(&vec), &bytes));
+    assert!(vote_replaces(false, Some(&vec), &bytes));
+    assert!(vote_replaces(true, Some(&bytes), &vec));
+    assert!(vote_replaces(true, Some(&float), &bytes));
+    assert!(vote_replaces(true, None, &bytes));
+}

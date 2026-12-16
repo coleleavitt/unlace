@@ -895,14 +895,9 @@ fn get_local_type(data: &Funcdata, vn: VarnodeId) -> (Rc<Datatype>, bool) {
             }
         });
     }
-    // The vector rule holds over the vote too: the placeholder array a 16-byte
-    // LOAD asks for is no type the value has.
     if weighted
         && let Some(best) = crate::lvarvote::weighted_pick(&votes)
-        && !(vector_types
-            && ct.as_ref().is_some_and(|cur| {
-                crate::vectorvote::order(cur, &best) == Some(std::cmp::Ordering::Less)
-            }))
+        && crate::vectorvote::vote_replaces(vector_types, ct.as_deref(), &best)
     {
         ct = Some(best);
     }
@@ -1348,9 +1343,10 @@ fn propagate_type_edge(data: &mut Funcdata, op: OpId, inslot: int4, outslot: int
 /// side (C++ `TypeOpCopy`/`TypeOpMulti`/`TypeOpIndirect::propagateType`,
 /// typeop.cc:412, 1953, 2007). A spacebase-flagged input (a stack pointer
 /// register value, `Funcdata::spacebase`) carries a pointer to an unknown byte
-/// instead of its own type. (unlace) Only the raw spacebase pointer, or a
-/// non-pointer, is replaced: a stack pointer value already resolved to a pointer
-/// to a local (`PTRSUB(sp, -0x38)` typed `int8 *`) keeps that type, as it does
+/// instead of its own type. (unlace) Only the raw spacebase pointer, a pointer
+/// to an unknown type, or a non-pointer, is replaced: a stack pointer value
+/// already resolved to a pointer to a known type (`PTRSUB(sp, -0x38)` typed
+/// `int8 *`) keeps that type, as it does
 /// through PTRSUB and INT_ADD (`propagate_add_in2_out`). Without this, `p = n >=
 /// 16 ? alloca(n * 8) : buf` merged in the stack pointer register itself (x86
 /// `mov rsp, rax`) types `p` as a byte pointer, and the layout gives `buf` a
@@ -1360,15 +1356,23 @@ fn carried_through_marker(
     invn_is_spacebase: bool,
     alttype: Rc<Datatype>,
 ) -> Option<Rc<Datatype>> {
-    let resolved_pointer = alttype.get_metatype() == type_metatype::TYPE_PTR
-        && alttype
-            .get_ptr_to()
-            .is_some_and(|to| to.get_metatype() != type_metatype::TYPE_SPACEBASE);
-    if invn_is_spacebase && !resolved_pointer {
+    if invn_is_spacebase && !resolved_pointer(&alttype) {
         spacebase_pointer(data, alttype.get_size())
     } else {
         Some(crate::typequal::unqualified_value(alttype))
     }
+}
+
+/// Is `t` the type a stack pointer value resolved to: a pointer to a known
+/// type, not to the spacebase or to an unknown?
+fn resolved_pointer(t: &Datatype) -> bool {
+    t.get_metatype() == type_metatype::TYPE_PTR
+        && t.get_ptr_to().is_some_and(|to| {
+            !matches!(
+                to.get_metatype(),
+                type_metatype::TYPE_SPACEBASE | type_metatype::TYPE_UNKNOWN
+            )
+        })
 }
 
 /// Build a spacebase code-pointer type `getTypePointer(altSize, getBase(1,UNKNOWN),

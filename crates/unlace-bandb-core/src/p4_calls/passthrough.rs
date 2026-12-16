@@ -782,6 +782,12 @@ fn go_register_model(proto: &crate::fspec::FuncProto) -> bool {
     proto.has_model() && proto.get_model_name() == "abi-internal"
 }
 
+/// Each stated parameter is claimed as the registers it registers a trial for,
+/// each with its stated size and the width the callee takes: the register
+/// itself, or one per register of a pair ([`pair_claim`]). A pair is claimed
+/// per register unless the callee takes the whole 8 bytes at its first
+/// register: a narrower answer for the first register alone would leave the
+/// second unforwarded.
 fn claim_untouched_registers_mode(data: &mut Funcdata, pass: ClaimPass) {
     if !data
         .get_arch()
@@ -835,17 +841,15 @@ fn claim_untouched_registers_mode(data: &mut Funcdata, pass: ClaimPass) {
         };
         let op = data.get_call_specs(idx).get_op();
         for (pos, (addr, stated_size)) in stated.iter().cloned().enumerate() {
-            // The registers a claim of this parameter registers a trial for, each
-            // with its stated size and the width the callee takes: the register
-            // itself, or one per register of a pair ([`pair_claim`]).
-            let words: Vec<(Address, int4, int4)> =
-                match stated_width(data, data.get_call_specs(idx), &addr, stated_size) {
-                    Some(size) => vec![(addr.clone(), stated_size, size)],
-                    None => match pair_claim(data, idx, &addr, stated_size) {
-                        Some(pair) => pair.to_vec(),
-                        None => continue,
-                    },
-                };
+            let single = stated_width(data, data.get_call_specs(idx), &addr, stated_size);
+            let words: Vec<(Address, int4, int4)> = match single {
+                Some(size) if size >= stated_size => vec![(addr.clone(), stated_size, size)],
+                _ => match (pair_claim(data, idx, &addr, stated_size), single) {
+                    (Some(pair), _) => pair.to_vec(),
+                    (None, Some(size)) => vec![(addr.clone(), stated_size, size)],
+                    (None, None) => continue,
+                },
+            };
             if !no_hole_before(data, &stated, pos, &claims) {
                 continue;
             }
@@ -2196,6 +2200,15 @@ pub fn extend_pending(data: &mut Funcdata, pending: &[PendingPassThrough]) -> in
 }
 
 /// [`extend_pending`] for one call.
+///
+/// A parameter in a register pair is one argument, the two forwarded registers
+/// concatenated; `RuleDoubleInputPair` then joins the function's own inputs the
+/// way it joined the callee's. The pair is matched by its first register and
+/// built from whole words, whatever width the callee reads each at, and it is
+/// positional as a whole: without its second register the extension ends
+/// before it. A pair already in the list counts as its two registers, and one
+/// whose first register the list already ends with takes the forwarded second
+/// one into that same argument.
 fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     let Some(idx) = data.get_call_specs_index(p.op) else {
         return false;
@@ -2218,7 +2231,8 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     if nin != current.len() as int4 + 1 || current.iter().any(|(a, _)| !is_register(a)) {
         return false;
     }
-    let have: Vec<Address> = current.iter().map(|(a, _)| a.clone()).collect();
+    let pair_at = |a: &Address| pair_size(&pairs, a);
+    let have = list_positions(&current, &pairs);
     let offered: Vec<Address> = p.candidates.iter().map(|(a, _, _)| a.clone()).collect();
     let added: Vec<(Address, int4, VarnodeId)> = extension(&have, &stated, &offered)
         .into_iter()
@@ -2235,43 +2249,100 @@ fn extend_one(data: &mut Funcdata, p: &PendingPassThrough) -> bool {
     }
     let mut storage = current;
     let mut added = added.into_iter().peekable();
-    while let Some((addr, width, vn)) = added.next() {
-        let Some(first) = forwarded_argument(data, p.op, &addr, width, vn) else {
+    let mut changed = false;
+    if let Some((last, width)) = storage.last().cloned()
+        && let Some(size) = pair_at(&last)
+        && width == size / 2
+        && let Some((second_addr, _, hvn)) =
+            added.next_if(|(a, _, _)| *a == &last + (size / 2) as i64)
+    {
+        let Some(&first) = newparam.last() else {
             return false;
         };
-        // A parameter in a register pair is one argument, the two forwarded
-        // registers concatenated; `RuleDoubleInputPair` then joins the function's
-        // own inputs the way it joined the callee's. The pair is positional as a
-        // whole: without its second register the extension ends before it.
-        let Some(&(_, size)) = pairs.iter().find(|(a, s)| *a == addr && *s == 2 * width) else {
-            newparam.push(first);
-            storage.push((addr, width));
-            continue;
-        };
-        let second_addr = &addr + width as i64;
-        let Some((_, _, hvn)) = added.next_if(|(a, w, _)| *a == second_addr && *w == width) else {
-            break;
-        };
+        if data.vbank().get(first).map(|v| v.get_size()) != Some(width) {
+            return false;
+        }
         let Some(second) = forwarded_argument(data, p.op, &second_addr, width, hvn) else {
             return false;
         };
-        let (lo, hi) = if addr.is_big_endian() {
-            (second, first)
-        } else {
-            (first, second)
+        let Some(arg) = concat_pair(data, &last, first, second, p.op) else {
+            return false;
         };
-        let Some(arg) = concat_before(data, hi, lo, p.op) else {
+        newparam.pop();
+        newparam.push(arg);
+        storage.pop();
+        storage.push((last, size));
+        changed = true;
+    }
+    while let Some((addr, width, vn)) = added.next() {
+        let Some(size) = pair_at(&addr) else {
+            let Some(first) = forwarded_argument(data, p.op, &addr, width, vn) else {
+                return false;
+            };
+            newparam.push(first);
+            storage.push((addr, width));
+            changed = true;
+            continue;
+        };
+        let word = size / 2;
+        let second_addr = &addr + word as i64;
+        let Some((_, _, hvn)) = added.next_if(|(a, _, _)| *a == second_addr) else {
+            break;
+        };
+        let Some(first) = forwarded_argument(data, p.op, &addr, word, vn) else {
+            return false;
+        };
+        let Some(second) = forwarded_argument(data, p.op, &second_addr, word, hvn) else {
+            return false;
+        };
+        let Some(arg) = concat_pair(data, &addr, first, second, p.op) else {
             return false;
         };
         newparam.push(arg);
         storage.push((addr, size));
+        changed = true;
     }
-    if newparam.len() == nin as usize || data.op_set_all_input(p.op, &newparam).is_err() {
+    if !changed || data.op_set_all_input(p.op, &newparam).is_err() {
         return false;
     }
     data.get_call_specs_mut(idx)
         .set_final_input_storage(storage);
     true
+}
+
+/// The size of the stated pair (`stated_pairs`) whose first register is `addr`.
+fn pair_size(pairs: &[(Address, int4)], addr: &Address) -> Option<int4> {
+    pairs.iter().find(|(a, _)| a == addr).map(|&(_, s)| s)
+}
+
+/// The registers a call's argument storage occupies in the stated list's terms:
+/// an argument that is a whole stated pair stands for its two registers, as
+/// [`stated_registers`] names them, so the arguments after it keep their places.
+fn list_positions(current: &[(Address, int4)], pairs: &[(Address, int4)]) -> Vec<Address> {
+    current
+        .iter()
+        .flat_map(|(a, s)| match pair_size(pairs, a) {
+            Some(size) if *s == size => vec![a.clone(), a + (size / 2) as i64],
+            _ => vec![a.clone()],
+        })
+        .collect()
+}
+
+/// The pair starting at `addr` as one value: its `first` and `second`
+/// registers' words joined in the target's byte order ([`concat_before`]).
+fn concat_pair(
+    data: &mut Funcdata,
+    addr: &Address,
+    first: VarnodeId,
+    second: VarnodeId,
+    op: OpId,
+) -> Option<VarnodeId> {
+    let (lo, hi) = if addr.is_big_endian() {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    concat_before(data, hi, lo, op)
 }
 
 /// The forwarded register `[addr, addr+width)` as the argument `op` takes: the

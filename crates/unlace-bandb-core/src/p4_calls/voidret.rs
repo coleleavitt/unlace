@@ -2347,7 +2347,8 @@ fn returns_addressed_call_result(data: &Funcdata, vn: crate::context::VarnodeId)
     results.iter().any(|&r| addresses_memory(data, r))
 }
 
-/// Does `vn`, or a copy or sum of it, address a LOAD or STORE?
+/// Does `vn`, or a copy or sum of it, address a LOAD or STORE? Through a
+/// PTRADD or PTRSUB only as its base: an index (`buf[g()]`) addresses nothing.
 fn addresses_memory(data: &Funcdata, vn: crate::context::VarnodeId) -> bool {
     use unlace_num::opcodes::OpCode;
     let mut seen = BTreeSet::new();
@@ -2367,10 +2368,10 @@ fn addresses_memory(data: &Funcdata, vn: crate::context::VarnodeId) -> bool {
                 OpCode::CPUI_LOAD | OpCode::CPUI_STORE if op.get_in(1) == Some(cur) => {
                     return true;
                 }
-                OpCode::CPUI_COPY
-                | OpCode::CPUI_INT_ADD
-                | OpCode::CPUI_PTRADD
-                | OpCode::CPUI_PTRSUB => stack.extend(op.get_out()),
+                OpCode::CPUI_COPY | OpCode::CPUI_INT_ADD => stack.extend(op.get_out()),
+                OpCode::CPUI_PTRADD | OpCode::CPUI_PTRSUB if op.get_in(0) == Some(cur) => {
+                    stack.extend(op.get_out())
+                }
                 _ => {}
             }
         }
@@ -3064,3 +3065,7 @@ impl FuncdataVoidretExt for crate::funcdata::Funcdata {
 }
 
 crate::unlace_arch_table!(Ledger);
+
+#[cfg(test)]
+#[path = "voidret/tests.rs"]
+mod tests;

@@ -225,7 +225,10 @@ export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { 
       const fns = new Map<string, string>();
       for (const m of text.matchAll(/^\/\/ Address range: (0x[0-9a-f]+) - 0x[0-9a-f]+\n[\s\S]*?^\}$/gm)) fns.set(`0x${BigInt(m[1]!).toString(16)}`, m[0]);
       const why = text ? "RetDec printed no function at this address" : `RetDec failed: ${r.output.split("\n").filter(Boolean).slice(-1)[0] ?? "no output"}`;
-      writeFileSync(json, JSON.stringify({ ...done, ...Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? `// decompile failed: ${why}`])) }));
+      // A failed run does not replace an output an earlier run already has.
+      const kept = (a: string) => (done[a] !== undefined && !done[a].startsWith("// decompile failed") ? done[a] : undefined);
+      writeFileSync(`${json}.tmp`, JSON.stringify({ ...done, ...Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? kept(a) ?? `// decompile failed: ${why}`])) }));
+      renameSync(`${json}.tmp`, json);
       if (text) writeFileSync(join(refs, `${name}.retdec.c`), text);
       writeFileSync(join(refs, `${name}.retdec.meta.json`), JSON.stringify({ version: "5.0", seconds, functions: j.addresses.length }));
       rmSync(work, { recursive: true, force: true });

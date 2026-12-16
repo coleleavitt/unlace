@@ -292,7 +292,8 @@ fn dynamic_tags(img: &Image) -> Option<Vec<(u64, u64)>> {
     let entsz = if img.is64 { 16 } else { 8 };
     let mut out = Vec::new();
     let mut at = off;
-    while at + entsz <= off.checked_add(filesz)? && at + entsz <= img.bytes.len() {
+    let end = off.checked_add(filesz)?.min(img.bytes.len());
+    while at.checked_add(entsz).is_some_and(|next| next <= end) {
         let tag = img.wordat(at)?;
         let val = img.wordat(at + entsz / 2)?;
         if tag == DT_NULL {

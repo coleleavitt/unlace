@@ -140,7 +140,9 @@ pub fn returns_moved_value(
 
 /// Is the fixed address `vn` an array the function returns: does nothing read
 /// it but the RETURN, the copies and joins that carry it there, flag
-/// computations no one reads, and sums with a computed index (`str2[j]`)?
+/// computations no one reads, and sums with a computed index (`str2[j]`)? A
+/// copy into a global is a store of the address, not a carry to the RETURN:
+/// `void remember(void) { saved = array; }` leaves the address in `rax` too.
 ///
 /// clang -O0 ends `return str2;` with a fresh `lea str2(%rip),%rax`, and clang
 /// -O2 ends `static char str2[100]; ...; str2[j] = '\0'; return str2;` with
@@ -149,8 +151,8 @@ pub fn returns_moved_value(
 /// clang -O0 -fPIC: an address loaded or stored through itself, or at a fixed
 /// offset, is a base the function computed for itself, and C returns a static
 /// buffer far more often than the address of a scalar. A `void` function that
-/// indexes a global array and leaves its address in `rax` still reads as
-/// returning it, as it did before this rule; dmesg's `lea table(%rip),%rax;
+/// indexes a global array and leaves its address in `rax` reads as
+/// returning it; dmesg's `lea table(%rip),%rax;
 /// mov %edi,0x8b8(%rax,%rdx,4)` stays `void` because its other RETURNs hand
 /// back other values.
 fn returned_array(data: &Funcdata, vn: VarnodeId) -> bool {
@@ -178,7 +180,16 @@ fn returned_array(data: &Funcdata, vn: VarnodeId) -> bool {
             match op.code() {
                 OpCode::CPUI_RETURN => {}
                 OpCode::CPUI_INDIRECT if op.get_in(0) == Some(vn) => stack.extend(op.get_out()),
-                OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_COPY => stack.extend(op.get_out()),
+                OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_COPY => {
+                    let out = op.get_out();
+                    if out
+                        .and_then(|o| data.vbank().get(o))
+                        .is_none_or(|o| o.is_persist())
+                    {
+                        return false;
+                    }
+                    stack.extend(out)
+                }
                 // `(%rcx,%rax,1)`: the scale-1 product of an addressing mode.
                 OpCode::CPUI_INT_MULT
                     if op

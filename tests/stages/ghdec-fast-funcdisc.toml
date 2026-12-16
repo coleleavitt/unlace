@@ -2,7 +2,7 @@
 #
 # The XML wrapper only provides the harness architecture. Both passes clear
 # it and load the real public PE fixture through the same object bootstrap as
-# `decompile-project`.
+# `decompile-all`.
 #
 # Pass 1 (`mode fast`, overridden with `fast_funcdisc off`) reproduces the
 # metadata-only inventory:

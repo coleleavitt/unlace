@@ -10,8 +10,8 @@
 #
 # where the `&amp;a0` line maps to `LEA ECX,[EBP + 0x8]`, the incoming parameter's
 # own slot on an i386 cdecl frame.  Two objects of one name and two types in
-# one scope is not valid C, so a `decompile-project` export of the function
-# cannot be recompiled.
+# one scope is not valid C, so an export of the function cannot be
+# recompiled.
 #
 # Root cause (P9, naming policy).  Upstream declares a body's locals by walking
 # the ScopeLocal Symbol table for `no_category` Symbols only

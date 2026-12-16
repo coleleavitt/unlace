@@ -13,8 +13,7 @@
 # HighVariable (`HighVariable::unlace_name`), and the catch-all rename, though
 # ported as `Database::assign_default_names`, had zero call sites.  So the
 # placeholder reached the emitted C, the `variables` array of
-# `decompile-all` in JSON mode, and the `.asm` stack-frame comments of
-# `decompile-project`.
+# `decompile-all` in JSON mode, and the `.asm` stack-frame comments.
 #
 # Both producers are closed at the tail of `name_local_highs_angr`
 # (`p6_variables/unlace_undefname.rs`), the same place the port already resolves

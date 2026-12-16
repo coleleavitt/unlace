@@ -16,7 +16,7 @@ still the right arenas. The seed defaults to a fixed string rather than to entro
 same reason -- an unseeded run must still replay.
 
 Why the large-binary cap: unlace's worst measured case on this machine is 445 s at 1,476 MiB
-RSS for a 3.4 MB PE `decompile-project`, and 342 s for an 866 KB challenge ELF in
+RSS for a 3.4 MB PE whole-binary decompile, and 342 s for an 866 KB challenge ELF in
 `aggressive` (99 s in `reliable`). Nine of those in one round is a round that spends its
 entire wall-clock budget inside decompile-all and reports no friction at all. `--max-large`
 (default 2) bounds it.

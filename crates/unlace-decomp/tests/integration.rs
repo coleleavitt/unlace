@@ -50,8 +50,8 @@ mod universalaction_listing;
 #[path = "verify_cspecprotos.rs"]
 mod verify_cspecprotos;
 
-#[path = "verify_decompile_project_emit.rs"]
-mod verify_decompile_project_emit;
+#[path = "verify_project_emit.rs"]
+mod verify_project_emit;
 
 #[path = "verify_symbol_snapshot_cache.rs"]
 mod verify_symbol_snapshot_cache;

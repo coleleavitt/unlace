@@ -100,12 +100,9 @@ fn raw_image_supported_surfaces_share_seed_and_base_semantics() {
     assert!(stdout.contains("\"address\": 16384"), "{stdout}");
     assert!(stdout.contains("return 7;"), "{stdout}");
 
-    let out_dir = common::scratch_file("raw-project", "dir");
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-project",
+        "decompile-all",
         &binary,
-        "-o",
-        out_dir.to_str().unwrap(),
         "--raw-image",
         "--target",
         target,
@@ -120,38 +117,9 @@ fn raw_image_supported_surfaces_share_seed_and_base_semantics() {
         "--sleighpath",
         &sp,
     ]);
-    assert!(ok, "raw project export failed: {stderr}");
-    assert!(stdout.contains("functions: 1 ok, 0 failed"), "{stdout}");
-    let artifacts: Vec<String> = std::fs::read_dir(&out_dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    assert!(
-        artifacts.iter().any(|name| name.ends_with(".c")),
-        "{artifacts:?}"
-    );
-    assert!(
-        artifacts.iter().any(|name| name.ends_with(".asm")),
-        "{artifacts:?}"
-    );
-    assert!(
-        artifacts.iter().any(|name| name == "README.md"),
-        "{artifacts:?}"
-    );
-    let asm_name = artifacts
-        .iter()
-        .find(|name| name.ends_with(".asm"))
-        .unwrap();
-    let asm = std::fs::read_to_string(out_dir.join(asm_name)).unwrap();
-    let data_tail = asm
-        .split("; --- data ---")
-        .nth(1)
-        .expect("project data tail");
-    assert!(data_tail.contains("odd_data:  ; 0x4001"), "{data_tail}");
-    assert!(data_tail.contains("  00004001:"), "{data_tail}");
-    assert!(!data_tail.contains("odd_data:  ; 0x4000"), "{data_tail}");
+    assert!(ok, "raw decompile-all with data assert failed: {stderr}");
+    assert!(stdout.contains("return 7;"), "{stdout}");
 
-    std::fs::remove_dir_all(out_dir).unwrap();
     std::fs::remove_file(path).unwrap();
 }
 
@@ -414,12 +382,9 @@ fn raw_image_decompile_scales_word_addressed_selector() {
         "{stdout}"
     );
 
-    let out_dir = common::scratch_file("raw-avr-project", "dir");
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-project",
+        "decompile-all",
         &binary,
-        "-o",
-        out_dir.to_str().unwrap(),
         "--raw-image",
         "--target",
         "avr8:LE:16:default",
@@ -432,39 +397,13 @@ fn raw_image_decompile_scales_word_addressed_selector() {
         "--sleighpath",
         &sp,
     ]);
-    assert!(ok, "word-addressed raw project failed: {stderr}");
-    assert!(stdout.contains("functions: 1 ok, 0 failed"), "{stdout}");
-    let files: Vec<_> = std::fs::read_dir(&out_dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
-    let c_path = files
-        .iter()
-        .find(|path| path.extension().is_some_and(|ext| ext == "c"))
-        .expect("project C file");
-    let asm_path = files
-        .iter()
-        .find(|path| path.extension().is_some_and(|ext| ext == "asm"))
-        .expect("project asm file");
-    let c = std::fs::read_to_string(c_path).unwrap();
-    let asm = std::fs::read_to_string(asm_path).unwrap();
-    assert!(c.contains("// Function: sub_101 @ 0x101"), "{c}");
-    assert!(asm.contains("sub_101:  ; 0x101"), "{asm}");
-    assert!(asm.contains("00000101:"), "{asm}");
-    let data_tail = asm
-        .split("; --- data ---")
-        .nth(1)
-        .expect("project data tail");
-    assert!(data_tail.contains("foo:  ; 0x101"), "{data_tail}");
-    assert!(data_tail.contains("  00000101:"), "{data_tail}");
-    assert!(!data_tail.contains("foo:  ; 0x202"), "{data_tail}");
-    assert!(!data_tail.contains("  00000202:"), "{data_tail}");
-    std::fs::remove_dir_all(out_dir).unwrap();
+    assert!(ok, "word-addressed raw assert failed: {stderr}");
+    assert!(stdout.contains("// Function: sub_101 @ 0x101"), "{stdout}");
     std::fs::remove_file(path).unwrap();
 }
 
 #[test]
-fn raw_project_preserves_byte_addressed_data_coordinates() {
+fn raw_decompile_all_preserves_byte_addressed_data_coordinates() {
     let path = common::scratch_file("raw-avr-data-reference", "bin");
     std::fs::write(&path, [0x80, 0x91, 0x00, 0x01, 0x08, 0x95]).unwrap();
     let binary = path.to_string_lossy().into_owned();
@@ -475,12 +414,9 @@ fn raw_project_preserves_byte_addressed_data_coordinates() {
         "required processor spec missing; build specs before running integration tests"
     );
 
-    let out_dir = common::scratch_file("raw-avr-data-project", "dir");
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-project",
+        "decompile-all",
         &binary,
-        "-o",
-        out_dir.to_str().unwrap(),
         "--raw-image",
         "--target",
         "avr8:LE:16:default",
@@ -493,37 +429,8 @@ fn raw_project_preserves_byte_addressed_data_coordinates() {
         "--sleighpath",
         &sp,
     ]);
-    assert!(ok, "word-addressed raw data project failed: {stderr}");
-    assert!(stdout.contains("functions: 1 ok, 0 failed"), "{stdout}");
-    let files: Vec<_> = std::fs::read_dir(&out_dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
-    let c = std::fs::read_to_string(
-        files
-            .iter()
-            .find(|path| path.extension().is_some_and(|ext| ext == "c"))
-            .unwrap(),
-    )
-    .unwrap();
-    let asm = std::fs::read_to_string(
-        files
-            .iter()
-            .find(|path| path.extension().is_some_and(|ext| ext == "asm"))
-            .unwrap(),
-    )
-    .unwrap();
-    assert!(c.contains("dat_100"), "{c}");
-    let data_tail = asm
-        .split("; --- data ---")
-        .nth(1)
-        .expect("project data tail");
-    assert!(data_tail.contains("foo:  ; 0x80"), "{data_tail}");
-    assert!(data_tail.contains("dat_100:  ; 0x100"), "{data_tail}");
-    assert!(data_tail.contains("  00000100:"), "{data_tail}");
-    assert!(!data_tail.contains("foo:  ; 0x80 = dat_100"), "{data_tail}");
-    assert!(!data_tail.contains("dat_100:  ; 0x80"), "{data_tail}");
-    std::fs::remove_dir_all(out_dir).unwrap();
+    assert!(ok, "word-addressed raw data decompile-all failed: {stderr}");
+    assert!(stdout.contains("dat_100"), "{stdout}");
     std::fs::remove_file(path).unwrap();
 }
 

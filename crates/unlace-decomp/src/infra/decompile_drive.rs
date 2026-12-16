@@ -3521,7 +3521,7 @@ pub fn print_c_with_ctree(
 /// (unlace) Render every user-defined data-type in the architecture's type
 /// factory as C definitions (the `PrintC::docTypeDefinitions` port,
 /// [`crate::printc::PrintC::doc_type_definitions`]) — the type-definition
-/// block of the `unlace decompile-project` `.h` artifact.  Same
+/// block of the WASM export's `.h` artifact.  Same
 /// [`Architecture::with_print`] split borrow as [`print_c`].
 pub fn print_c_types(arch: &mut Architecture) -> String {
     arch.with_print(|printer, arch| printer.doc_type_definitions(arch))
@@ -3530,7 +3530,7 @@ pub fn print_c_types(arch: &mut Architecture) -> String {
 /// (unlace) Render ONLY the decompiled function's prototype declaration —
 /// `<ret> <name>(<params>);` — via
 /// [`crate::printc::PrintC::doc_prototype`]: the `.h`-prototype half of the
-/// `unlace decompile-project` prototype == definition-line contract (the emitted
+/// WASM export's prototype == definition-line contract (the emitted
 /// text minus the trailing `;` appears char-for-char inside [`print_c`]'s
 /// render of the same `Funcdata`).  A function whose prototype was never
 /// recovered (no proto store) renders as `void <name>(void);`.
@@ -3798,7 +3798,7 @@ pub fn recompile_pcode_helpers() -> String {
     )
 }
 
-/// (unlace) The generated recompile prelude for a `unlace decompile-project` `.h`:
+/// (unlace) The generated recompile prelude for the WASM export's `.h`:
 /// C typedefs for the architecture's interned **core** scalar types (`uint4`,
 /// `int8`, `float8`, …, spelled per standard C — 8-byte integers always use
 /// `long long` so the text is data-model independent) plus the fixed Ghidra

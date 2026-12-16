@@ -68,7 +68,7 @@ def _run_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--timeout", type=int, default=1800, help="seconds per binary")
     p.add_argument("--max-fn-seconds", type=int, default=60)
     p.add_argument("--project", action="store_true",
-                   help="also run decompile-project: recompiles + global_type_trex")
+                   help="also run decompile-all and score recompiles")
     p.add_argument("--keep-code", action="store_true", help="store each function's C in outputs")
     p.add_argument("--summary", type=Path, help="write the JSON summary here instead of stdout")
 

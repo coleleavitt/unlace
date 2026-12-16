@@ -426,7 +426,6 @@ pub fn note_to_stderr(binary: &str, cil: bool) {
 const NOTED_SUBCOMMANDS: &[&str] = &[
     "decompile",
     "decompile-all",
-    "decompile-project",
     "decompile-graph",
     "map",
     "functions",

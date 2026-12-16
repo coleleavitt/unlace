@@ -9,7 +9,7 @@
 //! both counts — the name is cached per HighVariable (`HighVariable::unlace_name`)
 //! and the catch-all rename was ported but never wired — which let the placeholder
 //! reach emitted C, the `decompile-all --json` `variables` array, and the
-//! `decompile-project` `.asm` stack-frame comments.  `$$` is not a legal C
+//! WASM export's `.asm` stack-frame comments.  `$$` is not a legal C
 //! identifier character, and the two failure modes below additionally split ONE
 //! stack Symbol across TWO identifiers, so the body reads a name nothing ever
 //! writes.

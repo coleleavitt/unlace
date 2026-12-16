@@ -64,7 +64,7 @@ struct Loaded {
 /// Bootstrap `name`, commit the analysis facts, and decompile `main`.
 ///
 /// `commit_pending_analysis` is the exact call `unlace functions` /
-/// `decompile-all` / `decompile-project` make, and it is where every failure
+/// `decompile-all` makes, and it is where every failure
 /// mode above surfaced — a panic here fails the test as loudly as an `Err`.
 fn load(name: &str) -> Loaded {
     let root = repo_root();

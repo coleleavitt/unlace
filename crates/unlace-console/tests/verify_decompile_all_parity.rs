@@ -1,5 +1,5 @@
 //! End-to-end gate for **surface parity** (DIV-66): the whole-binary decompile
-//! loop behind `unlace decompile-all` / `decompile-project` / wasm must produce the
+//! loop behind `unlace decompile-all` / wasm must produce the
 //! same C as the console `decompile` command for the same binary, function and
 //! options.
 //!
@@ -64,7 +64,7 @@ fn load(arch: &str, formatstring_on: bool) -> ConsoleProgram {
 }
 
 /// `main` through the WHOLE-BINARY loop (`decompile_targets`, the
-/// `decompile-all` / `decompile-project` / wasm path).
+/// `decompile-all` / wasm path).
 fn whole_binary_main(arch: &str, formatstring_on: bool) -> String {
     let mut prog = load(arch, formatstring_on);
     let entry = prog

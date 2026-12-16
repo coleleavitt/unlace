@@ -1,5 +1,5 @@
 // Whole programs: each case is one binary, every function decompiled into one
-// project (`unlace decompile-project`) and compiled. Errors that only show when
+// file (`unlace decompile-all`) and compiled. Errors that only show when
 // the functions meet in one header (an import declared with no parameters and
 // called with three, two declarations of one name) never reach a one-function case.
 //   bun theseus/ingest/programs.ts [--max 150] [--min-functions 20] [--max-functions 300]

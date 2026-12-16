@@ -231,7 +231,7 @@ upstream's own callers, none of which ask for more than sixteen bytes. unlace's 
 ask for more: the `.asm` data tail of a project export reads each named global
 at its declared datatype size, and the same copy spelled as a Rust slice panics
 instead of over-reading, so any image carrying a string or typed global of 512
-bytes or more — `/bin/ls` among them — aborted the whole `decompile-project` run
+bytes or more — `/bin/ls` among them — aborted the whole the whole-binary export run
 before its output directory was created. A span that
 long could never be answered out of a 512-byte window anyway, so serving it
 directly caches nothing that would have been cached, and the window a
@@ -3959,7 +3959,7 @@ gets a note naming the function whose flow ended before it instead. The rule
 only bounds what the inventory reports: the `size` of every inventory surface
 (`functions`, `decompile-all --json`, the project index), `disassemble`'s
 default window (with a note naming the range it left out), `interior_to`, and
-the `decompile-project` `.asm`, which prints a `; end of <name>` line where the
+the former whole-binary export `.asm`, which prints a `; end of <name>` line where the
 flow ends and still decodes the bytes after it. The decompiler's flow is not
 bounded by it, so the C is unchanged. Over 72 DOS executables (MS-DOS 1.25 to
 4.0 tools, FreeDOS, DAZZLE) 3,112 of 7,956 functions shrink, none grows, and
@@ -5351,7 +5351,7 @@ moves.
   sizing rule exists to prevent stays absent in both arms. `--option libctypes
   off` restores the shipped `void *` tables byte for byte, which is the ablation
   to reach for when a pointee name is in question; the cost the default carries
-  is in `decompile-project`, whose exported `.c` reads fields out of a shell its
+  is in whose exported `.c` reads fields out of a shell its
   `.h` declares incomplete (the `.h` is unaffected). `glibc` is measured the same
   way against `opaque`, and its own sweep is in `docs/features/libctypes/glibc.md`:
   across twenty-six whole binaries it turns 792 `field_0x<hex>` accesses into 28
@@ -6144,7 +6144,7 @@ moves.
   (`pass.rs (DataObjectFact)`) and the commit maps an `undefined<size>` entry —
   namelocked but *not* typelocked, so inference still recovers the real type —
   matching how IDA Pro and Ghidra name symbol-table globals (`max_width`, not
-  `dat_<addr>`). (unlace `dwarfglobaltypes`, default off: a `decompile-project` export does not yet declare such a global with its type in the header) The pass also emits each
+  `dat_<addr>`). (unlace `dwarfglobaltypes`, default off: the former whole-binary export does not yet declare such a global with its type in the header) The pass also emits each
   such global with its declared type (`pass.rs (AnalysisOutput::dwarf_typed_globals)`)
   when that type is sized, complete and not void; with the option on the commit
   drops the untyped entry for those addresses and maps the typed one,
@@ -10155,7 +10155,7 @@ both
      through a function pointer produces no edge at all and is therefore
      invisible to this pass. All of this ties `static` to the Listing
      (`listing`). The decompiling CLI surfaces (`decompile`, `decompile-all`,
-     `decompile-project`) build it under `--mode auto`, `aggressive` and
+     the whole-binary export) build it under `--mode auto`, `aggressive` and
      `reliable`, whatever the binary's size; only `--mode fast` turns it off. The
      console and the XML datatest paths build it only when asked. Without a
      Listing the pass contributes nothing.
@@ -11662,8 +11662,7 @@ descriptor resolution of §1.3 and the ARM Thumb-bit fold, as
 `crates/unlace-analysis/src/loadimage_object.rs (ObjectLoadImage::image_entry)`,
 and every reporting surface reads it from the loaded program's image metadata
 instead of parsing the file again: `unlace functions --summary`'s
-`entry`/`reachable_from_entry`, `unlace decompile-graph`'s `isEntryPoint`, and the
-`unlace decompile-project` README's entry row. Entry discovery's `e_entry` oracle seeds
+`entry`/`reachable_from_entry`, `unlace decompile-graph`'s `isEntryPoint`, and the former whole-binary export README's entry row. Entry discovery's `e_entry` oracle seeds
 the same code address through
 `crates/unlace-analysis/src/analyzers/entry/mod.rs (image_code_entry)`, because
 under ELFv1 the raw field names a descriptor in `.opd`, which no executable section
@@ -12389,8 +12388,7 @@ allocation per decode lane. Capturing assembly is still pure waste whenever
 nothing reads the text. Every bulk consumer of it — `noreturn_propagate`'s
 call/NOP idiom checks, `tailcallentry`, and `poolentry`'s literal-load operands —
 sits behind `listing`, so the walk captures text exactly when `listing` is on and
-leaves the fields empty on the `fast_funcdisc`-only path, which is the path a
-whole-binary export takes on any image large enough for `--mode auto` to resolve
+leaves the fields empty on the `fast_funcdisc`-only path, which is the path the former whole-binary export takes on any image large enough for `--mode auto` to resolve
 to `fast`. The one other reader is AIF's function-start fingerprint (§1.5), which
 needs the mnemonics of just the first two instructions of each *discovered*
 function; rather than force whole-image capture for that, it falls back to
@@ -12442,7 +12440,7 @@ million edges: the whole `unlace functions` run drops from 12.9 GB resident to 6
 GB and from 90.9 s to 73.7 s. The output of that command is byte-identical:
 `unlace functions` carries no per-function budget, so nothing it prints can depend
 on how long the run took. The whole-binary decompile surfaces do carry one —
-`decompile-all`, `decompile-project` and `decompile-graph` under `--mode fast`
+`decompile-all` and `decompile-graph` under `--mode fast`
 abandon a function after ten seconds of WALL CLOCK
 (`crates/unlace-console/src/project.rs`,
 `FAST_WHOLE_BINARY_FN_BUDGET_SECONDS`) — so a run that spends less time
@@ -13354,7 +13352,7 @@ constants live in `.rodata` rather than in `.text` interstices.
 `cortexmvectors`, `ptrentry`, `tailcallentry` and `poolentry` are on in the catalog and
 ARM-gated, which is what keeps the XML datatest corpus byte-identical; the last three
 are Listing consumers, so they act only where `listing` (and, for `poolentry`, `aif`)
-is on -- the whole-binary surfaces (`decompile-all`, `functions`, `decompile-project`,
+is on -- the whole-binary surfaces (`decompile-all`, `functions`,
 the WASM front-end and the benchmark) inject both on non-x86-64, and the `aggressive`
 preset still lists all four with `listing` and `aif` ahead of them, so it owns them.
 They were evaluated jointly because they compose: measured over the 110 stripped non-x86-64
@@ -13377,7 +13375,7 @@ Driver defaults (unlace): `unlace decompile-all` and `unlace decompile` inject
 the default-on no-return propagation is a structural no-op and a stripped binary's
 unnamed exit wrappers swallow the functions after them. Under the `fast` preset
 (DIV-41), those full-tier injections stay off and `fast_funcdisc` is on for
-unfiltered `decompile-all`, `decompile-project`, and `functions` inventory runs.
+unfiltered `decompile-all`, and `functions` inventory runs.
 An explicit address selection suppresses the preset-provided walk unless the
 caller spells `--option fast_funcdisc on`. Text-surface name selection also
 suppresses a preset-provided walk on the first attempt and restores it in a

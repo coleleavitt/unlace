@@ -1479,7 +1479,7 @@ fn seed_one(
             seed.flow_overrides.push((at.clone(), type_));
             // (unlace) The same chain extension the `override flow` console
             // command performs, for the in-process drive (`decompile-all`,
-            // `decompile-project`, the WASM front-end), which never runs it.
+            // the WASM front-end), which never runs it.
             if type_ == unlace_decomp::overrides::flow_type::CALL
                 || type_ == unlace_decomp::overrides::flow_type::CALL_RETURN
             {

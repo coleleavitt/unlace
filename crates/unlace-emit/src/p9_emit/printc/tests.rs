@@ -955,12 +955,12 @@ mod w10_input_prototype_declarator {
 }
 
 // ===========================================================================
-// (unlace decompile-project) `doc_type_definitions` pure renderers —
+// (WASM export) `doc_type_definitions` pure renderers —
 // `compose_type_body` / `compose_enum_body` / `render_type_definitions` /
 // `sanitize_type_name` over hand-built Datatypes + `RealTypeCtx::OFF` (the
 // same pattern as `w10_input_prototype_declarator` above).
 // ===========================================================================
-mod decompile_project_type_render {
+mod export_type_render {
     use crate::dtype::{Datatype, DatatypeKind, TypeField, flags, type_metatype};
     use crate::printc::{
         RealTypeCtx, compose_enum_body, compose_type_body, render_type_definitions,

@@ -178,13 +178,9 @@ int main(void) {
             }
         }
         for jobs in ["1", "2"] {
-            let dir = common::scratch_file("pointer-project", "dir");
-            let out = Command::new(env!("CARGO_BIN_EXE_unlace"))
-                .args([
-                    "decompile-project",
-                    input.to_str().unwrap(),
-                    "-o",
-                    dir.to_str().unwrap(),
+            let printed = decompile(
+                &input,
+                &[
                     "--functions",
                     "change,sink",
                     "--option",
@@ -194,31 +190,10 @@ int main(void) {
                     jobs,
                     "--jobs-chunk",
                     "1",
-                ])
-                .output()
-                .unwrap();
-            assert!(
-                out.status.success(),
-                "{}",
-                String::from_utf8_lossy(&out.stderr)
+                ],
             );
-            let files: Vec<_> = std::fs::read_dir(&dir)
-                .unwrap()
-                .map(|e| e.unwrap().path())
-                .collect();
-            let c = files
-                .iter()
-                .find(|p| p.extension().is_some_and(|e| e == "c"))
-                .unwrap();
-            let printed = std::fs::read_to_string(c).unwrap();
             assert!(printed.contains("sink((unsigned char *)&"), "{printed}");
-            let printed = printed
-                .lines()
-                .filter(|line| !line.starts_with("#include"))
-                .collect::<Vec<_>>()
-                .join("\n");
             round_trip("void sink(unsigned char *);", &printed, main);
-            std::fs::remove_dir_all(dir).unwrap();
         }
         let mut caller_only = vec!["--functions", "change"];
         caller_only.extend_from_slice(&assert);
@@ -229,8 +204,7 @@ int main(void) {
 }
 
 /// Every buffered document reconciles: `decompile-graph` prints the call as
-/// `decompile-all` does, serially and with workers. A streamed export writes
-/// each body before its callees are final, so it records nothing to apply.
+/// `decompile-all` does, serially and with workers.
 #[test]
 fn every_buffered_document_prints_the_same_call() {
     let sink: Func = ("sink", vec![0x80, 0x37, 1, 0xc3], None);
@@ -265,30 +239,6 @@ fn every_buffered_document_prints_the_same_call() {
             "--jobs {jobs}: {graph}"
         );
     }
-    let dir = common::scratch_file("pointer-stream", "dir");
-    let out = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .args([
-            "decompile-project",
-            input.to_str().unwrap(),
-            "-o",
-            dir.to_str().unwrap(),
-            "--stream",
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let c = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .find(|p| p.extension().is_some_and(|e| e == "c"))
-        .unwrap();
-    let streamed = std::fs::read_to_string(c).unwrap();
-    assert!(streamed.contains("sink(&v"), "{streamed}");
-    std::fs::remove_dir_all(dir).unwrap();
     std::fs::remove_file(input).unwrap();
 }
 

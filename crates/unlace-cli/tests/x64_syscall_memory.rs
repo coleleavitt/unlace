@@ -255,32 +255,23 @@ fn caller_metadata_writes_keep_the_physical_pointer_payload() {
         std::fs::write(&printed, code + SCOPE_DRIVER).unwrap();
         roundtrip(&printed);
     }
-    let project = common::scratch_file("x64-syscall-metadata-project", "dir");
     let (text, err, rc) = common::run_unlace(&[
-        "decompile-project",
+        "decompile-all",
         object.to_str().unwrap(),
         "--functions",
         "metadata8,metadata40",
         "--option",
         "x64syscall",
         "on",
-        "-o",
-        project.to_str().unwrap(),
         "--assert",
         "prototype metadata8 unsigned long metadata8(void)",
         "--assert",
         "prototype metadata40 unsigned long metadata40(void)",
     ]);
     assert_eq!(rc, 0, "{text}\n{err}");
-    let c = std::fs::read_dir(&project)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .find(|p| p.extension().is_some_and(|s| s == "c"))
-        .unwrap();
-    let mut code = std::fs::read_to_string(&c).unwrap();
-    code.push_str(SCOPE_DRIVER);
-    std::fs::write(&c, code).unwrap();
-    roundtrip(&c);
+    let printed = common::scratch_file("x64-syscall-metadata-all", "c");
+    std::fs::write(&printed, text + SCOPE_DRIVER).unwrap();
+    roundtrip(&printed);
 }
 
 #[test]

@@ -20,7 +20,7 @@
 //!
 //! Read from the printer after the `print_c` of the same function: nothing here
 //! feeds the IR or the emitted C.  The rows reach `--json` and the `; stack:`
-//! header of `decompile-project`'s `.asm`.
+//! header of the WASM export's `.asm`.
 
 use std::collections::HashMap;
 

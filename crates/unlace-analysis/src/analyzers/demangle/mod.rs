@@ -594,7 +594,7 @@ const ANONYMOUS_NAMESPACE_SPELLINGS: [&str; 2] = ["(anonymous namespace)", "`ano
 ///   `Non-global scope has empty name` `LowlevelError` that escapes
 ///   `bootstrap_from_object` and aborts the load of the **entire binary**, so a
 ///   single such symbol makes every command (`decompile`, `decompile-all`,
-///   `functions`, `decompile-project`) fail on it. An anonymous namespace is the
+///   `functions`) fail on it. An anonymous namespace is the
 ///   ordinary way C++ gives a definition internal linkage, so this took out a
 ///   large share of real unstripped C++ binaries.
 /// - The MSVC spelling survives stripping (backticks are not a bracket group),

@@ -10,7 +10,7 @@
 //! while `read_loader_symbols` is installing the symbol table, i.e. *inside*
 //! `bootstrap_from_object`, so it does not cost one symbol: it escapes the
 //! architecture build, and every command — `decompile`, `decompile-all`,
-//! `functions`, `decompile-project` — answers
+//! `functions` — answers
 //! `could not build an architecture for <binary>` and produces nothing at all.
 //!
 //! One symbol denying analysis of a whole binary is a poor trade at the best of

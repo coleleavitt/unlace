@@ -170,8 +170,8 @@ impl PrintC {
     }
 
     /// (unlace) Render ONLY the function's prototype declaration —
-    /// `<ret> <name>(<params>);` — as plain text, for the `unlace
-    /// decompile-project` `.h` artifact.
+    /// `<ret> <name>(<params>);` — as plain text, for the WASM export's
+    /// `.h` artifact.
     ///
     /// Mirrors [`doc_function_full`](PrintC::doc_function_full)'s capture
     /// harness (`set_output_stream()` reset → emit → `output_str()`), driving
@@ -198,7 +198,7 @@ impl PrintC {
     /// emit a C definition for every user-defined data-type in the factory, in
     /// [`TypeFactoryImpl::dependent_order`](crate::dtype::TypeFactoryImpl::dependent_order)
     /// (definition-before-use), skipping core types — the `.h` artifact of
-    /// `unlace decompile-project`.
+    /// the WASM export.
     ///
     /// Documented `(unlace)` divergences from the upstream emission (which prints
     /// one `typedef struct {…} name;` per type through the emitter):

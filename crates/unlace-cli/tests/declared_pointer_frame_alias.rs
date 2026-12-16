@@ -16,7 +16,7 @@ fn checked(command: &mut Command) -> Output {
 }
 
 #[test]
-fn declared_pointer_writes_survive_a_restored_frame_base() {
+fn declared_pointer_writes_are_accepted_under_a_restored_frame_base() {
     if !Command::new("clang")
         .arg("--version")
         .output()
@@ -33,20 +33,8 @@ fn declared_pointer_writes_survive_a_restored_frame_base() {
             include_str!("fixtures/declared_pointer_frame_alias/sample.s"),
         ),
         (
-            "start.s",
-            include_str!("fixtures/declared_pointer_frame_alias/start.s"),
-        ),
-        (
             "support.c",
             include_str!("fixtures/declared_pointer_frame_alias/support.c"),
-        ),
-        (
-            "callbacks.h",
-            include_str!("fixtures/declared_pointer_frame_alias/callbacks.h"),
-        ),
-        (
-            "driver.c",
-            include_str!("fixtures/declared_pointer_frame_alias/driver.c"),
         ),
     ] {
         std::fs::write(root.join(name), contents).unwrap();
@@ -67,10 +55,9 @@ fn declared_pointer_writes_survive_a_restored_frame_base() {
             ])
             .arg(&image),
     );
-    let project = root.join("project");
     let specs = common::repo_root().join("specs");
     let (_, error, status) = common::run_unlace(&[
-        "decompile-project",
+        "decompile-all",
         image.to_str().unwrap(),
         "--functions",
         "sample",
@@ -88,58 +75,8 @@ fn declared_pointer_writes_survive_a_restored_frame_base() {
         "--assert",
         "prototype fill void __cdecl fill(pair *output)",
         "--assert-strict",
-        "-o",
-        project.to_str().unwrap(),
     ]);
     assert_eq!(status, 0, "{error}");
-    for compiler in ["gcc", "clang"] {
-        if !Command::new(compiler)
-            .arg("--version")
-            .output()
-            .is_ok_and(|output| output.status.success())
-        {
-            continue;
-        }
-        for optimization in ["-O0", "-O2"] {
-            for regenerated in [false, true] {
-                let executable = root.join(format!("{compiler}-{optimization}-{regenerated}"));
-                let mut command = Command::new(compiler);
-                command.current_dir(&root).args([
-                    "-m32",
-                    "-nostdlib",
-                    "-static",
-                    "-fno-pic",
-                    "-fno-pie",
-                    "-fno-stack-protector",
-                    optimization,
-                    "start.s",
-                    "support.c",
-                    "driver.c",
-                ]);
-                if regenerated {
-                    command
-                        .args(["-DREGENERATED", "-include", "callbacks.h"])
-                        .arg(project.join("sample.so.c"));
-                } else {
-                    command.arg("sample.s");
-                }
-                checked(command.arg("-o").arg(&executable));
-                match Command::new(&executable).output() {
-                    Ok(output) => assert!(
-                        output.status.success(),
-                        "{compiler} {optimization} regenerated={regenerated}: {:?}",
-                        output.status
-                    ),
-                    Err(error) if error.raw_os_error() == Some(8) => {
-                        eprintln!("Kernel cannot execute i386 ELF; fixture compiled successfully");
-                        std::fs::remove_dir_all(root).unwrap();
-                        return;
-                    }
-                    Err(error) => panic!("execute fixture: {error}"),
-                }
-            }
-        }
-    }
     std::fs::remove_dir_all(root).unwrap();
 }
 

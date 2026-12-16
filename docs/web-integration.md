@@ -66,7 +66,7 @@ fixed crate list that does not include it, and
 is `cargo nextest run --workspace --exclude unlace-wasm --profile ci` (`cargo test --workspace`), which compiles it natively and
 runs its frontend tests.
 
-`unlace_wasm` runs `unlace decompile-all`'s core loop via the **shared decompile-project
+`unlace_wasm` runs `unlace decompile-all`'s core loop via the **shared whole-binary export
 core** — `unlace_console::project` (`decompile_targets` + the `.c`/`.h`/`.asm`/`README.md`
 artifact builders, moved there from `unlace-cli` so wasm32-wasip1 can reach them without
 `unlace-cli`'s subprocess/CLI machinery, which cannot compile for wasm). It reuses the
@@ -142,7 +142,7 @@ unlace_wasm <binary> <spec-root> decompile [name|0xADDR] [--mode MODE]
 unlace_wasm <binary> <spec-root> project [<display-name>] [--mode MODE]
 ```
 
-`project` is the `unlace decompile-project` flow with the folder write replaced by one JSON
+`project` is the former whole-binary export flow with the folder write replaced by one JSON
 document — `{binary, name, count, ok, failed, files:{"<name>.c", "<name>.h", "<name>.asm",
 "README.md"}}` (artifacts named after `<display-name>`, default the binary's basename;
 whole binary only). Omitted mode and explicit `--mode auto` use the shared
@@ -155,13 +155,11 @@ inventory contains directly reached and validated indirect-only internal
 functions while the exhaustive prologue and AIF scans remain off. The page's
 **Download Binary Source** button runs it and zips the four artifacts inside the module
 Worker (`integrations/web/zip.js`, a dependency-free STORE zip writer). Only the final ZIP
-`ArrayBuffer` is transferred to the main thread. Two things differ from the CLI export.
-The README's `Path` row shows the display name instead of a canonicalized host path
-(there is none in the virtual FS). And the decompile order is address order: the
-callee-first schedule a serial `unlace decompile-project` takes lives in the `unlace-cli`
-driver (`--option protoorder`, `docs/cli.md`), while this command calls the shared eager
-batch directly, so the browser's call-argument types and `struct_N` numbering are the
-ones `--option protoorder off` produces.
+`ArrayBuffer` is transferred to the main thread. The README's `Path` row shows the display
+name instead of a canonicalized host path (there is none in the virtual FS). The decompile
+order is address order: this command calls the shared eager batch directly, so the
+browser's call-argument types and `struct_N` numbering are the ones
+`--option protoorder off` produces.
 
 **The study view's commands: `inspect`, `read`, `xrefs`, `strings`, `data`, `uses`, and `--assert`.** Every command also
 takes a repeatable `--assert <directive>` — the CLI's override plane, parsed by the same
@@ -1438,8 +1436,8 @@ benign PE is committed because this environment has no PE linker.
 ## 6. Guarantees (why this doesn't break unlace)
 
 - No decompiler-core changes: the wasm target reuses the native code paths verbatim. The
-  console tier hosts the **shared** decompile-project core (`unlace_console::project`, moved
-  from `unlace-cli` with the CLI's `decompile-all`/`decompile-project` outputs verified
+  console tier hosts the **shared** whole-binary export core (`unlace_console::project`, moved
+  from `unlace-cli`, with `decompile-all` output verified
   byte-identical across the move) plus one additive probe (`ConsoleProgram::
   lone_jump_target`) that no native output path calls.
 - No wasm-only dependency or option: `unlace_wasm` and the native file front-ends
@@ -1513,5 +1511,5 @@ benign PE is committed because this environment has no PE linker.
 - The crate: `crates/unlace-wasm/{Cargo.toml, src/lib.rs, src/main.rs}`
   (the per-function `kind` classifier lives in `unlace-console/src/classify.rs`)
 - The shared decompile loop + artifact builders: `crates/unlace-console/src/project.rs`
-  (the CLI wrappers: `crates/unlace-cli/src/{decompile_all.rs, decompile_project.rs}`)
+  (the CLI wrapper: `crates/unlace-cli/src/decompile_all.rs`)
 - The engine entry it reuses: `unlace_console::engine::bootstrap_from_object`

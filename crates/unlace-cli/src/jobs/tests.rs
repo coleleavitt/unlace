@@ -300,7 +300,7 @@ fn result_frames_round_trip_byte_exactly() {
     assert_eq!(
         decoded[0].callee_hints,
         vec![0x401200, 0x401340, 0xffff_ffff_ffff_fff0],
-        "the --stream scheduler's frontier has to survive the wire"
+        "the scheduler's frontier has to survive the wire"
     );
     assert!(decoded[1].callee_hints.is_empty());
 }
@@ -484,8 +484,7 @@ fn a_malformed_warnings_block_does_not_cross_the_worker_boundary() {
     }
 }
 
-/// The dynamic source is the only thing `--stream` changes about the pool:
-/// every chunk it hands out is served once, and a drained source ends the
+/// The dynamic source: every chunk it hands out is served once, and a drained source ends the
 /// thread's loop.
 #[test]
 fn a_chunk_source_is_drained_exactly_once() {
@@ -1001,7 +1000,7 @@ fn the_anomaly_lines_separate_recovered_from_lost() {
     let mixed = anomaly_lines(
         (1, 3),
         10,
-        STREAM_TAG,
+        JOBS_TAG,
         Retries {
             recovered: 18,
             failed_alone: 2,
@@ -1009,8 +1008,8 @@ fn the_anomaly_lines_separate_recovered_from_lost() {
     );
     assert_eq!(mixed.len(), 3, "{mixed:?}");
     assert!(mixed[0].contains("1 function(s) hit the 10s per-function watchdog"));
-    assert!(mixed[1].starts_with("[unlace --stream] 18 function(s)"));
-    assert!(mixed[2].starts_with("[unlace --stream] warning: 3 function(s) have no result"));
+    assert!(mixed[1].starts_with("[unlace --jobs] 18 function(s)"));
+    assert!(mixed[2].starts_with("[unlace --jobs] warning: 3 function(s) have no result"));
     assert!(mixed[2].contains(" 2 of them failed again when re-run on their own."));
 
     let unretried = anomaly_lines((0, 5), 0, JOBS_TAG, none);
@@ -1081,7 +1080,6 @@ pub(super) fn cfg(max_fn_seconds: u64, load_seconds: f64) -> PoolConfig<'static>
         want_storage: false,
         want_tokens: false,
         want_ctree: false,
-        want_types: false,
         want_callee_hints: false,
         want_pointer_arguments: false,
         max_fn_seconds,
@@ -1100,8 +1098,7 @@ pub(super) fn cfg(max_fn_seconds: u64, load_seconds: f64) -> PoolConfig<'static>
     }
 }
 
-/// A pool that runs its workers with `structsynth off` (the `--stream` one)
-/// says why it has no `struct_N`, and stays quiet where the run had turned
+/// A pool that runs its workers with `structsynth off` says why it has no `struct_N`, and stays quiet where the run had turned
 /// synthesis off itself.
 #[test]
 fn structsynth_shard_note_for_every_run_that_would_synthesize() {
@@ -1110,11 +1107,6 @@ fn structsynth_shard_note_for_every_run_that_would_synthesize() {
         note.starts_with("[unlace --jobs] note: structsynth is off"),
         "{note}"
     );
-    let project = PoolConfig {
-        want_types: true,
-        ..cfg(0, 0.0)
-    };
-    assert!(structsynth_shard_note(&project, STREAM_TAG).is_some());
     let off = [("structsynth".to_string(), "off".to_string())];
     let turned_off = PoolConfig {
         options: &off,
@@ -1286,55 +1278,6 @@ fn expensive_functions_go_first_and_alone_cheap_ones_batch() {
     let fixed = plan_chunks(&targets, Some(7), 16);
     assert!(fixed[..fixed.len() - 1].iter().all(|c| c.len() == 7));
     assert!(whales.contains(&fixed[0][0]));
-}
-
-/// The `.h` merge only claims identity when one shard holds every
-/// definition; when none does it still declares everything once, and says
-/// so.
-#[test]
-fn the_type_block_is_the_shard_that_holds_them_all_or_their_union() {
-    let a = "typedef struct s s;\n\nstruct s {\n    int x;\n};\n".to_string();
-    assert_eq!(merge_type_definitions(&[a.clone(), a.clone()], JOBS_TAG), a);
-    assert_eq!(merge_type_definitions(&[], JOBS_TAG), "");
-    assert_eq!(
-        merge_type_definitions(std::slice::from_ref(&a), JOBS_TAG),
-        a
-    );
-
-    // A worker's block without its structures holds nothing the full one
-    // lacks, wherever it comes.
-    let full =
-        "typedef struct s s;\ntypedef struct struct_0 struct_0;\n\nstruct s {\n    int x;\n};\n\n\
-                    struct struct_0 {\n    int x;\n};\n"
-            .to_string();
-    assert_eq!(
-        merge_type_definitions(&[a.clone(), full.clone()], JOBS_TAG),
-        full
-    );
-    assert_eq!(
-        merge_type_definitions(&[full.clone(), a.clone(), String::new()], JOBS_TAG),
-        full
-    );
-
-    // Two blocks that each hold a type the other does not.
-    let t = "typedef struct t t;\n\nstruct t {\n    int x;\n};\n".to_string();
-    let merged = merge_type_definitions(&[full.clone(), t], JOBS_TAG);
-    assert_eq!(
-        merged,
-        format!("{full}typedef struct t t;\n\nstruct t {{\n    int x;\n}};\n"),
-        "one blank line before a spaced definition, none repeated"
-    );
-    for item in [
-        "struct s {\n    int x;\n};",
-        "struct t {\n    int x;\n};",
-        "struct struct_0 {\n    int x;\n};",
-    ] {
-        assert_eq!(
-            merged.matches(item).count(),
-            1,
-            "{item} must appear exactly once"
-        );
-    }
 }
 
 /// The parent's own decode lanes must not price its workers. Measured on a

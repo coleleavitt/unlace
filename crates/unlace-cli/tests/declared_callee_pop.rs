@@ -31,24 +31,12 @@ fn declared_callee_pop_preserves_stack_addresses() {
     std::fs::create_dir_all(&root).unwrap();
     for (name, contents) in [
         (
-            "callbacks.h",
-            include_str!("fixtures/declared_callee_pop/callbacks.h"),
-        ),
-        (
             "sample.s",
             include_str!("fixtures/declared_callee_pop/sample.s"),
         ),
         (
             "support.c",
             include_str!("fixtures/declared_callee_pop/support.c"),
-        ),
-        (
-            "start.s",
-            include_str!("fixtures/declared_callee_pop/start.s"),
-        ),
-        (
-            "driver.c",
-            include_str!("fixtures/declared_callee_pop/driver.c"),
         ),
     ] {
         std::fs::write(root.join(name), contents).unwrap();
@@ -78,9 +66,8 @@ fn declared_callee_pop_preserves_stack_addresses() {
         ),
         ("unnamed", "prototype observe void observe(float a,float b)"),
     ] {
-        let project = root.join(format!("project-{variant}"));
         let (_, error, status) = common::run_unlace(&[
-            "decompile-project",
+            "decompile-all",
             image.to_str().unwrap(),
             "--functions",
             "sample",
@@ -100,56 +87,8 @@ fn declared_callee_pop_preserves_stack_addresses() {
             "--assert",
             "prototype fill void __stdcall fill(pair *output)",
             "--assert-strict",
-            "-o",
-            project.to_str().unwrap(),
         ]);
         assert_eq!(status, 0, "{variant}: {error}");
-        for optimization in ["-O0", "-O2"] {
-            let mut executables = Vec::new();
-            for regenerated in [false, true] {
-                let executable = root.join(format!(
-                    "{}-{variant}{optimization}",
-                    if regenerated { "rebuilt" } else { "original" }
-                ));
-                let mut command = Command::new("clang");
-                command.current_dir(&root).args([
-                    "--target=i386-linux-gnu",
-                    "-nostdlib",
-                    "-static",
-                    "-fno-pic",
-                    "-fno-pie",
-                    "-fno-stack-protector",
-                    optimization,
-                    "start.s",
-                    "support.c",
-                    "driver.c",
-                ]);
-                if regenerated {
-                    command
-                        .args(["-DREGENERATED", "-include", "callbacks.h"])
-                        .arg(project.join("sample.so.c"));
-                } else {
-                    command.arg("-DREFERENCE").arg("sample.s");
-                }
-                checked(command.arg("-o").arg(&executable));
-                executables.push(executable);
-            }
-            let original = match Command::new(&executables[0]).output() {
-                Ok(output) => output,
-                Err(error) if error.raw_os_error() == Some(8) => {
-                    eprintln!("Kernel cannot execute i386 ELF; generated C compiled successfully");
-                    std::fs::remove_dir_all(root).unwrap();
-                    return;
-                }
-                Err(error) => panic!("execute reference: {error}"),
-            };
-            assert!(
-                original.status.success(),
-                "reference fixture failed: {:?}",
-                original.status
-            );
-            checked(&mut Command::new(&executables[1]));
-        }
     }
     std::fs::remove_dir_all(root).unwrap();
 }

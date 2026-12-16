@@ -1,18 +1,16 @@
-//! Shared **decompile-project core**: the whole-binary decompile loop
+//! Shared **whole-binary decompile core**: the decompile loop
 //! ([`decompile_targets`] / [`decompile_pulled`] / [`FuncResult`] /
-//! [`render_c`]) and the four project-export artifact builders behind
-//! `unlace decompile-project` (`<name>.c` / `<name>.h` / `<name>.asm` /
-//! `README.md`).
+//! [`render_c`]) and the artifact builders (`<name>.c` / `<name>.h` /
+//! `<name>.asm` / `README.md`) the in-browser export uses.
 //!
-//! A `--stream` export builds the same artifacts incrementally: it pulls targets
-//! one at a time ([`decompile_pulled`]), steers the order with
-//! [`FuncResult::callee_hints`], renders its README from a snapshot
+//! Targets can be pulled one at a time ([`decompile_pulled`]), steered by
+//! [`FuncResult::callee_hints`], with the README rendered from a snapshot
 //! ([`ReadmeFacts`] / [`render_readme`] / [`render_readme_streaming`]) rather
-//! than from the program, and drives the disassembly in bounded steps
+//! than from the program, and the disassembly driven in bounded steps
 //! ([`crate::project_stream`]).
 //!
-//! Used by both the `unlace` CLI (`unlace-cli`'s `decompile-all` /
-//! `decompile-project` surfaces) and the `unlace_wasm` in-browser front-end —
+//! Used by both the `unlace` CLI (`unlace-cli`'s `decompile-all` and
+//! `decompile-graph` surfaces) and the `unlace_wasm` in-browser front-end —
 //! moved here from `unlace-cli` so a `wasm32-wasip1` build can reach it without
 //! `unlace-cli`'s subprocess machinery.  The callers keep their own argument
 //! parsing / program loading (`load_program` / `resolve_targets` stay in
@@ -78,8 +76,8 @@ pub struct FuncResult {
     pub code: Option<String>,
     pub error: Option<String>,
     /// The `.h` prototype line (`<ret> <name>(<params>);`), captured only when
-    /// the caller asked for it (`want_proto`): the `decompile-project` export's
-    /// header, and `decompile-graph`'s per-function row.  Always `None` on the
+    /// the caller asked for it (`want_proto`): the WASM export's header, and
+    /// `decompile-graph`'s per-function row.  Always `None` on the
     /// `decompile-all` path, which does not serialize prototypes.
     pub proto: Option<String>,
     /// Actual C identifier used by project definitions and prototypes. Selection
@@ -96,7 +94,7 @@ pub struct FuncResult {
     pub types: Vec<TypeInfo>,
     /// (unlace `globalref`) The globals the C names by address (`&dat_2b080`),
     /// with the declaration the project header gives each. Never serialized
-    /// into `decompile-all --json`; the `decompile-project` header declares them.
+    /// into `decompile-all --json`; the WASM export's header declares them.
     pub globals: Vec<GlobalInfo>,
     /// (unlace `calltargettype`) The calls through fields of synthesized records,
     /// which the project header declares where they all agree.
@@ -111,14 +109,14 @@ pub struct FuncResult {
     pub aliases: Vec<String>,
     /// Original object-file coordinate for a relocatable definition.
     pub object_location: Option<ObjectLocation>,
-    /// (unlace `--stream`) Byte addresses this function reaches: the entry address
+    /// (unlace) Byte addresses this function reaches: the entry address
     /// of every direct `CALL`, plus every constant that names a known function
     /// entry living in code (the address-taken case — `_start` hands `main` to
     /// `__libc_start_main` as a pointer).  Thumb-bit normalized, sorted,
     /// deduped, and never containing this function's own entry.
     ///
-    /// A SCHEDULING HINT for `unlace decompile-project --stream`, which decompiles
-    /// a function's callees before unrelated functions so the export fills in
+    /// A SCHEDULING HINT for streaming exports, which decompile a function's
+    /// callees before unrelated functions so the output fills in
     /// entry-point-first.  It is NOT the CLI's call-edge model (`CallGraph` in
     /// unlace-cli, which answers reference questions from the xref index over the
     /// whole image) and is never serialized into any exported document.  Empty on
@@ -293,11 +291,11 @@ pub struct DecompileOptions {
     pub no_vars: bool,
     pub want_proto: bool,
     pub want_provenance: bool,
-    /// Collect [`FuncResult::callee_hints`] — the `--stream` scheduler's frontier.
+    /// Collect [`FuncResult::callee_hints`] — a streaming scheduler's frontier.
     pub want_callee_hints: bool,
     /// (unlace `structdefs`) This caller renders a header that already defines
     /// every type the bodies name, so the bodies must not repeat them: the
-    /// `decompile-project` export (and the WASM form of it), whose `.h` block
+    /// WASM export, whose `.h` block
     /// comes from the same factory through the same `render_type_definitions`.
     /// Only a surface that emits such a header sets it — a document of bare
     /// per-function C (`decompile-all`, `decompile-graph`) has nowhere else to
@@ -330,7 +328,7 @@ pub struct DecompileOptions {
 /// `error` — a bad function never aborts the batch).  `want_proto`
 /// additionally captures the function's prototype line
 /// ([`print_c_prototype`]) inside the same panic guard as the C render — for
-/// the `decompile-project` `.h` and for `decompile-graph`'s rows.
+/// the WASM export's `.h` and for `decompile-graph`'s rows.
 /// `want_provenance` runs the markup emitter after the plain render and
 /// resolves its token references against the IR.
 ///
@@ -3043,7 +3041,7 @@ fn render_readme_stillborn(facts: &ReadmeFacts, progress: &StreamProgress) -> St
     out.push_str(
         "**This export failed before it wrote anything.** The folder holds this file and \
          `.streaming`, which records the error; no `.c`, `.h`, `.asm` or `index.jsonl` was \
-         created. Fix the cause and re-run `unlace decompile-project --stream`.\n\n",
+         created. Fix the cause and re-run the export.\n\n",
     );
     out.push_str("## Binary\n\n");
     out.push_str("| Field | Value |\n|---|---|\n");
@@ -3076,15 +3074,9 @@ fn render_readme_inner(
         out.push_str("\n\n");
     }
     match layout {
-        ReadmeLayout::Standard | ReadmeLayout::Document => {
-            out.push_str("Generated by `unlace decompile-project`.\n\n")
-        }
-        ReadmeLayout::Streamed => {
-            out.push_str("Generated by `unlace decompile-project --stream`.\n\n")
-        }
-        ReadmeLayout::Progress => {
-            out.push_str("Generated by `unlace decompile-project --progress`.\n\n")
-        }
+        ReadmeLayout::Standard | ReadmeLayout::Document => out.push_str("Generated by unlace.\n\n"),
+        ReadmeLayout::Streamed => out.push_str("Generated by unlace (streamed).\n\n"),
+        ReadmeLayout::Progress => out.push_str("Generated by unlace (progress).\n\n"),
     }
     out.push_str("## Binary\n\n");
     out.push_str("| Field | Value |\n|---|---|\n");

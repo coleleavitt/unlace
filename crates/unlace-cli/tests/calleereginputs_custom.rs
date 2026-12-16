@@ -191,26 +191,19 @@ fn off_is_unchanged_by_the_custom_extension() {
 fn custom_surfaces_agree_or_say_why_not() {
     let fixture = common::fixture("calleeregcustom_pe_i386.exe");
 
-    // The serial project export prints the parameter in the `.c` and the `.h`.
-    let dir = common::scratch_file("calleeregcustom", "unlace");
-    let dir = dir.to_str().unwrap();
-    let (_, stderr, ok) = run(&[
-        "decompile-project",
+    // The whole-binary run prints the parameter in the callee and passes it at the call.
+    let (c, stderr, ok) = run(&[
+        "decompile-all",
         &fixture,
-        "-o",
-        dir,
         "--option",
         "calleereginputs",
         "custom",
     ]);
-    assert!(ok, "decompile-project failed:\n{stderr}");
-    let c = std::fs::read_to_string(format!("{dir}/calleeregcustom_pe_i386.exe.c")).unwrap();
-    let h = std::fs::read_to_string(format!("{dir}/calleeregcustom_pe_i386.exe.h")).unwrap();
+    assert!(ok, "decompile-all failed:\n{stderr}");
     assert!(
         c.contains("int sub_401000(int a0)") && c.contains("sub_401000(4,1,2,3,4)"),
-        "project .c:\n{c}"
+        "whole-binary C:\n{c}"
     );
-    assert!(h.contains("int sub_401000(int a0);"), "project .h:\n{h}");
 
     // A narrowed run is not the whole-binary decision: neither side changes, and
     // the run says so.
@@ -252,22 +245,5 @@ fn custom_surfaces_agree_or_say_why_not() {
     assert!(
         !ok && stderr.contains("calleereginputs custom and --jobs are exclusive"),
         "--jobs:\n{stderr}"
-    );
-
-    // A streamed export prints in decompile order and warns that `custom` is inert.
-    let stream = common::scratch_file("calleeregcustom-stream", "unlace");
-    let (_, stderr, ok) = run(&[
-        "decompile-project",
-        &fixture,
-        "-o",
-        stream.to_str().unwrap(),
-        "--stream",
-        "--option",
-        "calleereginputs",
-        "custom",
-    ]);
-    assert!(
-        ok && stderr.contains("calleereginputs custom has no effect"),
-        "--stream:\n{stderr}"
     );
 }

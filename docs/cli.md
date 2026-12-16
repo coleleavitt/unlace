@@ -229,8 +229,7 @@ auto|reliable|aggressive|fast` applies an option preset (`docs/modes.md`).
 For an AArch64 target (any compiler spec with `<prefersplit>`), a single-function
 decompile also bootstraps its direct callees' recovered parameter types — at most
 32, no recursion, types only — so a split-register argument takes the callee's
-type; `--option protoorder off` disables it. Batch, `--jobs`, and
-`decompile-project` keep their own documented schedules.
+type; `--option protoorder off` disables it. Batch and `--jobs` keep their own documented schedules.
 `--max-fn-memory MiB` stops the decompile once `decomp_dbg` holds more than MiB
 resident and the function has added 64 MiB (see *Per-function memory limit*
 under `decompile-all`, including its cgroup default) and reports `per-function
@@ -455,8 +454,7 @@ whole; if a function really starts there, `--define-function <addr>` makes it an
 entry and the note goes away. The exit status is unchanged. It is the address
 the selection resolves to that is checked, so the fragment's own name (`unlace
 decompile ./unlace_repro.exe sub_140001040`), a Thumb address carrying its mode bit
-and an object's `.text+0xOFF` answer the same way, and so do `decompile-all` and
-`decompile-project` for each target selected by `--addr` or `--functions` — one
+and an object's `.text+0xOFF` answer the same way, and so does `decompile-all` for each target selected by `--addr` or `--functions` — one
 note per record. With `--json` the record of such a
 target carries it as `interior_to`: `{name,address,address_hex,offset}`. No other
 record has the key, so every other document is byte-for-byte what it was.
@@ -525,8 +523,8 @@ outside the declared extent is a tail call on its taken path. Unknown targets
 and mid-function addresses still clip and warn, so that comment is the signal
 to review the range.
 
-A declaration also survives the whole-binary filter. Unfiltered `decompile-all`,
-`decompile-project` and the browser inventory decompile only entries inside a
+A declaration also survives the whole-binary filter. Unfiltered `decompile-all`
+and the browser inventory decompile only entries inside a
 section flagged executable, which is a guess a packer defeats simply by not
 setting the bit — a NEOLite-packed PE flags all six of its sections
 `INITIALIZED_DATA|READ|WRITE`, `.text` included. There `unlace functions` listed the
@@ -546,7 +544,7 @@ section .NEOpack, which the image does not flag executable -- pass
 The `@file` form is the durable one: one declaration per line, `#` comments and
 blank lines skipped. unlace does not write boundaries back into the image, so the file
 is the artifact — generate it, diff it, and pass it to every invocation. The flag is
-accepted by `decompile`, `decompile-all`, `functions`, `decompile-project`,
+accepted by `decompile`, `decompile-all`, `functions`,
 `decompile-graph`, `disassemble`, `read` and `raw-pcode`; a declaration is applied
 after analysis has had its say, so it overrides discovery rather than competing with
 it. The console spelling, for a hand-driven `decomp_dbg` session, is
@@ -561,7 +559,7 @@ given), and one that is not wholly mapped gets one `warning:` on stderr from eve
 command above. A segment the image declares inaccessible, such as a Mach-O
 `__PAGEZERO`, counts as unmapped here even though `read` lists it as zero fill. The `--json` documents of `functions`, `decompile`, `decompile-all`,
 `disassemble`, `read` and `raw-pcode` also carry the sentence in a top-level
-`notes` array (`decompile-project` and `decompile-graph` say it on stderr only), and
+`notes` array (`decompile-graph` say it on stderr only), and
 the entry's record in `functions` and `decompile-all` carries a `declared` object:
 
 ```console
@@ -851,7 +849,7 @@ nothing — a prototype does not rename the function (`name` renames a local).
 The `function` directive does: add `--assert 'function 0x1400055e0=sha256'` and
 the function is `sha256` everywhere, its old name kept as an alias (`unlace
 decompile` prints the new name when you select the function by it; the
-in-process surfaces — `decompile-all`, `decompile-project`, the browser — print
+in-process surfaces — `decompile-all`, the browser — print
 it however you selected it).
 The console spelling is `map prototype <func> <C declaration>`, which is why
 `<func>` survives into a hand-driven `decomp_dbg` session too; `parse line
@@ -1074,8 +1072,7 @@ reverse leaves the second naming a symbol the first renamed away. `name` and
 `type` name a *local*, which does not exist until the function has been decompiled
 once, so unlace decompiles it twice — but only when such a directive is present, so
 nothing else pays for it. A directive that names no function binds to the function
-being decompiled; on a run that decompiles more than one (`decompile-all`,
-`decompile-project`) it is rejected rather than applied to every function that
+being decompiled; on a run that decompiles more than one (`decompile-all`) it is rejected rather than applied to every function that
 happens to have a `v2`, so qualify it:
 
 ```bash
@@ -1164,7 +1161,7 @@ EOF
 unlace decompile ./a.out sub_401200 --json --assert @overrides.unlace
 ```
 
-Accepted by `decompile`, `decompile-all`, `decompile-project` and `functions`.
+Accepted by `decompile`, `decompile-all` and `functions`.
 The console spellings, for a hand-driven `decomp_dbg` session, are the commands in
 the table's second column.
 
@@ -1331,8 +1328,7 @@ record (`0` on a C render). The run still exits `0` with a `null` `error` — th
 body either side of the marker is a translation, so this is a fidelity warning,
 not a failed run. `--language c` spells the jump as a real `goto`; a P8
 structuring option (`unlace catalog`) can remove it instead. `--language` also works on
-`decompile-all`; `decompile-project` is C-only -- it never auto-selects, and errors on an
-explicit non-C language -- and the Ghidra front-end pins its markup document to
+`decompile-all`, and the Ghidra front-end pins its markup document to
 C. The browser decompiler carries the same three choices in its **Language**
 control. See `docs/spec/09-emission.md` §9.6. `--language-file FILE` prints through
 a profile read from a TOML file instead
@@ -1370,7 +1366,7 @@ parser's architecture table to load under an explicit language. PE/COFF machine
 objects whose machine prefix the generic object parser does not recognize.
 
 `--isa auto|arm|thumb` is available on `decompile`, `decompile-all`,
-`decompile-project`, `decompile-graph`, `functions`, `disassemble`/`read`,
+`decompile-graph`, `functions`, `disassemble`/`read`,
 `strings`, and `xrefs`. It controls ARM32's per-address `TMode`
 context, which a language id alone cannot select. `auto` is the default: unlace
 uses ELF mapping/FUNC markers, Cortex-M metadata, and Thumb-specific PE/COFF
@@ -1476,7 +1472,7 @@ What a flavour does not change: type names, declarations and type definitions (t
 `&` and `*` as address-of and dereference, casts, calls, an or of enum constants (`A|B`),
 and anything a language's own emitters write as text (Rust's `loop`, `let` and `as`, Go's
 `func` and `:=`). Identifiers are checked against the base language's reserved words, not
-against the flavour's spellings. `decompile-project` and `decompile-graph` are C by contract
+against the flavour's spellings. `decompile-graph` are C by contract
 and refuse the flag.
 
 In a Rust flavour, `forms.goto = "c-goto"` with `keywords.goto` and `forms.label = "c-colon"`
@@ -1487,7 +1483,7 @@ print the jump Rust has no statement for as a `goto` and its target as a label l
 ### UEFI TE images
 
 UEFI TE images are recognized directly on `decompile`,
-`decompile-all`, `functions`, `disassemble`/`read`, `decompile-project`, the
+`decompile-all`, `functions`, `disassemble`/`read`, the
 interactive console, and the browser front-end, which all load through one
 dispatcher. The TE header owns the image base, entry point, and section
 mappings; `--target` may select a compatible SLEIGH language but does not
@@ -1595,7 +1591,7 @@ names another language:
 ```bash
 unlace functions GAME.EXE --json            # the entry, (0x1000+CS)*16+IP, then discovery
 unlace decompile GAME.EXE 0x2b580 --addr
-unlace decompile-project GAME.EXE -o out/
+unlace decompile-all GAME.EXE
 ```
 
 Addresses are linear real-mode addresses, `segment * 16 + offset` with the load
@@ -1624,8 +1620,8 @@ global at its linear address (`dat_3dfbe`) instead of a DS offset
 routine the startup calls with another segment in DS starts with DS unknown.
 `--option mzdgroup off` leaves DS unknown, for a program that runs functions
 with other segments in DS.
-`decompile`, `decompile-all`, `functions`, `disassemble`/`read`,
-`decompile-project` and the console support MZ input; `strings`, `xrefs`,
+`decompile`, `decompile-all`, `functions`, `disassemble`/`read`
+and the console support MZ input; `strings`, `xrefs`,
 `decompile-graph` and the graph-backed `--summary`/`--reachable-from` need an
 object-file view and refuse it with a capability error, as for a TE.
 
@@ -1673,7 +1669,7 @@ stderr and why the first one was refused:
 A module decodes only as `Wasm:LE:32:default`; `--target` with another language
 is an error. A 64-bit memory, or a memory whose minimum is above 2 GiB, is
 refused. `decompile`, `decompile-all`, `functions`, `disassemble`/`read`,
-`raw-pcode`, `decompile-project` and the console support wasm input; `strings`,
+`raw-pcode` and the console support wasm input; `strings`,
 `xrefs` and `decompile-graph` need an object-file view and refuse it with a
 capability error, as for a TE.
 
@@ -1707,8 +1703,8 @@ m68k or i386 relocations applied; SPARC and ARM relocations are not. A PEF
 function knows its TOC at entry, so its globals resolve, but not after a call
 into another fragment, where `r2` is reloaded from the stack. A relocation or
 pattern program unlace cannot follow is cut short and reported on stderr.
-`decompile`, `decompile-all`, `functions`, `disassemble`/`read`,
-`decompile-project` and the console support these inputs; `strings`, `xrefs`,
+`decompile`, `decompile-all`, `functions`, `disassemble`/`read`
+and the console support these inputs; `strings`, `xrefs`,
 `decompile-graph` and the graph-backed `--summary`/`--reachable-from` need an
 object-file view and refuse them with a capability error, as for a TE.
 
@@ -1767,7 +1763,7 @@ A function no direct call reaches and no seed names is still undiscovered;
 `--define-function` asserts it. Named `--functions`, section-relative selectors
 and `--slice` are rejected. Support covers `decompile` (text and JSON),
 `decompile-all`, `functions` (`--summary` and `--reachable-from` included),
-`decompile-project`, `decompile-graph`, `xrefs`, `strings` and `crypto` (the
+`decompile-graph`, `xrefs`, `strings` and `crypto` (the
 last three take `--raw-image --target T --base VMA --entry VMA` too). For a
 byte-addressed target the call graph, the analysis passes and the scanners
 read an ELF view of the image (`objectview`). `disassemble`/`read` take no
@@ -1800,7 +1796,7 @@ be quoted too, as the DOS target needs: `load raw "x86:LE:16:Real Mode:default"
 
 **Load and analysis failures (DIV-90).** `unlace decompile` runs the engine in a
 subprocess, so it recovers *why* a run failed from the console transcript — and
-reports it in the same words `decompile-all` / `functions` / `decompile-project`
+reports it in the same words `decompile-all` / `functions`
 use, so one failure reads identically from all four commands:
 
 - **the binary could not be loaded** — `error: could not build an architecture
@@ -1820,7 +1816,7 @@ use, so one failure reads identically from all four commands:
 The abort itself is not fatal to the console session (`decomp_dbg` prints
 `Skipping <fn>: <reason>` and keeps going, so datatest `<stringmatch>` rules
 still evaluate); the CLI is what turns it into a non-zero exit.
-`decompile-all` / `decompile-project` / the WASM front-end are unaffected: a
+`decompile-all` / the WASM front-end are unaffected: a
 failed function stays a per-function `error` record and never aborts the batch
 (its text now carries the real panic message instead of `panic with non-string
 payload`).
@@ -1828,7 +1824,7 @@ payload`).
 ### Raw Cortex-M dumps and firmware containers
 
 A headerless Cortex-M flash dump needs none of `--target`, `--base`, `--isa`
-or `--entry`. Before `decompile`, `decompile-all`, `decompile-project` and
+or `--entry`. Before `decompile`, `decompile-all` and
 `functions` parse their arguments, the binary (the first argument) is probed
 for a Cortex-M vector table (`unlace_analysis::loader::firmware::cortexm`): an
 initial stack pointer in SRAM, Thumb handler pointers into the Code region, and
@@ -2024,7 +2020,7 @@ the run from 1,036 decompiled functions to 307 — **5,943,701 bytes / 11.5 s do
 to 876,577 bytes / 2.5 s**, with the answer still inside it. Adding `--min-size
 256 --sort size --limit 10` brings it to 115,667 bytes / 1.8 s.
 
-Buffered `decompile-all`, `decompile-project` and `decompile-graph` make scalar address arguments
+Buffered `decompile-all` and `decompile-graph` make scalar address arguments
 compatible with character-pointer parameters declared by other successful
 functions in the same output. This conversion adds a cast without narrowing
 the local variable. It also applies to filtered selections, `--jobs`, and
@@ -2098,31 +2094,12 @@ its output can differ from the serial run's (see the `--jobs` contract below).
 Windows, decided over every caller and callee of the image) rides the same
 whole-binary run: it is refused alongside `--jobs N`, a narrowed or
 single-function run says on stderr that it decides nothing, and
-`decompile-project --stream` and `decompile-graph` warn that it has no effect.
+`decompile-graph` warns that it has no effect.
 
-`decompile-project` takes the same order, under the same conditions. It has to:
-both surfaces keep a `structsynth` ledger, which numbers `struct_N` in the order
-the program is visited in, so an export that kept its own address-order schedule
-put a different record under the same name — on coreutils `du` -O2, 29 of the 30
-synthesized names meant something else in the exported header than they did in
-`decompile-all --json`. `--option protoorder off` gives both surfaces the old
-schedule. A streamed export (`--stream`) writes its `.c` in decompile order as
-each function finishes and `decompile-graph` decompiles one function per row, so
-neither takes the order; both produce the option-off output and say so on stderr
-when it is asked for explicitly, rather than accepting it silently.
-
-`decompile-project --per-file` writes one file per function instead of the four
-whole-program artifacts: `functions/<addr:08x>_<name>.c` (the `decompile-all`
-rendering, or a `/* FAILED: ... */` stub) and `manifest.toml`, with one `[[function]]`
-table per function listing `addr` (a `"0x..."` string), `name`, `file` and `status`
-(`ok` or `failed`). Each file is written
-as its function lands, so an interrupted export keeps the functions it finished. A
-rerun reads the manifest and decompiles only the functions that are not complete on
-disk: a missing or empty file, a failed stub and a function recorded as `failed` are
-decompiled again. Because struct synthesis and callee-first typing see only the
-functions a run decompiles, a resumed run can name a `struct_N` or type a call
-differently from a single full run; the `.h`, `.asm` and README are not written in
-this mode. `--stream`, `--progress` and `--assert` are rejected with it.
+`--option protoorder off` restores the old schedule. `decompile-graph` decompiles one
+function per row, so it does not take the order; it produces the option-off output and
+says so on stderr when the option is asked for explicitly, rather than accepting it
+silently.
 
 ### `--option calleevote` — what every caller passes (on by default)
 
@@ -2158,7 +2135,7 @@ unlace decompile-all ./calleevote_x86_64 | grep peek_used                       
 
 `types` states only the callers' types; `off` restores the one-way run. Like
 `protoorder` it needs the callee-first pass, so it is inert on `unlace decompile`,
-a narrowed or `--jobs` run, `decompile-project --stream` and under
+a narrowed or `--jobs` run, and under
 `--option protoorder off`.
 `UNLACE_CALLEEVOTE_TRACE=1` prints each decision and its reason.
 
@@ -2209,7 +2186,7 @@ DWARF gives it; `--json` exports it with empty `line_numbers` and `addresses`.
 
 Only an x86-64 image qualifies, for the reason `calleevote` gives. Like
 `protoorder` it needs the callee-first pass, so it is inert on `unlace decompile`,
-a narrowed run, `decompile-project --stream`, under `--option protoorder off`,
+a narrowed run, under `--option protoorder off`,
 and on a `--jobs N` run that does not name it; naming it alongside `--jobs N` is
 refused. `UNLACE_CALLBACKTYPE_TRACE=1` prints each park or refusal and its reason.
 
@@ -2420,7 +2397,7 @@ function application uses the in-process engine for text and JSON and rejects
   The PE walk does not insist on the `MZ` magic, so an image whose DOS header
   was damaged is still named even though it does not load. Every other
   subcommand that takes a binary (`decompile`, `decompile-all`,
-  `decompile-project`, `decompile-graph`, `map`, `functions`, `disassemble`, `read`,
+  `decompile-graph`, `map`, `functions`, `disassemble`, `read`,
   `xrefs`, `strings`) prints each *actionable* row as one line on stderr before
   it runs, so a `--json` stdout stays the document:
 
@@ -2846,7 +2823,7 @@ unlace decompile ./sample sum_to --json --ctree
 
 `types` is the layout side of the same record: one object per composite, enum or
 typedef the function's C names, carrying its name, its definition text (the same
-line(s) the `decompile-project` header gives it) and its size. It is present
+line(s) the printer gives it) and its size. It is present
 unless `--omit types` and is empty unless `--option structdefs on` — the array and the
 definitions that option prints above the function are one decision. `size` is
 the size the type is held at, which an opaque shell has too (a `libctypes`
@@ -2985,7 +2962,7 @@ Behaviors specific to `decompile-all`:
   so generated names can resolve. Explicitly spelling `--option fast_funcdisc
   on` opts an address run back in. A later explicit `--option` always wins.
 - **Per-function watchdog** — `--max-fn-seconds N` (`0` disables): an
-  unfiltered `decompile-all`/`decompile-project` run in the resolved `fast`
+  unfiltered `decompile-all` run in the resolved `fast`
   preset defaults to 10 seconds per function. On native, selected-function runs
   and the other presets retain 120 seconds; an explicit value always wins. WASM
   arms only the fast whole-binary 10-second policy and leaves its other commands
@@ -3018,7 +2995,7 @@ Behaviors specific to `decompile-all`:
   `--raw` and `--regions` follow it after the shell, unbudgeted.
 
 - **Per-function memory limit** — `--max-fn-memory MiB` (`0` disables) on
-  `decompile-all`, `decompile-project`, `decompile-graph` and `unlace decompile`.
+  `decompile-all`, `decompile-graph` and `unlace decompile`.
   A function is stopped once the process decompiling it holds more than MiB
   resident AND the function itself has added at least 64 MiB since it began;
   it is cut off at the same cooperative probes as the watchdog and recorded as
@@ -3086,7 +3063,7 @@ Behaviors specific to `decompile-all`:
   loop is ~96% of a whole-binary run's wall clock and the engine is
   single-threaded, so `--jobs N` spreads it over `N` copies of the `unlace` binary.
   `--jobs 1` is the default and is today's in-process path, byte for byte. Also
-  on `decompile-project` and `decompile-graph`; `--jobs-chunk N` fixes the
+  on `decompile-graph`; `--jobs-chunk N` fixes the
   functions per scheduling unit and `--jobs-full-load` makes each worker run its
   own whole-binary discovery instead of taking the parent's inventory.
 
@@ -3099,20 +3076,13 @@ Behaviors specific to `decompile-all`:
     output order, but every target owns a slot and results are merged
     positionally, so the document is identical to `--jobs 1`, synthesized
     structures included (below), whatever order the workers finish in. On
-    `decompile-all` and `decompile-project` that holds with `--option
+    `decompile-all` that holds with `--option
     protoorder off` on both runs: a worker cannot see another worker's callees,
     so the pool does not take the callee-first order (the next bullets). The
     concrete `--mode`, every resolved `--option` and the watchdog budget are
     settled once by the parent and passed to every worker.
-    `decompile-project --stream` is the one surface where the schedule *is*
-    observable, and only in the order of the `.c` (`--progress` reports on a
-    non-stream export instead). A streamed export writes each
-    function as it finishes, so under `--jobs N` the interleaving is worker
-    completion order and is not reproducible run to run. The set of functions,
-    the prototypes and the disassembly are what the same selection produces
-    serially; `index.jsonl` indexes the order the run happened to take.
   - **It is the serial answer with `--option protoorder off`.** A serial
-    `decompile-all` or `decompile-project` decompiles callees first by default
+    `decompile-all` decompiles callees first by default
     and types call arguments from what each callee recovered; a pool worker
     cannot see another worker's callees, so the pool does not. The same batch
     decides which globals and tables are arrays (`elemptr`): a global is
@@ -3145,8 +3115,8 @@ Behaviors specific to `decompile-all`:
     [unlace --jobs] structsynth: 106 function(s) with synthesized structures named as --jobs 1 --option protoorder off names them: 100 renamed, 10 decompile(s) again
     ```
 
-    The line names the serial run it replayed: on `decompile-all` and
-    `decompile-project` that is the one without the callee-first order, and on
+    The line names the serial run it replayed: on `decompile-all` that is the
+    one without the callee-first order, and on
     `decompile-graph`, which never takes that order, plain `--jobs 1`.
 
     The second decompile's questions are checked against the first (a question
@@ -3156,12 +3126,7 @@ Behaviors specific to `decompile-all`:
     once more in order by a single worker, with a `note:` line saying why, when
     that does not settle, when a structure has a field type another worker may
     not hold (`PEB`/`TEB`, which `pebnames` creates only in a worker that reads
-    them), or when a second decompile fails where the first did not. The `.h` of
-    a `decompile-project` declares the minted structures after every other
-    type, by number, which is also what makes two serial exports of one binary
-    agree. `decompile-project --stream` still runs its workers with
-    `structsynth off` and says so, since a streamed export writes each body
-    before a later structure could supersede its names.
+    them), or when a second decompile fails where the first did not.
   - **Memory, not cores, is the limit.** Every worker loads the binary itself, so
     peak memory is roughly `N ×` one worker's resident size, on top of the
     parent's. On an 18 MB PE with 33,214 functions that is 469 MB per worker
@@ -3271,7 +3236,7 @@ The decbench backend (`decbench/decompilers/raw/unlace_raw.py`) shells out to
 
 The decode lanes are the half of `--jobs` that is **not** the worker pool, so they
 apply to `unlace functions` — which never spawns a pool — exactly as they do to
-`decompile-all`, `decompile-project` and `decompile-graph`.
+`decompile-all` and `decompile-graph`.
 
 - **`--jobs N` runs the discovery walk on N decode lanes.** The
   recursive-descent walk that finds and disassembles every function is the
@@ -4315,7 +4280,7 @@ This is a query, not an engine change, and it reinvents nothing: the binary is
 loaded once through the same in-process seam `decompile-all` uses
 (`bootstrap_from_object` → `commit_pending_analysis`), and every row comes from
 `Translate::print_assembly` — the seam the console's own `disassemble` command
-(`IfcPrintdisasm`) and the `decompile-project` `.asm` export already print
+(`IfcPrintdisasm`) already prints
 through. Nothing is committed into the engine, nothing is decompiled, and no
 emitted C changes. Verified against `objdump -d`: 19,368 instructions across four
 binaries — a 32-bit x86 ELF, an x86-64 ELF, a stripped x86-64 PIE and an x86-64
@@ -4969,425 +4934,6 @@ reports `{binary, output, packer: "dyld_shared_cache", image, unpacked_size}` or
 with `--list`, `{binary, arch, mappings, images: [{index, address,
 address_hex, path}]}`.
 
-## `unlace decompile-project` — recompile-oriented project export
-
-```bash
-unlace decompile-project ./a.out                         # writes ./a.out.unlace/
-unlace decompile-project ./a.out -o proj --functions main,parse
-unlace decompile-project ./a.out --jobs 12               # 12 processes, protoorder-off artifacts
-unlace decompile-project ./a.out --stream --jobs 12      # readable while it fills
-unlace decompile-project ./a.out --progress --jobs 12    # progress, artifacts at the end
-unlace decompile-project ./a.out --option warnlevel caveats   # only the warnings a reader needs
-```
-
-The project-export face of the same in-process core
-(`crates/unlace-cli/src/decompile_project.rs`, a thin wrapper over the shared
-`unlace_console::project` module — the decompile loop + artifact builders also behind the
-web UI's Download-Binary-Source zip and `unlace_wasm project`). Identical
-load-once/decompile-many path and flags —
-`--functions`/`--addr`/`--max-fn-seconds`/`--max-fn-memory`/`--mode`/`--option`/
-`--isa`/`--slice`/`--target`/`--sleighpath`/`--jobs`/`--stream`/`--progress`; no `--json`. Omitted mode is the same
-size-based `auto` policy as the other file front-ends. In particular, a project input
-at least 2 MiB automatically suppresses the exhaustive Listing consumers, prologue
-scan, and AIF gap walk through the `fast` preset, while substituting rooted direct-call
-and bounded pointer-table discovery. Its unfiltered per-function watchdog also
-defaults to 10 seconds instead of 120; `--max-fn-seconds` overrides it,
-including `0` to disable. Explicit `--addr` selections remain exact and
-suppress that whole-image walk by default; named selections keep it so
-generated names can resolve. Explicit `--option fast_funcdisc on` can restore
-its program facts for an address-selected run, but does not add definitions
-outside the selection. An unfiltered serial export decompiles callees before
-callers, the same order `decompile-all` takes (`--option protoorder`, above),
-so a `struct_N` in the exported header is the record `decompile-all` means by
-that name.
-
-Project exports use the same aggregate verdict as `decompile-all`. Individual failures
-remain comments/prototype tombstones and count in the final README. A mixed export with
-at least one body exits `0`; a non-empty selection that produces zero bodies exits `1`
-with the completed-file summary on stdout and a run-level diagnostic on stderr. The
-verdict is taken only after the `.c`, `.h`, `.asm`, README and `index.jsonl` have been
-finalized. `--assert` directives follow the same rules as on
-`decompile-all`: every rejection is printed on stderr, `--assert-strict` makes one exit
-`1`, and a directive the pipeline refused exits `1` on its own, again only after the
-artifacts are written.
-
-Writes a project folder — default `<binary-filename>.unlace/` next to the binary,
-`-o/--output DIR` overrides — of four artifacts designed so a human or LLM can study the
-binary and attempt recompilation:
-
-- `<name>.c` — every decompiled function, address-ordered (decompile order under
-  `--stream`), under `// Function: <name> @ <addr>` headers, failures as comments,
-  `#include "<name>.h"`.
-  One definition per loader- or analysis-discovered executable entry address:
-  the export shares
-  `decompile-all`'s CODE-backed target policy and one-record-per-entry
-  enumeration above, so data import slots are not rendered as functions and a
-  function carrying several names cannot produce several identical definitions.
-- `<name>.h` — include guard + a generated recompile prelude (core scalar and
-  `undefined`-family typedefs), the recovered user-defined type definitions, an
-  `extern` declaration for every global the `.c` names by address (`&dat_2b080`, from
-  `option globalref`) at the type the code uses it at, and one prototype per decompiled
-  function, token-identical to the `.c` definition line. A global two functions use at
-  two types is declared once, never as a scalar that disagrees with a direct `dat_<addr>`
-  read or write elsewhere in the program (a record wins; direct accesses at two types
-  leave it undeclared), with the other types listed in a comment on its line.
-  These are recovered signatures, not source-language declarations invented by the
-  exporter. In particular, a `main` whose return register is not recovered can appear
-  as `void main(void)`, which strict C compilers reject because `main` is a reserved
-  entry-point name. A syntax-only consumer can remap it while including the header
-  (`#define main unlace_recovered_main`); making it `int` would assert ABI information
-  the decompiler did not recover and would break the header/definition identity.
-- `<name>.asm` — labeled linear disassembly of every CODE section: labels match the `.c`
-  function names, per-function `; arg:`/`; stack:` comments map decompiled variables to
-  storage, undecodable bytes as `db` lines (on a DOS program, a `; end of <name>` line
-  where a function's flow ends short of the next label, as its `size` does; the bytes
-  after it are still decoded), and a `; --- data ---` tail labeling named
-  globals plus every `dat_<hex>` the `.c` references, with raw bytes. Data-tail addresses
-  use their source address space's units; a `dat_<hex>` label retains the coordinate
-  printed in C, and aliases a named symbol only in the same address space at the same
-  displayed coordinate.
-- `README.md` — size, arch id, entry point, function counts, sections table, file
-  inventory. The entry point is the container's, reported through the inventory
-  (an ARM entry carrying the Thumb bit prints at its even address) and
-  `unavailable` for a container that declares none, such as a relocatable
-  object. The sections table lists the loader's named, mapped sections at their
-  load addresses — for a relocatable object, the synthetic layout the rest of
-  the export uses, not every section at file offset zero.
-- `index.jsonl` — one compact JSON object per function in the `.c`'s address order,
-  with the schema of the streamed index below: `seq` is the line number, and
-  `c_offset`/`c_len` slice the `.c` to exactly that function's block, so a reader seeks
-  a function by name or address instead of scanning the `.c`. It is rewritten whole by
-  every export, so it never describes an earlier run's `.c`. The web UI's zip and
-  `unlace_wasm project` return the other four artifacts and no index.
-
-The artifact format is purely additive and has no exporter-specific transform
-(spec §9.7); the set of emitted definitions follows the selected P1 discovery
-options, including `fast_funcdisc`.
-
-Under `--jobs N` the `.h` needs one extra step. Its type block renders the
-architecture's type factory *after* the loop, and a decompile can intern a type
-into it, so a sharded parent's factory would be missing whatever the workers
-recovered. Each worker therefore renders its own block and sends it back: when
-they agree — which is what a shard that interned nothing renderable looks like,
-and what every fixture measured here does — that block is the serial answer and is
-emitted as is. The synthesized structures come back the same way: every worker
-that renders them first forgets its own and mints all of the replayed ones, in
-the serial order, and every other worker also sends its block without the
-structures it numbered itself, so the types its own functions interned still
-reach the header. When one block holds every definition the others hold, that
-block is emitted as is; otherwise the parent says so on stderr and emits the
-union, one whole definition at a time, so the `.h` still declares everything
-the `.c` uses.
-
-### `--stream` — the folder is readable while it fills
-
-```bash
-unlace decompile-project ./big.bin --stream --jobs 14
-```
-
-An ordinary export writes its folder at the end, so the whole run is dead time for
-whoever is waiting on it: on a 147 MB image with 392,814 functions that is about
-twenty-one minutes (1,248 s) at `--jobs 14` on this box before the first line of C
-exists, and hours serially. `--stream` writes the same folder as the run goes and
-starts at the entry point, so the part of the program a reader asked about first is
-the part that is there first. It is driver policy — a flag, not a phase-model option —
-and it is off by default.
-
-**What appears when.** Before the load, which on a large image is the longest single
-wait in the run, the folder is created and two files are written into it: `README.md`,
-carrying the binary's path and size with `pending` in every cell the load has not
-answered yet, and `.streaming`, phase `loading`, which keeps ticking on its own clock
-for as long as the load runs so `updated_at` and `elapsed_s` separate a live load from
-a dead process. Nothing else is touched, so a previous export of the same binary keeps
-its `.c`/`.h`/`.asm` — and, if this run fails while loading, its `README.md` — while a
-new one loads. Once the program is loaded, the C-only check passes and the target set
-is non-empty,
-the four artifacts plus `index.jsonl` are truncated and created — the `.c` with its
-`#include`, the `.h` with the prelude and a pending type block, the `.asm` with its
-two header lines, `index.jsonl` empty — and `.streaming` moves to phase `decompiling`
-carrying `functions_total`. From there the decompile, the disassembly sweep and the
-writer run at once: the `.asm` completes early, and each function is appended to the
-`.c` and then announced in `index.jsonl`. Finalisation puts the real type block in
-the `.h`, appends the `.asm` tails, rewrites the README and removes `.streaming`.
-
-**The order.** Two seeds start it: the image entry point (resolved through the
-inventory, so an ARM entry carrying the Thumb bit lands on its even address) and
-`main` by name, each taken only when it is one of this run's targets. Every finished
-function reports the entries it reaches — direct `CALL` destinations, plus constants
-that are known function entries inside a code section, which is the edge that reaches
-`main` from `_start` through `__libc_start_main`. Intersected with this run's own
-target set, those are the frontier the scheduler works breadth-first; when it empties, the
-remaining targets follow in address order. The hints are a scheduling input and
-nothing else: they enter no artifact, and an `--addr`/`--functions` export does not
-grow a callee it was not asked for. When neither seed is a target the run says so on
-stderr and the order is address order throughout. Under `--jobs N` the frontier is
-served to N workers and the `.c` interleaves in completion order, which is not
-reproducible run to run — and a frontier only leads while it is deep enough to feed
-the pool. The 147 MB image's entry point calls three functions, which fills one chunk,
-so once the seeds report, at `--jobs 14` the other workers start on the address cursor and the seed
-neighbourhood is a short prefix of the `.c` rather than its whole first wave. At
-`--jobs 1` the order is the plain breadth-first walk.
-
-At `--jobs N` the seeds are handed to a worker like every other function, rather than
-decompiled by the parent before the pool starts. A function can take its process down
-with it — a deep enough expression overflows the stack, and a stack overflow aborts
-rather than unwinding — and in a worker that costs the seed's own record, where in the
-parent it cost the whole export. The seeds still lead, because they are still the head
-of the frontier, but their neighbourhood no longer does: nothing fills the frontier
-until their results arrive, so the other workers spend that first round on the address
-cursor. Measured on the `fauxware` fixture at `--jobs 2`, `main`'s direct callees move
-from the fourth block of the `.c` to the last. Ask for `--jobs 1` when the
-entry-point-first order is what you are here for. That is also the one job count this
-does not protect: with no pool, the parent decompiles every function itself and one of
-them can still end the export.
-
-**How the artifacts differ.** The function set is identical to a non-stream export of
-the same selection, and the prototypes are the ones `--option protoorder off` produces:
-an append-only export writes each body as it finishes and so cannot decompile callees
-first, which is what types a call argument from the callee's recovered record in an
-ordinary export. The layout differences below are what append-only costs on top of
-that, and they are the contract:
-
-- `<name>.c` — decompile order, not address order. A block is appended with one write
-  and is never rewritten, so an offset a reader took stays valid; `index.jsonl` is the
-  address-to-offset index that replaces the address ordering.
-- `<name>.asm` — the sweep is byte-identical to a non-stream `.asm` with its
-  `; arg:`/`; stack:` comment blocks removed from under the labels. Those blocks are
-  appended afterwards in a `; --- variables ---` section, ahead of the unchanged
-  `; --- data ---` tail, because the sweep finishes long before the variables exist
-  and an append-only file cannot go back under a label. The `; --- variables ---`
-  marker is written whether or not any function has variables — it is where a reader
-  splits the sweep from the tails.
-- `<name>.h` — the same prototype set, in the `.c`'s order. It is rewritten whole and
-  atomically as prototypes accumulate, so it is always readable, but it carries no
-  type definitions until the export completes and does not compile against the `.c`
-  until then. At `--jobs N` its final type block is the worker-shard merge described
-  above.
-- `index.jsonl` — appended as each block lands, in decompile order, instead of written
-  once in address order, and kept after the run.
-- `.streaming` — new, and removed when the run succeeds.
-- `README.md` — rewritten whole at most every five seconds. While the export runs it
-  opens with a streaming banner and a `## Streaming status` table; its file inventory
-  describes the streamed layout, not the address-ordered one.
-
-**`index.jsonl`** is append-only: one compact JSON object per line, written *after*
-that function's `.c` block.
-
-```
-{"seq":0,"name":"_start","addr":"0x400580","size":44,"c_offset":23,"c_len":270,"error":null}
-```
-
-| Field | Meaning |
-|---|---|
-| `seq` | Zero-based, in write order. |
-| `name` / `addr` | The function and its display address as a `0x…` string — the two the block's `// Function:` header prints. |
-| `size` | The inventory extent in bytes, as a number; `0` when the extent is unknown. |
-| `c_offset` / `c_len` | The block's byte span in the `.c`: `c[c_offset..c_offset+c_len]` is exactly `// Function: …` through the block's trailing blank line. |
-| `error` | `null`, or this function's error string — the block is then the one-line `// Function: … (error: …)` comment form. |
-
-A line exists only once its block is whole, which makes it the torn-read oracle for a
-reader following the `.c`, the per-function progress feed, and the index a
-decompile-ordered `.c` needs. The line itself is one write, but nothing promises a
-write is atomic: a reader polling a running export ignores a final line that does not
-end in a newline and picks it up on the next read.
-
-**`.streaming`** is one line of compact JSON, replaced atomically, present only while
-the export runs.
-
-```
-{"schema":1,"phase":"decompiling","pid":2927817,"started_at":1789162729,"updated_at":1789162747,
- "elapsed_s":17,"jobs":4,"seeds":1,"functions_total":3153,"functions_done":1570,
- "functions_failed":1,"seconds_since_last_result":0,"c_bytes":2316041,"asm":"complete","error":null}
-```
-
-| Field | Meaning |
-|---|---|
-| `schema` | `1`. Bumped whenever a field is added, removed or changes meaning. |
-| `phase` | `loading`, `decompiling`, `finalizing` or `failed`. |
-| `pid` | The exporting process, so a reader can tell a live export from an abandoned one. |
-| `started_at` / `updated_at` | Unix seconds: when the export started, and when this file was last written. |
-| `elapsed_s` | Seconds since `started_at`. |
-| `jobs` | The `--jobs` request while `phase` is `loading`, and the workers actually spawned once the pool opens — `--jobs N` asks, the pool's memory trim answers. On a large image the load is most of the run, so a poller reading this during it is reading the request. `1` is the serial run. |
-| `seeds` | How many seeds the order started from. `0` means neither the entry point nor `main` was a target, so the order is address order. |
-| `functions_total` | Targets for this run. `null` while `phase` is `loading`. |
-| `functions_done` | Results written so far, failures included. |
-| `functions_failed` | How many of `functions_done` are error records. |
-| `seconds_since_last_result` | How long the decompile has been quiet — the staleness signal. |
-| `c_bytes` | Size of the `.c` as of this write. |
-| `asm` | `pending` (the sweep has not started), `sweeping`, or `complete`. An image with no CODE section has nothing to sweep and reports `complete` from the first `decompiling` write — it is `pending` for as long as the phase is `loading`, since the target set that decides there is nothing to sweep is not resolved yet. |
-| `error` | `null`, or why the run stopped. Non-null only with `phase: failed`. |
-
-It is written on the writer's own 500 ms clock rather than per result, so it can trail
-`index.jsonl` by up to one tick; the index is the live feed and the status file is the
-summary.
-
-**Failure is reported in the folder.** Any operational error after the folder exists — an
-unloadable image, a non-C output language, an empty target set, an I/O error on the
-`.c`, the `.h` or `index.jsonl` — rewrites `.streaming` with `phase: failed` and the
-message, and exits `1`. `.streaming` always carries the message; the README carries it
-too, in its `## Streaming status` table, except in the one case where a previous
-export's README is put back instead. That case is a failure before the run has
-truncated anything of its own, which leaves the folder as it found it: a previous
-export's `.c`/`.h`/`.asm` are untouched and its `README.md` is restored byte for byte,
-so `.streaming` is the only trace of the attempt. With no previous README to put back,
-a run that failed that early writes one that says so and inventories nothing, because
-nothing was created. A `.streaming` left behind whose `pid`
-is dead and whose phase is not `failed` means the run was killed.
-
-An all-failed function set is deliberately different from an operationally failed
-export. Every selected function finished and its error record is useful, so the exporter
-finalizes every artifact, writes the `0 decompiled, N failed` README and complete
-`index.jsonl`, removes `.streaming`, prints the completed-file summary, and only then
-exits `1` with the aggregate diagnostic on stderr. A missing `.streaming` marker therefore
-means the artifacts are complete, not that the process necessarily returned zero.
-
-One case reports nothing in the folder: if whatever killed the writer also makes
-`.streaming` unwritable — a full disk is both — the status file keeps its last good
-contents and only stderr and the exit code say the run failed.
-
-**Stopping takes a chunk.** When the writer dies the producers stop rather than
-decompile the rest of the binary into a channel nobody reads, but they stop at a
-boundary: `.streaming` flips to `failed` within a tick, while each worker first
-finishes the chunk it is holding — up to 64 functions apiece, plus re-running
-the ones that chunk's worker died before finishing, which can start fresh workers
-and wait out one more stall window — so a `--jobs N` run ends within one chunk
-rather than instantly, and `--jobs-chunk K` bounds that directly. At
-`--jobs 1` the producer pulls one function at a time and stops at the next one.
-The pool's closing `done: N functions` line counts what it actually delivered,
-which on a run that stopped early is less than `functions_total`.
-
-Two things are deliberately not immediate run failures. Per-function failures — including a
-worker process that cannot be spawned, which degrades that whole chunk to error
-records — are `error` records in the `.c` and in `index.jsonl`; the run exits `0` if at
-least one body lands and exits `1` after finalization if none does. A poller that sees
-no `failed` phase still has to read the final README or process status. And a
-`.streaming` or `README.md` rewrite that fails mid-run,
-since those report on the export rather than being it, warns once on stderr per file
-per outage and is retried on the next tick — only the first pair, written at t=0 as the
-proof the folder can be written at all, fails the run.
-
-A binary that does not exist is refused before anything is created, and never leaves a
-folder behind. Which refusal you get depends on the mode: the default `--mode auto`
-stats the file to size the mode while arguments are parsed, so it exits `2` with the
-usage block and `error: cannot read input binary metadata for mode auto: …` (this is
-`decompile-project`'s own behaviour, with or without `--stream`); an explicit
-`--mode fast|reliable|aggressive` skips that stat, and the streamed export's own check
-exits `1` with `error: binary not found: …`. A folder another live export is already
-streaming into is refused too (`.streaming` carrying the pid of a running process) —
-the second run would truncate the first's `.c` and invalidate every offset a reader had
-taken from it. That refusal names the way out: wait, pass `-o`, or delete the
-`.streaming` if the process it names is gone.
-
-**Refused.** `--stream` with `--assert` exits `2` without creating the folder: a
-streamed export decompiles every function in turn, so an unqualified directive would
-bind to all of them. `--stream` is a `decompile-project` flag only — `decompile-all` and
-`decompile-graph` reject it as an unknown option, because each produces one document
-that does not exist until it is complete. `--jobs`'s own refusals (`--assert`,
-`--raw-image` with a pool) are unchanged.
-
-**`--jobs 1` streams too.** A serial run of more than a few dozen functions prints one
-line on stderr (`[unlace --stream] serial run; --jobs auto uses every core`) and then
-interleaves: the
-sweep is cut into sixteen steps alternating with decompile batches that grow from one
-function to sixty-four, so the first `.c` block lands after the first function and the
-`.asm` is complete within the first few hundred, after which the rest of the run is one
-uninterrupted loop. The interleave is not what makes a serial run slow — on a 3.4 MB
-PE with 3,153 functions it measured 1m50.8s streamed against 1m52.4s non-stream.
-
-**The engine caveat `--jobs` carries applies here at every job count.** A handful of
-type and string decisions are first-toucher-wins inside one process's database, so they
-follow the *set* of functions that process decompiled and the order it saw them in.
-`--stream` changes that order deliberately, including at `--jobs 1`, so a few bodies —
-and with them their variable comments and the `dat_` tail they drive — can differ from a
-non-stream export of the same binary. A non-stream `--jobs 1` run remains the definition
-of the answer.
-
-**What it buys, and what it costs.** The 147 MB stripped PIE x86-64 image the flag
-was built for — 392,814 functions — at `--jobs 14`, against a non-stream run of the
-same command on the same machine:
-
-| Step | `--stream` | non-stream |
-|---|---|---|
-| output folder exists | 0.04 s | 1,237.6 s |
-| first `.c` block readable (first `index.jsonl` line) | ~95 s | 1,237.6 s |
-| `.asm` sweep complete (1.55 GB) | ~143 s | 1,237.6 s |
-| export complete | 1,294.7 s | 1,238.3 s |
-| parent peak RSS (with its 14 workers) | 12.8 GiB (33.8 GB) | 13.0 GiB (33.9 GB) |
-
-Availability is what it buys and the tail is what it costs. The folder is worth
-reading nineteen minutes before the non-stream one exists — everything before ~95 s
-is the load, which is the same wait either way — and it finishes about 5% later
-(56 s, with the streamed arm on the busier half of a shared machine), because the
-static longest-first plan a non-stream `--jobs N` run uses is close to the best
-makespan available and entry-point-first order is not. At this size that is under a
-minute of tail for twenty minutes of head start.
-
-### `--progress` — progress reporting over an ordinary export
-
-```bash
-unlace decompile-project ./ssh -o ssh.unlace --progress --jobs 4
-```
-
-Two things are bundled in `--stream`: progress reporting (`.streaming` and the
-`index.jsonl` feed) and incremental artifacts (a `.c` readable while it fills). The
-second is what costs reproducibility — an append-only `.c` can only hold functions in
-the order they finish. `--progress` is the first without the second, for a caller that
-only needs to know how far the export has got, such as a pipeline that stores the
-folder content-addressed.
-
-| | progress feed | artifacts written | reproducible under `--jobs N` |
-|---|---|---|---|
-| neither flag | no | at the end | yes |
-| `--progress` | yes | at the end | yes |
-| `--stream` | yes | as the run goes, decompile order | no |
-
-`--stream` already reports progress, so with both flags the export is the streamed one.
-
-`--progress` runs the non-stream export unchanged — the same serial or pooled
-decompile, the static longest-first plan, the structure-naming replay, the positional
-merge — and reports on it while it runs. When it succeeds, `<name>.c`, `<name>.h`,
-`<name>.asm`, `README.md` and `index.jsonl` are byte-identical to `unlace
-decompile-project` with the same arguments minus `--progress`, whatever the job count.
-So the folder is as reproducible as
-the non-stream export: under `--jobs N` it does not depend on `N` and is the `--jobs 1
---option protoorder off` answer (the `--jobs` bullets above give the exceptions, which
-apply here unchanged). Measured on `/usr/bin/ssh` (1,090 functions): `--progress` runs
-at `--jobs 4` and `--jobs 2` and a plain `--jobs 4` run leave identical `.c`, `.h`,
-`.asm` and `README.md`, and the CPU time of the two `--jobs 4` arms is within run-to-run
-noise (158–170 s user each).
-
-**What appears when.** The load is reported as under `--stream`: `README.md` and
-`.streaming` (phase `loading`) are written first and a previous export is untouched.
-Once the program is loaded and the target set is non-empty, the previous export's
-`<name>.c`, `<name>.h` and `<name>.asm` are removed, so a reader never takes them for this
-run's, and `index.jsonl` is truncated. `.streaming` moves to `decompiling` with
-`functions_total`, and from there:
-
-- `index.jsonl` is the **feed**: a line is appended as each function's first decompile
-  lands, in completion order, with `c_offset` and `c_len` `null` because there is no
-  `.c` to point into yet. Under `--jobs N` lines land a pool chunk at a time
-  (`--jobs-chunk K` bounds that); serially, one function at a time. The `error` field is
-  that first decompile's. A structure-naming or convergence pass that decides a function
-  again later is not fed.
-- `.streaming` counts the feed (`functions_done`, `functions_failed`,
-  `seconds_since_last_result`) on its own 500 ms clock, with `jobs` the workers the pool
-  actually started. `seeds` is `0` and `c_bytes` stays `0` until the `.c` exists; `asm`
-  is `pending` until the artifacts are built.
-- Once every function is in, `phase` is `finalizing` while the pool finishes naming
-  structures and the artifacts are built (`asm` then reads `sweeping`). The README stops
-  being rewritten at that point.
-- At the end the artifacts are written, the export's address-ordered `index.jsonl`
-  **replaces** the feed (one atomic rename), and `.streaming` is removed.
-
-So `index.jsonl` changes meaning once: while `.streaming` exists it is the feed; once
-`.streaming` is gone it is the final index, sorted by address, `seq` its line number,
-and every `c_offset`/`c_len` slicing the `.c` to exactly that function's block. A
-reader tailing the feed by byte offset should stop when `phase` reads `finalizing`.
-A failed append to the feed warns once on stderr and ends the feed; the run goes on
-and still writes the final index, which is the artifact. Failure reporting and the
-refusal to export into a folder a live run is writing are `--stream`'s. Unlike
-`--stream`, `--progress` accepts `--assert`, with the non-stream export's rules.
-
 ## `unlace decompile-graph` — the whole program as one JSON graph
 
 ```bash
@@ -5400,7 +4946,7 @@ unlace decompile-graph ./a.out --jobs 12                 # the same document, 12
 One document holding every discovered function — its recovered signature,
 parameters, C body and assembly — plus the call edges between them
 (`crates/unlace-cli/src/decompile_graph.rs`). The same in-process
-load-once path and the same flags as `decompile-project`
+load-once path and the same flags as `decompile-all`
 (`--functions`/`--addr`/`--max-fn-seconds`/`--max-fn-memory`/`--mode`/`--define-function`/
 `--option`/`--slice`/`--target`/`--sleighpath`/`--jobs`; no `--json`, the document
 always is), plus `-o/--output FILE` and `--label TEXT`, which is copied verbatim into
@@ -5411,8 +4957,7 @@ output.
 **The document is C.** `codeC` names its language, so this surface refuses any
 other — `--language rust` (or `--option setlanguage rust-language`) is an error
 rather than Rust in a field called `codeC`, and the auto policy that follows a
-rustc-built binary is off here for the same reason it is off for
-`decompile-project`. Use `unlace decompile` or `decompile-all --json` for the other
+rustc-built binary is off here. Use `unlace decompile` or `decompile-all --json` for the other
 output languages.
 
 **`address` is the key, not `name`.** A name repeats inside one document
@@ -5607,8 +5152,7 @@ $ unlace strings ./CrackMe --json --slice i386         # the other one
 ```
 
 It applies to every surface that reads the image — `decompile`, `functions`,
-`decompile-all`, `strings`, `xrefs`, `disassemble`, `decompile-graph`,
-`decompile-project` — so an inventory, its `--summary`, and a string scan of the
+`decompile-all`, `strings`, `xrefs`, `disassemble`, `decompile-graph` — so an inventory, its `--summary`, and a string scan of the
 same file all describe the same slice.
 
 ## `--image NAME` — one image of a dyld shared cache
@@ -5693,8 +5237,7 @@ container). unlace loads one entry: the kernel by default, or the entry
 `--option kernelcache <bundle-id>` names, by full id or a unique dotted suffix
 (`--option kernelcache list` prints them all). Like `--image`, the choice
 applies to the whole invocation: `functions`, `decompile`, `disassemble`,
-`xrefs`, `strings`, `crypto`, `blobs`, `decompile-all`, `decompile-graph` and
-`decompile-project` all read the same entry. So does `--option dyldimage NAME`,
+`xrefs`, `strings`, `crypto`, `blobs`, `decompile-all`, `decompile-graph` all read the same entry. So does `--option dyldimage NAME`,
 the option spelling of `--image`. Given more than once, the last one wins. The
 option overrides `UNLACE_KERNELCACHE` (or `UNLACE_DYLD_IMAGE`) set in the
 environment, and `--option dyldimage` overrides `--image`.
@@ -5814,7 +5357,7 @@ is resolved against the archive's directory as `ar` does, only a regular file
 is read, and a member whose path leaves that directory is named in a `note:`
 line when it loads. `--raw-image` reads the file as bytes and skips all of
 this. `--member`
-applies to `decompile`, `decompile-all`, `decompile-project`,
+applies to `decompile`, `decompile-all`,
 `decompile-graph`, `map`, `functions`, `disassemble`, `raw-pcode`, `read`, `xrefs`,
 `strings`, `crypto` and `blobs`; `unlace fid build` reads a whole archive itself.
 
@@ -5856,7 +5399,7 @@ default configuration, else its only image with a load address. An image with
 a `load` property that is not itself an object file is loaded as a raw image
 at that address, with the processor its `arch` names and its `entry` as the
 entry point, exactly as a U-Boot legacy image is (`decompile`,
-`decompile-all`, `decompile-project` and `functions`, with the FIT as the
+`decompile-all` and `functions`, with the FIT as the
 first argument); `gzip` data is inflated, and an image under another
 compression is listed and refused when selected. Image data may be inline or
 external (`data-offset`, `data-position`).
@@ -6457,7 +6000,7 @@ later (newer than unlace_til reads) contributes no types. IDA's no-return flags 
 
 ### Decompiling a database directly
 
-`decompile`, `decompile-all`, `decompile-project` and `functions` take a database in place of the
+`decompile`, `decompile-all` and `functions` take a database in place of the
 binary; the original file is not needed:
 
 ```sh

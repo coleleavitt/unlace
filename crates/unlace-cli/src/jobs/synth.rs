@@ -5,24 +5,14 @@
 //! and chunk scheduling.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use unlace_console::project::FuncResult;
 use unlace_decomp::structsynth::shard::{self, FunctionRecord, Replay, SynthRequest};
 
-use super::wire::encode_spec;
 use super::{
-    Ending, Faults, JOBS_FAULT_ENV, Phase, PlannedRun, PoolConfig, SPAWN_FAILED, Session,
-    SynthWorker, TargetSpec, Worker, plan_chunks, run_planned, spec_name,
+    Faults, JOBS_FAULT_ENV, Phase, PlannedRun, PoolConfig, Session, SynthWorker, TargetSpec,
+    plan_chunks, run_planned,
 };
-
-/// How a sharded run's synthesized structures were named: the kind of worker
-/// whose type blocks speak for the document, and the replayed table when the
-/// names are the replay's.
-pub(super) struct Named {
-    pub(super) kind: SynthWorker,
-    pub(super) table: Option<Vec<u8>>,
-}
 
 /// Replay recorded requests in serial order, renaming compatible results and
 /// re-decompiling changed answers. Non-portable or unsettled requests fall back
@@ -34,7 +24,7 @@ pub(super) fn name_structs_serially(
     targets: &[TargetSpec],
     base: Replay,
     run: &mut PlannedRun,
-) -> Result<Named, String> {
+) -> Result<(), String> {
     let records: Vec<Option<FunctionRecord>> =
         run.results.iter_mut().map(|r| r.synth.take()).collect();
     let mut asked: Vec<Vec<SynthRequest>> = records
@@ -43,10 +33,7 @@ pub(super) fn name_structs_serially(
         .collect();
     let askers: Vec<usize> = (0..asked.len()).filter(|&i| !asked[i].is_empty()).collect();
     if askers.is_empty() {
-        return Ok(Named {
-            kind: SynthWorker::Record,
-            table: None,
-        });
+        return Ok(());
     }
     let fallback =
         |run: &mut PlannedRun, why: &str| serial_fallback(cfg, session, targets, &askers, run, why);
@@ -235,14 +222,6 @@ pub(super) fn name_structs_serially(
             again.push((i, r));
         }
     }
-    // The `.h` renders the structures from the workers that hold them, each
-    // with the other types its own functions interned.
-    if cfg.want_types
-        && !plan.minted.is_empty()
-        && let Err(why) = install_on_idle_workers(cfg, session, &plan.table)
-    {
-        return fallback(run, &why);
-    }
     again.sort_by_key(|(i, _)| *i);
     for (i, r) in again {
         if unlace_console::project::redo_replaces(&run.results[i], &r) {
@@ -255,10 +234,7 @@ pub(super) fn name_structs_serially(
         askers.len(),
         serial_run(cfg)
     );
-    Ok(Named {
-        kind: SynthWorker::Force,
-        table: Some(plan.table),
-    })
+    Ok(())
 }
 
 /// Whether every name `map` covers in `r` is a TYPE name.
@@ -523,66 +499,6 @@ fn run_forced(
         .collect())
 }
 
-/// Make every idle worker hold `table` -- a new one, when no worker is left
-/// that could -- and wait until each says it installed it: the `.h` renders
-/// the replayed structures from the workers that hold them, and a worker whose
-/// every function kept its first decompile never took the table.
-fn install_on_idle_workers(
-    cfg: &PoolConfig,
-    session: &Session,
-    table: &[u8],
-) -> Result<(), String> {
-    let id = session.write_table(table)?;
-    let idle = std::mem::take(&mut *session.idle.lock().unwrap_or_else(|e| e.into_inner()));
-    let (ready, mut stale): (Vec<Worker>, Vec<Worker>) = idle
-        .into_iter()
-        .partition(|w| w.synth == SynthWorker::Force && w.table == id);
-    if ready.is_empty() && stale.is_empty() && !session.holds_table(table) {
-        let exe =
-            std::env::current_exe().map_err(|e| format!("cannot locate the unlace binary: {e}"))?;
-        let mut w = Worker::spawn(cfg, SynthWorker::Force, &exe, session.path())
-            .map_err(|e| format!("{SPAWN_FAILED}: {e}"))?;
-        w.table = id;
-        stale.push(w);
-    }
-    session
-        .idle
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .extend(ready);
-    let failed = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        for mut w in stale {
-            let failed = &failed;
-            scope.spawn(move || {
-                let idx = session.chunk_ids.fetch_add(1, Ordering::SeqCst);
-                if std::fs::write(session.path().join(spec_name(idx)), encode_spec(&[])).is_err() {
-                    session.retire(cfg, w);
-                    failed.store(true, Ordering::SeqCst);
-                    return;
-                }
-                // An empty chunk acknowledged after the `synth` line is the
-                // table installed; a worker that died instead is gone.
-                if (w.stale_for(id) && !w.force(id))
-                    || w.run_chunk(cfg, session.path(), idx, 0).2 != Ending::Finished
-                {
-                    failed.store(true, Ordering::SeqCst);
-                    return;
-                }
-                session
-                    .idle
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .push(w);
-            });
-        }
-    });
-    if failed.load(Ordering::SeqCst) {
-        return Err("a worker could not install the synthesized structures".into());
-    }
-    Ok(())
-}
-
 /// The serial run a sharded one is replaying, spelled as a command line.
 ///
 /// (unlace `protoorder`) On `decompile-all` the serial default decompiles callees
@@ -606,7 +522,7 @@ fn serial_fallback(
     askers: &[usize],
     run: &mut PlannedRun,
     why: &str,
-) -> Result<Named, String> {
+) -> Result<(), String> {
     eprintln!(
         "[unlace --jobs] note: {why}, so the {} function(s) with synthesized structures are \
          decompiled again in order by one worker process, as {} would.",
@@ -639,10 +555,7 @@ fn serial_fallback(
     }
     run.retries.recovered += serial.retries.recovered;
     run.retries.failed_alone += serial.retries.failed_alone;
-    Ok(Named {
-        kind: SynthWorker::Serial,
-        table: None,
-    })
+    Ok(())
 }
 
 #[cfg(test)]

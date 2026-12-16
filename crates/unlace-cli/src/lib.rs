@@ -22,7 +22,6 @@ mod cryptosig;
 mod decompile;
 mod decompile_all;
 mod decompile_graph;
-mod decompile_project;
 mod disassemble;
 mod docs;
 pub mod embed;
@@ -47,8 +46,6 @@ mod optname;
 mod output;
 mod paths;
 mod project;
-mod project_perfile;
-mod project_stream;
 mod rawfront;
 mod runtime_hints;
 mod rust_signatures;
@@ -70,7 +67,6 @@ type CommandHandler = fn(&[String]) -> i32;
 const COMMANDS: &[(&str, CommandHandler)] = &[
     ("decompile", |args| args::report(decompile::main(args))),
     ("decompile-all", decompile_all::run),
-    ("decompile-project", decompile_project::run),
     ("decompile-graph", decompile_graph::run),
     ("slice", slicecmd::run),
     ("map", |args| args::report(map::main(args))),
@@ -208,7 +204,6 @@ fn usage() {
          \n\
          unlace decompile <binary> [--isa auto|arm|thumb] <func> [--addr] [--json] [--project FILE] [--no-vars] [--omit aliases,line_mappings,variables,types] [--tokens] [--storage] [--slice ARCH] [--language auto|c|rust|java|go] [--mode auto|reliable|aggressive|fast] [--option NAME VALUE]... [--kassert ARGS]... [--define-function S[-E][=N]|@FILE]... [--assert DIRECTIVE|@FILE]... [--types FILE.h|DIR]... [--types-cpp CC] [--max-fn-seconds N] [--max-fn-memory MiB] [--raw-image --target T --base VMA]\n\
          unlace decompile-all <binary> [--isa auto|arm|thumb] [--json] [--project FILE] [--functions a,b,..] [--addr 0xVMA]... [--no-vars] [--omit aliases,line_mappings,variables,types] [--tokens] [--storage] [--language auto|c|rust|java|go] [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--assert DIRECTIVE|@FILE]... [--types FILE.h|DIR]... [--types-cpp CC] [--raw-image --target T --base VMA (--entry|--addr VMA)...]\n\
-         unlace decompile-project <binary> [--isa auto|arm|thumb] [-o DIR] [--functions a,b,..] [--addr 0xVMA]... [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--assert DIRECTIVE|@FILE]... [--types FILE.h|DIR]... [--types-cpp CC] [--raw-image --target T --base VMA (--entry|--addr VMA)...]\n\
          unlace decompile-graph <binary> [--isa auto|arm|thumb] [-o FILE] [--label TEXT] [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]...\n\
          unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]\n\
          unlace map <binary> <name|0xaddr> (--line N | --span L1:C1-L2:C2 | --addr 0xADDR) [--json] [--language auto|c|rust|java|go] [--mode auto|reliable|aggressive|fast] [--option N V]...   # output spans <-> instruction addresses, and the variables live at an address\n\

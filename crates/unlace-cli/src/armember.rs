@@ -49,7 +49,6 @@ const NOT_ARCHIVE: &str = "--member applies to an archive input (ar, tar, zip or
 const IMAGE_COMMANDS: &[&str] = &[
     "decompile",
     "decompile-all",
-    "decompile-project",
     "decompile-graph",
     "map",
     "functions",

@@ -6,7 +6,7 @@ of the -O0 build of the program's sources):
 1. the program is built at -O0 with every such function weakened, and run; its exit status and
    stdout are the reference;
 2. the same sources are built at the chosen optimisation level, unstripped but without DWARF,
-   and "unlace decompile-project" exports the functions from that image;
+   and "unlace decompile-all" decompiles the functions from that image;
 3. each exported function is compiled alone with the project's header and tools/semantic's
    shim.h and vector.h, linked over the weak -O0 object, run, and compared with the reference.
 
@@ -138,15 +138,15 @@ def relink_unit(doc, unit, compiler, opt, unlace, sleighpath, work, timeout=60, 
     funcs = sorted(names)
     proj = work / "proj"
     shutil.rmtree(proj, ignore_errors=True)
-    rc, out, err = _run([unlace, "decompile-project", str(img), "-o", str(proj), "--functions",
+    rc, out, err = _run([unlace, "decompile-all", str(img), "--functions",
                          ",".join(funcs + ["main"]), "--sleighpath", sleighpath], timeout=decomp_timeout)
+    proj.mkdir(parents=True, exist_ok=True)
     c_file = proj / "img.c"
-    if not c_file.exists():
-        cands = sorted(proj.glob("*.c")) if proj.exists() else []
-        c_file = cands[0] if cands else c_file
-    if rc != 0 or not c_file.exists():
+    if rc == 0:
+        c_file.write_text(out)
+    if rc != 0 or not out.strip():
         for fn in funcs:
-            row(fn, "decomp", "decompile-project: %s" % _first_error(out + err))
+            row(fn, "decomp", "decompile-all: %s" % _first_error(out + err))
         return rows
     chunks = {}
     name, rest, buf = None, "", []
@@ -161,7 +161,6 @@ def relink_unit(doc, unit, compiler, opt, unlace, sleighpath, work, timeout=60, 
             buf.append(line)
     if name:
         chunks[name] = ("\n".join(buf).strip(), rest)
-    headers = sorted(proj.glob("*.h"))
     # 3. each function: compile its body alone, link over the weak reference, run, compare
     for fn in funcs:
         code, rest = chunks.get(fn, ("", ""))
@@ -172,8 +171,7 @@ def relink_unit(doc, unit, compiler, opt, unlace, sleighpath, work, timeout=60, 
             row(fn, "decomp", rest.strip() or "no body")
             continue
         tu = work / (fn + ".c")
-        head = "".join('#include "%s"\n' % h.name for h in headers)
-        tu.write_text('#include "vector.h"\n' + head + '#include "shim.h"\n\n' + code + "\n")
+        tu.write_text('#include "vector.h"\n#include "shim.h"\n\n' + code + "\n")
         fobj, exe = work / (fn + ".o"), work / (fn + ".exe")
         rc, _, err = _run([cc, "-c", "-std=c11", "-O0", "-fwrapv", "-fno-strict-aliasing", "-w",
                            "-I", str(proj), "-I", str(SHIM)] + ["-fno-pie"] + [str(tu), "-o", str(fobj)])

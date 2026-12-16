@@ -44,7 +44,7 @@ fn explicit_concrete_mode_ignores_binary_metadata() {
 fn shared_parsers_default_to_auto_and_keep_user_options_last() {
     let path = sparse_binary(unlace_decomp::modes::AUTO_FAST_MIN_BYTES);
     let binary = path.to_string_lossy().into_owned();
-    for cmd in ["decompile-all", "decompile-project", "functions"] {
+    for cmd in ["decompile-all", "functions"] {
         let argv = vec![
             binary.clone(),
             "--option".into(),
@@ -67,12 +67,7 @@ fn shared_parsers_default_to_auto_and_keep_user_options_last() {
 fn shared_surfaces_parse_arm_isa_override() {
     let path = sparse_binary(1);
     let binary = path.to_string_lossy().into_owned();
-    for cmd in [
-        "decompile-all",
-        "decompile-project",
-        "decompile-graph",
-        "functions",
-    ] {
+    for cmd in ["decompile-all", "decompile-graph", "functions"] {
         let args = parse_args(&[binary.clone(), "--isa".into(), "thumb".into()], cmd).unwrap();
         assert_eq!(args.isa, Some(ArmIsa::Thumb), "{cmd}");
     }
@@ -87,7 +82,7 @@ fn shared_surfaces_parse_arm_isa_override() {
 fn unfiltered_fast_batches_default_to_ten_seconds_per_function() {
     let path = sparse_binary(unlace_decomp::modes::AUTO_FAST_MIN_BYTES);
     let binary = path.to_string_lossy().into_owned();
-    for cmd in ["decompile-all", "decompile-project"] {
+    for cmd in ["decompile-all"] {
         let args = parse_args(std::slice::from_ref(&binary), cmd).unwrap();
         assert_eq!(
             args.max_fn_seconds,
@@ -186,7 +181,7 @@ fn address_selection_skips_preset_discovery_but_names_do_not() {
             "--mode".into(),
             "fast".into(),
         ],
-        "decompile-project",
+        "decompile-all",
     )
     .unwrap();
     assert_eq!(
@@ -205,7 +200,7 @@ fn address_selection_skips_preset_discovery_but_names_do_not() {
             "fast_funcdisc".into(),
             "on".into(),
         ],
-        "decompile-project",
+        "decompile-all",
     )
     .unwrap();
     assert_eq!(
@@ -221,7 +216,7 @@ fn address_selection_skips_preset_discovery_but_names_do_not() {
             "--mode".into(),
             "fast".into(),
         ],
-        "decompile-project",
+        "decompile-all",
     )
     .unwrap();
     assert_eq!(

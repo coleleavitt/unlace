@@ -1,7 +1,7 @@
 //! Shared **per-function decompile step** -- the one place a function is turned
 //! into a `Funcdata`, used by both console `decompile` (`IfcDecompile`) and the
 //! whole-binary loop (`project::decompile_targets`, behind `unlace decompile-all`
-//! / `decompile-project` / the WASM front-end).
+//! / the WASM front-end).
 //!
 //! Before this module the two surfaces each called
 //! `decompile_func_full_with_override_dyn` themselves, and only the console one

@@ -156,7 +156,7 @@ fn arm_thumb() -> PathBuf {
 /// (as the record's `name` or one of its `aliases`).
 ///
 /// This is the invariant all four whole-binary surfaces inherit — `decompile-all`,
-/// `functions`, `decompile-project`, and the wasm front-end, which has no test
+/// `functions` and the wasm front-end, which has no test
 /// directory of its own and is covered only here.  Checked on both an x86-64 ELF
 /// (`fauxware`) and the ARM/Thumb fixture (whose odd `st_value`s are what made the
 /// duplicates un-collapsible by address alone).

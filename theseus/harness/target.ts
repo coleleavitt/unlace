@@ -323,13 +323,16 @@ async function evaluateProgram(c: CorpusCase, build: Build, scratch: string, hin
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const project = join(dir, "p");
-  const dp = await run([build.artifact, "decompile-project", c.binary, "-o", project, "--max-fn-seconds", "20"], { cwd: dir, env: SPECS_ENV, tail: 40 });
-  const files = existsSync(project) ? readdirSync(project).filter((f) => f.endsWith(".c")) : [];
-  if (!dp.ok || files.length === 0) {
+  mkdirSync(project, { recursive: true });
+  const dp = await run([build.artifact, "decompile-all", c.binary, "--max-fn-seconds", "20"], { cwd: dir, env: SPECS_ENV, tail: 1_000_000 });
+  const code = dp.output;
+  const functions = (code.match(/^\/\/ Function: /gm) ?? []).length;
+  if (!dp.ok || functions === 0) {
     rmSync(dir, { recursive: true, force: true });
-    return { d: failure({ ok: false, text: dp.output, error: `decompile-project failed: ${dp.output.split("\n").slice(-2).join(" ")}` }), report: [`--- unlace decompile-project ---`, dp.output] };
+    return { d: failure({ ok: false, text: dp.output, error: `decompile-all failed: ${dp.output.split("\n").slice(-2).join(" ")}` }), report: [`--- unlace decompile-all ---`, dp.output.split("\n").slice(-40).join("\n")] };
   }
-  const functions = existsSync(join(project, "index.jsonl")) ? readFileSync(join(project, "index.jsonl"), "utf8").split("\n").filter(Boolean).length : 0;
+  writeFileSync(join(project, "all.c"), code);
+  const files = ["all.c"];
   const errors: string[] = [];
   for (const f of files) {
     const r = await run(["cc", "-fsyntax-only", "-w", "-std=gnu11", "-I", project, join(project, f)], { cwd: project, tail: 1_000_000 });

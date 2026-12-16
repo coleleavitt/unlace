@@ -12,13 +12,12 @@ use std::process::{Command, Output};
 
 /// One argv per subcommand that takes `--option`, with `--option` first so the
 /// name is judged before any positional is missed. `read` shares
-/// `disassemble`'s parser, and `decompile-project`/`decompile-graph`/`functions`
+/// `disassemble`'s parser, and `decompile-graph`/`functions`
 /// share `decompile-all`'s, but a template each keeps a future split honest.
 /// `map` has its own parser and forwards to `decompile-all`'s.
 const SURFACES: &[&[&str]] = &[
     &["decompile", "/nonexistent/unlace-binary", "main"],
     &["decompile-all", "/nonexistent/unlace-binary"],
-    &["decompile-project", "/nonexistent/unlace-binary"],
     &["decompile-graph", "/nonexistent/unlace-binary"],
     &["map", "/nonexistent/unlace-binary", "main", "--line", "1"],
     &["functions", "/nonexistent/unlace-binary"],

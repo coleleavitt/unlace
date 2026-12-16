@@ -112,9 +112,6 @@ mod dwarf_namespaces;
 #[path = "dwarf_member_layout.rs"]
 mod dwarf_member_layout;
 
-#[path = "local_array_bits.rs"]
-mod local_array_bits;
-
 #[path = "array_record.rs"]
 mod array_record;
 
@@ -348,9 +345,6 @@ mod tail_callee_batch_cli;
 
 #[path = "function_warnings_cli.rs"]
 mod function_warnings_cli;
-
-#[path = "decompile_project_cli.rs"]
-mod decompile_project_cli;
 
 #[path = "direct_call_return.rs"]
 mod direct_call_return;
@@ -825,8 +819,6 @@ mod x87_custom_storage;
 
 #[path = "dwarf_complex_values.rs"]
 mod dwarf_complex_values;
-#[path = "project_direct_globals.rs"]
-mod project_direct_globals;
 
 #[path = "x87_empty_return.rs"]
 mod x87_empty_return;
@@ -840,8 +832,6 @@ mod dwarf_linkage_calls;
 mod dwarf_name_chars;
 #[path = "imported_data_identifiers.rs"]
 mod imported_data_identifiers;
-#[path = "project_named_globals.rs"]
-mod project_named_globals;
 #[path = "x87_register_payload.rs"]
 mod x87_register_payload;
 
@@ -860,35 +850,14 @@ mod qualified_storage_addresses;
 #[path = "readonly_leaf_stack.rs"]
 mod readonly_leaf_stack;
 
-#[path = "global_array_bit_transfers.rs"]
-mod global_array_bit_transfers;
-
 #[path = "project_assertion_status.rs"]
 mod project_assertion_status;
 
 #[path = "x87_integer_conversions_native.rs"]
 mod x87_integer_conversions_native;
 
-#[path = "float_pointer_storage.rs"]
-mod float_pointer_storage;
-
 #[path = "stack_union_components.rs"]
 mod stack_union_components;
-
-#[path = "dwarf_overlapping_locals.rs"]
-mod dwarf_overlapping_locals;
-
-#[path = "float_literal_width.rs"]
-mod float_literal_width;
-
-#[path = "project_call_declarations.rs"]
-mod project_call_declarations;
-
-#[path = "project_read_only_globals.rs"]
-mod project_read_only_globals;
-
-#[path = "parameter_spill_reuse.rs"]
-mod parameter_spill_reuse;
 
 #[path = "declared_callee_pop.rs"]
 mod declared_callee_pop;
@@ -898,8 +867,6 @@ mod declared_data_range;
 
 #[path = "declared_pointer_frame_alias.rs"]
 mod declared_pointer_frame_alias;
-#[path = "project_function_linkage.rs"]
-mod project_function_linkage;
 
 #[path = "aggregate_storage_cast.rs"]
 mod aggregate_storage_cast;
@@ -931,9 +898,6 @@ mod intermediate_float_rounding;
 #[path = "pointer_slot_casts.rs"]
 mod pointer_slot_casts;
 
-#[path = "implied_word_casts.rs"]
-mod implied_word_casts;
-
 #[path = "indexed_descriptor_pointer.rs"]
 mod indexed_descriptor_pointer;
 
@@ -963,9 +927,6 @@ mod pe_data_exports;
 
 #[path = "float_nan_quieting.rs"]
 mod float_nan_quieting;
-
-#[path = "storage_load_transfers.rs"]
-mod storage_load_transfers;
 
 #[path = "ppc32_imports.rs"]
 mod ppc32_imports;

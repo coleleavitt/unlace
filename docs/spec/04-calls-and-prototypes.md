@@ -223,8 +223,7 @@ the VFP input link, the variadic read record) — otherwise a register forwarded
 untouched would have lost its claim before the facts existed. It then resumes the
 same pass at the same call. No arity is locked, and the bootstrap is inert under
 `protoorder off`, on a spec with no split records, and on every surface but the
-single-function drive; whole-binary, `--jobs`, `decompile-project` and browser
-schedules are unchanged.
+single-function drive; whole-binary, `--jobs` and browser schedules are unchanged.
 
 The pause itself is the framework's partial-completion contract, not a drive-private
 signal: `ActionGroup::apply` records `status_mid` on the group whenever a member
@@ -1714,8 +1713,7 @@ at the match (01 §1.4).
 
   (unlace `calleereginputs custom`) The `custom` value adds the callee-saved
   registers EBX, ESI and EDI as custom arguments where a two-sided rule holds,
-  and it acts only in a whole-binary callee-first run (`decompile-all`,
-  `decompile-project`), the only run that holds both halves. The callee half is
+  and it acts only in a whole-binary callee-first run (`decompile-all`), the only run that holds both halves. The callee half is
   the register's entry value being genuinely read before it is written: the
   post-heritage entry reads `passthrough` records (`entryreads.rs`), filed
   per function after each decompile (`calleereginputs.rs (record)`) together
@@ -7063,7 +7061,7 @@ whose storage, or a piece of whose join, holds that register; a callee recovered
 the callee-first pass has no such recovery and relies on the decode alone:
 `unlace decompile`, `decompile-all --jobs N`, a run narrowed by `--filter`,
 `--functions`, `--addr` or `--limit`, `--option protoorder off`,
-`decompile-project --stream` and `decompile-graph`. There a get-PC thunk's `EDX`
+`decompile-graph`. There a get-PC thunk's `EDX`
 or an `idiv` remainder read after the call still takes the pair: `decompile-all
 --jobs 4` of a gcc `-m32 -fPIC` image prints `(int)((unsigned long long)
 sub_10d3() >> 0x20)` for its get-PC thunk, beside `void sub_10d3(void)`. And an
@@ -7750,8 +7748,7 @@ the callee has already been decompiled when its types are recorded, so nothing
 re-reads it about itself. And `unlace decompile` — which forks one `decomp_dbg` per
 function — cannot see what another function's decompile stated, so the two
 surfaces may disagree about a call's argument types; the whole-binary surface is
-the one that has the callee. `decompile-project` takes the same order, because
-it keeps a `structsynth` ledger too and the ledger numbers a layout in visit
+the one that has the callee. The browser project export takes the same order, because it keeps a `structsynth` ledger too and the ledger numbers a layout in visit
 order: an export on its own schedule put a different record under the same
 `struct_N` than `decompile-all` did (chapter
 [00](00-overview.md), synthesized structures across a batch). A streamed export
@@ -9513,12 +9510,12 @@ instruction at a time, an architecture whose code builds an address from two
 (AArch64 `adrp`+`add`, MIPS `lui`+`addiu`, ARM `movw`+`movt`, i386 PIC) has no
 answer and nothing is parked. Everything is inert where there is no callee-first
 pass: `unlace decompile`, a run narrowed by `--addr` or `--functions`,
-`decompile-project --stream`, `--option protoorder off` and `--jobs N`. A
+`--option protoorder off` and `--jobs N`. A
 `--jobs N` run that does not name the option parks nothing, and its stderr note
 says the run lacks the callee-first order this option rides; naming it
 (`--jobs N --option callbacktype on`) is refused, the way `--option protoorder`
 is. Of the other inert surfaces, two say so on stderr (`warn_protoorder_inert`,
-shared with `protoorder`): `decompile-project --stream` and `decompile-graph`. `unlace decompile` does not,
+shared with `protoorder`): `decompile-graph`. `unlace decompile` does not,
 and neither does `protoorder` there — it forks one `decomp_dbg` per function,
 which is a surface neither option has ever reached.
 `UNLACE_CALLBACKTYPE_TRACE=1` prints every decision and its reason on stderr.
@@ -9532,7 +9529,7 @@ named record or a `char *` for the same value. `calleevote` (values
 `off|types|fields`, default `fields`;
 `crates/unlace-bandb-core/src/p4_calls/calleevote.rs`) closes that
 direction on the one surface that decompiles every caller: the callee-first
-whole-binary run `protoorder` drives (`decompile-all`, `decompile-project`). The
+whole-binary run `protoorder` drives (`decompile-all`). The
 driver is `callee_vote_rounds` in `crates/unlace-cli/src/decompile_all/callee_first.rs`.
 
 **Recording.** During the callee-first pass the driver sets
@@ -9756,7 +9753,7 @@ of its size (dash `sub_eb30`).
 
 Everything is inert where there is no callee-first pass: `unlace decompile`
 (one `decomp_dbg` per function), a run narrowed by `--addr`, `--functions` or a
-triage filter, `--jobs N`, `decompile-project --stream`, a raw image and
+triage filter, `--jobs N`, a raw image and
 `--option protoorder off`. The
 variable rows a function exports keep their number; only their types move.
 `UNLACE_CALLEEVOTE_TRACE=1` prints every decision and its reason on stderr.
@@ -9904,7 +9901,7 @@ produced an unknown of its width. Every caller that kept the result as a
 `char *` then printed `v7 = (char *)sub_43ee(a0);`, a conversion from a type
 the call does not have. `callrettype` (values `on|off`;
 `crates/unlace-bandb-core/src/p4_calls/callrettype.rs`) carries the
-return on the same callee-first surface (`decompile-all`, `decompile-project`).
+return on the same callee-first surface (`decompile-all`).
 
 **Recording.** After each function's final decompile in the callee-first order
 (the same hook that parks `protoorder`'s statement, where
@@ -10685,7 +10682,7 @@ a0,char *a1)`, and for a float `v1 = (float)qnan()` of a `void qnan(void)`.
 Neither is C. Over the 45-binary cast corpus main printed 2,126 such uses.
 
 This is a correction, not an option, and it lives on the callee-first surface
-(`decompile-all`, `decompile-project`). After each function's final decompile,
+(`decompile-all`). After each function's final decompile,
 `crates/unlace-bandb-core/src/p4_calls/voidret.rs (record)` files what
 the function returns (`void`, a float, or another value; nothing for a declared
 prototype) and, for every call it makes, the storage it reads of the call's
@@ -11629,7 +11626,7 @@ call's output, `double` for an SSE read (type inference gives that output
 `va_list` that is an array prints `*ap`. That `ap` has no HighVariable, so
 the local declarations end with `va_list ap;` whenever the body prints it
 (`printc/ (prints_local_va_list)`), unless a local already has the name, and
-the `decompile-project` prelude includes `<stdarg.h>` for `va_list`,
+the project export prelude includes `<stdarg.h>` for `va_list`,
 `va_start` and `va_arg`. Before, no such body compiled
 (`tests/stages/valist-declared.toml`, tools/semantic `varargs.vsum`).
 

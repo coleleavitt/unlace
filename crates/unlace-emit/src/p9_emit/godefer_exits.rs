@@ -270,10 +270,15 @@ mod tests {
         let mut graph = BlockGraph::new();
         let first = graph.arena.insert(FlowBlock::new());
         let second = graph.arena.insert(FlowBlock::new());
-        let regs = [("later", second, 0x10u64), ("earlier", first, 0x40u64)];
-        let order = dominance_order(&regs, |r| (r.1, r.2), |a, b| a == first && b == second);
-        let names: Vec<&str> = order.iter().map(|r| r.0).collect();
-        assert_eq!(names, ["earlier", "later"]);
+        let dominates = |a, b| a == first && b == second;
+        for regs in [
+            [("later", second, 0x10u64), ("earlier", first, 0x40u64)],
+            [("earlier", first, 0x40u64), ("later", second, 0x10u64)],
+        ] {
+            let order = dominance_order(&regs, |r| (r.1, r.2), dominates);
+            let names: Vec<&str> = order.iter().map(|r| r.0).collect();
+            assert_eq!(names, ["earlier", "later"]);
+        }
     }
 
     #[test]

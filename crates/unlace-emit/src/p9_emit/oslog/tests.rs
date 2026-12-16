@@ -6,7 +6,7 @@ use unlace_base::space::{
 };
 use unlace_num::opcodes::OpCode;
 
-use super::{constant, shape};
+use super::{constant, known_bytes, shape};
 use crate::context::{ArchContext, TypeOp};
 use crate::funcdata::Funcdata;
 
@@ -52,6 +52,15 @@ fn an_extended_constant_keeps_its_extension() {
     let unsigned = extended(OpCode::CPUI_INT_ZEXT, 0x1004);
     assert_eq!(constant(&fd, signed), Some(0xffff_ffff_ffff_fff0));
     assert_eq!(constant(&fd, unsigned), Some(0xffff_fff0));
+    let bytes = |vn| known_bytes(&fd, vn, 0);
+    assert_eq!(
+        bytes(signed),
+        [0xf0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff].map(Some)
+    );
+    assert_eq!(
+        bytes(unsigned),
+        [0xf0, 0xff, 0xff, 0xff, 0, 0, 0, 0].map(Some)
+    );
 }
 
 /// The entry points are matched with any number of leading underscores, and

@@ -321,6 +321,11 @@ fn a_refused_rule_file_registers_none_of_its_rules() {
     let hooks = arch.unlace_tables.get::<HookRegistry>();
     assert!(hooks.has_rule("second"));
     assert!(!hooks.has_rule("first"));
+    let mut twice = parse_rules(&rule("third")).expect("parse");
+    twice.extend(parse_rules(&rule("third")).expect("parse"));
+    let err = register_rules(arch, twice).unwrap_err();
+    assert!(format!("{err}").contains("third"), "{err}");
+    assert!(!arch.unlace_tables.get::<HookRegistry>().has_rule("third"));
 }
 
 #[test]

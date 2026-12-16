@@ -2374,14 +2374,22 @@ fn labelled_kind(kind: &StmtKind, ty: BlockType) -> bool {
 
 /// Whether the two returned values of a `c ? a : b` have one type: C converts the arms of
 /// a `?:` to a common type before the return converts it, so `int` beside `unsigned int`
-/// would return `-1` as `4294967295` where two `return`s each keep their own value.
+/// would return `-1` as `4294967295` where two `return`s each keep their own value, and two
+/// pointers must point to one type for the `?:` to compile.
 fn same_value_type(fd: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
     let class = |vn: VarnodeId| {
         fd.vbank()
             .get(vn)
             .map(|v| (v.get_size(), v.get_type().get_metatype()))
     };
-    same_arm_class(class(a), class(b))
+    let pointers_agree = match (fd.vbank().get(a), fd.vbank().get(b)) {
+        (Some(x), Some(y)) => {
+            x.get_type().get_metatype() != crate::dtype::type_metatype::TYPE_PTR
+                || std::rc::Rc::ptr_eq(x.get_type(), y.get_type())
+        }
+        _ => false,
+    };
+    same_arm_class(class(a), class(b)) && pointers_agree
 }
 
 fn same_arm_class(

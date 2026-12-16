@@ -56,7 +56,72 @@ fn complement_constant(value: u64, size: i32) -> ClearMask {
 
 #[cfg(test)]
 mod tests {
-    use super::{ClearMask, complement_constant};
+    use std::rc::Rc;
+
+    use unlace_base::address::Address;
+    use unlace_base::space::{
+        AddrSpace, AddrSpaceManager, ConstantSpace, UniqueSpace, addrspace_flags, spacetype,
+    };
+    use unlace_num::opcodes::OpCode;
+
+    use super::{ClearMask, complement_constant, csr_clear_mask};
+    use crate::context::{ArchContext, TypeOp};
+    use crate::funcdata::Funcdata;
+
+    /// A constant mask prints its complement, an inlined `~x` prints `x`, and a mask that
+    /// is a variable of its own prints as `~t`.
+    #[test]
+    fn each_mask_shape_prints_the_value_csrc_clears() {
+        let mut manager = AddrSpaceManager::new();
+        manager.insert_space(Rc::new(ConstantSpace::new())).unwrap();
+        manager
+            .insert_space(Rc::new(UniqueSpace::new(1, 0, false)))
+            .unwrap();
+        let ram = Rc::new(AddrSpace::new(
+            spacetype::IPTR_PROCESSOR,
+            "ram",
+            false,
+            8,
+            1,
+            2,
+            addrspace_flags::hasphysical,
+            1,
+            1,
+        ));
+        manager.insert_space(Rc::clone(&ram)).unwrap();
+        let mut fd = Funcdata::new(
+            "f",
+            "f",
+            Rc::new(ArchContext::new(manager)),
+            Address::new(Rc::clone(&ram), 0x1000),
+            0x1000,
+            0x100,
+        )
+        .unwrap();
+        let constant = fd.new_constant(4, 0xffff_fff7);
+        assert_eq!(
+            csr_clear_mask(&fd, constant),
+            ClearMask::Constant { value: 8, size: 4 }
+        );
+        let mut negate = |at: u64, implied: bool| {
+            let op = fd.new_op(1, Address::new(Rc::clone(&ram), at));
+            fd.obank_mut().change_opcode(
+                op,
+                TypeOp::new(OpCode::CPUI_INT_NEGATE, 0, "INT_NEGATE".to_string()),
+            );
+            let x = fd.new_constant(4, 8);
+            fd.op_set_input(op, x, 0).unwrap();
+            let out = fd.new_unique_out(4, op).unwrap();
+            if implied {
+                fd.vbank_mut().get_mut(out).unwrap().set_implied();
+            }
+            (x, out)
+        };
+        let (x, inlined) = negate(0x1000, true);
+        let (_, held) = negate(0x1004, false);
+        assert_eq!(csr_clear_mask(&fd, inlined), ClearMask::Value(x));
+        assert_eq!(csr_clear_mask(&fd, held), ClearMask::Complement(held));
+    }
 
     /// A folded `~0x8` mask (`0xfffffff7`) prints as the `8` csrc clears.
     #[test]

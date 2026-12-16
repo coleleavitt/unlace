@@ -236,7 +236,11 @@ pub fn rules_of(path: &Path, source: &str) -> Result<Vec<RewriteRule>, String> {
 /// already registered refuses the whole list before any rule is added.
 pub fn register_rules(arch: &mut Architecture, rules: Vec<RewriteRule>) -> UnlaceResult<()> {
     let hooks = arch.unlace_tables.get::<crate::hooks::HookRegistry>();
-    if let Some(taken) = rules.iter().find(|rule| hooks.has_rule(rule.name())) {
+    let mut names = BTreeSet::new();
+    if let Some(taken) = rules
+        .iter()
+        .find(|rule| hooks.has_rule(rule.name()) || !names.insert(rule.name()))
+    {
         return Err(unlace_base::error::UnlaceError::lowlevel(format!(
             "A rule is already named: {}",
             taken.name()

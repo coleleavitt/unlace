@@ -221,7 +221,7 @@ fn fully_known(fd: &Funcdata, id: VarnodeId) -> bool {
 }
 
 /// The bytes of `id` that are constant, least significant first: through
-/// copies, zero extension, PIECE, and AND/OR with a constant mask.
+/// copies, zero and sign extension, PIECE, and AND/OR with a constant mask.
 fn known_bytes(fd: &Funcdata, id: VarnodeId, depth: usize) -> Vec<Option<u8>> {
     let Some(value) = fd.vbank().get(id) else {
         return Vec::new();
@@ -251,6 +251,16 @@ fn known_bytes(fd: &Funcdata, id: VarnodeId, depth: usize) -> Vec<Option<u8>> {
         OpCode::CPUI_INT_ZEXT => {
             let mut low = input(0).unwrap_or_default();
             low.resize(size, Some(0));
+            low
+        }
+        OpCode::CPUI_INT_SEXT => {
+            let mut low = input(0).unwrap_or_default();
+            let fill = low
+                .last()
+                .copied()
+                .flatten()
+                .map(|top| if top & 0x80 != 0 { 0xff } else { 0 });
+            low.resize(size, fill);
             low
         }
         OpCode::CPUI_PIECE => {

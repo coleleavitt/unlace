@@ -6826,7 +6826,7 @@ or an explicit variable, becomes one return (`return_ternary_shape`): a `1` or
 `0` arm against a `bool`-typed variable `x` gives `Or`/`And` of the condition (or
 its negation) and `x` (`c ? 1 : x` is `c || x`, `c ? x : 1` is `!c || x`,
 `c ? x : 0` is `c && x`, `c ? 0 : x` is `!c && x`); any other pair whose two
-values have one size and type class gives `Ternary(cond, A, B)`, and a pair that
+values have one size and type class (and, for pointers, one type) gives `Ternary(cond, A, B)`, and a pair that
 differs (an `int` arm beside an `unsigned int` one, which `?:` would convert to
 `unsigned`) keeps its two returns. `emit_return_value` prints the value: a condition through
 its `ONLY_BRANCH` render, an arm as its `RETURN`'s value, and `?`/`:`/`&&`/`||`

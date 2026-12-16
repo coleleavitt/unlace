@@ -855,8 +855,9 @@ and stores it or hands it to `vprintf`. Before the action pipeline runs, a
 straight-line decode of each direct callee's entry block (at most 24
 instructions, cached per run) tracks the values that are the entry stack pointer
 plus a constant through `COPY`, `INT_ADD` and `INT_SUB`, and marks the callee
-variadic when one at or above the entry stack pointer is stored, or sits in a
-register other than the stack pointer at the first call or branch. A
+variadic when one at or above the entry stack pointer is stored, or sits in an
+argument register (`x0`-`x7`) at the first call or branch; a callee-saved
+register keeping it at a call is no evidence. A
 non-variadic function reads a named stack parameter with a load and never keeps
 the address of its incoming argument area, so it is not marked.
 `ActionActiveParam` then splits a call to a marked callee exactly as it splits a

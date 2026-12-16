@@ -135,6 +135,14 @@ impl Layout {
         {
             return Err(corrupt());
         }
+        // The runs of a real layout are disjoint, so together they fit in the stream.
+        let total = self
+            .rest
+            .iter()
+            .try_fold(0usize, |sum, run| sum.checked_add(run.end - run.start));
+        if total.is_none_or(|total| total > stream_len) {
+            return Err(corrupt());
+        }
         Ok(())
     }
 }

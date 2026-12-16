@@ -21,4 +21,9 @@ fn a_layout_the_stream_cannot_back_is_refused() {
         ..Layout::default()
     };
     assert!(run.check(8).is_err());
+    let overlapping = Layout {
+        rest: vec![Span { start: 0, end: 8 }; 3],
+        ..Layout::default()
+    };
+    assert!(overlapping.check(8).is_err());
 }

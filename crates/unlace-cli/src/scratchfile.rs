@@ -5,6 +5,10 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// How much of the input's file name a temporary name carries, so the prefix, the random
+/// token and the extension still fit a 255-byte file name.
+const MAX_STEM_CHARS: usize = 48;
+
 /// Write `bytes` to a new private file named `<prefix>-<input file name>-<random>.<ext>` in the
 /// temporary directory and return its path; the caller removes it.
 pub(crate) fn write(prefix: &str, input: &str, ext: &str, bytes: &[u8]) -> Result<PathBuf, String> {
@@ -18,9 +22,12 @@ pub(crate) fn write_in(
     ext: &str,
     bytes: &[u8],
 ) -> Result<PathBuf, String> {
-    let stem = Path::new(input)
+    let stem: String = Path::new(input)
         .file_name()
-        .map_or("input".into(), |n| n.to_string_lossy().to_string());
+        .map_or("input".into(), |n| n.to_string_lossy().to_string())
+        .chars()
+        .take(MAX_STEM_CHARS)
+        .collect();
     let mut file = tempfile::Builder::new()
         .prefix(&format!("{prefix}-{stem}-"))
         .suffix(&format!(".{ext}"))

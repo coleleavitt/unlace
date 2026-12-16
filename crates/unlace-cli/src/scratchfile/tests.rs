@@ -1,6 +1,15 @@
 use super::*;
 
 #[test]
+fn a_long_input_name_still_makes_a_temporary_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = format!("/x/{}.bin", "n".repeat(250));
+    let path = write_in(dir.path(), "unlace-firmware", &long, "elf", b"x").unwrap();
+    assert!(path.file_name().unwrap().len() <= 255);
+    assert_eq!(std::fs::read(&path).unwrap(), b"x");
+}
+
+#[test]
 fn each_file_is_new_private_and_never_follows_a_planted_name() {
     let dir = tempfile::tempdir().unwrap();
     let victim = dir.path().join("victim");

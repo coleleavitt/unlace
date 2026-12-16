@@ -606,7 +606,7 @@ fn emit_rows(form: RowsForm, columns: Vec<String>, rows: Vec<Vec<Value>>) -> i32
             let objects: Vec<String> = rows.iter().map(|row| row_object(&keys, row)).collect();
             format!(
                 "{{\"columns\":{},\"rows\":[{}]}}\n",
-                Value::from(columns.clone()),
+                Value::from(keys.clone()),
                 objects.join(",")
             )
         }

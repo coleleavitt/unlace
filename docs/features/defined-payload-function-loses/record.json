@@ -4,8 +4,8 @@
   "scope": "small",
   "option": "calleearitybody",
   "default": "on",
-  "module": "decompiler/crates/unlace-decomp/src/p4_calls/calleearitybody.rs",
-  "witness": "runtime.exe (PE x86-64) sub_14000b62c -> payload @0x14000ca0c, reduced and vendored as decompiler/crates/unlace-analysis/tests/fixtures/calleearitybody_x86_64",
+  "module": "crates/unlace-bandb-core/src/p4_calls/calleearitybody.rs",
+  "witness": "runtime.exe (PE x86-64) sub_14000b62c -> payload @0x14000ca0c, reduced and vendored as crates/unlace-analysis/tests/fixtures/calleearitybody_x86_64",
   "decisions": [
     "The captain's refutation is UPHELD in full and its second hypothesis bullet is the right one: callee input recovery is not broken (payload alone recovers `unsigned long long payload(unsigned int *a0)`); the call site simply never consults it, and calleearity/calleearityfwd/calleearitylive are all sibling reconciliation, inert by construction where the callee is called once. The address-taken `lea 0x14000ca0c` for CreateThread is not a call site.",
     "onlyOpUse is NOT relaxed, as the refutation demanded. The witness is the callee's own bounded body decode (probe_callee_entry_dead), standing alone rather than extending a sibling's list.",

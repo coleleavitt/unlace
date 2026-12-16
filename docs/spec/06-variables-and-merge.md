@@ -3562,8 +3562,8 @@ through to the ordinary implied machinery of §6.1 — the fold itself is just
 `if (timespec_cmp(...) <= -1)` emerging from the printer's normal recursion.
 `off` restores the upstream always-spill form byte-for-byte; four datatest
 files pin that form via per-test opt-outs (DIV-14, `docs/history.md`).
-Provenance: `docs/features/call-return-variable-folding-dcde82/record.json`
-(ablation: 5 upstream assertions change; measured speed delta −3.2%).
+Provenance: `tests/stages/ghangr-call-return-variable-folding-dcde82.toml`; the feature
+record is retired to git history (ablation: 5 upstream assertions change; measured speed delta −3.2%).
 
 **(angr) `foldcallret` past the merge phalanx**
 (default **on**). `foldcallret` relaxes only the first of two gates. A call

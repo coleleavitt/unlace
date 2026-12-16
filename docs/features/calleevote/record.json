@@ -1,7 +1,7 @@
 {
  "opportunity": "Round E's O2 census: the largest O2-noinline blocker bucket is a program struct pointer declared void * in an otherwise-right function (143 functions O2-noinline, 20 O2; 66 gnulib Hash_table getters). Two causes: structsynth wants two offsets including 0 and never runs in a function whose lattice settles on its first pass, and nothing flows caller -> callee (protoorder is callee -> caller).",
  "test_name": "tests/cli calleevote-off-leaves-the-callee-untyped / calleevote-types-takes-what-every-caller-passes / calleevote-fields-reads-a-closed-getters-lone-field (two-pass over the whole-binary path), calleevote-leaves-a-relocatable-objects-callbacks-open (.o callback table), calleevote-leaves-a-mips-callback-open, calleevote-reads-a-table-in-code-at-address-zero, calleevote-keeps-a-frame-records-word-stores (+ its off arm), calleevote-leaves-a-long-callee-alone (+ calleevote-off-leaves-both-callees-untyped: the 32-line redo bound) + tests/stages/calleevote.xml (negative control) + 18 unit tests",
- "binary": "decompiler/crates/unlace-analysis/tests/fixtures/calleevote_x86_64",
+ "binary": "crates/unlace-analysis/tests/fixtures/calleevote_x86_64",
  "selector": "peek_used",
  "func_addr": "0x1220",
  "angr_version": null,
@@ -720,35 +720,35 @@
  "notes": "Measured and not shipped: refusing a value handed to a declared void * (-8 perfect, -28 improved, +3), byte/halfword lone fields (+10 credited, +2 worse), a settle pass for every structsynth candidate (no scored change). Known secondary effect: a callee's one-field record stated by protoorder can make a caller's interior-pointer argument a cast and leave the caller's own parameter long (diff O0 print_context_header: void * -> long, 5 scored rows, all misses either way).",
  "files": {
   "engine": [
-   "decompiler/crates/unlace-decomp/src/p4_calls/calleevote.rs",
-   "decompiler/crates/unlace-decomp/src/p4_calls/calleevote/tests.rs",
-   "decompiler/crates/unlace-decomp/src/p5_types/structsynth.rs",
-   "decompiler/crates/unlace-decomp/src/p5_types/coreaction_infertypes.rs",
-   "decompiler/crates/unlace-decomp/src/p4_calls/protoorder.rs"
+   "crates/unlace-bandb-core/src/p4_calls/calleevote.rs",
+   "crates/unlace-bandb-core/src/p4_calls/calleevote/tests.rs",
+   "crates/unlace-bandb-core/src/p5_types/structsynth.rs",
+   "crates/unlace-bandb-core/src/p5_types/coreaction_infertypes.rs",
+   "crates/unlace-bandb-core/src/p4_calls/protoorder.rs"
   ],
   "driver": [
-   "decompiler/crates/unlace-cli/src/decompile_all.rs",
-   "decompiler/crates/console/src/project.rs",
-   "decompiler/crates/unlace-analysis/src/loader/format/macho/chained.rs"
+   "crates/unlace-cli/src/decompile_all.rs",
+   "crates/unlace-console/src/project.rs",
+   "crates/unlace-analysis/src/loader/format/macho/chained.rs"
   ],
   "tests": [
    "tests/cli/calleevote-off-leaves-the-callee-untyped.json",
    "tests/cli/calleevote-types-takes-what-every-caller-passes.json",
    "tests/cli/calleevote-fields-reads-a-closed-getters-lone-field.json",
    "tests/stages/calleevote.xml",
-   "decompiler/crates/unlace-analysis/tests/fixtures/calleevote_x86_64(.c)",
+   "crates/unlace-analysis/tests/fixtures/calleevote_x86_64(.c)",
    "tests/cli/calleevote-leaves-a-relocatable-objects-callbacks-open.json",
-   "decompiler/crates/unlace-analysis/tests/fixtures/calleevote_ops_x86_64.o(.c)",
+   "crates/unlace-analysis/tests/fixtures/calleevote_ops_x86_64.o(.c)",
    "tests/cli/calleevote-leaves-a-mips-callback-open.json",
-   "decompiler/crates/unlace-analysis/tests/fixtures/calleevote_callback_mipsel(.c)",
+   "crates/unlace-analysis/tests/fixtures/calleevote_callback_mipsel(.c)",
    "tests/cli/calleevote-reads-a-table-in-code-at-address-zero.json",
-   "decompiler/crates/unlace-analysis/tests/fixtures/calleevote_zero_x86_64(.c)",
+   "crates/unlace-analysis/tests/fixtures/calleevote_zero_x86_64(.c)",
    "tests/cli/calleevote-keeps-a-frame-records-word-stores.json",
    "tests/cli/calleevote-off-keeps-a-frame-records-word-stores.json",
-   "decompiler/crates/unlace-analysis/tests/fixtures/calleevote_frame_x86_64(.c)",
-   "decompiler/crates/unlace-cli/tests/decompile_all_cli.rs (a_frame_records_char_pointer_pointer_is_not_its_type)",
+   "crates/unlace-analysis/tests/fixtures/calleevote_frame_x86_64(.c)",
+   "crates/unlace-cli/tests/decompile_all_cli/ (a_frame_records_char_pointer_pointer_is_not_its_type)",
    "tests/cli/calleevote-buys-a-long-callee-with-the-budget.json",
-   "decompiler/crates/unlace-analysis/tests/fixtures/calleevote_budget_x86_64(.c)"
+   "crates/unlace-analysis/tests/fixtures/calleevote_budget_x86_64(.c)"
   ],
   "docs": [
    "docs/spec/04-calls-and-prototypes.md",

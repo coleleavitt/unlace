@@ -37,7 +37,7 @@ the offset-0 SUBPIECE already renders as `(char)a1`.
 ## The owning phase and the decision
 
 **P3, simplification quiescence, cleanup pool.**
-`decompiler/crates/unlace-decomp/src/p3_dataflow/ruleaction_6.rs (RuleSubRight)`
+`crates/unlace-bandb/src/p3_dataflow/ruleaction_6.rs (RuleSubRight)`
 (upstream `ruleaction.cc:7271`, pinned `GHIDRA_REV=cef869af`) is the rule that
 normalizes a non-least-significant truncation into `sub(V,c) => sub(V>>c*8,0)`.
 

@@ -81,7 +81,7 @@ negative control that must render identically in both passes. Five unit tests in
 
 `tests/cli/rax-preserving-stack-probe.json` runs the same shape end to end
 through the CLI against a new 4,768-byte fixture,
-`decompiler/crates/unlace-analysis/tests/fixtures/calleescratchbody_x86_64` (its
+`crates/unlace-analysis/tests/fixtures/calleescratchbody_x86_64` (its
 `.s` is checked in beside it). With the option off it renders
 `*(unsigned long *)&(&Stack0000000000000008)[-chkstk()] = a0;` and fails.
 

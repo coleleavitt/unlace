@@ -17,9 +17,9 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-analysis/src/loadimage_object.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.exe",
-    "decompiler/crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.py",
+    "crates/unlace-analysis/src/loadimage_object.rs",
+    "crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.exe",
+    "crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.py",
     "tests/cli/pe-zero-filled-data.json",
     "docs/spec/01-program-prep.md",
     "docs/re-needs/pe-zero-filled-data.md"
@@ -55,7 +55,7 @@
   "promoted_probe": {
     "path": "tests/cli/pe-zero-filled-data.json",
     "retargeted_from": "dataset bin/KeyCheker.exe (PE32+ x86-64, .data RVA 0x8000 VirtualSize 0x7a8 over SizeOfRawData 0x200, read at 0x140008740)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.exe (1536-byte PE32+ twin: the same .data shape at RVA 0x2000, read at 0x140002740 -- 0x540 into the tail, as the original is)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.exe (1536-byte PE32+ twin: the same .data shape at RVA 0x2000, read at 0x140002740 -- 0x540 into the tail, as the original is)",
     "why": "CI has no dataset; the twin carries the identical defect at the identical offset into the tail and exits 1 with the identical 'no loaded segment covers it' on the unpatched build",
     "verified_on_witness": "the acceptance passed on the dataset original first: `unlace read KeyCheker.exe 0x140008740 --addr --bytes 64 --json` goes from exit 1 to 64 zero bytes, and the bound is exact -- 0x1400087a0 reads, 0x1400087a8 (VirtualSize) does not"
   },

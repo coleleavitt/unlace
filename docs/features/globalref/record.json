@@ -1,7 +1,7 @@
 {
  "opportunity": "unlace printed a cast on every constant address a pointer type reaches -- sub_e4ca((struct_2 *)0x2b080) where IDA prints sub_E4CA(qword_2B080) -- 1,118 casts on the 4,815 functions unlace and IDA both emit, up from 572 at the campaign baseline (protoorder stating recovered callee parameter types to callers is 44% of the growth).",
  "test_name": "tests/stages/globalref.xml (8 two-pass assertions) + unlace-cli decompile_all_cli a_constant_address_named_as_a_global_round_trips_through_the_printed_c (gcc+clang, both arms) + 7 unlace-decomp and 3 unlace-analysis unit tests",
- "binary": "decompiler/crates/unlace-analysis/tests/fixtures/globalref_x86_64",
+ "binary": "crates/unlace-analysis/tests/fixtures/globalref_x86_64",
  "selector": "w_struct,w_scalar,w_range,w_buffer,w_compare,w_glyph,w_direct,w_numeric,w_width,w_count",
  "option": "globalref",
  "flag": "PrintCOptions::global_ref",
@@ -285,13 +285,13 @@
   "rebased_onto": "origin/main 22df4282c"
  },
  "files": [
-  "decompiler/crates/unlace-decomp/src/p9_emit/globalref.rs",
-  "decompiler/crates/unlace-decomp/src/p9_emit/globalref/tests.rs",
-  "decompiler/crates/unlace-analysis/src/loader/globalref.rs",
-  "decompiler/crates/unlace-decomp/src/p9_emit/printc.rs",
-  "decompiler/crates/unlace-decomp/src/infra/decompile_drive.rs",
-  "decompiler/crates/console/src/project.rs",
-  "decompiler/crates/unlace-analysis/tests/fixtures/globalref_x86_64.c",
+  "crates/unlace-emit/src/p9_emit/globalref.rs",
+  "crates/unlace-emit/src/p9_emit/globalref/tests.rs",
+  "crates/unlace-analysis/src/loader/globalref.rs",
+  "crates/unlace-emit/src/p9_emit/printc/mod.rs",
+  "crates/unlace-decomp/src/infra/decompile_drive.rs",
+  "crates/unlace-console/src/project.rs",
+  "crates/unlace-analysis/tests/fixtures/globalref_x86_64.c",
   "tests/stages/globalref.xml"
  ],
  "castbench_rebased": {

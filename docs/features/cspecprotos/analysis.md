@@ -13,7 +13,7 @@ even on an x86 PE binary whose compiler spec has *defined* `__thiscall` since th
 was vendored (`specs/Ghidra/Processors/x86/data/languages/x86win.cspec:156`).
 
 Downstream, every MSVC C++ member function loses its `this` pointer. On
-`decompiler/crates/unlace-analysis/tests/fixtures/msvc_rtti_x86.exe`:
+`crates/unlace-analysis/tests/fixtures/msvc_rtti_x86.exe`:
 
 ```c
 int4 Box::vftable_0(void)

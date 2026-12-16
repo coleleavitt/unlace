@@ -14,7 +14,7 @@ rounds: [11]
 first_seen_round: 11
 attempts: 0
 covered_by_option: null
-touches: [crates/unlace-cli/src/decompile.rs, crates/unlace-decomp/src/p6_variables/naming.rs]
+touches: [crates/unlace-cli/src/decompile.rs, crates/unlace-bandb-base/src/p6_variables/naming.rs]
 scope: small
 regression_of: null
 pr: null

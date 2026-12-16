@@ -18,7 +18,7 @@ scores (`unlace decompile-all --json`'s `variables[]`), where every such slot is
 | phase / subphase | P1 / `external-refinement` |
 | tier / change_kind | `analysis` / `analysis-enablement` |
 | owner | `unlace-analysis/src/analyzers/protos/libctypes.rs` (`LibcTypesPass`) |
-| gate | load-time env bridge `UNLACE_LIBCTYPES` (`unlace-decomp/src/p0_knowledge/libctypes.rs`) |
+| gate | load-time env bridge `UNLACE_LIBCTYPES` (`unlace-middle/src/p0_knowledge/libctypes.rs`) |
 | spec | `docs/spec/01-program-prep.md`, prototype-sources section |
 
 ## Steps taken

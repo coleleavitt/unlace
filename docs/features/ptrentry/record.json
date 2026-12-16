@@ -1,7 +1,7 @@
 {
   "opportunity": "decbench:arm-entry-granularity step 2 (PROPOSAL PR #239) \u2014 the pointer sub-class",
   "test_name": "unlace-analysis entry recall, decbench ARM Cortex-M corpus (16 binaries x 3 opt levels, 48 images, 41378 DWARF entries)",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32",
+  "binary": "crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32",
   "selector": "sub_8000048",
   "func_addr": "0x8000048",
   "angr_version": null,
@@ -145,11 +145,11 @@
     "unlace catalog --check": "catalog OK"
   },
   "files": {
-    "pass": "decompiler/crates/unlace-analysis/src/analyzers/aif/ptrentry.rs",
-    "wiring": "decompiler/crates/unlace-analysis/src/passes.rs",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32",
-    "fixture_generator": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32.py",
-    "e2e": "decompiler/crates/console/tests/verify_ptrentry.rs",
+    "pass": "crates/unlace-analysis/src/analyzers/aif/ptrentry.rs",
+    "wiring": "crates/unlace-analysis/src/passes.rs",
+    "fixture": "crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32",
+    "fixture_generator": "crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32.py",
+    "e2e": "crates/unlace-console/tests/verify_ptrentry.rs",
     "spec": "docs/spec/01-program-prep.md"
   },
   "catalog_counts": {

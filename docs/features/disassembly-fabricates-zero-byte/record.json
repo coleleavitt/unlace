@@ -5,7 +5,7 @@
   "option": null,
   "div": null,
   "phase": null,
-  "module": "decompiler/crates/unlace-cli/src/disassemble.rs (mapped_run / Region::stop)",
+  "module": "crates/unlace-cli/src/disassemble.rs (mapped_run / Region::stop)",
   "default": "always on -- a query surface. Nothing here can change emitted C, so no phases.toml row, no options.rs registration and no catalog counter (docs/agents.md: the option rule is scoped to behaviour that CAN change emitted C).",
   "decisions": [
     "The filed hypothesis -- 'reads starting in mapped memory appear to zero-fill an unmapped suffix' -- is upheld and is the upstream BFD contract, not a unlace defect: LoadImageBfd::loadFill (ported at unlace-analysis/src/loadimage_object.rs) fills a 512-byte buffer forward from the requested address and, once ANY byte has been read, zero-fills to the next segment instead of failing. That is what makes a .bss tail read back as zeroes rather than as a hole, so it must not change: the decompiler, the analysis tier and every reader depend on it.",
@@ -34,7 +34,7 @@
   "sweep": {
     "method": "A/B of `unlace decompile-graph`'s per-function `assembly` blocks (the same walk `unlace disassemble` uses, via disassemble::function_listing) between the base commit's unlace and the patched one, over every function of every image.",
     "corpora": [
-      "decompiler/crates/unlace-analysis/tests/fixtures + tests/hang-repro",
+      "crates/unlace-analysis/tests/fixtures + tests/hang-repro",
       "26 crackmes.one dataset images (ELF/PE/Mach-O, i386/x86-64/ARM)"
     ],
     "binaries_compared": 95,

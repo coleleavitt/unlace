@@ -9,7 +9,7 @@
  "source_decompiler": "unlace",
  "inspiration": "docs/decbench/triage/rodata-phantom-store.md (symptom); mechanism re-derived by instrumenting SplitDatatype::test_copy_constraints -- the filed is_return_copy() predicate is refuted",
  "phase": "P3 (simplification quiescence, cleanup pool)",
- "module": "decompiler/crates/unlace-decomp/src/p3_dataflow/subflow.rs (SplitDatatype::test_copy_constraints)",
+ "module": "crates/unlace-bandb-core/src/p3_dataflow/subflow.rs (SplitDatatype::test_copy_constraints)",
  "change_kind": "correctness-fix",
  "option": null,
  "flag": null,
@@ -176,7 +176,7 @@
    "rationale": "That mask is a verbatim transcription of upstream funcdata_block.cc:982-988 (its comment already documents one faithful upstream quirk), so changing it is a second, wider divergence affecting every node-split, not just this one. One fix, one PR. The read-only output test closes the emitted-C bug on its own, corpus-wide."
   }
  ],
- "corpus_file_count": "decompiler/crates/unlace-base/src/xml.rs: 187 -> 188 (83 datatests + 105 stages)",
+ "corpus_file_count": "crates/unlace-base/src/xml.rs: 187 -> 188 (83 datatests + 105 stages)",
  "ged_recorded": 8.0,
  "ged_before": 8.0,
  "ged_after": 8.0,

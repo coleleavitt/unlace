@@ -16,7 +16,7 @@ $ unlace decompile ./stripped_dynamic_x86_64 func_0x00001249 --option namestyle 
 void * func_0x00001249(void *param_1)          # the same function, decompiled in full
 ```
 
-(`decompiler/crates/unlace-analysis/tests/fixtures/stripped_dynamic_x86_64` is in
+(`crates/unlace-analysis/tests/fixtures/stripped_dynamic_x86_64` is in
 the repo. Reported by an agent against a 14 KB crackme, where the name was
 `sub_15dc`.)
 

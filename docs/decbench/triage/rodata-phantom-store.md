@@ -258,7 +258,7 @@ path where the global's reaching def is not address-tied. `-O0` never produces i
 
 ## Proposed fix — one module, no option
 
-`decompiler/crates/unlace-decomp/src/p3_dataflow/subflow.rs`,
+`crates/unlace-bandb-core/src/p3_dataflow/subflow.rs`,
 `SplitDatatype::test_copy_constraints` (`:3552`): decline the split when the COPY is a
 heritage return-copy.
 

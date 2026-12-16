@@ -175,7 +175,7 @@ investigating.
    implementation before human approval. When the call is close, have a second
    opinion (a subagent) make it, and record its verdict verbatim in `record.json`.
 5. **Pick the slug and write the plan.** The slug becomes the option name,
-   `unlace_<slug>.rs`, `docs/features/<slug>/`, and the branch suffix (Route A: use
+   `<slug>.rs`, `docs/features/<slug>/`, and the branch suffix (Route A: use
    `select`'s `SLUG` field). Write `docs/features/<slug>/plan.md` (the design) before
    starting §3.
 
@@ -183,21 +183,24 @@ investigating.
 
 Canonical template: `crates/unlace-lift/src/p2_lift/loweredswitch.rs`
 (+ its `phases.toml` row and `tests/stages/ghangr-loweredswitch.toml`). Model the code,
-registration, and test on it. New logic lives in `unlace_<slug>.rs` inside the owning phase
+registration, and test on it. New logic lives in `<slug>.rs` inside the owning phase
 folder; edits to ported-core files only where an anchor demands it, each marked
 `// (unlace)`. Develop with the option **default-OFF** — default output stays
 byte-identical until the ablation says otherwise.
 
 The artifact checklist (every item, or the gates fail opaquely):
 
-1. `crates/unlace-decomp/src/<phase>/unlace_<slug>.rs` — the feature, early-return
+1. `crates/<band crate>/src/<phase>/<slug>.rs` (the crate that owns the phase,
+   `docs/phases.md` → *Source layout*) — the feature, early-return
    when its flag is off. Flag on the architecture struct, defaulted in its reset path.
    ElementId from the 4000+ range (grep for the current highest).
 2. `[[settable]]` row in `crates/unlace-decomp/phases.toml` — **every field**,
    including the provenance contract (§below): `summary`, `use_when`, `values`+`example`,
    `tier`, `symptoms`, `source_decompiler`, `inspiration`, `change_kind`.
-3. Option name registered in `src/p0_knowledge/options.rs` (`UNLACE_OPTION_NAMES`).
-4. **Recapture the catalog fixture.** `src/p0_knowledge/phases/tests.rs` reads its counts
+3. Option handler in the `unlace_options!` table of
+   `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`, which also generates
+   `UNLACE_OPTION_NAMES`.
+4. **Recapture the catalog fixture.** `crates/unlace-middle/src/p0_knowledge/phases/tests.rs` reads its counts
    from `phases.toml` (since 4c40c52eec), so the one captured artifact is
    `crates/unlace-decomp/tests/fixtures/phase_catalog.toml` (no count in `catalog_bytecompat.rs`):
    regenerate it with the console `openfile write`/`phase catalog` recapture, converted by
@@ -206,8 +209,8 @@ The artifact checklist (every item, or the gates fail opaquely):
    **After any rebase, re-derive these from a fresh capture and a green run — never from
    arithmetic.** Two of them auto-merge *without a conflict* and are still wrong: an
    identical `N → N+1` edit on both sides merges to `N+1` when the answer is `N+2`, and a
-   keep-both merge of `docs/baseline-stages.json` leaves a stale `data_footer`. Both were
-   hit for real; see `docs/decbench-loop.md` → *Shared counters in a busy queue*.
+   keep-both merge of the (since removed) stage baseline left a stale `data_footer`. Both
+   were hit for real; see `docs/decbench-loop.md` → *Shared counters in a busy queue*.
 5. **Two-pass stage test** `tests/stages/ghangr-<slug>.xml` (`ghdec-<slug>.xml` for
    decbench-derived fixes with no angr analog): pass 1 `option <slug> off` asserts the
    BUG, pass 2 `option <slug> on` asserts the FIX (as `ghangr-loweredswitch.xml` does —
@@ -215,10 +218,9 @@ The artifact checklist (every item, or the gates fail opaquely):
    `binary → decompile` path
    (bytechunk allowed only if it reproduces the same construct). A `min="1" max="1"`
    stringmatch spans both passes' transcript — absent in pass 1 AND present in pass 2.
-   Then re-record the stages baseline:
-   ```bash
-   UNLACE_BLESS=1 cargo test -p unlace-harness --test parity stage_tests
-   ```
+   There is no stage baseline to re-record: the stage corpus owns its assertions, and
+   `cargo test --release -p unlace-harness --test parity stage_tests` requires every one
+   to pass.
 6. Regenerate the catalog doc: `target/release/unlace catalog --markdown > docs/options.md`.
 7. Update the owning `docs/spec/` chapter; `python3 tools/check_spec.py`.
 
@@ -293,7 +295,7 @@ forced feature.
 Non-negotiable; the worker prompt enforces them per-feature and the orchestrator
 re-queues violations.
 
-1. **One PR per ported feature.** Exactly one `unlace_<slug>.rs` + one stage test + one
+1. **One PR per ported feature.** Exactly one `<slug>.rs` + one stage test + one
    `docs/features/<slug>/` bundle per PR, and at most one option. No drive-by changes.
 2. **End-to-end testcase.** The stage test of §3.5 over the full
    `binary → decompile(addr|func)` path: two-pass (option off = the bug, default = the fix)

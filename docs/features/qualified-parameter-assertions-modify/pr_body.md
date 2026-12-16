@@ -14,7 +14,7 @@ unsigned long authenticate(char *pathname,char *a1)
 
 `authenticate`'s own first parameter has been renamed and retyped to `open`'s
 declared one; the call to `open` is untouched. Exit code 0, nothing on stderr.
-(`a.out` here is `decompiler/crates/unlace-analysis/tests/fixtures/fauxware`.)
+(`a.out` here is `crates/unlace-analysis/tests/fixtures/fauxware`.)
 
 ## The fix
 

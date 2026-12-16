@@ -2,7 +2,7 @@
 # holding the wasm opcode, the operand-stack height it runs at, and its
 # immediates with branch and call targets already resolved to addresses.
 # The operand stack and the locals are register slots, so no stack pointer moves.
-# Record layout and the lowering: decompiler/crates/kuna-analysis/src/loader/kuna_wasmlower.rs
+# Record layout and the lowering: crates/unlace-analysis/src/loader/wasmlower.rs
 
 define endian=little;
 define alignment=1;

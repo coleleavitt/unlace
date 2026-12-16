@@ -8,7 +8,7 @@ The repro is in the tree — `funcstart_patterns_x86_64` is a stripped, non-PIE
 fixture whose `main` sits at `0x401020`:
 
 ```
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/funcstart_patterns_x86_64 --json \
+$ unlace functions crates/unlace-analysis/tests/fixtures/funcstart_patterns_x86_64 --json \
     | jq -r '.count, (.functions[] | .address_hex)'
 8
 0x401000
@@ -25,7 +25,7 @@ $ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/funcstart_pa
 
 ```
 $ objdump -d --start-address=0x401058 --stop-address=0x401065 \
-    decompiler/crates/unlace-analysis/tests/fixtures/funcstart_patterns_x86_64
+    crates/unlace-analysis/tests/fixtures/funcstart_patterns_x86_64
   401058: 48 c7 c7 20 10 40 00   mov    $0x401020,%rdi
   40105f: ff 15 8b 2f 00 00      call   *0x2f8b(%rip)     # __libc_start_main
 ```

@@ -19,7 +19,7 @@ same shape is in the repo already, in `cortexm_poolentry_le32`, where a pool wor
 lists as `asrs r0,r0,#0x20` / `movs r0,#0x0`:
 
 ```
-$ unlace disassemble decompiler/crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32 0x8000140 --addr
+$ unlace disassemble crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32 0x8000140 --addr
 0x8000142     0148                  ldr r0,[0x8000148]
 ...
 0x8000148     0010                  asrs r0,r0,#0x20

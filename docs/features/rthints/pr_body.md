@@ -1,8 +1,8 @@
 `unlace functions --summary` is the first call on an unknown binary, but it orients a PyInstaller bundle, a .NET assembly or a UPX stub as if its wrapper were the program. This adds a `summary.runtime` array naming what wrapped or built the image and what to run instead, and prints the same hint as one `note:` line on stderr from the other binary subcommands.
 
 ```
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64.py
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64 --summary --json | grep -A6 runtime
+$ python3 crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64.py
+$ unlace functions crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64 --summary --json | grep -A6 runtime
     "runtime": [
       {
         "id": "pyinstaller",
@@ -10,8 +10,8 @@ $ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/pyinstaller_
         "hint": "PyInstaller bundle (Python 3.12): extract with pyinstxtractor-ng",
         "actionable": true
       }
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64 --json > /dev/null
-note: decompiler/crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64: PyInstaller bundle (Python 3.12): extract with pyinstxtractor-ng
+$ unlace functions crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64 --json > /dev/null
+note: crates/unlace-analysis/tests/fixtures/pyinstaller_cookie_x86_64: PyInstaller bundle (Python 3.12): extract with pyinstxtractor-ng
 ```
 
 Before this change the summary had no such field and nothing was printed.

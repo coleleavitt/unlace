@@ -6,10 +6,10 @@ missing; the file below is a crackme from the RE loop's round-6 corpus, now
 vendored as a fixture.
 
 ```console
-$ unlace unpack decompiler/crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe
+$ unlace unpack crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe
 error: .../upx_packed_pe_i386.exe: no UPX PackHeader found
 note: unlace unpack handles UPX-packed executables; this file is not one
-$ xxd -s 0x3e0 -l 16 decompiler/crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe
+$ xxd -s 0x3e0 -l 16 crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe
 000003e0: 5550 5821 0c09 0204 f822 eecb 6910 39ab  UPX!....."..i.9.
 ```
 

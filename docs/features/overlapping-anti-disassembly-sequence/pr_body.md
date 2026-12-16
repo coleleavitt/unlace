@@ -128,14 +128,14 @@ asked for. No `sub_b10cdc7`, no `dat_d98ddd00`.
 * `tests/cli/overlapping-anti-disassembly-sequence.json` — the acceptance probe promoted.
   Its clauses are verbatim; only the target is re-pointed, because the need's own target is
   a dataset crackme and CI has no dataset. It runs against a vendored 2 KiB ELF32 fixture,
-  `decompiler/crates/unlace-analysis/tests/fixtures/overlapbranch_i386` (generator
+  `crates/unlace-analysis/tests/fixtures/overlapbranch_i386` (generator
   `overlapbranch_i386.py` beside it), which carries the same idiom at the same address and
   reproduces both forbidden patterns with the option off.
 * 11 unit tests on the two decision predicates (`overlapbranch/tests.rs`): the witness,
   the gate, every ordinary forward/backward branch shape that must not fire, and the four
   reconvergence cases (glibc's `LOCK` prefix, the witness's non-reconvergent overlap, an
   undecodable target, and a target that outruns the fall-through).
-* `decompiler/crates/unlace-cli/tests/overlapbranch_cli.rs` — an end-to-end two-pass gate that
+* `crates/unlace-cli/tests/overlapbranch_cli.rs` — an end-to-end two-pass gate that
   runs the promoted probe's clauses verbatim under `make rust-test` over the vendored
   fixture, plus an `option overlapbranch off` pass proving the clauses are discriminating
   (`tests/cli/` is executed by `scripts.repipe.clitests`, which is not a CI job).

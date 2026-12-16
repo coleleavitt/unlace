@@ -13,8 +13,8 @@ what affects naming and symbol resolution for ELF binaries (the class of problem
 that produced `sub_400510(...)` instead of `puts(...)`).
 
 The live, normative stage model is in [`phases.md`](phases.md) /
-[`history/stage-model.md`](history/stage-model.md); every upstream *decompiler* module is mapped
-to a stage in [`history/stage-mapping.md`](history/stage-mapping.md). The items below are the
+[`spec/00-overview.md`](spec/00-overview.md); every action and rule group is mapped
+to a phase in `crates/unlace-decomp/phases.toml`. The items below are the
 *application-layer* steps that sit **outside** that stage model.
 
 ## Where these live: the `unlace-analysis` crate
@@ -83,7 +83,7 @@ structurally untouched.
 > readonly-char-array symbols as string literals. The PLT path still commits
 > inline in `loadimage_object` (lifting it onto the pass list is cosmetic and
 > deferred). The running process log is
-> **[`history/analysis-port-log.md`](history/analysis-port-log.md)**; the per-analysis roadmap
+> **`docs/history/analysis-port-log.md` (retired; in git history)**; the per-analysis roadmap
 > with testcases is at the bottom of this file.
 
 ## Legend
@@ -201,7 +201,7 @@ warns "MAY CREATE A LOT OF BAD CODE!") and requires a post-disassembly
 Listing/FunctionManager (≥20 found functions) + a PseudoDisassembler — none of which
 exist at the unlace-analysis tier (which runs before decompilation). Its sound output (new
 entries) is subsumed by `s1-entry-disc` + `s1-eh-frame` for unlace's given-entries model.
-Documented ⛔ out-of-scope (see [`history/analysis-port-log.md`](history/analysis-port-log.md) Increment 4),
+Documented ⛔ out-of-scope (see `docs/history/analysis-port-log.md` (retired; in git history) Increment 4),
 the same call as `FindNoReturnFunctionsAnalyzer`.
 
 ## 5. Demangling (C++ / Rust / Go / Swift) — ⛔ Gap
@@ -253,7 +253,7 @@ only *removes* bad `.got`/`.plt` references (which `elf_plt.rs` already names co
 one relevant idea — typing a scalar that points at a `.rodata` string as `char*` — is blocked
 by the same printer/MapGlobals shadowing that disables `s1-strings`, and is already delivered
 by `s1-libproto` + S5 usage. Documented ⛔ (see
-[`history/analysis-port-log.md`](history/analysis-port-log.md) Increment 4).
+`docs/history/analysis-port-log.md` (retired; in git history) Increment 4).
 
 ## 7. Switch / jump-table recovery — 🟡 Inherited (core) / ⛔ refinement gap
 
@@ -273,7 +273,7 @@ inherited core):**
   loop below. Faithfully ported in `s1_addrtable` (the scanner finds the 8-entry table @
   `0x402008` in the `switchtab_x86_64` fixture) but **disabled by default** — Ghidra ships
   it `setDefaultEnablement(false)` and a pointer-run scanner over-accepts (false-positive
-  risk). See [`history/analysis-port-log.md`](history/analysis-port-log.md) Increment 4.
+  risk). See `docs/history/analysis-port-log.md` (retired; in git history) Increment 4.
 - **Post-typing refinement loop (roadmap #9) — ⛔ engine S2, not analyzer-tier.** The
   decompiler-internal multistage re-recovery (`recover_count > 1`), gated behind the
   `Override::queryMultistageJumptable` engine seam. It is an *engine* (S2-feedback) change,
@@ -323,7 +323,7 @@ already work:
 > PE/Mach-O loaders, …), the dependency-ordered build-plan — what unlace would have
 > to BUILD first to make each feasible (notably a post-disassembly Listing tier),
 > with effort sizing and verdicts — is in
-> [`history/analysis-port-buildplan.md`](history/analysis-port-buildplan.md).
+> `docs/history/analysis-port-buildplan.md` (retired; in git history).
 
 Each row is a future `AnalysisPass` (or extension) under `unlace-analysis/src/s1_*`.
 Difficulty: **easy** = self-contained byte/string transform, no new heavy dep;
@@ -336,7 +336,7 @@ debug-format reader or a discovery loop). Vendored fixtures live in
 |---|----------|-------|------|------------------------------------------|
 | ✅ | PLT/GOT import names | S1 | done | **fauxware**: `0x400510→puts`, no symbol at `0x0`, no `@` in names (`unlace-analysis` tests + console e2e). Per-arch e2e: x86-64 (`verify_w11_elf_plt_names`), AArch64 (`verify_aarch64_plt`), RISC-V64 (`verify_riscv64_plt`), **MIPS32** (`verify_mips_plt`: `plt_mips32` `puts`/`printf` via the `.MIPS.stubs`/GOT layout — Increment 27) |
 | ✅ | **Foundation: generic commit seam** | S1 | done | `bootstrap_from_elf` runs `run_default_analyses` + `commit_analysis_output`; no funcsym regression (`cargo test -p unlace-harness --test parity datatests` PARITY OK) |
-| ✅ | **No-return detection** | S1 | done | **fauxware** `rejected` calls `exit`: no dead fall-through after `exit(1)` (5 unit tests + e2e). The vendored `ElfFunctionsThatDoNotReturn` carries two unlace divergence blocks appended in place, each fenced by its own `# (unlace divergence, DIV-nn)` comment: DIV-21's unconditional libc names and DIV-78's libstdc++ `std::__throw_*` family (mangled + demangled spellings; upstream omits it, so C++ binaries emitted the dead code after every `std::__throw_length_error`). See [`history/analysis-port-log.md`](history/analysis-port-log.md) increment 1 |
+| ✅ | **No-return detection** | S1 | done | **fauxware** `rejected` calls `exit`: no dead fall-through after `exit(1)` (5 unit tests + e2e). The vendored `ElfFunctionsThatDoNotReturn` carries two unlace divergence blocks appended in place, each fenced by its own `# (unlace divergence, DIV-nn)` comment: DIV-21's unconditional libc names and DIV-78's libstdc++ `std::__throw_*` family (mangled + demangled spellings; upstream omits it, so C++ binaries emitted the dead code after every `std::__throw_length_error`). See `docs/history/analysis-port-log.md` (retired; in git history) increment 1 |
 | ✅ | **Demangling** (Itanium C++ / Rust) | S1 | done | `cpp_mangled` `main` renders `foo::Bar::baz(...)` (cpp_demangle + rustc-demangle; needed the cross-scope call-resolution fix). Increment 2 |
 | ✅ | **Library prototype seeding** | S1 | done | **fauxware** `main`: `puts("Username: ")`, `puts("Password: ")` (libproto types arg `char*`; the route that actually renders literals in unlace). Increment 3 |
 | 🟡 | String-literal detection | S1 | n/a | implemented + tested but **disabled by default**: unlace's printer renders a named `char[]` symbol as its name (`s_400915`), shadowing the literal; literals come from prototype/usage `char*` typing instead. Increment 3 |
@@ -362,9 +362,9 @@ debug-format reader or a discovery loop). Vendored fixtures live in
    (`char*` arg typing + readonly + StringManager), *not* via planting `char[]` data
    symbols — unlace's printer prefers a symbol name over the literal, so the plant-a-symbol
    `StringsAnalyzer` mechanism is implemented but disabled. See
-   [`history/analysis-port-log.md`](history/analysis-port-log.md) Increment 3 for the full finding.
+   `docs/history/analysis-port-log.md` (retired; in git history) Increment 3 for the full finding.
 
 DWARF, entry discovery, the printer change that re-enables the strings pass, and **per-run
 option gating** (each pass flippable via `--option <id> on|off`, conflict #4) are all DONE —
-see [`history/analysis-port-log.md`](history/analysis-port-log.md) Increments 5–13. None of the work touches
+see `docs/history/analysis-port-log.md` (retired; in git history) Increments 5–13. None of the work touches
 the XML datatest parity path — both gates stay green.

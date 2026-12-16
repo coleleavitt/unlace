@@ -2,7 +2,7 @@
 
 Two optional helpers for what review most often sends back: call arguments lost
 on real binaries, and diff hygiene. Neither is a gate and CI does not run them;
-the four gates in `docs/agents.md` are unchanged. They are worth running before
+the gates in `docs/dev-setup.md` (*Gates*) are unchanged. They are worth running before
 opening a PR that changes call recovery. What goes in the PR body is still
 decided by `docs/pr-bodies.md`: a line or two of what they showed, not their output.
 
@@ -25,8 +25,9 @@ Seconds. Errors fail the run:
   unless a commit carries `Assertion-change: <test>: <why the new expectation is
   right>` (`catalog`'s are exempt; its counts are computed now).
 
-A new `unlace_*.rs` with no `phases.toml` change prints a warning: that is right
-only for a strict correctness fix (`docs/agents.md`, "Adding features").
+A new module directly in a phase folder (`crates/*/src/pN_*/<slug>.rs`) with no
+`phases.toml` change prints a warning: that is right only for a strict correctness fix
+(`AGENTS.md`, *Rules*).
 
 ## `aritydiff`: call arities over real binaries
 

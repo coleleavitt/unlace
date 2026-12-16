@@ -29,7 +29,7 @@
       "disassemble_after": "29 instructions at 0x80492d0"
     },
     "vendored_fixture": {
-      "binary": "decompiler/crates/unlace-analysis/tests/fixtures/corruptshdr_i386",
+      "binary": "crates/unlace-analysis/tests/fixtures/corruptshdr_i386",
       "size": 107,
       "before": "exit 1, not in recognized object file format",
       "after": "exit 0, count 2"
@@ -50,17 +50,17 @@
     "make rust-test": "green"
   },
   "files": [
-    "decompiler/crates/unlace-analysis/src/loader/elf_shdr.rs",
-    "decompiler/crates/unlace-analysis/src/loader/elf_shdr/tests.rs",
-    "decompiler/crates/unlace-analysis/src/loader/mod.rs",
-    "decompiler/crates/unlace-analysis/src/analyzers/entry/mod.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/corruptshdr_i386",
-    "decompiler/crates/unlace-analysis/tests/fixtures/corruptshdr_i386.py",
-    "decompiler/crates/console/src/engine.rs",
-    "decompiler/crates/unlace-cli/src/strings.rs",
-    "decompiler/crates/unlace-cli/src/xrefs.rs",
-    "decompiler/crates/unlace-cli/src/decompile_graph.rs",
-    "decompiler/crates/unlace-cli/src/decompile_all.rs",
+    "crates/unlace-analysis/src/loader/elf_shdr.rs",
+    "crates/unlace-analysis/src/loader/elf_shdr/tests.rs",
+    "crates/unlace-analysis/src/loader/mod.rs",
+    "crates/unlace-analysis/src/analyzers/entry/mod.rs",
+    "crates/unlace-analysis/tests/fixtures/corruptshdr_i386",
+    "crates/unlace-analysis/tests/fixtures/corruptshdr_i386.py",
+    "crates/unlace-console/src/engine.rs",
+    "crates/unlace-cli/src/strings.rs",
+    "crates/unlace-cli/src/xrefs.rs",
+    "crates/unlace-cli/src/decompile_graph.rs",
+    "crates/unlace-cli/src/decompile_all.rs",
     "tests/cli/corrupt-elf-section-table.json",
     "docs/cli.md",
     "docs/spec/01-program-prep.md",

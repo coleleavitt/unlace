@@ -1,7 +1,7 @@
 {
   "opportunity": "decbench:arm-entry-granularity step 1 (PROPOSAL PR #239)",
   "test_name": "unlace-analysis entry recall, decbench ARM Cortex-M corpus (16 binaries x 3 opt levels, 41378 DWARF entries)",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_ccm_vectors_le32",
+  "binary": "crates/unlace-analysis/tests/fixtures/cortexm_ccm_vectors_le32",
   "selector": "sub_8008004",
   "func_addr": "0x8008004",
   "angr_version": null,

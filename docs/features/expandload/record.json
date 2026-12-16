@@ -1,7 +1,7 @@
 {
  "opportunity": "A narrow LOAD read through a pointer typed to a wider element printed as a cast of the wider element, `(short)a0[0x1a]` for `movzwl 0x68(%rdi),%edi`, which C sign-extends: compiled, the printed f hands sink 4294941372 where the binary hands it 39612.",
  "test_name": "unlace-cli/tests/decompile_all_cli.rs a_zero_extended_narrow_load_round_trips_through_the_printed_c (fixture expandload_zext_x86_64, gcc -O2)",
- "binary": "decompiler/crates/unlace-analysis/tests/fixtures/expandload_zext_x86_64",
+ "binary": "crates/unlace-analysis/tests/fixtures/expandload_zext_x86_64",
  "selector": "f",
  "option": null,
  "flag": null,

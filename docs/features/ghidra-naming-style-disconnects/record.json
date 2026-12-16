@@ -2,7 +2,7 @@
   "need_id": "ghidra-naming-style-disconnects",
   "opportunity": "ghidra-naming-style-disconnects",
   "test_name": "ghidra-naming-style-disconnects",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/assertranges_x86_64",
+  "binary": "crates/unlace-analysis/tests/fixtures/assertranges_x86_64",
   "selector": "sample",
   "func_addr": "0x401140",
   "option": "namestyle ghidra",

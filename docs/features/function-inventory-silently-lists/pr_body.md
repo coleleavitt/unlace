@@ -8,7 +8,7 @@ exits 1. The fixture below is the reduced witness (crackmes.one
 `error: null`, exit 0):
 
 ```console
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/pe_dataimports_i386.py
+$ python3 crates/unlace-analysis/tests/fixtures/pe_dataimports_i386.py
 $ unlace functions .../pe_dataimports_i386.exe --json ; echo "exit $?"
 { "count": 3, "total": 3, "error": null, "functions": [
     { "name": "GetProcAddress",   "address_hex": "0x403000", "size": 0 },

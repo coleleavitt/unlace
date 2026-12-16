@@ -31,7 +31,7 @@ variable is spelled two ways for accesses four times apart in width.
 To see it without the crackme, on the fixture this PR vendors:
 
 ```
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/arraycoverwidth_x86_64 vm \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/arraycoverwidth_x86_64 vm \
       --option arraycoverwidth off
   v2[0] = 0;
   v3[0] = 0;

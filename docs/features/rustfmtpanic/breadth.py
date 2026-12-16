@@ -31,7 +31,7 @@ inputs += [(name, Path('/tmp/unlace-go-dwarf-formals-5e05-review')/name, ['c','g
 inputs += [('rust2025', refs/'rust-fmt-2025-O3', ['c','rust']), ('native-rust', Path('/tmp/unlace-rust-extensions-c281-review/native-1.93.1'), ['c','rust'])]
 
 
-inputs += [(name, root/'decompiler/crates/unlace-analysis/tests/fixtures'/fixture, ['c','rust','go']) for name,fixture in [('panic-native','rust_fmt_panic_real_x86_64'),('panic-shapes','rust_fmt_panic_x86_64')]]
+inputs += [(name, root/'crates/unlace-analysis/tests/fixtures'/fixture, ['c','rust','go']) for name,fixture in [('panic-native','rust_fmt_panic_real_x86_64'),('panic-shapes','rust_fmt_panic_x86_64')]]
 
 def image_read(data, address, size):
     import struct

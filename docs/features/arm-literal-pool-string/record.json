@@ -20,13 +20,13 @@
   "branch": "feat/re-arm-literal-pool-string",
   "hypothesis_status": "no hypothesis was offered; the captain's T_TRIAGE reading (the reference scan does not follow an ARM literal-pool load) is upheld exactly",
   "files": [
-    "decompiler/crates/unlace-analysis/src/listing/poolref.rs",
-    "decompiler/crates/unlace-analysis/src/listing/xrefs.rs",
-    "decompiler/crates/unlace-analysis/src/listing/mod.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/poolref_arm_le32",
-    "decompiler/crates/unlace-analysis/tests/fixtures/poolref_arm_le32.py",
-    "decompiler/crates/unlace-cli/src/strings.rs",
-    "decompiler/crates/console/tests/verify_poolref.rs",
+    "crates/unlace-analysis/src/listing/poolref.rs",
+    "crates/unlace-analysis/src/listing/xrefs.rs",
+    "crates/unlace-analysis/src/listing/mod.rs",
+    "crates/unlace-analysis/tests/fixtures/poolref_arm_le32",
+    "crates/unlace-analysis/tests/fixtures/poolref_arm_le32.py",
+    "crates/unlace-cli/src/strings.rs",
+    "crates/unlace-console/tests/verify_poolref.rs",
     "tests/cli/arm-literal-pool-string.json",
     "docs/cli.md",
     "docs/spec/01-program-prep.md"
@@ -50,7 +50,7 @@
   "promoted_probe": {
     "path": "tests/cli/arm-literal-pool-string.json",
     "retargeted": true,
-    "target": "decompiler/crates/unlace-analysis/tests/fixtures/poolref_arm_le32",
+    "target": "crates/unlace-analysis/tests/fixtures/poolref_arm_le32",
     "why": "the acceptance's own target is `binary_source: dataset` and CI has no dataset; the vendored fixture is a 735-byte hand-assembled A32 ELF carrying the same defect plus the three refusals"
   },
   "no_option_because": "Track `tooling`. The change is confined to the on-demand cross-reference index (`listing::xrefs::build`), which is read only by `unlace xrefs`, `unlace strings` and `decompile-all`'s xref/reachability sections. No p-code, prototype or emitted C depends on it, and all four parity gates are byte-identical. `picbase`, the closest precedent, DID take an option -- it is a speculative abstract machine whose ownership claim needed an escape hatch; this is one dereference of immutable image content and has no comparable failure mode. The lease on phases.toml / the catalog counters was held by another builder this round in any case.",

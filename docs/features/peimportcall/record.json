@@ -47,7 +47,7 @@
   "ged_results_root": "/home/mahaloz/github/decbench/results/full_run",
   "div": "DIV-57",
   "stage_test": "tests/stages/ghdec-peimportcall.xml",
-  "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/pe_noreturn_import.exe",
+  "fixture": "crates/unlace-analysis/tests/fixtures/pe_noreturn_import.exe",
   "speed_note": "An earlier 7-repeat timeit on a loaded box reported +49.02% and did not reproduce: three re-runs at repeat=11 gave +0.67%, -0.99%, -3.74%, and the recorded 15-repeat run gives -1.9%. Interleaved A/B medians (the form DIV-54 uses on this box): per-function 338.0 -> 340.7 ms (+0.79%, 11 pairs); whole-binary decompile-all mydoom 1820 -> 1689 ms (-7.23%, 7 pairs), dexter 1552 -> 1520 ms (-2.09%, 7 pairs), ELF control b2sum 5663 -> 5575 ms (-1.55%, 5 pairs).",
   "regression_sweep": {
     "pe_option_off_vs_prechange_binary": "byte-identical (mydoom md5 49a1873b..., dexter md5 8dc4bd5b...)",

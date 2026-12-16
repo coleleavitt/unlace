@@ -2,7 +2,7 @@ A PE whose DOS `e_magic` is not `MZ` is rejected outright, even when `e_lfanew` 
 
 ```
 $ python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]=0x15;open('bad.exe','wb').write(b)" \
-    decompiler/crates/unlace-analysis/tests/fixtures/calleeprotostack_pe_i386.exe
+    crates/unlace-analysis/tests/fixtures/calleeprotostack_pe_i386.exe
 $ unlace functions bad.exe --summary --json
 error: could not build an architecture for bad.exe: File: bad.exe : not in recognized object file format: Unknown file magic; for a headerless image use --raw-image ...
 $ echo $?

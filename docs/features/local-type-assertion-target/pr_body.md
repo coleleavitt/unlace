@@ -5,7 +5,7 @@ the ones that sit in a register — which is most of them. The register locals a
 the ones unlace prints with a storage comment:
 
 ```
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/cet_pie_x86_64 \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/cet_pie_x86_64 \
       get_elf_header --assert 'type v1 unsigned int *' --json | jq -r '.assertions[0] | "\(.status): \(.detail)"'
 rejected: No symbol named: v1
 ```

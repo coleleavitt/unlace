@@ -22,9 +22,10 @@ Checks the changes from the merge base of BASE and HEAD to the working tree
   change to justify, not a test to adjust: add a commit-message trailer
   `Assertion-change: <test name>: <why the new expectation is right>`.
   `catalog.xml` is exempt: every new option bumps its registry counts.
-* warning `option-policy`: a new `unlace_*.rs` module with no `phases.toml`
-  change. That is right only for a strict correctness fix (docs/agents.md,
-  "Adding features").
+* warning `option-policy`: a new module directly in a phase folder
+  (`crates/*/src/pN_*/<slug>.rs`, not a test or `mod.rs`) with no `phases.toml`
+  change. That is right only for a strict correctness fix (AGENTS.md,
+  "Rules").
 """
 import argparse
 import re
@@ -38,6 +39,7 @@ LOCAL_PATH = re.compile(rb"/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z0-9._-]+/|[A-Za-
 INTERMEDIATE = {".obj", ".o", ".lib"}
 TRAILER = re.compile(r"^Assertion-change:\s*(.+)$", re.M | re.I)
 COUNTED_REGISTRY = {"catalog"}
+NEW_PHASE_MODULE = re.compile(r"crates/[^/]+/src/p\d_[a-z_]+/[a-z0-9_]+\.rs$")
 TOML_MATCH_KEY = re.compile(r"\s*(name|count|min|max|regex|literal)\s*=")
 
 
@@ -161,7 +163,8 @@ def lint(root: Path, base: str) -> list[Finding]:
                                         f"'Assertion-change: {stem}: <reason>'"))
 
     new_modules = [p for p, s in changes.items()
-                   if s == "A" and re.search(r"(^|/)unlace_[a-z0-9_]+\.rs$", p) and "/tests" not in p]
+                   if s == "A" and NEW_PHASE_MODULE.match(p)
+                   and not re.search(r"(^|/|_)tests?\.rs$|/mod\.rs$", p)]
     if new_modules and not any(p.endswith("phases.toml") for p in changes):
         for path in new_modules:
             findings.append(Finding("warning", "option-policy", path,

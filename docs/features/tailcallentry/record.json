@@ -1,7 +1,7 @@
 {
   "opportunity": "decbench:arm-entry-granularity step 3 (PROPOSAL PR #239) — the tailcall sub-class",
   "test_name": "unlace-analysis entry recall, decbench ARM Cortex-M corpus (8 projects x 3 opt levels, 96 images, 43809 DWARF entries)",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32",
+  "binary": "crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32",
   "selector": "sub_8008020",
   "func_addr": "0x8008020",
   "angr_version": null,
@@ -161,11 +161,11 @@
     "unlace catalog --check": "catalog OK"
   },
   "files": {
-    "pass": "decompiler/crates/unlace-analysis/src/listing/tailcallentry.rs",
-    "wiring": "decompiler/crates/unlace-analysis/src/passes.rs",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32",
-    "fixture_generator": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32.py",
-    "e2e": "decompiler/crates/console/tests/verify_tailcallentry.rs",
+    "pass": "crates/unlace-analysis/src/listing/tailcallentry.rs",
+    "wiring": "crates/unlace-analysis/src/passes.rs",
+    "fixture": "crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32",
+    "fixture_generator": "crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32.py",
+    "e2e": "crates/unlace-console/tests/verify_tailcallentry.rs",
     "spec": "docs/spec/01-program-prep.md"
   },
   "catalog_counts": {

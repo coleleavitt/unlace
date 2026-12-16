@@ -7,7 +7,7 @@ no structuring change.
 
 ## The change
 
-`decompiler/crates/unlace-decomp/src/p3_dataflow/subflow.rs`,
+`crates/unlace-bandb-core/src/p3_dataflow/subflow.rs`,
 `SplitDatatype::test_copy_constraints` (upstream `subflow.cc:2390`):
 
 ```rust

@@ -5,7 +5,7 @@ name is on two addresses and the selector model calls that ambiguous — while
 either of the two addresses answers the question fine.
 
 ```console
-$ unlace xrefs decompiler/crates/unlace-analysis/tests/fixtures/pe_imports.exe --to VirtualProtect --json
+$ unlace xrefs crates/unlace-analysis/tests/fixtures/pe_imports.exe --to VirtualProtect --json
 error: selector "VirtualProtect" is ambiguous; candidates:
   VirtualProtect at synthetic 0x1400079b0
   VirtualProtect at synthetic 0x14000d234
@@ -13,7 +13,7 @@ use a section-qualified selector to choose one candidate
 $ echo $?
 1
 
-$ unlace xrefs decompiler/crates/unlace-analysis/tests/fixtures/pe_imports.exe --to 0x1400079b0
+$ unlace xrefs crates/unlace-analysis/tests/fixtures/pe_imports.exe --to 0x1400079b0
 # 2 references to VirtualProtect @ 0x1400079b0
 # same import at 0x14000d234 (VirtualProtect) - a forwarding veneer and the pointer slot it jumps through
 0x140001a9e	read	__write_memory.part.0+0x18e	CALL qword ptr [0x14000d234]

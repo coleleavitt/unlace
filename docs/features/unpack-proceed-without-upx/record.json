@@ -20,10 +20,10 @@
     "docs/re-needs/index.json is deliberately NOT in this PR. Reindexing in this worktree picks up 15 need docs belonging to other rounds and builders (51 committed -> 66), so a builder-side index would carry their bookkeeping and collide; the need doc and the promoted probe are the durable artifacts and the captain reindexes."
   ],
   "changed": [
-    "decompiler/crates/unlace-analysis/src/upx/pe.rs",
-    "decompiler/crates/unlace-analysis/src/upx/mod.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe",
-    "decompiler/crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe.provenance",
+    "crates/unlace-analysis/src/upx/pe.rs",
+    "crates/unlace-analysis/src/upx/mod.rs",
+    "crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe",
+    "crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe.provenance",
     "tests/cli/unpack-proceed-without-upx.json",
     "docs/cli.md",
     "docs/spec/01-program-prep.md",

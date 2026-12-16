@@ -2,7 +2,7 @@
 #
 # CIL is a stack machine whose instructions name no operand types and whose
 # calls name a metadata token. Neither is decidable from the instruction
-# bytes, so the kuna loader (kuna-analysis/src/loadimage_cil.rs) decides both
+# bytes, so the kuna loader (crates/unlace-analysis/src/loadimage_cil.rs) decides both
 # before decoding: it paints the decode context `cilctx` over every reachable
 # instruction with the evaluation-stack depth (`sd`), the operand class (`k`)
 # and a call's argument count (`na`), and it rewrites each token operand to

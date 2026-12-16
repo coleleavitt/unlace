@@ -272,9 +272,9 @@ Every comparable hunk is a materialization: either repeated renderings of the sa
 | dataset | `unlace-re-dataset/challenges/6a3d73bfa4b247348ae8069e/bin/selamv2.exe` | `sub_140011430` @ `0x140011430` | expanded all-block repair | materialized fan-out; removed 2 duplicate rendering(s) (`sub_14000e6c0` ×2); callee retained |
 | dataset | `unlace-re-dataset/challenges/6a3d73bfa4b247348ae8069e/bin/selamv2.exe` | `sub_140026fb6` @ `0x140026fb6` | expanded all-block repair | materialized fan-out; removed 1 duplicate rendering(s) (`sub_14000e6c0` ×1); callee retained |
 | dataset | `unlace-re-dataset/challenges/6a3d73bfa4b247348ae8069e/bin/selamv2.exe` | `sub_140026ff6` @ `0x140026ff6` | expanded all-block repair | materialized fan-out; removed 1 duplicate rendering(s) (`sub_14000e6c0` ×1); callee retained |
-| fixture | `decompiler/crates/unlace-analysis/tests/fixtures/callretmulti_x86_64` | `sub_401000` @ `0x401000` | expanded | materialized fan-out; removed 1 duplicate rendering(s) (`helper` ×1); callee retained |
-| fixture | `decompiler/crates/unlace-analysis/tests/fixtures/pe_imports.exe` | `__pformat_xint.isra.0` @ `0x1400037b0` | expanded | materialized fan-out; removed 3 duplicate rendering(s) (`sub_140002670` ×3); callee retained |
-| fixture | `decompiler/crates/unlace-analysis/tests/fixtures/pe_imports_stripped.exe` | `sub_1400037b0` @ `0x1400037b0` | expanded | materialized fan-out; removed 3 duplicate rendering(s) (`sub_140002670` ×3); callee retained |
+| fixture | `crates/unlace-analysis/tests/fixtures/callretmulti_x86_64` | `sub_401000` @ `0x401000` | expanded | materialized fan-out; removed 1 duplicate rendering(s) (`helper` ×1); callee retained |
+| fixture | `crates/unlace-analysis/tests/fixtures/pe_imports.exe` | `__pformat_xint.isra.0` @ `0x1400037b0` | expanded | materialized fan-out; removed 3 duplicate rendering(s) (`sub_140002670` ×3); callee retained |
+| fixture | `crates/unlace-analysis/tests/fixtures/pe_imports_stripped.exe` | `sub_1400037b0` @ `0x1400037b0` | expanded | materialized fan-out; removed 3 duplicate rendering(s) (`sub_140002670` ×3); callee retained |
 
 ## Incomparable executions
 
@@ -282,7 +282,7 @@ These are retained as bounded sweep results, not treated as wins or regressions.
 
 | Corpus | Binary/function | Reason |
 |---|---|---|
-| fixture | `decompiler/crates/unlace-analysis/tests/fixtures/mcount_x86_64` | JSONDecodeError: clean or repaired arm was not JSON |
+| fixture | `crates/unlace-analysis/tests/fixtures/mcount_x86_64` | JSONDecodeError: clean or repaired arm was not JSON |
 | dataset | `unlace-re-dataset/challenges/5ab77f5433c5d40ad448c172/bin/Emptyness_by_Promix17.zip.__x/Emptyness by Promix17/Emptyness.exe` | JSONDecodeError: clean or repaired arm was not JSON |
 | dataset | `unlace-re-dataset/challenges/5ab77f5733c5d40ad448c380/bin/1337_ARM.zip.__x/1337ARM.bin` | JSONDecodeError: clean or repaired arm was not JSON |
 | dataset | `unlace-re-dataset/challenges/5ab77f5c33c5d40ad448c67e/bin/bustme.zip.__x/bustme1.exe` | JSONDecodeError: clean or repaired arm was not JSON |

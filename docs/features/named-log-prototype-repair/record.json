@@ -48,8 +48,8 @@
     "mergecheck": "scripts.repipe.mergecheck against origin/main: ok=true, rejects=0; only pre-existing DIV-76/DIV-77 duplicate warnings"
   },
   "files": [
-    "decompiler/crates/console/src/assertions.rs",
-    "decompiler/crates/console/tests/verify_assertplane.rs",
+    "crates/unlace-console/src/assertions.rs",
+    "crates/unlace-console/tests/verify_assertplane.rs",
     "tests/cli/named-log-prototype-repair.json",
     "docs/spec/00-overview.md",
     "docs/features/named-log-prototype-repair/record.json",

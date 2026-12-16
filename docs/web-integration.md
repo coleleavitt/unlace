@@ -960,8 +960,7 @@ says "Connected — you can close this tab"; a paste box in the invite dialog is
 fallback. A one-step join is not possible without a server: something has to carry the
 guest's reply back to the inviter, and with no relay the people do. The guest's answer is
 passive (`a=setup:passive`, the inviter starts the DTLS handshake), so a reply opened
-minutes later still connects (measured to 30 minutes; the analysis is in
-`docs/features/decompile-collab/analysis.md`). A pair that cannot connect directly is
+minutes later still connects (measured to 30 minutes). A pair that cannot connect directly is
 told "Could not connect directly." with what to try: on a session within one network, a
 new link with *Connect across the internet* ticked; on one across the internet, another
 network (some campus and office Wi-Fi block direct connections).

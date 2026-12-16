@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess,os,json,hashlib,re
 w=Path('/tmp/unlace-rust-fmt-str');r=Path('/home/mahaloz/kwt/angr-rust-fmt-str');base=Path('/home/mahaloz/kwt/angr-rust-fmt-pieces')
-fixture=r/'decompiler/crates/unlace-analysis/tests/fixtures/rust_fmt_str.rs'
+fixture=r/'crates/unlace-analysis/tests/fixtures/rust_fmt_str.rs'
 prefix=fixture.read_text().split('fn main()')[0]
 main=r'''fn main() {
     std::panic::set_hook(Box::new(|_|{}));

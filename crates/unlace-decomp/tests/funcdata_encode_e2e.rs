@@ -1,5 +1,5 @@
 //! END-TO-END GATE for the `Funcdata::encode` port
-//! (`crates/unlace-decomp/src/substrate/funcdata_encode.rs`).
+//! (`crates/unlace-middle/src/substrate/funcdata_encode.rs`).
 //!
 //! Decompiles real corpus functions (reusing the `decompile_e2e.rs` bootstrap
 //! mechanics), encodes each resulting [`Funcdata`] as the `<function>`/`<ast>`

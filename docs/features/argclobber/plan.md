@@ -3,7 +3,7 @@
 ## The change
 
 One clause of `drop_clobber_tail_arg`
-(`decompiler/crates/unlace-decomp/src/p4_calls/argclobber.rs`) is replaced and
+(`crates/unlace-bandb-core/src/p4_calls/argclobber.rs`) is replaced and
 one is demoted.
 
 * **New, admitting**: `callee_prototype_excludes` reads
@@ -26,7 +26,7 @@ identical where they do not.
 ## Tests
 
 * `tests/cli/argclobber-drops-a-trailing-clobbered-argument.json` — the positive
-  witness on `decompiler/crates/unlace-analysis/tests/fixtures/argclobber_x86_64`
+  witness on `crates/unlace-analysis/tests/fixtures/argclobber_x86_64`
   (the stage fixture's construct, as a real program so `decompile-all` decompiles
   the callee first): `sub_401031(a0,5)`, no `// rdx` local, no `% 200`.
 * `tests/cli/argclobber-off-keeps-the-clobbered-argument.json` — its `off` arm,

@@ -7,10 +7,10 @@ the numbers behind it.
 
 | file | change |
 |---|---|
-| `decompiler/crates/unlace-decomp/src/infra/architecture.rs` | `decode_default_proto` split into a thin `<default_proto>` locator plus a reusable `decode_proto_model(<prototype>, root)` (which also gains the `hasthis`/`constructor` attribute reads and the `__thiscall` name rule); **new** `decode_named_protos` (the `<prototype>`/`<resolveprototype>`/`<modelalias>` dispatch plus the guaranteed-`__thiscall` tail) and `decode_resolve_proto` (the `ProtoModelMerged` fold-in); **new** free fns `decode_bool_attr` and `create_model_alias`; `build_default_proto` registers the named models after the default one |
-| `decompiler/crates/unlace-decomp/tests/verify_cspecprotos.rs` | **new** - 5 registry assertions over four real vendored cspecs |
+| `crates/unlace-middle/src/infra/architecture.rs` | `decode_default_proto` split into a thin `<default_proto>` locator plus a reusable `decode_proto_model(<prototype>, root)` (which also gains the `hasthis`/`constructor` attribute reads and the `__thiscall` name rule); **new** `decode_named_protos` (the `<prototype>`/`<resolveprototype>`/`<modelalias>` dispatch plus the guaranteed-`__thiscall` tail) and `decode_resolve_proto` (the `ProtoModelMerged` fold-in); **new** free fns `decode_bool_attr` and `create_model_alias`; `build_default_proto` registers the named models after the default one |
+| `crates/unlace-decomp/tests/verify_cspecprotos.rs` | **new** - 5 registry assertions over four real vendored cspecs |
 | `tests/stages/ghdec-cspecprotos.toml` | **new** - two-pass end-to-end witness, 6 assertions |
-| `decompiler/crates/unlace-base/src/xml.rs` | corpus file count 191 to 192 (read off a live failing run on the rebased tree, not arithmetic) |
+| `crates/unlace-base/src/xml.rs` | corpus file count 191 to 192 (read off a live failing run on the rebased tree, not arithmetic) |
 | `docs/baseline-stages.json` | re-recorded from a live run on the rebased tree: 394 to 400 keys, purely the 6 new ones |
 | `docs/spec/04-calls-and-prototypes.md` | 4.1 rewritten: the named-model registration, the deliberate non-selection, and the merged-model producer |
 | `docs/history.md` | Convergences row (no DIV: no default changes, no corpus output shift) |
@@ -117,7 +117,7 @@ models, 6 `<resolveprototype>` and 3 `<modelalias>` were dead spec text.
 
 ### Registry contents (the point of the change)
 
-`decompiler/crates/unlace-decomp/tests/verify_cspecprotos.rs` asserts, against the real
+`crates/unlace-decomp/tests/verify_cspecprotos.rs` asserts, against the real
 vendored specs:
 
 | spec | default | additionally registered |

@@ -95,7 +95,7 @@ the same reason every sibling analysis-tier discovery flag (`funcstart_patterns`
 
 ## 5. Fixture
 
-`decompiler/crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32` (405 bytes)
+`crates/unlace-analysis/tests/fixtures/cortexm_ptrentry_le32` (405 bytes)
 plus its generator `cortexm_ptrentry_le32.py` and a fixtures-README row.
 Hand-assembled because no cross toolchain on this host emits a bare-metal STM32
 link layout. Its vector table is deliberately the *shipped*-signature shape, so

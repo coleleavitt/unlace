@@ -16,11 +16,12 @@ decompiler (Apache-2.0, see `LICENSE`/`NOTICE`) and has its own defaults now.
 - The original unlace (the research decompiler) is archived on branch `master` and tag
   `unlace-v1-final`. Don't touch either. Its Apple support is being ported into `unlace-analysis`.
 - The kuna name survives only in `docs/history.md` and archived notes; everything live is `unlace`
-  (crates `unlace-*`, the `unlace` binary, `UNLACE_*` env vars, modules `unlace_<slug>.rs`).
+  (crates `unlace-*`, the `unlace` binary, `UNLACE_*` env vars).
 
 ## Layout
 | Path | Owns |
 |---|---|
+| `crates/unlace-base`, `-num` | Foundation: addresses, spaces, marshaling, raw p-code; multiprecision, float emulation, circular ranges. |
 | `crates/unlace-middle` | The IR (`substrate/`), the option/catalog plane (`p0_knowledge/`), `Architecture`, the SLEIGH engine seam, spec models. `build.rs` generates the catalog from `phases.toml`. |
 | `crates/unlace-lift` | P1–P2: partition, flow, switch recovery, call fixups. |
 | `crates/unlace-bandb-core`, `-bandb-base`, `-bandb` | P3–P6 (dataflow, calls, types, variables): the fixpoint core, the modules beside it, and the passes above it. |
@@ -29,10 +30,14 @@ decompiler (Apache-2.0, see `LICENSE`/`NOTICE`) and has its own defaults now.
 | `crates/unlace-emit` | P9: printers (`p9_emit/printc/`), output languages, final casts. |
 | `crates/unlace-decomp` | Driver and facade: scheduling, `phases.toml`, `option_dispatch.rs`. Re-exports the bands as `unlace_decomp::`. |
 | `crates/unlace-analysis` | Loaders and analyzers (formats in `docs/status.md`). |
+| `crates/unlace` | The in-process embedding API (`Decompiler`: load, declare bounds, decompile). |
 | `crates/unlace-sleigh`, `-slacomp` | SLEIGH runtime and compiler. |
 | `crates/unlace-cli`, `-console`, `-project`, `-idb` | The `unlace` binary, `decomp_dbg`, the SQLite project file, the IDA database reader. |
+| `crates/unlace-lumina`, `-plugin` | The IDA Lumina protocol (client and server), the out-of-tree analysis plugin SDK. |
 | `crates/unlace-ghidra`, `-wasm`, `integrations/` | Ghidra and browser front-ends. |
 | `crates/unlace-harness` | Datatest runner and parity gates (`tests/parity.rs`). |
+| `crates/unlace-stagefile`, `-testkit`, `-fuzz`, `-bench`, `-lift-diff` | TOML stage-test parser, shared test paths, whole-pipeline fuzz harness, benchmarks, the lift-differential self-test. |
+| `crates/unlace-decomp-dylib` | Dev only: the decompiler and analysis crates as one dylib so front ends relink fast. |
 | `tests/datatests/`, `tests/stages/`, `tests/golden/` | XML corpus (675 assertions vs `docs/baseline.json`), TOML stage tests, golden vectors. |
 | `specs/Ghidra/Processors/` | SLEIGH sources, compiled on first use into `$XDG_CACHE_HOME/unlace/sla`. Nothing to build by hand. |
 | `scripts/`, `tools/` | Python helpers and the improvement/RE/decbench drivers. |
@@ -46,10 +51,10 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
 - **A judgement call ships behind a named option; a fix does not.** Options exist only where
   the outcome is debatable (faithfulness vs readability, speculative recovery, speed trade).
   An option is a `settableTable` row in `crates/unlace-decomp/phases.toml` (with `tier` and
-  `symptoms`) plus a handler in `src/p0_knowledge/option_dispatch.rs`. After a catalog edit:
-  regenerate `tests/fixtures/phase_catalog.toml` (`scripts/catalog_fixture_toml.py`) and
+  `symptoms`) plus a handler in `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`. After a catalog edit:
+  regenerate `crates/unlace-decomp/tests/fixtures/phase_catalog.toml` (`scripts/catalog_fixture_toml.py`) and
   `docs/options.md` (`target/release/unlace catalog --markdown`), keep
-  `unlace catalog --check` green, and run `cargo test -p unlace-middle --lib unlace_phases`.
+  `unlace catalog --check` green, and run `cargo test -p unlace-middle --lib p0_knowledge::phases`.
 - **The spec is live**: describe behavior changes in the owning `docs/spec/` chapter in the
   same change, then run `python3 tools/check_spec.py`.
 - **Speed matters**: a new default-ON changes 0/675 datatest assertions and meets the speed
@@ -57,8 +62,8 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
 - **Never re-pin `docs/baseline.json` to hide a regression.** Sanctioned re-pins
   (`UNLACE_BLESS=1`) say why in the commit message.
 - **Code style**: edition 2024, `cargo fmt --all` before committing. Comments are rare (file
-  or function headers). New logic goes in a new `unlace_<slug>.rs` module in its phase folder
-  (template: `p2_lift/loweredswitch.rs`). Ported files keep their C++ method names;
+  or function headers). New logic goes in a new `<slug>.rs` module in its phase folder, with no
+  `unlace_` prefix (template: `p2_lift/loweredswitch.rs`). Ported files keep their C++ method names;
   `decompiler/cpp/*.cc` in comments means upstream Ghidra, not a repo path. New ElementIds use
   4000+, new PcodeOp addlflags start at 0x1000.
 - **IDA/Hex-Rays material is allowed here** (since 2026-11-23): IDA-informed features, TIL,
@@ -72,6 +77,8 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   `type:` plus all fitting `area:`/`arch:`/`platform:` labels, and `impact:`/`effort:`/
   `priority:`/`ida-gap` as they fit. `gh label list -R coleleavitt/unlace` has the set; don't
   invent labels.
+- When the user asks you to merge a PR, squash-merge it right away; don't wait for CI or
+  re-check its state. The unattended pipelines (`open_pr.sh --merge`) still wait for checks.
 - Don't review or rebase-fix a PR labelled `needs rebase`; that's the author's job.
 - Keep RAM under 90% during builds; if it climbs, kill the job and ask. No Windows-only work.
 

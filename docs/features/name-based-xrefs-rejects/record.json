@@ -25,7 +25,7 @@
     }
   ],
   "inertness": {
-    "method": "the only source file changed is decompiler/crates/unlace-cli/src/xrefs.rs; no engine, analysis or console source is touched, so emitted C cannot move",
+    "method": "the only source file changed is crates/unlace-cli/src/xrefs.rs; no engine, analysis or console source is touched, so emitted C cannot move",
     "note": "make test 675/675 PARITY OK and make test-stages 635/635 PARITY OK confirm it"
   },
   "sweep": {

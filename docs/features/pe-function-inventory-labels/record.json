@@ -17,11 +17,11 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-analysis/src/analyzers/rtti/mod.rs",
-    "decompiler/crates/unlace-analysis/src/analyzers/rtti/vftable.rs",
-    "decompiler/crates/console/src/engine.rs",
-    "decompiler/crates/console/tests/verify_rtti.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/README.md",
+    "crates/unlace-analysis/src/analyzers/rtti/mod.rs",
+    "crates/unlace-analysis/src/analyzers/rtti/vftable.rs",
+    "crates/unlace-console/src/engine.rs",
+    "crates/unlace-console/tests/verify_rtti.rs",
+    "crates/unlace-analysis/tests/fixtures/README.md",
     "tests/cli/pe-function-inventory-labels.json",
     "docs/spec/01-program-prep.md",
     "docs/re-needs/pe-function-inventory-labels.md"
@@ -44,7 +44,7 @@
   "promoted_probe": {
     "path": "tests/cli/pe-function-inventory-labels.json",
     "retargeted_from": "dataset bin/trappy attack.exe (10 vftable_<i>-named routines, 0x140001040/32B .. 0x140001de0/496B)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/msvc_rtti_x64.exe (Box::vftable_0 at 0x140001040)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/msvc_rtti_x64.exe (Box::vftable_0 at 0x140001040)",
     "why": "CI has no dataset; the vendored MSVC RTTI PE reproduces the identical defect, verified before the fix",
     "strengthened": "the acceptance is a single stdout_absent clause, which a dead rtti pass would also satisfy, so the promoted probe adds a positive `\"name\": \"Box::vfunc_0\"` clause and pins --mode aggressive rather than relying on auto's 500 KiB threshold to turn the rtti gate on"
   },

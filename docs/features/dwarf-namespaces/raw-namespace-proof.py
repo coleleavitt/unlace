@@ -1,7 +1,7 @@
 from pathlib import Path
 import hashlib,json,subprocess,os
 w=Path('/tmp/unlace-dwarf-namespace-p9');r=Path('/home/mahaloz/kwt/angr-dwarf-namespace');out=w/'raw-namespace-proof';out.mkdir(exist_ok=False)
-build=json.loads((w/'build.json').read_text());fixture=r/'decompiler/crates/unlace-analysis/tests/fixtures/dwarf_raw_namespace_x86_64';inputs=[0,1,7,12345,0x7fffffff,0x80000000,0xffffffd7,0xfffffff5,0xffffffff];records={}
+build=json.loads((w/'build.json').read_text());fixture=r/'crates/unlace-analysis/tests/fixtures/dwarf_raw_namespace_x86_64';inputs=[0,1,7,12345,0x7fffffff,0x80000000,0xffffffd7,0xfffffff5,0xffffffff];records={}
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
 arms={'parent':Path(build['baseline_root'])/'decompiler/target/release/unlace','rejected':w/'pre-scope-guard/unlace','candidate':r/'decompiler/target/release/unlace'}
 addresses=None

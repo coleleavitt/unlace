@@ -101,15 +101,15 @@
   "CI": "tests.yml on the rebased head: parity gates success, cargo workspace suite success (full-ci label)"
  },
  "files": [
-  "decompiler/crates/unlace-decomp/src/p3_dataflow/mulblob.rs",
-  "decompiler/crates/unlace-decomp/src/p3_dataflow/ruleaction_6.rs",
-  "decompiler/crates/unlace-decomp/src/p3_dataflow/mod.rs",
-  "decompiler/crates/unlace-decomp/src/infra/architecture.rs",
-  "decompiler/crates/unlace-decomp/src/substrate/context.rs",
-  "decompiler/crates/unlace-decomp/src/p0_knowledge/options.rs",
-  "decompiler/crates/unlace-decomp/phases.toml",
+  "crates/unlace-bandb-base/src/p3_dataflow/mulblob.rs",
+  "crates/unlace-bandb/src/p3_dataflow/ruleaction_6.rs",
+  "crates/{unlace-bandb-base,unlace-bandb-core,unlace-bandb,unlace-middle}/src/p3_dataflow/mod.rs",
+  "crates/unlace-middle/src/infra/architecture.rs",
+  "crates/unlace-middle/src/substrate/context.rs",
+  "crates/unlace-middle/src/p0_knowledge/options.rs",
+  "crates/unlace-decomp/phases.toml",
   "tests/stages/mulblob-wide-multiply-operands.xml",
-  "decompiler/crates/unlace-base/src/xml.rs",
+  "crates/unlace-base/src/xml.rs",
   "docs/spec/03-ssa-and-simplification.md",
   "docs/options.md",
   "docs/baseline-stages.json"

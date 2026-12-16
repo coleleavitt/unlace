@@ -38,7 +38,7 @@ exists is being honoured; the problem is what the contract does not cover.
 
 ### 2. All 38 upstream ArchOptions are invisible
 
-`decompiler/crates/unlace-decomp/src/p0_knowledge/options.rs` contains 38 `impl ArchOption`
+`crates/unlace-middle/src/p0_knowledge/options.rs` contains 38 `impl ArchOption`
 blocks whose names are the ported Ghidra `OptionDatabase` set. Probing each against the
 catalog:
 
@@ -130,9 +130,9 @@ is enforced by a check that structurally cannot see the upstream family, because
 that list by construction.
 
 **Owning phase: P0** (knowledge/configuration plane). Owning files:
-`decompiler/crates/unlace-decomp/phases.toml`,
-`decompiler/crates/unlace-decomp/src/p0_knowledge/options.rs`,
-`decompiler/crates/unlace-cli/src/catalog.rs`.
+`crates/unlace-decomp/phases.toml`,
+`crates/unlace-middle/src/p0_knowledge/options.rs`,
+`crates/unlace-cli/src/catalog.rs`.
 
 **Not a metric artifact, not covered by an option, not already fixed.** It has zero GED
 value and zero direct correctness value — it is a *discoverability* defect, which is exactly

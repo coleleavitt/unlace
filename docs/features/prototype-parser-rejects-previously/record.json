@@ -7,8 +7,8 @@
   "round": 9,
   "summary": "A struct/union/enum tag stops being usable the moment it is declared: interning it makes the lexer return it as a type name, and the tag position of struct_or_union_specifier only read the identifier terminal. CParse::tag_identifier accepts either.",
   "files": [
-    "decompiler/crates/console/src/grammar.rs",
-    "decompiler/crates/console/src/grammar/tests.rs",
+    "crates/unlace-console/src/grammar.rs",
+    "crates/unlace-console/src/grammar/tests.rs",
     "tests/cli/prototype-parser-rejects-previously.json",
     "docs/spec/00-overview.md",
     "docs/cli.md"
@@ -19,7 +19,7 @@
     "The tag is passed to old_struct/new_struct by NAME, not as the Rc the token carried, so the existing kind check still runs. This turns `struct int4` from a syntax error into the C++ oldStruct kind error, which is the only expectation that moved: reject_struct_type_name_is_syntax_error was renamed and re-pointed.",
     "Redeclaring a completed struct is now reachable and errors with `Trying to alter definition of type` (assign_raw_fields_struct), where it used to be a syntax error. Still an error either way, so no behaviour regressed; making an identical redefinition idempotent is a separate type-factory question and was left alone.",
     "No option row: a declaration grammar that previously refused the input cannot change emitted C on any input it already accepted (tooling track).",
-    "The acceptance probe was retargeted from the dataset crackme onto the vendored fixture decompiler/crates/unlace-analysis/tests/fixtures/fauxware so it could be promoted; acceptance_id re-derived to a-907674c07f28. The fixture's `main` calls `authenticate`, so the probe asserts the struct return actually applies (`authenticate(...).payload`) rather than only that no error was printed."
+    "The acceptance probe was retargeted from the dataset crackme onto the vendored fixture crates/unlace-analysis/tests/fixtures/fauxware so it could be promoted; acceptance_id re-derived to a-907674c07f28. The fixture's `main` calls `authenticate`, so the probe asserts the struct return actually applies (`authenticate(...).payload`) rather than only that no error was printed."
   ],
   "refutation": {
     "question": "Can the new arm produce wrong output rather than only turn an error into a success?",

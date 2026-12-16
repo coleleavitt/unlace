@@ -5,8 +5,8 @@ module, and emits no C, if any branch inside it targets an address the image
 does not map. Build the 346-byte reduction and ask for it:
 
 ```
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/unmapped_branch_x86_64.py
-$ unlace disassemble decompiler/crates/unlace-analysis/tests/fixtures/unmapped_branch_x86_64 --addr 0x401000 --count 6
+$ python3 crates/unlace-analysis/tests/fixtures/unmapped_branch_x86_64.py
+$ unlace disassemble crates/unlace-analysis/tests/fixtures/unmapped_branch_x86_64 --addr 0x401000 --count 6
 # 6 instructions at sub_401000 @ 0x401000 (0x401000..0x401011, 17 bytes)
 0x401000      31c0                  XOR EAX,EAX
 0x401002      85ff                  TEST EDI,EDI
@@ -15,7 +15,7 @@ $ unlace disassemble decompiler/crates/unlace-analysis/tests/fixtures/unmapped_b
 0x40100b      c3                    RET
 0x40100c      e9efefbfff            JMP 0x0
 
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/unmapped_branch_x86_64 sub_401000
+$ unlace decompile crates/unlace-analysis/tests/fixtures/unmapped_branch_x86_64 sub_401000
 // sub_401000: external symbol -- no code at this address in this module
 ```
 

@@ -5,7 +5,7 @@ parameters straight through, renders with no arguments at all — even though a
 separate decompile of that same callee recovers four.
 
 ```
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/calleearitycut_x86_64 caller
+$ unlace decompile crates/unlace-analysis/tests/fixtures/calleearitycut_x86_64 caller
 int caller(int a0,long a1,long a2)
 {
   if (a2 != a1)

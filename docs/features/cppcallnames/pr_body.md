@@ -10,7 +10,7 @@ Captured on the vendored fixture `cpp_noreturn_x86_64` (no probe needed — this
 reproduces in-tree):
 
 ```console
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/cpp_noreturn_x86_64 fail
+$ unlace decompile crates/unlace-analysis/tests/fixtures/cpp_noreturn_x86_64 fail
 ```
 ```diff
   void fail(void)
@@ -206,7 +206,7 @@ only on a miss.
 
 ## Tests
 
-`decompiler/crates/console/tests/verify_cppcallnames.rs` — real engine over the
+`crates/unlace-console/tests/verify_cppcallnames.rs` — real engine over the
 already-vendored `cpp_noreturn_x86_64`, discovery passes enabled in the live-CLI
 order (`option` before `read symbols`):
 

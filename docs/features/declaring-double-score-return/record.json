@@ -36,7 +36,7 @@
     "details": "docs/features/declaring-double-score-return/mergecheck.md"
   },
   "fixture": {
-    "path": "decompiler/crates/unlace-analysis/tests/fixtures/pe_double_score_return_x86_64.exe",
+    "path": "crates/unlace-analysis/tests/fixtures/pe_double_score_return_x86_64.exe",
     "sha256": "3cf5307ef9c572400d67db3556f5f4bfc5e9483d2ae1b787f4f34ed494eaed19",
     "size": 3584
   },

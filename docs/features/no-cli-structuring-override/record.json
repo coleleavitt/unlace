@@ -18,7 +18,7 @@
   "tier": "driver",
   "change_kind": "capability-add",
   "default_on": null,
-  "owning_file": "decompiler/crates/console/src/assertions.rs",
+  "owning_file": "crates/unlace-console/src/assertions.rs",
   "spec_chapter": "docs/spec/00-overview.md",
   "parity": "make test PARITY OK 675/675; make test-stages PARITY OK; make rust-test green; make check-spec OK; unlace catalog --check OK; make test-cli 25/25. phases.toml is byte-identical to origin/main (see the exposure decision). Structurally unaffected: both parity corpora are symbol-less bytechunks driven by XML with no CLI in the loop, and nothing here runs unless a --assert flow directive is passed -- FunctionSeed::flow_overrides is empty otherwise and the one unconditional line added to the decompile loop is a Vec::extend over that empty vec.",
   "root_cause_class": "absent-capability",
@@ -37,7 +37,7 @@
   "mechanism": "A twelfth directive on the `--assert` plane: `flow [<func>::]<addr> branch|call|callreturn|return`, at P2 flow-classification. console/src/assertions.rs gains Body::Flow, function-scoped (consumed at flow time, so it must be a decompile SEED rather than a post-hoc edit), and a FunctionSeed::flow_overrides vector that assertions::seed_one fills by resolving the address in the default code space and mapping the caller's word through Override::string_to_type. console/src/project.rs appends that vector to the derived flow overrides the decompile loop already passes to DecompileSeed, so the in-process surfaces (unlace decompile --json, decompile-all, decompile-project) reach FlowInfo::process's override consult. unlace-cli/src/assertdecl.rs parses the directive (bare or 0x hex address, optional <func>:: qualifier, the four-word vocabulary validated here) and lowers it to the Slot::Function console line `override flow <addr> <kind>` for the forked-script surface, which lands on the already-ported IfcFlowOverride. No engine change: unlace-decomp is untouched.",
   "measurements": {
     "method": "drove the built `unlace` binary and decompiler/target/release/decomp_dbg directly on the need's own in-repo fixture; every verdict is a diff of the printed C, never a return code. Both CLI surfaces measured separately: `unlace decompile` forks decomp_dbg through the generated script, `unlace decompile --json` loads in-process.",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/aif_gap_x86_64 (14408 bytes, in-repo): sub_13c9 reaches an indirect `call *%rdx` at 0x1405 and then twenty-four more calls",
+    "fixture": "crates/unlace-analysis/tests/fixtures/aif_gap_x86_64 (14408 bytes, in-repo): sub_13c9 reaches an indirect `call *%rdx` at 0x1405 and then twenty-four more calls",
     "baseline": "55 emitted lines: 25 `// eax` temporaries v1..v25 and a twenty-five-term sum",
     "flow_return": "4 lines -- `unsigned int sub_13c9(void) { return dat_4014; }` (identical on both surfaces)",
     "flow_branch": "the indirect call is re-read as a computed jump and its two-case table recovered: `switch(dat_4014 & 1) { case 0: return (dat_4014 + 10) * 2; case 1: return (dat_4014 + 0x40) * 2 + 9; }`",

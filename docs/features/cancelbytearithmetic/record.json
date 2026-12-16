@@ -5,7 +5,7 @@
   "scope": "small",
   "opportunity": "cancelling-byte-arithmetic-splits::0x1406fa160",
   "test_name": "RE-friction round 11 cancelling-byte-arithmetic-splits",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/pe_subcommuteshift_x86_64.exe",
+  "binary": "crates/unlace-analysis/tests/fixtures/pe_subcommuteshift_x86_64.exe",
   "selector": "0x1406fa160",
   "func_addr": "0x1406fa160",
   "angr_version": null,
@@ -43,8 +43,8 @@
     "status": "passed 2/2, nonflaky, against the rebuilt immutable CLI"
   },
   "fixture": {
-    "path": "decompiler/crates/unlace-analysis/tests/fixtures/pe_subcommuteshift_x86_64.exe",
-    "generator": "decompiler/crates/unlace-analysis/tests/fixtures/pe_subcommuteshift_x86_64.py",
+    "path": "crates/unlace-analysis/tests/fixtures/pe_subcommuteshift_x86_64.exe",
+    "generator": "crates/unlace-analysis/tests/fixtures/pe_subcommuteshift_x86_64.py",
     "sha256": "a39bf9ded430fe75b3a84edebf55dec3ac299bc4428b838a041112a1f8c550fb",
     "size": 10240,
     "source_bytes": "tests/stages/subcommuteshift.xml exact 9024-byte bytechunk"

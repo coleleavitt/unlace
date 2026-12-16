@@ -17,9 +17,9 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-analysis/src/listing/xrefs.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/sectionless_x86_64",
-    "decompiler/crates/unlace-analysis/tests/fixtures/sectionless_x86_64.py",
+    "crates/unlace-analysis/src/listing/xrefs.rs",
+    "crates/unlace-analysis/tests/fixtures/sectionless_x86_64",
+    "crates/unlace-analysis/tests/fixtures/sectionless_x86_64.py",
     "tests/cli/sectionless-elf-loses-string.json",
     "docs/spec/01-program-prep.md",
     "docs/re-needs/sectionless-elf-loses-string.md"
@@ -42,7 +42,7 @@
   "promoted_probe": {
     "path": "tests/cli/sectionless-elf-loses-string.json",
     "retargeted_from": "dataset bin/KataVM_Level_1.7z.__x/KataVM_Level_1/KataVM_L1 (string 0x6b22, LEA RDI,[0x6b22] at 0x1181)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/sectionless_x86_64 (string 0x2000, LEA RDI,[0x2000] at 0x1004)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/sectionless_x86_64 (string 0x2000, LEA RDI,[0x2000] at 0x1004)",
     "why": "CI has no dataset; the vendored 8 KB twin carries the identical defect in the identical shape -- e_shoff=0, one PF_X PT_LOAD holding the function and one PF_R PT_LOAD holding the string -- and reports functions: [] on the unpatched build",
     "verified_on_witness": "the acceptance also passes on the dataset original: unlace strings KataVM_L1 --filter Correct now reports xrefs_count 1 and functions [sub_1170], and unlace xrefs --to 0x6b22 returns the LEA RDI,[0x6b22] row at 0x1181"
   },

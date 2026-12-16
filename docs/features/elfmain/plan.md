@@ -3,7 +3,7 @@
 ## 1. The change
 
 One new P1 analysis pass,
-`decompiler/crates/unlace-analysis/src/analyzers/entry/elfmain.rs`
+`crates/unlace-analysis/src/analyzers/entry/elfmain.rs`
 (`ElfMainPass`), structured like its Mach-O counterpart `machomain.rs`: the
 facts are computed at LOAD and applied at the commit boundary only when the gate
 is on, so `--option elfmain off` restores the previous output exactly.

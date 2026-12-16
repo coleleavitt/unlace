@@ -5,7 +5,7 @@
 A textbook base64 decoder (`decoding_table[(unsigned char)data[i]]`, a table built
 from a constant alphabet into a `malloc`'d global, a `malloc`'d output buffer)
 decompiles on main `c960fb18d` as (gcc -O0, stripped, fixture
-`decompiler/crates/unlace-analysis/tests/fixtures/elemptr_x86_64.c` has the same
+`crates/unlace-analysis/tests/fixtures/elemptr_x86_64.c` has the same
 shapes):
 
 ```c

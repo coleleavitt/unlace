@@ -47,7 +47,7 @@
       "attempts": 1,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p4_calls/funcdata_callsite.rs"
+        "crates/unlace-bandb/src/p4_calls/funcdata_callsite.rs"
       ],
       "scope": "small",
       "regression_of": "argument-recovery-knobs-still",
@@ -641,7 +641,8 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p2_lift"
+        "crates/unlace-lift/src/p2_lift",
+        "crates/unlace-middle/src/p2_lift"
       ],
       "scope": "small",
       "regression_of": null,
@@ -674,7 +675,8 @@
       "attempts": 1,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p2_lift"
+        "crates/unlace-lift/src/p2_lift",
+        "crates/unlace-middle/src/p2_lift"
       ],
       "scope": "large",
       "regression_of": null,
@@ -740,7 +742,10 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p4_calls"
+        "crates/unlace-bandb-base/src/p4_calls",
+        "crates/unlace-bandb-core/src/p4_calls",
+        "crates/unlace-bandb/src/p4_calls",
+        "crates/unlace-middle/src/p4_calls"
       ],
       "scope": "small",
       "regression_of": null,
@@ -839,7 +844,10 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p4_calls"
+        "crates/unlace-bandb-base/src/p4_calls",
+        "crates/unlace-bandb-core/src/p4_calls",
+        "crates/unlace-bandb/src/p4_calls",
+        "crates/unlace-middle/src/p4_calls"
       ],
       "scope": "small",
       "regression_of": null,
@@ -904,7 +912,10 @@
       "attempts": 1,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p4_calls"
+        "crates/unlace-bandb-base/src/p4_calls",
+        "crates/unlace-bandb-core/src/p4_calls",
+        "crates/unlace-bandb/src/p4_calls",
+        "crates/unlace-middle/src/p4_calls"
       ],
       "scope": "small",
       "regression_of": null,
@@ -1066,7 +1077,7 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p9_emit"
+        "crates/unlace-emit/src/p9_emit"
       ],
       "scope": "small",
       "regression_of": null,
@@ -1641,8 +1652,8 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p3_dataflow/heritage.rs",
-        "crates/unlace-decomp/src/p5_types/typeop.rs"
+        "crates/unlace-middle/src/p3_dataflow/heritage.rs",
+        "crates/unlace-middle/src/substrate/typeop.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -1711,8 +1722,11 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p9_emit/printc.rs",
-        "crates/unlace-decomp/src/p6_variables"
+        "crates/unlace-emit/src/p9_emit/printc/mod.rs",
+        "crates/unlace-bandb-base/src/p6_variables",
+        "crates/unlace-bandb-core/src/p6_variables",
+        "crates/unlace-bandb/src/p6_variables",
+        "crates/unlace-middle/src/p6_variables"
       ],
       "scope": "small",
       "regression_of": null,
@@ -2067,7 +2081,7 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/substrate/block.rs"
+        "crates/unlace-middle/src/substrate/block.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -2355,7 +2369,7 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p4_calls/funcdata_callsite.rs"
+        "crates/unlace-bandb/src/p4_calls/funcdata_callsite.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -2387,8 +2401,14 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p3_dataflow",
-        "crates/unlace-decomp/src/p6_variables"
+        "crates/unlace-bandb-base/src/p3_dataflow",
+        "crates/unlace-bandb-core/src/p3_dataflow",
+        "crates/unlace-bandb/src/p3_dataflow",
+        "crates/unlace-middle/src/p3_dataflow",
+        "crates/unlace-bandb-base/src/p6_variables",
+        "crates/unlace-bandb-core/src/p6_variables",
+        "crates/unlace-bandb/src/p6_variables",
+        "crates/unlace-middle/src/p6_variables"
       ],
       "scope": "small",
       "regression_of": null,
@@ -2645,7 +2665,10 @@
       "attempts": 1,
       "covered_by_option": "calleeretpreserves",
       "touches": [
-        "crates/unlace-decomp/src/p4_calls"
+        "crates/unlace-bandb-base/src/p4_calls",
+        "crates/unlace-bandb-core/src/p4_calls",
+        "crates/unlace-bandb/src/p4_calls",
+        "crates/unlace-middle/src/p4_calls"
       ],
       "scope": "small",
       "regression_of": null,
@@ -2745,7 +2768,7 @@
       "covered_by_option": null,
       "touches": [
         "crates/unlace-analysis/src/analyzers/entry/patterns",
-        "crates/unlace-decomp/src/p0_knowledge/options.rs"
+        "crates/unlace-middle/src/p0_knowledge/options.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -2843,7 +2866,8 @@
       "covered_by_option": null,
       "touches": [
         "crates/unlace-decomp/src/infra",
-        "crates/unlace-decomp/src/p2_lift"
+        "crates/unlace-lift/src/p2_lift",
+        "crates/unlace-middle/src/p2_lift"
       ],
       "scope": "small",
       "regression_of": null,
@@ -4079,7 +4103,7 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p3_dataflow/heritage.rs"
+        "crates/unlace-middle/src/p3_dataflow/heritage.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -4111,8 +4135,8 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p6_variables/varmap.rs",
-        "crates/unlace-decomp/src/p3_dataflow/ruleaction_3.rs"
+        "crates/unlace-middle/src/p6_variables/varmap.rs",
+        "crates/unlace-bandb/src/p3_dataflow/ruleaction_3.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -4501,9 +4525,9 @@
       "attempts": 1,
       "covered_by_option": "loweredswitchlabels",
       "touches": [
-        "crates/unlace-decomp/src/p2_lift/loweredswitch.rs",
-        "crates/unlace-decomp/src/p2_lift/loweredswitchlabels.rs",
-        "crates/unlace-decomp/src/substrate/funcdata_block.rs"
+        "crates/unlace-lift/src/p2_lift/loweredswitch.rs",
+        "crates/unlace-lift/src/p2_lift/loweredswitchlabels.rs",
+        "crates/unlace-middle/src/substrate/funcdata_block.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -5088,7 +5112,8 @@
       "attempts": 1,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p2_lift"
+        "crates/unlace-lift/src/p2_lift",
+        "crates/unlace-middle/src/p2_lift"
       ],
       "scope": "large",
       "regression_of": null,
@@ -5245,7 +5270,7 @@
       "covered_by_option": "ppclocalentry",
       "touches": [
         "crates/unlace-analysis/src",
-        "crates/unlace-decomp/src/p2_lift/funcboundflow.rs"
+        "crates/unlace-lift/src/p2_lift/funcboundflow.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -5501,7 +5526,7 @@
       "attempts": 1,
       "covered_by_option": "cancelbytearithmetic",
       "touches": [
-        "crates/unlace-decomp/src/p3_dataflow/ruleaction_4.rs"
+        "crates/unlace-bandb-core/src/p3_dataflow/ruleaction_4.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -5534,7 +5559,7 @@
       "covered_by_option": null,
       "touches": [
         "crates/unlace-cli/src/decompile.rs",
-        "crates/unlace-decomp/src/p9_emit/naming.rs"
+        "crates/unlace-bandb-base/src/p6_variables/naming.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -5566,8 +5591,11 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p1_partition",
-        "crates/unlace-decomp/src/p3_dataflow",
+        "crates/unlace-lift/src/p1_partition",
+        "crates/unlace-bandb-base/src/p3_dataflow",
+        "crates/unlace-bandb-core/src/p3_dataflow",
+        "crates/unlace-bandb/src/p3_dataflow",
+        "crates/unlace-middle/src/p3_dataflow",
         "crates/unlace-console"
       ],
       "scope": "small",
@@ -5829,8 +5857,8 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p2_lift/jumptable.rs",
-        "crates/unlace-decomp/src/p8_structure"
+        "crates/unlace-middle/src/p2_lift/jumptable.rs",
+        "crates/unlace-structure/src/p8_structure"
       ],
       "scope": "small",
       "regression_of": null,
@@ -5862,7 +5890,7 @@
       "attempts": 0,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/substrate/funcdata_op.rs",
+        "crates/unlace-middle/src/substrate/funcdata_op.rs",
         "docs/history.md"
       ],
       "scope": "small",
@@ -6162,7 +6190,7 @@
         "crates/unlace-decomp",
         "crates/unlace-console",
         "crates/unlace-decomp/phases.toml",
-        "crates/unlace-decomp/src/p0_knowledge/options.rs",
+        "crates/unlace-middle/src/p0_knowledge/options.rs",
         "docs/options.md",
         "docs/history.md",
         "tests/stages"
@@ -6195,7 +6223,10 @@
       "attempts": 1,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p4_params"
+        "crates/unlace-bandb-base/src/p4_calls",
+        "crates/unlace-bandb-core/src/p4_calls",
+        "crates/unlace-bandb/src/p4_calls",
+        "crates/unlace-middle/src/p4_calls"
       ],
       "scope": "small",
       "regression_of": null,
@@ -6225,7 +6256,7 @@
       "attempts": 1,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p2_lift/linuxsyscall.rs"
+        "crates/unlace-lift/src/p2_lift/linuxsyscall.rs"
       ],
       "scope": "small",
       "regression_of": null,
@@ -6377,7 +6408,7 @@
       "attempts": 1,
       "covered_by_option": null,
       "touches": [
-        "crates/unlace-decomp/src/p2_lift/loweredswitch.rs"
+        "crates/unlace-lift/src/p2_lift/loweredswitch.rs"
       ],
       "scope": "small",
       "regression_of": null,

@@ -22,8 +22,10 @@
 //!   call's error as a call result (IDA's `__swift_get_error()`); where
 //!   nothing reads it, the op is dead code and goes;
 //! - in a function under a throwing model, the last write of the error
-//!   register before a `return` (no call between them) feeds a
-//!   `swift_throw(e)`, so the error handed back is visible at the return.
+//!   register before a `return` (no call that may change it between them;
+//!   the `swift_error()` above counts as the write) feeds a `swift_throw(e)`,
+//!   so the error handed back, its own or a callee's it forwards, is visible
+//!   at the return.
 //!
 //! Both ops are ordinary writes and reads; heritage treats them like any
 //! other. They act only on an image whose Swift ABI the loader bound
@@ -111,13 +113,27 @@ fn throw_error(data: &mut Funcdata, write: OpId, reg: &Address, size: int4) -> U
     Ok(())
 }
 
+/// Does the call `op` keep the error register: a call whose model does not
+/// throw, under which the register is preserved like any callee-saved one?
+fn preserves_error(data: &Funcdata, op: OpId) -> bool {
+    data.get_call_specs_index(op).is_some_and(|i| {
+        let proto = data.get_call_specs(i).proto();
+        proto.has_model() && !throws(proto.get_model_name())
+    })
+}
+
 /// The last whole write of `reg` in the block of the return `ret`, with no
-/// call between it and the return.
+/// call that may change it between them: the `swift_error()` after a throwing
+/// call is the write of the error that call hands on, and a call that
+/// preserves the register ([`preserves_error`]) is passed over.
 fn write_before_return(data: &Funcdata, ret: OpId, reg: &Address, size: int4) -> Option<OpId> {
     let mut cur = data.op_previous_op(ret);
     while let Some(id) = cur {
         let op = data.obank().get(id)?;
-        if is_call(op.code()) {
+        if is_error(data, id) {
+            return Some(id);
+        }
+        if is_call(op.code()) && !preserves_error(data, id) {
             return None;
         }
         if let Some(out) = op.get_out().and_then(|o| data.vbank().get(o))
@@ -161,43 +177,54 @@ impl Action for ActionSwiftError {
         }))
     }
     fn apply(&mut self, data: &mut Funcdata, _ctx: &mut ActionContext) -> ApplyResult {
-        let Some(abi) = data
-            .get_arch()
-            .unlace_states
-            .get_rc::<crate::swiftcall::SwiftAbi>()
-        else {
-            return 0;
-        };
-        let (reg, size) = abi.error_reg.clone();
-        let calls: Vec<OpId> = (0..data.num_calls())
-            .map(|i| data.get_call_specs(i))
-            .filter(|fc| throws(fc.proto().get_model_name()))
-            .map(|fc| fc.get_op())
-            .collect();
-        let writes: Vec<OpId> = if throws(data.get_func_proto().get_model_name()) {
-            data.obank()
-                .iter_code(OpCode::CPUI_RETURN)
-                .filter_map(|ret| write_before_return(data, ret, &reg, size))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let mut changed = 0;
-        for call in calls {
-            if define_error(data, call, &reg, size).is_ok() {
-                changed = 1;
-            }
-        }
-        for write in writes {
-            if throw_error(data, write, &reg, size).is_ok() {
-                changed = 1;
-            }
-        }
-        changed
+        apply_swift_error(data)
     }
+}
+
+/// Define the error after every throwing call and throw the one each return
+/// of a throwing function hands back; 1 when anything changed.
+fn apply_swift_error(data: &mut Funcdata) -> ApplyResult {
+    let Some(abi) = data
+        .get_arch()
+        .unlace_states
+        .get_rc::<crate::swiftcall::SwiftAbi>()
+    else {
+        return 0;
+    };
+    let (reg, size) = abi.error_reg.clone();
+    let calls: Vec<OpId> = (0..data.num_calls())
+        .map(|i| data.get_call_specs(i))
+        .filter(|fc| fc.proto().has_model() && throws(fc.proto().get_model_name()))
+        .map(|fc| fc.get_op())
+        .collect();
+    let mut changed = 0;
+    for call in calls {
+        if define_error(data, call, &reg, size).is_ok() {
+            changed = 1;
+        }
+    }
+    let own = data.get_func_proto();
+    let writes: Vec<OpId> = if own.has_model() && throws(own.get_model_name()) {
+        data.obank()
+            .iter_code(OpCode::CPUI_RETURN)
+            .filter_map(|ret| write_before_return(data, ret, &reg, size))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    for write in writes {
+        if throw_error(data, write, &reg, size).is_ok() {
+            changed = 1;
+        }
+    }
+    changed
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).
 pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.swifterror_is_error_op = Some(is_error_op);
 }
+
+#[cfg(test)]
+#[path = "swifterror/tests.rs"]
+mod tests;

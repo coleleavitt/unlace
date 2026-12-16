@@ -5330,7 +5330,8 @@ register (x22 / r14) ahead of `swiftself` with `storage="class2"` — its own
 section again — for an `async` function's task context. All four take
 Swift's return rule: Swift returns up to four words in registers (x0–x3;
 rax, rdx, rcx, r8), so the derivation appends two output entries after the
-default model's second general one and moves the C model's indirect-result
+default model's second general one, copies of that entry (AArch64's
+`extension="zero"` included) on x2/x3 or rcx/r8, and moves the C model's indirect-result
 rule (`minsize="17"` → the hidden return through x8 / rax) to 33 bytes. A
 struct of 17 to 32 bytes a Swift function returns therefore comes back as a
 register join where the C model would have read it through x8; from 33
@@ -5435,16 +5436,21 @@ opaque `swift_error()`, so the caller's test reads the call's error as a call
 result — `v5 = swift_error(); if (v5) { ... }` — rather than an uninitialized
 register, and where nothing reads it the op dies as any other; and in a
 function under a throwing model, the last write of the register before a
-`return` with no call between them feeds `swift_throw(e)`, so the error
-handed back is visible at the return instead of a dead write of
-`swift_allocError`'s result.
+`return` feeds `swift_throw(e)`, so the error handed back is visible at the
+return instead of a dead write of `swift_allocError`'s result. The return
+side runs after the call side, so the `swift_error()` after a throwing call
+is such a write: a function that returns straight after a throwing call
+throws the error it forwards. A call between the write and the return ends
+the search unless its model does not throw (Swift's non-throwing models and
+the C model both preserve the register).
 
 A function with no signature and no name to say so still states its
 convention by what it calls (`unlace_swiftcall::callee_evidence`, read in the
 decompile drive before the model is set): a body that calls `swift_willThrow`
 throws, one that calls the task runtime's suspension entry points
 (`swift_task_alloc` / `swift_task_dealloc` / `swift_task_switch`,
-`swift_continuation_*`, `swift_asyncLet_*`, the task-group and future waits)
+`swift_continuation_*`, `swift_asyncLet_*` including the `wait` and `consume`
+forms, the task-group and future waits)
 is `async`, as is one whose body reads the `swiftasync` register (below),
 and the metadata's binding is upgraded to the matching model —
 `__swiftasynccall` with a nameless `async_context` hint on the `swiftasync`
@@ -5566,7 +5572,7 @@ them. That value is the function's input, and an input in a register the
 model preserves across calls reads, to the realistic-ancestor walk, as no
 argument at all, so every such call dropped it. A `swiftself` trial whose
 value is the caller's own input, at a call under a Swift model in a function
-decompiled under one, is scored active at a direct call (`passes_own_self`),
+decompiled under one (any of the four: the `async` models take `swiftself` too), is scored active at a direct call (`passes_own_self`),
 through copies too (a `self` saved in another callee-saved register and moved
 back is still the caller's own), after `stale_self` has had its say for a
 callee that may not take `self`. A call that then passes nothing but that
@@ -5636,11 +5642,19 @@ model choice), so the call passes the register.
 throwing function hands its incoming `swifterror` value (zero by contract) on
 to a throwing callee without storing zero first, so `throwing_call`'s zeroing
 store is not there. A call after which, in its own block and before any other
-call, write or return, the caller reads the error register other than to store
-it, while no op on any path from the entry to the call writes the register
-(the walk back over the predecessors is bounded at 64 blocks), takes
-`__swiftcall_throws` (`error_passing_call`): under the C model that read would
-be of the caller's own unwritten preserved register.
+call, write or return, the caller tests the error register — its first reader
+is a comparison, a conditional branch or the AND of x86's `test`, or a copy
+whose value is tested; a copy into a temporary that is only stored is a save
+and arithmetic is no test — while no op on any path from the entry to the call
+writes the register (the walk back over the predecessors is bounded at 64
+blocks), takes `__swiftcall_throws` (`error_passing_call`): under the C model
+that read would be of the caller's own unwritten preserved register. The scan
+stops at the call's block boundary before it looks at an op, so a read heading
+a successor block is not this call's test. This evidence and `throwing_call`'s
+(`throwing_model`) do not apply to a callee named as a C or Objective-C
+function or bound to a model that is not Swift's, and a callee that is `async`
+(by its bound model or `async_callee_model`) takes `__swiftasynccall_throws`,
+keeping its context, rather than the synchronous `__swiftcall_throws`.
 
 *A two-word result read apart is a pair.* A call result in a join of two
 registers, 16 bytes, every reader of which is a `SUBPIECE` taking one whole

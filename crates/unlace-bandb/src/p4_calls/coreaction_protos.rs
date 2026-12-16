@@ -726,13 +726,17 @@ impl Action for ActionDefaultParams {
                             data.get_call_specs(i).get_name(),
                         )
                         .or_else(|| {
-                            crate::swiftcall::throwing_call(data, data.get_call_specs(i).get_op())
-                        })
-                        .or_else(|| {
-                            crate::swiftinfer::error_passing_call(
-                                data,
-                                data.get_call_specs(i).get_op(),
-                            )
+                            let op = data.get_call_specs(i).get_op();
+                            crate::swiftcall::throwing_call(data, op)
+                                .or_else(|| crate::swiftinfer::error_passing_call(data, op))
+                                .and_then(|throws| {
+                                    crate::swiftinfer::throwing_model(
+                                        data,
+                                        i,
+                                        bound_model.as_ref(),
+                                        throws,
+                                    )
+                                })
                         })
                         .or_else(|| {
                             crate::swiftinfer::async_callee_model(data, i, bound_model.as_ref())

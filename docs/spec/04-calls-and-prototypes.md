@@ -1087,7 +1087,10 @@ refuses the two shapes the sweep found: an import has no body to decode and
 declines outright, while a variadic register-save prologue (`str x3,[sp,#136];
 stp x4,x5,[sp,#144]; stp x6,x7,[sp,#160]`) reads argument registers a
 five-argument witness does not claim. A fixed-arity callee reads exactly the
-registers its prototype names.
+registers its prototype names. The site's own list is compared with the witness
+without `swiftself`, which every witness leaves out (it is decided per call), so
+a Swift call that recovered only `self` still lines up with a sibling's
+`self + argument` witness.
 
 A stripped printf-like callee is the useful exception to that body test. Its
 variadic register-save prologue reads every argument register, but two calls
@@ -5659,7 +5662,8 @@ keeping its context, rather than the synchronous `__swiftcall_throws`.
 *A two-word result read apart is a pair.* A call result in a join of two
 registers, 16 bytes, every reader of which is a `SUBPIECE` taking one whole
 8-byte word and both words read, of a call not named as a C or Objective-C
-function (`objc_msgSend…`, `-[C m]`, a plain C identifier other than `sub_`),
+function (`objc_msgSend…`, `-[C m]`, a plain C identifier other than `sub_`,
+a C++ name: demangled with `::` or mangled `_Z…`),
 gets the call-output local type `swift.pair`,
 a structure of two `undefined8` fields `_0` and `_1`
 (`pair_output_type`, consulted by `TypeOpCall::getOutputLocal`'s unlocked

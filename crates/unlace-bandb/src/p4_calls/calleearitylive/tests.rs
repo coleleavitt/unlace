@@ -98,3 +98,45 @@ fn a_location_in_another_space_covers_nothing() {
     let witness = vec![(Address::new(Rc::clone(&stack), 0x38), 8)];
     assert_eq!(uncovered_argument_locations(&entries, &witness).len(), 1);
 }
+
+/// A Swift site that recovered only `swiftself` still lines up with a sibling's
+/// `self + argument` witness, which leaves `swiftself` out.
+#[test]
+fn swiftself_is_left_out_of_the_site_as_of_the_witness() {
+    use crate::fspec::ProtoModel;
+    use crate::funcdata_spacebase::spacebase_fixtures::{build_fd, reg_addr};
+    use crate::swiftcall::SwiftAbi;
+
+    let original = build_fd();
+    let entry = original.get_address().clone();
+    let manager = Rc::clone(&original.get_arch().manage);
+    let at = |off| (reg_addr(&original, off), 8);
+    let model = |name: &str| {
+        let mut m = ProtoModel::new(&manager);
+        m.set_name(name);
+        Rc::new(m)
+    };
+    let abi = SwiftAbi {
+        self_reg: at(0x108),
+        error_reg: at(0x100),
+        async_reg: at(0x110),
+        async_names: Default::default(),
+        async_context: None,
+        throws: model(crate::swiftcall::SWIFTCALL_THROWS),
+        plain: model(crate::swiftcall::SWIFTCALL),
+        asynccall: model(crate::swiftcall::SWIFTASYNCCALL),
+        asynccall_throws: model(crate::swiftcall::SWIFTASYNCCALL_THROWS),
+        maybe_self: Default::default(),
+        no_self: Default::default(),
+    };
+    let (swiftself, x0) = (at(0x108), at(0x0));
+    drop(original);
+    let mut context = crate::context::ArchContext::new_shared(Rc::clone(&manager));
+    context.unlace_states.set(Rc::new(abi));
+    let fd = Funcdata::new("f", "f", Rc::new(context), entry, 0x1000_0000, 0x40).unwrap();
+    let own = comparable(&fd, &[swiftself.clone()]);
+    let witness = vec![x0.clone()];
+    assert_eq!(missing_tail(&witness, &own), Some(&witness[..]));
+    assert_eq!(missing_tail(&witness, &[swiftself]), None);
+    assert_eq!(missing_tail(&witness, &[x0]), None);
+}

@@ -51,11 +51,15 @@ impl Fx {
         drop(original);
         let mut context = ArchContext::new_shared(manager);
         context.unlace_states.set(Rc::new(abi));
-        let mut fd = Funcdata::new("func", "func", Rc::new(context), entry, 0x1000_0000, 0x40)
-            .unwrap();
+        let mut fd =
+            Funcdata::new("func", "func", Rc::new(context), entry, 0x1000_0000, 0x40).unwrap();
         let err = fd.new_varnode(8, &reg_addr(&fd, ERR), None);
         let err = fd.set_input_varnode(err).unwrap();
-        Fx { fd, pc: 0x1100, err }
+        Fx {
+            fd,
+            pc: 0x1100,
+            err,
+        }
     }
 
     fn block(&mut self) -> BlockId {
@@ -168,12 +172,7 @@ fn throwing_evidence_keeps_an_async_callee_async_and_skips_c_names() {
     let bl = fx.block();
     fx.call(bl, "");
     fx.call(bl, "free");
-    let abi = fx
-        .fd
-        .get_arch()
-        .unlace_states
-        .get_rc::<SwiftAbi>()
-        .unwrap();
+    let abi = fx.fd.get_arch().unlace_states.get_rc::<SwiftAbi>().unwrap();
     let t = Rc::clone(&abi.throws);
     let picked = throwing_model(&fx.fd, 0, Some(&abi.asynccall), Rc::clone(&t)).unwrap();
     assert_eq!(picked.get_name(), SWIFTASYNCCALL_THROWS);
@@ -182,4 +181,14 @@ fn throwing_evidence_keeps_an_async_callee_async_and_skips_c_names() {
     let c = model(fx.fd.get_arch().manage(), "__cdecl");
     assert!(throwing_model(&fx.fd, 0, Some(&c), Rc::clone(&t)).is_none());
     assert!(throwing_model(&fx.fd, 1, None, t).is_none());
+}
+
+#[test]
+fn cxx_names_are_not_swift() {
+    for name in ["ns::f()", "Foo::bar(int)", "_ZN2ns1fEv", "__ZN2ns1fEv"] {
+        assert!(!may_be_swift_name(name), "{name}");
+    }
+    for name in ["$s4main3FooV3baryyF", "Foo.bar(x:)", "sub_1000", ""] {
+        assert!(may_be_swift_name(name), "{name}");
+    }
 }

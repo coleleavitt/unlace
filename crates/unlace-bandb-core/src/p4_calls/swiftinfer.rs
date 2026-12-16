@@ -592,9 +592,13 @@ pub fn throwing_model(
     {
         return None;
     }
-    let is_async = bound.is_some_and(|m| is_async_model(m))
-        || async_callee_model(data, idx, bound).is_some();
-    Some(if is_async { abi.model(true, true) } else { throws })
+    let is_async =
+        bound.is_some_and(|m| is_async_model(m)) || async_callee_model(data, idx, bound).is_some();
+    Some(if is_async {
+        abi.model(true, true)
+    } else {
+        throws
+    })
 }
 
 /// Is `vn` a two-word call result in a join of whole registers whose every
@@ -649,10 +653,17 @@ fn may_be_swift(data: &Funcdata, op: OpId) -> bool {
     may_be_swift_name(data.get_call_specs(i).get_name())
 }
 
-/// Can a function of this name be a Swift function: not named as a C or
-/// Objective-C function?
+/// Can a function of this name be a Swift function: not named as a C, C++
+/// or Objective-C function? Swift's demangled names never use `::`, which
+/// C++'s always do, and C++'s mangled ones start `_Z`.
 fn may_be_swift_name(name: &str) -> bool {
-    if name.starts_with("objc_msgSend") || name.starts_with("-[") || name.starts_with("+[") {
+    if name.starts_with("objc_msgSend")
+        || name.starts_with("-[")
+        || name.starts_with("+[")
+        || name.contains("::")
+        || name.starts_with("_Z")
+        || name.starts_with("__Z")
+    {
         return false;
     }
     let c_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');

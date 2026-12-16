@@ -82,12 +82,17 @@ The `oracle` job in `.github/workflows/tests.yml` builds the base (the merge bas
 the parent of a push) and this commit, builds the corpus, scores both and runs the gate. It
 needs no IDA, so it runs on every PR, forks included.
 
-When the IDA secrets are available (pushes and PRs from branches in this repository), the job
-also downloads the IDA install from the private `coleleavitt/ida-ci-assets` release
+On pushes to `main` and manual runs, with the IDA secrets set, the job also downloads the IDA install from the private `coleleavitt/ida-ci-assets` release
 (`ida-9.5-local`, the local install packed with tar+zstd, sha256 pinned in the workflow),
 writes the licence and `ida.reg` from secrets, decompiles the corpus with Hex-Rays and
-appends the unlace-vs-IDA table to the job summary. IDA is never cached or uploaded and is
-deleted at the end of the job; only the gate's JSON is kept as an artifact.
+appends the unlace-vs-IDA table to the job summary. It never runs on a pull request: a PR's
+workflow and scripts are the PR author's code, and that code could read the secrets. IDA is
+never cached or uploaded and is deleted at the end of the job; only the gate's JSON is kept as
+an artifact.
+
+Each run is scored with its own checkout's SLEIGH specs (the base with the base worktree's), so
+a spec change shows up in the comparison. A corpus cell that fails to build fails the job,
+since it would drop its functions from both runs.
 
 | Secret | Holds |
 |---|---|

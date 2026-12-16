@@ -106,8 +106,9 @@ def main(argv=None) -> int:
             exe = runner.unlace_bin(args.unlace)
         except SystemExit:
             pass
-        _emit(oracle.decompile_with_ida(bins, args.out, args.jobs, args.timeout, exe))
-        return 0
+        result = oracle.decompile_with_ida(bins, args.out, args.jobs, args.timeout, exe)
+        _emit(result)
+        return 1 if result["failed"] else 0
 
     con = oracle.connect(args.db)
     if args.cmd == "run":

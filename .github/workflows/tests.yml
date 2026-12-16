@@ -327,8 +327,9 @@ jobs:
   # The oracle (docs/oracle.md): the quality corpus (scripts/quality, DWARF ground truth) is
   # decompiled by the base build and by this one, and `scripts.oracle diff` fails the job when a
   # function loses a correctness metric or a quality mean moves past tests/oracle/thresholds.toml.
-  # The gate needs no IDA. When the IDA secrets are present (pushes and same-repo PRs; never
-  # forks), Hex-Rays decompiles the same corpus and the job summary compares unlace with it.
+  # The gate needs no IDA. On pushes to main and manual runs (never on a pull request's code,
+  # which could read the secrets), Hex-Rays decompiles the same corpus and the job summary
+  # compares unlace with it.
   # IDA is downloaded fresh each run from the private ida-ci-assets release and deleted at
   # the end: it never enters a cache or an artifact, and no Hex-Rays output is uploaded.
   oracle:
@@ -336,9 +337,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
-      UNLACE_SPECS: ${{ github.workspace }}/specs
       IDA_ASSET_SHA256: 87cd29d00ee3289b9da4ecd189e1ea4ffede5ed0c611f609cd54042c1e769e6f
-      HAVE_IDA: ${{ secrets.IDA_ASSETS_TOKEN != '' && secrets.IDA_LICENSE != '' }}
+      HAVE_IDA: ${{ github.event_name != 'pull_request' && secrets.IDA_ASSETS_TOKEN != '' && secrets.IDA_LICENSE != '' && secrets.IDA_REG != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -353,7 +353,9 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q gcc clang llvm zstd
-          python3 -m pip install --user --quiet pyelftools
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet pyelftools
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -379,15 +381,19 @@ jobs:
           git worktree add -q "$RUNNER_TEMP/base" "$base"
           (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-base" cargo build --release -p unlace-cli)
 
+      # Every configured cell must build: a skipped one would drop its functions from both runs.
       - name: Build the corpus
-        run: python3 -m scripts.quality build --no-packages --arch x86_64 --out "$RUNNER_TEMP/corpus" --jobs "$(nproc)"
+        run: |
+          python3 -m scripts.quality build --no-packages --arch x86_64 --out "$RUNNER_TEMP/corpus" \
+            --jobs "$(nproc)" > corpus-build.json
+          python3 -c 'import json,sys; d=json.load(open("corpus-build.json")); print(d["binaries"], "binaries,", d["functions"], "functions"); sys.exit(1 if d["skipped"] or not d["binaries"] else 0)'
 
       - name: Score base and head
         run: |
-          python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" --db oracle.sqlite \
-            --label base --unlace target-base/release/unlace --no-ida --jobs "$(nproc)"
-          python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" --db oracle.sqlite \
-            --label head --unlace target/release/unlace --no-ida --jobs "$(nproc)"
+          UNLACE_SPECS="$RUNNER_TEMP/base/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
+            --db oracle.sqlite --label base --unlace target-base/release/unlace --no-ida --jobs "$(nproc)"
+          UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
+            --db oracle.sqlite --label head --unlace target/release/unlace --no-ida --jobs "$(nproc)"
 
       - name: Gate -- head against base
         run: |
@@ -416,18 +422,18 @@ jobs:
       - name: Hex-Rays the corpus and compare
         if: always() && env.HAVE_IDA == 'true'
         run: |
-          ORACLE_IDA_PYTHON="$RUNNER_TEMP/idavenv/bin/python" python3 -m scripts.oracle ida \
+          ORACLE_IDA_PYTHON="$RUNNER_TEMP/idavenv/bin/python" UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle ida \
             --corpus "$RUNNER_TEMP/corpus/corpus.json" --out "$RUNNER_TEMP/ida-out" \
             --unlace target/release/unlace --jobs "$(nproc)"
-          python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" --db oracle.sqlite \
-            --ida "$RUNNER_TEMP/ida-out" --label head-vs-ida --unlace target/release/unlace --jobs "$(nproc)"
+          UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
+            --db oracle.sqlite --ida "$RUNNER_TEMP/ida-out" --label head-vs-ida --unlace target/release/unlace --jobs "$(nproc)"
           python3 -m scripts.oracle report --db oracle.sqlite --run head-vs-ida \
             --write-summary "$RUNNER_TEMP/summary.toml" >/dev/null
           { echo "### unlace vs Hex-Rays (this build)"; echo; echo '```toml'; cat "$RUNNER_TEMP/summary.toml"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: No IDA on this run
         if: env.HAVE_IDA != 'true'
-        run: echo "::notice::IDA secrets are not available to this run (a fork PR, or not configured); the gate ran, the Hex-Rays comparison did not."
+        run: echo "::notice::The Hex-Rays comparison runs on pushes to main and manual runs with the IDA secrets set; this run had only the gate."
 
       - name: Remove IDA
         if: always()

@@ -62,7 +62,7 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   what unlace prints must keep every `tools/semantic` row that passed passing, and pass
   `python3 -m scripts.oracle diff` (no function loses a correctness metric, no quality mean
   past `tests/oracle/thresholds.toml`). The datatest and stage assertions are a report
-  (`-- --ignored`), not a gate. Raise a threshold only in the PR that needs it, with the reason.
+  (`-- --ignored datatests_match_the_baseline stage_tests_pass`), not a gate. Raise a threshold only in the PR that needs it, with the reason.
 - **Speed matters**: a new default-ON passes the oracle gate and meets the speed budget.
 - **Code style**: edition 2024, `cargo fmt --all` before committing. Comments are rare (file
   or function headers). New logic goes in a new `<slug>.rs` module in its phase folder, with no

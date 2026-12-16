@@ -1,7 +1,7 @@
 # unlace vs Hex-Rays on the oracle corpus, per metric.
 # Written by `python3 -m scripts.oracle report --write-summary`; do not edit by hand.
 # corpus: scripts/quality corpus.toml synthetic programs, x86_64, gcc+clang x O0/O2/Os (156 binaries, 1312 functions)
-# unlace git rev: 7e494df7f3e977dcef0ce29c1041d9cde2105dc3
+# unlace git rev: f8e85bb31d6fe1eb770239db3f361a6a89791970
 
 [callee_recall]
 n = 323
@@ -84,7 +84,7 @@ unlace_worse = 50
 higher_is_better = false
 
 [impossible_lvalue_sites]
-n = 1202
+n = 1046
 unlace = 0.0
 ida = 0.0
 unlace_better = 0
@@ -100,7 +100,7 @@ unlace_worse = 11
 higher_is_better = false
 
 [lost_frame_offset_sites]
-n = 1202
+n = 1046
 unlace = 0.0
 ida = 0.0
 unlace_better = 0
@@ -116,7 +116,7 @@ unlace_worse = 0
 higher_is_better = true
 
 [null_deref_sites]
-n = 1202
+n = 1046
 unlace = 0.0
 ida = 0.0
 unlace_better = 0
@@ -164,10 +164,10 @@ unlace_worse = 11
 higher_is_better = true
 
 [stale_return_result]
-n = 1202
+n = 1046
 unlace = 0.0
-ida = 0.0017
-unlace_better = 2
+ida = 0.001
+unlace_better = 1
 unlace_worse = 0
 higher_is_better = false
 

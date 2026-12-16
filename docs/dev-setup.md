@@ -184,9 +184,10 @@ files in `specs/`.
 Two more tests are reports, not gates, and are `#[ignore]`d: `datatests_match_the_baseline` runs
 `tests/datatests` against `docs/baseline.json` (Ghidra's rendering), and `stage_tests_pass`
 requires every stage assertion to pass. Run them with `cargo test -p unlace-harness --test parity
--- --ignored` to see where unlace's text moved; a moved Ghidra string is not a failure.
-`UNLACE_BLESS=1 cargo test -p unlace-harness --test parity -- --ignored datatests` re-records
-the baseline.
+-- --ignored datatests_match_the_baseline stage_tests_pass` (naming them leaves out the tree
+pass below) to see where unlace's text moved; a moved Ghidra string is not a failure.
+`UNLACE_BLESS=1 cargo test -p unlace-harness --test parity -- --ignored datatests_match_the_baseline`
+re-records the baseline.
 
 A third test in the parity target runs on request: `cargo test -p unlace-harness --test parity --
 --ignored trees --nocapture` (`exported_trees_print_back_over_the_corpora`, about half a minute
@@ -215,9 +216,9 @@ baseline by name and skips the check for baseline keys of files it did not run; 
 assertion must pass, and a corpus none of whose files match is skipped. `UNLACE_BLESS=1` refuses
 a selected run.
 
-Each assertion-report run (`-- --ignored`) writes `target/parity-times.toml`: one `[[file]]` table per corpus file it ran (`corpus`, `file`, wall time `ms` and `outcome`: `pass`, `fail` or `error`), slowest first within a run. CI uploads it as the `parity-times` artifact of the parity gates job.
+Each assertion-report run writes `target/parity-times.toml` locally (CI no longer runs the report): one `[[file]]` table per corpus file it ran (`corpus`, `file`, wall time `ms` and `outcome`: `pass`, `fail` or `error`), slowest first within a run. CI uploads it as the `parity-times` artifact of the parity gates job.
 
-Each full report run also writes `target/parity-ledger.toml`: one `[[assertion]]` table per assertion of both corpora, with `corpus`, `file`, `name`, `key` (the baseline key: `data:<name>`, with ` @dupN` for the Nth assertion of a repeated name, failing ones counted), `status` (`pass` or `fail`), `class` and `in_baseline`. `class` is `must-pass` (a TOML test's assertion, or a passing XML assertion the baseline holds), `regressed` (a must-pass assertion that fails: the gate fails), `newly-passing` (passes, not in the baseline: reported, never failing) or `known-failing` (fails, not in the baseline). `in_baseline` is `true` or `false` for an XML test and absent for a TOML test, which is its own baseline. The file also has `[[file_error]]` tables (files that could not be parsed or run) and `[[absent]]` tables (baseline keys that no assertion of the run produced; the gate counts them as regressed). A run replaces its own corpus's tables and keeps the other's. It is written before the gate's assert, so a failing run leaves it too. A `UNLACE_PARITY_FILES` run does not write it. CI uploads it as the `parity-ledger` artifact, next to `parity-times`.
+Each full report run also writes `target/parity-ledger.toml` locally: one `[[assertion]]` table per assertion of both corpora, with `corpus`, `file`, `name`, `key` (the baseline key: `data:<name>`, with ` @dupN` for the Nth assertion of a repeated name, failing ones counted), `status` (`pass` or `fail`), `class` and `in_baseline`. `class` is `must-pass` (a TOML test's assertion, or a passing XML assertion the baseline holds), `regressed` (a must-pass assertion that fails: the gate fails), `newly-passing` (passes, not in the baseline: reported, never failing) or `known-failing` (fails, not in the baseline). `in_baseline` is `true` or `false` for an XML test and absent for a TOML test, which is its own baseline. The file also has `[[file_error]]` tables (files that could not be parsed or run) and `[[absent]]` tables (baseline keys that no assertion of the run produced; the gate counts them as regressed). A run replaces its own corpus's tables and keeps the other's. It is written before the gate's assert, so a failing run leaves it too. A `UNLACE_PARITY_FILES` run does not write it. CI uploads it as the `parity-ledger` artifact, next to `parity-times`.
 
 To see where a run spends its time, `python3 scripts/parity_slowest.py [--top N] [--corpus TEXT]` prints the
 slowest files of `target/parity-times.toml`, each with its share of the total wall time (`--top 0`

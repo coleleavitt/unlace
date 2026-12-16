@@ -5,7 +5,8 @@
 //! unlace prints is judged by compile-and-run (tools/semantic) and the oracle (docs/oracle.md).
 //!
 //! The assertion checks below are a Ghidra-fidelity report, not a gate: they are `#[ignore]`d
-//! and run with `cargo test -p unlace-harness --test parity -- --ignored`.
+//! and run with `cargo test -p unlace-harness --test parity -- --ignored datatests_match_the_baseline
+//! stage_tests_pass`.
 //!
 //! A stage test (`tests/stages/*.toml`) owns its assertions. `stage_tests_pass` runs every file
 //! and requires every assertion to pass and every file to load; no baseline file records the stage

@@ -820,16 +820,19 @@ fn terminal_slot_calls(
         return out;
     }
     for (&vma, insn) in listing.instructions() {
-        if !insn.flow.is_call || !insn.flows.is_empty() {
+        let call = insn.flow.is_call;
+        if !(call || insn.flow.is_jump) || !insn.flows.is_empty() {
             continue;
         }
         let wide = arch == object::Architecture::X86_64;
         let slot = match arch {
-            object::Architecture::Aarch64 => aarch64_call_slot(file, vma),
-            _ => x86_call_slot(file, vma, insn.len, wide),
+            object::Architecture::Aarch64 => aarch64_call_slot(file, vma, call),
+            _ => {
+                bytes_at(file, vma, insn.len as usize).and_then(|b| x86_slot_of(b, vma, wide, call))
+            }
         };
         let ends_current = || {
-            arch != object::Architecture::Aarch64
+            call && arch != object::Architecture::Aarch64
                 && terminates_current(listing, file, vma, wide, &current)
         };
         if slot.is_some_and(|slot| {
@@ -911,16 +914,27 @@ fn terminates_current(
     false
 }
 
+/// An i386 `push`: the argument pushed last is the first, so before the handle
+/// is found (reading back from the call) a push is the handle slot itself.
+fn is_push(b: &[u8]) -> bool {
+    matches!(b, [0x6a, _] | [0x68, _, _, _, _] | [0x50..=0x57])
+}
+
 /// Can the instruction `b` sit between the process-handle argument and the call
 /// without breaking the rule? The exit code is a value, not a constraint:
 /// TerminateProcess on the current process never returns whatever code it is
 /// given, so any plain store of the second argument is accepted:
 /// - an immediate (`push imm`, `mov [esp+4], imm`, `mov edx, imm`);
-/// - i386: a register pushed (`push ecx`..`push edi`) or stored as
-///   `[esp+4]` (`mov [esp+4], reg`, GCC's form), on either side of the handle store;
-/// - i386 only, after the handle: a load into a register other than eax
-///   (`mov edx, [ebp+8]`, 8b /r with a non-zero reg field). It cannot change eax.
+/// - i386: a register pushed (`push ecx`..`push edi`) before the handle push, or
+///   stored as `[esp+4]` (`mov [esp+4], reg`, GCC's form) on either side of the
+///   handle store; nothing is pushed after the handle, which is pushed last;
+/// - i386 only: a load into a register other than eax and esp (`mov edx,
+///   [ebp+8]`, 8b /r), on either side of the handle store. It cannot change the
+///   handle.
 fn argument_filler(b: &[u8], wide: bool, handle: bool) -> bool {
+    if !wide && !handle && is_push(b) {
+        return false;
+    }
     let imm_arg = if wide {
         matches!(b, [0xba, _, _, _, _] | [0x31 | 0x33, 0xd2])
     } else {
@@ -940,38 +954,50 @@ fn argument_filler(b: &[u8], wide: bool, handle: bool) -> bool {
                     0x04
                 ]
         );
-    let other_load = !wide && handle && matches!(b, [0x8b, m, ..] if (m >> 3) & 7 != 0);
+    let other_load = !wide && matches!(b, [0x8b, m, ..] if !matches!((m >> 3) & 7, 0 | 4));
     imm_arg || exit_code_reg || other_load
 }
 
 /// The slot an x86 `[notrack] call [rip+disp32]` / `call [abs32]` at `vma` reads.
 pub(crate) fn x86_call_slot(file: &object::File, vma: u64, len: u32, wide: bool) -> Option<u64> {
-    let bytes = bytes_at(file, vma, len as usize)?;
+    x86_slot_of(bytes_at(file, vma, len as usize)?, vma, wide, true)
+}
+
+/// The slot the x86 instruction `bytes` at `vma` transfers through: `[notrack]
+/// call [rip+disp32]` / `call [abs32]`, or with `call` false the tail-jump forms
+/// `jmp [rip+disp32]` / `jmp [abs32]`.
+fn x86_slot_of(bytes: &[u8], vma: u64, wide: bool, call: bool) -> Option<u64> {
     let op = if bytes.first() == Some(&0x3e) {
         &bytes[1..]
     } else {
         bytes
     };
-    let [0xff, 0x15, d0, d1, d2, d3] = *op else {
+    let modrm = if call { 0x15 } else { 0x25 };
+    let [0xff, m, d0, d1, d2, d3] = *op else {
         return None;
     };
+    if m != modrm {
+        return None;
+    }
     let disp = u32::from_le_bytes([d0, d1, d2, d3]);
     Some(if wide {
-        vma.wrapping_add(u64::from(len))
+        vma.wrapping_add(bytes.len() as u64)
             .wrapping_add(disp as i32 as i64 as u64)
     } else {
         u64::from(disp)
     })
 }
 
-/// The slot an AArch64 `blr xN` at `vma` reads: the nearest preceding
-/// `ldr xN, [xM, #imm]` within four instructions, and the nearest `adrp xM`
-/// before that load, with neither register written in between.
-fn aarch64_call_slot(file: &object::File, vma: u64) -> Option<u64> {
+/// The slot an AArch64 `blr xN` (or, with `call` false, the tail `br xN`) at
+/// `vma` reads: the nearest preceding `ldr xN, [xM, #imm]` within four
+/// instructions, and the nearest `adrp xM` before that load, with neither
+/// register written in between.
+fn aarch64_call_slot(file: &object::File, vma: u64, call: bool) -> Option<u64> {
     let word =
         |at: u64| bytes_at(file, at, 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
     let blr = word(vma)?;
-    if blr & 0xffff_fc1f != 0xd63f_0000 {
+    let opcode = if call { 0xd63f_0000 } else { 0xd61f_0000 };
+    if blr & 0xffff_fc1f != opcode {
         return None;
     }
     let target = (blr >> 5) & 0x1f;

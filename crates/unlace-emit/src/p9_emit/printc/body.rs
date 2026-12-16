@@ -799,7 +799,7 @@ impl PrintC {
         self.emit.tag_line_indent(indent);
         let body = String::from_utf8_lossy(text);
         self.emit.tag_comment(
-            &format!("/* {body} */"),
+            &format!("/* {} */", super::typedecl::comment_body(&body)),
             SyntaxHighlight::CommentColor,
             &space,
             off,

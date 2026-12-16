@@ -22,3 +22,37 @@ fn empty_listing_consumer_is_inert_via_pass() {
     assert_eq!(p.id(), "noreturn_disc");
     assert_eq!(p.phase(), Phase::P1);
 }
+
+/// `call exit; ...; jne pad` with `pad` the trailing `int3` after the call:
+/// the jump traps, so the wrapper still ends in its terminal call.
+#[test]
+fn a_jump_to_the_trailing_int3_is_no_returning_path() {
+    use crate::listing::model::{FlowKind, FlowType, Insn};
+    let insn = |addr: u64, len: u32, kind: FlowKind, flows: Vec<u64>, mnemonic: &str| Insn {
+        addr,
+        len,
+        fall_through: (kind != FlowKind::Call || addr != 0x1005).then(|| addr + u64::from(len)),
+        flow: FlowType {
+            kind,
+            is_call: kind == FlowKind::Call,
+            is_jump: kind == FlowKind::ConditionalBranch,
+            is_conditional: kind == FlowKind::ConditionalBranch,
+            has_fallthrough: true,
+            ..Default::default()
+        },
+        flows,
+        mnemonic: mnemonic.to_string().into(),
+        operands: String::new(),
+        pcode: None,
+    };
+    let insns = vec![
+        insn(0x1000, 2, FlowKind::Fallthrough, vec![], "TEST"),
+        insn(0x1002, 2, FlowKind::ConditionalBranch, vec![0x100a], "JNZ"),
+        insn(0x1004, 1, FlowKind::Fallthrough, vec![], "PUSH"),
+        insn(0x1005, 5, FlowKind::Call, vec![0x2000], "CALL"),
+        insn(0x100a, 1, FlowKind::Fallthrough, vec![], "INT3"),
+    ];
+    let listing = Listing::from_parts_for_test(insns, &[0x1000, 0x2000]);
+    let terminal = BTreeSet::from([0x2000]);
+    assert!(last_act_is_terminal_call(&listing, 0x1000, &terminal));
+}

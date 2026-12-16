@@ -421,7 +421,7 @@ fn x86_seh_splice(code: &[(u64, &[u8])], func: u64, scopes: &[SehScope], out: &m
                     (handler, clause)
                 }
                 SehKind::Finally { handler } => {
-                    let Some(fend) = x86_routine_end(data, base, handler) else {
+                    let Some(fend) = x86_routine_end(code, handler) else {
                         continue;
                     };
                     if finals.insert(handler) {
@@ -465,8 +465,11 @@ pub fn x86_level_chain(scopes: &[SehScope], level: usize) -> Vec<&SehScope> {
 }
 
 /// The end (after its first `ret`) of the x86 `__finally` routine at `start`,
-/// within 1 KiB.
-fn x86_routine_end(data: &[u8], base: u64, start: u64) -> Option<u64> {
+/// within 1 KiB, in whichever code section holds it.
+fn x86_routine_end(code: &[(u64, &[u8])], start: u64) -> Option<u64> {
+    let &(base, data) = code
+        .iter()
+        .find(|&&(b, d)| start >= b && start - b < d.len() as u64)?;
     let off = start.checked_sub(base)? as usize;
     let window = data.get(off..(off + 0x400).min(data.len()))?;
     let ret = window.iter().position(|&b| b == 0xC3)?;

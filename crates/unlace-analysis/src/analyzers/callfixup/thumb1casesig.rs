@@ -147,7 +147,7 @@ const ARM_HELPERS: [(&str, &[u32]); 7] = [
     ),
 ];
 
-/// Every helper entry in `code` (mapped at the halfword-aligned `base`), as
+/// Every helper entry in `code` (mapped at `base`) at an aligned address, as
 /// `(vma, name)`. `big_endian` reads the halfwords big-endian (BE32 code).
 pub fn scan_bytes(code: &[u8], base: u64, big_endian: bool) -> Vec<(u64, &'static str)> {
     let mut hits = Vec::new();
@@ -164,8 +164,9 @@ pub fn scan_bytes(code: &[u8], base: u64, big_endian: bool) -> Vec<(u64, &'stati
             .collect();
         hits.extend(
             memchr::memmem::find_iter(code, &bytes)
-                .filter(|at| at % 2 == 0)
-                .map(|at| (base + at as u64, name)),
+                .map(|at| base + at as u64)
+                .filter(|vma| vma % 2 == 0)
+                .map(|vma| (vma, name)),
         );
     }
     for (name, words) in ARM_HELPERS {
@@ -203,14 +204,11 @@ pub fn scan(file: &object::File, out: &mut AnalysisOutput) {
         &[true, false]
     };
     let sections = crate::entry::executable_sections(file);
-    let hits = sections
-        .iter()
-        .filter(|(start, _, _)| start % 2 == 0)
-        .flat_map(|(start, _, code)| {
-            orders
-                .iter()
-                .flat_map(move |&big_endian| scan_bytes(code, *start, big_endian))
-        });
+    let hits = sections.iter().flat_map(|(start, _, code)| {
+        orders
+            .iter()
+            .flat_map(move |&big_endian| scan_bytes(code, *start, big_endian))
+    });
     for (addr, name) in hits {
         out.symbols.push(SymFact {
             addr,
@@ -222,10 +220,10 @@ pub fn scan(file: &object::File, out: &mut AnalysisOutput) {
             name: name.to_string(),
             by_signature: false,
         });
-        if !out.call_fixups.iter().any(|f| f.func_name == name) {
+        if !out.call_fixups.iter().any(|f| f.addr == Some(addr)) {
             out.call_fixups.push(CallFixupFact {
                 func_name: name.to_string(),
-                addr: None,
+                addr: Some(addr),
             });
         }
     }

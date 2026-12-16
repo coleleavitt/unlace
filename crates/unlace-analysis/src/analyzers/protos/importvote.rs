@@ -29,7 +29,10 @@ impl AnalysisPass for ImportVotePass {
     fn run(&self, ctx: &AnalysisCtx) -> AnalysisOutput {
         let file = ctx.file;
         if !matches!(file.format(), object::BinaryFormat::Elf)
-            || file.architecture() != object::Architecture::X86_64
+            || !matches!(
+                file.architecture(),
+                object::Architecture::X86_64 | object::Architecture::X86_64_X32
+            )
         {
             return AnalysisOutput::default();
         }
@@ -51,7 +54,12 @@ impl AnalysisPass for ImportVotePass {
                     i32::from_le_bytes([data[i + 1], data[i + 2], data[i + 3], data[i + 4]]) as i64;
                 let site = vma + i as u64;
                 let target = (site + 5).wrapping_add_signed(rel);
-                if stubs.binary_search(&target).is_ok() {
+                // With the Listing, only a decoded call is a site, not an 0xE8
+                // byte inside another instruction.
+                let decoded = ctx
+                    .listing
+                    .is_none_or(|l| l.instruction_at(site).is_some_and(|i| i.flow.is_call));
+                if decoded && stubs.binary_search(&target).is_ok() {
                     let v = sites.entry(target).or_default();
                     if v.len() < MAX_SITES {
                         v.push(site);

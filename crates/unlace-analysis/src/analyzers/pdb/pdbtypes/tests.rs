@@ -185,3 +185,21 @@ fn repeated_local_names_are_suffixed() {
     assert_eq!(n.unique("i"), "i_1");
     assert_eq!(n.unique("j"), "j");
 }
+
+/// An `S_GPROC32_ID` record's type index is an IPI `LF_FUNC_ID`: the
+/// procedure takes the function type it names (`add3`'s `int (int, short,
+/// __int64)`, TPI 0x1001), not the TPI record at the same index.
+#[test]
+fn id_procedures_resolve_through_the_ipi() {
+    let path = format!(
+        "{}/tests/fixtures/pdbid_x86_64.pdb",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut pdb = pdb::PDB::open(std::fs::File::open(path).unwrap()).unwrap();
+    let mut procs = procs("pdbid_x86_64.pdb", Family::X64);
+    let add3 = procs.iter().find(|p| p.name == "add3").unwrap();
+    assert!(add3.id_index);
+    resolve_id_types(&mut pdb, &mut procs);
+    let add3 = procs.iter().find(|p| p.name == "add3").unwrap();
+    assert_eq!(add3.type_index, pdb::TypeIndex(0x1001));
+}

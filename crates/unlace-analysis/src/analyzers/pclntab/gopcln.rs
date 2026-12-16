@@ -176,7 +176,7 @@ fn collect(ctx: &AnalysisCtx, lines: bool) -> AnalysisOutput {
         };
         let facts = function_facts(&img, &t, &f, lines);
         if !lines {
-            stack_locals(ctx, &img, &t, &f, &mut out);
+            stack_locals(ctx, &img, &t, &f, &mut budget, &mut out);
         }
         if lines {
             for (addr, text) in facts.lines.into_iter().take(budget) {
@@ -534,6 +534,9 @@ fn object_slots(img: &ImageBytes, t: &Tables, o: &gostackobjects::StackObject) -
     let base = t.rodata?;
     let ps = usize::from(t.h.ptr_size);
     let words = usize::try_from(o.ptrdata).ok()?.div_ceil(ps);
+    if words > gostackobjects::MAX_OBJECT_WORDS {
+        return None;
+    }
     let bits = img.read(base.checked_add(u64::from(o.gcdataoff))?, words.div_ceil(8))?;
     let found = gostackobjects::pointer_words(bits, o.ptrdata, t.h.ptr_size)?;
     Some(
@@ -548,15 +551,18 @@ fn object_slots(img: &ImageBytes, t: &Tables, o: &gostackobjects::StackObject) -
 /// named local at its frame slot, so the decompiler renders `go_obj_<n>` where it
 /// would print a bare stack offset. The frame offset is the stack-space offset: the
 /// var pointer is `CFA - 8` and unlace's x86-64 stack space puts `call_frame_cfa`
-/// at 8, so `fbreg = off - 8` and `8 + fbreg = off`. amd64 only.
+/// at 8, so `fbreg = off - 8` and `8 + fbreg = off`. amd64 only, go1.18 and
+/// newer (go1.16-1.17 tables hold absolute pointer maps there). Each local is
+/// charged to `budget`.
 fn stack_locals(
     ctx: &AnalysisCtx<'_>,
     img: &ImageBytes,
     t: &Tables,
     f: &FuncRec,
+    budget: &mut usize,
     out: &mut AnalysisOutput,
 ) {
-    if ctx.arch.archid != "x86:LE:64:default:golang" {
+    if ctx.arch.archid != "x86:LE:64:default:golang" || t.layout == Layout::Go116 {
         return;
     }
     let Some(at) = funcdata(img, t, f, FUNCDATA_STACKOBJECTS) else {
@@ -567,6 +573,9 @@ fn stack_locals(
     };
     let types = ctx.arch.types();
     for (i, o) in objects.iter().enumerate() {
+        if *budget == 0 {
+            return;
+        }
         if o.off >= 0 || o.size <= 0 {
             continue;
         }
@@ -590,6 +599,7 @@ fn stack_locals(
             cfa_rbp_delta: None,
             cfa_shiftable: false,
         });
+        *budget -= 1;
     }
 }
 

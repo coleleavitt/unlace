@@ -365,11 +365,48 @@ pub(crate) struct Var {
 pub(crate) struct Proc {
     pub start: u64,
     pub name: String,
+    /// The procedure's type; for an `S_*PROC32_ID` record an IPI index until
+    /// [`resolve_id_types`] maps it to the TPI function type.
     pub type_index: pdb::TypeIndex,
+    pub id_index: bool,
     pub frame: Option<FrameProc>,
     /// The x64 frame register and where it points, from the unwind data.
     pub frame_register: Option<(u16, i64)>,
     pub vars: Vec<Var>,
+}
+
+/// `S_LPROC32_ID`, `S_GPROC32_ID` and their DPC forms: the type index is an
+/// IPI `LF_FUNC_ID`/`LF_MFUNC_ID`, not a TPI type.
+const ID_PROCEDURE_KINDS: [u16; 4] = [0x1146, 0x1147, 0x1155, 0x1156];
+
+/// Map each `_ID` procedure's IPI index to the function type its
+/// `LF_FUNC_ID`/`LF_MFUNC_ID` names; one that does not resolve keeps no type.
+pub(crate) fn resolve_id_types(pdb: &mut pdb::PDB<'_, std::fs::File>, procs: &mut [Proc]) {
+    if !procs.iter().any(|p| p.id_index) {
+        return;
+    }
+    let ipi = pdb.id_information().ok();
+    let finder = ipi.as_ref().map(|ipi| {
+        let mut finder = ipi.finder();
+        let mut items = ipi.iter();
+        while let Ok(Some(_)) = items.next() {
+            finder.update(&items);
+        }
+        finder
+    });
+    for p in procs.iter_mut().filter(|p| p.id_index) {
+        let function = finder
+            .as_ref()
+            .and_then(|f| f.find(pdb::IdIndex(p.type_index.0)).ok())
+            .and_then(|item| item.parse().ok())
+            .and_then(|data| match data {
+                pdb::IdData::Function(f) => Some(f.function_type),
+                pdb::IdData::MemberFunction(m) => Some(m.function_type),
+                _ => None,
+            });
+        p.type_index = function.unwrap_or(pdb::TypeIndex(0));
+        p.id_index = false;
+    }
 }
 
 /// Walk one module's symbols into procedures with their variables.
@@ -400,6 +437,7 @@ pub(crate) fn module_procs(
                     start,
                     name: p.name.to_string().into_owned(),
                     type_index: p.type_index,
+                    id_index: ID_PROCEDURE_KINDS.contains(&kind),
                     frame: None,
                     frame_register: frame_registers.get(&start).copied(),
                     vars: Vec::new(),
@@ -628,6 +666,7 @@ fn collect(
             }
         }
     }
+    resolve_id_types(pdb, &mut procs);
     if let Ok(table) = pdb.global_symbols() {
         collect_data(&mut table.iter(), &map, image_base, &mut tpi, &mut globals);
         collect_vftables(&mut table.iter(), &map, image_base, &mut tpi, &mut globals);

@@ -99,3 +99,10 @@ fn request_prototypes_have_their_arity() {
     let ex = com.pieces("CoCreateInstanceEx", None, "hgpupuq").unwrap();
     assert_eq!(ex.intypes[5].get_size(), 4);
 }
+
+/// `OleCreate(rclsid, riid, renderopt, pFormatEtc, pClientSite, pStg, ppvObj)`.
+#[test]
+fn ole_create_takes_seven_parameters() {
+    let (_, kinds) = REQUESTS.iter().find(|(n, _)| *n == "OleCreate").unwrap();
+    assert_eq!(kinds.len() - 1, 7);
+}

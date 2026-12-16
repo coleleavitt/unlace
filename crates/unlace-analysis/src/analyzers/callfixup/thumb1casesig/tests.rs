@@ -63,7 +63,8 @@ fn stripped_cortex_m0_fixture_names_and_tags_every_helper() {
     );
     assert_eq!(out.fid_names.len(), 5);
     assert_eq!(out.call_fixups.len(), 5);
-    assert!(out.call_fixups.iter().all(|f| f.addr.is_none()));
+    let tagged: Vec<u64> = out.call_fixups.iter().filter_map(|f| f.addr).collect();
+    assert_eq!(tagged, vec![0x20198, 0x201aa, 0x201bc, 0x201d0, 0x201e4]);
 }
 
 #[test]
@@ -121,4 +122,38 @@ fn an_arm_mode_helper_off_a_word_boundary_or_changed_is_not_named() {
     let mut words = ARM_HELPERS[1].1.to_vec();
     words[2] = 0x37de1000;
     assert!(scan_bytes(&le32(&words), 0, false).is_empty());
+}
+
+/// Every helper this pass names is a call-fixup target of the compiler specs
+/// an ARM image can load with, so a named helper's callers get the fixup.
+#[test]
+fn every_helper_is_a_fixup_target_of_the_arm_cspecs() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../specs/Ghidra/Processors/ARM/data/languages"
+    );
+    let names: std::collections::BTreeSet<&str> = HELPERS
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(ARM_HELPERS.iter().map(|(n, _)| *n))
+        .collect();
+    for cspec in ["ARM.cspec", "ARM_v45.cspec", "ARM_apcs.cspec"] {
+        let text = std::fs::read_to_string(format!("{dir}/{cspec}")).unwrap();
+        for name in &names {
+            assert!(
+                text.contains(&format!("<target name=\"{name}\"/>")),
+                "{cspec} has no fixup for {name}"
+            );
+        }
+    }
+}
+
+/// A helper at an even address is found even in a section whose base is odd.
+#[test]
+fn alignment_is_of_the_address_not_the_section() {
+    let (name, words) = HELPERS[0];
+    let mut code = vec![0u8];
+    code.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+    let hits = scan_bytes(&code, 0x1001, false);
+    assert_eq!(hits, vec![(0x1002, name)]);
 }

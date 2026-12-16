@@ -4338,3 +4338,12 @@ fn itanium_dtor_class_reads_nested_destructor_names() {
     assert_eq!(itanium_dtor_class("_ZN3DogD1Ev.cold"), None);
     assert_eq!(itanium_dtor_class("main"), None);
 }
+
+#[test]
+fn a_comment_body_cannot_close_its_comment() {
+    assert_eq!(
+        super::typedecl::comment_body("main.main at /tmp/*/main.go:7"),
+        "main.main at /tmp/* /main.go:7"
+    );
+    assert_eq!(super::typedecl::comment_body("plain"), "plain");
+}

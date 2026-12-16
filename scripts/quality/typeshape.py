@@ -361,13 +361,13 @@ def header_layouts(header: str) -> dict:
             tag = re.sub(r"^(?:struct|union)\s+", "", base)
             ptr = len(m.group("stars"))
             size = POINTER_SIZE if ptr else sizes.get(base, (None, None))[1]
+            if size is None:
+                nested = layouts.get(tag)
+                size = nested["size"] if nested else None
             if size is not None and m.group("count"):
                 size *= int(m.group("count"))
             named = FIELD_OFFSET_RE.match(m.group("name"))
             offset = int(named.group(1), 0) if named else cursor
-            if size is None:
-                nested = layouts.get(tag)
-                size = nested["size"] if nested else None
             if size is None:
                 complete = False
             fields.append({"offset": offset, "size": size, "name": m.group("name"),

@@ -77,6 +77,8 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   `type:` plus all fitting `area:`/`arch:`/`platform:` labels, and `impact:`/`effort:`/
   `priority:`/`ida-gap` as they fit. `gh label list -R coleleavitt/unlace` has the set; don't
   invent labels.
+- When the user asks you to merge a PR, squash-merge it right away; don't wait for CI or
+  re-check its state. The unattended pipelines (`open_pr.sh --merge`) still wait for checks.
 - Don't review or rebase-fix a PR labelled `needs rebase`; that's the author's job.
 - Keep RAM under 90% during builds; if it climbs, kill the job and ask. No Windows-only work.
 

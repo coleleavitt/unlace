@@ -2,7 +2,7 @@ from pathlib import Path
 import subprocess,time,resource,statistics,json,os,hashlib,sys
 root=Path('/home/mahaloz/kwt/angr-rust-fmt-pieces');base=Path('/home/mahaloz/kwt/angr-rust-panic-main');refs=Path('/tmp/unlace-angr-reference/binaries');out=Path(os.environ.get('UNLACE_TIMING_OUT','/tmp/unlace-rust-fmt-pieces-f874'))
 bench_cpu=int(os.environ.get('UNLACE_TIMING_CPU','77'))
-fixture=root/'decompiler/crates/unlace-analysis/tests/fixtures/rust_fmt_pieces_1.90.0'
+fixture=root/'crates/unlace-analysis/tests/fixtures/rust_fmt_pieces_1.90.0'
 rows=[('scalar-c',root/'tests/fixtures/go-output/output-c','choose','c'),('pieces-literal',fixture,'pieces_literal','rust'),('pieces-integers',fixture,'pieces_narrow','rust'),('older-rust-c-control',fixture,'pieces_narrow','c'),('original-angr-rust',refs/'rust-fmt-2025-O3','0x96920','rust'),('rust-newer-control',refs/'rust-fmtdemo-1931','0x13df0','rust'),('go-control',Path('/tmp/unlace-go-dwarf-signatures/native1273'),'main.main','go')]
 if len(sys.argv)>1:rows=[row for row in rows if row[0]in sys.argv[1:]]
 for name,binary,selector,language in rows:

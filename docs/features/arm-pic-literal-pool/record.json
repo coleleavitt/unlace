@@ -17,13 +17,13 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-analysis/src/listing/picpool.rs",
-    "decompiler/crates/unlace-analysis/src/listing/xrefs.rs",
-    "decompiler/crates/unlace-analysis/src/listing/mod.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/picpool_arm_le32",
-    "decompiler/crates/unlace-analysis/tests/fixtures/picpool_arm_le32.py",
-    "decompiler/crates/unlace-analysis/tests/fixtures/README.md",
-    "decompiler/crates/console/tests/verify_picpool.rs",
+    "crates/unlace-analysis/src/listing/picpool.rs",
+    "crates/unlace-analysis/src/listing/xrefs.rs",
+    "crates/unlace-analysis/src/listing/mod.rs",
+    "crates/unlace-analysis/tests/fixtures/picpool_arm_le32",
+    "crates/unlace-analysis/tests/fixtures/picpool_arm_le32.py",
+    "crates/unlace-analysis/tests/fixtures/README.md",
+    "crates/unlace-console/tests/verify_picpool.rs",
     "tests/cli/arm-pic-literal-pool.json",
     "docs/spec/01-program-prep.md",
     "docs/re-needs/arm-pic-literal-pool.md"
@@ -49,7 +49,7 @@
   "promoted_probe": {
     "path": "tests/cli/arm-pic-literal-pool.json",
     "retargeted_from": "dataset bin/trap (string 0x4ab \"Benar! Flag: 98CTF{%s}\", formed by ldr r0,[0x6a0] at 0x660 + add r0,pc,r0 at 0x664)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/picpool_arm_le32 (string 0x300, formed by ldr r0,[0x42c] at 0x420 + add r0,pc,r0 at 0x424)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/picpool_arm_le32 (string 0x300, formed by ldr r0,[0x42c] at 0x420 + add r0,pc,r0 at 0x424)",
     "why": "CI has no dataset. The 1,297-byte fixture carries the identical defect in the identical shape and, like the witness, is mapped entirely under 0x1000 -- which is load-bearing, because that is what keeps the checkOperands 4096 floor off the composed address. It reports functions: [] on the unpatched build (make test-cli 57/58, this probe the failure).",
     "verified_on_witness": "the acceptance also passes on the dataset original: python -m scripts.repipe.verify --need arm-pic-literal-pool --json reports pass 1 / closed 1 with actual [{name: main, address_hex: 0x5c0}]",
     "acceptance_id_relabelled": "a-3158325b7849 -> a-fbaaba8ade8a (cmd changed with the target; the id is derived from cmd+expect, not authored)"

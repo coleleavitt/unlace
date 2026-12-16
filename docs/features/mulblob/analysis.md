@@ -53,7 +53,7 @@ ones (`ac1`..`ac4`): the ops that were lifted as `INT_ZEXT` were rewritten in
 place into `CPUI_PIECE`.
 
 The rewriter is `RulePieceStructure`
-(`decompiler/crates/unlace-decomp/src/p3_dataflow/ruleaction_6.rs`, C++
+(`crates/unlace-bandb/src/p3_dataflow/ruleaction_6.rs`, C++
 `ruleaction.cc:7488`). It asks `determine_datatype` for the extension output's
 *structured* type; that resolves to the Varnode's own data-type when no Symbol
 covers it, and a 16-byte Varnode has no primitive type, so

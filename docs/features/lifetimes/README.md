@@ -77,7 +77,7 @@ The authored native code and the actual generated C return 67 under GCC and Clan
 This neutral tree fixture keeps one frame range live through both node-pointer and pointer-slot accesses. Run from the repository root with a built `unlace` executable on `PATH` and matching x86 specs in `specs/`:
 
 ```sh
-fixture=decompiler/crates/unlace-analysis/tests/fixtures/tree_range_members.c
+fixture=crates/unlace-analysis/tests/fixtures/tree_range_members.c
 image=/tmp/unlace-member-tree-range.elf
 gcc -O2 -no-pie -fno-stack-protector -fcf-protection=none "$fixture" -o "$image"
 tree_range_addr=$(nm -n "$image" | awk '$3 == "tree_range" { print $1 }')
@@ -126,8 +126,8 @@ unlace_bin=decompiler/target/debug/unlace
 image=/tmp/savedxmm-clang-o0
 clang -std=c11 -O0 -no-pie \
   -Wl,--section-start=.saved_xmm_rect=0x700000 \
-  decompiler/crates/unlace-analysis/tests/fixtures/savedxmm_msabi.S \
-  decompiler/crates/unlace-analysis/tests/fixtures/savedxmm_msabi.c \
+  crates/unlace-analysis/tests/fixtures/savedxmm_msabi.S \
+  crates/unlace-analysis/tests/fixtures/savedxmm_msabi.c \
   -o "$image"
 "$image"
 symbol() { nm -n "$image" | awk -v wanted="$1" '$3 == wanted { print "0x" $1; exit }'; }

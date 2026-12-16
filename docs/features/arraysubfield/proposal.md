@@ -34,7 +34,7 @@ Two separate defects sit in that four-line function, and only one of them shippe
 
 ## What shipped: the routing gate (Option A)
 
-`decompiler/crates/unlace-decomp/src/p9_emit/printc.rs`, ~10 lines.
+`crates/unlace-emit/src/p9_emit/printc/mod.rs`, ~10 lines.
 
 Upstream `PrintC::pushSymbolDetail` (`printlanguage.cc:256-258`) routes **every** partial
 cover of a mapped Symbol through `pushPartialSymbol` and lets that walk's per-type arms

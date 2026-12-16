@@ -9,7 +9,7 @@
   "default": null,
   "div": "DIV-121",
   "touches": [
-    "decompiler/crates/unlace-decomp/src/p2_lift/flow.rs"
+    "crates/unlace-lift/src/p2_lift/flow.rs"
   ],
   "summary": "Under a caller-declared function extent, a branch target outside the extent now resolves to the artificial halt `fillin_branch_stubs` already planted for it, so the body is clipped at the boundary under the `Function flows out of bounds` warnings instead of the whole function dying with `Could not find op at target address`. The collateral sweep turned up a second defect in the same mechanism: `eaddr` is the last IN-BODY byte, but the fall-through bound treated an instruction STARTING there as already out of range, so a CORRECT declared extent dropped the function's closing instruction.",
   "decisions": [

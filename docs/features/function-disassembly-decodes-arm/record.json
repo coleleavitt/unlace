@@ -20,11 +20,11 @@
   "branch": "feat/re-function-disassembly-decodes-arm",
   "hypothesis_status": "no hypothesis was offered; the captain's T_TRIAGE reading (the listing walks an ARM literal pool as code) is upheld exactly. What the symptom line proposes as the fix -- asserting readonly over 0x8458+4 -- is a DECOMPILE knob and does not touch the listing at all; the listing needed its own evidence.",
   "files": [
-    "decompiler/crates/unlace-cli/src/litpool.rs",
-    "decompiler/crates/unlace-cli/src/disassemble.rs",
-    "decompiler/crates/unlace-cli/src/main.rs",
-    "decompiler/crates/unlace-cli/tests/disassemble_cli.rs",
-    "decompiler/crates/console/src/engine.rs",
+    "crates/unlace-console/src/litpool.rs",
+    "crates/unlace-cli/src/disassemble.rs",
+    "crates/unlace-cli/src/main.rs",
+    "crates/unlace-cli/tests/disassemble_cli.rs",
+    "crates/unlace-console/src/engine.rs",
     "tests/cli/function-disassembly-decodes-arm.json",
     "docs/cli.md",
     "docs/spec/01-program-prep.md"
@@ -47,12 +47,12 @@
   "promoted_probe": {
     "path": "tests/cli/function-disassembly-decodes-arm.json",
     "retargeted": true,
-    "target": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32",
+    "target": "crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32",
     "why": "the acceptance's own target is `binary_source: dataset` and CI has no dataset; the vendored 601-byte Cortex-M fixture already carries the same defect (0x8000148 is the literal 0x20001000 the ldr at 0x8000142 loads, decoded as `asrs r0,r0,#0x20` / `movs r0,#0x0`), and it exercises the Thumb two-row merge the A32 witness does not"
   },
   "no_option_because": "Track `tooling`. `unlace disassemble` is a query -- it loads, decodes and prints, commits nothing into the engine and decompiles nothing -- so no emitted C can change and there is no judgement call for the pipeline to carry. The escape hatch a flag would provide already exists and is better: the rule only fires on evidence inside the listed range, so `unlace disassemble BIN 0x8458-0x845c` decodes the word raw, and the note says so.",
   "sweep": {
-    "method": "every non-source file in decompiler/crates/unlace-analysis/tests/fixtures (all architectures), `unlace disassemble <entry>` for up to 40 entries each, old binary vs new, full text diff; plus a 32,768-instruction explicit range over the witness",
+    "method": "every non-source file in crates/unlace-analysis/tests/fixtures (all architectures), `unlace disassemble <entry>` for up to 40 entries each, old binary vs new, full text diff; plus a 32,768-instruction explicit range over the witness",
     "fixtures_swept": 60,
     "fixtures_with_any_diff": 5,
     "architectures_with_any_diff": [

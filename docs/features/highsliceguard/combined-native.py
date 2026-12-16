@@ -1,6 +1,6 @@
 from pathlib import Path
 import datetime,hashlib,json,os,subprocess
-w=Path('/tmp/unlace-highslice-optin');r=Path('/home/mahaloz/kwt/angr-narrow-table-guard');base=Path('/home/mahaloz/kwt/angr-rust-empty-match');out=w/'combined-native';out.mkdir(exist_ok=False);f=r/'decompiler/crates/unlace-analysis/tests/fixtures';names=['empty_case','empty_default','empty_shared','empty_loop','loop_break_control'];build=json.loads((w/'build.json').read_text());sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();cli=r/'decompiler/target/release/unlace';assert sha(cli)==build['new_cli_sha256']
+w=Path('/tmp/unlace-highslice-optin');r=Path('/home/mahaloz/kwt/angr-narrow-table-guard');base=Path('/home/mahaloz/kwt/angr-rust-empty-match');out=w/'combined-native';out.mkdir(exist_ok=False);f=r/'crates/unlace-analysis/tests/fixtures';names=['empty_case','empty_default','empty_shared','empty_loop','loop_break_control'];build=json.loads((w/'build.json').read_text());sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();cli=r/'decompiler/target/release/unlace';assert sha(cli)==build['new_cli_sha256']
 assembly=(f/'rust_empty_match.S').read_text();assert assembly.count('cmp $40,%rdi')==4;(out/'narrow.S').write_text(assembly.replace('cmp $40,%rdi','cmp $40,%edi'));command=['cc','-g','-no-pie',str(out/'narrow.S'),str(f/'rust_empty_match.c'),'-o',str(out/'original')];subprocess.run(command,check=True,capture_output=True)
 captures={}
 for arm,root in [('parent',base),('candidate',r)]:

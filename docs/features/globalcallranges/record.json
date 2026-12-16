@@ -16,7 +16,7 @@
   "flag": "global_call_ranges",
   "test_name": "globalcallranges",
   "opportunity": "globalcallranges::initialize",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/globalcallranges_x86_64",
+  "binary": "crates/unlace-analysis/tests/fixtures/globalcallranges_x86_64",
   "selector": "initialize",
   "func_addr": "0x4016c0",
   "source_decompiler": "unlace",

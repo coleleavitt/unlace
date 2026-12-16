@@ -34,7 +34,7 @@ void sub_2f30(FILE *a0)
 The second half of the value is that a loaded field carries the FIELD's type,
 not the cast's. `stat::st_size` is a signed `long`, so a wrapper that returns
 `-1` on failure stops printing its sentinel as an unsigned bit pattern
-(`decompiler/crates/unlace-analysis/tests/fixtures/libctypes_glibc_x86_64`, the
+(`crates/unlace-analysis/tests/fixtures/libctypes_glibc_x86_64`, the
 stage fixture, console spelling):
 
 ```

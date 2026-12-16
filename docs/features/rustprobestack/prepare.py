@@ -7,7 +7,7 @@ p=subprocess.run([str(k),'catalog','--markdown'],cwd=r,env=env,capture_output=Tr
 cap=w/'phase_catalog.json';commands=f'openfile write {cap}\nphase catalog\nclosefile\nquit\n'
 p=subprocess.run([str(r/'decompiler/target/release/decomp_dbg'),'-s',str(r/'specs')],cwd=r,env=env,input=commands,capture_output=True,text=True);(w/'catalog-generation.log').write_text(p.stdout+p.stderr);assert p.returncode==0
 s=cap.read_text();assert len(json.loads(s))==370 and '"current"'not in s
-(r/'decompiler/crates/unlace-decomp/tests/fixtures/phase_catalog.json').write_text(s)
+(r/'crates/unlace-decomp/tests/fixtures/phase_catalog.toml').write_text(s)
 run(r,w,[str(k),'test','--datatests','--datatests-dir','tests/stages','--name','ghangr-rust-probestack'],'stage-focused.log')
 run(r,w,[str(k),'test','--datatests','--datatests-dir','tests/stages','--save-baseline','docs/baseline-stages.json'],'record-stages.log')
 stages=json.loads((r/'docs/baseline-stages.json').read_text())['data_footer'];assert stages[0]==stages[1]

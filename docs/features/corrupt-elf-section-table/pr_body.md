@@ -10,7 +10,7 @@ and exits 0; every unlace surface exited 1.
 Reproduce it on a 107-byte file built from those same three values:
 
 ```console
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/corruptshdr_i386.py /tmp/x
+$ python3 crates/unlace-analysis/tests/fixtures/corruptshdr_i386.py /tmp/x
 $ unlace functions /tmp/x --json
 error: could not build an architecture for /tmp/x: File: /tmp/x : not in
 recognized object file format: Invalid ELF section header offset/size/alignment

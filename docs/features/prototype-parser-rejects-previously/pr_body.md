@@ -6,7 +6,7 @@ is thrown away as a syntax error — a typedef alias for the same structure work
 which is what makes it look arbitrary.
 
 ```bash
-unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware main \
+unlace decompile crates/unlace-analysis/tests/fixtures/fauxware main \
   --assert 'typedef struct JSValue { unsigned long payload; long tag; };' \
   --assert 'prototype authenticate struct JSValue authenticate(char *user, char *pass)' \
   --assert-strict

@@ -6,10 +6,10 @@ wrote nothing to stderr, and printed output byte-identical to the run with no
 that the decision was innocent.
 
 ```console
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware main \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/fauxware main \
       --option LOWEREDSWITCH off > /tmp/a.c; echo "rc=$?"
 rc=0
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware main > /tmp/b.c
+$ unlace decompile crates/unlace-analysis/tests/fixtures/fauxware main > /tmp/b.c
 $ sha256sum /tmp/a.c /tmp/b.c | cut -c1-12
 a14c226ac488
 a14c226ac488

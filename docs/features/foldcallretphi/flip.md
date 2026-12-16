@@ -25,7 +25,7 @@ with a release binary built from `main` (48 of 48 files).
 ## What it looks like
 
 ```
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware authenticate
+$ unlace decompile crates/unlace-analysis/tests/fixtures/fauxware authenticate
 ```
 
 ```diff

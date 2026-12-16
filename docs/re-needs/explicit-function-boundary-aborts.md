@@ -14,7 +14,7 @@ rounds: [3]
 first_seen_round: 3
 attempts: 0
 covered_by_option: null
-touches: [crates/unlace-decomp/src/p2_lift]
+touches: [crates/unlace-lift/src/p2_lift, crates/unlace-middle/src/p2_lift]
 scope: small
 regression_of: null
 pr: null

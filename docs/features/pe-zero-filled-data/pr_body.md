@@ -8,10 +8,10 @@ address no segment covers — with advice to unpack an image that was never
 packed.
 
 ```
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.py
+$ python3 crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.py
 wrote .../pe_bsstail_x86_64.exe (1536 bytes)
 
-$ unlace read decompiler/crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.exe \
+$ unlace read crates/unlace-analysis/tests/fixtures/pe_bsstail_x86_64.exe \
       0x140002740 --addr --bytes 64
 error: no bytes mapped at 0x140002740 in ...: no loaded segment covers it
        (a packed image maps none of its original addresses -- `unlace unpack` first)

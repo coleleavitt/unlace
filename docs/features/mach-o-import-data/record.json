@@ -17,8 +17,8 @@
     "The acceptance stays on the dataset witness; `tests/cli/mach-o-import-data.json` is a hand-written CI twin retargeted onto the already-vendored `macho_imports` fixture, whose printf carries the identical veneer(0x1000005cc)+slot(0x100003000) shape. No new fixture binary was needed."
   ],
   "changed": [
-    "decompiler/crates/console/src/engine.rs",
-    "decompiler/crates/console/tests/verify_entry_selectors.rs",
+    "crates/unlace-console/src/engine.rs",
+    "crates/unlace-console/tests/verify_entry_selectors.rs",
     "tests/cli/mach-o-import-data.json",
     "docs/cli.md",
     "docs/spec/00-overview.md",

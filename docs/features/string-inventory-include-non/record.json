@@ -33,7 +33,7 @@
     }
   ],
   "collateral_sweep": {
-    "method": "`unlace strings <fixture> --no-xrefs --json` with and without `--termination nul`, over every file in decompiler/crates/unlace-analysis/tests/fixtures that parses, comparing the full row tuple (address, encoding, text, length, byte_length, section, nul_terminated) as a MULTISET -- an ET_REL object maps several sections at vma 0, so keying on the address alone falsely reports changes.",
+    "method": "`unlace strings <fixture> --no-xrefs --json` with and without `--termination nul`, over every file in crates/unlace-analysis/tests/fixtures that parses, comparing the full row tuple (address, encoding, text, length, byte_length, section, nul_terminated) as a MULTISET -- an ET_REL object maps several sections at vma 0, so keying on the address alone falsely reports changes.",
     "fixtures_scanned": 141,
     "fixtures_total": 152,
     "strict_rows": 19375,
@@ -59,7 +59,7 @@
     "verifier": "scripts.repipe.verify --need string-inventory-include-non --json -> counts.pass 1, transition closed. The recorded acceptance is UNCHANGED and still measures the dataset witness (sha 19351f6b9a6b8a...): exit 0 with count 635, first row `out.js` at 0xb2024.",
     "promoted_to": "tests/cli/string-inventory-include-non.json",
     "promotion_note": "verify --promote refuses: the acceptance targets binary_source 'dataset'. Retargeted by hand onto a new in-repo fixture, keeping the command shape and the count>0 clause and adding three that pin WHICH class of row answered it (text out.js, nul_terminated false, termination any). Per the captain's B_VERIFY note the Acceptance block in docs/re-needs/ was NOT re-cut onto the fixture.",
-    "twin_justification": "decompiler/crates/unlace-analysis/tests/fixtures/nametable_x86_64 (8,528 bytes, built by nametable_x86_64.py beside it) is an ELF64 PIE whose .rodata is `\\x0cout.js\\x06std\\x12_0x8ec6b3\\x12_0x3f5c60\\x11` followed by one NUL-terminated `Correct serial!` that .text forms a LEA to. It fails the same way pre-fix and for the same reason -- `--termination nul` on it today answers count 0 for the same filter, and reports the one literal with its owning function.",
+    "twin_justification": "crates/unlace-analysis/tests/fixtures/nametable_x86_64 (8,528 bytes, built by nametable_x86_64.py beside it) is an ELF64 PIE whose .rodata is `\\x0cout.js\\x06std\\x12_0x8ec6b3\\x12_0x3f5c60\\x11` followed by one NUL-terminated `Correct serial!` that .text forms a LEA to. It fails the same way pre-fix and for the same reason -- `--termination nul` on it today answers count 0 for the same filter, and reports the one literal with its owning function.",
     "negative_control": "`--termination nul` on both the dataset witness and the vendored fixture reproduces the pre-fix answer exactly (count 0), and the three new unlace-analysis tests assert the Nul arm finds nothing in the table bytes."
   },
   "gates": {

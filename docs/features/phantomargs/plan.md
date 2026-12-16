@@ -2,7 +2,7 @@
 
 ## 1. The change
 
-New module `decompiler/crates/unlace-decomp/src/p4_calls/argclobber.rs`, one
+New module `crates/unlace-bandb-core/src/p4_calls/argclobber.rs`, one
 entry point called from `build_input_from_trials`
 (`p4_calls/funcdata_callsite.rs`) immediately after
 `unlace_calleearity::unify_with_sibling_call`:

@@ -5,7 +5,7 @@ function never assigns. On any x86-64 binary where a call's guard INDIRECTs get
 an op inserted into them, the call silently loses its return value:
 
 ```
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/mcount_x86_64 __printf_fp_l
+$ unlace decompile crates/unlace-analysis/tests/fixtures/mcount_x86_64 __printf_fp_l
 ...
         v54 = hack_digit(&v41);
 ...

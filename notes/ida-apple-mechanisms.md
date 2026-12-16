@@ -191,7 +191,7 @@ immortal strings, stores the result per address in a netnode (`$ swift strings`)
 string provider so Hex-Rays prints `Swift::String("…")` wherever that pair appears, however the decompiler
 later moves it.
 
-**unlace.** `unlace-decomp/src/p5_types/swiftstr.rs:1` pairs a count word with an object word inside one
+**unlace.** `unlace-bandb-base/src/p5_types/swiftstr.rs:1` pairs a count word with an object word inside one
 `STORE` / `COPY` / `CALL` / `RETURN` / `PIECE`; a pair whose halves reach the return through two locals and a
 `char[16]` stack copy is missed. Open #1736 / #1854 cover part of it.
 
@@ -212,7 +212,7 @@ When the pattern has no bounding compare, the size is left open and the kernel's
 (`trim_jtable`) or the flat-table checker (`check_flat_jump_table`, for tables of `b` instructions) ends the
 table by its layout (my reading of the call sites; the kernel side is not in the Apple modules).
 
-**unlace.** `unlace-decomp/src/p2_lift/switchtrim.rs:1` implements exactly this "read until a stop rule" for a
+**unlace.** `unlace-lift/src/p2_lift/switchtrim.rs:1` implements exactly this "read until a stop rule" for a
 single-load unbounded table, but it does not fire here: the index is a zero-extended 32-bit call result and the
 table holds 16-bit scaled offsets from an `adr` base. Needs a reduced repro to see which precondition fails.
 **Beat IDA**: the index is `swift_getEnumCaseMultiPayload(value, metadata)`, and the metadata's enum descriptor
@@ -229,7 +229,7 @@ dispatch); DeviceKit `swift56override_swift_task_create_common` 0x4454 prints `(
 **IDA mechanism.** Hex-Rays core: an indirect jump out of the function is a tail call whose arguments are the
 argument registers live at the jump (it prints `return a7(a1, …, a6)`). Nothing Apple-specific.
 
-**unlace.** `unlace-decomp/src/p2_lift/flow.rs:4487` turns the `BRANCHIND` into a `CALLIND` plus an artificial
+**unlace.** `unlace-lift/src/p2_lift/flow.rs:4487` turns the `BRANCHIND` into a `CALLIND` plus an artificial
 halt; the synthetic call gets no inputs, so dead-code removal deletes their definitions. Give the synthetic
 call the default (unknown) prototype so active-parameter trials run, and the current function's own
 prototype as a first guess when the jump is the last instruction (a tail call passes its own arguments

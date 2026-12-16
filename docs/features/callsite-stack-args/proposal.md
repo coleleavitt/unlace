@@ -41,7 +41,7 @@ in `analysis.md`. Headline numbers, all measured on a scratch build of the candi
 
 ### 2.1 Mechanism
 
-`decompiler/crates/unlace-decomp/src/p4_calls/funcdata_callsite.rs`, `check_input_trial_use`,
+`crates/unlace-bandb/src/p4_calls/funcdata_callsite.rs`, `check_input_trial_use`,
 the `is_spacebase` arm (line 116 at HEAD):
 
 ```rust
@@ -62,7 +62,7 @@ Nothing else changes. No new module, no new pass, no new action, no registration
 
 ### 2.2 Owning module and spec chapter
 
-- Code: `decompiler/crates/unlace-decomp/src/p4_calls/funcdata_callsite.rs` (P4, calls).
+- Code: `crates/unlace-bandb/src/p4_calls/funcdata_callsite.rs` (P4, calls).
 - Spec: `docs/spec/04-calls-and-prototypes.md`, section *"`ActionActiveParam` — does this
   argument exist?"*. That chapter **already describes the correct behaviour** ("outside the
   caller's local stack range"), so the spec edit is a short prose addition recording that stack

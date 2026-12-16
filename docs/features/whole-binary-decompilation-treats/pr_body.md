@@ -6,7 +6,7 @@ the first section, where a packer is free to lay its stub. Naming the same
 address decompiles it in full.
 
 ```console
-$ F=decompiler/crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe
+$ F=crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe
 $ unlace decompile-all $F --json
 error: no functions discovered in .../pe_headerentry_i386.exe
 {

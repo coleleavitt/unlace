@@ -9,12 +9,12 @@ and omitted all 41 validators `main` calls, with `_INIT_0` reported as 17736 byt
 The repo carries a 1 KB fixture in the same shape; before this change:
 
 ```
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/armdiscseed_le32 --json
+$ unlace functions crates/unlace-analysis/tests/fixtures/armdiscseed_le32 --json
   0x10150  __libc_start_main  12
   0x10160  sub_10160          32
   0x10180  main               28      <- 0x10180..0x1019c, the callee is inside it
 
-$ unlace xrefs decompiler/crates/unlace-analysis/tests/fixtures/armdiscseed_le32 --to 0x10190 --json
+$ unlace xrefs crates/unlace-analysis/tests/fixtures/armdiscseed_le32 --to 0x10190 --json
   "count": 1, "instruction": "bl 0x10190", "from_function": { "name": "main" }
 ```
 

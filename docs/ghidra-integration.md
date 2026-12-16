@@ -229,7 +229,7 @@ inferior: there is nothing to enumerate. unlace needs the upstream lazy model:
   string decodings, cpool.
 
 The C++ virtuals these classes override were deliberately collapsed in the port (the
-`Scope`/`ScopeInternal` merge, `unlace-decomp/src/p0_knowledge/database.rs`), so Phase 3
+`Scope`/`ScopeInternal` merge, `unlace-middle/src/p0_knowledge/database.rs`), so Phase 3
 relocated the lazy model to the seams the unlace pipeline actually reads
 (**shipped** — `unlace-decomp/src/infra/remote_provider.rs`):
 
@@ -444,13 +444,13 @@ so the pinned line-diff band measures markup fidelity rather than this known gap
   other end of the pipe: sends command bursts, answers queries from canned tables,
   asserts the byte-exact response framing (including the response-open-before-params
   ordering, the always-present 16/17 frame, and the self-alignment/exception paths) —
-  `unlace-ghidra/tests/protocol_e2e.rs` (canned streams) and `tests/decompile_at_e2e.rs`
+  `unlace-ghidra/tests/protocol_e2e.rs` (canned streams) and `unlace-ghidra/tests/decompile_at_e2e.rs`
   (the interactive loopback, one canned RETURN function). This is the same
   differential discipline as the port — the upstream implementation
   (`DecompileProcess.java`, `ghidra_arch.cc`) is the oracle.
 - **ghidra-sim: the real-program differential harness (shipped with Phase 2).**
   `unlace-ghidra/tests/ghidra_sim_e2e.rs` + the shared machinery in
-  `tests/ghidra_sim/` drive the FULL wire lifecycle in-process (registerProgram →
+  `unlace-ghidra/tests/ghidra_sim/` drive the FULL wire lifecycle in-process (registerProgram →
   setAction → decompileAt×N → flushNative → deregister) against vendored ELFs
   (`tests/bug-repro/faillog` fast; `sort`/`grep` breadth), with the mock-Java end
   answered from **unlace's own analysis** (`ghidra_sim/oracle.rs`:

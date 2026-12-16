@@ -8,7 +8,7 @@
   "worker": "b-r2-ppc64-localentry",
   "branch": "feat/re-ppc64-localentry-splits-function",
   "hypothesis_status": "upheld",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/plt_ppc64le",
+  "binary": "crates/unlace-analysis/tests/fixtures/plt_ppc64le",
   "selector": "__do_global_ctors_aux",
   "decisions": [
     {

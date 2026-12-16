@@ -19,7 +19,7 @@
   "tier": "driver",
   "change_kind": "capability-add",
   "default_on": null,
-  "owning_file": "decompiler/crates/console/src/grammar.rs",
+  "owning_file": "crates/unlace-console/src/grammar.rs",
   "owning_function": "CParse::scalar_specifier / CParse::resolve_scalar",
   "upstream_anchor": "grammar.y:93-97 (type_specifier), grammar.cc:1236-1272 (CParse::lookupIdentifier)",
   "spec_chapter": "docs/spec/00-overview.md",
@@ -45,8 +45,8 @@
     "SIDE FINDING carried over from the captain's refutation and NOT addressed here: an ACCEPTED `float8`/`double` prototype on i386 can exit 1 on an un-ported seam (LOSS-131, heritage typeop_skeleton CPUI_FLOAT_FLOAT2FLOAT), and with --json panics at p3_dataflow/heritage.rs:4610 instead of reporting it. That is a P3 defect, unrelated to the grammar."
   ],
   "tests": [
-    "decompiler/crates/console/src/grammar/tests.rs: 7 new unit tests -- the 20-spelling resolution table, the LP64-vs-LLP64 `long` width, plain-char-vs-signed-char, a standard-C prototype through parse_protopieces, the findByName-still-wins guarantee, 9 impossible combinations, and the undeclared-width rejection.",
-    "decompiler/crates/console/tests/verify_assertplane.rs: 2 new end-to-end tests through the real --assert application path on fauxware -- standard C reaching the emitted C, and an impossible combination rejected BY NAME.",
+    "crates/unlace-console/src/grammar/tests.rs: 7 new unit tests -- the 20-spelling resolution table, the LP64-vs-LLP64 `long` width, plain-char-vs-signed-char, a standard-C prototype through parse_protopieces, the findByName-still-wins guarantee, 9 impossible combinations, and the undeclared-width rejection.",
+    "crates/unlace-console/tests/verify_assertplane.rs: 2 new end-to-end tests through the real --assert application path on fauxware -- standard C reaching the emitted C, and an impossible combination rejected BY NAME.",
     "tests/cli/prototype-assertions-reject-ordinary.json: the promoted acceptance probe (make test-cli, 32/32)."
   ]
 }

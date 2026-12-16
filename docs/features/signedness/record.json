@@ -487,7 +487,7 @@
     "CI": "re-run on the rebased head; the local gates above are the authority for the workspace suite, which CI skips on an internal PR"
   },
   "care_uint_int_claim": {
-    "corrected": "the demand set is a strict SUPERSET of the ops whose get_input_cast passes care_uint_int = true. The four ordered comparisons, / %, >> and the two extensions pass true; INT_SCARRY/INT_SBORROW/INT_CARRY, a same-width CPUI_CAST and INT_LEFT all fall through to the dispatch's DEFAULT arm, which passes false (decompiler/crates/unlace-decomp/src/p9_emit/coreaction_casts.rs, get_input_cast).",
+    "corrected": "the demand set is a strict SUPERSET of the ops whose get_input_cast passes care_uint_int = true. The four ordered comparisons, / %, >> and the two extensions pass true; INT_SCARRY/INT_SBORROW/INT_CARRY, a same-width CPUI_CAST and INT_LEFT all fall through to the dispatch's DEFAULT arm, which passes false (crates/unlace-emit/src/p9_emit/coreaction_casts.rs, get_input_cast).",
     "why_it_is_still_sound": "demanding on the carry intrinsics and on a same-width cast is an over-constraint, not a gap -- a carry intrinsic spells its own signedness in its name and a cast token establishes the type it prints -- so it can only ever DECLINE a flip that upstream's own flag would have allowed. Soundness rests on the NEUTRAL list being signedness-independent at a fixed width; care_uint_int corroborates where upstream draws the same line but does not prove it.",
     "earlier_claim_was_wrong_in": [
       "p9_emit/typeround.rs module header",

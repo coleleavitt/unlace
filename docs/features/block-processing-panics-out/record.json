@@ -8,7 +8,7 @@
   "div": "DIV-159",
   "phase": "P3",
   "subphase": "unreachable-block removal (substrate CFG surgery)",
-  "module": "decompiler/crates/unlace-decomp/src/substrate/funcdata_block.rs (branch_remove_internal)",
+  "module": "crates/unlace-middle/src/substrate/funcdata_block.rs (branch_remove_internal)",
   "symptom": "Block processing panics with an out-of-bounds index (major, 1 instance, crackmes.one 629a286b33c5d45b75903c7a MSVC i386 PE thief_crackme.exe, sub_41cd08 @0x41cd08)",
   "witness": {
     "binary": "crackmes.one 629a286b33c5d45b75903c7a bin/thief_crackme.exe",
@@ -27,13 +27,13 @@
     "The alternative fix -- relocating an op out of the marker run when it is converted away from MULTIEQUAL, restoring the invariant at its source -- was rejected for this PR. It would move ops in every function where op_zero_multi fires (which is most of them), so it is a corpus-wide reordering with no witness demanding it; the consumer-side scan is provably zero-diff wherever the invariant already holds."
   ],
   "tests": {
-    "unit": "decompiler/crates/unlace-decomp/src/substrate/funcdata_block.rs::tests::branch_remove_internal_patches_multiequals_behind_a_converted_op (fails on the unpatched tree: 'trailing MULTIEQUAL must drop the severed edge's slot')",
+    "unit": "crates/unlace-middle/src/substrate/funcdata_block.rs::tests::branch_remove_internal_patches_multiequals_behind_a_converted_op (fails on the unpatched tree: 'trailing MULTIEQUAL must drop the severed edge's slot')",
     "stage": "none -- there is no option, so a two-pass stages XML is not expressible; the invariant is asserted directly by the unit test",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/phimarkerrun_pe_i386.exe (+ .py generator): a 5 KiB PE32 mapping the 760-byte protected run at its original address 0x41cd08 into an RWX section",
+    "fixture": "crates/unlace-analysis/tests/fixtures/phimarkerrun_pe_i386.exe (+ .py generator): a 5 KiB PE32 mapping the 760-byte protected run at its original address 0x41cd08 into an RWX section",
     "promoted_probe": {
       "path": "tests/cli/block-processing-panics-out.json",
       "retargeted_from": "crackmes.one 629a286b33c5d45b75903c7a bin/thief_crackme.exe, unlace decompile 0x41cd08 --addr",
-      "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/phimarkerrun_pe_i386.exe, unlace decompile-all",
+      "retargeted_to": "crates/unlace-analysis/tests/fixtures/phimarkerrun_pe_i386.exe, unlace decompile-all",
       "why": "the need's target is binary_source dataset and CI has no dataset. The vendored stub reproduces the identical panic, but only through decompile-all (the whole-binary load is what gives the stub its caller and the stack-solver equation that converts the phi); decompile-all reports the seam on stdout, so the clause moved from stderr_absent to stdout_absent. The need record keeps the dataset acceptance and the --addr spelling so every later B_VERIFY runs the real witness.",
       "verified_on_witness": true
     }

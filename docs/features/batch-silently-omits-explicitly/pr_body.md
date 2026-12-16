@@ -8,9 +8,9 @@ declaration enumerates and decompiles fine one function at a time, and the batch
 drops it and reports success.
 
 ```console
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/pe_datasection_entry_i386.py
+$ python3 crates/unlace-analysis/tests/fixtures/pe_datasection_entry_i386.py
 wrote pe_datasection_entry_i386.exe (1536 bytes)
-$ F=decompiler/crates/unlace-analysis/tests/fixtures/pe_datasection_entry_i386.exe
+$ F=crates/unlace-analysis/tests/fixtures/pe_datasection_entry_i386.exe
 
 $ unlace functions $F --json --define-function 0x402001-0x40200c=entry
 { "count": 1, "functions": [ { "name": "entry", "address_hex": "0x402001", "size": 11 } ] }

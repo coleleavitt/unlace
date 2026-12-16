@@ -47,7 +47,7 @@ suppression a literal no-op.
 
 ## 3. Tests
 
-`decompiler/crates/console/tests/verify_fdeinterior.rs`, two-pass over the
+`crates/unlace-console/tests/verify_fdeinterior.rs`, two-pass over the
 vendored `eh_lsda_x86_64` fixture (`guarded` = FDE `[0x4012d6, 0x40137a)`, catch
 dispatch at `0x4012e2`), with `eh_frame_full` on in both arms:
 

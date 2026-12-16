@@ -119,7 +119,7 @@ lists 149 named symbols, including exactly the right one:
 
 So the name is in the symbol table at the slot VA. The decompiler never asks for it.
 `ArchFlowEnv::query_call` / `query_call_no_return`
-(`decompiler/crates/unlace-decomp/src/infra/decompile_drive.rs:92`) are keyed on a
+(`crates/unlace-decomp/src/infra/decompile_drive.rs:92`) are keyed on a
 **direct** call's entry address. The post-decompile IR for this call site
 (`decomp_dbg` → `print raw`) is:
 
@@ -157,7 +157,7 @@ the slot-called imports get `(*dat_XXXXXX)()`. unlace is internally inconsistent
 is the same shape of evidence that carried `jumptable-callother-inject` in round 1.
 
 **Second, subordinate gap**: even once the call is bound,
-`decompiler/crates/unlace-analysis/data/PeMacFunctionsThatDoNotReturn` lists only
+`crates/unlace-analysis/data/PeMacFunctionsThatDoNotReturn` lists only
 `exit / quick_exit / abort / fastfail / invoke_watson /
 invalid_parameter_noinfo_noreturn / terminate / abort_handler4`. Ghidra additionally
 ships the Win32 API names (`ExitProcess`, `ExitThread`, …). Both halves are needed;
@@ -166,7 +166,7 @@ counterfactual above).
 
 ### Owning phase
 
-**P2** — Flow & Op-Graph Recovery (`decompiler/crates/unlace-decomp/src/p2_lift/`).
+**P2** — Flow & Op-Graph Recovery (`crates/{unlace-lift,unlace-middle}/src/p2_lift/`).
 The flow decision "does this call fall through" is made there, at the same seam
 `unlace_tailcalljump` / `unlace_noreturn_externmatch` already hook. The no-return name
 list is a P1 (`unlace-analysis`) data file.
@@ -221,7 +221,7 @@ functions listed above.
 ## Proposed fix
 
 **Slug `peimportcall`, P2, one module** — a new
-`decompiler/crates/unlace-decomp/src/p2_lift/peimportcall.rs`, built on the
+`crates/unlace-analysis/src/loader/peimportcall.rs`, built on the
 `unlace_tailcalljump` template (which already rewrites one flow-level call shape into
 another at this seam).
 

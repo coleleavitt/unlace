@@ -69,7 +69,7 @@ register argument.
 
 P4 (calls & prototypes), sub-stage **trial-finalization**, in
 `FuncCallSpecs::build_input_from_trials`
-(`decompiler/crates/unlace-decomp/src/p4_calls/funcdata_callsite.rs`) — the point where
+(`crates/unlace-bandb/src/p4_calls/funcdata_callsite.rs`) — the point where
 `deriveInputMap` has set the `used` flags and the CALL op's final input list has not
 been written yet, so both the trial map and the argument Varnodes are still in hand.
 Spec chapter: `docs/spec/04-calls-and-prototypes.md` 4.2.

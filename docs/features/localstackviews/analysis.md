@@ -188,7 +188,7 @@ write before that boundary.
 The existing fixture is runnable without external datasets:
 
 ```sh
-fixture=decompiler/crates/unlace-analysis/tests/fixtures/lifetimes_stack_x86_64
+fixture=crates/unlace-analysis/tests/fixtures/lifetimes_stack_x86_64
 decompiler/target/release/unlace decompile "$fixture" escaped_alias --mode reliable --json --assert "@$fixture.unlace" --assert-strict --option structdefs on
 decompiler/target/release/unlace decompile "$fixture" escaped_alias --mode reliable --json --assert "@$fixture.unlace" --assert-strict --option structdefs on --option stackviews on
 decompiler/target/release/unlace decompile "$fixture" escaped_object_reuse --mode reliable --json --assert "@$fixture.unlace" --assert-strict --option structdefs on --option stackviews on

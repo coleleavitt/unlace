@@ -16,7 +16,7 @@
 #
 # Stage / sub-stage: P1 external-refinement, the Swift metadata pass
 # (`unlace-analysis/src/analyzers/swift/unlace_swifthelpers.rs`), and P5
-# type propagation (`unlace-decomp/src/p5_types/unlace_swiftmetaresult.rs`,
+# type propagation (`unlace-bandb/src/p5_types/swiftmetaresult.rs`,
 # a `sitetypelock` client).
 #
 # P0 assertion: `option swifthelpers on|off` (default on; inert unless

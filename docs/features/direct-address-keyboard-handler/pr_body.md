@@ -87,14 +87,14 @@ direct-address-keyboard-handler` reports `pass 1 / fail 0 / closed 1`.
 
 - `tests/stages/tailcallframe.toml` — two-pass on a hand-built bytechunk, 4 assertions
   (605 → 609 stage assertions, baseline re-recorded).
-- `decompiler/crates/unlace-decomp/src/p2_lift/tailcallframe/tests.rs` — 10 unit tests
+- `crates/unlace-lift/src/p2_lift/tailcallframe/tests.rs` — 10 unit tests
   over hand-built IR (partial teardown, frameless leaf, `leave`, self-recursion,
   already-decoded target, indirect branch, address gap).
-- `decompiler/crates/console/tests/verify_tailcallframe.rs` — 3 tests on a real ELF.
+- `crates/unlace-console/tests/verify_tailcallframe.rs` — 3 tests on a real ELF.
   Neither parity corpus can carry the *discovery* half: both are symbol-less bytechunks
   with no function map for `query_call` to miss.
 - `tests/cli/direct-address-keyboard-handler.json` + vendored fixture
-  `decompiler/crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64` (14,488 bytes,
+  `crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64` (14,488 bytes,
   source beside it). `verify --promote` refuses the acceptance itself because its target is
   `binary_source: dataset` and CI has no dataset, so the probe points at an in-repo twin
   built from the same shape.

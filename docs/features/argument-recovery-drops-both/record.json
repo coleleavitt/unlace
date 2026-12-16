@@ -7,7 +7,7 @@
   "default": "on",
   "div": "DIV-148",
   "phase": "P4",
-  "module": "decompiler/crates/unlace-decomp/src/p4_calls/zeroidiomuse.rs",
+  "module": "crates/unlace-bandb-base/src/p4_calls/zeroidiomuse.rs",
   "witness": {
     "challenge": "67f9bdc38f555589f3530a85",
     "binary": "WeeperVM--Level_1",
@@ -52,13 +52,13 @@
     "unlace catalog --check": "catalog OK"
   },
   "tests": {
-    "unit": "decompiler/crates/unlace-decomp/src/p4_calls/zeroidiomuse/tests.rs (11 cases)",
+    "unit": "crates/unlace-bandb-base/src/p4_calls/zeroidiomuse/tests.rs (11 cases)",
     "stage": "tests/stages/ghdec-zeroidiomuse.xml (two-pass: off = watchdog(), default = watchdog(timers,2))",
     "cli": "tests/cli/argument-recovery-drops-both.json (promoted acceptance, retargeted onto the vendored fixture)"
   },
   "promoted_probe": {
     "retargeted_from": "dataset 67f9bdc38f555589f3530a85 bin/WeeperVM--Level_1 @0x113d9",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/zeroidiomuse_x86_64 feed",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/zeroidiomuse_x86_64 feed",
     "why": "verify --promote refuses binary_source: dataset (CI has no dataset); the fixture is the witness loop reduced and assembled from a .s in-tree",
     "verified_on_witness": true
   }

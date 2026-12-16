@@ -1,6 +1,6 @@
 from pathlib import Path
 import os,json,subprocess,hashlib,datetime
-r=Path('/home/mahaloz/kwt/angr-narrow-table-guard');base=Path('/home/mahaloz/kwt/angr-rust-empty-match');w=Path('/tmp/unlace-highslice-optin');out=w/'native-proof';out.mkdir(exist_ok=False);f=r/'decompiler/crates/unlace-analysis/tests/fixtures';names=json.loads((w/'fixture-names.json').read_text());cli=r/'decompiler/target/release/unlace';build=json.loads((w/'build.json').read_text());sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();assert sha(cli)==build['new_cli_sha256']
+r=Path('/home/mahaloz/kwt/angr-narrow-table-guard');base=Path('/home/mahaloz/kwt/angr-rust-empty-match');w=Path('/tmp/unlace-highslice-optin');out=w/'native-proof';out.mkdir(exist_ok=False);f=r/'crates/unlace-analysis/tests/fixtures';names=json.loads((w/'fixture-names.json').read_text());cli=r/'decompiler/target/release/unlace';build=json.loads((w/'build.json').read_text());sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();assert sha(cli)==build['new_cli_sha256']
 def capture(cli,binary,functions,label,facts=None):
  cmd=([str(cli),'decompile',str(binary),functions]if functions.startswith('0x')else[str(cli),'decompile-all',str(binary),'--functions',functions])+['--language','c','--json']
  if cli==r/'decompiler/target/release/unlace':cmd+=['--option','highsliceguard','on']

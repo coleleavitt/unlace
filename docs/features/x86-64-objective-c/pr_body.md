@@ -3,7 +3,7 @@
 Unlace moved valid odd x86-64 Objective-C IMP addresses down by one byte; on the vendored witness it bound the selector to padding and produced a one-byte function instead of the method body. The original dataset witness likewise moved `-[CrackMeManager checkCode:]` from metadata IMP `0x100001d2b` to `0x100001d2a`:
 
 ```bash
-unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/macho_objc_odd_imp '-[Greeter greet:]' --json
+unlace decompile crates/unlace-analysis/tests/fixtures/macho_objc_odd_imp '-[Greeter greet:]' --json
 ```
 
 ```json

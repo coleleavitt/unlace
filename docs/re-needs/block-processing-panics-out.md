@@ -14,7 +14,7 @@ rounds: [3]
 first_seen_round: 3
 attempts: 0
 covered_by_option: null
-touches: [crates/unlace-decomp/src/substrate/block.rs]
+touches: [crates/unlace-middle/src/substrate/block.rs]
 scope: small
 regression_of: null
 pr: upstream PR #562

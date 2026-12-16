@@ -1,7 +1,7 @@
 {
   "opportunity": "entry-point-ret-dispatch::entry_dispatch",
   "test_name": "RE-friction entry-point-ret-dispatch; CLI and two-pass stage controls",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/entry_ret_dispatch_i386",
+  "binary": "crates/unlace-analysis/tests/fixtures/entry_ret_dispatch_i386",
   "selector": "entry_dispatch",
   "func_addr": "0x8049000",
   "angr_version": null,

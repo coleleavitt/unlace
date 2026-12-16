@@ -40,8 +40,9 @@ where `<PHASE>` ∈ analyze, design, code, build, test, docs, commit, pr. If you
 ## Hard rules
 
 1. **Exactly one feature.** No drive-by refactors. New logic goes in
-   `crates/unlace-decomp/src/<phase folder>/unlace_{{SLUG}}.rs` (wire it into
-   `lib.rs` the way the existing `unlace_*` modules are).
+   `crates/<band crate>/src/<phase folder>/unlace_{{SLUG}}.rs`, in the crate that owns the
+   phase (`docs/phases.md` → *Source layout*); wire it into that crate's `lib.rs` the way the
+   existing `unlace_*` modules are.
    Edits to the ported core files are allowed ONLY where an anchor demands it (registering the
    action/option, a flag on the architecture struct); keep them minimal, mark each with a
    `// (unlace)` comment.
@@ -120,13 +121,14 @@ where `<PHASE>` ∈ analyze, design, code, build, test, docs, commit, pr. If you
 ### 3. code — implement + register
 - Create `unlace_{{SLUG}}.rs` (an Action/Rule modeled on `loweredswitch.rs`), add a `bool`
   option flag on the architecture struct (defaulted off in its reset path), register the action in
-  the `universalAction` registration (`coreaction*.rs` / `universalaction.rs`) and the option in
-  `options.rs`, and add the `settableTable` row (rule 4). Gate the action to early-return when the
+  the `universalAction` registration (`coreaction*.rs` / `universalaction.rs`) and the option
+  handler in the `unlace_options!` table of `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`,
+  and add the `settableTable` row (rule 4). Gate the action to early-return when the
   flag is off so default output is byte-identical.
 - **Bump the hard-coded catalog counts** (adding an option changes them in TWO places; missing one
   fails `cargo nextest run --workspace --exclude unlace-wasm --profile ci`/`cargo test --release -p unlace-harness --test parity stage_tests` opaquely): the count asserts in
-  `src/p0_knowledge/phases/tests.rs`; the count asserts only. `crates/unlace-decomp/tests/catalog_bytecompat.rs` has no count; its
-  fixture `tests/fixtures/phase_catalog.toml` is recaptured with the recipe in that file's header and converted by `scripts/catalog_fixture_toml.py`. `tests/stages/catalog.toml` computes its
+  `crates/unlace-middle/src/p0_knowledge/phases/tests.rs`; the count asserts only. `crates/unlace-decomp/tests/catalog_bytecompat.rs` has no count; its
+  fixture `crates/unlace-decomp/tests/fixtures/phase_catalog.toml` is recaptured with the recipe in that file's header and converted by `scripts/catalog_fixture_toml.py`. `tests/stages/catalog.toml` computes its
   bucket counts from the compiled catalog: leave it alone.
 
 ### 4. build + test

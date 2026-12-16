@@ -1,6 +1,6 @@
 from common import *
 import datetime
-f=r/'decompiler/crates/unlace-analysis/tests/fixtures';out=w/'enabled-proof';out.mkdir(exist_ok=False)
+f=r/'crates/unlace-analysis/tests/fixtures';out=w/'enabled-proof';out.mkdir(exist_ok=False)
 build=json.loads((w/'build.json').read_text());cli=r/'decompiler/target/release/unlace';assert hashlib.sha256(cli.read_bytes()).hexdigest()==build['new_cli_sha256']
 names=json.loads((w/'fixture-names.json').read_text())['positive'];inputs=[0,1,7,12345,2147483647,2147483648,4294967288,4294967295]
 records=[]

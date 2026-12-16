@@ -14,7 +14,7 @@ rounds: [5]
 first_seen_round: 5
 attempts: 0
 covered_by_option: null
-touches: [crates/unlace-decomp/src/p9_emit]
+touches: [crates/unlace-emit/src/p9_emit]
 scope: small
 regression_of: null
 pr: null

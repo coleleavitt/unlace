@@ -95,7 +95,7 @@ including the `sub_40424c` body unlace had been absorbing, is
 
 3. **Upstream's PE-only no-return API list.**
    `Ghidra/Features/Base/data/PEFunctionsThatDoNotReturn` is vendored verbatim at
-   `decompiler/crates/unlace-analysis/data/PEFunctionsThatDoNotReturn` and matched against
+   `crates/unlace-analysis/data/PEFunctionsThatDoNotReturn` and matched against
    a **PE/COFF object only**. unlace merges the PE and Mach-O name sets into one shipped
    file (`PeMacFunctionsThatDoNotReturn`, 8 shared CRT names) where upstream keeps them
    separate; rather than widen that merged file with `ExitProcess`/`ExitThread`/

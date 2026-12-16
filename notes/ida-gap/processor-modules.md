@@ -143,7 +143,7 @@ Checked on origin/main b50c4b082f.
 
 | IDA technique | unlace | status | file:line |
 |---|---|---|---|
-| Switch entry, validation, default case, table size | jump-table recovery: a port of Ghidra's jumptable.cc, with a default block and an unbounded-table end | have | crates/unlace-middle/src/p2_lift/jumptable.rs:1, :6890, :5968, :8100; crates/unlace-lift/src/p2_lift/jumptable.rs |
+| Switch entry, validation, default case, table size | jump-table recovery: a port of Ghidra's jumptable.cc, with a default block and an unbounded-table end | have | crates/unlace-middle/src/p2_lift/jumptable.rs:1, :6890, :5968, :8100; crates/unlace-middle/src/p2_lift/jumptable.rs |
 | Table end for a table with no range check | switchextent, at the next table of the function | have | crates/unlace-analysis/src/listing/switchextent.rs:1; crates/unlace-lift/src/p2_lift/switchextent.rs; fixture switchextent_aarch64 (crates/unlace-analysis/tests/fixtures/README.md:25) |
 | Compiler-specific shapes (IDA has pattern templates per instruction set, no compiler branch) | gcc hoisted table base, MSVC __ImageBase base, clang and MSVC two-switch merge, AArch64 compact tables | have, ours-better | crates/unlace-analysis/src/listing/switchtable.rs:58, :63; listing/switchflow.rs:20, :414; listing/a64switch.rs:4 |
 | Shared and moved tables | switch sharing a case body | have | crates/unlace-lift/src/p2_lift/switchsharedcase.rs |

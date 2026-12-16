@@ -38,30 +38,34 @@ per-decompiler scheduling regime, not part of the model.
 
 ## Source layout (the phases on disk)
 
-The decompiler source is **physically organized by phase**: every module file under
-`crates/unlace-decomp/src/` lives in a phase-named folder (the folder name carries the phase code `pN` so it greps against this doc and the registry, plus a plain word so the tree reads to a newcomer). Module *names* stay flat (`unlace_decomp::flow`) via re-exports in
-`lib.rs`, so the layout is documentation, not an API change. The live group→phase
-registry is `phases.toml`.
+The decompiler source is **physically organized by phase**: every module file lives in a
+phase-named folder (the folder name carries the phase code `pN` so it greps against this doc
+and the registry, plus a plain word so the tree reads to a newcomer). The folders are spread
+over the band crates, each building only on the ones above it in the table. A phase folder
+can appear in more than one crate: the IR-level half of a phase sits in `unlace-middle`, its
+passes in the band crate. `unlace-decomp` is the driver and facade; it re-exports the bands
+so module *names* stay flat (`unlace_decomp::flow`), and the layout is documentation, not an
+API change. The live group→phase registry is `crates/unlace-decomp/phases.toml`.
 
-| Phase | Folder | Reads as |
-|---|---|---|
-| — (substrate) | `substrate/` | shared IR & containers used by every phase (`varnode`/`op`/`block`/`funcdata*`, `dtype`, rewrite helpers) |
-| P0 | `p0_knowledge/` | knowledge & configuration plane (symbol DB, options, overrides, the phase registry) |
-| P1 | `p1_partition/` | image & code partition (architecture/loader binding) |
-| P2 | `p2_lift/` | flow & op-graph recovery (lift, CFG, jump tables, p-code injection) |
-| P3 | `p3_dataflow/` | definition web (SSA/heritage + the simplification rule pools) |
-| P4 | `p4_calls/` | call & prototype model |
-| P5 | `p5_types/` | value & type facts (type system + inference) |
-| P6 | `p6_variables/` | variable & storage model (HighVariables, merge, stack layout) |
-| P7 | `p7_regions/` | region hierarchy (the angr RegionIdentifier port) |
-| P8 | `p8_structure/` | structured AST & goto quality (the structuring engine, `blockaction`) |
-| P9 | `p9_emit/` | surface rendering & refinement (PrintC, casts, strings, naming) |
-| Infra | `infra/` | orchestration & framework (the schedule, the Action/Rule engine) |
+| Phase | Folder | Crates | Reads as |
+|---|---|---|---|
+| — (substrate) | `substrate/` | `unlace-middle` | shared IR & containers used by every phase (`varnode`/`op`/`block`/`funcdata*`, `dtype`, rewrite helpers) |
+| P0 | `p0_knowledge/` | `unlace-middle`, `unlace-decomp` | knowledge & configuration plane (symbol DB, options, overrides, the phase registry; `option_dispatch.rs` in `unlace-decomp`) |
+| P1 | `p1_partition/` | `unlace-lift` | image & code partition (architecture/loader binding) |
+| P2 | `p2_lift/` | `unlace-middle`, `unlace-lift` | flow & op-graph recovery (lift, CFG, jump tables, p-code injection) |
+| P3 | `p3_dataflow/` | `unlace-middle`, `unlace-bandb-core`, `-bandb-base`, `-bandb` | definition web (SSA/heritage + the simplification rule pools) |
+| P4 | `p4_calls/` | `unlace-middle`, `unlace-bandb-core`, `-bandb-base`, `-bandb` | call & prototype model |
+| P5 | `p5_types/` | `unlace-bandb-core`, `-bandb-base`, `-bandb` | value & type facts (type system + inference) |
+| P6 | `p6_variables/` | `unlace-middle`, `unlace-bandb-core`, `-bandb-base`, `-bandb` | variable & storage model (HighVariables, merge, stack layout) |
+| P7 | `p7_regions/` | `unlace-structure` | region hierarchy (the angr RegionIdentifier port) |
+| P8 | `p8_structure/` | `unlace-structure` | structured AST & goto quality (the structuring engine, `blockaction`) |
+| P9 | `p9_emit/` | `unlace-emit` | surface rendering & refinement (PrintC, casts, strings, naming) |
+| Infra | `infra/` | `unlace-middle`, `unlace-decomp` | orchestration & framework (`Architecture` and the Action/Rule engine in `unlace-middle`; the schedule `universalaction.rs` and the driver in `unlace-decomp`) |
 
 The **program-prep analyses** that sit *outside* this phase model (the loader/analyzer tier
 Ghidra runs as "Run Analysis": PLT/GOT markup, strings, DWARF, demangling, function-start
 discovery, …) live in their own crate, `unlace-analysis` (P0/P1), organized as `loader/`
-(image-format markup) + `analyzers/` (one module per pass). See `docs/missing-analyses.md`.
+(image-format markup) + `analyzers/` (one module per pass). See `docs/missing-ghidra-analyses.md`.
 
 ## Sub-phases
 

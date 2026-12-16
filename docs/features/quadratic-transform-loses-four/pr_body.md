@@ -5,8 +5,8 @@ pointer loop, and never assigned. Build the 252-byte MSVC function this comes fr
 and ask for it:
 
 ```
-$ as --32 -o /tmp/f.o decompiler/crates/unlace-analysis/tests/fixtures/indexaliasguard_i386.s
-$ ld -m elf_i386 -T decompiler/crates/unlace-analysis/tests/fixtures/indexaliasguard_i386.ld -o /tmp/f /tmp/f.o
+$ as --32 -o /tmp/f.o crates/unlace-analysis/tests/fixtures/indexaliasguard_i386.s
+$ ld -m elf_i386 -T crates/unlace-analysis/tests/fixtures/indexaliasguard_i386.ld -o /tmp/f /tmp/f.o
 $ unlace decompile /tmp/f 0x401330 --addr
 unsigned int transform(int a0,int a1,int a2,int a3)
 {

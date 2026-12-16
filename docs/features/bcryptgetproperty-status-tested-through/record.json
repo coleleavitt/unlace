@@ -9,7 +9,7 @@
   "div": "DIV-135",
   "phase": "P3",
   "subphase": "call-guard",
-  "module": "decompiler/crates/unlace-decomp/src/p3_dataflow/indirectanchor.rs",
+  "module": "crates/unlace-bandb-base/src/p3_dataflow/indirectanchor.rs",
   "decisions": [
     "The filed hypothesis (incomplete imported signature / return-trial scoring) is OVERTURNED. The symptom stands; the cause is Funcdata::opInsertAfter (funcdata_op.cc:373), which carried a STUB(W3-varnode) where upstream redirects an insertion after an INDIRECT marker to the CALL that marker speaks for. RulePullsubIndirect pulls a SUBPIECE through the guard INDIRECT of the frame slot at -0x2d0 and inserted it INSIDE the call's guard run; collectOutputTrialVarnodes walks back from the CALL and stops at the first non-INDIRECT, so it stopped 18 ops short of the EAX INDIRECT creation and every output trial was marked no-use.",
     "The refuter's 'flags-only consumer of RAX' reading is also overturned: BCryptSetProperty at 0x140004721 has the identical `test eax,eax; js` consumer and recovers its return normally. What separates the two call sites is the interposed SUBPIECE, not the consumer shape.",

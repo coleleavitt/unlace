@@ -6,7 +6,7 @@ r=Path('/home/mahaloz/kwt/angr-dwarf-namespace');base=Path('/home/mahaloz/kwt/an
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();build=json.loads((w/'build.json').read_text())
 assert sha(r/'decompiler/target/release/unlace')==build['new_cli_sha256']and sha(base/'decompiler/target/release/unlace')==build['parent_cli_sha256']
 inputs=[(name,Path(path.replace('/home/mahaloz/kwt/angr-fnptr-namespace',str(r))),languages)for name,path,languages in json.loads(Path('/tmp/unlace-fnptr-namespace/breadth-inputs.json').read_text())]
-fixtures=r/'decompiler/crates/unlace-analysis/tests/fixtures';inputs += [('namespace-cpp',fixtures/'dwarf_namespaces_cpp_x86_64',['c','rust','go']),('dwarf-pointer',fixtures/'dwarf_function_pointer_x86_64',['c','rust','go']),('raw-namespace',fixtures/'dwarf_raw_namespace_x86_64',['c','rust','go'])]
+fixtures=r/'crates/unlace-analysis/tests/fixtures';inputs += [('namespace-cpp',fixtures/'dwarf_namespaces_cpp_x86_64',['c','rust','go']),('dwarf-pointer',fixtures/'dwarf_function_pointer_x86_64',['c','rust','go']),('raw-namespace',fixtures/'dwarf_raw_namespace_x86_64',['c','rust','go'])]
 off_controls={'namespace-cpp','namespace-rust','dwarf-pointer','cppproto','raw-namespace'}
 (w/'breadth-inputs.json').write_text(json.dumps([(n,str(p),ls)for n,p,ls in inputs],indent=2)+'\n')
 def functions(path):

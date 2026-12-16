@@ -157,7 +157,7 @@ sharded `decompile-all`, an import, `--option protoorder off`, and under
 was (under the default `cycles` a recursive callee states its list like any
 other). `tests/stages/passthrough.toml`
 is the negative control for that clause; the positive witness is
-`decompiler/crates/unlace-analysis/tests/fixtures/passthrough_x86_64` under
+`crates/unlace-analysis/tests/fixtures/passthrough_x86_64` under
 `tests/cli/passthrough-gives-a-forwarding-function-its-parameter.json`, with a
 clobbered forward and a variadic callee as its controls, plus three shapes that
 must keep every option-off argument (`noop(); twoarg(p,3)`, `vout(p);

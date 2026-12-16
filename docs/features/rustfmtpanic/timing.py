@@ -2,7 +2,7 @@ from pathlib import Path
 import subprocess,time,resource,statistics,json,os,hashlib,sys
 root=Path('/home/mahaloz/kwt/angr-rust-panic-main');base=Path('/home/mahaloz/kwt/angr-rust-panic-base-f874');refs=Path('/tmp/unlace-angr-reference/binaries');out=Path(os.environ.get('UNLACE_TIMING_OUT','/tmp/unlace-rust-panic-f874'))
 bench_cpu=int(os.environ.get('UNLACE_TIMING_CPU','77'))
-fixture=root/'decompiler/crates/unlace-analysis/tests/fixtures/rust_fmt_panic_real_x86_64'
+fixture=root/'crates/unlace-analysis/tests/fixtures/rust_fmt_panic_real_x86_64'
 rows=[('scalar-c',root/'tests/fixtures/go-output/output-c','choose','c'),('panic-literal',fixture,'panic_literal','rust'),('panic-integers',fixture,'panic_reorder','rust'),('rust-large-control',refs/'rust-fmtdemo-1931','0x13df0','rust'),('go-control',Path('/tmp/unlace-go-dwarf-signatures/native1273'),'main.main','go')]
 if len(sys.argv)>1:rows=[row for row in rows if row[0]in sys.argv[1:]]
 for name,binary,selector,language in rows:

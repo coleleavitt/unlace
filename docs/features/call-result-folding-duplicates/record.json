@@ -2,7 +2,7 @@
   "need_id": "call-result-folding-duplicates",
   "opportunity": "call-result-folding-duplicates",
   "test_name": "callretmulti",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/callretmulti_x86_64",
+  "binary": "crates/unlace-analysis/tests/fixtures/callretmulti_x86_64",
   "selector": "sub_140002930",
   "func_addr": "0x401000",
   "angr_version": null,

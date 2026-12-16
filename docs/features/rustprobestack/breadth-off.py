@@ -6,7 +6,7 @@ r=Path('/home/mahaloz/kwt/angr-rust-probestack');base=Path('/home/mahaloz/kwt/an
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();build=json.loads((w/'build.json').read_text())
 assert sha(r/'decompiler/target/release/unlace')==build['new_cli_sha256']and sha(base/'decompiler/target/release/unlace')==build['parent_cli_sha256']
 inputs=[(name,Path(path.replace('/home/mahaloz/kwt/angr-dwarf-namespace',str(r))),languages)for name,path,languages in json.loads(Path('/tmp/unlace-dwarf-namespace-p9/breadth-inputs.json').read_text())]
-fixtures=r/'decompiler/crates/unlace-analysis/tests/fixtures'
+fixtures=r/'crates/unlace-analysis/tests/fixtures'
 inputs += [('probe-native',fixtures/'rust_probestack_x86_64',['c','rust','go']),('probe-buffer',fixtures/'rust_probestack_buffer_x86_64',['c','rust','go']),('probe-upstream',Path('/tmp/unlace-angr-reference/general/probestack'),['c','rust','go'])]
 off_controls={'probe-native','probe-buffer','probe-upstream'}
 previous={row['fixture']:row for row in json.loads((w/'auto-study/breadth-final.json').read_text())['records']}

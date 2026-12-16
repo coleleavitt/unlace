@@ -144,7 +144,7 @@ the `LEA`/`MOV` chain in mydoom and the ternaries in ssh-add.
 
 ### 3a. The exact divergence
 
-`decompiler/crates/unlace-decomp/src/p4_calls/funcdata_callsite.rs:116` (function
+`crates/unlace-bandb/src/p4_calls/funcdata_callsite.rs:116` (function
 `check_input_trial_use`, ported from `fspec.cc:5585 FuncCallSpecs::checkInputTrialUse`):
 
 ```rust

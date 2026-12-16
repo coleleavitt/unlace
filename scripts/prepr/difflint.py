@@ -23,8 +23,8 @@ Checks the changes from the merge base of BASE and HEAD to the working tree
   `Assertion-change: <test name>: <why the new expectation is right>`.
   `catalog.xml` is exempt: every new option bumps its registry counts.
 * warning `option-policy`: a new `unlace_*.rs` module with no `phases.toml`
-  change. That is right only for a strict correctness fix (docs/agents.md,
-  "Adding features").
+  change. That is right only for a strict correctness fix (AGENTS.md,
+  "Rules").
 """
 import argparse
 import re

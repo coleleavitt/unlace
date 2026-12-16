@@ -47,7 +47,7 @@
     {
       "id": "promotion",
       "claim": "The acceptance probe IS promotable, with its clauses verbatim and only its target re-pointed.",
-      "evidence": "The need's target is `binary_source: dataset` and CI has no dataset, so a 2 KiB ELF32 fixture carrying the same idiom at the same address was vendored (`decompiler/crates/unlace-analysis/tests/fixtures/overlapbranch_i386`, generator beside it). With `option overlapbranch off` it emits BOTH forbidden patterns (`dat_d98ddd00 += sub_b0c48ac();`), so the clauses are discriminating rather than vacuous. `tests/cli/` is executed by `scripts.repipe.clitests` (18/18) but by no CI job, so the same two passes are also a cargo test -- `unlace-cli/tests/overlapbranch_cli.rs` -- which `make rust-test` does run."
+      "evidence": "The need's target is `binary_source: dataset` and CI has no dataset, so a 2 KiB ELF32 fixture carrying the same idiom at the same address was vendored (`crates/unlace-analysis/tests/fixtures/overlapbranch_i386`, generator beside it). With `option overlapbranch off` it emits BOTH forbidden patterns (`dat_d98ddd00 += sub_b0c48ac();`), so the clauses are discriminating rather than vacuous. `tests/cli/` is executed by `scripts.repipe.clitests` (18/18) but by no CI job, so the same two passes are also a cargo test -- `unlace-cli/tests/overlapbranch_cli.rs` -- which `make rust-test` does run."
     }
   ],
   "speed_off_ms": 333.36,

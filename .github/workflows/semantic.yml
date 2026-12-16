@@ -1,7 +1,7 @@
 name: Semantic compile-and-run
 
 # Reusable: the T4 corpus (tools/semantic/README.md). Every function of the construct cases is
-# decompiled by the `unlace-release` artifact of the calling run, its emitted C compiled in place
+# decompiled by the `unlace` artifact of the calling run, its emitted C compiled in place
 # of the original and run. Fails only when a row that passes in tools/semantic/baseline.toml no
 # longer passes. Pull requests call it for x86_64-gcc; the nightly calls it for every config.
 
@@ -47,10 +47,10 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: unlace-release
-          path: target/release
+          name: unlace
+          path: target/ci
 
-      - run: chmod +x target/release/unlace
+      - run: chmod +x target/ci/unlace
 
       # gcc builds the x86_64-gcc rows. clang builds x86_64-clang; qemu-user runs the aarch64
       # rows, and llvm supplies llvm-nm/llvm-objcopy for their objects (binutils' are x86-only).
@@ -93,7 +93,7 @@ jobs:
           CONFIGS: ${{ inputs.configs }}
         run: |
           mkdir -p out
-          python3 tools/semantic/run.py --unlace target/release/unlace --sleighpath specs \
+          python3 tools/semantic/run.py --unlace target/ci/unlace --sleighpath specs \
             --config "$CONFIGS" --opt O0,O2 --jobs "$(nproc)" \
             --baseline tools/semantic/baseline.toml --json out/semantic.json --markdown out/semantic.md
 

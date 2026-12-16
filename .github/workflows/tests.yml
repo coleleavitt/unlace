@@ -159,9 +159,9 @@ jobs:
         id: bin
         uses: actions/cache/restore@v4
         with:
-          path: ci-release/bin
-          key: unlace-bin-v1-${{ steps.key.outputs.code }}-${{ steps.key.outputs.docs }}
-          restore-keys: unlace-bin-v1-${{ steps.key.outputs.code }}-
+          path: ci-build/bin
+          key: unlace-bin-v2-${{ steps.key.outputs.code }}-${{ steps.key.outputs.docs }}
+          restore-keys: unlace-bin-v2-${{ steps.key.outputs.code }}-
 
       - name: No cached binary
         if: steps.bin.outputs.cache-matched-key == ''
@@ -169,12 +169,12 @@ jobs:
 
       - name: unlace catalog --check
         if: steps.bin.outputs.cache-matched-key != ''
-        run: ci-release/bin/unlace catalog --check
+        run: ci-build/bin/unlace catalog --check
 
       - name: docs/options.md is the generator's bytes
         if: steps.bin.outputs.cache-matched-key != ''
         run: |
-          ci-release/bin/unlace catalog --markdown > /tmp/options.generated.md
+          ci-build/bin/unlace catalog --markdown > /tmp/options.generated.md
           if ! diff -u docs/options.md /tmp/options.generated.md; then
             echo "::error file=docs/options.md::stale -- regenerate with 'target/release/unlace catalog --markdown > docs/options.md'"
             exit 1
@@ -213,24 +213,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: vars.UNLACE_WEB == 'true'
         with:
-          shared-key: release
+          shared-key: ci
           save-if: false
 
       - uses: actions/download-artifact@v4
         with:
-          name: release-tests
+          name: gates-tests
 
       - uses: actions/download-artifact@v4
         with:
-          name: unlace-release
-          path: target/release
+          name: unlace
+          path: target/ci
 
       # --extract-to . puts the test binaries (and decomp_test_dbg, which the parity test names
       # with env!("CARGO_BIN_EXE_...")) at the paths the build job compiled them under.
-      - name: Unpack the release tests
+      - name: Unpack the gates' tests
         run: |
-          chmod +x target/release/unlace
-          cargo nextest list --archive-file release-tests.tar.zst --workspace-remap . \
+          chmod +x target/ci/unlace
+          cargo nextest list --archive-file gates-tests.tar.zst --workspace-remap . \
             --extract-to . --extract-overwrite >/dev/null
 
       # The engine compiles each .slaspec it needs into the .sla cache (UNLACE_SLA_CACHE,
@@ -248,7 +248,7 @@ jobs:
       # the semantic job, output quality is the oracle job.
       - name: smoke -- datatest and stage corpora run without errors
         run: |
-          cargo nextest run --archive-file release-tests.tar.zst --workspace-remap . \
+          cargo nextest run --archive-file gates-tests.tar.zst --workspace-remap . \
             -E 'package(unlace-harness) & binary(parity)'
 
       - name: Save the .sla cache
@@ -264,13 +264,13 @@ jobs:
         run: PYTHONPATH=$PWD python3 -m scripts.clitests
 
       - name: unlace catalog --check
-        run: ./target/release/unlace catalog --check
+        run: ./target/ci/unlace catalog --check
 
       # Same input, same output: a small fixed corpus decompiled twice in fresh processes
       # (a new std hash seed each time) and under --jobs 1 vs --jobs 4 must match byte for
       # byte (scripts/check_determinism.py; the static half runs in the tidy job).
       - name: determinism -- repeated and pooled runs are byte-identical
-        run: python3 scripts/check_determinism.py --run ./target/release/unlace
+        run: python3 scripts/check_determinism.py --run ./target/ci/unlace
 
       # Shared-counter drift and ElementId collisions. Both are shapes that every
       # other gate passes cleanly: a stale hard-coded settable count only fails
@@ -289,10 +289,10 @@ jobs:
       # -- skipped on an internal PR. Forgetting to regenerate options.md after
       # touching option metadata is a routine miss (AGENTS.md calls it out), so
       # the cheap job carries it rather than deferring it to the push to main.
-      # Free: it reuses the release binary the build job made.
+      # Free: it reuses the binary the build job made.
       - name: docs/options.md is the generator's bytes
         run: |
-          ./target/release/unlace catalog --markdown > /tmp/options.generated.md
+          ./target/ci/unlace catalog --markdown > /tmp/options.generated.md
           if ! diff -u docs/options.md /tmp/options.generated.md; then
             echo "::error file=docs/options.md::stale -- regenerate with 'target/release/unlace catalog --markdown > docs/options.md'"
             exit 1
@@ -305,12 +305,11 @@ jobs:
       # leaks, ghidra-vs-CLI diff ratio, query traffic). Lives in the workspace
       # suite too, but that job is skipped on internal PRs -- and a regression in
       # the GUI path is exactly what these pins exist to catch pre-merge. Cheap:
-      # release profile over the deps the binaries step already built (~2 min
-      # compile in the build job, seconds of runtime here). `--include-ignored` picks up the heavier
-      # sort/grep breadth test that the dev-profile workspace run skips.
-      - name: ghidra-sim differential harness (unlace-ghidra, release)
+      # seconds of runtime from the build job's archive. `--run-ignored all` picks up the
+      # heavier sort/grep breadth test that the workspace suite skips.
+      - name: ghidra-sim differential harness (unlace-ghidra)
         run: |
-          cargo nextest run --archive-file release-tests.tar.zst --workspace-remap . \
+          cargo nextest run --archive-file gates-tests.tar.zst --workspace-remap . \
             -E 'package(unlace-ghidra)' --run-ignored all --no-capture
 
       # Node 22: the web suites below are written for (and only run on) a
@@ -352,15 +351,16 @@ jobs:
           node integrations/web/test/decompile-worker.mjs
           node integrations/web/test/decompile-replay.mjs
 
-  # Stage 2: the release `unlace` and test archive the gates, semantic and oracle jobs run, built
-  # once after stage 1 passes, and not at all when a cached build has the same inputs
-  # (build-release.yml).
+  # Stage 2: the run's one compile (build.yml, `ci` cargo profile), after stage 1 passes. It makes
+  # `unlace` and the gates' test archive (both skipped when a cached build has the same inputs)
+  # and, when the workspace suite has partitions to run, every workspace test.
   build:
-    needs: [changes, tidy, clippy]
+    needs: [changes, tidy, clippy, suite-plan]
     if: needs.changes.outputs.code == 'true'
-    uses: ./.github/workflows/build-release.yml
+    uses: ./.github/workflows/build.yml
     with:
       tests: true
+      workspace: ${{ needs.suite-plan.outputs.partitions != '[]' }}
 
   # The x86_64-gcc rows of the T4 corpus (semantic.yml; the nightly runs every config). The rows
   # link and run natively, so gcc and binutils are all it needs beyond the built binary.
@@ -409,11 +409,11 @@ jobs:
           key: sla-v2-${{ runner.os }}-${{ hashFiles('specs/**/*.slaspec', 'specs/**/*.sinc', 'Cargo.lock', 'crates/unlace-slacomp/**', 'crates/unlace-sleigh/**', 'crates/unlace-base/**', 'crates/unlace-num/**') }}
 
       # This commit's binary comes from the build job. The base's comes from the content-keyed
-      # cache every main build fills (build-release.yml) and is built here only on a miss.
+      # cache every main build fills (build.yml) and is built here only on a miss.
       - uses: actions/download-artifact@v4
         with:
-          name: unlace-release
-          path: target/release
+          name: unlace
+          path: target/ci
 
       - name: Resolve the base commit
         id: base
@@ -421,7 +421,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          chmod +x target/release/unlace
+          chmod +x target/ci/unlace
           if [ "$EVENT" = pull_request ]; then
             base=$(git merge-base "$PR_BASE" HEAD)
           else
@@ -436,9 +436,9 @@ jobs:
         id: basebin
         uses: actions/cache/restore@v4
         with:
-          path: ci-release/bin
-          key: unlace-bin-v1-${{ steps.base.outputs.code }}-${{ steps.base.outputs.docs }}
-          restore-keys: unlace-bin-v1-${{ steps.base.outputs.code }}-
+          path: ci-build/bin
+          key: unlace-bin-v2-${{ steps.base.outputs.code }}-${{ steps.base.outputs.docs }}
+          restore-keys: unlace-bin-v2-${{ steps.base.outputs.code }}-
 
       - name: Install Rust (stable; base cache miss)
         if: steps.basebin.outputs.cache-matched-key == ''
@@ -449,27 +449,32 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.basebin.outputs.cache-matched-key == ''
         with:
-          shared-key: release
+          shared-key: ci
           save-if: false
-          workspaces: ${{ runner.temp }}/base -> ${{ github.workspace }}/target-base
+          workspaces: ${{ runner.temp }}/base -> target
 
+      # A base from before the `ci` profile existed lacks it in Cargo.toml; the --config flags
+      # define the same profile (and override nothing when it is there).
       - name: Build the base unlace (cache miss)
         if: steps.basebin.outputs.cache-matched-key == ''
         run: |
-          (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-base" \
-            cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli)
-          mkdir -p ci-release/bin && cp target-base/release/unlace ci-release/bin/unlace
+          (cd "$RUNNER_TEMP/base" && cargo build --profile ci \
+            --config 'profile.ci.inherits="release"' --config 'profile.ci.lto=false' \
+            --config 'profile.ci.debug-assertions=true' --config 'profile.ci.overflow-checks=true' \
+            --config 'profile.ci.debug="line-tables-only"' \
+            -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli)
+          mkdir -p ci-build/bin && cp "$RUNNER_TEMP/base/target/ci/unlace" ci-build/bin/unlace
 
       # Saved in this pull request's scope, so its later pushes on the same base hit.
       - name: Cache the base binary
         if: steps.basebin.outputs.cache-matched-key == ''
         uses: actions/cache/save@v4
         with:
-          path: ci-release/bin
+          path: ci-build/bin
           key: ${{ steps.basebin.outputs.cache-primary-key }}
 
       - name: Place the base binary
-        run: mkdir -p target-base/release && cp ci-release/bin/unlace target-base/release/unlace
+        run: mkdir -p target-base && cp ci-build/bin/unlace target-base/unlace
 
       # Every configured cell must build: a skipped one would drop its functions from both runs.
       - name: Build the corpus
@@ -481,9 +486,9 @@ jobs:
       - name: Score base and head
         run: |
           UNLACE_SPECS="$RUNNER_TEMP/base/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
-            --db oracle.sqlite --label base --unlace target-base/release/unlace --no-ida --jobs "$(nproc)"
+            --db oracle.sqlite --label base --unlace target-base/unlace --no-ida --jobs "$(nproc)"
           UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
-            --db oracle.sqlite --label head --unlace target/release/unlace --no-ida --jobs "$(nproc)"
+            --db oracle.sqlite --label head --unlace target/ci/unlace --no-ida --jobs "$(nproc)"
 
       - name: Gate -- head against base
         run: |
@@ -523,9 +528,9 @@ jobs:
         run: |
           ORACLE_IDA_PYTHON="$RUNNER_TEMP/idavenv/bin/python" UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle ida \
             --corpus "$RUNNER_TEMP/corpus/corpus.json" --out "$RUNNER_TEMP/ida-out" \
-            --unlace target/release/unlace --jobs "$(nproc)"
+            --unlace target/ci/unlace --jobs "$(nproc)"
           UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
-            --db oracle.sqlite --ida "$RUNNER_TEMP/ida-out" --label head-vs-ida --unlace target/release/unlace --jobs "$(nproc)"
+            --db oracle.sqlite --ida "$RUNNER_TEMP/ida-out" --label head-vs-ida --unlace target/ci/unlace --jobs "$(nproc)"
           python3 -m scripts.oracle report --db oracle.sqlite --run head-vs-ida \
             --write-summary "$RUNNER_TEMP/summary.toml" >/dev/null
           { echo "### unlace vs Hex-Rays (this build)"; echo; echo '```toml'; cat "$RUNNER_TEMP/summary.toml"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -545,8 +550,8 @@ jobs:
           path: oracle-gate.json
           retention-days: 14
 
-  # The workspace suite, under cargo-nextest: one job builds every test binary into an
-  # archive, three run a third of the tests each from it.
+  # The workspace suite, under cargo-nextest: the build job archives every workspace test (from
+  # the same compile as everything else), and three jobs run a third of the tests each from it.
   #
   # Runs on: every push to main, manual dispatch, any PR from a FORK, and any PR
   # carrying the `full-ci` label. It is skipped only for a PR from a branch in this
@@ -555,38 +560,35 @@ jobs:
   # commit. To demand it BEFORE merging a particular internal PR, add the `full-ci`
   # label: that is itself a trigger (see `types:` above).
   #
-  # It is the one second compile (dev profile: debug assertions, every crate's tests), so it
-  # waits for stage 1. A partition that passed on this exact tree before records a marker
-  # cache (suite-pass-v1-<tree>-p<N>); the build lists only the partitions without one and is
-  # skipped when none remain, so a re-run or a label event on unchanged code tests nothing
-  # twice. The 2.8 GB archive itself is never cached.
-  rust-test-build:
-    name: workspace suite (build)
-    needs: [changes, tidy, clippy]
-    if: >-
-      needs.changes.outputs.code == 'true'
-      && (github.event_name != 'pull_request'
-      || github.event.pull_request.head.repo.fork
-      || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+  # suite-plan decides which thirds run. A partition that passed on this exact tree records a
+  # marker cache (suite-pass-v1-<tree>-p<N>), so a re-run or a label event on unchanged code tests
+  # nothing twice; with no partition left, the build archives no workspace tests at all.
+  suite-plan:
+    name: workspace suite (plan)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 5
     outputs:
       tree: ${{ steps.todo.outputs.tree }}
       partitions: ${{ steps.todo.outputs.partitions }}
-    # Full debug information across the test executables can fill the runner disk.
-    # Keep backtrace line numbers and the workspace's debug/overflow checks.
-    env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
 
-      - name: Tree
+      - name: Does this event run the suite?
         id: tree
-        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+        env:
+          RUN: >-
+            ${{ github.event_name != 'pull_request'
+            || github.event.pull_request.head.repo.fork
+            || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       - name: Passed partition 1?
         id: p1
+        if: steps.tree.outputs.run == 'true'
         uses: actions/cache/restore@v4
         with:
           path: suite-pass
@@ -595,6 +597,7 @@ jobs:
 
       - name: Passed partition 2?
         id: p2
+        if: steps.tree.outputs.run == 'true'
         uses: actions/cache/restore@v4
         with:
           path: suite-pass
@@ -603,6 +606,7 @@ jobs:
 
       - name: Passed partition 3?
         id: p3
+        if: steps.tree.outputs.run == 'true'
         uses: actions/cache/restore@v4
         with:
           path: suite-pass
@@ -612,74 +616,36 @@ jobs:
       - name: Partitions to run
         id: todo
         env:
+          RUN: ${{ steps.tree.outputs.run }}
           TREE: ${{ steps.tree.outputs.tree }}
           P1: ${{ steps.p1.outputs.cache-hit }}
           P2: ${{ steps.p2.outputs.cache-hit }}
           P3: ${{ steps.p3.outputs.cache-hit }}
         run: |
           todo=()
-          [ "$P1" = true ] || todo+=(1)
-          [ "$P2" = true ] || todo+=(2)
-          [ "$P3" = true ] || todo+=(3)
-          list=$(IFS=,; echo "[${todo[*]}]")
-          echo "tree=$TREE" >> "$GITHUB_OUTPUT"
-          echo "partitions=$list" >> "$GITHUB_OUTPUT"
-          if [ "${#todo[@]}" -eq 0 ]; then
-            echo "::notice::Every partition already passed on tree $TREE; nothing to build."
+          if [ "$RUN" = true ]; then
+            [ "$P1" = true ] || todo+=(1)
+            [ "$P2" = true ] || todo+=(2)
+            [ "$P3" = true ] || todo+=(3)
+            if [ "${#todo[@]}" -eq 0 ]; then
+              echo "::notice::Every partition already passed on tree $TREE."
+            fi
           fi
-
-      - name: Install Rust (stable)
-        if: steps.todo.outputs.partitions != '[]'
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
-      # cache-on-failure: one failing build step must not throw away the dependency build.
-      - uses: Swatinem/rust-cache@v2
-        if: steps.todo.outputs.partitions != '[]'
-        with:
-          key: rust-test-nextest
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
-
-      - uses: taiki-e/install-action@cargo-nextest
-        if: steps.todo.outputs.partitions != '[]'
-
-      - name: Build and archive the workspace tests
-        if: steps.todo.outputs.partitions != '[]'
-        run: |
-          df -h .
-          cargo nextest archive --workspace \
-            ${{ vars.UNLACE_WEB == 'true' && ' ' || '--exclude unlace-wasm' }} \
-            --archive-file nextest-archive.tar.zst
-          ls -la nextest-archive.tar.zst
-
-      - uses: actions/upload-artifact@v4
-        if: steps.todo.outputs.partitions != '[]'
-        with:
-          name: nextest-archive
-          path: nextest-archive.tar.zst
-          retention-days: 1
-          compression-level: 0
-
-      - name: Workspace build disk usage
-        if: always() && steps.todo.outputs.partitions != '[]'
-        run: |
-          df -h .
-          if [ -d target ]; then
-            du -sh target
-          fi
+          {
+            echo "tree=$TREE"
+            echo "partitions=$(IFS=,; echo "[${todo[*]}]")"
+          } >> "$GITHUB_OUTPUT"
 
   rust-test:
     name: cargo workspace suite (${{ matrix.partition }}/3)
-    needs: rust-test-build
-    if: needs.rust-test-build.outputs.partitions != '[]'
+    needs: [suite-plan, build]
+    if: needs.suite-plan.outputs.partitions != '[]'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        partition: ${{ fromJSON(needs.rust-test-build.outputs.partitions) }}
+        partition: ${{ fromJSON(needs.suite-plan.outputs.partitions) }}
     # The archive's binaries run from outside the checkout, so they cannot find the
     # repository root (fixtures, tests/datatests) or the specs from their own path.
     env:
@@ -708,13 +674,13 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: nextest-archive
+          name: workspace-tests
 
       # --extract-to . puts the binaries in target, the path the build job
       # compiled into every test that names a binary with env!("CARGO_BIN_EXE_...").
       - name: cargo nextest run (partition ${{ matrix.partition }}/3)
         run: |
-          cargo nextest run --archive-file nextest-archive.tar.zst \
+          cargo nextest run --archive-file workspace-tests.tar.zst \
             --workspace-remap . --extract-to . --profile ci --partition count:${{ matrix.partition }}/3
 
       - name: Record the pass
@@ -723,7 +689,7 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: suite-pass
-          key: suite-pass-v1-${{ needs.rust-test-build.outputs.tree }}-p${{ matrix.partition }}
+          key: suite-pass-v1-${{ needs.suite-plan.outputs.tree }}-p${{ matrix.partition }}
 
       # The inputs a failing round trip compiled and decompiled (scratch C, shared
       # objects, projects), for reproducing a failure that only the runner's
@@ -750,7 +716,7 @@ jobs:
   # request, the workspace suite on an internal one), whichever jobs this event ran.
   ci-ok:
     name: ci-ok
-    needs: [changes, tidy, clippy, docs, build, gates, semantic-gcc, oracle, rust-test-build, rust-test]
+    needs: [changes, tidy, clippy, docs, suite-plan, build, gates, semantic-gcc, oracle, rust-test]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5

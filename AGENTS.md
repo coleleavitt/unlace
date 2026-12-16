@@ -103,8 +103,8 @@ Before committing, run the gates in [`docs/dev-setup.md` § Gates](docs/dev-setu
 suite, so you are the nextest gate (or add the `full-ci` label).
 
 ## CI changes
-CI is staged (`changes`, `tidy`, `clippy`, then one release `build`, then the jobs that run its
-artifacts) and `ci-ok` is the aggregate check; `docs/dev-setup.md` § CI has the jobs and cache
+CI is staged (`changes`, `tidy`, `clippy`, then one `build` in the `ci` cargo profile, then the
+jobs that run its artifacts) and `ci-ok` is the aggregate check; `docs/dev-setup.md` § CI has the jobs and cache
 keys. Follow the `github-actions-pipeline` skill: build once and pass artifacts, content-keyed
 caches, skip by job-level path filter. A change under `.github/` must pass `actionlint` and get
 one green CI run on its PR before merge; that is the exception to "don't wait for CI". A new

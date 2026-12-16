@@ -1,0 +1,169 @@
+name: Build
+
+# Reusable: CI's one compile. It builds `unlace` and the test binaries in the `ci` cargo profile
+# (Cargo.toml: optimised, with debug assertions and overflow checks) and hands them to the jobs
+# that only run them (the gates, the semantic suite, the oracle, the workspace suite), so no other
+# job compiles the workspace.
+#
+# `unlace` and the gates' test archive are cached under the build's content key
+# (.github/source-key.sh): a re-run, a push whose build inputs match an earlier one, or a pull
+# request's oracle base that is an earlier main commit restores them and cargo never runs. The
+# workspace archive (several GB) is never cached; tests.yml skips the suite partitions that
+# already passed instead. Caches are branch-scoped: an entry main saves is visible to every pull
+# request, one a pull request saves only to that pull request.
+
+on:
+  workflow_call:
+    inputs:
+      tests:
+        description: also archive the test binaries the gates job runs (parity, unlace-ghidra)
+        type: boolean
+        default: false
+      workspace:
+        description: also archive every workspace test for the workspace suite
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: unlace (ci profile)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Content key
+        id: key
+        run: .github/source-key.sh >> "$GITHUB_OUTPUT"
+
+      # Bump the v2 in these keys (and the oracle's and docs job's in tests.yml) to discard every
+      # cached build.
+      - name: Restore the binary
+        id: bin
+        uses: actions/cache/restore@v4
+        with:
+          path: ci-build/bin
+          key: unlace-bin-v2-${{ steps.key.outputs.code }}-${{ steps.key.outputs.docs }}
+
+      - name: Restore the gates test archive
+        id: tests
+        if: inputs.tests
+        uses: actions/cache/restore@v4
+        with:
+          path: ci-build/tests
+          key: unlace-tests-v2-${{ steps.key.outputs.code }}-${{ steps.key.outputs.docs }}
+
+      - name: Decide
+        id: need
+        env:
+          BIN_HIT: ${{ steps.bin.outputs.cache-hit }}
+          TESTS_HIT: ${{ steps.tests.outputs.cache-hit }}
+          TESTS: ${{ inputs.tests }}
+          WORKSPACE: ${{ inputs.workspace }}
+        run: |
+          bin=$([ "$BIN_HIT" = true ] && echo false || echo true)
+          tests=$([ "$TESTS" = true ] && [ "$TESTS_HIT" != true ] && echo true || echo false)
+          build=$([ "$bin" = true ] || [ "$tests" = true ] || [ "$WORKSPACE" = true ] && echo true || echo false)
+          {
+            echo "bin=$bin"
+            echo "tests=$tests"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$build" = false ]; then
+            echo "::notice::Build inputs unchanged since a cached build; cargo does not run."
+          fi
+
+      - name: Install Rust (stable)
+        if: steps.need.outputs.build == 'true'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # One dependency cache (shared-key ci) for this build and the oracle's base fallback.
+      - uses: Swatinem/rust-cache@v2
+        if: steps.need.outputs.build == 'true'
+        with:
+          shared-key: ci
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - uses: taiki-e/install-action@cargo-nextest
+        if: steps.need.outputs.build == 'true'
+
+      # First, so the gates' archive and the binary below reuse its units rather than the reverse.
+      - name: Build and archive every workspace test
+        if: inputs.workspace
+        run: |
+          df -h .
+          cargo nextest archive --cargo-profile ci --workspace \
+            ${{ vars.UNLACE_WEB == 'true' && ' ' || '--exclude unlace-wasm' }} \
+            --archive-file workspace-tests.tar.zst
+          ls -la workspace-tests.tar.zst
+
+      - name: Build unlace
+        if: steps.need.outputs.build == 'true'
+        run: |
+          cargo build --profile ci -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli
+          mkdir -p ci-build/bin && cp target/ci/unlace ci-build/bin/unlace
+
+      - name: Cache the binary
+        if: steps.need.outputs.bin == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ci-build/bin
+          key: ${{ steps.bin.outputs.cache-primary-key }}
+
+      - name: Archive the gates' test binaries
+        if: steps.need.outputs.tests == 'true'
+        run: |
+          mkdir -p ci-build/tests
+          cargo nextest archive --cargo-profile ci -p unlace-harness -p unlace-ghidra \
+            --archive-file ci-build/tests/gates-tests.tar.zst
+          ls -la ci-build/tests/gates-tests.tar.zst
+
+      - name: Cache the gates test archive
+        if: steps.need.outputs.tests == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ci-build/tests
+          key: ${{ steps.tests.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unlace
+          path: ci-build/bin/unlace
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.tests
+        with:
+          name: gates-tests
+          path: ci-build/tests/gates-tests.tar.zst
+          retention-days: 3
+          compression-level: 0
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.workspace
+        with:
+          name: workspace-tests
+          path: workspace-tests.tar.zst
+          retention-days: 1
+          compression-level: 0
+
+      - name: Build disk usage
+        if: always() && steps.need.outputs.build == 'true'
+        run: |
+          df -h .
+          du -sh target 2>/dev/null || true

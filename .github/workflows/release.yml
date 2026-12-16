@@ -21,7 +21,7 @@ name: Release binaries
 # commit computes the same MAJOR.MINOR, the `version` job sees that tag already
 # exists, and build/specs/ghidra-ext/release all skip.
 #
-# It builds its own binaries rather than reusing build-release.yml's: one per target triple,
+# It builds its own binaries rather than reusing build.yml's: one per target triple,
 # with embed-specs and unlace-ghidra, and only by hand.
 
 # unlace: releases are cut by hand for now (no nightly schedule, no VERSION-push trigger).

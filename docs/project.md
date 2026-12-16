@@ -100,6 +100,8 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
   `--language-file`, `--define-function`, `--kassert`, `--decomp-dbg`, `--slice-query`, `--engine`,
   and Rust signature application.
 - `--no-cache` on `unlace decompile` neither reads nor writes it.
+- The SLEIGH specs ship with the build, so the build identity covers them; while editing a
+  `.slaspec` in place, pass `--no-cache`.
 
 ## The decompiled functions table
 

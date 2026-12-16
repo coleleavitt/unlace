@@ -371,3 +371,38 @@ fn export_c_refuses_a_non_c_run() {
         "{out:?}"
     );
 }
+
+/// A project file beside the binary routes `decompile` through the in-process cache path;
+/// that route must not seed function discovery before the by-name lookup (the seed
+/// truncates `__do_global_ctors_aux` on PPC64).
+#[test]
+fn a_project_file_does_not_change_a_by_name_decompile() {
+    let dir = scratch("ppc64");
+    let binary = dir.join("p");
+    std::fs::copy(common::fixture("plt_ppc64le"), &binary).unwrap();
+    let decompile = || {
+        let out = unlace()
+            .arg("decompile")
+            .arg(&binary)
+            .args(["__do_global_ctors_aux", "--mode", "reliable"])
+            .arg("--sleighpath")
+            .arg(common::repo_root().join("specs"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let without = decompile();
+    assert!(
+        unlace()
+            .args(["project", "init"])
+            .arg(&binary)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let with = decompile();
+    assert!(with.contains("while ("), "{with}");
+    assert_eq!(without, with);
+}

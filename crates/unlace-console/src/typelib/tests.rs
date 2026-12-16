@@ -281,6 +281,14 @@ fn the_builtin_library_reads_whole() {
             }
         }
         assert_eq!(unread, [] as [&str; 0], "other={other}");
+        let unread: Vec<&str> = lib
+            .types
+            .iter()
+            .filter(|(_, (held, _))| !other || *held != super::Other::Nothing)
+            .filter(|(name, _)| !reader.intern(name))
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(unread, [] as [&str; 0], "types, other={other}");
         for (name, (_, decl)) in &lib.types {
             let super::Decl::Record { size, .. } = decl else {
                 continue;
@@ -464,14 +472,21 @@ fn names_beyond_imports_take_one_agreed_name_per_address() {
         name: name.into(),
         by_signature,
     };
-    let names = super::names_beyond_imports(&[
-        m(0x10, "CreateFileW", false),
-        m(0x10, "sub_10", true),
-        m(0x20, "memcpy", true),
-        m(0x20, "memcpy", true),
-        m(0x30, "strlen", true),
-        m(0x30, "strnlen", true),
-    ]);
+    let names = super::names_beyond_imports(
+        &[
+            m(0x10, "CreateFileW", false),
+            m(0x10, "sub_10", true),
+            m(0x20, "memcpy", true),
+            m(0x20, "memcpy", true),
+            m(0x30, "strlen", true),
+            m(0x30, "strnlen", true),
+            m(0x40, "memset", true),
+            m(0x50, "open", false),
+            m(0x50, "open64", false),
+            m(0x50, "open", true),
+        ],
+        &[m(0x40, "bzero", true), m(0x60, "free", true)],
+    );
     assert_eq!(
         names,
         [
@@ -479,6 +494,39 @@ fn names_beyond_imports_take_one_agreed_name_per_address() {
             (0x20, "memcpy".to_string())
         ]
     );
+}
+
+/// An undefined tag keeps its keyword: `union u *` names a union.
+#[test]
+fn an_unknown_union_tag_is_a_union() {
+    let text = "typelib 1\ntarget a\nsource b\n\
+F f *\tint f(union never_u *, struct never_s *)\n";
+    let lib = Library::parse(text).unwrap();
+    let f = factory();
+    assert!(Reader::new(&lib, false, &f, ORG).prototype("f").is_some());
+    let u = f.find_by_name("never_u").unwrap().unwrap();
+    let s = f.find_by_name("never_s").unwrap().unwrap();
+    assert_eq!(u.get_metatype(), meta::TYPE_UNION);
+    assert_eq!(s.get_metatype(), meta::TYPE_STRUCT);
+}
+
+/// The read itself is bounded: a device states no length.
+#[test]
+fn a_capped_read_stops_at_its_limit() {
+    let zero = std::path::Path::new("/dev/zero");
+    if zero.exists() {
+        assert!(super::read_capped(zero, 1 << 10).unwrap().is_none());
+    }
+    let small = std::env::temp_dir().join(format!("unlace-typelib-cap-{}.ktl", std::process::id()));
+    std::fs::write(&small, SMALL).unwrap();
+    let read = super::read_capped(&small, SMALL.len() as u64).unwrap();
+    assert_eq!(read.as_deref(), Some(SMALL.as_bytes()));
+    assert!(
+        super::read_capped(&small, SMALL.len() as u64 - 1)
+            .unwrap()
+            .is_none()
+    );
+    std::fs::remove_file(&small).ok();
 }
 
 /// A list of library files is read in order, and `off` reads none.

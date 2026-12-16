@@ -150,14 +150,14 @@ fn header_files(path: &str) -> Result<Vec<PathBuf>, String> {
 
 fn read_header(file: &Path) -> Result<String, String> {
     let shown = file.display();
-    let meta = std::fs::metadata(file).map_err(|e| format!("--types {shown}: {e}"))?;
-    if meta.len() > MAX_HEADER_BYTES {
-        return Err(format!(
-            "--types {shown}: larger than {} MiB",
-            MAX_HEADER_BYTES >> 20
-        ));
-    }
-    let bytes = std::fs::read(file).map_err(|e| format!("--types {shown}: {e}"))?;
+    let bytes = crate::typelib::read_capped(file, MAX_HEADER_BYTES)
+        .map_err(|e| format!("--types {shown}: {e}"))?
+        .ok_or_else(|| {
+            format!(
+                "--types {shown}: larger than {} MiB",
+                MAX_HEADER_BYTES >> 20
+            )
+        })?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 

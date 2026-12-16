@@ -4817,8 +4817,9 @@ moves.
   else in the library is interned, so an image that imports `poll` gains
   `pollfd` and `nfds_t` and not the other 345 records. A type name the factory
   already holds is used as it is and never redefined, which is how a record from
-  debug information or a `libctypes` shell wins. A `struct` tag no entry defines
-  becomes a record of unknown members. A prototype that passes or returns a
+  debug information or a `libctypes` shell wins. A `struct` or `union` tag no
+  entry defines becomes a record (a struct or a union, as the tag says) of
+  unknown members. A prototype that passes or returns a
   `long double` by value is not offered, because the compiler models do not
   place one. A malformed library is refused with its line number, an entry
   that does not parse is skipped alone, and a member that does not fit where
@@ -4893,9 +4894,15 @@ moves.
   database, every library also declares a function the image defines when
   FLIRT, FID, `syscallwrappers` or a PDB named it and nothing declared it
   (`names_beyond_imports`): per address, the name the image's own metadata
-  states (a PDB) when every such name there agrees, else a signature name
-  (FLIRT, FID, `syscallwrappers`) when every signature name there agrees. An address that already
-  has a prototype, or is an import, is left alone.
+  states (a PDB) when every such name there agrees, else, when the metadata
+  names none there, a signature name (FLIRT, FID, `syscallwrappers`) when
+  every signature name there agrees, a name `fid strict` holds back
+  (`signature_vetoes`) taking part in that agreement as it does in the
+  engine's rename. Metadata names that disagree give none: the engine never
+  renames over a metadata name with a signature one. An address that already
+  has a prototype, or is an import, is left alone. Every library file (and a
+  `--types` header) is read through a bounded read, so a file that grows after
+  its size was checked, or a device that states no size, stops at the limit.
 
   *After load.* A `--types` header or an `--assert prototype` for the same
   function replaces the library's declaration. A header's definition of a

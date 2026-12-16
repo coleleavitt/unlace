@@ -157,8 +157,8 @@ fn a_sized_incomplete_struct_defines_its_storage() {
     );
 }
 
-/// A complete struct defines as its body — the text `structscore.py`'s layout
-/// parser reads out of the JSON.
+/// A complete struct defines as its body — the text `scripts/quality/typeshape.py`'s
+/// layout parser reads out of the JSON.
 #[test]
 fn a_complete_struct_defines_as_its_body() {
     let i4 = core(4, type_metatype::TYPE_INT, "int4");

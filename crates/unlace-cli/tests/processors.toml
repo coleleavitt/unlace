@@ -93,6 +93,14 @@ xtensa_hifi4_rt700 = """
 arcv2_list_sum = """
 0a220080e120c1070c704c4344424b7ae120c10778604c434442f30a31807860e07ee078
 """
+# ARCv2 zero-overhead loops, hand-encoded: mov.f lp_count,r0; lp 0xc (or lpnz 0xc);
+# add r1,r1,r2; mov r0,r1; j_s [blink].
+arcv2_lp = """
+0a2400f0e820200100218100 0a204000e07e
+"""
+arcv2_lpnz = """
+0a2400f0e820220100218100 0a204000e07e
+"""
 # ARCompact (ARC600/ARC700) j_s [blink] then nop_s: the 16-bit return and nop encodings.
 arcompact_return = """
 e07ee078
@@ -4079,6 +4087,36 @@ forbid = ["halt_baddata"]
 test = "arcv2_conditional_delayed_return_runs_its_slot"
 address = "0x0"
 expect = ["v2 = 0;", "return v2 + *v1;"]
+
+# An lp loop: the end instruction decrements lp_count and loops back.
+[[family]]
+name = "arcv2_lp"
+language = "ARC:LE:32:ARCv2"
+base = "0x0"
+image = "arcv2_lp"
+args = ["--addr"]
+forbid = ["halt_baddata", "lp_end"]
+
+[[family.function]]
+test = "arcv2_lp_loops_lp_count_times"
+address = "0x0"
+expect = ["a1 += a2;", "a0 -= 1;", "} while (a0);"]
+
+# A false lpnz branches to the loop end without setting LP_END, so arriving
+# there loops back only when LP_END already names it: the decrement and the
+# back-edge are guarded by that test, not run on the skip path.
+[[family]]
+name = "arcv2_lpnz"
+language = "ARC:LE:32:ARCv2"
+base = "0x0"
+image = "arcv2_lpnz"
+args = ["--addr"]
+forbid = ["halt_baddata"]
+
+[[family.function]]
+test = "arcv2_false_lpnz_does_not_run_the_loop_end"
+address = "0x0"
+expect = ["== 0xc) && (a0 = a0 + -1, a0)"]
 
 # ARCompact (ARC600/ARC700) little endian: a 16-bit j_s [blink] decompiles to a bare return.
 [[family]]

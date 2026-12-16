@@ -4567,12 +4567,17 @@ The zero-overhead loop is carried in the decode context. `lp end` records the
 address after itself in `lpstart` at address `end` and sets `lpend` there
 (`globalset`); it writes `lp_start` and `lp_end` and, in its conditional form,
 branches to `end` when the condition fails. The instruction decoded at `end`
-is prefixed with the hardware's test: `lp_count` is decremented and, while it
-is not zero, control branches directly to the loop start. The test is on the
-instruction at the loop end, not on the last body instruction, because the
-core compares the next program counter with `LP_END` however that address is
-reached. A counted loop therefore structures as a `do .. while` over
-`lp_count`. Languages without `lp` are unaffected.
+is prefixed with the hardware's test: when `lp_end` is that instruction's
+address, `lp_count` is decremented and, while it is not zero, control
+branches directly to the loop start. The test is on the instruction at the
+loop end, not on the last body instruction, because the core compares the
+next program counter with `LP_END` however that address is reached; and it
+reads `lp_end`, because a false `lpcc` branches to `end` without setting
+`LP_END`, so that arrival does not loop. A plain `lp` sets `lp_end` to the
+constant on every path to `end`, so the test folds and a counted loop
+structures as a `do .. while` over `lp_count`; after an `lpcc` the test stays
+on the skip path's incoming `lp_end`. Processor tests `arcv2_lp` and
+`arcv2_lpnz`. Languages without `lp` are unaffected.
 
 The compiler spec is the ARC ELF ABI: `r0`-`r7` carry arguments, `r0` (and
 `r1:r0`, `r0:r1` big-endian, for 64 bits) the result, `blink` the return

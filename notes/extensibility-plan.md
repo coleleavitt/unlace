@@ -75,7 +75,7 @@ in `docs/cli.md`. Gates: `docs/dev-setup.md` § Gates.
   and are not reachable through the `unlace` facade (`Decompiler` has no method for them);
   no CLI surface, no option.
 - **Ctree rewrites** run inside the printer (`PrintC::ctree_rewrite`) and are not hookable.
-- **`crates/unlace-plugin`**: a `UnlacePlugin` trait whose hooks return findings only
+- **`unlace-plugin`** (a crate since removed): a `UnlacePlugin` trait whose hooks return findings only
   (`on_function`, `on_binary`), gated by an existing option. Its README says the dynamic loader
   and the wasm sandbox were deliberately not ported: loading native code is a trust decision.
 - **Per-run options** turn existing passes on and off (`unlace catalog`, `--option`).

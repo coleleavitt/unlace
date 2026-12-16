@@ -51,7 +51,7 @@ codegraph query "SELECT caller, caller_file, line FROM calls WHERE callee = 'til
 5. **Swift value witness functions** (row 9, S-M). 5.6% of the functions in the measured iOS app are VWT entries without a name or prototype (apple note #4).
 6. **Static libc recognition shipped by default** (row 3, M). FID databases for static musl/glibc, so that static binaries name their libc without any IDA input.
 7. **`pdbtypes` default** (row 12, S). The code is done (#30), only the measurement is missing.
-8. **Struct synthesis defaults** (row 15, S). `structmerge`, `structheadless` and `fieldtype` are opt-in and have no `docs/features/<slug>/` record. Measure them with `scripts/quality` (`struct_field_f1`), then decide.
+8. **Struct synthesis defaults** (row 15, S). `structmerge`, `structheadless` and `fieldtype` are opt-in. Measure them with `scripts/quality` (`struct_field_f1`), then decide.
 9. **`dwarfglobaltypes` default** (row 13 neighbour, S). DWARF globals are named but not typed by default. Measure on the DecBench unstripped twins.
 10. **Bionic detection for `android_*` libraries** (part of row 1, S). Choose `android_arm64.til` over `gnulnx_arm64.til` when the dynamic section names `libc.so` with Bionic's `LIBC` version, which matters for every Android `.so` decompiled from an APK.
 

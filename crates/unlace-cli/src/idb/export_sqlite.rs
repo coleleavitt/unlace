@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use unlace_analysis::protos::til;
 use unlace_idb::{RecordErrors, Records, TypeInfo};
 
-use super::{c_identifier, local_til};
+use super::local_til;
 
 const SCHEMA: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
@@ -179,7 +179,7 @@ pub(crate) fn export(
     tx.execute_batch(SCHEMA).map_err(db_err)?;
     tx.execute_batch(TIL_SCHEMA).map_err(db_err)?;
     let mut errors = records.errors.clone();
-    write_all(&tx, &records, &mut errors).map_err(db_err)?;
+    write_all(&tx, &records).map_err(db_err)?;
     if let Some(dir) = pseudocode_dir {
         insert_pseudocode(&tx, dir, &mut errors)?;
     }
@@ -215,11 +215,7 @@ fn add_error(errors: &mut RecordErrors, table: &'static str, err: impl std::fmt:
     entry.0 += 1;
 }
 
-fn write_all(
-    tx: &Transaction,
-    r: &Records,
-    errors: &mut RecordErrors,
-) -> Result<(), rusqlite::Error> {
+fn write_all(tx: &Transaction, r: &Records) -> Result<(), rusqlite::Error> {
     {
         let mut stmt = tx.prepare("INSERT INTO meta (key, value) VALUES (?1, ?2)")?;
         for (key, value) in &r.meta {
@@ -239,13 +235,7 @@ fn write_all(
     )?;
     let prototype = |name: &str, info: &Option<TypeInfo>| {
         let info = info.as_ref()?;
-        til::declare_type_string(
-            &til,
-            &info.type_bytes,
-            &info.fields,
-            &c_identifier(name),
-            ptr_size,
-        )
+        til::declare_type_string(&til, &info.type_bytes, &info.fields, name, ptr_size)
     };
 
     {
@@ -355,17 +345,7 @@ fn write_all(
             "INSERT INTO exports (ea, name, forwarded, prototype) VALUES (?1, ?2, ?3, ?4)",
         )?;
         for x in &r.exports {
-            let decl = x.type_info.as_ref().and_then(|info| {
-                let decl = prototype(&x.name, &x.type_info);
-                if decl.is_none() && !info.type_bytes.is_empty() {
-                    add_error(
-                        errors,
-                        "exports.prototype",
-                        format!("{}: not rendered", x.name),
-                    );
-                }
-                decl
-            });
+            let decl = prototype(&x.name, &x.type_info);
             stmt.execute(params![ea(x.address), x.name, x.forwarded, decl])?;
         }
     }

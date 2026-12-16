@@ -36,6 +36,98 @@ fn reads_the_fixture() {
     assert!(db.errors.is_empty(), "{:?}", db.errors);
 }
 
+/// The fixture's rows as idb-rs's `idb-tools export-sqlite` (3ccdf96) writes them.
+#[test]
+fn records_match_idb_rs_export() {
+    let r = Records::open(FIXTURE).expect("the fixture reads");
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    assert_eq!(r.meta.len(), 18);
+    assert_eq!(r.segments.len(), 23);
+    assert_eq!(r.segment_strings.len(), 20);
+    assert_eq!(r.functions.len(), 209);
+    assert!(r.chunks.is_empty() && r.regvars.is_empty());
+    assert_eq!(r.names.len(), 321);
+    assert_eq!(r.comments.len(), 838);
+    assert_eq!(r.imports.len(), 71);
+    assert_eq!(r.exports.len(), 8);
+    assert_eq!(r.heads.len(), 7607);
+    assert_eq!(r.strings.len(), 156);
+    assert_eq!(r.xrefs.len(), 2490);
+    assert_eq!(r.netnodes().count(), 12112);
+    assert_eq!(r.netnodes().filter(|n| n.node.is_none()).count(), 807);
+
+    let import = r
+        .imports
+        .iter()
+        .find(|i| i.name == "getenv")
+        .expect("getenv");
+    assert_eq!(
+        (import.module.as_deref(), import.address),
+        (Some(""), 0x60bcf0)
+    );
+    assert_eq!(
+        r.exports
+            .iter()
+            .map(|e| (e.address, e.name.as_str()))
+            .take(2)
+            .collect::<Vec<_>>(),
+        [(0x401598, ".init_proc"), (0x402602, "start")]
+    );
+    let call = r
+        .xrefs
+        .iter()
+        .find(|x| x.from == 0x4015a8)
+        .expect("a call xref");
+    assert_eq!(
+        (call.to, call.kind, call.type_name, call.is_code, call.user),
+        (0x401850, 17, "call_near", true, false)
+    );
+    let s = &r.strings[0];
+    assert_eq!(
+        (s.address, s.len, s.width, s.layout, s.text.as_str()),
+        (
+            0x400238,
+            28,
+            1,
+            "TerminatedChar",
+            "/lib64/ld-linux-x86-64.so.2"
+        )
+    );
+    let head = r
+        .heads
+        .iter()
+        .find(|h| h.address == 0x400004)
+        .expect("a head");
+    assert_eq!(
+        (head.size, head.kind, head.data_type),
+        (1, "data", Some("Byte"))
+    );
+    let kinds = |k: &str| r.comments.iter().filter(|c| c.kind == k).count();
+    assert_eq!(
+        (kinds("regular"), kinds("repeatable"), kinds("anterior")),
+        (779, 35, 24)
+    );
+    let main = r
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("main"))
+        .expect("main");
+    assert!(main.type_info.is_some());
+}
+
+#[test]
+fn records_of_malformed_input_are_an_error_not_a_panic() {
+    let data = std::fs::read(FIXTURE).expect("the fixture");
+    for len in [0, 4, 64, 4096, data.len() / 2, data.len() - 1] {
+        let _ = Records::from_bytes(&data[..len.min(data.len())]);
+    }
+    let mut flipped = data.clone();
+    for i in (0..flipped.len()).step_by(499) {
+        flipped[i] ^= 0xa5;
+    }
+    let _ = Records::from_bytes(&flipped);
+}
+
 #[test]
 fn recognizes_the_magic() {
     assert!(Database::is_database(b"IDA1\0\0"));

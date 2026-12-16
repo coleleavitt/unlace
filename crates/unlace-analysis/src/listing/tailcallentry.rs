@@ -8,7 +8,7 @@
 //! same-function successor"). A routine reached only by a tail `B` is therefore
 //! absorbed into whichever function branched to it and never becomes a function
 //! of its own: on the ARM Cortex-M corpus that is 513 missed entries, 17.4% of
-//! the whole ARM entry-recall gap (`docs/features/arm-entry-granularity/`).
+//! the whole ARM entry-recall gap.
 //!
 //! # Why this is a post-walk pass and not a change to the walk
 //!
@@ -32,7 +32,7 @@
 //! The naive rule — split at every unconditional-branch target whose predecessor
 //! ends the flow — measures 39% precision and splits 55% of the time, because it
 //! cannot tell a tail call from a rotated loop head. Four guards, each measured
-//! on the corpus (`docs/features/tailcallentry/`), take that to 94.6% with zero
+//! on the corpus, take that to 94.6% with zero
 //! split bodies:
 //!
 //! 1. [`Guard::ImpurePredecessor`] — every predecessor of the target must be an

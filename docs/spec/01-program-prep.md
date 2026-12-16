@@ -3098,7 +3098,7 @@ funcsym stream:
   resolver-address map — so a tail `jmp` to a glibc math/mem/str dispatcher's stub
   is recovered as a `tailcalljump` to a discovered function instead of flowing into
   the stub and rendering `(*dat_...)(...)`; the FP-return-type recovery it unblocks
-  is a Ghidra-divergent follow-up (`docs/features/ifuncfpret/proposal.md`).
+  is a Ghidra-divergent follow-up.
   Two ABIs need special handling: PowerPC (ELFv2 `.plt` is a NOBITS data table, not
   decodable code; PPC32 uses its own secure-PLT stub shape), and **MIPS**, which
   has no PLT and no jump-slot relocations at all — its resolver walks the
@@ -5034,7 +5034,7 @@ moves.
   names: of its 147 entries, 128 name their parameters
   (`ReadFile(hFile, lpBuffer, nNumberOfBytesToRead, lpNumberOfBytesRead,
   lpOverlapped)`) and 37 the result, read from the mingw-w64 8.0.0 declarations, which carry the
-  SDK's names, by `docs/features/libcnames/gen_win32_names.py`; mingw-w64
+  SDK's names; mingw-w64
   leaves the OLE Automation `BSTR` family unnamed, and those six take the names
   the SDK documentation gives them. A result is named only where it is one kind
   of thing and the SDK names that thing as another entry point's parameter:
@@ -5316,8 +5316,7 @@ moves.
 
   Every offset, width and alignment in those tables was measured against the
   installed headers with `offsetof`/`sizeof`/`_Alignof`, not restated from
-  memory; the program and its output are recorded in
-  `docs/features/libctypes/glibc.md`.
+  memory.
 
   A name the operator declares by hand (`--define-function 0x…=fopen`) arrives
   long after load, with the image out of reach, so it cannot re-run that target
@@ -5353,7 +5352,7 @@ moves.
   to reach for when a pointee name is in question; the cost the default carries
   is in whose exported `.c` reads fields out of a shell its
   `.h` declares incomplete (the `.h` is unaffected). `glibc` is measured the same
-  way against `opaque`, and its own sweep is in `docs/features/libctypes/glibc.md`:
+  way against `opaque`:
   across twenty-six whole binaries it turns 792 `field_0x<hex>` accesses into 28
   and 2,946 piece reads into 2,429, and moves the stack declaration count by 10
   in 14,487. Four things that sweep is NOT evidence for are recorded there with

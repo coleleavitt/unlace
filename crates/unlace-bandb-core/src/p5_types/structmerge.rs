@@ -12,7 +12,7 @@
 //! name of its own and neither declaration is the record -- one has a hole where
 //! `flags` is and the other stops before `tail`.
 //!
-//! Measured on the eight layout builds (`docs/features/structmerge/recall.md`):
+//! Measured on the eight layout builds:
 //! 23 of the 77 ground-truth records unlace types at all are given more than one
 //! `struct_N`, and merging what the readers `structsynth` already accepts prove
 //! about one record is worth 1,451 correct fields against today's 817 -- while
@@ -72,7 +72,7 @@
 //! of a `Job` and a `Conn`, the one above out of one record), and 19 of the 63
 //! merges over sixteen coreutils/grep/diffutils/gzip/findutils builds clear the
 //! bar at exactly that floor (38 clear it at three claims, 6 at four).
-//! `docs/features/structmerge/default-on-evaluation.md` prices the class: 189 of
+//! The default-on evaluation prices the class: 189 of
 //! the 1,105 fields the merge adds over 177 builds are not DWARF fields, pooled
 //! precision 0.9330 -> 0.9312. That is why the option ships `off`.
 //!
@@ -82,8 +82,7 @@
 //! out of its reach, so a redo can settle on a weaker answer than the one it
 //! replaces. On e2fsprogs `e2fsck` -O0 three variables fall from a synthesized
 //! record to `void *` and two `char *` parameters become `unsigned long`, while
-//! one function gains a five-field record;
-//! `docs/features/structmerge/hunks.md` works the class, and
+//! one function gains a five-field record, and
 //! `--option protoorder lock`, which turns the sweep off, leaves not one
 //! variable on that binary changing type. A union the factory will not complete
 //! is not part of it: [`ledger::lookup_or_mint`] falls through to the reader's

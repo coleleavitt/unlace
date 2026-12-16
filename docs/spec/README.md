@@ -35,8 +35,7 @@ chapter is anchored to the code that implements it.
    provenance/history, never as the basis of a claim.
 3. **Provenance tags.** Untagged prose describes the Ghidra-derived port (the default
    lineage). Everything else is tagged inline at the section heading and per pass:
-   `(angr)`, `(ida)`, `(unlace)` — agreeing with `source_decompiler` in `phases.toml`
-   and `docs/features/*/record.json`. One sanctioned exception: a unlace-original
+   `(angr)`, `(ida)`, `(unlace)` — agreeing with `source_decompiler` in `phases.toml`. One sanctioned exception: a unlace-original
    implementation whose row records `ghidra-upstream` because an upstream *issue*
    (not upstream code) inspired it may be tagged `(unlace)` with the GH issue named.
 4. **Depth contract.** For each algorithm: (a) the decision rule for the simple case,

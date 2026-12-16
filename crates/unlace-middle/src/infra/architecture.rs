@@ -1355,8 +1355,7 @@ impl Architecture {
         // image produces no facts, so the gate is structurally inert there.
         // (unlace) Named libc/POSIX aggregate pointers in the prototype tables --
         // default-ON (`opaque`). Real-ELF analysis tier only, so the XML corpora
-        // cannot observe it; the evidence is the corpus sweep in
-        // docs/features/libctypes/record.json. The pass itself reads the
+        // cannot observe it; the evidence is a real-ELF corpus sweep. The pass itself reads the
         // load-time env bridge, which defaults on to match this.
         // and the layout value defaults to `opaque`: the field layouts are the
         // `glibc` value, which is opt-in.

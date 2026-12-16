@@ -2562,9 +2562,7 @@ through the translator-neutral `RegisterLookup::get_register_name` surface:
 standalone runs read SLEIGH's local register table, while Ghidra mode uses its
 existing `getRegisterName` host callback. The shared flow predicate must not
 downcast through `EngineTranslate::as_sleigh`, because Ghidra deliberately has
-no standalone SLEIGH engine. The backend-boundary failure and regression drive
-are recorded in
-[`docs/features/ghidra-v850-register-lookup/analysis.md`](../features/ghidra-v850-register-lookup/analysis.md).
+no standalone SLEIGH engine.
 
 **(unlace) Computed return-register jumps — `option returnbranch`, default on,
 `crates/unlace-lift/src/p2_lift/returnbranch.rs (computed_target)`.**

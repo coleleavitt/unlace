@@ -18,8 +18,7 @@
 //!
 //! Visible as: calls truncated at the register budget (x86-64: six arguments,
 //! i386: none at all), and — where a dropped argument was the sole consumer of a
-//! computation — deleted basic blocks.  `docs/features/callsite-stack-args/`
-//! carries the two decbench cases, the minimal witnesses and the corpus numbers.
+//! computation — deleted basic blocks.
 
 use std::rc::Rc;
 use unlace_base::address::{Address, RangeList};

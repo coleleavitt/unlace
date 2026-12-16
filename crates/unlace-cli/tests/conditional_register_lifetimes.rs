@@ -9,7 +9,6 @@ use std::process::Command;
 fn fixture() -> Vec<u8> {
     let mut obj = Object::new(BinaryFormat::Elf, Architecture::Arm, Endianness::Little);
     let text = obj.add_section(Vec::new(), b".text".to_vec(), SectionKind::Text);
-    // Assembled from docs/features/conditional-register-lifetimes/fixture.S.
     let words: &[u32] = &[
         0xe92d4010, 0xe1a04000, 0xeb000008, 0xe3500000, 0x15941004, 0x15d10000, 0x13500000,
         0x0a000001, 0xe5910004, 0xe8bd8010, 0xe3a00000, 0xe8bd8010, 0xe3500000, 0x15900000,

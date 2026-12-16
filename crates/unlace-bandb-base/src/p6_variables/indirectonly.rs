@@ -7,7 +7,7 @@
 //! `indirectonly` remains off by default. The flag can permit a speculative
 //! merge that fabricates a store when an escaped frame slot is the copy's
 //! source. Destination-side merges can be sound, but this pass does not
-//! distinguish those cases. See `docs/features/indirectonly/counterexample.md`.
+//! distinguish those cases.
 
 use std::collections::HashSet;
 

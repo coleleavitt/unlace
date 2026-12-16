@@ -86,15 +86,14 @@
 //! is no machine-readable declaration to reduce. `fgetc_unlocked` and `fmemopen`
 //! were rejected on evidence instead — zero call sites across the 524 stripped
 //! O0+O2 decbench ELFs, where every name kept here has at least 17 (`rewind` 117,
-//! `__uflow` 77, `fgetc` 57; the census is in `docs/features/libctypes/`).
+//! `__uflow` 77, `fgetc` 57).
 //!
 //! ## The second round, and the one table that matches a DEFINED name
 //!
 //! The names above were chosen from the headers. A second round was chosen from
 //! the corpus's ground truth instead — which pointer-to-named-struct variables
 //! the debug twins hold, and which libc slot each one could be reached from —
-//! and added seven aggregates and sixty-six slots
-//! (`docs/features/libcstructs/`). One of them needed a channel that did not
+//! and added seven aggregates and sixty-six slots. One of them needed a channel that did not
 //! exist: [`LIBC_DEFINED_NAMED`], matched against a name the image DEFINES,
 //! because gnulib links its obstack in and the linker exports it from the
 //! program itself — and obstack is the widest aggregate in that ground truth
@@ -149,7 +148,7 @@ pub(super) fn enabled() -> bool {
 
 /// A named aggregate the table may point at: its bare DWARF spelling and its
 /// glibc x86-64 ABI width and alignment (`sizeof`/`_Alignof`, measured with the
-/// platform headers — see `docs/features/libctypes/analysis.md`).
+/// platform headers).
 ///
 /// `DIR` is the one true opaque: glibc publishes no layout for it at all, so it
 /// takes width 1 — a non-zero width, which is the only property the pointer
@@ -1109,8 +1108,7 @@ pub(super) const LIBC_EXT_NAMED: &[(&str, Sig)] = &[
     // ---- the second round of names, mined from the corpus's own DWARF ----
     //
     // Everything below is NEW to both shipped tables, so `libctypes off` is
-    // still the shipped behaviour exactly. Ranked and selected in
-    // `docs/features/libcstructs/analysis.md`: each row either names a pointee
+    // still the shipped behaviour exactly. Each row either names a pointee
     // that ground truth in the measured corpus actually spells, or is the sole
     // stream/record slot of a name that one of those rows needs.
     //
@@ -1697,7 +1695,7 @@ pub(super) const LIBC_EXT_NAMED: &[(&str, Sig)] = &[
 /// `.dynsym` and nowhere else says what its first argument is. obstack is the
 /// single widest aggregate in the measured ground truth after `FILE`: 431
 /// pointer variables, 371 of them inside a function that calls one of these
-/// five directly (`docs/features/libcstructs/analysis.md`).
+/// five directly.
 ///
 /// ## The size slots are the reason there are two tables
 ///

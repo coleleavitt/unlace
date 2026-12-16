@@ -74,7 +74,7 @@ web() {
   node integrations/web/test/decompile-replay.mjs || ok=1
   [ -n "$made" ] && rm -f "$rel"
   if rustup target list --installed 2>/dev/null | grep -qx wasm32-wasip1; then
-    bash integrations/web/build.sh >/dev/null && for t in worker worker-errors dev-viz decompile-worker; do node "integrations/web/test/$t.mjs" || ok=1; done
+    bash integrations/web/build.sh >/dev/null && for t in worker worker-errors decompile-worker; do node "integrations/web/test/$t.mjs" || ok=1; done
   else echo "web worker build skipped: wasm32-wasip1 not installed for $RUSTUP_TOOLCHAIN"; fi
   return $ok
 }

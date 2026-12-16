@@ -21,10 +21,6 @@ __pycache__/
 # Rewritten patch left by tools/sync_upstream.py (dry runs / failed applies)
 .unlace_sync.patch
 
-# Generated codebase-observatory pages + data (docs/observatory.md).
-# Root-anchored: scripts/observatory/ is the generator source and IS committed.
-/observatory/
-
 # Coverage / editor leftovers
 *.gcov
 *.gcno

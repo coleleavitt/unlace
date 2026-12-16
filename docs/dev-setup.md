@@ -223,8 +223,7 @@ prints all of them; `--corpus` keeps the files whose corpus name contains the te
 
 Other one-liners: `cargo test --release -p unlace-ghidra -- --include-ignored` (the ghidra-mode
 differential harness with its heavier breadth test), `bash scripts/version.sh` (the version CI
-tags with), `PYTHONPATH=. python3 -m scripts.observatory.generate --out observatory --unlace
-target/release/unlace` and `bash scripts/coverage.sh` (docs/observatory.md).
+tags with).
 
 ### Determinism
 

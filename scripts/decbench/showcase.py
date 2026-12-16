@@ -263,7 +263,7 @@ def verify_bundle(d: Path, timeout: int = 900) -> dict:
     The recorded pane came from decbench's unlace 0.1.0 run, so before a sample
     ships the page must still be what unlace prints *today*. Re-runs
 
-        unlace decomp_all <stripped binary> --addr <0xVMA>
+        unlace decompile-all <stripped binary> --addr <0xVMA>
 
     — the same whole-binary, load-once surface decbench's backend drives
     (``decbench/decompilers/raw/unlace_raw.py``), Listing tier on by default, which
@@ -291,7 +291,7 @@ def verify_bundle(d: Path, timeout: int = 900) -> dict:
         return out | {"status": "unlace-failed", "identical": False,
                       "detail": (proc.stderr or "").strip()[-400:]}
 
-    # strip the `// Function: <name> @ <addr>` header the whole-binary engine prints
+    # strip the `// Function: <name> @ <addr>` header decompile-all prints
     fresh = re.sub(r"^//\s*Function:.*\n", "", proc.stdout.strip()).strip()
     placeholder = _defined_name(fresh)
     if placeholder and placeholder != meta["function"]:

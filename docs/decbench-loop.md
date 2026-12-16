@@ -76,8 +76,7 @@ Decisions baked in:
 2. **Mode presets did not exist when the benchmark ran — and the scored column is
    `aggressive`, not `reliable`.** This file said the opposite until round 4 checked the
    backend: `decbench/decompilers/raw/unlace_raw.py`'s `_build_command` builds
-   `unlace decompile-all <bin> --json --max-fn-seconds 120` (a build after `decompile-all`
-   was removed exits 2 on that; the backend must call `decomp_all`), appends `--mode` **only** when
+   `unlace decomp_all <bin> --json --max-fn-seconds 120`, appends `--mode` **only** when
    `DECBENCH_UNLACE_MODE` is set (it is not), and appends `--option` only from
    `config.extra_options`, which is empty. There is no injected `option listing on`
    anywhere in it. So the benchmark ran `--mode auto`, which picks from the input's byte

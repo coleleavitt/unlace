@@ -558,7 +558,16 @@ impl<'a> EfiTypes<'a> {
         self.open.borrow_mut().remove(name);
         let (out, size, align) = laid?;
         if !shell.is_incomplete() {
-            return (shell.get_size() == size).then_some(shell);
+            // An existing definition is reused only when every member sits at
+            // the same offset with the same size as the table's layout.
+            let same = shell.get_size() == size
+                && shell.num_depend() as usize == out.len()
+                && out.iter().enumerate().all(|(i, f)| {
+                    shell.get_field(i as i32).is_some_and(|g| {
+                        g.offset == f.offset && g.field_type.get_size() == f.field_type.get_size()
+                    })
+                });
+            return same.then_some(shell);
         }
         self.types
             .set_fields_struct_raw(&shell, out, Vec::new(), size, align, 0)

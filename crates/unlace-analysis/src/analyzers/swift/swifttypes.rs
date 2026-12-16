@@ -726,12 +726,9 @@ impl<'a> Types<'a> {
                 }
                 let arg = inner.child(1)?.first()?;
                 let t = self.unlace_type(arg, hint, depth + 1)?;
-                let nil_is_zero = t.get_metatype() == type_metatype::TYPE_PTR
-                    || matches!(t.get_name(), "Swift.String" | "swift.closure")
-                    || t.get_name().starts_with("Swift.Array<")
-                    || t.get_name().starts_with("Swift.Dictionary<")
-                    || t.get_name().starts_with("Swift.Set<");
-                if nil_is_zero {
+                // `nil` lives in a spare bit pattern of the payload (a null
+                // pointer, a Bool past 1, ...), so the optional is the payload.
+                if has_spare_bits(&t, 0) {
                     return (t.get_size() as u32 <= hint).then_some(t);
                 }
                 // A payload with no spare bit (an integer, a double, a
@@ -753,10 +750,12 @@ impl<'a> Types<'a> {
                     .tf
                     .get_base_named(1, type_metatype::TYPE_UINT, "uint1")
                     .ok()?;
-                self.interned_struct(
+                let align = t.get_alignment().max(1);
+                self.interned_struct_aligned(
                     &full,
                     &[(0, "value", t), (payload as i32, "is_nil", tag)],
                     (payload + 1) as i32,
+                    align,
                 )
             }
             Kind::BoundGenericStructure => {
@@ -814,10 +813,9 @@ impl<'a> Types<'a> {
                     let t = self.unlace_type(ty, hint, depth + 1)?;
                     let size = t.get_size() as u32;
                     let a = match t.get_metatype() {
-                        type_metatype::TYPE_STRUCT => 8.min(size.max(1)),
-                        _ => size.max(1),
-                    }
-                    .min(8);
+                        type_metatype::TYPE_STRUCT => (t.get_alignment().max(1) as u32).min(16),
+                        _ => size.max(1).min(8),
+                    };
                     let off = end.div_ceil(a) * a;
                     fields.push((off as i32, format!("_{i}"), t));
                     end = off + size;
@@ -887,6 +885,16 @@ impl<'a> Types<'a> {
         fields: &[(i32, &str, Rc<Datatype>)],
         size: i32,
     ) -> Option<Rc<Datatype>> {
+        self.interned_struct_aligned(name, fields, size, 8)
+    }
+
+    fn interned_struct_aligned(
+        &self,
+        name: &str,
+        fields: &[(i32, &str, Rc<Datatype>)],
+        size: i32,
+        align: i32,
+    ) -> Option<Rc<Datatype>> {
         if let Some(t) = self.tf.find_by_name(name).ok().flatten() {
             return Some(t);
         }
@@ -897,7 +905,7 @@ impl<'a> Types<'a> {
             .map(|(i, (off, n, t))| TypeField::new(i as i32, *off, n.to_string(), Rc::clone(t)))
             .collect();
         self.tf
-            .set_fields_struct_raw(&shell, fields, Vec::new(), size, 8, 0)
+            .set_fields_struct_raw(&shell, fields, Vec::new(), size, align, 0)
             .ok()
     }
 
@@ -1288,6 +1296,19 @@ impl<'a> Types<'a> {
             return None;
         }
         self.tf.get_type_pointer(self.ptr_size, st, 1).ok()
+    }
+}
+
+/// Whether a value of `t` leaves bit patterns unused that Swift's `Optional`
+/// spends on `nil` (extra inhabitants): a pointer, a Bool, or a struct with
+/// such a field anywhere inside it.
+fn has_spare_bits(t: &Datatype, depth: usize) -> bool {
+    match t.get_metatype() {
+        type_metatype::TYPE_PTR | type_metatype::TYPE_BOOL => true,
+        type_metatype::TYPE_STRUCT if depth < MAX_NESTING => (0..t.num_depend())
+            .filter_map(|i| t.get_depend(i))
+            .any(|f| has_spare_bits(&f, depth + 1)),
+        _ => false,
     }
 }
 

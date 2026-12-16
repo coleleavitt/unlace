@@ -51,6 +51,20 @@ fn target(file: &object::File, bytes: &[u8]) -> Option<(&'static str, bool)> {
         .then(|| ("linux x86_64", section(".note.ABI-tag").is_some()))
     };
     let Some(dynstr) = section(".dynstr") else {
+        // A dynamically linked image without a section table still names its
+        // libraries and loader in `PT_DYNAMIC` and `PT_INTERP`.
+        if let Some((needed, interp)) = crate::loader::elf_dynseg::needed_and_interp(bytes) {
+            if needed.iter().any(|n| n == b"libc.so.6") {
+                return Some(("linux x86_64", true));
+            }
+            let musl_loader = interp.is_some_and(|s| s.windows(8).any(|w| w == b"/ld-musl"));
+            if musl_loader || needed.iter().any(|n| n.starts_with(b"libc.musl-")) {
+                return Some(("linux x86_64", false));
+            }
+            if !needed.is_empty() {
+                return None;
+            }
+        }
         return static_linux();
     };
     let mut names = dynstr.split(|b| *b == 0);

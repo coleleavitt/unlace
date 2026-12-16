@@ -185,3 +185,20 @@ fn repeated_local_names_are_suffixed() {
     assert_eq!(n.unique("i"), "i_1");
     assert_eq!(n.unique("j"), "j");
 }
+
+#[test]
+fn an_image_named_by_a_bare_file_name_looks_in_the_current_directory() {
+    use std::path::Path;
+    assert_eq!(sibling_dir(Path::new("app.exe")), Path::new("."));
+    assert_eq!(sibling_dir(Path::new("bin/app.exe")), Path::new("bin"));
+}
+
+#[test]
+fn a_sibling_longer_than_the_limit_is_not_read() {
+    let path = std::env::temp_dir().join(format!("unlace-pdbsibling-{}", std::process::id()));
+    std::fs::write(&path, [7u8; 10]).unwrap();
+    assert_eq!(read_bounded(&path, 10).map(|b| b.len()), Some(10));
+    assert_eq!(read_bounded(&path, 9), None);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(read_bounded(&std::env::temp_dir(), 10), None);
+}

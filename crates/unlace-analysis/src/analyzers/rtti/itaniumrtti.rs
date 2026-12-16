@@ -177,6 +177,27 @@ pub(super) struct TypeInfo {
     size: u64,
 }
 
+#[cfg(test)]
+impl TypeInfo {
+    /// A typeinfo with only the fields the vtable passes read.
+    pub(super) fn for_test(
+        addr: u64,
+        demangled: &str,
+        bases: Vec<(u64, i64)>,
+        virtual_bases: Vec<(u64, i64)>,
+    ) -> Self {
+        TypeInfo {
+            addr,
+            name_addr: 0,
+            class: demangled.to_string(),
+            demangled: demangled.to_string(),
+            bases,
+            virtual_bases,
+            size: 0,
+        }
+    }
+}
+
 /// A recovered sub-vtable: one polymorphic base subobject's slice of a `_ZTV<C>`
 /// object.
 #[derive(Clone, Debug)]

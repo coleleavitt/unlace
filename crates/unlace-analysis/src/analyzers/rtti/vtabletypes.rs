@@ -85,8 +85,7 @@ fn facts(rec: &Recovery, names: &HashMap<u64, String>) -> VtableFacts {
     let mut slot_ranges: Vec<(u64, u64)> = rec
         .subs
         .iter()
-        .filter(|s| !s.slots.is_empty())
-        .map(|s| (s.first_slot, s.first_slot + s.slots.len() as u64 * ptr - 1))
+        .flat_map(|s| filled_runs(s.first_slot, &s.slots, ptr))
         .collect();
     slot_ranges.sort_unstable();
     slot_ranges.dedup();
@@ -179,14 +178,41 @@ fn facts(rec: &Recovery, names: &HashMap<u64, String>) -> VtableFacts {
     }
 }
 
+/// The `[first, last]` byte ranges of a sub-vtable's filled slots. A `None`
+/// slot is one the dynamic loader fills (an imported method): its file bytes
+/// are not the target, so it is left out of the foldable words.
+fn filled_runs(first_slot: u64, slots: &[Option<u64>], ptr: u64) -> Vec<(u64, u64)> {
+    let mut out = Vec::new();
+    let mut run: Option<u64> = None;
+    for (i, slot) in slots.iter().chain([&None]).enumerate() {
+        let at = first_slot + i as u64 * ptr;
+        match (slot, run) {
+            (Some(_), None) => run = Some(at),
+            (None, Some(start)) => {
+                out.push((start, at - 1));
+                run = None;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Every transitive base of `addr` with its displacement in the object.
-/// Cycle-safe (a malformed image could point a base back at its derived class).
+/// `addr`'s own base list already holds every virtual base at its place in
+/// `addr` ([`super::itaniumrtti`] resolves them per most-derived class), so a
+/// base's virtual edges, whose displacements hold for that base alone, are not
+/// followed. Cycle-safe (a malformed image could point a base back at its
+/// derived class).
 fn subobjects(addr: u64, by_addr: &HashMap<u64, &TypeInfo>) -> Vec<(u64, i64)> {
     let mut out: Vec<(u64, i64)> = Vec::new();
     let mut stack = vec![(addr, 0i64)];
     while let Some((cur, at)) = stack.pop() {
         let Some(t) = by_addr.get(&cur) else { continue };
         for &(base, disp) in &t.bases {
+            if cur != addr && t.virtual_bases.iter().any(|&(v, _)| v == base) {
+                continue;
+            }
             let sub = (base, at + disp);
             if base != addr && !out.contains(&sub) && out.len() < 4096 {
                 out.push(sub);

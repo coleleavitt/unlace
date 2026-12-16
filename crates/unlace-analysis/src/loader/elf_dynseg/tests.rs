@@ -108,6 +108,84 @@ fn oversized_relocation_table_size_is_bounded() {
     );
 }
 
+/// A sectionless little-endian ELF64 mapped 1:1 at 0: one `PT_LOAD` over the
+/// whole file, `PT_INTERP`, and `PT_DYNAMIC` with `tags`. Its relocation table
+/// at 0x400 names `foo` then `bar`, each entry `relaent` bytes long; the
+/// symbols are at 0x300 and the strings at 0x380.
+fn synthetic(relaent: u64, tags: &[(u64, u64)]) -> Vec<u8> {
+    let mut b = vec![0u8; 0x600];
+    b[..4].copy_from_slice(b"\x7fELF");
+    b[4] = 2;
+    b[5] = 1;
+    b[0x20..0x28].copy_from_slice(&64u64.to_le_bytes());
+    b[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+    b[0x38..0x3a].copy_from_slice(&3u16.to_le_bytes());
+    let len = b.len() as u64;
+    for (i, (p_type, off, size)) in [(1u32, 0u64, len), (3, 0x200, 0x20), (2, 0x500, 0x100)]
+        .into_iter()
+        .enumerate()
+    {
+        let ph = 64 + i * 56;
+        b[ph..ph + 4].copy_from_slice(&p_type.to_le_bytes());
+        for (at, v) in [(8, off), (0x10, off), (0x20, size)] {
+            b[ph + at..ph + at + 8].copy_from_slice(&v.to_le_bytes());
+        }
+    }
+    b[0x200..0x21c].copy_from_slice(b"/lib64/ld-linux-x86-64.so.2\0");
+    b[0x380..0x396].copy_from_slice(b"\0foo\0bar\0libc.so.6\0\0\0\0");
+    for (sym, name) in [(1usize, 1u32), (2, 5)] {
+        b[0x300 + 24 * sym..0x300 + 24 * sym + 4].copy_from_slice(&name.to_le_bytes());
+    }
+    for (i, (slot, sym)) in [(0x1000u64, 1u64), (0x1008, 2)].into_iter().enumerate() {
+        let at = 0x400 + i * relaent as usize;
+        b[at..at + 8].copy_from_slice(&slot.to_le_bytes());
+        b[at + 8..at + 16].copy_from_slice(&(sym << 32 | 6).to_le_bytes());
+    }
+    for (i, &(tag, val)) in tags.iter().enumerate() {
+        let at = 0x500 + 16 * i;
+        b[at..at + 8].copy_from_slice(&tag.to_le_bytes());
+        b[at + 8..at + 16].copy_from_slice(&val.to_le_bytes());
+    }
+    b
+}
+
+fn rela_tags(relaent: Option<u64>) -> Vec<(u64, u64)> {
+    let mut tags = vec![
+        (DT_SYMTAB, 0x300),
+        (DT_STRTAB, 0x380),
+        (DT_SYMENT, 24),
+        (DT_RELA, 0x400),
+        (DT_RELASZ, 2 * relaent.unwrap_or(24)),
+        (DT_NEEDED, 9),
+    ];
+    tags.extend(relaent.map(|ent| (DT_RELAENT, ent)));
+    tags
+}
+
+#[test]
+fn relocation_entries_stride_by_the_stated_entry_size() {
+    let names = |relaent: Option<u64>| {
+        let bytes = synthetic(relaent.unwrap_or(24), &rela_tags(relaent));
+        let imports = dynamic_imports(&bytes).unwrap();
+        let mut names: Vec<(u64, Vec<u8>)> = imports.got_to_name.into_iter().collect();
+        names.sort();
+        names
+    };
+    let expected = vec![(0x1000, b"foo".to_vec()), (0x1008, b"bar".to_vec())];
+    assert_eq!(names(None), expected);
+    assert_eq!(names(Some(32)), expected);
+    assert!(names(Some(16)).is_empty());
+}
+
+#[test]
+fn needed_libraries_and_interpreter_come_from_the_program_headers() {
+    let bytes = synthetic(24, &rela_tags(None));
+    let (needed, interp) = needed_and_interp(&bytes).unwrap();
+    assert_eq!(needed, [b"libc.so.6".to_vec()]);
+    assert_eq!(interp.as_deref(), Some(&b"/lib64/ld-linux-x86-64.so.2"[..]));
+    assert!(needed_and_interp(&fixture("noshdr_x86_64")).is_none());
+}
+
 /// A non-ELF input is not this module's business and is refused up front.
 #[test]
 fn non_elf_is_refused() {

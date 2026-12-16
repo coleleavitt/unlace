@@ -34,6 +34,26 @@ fn efi_tables_have_spec_offsets() {
 }
 
 #[test]
+fn a_same_sized_table_with_other_members_is_not_reused() {
+    use unlace_decomp::dtype::{TypeFactory, TypeField, type_metatype};
+    let factory = make_factory(8);
+    let byte = factory.get_base(1, type_metatype::TYPE_UINT).unwrap();
+    let blob = factory.get_type_array(136, byte).unwrap();
+    let shell = factory.get_type_struct("EFI_RUNTIME_SERVICES").unwrap();
+    factory
+        .set_fields_struct_raw(
+            &shell,
+            vec![TypeField::new(0, 0, "blob", blob)],
+            Vec::new(),
+            136,
+            1,
+            0,
+        )
+        .unwrap();
+    assert!(types::EfiTypes::build(&factory, 8).is_none());
+}
+
+#[test]
 fn every_generated_interface_builds() {
     for ptr in [8, 4] {
         let factory = make_factory(ptr);

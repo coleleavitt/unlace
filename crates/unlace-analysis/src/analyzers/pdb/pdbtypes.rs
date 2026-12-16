@@ -125,10 +125,7 @@ fn unify_outputs(ctx: &AnalysisCtx, out: &mut AnalysisOutput) {
     let Some(image) = ctx.image_path else {
         return;
     };
-    let Some(dir) = image.parent() else {
-        return;
-    };
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = std::fs::read_dir(sibling_dir(image)) else {
         return;
     };
     let mut siblings: Vec<std::path::PathBuf> = entries
@@ -148,27 +145,24 @@ fn unify_outputs(ctx: &AnalysisCtx, out: &mut AnalysisOutput) {
     let word_size = ctx.arch.data_org().1;
     let mut structs: Vec<Rc<Datatype>> = Vec::new();
     for path in &siblings {
-        let Ok(meta) = std::fs::metadata(path) else {
+        let Some(bytes) = read_bounded(path, MAX_SIBLING_BYTES) else {
             continue;
         };
-        if !meta.is_file() || meta.len() > MAX_SIBLING_BYTES {
-            continue;
-        }
-        let Ok(bytes) = std::fs::read(path) else {
-            continue;
-        };
-        let Some(cv) = super::codeview::extract_codeview(&bytes) else {
-            continue;
-        };
-        let candidates = super::locate::pdb_candidates(Some(path.as_path()), &cv);
-        let Some(mut pdb) = super::open_fingerprint_matched(&candidates, &cv) else {
-            continue;
-        };
-        let Ok(info) = pdb.type_information() else {
-            continue;
-        };
-        let mut tpi = TpiMapper::new(&info, ctx.arch.types(), word_size);
-        structs.extend(tpi.complete_structs());
+        // A sibling whose PDB panics the parser is skipped on its own; the
+        // image's facts are already collected.
+        structs.extend(super::guarded("pdbunify", || {
+            let Some(cv) = super::codeview::extract_codeview(&bytes) else {
+                return Vec::new();
+            };
+            let candidates = super::locate::pdb_candidates(Some(path.as_path()), &cv);
+            let Some(mut pdb) = super::open_fingerprint_matched(&candidates, &cv) else {
+                return Vec::new();
+            };
+            let Ok(info) = pdb.type_information() else {
+                return Vec::new();
+            };
+            TpiMapper::new(&info, ctx.arch.types(), word_size).complete_structs()
+        }));
     }
     let canon = pdbshape::canonical_shape_names(structs.iter().map(|ty| &**ty));
     if canon.is_empty() {
@@ -192,6 +186,29 @@ fn unify_outputs(ctx: &AnalysisCtx, out: &mut AnalysisOutput) {
             *ty = pdbshape::rename_struct_shapes(ty, &canon);
         }
     }
+}
+
+/// The directory the image's siblings are in: its parent, or the current
+/// directory for an image named by a bare file name.
+fn sibling_dir(image: &std::path::Path) -> &std::path::Path {
+    image
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."))
+}
+
+/// The bytes of the regular file `path`, `None` when it is longer than `max`.
+/// The limit is applied while reading, so a file that grows after it is
+/// opened cannot make the read exceed it.
+fn read_bounded(path: &std::path::Path, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(max + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= max).then_some(bytes)
 }
 
 /// Which x86 family the image is, for the register table and frame math.

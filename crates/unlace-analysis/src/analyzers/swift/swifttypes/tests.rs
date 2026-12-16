@@ -140,6 +140,36 @@ fn nested_optionals_stop_at_the_nesting_bound() {
     })
 }
 
+fn layout_of(types: &Types, mangled: &str) -> Option<Rc<Datatype>> {
+    let node = demangle_swift_type(mangled.as_bytes(), &|_, _, _| None).expect("parses");
+    types.unlace_type(&node, u32::MAX, 0)
+}
+
+#[test]
+fn optionals_use_spare_bits_or_a_tag_at_the_payload_alignment() {
+    with_types(|types| {
+        let int32 = layout_of(types, "s5Int32VSg").unwrap();
+        assert_eq!((int32.get_size(), int32.get_alignment()), (5, 4));
+        let byte = layout_of(types, "s5UInt8VSg").unwrap();
+        assert_eq!((byte.get_size(), byte.get_alignment()), (2, 1));
+        assert_eq!(layout_of(types, "SbSg").unwrap().get_size(), 1);
+        let pixel = layout_of(types, "7typefix5PixelV").unwrap();
+        let optional = layout_of(types, "7typefix5PixelVSg").unwrap();
+        assert_eq!(optional.get_name(), pixel.get_name());
+        let storage = layout_of(types, "s15ContiguousArrayVySiGSg").unwrap();
+        assert_eq!(storage.get_size(), 8);
+    })
+}
+
+#[test]
+fn tuple_elements_take_their_type_alignment() {
+    with_types(|types| {
+        let tuple = layout_of(types, "s5UInt8V_s5UInt8VSgt").unwrap();
+        let second = tuple.get_field(1).unwrap();
+        assert_eq!((second.offset, tuple.get_size()), (1, 3));
+    })
+}
+
 /// A protocol witness of a class gets the address of the reference, except
 /// under a class-bound protocol, which is passed the reference itself; a
 /// struct's witness always gets the address of the value.

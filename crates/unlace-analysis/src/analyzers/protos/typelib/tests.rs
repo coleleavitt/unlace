@@ -21,6 +21,26 @@ fn only_an_x86_64_elf_naming_its_c_library_is_a_target() {
     assert_eq!(any_target(&file), "elf mips");
 }
 
+/// The same images with the section table stripped (`e_shoff`, `e_shnum` and
+/// `e_shstrndx` zeroed) name their C library through the program headers.
+#[test]
+fn a_dynamic_image_without_sections_is_a_target_by_its_dynamic_segment() {
+    for (name, glibc) in [
+        ("libctypes_glibc_x86_64", true),
+        ("typelib_musl_x86_64", false),
+    ] {
+        let mut bytes = fixture(name);
+        bytes[0x28..0x30].fill(0);
+        bytes[0x3c..0x40].fill(0);
+        let file = object::File::parse(&*bytes).unwrap();
+        assert_eq!(
+            target(&file, &bytes),
+            Some(("linux x86_64", glibc)),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn a_static_linux_image_is_glibc_by_its_abi_tag_and_musl_without_one() {
     let netstruct = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

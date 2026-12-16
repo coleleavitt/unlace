@@ -224,16 +224,21 @@ impl FlowEnvironment for ArchFlowEnv {
         crate::calleenoreturn::is_no_return(self.arch(), entry)
             || crate::spsolve::callee_never_returns(self.arch(), entry)
     }
+    // The cache `objcresolve` filled is read only while the option is on.
     fn query_call_retarget(&self, callsite: &Address) -> Option<Address> {
-        let imp = *self
-            .arch()
-            .unlace_objc_retargets
-            .get(&callsite.get_offset())?;
+        let arch = self.arch();
+        if !arch.unlace_options.get::<crate::objcrettype::ObjcResolve>().0 {
+            return None;
+        }
+        let imp = *arch.unlace_objc_retargets.get(&callsite.get_offset())?;
         Some(Address::new(Rc::clone(callsite.get_space()?), imp))
     }
     fn query_call_site_pieces(&self, callsite: &Address) -> Option<crate::fspec::PrototypePieces> {
-        self.arch()
-            .unlace_objc_site_pieces
+        let arch = self.arch();
+        if !arch.unlace_options.get::<crate::objcrettype::ObjcResolve>().0 {
+            return None;
+        }
+        arch.unlace_objc_site_pieces
             .get(&callsite.get_offset())
             .cloned()
     }

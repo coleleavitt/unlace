@@ -681,6 +681,11 @@ pub fn printed_instance_key(
     let number = library_number(fd, name);
     let name = number.as_deref().unwrap_or(name);
     match resolve_target(fd, name, None, maxduplicates, arch)?.0 {
+        // The key is storage and defining instruction; a local only its dynamic
+        // hash tells apart could resolve to another one after the rebuild.
+        LocalTarget::Printed(target) if target.dynamic_hash.is_some() => Err(format!(
+            "map needs a local its storage identifies, and {name} is told apart only by its dynamic hash"
+        )),
         LocalTarget::Printed(target) => Ok((target.addr, target.usepoint)),
         LocalTarget::Symbol(_) => Err(format!(
             "map needs a printed local, and {name} is a bound symbol"

@@ -522,7 +522,12 @@ fn overlay_bytes(prog: &mut ConsoleProgram, vma: u64, data: &[u8]) -> Result<(),
 pub fn apply_program_scoped(prog: &mut ConsoleProgram) {
     let _load = prog.arch().load_scope();
     let directives = prog.assertions().to_vec();
-    for (i, directive) in directives.iter().enumerate() {
+    // Function declarations first: a directive that names a function (`noreturn
+    // die`) may come before the `function <addr>=die` that declares it.
+    let mut order: Vec<usize> = (0..directives.len()).collect();
+    order.sort_by_key(|&i| !matches!(directives[i].body, Body::Function { .. }));
+    for i in order {
+        let directive = &directives[i];
         // A QUALIFIED `param`/`return` is a statement about the named function's
         // prototype and holds whether or not this run decompiles it, so it is
         // applied here rather than waiting for a selection that may never name

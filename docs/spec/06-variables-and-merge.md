@@ -4756,7 +4756,7 @@ before flipping the option on by default.
 Two `--assert` directives override the merge decision for one named variable. Both key the instance, not the printed name, so they survive the rebuild that a second decompile makes.
 
 - `split <addr> <storage>` (console `split local`) names the instance of `<storage>` defined or used at `<addr>`. The merge refuses to join that instance with another variable through the same isolated-variable test an isolated local uses (`isolated::split_holds`). Nothing else about the variable changes.
-- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction. The next decompile forces the first onto the second before the adjacent merge (`mapmerge::apply`). `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
+- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction (a parameter's input by the use point before the entry; a local only its dynamic hash tells apart is refused). The next decompile forces the first onto the second, which stays, before the adjacent merge (`mapmerge::apply`), in the order the directives were given. `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
 
 A `split` or `map` that matches no instance is reported as a console warning (`stablenames::directive_report`) after the decompile, since it changed nothing. A run shows whether each one fires on a real binary.
 

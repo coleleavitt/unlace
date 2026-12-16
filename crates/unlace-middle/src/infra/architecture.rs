@@ -444,6 +444,9 @@ pub struct Architecture {
     /// FACT, not an option: written once at `load file` and the thing `option
     /// pebnames auto` tests.  The XML `<binaryimage>` bootstrap never sets it.
     pub image_windows_user: bool,
+    /// (unlace) The loaded image is a PE (`MZ` header with a `PE\0\0` signature),
+    /// whatever compiler spec its language fell back to.
+    pub image_pe: bool,
     /// (unlace) Did the loader identify the image as a program for an operating
     /// system's user space (an ELF with a program interpreter, a dynamic section
     /// naming a shared object, an ABI-tag note, or a Linux/BSD `EI_OSABI`)?  A
@@ -1169,6 +1172,7 @@ impl Architecture {
 
             dwarf_reg_locals: std::collections::BTreeMap::new(),
             image_windows_user: false, // (unlace) a load-time fact; set by the console's `load file`
+            image_pe: false,
 
             unlace_objc_retargets: Default::default(),
             unlace_objc_site_pieces: Default::default(),

@@ -736,6 +736,8 @@ pub fn retain_in_image(out: &mut AnalysisOutput, view: &RebasedView) {
     out.go_chanrecv2 = out.go_chanrecv2.filter(|&addr| keep(addr));
     out.go_pointer_methods.retain(|&addr, _| keep(addr));
     out.data_objects.retain(|d| keep(d.addr));
+    out.dwarf_typed_globals.retain(|d| keep(d.addr));
+    out.typed_data.retain(|d| keep(d.addr));
     out.entries.retain(|&a| keep(a));
     out.fde_bodies.retain(keep_range);
     out.pdb_bodies.retain(keep_range);

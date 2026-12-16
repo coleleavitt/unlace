@@ -224,3 +224,26 @@ fn linked_image_is_untouched() {
         "a linked ELF is not rebased"
     );
 }
+
+#[test]
+fn typed_globals_outside_the_image_are_dropped() {
+    use crate::pass::{AnalysisOutput, TypedDataFact};
+    use unlace_decomp::dtype::{Datatype, type_metatype};
+    let view = RebasedView {
+        bytes: Vec::new(),
+        ranges: vec![(0x1000, 0x2000)],
+    };
+    let ty = std::rc::Rc::new(Datatype::new(4, type_metatype::TYPE_INT));
+    let fact = |addr| TypedDataFact {
+        addr,
+        name: format!("g_{addr:x}"),
+        type_: std::rc::Rc::clone(&ty),
+    };
+    let mut out = AnalysisOutput::default();
+    out.dwarf_typed_globals = vec![fact(0x1800), fact(0x9000)];
+    out.typed_data = vec![fact(0x1010), fact(0x8000)];
+    retain_in_image(&mut out, &view);
+    assert_eq!(out.dwarf_typed_globals.len(), 1);
+    assert_eq!(out.dwarf_typed_globals[0].addr, 0x1800);
+    assert_eq!(out.typed_data.len(), 1);
+}

@@ -49,6 +49,68 @@ const ATTRIB_SCOPEIDBYNAME: AttributeId = AttributeId::new("scopeidbyname", 64);
 /// Marshaling attribute `label` (C++ `ATTRIB_LABEL`).
 const ATTRIB_LABEL: AttributeId = AttributeId::new("label", 131);
 
+/// Register every element and attribute the `<db>` decoder reads, so a save
+/// state parsed through `registry` resolves them by name. A name the registry
+/// already resolves keeps its id.
+pub fn register_ids(registry: &mut unlace_base::marshal::IdRegistry) {
+    for e in [
+        &ELEM_DB,
+        &ELEM_COLLISION,
+        &ELEM_RANGEEQUALSSYMBOLS,
+        &ELEM_SCOPE,
+        &ELEM_PARENT,
+        &ELEM_SYMBOLLIST,
+        &ELEM_MAPSYM,
+        &ELEM_HOLE,
+        &ELEM_HASH,
+        &ELEM_LABELSYM,
+        &ELEM_LOCALDB,
+        &ELEM_PROTOTYPE,
+        &ELEM_FUNCTIONSHELL,
+        &ELEM_EQUATESYMBOL,
+        &ELEM_EXTERNREFSYMBOL,
+        &ELEM_FACETSYMBOL,
+        &ELEM_FUNCTION,
+        &ELEM_JUMPTABLELIST,
+        &ELEM_OVERRIDE,
+        &ELEM_RANGELIST,
+        &ELEM_SYMBOL,
+    ] {
+        if registry.find_element(e.get_name(), 0) == unlace_base::marshal::ELEM_UNKNOWN.get_id() {
+            registry.register_element(e);
+        }
+    }
+    for a in [
+        &ATTRIB_CAT,
+        &ATTRIB_FORMAT,
+        &ATTRIB_HIDDENRETPARM,
+        &ATTRIB_ID,
+        &ATTRIB_INDEX,
+        &ATTRIB_INDIRECTSTORAGE,
+        &ATTRIB_INLINE,
+        &ATTRIB_LABEL,
+        &ATTRIB_LOCK,
+        &ATTRIB_MAIN,
+        &ATTRIB_MERGE,
+        &ATTRIB_NAME,
+        &ATTRIB_NAMELOCK,
+        &ATTRIB_NOCODE,
+        &ATTRIB_NORETURN,
+        &ATTRIB_READONLY,
+        &ATTRIB_SCOPEIDBYNAME,
+        &ATTRIB_SIZE,
+        &ATTRIB_THISPTR,
+        &ATTRIB_TYPELOCK,
+        &ATTRIB_VOLATILE,
+    ] {
+        if registry.find_attribute(a.get_name(), 0)
+            == unlace_base::marshal::ATTRIB_UNKNOWN.get_id()
+        {
+            registry.register_attribute(a);
+        }
+    }
+}
+
 /// A function's restored local symbols (see the module doc).
 #[derive(Debug, Clone)]
 pub struct RestoredLocals {

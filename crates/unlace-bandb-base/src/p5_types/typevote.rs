@@ -130,9 +130,39 @@ fn trace_on() -> bool {
 }
 
 thread_local! {
-    /// The run-wide ledger of ambiguous votes (one per decompiler thread).
-    pub(crate) static VOTE_RECORDS: std::cell::RefCell<Vec<VoteRecord>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    /// The ledger of ambiguous votes (one per decompiler thread), for the
+    /// [`KEPT_FUNCTIONS`] most recently typed functions.
+    pub(crate) static VOTE_RECORDS: std::cell::RefCell<VoteLedger> =
+        std::cell::RefCell::new(VoteLedger::default());
+}
+
+/// How many functions' votes the ledger keeps: a long-lived worker decompiles
+/// without end, and only a function being printed reads its own.
+const KEPT_FUNCTIONS: usize = 64;
+
+/// The last vote on each `(function, high)`, for the most recent functions.
+#[derive(Default)]
+pub(crate) struct VoteLedger {
+    records: std::collections::BTreeMap<(u64, u32), VoteRecord>,
+    order: std::collections::VecDeque<u64>,
+}
+
+impl VoteLedger {
+    pub(crate) fn push(&mut self, rec: VoteRecord) {
+        if !self.order.contains(&rec.func) {
+            self.order.push_back(rec.func);
+            while self.order.len() > KEPT_FUNCTIONS {
+                if let Some(old) = self.order.pop_front() {
+                    self.records.retain(|k, _| k.0 != old);
+                }
+            }
+        }
+        self.records.insert((rec.func, rec.high), rec);
+    }
+
+    fn last(&self, func: u64, high: u32) -> Option<&VoteRecord> {
+        self.records.get(&(func, high))
+    }
 }
 
 /// One ambiguous vote: the function and high variable it types, its width in
@@ -170,12 +200,7 @@ fn trace_witness(rec: &VoteRecord) {
 /// declaration under `typewitness`.
 pub fn witness_text(func: u64, high: u32) -> Option<String> {
     VOTE_RECORDS.with(|records| {
-        records
-            .borrow()
-            .iter()
-            .rev()
-            .find(|rec| rec.func == func && rec.high == high)
-            .map(|rec| {
+        records.borrow().last(func, high).map(|rec| {
                 let w = &rec.witness;
                 let float = typewitness::float_value(w.value, w.width_bits / 8)
                     .map_or_else(|| String::from("n/a"), |f| format!("{f:e}"));
@@ -387,5 +412,28 @@ mod witness_text_tests {
         assert!(text.ends_with("chose Float over Signed */"));
         assert_eq!(witness_text(0x1000, 8), None);
         assert_eq!(witness_text(0x2000, 7), None);
+    }
+
+    #[test]
+    fn the_ledger_keeps_only_the_most_recent_functions() {
+        let mut ledger = VoteLedger::default();
+        let rec = |func| VoteRecord {
+            func,
+            high: 1,
+            size: 4,
+            witness: Counterexample {
+                value: 1,
+                width_bits: 32,
+                chosen: Reading::Float,
+                rejected: Reading::Signed,
+            },
+        };
+        for func in 0..(KEPT_FUNCTIONS as u64 + 10) {
+            ledger.push(rec(func));
+            ledger.push(rec(func));
+        }
+        assert_eq!(ledger.records.len(), KEPT_FUNCTIONS);
+        assert!(ledger.last(0, 1).is_none());
+        assert!(ledger.last(KEPT_FUNCTIONS as u64 + 9, 1).is_some());
     }
 }

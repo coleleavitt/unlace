@@ -1277,3 +1277,32 @@ fn stage_xml(stem: &str) -> std::path::PathBuf {
     std::fs::write(&path, xml).expect("write the stage test as XML");
     path
 }
+
+/// A `noreturn` may name a function a later `function` directive declares.
+#[test]
+fn a_noreturn_before_the_declaration_it_names_is_applied() {
+    let mut prog = load();
+    let addr = prog
+        .resolve_entry(&EntrySelector::Name("rejected".into()))
+        .expect("fauxware has a `rejected`")
+        .addr
+        .get_offset();
+    prog.set_assertions(vec![
+        directive(
+            "noreturn give_up",
+            Body::NoReturn {
+                func: "give_up".into(),
+            },
+        ),
+        directive(
+            &format!("function 0x{addr:x}=give_up"),
+            Body::Function {
+                start: addr,
+                end: None,
+                name: Some("give_up".into()),
+            },
+        ),
+    ]);
+    assertions::apply_program_scoped(&mut prog);
+    all_applied(&prog.assertion_outcomes());
+}

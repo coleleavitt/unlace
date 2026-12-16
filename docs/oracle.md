@@ -82,8 +82,9 @@ The `oracle` job in `.github/workflows/tests.yml` builds the base (the merge bas
 the parent of a push) and this commit, builds the corpus, scores both and runs the gate. It
 needs no IDA, so it runs on every PR, forks included.
 
-On pushes to `main` and manual runs, with the IDA secrets set, the job also downloads the IDA install from the private `coleleavitt/ida-ci-assets` release
-(`ida-9.5-local`, the local install packed with tar+zstd, sha256 pinned in the workflow),
+On pushes to `main` and manual runs, with the IDA secrets set, the job also clones the IDA install
+from the private `coleleavitt/ida-ci-assets` repository (`ida-9.5-local/`: the local install packed
+with tar+zstd in 90 MB parts, sha256 pinned in the workflow) with a read-only deploy key,
 writes the licence and `ida.reg` from secrets, decompiles the corpus with Hex-Rays and
 appends the unlace-vs-IDA table to the job summary. It never runs on a pull request: a PR's
 workflow and scripts are the PR author's code, and that code could read the secrets. IDA is
@@ -96,11 +97,11 @@ since it would drop its functions from both runs.
 
 | Secret | Holds |
 |---|---|
-| `IDA_ASSETS_TOKEN` | a fine-grained token with read access to `coleleavitt/ida-ci-assets` contents |
+| `IDA_ASSETS_SSH_KEY` | the private half of `coleleavitt/ida-ci-assets`'s read-only deploy key |
 | `IDA_LICENSE` | `~/.idapro/idapro.hexlic` |
 | `IDA_REG` | `~/.idapro/ida.reg`, base64 (it records the accepted licence terms batch mode needs) |
 
 To refresh the IDA install: pack `~/.local/share/ida/9.5` with
-`tar -I 'zstd -T0 -10' -cf ida-9.5-local.tar.zst 9.5`, upload it to the release with
-`gh release upload ida-9.5-local -R coleleavitt/ida-ci-assets --clobber`, and update
-`IDA_ASSET_SHA256` in the workflow.
+`tar -I 'zstd -T0 -10' -cf ida-9.5-local.tar.zst 9.5`, replace `ida-9.5-local/part-*` in
+`coleleavitt/ida-ci-assets` with `split -b 90M -d -a 2 ida-9.5-local.tar.zst part-`, update
+`ida-9.5-local/SHA256`, and update `IDA_ASSET_SHA256` in the workflow.

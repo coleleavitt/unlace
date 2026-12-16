@@ -330,15 +330,16 @@ jobs:
   # The gate needs no IDA. On pushes to main and manual runs (never on a pull request's code,
   # which could read the secrets), Hex-Rays decompiles the same corpus and the job summary
   # compares unlace with it.
-  # IDA is downloaded fresh each run from the private ida-ci-assets release and deleted at
-  # the end: it never enters a cache or an artifact, and no Hex-Rays output is uploaded.
+  # IDA is cloned fresh each run from the private ida-ci-assets repository (read-only deploy
+  # key) and deleted at the end: it never enters a cache or an artifact, and no Hex-Rays output
+  # is uploaded.
   oracle:
     name: oracle (quality gate vs base, IDA comparison)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
       IDA_ASSET_SHA256: 87cd29d00ee3289b9da4ecd189e1ea4ffede5ed0c611f609cd54042c1e769e6f
-      HAVE_IDA: ${{ github.event_name != 'pull_request' && secrets.IDA_ASSETS_TOKEN != '' && secrets.IDA_LICENSE != '' && secrets.IDA_REG != '' }}
+      HAVE_IDA: ${{ github.event_name != 'pull_request' && secrets.IDA_ASSETS_SSH_KEY != '' && secrets.IDA_LICENSE != '' && secrets.IDA_REG != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -400,14 +401,23 @@ jobs:
           python3 -m scripts.oracle diff --db oracle.sqlite base head \
             --markdown "$GITHUB_STEP_SUMMARY" --json oracle-gate.json
 
-      - name: Install IDA (private asset; never cached)
+      - name: Fetch IDA (private repository; never cached)
+        if: always() && env.HAVE_IDA == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: coleleavitt/ida-ci-assets
+          ssh-key: ${{ secrets.IDA_ASSETS_SSH_KEY }}
+          persist-credentials: false
+          path: .ida-assets
+
+      - name: Install IDA
         if: always() && env.HAVE_IDA == 'true'
         env:
-          GH_TOKEN: ${{ secrets.IDA_ASSETS_TOKEN }}
           IDA_LICENSE: ${{ secrets.IDA_LICENSE }}
           IDA_REG: ${{ secrets.IDA_REG }}
         run: |
-          gh release download ida-9.5-local -R coleleavitt/ida-ci-assets -p '*.tar.zst' -D "$RUNNER_TEMP"
+          cat .ida-assets/ida-9.5-local/part-* > "$RUNNER_TEMP/ida-9.5-local.tar.zst"
+          rm -rf .ida-assets
           echo "$IDA_ASSET_SHA256  $RUNNER_TEMP/ida-9.5-local.tar.zst" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/ida" ~/.idapro
           tar -I zstd -xf "$RUNNER_TEMP/ida-9.5-local.tar.zst" -C "$RUNNER_TEMP/ida"
@@ -415,7 +425,7 @@ jobs:
           printf '%s' "$IDA_LICENSE" > ~/.idapro/idapro.hexlic
           printf '%s' "$IDA_REG" | base64 -d > ~/.idapro/ida.reg
           python3 -m venv "$RUNNER_TEMP/idavenv"
-          "$RUNNER_TEMP/idavenv/bin/pip" install --quiet pyelftools "$RUNNER_TEMP"/ida/9.5/idalib/python/idapro-*.whl
+          "$RUNNER_TEMP/idavenv/bin/pip" install --quiet "$RUNNER_TEMP"/ida/9.5/idalib/python/idapro-*.whl
           "$RUNNER_TEMP/idavenv/bin/python" "$RUNNER_TEMP/ida/9.5/idalib/python/py-activate-idalib.py" \
             -d "$RUNNER_TEMP/ida/9.5"
 
@@ -437,7 +447,7 @@ jobs:
 
       - name: Remove IDA
         if: always()
-        run: rm -rf "$RUNNER_TEMP/ida" "$RUNNER_TEMP/idavenv" "$RUNNER_TEMP/ida-out" ~/.idapro
+        run: rm -rf .ida-assets "$RUNNER_TEMP/ida" "$RUNNER_TEMP/idavenv" "$RUNNER_TEMP/ida-out" ~/.idapro
 
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('oracle-gate.json') != ''

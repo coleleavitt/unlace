@@ -313,9 +313,14 @@ Four front-ends drive one engine assembly:
   in-process surfaces' message and exit code rather than the C. A refused
   `option` line is read the same way and reported ahead of it (`option_failure`,
   below).
-- (unlace) **`unlace decomp_all` / `unlace functions`**
+- (unlace) **`unlace project analyze` / `unlace decomp_all` / `unlace functions`**
   (`crates/unlace-cli/src/decompile_all.rs (run, decompile_all)`) — the
-  whole-binary, machine-readable surface: load and analyze **once** in-process
+  whole-binary, machine-readable surface. `project analyze` is the public entry:
+  it stores each function in the project file's `decompiled` table and records
+  the run in `decompiled_runs` (a whole-binary run replaces its result set, a
+  narrowed one tops it up; `docs/project.md`), and `project export --c` reads the
+  latest run back. `decomp_all` is the hidden one-shot entry the `--jobs` workers,
+  tests and scripts use. The engine behind both: load and analyze **once** in-process
   (`bootstrap_from_object` → options → `commit_pending_analysis`, i.e. the
   `load file` + `read symbols` seam inlined,
   `crates/unlace-cli/src/decompile_all.rs (load_program)`), then loop

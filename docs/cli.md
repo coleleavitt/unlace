@@ -1938,12 +1938,13 @@ peripheral at one of those addresses replaces the built-in block.
 `decompile-all` was removed; it exits 2 with a pointer to what replaced it. The whole-binary
 engine now has two entry points. `unlace project analyze <binary>` runs it and stores every
 function in the project file, which `unlace project export` reads back; this is the surface to
-use, and a rerun only decompiles what the file does not already hold. `unlace decomp_all` runs
-the same engine as a one-shot that prints to stdout and stores nothing: it is what the `--jobs`
-workers, the tests and the scripts drive, and it is the only way to get the whole-binary `--json`
-document, because the project file stores a function's C text but not the rest of a JSON record
-(variables, storage, tokens, the C syntax tree). Everything below that says `decomp_all`
-describes the engine, and every one of its options and selection flags works on both entry points.
+use, and a rerun only decompiles what the file does not already hold. `project analyze --json`
+stores the run and also prints the whole-binary document (the project file keeps each function's C
+text, not the rest of a JSON record: variables, storage, tokens, the C syntax tree). `unlace
+decomp_all` is a hidden subcommand that runs the same engine as a one-shot, printing to stdout and
+storing nothing; the `--jobs` workers, the tests and the scripts drive it. Everything below that
+says `decomp_all` describes the engine, and every one of its options and selection flags works on
+both entry points.
 
 ```bash
 unlace project analyze ./a.out                           # decompile everything into ./a.out.unlace
@@ -1952,9 +1953,9 @@ unlace project export ./a.out.unlace --c -o out.c        # the stored C, one fil
 unlace project export ./a.out.unlace --c --function main # one stored function
 unlace project query ./a.out.unlace 'select name, address from decompiled'
 unlace functions ./a.out --summary --json                # where do I start?  (~1 KB)
-unlace decomp_all ./a.out --json                      # every CODE-backed function
-unlace decomp_all ./a.out --functions main,parse --json
-unlace decomp_all ./module.o --addr .text+0x660 --json
+unlace project analyze ./a.out --json                    # every CODE-backed function, stored too
+unlace project analyze ./a.out --functions main,parse --json
+unlace project analyze ./module.o --addr .text+0x660 --json
 unlace functions ./a.out --json                          # full callable-symbol inventory
 unlace functions ./a.out --sort size --limit 10          # the ten biggest functions
 unlace functions ./big.bin --json --jobs 16              # the same answer, 16 decode lanes

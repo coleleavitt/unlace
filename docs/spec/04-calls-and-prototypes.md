@@ -2443,7 +2443,7 @@ classified:
   use, bounded, instead of recursing until the native stack overflows. The
   revisit walks nothing the first visit does not, so the answer is unchanged.
 
-  *(unlace decomp_all watchdog)* Every `ancestor_op_use` step and every step
+  *(unlace decompile-all watchdog)* Every `ancestor_op_use` step and every step
   of an `only_op_use` walk also probes the drive's budget through
   `crates/unlace-middle/src/substrate/budget.rs (budget_probe)`;
   once it is spent the walks answer *not a parameter* at once, and

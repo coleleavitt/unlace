@@ -405,7 +405,7 @@ forbids a forced merge, the machinery edits the data flow until it doesn't:
    boundary and keeps the partially merged state — the failure mode is a
    residual un-fused marker op, not a dead function.
 
-*(unlace decomp_all watchdog)* Each merge pass is one action, and the action
+*(unlace decompile-all watchdog)* Each merge pass is one action, and the action
 loop probes a budgeted drive's deadline only between actions; on a function
 with millions of Varnodes one merge pass runs for minutes (`ActionMergeRequired`
 took 470 s of the 804 s serde-hkx's 174 KB deserializer at `0x1406491d0` needed,

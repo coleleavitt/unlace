@@ -401,7 +401,7 @@ impl Project {
             }
         }
         if let RunScope::Whole(selected) = scope {
-            let keep: std::collections::HashSet<u64> = selected
+            let keep: std::collections::BTreeSet<u64> = selected
                 .iter()
                 .copied()
                 .chain(rows.iter().map(|r| r.byte_address))

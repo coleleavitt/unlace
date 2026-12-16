@@ -251,7 +251,7 @@ and the chapter-08 structurer treats a failed identification as non-fatal (it
 structures the `sblocks` topology without region guidance, and the
 loop-refinement data is simply absent).
 
-*(unlace decomp_all watchdog)* One identification runs inside a single
+*(unlace decompile-all watchdog)* One identification runs inside a single
 structuring action, which the action loop cannot interrupt, and on a big
 function's CFG it can still run long (before the step-2 ordering above,
 CPython 3.11's `_PyEval_EvalFrameDefault`, 62 KB, spent about 440 s in the

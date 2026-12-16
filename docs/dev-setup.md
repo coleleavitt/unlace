@@ -154,7 +154,7 @@ Each gate is one command, run from the repository root on dev binaries:
 ```bash
 cargo fmt --all --check                                  # rustfmt (2024 style, rustfmt.toml)
 cargo build -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli
-cargo test -p unlace-harness --test parity               # datatests + stages vs their baselines
+cargo test -p unlace-harness --test parity               # smoke: datatests + stages run without errors
 python3 tools/check_spec.py                              # docs/spec anchors, phase-folder ownership
 PYTHONPATH=. python3 -m unittest discover -s scripts/tests -p 'test_*.py'   # Python tooling, test layout, layering
 PYTHONPATH=. python3 -m scripts.repipe.clitests          # tests/cli acceptance probes
@@ -166,21 +166,28 @@ cargo clippy -p unlace-cli -p unlace-base -p unlace-num --no-deps -- -D warnings
 cargo nextest run --workspace --exclude unlace-wasm --profile ci   # the workspace suite
 ```
 
+For a change to what unlace prints, two more gates judge the output (both also run in CI):
+the semantic compile-and-run rows (`tools/semantic/README.md`) and the oracle
+(`docs/oracle.md`: `python3 -m scripts.oracle diff <base> <head>` over the quality corpus).
+
 Run the workspace suite with cargo-nextest, not `cargo test --workspace`: `cargo test` runs the
 test binaries one after another, so the slowest test of each binary holds up every later binary
 (unlace-console alone: 110 s against 69 s under nextest on a 24-core host). nextest schedules every
 test of every binary at once. For one library's unit tests either runner is fine.
 
-The parity target (`crates/unlace-harness/tests/parity.rs`) holds two tests:
-`datatests_match_the_baseline` runs `tests/datatests` against `docs/baseline.json` (PARITY OK,
-675/675 assertions) and `stage_tests_pass` runs every `tests/stages` file, requiring each assertion to pass
-(the stage corpus has no baseline file). Each runs its corpus in-process through the harness's datatest
-runner and passes only on PARITY OK; on a failure the message lists the failing assertions,
-the file errors and the regressed keys. Filter with a name (`cargo test -p unlace-harness
---test parity datatests`). The corpora need the compiled `.sla` files in `specs/`. Re-record a
-baseline only for a sanctioned change, with `UNLACE_BLESS=1` on the same command:
-`UNLACE_BLESS=1 cargo test -p unlace-harness --test parity datatests` (stages have no baseline to bless).
-It refuses while any assertion fails.
+The parity target (`crates/unlace-harness/tests/parity.rs`) gates with one test,
+`corpora_run_without_errors`: every file of `tests/datatests` and `tests/stages` loads and runs
+in-process through the harness's datatest runner with no parse error, execution error or engine
+panic (SMOKE OK). It does not check what the output says. The corpora need the compiled `.sla`
+files in `specs/`.
+
+Two more tests are reports, not gates, and are `#[ignore]`d: `datatests_match_the_baseline` runs
+`tests/datatests` against `docs/baseline.json` (Ghidra's rendering), and `stage_tests_pass`
+requires every stage assertion to pass. Run them with `cargo test -p unlace-harness --test parity
+-- --ignored datatests_match_the_baseline stage_tests_pass` (naming them leaves out the tree
+pass below) to see where unlace's text moved; a moved Ghidra string is not a failure.
+`UNLACE_BLESS=1 cargo test -p unlace-harness --test parity -- --ignored datatests_match_the_baseline`
+re-records the baseline.
 
 A third test in the parity target runs on request: `cargo test -p unlace-harness --test parity --
 --ignored trees --nocapture` (`exported_trees_print_back_over_the_corpora`, about half a minute
@@ -191,13 +198,9 @@ function's text, when a function printed in C has no tree, or when a statement o
 kept as untyped `raw` text; it prints the counts per corpus. Run it after changing what the printer
 emits or the tree export.
 
-A run fails on a baseline assertion that no longer passes (listed under `REGRESSED`), on any
-failing assertion, and on a test file that cannot be parsed or run; assertions that pass but are
-not in the baseline are listed as newly passing and do not fail. A bless rewrites the `data:`
-keys and `data_footer` and keeps the file's other keys. A baseline is a JSON object whose
-`passing` array holds strings; a record without one is an error, never an empty baseline.
-`docs/baseline.json` is re-recorded only for a sanctioned change (a deliberate default
-flip the commit message names), never to absorb a regression.
+The assertion report lists baseline assertions that no longer pass (`REGRESSED`), failing
+assertions and file errors; assertions that pass but are not in the baseline are listed as newly
+passing. A bless rewrites the `data:` keys and `data_footer` and keeps the file's other keys.
 
 `scripts/check_layers.py` (run by the unittest line) fails on a new module path (`crate::`,
 `super::`, `self::`) from a lower band to a higher one (middle < lift < structure < bandb < emit <
@@ -213,9 +216,9 @@ baseline by name and skips the check for baseline keys of files it did not run; 
 assertion must pass, and a corpus none of whose files match is skipped. `UNLACE_BLESS=1` refuses
 a selected run.
 
-Each run writes `target/parity-times.toml`: one `[[file]]` table per corpus file it ran (`corpus`, `file`, wall time `ms` and `outcome`: `pass`, `fail` or `error`), slowest first within a run. CI uploads it as the `parity-times` artifact of the parity gates job.
+Each assertion-report run writes `target/parity-times.toml` locally (CI no longer runs the report): one `[[file]]` table per corpus file it ran (`corpus`, `file`, wall time `ms` and `outcome`: `pass`, `fail` or `error`), slowest first within a run. CI uploads it as the `parity-times` artifact of the parity gates job.
 
-Each full run also writes `target/parity-ledger.toml`: one `[[assertion]]` table per assertion of both corpora, with `corpus`, `file`, `name`, `key` (the baseline key: `data:<name>`, with ` @dupN` for the Nth assertion of a repeated name, failing ones counted), `status` (`pass` or `fail`), `class` and `in_baseline`. `class` is `must-pass` (a TOML test's assertion, or a passing XML assertion the baseline holds), `regressed` (a must-pass assertion that fails: the gate fails), `newly-passing` (passes, not in the baseline: reported, never failing) or `known-failing` (fails, not in the baseline). `in_baseline` is `true` or `false` for an XML test and absent for a TOML test, which is its own baseline. The file also has `[[file_error]]` tables (files that could not be parsed or run) and `[[absent]]` tables (baseline keys that no assertion of the run produced; the gate counts them as regressed). A run replaces its own corpus's tables and keeps the other's. It is written before the gate's assert, so a failing run leaves it too. A `UNLACE_PARITY_FILES` run does not write it. CI uploads it as the `parity-ledger` artifact, next to `parity-times`.
+Each full report run also writes `target/parity-ledger.toml` locally: one `[[assertion]]` table per assertion of both corpora, with `corpus`, `file`, `name`, `key` (the baseline key: `data:<name>`, with ` @dupN` for the Nth assertion of a repeated name, failing ones counted), `status` (`pass` or `fail`), `class` and `in_baseline`. `class` is `must-pass` (a TOML test's assertion, or a passing XML assertion the baseline holds), `regressed` (a must-pass assertion that fails: the gate fails), `newly-passing` (passes, not in the baseline: reported, never failing) or `known-failing` (fails, not in the baseline). `in_baseline` is `true` or `false` for an XML test and absent for a TOML test, which is its own baseline. The file also has `[[file_error]]` tables (files that could not be parsed or run) and `[[absent]]` tables (baseline keys that no assertion of the run produced; the gate counts them as regressed). A run replaces its own corpus's tables and keeps the other's. It is written before the gate's assert, so a failing run leaves it too. A `UNLACE_PARITY_FILES` run does not write it. CI uploads it as the `parity-ledger` artifact, next to `parity-times`.
 
 To see where a run spends its time, `python3 scripts/parity_slowest.py [--top N] [--corpus TEXT]` prints the
 slowest files of `target/parity-times.toml`, each with its share of the total wall time (`--top 0`
@@ -242,7 +245,7 @@ The same input gives the same output, byte for byte, whatever the process, its h
   and so does an entry above its count, so the list only shrinks. Fix a finding with a
   `BTreeMap`/`BTreeSet`, or by sorting what the iteration yields; an iteration that really is
   order-insensitive can carry `// determinism:allow: <why>` on its line or the line above.
-- **The run** (`--run UNLACE`, the parity gates job): decompiles a small fixed corpus of in-repo
+- **The run** (`--run UNLACE`, the smoke and integration gates job): decompiles a small fixed corpus of in-repo
   binaries (ELF on x86-64, i386, AArch64, ARM, RISC-V and MIPS, Mach-O, PE, a kernel module and a Go
   binary; `CORPUS` in the script) with `decomp_all --json` twice in fresh processes, and once
   under `--jobs 1` and once under `--jobs 4` (both with `--option protoorder off`, the pool's
@@ -279,7 +282,8 @@ full three-configuration run stays in the nightly.
 | `tidy` | `cargo fmt --all --check`, the Python tooling tests (`scripts/check_test_layout.py`, `scripts/check_layers.py`, `scripts/check_determinism.py`, `scripts/tests`), actionlint with shellcheck over `.github/workflows` | about 1 min |
 | `clippy` | `cargo clippy --release ... -- -D warnings` on unlace-cli, unlace-base and unlace-num (the rest of the workspace is not clippy-clean yet) | about 2 min |
 | `semantic-gcc` | `tools/semantic/run.py --config x86_64-gcc --opt O0,O2 --baseline tools/semantic/baseline.toml`: each case compiled and run against its reference, failing only on a row that passed in the baseline and no longer does | about 4 min (mostly the release build) |
-| `parity gates` | release build, `cargo test --release -p unlace-harness --test parity`, `tools/check_spec.py`, the `tests/cli` probes, `unlace catalog --check`, the determinism run, the repipe counters, `docs/options.md` freshness, the unlace-ghidra harness, and the web tests when `UNLACE_WEB` is `true` | about 10 min |
+| `smoke and integration gates` | release build, `cargo test --release -p unlace-harness --test parity` (smoke), `tools/check_spec.py`, the `tests/cli` probes, `unlace catalog --check`, the determinism run, the repipe counters, `docs/options.md` freshness, the unlace-ghidra harness, and the web tests when `UNLACE_WEB` is `true` | about 10 min |
+| `oracle` | builds the base and this commit, builds the quality corpus, scores both against DWARF and runs `scripts.oracle diff` (`docs/oracle.md`); with the IDA secrets, also Hex-Rays the corpus and add the unlace-vs-IDA table to the job summary | about 15 min |
 | `workspace suite (build)` | builds every workspace test binary into a cargo-nextest archive (`cargo nextest archive`) | about 12 min |
 | `cargo workspace suite (1/3..3/3)` | three jobs, each running a third of the archive (`--partition count:N/3`) under the nextest profile `ci` (`.config/nextest.toml`), which leaves out only the parity gates (the `parity gates` job runs them). Both suite jobs are skipped on a PR from a branch of this repository unless it has the `full-ci` label | a few min each |
 

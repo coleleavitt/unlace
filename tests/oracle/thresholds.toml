@@ -1,0 +1,16 @@
+# The oracle merge gate (python3 -m scripts.oracle diff BASE HEAD). See docs/oracle.md.
+
+# A function that had one of these and loses it is a regression; more than
+# `max_regressions` of them fails the gate.
+[correctness]
+metrics = ["found", "decompiled", "recompiles", "proto_exact", "param_count_exact", "noreturn_agree"]
+max_regressions = 0
+
+# The corpus mean of each may not move the wrong way by more than `tolerance_pct`.
+[quality]
+tolerance_pct = 2.0
+metrics = [
+  "return_trex", "param_trex", "local_type_f1", "struct_field_f1", "callee_recall",
+  "cfg_ged", "gotos_excess", "casts", "undefined_vars",
+  "txt_dead_stores", "txt_register_carriers", "txt_raw_stack_accesses",
+]

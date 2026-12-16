@@ -35,10 +35,11 @@ decompiler (Apache-2.0, see `LICENSE`/`NOTICE`) and has its own defaults now.
 | `crates/unlace-cli`, `-console`, `-project`, `-idb` | The `unlace` binary, `decomp_dbg`, the SQLite project file, the IDA database reader. |
 | `crates/unlace-lumina`, `-plugin` | The IDA Lumina protocol (client and server), the out-of-tree analysis plugin SDK. |
 | `crates/unlace-ghidra`, `-wasm`, `integrations/` | Ghidra and browser front-ends. |
-| `crates/unlace-harness` | Datatest runner and parity gates (`tests/parity.rs`). |
+| `crates/unlace-harness` | Datatest runner; `tests/parity.rs` smoke-runs the datatest and stage corpora. |
 | `crates/unlace-stagefile`, `-testkit`, `-fuzz`, `-lift-diff` | TOML stage-test parser, shared test paths, whole-pipeline fuzz harness, the lift-differential self-test. |
 | `crates/unlace-decomp-dylib` | Dev only: the decompiler and analysis crates as one dylib so front ends relink fast. |
-| `tests/datatests/`, `tests/stages/`, `tests/golden/` | XML corpus (675 assertions vs `docs/baseline.json`), TOML stage tests, golden vectors. |
+| `tests/datatests/`, `tests/stages/`, `tests/golden/` | Ghidra's XML corpus, TOML stage tests (reproducible examples; smoke-run, not asserted), golden vectors. |
+| `scripts/oracle/`, `tests/oracle/`, `tools/semantic/` | The output gates: the oracle (unlace vs DWARF and Hex-Rays, `docs/oracle.md`) and compile-and-run correctness. |
 | `specs/Ghidra/Processors/` | SLEIGH sources, compiled on first use into `$XDG_CACHE_HOME/unlace/sla`. Nothing to build by hand. |
 | `scripts/`, `tools/` | Python helpers and the improvement/RE drivers. |
 
@@ -57,10 +58,12 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   `unlace catalog --check` green, and run `cargo test -p unlace-middle --lib p0_knowledge::phases`.
 - **The spec is live**: describe behavior changes in the owning `docs/spec/` chapter in the
   same change, then run `python3 tools/check_spec.py`.
-- **Speed matters**: a new default-ON changes 0/675 datatest assertions and meets the speed
-  budget.
-- **Never re-pin `docs/baseline.json` to hide a regression.** Sanctioned re-pins
-  (`UNLACE_BLESS=1`) say why in the commit message.
+- **Output is judged by correctness and the oracle, not by Ghidra's spelling.** A change to
+  what unlace prints must keep every `tools/semantic` row that passed passing, and pass
+  `python3 -m scripts.oracle diff` (no function loses a correctness metric, no quality mean
+  past `tests/oracle/thresholds.toml`). The datatest and stage assertions are a report
+  (`-- --ignored datatests_match_the_baseline stage_tests_pass`), not a gate. Raise a threshold only in the PR that needs it, with the reason.
+- **Speed matters**: a new default-ON passes the oracle gate and meets the speed budget.
 - **Code style**: edition 2024, `cargo fmt --all` before committing. Comments are rare (file
   or function headers). New logic goes in a new `<slug>.rs` module in its phase folder, with no
   `unlace_` prefix (template: `p2_lift/loweredswitch.rs`). Ported files keep their C++ method names;
@@ -92,8 +95,9 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
 
 ## Validation
 Only a Rust toolchain is needed; run everything from the repo root (no Makefile). While
-editing: `cargo check -p <crate>`, then `cargo test -p <crate> --lib <filter>`, then one
-corpus file with `UNLACE_PARITY_FILES=<file> cargo test -p unlace-harness --test parity`.
+editing: `cargo check -p <crate>`, then `cargo test -p <crate> --lib <filter>`; for an output
+change, the oracle on the corpus (`docs/oracle.md`: `scripts.oracle run` for main and for your
+build, then `scripts.oracle diff main <yours>`) and the semantic rows it touches.
 Before committing, run the gates in [`docs/dev-setup.md` § Gates](docs/dev-setup.md#gates)
 (`tools/hooks/unlace-ci-gates.sh`). On PRs from branches in this repo CI skips the workspace
 suite, so you are the nextest gate (or add the `full-ci` label).
@@ -106,6 +110,7 @@ suite, so you are the nextest gate (or add the `full-ci` label).
 | `docs/spec/` | How each pass works (start at `00-overview.md`). |
 | `docs/options.md` | The generated option catalog. |
 | `docs/dev-setup.md` | Build recipe, gates, hooks, worktrees, CI. |
+| `docs/oracle.md` | The output gate: unlace vs DWARF and Hex-Rays, thresholds, IDA in CI. |
 | `docs/cli.md` | The `unlace` CLI reference. |
 | `docs/processor-tests.md` | Adding a processor family test. |
 | `docs/project.md` | The SQLite project file. |

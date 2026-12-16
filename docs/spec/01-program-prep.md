@@ -5643,7 +5643,10 @@ moves.
   with the layout of their interface, plus `EFI_MM_SYSTEM_TABLE` and
   `EFI_SMM_SYSTEM_TABLE2`. A member the generator cannot lay out exactly (a
   union, a bit-field, a packed or unknown by-value type) ends its struct, so
-  every offset in the table is the header's. A struct is built in the type
+  every offset in the table is the header's. A pointer typedef stands for its
+  pointee one level deeper (`EFI_STRING` is `CHAR16 *`, `BASE_LIST` `UINTN *`),
+  so it keeps a type the table can write; a pointer to a struct that is not an
+  interface is `VOID *`. A struct is built in the type
   factory the first time something names it
   (`crates/unlace-analysis/src/analyzers/uefi/types.rs (EfiTypes)`),
   so an image pays for the interfaces it uses; a `This` parameter is a pointer

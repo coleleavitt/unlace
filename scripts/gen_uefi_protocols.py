@@ -12,7 +12,9 @@ the field vocabulary of `analyzers/uefi/types.rs`:
     ReadDisk fn EFI_STATUS(EFI_DISK_IO_PROTOCOL* This, UINT32 MediaId, ...)
 
 A struct another one holds by value, and the PI tables named in EXTRA, are
-written without a GUID; a pointer to any other struct is written `VOID*`. A member this script cannot lay out (a union, a
+written without a GUID; a pointer to any other struct is written `VOID*`. A
+pointer typedef (`typedef EFI_X_PROTOCOL *PEFI_X;`) stands for its pointee one
+level deeper, so it keeps the interface type. A member this script cannot lay out (a union, a
 bit-field, a packed or unknown by-value type) ends the struct there, so every
 offset that is written is exact.
 
@@ -88,8 +90,8 @@ class Headers:
         for m in re.finditer(r"typedef\s+(\w+)\s+(\w+)\s*;", text):
             if m.group(1) not in ("struct", "union", "enum"):
                 self.aliases.setdefault(m.group(2), m.group(1))
-        for m in re.finditer(r"typedef\s+(\w+)\s*\*\s*(\w+)\s*;", text):
-            self.aliases.setdefault(m.group(2), "VOID*")
+        for m in re.finditer(r"typedef\s+(\w+)\s*(\*+)\s*(\w+)\s*;", text):
+            self.aliases.setdefault(m.group(3), m.group(1) + m.group(2))
         for m in re.finditer(r"\b(typedef\s+)?struct\s*(\w*)\s*\{", text):
             end = self.close(text, m.end())
             if end is None:
@@ -154,10 +156,12 @@ class Emitter:
 
     def value_type(self, base, stars, by_value_ok):
         base = self.h.resolve(base)
-        if base.endswith("*") or "[" in base:
-            if "[" in base:
-                return "VOID" + "*" * stars if stars else (base if by_value_ok else None)
-            return base + "*" * stars
+        if "[" in base:
+            return "VOID" + "*" * stars if stars else (base if by_value_ok else None)
+        if base.endswith("*"):
+            # A pointer typedef: its pointee, one level deeper per star.
+            inner = base.rstrip("*")
+            return self.value_type(inner, stars + len(base) - len(inner), by_value_ok)
         if base in self.h.enums:
             base = "UINT32"
         if base in SCALARS:

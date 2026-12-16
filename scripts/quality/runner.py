@@ -86,9 +86,14 @@ def decompile_all(exe: str, binary: str, options, extra: list[str], timeout: int
     if not p.stdout.strip():
         return None, f"exit {p.returncode}: {p.stderr.strip()[-400:]}", seconds
     try:
-        return json.loads(p.stdout), None, seconds
+        doc = json.loads(p.stdout)
     except json.JSONDecodeError as e:
         return None, f"bad JSON: {e}", seconds
+    # The run-level `error` is set exactly when decomp_all exits non-zero.
+    if p.returncode != 0:
+        why = doc.get("error") if isinstance(doc, dict) else None
+        return None, f"exit {p.returncode}: {why or p.stderr.strip()[-400:]}", seconds
+    return doc, None, seconds
 
 
 def _addr(rec: dict) -> int | None:

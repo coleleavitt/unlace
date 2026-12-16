@@ -16,7 +16,7 @@
 #     t1:  push {r3, lr}; movs r0, #6; bl g; pop.w {r3, lr}; b.w h
 #
 # r0 at `b.w h` is whatever g left, and h takes nothing.  With
-# callresultuse on by default the r0 trial at h was scored as g's result,
+# callresultuse on, the r0 trial at h was scored as g's result,
 # and the alignment push of r3 and the r1/r2 holes between them followed:
 # `t1(a0,a1,a2,a3)` printed `v2 = g(6); h((int)v2,(int)(v2 >> 0x20),v1,a3);`.
 # The default keeps upstream's reading: `g(6); h();` and `void t1(void)`.

@@ -56,11 +56,14 @@ Mount the repo worktree and run the gates. From the repo root:
 docker run --rm -v "$(pwd)":/workspaces/unlace -w /workspaces/unlace unlace-dev \
     bash -lc 'cargo build -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli'
 
-# the three required gates
+# the smoke gate: every datatest and stage file loads and runs (each .slaspec it needs is
+# compiled into the .sla cache on first use, so a clean checkout needs no separate spec build)
 docker run --rm -v "$(pwd)":/workspaces/unlace -w /workspaces/unlace unlace-dev \
-    bash -lc 'cargo test -p unlace-harness --test parity datatests'         # 675/675 datatest parity  -> PARITY OK
+    bash -lc 'cargo test -p unlace-harness --test parity'
+# the assertion reports (not gates: docs/oracle.md)
 docker run --rm -v "$(pwd)":/workspaces/unlace -w /workspaces/unlace unlace-dev \
-    bash -lc 'cargo test -p unlace-harness --test parity stage_tests'  # stage-model corpus       -> PARITY OK
+    bash -lc 'cargo test -p unlace-harness --test parity -- --ignored datatests_match_the_baseline stage_tests_pass'
+# the workspace suite
 docker run --rm -v "$(pwd)":/workspaces/unlace -w /workspaces/unlace unlace-dev \
     bash -lc 'cargo nextest run --workspace --exclude unlace-wasm --profile ci'    # full cargo workspace suite
 ```

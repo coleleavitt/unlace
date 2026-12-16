@@ -256,8 +256,11 @@ impl AnalysisPass for SwiftMetadataPass {
                         Vec::new()
                     };
                     swiftcall::bind(&types, regs, &symbols, &import_calls, &callers, &mut out);
-                    out.swift_types.async_imports =
-                        swiftcall::async_imports(imports.values().map(String::as_str));
+                    swiftcall::bind_async_imports(
+                        regs,
+                        imports.values().map(String::as_str),
+                        &mut out,
+                    );
                 }
                 if let Some(w) = &witnesses {
                     swiftwitness::type_tables(w, &types, &mut out);

@@ -221,6 +221,65 @@ fn global_type_is_whole(t: &Datatype) -> bool {
         )
 }
 
+/// (unlace `dwarfglobaltypes`) Whether the type at `off`, through its
+/// qualifiers, is an array with a dimension DWARF gives no length for: its
+/// built type counts that dimension as 1, an extent too small to lock.
+fn has_unbounded_array(mut off: Option<usize>, dies: &BTreeMap<usize, DieSnap>) -> bool {
+    for _ in 0..16 {
+        let Some(die) = off.and_then(|o| dies.get(&o)) else {
+            return false;
+        };
+        match die.tag {
+            gimli::DW_TAG_typedef
+            | gimli::DW_TAG_const_type
+            | gimli::DW_TAG_volatile_type
+            | gimli::DW_TAG_restrict_type => off = die.type_ref,
+            gimli::DW_TAG_array_type => {
+                let mut subranges = die
+                    .children
+                    .iter()
+                    .filter_map(|c| dies.get(c))
+                    .filter(|c| c.tag == gimli::DW_TAG_subrange_type)
+                    .peekable();
+                return if subranges.peek().is_none() {
+                    die.array_count.is_none()
+                } else {
+                    subranges.any(|c| c.array_count.is_none())
+                };
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// (unlace `dwarfglobaltypes`) Whether `built` is the `void *` the pointer arm
+/// falls back to for a DWARF pointer whose pointee it could not build (a C++
+/// class under the C mapping, a function type with `calltargettype` off):
+/// locking it would hide the pointee the uses still show.
+fn lost_pointee(off: Option<usize>, dies: &BTreeMap<usize, DieSnap>, built: &Datatype) -> bool {
+    let mut off = off;
+    for _ in 0..16 {
+        let Some(die) = off.and_then(|o| dies.get(&o)) else {
+            return false;
+        };
+        match die.tag {
+            gimli::DW_TAG_typedef
+            | gimli::DW_TAG_const_type
+            | gimli::DW_TAG_volatile_type
+            | gimli::DW_TAG_restrict_type => off = die.type_ref,
+            gimli::DW_TAG_pointer_type => {
+                return die.type_ref.is_some()
+                    && built
+                        .get_ptr_to()
+                        .is_some_and(|p| p.get_metatype() == type_metatype::TYPE_VOID);
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Port of `DWARFAnalyzer`: install DWARF function/global names and typed
 /// function signatures from the program's `.debug_*` sections.
 pub struct DwarfPass;
@@ -1968,7 +2027,11 @@ impl DwarfPass {
                                 .map(|t| t.get_size())
                                 .filter(|&s| s >= 1)
                                 .unwrap_or(1) as u32;
-                            if let Some(t) = ty.filter(|t| global_type_is_whole(t)) {
+                            if let Some(t) = ty.filter(|t| {
+                                global_type_is_whole(t)
+                                    && !has_unbounded_array(snap.type_ref, &dies)
+                                    && !lost_pointee(snap.type_ref, &dies, t)
+                            }) {
                                 out.dwarf_typed_globals.push(crate::pass::TypedDataFact {
                                     addr,
                                     name: snap.name.clone(),

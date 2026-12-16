@@ -584,3 +584,58 @@ fn array_storage_includes_every_dimension_and_checks_overflow() {
         assert_eq!(built.map(|ty| ty.get_size()), expected_bytes);
     }
 }
+
+/// A global typed `int g[]` (or `int g[][3]`) has a dimension with no length;
+/// its built type counts it as 1, so it must not be locked as that extent.
+#[test]
+fn unbounded_array_globals_are_not_locked() {
+    let mut dies: BTreeMap<usize, DieSnap> = BTreeMap::new();
+    let mut int = DieSnap::new(gimli::DW_TAG_base_type, 1);
+    int.byte_size = Some(4);
+    dies.insert(1, int);
+    let mut open = DieSnap::new(gimli::DW_TAG_array_type, 1);
+    open.type_ref = Some(1);
+    open.children = vec![3, 4];
+    dies.insert(2, open);
+    dies.insert(3, DieSnap::new(gimli::DW_TAG_subrange_type, 2));
+    let mut inner = DieSnap::new(gimli::DW_TAG_subrange_type, 2);
+    inner.array_count = Some(3);
+    dies.insert(4, inner.clone());
+    let mut td = DieSnap::new(gimli::DW_TAG_typedef, 1);
+    td.type_ref = Some(2);
+    dies.insert(5, td);
+    let mut fixed = DieSnap::new(gimli::DW_TAG_array_type, 1);
+    fixed.type_ref = Some(1);
+    fixed.children = vec![7];
+    dies.insert(6, fixed);
+    dies.insert(7, inner);
+    assert!(has_unbounded_array(Some(2), &dies));
+    assert!(has_unbounded_array(Some(5), &dies));
+    assert!(!has_unbounded_array(Some(6), &dies));
+    assert!(!has_unbounded_array(Some(1), &dies));
+}
+
+/// A global `Foo *g` whose class `Foo` the C mapping cannot build comes out
+/// `void *`; that fallback is not locked, a real `void *` still is.
+#[test]
+fn pointer_globals_with_a_lost_pointee_are_not_locked() {
+    let types = factory();
+    let mut dies: BTreeMap<usize, DieSnap> = BTreeMap::new();
+    let mut class = DieSnap::new(gimli::DW_TAG_class_type, 1);
+    class.name = "Foo".into();
+    class.byte_size = Some(8);
+    dies.insert(1, class);
+    let mut to_class = DieSnap::new(gimli::DW_TAG_pointer_type, 1);
+    to_class.type_ref = Some(1);
+    to_class.byte_size = Some(8);
+    dies.insert(2, to_class);
+    let mut to_void = DieSnap::new(gimli::DW_TAG_pointer_type, 1);
+    to_void.byte_size = Some(8);
+    dies.insert(3, to_void);
+    let built =
+        |off| build_datatype(Some(off), &dies, &types, 1, &mut TypeWalk::new(), false).unwrap();
+    let lost = built(2);
+    assert!(global_type_is_whole(&lost));
+    assert!(lost_pointee(Some(2), &dies, &lost));
+    assert!(!lost_pointee(Some(3), &dies, &built(3)));
+}

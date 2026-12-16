@@ -5399,7 +5399,19 @@ under the model, so the function takes no model-only binding beside it).
 Parameters take their argument labels as names; `self` comes last and is
 pinned to `swiftself` as explicit input storage (a class member's
 `Class *`, a witness's `T *` with the `Self` metadata and the witness table
-after it); a free function has none. A by-value aggregate argument follows
+after it); a free function has none. A static member and a protocol witness
+are declared through their wrapper: the static's `self` is its metadata, and a
+witness of any requirement (an instance one of a class-bound protocol, a
+static one) takes the `Self` metadata and the witness table last. A
+subscript's getter takes the indices and returns the element; its setter
+takes the new element first, then the indices. Two symbols of different
+signatures at one address (identical code folding) declare neither. A free
+function's `async` model (its resume partials' too, whose demangled marker
+stands beside the function it splits) or throwing model is bound even when the
+signature cannot be declared; it takes the `async_context` hint and no `self`
+hint. Any Swift function the image names, a free one included, sets the Swift
+registers, so the engine's ABI (and its `no_self` set) is built. A
+by-value aggregate argument follows
 Swift's rule: a struct of up to four eight-byte integer or pointer words
 (each leaf a whole word, no padding) stays by value, and the models join it
 from the argument registers (the C join rule's bound of 16 bytes is 32 in
@@ -5411,7 +5423,11 @@ after the tuple (`(Swift.Int,Swift.Int)`) with fields `_0`, `_1`, …; it
 travels as any struct of that size. A generic function's arguments carry
 on after the declared ones: the metadata of each type parameter
 (`swift.type_metadata *metadata_A`) and the witness table of each
-conformance requirement (`void *witness_A_Hashable`); a value of a type
+conformance requirement to a Swift protocol (`void *witness_A_Hashable`); a
+superclass constraint (`A: Base`, mangled `Rb` under the same node kind) and
+an Objective-C protocol (module `__C`) pass no table. An accessor's mangled
+name carries no `throws` (Swift does not mangle an accessor's effects), so
+a throwing getter is bound as not throwing. A value of a type
 parameter's type is passed by address, and a function whose return is
 generic (written through the caller's indirect result) stays undeclared.
 `throws` and typed `throws` alike select the throwing model. A struct's

@@ -21,13 +21,16 @@ fn factory() -> TypeFactoryImpl {
 }
 
 /// `f` over the type arm of `swift_types_elf`, its records located.
-fn with_types<R>(f: impl FnOnce(&Types) -> R) -> R {
+pub(in crate::analyzers::swift) fn with_types<R>(f: impl FnOnce(&Types) -> R) -> R {
     with_edited_types(|_| {}, f)
 }
 
 /// [`with_types`], with `edit` applied to the metadata read before the
 /// records are located.
-fn with_edited_types<R>(edit: impl FnOnce(&mut Metadata), f: impl FnOnce(&Types) -> R) -> R {
+pub(in crate::analyzers::swift) fn with_edited_types<R>(
+    edit: impl FnOnce(&mut Metadata),
+    f: impl FnOnce(&Types) -> R,
+) -> R {
     let bytes = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/swift_types_elf"

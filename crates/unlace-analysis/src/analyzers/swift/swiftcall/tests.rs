@@ -64,6 +64,193 @@ fn imported_requirement_thunks_that_throw_bind() {
     );
 }
 
+fn binder<'t, 'a>(types: &'t Types<'a>) -> Binder<'t, 'a> {
+    Binder {
+        types,
+        bound: BTreeMap::new(),
+        declared: BTreeMap::new(),
+        undeclared: HashSet::new(),
+        class_bound: HashSet::new(),
+        free: Vec::new(),
+        stubs: HashSet::new(),
+    }
+}
+
+fn entity(symbol: &str) -> NodeRef {
+    let tree = demangle_swift_tree(symbol).unwrap();
+    Rc::clone(tree.first().unwrap())
+}
+
+/// A pointer to `int8_t`, standing in for a `self` type.
+fn some_self(types: &Types) -> Option<Rc<Datatype>> {
+    let t = types
+        .tf
+        .get_base(8, unlace_decomp::dtype::type_metatype::TYPE_INT)
+        .ok()?;
+    types.tf.get_type_pointer(8, t, 1).ok()
+}
+
+fn param_names(d: &Declared) -> Vec<&str> {
+    d.params.iter().map(|(n, _)| n.as_str()).collect()
+}
+
+#[test]
+fn free_async_functions_and_their_partials_take_the_async_model() {
+    super::super::swifttypes::tests::with_types(|types| {
+        let f = types.namer.code[0].0;
+        let regs = Registers::for_arch(object::Architecture::X86_64).unwrap();
+        let symbols = [
+            (f, "$s1m2fayS2iYaF".to_string()),
+            (f + 0x10, "$s1m2fayS2iYaFTQ0_".to_string()),
+        ];
+        let mut out = AnalysisOutput::default();
+        bind(types, &regs, &symbols, &[], &[], &mut out);
+        let model = |a| {
+            out.swift_types
+                .models
+                .iter()
+                .find(|m| m.func_addr == a)
+                .map(|m| m.model)
+        };
+        assert_eq!(model(f), Some(SWIFTASYNCCALL));
+        assert_eq!(model(f + 0x10), Some(SWIFTASYNCCALL));
+        let hints = |a| {
+            out.swift_types
+                .input_hints
+                .iter()
+                .filter(|h| h.func_addr == a)
+                .map(|h| h.name.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(hints(f), ["async_context"]);
+        assert_eq!(hints(f + 0x10), ["async_context"]);
+        assert!(out.swift_types.no_self.contains(&f));
+        assert!(out.swift_types.no_self.contains(&(f + 0x10)));
+    });
+}
+
+#[test]
+fn free_functions_alone_set_the_registers() {
+    let no_types = |md: &mut super::super::descriptors::Metadata| {
+        md.contexts.clear();
+        md.conformances.clear();
+    };
+    super::super::swifttypes::tests::with_edited_types(no_types, |types| {
+        let f = types.namer.code[0].0;
+        let regs = Registers::for_arch(object::Architecture::X86_64).unwrap();
+        let mut out = AnalysisOutput::default();
+        bind(
+            types,
+            &regs,
+            &[(f, "$s1m2ffyS2iF".to_string())],
+            &[],
+            &[],
+            &mut out,
+        );
+        assert!(out.swift_types.models.is_empty());
+        assert_eq!(
+            out.swift_types.regs,
+            Some((regs.self_reg, regs.error_reg, regs.async_reg))
+        );
+    });
+}
+
+#[test]
+fn folded_functions_of_different_signatures_declare_none() {
+    super::super::swifttypes::tests::with_types(|types| {
+        let f = types.namer.code[0].0;
+        let mut b = binder(types);
+        b.symbols(
+            &[
+                (f, "$s1m2ffyS2iF".to_string()),
+                (f, "$s1m2ffyS2iF".to_string()),
+            ],
+            true,
+        );
+        assert!(b.declared.contains_key(&f));
+        b.symbols(&[(f + 4, "$s1m2fvyySiF".to_string())], true);
+        assert!(b.declared.contains_key(&(f + 4)));
+        b.symbols(&[(f, "$s1m2fvyySiF".to_string())], true);
+        assert!(!b.declared.contains_key(&f));
+        b.symbols(&[(f, "$s1m2ffyS2iF".to_string())], true);
+        assert!(!b.declared.contains_key(&f));
+    });
+}
+
+#[test]
+fn static_members_and_witnesses_declare_through_their_wrapper() {
+    super::super::swifttypes::tests::with_types(|types| {
+        let b = binder(types);
+        let self_t = some_self(types);
+        let st = b
+            .declared(
+                &entity("$s1m1KC2styS2iFZ"),
+                SelfIs::Metatype,
+                false,
+                self_t.clone(),
+            )
+            .unwrap();
+        assert_eq!(param_names(&st), ["a0"]);
+        assert!(st.swiftself.is_some());
+        let w = b
+            .declared(
+                &entity("$s1m1KCAA1QA2aDP1qyS2iFTW"),
+                SelfIs::Witness,
+                false,
+                self_t.clone(),
+            )
+            .unwrap();
+        assert_eq!(param_names(&w), ["a0", "Self", "witness_table"]);
+        let sw = b
+            .declared(
+                &entity("$s1m1KCAA1QA2aDP2sqyS2iFZTW"),
+                SelfIs::Metatype,
+                false,
+                self_t,
+            )
+            .unwrap();
+        assert_eq!(param_names(&sw), ["a0", "Self", "witness_table"]);
+    });
+}
+
+#[test]
+fn subscript_accessors_declare_their_indices() {
+    super::super::swifttypes::tests::with_types(|types| {
+        let b = binder(types);
+        let self_t = some_self(types);
+        let get = b
+            .declared(
+                &entity("$s1m1KCyS2icig"),
+                SelfIs::Instance,
+                false,
+                self_t.clone(),
+            )
+            .unwrap();
+        assert_eq!(param_names(&get), ["a0"]);
+        assert_eq!(get.ret.get_size(), 8);
+        let set = b
+            .declared(&entity("$s1m1KCyS2icis"), SelfIs::Instance, false, self_t)
+            .unwrap();
+        assert_eq!(param_names(&set), ["value", "a0"]);
+    });
+}
+
+#[test]
+fn superclass_constraints_pass_no_witness_table() {
+    let trailing = |symbol: &str| {
+        let e = entity(symbol);
+        function_signature(&e).unwrap().2
+    };
+    assert_eq!(
+        trailing("$s1m1gySix_SitAA4BaseCRbzlF"),
+        [("A".to_string(), true)]
+    );
+    assert_eq!(
+        trailing("$s1m1hySix_SitAA1PRzlF"),
+        [("A".to_string(), true), ("A_P".to_string(), false)]
+    );
+}
+
 #[test]
 fn async_imports_alone_set_the_registers() {
     let regs = Registers::for_arch(object::Architecture::Aarch64).unwrap();

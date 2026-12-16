@@ -112,10 +112,29 @@ pub struct Declared {
     pub exploded_self: Option<Rc<Datatype>>,
 }
 
+impl Declared {
+    /// The type names of every part, to tell two declarations apart.
+    fn signature(&self) -> Vec<String> {
+        let name = |t: &Rc<Datatype>| t.get_name().to_string();
+        let opt = |t: &Option<Rc<Datatype>>| t.as_ref().map(name).unwrap_or_default();
+        self.params
+            .iter()
+            .map(|(_, t)| name(t))
+            .chain([
+                name(&self.ret),
+                opt(&self.swiftself),
+                opt(&self.exploded_self),
+            ])
+            .collect()
+    }
+}
+
 struct Binder<'t, 'a> {
     types: &'t Types<'a>,
     bound: BTreeMap<u64, Binding>,
     declared: BTreeMap<u64, (Declared, &'static str)>,
+    /// Functions symbols of different signatures share.
+    undeclared: HashSet<u64>,
     /// Dotted paths of the local class-bound protocols.
     class_bound: HashSet<String>,
     /// Functions a symbol names as Swift functions of a module, no type's
@@ -329,38 +348,45 @@ impl Binder<'_, '_> {
             let Some(tree) = demangle_swift_tree(name) else {
                 continue;
             };
-            let [entity] = tree.children.as_slice() else {
-                continue;
-            };
             // An async function's resume partials are the same function
-            // split at its suspension points: each takes the context.
-            let (entity, partial) = match entity.kind {
-                Kind::AsyncAwaitResumePartialFunction | Kind::AsyncSuspendResumePartialFunction => {
-                    match entity.first() {
-                        Some(inner) => (inner, true),
-                        None => continue,
-                    }
+            // split at its suspension points: each takes the context. The
+            // partial's marker stands beside the function it splits.
+            let (entity, partial) = match tree.children.as_slice() {
+                [entity] => (entity, false),
+                [marker, entity]
+                    if matches!(
+                        marker.kind,
+                        Kind::AsyncAwaitResumePartialFunction
+                            | Kind::AsyncSuspendResumePartialFunction
+                    ) =>
+                {
+                    (entity, true)
                 }
-                _ => (entity, false),
+                _ => continue,
             };
-            // A free function: no owner, no `self`.
+            // A free function: no owner, no `self`. An async one (or one of
+            // its partials) or a throwing one still needs its model, for the
+            // context and the error register.
             if entity.kind == Kind::Function
                 && entity.first().is_some_and(|c| c.kind == Kind::Module)
-                && !partial
             {
                 self.free.push(*addr);
                 let throws = throws(entity);
-                let model = match (is_async(entity), throws) {
+                let asynchronous = partial || is_async(entity);
+                let model = match (asynchronous, throws) {
                     (true, true) => SWIFTASYNCCALL_THROWS,
                     (true, false) => SWIFTASYNCCALL,
                     (false, true) => SWIFTCALL_THROWS,
                     (false, false) => SWIFTCALL,
                 };
+                if model != SWIFTCALL {
+                    self.put(*addr, model, None);
+                }
                 if declare
-                    && !is_async(entity)
+                    && !asynchronous
                     && let Some(d) = self.declared(entity, SelfIs::Instance, false, None)
                 {
-                    self.declared.insert(*addr, (d, model));
+                    self.declare(*addr, d, model);
                 }
                 continue;
             }
@@ -400,7 +426,27 @@ impl Binder<'_, '_> {
                 && !is_async(entity)
                 && let Some(d) = self.declared(entity, is, value_type, ty)
             {
-                self.declared.insert(*addr, (d, model));
+                self.declare(*addr, d, model);
+            }
+        }
+    }
+
+    /// Park `d` for the function at `addr`; one body that symbols of
+    /// different signatures share (identical code folding) declares none.
+    fn declare(&mut self, addr: u64, d: Declared, model: &'static str) {
+        if self.undeclared.contains(&addr) {
+            return;
+        }
+        match self.declared.entry(addr) {
+            std::collections::btree_map::Entry::Vacant(v) => {
+                v.insert((d, model));
+            }
+            std::collections::btree_map::Entry::Occupied(o) => {
+                let (prev, prev_model) = o.get();
+                if *prev_model != model || prev.signature() != d.signature() {
+                    o.remove();
+                    self.undeclared.insert(addr);
+                }
             }
         }
     }
@@ -421,61 +467,34 @@ impl Binder<'_, '_> {
     ) -> Option<Declared> {
         let types = self.types;
         let any = |node: &NodeRef| types.unlace_type(node, u32::MAX, 0);
-        let (mut params, ret) = match entity.kind {
-            Kind::Function | Kind::Allocator | Kind::Constructor => {
-                let (params, ret, trailing) = function_signature(entity)?;
-                let labels = entity.child_of_kind(Kind::LabelList);
-                let mut out = Vec::with_capacity(params.len());
-                for (i, p) in params.iter().enumerate() {
-                    let label = labels
-                        .and_then(|l| l.child(i))
-                        .filter(|l| l.kind == Kind::Identifier)
-                        .map(|l| c_identifier(l.get_text()))
-                        .unwrap_or_else(|| format!("a{i}"));
-                    out.push((label, any(p)?));
+        match entity.kind {
+            Kind::Static => return self.declared(entity.first()?, is, value_type, self_t),
+            // A witness passes the `Self` metadata and the witness table
+            // after the requirement's arguments, whatever its `self` is.
+            Kind::ProtocolWitness => {
+                let mut d = self.declared(entity.child(1)?, is, value_type, self_t)?;
+                if is != SelfIs::Witness {
+                    d.params.extend(self.witness_trailing()?);
                 }
-                // A generic return is written through the indirect result;
-                // its type is the caller's, so the prototype stays
-                // undeclared.
-                if is_dependent(&ret) {
-                    return None;
-                }
-                let ret = if is_void(&ret) {
-                    types.tf.get_type_void().ok()?
+                return Some(d);
+            }
+            _ => {}
+        }
+        let (params, ret) = match entity.kind {
+            Kind::Function | Kind::Allocator | Kind::Constructor => self.callable(entity)?,
+            // A subscript's getter takes the indices and returns the element;
+            // its setter takes the new element first.
+            Kind::Getter | Kind::Setter
+                if entity.first().is_some_and(|s| s.kind == Kind::Subscript) =>
+            {
+                let (indices, element) = self.callable(entity.first()?)?;
+                if entity.kind == Kind::Getter {
+                    (indices, element)
                 } else {
-                    any(&ret)?
-                };
-                // Generic arguments follow the regular ones: the metadata
-                // of each type parameter, then the witness table of each
-                // conformance requirement.
-                let meta_ptr = types.metadata_struct().and_then(|t| {
-                    types
-                        .tf
-                        .get_type_pointer(types.md.ptr_size as i32, t, 1)
-                        .ok()
-                });
-                let void_ptr = types.tf.get_type_void().ok().and_then(|v| {
-                    types
-                        .tf
-                        .get_type_pointer(types.md.ptr_size as i32, v, 1)
-                        .ok()
-                });
-                for (name, is_metadata) in trailing {
-                    let t = if is_metadata {
-                        meta_ptr.clone()?
-                    } else {
-                        void_ptr.clone()?
-                    };
-                    out.push((
-                        format!(
-                            "{}_{}",
-                            if is_metadata { "metadata" } else { "witness" },
-                            c_identifier(&name)
-                        ),
-                        t,
-                    ));
+                    let mut params = vec![("value".to_string(), element)];
+                    params.extend(indices);
+                    (params, types.tf.get_type_void().ok()?)
                 }
-                (out, ret)
             }
             Kind::Getter | Kind::Setter => {
                 let storage = entity.first()?;
@@ -495,6 +514,81 @@ impl Binder<'_, '_> {
             Kind::Destructor | Kind::Deallocator => (Vec::new(), types.tf.get_type_void().ok()?),
             _ => return None,
         };
+        self.finish(entity, is, value_type, self_t, params, ret)
+    }
+
+    /// The labeled parameters and the return type of a function-typed
+    /// entity (a function, initializer or subscript), the generic
+    /// arguments last.
+    fn callable(&self, entity: &NodeRef) -> Option<(Vec<(String, Rc<Datatype>)>, Rc<Datatype>)> {
+        let types = self.types;
+        let any = |node: &NodeRef| types.unlace_type(node, u32::MAX, 0);
+        let (params, ret, trailing) = function_signature(entity)?;
+        let labels = entity.child_of_kind(Kind::LabelList);
+        let mut out = Vec::with_capacity(params.len());
+        for (i, p) in params.iter().enumerate() {
+            let label = labels
+                .and_then(|l| l.child(i))
+                .filter(|l| l.kind == Kind::Identifier)
+                .map(|l| c_identifier(l.get_text()))
+                .unwrap_or_else(|| format!("a{i}"));
+            out.push((label, any(p)?));
+        }
+        // A generic return is written through the indirect result;
+        // its type is the caller's, so the prototype stays
+        // undeclared.
+        if is_dependent(&ret) {
+            return None;
+        }
+        let ret = if is_void(&ret) {
+            types.tf.get_type_void().ok()?
+        } else {
+            any(&ret)?
+        };
+        // Generic arguments follow the regular ones: the metadata
+        // of each type parameter, then the witness table of each
+        // conformance requirement.
+        let meta_ptr = types.metadata_struct().and_then(|t| {
+            types
+                .tf
+                .get_type_pointer(types.md.ptr_size as i32, t, 1)
+                .ok()
+        });
+        let void_ptr = types.tf.get_type_void().ok().and_then(|v| {
+            types
+                .tf
+                .get_type_pointer(types.md.ptr_size as i32, v, 1)
+                .ok()
+        });
+        for (name, is_metadata) in trailing {
+            let t = if is_metadata {
+                meta_ptr.clone()?
+            } else {
+                void_ptr.clone()?
+            };
+            out.push((
+                format!(
+                    "{}_{}",
+                    if is_metadata { "metadata" } else { "witness" },
+                    c_identifier(&name)
+                ),
+                t,
+            ));
+        }
+        Some((out, ret))
+    }
+
+    /// [`Self::declared`] once the parameters and return type are read.
+    fn finish(
+        &self,
+        entity: &NodeRef,
+        is: SelfIs,
+        value_type: bool,
+        self_t: Option<Rc<Datatype>>,
+        mut params: Vec<(String, Rc<Datatype>)>,
+        ret: Rc<Datatype>,
+    ) -> Option<Declared> {
+        let types = self.types;
         // A by-value aggregate: Swift explodes up to four scalar words into
         // registers (the models join them, up to 32 bytes) and passes a
         // larger one, or one with float words, through its address.
@@ -521,19 +615,7 @@ impl Binder<'_, '_> {
             && entity.first().is_some_and(|c| c.kind == Kind::Module);
         let swiftself = if free { None } else { Some(self_t?) };
         if is == SelfIs::Witness {
-            let meta = types.metadata_struct().and_then(|t| {
-                types
-                    .tf
-                    .get_type_pointer(types.md.ptr_size as i32, t, 1)
-                    .ok()
-            })?;
-            let void = types.tf.get_type_void().ok()?;
-            let void_ptr = types
-                .tf
-                .get_type_pointer(types.md.ptr_size as i32, void, 1)
-                .ok()?;
-            params.push(("Self".to_string(), meta));
-            params.push(("witness_table".to_string(), void_ptr));
+            params.extend(self.witness_trailing()?);
         }
         // A struct's instance member: `self` is its address in `swiftself`
         // when the member mutates it or the struct is wider than four words,
@@ -557,6 +639,23 @@ impl Binder<'_, '_> {
             exploded_self,
         })
     }
+
+    /// The `Self` metadata and the witness table a witness takes last.
+    fn witness_trailing(&self) -> Option<[(String, Rc<Datatype>); 2]> {
+        let types = self.types;
+        let ptr = |t| {
+            types
+                .tf
+                .get_type_pointer(types.md.ptr_size as i32, t, 1)
+                .ok()
+        };
+        let meta = ptr(types.metadata_struct()?)?;
+        let void_ptr = ptr(types.tf.get_type_void().ok()?)?;
+        Some([
+            ("Self".to_string(), meta),
+            ("witness_table".to_string(), void_ptr),
+        ])
+    }
 }
 
 /// The trailing arguments a generic signature adds: one metadata pointer
@@ -574,7 +673,9 @@ fn generic_trailing(sig: &NodeRef) -> Vec<(String, bool)> {
                 }
                 depth += 1;
             }
-            Kind::DependentGenericConformanceRequirement => {
+            // A superclass constraint (`T: Base`) shares the node kind and
+            // passes no table; nor does an Objective-C protocol.
+            Kind::DependentGenericConformanceRequirement if needs_witness_table(c) => {
                 let who = c.first().and_then(print_full).unwrap_or_default();
                 let proto = c.child(1).and_then(print_full).unwrap_or_default();
                 let name = format!("{who}_{}", proto.rsplit('.').next().unwrap_or(""));
@@ -584,6 +685,24 @@ fn generic_trailing(sig: &NodeRef) -> Vec<(String, bool)> {
         }
     }
     out
+}
+
+/// Whether a conformance requirement is to a Swift protocol, the one kind
+/// whose conformance travels as a witness table.
+fn needs_witness_table(req: &NodeRef) -> bool {
+    let Some(proto) = req.child(1).and_then(|t| {
+        if t.kind == Kind::Type {
+            t.first()
+        } else {
+            Some(t)
+        }
+    }) else {
+        return false;
+    };
+    proto.kind == Kind::Protocol
+        && !proto
+            .first()
+            .is_some_and(|m| m.kind == Kind::Module && m.get_text() == "__C")
 }
 
 /// The parameter types and the return type of a function entity's type,
@@ -935,6 +1054,7 @@ pub fn bind(
         types,
         bound: BTreeMap::new(),
         declared: BTreeMap::new(),
+        undeclared: HashSet::new(),
         class_bound,
         free: Vec::new(),
         stubs: import_calls.iter().map(|&(a, _)| a).collect(),
@@ -955,8 +1075,11 @@ pub fn bind(
         });
     }
     let mut stats = Stats::default();
+    let free: HashSet<u64> = b.free.iter().copied().collect();
     out.swift_types.no_self = std::mem::take(&mut b.free);
-    if !b.bound.is_empty() {
+    // Any Swift function the image names builds the engine's Swift ABI, a
+    // free one included: its `no_self` mark is read there.
+    if !b.bound.is_empty() || !b.declared.is_empty() || !out.swift_types.no_self.is_empty() {
         out.swift_types.regs = Some((regs.self_reg, regs.error_reg, regs.async_reg));
     }
     let context_t = types.async_context_struct().and_then(|t| {
@@ -1023,6 +1146,9 @@ pub fn bind(
             leaf_stack_inputs: None,
             maybe_self: binding.maybe_self,
         });
+        if free.contains(&f) {
+            continue;
+        }
         if binding.self_t.is_some() {
             stats.typed_self += 1;
         }

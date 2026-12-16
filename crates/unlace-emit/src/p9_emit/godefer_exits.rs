@@ -192,6 +192,7 @@ fn exit_plan(fd: &Funcdata, arch: &Architecture) -> Vec<(OpId, Vec<String>)> {
     let mut plan = Vec::new();
     for (ret_addr, ret, ret_block) in returns {
         let mut events = Vec::new();
+        let mut reaching: Vec<&Registration> = Vec::new();
         for reg in &regs {
             let dominates = if reg.block == ret_block {
                 reg.addr < ret_addr
@@ -201,9 +202,15 @@ fn exit_plan(fd: &Funcdata, arch: &Architecture) -> Vec<(OpId, Vec<String>)> {
                     .is_some_and(|seen| !seen.contains(&ret_block))
             };
             if dominates {
-                events.push(DeferEvent::Register(&reg.name));
+                reaching.push(reg);
             }
         }
+        let order = dominance_order(
+            &reaching,
+            |r| (r.block, r.addr),
+            |a, b| avoiding.get(&a).is_some_and(|seen| !seen.contains(&b)),
+        );
+        events.extend(order.into_iter().map(|r| DeferEvent::Register(&r.name)));
         events.push(DeferEvent::Exit);
         let names = deferred_calls_at_exits(&events)
             .into_iter()
@@ -214,6 +221,28 @@ fn exit_plan(fd: &Funcdata, arch: &Architecture) -> Vec<(OpId, Vec<String>)> {
         }
     }
     plan
+}
+
+/// `items` in execution order. Every item dominates one return, so their blocks lie on
+/// one dominator chain: a block that dominates another runs first, and items of one
+/// block run in address order. Code layout alone can place a later block lower.
+fn dominance_order<T: Copy>(
+    items: &[T],
+    at: impl Fn(T) -> (BlockId, u64),
+    dominates: impl Fn(BlockId, BlockId) -> bool,
+) -> Vec<T> {
+    let mut out = items.to_vec();
+    out.sort_by(|&a, &b| {
+        let ((ablock, aaddr), (bblock, baddr)) = (at(a), at(b));
+        if ablock == bblock {
+            aaddr.cmp(&baddr)
+        } else if dominates(ablock, bblock) {
+            std::cmp::Ordering::Less
+        } else {
+            std::cmp::Ordering::Greater
+        }
+    });
+    out
 }
 
 /// The statement texts `option godeferexit` prints before the `RETURN` `ret`: one
@@ -232,7 +261,25 @@ pub(crate) fn exit_call_lines(fd: &Funcdata, arch: &Architecture, ret: OpId) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{DeferEvent, deferred_calls_at_exits};
+    use super::{DeferEvent, deferred_calls_at_exits, dominance_order};
+    use crate::block::{BlockGraph, FlowBlock};
+
+    /// A dominating block laid out at a higher address still runs first.
+    #[test]
+    fn registrations_run_in_dominance_order_not_address_order() {
+        let mut graph = BlockGraph::new();
+        let first = graph.arena.insert(FlowBlock::new());
+        let second = graph.arena.insert(FlowBlock::new());
+        let dominates = |a, b| a == first && b == second;
+        for regs in [
+            [("later", second, 0x10u64), ("earlier", first, 0x40u64)],
+            [("earlier", first, 0x40u64), ("later", second, 0x10u64)],
+        ] {
+            let order = dominance_order(&regs, |r| (r.1, r.2), dominates);
+            let names: Vec<&str> = order.iter().map(|r| r.0).collect();
+            assert_eq!(names, ["earlier", "later"]);
+        }
+    }
 
     #[test]
     fn one_defer_runs_at_each_of_two_returns() {

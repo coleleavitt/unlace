@@ -189,6 +189,7 @@ fn jumps_to_enclosing_loop(graph: &BlockGraph, list: BlockId, comps: &[BlockId])
 fn continues_to(graph: &mut BlockGraph, loop_id: BlockId, head: BlockId) {
     let mut stack = vec![loop_id];
     let mut hits = Vec::new();
+    let mut case_hits = Vec::new();
     while let Some(id) = stack.pop() {
         let b = graph.block(id);
         if id != loop_id
@@ -203,6 +204,15 @@ fn continues_to(graph: &mut BlockGraph, loop_id: BlockId, head: BlockId) {
         if target.and_then(|t| graph.get_front_leaf(t)) == Some(head) {
             hits.push(id);
         }
+        if b.get_type() == BlockType::Switch {
+            for (i, case) in b.switch_caseblocks().iter().enumerate() {
+                if case.gototype == block_flags::f_goto_goto
+                    && graph.get_front_leaf(case.block) == Some(head)
+                {
+                    case_hits.push((id, i));
+                }
+            }
+        }
         for i in 0..b.get_size() {
             stack.push(b.get_block(i));
         }
@@ -213,6 +223,15 @@ fn continues_to(graph: &mut BlockGraph, loop_id: BlockId, head: BlockId) {
                 *gototype = block_flags::f_continue_goto
             }
             _ => {}
+        }
+    }
+    for (switch, i) in case_hits {
+        if let Some(case) = graph
+            .block_mut(switch)
+            .switch_caseblocks_mut()
+            .and_then(|cases| cases.get_mut(i))
+        {
+            case.gototype = block_flags::f_continue_goto;
         }
     }
 }
@@ -341,7 +360,8 @@ pub fn gotosink_apply(data: &mut Funcdata) -> i32 {
     }
     let mut count = 0;
     let mut released = Vec::new();
-    for _ in 0..64 {
+    // Every rewrite removes a goto, so the rounds end.
+    loop {
         let mut changed = false;
         for list in lists(data.sblocks_ref(), root) {
             while let Some(t) = loop_once(data, list).or_else(|| sink_once(data, list)) {

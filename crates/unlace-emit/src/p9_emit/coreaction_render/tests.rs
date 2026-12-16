@@ -523,3 +523,21 @@ fn lane_divide_counts_a_refused_split_as_a_failed_trace() {
     }
     assert!(fd.vbank().get(whole).unwrap().is_input());
 }
+
+#[test]
+fn vector_register_names_match_in_any_case() {
+    for name in ["XMM0", "XMM0_Qa", "YMM15", "zmm3", "xmm1"] {
+        assert!(is_vector_register_name(name), "{name}");
+    }
+    for name in ["RAX", "MM0", "", "X"] {
+        assert!(!is_vector_register_name(name), "{name}");
+    }
+}
+
+#[test]
+fn a_nested_access_does_not_shrink_an_overlapping_run() {
+    let end = extend_end(0x1000, 0x1000, 8);
+    assert_eq!(end, 0x1008);
+    assert_eq!(extend_end(end, 0x1001, 1), 0x1008);
+    assert_eq!(extend_end(end, 0x1004, 8), 0x100c);
+}

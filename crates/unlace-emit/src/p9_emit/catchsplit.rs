@@ -13,7 +13,7 @@
 
 use unlace_num::opcodes::OpCode;
 
-use crate::block::BlockType;
+use crate::block::{BlockGraph, BlockType};
 use crate::context::{BlockId, OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 use crate::itaniumeh::EhClause;
@@ -78,20 +78,29 @@ fn is_exception_call(fd: &Funcdata, op: OpId) -> bool {
 }
 
 /// Does the condition block `blk` read `eh_exception()`? Such a block is the pad's own
-/// first block: its exception-register read is the setup each catch repeats.
+/// first block: its exception-register read is the setup each catch repeats. The
+/// condition can be a list of blocks ending in the test, so every leaf is read.
 fn block_reads_exception(fd: &Funcdata, blk: BlockId) -> bool {
-    let sb = fd.sblocks_ref();
-    let Some(bb) = sb.block(blk).get_copy() else {
-        return false;
-    };
-    let mut cur = fd.bb_op_head(bb);
-    while let Some(op) = cur {
-        if is_exception_call(fd, op) {
-            return true;
+    any_leaf(fd.sblocks_ref(), blk, &|bb| {
+        let mut cur = fd.bb_op_head(bb);
+        while let Some(op) = cur {
+            if is_exception_call(fd, op) {
+                return true;
+            }
+            cur = fd.bb_op_next(op);
         }
-        cur = fd.bb_op_next(op);
+        false
+    })
+}
+
+/// Whether `reads` holds for the basic block under some leaf of the structured block
+/// `blk`.
+fn any_leaf(sb: &BlockGraph, blk: BlockId, reads: &dyn Fn(BlockId) -> bool) -> bool {
+    let node = sb.block(blk);
+    match node.get_copy() {
+        Some(bb) => reads(bb),
+        None => (0..node.get_size()).any(|i| any_leaf(sb, node.get_block(i), reads)),
     }
-    false
 }
 
 /// Debug aid (`UNLACE_CATCHSPLIT_DEBUG`): the handler's block tree with each leaf's op codes.
@@ -356,4 +365,26 @@ pub fn split(
         blocks,
     });
     Some((arms, setup_cond))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::block::{BlockKind, FlowBlock};
+
+    /// A condition structured as a list (`setup; if (test)`) whose setup leaf
+    /// holds the exception read is found through the list.
+    #[test]
+    fn a_listed_condition_is_read_leaf_by_leaf() {
+        let mut graph = BlockGraph::new();
+        let root = graph.arena.insert(FlowBlock::new_kind(BlockKind::Graph));
+        let setup = graph.arena.insert(FlowBlock::new());
+        let test = graph.arena.insert(FlowBlock::new());
+        let first = graph.new_block_copy(root, setup);
+        let second = graph.new_block_copy(root, test);
+        graph.add_edge(first, second);
+        let list = graph.new_block_list(root, &[first, second]).unwrap();
+        assert!(any_leaf(&graph, list, &|bb| bb == setup));
+        assert!(!any_leaf(&graph, list, &|_| false));
+    }
 }

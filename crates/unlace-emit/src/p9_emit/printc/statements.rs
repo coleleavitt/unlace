@@ -104,10 +104,12 @@ impl PrintC {
             }
             if let Some(last) = self.emit_rust_array_init(fd, arch, inst) {
                 cur = match ops {
-                    Some(list) => list.iter().position(|&op| op == last).and_then(|p| {
-                        at = p + 1;
+                    Some(list) => {
+                        let order =
+                            |op: OpId| fd.obank().get(op).map(|o| o.get_seq_num().get_order());
+                        at = past_consumed(list, at, order(last), order);
                         list.get(at).copied()
-                    }),
+                    }
                     None => fd.bb_op_next(last),
                 };
             } else {
@@ -346,5 +348,38 @@ impl PrintC {
                 .unwrap_or(false)
         });
         if partial { write } else { read }
+    }
+}
+
+/// The index of the first op of `list` from `at` on that lies after `end` in block order:
+/// a statement that printed a run of ops through `end` consumed the list's ops up to it,
+/// whether or not the list holds `end` itself.
+fn past_consumed<T: Copy>(
+    list: &[T],
+    mut at: usize,
+    end: Option<u32>,
+    order: impl Fn(T) -> Option<u32>,
+) -> usize {
+    while let (Some(&op), Some(end)) = (list.get(at), end) {
+        if order(op).is_some_and(|o| o > end) {
+            break;
+        }
+        at += 1;
+    }
+    at
+}
+
+#[cfg(test)]
+mod past_consumed_tests {
+    use super::past_consumed;
+
+    /// The list omits the run's last op (order 5): printing resumes at the first op
+    /// after it instead of stopping.
+    #[test]
+    fn a_run_whose_end_the_list_omits_resumes_after_it() {
+        let list = [1u32, 3, 7, 9];
+        assert_eq!(past_consumed(&list, 1, Some(5), Some), 2);
+        assert_eq!(past_consumed(&list, 1, Some(3), Some), 2);
+        assert_eq!(past_consumed(&list, 1, Some(9), Some), 4);
     }
 }

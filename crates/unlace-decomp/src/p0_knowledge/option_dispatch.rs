@@ -189,7 +189,16 @@ unlace_options! { self, p1;
     "aeabifloat" => registered!(crate::aeabifloat::AeabiFloat),
     "objcarc" => registered!(crate::objcarc::ObjcArc),
     "objcrettype" => registered!(crate::objcrettype::ObjcRettype),
-    "objcresolve" => registered!(crate::objcrettype::ObjcResolve),
+    "objcresolve" => {
+        let (resolve, msg) =
+            <crate::objcrettype::ObjcResolve as crate::optionset::UnlaceOption>::parse(p1)?;
+        if self.unlace_options.get::<crate::objcrettype::ObjcResolve>().0 != resolve.0 {
+            self.unlace_objc_retargets.clear();
+            self.unlace_objc_site_pieces.clear();
+        }
+        self.unlace_options.set(resolve);
+        Ok(msg)
+    },
     "typevote" => registered!(crate::typevote::TypeVote),
     "typewitness" => registered!(crate::typewitness::TypeWitness),
     "lvarvote" => registered!(crate::lvarvote::LvarVote),
@@ -208,13 +217,17 @@ unlace_options! { self, p1;
     "calleefilledarg" => registered!(crate::calleefilledarg::CalleeFilledArg),
     "callwide" => {
         let (enabled, msg) = <crate::callwide::CallWide as crate::optionset::UnlaceOption>::parse(p1)?;
-        self.unlace_tables.get_mut::<crate::callwide::ProofSlot>().clear();
+        if self.unlace_options.get::<crate::callwide::CallWide>().0 != enabled.0 {
+            self.unlace_tables.get_mut::<crate::callwide::ProofSlot>().clear();
+        }
         self.unlace_options.set(enabled);
         Ok(msg)
     },
     "bejoin" => {
         let (mode, msg) = crate::bejoin::BeJoinMode::parse(p1)?;
-        self.unlace_tables.get_mut::<crate::callwide::ProofSlot>().clear();
+        if self.unlace_options.get::<crate::bejoin::BeJoinMode>() != mode {
+            self.unlace_tables.get_mut::<crate::callwide::ProofSlot>().clear();
+        }
         self.unlace_options.set(mode);
         Ok(msg)
     },

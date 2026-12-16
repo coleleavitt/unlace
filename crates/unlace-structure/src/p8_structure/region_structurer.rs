@@ -900,7 +900,44 @@ impl<'a> RegionStructurer<'a> {
                 return Ok(false);
             }
         }
-        let Some(start) = (0..n).find(|&i| self.graph.block(comps[i]).size_in() == 0) else {
+        // A goto's orphaned target has no in-edge either, so the entry is the one component
+        // with no in-edge that no goto names; any doubt declines.
+        let graph_id = self.graph_id;
+        let component_of = |this: &Self, mut blk: BlockId| {
+            while let Some(parent) = this.graph.block(blk).get_parent() {
+                if parent == graph_id {
+                    return Some(blk);
+                }
+                blk = parent;
+            }
+            None
+        };
+        let mut targets = Vec::new();
+        let mut stack = comps.clone();
+        while let Some(bl) = stack.pop() {
+            let b = self.graph.block(bl);
+            match b.get_type() {
+                BlockType::MultiGoto => return Ok(false),
+                BlockType::Goto => targets.extend(b.get_goto_target()),
+                BlockType::If => targets.extend(b.get_if_goto_target()),
+                _ => {}
+            }
+            targets.extend(
+                b.switch_caseblocks()
+                    .iter()
+                    .filter(|case| case.gototype != 0)
+                    .map(|case| case.block),
+            );
+            stack.extend(b.get_list().iter().copied());
+        }
+        let targeted: Vec<BlockId> = targets
+            .into_iter()
+            .filter_map(|t| component_of(&*self, t))
+            .collect();
+        let mut entries = (0..n).filter(|&i| {
+            self.graph.block(comps[i]).size_in() == 0 && !targeted.contains(&comps[i])
+        });
+        let (Some(start), None) = (entries.next(), entries.next()) else {
             return Ok(false);
         };
         let mut placed = vec![false; n];
@@ -937,7 +974,6 @@ impl<'a> RegionStructurer<'a> {
             return Ok(false);
         }
         let nodes: Vec<BlockId> = order.iter().map(|&i| comps[i]).collect();
-        let graph_id = self.graph_id;
         self.graph.new_block_list(graph_id, &nodes)?;
         set_rescued();
         Ok(true)

@@ -1298,10 +1298,34 @@ fn finish_with_run_error(written: std::io::Result<()>, run_error: Option<&str>) 
     status
 }
 
+/// The `decompiled` table's options key: what the run was asked to do, bound to the binary.
+fn options_key(
+    args: &Args,
+    directives: &[String],
+    identity: &unlace_project::BinaryIdentity,
+) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    for (k, v) in &args.options {
+        hasher.update(k.as_bytes());
+        hasher.update([0]);
+        hasher.update(v.as_bytes());
+        hasher.update([0]);
+    }
+    for d in directives {
+        hasher.update(d.as_bytes());
+        hasher.update([1]);
+    }
+    hasher.update(identity.sha256.as_bytes());
+    hasher.finalize().iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
 /// Writes `funcs` into the project's `decompiled` table; `Ok(false)` when no
 /// `--project` was given.
 fn store_in_project(args: &Args, funcs: &[FuncResult]) -> Result<bool, String> {
-    use sha2::{Digest, Sha256};
     let Some(path) = args.project.as_deref() else {
         return Ok(false);
     };
@@ -1312,22 +1336,7 @@ fn store_in_project(args: &Args, funcs: &[FuncResult]) -> Result<bool, String> {
         .check_binary(&identity)
         .map_err(|e| format!("{path}: {e}"))?;
     let directives = crate::project::directives_for(path, &args.binary)?;
-    let mut hasher = Sha256::new();
-    for (k, v) in &args.options {
-        hasher.update(k.as_bytes());
-        hasher.update([0]);
-        hasher.update(v.as_bytes());
-        hasher.update([0]);
-    }
-    for d in &directives {
-        hasher.update(d.as_bytes());
-        hasher.update([1]);
-    }
-    hasher.update(identity.sha256.as_bytes());
-    let key: String = hasher.finalize().iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    });
+    let key = options_key(args, &directives, &identity);
     let rows: Vec<unlace_project::DecompiledFunction> = funcs
         .iter()
         .map(|f| unlace_project::DecompiledFunction {

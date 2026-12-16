@@ -177,6 +177,18 @@ fn unrounded(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
     }
 }
 
+/// The alignment of the buffer `alloca` returns: the stack pointer's, which
+/// every supported ABI keeps at 16 bytes and the size round-up preserves.
+const ALLOCA_ALIGN: u64 = 16;
+
+/// Is `(p + addend) & mask` just `p` for a `p` aligned to [`ALLOCA_ALIGN`]:
+/// a power-of-two mask no stricter than that alignment and an addend below it?
+/// An over-aligned buffer (`& -32`) really moves the pointer.
+fn realigns_nothing(mask: i64, addend: u64) -> bool {
+    let align = mask.unsigned_abs();
+    mask < 0 && align.is_power_of_two() && align <= ALLOCA_ALIGN && addend < align
+}
+
 fn is_alloca(data: &Funcdata, vn: VarnodeId) -> bool {
     match def(data, vn) {
         Some((OpCode::CPUI_CALLOTHER, ins)) => {
@@ -371,9 +383,9 @@ impl Rule for RuleAlloca {
         }
         if o.code() == OpCode::CPUI_INT_AND {
             // `(alloca(n) + 15) & -16`: the buffer alloca returns is aligned.
-            let aligned = signed(data, b)
-                .is_some_and(|m| m < 0 && m.unsigned_abs().is_power_of_two())
-                && matches!(def(data, a), Some((OpCode::CPUI_INT_ADD, ins)) if ins.len() == 2 && is_alloca(data, ins[0]) && constant(data, ins[1]).is_some_and(|c| c < MAX_SLACK));
+            let aligned = matches!(def(data, a), Some((OpCode::CPUI_INT_ADD, ins)) if ins.len() == 2
+                && is_alloca(data, ins[0])
+                && signed(data, b).zip(constant(data, ins[1])).is_some_and(|(m, c)| realigns_nothing(m, c)));
             if !aligned {
                 return 0;
             }

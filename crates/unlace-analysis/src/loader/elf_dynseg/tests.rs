@@ -114,3 +114,17 @@ fn non_elf_is_refused() {
     assert!(dynamic_imports(b"MZ\x90\x00not an elf at all........").is_none());
     assert!(exec_segments(b"MZ\x90\x00not an elf at all........").is_empty());
 }
+
+/// A `PT_DYNAMIC` whose `p_offset` sits at the top of the address range, with no
+/// file size, holds no tags: the walk's first entry end does not overflow.
+#[test]
+fn a_dynamic_segment_at_the_top_of_the_range_has_no_tags() {
+    let bytes = [0u8; 64];
+    let img = Image {
+        bytes: &bytes,
+        is64: true,
+        le: true,
+        phdrs: vec![(PT_DYNAMIC, 0, u64::MAX - 4, 0, 0)],
+    };
+    assert_eq!(dynamic_tags(&img), Some(Vec::new()));
+}

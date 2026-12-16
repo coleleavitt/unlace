@@ -514,10 +514,14 @@ fn comment_names_clang(comment: &[u8]) -> bool {
 /// needle is not anchored at the record's start. The record ends at the
 /// version or goes on with its parenthesized source: a format string such as
 /// `clang version %s`, or a PE's `.rdata` message `error: clang version 18.0.0
-/// or newer required`, is no record.
+/// or newer required`, is no record. Nor is a diagnostic in the record's own
+/// shape, `error: clang version 18.0.0 (unsupported)`: no vendor has a colon.
 fn names_clang(record: &str) -> bool {
     const NEEDLE: &str = "clang version ";
     record.match_indices(NEEDLE).any(|(at, _)| {
+        if record[..at].contains(':') {
+            return false;
+        }
         let rest = &record[at + NEEDLE.len()..];
         let version = rest
             .find(|c: char| !(c.is_ascii_alphanumeric() || ".-+~_".contains(c)))

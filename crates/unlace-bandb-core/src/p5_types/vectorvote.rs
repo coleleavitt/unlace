@@ -91,6 +91,14 @@ pub fn type_order(on: bool, a: &Datatype, b: &Datatype) -> i32 {
     }
 }
 
+/// Whether `lvarvote`'s winner `vote` replaces the fold's type `fold` in
+/// `getLocalType`. With the vector rule `on`, a vector type the fold picked
+/// stands against the placeholder array of its size, which is no type the
+/// value has however many 16-byte LOADs ask for it.
+pub fn vote_replaces(on: bool, fold: Option<&Datatype>, vote: &Datatype) -> bool {
+    !(on && fold.is_some_and(|f| order(f, vote) == Some(std::cmp::Ordering::Less)))
+}
+
 /// Whether the vector rule applies in `data`: the output is to be C (`ctypes`).
 pub fn applies(data: &Funcdata) -> bool {
     data.get_arch()

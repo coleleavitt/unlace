@@ -238,6 +238,9 @@ mod assert_format_isolate;
 #[path = "broken_pipe.rs"]
 mod broken_pipe;
 
+#[path = "fmtvastart_entry.rs"]
+mod fmtvastart_entry;
+
 #[path = "forloop_visible_read.rs"]
 mod forloop_visible_read;
 

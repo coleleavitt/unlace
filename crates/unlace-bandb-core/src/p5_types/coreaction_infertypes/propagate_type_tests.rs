@@ -457,3 +457,20 @@ fn w10_r2_component_for_ptr_misaligned_offset_returns_stripped_not_element() {
         "aligned element-boundary offset returns the array element type"
     );
 }
+
+/// A stack pointer value merged through a COPY or MULTIEQUAL keeps a pointer to
+/// a known type (`int8 *` into a local); a pointer to an unknown type, like the
+/// spacebase marker and a non-pointer, is demoted to the spacebase pointer.
+#[test]
+fn only_a_pointer_to_a_known_type_is_a_resolved_stack_pointer() {
+    let f = factory();
+    let int8t = f.get_base(8, type_metatype::TYPE_INT).unwrap();
+    let unknown4 = f.get_base(4, type_metatype::TYPE_UNKNOWN).unwrap();
+    assert!(resolved_pointer(
+        &f.get_type_pointer(8, Rc::clone(&int8t), 1).unwrap()
+    ));
+    assert!(!resolved_pointer(
+        &f.get_type_pointer(8, unknown4, 1).unwrap()
+    ));
+    assert!(!resolved_pointer(&int8t));
+}

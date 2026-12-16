@@ -962,7 +962,10 @@ eight-byte `XMM0_Qa` inside them is the double the call passes. Without the
 trial the write has no reader and dies, and `ActionActiveParam` later fills the
 model gap with a free `XMM0_Qa` read that the next heritage pass can only make
 a function input, so the call printed `sink()` or passed the caller's own
-incoming `xmm0` (#1834). A float register the variadic call's caller counts out
+incoming `xmm0` (#1834). A `join` entry of the input list that takes a piece of
+the register (`calloverlap.rs (joined_over)`) also refuses: its storage lives in
+the join space, where the contained-entry scan does not see it, and a float slot
+under such a pair is not the register's one slot. A float register the variadic call's caller counts out
 gets no such trial (`crates/unlace-bandb-base/src/p4_calls/varargretreg.rs
 (uncounted_float_register)`): `pxor %xmm0,%xmm0; xor %eax,%eax; jmp vr` says
 with `al` that nothing travels in `xmm0`, and a second register cleared and

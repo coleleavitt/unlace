@@ -557,7 +557,10 @@ Varnode (its output type) and one per op that reads it (its `input_type_local`).
 (`crates/unlace-bandb-core/src/p5_types/lvarvote.rs`) groups equal votes and ranks the groups: an
 unknown type loses to a known one; then the group the most votes support (a vote supports the groups it
 converts to without loss, so two integers of one width support each other); then the group's own vote
-count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
+count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged, except
+where the `vectorvote` rule applies (`ctypes`): a vector type the fold picked (`__m128d`) stands against
+a winning placeholder array of its size (`undefined1[16]`), which no 16-byte LOAD's vote makes a type the
+value has (`crates/unlace-bandb-core/src/p5_types/vectorvote.rs (vote_replaces)`). The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
 class, only pointer groups stay in the ballot. Its `not_pointer` evidence hint is not carried (it comes from the
 uses, not the votes), so any competing pointer vote wins. The signed/unsigned majority is ported too: an integer
 winner takes the signedness most same-width integer votes state, and a tie keeps the winner's own type.
@@ -3810,7 +3813,10 @@ Whether `ctypes` is on or off, a vector-typed value is made to read as C:
   union, `((union { __m128d from; double to[2]; }){ .from = v }).to[1]`
   (`crates/unlace-emit/src/p9_emit/printc/casts.rs (push_vector_lane)`). A cast
   would convert the value, and
-  GCC and Clang refuse to convert a vector to a type of another size.
+  GCC and Clang refuse to convert a vector to a type of another size. On a
+  big-endian target the byte offset counts from the other end, so offset 0 is
+  the last lane; a constant vector, whose space has no byte order of the
+  target's, takes the default data space's (`casts.rs (stored_big_endian)`).
 - A vector type keeps its name in a declaration, and as an Intel pointee it is
   the unaligned, aliasing type the same headers declare, `__m128_u *`
   (`crates/unlace-emit/src/p9_emit/langc.rs (relabel)`). `realtypes` spelled a

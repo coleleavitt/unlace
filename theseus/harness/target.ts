@@ -500,12 +500,10 @@ async function baseFailures(checkout: string, key: string, cmd: string[], cli = 
   const sha = (await run(["git", "merge-base", "HEAD", "main"], { cwd: checkout, tail: 1 })).output.trim();
   const path = join(ROOT, ".theseus", "test-baseline", sha, `${key}.json`);
   if (existsSync(path)) return new Set(JSON.parse(readFileSync(path, "utf8")) as string[]);
-  const head = (await run(["git", "rev-parse", "HEAD"], { cwd: ROOT, tail: 1 })).output.trim();
-  let tree = ROOT;
-  if (sha !== head) {
-    tree = join(ROOT, ".theseus", "test-baseline", sha, "tree");
-    if (!existsSync(tree)) await run(["git", "worktree", "add", "--detach", tree, sha], { cwd: ROOT, tail: 5 });
-  }
+  // A worktree of its own even when ROOT is at the merge base: ROOT may hold uncommitted
+  // edits, and a failure they cause is no failure of the base.
+  const tree = join(ROOT, ".theseus", "test-baseline", sha, "tree");
+  if (!existsSync(tree)) await run(["git", "worktree", "add", "--detach", tree, sha], { cwd: ROOT, tail: 5 });
   const cache = join(ROOT, ".theseus", "cache", "main");
   if (cli) await run(["cargo", "build", "--quiet", "-p", "unlace-cli"], { cwd: tree, env: cargoEnv(cache), tail: 40 });
   const env = cli ? { PYTHONPATH: tree, REPIPE_UNLACE: join(cache, "debug", "unlace") } : cargoEnv(cache);

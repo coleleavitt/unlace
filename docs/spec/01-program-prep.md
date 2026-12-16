@@ -10231,15 +10231,27 @@ both
   named general-register parameters, and `fp_offset`, 48 plus sixteen times
   the number of named vector-register parameters (ABI 3.5.7): clang as one
   eight-byte constant (`movabs $0x3000000010,%rax; mov %rax,(%rsp)`), gcc as
-  two four-byte words beside each other. Every function of the image the pass
-  admits ran it. When the count names general slots after the format, the
+  two four-byte words beside each other. gcc's two words count only as one
+  `va_list`'s: at adjacent offsets off the same base register, at most eight
+  instructions apart, with no call, jump or return between them and nothing
+  between them writing the base register or storing over either word; and a
+  `gp_offset` of 0 is no format function's, which names its format.
+  The entry check only requires an `AL` read; it does not prove the function
+  ran `va_start`, and the pair search may find no pair even for an admitted
+  function. When the count names general slots after the format, the
   conversions follow them, and each such slot is an untyped word, as wide as
   the site's block last wrote it, unless the callee writes all of its register
   before reading any of it on the straight-line path from its entry
   (`fmtvastart.rs (written_before_read)`): the incoming value is dead there
   and the slot is no argument of the call, so it is left out of the site's
   list with its storage reserved (`PrototypePieces::input_storage`), and the
-  call prints as the source wrote it. glibc's clang fortify path replaces
+  call prints as the source wrote it. The walk tracks the register byte by
+  byte, so x86-64's `mov %edi,%esi` (a write of `esi` and its zero extension
+  into `rsi`) writes all of `rsi`; a same-register `xor` or `sub` reads
+  nothing; and a write after a branch inside the instruction's own p-code (a
+  `cmov`) may not happen and kills nothing. A `gp_offset` of 48 names all six
+  general registers and says nothing of named stack parameters after them, so
+  where the conversions start is unknown and the callee's sites are not typed. glibc's clang fortify path replaces
   `printf` with the static wrapper `_ZL6printfPKcU17pass_object_size1z`,
   `printf(const char *fmt pass_object_size(1), ...)`, whose hidden
   object-size parameter takes `rsi`, and `mov %rdi,%rsi` overwrites it before
@@ -10251,9 +10263,12 @@ both
   slot as a word, the caller's own incoming `rsi` became the argument and
   `main` a function of two parameters. A body with no such pair, or with two
   that disagree, states nothing and the format stays the last named
-  parameter. Named vector-register parameters are not placed: a `double`
-  named before the format still has the format's floating conversions
-  assigned from `xmm0`.
+  parameter. On x86-64 System V the pass uses only the named general-register
+  count from `va_start` to place conversions; it does not account for named
+  vector-register or stack parameters
+  (`analyzers/formatstring/fmtvastart.rs (named_general_slots)`), so a
+  `double` named before the format still has the format's floating
+  conversions assigned from `xmm0`.
 
   A parked override is consumed at flow time, so a function that has one never
   adopts IR that was followed before the park.

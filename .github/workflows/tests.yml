@@ -103,7 +103,7 @@ jobs:
         run: cargo clippy --release -p unlace-cli -p unlace-base -p unlace-num --no-deps -- -D warnings
 
   gates:
-    name: parity gates
+    name: smoke and integration gates
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -141,30 +141,11 @@ jobs:
           path: .sla-cache
           key: sla-v2-${{ runner.os }}-${{ hashFiles('specs/**/*.slaspec', 'specs/**/*.sinc', 'Cargo.lock', 'crates/unlace-slacomp/**', 'crates/unlace-sleigh/**', 'crates/unlace-base/**', 'crates/unlace-num/**') }}
 
-      # tests/datatests vs docs/baseline.json and tests/stages (every assertion must pass),
-      # run in-process through the harness's datatest runner (crates/unlace-harness/tests/parity.rs).
-      # The workspace suite runs the same two tests; this job carries them on every PR.
-      - name: parity -- datatest and stage corpora vs their baselines
+      # Smoke: every file of tests/datatests and tests/stages loads and runs with no error or
+      # panic. Their string assertions are a report (`-- --ignored`), not a gate: correctness is
+      # the semantic job, output quality is the oracle job.
+      - name: smoke -- datatest and stage corpora run without errors
         run: cargo test --release -p unlace-harness --test parity
-
-      # Each corpus file's wall time and outcome, slowest first (parity.rs writes it).
-      - name: Upload the parity times
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: parity-times
-          path: target/parity-times.toml
-          if-no-files-found: warn
-
-      # One record per assertion of the datatest and stage corpora (file, name, baseline key,
-      # status, class). parity.rs writes it on every full run, before the gate asserts.
-      - name: Upload the parity ledger
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: parity-ledger
-          path: target/parity-ledger.toml
-          if-no-files-found: warn
 
       - name: Save the .sla cache
         if: always() && steps.sla.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
@@ -334,6 +315,138 @@ jobs:
         with:
           name: semantic-gcc
           path: out/semantic.*
+          retention-days: 14
+
+  # The oracle (docs/oracle.md): the quality corpus (scripts/quality, DWARF ground truth) is
+  # decompiled by the base build and by this one, and `scripts.oracle diff` fails the job when a
+  # function loses a correctness metric or a quality mean moves past tests/oracle/thresholds.toml.
+  # The gate needs no IDA. On pushes to main and manual runs (never on a pull request's code,
+  # which could read the secrets), Hex-Rays decompiles the same corpus and the job summary
+  # compares unlace with it.
+  # IDA is cloned fresh each run from the private ida-ci-assets repository (read-only deploy
+  # key) and deleted at the end: it never enters a cache or an artifact, and no Hex-Rays output
+  # is uploaded.
+  oracle:
+    name: oracle (quality gate vs base, IDA comparison)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      IDA_ASSET_SHA256: 87cd29d00ee3289b9da4ecd189e1ea4ffede5ed0c611f609cd54042c1e769e6f
+      HAVE_IDA: ${{ github.event_name != 'pull_request' && secrets.IDA_ASSETS_SSH_KEY != '' && secrets.IDA_LICENSE != '' && secrets.IDA_REG != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Install the corpus toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc clang llvm zstd
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet pyelftools
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: oracle
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Restore the .sla cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .sla-cache
+          key: sla-v2-${{ runner.os }}-${{ hashFiles('specs/**/*.slaspec', 'specs/**/*.sinc', 'Cargo.lock', 'crates/unlace-slacomp/**', 'crates/unlace-sleigh/**', 'crates/unlace-base/**', 'crates/unlace-num/**') }}
+
+      - name: Build this unlace and the base unlace
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            base=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
+          else
+            base=$(git rev-parse HEAD^)
+          fi
+          echo "base $base"
+          cargo build --release -p unlace-cli
+          git worktree add -q "$RUNNER_TEMP/base" "$base"
+          (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-base" cargo build --release -p unlace-cli)
+
+      # Every configured cell must build: a skipped one would drop its functions from both runs.
+      - name: Build the corpus
+        run: |
+          python3 -m scripts.quality build --no-packages --arch x86_64 --out "$RUNNER_TEMP/corpus" \
+            --jobs "$(nproc)" > corpus-build.json
+          python3 -c 'import json,sys; d=json.load(open("corpus-build.json")); print(d["binaries"], "binaries,", d["functions"], "functions"); sys.exit(1 if d["skipped"] or not d["binaries"] else 0)'
+
+      - name: Score base and head
+        run: |
+          UNLACE_SPECS="$RUNNER_TEMP/base/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
+            --db oracle.sqlite --label base --unlace target-base/release/unlace --no-ida --jobs "$(nproc)"
+          UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
+            --db oracle.sqlite --label head --unlace target/release/unlace --no-ida --jobs "$(nproc)"
+
+      - name: Gate -- head against base
+        run: |
+          python3 -m scripts.oracle diff --db oracle.sqlite base head \
+            --markdown "$GITHUB_STEP_SUMMARY" --json oracle-gate.json
+
+      - name: Fetch IDA (private repository; never cached)
+        if: always() && env.HAVE_IDA == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: coleleavitt/ida-ci-assets
+          ssh-key: ${{ secrets.IDA_ASSETS_SSH_KEY }}
+          persist-credentials: false
+          path: .ida-assets
+
+      - name: Install IDA
+        if: always() && env.HAVE_IDA == 'true'
+        env:
+          IDA_LICENSE: ${{ secrets.IDA_LICENSE }}
+          IDA_REG: ${{ secrets.IDA_REG }}
+        run: |
+          cat .ida-assets/ida-9.5-local/part-* > "$RUNNER_TEMP/ida-9.5-local.tar.zst"
+          rm -rf .ida-assets
+          echo "$IDA_ASSET_SHA256  $RUNNER_TEMP/ida-9.5-local.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ida" ~/.idapro
+          tar -I zstd -xf "$RUNNER_TEMP/ida-9.5-local.tar.zst" -C "$RUNNER_TEMP/ida"
+          rm "$RUNNER_TEMP/ida-9.5-local.tar.zst"
+          printf '%s' "$IDA_LICENSE" > ~/.idapro/idapro.hexlic
+          printf '%s' "$IDA_REG" | base64 -d > ~/.idapro/ida.reg
+          python3 -m venv "$RUNNER_TEMP/idavenv"
+          "$RUNNER_TEMP/idavenv/bin/pip" install --quiet "$RUNNER_TEMP"/ida/9.5/idalib/python/idapro-*.whl
+          "$RUNNER_TEMP/idavenv/bin/python" "$RUNNER_TEMP/ida/9.5/idalib/python/py-activate-idalib.py" \
+            -d "$RUNNER_TEMP/ida/9.5"
+
+      - name: Hex-Rays the corpus and compare
+        if: always() && env.HAVE_IDA == 'true'
+        run: |
+          ORACLE_IDA_PYTHON="$RUNNER_TEMP/idavenv/bin/python" UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle ida \
+            --corpus "$RUNNER_TEMP/corpus/corpus.json" --out "$RUNNER_TEMP/ida-out" \
+            --unlace target/release/unlace --jobs "$(nproc)"
+          UNLACE_SPECS="$GITHUB_WORKSPACE/specs" python3 -m scripts.oracle run --corpus "$RUNNER_TEMP/corpus/corpus.json" \
+            --db oracle.sqlite --ida "$RUNNER_TEMP/ida-out" --label head-vs-ida --unlace target/release/unlace --jobs "$(nproc)"
+          python3 -m scripts.oracle report --db oracle.sqlite --run head-vs-ida \
+            --write-summary "$RUNNER_TEMP/summary.toml" >/dev/null
+          { echo "### unlace vs Hex-Rays (this build)"; echo; echo '```toml'; cat "$RUNNER_TEMP/summary.toml"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: No IDA on this run
+        if: env.HAVE_IDA != 'true'
+        run: echo "::notice::The Hex-Rays comparison runs on pushes to main and manual runs with the IDA secrets set; this run had only the gate."
+
+      - name: Remove IDA
+        if: always()
+        run: rm -rf .ida-assets "$RUNNER_TEMP/ida" "$RUNNER_TEMP/idavenv" "$RUNNER_TEMP/ida-out" ~/.idapro
+
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('oracle-gate.json') != ''
+        with:
+          name: oracle-gate
+          path: oracle-gate.json
           retention-days: 14
 
   # The workspace suite, under cargo-nextest: one job builds every test binary into an

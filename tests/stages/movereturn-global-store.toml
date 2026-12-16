@@ -1,0 +1,69 @@
+# A fixed address copied into a global is no returned array (`movereturn`,
+# `returned_array`, chapter 04). clang -O0 of `void remember(void) { saved =
+# array; }` puts the address in rax with a rip-relative lea and stores it from
+# there, leaving it in rax at the ret:
+#
+#     100000  48 8d 05 f9 ff 0f 00   LEA  RAX,[0x200000]   array
+#     100007  48 89 05 f2 00 10 00   MOV  [0x200100],RAX   saved
+#     10000e  c3                     RET
+#
+# Heritage makes the store a COPY into the global `saved`, which nothing reads.
+# The array walk followed that COPY like one carrying the address to the
+# RETURN and accepted it, so `remember` returned `array`. `fill` is the shape
+# the rule is for, clang -O2's `str2[j] = '\0'; return str2;`:
+#
+#     100020  48 8d 05 d9 ff 0f 00   LEA  RAX,[0x200000]
+#     100027  c6 04 01 00            MOV  byte ptr [RCX + RAX*0x1],0x0
+#     10002b  c3                     RET
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x100000', name = 'remember' },
+    { space = 'ram', offset = '0x100020', name = 'fill' },
+    { space = 'ram', offset = '0x200000', name = 'array' },
+    { space = 'ram', offset = '0x200100', name = 'saved' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100000'
+readonly = true
+hex = '488d05f9ff0f00 488905f2001000 c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x100020'
+readonly = true
+hex = '488d05d9ff0f00 c6040100 c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x200000'
+hex = '00000000000000000000000000000000'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x200100'
+hex = '0000000000000000'
+
+[script]
+commands = [
+    'lo fu remember',
+    'decompile',
+    'print C',
+    'lo fu fill',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'MOVERETURNGLOBAL #1: an address stored into a global and left in rax is not returned'
+count = 1
+literal = 'void remember(void)'
+
+[[match]]
+name = 'MOVERETURNGLOBAL #2: an array the function indexes and leaves in rax is returned'
+count = 1
+regex = 'return &?array'

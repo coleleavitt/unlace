@@ -159,7 +159,7 @@ pub fn parse_type_name(name: &str) -> Option<(Elem, u32, i32)> {
     let (bits, lanes) = rest.split_once('x')?;
     let (bits, lanes): (u32, u32) = (bits.parse().ok()?, lanes.parse().ok()?);
     let lane = bits / 8;
-    let total = i32::try_from(lane * lanes).ok()?;
+    let total = i32::try_from(lane.checked_mul(lanes)?).ok()?;
     (vector_type_name(total, elem, lane).as_deref() == Some(name)).then_some((elem, lane, total))
 }
 

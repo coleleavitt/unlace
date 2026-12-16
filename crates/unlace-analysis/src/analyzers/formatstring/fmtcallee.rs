@@ -130,11 +130,17 @@ pub(super) fn infer(inp: &Inputs, lifts: &mut LiftCache) -> Vec<FormatSiteFact> 
     };
     let mut out = Vec::new();
     for (callee, (name, is_output)) in &callees {
-        let named = sysv
+        let stated = sysv
             .as_ref()
             .filter(|_| inp.listing.function_at(*callee).is_some())
-            .and_then(|_| super::fmtvastart::named_general_slots(inp, *callee, lifts))
-            .map(|n| (n as usize).min(slot_keys.len()));
+            .and_then(|_| super::fmtvastart::named_general_slots(inp, *callee, lifts));
+        if stated == Some(GENERAL_SLOTS as u64) {
+            if inp.dbg {
+                eprintln!("fmtcallee: {name}: va_start names every general register");
+            }
+            continue;
+        }
+        let named = stated.map(|n| (n as usize).min(slot_keys.len()));
         let dead: Vec<bool> = slot_keys
             .iter()
             .take(named.unwrap_or(0))

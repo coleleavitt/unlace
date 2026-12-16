@@ -101,3 +101,23 @@ fn reads_through_one_pointer_have_no_bound() {
     let f = fold(&[piece(&p, 100, b"incl"), piece(&p, 103, b"lude")]).unwrap();
     assert_eq!((f.at, f.len, f.text.as_slice()), (100, 7, &b"include"[..]));
 }
+
+#[test]
+fn only_a_pointer_to_single_bytes_prints_without_a_cast() {
+    let f = TypeFactoryImpl::new();
+    f.set_default_alignment_map();
+    let byte = Rc::new(Datatype::new(1, type_metatype::TYPE_INT));
+    let to_bytes = f.get_type_pointer(8, Rc::clone(&byte), 1).unwrap();
+    let to_array = f.get_type_pointer(8, array(16, 1), 1).unwrap();
+    let integer = Rc::new(Datatype::new(8, type_metatype::TYPE_UINT));
+    assert!(is_char_pointer(&to_bytes));
+    assert!(!is_char_pointer(&to_array));
+    assert!(!is_char_pointer(&integer));
+}
+
+/// Two reads billions of bytes apart leave a gap: refused before a buffer for the span is made.
+#[test]
+fn reads_far_apart_are_refused_without_sizing_the_span() {
+    let p = pointer(1);
+    assert!(fold(&[piece(&p, 0, b"ab"), piece(&p, 0xf000_0000, b"cd")]).is_none());
+}

@@ -4338,3 +4338,19 @@ fn itanium_dtor_class_reads_nested_destructor_names() {
     assert_eq!(itanium_dtor_class("_ZN3DogD1Ev.cold"), None);
     assert_eq!(itanium_dtor_class("main"), None);
 }
+
+/// A `finally` handler covers only its ranges: a `try` whose protected part holds statements
+/// past them prints as a plain `try`, as a `synchronized` one does.
+#[test]
+fn a_loose_try_is_not_a_finally() {
+    let mut print = PrintC::new();
+    print.java_idioms.insert(
+        0x40,
+        crate::javasync::JavaIdiom::Finally {
+            rethrow: 0x48,
+            copies: Vec::new(),
+        },
+    );
+    assert!(print.java_try_form(&[0x40], true, false).is_some());
+    assert!(print.java_try_form(&[0x40], true, true).is_none());
+}

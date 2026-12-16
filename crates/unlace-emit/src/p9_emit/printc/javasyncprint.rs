@@ -110,7 +110,9 @@ impl PrintC {
                 let enter = *self.java_sync_enters.get(&handler)?;
                 Some(TryForm::Synchronized { handler, enter })
             }
-            JavaIdiom::Finally { .. } => last_is_code.then_some(TryForm::Finally { handler }),
+            JavaIdiom::Finally { .. } => {
+                (last_is_code && !loose).then_some(TryForm::Finally { handler })
+            }
         }
     }
 

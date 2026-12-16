@@ -97,6 +97,14 @@ fn constructor_of(fd: &Funcdata, alloc: OpId, throw: OpId, object: VarnodeId) ->
     None
 }
 
+/// Whether every op that reads `vn` is one of `readers`: the folded throw drops the
+/// allocation's statement, so any other reader would name an undeclared variable.
+fn only_read_by(fd: &Funcdata, vn: VarnodeId, readers: &[OpId]) -> bool {
+    fd.vbank()
+        .get(vn)
+        .is_some_and(|v| v.descend_iter().all(|op| readers.contains(&op)))
+}
+
 /// Whether the constructor `ctor`'s arguments still hold their values at `throw`, where
 /// the folded `throw T(args)` prints them: no op in between calls, stores, or writes
 /// the storage of an argument.
@@ -167,6 +175,7 @@ pub fn pairs(fd: &Funcdata) -> HashMap<OpId, ThrowFold> {
         };
         let Some(ctor) = constructor_of(fd, alloc, throw, object)
             .filter(|&ctor| arguments_hold_until(fd, ctor, throw))
+            .filter(|&ctor| only_read_by(fd, object, &[ctor, throw]))
         else {
             continue;
         };

@@ -134,18 +134,23 @@ fn pure_dispatch(fd: &Funcdata, blk: BlockId) -> bool {
 /// ranges? The statement holds `op` and the ops whose outputs it inlines.
 #[doc(hidden)]
 pub fn statement_in_range(fd: &Funcdata, table: &CatchTable, handler: u64, op: OpId) -> bool {
+    statement_reaches(fd, op, |addr| table.covers(handler, addr))
+}
+
+/// Does the statement rooted at `op` hold an op at an address `covers` accepts? Every op
+/// the statement inlines is read, however many there are.
+fn statement_reaches(fd: &Funcdata, op: OpId, covers: impl Fn(u64) -> bool) -> bool {
     let mut stack = vec![op];
-    let mut seen = 0;
+    let mut seen = std::collections::HashSet::new();
     while let Some(cur) = stack.pop() {
-        seen += 1;
+        if !seen.insert(cur) {
+            continue;
+        }
         let Some(o) = fd.obank().get(cur) else {
             continue;
         };
-        if table.covers(handler, o.get_addr().get_offset()) {
+        if covers(o.get_addr().get_offset()) {
             return true;
-        }
-        if seen > 64 {
-            break;
         }
         for i in 0..o.num_input() {
             let Some(v) = o.get_in(i).and_then(|v| fd.vbank().get(v)) else {
@@ -646,5 +651,72 @@ impl PrintC {
             }
         }
         "e".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use unlace_base::address::Address;
+    use unlace_base::space::{
+        AddrSpace, AddrSpaceManager, ConstantSpace, UniqueSpace, addrspace_flags, spacetype,
+    };
+    use unlace_num::opcodes::OpCode;
+
+    use super::statement_reaches;
+    use crate::context::{ArchContext, TypeOp};
+    use crate::funcdata::Funcdata;
+
+    /// A statement that inlines a chain of 100 additions: the one op inside the range sits at
+    /// the bottom of the chain, past where a 64-op cap stopped.
+    #[test]
+    fn a_long_inlined_chain_is_read_to_its_end() {
+        let mut manager = AddrSpaceManager::new();
+        manager.insert_space(Rc::new(ConstantSpace::new())).unwrap();
+        manager
+            .insert_space(Rc::new(UniqueSpace::new(1, 0, false)))
+            .unwrap();
+        let ram = Rc::new(AddrSpace::new(
+            spacetype::IPTR_PROCESSOR,
+            "ram",
+            false,
+            8,
+            1,
+            2,
+            addrspace_flags::hasphysical,
+            1,
+            1,
+        ));
+        manager.insert_space(Rc::clone(&ram)).unwrap();
+        let mut fd = Funcdata::new(
+            "f",
+            "f",
+            Rc::new(ArchContext::new(manager)),
+            Address::new(Rc::clone(&ram), 0x1000),
+            0x1000,
+            0x1000,
+        )
+        .unwrap();
+        let mut value = fd.new_constant(4, 1);
+        let mut root = None;
+        for k in 0..100u64 {
+            let at = if k == 0 { 0x1800 } else { 0x1000 + k };
+            let op = fd.new_op(2, Address::new(Rc::clone(&ram), at));
+            fd.obank_mut().change_opcode(
+                op,
+                TypeOp::new(OpCode::CPUI_INT_ADD, 0, "INT_ADD".to_string()),
+            );
+            let one = fd.new_constant(4, 1);
+            fd.op_set_input(op, value, 0).unwrap();
+            fd.op_set_input(op, one, 1).unwrap();
+            let out = fd.new_unique_out(4, op).unwrap();
+            fd.vbank_mut().get_mut(out).unwrap().set_implied();
+            value = out;
+            root = Some(op);
+        }
+        let root = root.unwrap();
+        assert!(statement_reaches(&fd, root, |addr| addr == 0x1800));
+        assert!(!statement_reaches(&fd, root, |addr| addr == 0x1900));
     }
 }

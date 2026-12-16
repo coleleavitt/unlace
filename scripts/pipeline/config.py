@@ -1,10 +1,10 @@
 """Environment-driven configuration for the unlace pipeline.
 
 Every knob has a sensible default for this machine but is overridable by an env var, so
-the pipeline runs today against the installed angr 9.2.213 (decbench venv) and can be
+the pipeline runs today against the installed angr 9.2.213 (the reference venv) and can be
 re-pointed at a Python-3.12 exact-checkout venv (angr 9.2.222) later with no code change.
 
-    UNLACE_PIPELINE_ANGR_PYTHON   interpreter that can `import angr` (default: decbench venv)
+    UNLACE_PIPELINE_ANGR_PYTHON   interpreter that can `import angr` (default: the reference venv)
     UNLACE_PIPELINE_ANGR_REPO     the angr source checkout (for the test file)
     UNLACE_PIPELINE_BIN_ROOT      angr's test-binaries root (bin_location)
     UNLACE_PIPELINE_TEST_FILE     the reference testcase file to mine

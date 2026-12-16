@@ -3,7 +3,7 @@
 No tester prose ever reaches the backlog. Two executable predicates do: the PROBE asserts
 the CURRENT BAD behaviour and must PASS, the ACCEPTANCE asserts the DESIRED behaviour and
 must FAIL -- both replayed on a freshly built main at a pinned SHA, which every result
-records so it can be re-read later. Why the gate exists at all: in the decbench campaign
+records so it can be re-read later. Why the gate exists at all: in an earlier triage campaign
 round 2's refuters overturned the filed diagnosis on 3 of 8 cases while the symptom stood
 in all 8, so a pipeline that lets a model's story reach a builder burns roughly 3 of every
 8 builder-hours on the wrong mechanism.
@@ -545,7 +545,7 @@ def _scalar(v):
 
 
 def front_matter(text):
-    """The docs/decbench/triage/*.md dialect: `---`, flat key: value, inline [a, b] lists."""
+    """The need-record dialect: `---`, flat key: value, inline [a, b] lists."""
     m = re.match(r"---\n(.*?)\n---", text, re.S)
     if not m:
         return None

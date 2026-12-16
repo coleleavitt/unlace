@@ -15,7 +15,7 @@ import re
 from collections import Counter
 
 from . import cfg, textmetrics
-from ..decbench import structscore as ss
+from . import typeshape as ss
 
 # name -> (higher_is_better, description). None: informational, no direction.
 METRICS: dict[str, tuple[bool | None, str]] = {

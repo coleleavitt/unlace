@@ -175,7 +175,7 @@
               "string",
               "null"
             ],
-            "description": "ADVISORY. Your guess at the cause. The builder is not bound by it and it is refuted before dispatch: in the decbench campaign 3 of 8 filed diagnoses were overturned while the symptom stood in all 8."
+            "description": "ADVISORY. Your guess at the cause. The builder is not bound by it and it is refuted before dispatch: in an earlier triage campaign 3 of 8 filed diagnoses were overturned while the symptom stood in all 8."
           },
           "workaround": {
             "type": [

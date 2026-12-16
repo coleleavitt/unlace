@@ -1,6 +1,6 @@
 """Count what `unlace decompile-all` actually declares — the goal-2 instrument.
 
-`type_match` cannot see variable *count*: decbench scores the JSON `variables[]`
+`type_match` cannot see variable *count*: it scores the JSON `variables[]`
 array (args + stack symbols + framelayout slots) and a merged-away temporary was
 never in it. So "unlace declares fewer/more locals than it should" needs its own
 number, and this is it.

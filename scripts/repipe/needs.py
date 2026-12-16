@@ -5,11 +5,8 @@ and its acceptance FAILS on a freshly built main). It lives at ``docs/re-needs/<
 and is the only thing a builder is ever dispatched against; rejected filings move to
 ``docs/re-needs/rejected/`` so the denominator stays honest.
 
-The file dialect is deliberately the same one ``docs/decbench/triage/<case-id>.md`` uses and
-``scripts/decbench/status.py`` already parses: a ``---`` fenced block of flat ``key: value``
-lines, then fixed ``##`` sections. Deliberate, because an agent that has read one of these
-records can read the other without being taught a second format, and because a 12-line regex
-parser is a feature -- the records stay hand-editable and diffable in review.
+The file dialect is a ``---`` fenced block of flat ``key: value`` lines, then fixed ``##``
+sections. A 12-line regex parser is a feature -- the records stay hand-editable and diffable in review.
 
 Why the front-matter parser is hand-written: unlace's Python tooling is stdlib-only (no
 pyproject.toml, no requirements.txt, and ~/.virtualenvs/unlace has zero third-party packages),
@@ -886,8 +883,8 @@ def main(argv=None):
         # needs.py in the schema), so the only route was hand-editing YAML front matter. Round
         # 3 recorded a verdict on 5 of 16 needs and left 11 at `inconclusive`, which reads as
         # "the refuter could not decide" when it means "the verdict had nowhere to go". The
-        # whole two-arm design rests on refutation -- decbench overturned 3 of 8 filed
-        # diagnoses -- so an instruction without a mechanism is the expensive kind of gap.
+        # whole two-arm design rests on refutation -- an earlier triage campaign overturned
+        # 3 of 8 filed diagnoses -- so an instruction without a mechanism is the expensive kind of gap.
         need = load(args.need_id)
         if need is None:
             print("no such need: %s" % args.need_id, file=sys.stderr)

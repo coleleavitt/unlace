@@ -87,7 +87,7 @@ def specs_dir() -> Path:
 
 
 # The reference stack. IDA Pro 9.2 is installed here; its python bindings live in the
-# decbench venv, NOT in the default python3 and NOT in ~/.virtualenvs/unlace.
+# reference venv below, NOT in the default python3 and NOT in ~/.virtualenvs/unlace.
 DEFAULT_REF_PYTHON = str(Path.home() / ".virtualenvs" / "decbench" / "bin" / "python")
 DEFAULT_DECOMPILER = str(Path.home() / ".virtualenvs" / "decbench" / "bin" / "decompiler")
 

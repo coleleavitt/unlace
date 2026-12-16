@@ -1,6 +1,6 @@
 """The two merge guards, one per silent failure shape this repo has actually produced.
 
-docs/decbench-loop.md, "Shared counters in a busy queue -- the merge is not the hard part":
+Shared counters in a busy queue -- the merge is not the hard part. An earlier campaign's
 round 2 ran up to four output-changing PRs concurrently over the same handful of hard-coded
 counters and produced three distinct failure shapes, **only one of which announced itself**.
 The loud one (a raced DIV number) is gone with the DIV registry itself -- `docs/history.md`
@@ -542,7 +542,7 @@ def _print_selftest(res) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="python -m scripts.repipe.mergecheck",
-        description="The three shared-counter merge guards (docs/decbench-loop.md).")
+        description="The three shared-counter merge guards.")
     ap.add_argument("--against", "--base-ref", dest="base_ref", default="origin/main",
                     help="the ref this branch merges into (default: origin/main)")
     ap.add_argument("--repo", default=None, help="repo root (default: config.repo_root())")

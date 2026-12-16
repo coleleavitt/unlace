@@ -857,8 +857,9 @@ impl FunctionTestCollection {
     /// `Raw -- <function>: in <parent kind>: <its first line>`. Afterwards
     /// [`get_tests_applied`](Self::get_tests_applied) is the number of functions
     /// printed and [`get_tests_succeeded`](Self::get_tests_succeeded) the number
-    /// of trees that print back. A script command that fails ends the pass, as
-    /// it ends [`run_tests`](Self::run_tests).
+    /// of trees that print back. A script command that fails unexpectedly ends the
+    /// pass, as it ends [`run_tests`](Self::run_tests), and is pushed on `failures`
+    /// so the functions it skipped do not pass unchecked.
     pub fn check_trees(&mut self, failures: &mut Vec<String>) -> String {
         self.num_tests_applied = 0;
         self.num_tests_succeeded = 0;
@@ -878,6 +879,10 @@ impl FunctionTestCollection {
             execute(&mut self.console);
             if self.console.is_in_error() {
                 if !expected {
+                    failures.push(format!(
+                        "{}: script command failed: {command}",
+                        self.file_name
+                    ));
                     break;
                 }
                 self.console.inerror = false;

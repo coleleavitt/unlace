@@ -71,3 +71,13 @@ fn pad_comment_lists_clauses_by_selector() {
     );
     assert_eq!(pad_comment(&t, 0x80), "landing pad: cleanup");
 }
+
+#[test]
+fn no_committed_table_is_no_table() {
+    let mut glb = crate::context::ArchContext::new(unlace_base::space::AddrSpaceManager::new());
+    glb.unlace_options.set(crate::coreoptions::ItaniumEh {
+        on: true,
+        catch_only: false,
+    });
+    assert!(eh_table(&glb).is_none());
+}

@@ -225,6 +225,15 @@ impl FlowEnvironment for ArchFlowEnv {
             || crate::spsolve::callee_never_returns(self.arch(), entry)
     }
     fn query_call_retarget(&self, callsite: &Address) -> Option<Address> {
+        // Retargets an earlier decompile installed are only followed while the option is on.
+        if !self
+            .arch()
+            .unlace_options
+            .get::<crate::objcrettype::ObjcResolve>()
+            .0
+        {
+            return None;
+        }
         let imp = *self
             .arch()
             .unlace_objc_retargets
@@ -232,6 +241,14 @@ impl FlowEnvironment for ArchFlowEnv {
         Some(Address::new(Rc::clone(callsite.get_space()?), imp))
     }
     fn query_call_site_pieces(&self, callsite: &Address) -> Option<crate::fspec::PrototypePieces> {
+        if !self
+            .arch()
+            .unlace_options
+            .get::<crate::objcrettype::ObjcResolve>()
+            .0
+        {
+            return None;
+        }
         self.arch()
             .unlace_objc_site_pieces
             .get(&callsite.get_offset())

@@ -1355,8 +1355,9 @@ recovered switch table.
   a helper hands on is lost (`v2 = objc_retainAutoreleasedReturnValue();`). The
   payloads replace each call with what it stands for: a pass-through helper
   (`objc_retain`, `objc_autorelease*`, `objc_retainAutoreleasedReturnValue`,
-  `objc_claimAutoreleasedReturnValue`, `objc_retainBlock`, …) is `x0 = x0` marked
-  an incidental copy, so its result keeps the argument's variable; `objc_release`
+  `objc_claimAutoreleasedReturnValue`, …) is `x0 = x0` marked an incidental
+  copy, so its result keeps the argument's variable (`objc_retainBlock` is not
+  one: it may copy a stack block to the heap and return the copy); `objc_release`
   has no effect; `objc_storeStrong(slot, value)` is the store `*slot = value`;
   clang's outlined arm64 `objc_retain_x<N>` / `objc_release_x<N>` — the object in
   `x<N>`, a retain's result in `x0`, outside every calling convention — are the
@@ -3337,7 +3338,9 @@ run after `ActionSwitchNorm`): gcc and clang lower a switch with a far outlier
 `x == 100` tests on the guard's other side, or (clang) to a chain of such tests
 that the guard folding makes the switch's default. Such a chain is a run of
 single-entry blocks that only compute, each testing the switch variable (the
-BRANCHIND's input) against one constant that is not already a case. When the
+BRANCHIND's input) against one constant that is not already a case, and none
+defining a value read outside it (a `sub eax, 100; je` block leaves `eax` for
+its case, which the merged path would not compute). When the
 chain hangs off a guard, the walk up from the switch passes only blocks that
 compute and guards whose other side is the default, the guard and every block
 on the way are evaluated (`strlenscan.rs (eval)`) on each constant (it must

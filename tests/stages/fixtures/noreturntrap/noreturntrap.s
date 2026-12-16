@@ -4,9 +4,10 @@
 # 0x1000d2e0, terminate 0x1000a972, unexpected 0x1000a9ab, _inconsistency
 # 0x1000a9be), plus a returning routine one sealed site would wrongly convict.
 #
-# Build:
-#   i686-w64-mingw32-gcc -nostdlib -s -Wl,-e,_start -o noreturntrap_i686.exe \
-#       noreturntrap.s -lkernel32
+# Build (from the repository root, where the stage loads it):
+#   i686-w64-mingw32-gcc -nostdlib -s -Wl,-e,_start \
+#       -o crates/unlace-analysis/tests/fixtures/noreturntrap_i686.exe \
+#       tests/stages/fixtures/noreturntrap/noreturntrap.s -lkernel32
 #
 # doexit returns only when its third argument is nonzero; exit_ is
 # doexit(code, 1, 0), so its body proves nothing. abort_ ends call exit_ ;

@@ -42,7 +42,7 @@ pub struct PairFacts {
     pub fixed: bool,
     /// True when the word's data-type is locked.
     pub locked: bool,
-    /// True when the word's metatype is unknown or a plain integer.
+    /// True when the word's metatype is unknown or a plain (signed or unsigned) integer.
     pub scalar: bool,
 }
 
@@ -67,11 +67,16 @@ fn facts(h: &RangeHint) -> PairFacts {
         size: h.size,
         fixed: h.range_type == RangeType::Fixed,
         locked: h.is_type_lock(),
-        scalar: matches!(
-            h.type_.get_metatype(),
-            type_metatype::TYPE_UNKNOWN | type_metatype::TYPE_INT
-        ),
+        scalar: is_scalar(h.type_.get_metatype()),
     }
+}
+
+/// Unknown, or a plain signed or unsigned integer.
+fn is_scalar(metatype: type_metatype) -> bool {
+    matches!(
+        metatype,
+        type_metatype::TYPE_UNKNOWN | type_metatype::TYPE_INT | type_metatype::TYPE_UINT
+    )
 }
 
 /// Whether an 8-byte access starts at `lo`, so that one access covers both
@@ -108,6 +113,13 @@ pub fn join(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsigned_words_are_scalars() {
+        assert!(is_scalar(type_metatype::TYPE_UINT));
+        assert!(is_scalar(type_metatype::TYPE_INT));
+        assert!(!is_scalar(type_metatype::TYPE_PTR));
+    }
 
     fn word(sstart: intb) -> PairFacts {
         PairFacts {

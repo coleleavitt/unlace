@@ -2501,19 +2501,6 @@ impl BlockGraph {
         }
     }
 
-    /// (unlace) If-else flattening (angr `IfElseFlattener`): drop the `else` arm of
-    /// the 3-component [`BlockIf`](BlockKind::If) `if_id` whose true-clause is
-    /// statement-terminating, re-parenting the former else-clause as the `if`'s
-    /// immediate successor in its parent's component list.  Turns
-    /// `if (c) { ...return } else { body }` into `if (c) { ...return } body`.
-    ///
-    /// This is a pure print-tree edit (component `list`/`parent` only) — the CFG
-    /// edges and p-code are untouched.  The caller has already verified (via the
-    /// `ActionIfElseFlatten` predicate) that `if_id` is a 3-component `BlockIf`
-    /// with a terminating true-clause and a non-terminating else-clause, and that
-    /// its parent is a [`Ls`](BlockKind::Ls)/[`Graph`](BlockKind::Graph) able to
-    /// host the moved sibling.  Returns `true` on success, `false` if the shape no
-    /// longer matches (defensive — the tree may have shifted under a prior splice).
     /// (unlace `gotosink`) Replace components `start..=end` of the list `parent`
     /// with one new node of `kind` holding them in order, and return it.  A
     /// print-tree edit like [`unlace_flatten_ifelse`](Self::unlace_flatten_ifelse):
@@ -2658,6 +2645,19 @@ impl BlockGraph {
         self.arena.insert(copy)
     }
 
+    /// (unlace) If-else flattening (angr `IfElseFlattener`): drop the `else` arm of
+    /// the 3-component [`BlockIf`](BlockKind::If) `if_id` whose true-clause is
+    /// statement-terminating, re-parenting the former else-clause as the `if`'s
+    /// immediate successor in its parent's component list.  Turns
+    /// `if (c) { ...return } else { body }` into `if (c) { ...return } body`.
+    ///
+    /// This is a pure print-tree edit (component `list`/`parent` only) — the CFG
+    /// edges and p-code are untouched.  The caller has already verified (via the
+    /// `ActionIfElseFlatten` predicate) that `if_id` is a 3-component `BlockIf`
+    /// with a terminating true-clause and a non-terminating else-clause, and that
+    /// its parent is a [`Ls`](BlockKind::Ls)/[`Graph`](BlockKind::Graph) able to
+    /// host the moved sibling.  Returns `true` on success, `false` if the shape no
+    /// longer matches (defensive — the tree may have shifted under a prior splice).
     pub fn unlace_flatten_ifelse(&mut self, if_id: BlockId) -> bool {
         // Must still be a 3-component BlockIf.
         if self.arena[if_id].get_type() != BlockType::If || self.arena[if_id].get_size() != 3 {

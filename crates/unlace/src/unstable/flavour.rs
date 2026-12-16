@@ -32,7 +32,12 @@ impl Decompiler {
         })?;
         embed::check_language_file(&text)
             .map_err(|problem| Error::Request(format!("{}: {problem}", path.display())))?;
-        let path = utf8(path)?;
+        // The file is read again at load; an absolute path survives a directory change.
+        let absolute = std::path::absolute(path).map_err(|source| Error::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let path = utf8(&absolute)?;
         Ok(self.change(|request| request.language_file = Some(path)))
     }
 }

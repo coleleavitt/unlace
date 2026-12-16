@@ -602,7 +602,7 @@ def _allowed_realpaths():
     allowed is a specific FILE, so every candidate is resolved (realpath, defeating symlinks)
     and compared against the resolved allowlist.
     """
-    paths = set()
+    allowed = set()
     root = paths.repo_root()
     for cand in (paths.unlace(),
                  root / "target" / "release" / "decomp_dbg",
@@ -610,17 +610,17 @@ def _allowed_realpaths():
                  root / "target" / "release" / "slacomp"):
         try:
             if os.path.exists(str(cand)):
-                paths.add(os.path.realpath(str(cand)))
+                allowed.add(os.path.realpath(str(cand)))
         except Exception:
             pass
     for name in allowed_executables():
         found = shutil.which(name)
         if found:
-            paths.add(os.path.realpath(found))
+            allowed.add(os.path.realpath(found))
     for extra in os.environ.get("UNLACE_PROBE_ALLOW_PATH", "").split(":"):
         if extra.strip() and os.path.exists(extra.strip()):
-            paths.add(os.path.realpath(extra.strip()))
-    return paths
+            allowed.add(os.path.realpath(extra.strip()))
+    return allowed
 
 
 def check_executable(argv, env=None):

@@ -231,7 +231,7 @@ upstream's own callers, none of which ask for more than sixteen bytes. unlace's 
 ask for more: the `.asm` data tail of a project export reads each named global
 at its declared datatype size, and the same copy spelled as a Rust slice panics
 instead of over-reading, so any image carrying a string or typed global of 512
-bytes or more — `/bin/ls` among them — aborted the whole the whole-binary export run
+bytes or more — `/bin/ls` among them — aborted the whole-binary export run
 before its output directory was created. A span that
 long could never be answered out of a 512-byte window anyway, so serving it
 directly caches nothing that would have been cached, and the window a
@@ -3959,7 +3959,7 @@ gets a note naming the function whose flow ended before it instead. The rule
 only bounds what the inventory reports: the `size` of every inventory surface
 (`functions`, `decomp_all --json`, the project index), `disassemble`'s
 default window (with a note naming the range it left out), `interior_to`, and
-the former whole-binary export `.asm`, which prints a `; end of <name>` line where the
+the browser project export's `.asm`, which prints a `; end of <name>` line where the
 flow ends and still decodes the bytes after it. The decompiler's flow is not
 bounded by it, so the C is unchanged. Over 72 DOS executables (MS-DOS 1.25 to
 4.0 tools, FreeDOS, DAZZLE) 3,112 of 7,956 functions shrink, none grows, and
@@ -5351,7 +5351,7 @@ moves.
   sizing rule exists to prevent stays absent in both arms. `--option libctypes
   off` restores the shipped `void *` tables byte for byte, which is the ablation
   to reach for when a pointee name is in question; the cost the default carries
-  is in whose exported `.c` reads fields out of a shell its
+  is in the whole-binary project export, whose `.c` reads fields out of a shell its
   `.h` declares incomplete (the `.h` is unaffected). `glibc` is measured the same
   way against `opaque`, and its own sweep is in `docs/features/libctypes/glibc.md`:
   across twenty-six whole binaries it turns 792 `field_0x<hex>` accesses into 28

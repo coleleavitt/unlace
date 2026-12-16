@@ -160,7 +160,8 @@
 //!   with ten one-byte stores and one two-byte store and is synthesized as a
 //!   structure.
 //! * `struct_N` names are program-wide only where one process decompiles the
-//!   whole program (`unlace decompile-all`);
+//!   whole program (`unlace project analyze` / `decomp_all`, and the WASM
+//!   `project` export);
 //!   `unlace decompile` spawns one `decomp_dbg` per function, so each function
 //!   starts its numbering again.
 //! * Under `param`, a field whose value is itself a synthesis base keeps the

@@ -114,6 +114,7 @@ fn raw_image_supported_surfaces_share_seed_and_base_semantics() {
         "thumb",
         "--assert",
         "data 0x4001 char odd_data",
+        "--assert-strict",
         "--sleighpath",
         &sp,
     ]);
@@ -426,11 +427,17 @@ fn raw_decompile_all_preserves_byte_addressed_data_coordinates() {
         "0",
         "--assert",
         "data 0x80 int foo",
+        "--assert-strict",
         "--sleighpath",
         &sp,
     ]);
     assert!(ok, "word-addressed raw data decompile-all failed: {stderr}");
-    assert!(stdout.contains("dat_100"), "{stdout}");
+    // The load reads data byte 0x100; `foo` is declared at byte 0x80. Scaling the
+    // directive's address as a code word would put `foo` on the loaded byte.
+    assert!(
+        stdout.contains("dat_100") && !stdout.contains("foo"),
+        "{stdout}"
+    );
     std::fs::remove_file(path).unwrap();
 }
 

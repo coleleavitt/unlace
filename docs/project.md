@@ -88,7 +88,8 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 0.01s warm).
 
 - The key hashes the full argument vector (minus `--max-fn-seconds` and `--max-fn-memory`), the
-  contents of an `--assert @FILE`, the directives of the project in effect (the last `--project`,
+  contents of every file an `--assert` reads (an `@FILE`, and a `bytes <addr> @FILE` overlay
+  whether given directly or inside an `@FILE`), the directives of the project in effect (the last `--project`,
   else `<binary>.unlace`), the command, the binary's SHA-256 and the build identity: the release
   version plus the executable's size and modification time, so any rebuild starts fresh.
 - A write drops every row from another build.
@@ -124,8 +125,9 @@ removes the rows under its key for functions it no longer selects; a narrowed ru
 exactly as when nothing is stored.
 
 `unlace project export FILE --c [--function NAME|0xADDR] [-o OUT.c]` writes the latest run as C, in
-unsigned address order, with a `// Function: NAME @ 0xADDR` header per function (a failed one as
-`// Function: NAME @ 0xADDR (error: ...)`, control characters escaped); `--function` narrows it to
+unsigned address order, in the layout `decomp_all` prints (one formatter,
+`unlace_console::project::write_c_function`): a `// Function: NAME @ 0xADDR` header per function (a failed one as
+`// Function: NAME @ 0xADDR  (error: ...)`, control characters escaped); `--function` narrows it to
 one row of that run, by name, alias or either address, and needs `--c`. The run and its rows are
 read from one snapshot. It fails if nothing is stored, and refuses a run rendered in another
 language (`--language rust`, or a Rust binary's auto choice): rerun with `--language c`.
@@ -135,7 +137,8 @@ the same options key, so the second run over a warm file costs a load rather tha
 (`/usr/bin/ls`, debug build: 17.7 s cold, 0.57 s warm). A failed function is retried. `--refresh`,
 and `--json` (whose document covers every selected function), decompile the selection again. The
 key covers the `--option` pairs (output language included), the mode, `--no-vars`, the language
-flavour and the contents of its file, the slice, the SLEIGH target, the raw-image base, the contents
+flavour and the contents of its file, the slice, the SLEIGH target, the ARM/Thumb `--isa`, the
+raw-image base and its `--entry` seeds, the contents
 of the rule files, `--define-function`, the assertions the run applied (the project's directives
 and the command line's, `@FILE`s expanded) and the binary's SHA-256 -- but NOT which functions were
 selected, which is what lets a narrowed run top up the same set of rows.

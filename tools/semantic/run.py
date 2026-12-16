@@ -267,10 +267,10 @@ def run_case(args, cfg_name, opt, case):
         c_file.write_text(out)
     if rc != 0 or not out.strip():
         for fn in funcs:
-            row(fn, "decomp", "decompile-all: " + first_error(out + err))
+            row(fn, "decomp", "decomp_all: " + first_error(out + err))
         return rows
     chunks = split_project(c_file.read_text())
-    # decompile-all emits no header; orig.h stays empty so the includes below resolve.
+    # decomp_all emits no header; orig.h stays empty so the includes below resolve.
     (proj / "orig.h").write_text("")
 
     for fn in funcs:

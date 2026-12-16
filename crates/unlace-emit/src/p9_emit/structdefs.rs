@@ -1,6 +1,7 @@
 //! (unlace) The per-function type-definition preamble — no upstream Ghidra
 //! equivalent, and the one half of `docTypeDefinitions` that never had a caller
-//! outside the WASM export.
+//! outside the whole-binary project export (`unlace-console`'s project core, which
+//! the WASM front end drives).
 //!
 //! A decompiled body that reads `*(int *)(a0 + 8)` and one that reads
 //! `f->_flags` are the same recovery; only the second one tells the reader what

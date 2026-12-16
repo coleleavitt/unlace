@@ -146,7 +146,7 @@ def relink_unit(doc, unit, compiler, opt, unlace, sleighpath, work, timeout=60, 
         c_file.write_text(out)
     if rc != 0 or not out.strip():
         for fn in funcs:
-            row(fn, "decomp", "decompile-all: %s" % _first_error(out + err))
+            row(fn, "decomp", "decomp_all: %s" % _first_error(out + err))
         return rows
     chunks = {}
     name, rest, buf = None, "", []

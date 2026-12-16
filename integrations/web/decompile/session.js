@@ -497,7 +497,7 @@ export class Session {
       hash ? `# hash: ${hash}` : null,
       `# saved: ${time.toISOString()}`,
       `# replay: ${cliCommand(binary, target, file)}`,
-      `#     or: unlace decompile-all ${shellQuote(binary)} --assert @${shellQuote(file)}`,
+      `#     or: unlace project analyze ${shellQuote(binary)} --assert @${shellQuote(file)}`,
     ].filter(Boolean);
     const refused = this.entries(nameOf).filter((e) => e.status === 'refused')
       .map((e) => `# refused by the engine, not replayed: ${e.text}`);

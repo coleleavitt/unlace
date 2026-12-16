@@ -131,7 +131,7 @@ fn decompile_with(stem: &str, bytes: Vec<u8>, args: &[&str]) -> String {
     std::fs::write(&path, bytes).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command
-        .args(["decompile-all", path.to_str().unwrap()])
+        .args(["decomp_all", path.to_str().unwrap()])
         .args(args);
     let result = command.output().unwrap();
     let code = String::from_utf8_lossy(&result.stdout).into_owned();

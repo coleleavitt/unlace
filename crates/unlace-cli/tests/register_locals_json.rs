@@ -14,7 +14,7 @@ fn run(jobs: &str) -> Value {
 fn run_on(fixture: &str, functions: &str, jobs: &str) -> Value {
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args([
-            "decompile-all",
+            "decomp_all",
             &common::fixture(fixture),
             "--functions",
             functions,

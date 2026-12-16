@@ -21,7 +21,7 @@ fn functions(fixture: &str, language: &str) -> String {
     let binary = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let result = process::required_output(Command::new(binary).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture(fixture),
         "--json",
         "--language",
@@ -156,7 +156,7 @@ fn qualified_dwarf_definitions_keep_function_values_bound_to_the_same_target() {
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let fixture = common::fixture("dwarf_function_pointer_x86_64");
     let result = process::required_output(Command::new(unlace).args([
-        "decompile-all",
+        "decomp_all",
         &fixture,
         "--json",
         "--language",
@@ -211,7 +211,7 @@ fn rust_raw_namespace_keeps_printable_c_definitions_and_calls() {
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let fixture = common::fixture("dwarf_raw_namespace_x86_64");
     let result = process::required_output(Command::new(unlace).args([
-        "decompile-all",
+        "decomp_all",
         &fixture,
         "--json",
         "--language",

@@ -313,7 +313,7 @@ fn recovery_handoff(
     }
     commands
         .push("unlace identify-packer <binary> --json   # machine-readable evidence".to_string());
-    commands.push("unlace decompile-all <binary>   # attempt decompilation as-is".to_string());
+    commands.push("unlace project analyze <binary>   # attempt decompilation as-is".to_string());
     (unsupported, commands)
 }
 

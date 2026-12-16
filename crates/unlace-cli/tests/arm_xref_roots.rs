@@ -1125,7 +1125,7 @@ fn recovered_xrefs_preserve_established_modes_for_callee_first_decompilation() {
             for patterns in ["off", "on"] {
                 let out = Command::new(env!("CARGO_BIN_EXE_unlace"))
                     .args([
-                        "decompile-all",
+                        "decomp_all",
                         path.to_str().unwrap(),
                         "--json",
                         "--addr",

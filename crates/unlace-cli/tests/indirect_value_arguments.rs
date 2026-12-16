@@ -71,7 +71,7 @@ fn aggregate_calls_and_function_pointers_compile_and_execute() {
     ];
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command.args([
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--raw-image",
         "--entry",

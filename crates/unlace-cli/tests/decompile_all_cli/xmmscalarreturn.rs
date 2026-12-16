@@ -139,10 +139,10 @@ fn a_scalar_float_in_the_low_lane_of_xmm0_is_returned_as_that_lane() {
         return;
     };
     let (stdout3, stderr, ok) =
-        run_unlace(&["decompile-all", o3.to_str().unwrap(), "--sleighpath", &sp]);
+        run_unlace(&["decomp_all", o3.to_str().unwrap(), "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let (stdout2, stderr, ok) =
-        run_unlace(&["decompile-all", o2.to_str().unwrap(), "--sleighpath", &sp]);
+        run_unlace(&["decomp_all", o2.to_str().unwrap(), "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let _ = std::fs::remove_dir_all(&dir3);
     let _ = std::fs::remove_dir_all(&dir2);
@@ -234,7 +234,7 @@ fn a_register_restored_to_its_incoming_value_is_not_returned() {
     );
     let sp = specs();
     let (stdout, stderr, ok) =
-        run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+        run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let text = function(&stdout, "rate");

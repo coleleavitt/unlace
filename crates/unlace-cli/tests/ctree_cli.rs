@@ -22,8 +22,8 @@ fn document(args: &[&str]) -> serde_json::Value {
 #[test]
 fn every_function_of_the_sample_exports_a_tree_that_prints_back_to_its_code() {
     let sample = sample();
-    let plain = document(&["decompile-all", &sample, "--json"]);
-    let with_tree = document(&["decompile-all", &sample, "--json", "--ctree"]);
+    let plain = document(&["decomp_all", &sample, "--json"]);
+    let with_tree = document(&["decomp_all", &sample, "--json", "--ctree"]);
     let (plain, with_tree) = (
         plain["functions"].as_array().unwrap(),
         with_tree["functions"].as_array().unwrap(),
@@ -121,7 +121,7 @@ fn the_flag_needs_json() {
     let sample = sample();
     for (args, message) in [
         (
-            vec!["decompile-all", &sample, "--ctree"],
+            vec!["decomp_all", &sample, "--ctree"],
             "--ctree selects --json record keys; add --json",
         ),
         (
@@ -165,8 +165,8 @@ fn a_loop_and_a_test_are_typed_in_rust_and_go() {
 #[test]
 fn jobs_2_gives_the_trees_jobs_1_does() {
     let sample = sample();
-    let serial = document(&["decompile-all", &sample, "--json", "--ctree", "--jobs", "1"]);
-    let pooled = document(&["decompile-all", &sample, "--json", "--ctree", "--jobs", "2"]);
+    let serial = document(&["decomp_all", &sample, "--json", "--ctree", "--jobs", "1"]);
+    let pooled = document(&["decomp_all", &sample, "--json", "--ctree", "--jobs", "2"]);
     assert_eq!(serial, pooled, "--jobs 2 differs from --jobs 1");
 }
 
@@ -229,7 +229,7 @@ fn a_language_file_over_c_changes_spellings_and_not_what_the_nodes_are() {
     };
     let functions = "swallow_file_in_memory,fix_output_parameters,digest_word_file,print_spaces";
     let select = [
-        "decompile-all",
+        "decomp_all",
         &ptx,
         "--json",
         "--ctree",

@@ -42,7 +42,7 @@ fn a_data_import_read_through_its_slot_is_named_as_the_import() {
     );
     let sp = specs();
     let (stdout, stderr, ok) =
-        run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+        run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     assert!(!stdout.contains("stderr_ptr"), "{stdout}");

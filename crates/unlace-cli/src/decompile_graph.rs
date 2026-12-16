@@ -150,7 +150,7 @@ fn export(args: &Args, label: &str) -> Result<String, String> {
     if prog.arch().print().get_name() != "c-language" {
         return Err(format!(
             "the graph document is C-only (got {}); use `unlace decompile` or \
-             `unlace decompile-all --json` for other output languages",
+             `unlace project analyze` for other output languages",
             prog.arch().print().get_name()
         ));
     }

@@ -5,7 +5,7 @@ use crate::common;
 
 fn decompile_all(lib: &str, extra: &[&str]) -> String {
     let lib = common::fixture(lib);
-    let mut args = vec!["decompile-all", lib.as_str()];
+    let mut args = vec!["decomp_all", lib.as_str()];
     args.extend_from_slice(extra);
     let (out, err, code) = common::run_unlace(&args);
     assert_eq!(code, 0, "{err}");

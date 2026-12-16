@@ -1318,7 +1318,7 @@ re-enters. "Nothing parked" and "cannot tell" are
 therefore the same answer and both decline, which also makes the rule inert
 wherever no callee was decompiled first: a single-function `unlace decompile`
 except for the direct callees its split-trial bootstrap states (above), a
-`decompile-all` narrowed by `--addr` or `--functions`, a `--jobs N` run, and
+`decomp_all` narrowed by `--addr` or `--functions`, a `--jobs N` run, and
 `--option protoorder off`.
 
 `protoorder` does **not** decline a variadic callee, and this rule must not be
@@ -1713,7 +1713,7 @@ at the match (01 §1.4).
 
   (unlace `calleereginputs custom`) The `custom` value adds the callee-saved
   registers EBX, ESI and EDI as custom arguments where a two-sided rule holds,
-  and it acts only in a whole-binary callee-first run (`decompile-all`), the only run that holds both halves. The callee half is
+  and it acts only in a whole-binary callee-first run (`decomp_all`), the only run that holds both halves. The callee half is
   the register's entry value being genuinely read before it is written: the
   post-heritage entry reads `passthrough` records (`entryreads.rs`), filed
   per function after each decompile (`calleereginputs.rs (record)`) together
@@ -2980,7 +2980,7 @@ classified:
   settle it.
 
   Where the walk cannot finish -- a callee too large or too branchy for its
-  bound -- the summary proves nothing, and under `decompile-all` the rule reads
+  bound -- the summary proves nothing, and under `decomp_all` the rule reads
   the callee's own body instead: the registers its first heritage saw it read,
   recorded with its `protoorder` statement while `passthrough` is on (*What a
   body takes*, under `passthrough` below). The same tests decline the read as
@@ -3366,7 +3366,7 @@ a low word the function seems to return on purpose.
 With `evidence` (and `callers`)
 (`crates/unlace-bandb-core/src/p4_calls/bejoin/evidence.rs (seed, proven)`)
 the order is a fact about one function that its own RETURN and every call to
-it must agree on, in any order and in any run: a whole `decompile-all`, a run
+it must agree on, in any order and in any run: a whole `decomp_all`, a run
 narrowed by `--functions` or `--addr`, `--jobs N`, a single `unlace decompile`,
 a Ghidra or web session. So it is decided from that function's instructions
 alone. Before any pipeline runs, the driver walks the raw p-code of the
@@ -3796,7 +3796,7 @@ callers in a row
 (`crates/unlace-bandb-core/src/p4_calls/bejoin/evidence.rs
 (by_callers)`). Each fact it reads is a function of the image alone, cached
 per image, and only the function asked about keeps its verdict, so a whole
-`decompile-all`, `--functions`, `--jobs N`, a single `unlace decompile` and a
+`decomp_all`, `--functions`, `--jobs N`, a single `unlace decompile` and a
 project export print every function the same way.
 
 Against `evidence`, every function the callers newly prove over 2,241
@@ -4309,7 +4309,7 @@ wrong `long long`, so the default, `evidence`, takes only the proofs above,
 and `on` is for a reader who has checked a big-endian or AVR function's
 return against its disassembly. Callers that read both registers after the
 call as one value would be a fourth proof; it needs every caller decompiled
-before its callee, the reverse of `decompile-all`'s order, and is not taken.
+before its callee, the reverse of `decomp_all`'s order, and is not taken.
 With `on`, over 24,257 functions of nine corpora (e2fsprogs, coreutils and
 gnulib, libexpat, libbsd, dpkg, diffutils, findutils, sysvinit, Lua,
 libselinux, iproute2, rsyslog, openssh, bash, cronie, libedit, grep, kmod,
@@ -5059,7 +5059,7 @@ only took the low bits back out (`a1 & 0xff` becomes `a1`). Rewriting inside
 signed remainder of a narrowed `%rdi` printed as `CONCAT44(a0 >> 0x1f,a0 >> 4)
 % 0xc`.
 
-In the callee-first `decompile-all` run the narrow parameter a callee states
+In the callee-first `decomp_all` run the narrow parameter a callee states
 through `protoorder` also says how much of an argument the callee reads. Where
 argument `i` of a call is passed in an integer register, and the callee's
 stated parameter `i` is the low part of that same register,
@@ -5089,7 +5089,7 @@ reads the register at full width, every bit is consumed, and the body rule
 above never fires. On ARM firmware these are the parameters decbench's
 type_match finds typed `unsigned int` or `int` most often. The evidence is at
 the call sites, so `narrowargs callers` (the option's default) gathers it in a
-whole-binary `decompile-all` of a 32-bit ARM image
+whole-binary `decomp_all` of a 32-bit ARM image
 (`crates/unlace-bandb-core/src/p4_calls/callerargs.rs`).
 
 After every decompile of the callee-first pass, `record` notes what each direct
@@ -6430,7 +6430,7 @@ and by the compiled round trip over the `piecehi_*` fixtures in
 `unsigned long long full_or(unsigned a) { return full(a) | 0xff00000000ULL; }`
 is, on 32-bit ARM, `bl full; orr r1,r1,#255; pop {r11,lr}; bx lr`: `r0` comes
 back from `full` as it is and only `r1` is written. It printed as `void
-full_or(int a0) { full(a0); }`, in `unlace decompile` and in `decompile-all` alike,
+full_or(int a0) { full(a0); }`, in `unlace decompile` and in `decomp_all` alike,
 and so did a soft-float `double` negated (`eor r1,r1,#0x80000000`), an `int`
 call result sign-extended (`bl g; asr r1,r0,#31`) and `((u64)7 << 32) | g(a)`.
 At the RETURN `r0` is the call's INDIRECT creation, which upstream's
@@ -6498,7 +6498,7 @@ an uninitialized local (GH-851).
 `tests/stages/retcallhalf.toml` pins the ARM callers and the four controls
 (the `smull` word, the hardening zero, the dummy pop and the `svc` argument) in
 single-function mode, and `unlace-cli/tests/call_result_pair_returns.rs` compiles
-the ARM, MIPS and i386 output of `decompile-all` back with gcc and clang and runs
+the ARM, MIPS and i386 output of `decomp_all` back with gcc and clang and runs
 it against the source.
 
 #### (unlace) A pair the function names only in part
@@ -6508,7 +6508,7 @@ of a callee's 64-bit result names `%eax` nowhere: `u64 f(unsigned a) { return
 full(a) | 0x1234500000000ULL; }` is `sub $8,%esp; push 12(%esp); call full; add
 $12,%esp; or $0x12345,%edx; ret`. Heritage registers a return trial only for a
 range some op reads or writes, so `EAX` had no trial to accept and the function
-printed `void` in single-function mode (GH-853). `decompile-all` was right only
+printed `void` in single-function mode (GH-853). `decomp_all` was right only
 when the callee's stated `int` let the `passthrough` tail claim plant `EAX`; a
 callee recovered as `unsigned long long`, whose stated pair the function touches,
 left it `void` there too. A byte write is narrower still. `or $0xff,%dl` names
@@ -6584,12 +6584,12 @@ mov %ebx,%edx`) now reads `unsigned int` with the call's word, where it printed
 `void`: the loaded high word is dropped after return recovery, as it is for the
 clang, ARM and MIPS builds of the same function. `full` itself (`mov 4(%esp),%edx; lea
 (%edx,%edx,2),%eax; ret`) still prints `int`, because the `lea` also reads `EDX`;
-its callers in `decompile-all` now read all eight bytes of its result.
+its callers in `decomp_all` now read all eight bytes of its result.
 
 `unlace-cli/tests/call_result_pair_returns.rs` builds gcc's `-O2`, `-Os` and `-O0`
 shapes of these callers, checks that each returns eight bytes in `decompile` and
-in `decompile-all`, that `or $0xff,%al` and `sete %al` stay narrow, and compiles
-the `decompile-all` output back with gcc and clang and runs it against the source.
+in `decomp_all`, that `or $0xff,%al` and `sete %al` stay narrow, and compiles
+the `decomp_all` output back with gcc and clang and runs it against the source.
 It also checks that `gc2 = gc1;`, the MSVC-target `gflag = gflag2 && gi1;` and
 the `get_new_pred` shape keep returning the call's `int` (or nothing unlace sees)
 rather than `%edx`.
@@ -6675,9 +6675,9 @@ same low word where it printed `void`. On 64-bit targets the same shapes make a
 stored sign word, a scrubbed `r1` the body used, an `svc` argument, and an `r1`
 written to `fpscr` or `cpsr`), and
 `unlace-cli/tests/pair_return_halves.rs` compiles the ARM, MIPS and i386 output of
-`decompile-all` back with gcc and clang at `-O0` and `-O2` and runs it against
+`decomp_all` back with gcc and clang at `-O0` and `-O2` and runs it against
 the source. Over 28 stripped decbench binaries (ARM firmware at O0 and O2, i386 PE,
-x86-64; 26,103 functions) `decompile-all` changes 18 functions: libgcc's
+x86-64; 26,103 functions) `decomp_all` changes 18 functions: libgcc's
 `__aeabi_dadd` and `__aeabi_ddiv` in seven firmware images, where an exit that
 hands back the argument's low word with a new high word printed the high word
 alone; u-boot's `memcpy` and `__of_translate_address`, both right now; and two
@@ -6751,7 +6751,7 @@ The first register then stands alone: `int f(int a0) { return a0 * 3; }`,
 `unsigned int ulPortRaiseBASEPRI(void)`. When it was refused too, as a call's
 untouched result is, nothing is left to return, and `bl g; mov r1,#K; vmsr
 fpscr,r1; pop {r11,pc}` is what `bl g; pop {r11,pc}` is: `void` in
-single-function mode, and in `decompile-all` the call's result once `g`'s
+single-function mode, and in `decomp_all` the call's result once `g`'s
 prototype is recovered (`passthrough`) or a caller reads it (`unlace_voidret`).
 A first register handed to a system register by itself (`mov r0,#0x20; msr
 basepri,r0; bx lr`) is upstream's single-register question and still prints
@@ -7053,16 +7053,16 @@ register the caller reads (the piece holding the read, whichever piece of the
 join entry it is). An indirect call has no decoded callee and keeps the old
 rendering. A write is still not a return value: a `void` helper's scratch
 register, a get-PC thunk's `EDX`, the remainder an `idiv` leaves in `EDX` beside an
-`int` result. So where the run holds the callee's own recovery — `decompile-all`
+`int` result. So where the run holds the callee's own recovery — `decomp_all`
 files it callee-first in `voidret`'s ledger (`unlace_callee_returns`,
 `unlace_callee_return_storage`) — the callee must be recovered returning a value
 whose storage, or a piece of whose join, holds that register; a callee recovered
 `void` or returning only its first register declines. Every surface without
 the callee-first pass has no such recovery and relies on the decode alone:
-`unlace decompile`, `decompile-all --jobs N`, a run narrowed by `--filter`,
+`unlace decompile`, `decomp_all --jobs N`, a run narrowed by `--filter`,
 `--functions`, `--addr` or `--limit`, `--option protoorder off`,
 `decompile-graph`. There a get-PC thunk's `EDX`
-or an `idiv` remainder read after the call still takes the pair: `decompile-all
+or an `idiv` remainder read after the call still takes the pair: `decomp_all
 --jobs 4` of a gcc `-m32 -fPIC` image prints `(int)((unsigned long long)
 sub_10d3() >> 0x20)` for its get-PC thunk, beside `void sub_10d3(void)`. And an
 op of the function itself must read the register — not a CALL or CALLIND, which may be a later call's phantom
@@ -7182,7 +7182,7 @@ shape of `fmt -O2`: the callee at `0x3700` renders
 `int fmt (FILE *fp, char const *file)`, and the `char *` its own callees already
 proved never arrives.
 
-The option closes that gap without adding a pass. `unlace decompile-all` already
+The option closes that gap without adding a pass. `unlace decomp_all` already
 loads and analyzes once and then loops over the entries; with the option on it
 orders that loop by the program's call graph — the `unlace_analysis::listing::xrefs`
 edges `unlace xrefs` answers with, not a second graph — so each callee is
@@ -7750,7 +7750,7 @@ function — cannot see what another function's decompile stated, so the two
 surfaces may disagree about a call's argument types; the whole-binary surface is
 the one that has the callee. The browser project export takes the same order, because it keeps a `structsynth` ledger too and the ledger numbers a layout in visit
 order: an export on its own schedule put a different record under the same
-`struct_N` than `decompile-all` did (chapter
+`struct_N` than `decomp_all` did (chapter
 [00](00-overview.md), synthesized structures across a batch). A streamed export
 and `decompile-graph` have their own schedules and are not callee-first; both
 warn on stderr when the option is asked for explicitly, rather than producing
@@ -7774,7 +7774,7 @@ described with `option protoorder`'s use guidance. The other kind is the callees
 it tail-calls. For a thunk that is all tail call (`xor esi,esi; jmp target`)
 nothing in the function reads the return register after the call, so the call
 kept no output and the thunk printed `void thunk(a0) { target(a0,0); }`, while
-every caller used the value and `decompile-all` printed `return target(a0,NULL)`.
+every caller used the value and `decomp_all` printed `return target(a0,NULL)`.
 A forwarder (`add esi,1; jmp helper`) lost the third argument it passes through
 untouched in `EDX` the same way. Before the pipeline runs, the drive finds each
 CALL the flow made from a tail jump (a CALL with an artificial `RETURN` at its
@@ -7790,7 +7790,7 @@ bound costs 11.0%. The nested drives do not recurse, and declared or
 already-stated callees are skipped. `protoorder off` decompiles the function
 from its own body alone.
 
-A `decompile-all` that selects part of the binary (`--addr`, `--functions`,
+A `decomp_all` that selects part of the binary (`--addr`, `--functions`,
 `--limit` and the triage filters) and `unlace decompile --json` have no
 callee-first order behind them either: `callee_first_decision` takes that order
 only for a whole-program run, and only a callee inside the batch can state
@@ -7803,7 +7803,7 @@ bootstrap for each of its functions (`Architecture::unlace_tail_callee_batch`,
 set around the loop by `decompile_entries`), under the same two bounds, and a
 callee stated for one function of the batch is not decompiled again for the
 next. A whole-program run, callee-first or not, does not run it. Over the first
-3000 functions of git 2.54 (x86-64, `decompile-all --limit 3000`) the bootstrap
+3000 functions of git 2.54 (x86-64, `decomp_all --limit 3000`) the bootstrap
 changes 133 of the 703 tail-call lines and costs 2.8% more user-mode
 instructions; with no instruction bound it costs 5.0% and changes one line more.
 
@@ -8228,7 +8228,7 @@ from the function's own float parameter after the call, a float constant
 loaded after it (ARM, with `armfloatreturn` off and on) and an x86-64 double,
 with a plain wrapper, the ARM `r1` write and an x86-64 forwarder ending in the
 `-fzero-call-used-regs` scrub as controls that keep their callee's result.
-Base against head `decompile-all` over the 274 ELF fixtures and 562
+Base against head `decomp_all` over the 274 ELF fixtures and 562
 debug-stripped decbench binaries (98 ARM firmware images at O0, O2 and
 O2-noinline, run again with `armfloatreturn on`, and 464 x86-64 binaries at O2
 and O2-noinline) changes no function. Without the zero test the same run turned
@@ -8266,7 +8266,7 @@ argument. Its controls keep `void`: a void callee, a two-function cycle, and a
 declared `void` prototype on the wrapper or on its callee; a write after the call
 returns what was written, and `store(provider(a0))` keeps its argument. An
 indirect call and the argument write above are not this rule's evidence, but the
-fixture's `consumer` reads `r0` after calling the wrapper, so `decompile-all`'s
+fixture's `consumer` reads `r0` after calling the wrapper, so `decomp_all`'s
 `voidret` redo (below) returns `(*a3)()` and `provider((unsigned int *)0x5)`
 there, and returns `provider(a0)` with the option off as well; a wrapper whose
 result no caller reads stays `void` without the option. Thumb (`pop {r4,pc}`, `pop.w
@@ -8474,7 +8474,7 @@ and the three-argument control and the trailing-register control that move in
 neither pass.
 
 Beyond that rule, nothing is added where a callee stated nothing: a
-single-function `unlace decompile`, a narrowed or sharded `decompile-all`, an
+single-function `unlace decompile`, a narrowed or sharded `decomp_all`, an
 import, `--option protoorder off`, and under `--option protoorder types` a
 callee in a recursive component, leave every call as the option-off run renders
 it. Under the default
@@ -8559,7 +8559,7 @@ then about a body that is one jump through the GOT: the `protoorder` statement
 `calleereadarg`), a declared or DWARF prototype on the definition, and the
 callee-first order itself. GH-1342's AArch64 `timer_wrapper` forwards its own
 x0, x1, w2 and w3 to a helper that reads all four and rendered `timer_helper();`
-under `decompile-all`, where the `-Bsymbolic` build of the same object renders
+under `decomp_all`, where the `-Bsymbolic` build of the same object renders
 `timer_helper(a0,a1,a2,a3)`. x86-64 and ARM builds of the equivalent C behave
 the same; only the tail call `b send_helper@plt` kept its arguments, because the
 wrapper reloads x0/x1 there, which the caller's own trial scoring accepts.
@@ -8752,12 +8752,12 @@ still prints `void`, and a declared callee's locked output is not taken, as for
 the tail claim. Over 54 decbench x86-64 binaries (O2, O2-noinline and O0;
 39,323 functions), 10 ARM firmware images of the same corpus (17,332) and 813
 objects built with `clang -O2 -g` for AArch64, ARM, RISC-V 64, MIPS32, i386 and
-PPC64LE from its sources, `decompile-all` changes no function with the option
+PPC64LE from its sources, `decomp_all` changes no function with the option
 on. The witness is `crates/unlace-cli/tests/mixed_tail_returns.rs`,
 run with `--option mixedtailret on` against the default: gcc and clang -O2
 `keep`, clang `fwd`, two `long` variants (a `long` load and a sign-extended
 `int`) and the `-fzero-call-used-regs` build return their value in
-`decompile-all` with no caller, and the printed C, compiled against the
+`decomp_all` with no caller, and the printed C, compiled against the
 fixture at -O0 and -O2, returns what the binary returns; a function whose tail
 callee is `void`, one that loads through the pointer it tests, three that
 return only where they found `eax` zero or equal to a constant (directly,
@@ -9529,7 +9529,7 @@ named record or a `char *` for the same value. `calleevote` (values
 `off|types|fields`, default `fields`;
 `crates/unlace-bandb-core/src/p4_calls/calleevote.rs`) closes that
 direction on the one surface that decompiles every caller: the callee-first
-whole-binary run `protoorder` drives (`decompile-all`). The
+whole-binary run `protoorder` drives (`decomp_all`). The
 driver is `callee_vote_rounds` in `crates/unlace-cli/src/decompile_all/callee_first.rs`.
 
 **Recording.** During the callee-first pass the driver sets
@@ -9901,7 +9901,7 @@ produced an unknown of its width. Every caller that kept the result as a
 `char *` then printed `v7 = (char *)sub_43ee(a0);`, a conversion from a type
 the call does not have. `callrettype` (values `on|off`;
 `crates/unlace-bandb-core/src/p4_calls/callrettype.rs`) carries the
-return on the same callee-first surface (`decompile-all`).
+return on the same callee-first surface (`decomp_all`).
 
 **Recording.** After each function's final decompile in the callee-first order
 (the same hook that parks `protoorder`'s statement, where
@@ -10303,7 +10303,7 @@ In `ActionReturnRecovery`, once the trials are fully checked and before the
 output fill-in, `drop_zero_fill` marks inactive each active trial in the upper
 doubleword of such an entry whose value at every normal RETURN is a marked COPY
 of zero, directly or through MULTIEQUALs. The low lane is then the return
-value: `double scale(int a0)`, `return 0.0`, and a caller in a `decompile-all`
+value: `double scale(int a0)`, `return 0.0`, and a caller in a `decomp_all`
 reads a `double` without a cast. A complex double or an aggregate of two doubles
 whose second member the function computes in `d1` now matches the
 `homogeneous-float-aggregate` rule and joins the two registers, where it printed
@@ -10649,7 +10649,7 @@ code needs an explicit `double` output contract, which skips the walk.
 
 At a call, a live `d` register becomes an 8-byte argument only when the callee
 says it takes one: a locked prototype with a parameter there, or a prototype
-`protoorder` recovered (in a callee-first `decompile-all`) whose list is
+`protoorder` recovered (in a callee-first `decomp_all`) whose list is
 arity-sound and has a float parameter in that register. A live `d0` alone at an
 unknown call is not an argument. For that arity check a recovered VFP parameter
 reads the recovered list as closed, because a variadic callee receives even its
@@ -10682,7 +10682,7 @@ a0,char *a1)`, and for a float `v1 = (float)qnan()` of a `void qnan(void)`.
 Neither is C. Over the 45-binary cast corpus main printed 2,126 such uses.
 
 This is a correction, not an option, and it lives on the callee-first surface
-(`decompile-all`). After each function's final decompile,
+(`decomp_all`). After each function's final decompile,
 `crates/unlace-bandb-core/src/p4_calls/voidret.rs (record)` files what
 the function returns (`void`, a float, or another value; nothing for a declared
 prototype) and, for every call it makes, the storage it reads of the call's
@@ -10917,7 +10917,7 @@ callee returns says nothing (`voidret.rs (wider_than_return)`): `q0`, read
 whole after a call that returns a `double` in `d0`, is the caller keeping the
 register. Each of these filed a function whose redo printed the same float
 again. On AArch64 glibc libm, 19 such redos, one of them the 1-second
-`__kernel_standard`, made `decompile-all` 10 to 17% slower once doubles stopped
+`__kernel_standard`, made `decomp_all` 10 to 17% slower once doubles stopped
 returning `q0` (`zerofillreturn.rs`).
 
 The function is then
@@ -11279,7 +11279,7 @@ widest width the callers read it from its least significant end, rounded up to a
 power of two (`mov %eax,%esi` reads four bytes, `test %al,%al` one, `mov
 %rax,%rdi` eight); callers that read different registers refuse the function.
 
-The step then forces that storage the way `decompile-all` does
+The step then forces that storage the way `decomp_all` does
 (`callerreads.rs (force)` files it in `Ledger::forced`, which
 `voidret.rs (seed)` reads) and drives the function once more, so the forced
 scoring above decides: a value also stored to a global, branched on, or left in
@@ -11299,7 +11299,7 @@ callers use: dash's `ckmalloc`, `ckrealloc` and diff's `xrealloc` return their
 pointer, `findkwd`, `stnputs`, `pstrcmp`, `xvsnprintf` and `shell_quote_length`
 return what they tail-call or call, and nine PLT stubs return the import's result
 (`v1 = (*dat_17e58)(); return v1;` for `lseek`). Each prints the signature
-`decompile-all` prints. Only a function whose callers read it pays for a second
+`decomp_all` prints. Only a function whose callers read it pays for a second
 drive.
 
 An explicitly freed x87 ST0 is not an inferred return value. Before SSA, a

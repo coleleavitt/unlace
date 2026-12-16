@@ -73,7 +73,7 @@ fn decompile(image: &Path, extra: &[&str]) -> Vec<String> {
     let specs = common::repo_root().join("specs");
     let functions = FUNCTIONS.join(",");
     let mut args = vec![
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--functions",
         &functions,

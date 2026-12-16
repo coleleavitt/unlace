@@ -37,7 +37,7 @@ fn an_address_a_rip_relative_lea_computes_names_its_global() {
         String::from_utf8_lossy(&built.stderr)
     );
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         exe.to_str().unwrap(),
         "--sleighpath",
         &specs(),

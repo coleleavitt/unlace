@@ -47,7 +47,7 @@ fn spilled_stack_pointer_writes_round_trip_with_alias_and_escape_controls() {
                 .filter(|name| !matches!(architecture, "mipsel" | "ppc") || *name != "array_escape")
                 .collect();
             let mut args = vec![
-                "decompile-all".to_owned(),
+                "decomp_all".to_owned(),
                 common::fixture(&fixture),
                 "--functions".into(),
                 functions.join(","),

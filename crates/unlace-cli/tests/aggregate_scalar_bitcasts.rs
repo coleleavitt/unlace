@@ -65,7 +65,7 @@ int main(void) {{return 0;}}
             .arg(&sample),
     );
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         sample.to_str().unwrap(),
         "--functions",
         "overlay_x87,overlay_copy,overlay_reload,numeric",
@@ -170,7 +170,7 @@ int main(void) {{return 0;}}
             .arg(&sample),
     );
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         sample.to_str().unwrap(),
         "--functions",
         "float_field,double_field",
@@ -326,7 +326,7 @@ int main(void){
     }
     for (sample_cc, sample) in &samples {
         let (printed, stderr, rc) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             sample.to_str().unwrap(),
             "--functions",
             "latest_weather,latest_count",

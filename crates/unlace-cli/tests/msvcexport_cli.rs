@@ -15,7 +15,7 @@ fn unlace() -> std::ffi::OsString {
 fn bodies() -> std::collections::HashMap<String, String> {
     let fixture = common::fixture("msvcexport_pe_i386.dll");
     let mut command = Command::new(unlace());
-    command.args(["decompile-all", &fixture, "--json"]);
+    command.args(["decomp_all", &fixture, "--json"]);
     let output = process::required_output(&mut command);
     let document: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     document["functions"]

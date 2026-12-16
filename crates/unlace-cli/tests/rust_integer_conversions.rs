@@ -59,7 +59,7 @@ fn complete_rust_integer_conversions_match_native_values_and_calls() {
     let unlace = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let output = process::required_output(Command::new(unlace).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("rust_integer_conversions_x86_64"),
         "--json",
         "--functions",
@@ -157,7 +157,7 @@ fn complete_rust_integer_context_preserves_shifts_and_loop_calls() {
     let unlace = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let output = process::required_output(Command::new(unlace).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("rust_integer_context_x86_64"),
         "--json",
         "--functions",

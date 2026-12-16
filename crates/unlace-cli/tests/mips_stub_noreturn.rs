@@ -40,7 +40,7 @@ fn no_return_calls(code: &str) -> Vec<&str> {
 fn lazy_stub_imports_keep_their_own_no_return() {
     for (image, extra) in IMAGES {
         let path = common::fixture(image);
-        let mut args = vec!["decompile-all", path.as_str(), "--json"];
+        let mut args = vec!["decomp_all", path.as_str(), "--json"];
         args.extend_from_slice(extra);
         let (out, err, rc) = common::run_unlace(&args);
         assert_eq!(rc, 0, "{image}: {err}");

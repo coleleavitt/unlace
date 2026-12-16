@@ -10,7 +10,7 @@ use crate::common;
 fn an_avx_scalar_double_is_returned() {
     let binary = common::fixture("vexret_avx_x86_64");
     let (out, err, code) =
-        common::run_unlace(&["decompile-all", &binary, "--functions", "grow,shrink"]);
+        common::run_unlace(&["decomp_all", &binary, "--functions", "grow,shrink"]);
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("double grow(double a0)"), "{out}");
     assert!(out.contains("return scale;"), "{out}");

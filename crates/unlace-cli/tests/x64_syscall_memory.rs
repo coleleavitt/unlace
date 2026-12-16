@@ -256,7 +256,7 @@ fn caller_metadata_writes_keep_the_physical_pointer_payload() {
         roundtrip(&printed);
     }
     let (text, err, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         object.to_str().unwrap(),
         "--functions",
         "metadata8,metadata40",
@@ -341,7 +341,7 @@ int main(void) {{
 
 fn decompile(object: &Path, mode: Option<&str>) -> Vec<(String, String)> {
     let mut args = vec![
-        "decompile-all".to_owned(),
+        "decomp_all".to_owned(),
         object.to_str().unwrap().to_owned(),
         "--json".to_owned(),
     ];

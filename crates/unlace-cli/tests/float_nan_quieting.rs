@@ -81,7 +81,7 @@ int main(void) {
 }
 "#).unwrap();
     let (default, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         native.to_str().unwrap(),
         "--functions",
         "quiet32,quiet64,quiet_sse32,quiet_merge",
@@ -93,7 +93,7 @@ int main(void) {
     );
     for policy in ["none"] {
         let (printed, stderr, rc) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             native.to_str().unwrap(),
             "--functions",
             "quiet32,quiet64,quiet_sse32,quiet_merge",

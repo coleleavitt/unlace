@@ -220,7 +220,7 @@ fn shared_whole_image_paths_retain_the_recovered_body() {
     let path = fixture(32);
     let single = decompile(&path, &["--json"]);
     let all = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .args(["decompile-all", path.to_str().unwrap(), "--json"])
+        .args(["decomp_all", path.to_str().unwrap(), "--json"])
         .output()
         .unwrap();
     assert!(
@@ -230,7 +230,7 @@ fn shared_whole_image_paths_retain_the_recovered_body() {
     );
     assert_eq!(single.stdout, all.stdout);
     let text_out = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .args(["decompile-all", path.to_str().unwrap()])
+        .args(["decomp_all", path.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(

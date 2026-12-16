@@ -67,7 +67,7 @@ fn declared_callee_pop_preserves_stack_addresses() {
         ("unnamed", "prototype observe void observe(float a,float b)"),
     ] {
         let (_, error, status) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             image.to_str().unwrap(),
             "--functions",
             "sample",

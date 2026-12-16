@@ -106,12 +106,7 @@ fn vfp_results_keep_the_whole_double_and_its_call_contract() {
     let path = common::scratch_file("arm-vfp-returns", "o");
     std::fs::write(&path, image(Some(1))).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
-    command.args([
-        "decompile-all",
-        path.to_str().unwrap(),
-        "--mode",
-        "aggressive",
-    ]);
+    command.args(["decomp_all", path.to_str().unwrap(), "--mode", "aggressive"]);
     command.args(["--option", "armfloatreturn", "on"]);
     let result = command.output().unwrap();
     let code = String::from_utf8_lossy(&result.stdout);
@@ -155,7 +150,7 @@ fn absent_soft_or_ambiguous_abi_evidence_preserves_option_off_output() {
         for option in ["off", "on"] {
             let result = Command::new(env!("CARGO_BIN_EXE_unlace"))
                 .args([
-                    "decompile-all",
+                    "decomp_all",
                     path.to_str().unwrap(),
                     "--mode",
                     "aggressive",
@@ -187,7 +182,7 @@ fn explicit_integer_storage_and_void_contracts_win_over_inference() {
         for option in ["off", "on"] {
             let result = Command::new(env!("CARGO_BIN_EXE_unlace"))
                 .args([
-                    "decompile-all",
+                    "decomp_all",
                     path.to_str().unwrap(),
                     "--mode",
                     "aggressive",
@@ -261,7 +256,7 @@ fn narrowing_returns_the_final_float_without_stale_double_bytes() {
     for option in ["off", "on"] {
         let result = Command::new(env!("CARGO_BIN_EXE_unlace"))
             .args([
-                "decompile-all",
+                "decomp_all",
                 path.to_str().unwrap(),
                 "--mode",
                 "aggressive",
@@ -378,7 +373,7 @@ fn mixed_paths_preserve_float_constants_loads_and_copied_inputs() {
     for option in ["off", "on"] {
         let result = Command::new(env!("CARGO_BIN_EXE_unlace"))
             .args([
-                "decompile-all",
+                "decomp_all",
                 path.to_str().unwrap(),
                 "--mode",
                 "aggressive",
@@ -511,7 +506,7 @@ fn partial_returns_keep_four_bytes_without_float_arithmetic() {
     for option in ["off", "on"] {
         let result = Command::new(env!("CARGO_BIN_EXE_unlace"))
             .args([
-                "decompile-all",
+                "decomp_all",
                 path.to_str().unwrap(),
                 "--mode",
                 "aggressive",
@@ -599,7 +594,7 @@ fn a_later_call_keeps_the_argument_computed_in_the_same_register() {
     let fixture = common::fixture("armfloatreturn_armhf.o");
     for option in ["off", "on"] {
         let (code, err, rc) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &fixture,
             "--mode",
             "aggressive",
@@ -631,12 +626,12 @@ fn a_later_call_keeps_the_argument_computed_in_the_same_register() {
 #[test]
 fn an_int_return_beats_a_double_left_in_d0_by_a_call() {
     let fixture = common::fixture("armfloatreturn_armhf.o");
-    let (code, err, rc) = common::run_unlace(&["decompile-all", &fixture, "--mode", "aggressive"]);
+    let (code, err, rc) = common::run_unlace(&["decomp_all", &fixture, "--mode", "aggressive"]);
     assert_eq!(rc, 0, "{err}");
     assert!(code.contains("double w2(float a0,float a1)"), "{code}");
     for option in ["off", "on"] {
         let (code, err, rc) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &fixture,
             "--mode",
             "aggressive",
@@ -672,7 +667,7 @@ fn an_int_return_beats_a_double_left_in_d0_by_a_call() {
 #[test]
 fn a_float_tail_wrapper_returns_its_callees_float() {
     let fixture = common::fixture("armfloat_preset_hard.o");
-    let (code, err, rc) = common::run_unlace(&["decompile-all", &fixture]);
+    let (code, err, rc) = common::run_unlace(&["decomp_all", &fixture]);
     assert_eq!(rc, 0, "{err}");
     assert!(code.contains("float wrap(float a0,float a1)"), "{code}");
     assert!(code.contains("v1 = wrap(a0 + 1.0f,a1);"), "{code}");
@@ -684,7 +679,7 @@ fn a_float_tail_wrapper_returns_its_callees_float() {
 fn a_double_returned_from_a_call_on_one_path_keeps_the_other_path() {
     let fixture = common::fixture("armfloatreturn_armhf.o");
     let (code, err, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &fixture,
         "--mode",
         "aggressive",

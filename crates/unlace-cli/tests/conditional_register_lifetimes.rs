@@ -68,7 +68,7 @@ fn generated() -> (String, Vec<String>) {
         .env("UNLACE_BINARY", env!("CARGO_BIN_EXE_unlace"))
         .env("UNLACE_SPECS", common::repo_root().join("specs"))
         .env("UNLACE_DECODE_JOBS", "1")
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&image)
         .args([
             "--mode",

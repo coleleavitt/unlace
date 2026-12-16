@@ -618,7 +618,7 @@ expression is copied to, `termdup` how large the copied expression may be — an
 the shipped 2/2 is the value upstream's own comments call "best, in specific
 cases a higher number might be good" and "2 and 3 (4) are reasonable", so the
 defaults are byte-identical to the compiled-in behaviour. Raising either trades
-declarations for expression size: on coreutils `fmt` -O2 (`decompile-all`, 151
+declarations for expression size: on coreutils `fmt` -O2 (`decomp_all`, 151
 functions) the emitted C declares 369 locals at 2, 366 at 3 and 363 at 4, and
 384 at 1 and 630 at 0 in the other direction, where nothing stays implied.
 `max_implied_ref` is a program-wide tunable rather than a private constant of
@@ -1186,7 +1186,7 @@ names; the scalar rule above removes one of them (a `char *` slot that also
 holds a `struct vt_stat` and two `int`s, which `strsep` names `stringp` and
 `asprintf` names `ptr`), and over the 117 images it leaves 8 objects their
 number, 7 of them slots shared by several variables. The names are the same in
-a whole-binary `decompile-all`, a `--jobs` run and a single-function
+a whole-binary `decomp_all`, a `--jobs` run and a single-function
 `decompile`, since the evidence is the function's own calls.
 
 **The function's own parameters keep their `aN` names.** Naming a parameter
@@ -1828,10 +1828,10 @@ Symbol's offset, the row reports that type, whatever it is. That includes
 `undefinedN` when the C prints the Symbol so: a row that spelled the Symbol's
 own uncommitted type as `unsigned int` reads `undefined4`, as its declaration
 does. The option changes no p-code and no emitted C. The rows it types reach
-the `variables` array of `--json` (`decompile-all` and `decompile`) and the
+the `variables` array of `--json` (`decomp_all` and `decompile`) and the
 browser decompiler, and the `; stack:` header lines of the whole-binary export's
 `.asm`; the `.c` and `.h` files are unchanged. The index is built for every
-function `decompile-all` decompiles, text mode included, unless `--no-vars`
+function `decomp_all` decompiles, text mode included, unless `--no-vars`
 skips the variables. It costs a few tenths of a percent at most: against
 main, -0.08% CPU with `--json` and +0.33% in text mode, where an identical
 build of main measured +0.10% and -0.03%. Over the four decbench sets of the type campaign (ARM
@@ -1900,7 +1900,7 @@ wall time with `--json` and -0.28% wall time in text mode, where a separately
 built copy of main measured +1.01%, -0.93% and -1.21%.
 
 **Variable storage.** The rows above say what a variable is. With `--storage`
-(`unlace decompile --json`, `unlace decompile-all --json`, and every `unlace
+(`unlace decompile --json`, `unlace decomp_all --json`, and every `unlace
 map` run) a row also says where the variable is in the machine and at which
 instructions: a `storage` list of pieces, each with the instruction address
 ranges in which it holds the variable.

@@ -39,7 +39,7 @@ fn records(mode: &str, language: &str) -> serde_json::Value {
         .collect::<Vec<_>>()
         .join(",");
     let result = process::required_output(Command::new(binary).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("rust_probestack_x86_64"),
         "--json",
         "--language",

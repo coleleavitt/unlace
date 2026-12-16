@@ -17,7 +17,7 @@ use std::process::{Command, Output};
 /// `map` has its own parser and forwards to `decompile-all`'s.
 const SURFACES: &[&[&str]] = &[
     &["decompile", "/nonexistent/unlace-binary", "main"],
-    &["decompile-all", "/nonexistent/unlace-binary"],
+    &["decomp_all", "/nonexistent/unlace-binary"],
     &["decompile-graph", "/nonexistent/unlace-binary"],
     &["map", "/nonexistent/unlace-binary", "main", "--line", "1"],
     &["functions", "/nonexistent/unlace-binary"],

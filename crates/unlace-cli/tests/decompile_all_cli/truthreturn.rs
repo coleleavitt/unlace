@@ -34,7 +34,7 @@ fn a_zero_extended_truth_value_keeps_the_register() {
         String::from_utf8_lossy(&built.stderr)
     );
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         obj.to_str().unwrap(),
         "--sleighpath",
         &specs(),

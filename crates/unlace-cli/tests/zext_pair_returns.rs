@@ -357,7 +357,7 @@ fn decompile(stem: &str, bytes: &[u8]) -> String {
     let path = common::scratch_file(stem, "o");
     std::fs::write(&path, bytes).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .args(["decompile-all", path.to_str().unwrap()])
+        .args(["decomp_all", path.to_str().unwrap()])
         .output()
         .unwrap();
     let text = String::from_utf8(output.stdout).unwrap();

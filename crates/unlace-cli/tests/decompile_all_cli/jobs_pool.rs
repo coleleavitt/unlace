@@ -26,7 +26,7 @@ fn jobs_output_is_byte_identical_to_serial() {
     let sp = specs();
     for bin in [fauxware(), protoorder_fixture()] {
         let base = [
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--json",
             "--max-fn-seconds",
@@ -90,7 +90,7 @@ fn jobs_notes_that_the_default_callee_first_order_is_serial_only() {
     let bin = protoorder_fixture();
     let sp = specs();
     let base = [
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--max-fn-seconds",
         "0",
@@ -128,7 +128,7 @@ fn a_narrowed_run_orders_callees_first_only_when_asked() {
     let bin = protoorder_fixture();
     let sp = specs();
     let base = [
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "caller,callee",
@@ -176,7 +176,7 @@ fn recursive_callees_state_their_types_under_cycles() {
         ("cycles", "(char *a0)", "rtarget(a0,5);"),
     ] {
         let (got, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -219,7 +219,7 @@ fn a_frame_records_char_pointer_pointer_is_not_its_type() {
     let sp = specs();
     for value in ["types", "fields"] {
         let (got, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -283,7 +283,7 @@ fn a_parameter_every_caller_passes_a_pointer_is_one() {
             ),
         ] {
             let (got, stderr, ok) = run_unlace(&[
-                "decompile-all",
+                "decomp_all",
                 &bin,
                 "--sleighpath",
                 &sp,
@@ -344,7 +344,7 @@ fn a_redone_recursive_function_reads_no_statement_of_its_own() {
     let sp = specs();
     for value in ["types", "cycles"] {
         let (got, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -404,7 +404,7 @@ fn jobs_full_load_agrees_with_the_inventory_handoff() {
     let bin = fauxware();
     let sp = specs();
     let base: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--max-fn-seconds",
@@ -440,7 +440,7 @@ fn jobs_preserves_namespaced_cpp_callee_names() {
     let bin = cpp_mangled();
     let sp = specs();
     let base = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--max-fn-seconds",
         "0",
@@ -481,7 +481,7 @@ fn jobs_auto_and_the_plain_c_surface_match_serial() {
     let bin = fauxware();
     let sp = specs();
     let base: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--max-fn-seconds",
         "0",
@@ -548,7 +548,7 @@ fn jobs_auto_fits_the_cgroup_memory_cap() {
     let bin = fauxware();
     let sp = specs();
     let base: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--max-fn-seconds",
         "0",
@@ -621,7 +621,7 @@ fn jobs_names_synthesized_structs_as_the_serial_run_does() {
             .to_string();
         for json in [false, true] {
             let mut base = vec![
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--max-fn-seconds",
                 "0",
@@ -697,7 +697,7 @@ fn jobs_a_stall_in_the_ordered_structsynth_worker_blames_the_function_that_stall
         .unwrap()
         .to_string();
     let args = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--max-fn-seconds",
@@ -770,7 +770,7 @@ fn jobs_falls_back_when_a_worker_cannot_install_the_replayed_structures() {
     // The serial side runs `--option protoorder off`: the callee-first order is
     // the serial run a pool cannot take, here as everywhere else.
     let base = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--max-fn-seconds",
         "0",
@@ -817,7 +817,7 @@ fn jobs_falls_back_when_a_structure_holds_a_type_other_workers_lack() {
         .unwrap()
         .to_string();
     let base = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--max-fn-seconds",
         "0",
@@ -861,7 +861,7 @@ fn jobs_structsynth_off_is_the_serial_structsynth_off_document() {
         .to_string();
     let sp = specs();
     let off = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--max-fn-seconds",
         "0",
@@ -904,7 +904,7 @@ fn jobs_structsynth_off_is_the_serial_structsynth_off_document() {
 fn jobs_refuses_what_a_pool_cannot_carry() {
     let bin = fauxware();
     let (_, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--json",
         "--jobs",
@@ -921,7 +921,7 @@ fn jobs_refuses_what_a_pool_cannot_carry() {
     );
 
     let (_, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--json",
         "--jobs",
@@ -936,7 +936,7 @@ fn jobs_refuses_what_a_pool_cannot_carry() {
     );
 
     let (_, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--json",
         "--jobs",
@@ -969,7 +969,7 @@ fn jobs_leaves_no_scratch_directory_behind() {
         .env_remove("UNLACE_SLACOMP")
         .env_remove("UNLACE_SLACOMP")
         .args([
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--json",
             "--max-fn-seconds",
@@ -1018,7 +1018,7 @@ fn jobs_preserves_live_scratch_owners_and_reaps_released_locks() {
                 .env("TMP", base.path())
                 .env("TEMP", base.path())
                 .args([
-                    "decompile-all",
+                    "decomp_all",
                     &fauxware(),
                     "--json",
                     "--jobs",
@@ -1100,7 +1100,7 @@ fn killing_the_parent_takes_the_workers_and_the_scratch_dir_with_it() {
         .env_remove("UNLACE_SLACOMP")
         .env_remove("UNLACE_SLACOMP")
         .args([
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--json",
             "--max-fn-seconds",

@@ -61,7 +61,7 @@ int main(void) {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--functions",
             FUNCS,
@@ -207,7 +207,7 @@ fn a_value_read_by_a_sign_sensitive_op_is_not_re_read_from_a_global() {
         };
         let funcs = format!("{FUNCS}{extra}");
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--functions",
             funcs.as_str(),
@@ -317,7 +317,7 @@ fn a_big_endian_register_pair_round_trips_through_the_printed_c() {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -462,7 +462,7 @@ fn an_argument_carried_across_a_call_into_the_low_word_is_returned() {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -539,7 +539,7 @@ fn an_avr_register_pair_joins_high_byte_first_as_a_value() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--raw-image",
         "--target",
@@ -664,7 +664,7 @@ fn a_big_endian_function_returning_one_register_keeps_it() {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -771,7 +771,7 @@ fn a_low_word_a_sparc_function_returns_on_purpose_is_part_of_the_value() {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -847,7 +847,7 @@ fn a_64_bit_comparison_keeps_its_int_result_in_the_first_register() {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -957,7 +957,7 @@ fn bejoin_reads_an_ints_stale_low_half_as_the_long_long_it_matches() {
                 funcs.to_vec()
             };
             let funcs = &funcs[..];
-            let mut args = vec!["decompile-all", bin.as_str(), "--sleighpath", sp.as_str()];
+            let mut args = vec!["decomp_all", bin.as_str(), "--sleighpath", sp.as_str()];
             if mode != "evidence" {
                 args.extend(["--option", "bejoin", mode]);
             }
@@ -1077,7 +1077,7 @@ fn a_branch_chosen_flag_or_an_int_truncation_keeps_its_int_in_the_first_register
     ] {
         let bin = fixtures.join(fixture).to_str().unwrap().to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -1256,7 +1256,7 @@ fn a_range_check_returning_any_literal_or_flag_keeps_its_int_in_the_first_regist
             &[]
         };
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--sleighpath",
             sp.as_str(),
@@ -1355,7 +1355,7 @@ fn a_division_by_a_constant_keeps_its_quotient_in_the_first_register() {
     ] {
         let bin = fixtures.join(fixture).to_str().unwrap().to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -1466,7 +1466,7 @@ fn a_shift_that_carries_into_the_first_register_keeps_the_int() {
     ] {
         let bin = fixtures.join(fixture).to_str().unwrap().to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -1578,7 +1578,7 @@ fn an_unrecovered_switch_keeps_a_pointers_register() {
         .to_string();
     let mut listings = Vec::new();
     for on in [true, false] {
-        let mut args = vec!["decompile-all", bin.as_str(), "--sleighpath", sp.as_str()];
+        let mut args = vec!["decomp_all", bin.as_str(), "--sleighpath", sp.as_str()];
         args.extend(["--option", "bejoin", if on { "on" } else { "off" }]);
         let (stdout, stderr, ok) = run_unlace(&args);
         assert!(
@@ -1647,10 +1647,10 @@ fn bejoin_evidence_reads_a_callee_pair_alike_in_every_run() {
     ];
     for (fixture, callers) in cases {
         let bin = fixtures.join(fixture).to_str().unwrap().to_string();
-        let (full, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+        let (full, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all {fixture} failed: {stderr}");
         let (jobs, stderr, ok) =
-            run_unlace(&["decompile-all", &bin, "--sleighpath", &sp, "--jobs", "2"]);
+            run_unlace(&["decomp_all", &bin, "--sleighpath", &sp, "--jobs", "2"]);
         assert!(
             ok,
             "unlace decompile-all {fixture} --jobs 2 failed: {stderr}"
@@ -1658,7 +1658,7 @@ fn bejoin_evidence_reads_a_callee_pair_alike_in_every_run() {
         for &caller in callers {
             let callee = if caller == "D_mix" { "widen" } else { "self" };
             let (narrowed, stderr, ok) = run_unlace(&[
-                "decompile-all",
+                "decomp_all",
                 &bin,
                 "--sleighpath",
                 &sp,
@@ -1757,7 +1757,7 @@ fn bejoin_callers_read_a_pair_alike_in_every_run() {
             &[]
         };
         let run = |extra: &[&str]| {
-            let mut args = vec!["decompile-all", bin.as_str(), "--sleighpath", sp.as_str()];
+            let mut args = vec!["decomp_all", bin.as_str(), "--sleighpath", sp.as_str()];
             args.extend_from_slice(pin);
             args.extend_from_slice(extra);
             let (out, stderr, ok) = run_unlace(&args);
@@ -1802,7 +1802,7 @@ fn bejoin_callers_read_a_pair_alike_in_every_run() {
         let full = run(&[]);
         for f in ["c_add", "c_mul", "c_pass"] {
             for (mode, text) in [
-                ("decompile-all", body(&full, f)),
+                ("decomp_all", body(&full, f)),
                 ("decompile", single(f, &[])),
             ] {
                 assert!(
@@ -1953,7 +1953,7 @@ fn bejoin_callers_ignore_code_a_call_does_not_return_to() {
             &[]
         };
         let run = |extra: &[&str]| {
-            let mut args = vec!["decompile-all", bin.as_str(), "--sleighpath", sp.as_str()];
+            let mut args = vec!["decomp_all", bin.as_str(), "--sleighpath", sp.as_str()];
             args.extend_from_slice(pin);
             args.extend_from_slice(extra);
             let (out, stderr, ok) = run_unlace(&args);
@@ -2022,7 +2022,7 @@ fn a_value_only_a_no_return_path_reads_proves_nothing() {
     let names = ["chk", "chk2", "zk"];
     let run = |mode: &str| {
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -2103,7 +2103,7 @@ fn an_int_kept_in_a_stack_slot_proves_no_loaded_pair() {
         .to_string();
     let run = |mode: &str| {
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -2232,7 +2232,7 @@ fn an_int_worked_out_from_the_high_half_of_a_temporary_keeps_it() {
             &[]
         };
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--sleighpath",
             sp.as_str(),

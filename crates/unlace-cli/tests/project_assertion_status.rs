@@ -48,7 +48,7 @@ _adjust:
 
 fn decompile_sample(binary: &Path, directive: &str, strict: bool) -> std::process::Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
-    command.arg("decompile-all").arg(binary).args([
+    command.arg("decomp_all").arg(binary).args([
         "--functions",
         "_sample",
         "--assert",

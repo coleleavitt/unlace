@@ -42,7 +42,7 @@ fn globalref_spellings_match_the_option() {
     ];
     for (arm, want) in arms {
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             bin.to_str().unwrap(),
             "--sleighpath",
             sp.as_str(),
@@ -99,7 +99,7 @@ fn a_call_in_a_short_circuit_operand_round_trips_through_the_printed_c() {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--functions",
             "w1f,w4f",
@@ -181,7 +181,7 @@ fn a_load_is_not_printed_after_a_store_into_its_bytes() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--functions",
         "inside,below,after,before,indexed,next",
@@ -315,7 +315,7 @@ fn a_split_load_is_not_moved_past_a_store_or_a_call() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--functions",
         "intospan,otherptr,acrosscall,plain",
@@ -492,7 +492,7 @@ fn a_calls_own_return_address_push_is_part_of_the_call() {
         // `alloca off`: the pushes below a dynamic allocation stay stores
         // through stack arithmetic, which is what the strings below match.
         let args = [
-            "decompile-all",
+            "decomp_all",
             bin.to_str().unwrap(),
             "--sleighpath",
             sp.as_str(),

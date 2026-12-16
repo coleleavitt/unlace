@@ -134,7 +134,7 @@ fn an_alias_never_outbids_a_function_of_the_same_name() {
     assert_eq!(code, 0, "{stderr}");
     assert!(json.contains("\"address_hex\": \"0x1155\""), "{json}");
     let (_, stderr, code) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--functions",
         "shared,twin",

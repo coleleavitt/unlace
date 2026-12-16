@@ -54,7 +54,7 @@ fn minss_keeps_source_nan_payload_and_signed_zero() {
     for nanignore in [None, Some("none")] {
         let specs = common::repo_root().join("specs");
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             native.to_str().unwrap(),
             "--functions",
             "scalar_min,ratio_clamp,ordered_above",

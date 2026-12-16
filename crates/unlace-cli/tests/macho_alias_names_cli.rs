@@ -93,7 +93,7 @@ fn every_macho_name_at_an_entry_selects_it() {
         );
     }
 
-    let out = unlace(&["decompile-all", &image]);
+    let out = unlace(&["decomp_all", &image]);
     let c = String::from_utf8_lossy(&out.stdout);
     assert_eq!(
         c.matches("// Function:").count(),

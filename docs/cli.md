@@ -40,7 +40,7 @@ headers (entry 0x80492d0, 2 load segment(s))
 ```
 
 Discovery then works from the executable `PT_LOAD` segments, so `functions`,
-`decompile-all`, `disassemble` and `strings` all answer (`strings` reports
+`decomp_all`, `disassemble` and `strings` all answer (`strings` reports
 `"scanned": "segments"`). A UPX-packed image is left alone: it is section-less too,
 but its load segments are a decompressor stub, and the zero-discovery diagnostic
 pointing at `unlace unpack` is the more useful answer.
@@ -232,19 +232,19 @@ decompile also bootstraps its direct callees' recovered parameter types — at m
 type; `--option protoorder off` disables it. Batch and `--jobs` keep their own documented schedules.
 `--max-fn-memory MiB` stops the decompile once `decomp_dbg` holds more than MiB
 resident and the function has added 64 MiB (see *Per-function memory limit*
-under `decompile-all`, including its cgroup default) and reports `per-function
+under `decomp_all`, including its cgroup default) and reports `per-function
 memory limit exceeded` instead of being killed. The limit covers the flow
 follow too, which recovers the function's jump tables before the decompile
 starts. `--max-fn-seconds N` is the
 wall-clock half (default 120, the same as `--json`; `0` disables): `decomp_dbg`
 arms it as the drive's cooperative deadline (see *Per-function watchdog* under
-`decompile-all`), and separately for the flow follow of its `load function`
+`decomp_all`), and separately for the flow follow of its `load function`
 step, and a function still running at N seconds in either fails with
 `per-function decompile budget exceeded (N s) in <pass>`, a note naming the
 flag, and exit 1 instead of spinning on.
 
-`--json` emits the `decompile-all` document for the one selected function (see
-*The JSON documents* under `decompile-all`), and takes the same record
+`--json` emits the `decomp_all` document for the one selected function (see
+*The JSON documents* under `decomp_all`), and takes the same record
 selection: `--no-vars` and `--omit aliases,line_mappings,variables,types` behave as they
 do there. Without `--json` both are refused, since the C text carries none of
 those collections. `--tokens` and `--storage` add the token source map and each
@@ -376,7 +376,7 @@ unlace decompile ./mach-o-crackme strcmp
 Both entries stay in `unlace functions` — a slot with no veneer (`__DATA,__got`,
 `__DATA,__nl_symbol_ptr`, an IAT entry a `call [slot]` reaches directly) is the
 only place its name appears at all — and every surface that takes a name
-(`decompile`, `decompile-all --functions`, `disassemble`, `read`, `xrefs`)
+(`decompile`, `decomp_all --functions`, `disassemble`, `read`, `xrefs`)
 resolves it to the same veneer. The narrowing needs **exactly one** executable
 candidate, so two same-named definitions in different code sections of a
 relocatable object still report the ambiguity with every candidate listed.
@@ -401,12 +401,12 @@ warning header that says so:
 
 ```bash
 # a 1.8M-instruction MBA-obfuscated checker: a truncated body, not a failure
-unlace decompile-all ./crackme.exe --functions sub_140001000 --json
+unlace decomp_all ./crackme.exe --functions sub_140001000 --json
 #   "code": "unsigned int sub_140001000(...)  // warn: Exceeded the 100000
 #            instruction budget: some flow is truncated ..."
 
 # ask for more of it (the cost is roughly linear, in time and in memory)
-unlace decompile-all ./crackme.exe --functions sub_140001000 --option maxinstruction 400000 --json
+unlace decomp_all ./crackme.exe --functions sub_140001000 --option maxinstruction 400000 --json
 
 # or make the overrun fatal again, which is upstream's policy and the engine default
 unlace decompile ./crackme.exe main --option errortoomanyinstructions on
@@ -415,7 +415,7 @@ unlace decompile ./crackme.exe main --option errortoomanyinstructions on
 
 Both options are upstream `OptionDatabase` names rather than phase-model ones, so
 they are reachable through `--option` on every surface but do not appear in `unlace
-catalog`. `--max-fn-seconds` (see `decompile-all` below) is the wall-clock half of
+catalog`. `--max-fn-seconds` (see `decomp_all` below) is the wall-clock half of
 the same budget, and `--max-fn-memory` the memory half.
 
 The jump-table ceiling is the other budget a giant function hits: a switch whose
@@ -454,7 +454,7 @@ whole; if a function really starts there, `--define-function <addr>` makes it an
 entry and the note goes away. The exit status is unchanged. It is the address
 the selection resolves to that is checked, so the fragment's own name (`unlace
 decompile ./unlace_repro.exe sub_140001040`), a Thumb address carrying its mode bit
-and an object's `.text+0xOFF` answer the same way, and so does `decompile-all` for each target selected by `--addr` or `--functions` — one
+and an object's `.text+0xOFF` answer the same way, and so does `decomp_all` for each target selected by `--addr` or `--functions` — one
 note per record. With `--json` the record of such a
 target carries it as `interior_to`: `{name,address,address_hex,offset}`. No other
 record has the key, so every other document is byte-for-byte what it was.
@@ -523,19 +523,19 @@ outside the declared extent is a tail call on its taken path. Unknown targets
 and mid-function addresses still clip and warn, so that comment is the signal
 to review the range.
 
-A declaration also survives the whole-binary filter. Unfiltered `decompile-all`
+A declaration also survives the whole-binary filter. Unfiltered `decomp_all`
 and the browser inventory decompile only entries inside a
 section flagged executable, which is a guess a packer defeats simply by not
 setting the bit — a NEOLite-packed PE flags all six of its sections
 `INITIALIZED_DATA|READ|WRITE`, `.text` included. There `unlace functions` listed the
-declared entry and `unlace decompile` emitted its body while `unlace decompile-all`
+declared entry and `unlace decompile` emitted its body while `unlace decomp_all`
 with the same flag answered `count: 0`. A declared entry is now kept whatever the
 section flags say; nothing undeclared is lifted with it. And a run that finds
 nothing in an image which declares where execution starts is reported as the
 failure it is, rather than as an empty success:
 
 ```console
-$ unlace decompile-all ./packed.exe --json
+$ unlace decomp_all ./packed.exe --json
 error: no functions discovered in ./packed.exe: its entry point 0x4f7001 lies in
 section .NEOpack, which the image does not flag executable -- pass
 `--define-function 0x4f7001` to decompile there anyway
@@ -544,7 +544,7 @@ section .NEOpack, which the image does not flag executable -- pass
 The `@file` form is the durable one: one declaration per line, `#` comments and
 blank lines skipped. unlace does not write boundaries back into the image, so the file
 is the artifact — generate it, diff it, and pass it to every invocation. The flag is
-accepted by `decompile`, `decompile-all`, `functions`,
+accepted by `decompile`, `decomp_all`, `functions`,
 `decompile-graph`, `disassemble`, `read` and `raw-pcode`; a declaration is applied
 after analysis has had its say, so it overrides discovery rather than competing with
 it. The console spelling, for a hand-driven `decomp_dbg` session, is
@@ -557,10 +557,10 @@ calls then render as. What it cannot supply is bytes. So each declaration is che
 against the image's mapped bytes (the extent, or just the entry when no `end` is
 given), and one that is not wholly mapped gets one `warning:` on stderr from every
 command above. A segment the image declares inaccessible, such as a Mach-O
-`__PAGEZERO`, counts as unmapped here even though `read` lists it as zero fill. The `--json` documents of `functions`, `decompile`, `decompile-all`,
+`__PAGEZERO`, counts as unmapped here even though `read` lists it as zero fill. The `--json` documents of `functions`, `decompile`, `decomp_all`,
 `disassemble`, `read` and `raw-pcode` also carry the sentence in a top-level
 `notes` array (`decompile-graph` say it on stderr only), and
-the entry's record in `functions` and `decompile-all` carries a `declared` object:
+the entry's record in `functions` and `decomp_all` carries a `declared` object:
 
 ```console
 $ unlace functions ./ls --json --define-function 0x999999999-0x9999999a1=asserted_unmapped
@@ -728,7 +728,7 @@ name obj_reuse::object_401064_1 replacement
 type obj_reuse::initial struct SemanticPair
 ```
 
-`decompile --json` and `decompile-all --json` expose these selectors in a
+`decompile --json` and `decomp_all --json` expose these selectors in a
 per-function `stack_objects` array when objects were recovered. Each row has
 `id`, `name`, `stack_offset`, `size`, `defined`, and `uses`; each use has its native
 `address`, input `slot`, and declared pointee `type`. `name` initially equals
@@ -849,7 +849,7 @@ nothing — a prototype does not rename the function (`name` renames a local).
 The `function` directive does: add `--assert 'function 0x1400055e0=sha256'` and
 the function is `sha256` everywhere, its old name kept as an alias (`unlace
 decompile` prints the new name when you select the function by it; the
-in-process surfaces — `decompile-all`, the browser — print
+in-process surfaces — `decomp_all`, the browser — print
 it however you selected it).
 The console spelling is `map prototype <func> <C declaration>`, which is why
 `<func>` survives into a hand-driven `decomp_dbg` session too; `parse line
@@ -1072,11 +1072,11 @@ reverse leaves the second naming a symbol the first renamed away. `name` and
 `type` name a *local*, which does not exist until the function has been decompiled
 once, so unlace decompiles it twice — but only when such a directive is present, so
 nothing else pays for it. A directive that names no function binds to the function
-being decompiled; on a run that decompiles more than one (`decompile-all`) it is rejected rather than applied to every function that
+being decompiled; on a run that decompiles more than one (`decomp_all`) it is rejected rather than applied to every function that
 happens to have a `v2`, so qualify it:
 
 ```bash
-unlace decompile-all ./a.out --json --assert 'name authenticate::v2 credbuf'
+unlace decomp_all ./a.out --json --assert 'name authenticate::v2 credbuf'
 ```
 
 **A qualifier names the function the directive describes, which need not be the
@@ -1161,7 +1161,7 @@ EOF
 unlace decompile ./a.out sub_401200 --json --assert @overrides.unlace
 ```
 
-Accepted by `decompile`, `decompile-all` and `functions`.
+Accepted by `decompile`, `decomp_all` and `functions`.
 The console spellings, for a hand-driven `decomp_dbg` session, are the commands in
 the table's second column.
 
@@ -1312,7 +1312,7 @@ to undo by hand (DIV-80). Detection is high-precision, not heuristic; an
 unreadable file leaves C in place; and `--language c` always wins, so the policy
 can only ever add a language. It lowers to the upstream `option setlanguage`, so
 `--option setlanguage rust-language` is equivalent; an unknown name is an error
-rather than a silent fall back to C. `decompile-all --json` reports the resolved
+rather than a silent fall back to C. `decomp_all --json` reports the resolved
 choice in a top-level `"language"` key. The same recovered function is rendered
 through a different profile — types, structuring and analysis are identical —
 producing `unsafe fn n(mut a0: i64) -> u32`, `let mut v: T;` declarations, Rust
@@ -1328,7 +1328,7 @@ record (`0` on a C render). The run still exits `0` with a `null` `error` — th
 body either side of the marker is a translation, so this is a fidelity warning,
 not a failed run. `--language c` spells the jump as a real `goto`; a P8
 structuring option (`unlace catalog`) can remove it instead. `--language` also works on
-`decompile-all`, and the Ghidra front-end pins its markup document to
+`decomp_all`, and the Ghidra front-end pins its markup document to
 C. The browser decompiler carries the same three choices in its **Language**
 control. See `docs/spec/09-emission.md` §9.6. `--language-file FILE` prints through
 a profile read from a TOML file instead
@@ -1365,7 +1365,7 @@ parser's architecture table to load under an explicit language. PE/COFF machine
 `0x01c2` is recognized directly as little-endian ARM32, including bare COFF
 objects whose machine prefix the generic object parser does not recognize.
 
-`--isa auto|arm|thumb` is available on `decompile`, `decompile-all`,
+`--isa auto|arm|thumb` is available on `decompile`, `decomp_all`,
 `decompile-graph`, `functions`, `disassemble`/`read`,
 `strings`, and `xrefs`. It controls ARM32's per-address `TMode`
 context, which a language id alone cannot select. `auto` is the default: unlace
@@ -1384,7 +1384,7 @@ silently dropped flag.
 
 ### Language files (`--language-file`)
 
-`--language-file FILE` (`decompile`, `decompile-all`) prints through a **language flavour**: a
+`--language-file FILE` (`decompile`, `decomp_all`) prints through a **language flavour**: a
 TOML file that names one of the output languages as its base and overrides parts of that
 language's profile. The base language's printer does the printing, so the analysis, the
 types and the structure are the base language's; the file changes spellings and a few forms.
@@ -1483,7 +1483,7 @@ print the jump Rust has no statement for as a `goto` and its target as a label l
 ### UEFI TE images
 
 UEFI TE images are recognized directly on `decompile`,
-`decompile-all`, `functions`, `disassemble`/`read`, the
+`decomp_all`, `functions`, `disassemble`/`read`, the
 interactive console, and the browser front-end, which all load through one
 dispatcher. The TE header owns the image base, entry point, and section
 mappings; `--target` may select a compatible SLEIGH language but does not
@@ -1591,7 +1591,7 @@ names another language:
 ```bash
 unlace functions GAME.EXE --json            # the entry, (0x1000+CS)*16+IP, then discovery
 unlace decompile GAME.EXE 0x2b580 --addr
-unlace decompile-all GAME.EXE
+unlace decomp_all GAME.EXE
 ```
 
 Addresses are linear real-mode addresses, `segment * 16 + offset` with the load
@@ -1620,7 +1620,7 @@ global at its linear address (`dat_3dfbe`) instead of a DS offset
 routine the startup calls with another segment in DS starts with DS unknown.
 `--option mzdgroup off` leaves DS unknown, for a program that runs functions
 with other segments in DS.
-`decompile`, `decompile-all`, `functions`, `disassemble`/`read`
+`decompile`, `decomp_all`, `functions`, `disassemble`/`read`
 and the console support MZ input; `strings`, `xrefs`,
 `decompile-graph` and the graph-backed `--summary`/`--reachable-from` need an
 object-file view and refuse it with a capability error, as for a TE.
@@ -1634,7 +1634,7 @@ function body from stack form to register form at load:
 ```bash
 unlace functions module.wasm                # defined functions, then imports
 unlace decompile module.wasm mul_add
-unlace decompile-all module.wasm
+unlace decomp_all module.wasm
 unlace disassemble module.wasm mul_add      # the lowered records
 unlace read module.wasm 0x10000 --bytes 64  # linear memory, data segments placed
 ```
@@ -1668,7 +1668,7 @@ stderr and why the first one was refused:
 
 A module decodes only as `Wasm:LE:32:default`; `--target` with another language
 is an error. A 64-bit memory, or a memory whose minimum is above 2 GiB, is
-refused. `decompile`, `decompile-all`, `functions`, `disassemble`/`read`,
+refused. `decompile`, `decomp_all`, `functions`, `disassemble`/`read`,
 `raw-pcode` and the console support wasm input; `strings`,
 `xrefs` and `decompile-graph` need an object-file view and refuse it with a
 capability error, as for a TE.
@@ -1683,7 +1683,7 @@ and relocations:
 unlace functions GAME.EXE                    # PS-X EXE: MIPS R3000 LE at t_addr, entry pc0, gp set
 unlace functions game.z64                    # N64 ROM (.z64/.v64/.n64): boot segment at the header entry
 unlace decompile a.out main                  # a.out: m68k, i386, SPARC or ARM, by machine id
-unlace decompile-all prog                    # Amiga hunk load file: hunks relocated from 0x10000
+unlace decomp_all prog                    # Amiga hunk load file: hunks relocated from 0x10000
 unlace decompile app.pef main                # PEF (classic Mac OS, PowerPC): TOC in r2, imports named
 ```
 
@@ -1703,7 +1703,7 @@ m68k or i386 relocations applied; SPARC and ARM relocations are not. A PEF
 function knows its TOC at entry, so its globals resolve, but not after a call
 into another fragment, where `r2` is reloaded from the stack. A relocation or
 pattern program unlace cannot follow is cut short and reported on stderr.
-`decompile`, `decompile-all`, `functions`, `disassemble`/`read`
+`decompile`, `decomp_all`, `functions`, `disassemble`/`read`
 and the console support these inputs; `strings`, `xrefs`,
 `decompile-graph` and the graph-backed `--summary`/`--reachable-from` need an
 object-file view and refuse them with a capability error, as for a TE.
@@ -1756,13 +1756,13 @@ $ unlace functions fw.bin --json --raw-image \
 ```
 
 `--entry` therefore seeds the load without *selecting*: an unfiltered
-`decompile-all` decompiles the discovered inventory, not just the seed. `--addr`
+`decomp_all` decompiles the discovered inventory, not just the seed. `--addr`
 still does both, so it remains the way to narrow a raw run to named addresses; a batch run
 given only `--addr` seeds says so on stderr (`[unlace raw] --addr selects: ...`).
 A function no direct call reaches and no seed names is still undiscovered;
 `--define-function` asserts it. Named `--functions`, section-relative selectors
 and `--slice` are rejected. Support covers `decompile` (text and JSON),
-`decompile-all`, `functions` (`--summary` and `--reachable-from` included),
+`decomp_all`, `functions` (`--summary` and `--reachable-from` included),
 `decompile-graph`, `xrefs`, `strings` and `crypto` (the
 last three take `--raw-image --target T --base VMA --entry VMA` too). For a
 byte-addressed target the call graph, the analysis passes and the scanners
@@ -1796,7 +1796,7 @@ be quoted too, as the DOS target needs: `load raw "x86:LE:16:Real Mode:default"
 
 **Load and analysis failures (DIV-90).** `unlace decompile` runs the engine in a
 subprocess, so it recovers *why* a run failed from the console transcript — and
-reports it in the same words `decompile-all` / `functions`
+reports it in the same words `decomp_all` / `functions`
 use, so one failure reads identically from all four commands:
 
 - **the binary could not be loaded** — `error: could not build an architecture
@@ -1816,7 +1816,7 @@ use, so one failure reads identically from all four commands:
 The abort itself is not fatal to the console session (`decomp_dbg` prints
 `Skipping <fn>: <reason>` and keeps going, so datatest `<stringmatch>` rules
 still evaluate); the CLI is what turns it into a non-zero exit.
-`decompile-all` / the WASM front-end are unaffected: a
+`decomp_all` / the WASM front-end are unaffected: a
 failed function stays a per-function `error` record and never aborts the batch
 (its text now carries the real panic message instead of `panic with non-string
 payload`).
@@ -1824,7 +1824,7 @@ payload`).
 ### Raw Cortex-M dumps and firmware containers
 
 A headerless Cortex-M flash dump needs none of `--target`, `--base`, `--isa`
-or `--entry`. Before `decompile`, `decompile-all` and
+or `--entry`. Before `decompile`, `decomp_all` and
 `functions` parse their arguments, the binary (the first argument) is probed
 for a Cortex-M vector table (`unlace_analysis::loader::firmware::cortexm`): an
 initial stack pointer in SRAM, Thumb handler pointers into the Code region, and
@@ -1843,7 +1843,7 @@ explicit `--base` turns the probe off; an explicit `--target` other than a
 archives) are never probed.
 
 ```sh
-$ unlace decompile-all stm32.bin
+$ unlace decomp_all stm32.bin
 [unlace firmware] Cortex-M vector table: base 0x8000000, initial SP 0x20005000, 4 handlers, reset 0x8000174
 // Function: Default_Handler @ 0x80000e0
 ...
@@ -1919,7 +1919,7 @@ $ unlace decompile hello_world.bin 0x400d6f04 --addr
 ```
 
 ```sh
-$ unlace decompile-all stm32.hex --svd STM32F401.svd
+$ unlace decomp_all stm32.hex --svd STM32F401.svd
 [unlace firmware] Intel HEX: 516 bytes at 0x8000000, ...
 [unlace firmware] Cortex-M vector table: base 0x8000000, ...
 [unlace firmware] SVD MINI_F4: 3 peripherals, 1 interrupts
@@ -1933,20 +1933,36 @@ declared from built-in CMSIS-Core layouts, so `SCB.VTOR`, `NVIC.ISER[n]`,
 members (`--option cortexmscs off` leaves the raw addresses). An SVD
 peripheral at one of those addresses replaces the built-in block.
 
-## `unlace decompile-all` / `unlace functions` — whole binary, machine-readable
+## `unlace project analyze` / `unlace functions` — whole binary, machine-readable
+
+`decompile-all` was removed; it exits 2 with a pointer to what replaced it. The whole-binary
+engine now has two entry points. `unlace project analyze <binary>` runs it and stores every
+function in the project file, which `unlace project export` reads back; this is the surface to
+use, and a rerun only decompiles what the file does not already hold. `project analyze --json`
+stores the run and also prints the whole-binary document (the project file keeps each function's C
+text, not the rest of a JSON record: variables, storage, tokens, the C syntax tree). `unlace
+decomp_all` is a hidden subcommand that runs the same engine as a one-shot, printing to stdout and
+storing nothing; the `--jobs` workers, the tests and the scripts drive it. Everything below that
+says `decomp_all` describes the engine, and every one of its options and selection flags works on
+both entry points.
 
 ```bash
+unlace project analyze ./a.out                           # decompile everything into ./a.out.unlace
+unlace project analyze ./a.out --refresh                 # redo it, ignoring what is stored
+unlace project export ./a.out.unlace --c -o out.c        # the stored C, one file
+unlace project export ./a.out.unlace --c --function main # one stored function
+unlace project query ./a.out.unlace 'select name, address from decompiled'
 unlace functions ./a.out --summary --json                # where do I start?  (~1 KB)
-unlace decompile-all ./a.out --json                      # every CODE-backed function
-unlace decompile-all ./a.out --functions main,parse --json
-unlace decompile-all ./module.o --addr .text+0x660 --json
+unlace project analyze ./a.out --json                    # every CODE-backed function, stored too
+unlace project analyze ./a.out --functions main,parse --json
+unlace project analyze ./module.o --addr .text+0x660 --json
 unlace functions ./a.out --json                          # full callable-symbol inventory
 unlace functions ./a.out --sort size --limit 10          # the ten biggest functions
 unlace functions ./big.bin --json --jobs 16              # the same answer, 16 decode lanes
-unlace decompile-all ./a.out --reachable-from main --json    # only what main touches
-unlace decompile-all ./a.out --json --jobs 12            # 12 processes (see the --jobs contract)
-unlace decompile-all ./a.out --functions main,parse --json
-unlace decompile-all ./a.out --json                      # every CODE-backed function
+unlace decomp_all ./a.out --reachable-from main --json    # only what main touches
+unlace decomp_all ./a.out --json --jobs 12            # 12 processes (see the --jobs contract)
+unlace decomp_all ./a.out --functions main,parse --json
+unlace decomp_all ./a.out --json                      # every CODE-backed function
 ```
 
 The whole-binary surface (the benchmark + LLM path). Runs **in-process**
@@ -1961,9 +1977,9 @@ run, in every `--jobs` worker too; see *`--rules FILE`* below.
 
 An unfiltered whole-binary answer is only usable if the caller can narrow it
 *before* it is produced: a 211 KB PE crackme is 1,150 functions and **5.9 MB** of
-`decompile-all --json`, which is more context than the question is worth. Both
+`decomp_all --json`, which is more context than the question is worth. Both
 surfaces therefore take the same selection flags, and they choose which entries
-the run *has* — `decompile-all` decompiles only what survives them, so narrowing
+the run *has* — `decomp_all` decompiles only what survives them, so narrowing
 is what makes the run cheap as well as small.
 
 | Flag | Selects |
@@ -1982,7 +1998,7 @@ inventory arithmetic and cost nothing extra; `--reachable-from` additionally
 walks the program once.
 
 That verdict counts **bodies**, not inventory rows, on `functions` and
-`decompile-all` alike. The inventory keeps an import pointer slot as an entry so
+`decomp_all` alike. The inventory keeps an import pointer slot as an entry so
 that a call to an import renders its name, and an image can consist of nothing
 else: a NEOLite-packed PE that flags every section `INITIALIZED_DATA|READ|WRITE`
 enumerates its six imported Win32 names and not one body. The six names are still
@@ -2020,7 +2036,7 @@ the run from 1,036 decompiled functions to 307 — **5,943,701 bytes / 11.5 s do
 to 876,577 bytes / 2.5 s**, with the answer still inside it. Adding `--min-size
 256 --sort size --limit 10` brings it to 115,667 bytes / 1.8 s.
 
-Buffered `decompile-all` and `decompile-graph` make scalar address arguments
+Buffered `decomp_all` and `decompile-graph` make scalar address arguments
 compatible with character-pointer parameters declared by other successful
 functions in the same output. This conversion adds a cast without narrowing
 the local variable. It also applies to filtered selections, `--jobs`, and
@@ -2030,7 +2046,7 @@ streamed output do not perform this batch reconciliation.
 
 ### `--option protoorder` — decompile callees first (on by default)
 
-`decompile-all` used to decompile in address order, so each function was typed
+`decomp_all` used to decompile in address order, so each function was typed
 from its own evidence and what one function recovered about its parameters never
 reached the calls to it. It now orders the run by the call graph — callees before
 callers — and each callee states the types its own recovery found for the callers
@@ -2038,8 +2054,8 @@ still ahead of it, so a call's arguments carry the types the callee actually has
 The output is still emitted in address order; only the decompile order changes.
 
 ```bash
-unlace decompile-all ./fmt | grep sub_3700          # unsigned long sub_3700(FILE *a0,char *a1)
-unlace decompile-all ./fmt --option protoorder off  # unsigned long sub_3700(FILE *a0,unsigned long a1)
+unlace decomp_all ./fmt | grep sub_3700          # unsigned long sub_3700(FILE *a0,char *a1)
+unlace decomp_all ./fmt --option protoorder off  # unsigned long sub_3700(FILE *a0,unsigned long a1)
 ```
 
 The default value is `cycles`, which states ONLY types: nothing is locked, so no
@@ -2057,8 +2073,8 @@ state nothing, so every caller of a self-recursive string walker such as gnulib'
 `quotearg_buffer_restyled` keeps an integer where the walker takes a `char *`:
 
 ```bash
-unlace decompile-all ./cp | grep 'sub_a6db('                            # void sub_a6db(char *a0,char *a1,char *a2)
-unlace decompile-all ./cp --option protoorder types | grep 'sub_a6db('  # void sub_a6db(unsigned long a0,unsigned long a1,long a2)
+unlace decomp_all ./cp | grep 'sub_a6db('                            # void sub_a6db(char *a0,char *a1,char *a2)
+unlace decomp_all ./cp --option protoorder types | grep 'sub_a6db('  # void sub_a6db(unsigned long a0,unsigned long a1,long a2)
 ```
 
 A stated type is one more vote about the value passed, not a declaration the
@@ -2129,8 +2145,8 @@ vtable) is not seen either, and neither is a function pointer at an unaligned
 offset of a packed struct in an image with no dynamic relocation for it.
 
 ```bash
-unlace decompile-all ./calleevote_x86_64 --option calleevote off | grep peek_used   # long peek_used(void *a0)
-unlace decompile-all ./calleevote_x86_64 | grep peek_used                           # long peek_used(struct_1 *a0)
+unlace decomp_all ./calleevote_x86_64 --option calleevote off | grep peek_used   # long peek_used(void *a0)
+unlace decomp_all ./calleevote_x86_64 | grep peek_used                           # long peek_used(struct_1 *a0)
 ```
 
 `types` states only the callers' types; `off` restores the one-way run. Like
@@ -2154,10 +2170,10 @@ prints with the option off. A declaration that is exactly the signature the body
 already printed is not parked:
 
 ```bash
-unlace decompile-all ./callbacktype_x86_64 --option callbacktype off | grep -E '^(int|void).*(by_key|on_int)\('
+unlace decomp_all ./callbacktype_x86_64 --option callbacktype off | grep -E '^(int|void).*(by_key|on_int)\('
 # int by_key(int *a0,int *a1)
 # void on_int(void)
-unlace decompile-all ./callbacktype_x86_64 | grep -E '^(int|void).*(by_key|on_int)\('
+unlace decomp_all ./callbacktype_x86_64 | grep -E '^(int|void).*(by_key|on_int)\('
 # int by_key(void *a0,void *a1)
 # void on_int(int a0)
 ```
@@ -2396,7 +2412,7 @@ function application uses the in-process engine for text and JSON and rejects
 
   The PE walk does not insist on the `MZ` magic, so an image whose DOS header
   was damaged is still named even though it does not load. Every other
-  subcommand that takes a binary (`decompile`, `decompile-all`,
+  subcommand that takes a binary (`decompile`, `decomp_all`,
   `decompile-graph`, `map`, `functions`, `disassemble`, `read`,
   `xrefs`, `strings`) prints each *actionable* row as one line on stderr before
   it runs, so a `--json` stdout stays the document:
@@ -2410,7 +2426,7 @@ function application uses the in-process engine for text and JSON and rejects
   `crate\t<name>\t<version>` line per crate.
 
 Without `--json` the same measurements print as tab-separated lines. `--summary`
-is accepted on `decompile-all` too, where it short-circuits the decompile loop
+is accepted on `decomp_all` too, where it short-circuits the decompile loop
 entirely — asking where to start must never cost a whole-binary decompile. Both
 surfaces load through the `functions` (inventory) driver bundle for it, so the
 numbers a caller orients by are the ones `unlace functions` reports.
@@ -2438,7 +2454,7 @@ definition it is `{section_index,section,offset,offset_hex}`. A record selected 
 inside another function's extent also carries `interior_to` (see `unlace decompile`
 above): `{name,address,address_hex,offset}` of the function that holds it. `count` is what the
 `functions` array holds. `unlace functions --json` also carries `total`, the count
-before any triage narrowing; `decompile-all --json` carries `total` only when a
+before any triage narrowing; `decomp_all --json` carries `total` only when a
 triage flag actually narrowed it, so an unfiltered whole-binary document — the one
 the decbench backend and `unlace decompile --json` read — carries the same keys as
 before plus `unstructured_gotos`. That is how many jumps in `code` the Rust
@@ -2556,7 +2572,7 @@ scoring. `--no-vars` leaves `variables` empty but still emits function line mapp
 the empty array is indistinguishable from a function with no variables, which is
 what `--omit variables` below is for.
 
-**`--tokens`** (`decompile-all --json` and `decompile --json`) adds the token
+**`--tokens`** (`decomp_all --json` and `decompile --json`) adds the token
 source map of `code` to every record: `tokens` and `tokens_error`, the records the
 browser's study view ships (`docs/web-integration.md`), from the same code
 (`unlace_console::inspect::FuncDetail`). The default document is unchanged; the
@@ -2603,7 +2619,7 @@ unlace decompile ./sample.elf sum_to --json --tokens
 #   "tokens_error": null
 ```
 
-**`--storage`** (`decompile-all --json` and `decompile --json`) adds a `storage`
+**`--storage`** (`decomp_all --json` and `decompile --json`) adds a `storage`
 list to every variable row: where the variable lives in the machine, and when.
 It is opt-in for the same reason: with it the document of a whole binary grows by
 46-103% (73% over six fixtures) and the run executes 0.8-2.5% more instructions;
@@ -2649,7 +2665,7 @@ unlace decompile ./sample.elf sum_to --json --storage
 #   0x118a reloads it, so eax is i again from 0x118d to the end of the loop test.
 ```
 
-**`--omit KEY[,KEY]...`** (repeatable, `decompile-all --json` and
+**`--omit KEY[,KEY]...`** (repeatable, `decomp_all --json` and
 `decompile --json`) leaves whole collections out of every record, for a caller
 that wants the function's identity, `code` and `error` and not the rest. The keys
 are `aliases`, `line_mappings`, `variables` and `types`; `variables` also withholds
@@ -2691,7 +2707,7 @@ default size, and a whole-binary run of `cmp` or `ln` takes 3-6% less time. For 
 two-instruction function exported under 600 names of 177 bytes each, those three
 leave 114,080 bytes, and adding `aliases` takes it to 836 (its C is 217).
 
-**`--ctree`** (`decompile-all --json` and `decompile --json`) adds the **C syntax tree** of
+**`--ctree`** (`decomp_all --json` and `decompile --json`) adds the **C syntax tree** of
 each function's `code` to its record: statements and expressions as nested nodes, each with
 its kind, its operands, its C type where the printer knows it, where its text is in `code`
 and the instruction addresses it came from. It is opt-in because the tree is many times the
@@ -2831,14 +2847,14 @@ the size the type is held at, which an opaque shell has too (a `libctypes`
 `/* opaque */` `definition`, never off `size`.
 
 The run-level verdict is aggregate, not fail-fast. If the selected set is non-empty
-and every record has `code: null`, `decompile-all` first emits the complete JSON or
+and every record has `code: null`, `decomp_all` first emits the complete JSON or
 text result, then reports `decompilation produced zero function bodies ...` on stderr
 and exits `1`; JSON also carries that message in its top-level `error`. If even one
 record has a body, the run remains exit `0` with top-level `error: null`, and every
 failed function stays visible in its own record. An empty narrowed selection remains
 the filter answer described above rather than an all-failed run.
 
-Behaviors specific to `decompile-all`:
+Behaviors specific to `decomp_all`:
 
 - **Executable default targets** — an unfiltered run decompiles canonical entries
   contained by loader sections marked `CODE`, minus the **import pointer slots**
@@ -2943,9 +2959,9 @@ Behaviors specific to `decompile-all`:
   `unlace functions` shares the **discovery** half of that policy (DIV-68): on a
   non-x86-64 binary it injects `funcstart_patterns on`, `aif on`, and the
   `listing on` those two are gated behind, so the inventory always contains every
-  entry `decompile-all` would decompile (stripped betaflight STM32F405 under
+  entry `decomp_all` would decompile (stripped betaflight STM32F405 under
   `--mode reliable`: 1 entry listed before, 5,798 after, against the 5,797
-  `decompile-all` decompiles). That costs a whole-program decode there — 0.08 s to
+  `decomp_all` decompiles). That costs a whole-program decode there — 0.08 s to
   5.27 s on that firmware — which is the price of a correct answer. On x86-64
   `unlace functions` injects nothing and is unchanged: the Listing is measured
   entry-neutral on that architecture, so it stays the decompiling surfaces'
@@ -2962,7 +2978,7 @@ Behaviors specific to `decompile-all`:
   so generated names can resolve. Explicitly spelling `--option fast_funcdisc
   on` opts an address run back in. A later explicit `--option` always wins.
 - **Per-function watchdog** — `--max-fn-seconds N` (`0` disables): an
-  unfiltered `decompile-all` run in the resolved `fast`
+  unfiltered `decomp_all` run in the resolved `fast`
   preset defaults to 10 seconds per function. On native, selected-function runs
   and the other presets retain 120 seconds; an explicit value always wins. WASM
   arms only the fast whole-binary 10-second policy and leaves its other commands
@@ -2989,13 +3005,13 @@ Behaviors specific to `decompile-all`:
   before expiry; the console / `decomp_dbg` parity path arms it only when given
   `decomp_dbg --max-fn-seconds N`, which `unlace decompile` passes. On `unlace
   decompile` the budget covers the flow follow `load` made as well as the
-  drive, as it does on `decompile-all`, whenever the drive adopts that follow
+  drive, as it does on `decomp_all`, whenever the drive adopts that follow
   (no function-scoped `--assert`/`--kassert` directive or `formatstring full`),
   and a stopped function's shell is printed without following its flow again;
   `--raw` and `--regions` follow it after the shell, unbudgeted.
 
 - **Per-function memory limit** — `--max-fn-memory MiB` (`0` disables) on
-  `decompile-all`, `decompile-graph` and `unlace decompile`.
+  `decomp_all`, `decompile-graph` and `unlace decompile`.
   A function is stopped once the process decompiling it holds more than MiB
   resident AND the function itself has added at least 64 MiB since it began;
   it is cut off at the same cooperative probes as the watchdog and recorded as
@@ -3076,13 +3092,13 @@ Behaviors specific to `decompile-all`:
     output order, but every target owns a slot and results are merged
     positionally, so the document is identical to `--jobs 1`, synthesized
     structures included (below), whatever order the workers finish in. On
-    `decompile-all` that holds with `--option
+    `decomp_all` that holds with `--option
     protoorder off` on both runs: a worker cannot see another worker's callees,
     so the pool does not take the callee-first order (the next bullets). The
     concrete `--mode`, every resolved `--option` and the watchdog budget are
     settled once by the parent and passed to every worker.
   - **It is the serial answer with `--option protoorder off`.** A serial
-    `decompile-all` decompiles callees first by default
+    `decomp_all` decompiles callees first by default
     and types call arguments from what each callee recovered; a pool worker
     cannot see another worker's callees, so the pool does not. The same batch
     decides which globals and tables are arrays (`elemptr`): a global is
@@ -3115,7 +3131,7 @@ Behaviors specific to `decompile-all`:
     [unlace --jobs] structsynth: 106 function(s) with synthesized structures named as --jobs 1 --option protoorder off names them: 100 renamed, 10 decompile(s) again
     ```
 
-    The line names the serial run it replayed: on `decompile-all` that is the
+    The line names the serial run it replayed: on `decomp_all` that is the
     one without the callee-first order, and on
     `decompile-graph`, which never takes that order, plain `--jobs 1`.
 
@@ -3230,13 +3246,13 @@ Behaviors specific to `decompile-all`:
     overlaid bytes, and a raw image simply runs no discovery walk.
 
 The decbench backend (`decbench/decompilers/raw/unlace_raw.py`) shells out to
-`unlace decompile-all --json`.
+`unlace decomp_all --json`.
 
 ### `--jobs N` — the decode lanes
 
 The decode lanes are the half of `--jobs` that is **not** the worker pool, so they
 apply to `unlace functions` — which never spawns a pool — exactly as they do to
-`decompile-all` and `decompile-graph`.
+`decomp_all` and `decompile-graph`.
 
 - **`--jobs N` runs the discovery walk on N decode lanes.** The
   recursive-descent walk that finds and disassembles every function is the
@@ -3294,7 +3310,7 @@ apply to `unlace functions` — which never spawns a pool — exactly as they do
   lanes and 9.55 GiB at 32, on that binary), and the pool sizes itself from that
   peak — so the parent subtracts what its own lanes added before estimating a
   worker, which is forced back to one lane and never pays it. Without the
-  subtraction `decompile-all --jobs auto` prices a worker ~1.5x too high and
+  subtraction `decomp_all --jobs auto` prices a worker ~1.5x too high and
   opens a pool ~40% smaller than the serial run's. The subtraction is **bounded
   by the lanes' own footprint** — one rebuilt engine per lane plus the shards
   the merge is still holding — because the rest of it is inferred from a
@@ -3360,7 +3376,7 @@ text was made with: `--language`, `--language-file`, `--mode`, `--option NAME VA
 `--types`, `--types-cpp`, `--isa`, `--slice`, `--target`, `--sleighpath`,
 `--raw-image --base`, `--max-fn-seconds` and `--max-fn-memory` mean what they mean on
 `unlace decompile`, and so do `--image`, `--follow-images` and `--member`. A
-whole-binary `decompile-all` can print a function
+whole-binary `decomp_all` can print a function
 differently from the one-function decompile `map` runs (the pointer-argument casts,
 callee-first prototypes); ask about the text `unlace decompile` prints, or read the
 `code` of the `--json` answer.
@@ -3618,7 +3634,7 @@ header line naming the query followed by one tab-separated row per reference.
 ```
 
 This is a query, not an engine change: it loads the binary once through the same
-in-process seam `decompile-all` uses (`bootstrap_from_object` →
+in-process seam `decomp_all` uses (`bootstrap_from_object` →
 `commit_pending_analysis`), then reads the references out of the p-code the SLEIGH
 lifter already emits for every discovered function
 (`unlace-analysis/src/listing/xrefs.rs`). It commits nothing into the engine and
@@ -4277,7 +4293,7 @@ note: sub_3a856 ends at 0x3a872, after the last instruction its flow reaches; it
 An explicit `--count`, `--bytes` or range is honored however long.
 
 This is a query, not an engine change, and it reinvents nothing: the binary is
-loaded once through the same in-process seam `decompile-all` uses
+loaded once through the same in-process seam `decomp_all` uses
 (`bootstrap_from_object` → `commit_pending_analysis`), and every row comes from
 `Translate::print_assembly` — the seam the console's own `disassemble` command
 (`IfcPrintdisasm`) already prints
@@ -4946,7 +4962,7 @@ unlace decompile-graph ./a.out --jobs 12                 # the same document, 12
 One document holding every discovered function — its recovered signature,
 parameters, C body and assembly — plus the call edges between them
 (`crates/unlace-cli/src/decompile_graph.rs`). The same in-process
-load-once path and the same flags as `decompile-all`
+load-once path and the same flags as `decomp_all`
 (`--functions`/`--addr`/`--max-fn-seconds`/`--max-fn-memory`/`--mode`/`--define-function`/
 `--option`/`--slice`/`--target`/`--sleighpath`/`--jobs`; no `--json`, the document
 always is), plus `-o/--output FILE` and `--label TEXT`, which is copied verbatim into
@@ -4957,7 +4973,7 @@ output.
 **The document is C.** `codeC` names its language, so this surface refuses any
 other — `--language rust` (or `--option setlanguage rust-language`) is an error
 rather than Rust in a field called `codeC`, and the auto policy that follows a
-rustc-built binary is off here. Use `unlace decompile` or `decompile-all --json` for the other
+rustc-built binary is off here. Use `unlace decompile` or `decomp_all --json` for the other
 output languages.
 
 **`address` is the key, not `name`.** A name repeats inside one document
@@ -4970,7 +4986,7 @@ supplies its pointer-slot node when the loader inventory omitted it, as ELF does
 for a GOT slot behind a named PLT veneer. `--functions`/`--addr` narrow which
 nodes get a decompiled *body*, not which appear — so `--functions main` buys the
 whole call graph plus one body, at the price of one decompile. The bodies an
-unfiltered run renders are exactly the ones `decompile-all` renders (the
+unfiltered run renders are exactly the ones `decomp_all` renders (the
 CODE-backed target policy above); an address outside that policy is a labelled
 row with no body even when `--addr` names it explicitly, and the run says so on
 stderr.
@@ -5003,7 +5019,7 @@ emitted. Two runs of one command are byte-identical.
 | `parameters` | The recovered parameters in ABI order. Empty for a row with no body. |
 | `signature` | The `.h`-style prototype line, without the trailing `;`. `null` for a row with no body. |
 | `assembly` | The function's instruction listing, one `<vma>  <MNEMONIC operands>` per line — the `unlace disassemble` walk, so an undecodable byte inside the body is a `.byte 0x..` row rather than the end of the listing. Present whenever a body was attempted, including when the decompile failed: the listing is what is left to look at. |
-| `codeC` | The decompiled body, byte-identical to this function's `decompile-all --json` `code` — including the `--option structdefs on` type-definition preamble, which this document has nowhere else to carry (it has no header artifact). |
+| `codeC` | The decompiled body, byte-identical to this function's `decomp_all --json` `code` — including the `--option structdefs on` type-definition preamble, which this document has nowhere else to carry (it has no header artifact). |
 | `error` | Why this function has no `codeC`, when the decompile was attempted and failed. `null` with a `null` `codeC` means no body was attempted: a bodyless `kind`, or a `--functions`/`--addr` narrowing that did not select it. |
 | `hasIndirectCalls` | The body contains a computed call (`CALLIND`). It files no edge when its destination is computed at run time; a `call qword ptr [slot]` through a fixed slot does file one, and sets this flag too, as does a call through a register loaded from that slot (`ldr x16,[x16,…]; blr x16`, `mov rax,[rip+slot]; call rax`). An indirect *branch* is not one — see `forwardsTo`. The call site is attributed to the row that contains it, the same rule that decides which function `unlace xrefs --from` lists an instruction under. |
 | `forwardsTo` | Where a forwarding entry sends control: the destination of a direct lone jump, or the fixed pointer slot an indirect one reads. A non-null target is also a row and a `jump` edge endpoint. The slot half needs the jump to name it as a decode-time constant, which an x86 `jmp [rip+disp]` stub does (an x86-64 Mach-O `__stubs` entry forwards to its `__la_symbol_ptr` or `__got` slot) and an AArch64 `adrp`/`ldr`/`br x16` stub does not — an arm64 Mach-O `__stubs` entry is therefore `kind` `thunk` with a `null` `forwardsTo`, and the import slot it reaches is a row of its own found by name. `null` for anything that does not forward. |
@@ -5152,7 +5168,7 @@ $ unlace strings ./CrackMe --json --slice i386         # the other one
 ```
 
 It applies to every surface that reads the image — `decompile`, `functions`,
-`decompile-all`, `strings`, `xrefs`, `disassemble`, `decompile-graph` — so an inventory, its `--summary`, and a string scan of the
+`decomp_all`, `strings`, `xrefs`, `disassemble`, `decompile-graph` — so an inventory, its `--summary`, and a string scan of the
 same file all describe the same slice.
 
 ## `--image NAME` — one image of a dyld shared cache
@@ -5237,7 +5253,7 @@ container). unlace loads one entry: the kernel by default, or the entry
 `--option kernelcache <bundle-id>` names, by full id or a unique dotted suffix
 (`--option kernelcache list` prints them all). Like `--image`, the choice
 applies to the whole invocation: `functions`, `decompile`, `disassemble`,
-`xrefs`, `strings`, `crypto`, `blobs`, `decompile-all`, `decompile-graph` all read the same entry. So does `--option dyldimage NAME`,
+`xrefs`, `strings`, `crypto`, `blobs`, `decomp_all`, `decompile-graph` all read the same entry. So does `--option dyldimage NAME`,
 the option spelling of `--image`. Given more than once, the last one wins. The
 option overrides `UNLACE_KERNELCACHE` (or `UNLACE_DYLD_IMAGE`) set in the
 environment, and `--option dyldimage` overrides `--image`.
@@ -5357,7 +5373,7 @@ is resolved against the archive's directory as `ar` does, only a regular file
 is read, and a member whose path leaves that directory is named in a `note:`
 line when it loads. `--raw-image` reads the file as bytes and skips all of
 this. `--member`
-applies to `decompile`, `decompile-all`,
+applies to `decompile`, `decomp_all`,
 `decompile-graph`, `map`, `functions`, `disassemble`, `raw-pcode`, `read`, `xrefs`,
 `strings`, `crypto` and `blobs`; `unlace fid build` reads a whole archive itself.
 
@@ -5389,7 +5405,7 @@ as `type`, `arch`, `os`, `compression`, `load` and `entry`:
 $ unlace functions fit.itb --member
 kernel-1	100	type=kernel	arch=arm64	os=linux	compression=gzip	load=0x80080000	entry=0x8008000c
 fdt-1	137	type=flat_dt	arch=arm64	compression=none
-$ unlace decompile-all fit.itb
+$ unlace decomp_all fit.itb
 note: fit.itb: using member kernel-1 of the default configuration
 [unlace firmware] U-Boot FIT image: 100 bytes at 0x80080000, target AARCH64:LE:64:v8A, entries [8008000c]
 ```
@@ -5399,7 +5415,7 @@ default configuration, else its only image with a load address. An image with
 a `load` property that is not itself an object file is loaded as a raw image
 at that address, with the processor its `arch` names and its `entry` as the
 entry point, exactly as a U-Boot legacy image is (`decompile`,
-`decompile-all` and `functions`, with the FIT as the
+`decomp_all` and `functions`, with the FIT as the
 first argument); `gzip` data is inflated, and an image under another
 compression is listed and refused when selected. Image data may be inline or
 external (`data-offset`, `data-position`).
@@ -5413,11 +5429,11 @@ limited to 1 GiB.
 
 ```bash
 unlace decompile ./a.out right_context --rules rules.toml
-unlace decompile-all ./a.out --rules rules.toml --rules more.toml --json
+unlace decomp_all ./a.out --rules rules.toml --rules more.toml --json
 ```
 
 A rule file adds p-code rewrite rules to the simplification pools for one run, without writing
-Rust. `unlace decompile` and `unlace decompile-all` take it, with and without `--json`, and each
+Rust. `unlace decompile` and `unlace decomp_all` take it, with and without `--json`, and each
 `--jobs` worker loads it too. The flag repeats: files, and the rules in each, are registered in the
 order given, before any `--option` is applied. A run without `--rules` is unchanged, and so is a
 run whose rules match nothing.
@@ -5619,7 +5635,7 @@ warning: FID database /work/aarch64.fid: database language AARCH64:LE:64:v8A (AA
 ```
 
 The `--json` documents of `functions`, `functions --summary`, `decompile` and
-`decompile-all` carry a top-level `fid_databases` array with one
+`decomp_all` carry a top-level `fid_databases` array with one
 `{path, status, records, language, compiler_spec, reason}` per configured
 database. `records`, `language` and `compiler_spec` come from the header and are
 `null` when it was not read; `reason` is `null` for `loaded`. The `--summary`
@@ -5628,7 +5644,7 @@ document also lists the stderr sentence in `warnings`, and its text form prints
 is configured or FID did not run, so those documents are unchanged. FID runs when
 it is on (`--option fid on`, or the `aggressive` mode `auto` picks below 500 KiB)
 and the Listing is built (`--option listing on`, also set by `aggressive` and by
-`decompile` and `decompile-all`). A `sub_` name beside a `loaded` database means
+`decompile` and `decomp_all`). A `sub_` name beside a `loaded` database means
 its fingerprint had no unique match; beside any other status, nothing was looked up.
 
 ### Build a FID database
@@ -5654,7 +5670,7 @@ out, and its name is listed on stderr, whatever order the objects come in.
 ```
 $ clang -O2 -g -c fidlib.c && unlace fid build fidlib.o -o fidlib.fid --lang x86:LE:64:default --cspec gcc
 unlace fid build: wrote fidlib.fid (1 record(s), 1 with a prototype, 222 bytes)
-$ unlace_fid_db=fidlib.fid unlace decompile-all stripped --option fid on
+$ unlace_fid_db=fidlib.fid unlace decomp_all stripped --option fid on
 int parse_header(unsigned char *buf,unsigned int len,hdr *out)
 ```
 
@@ -5859,7 +5875,7 @@ already read:
 
 ```sh
 unlace lumina pull ./a.out --server lumina.local:65432 --define-out names.txt --assert-out protos.unlace
-unlace decompile-all ./a.out --define-function @names.txt --assert @protos.unlace --json
+unlace decomp_all ./a.out --define-function @names.txt --assert @protos.unlace --json
 ```
 
 **`push`** sends every function the binary names itself (a symbol, not a `sub_*` placeholder) with
@@ -5914,7 +5930,7 @@ be reached or refuses the login, or a push was refused.
 ## `unlace project` — the project file
 
 A project file is a SQLite database of overrides for one binary, the durable form of `--assert`
-(`docs/project.md` is the design). `--project FILE` on `decompile` and `decompile-all` applies it:
+(`docs/project.md` is the design). `--project FILE` on `decompile` and `decomp_all` applies it:
 its rows go in as `--assert` directives ahead of the command line's own, which still win, and each is
 reported in the run's `assertions` array.
 
@@ -5960,7 +5976,7 @@ unlace idb info target.i64 --json              # processor, SLEIGH target, input
 unlace idb list target.i64 functions --jsonl   # or segments | names | comments | types | entries
 unlace idb import target.i64 --binary ./target # store it in ./target.unlace, bound to ./target
 unlace idb export-sqlite target.i64 target.sqlite  # every table below, queryable with sqlite3
-unlace decompile-all ./target --project ./target.unlace --json
+unlace decomp_all ./target --project ./target.unlace --json
 ```
 
 | command | does | `--json` document |
@@ -6059,12 +6075,12 @@ idb-tools 3ccdf96 writes. Where they differ:
 
 ### Decompiling a database directly
 
-`decompile`, `decompile-all` and `functions` take a database in place of the
+`decompile`, `decomp_all` and `functions` take a database in place of the
 binary; the original file is not needed:
 
 ```sh
 unlace decompile target.i64 main                   # text; by name, from the database's function list
-unlace decompile-all target.i64 --json --functions main,parse_args
+unlace decomp_all target.i64 --json --functions main,parse_args
 unlace functions target.i64 --json
 ```
 

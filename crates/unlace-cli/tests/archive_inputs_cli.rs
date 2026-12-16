@@ -123,7 +123,7 @@ fn fit_lists_its_images_and_loads_the_default_kernel_at_its_address() {
     assert_eq!(doc["members"][0]["load"], "0x80080000");
     assert_eq!(doc["members"][1]["load"], serde_json::Value::Null);
 
-    let (out, err, code) = common::run_unlace(&["decompile-all", &path]);
+    let (out, err, code) = common::run_unlace(&["decomp_all", &path]);
     assert_eq!(code, 0, "{err}");
     assert!(
         err.contains("using member kernel-1 of the default configuration"),

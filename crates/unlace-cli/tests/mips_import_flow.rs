@@ -13,7 +13,7 @@ fn run(image: &Value, options: &[&str]) -> Value {
     let path = common::repo_root()
         .join("tests/fixtures/mips-import-flow")
         .join(image["file"].as_str().unwrap());
-    let mut args = vec!["decompile-all", path.to_str().unwrap(), "--json"];
+    let mut args = vec!["decomp_all", path.to_str().unwrap(), "--json"];
     args.extend_from_slice(options);
     let (out, err, rc) = common::run_unlace(&args);
     assert_eq!(rc, 0, "{}: {err}\n{out}", path.display());
@@ -202,7 +202,7 @@ fn import_prototypes_and_continuations_survive_single_and_worker_paths() {
 #[test]
 fn memcpy_and_printf_calls_keep_their_continuations() {
     let path = common::fixture("floatret_chain_mips_O0");
-    let (out, err, rc) = common::run_unlace(&["decompile-all", &path, "--json"]);
+    let (out, err, rc) = common::run_unlace(&["decomp_all", &path, "--json"]);
     assert_eq!(rc, 0, "{err}");
     let doc: Value = serde_json::from_str(&out).unwrap();
     let copy = body(&doc, 0x400c64);

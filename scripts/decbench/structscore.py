@@ -490,7 +490,7 @@ def _options(options: list[list[str]]) -> list[str]:
 
 
 def run_json(binary: Path, options, timeout: int) -> dict:
-    cmd = [config.unlace_bin(), "decompile-all", str(binary), "--json",
+    cmd = [config.unlace_bin(), "decomp_all", str(binary), "--json",
            "--max-fn-seconds", "120"] + _options(options)
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     if not p.stdout.strip():
@@ -499,7 +499,7 @@ def run_json(binary: Path, options, timeout: int) -> dict:
 
 
 def run_text(binary: Path, options, timeout: int) -> str:
-    cmd = [config.unlace_bin(), "decompile-all", str(binary),
+    cmd = [config.unlace_bin(), "decomp_all", str(binary),
            "--max-fn-seconds", "120"] + _options(options)
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     if not p.stdout.strip():

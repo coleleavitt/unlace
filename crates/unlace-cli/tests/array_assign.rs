@@ -79,7 +79,7 @@ fn sixteen_byte_writes_into_arrays_print_as_copies() {
         String::from_utf8_lossy(&stripped.stderr)
     );
     let (code, err, status) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         binary.to_str().unwrap(),
         "--functions",
         "load_xlt_mat,clear_bands",

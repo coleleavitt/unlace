@@ -106,7 +106,7 @@ fn check_target_cpu(target: &str, cpu: &str, width: usize, capacity: usize) {
     ];
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&binary)
         .args([
             "--addr",

@@ -38,7 +38,7 @@ fn wrapped_struct_spills_preserve_callback_memory_effects() {
             let fixture = format!("wrappedstackaggregate_clang_{opt}_{target}.o");
             let names: Vec<_> = PROTOTYPES.iter().map(|(name, _)| *name).collect();
             let mut args = vec![
-                "decompile-all".to_owned(),
+                "decomp_all".to_owned(),
                 common::fixture(&fixture),
                 "--functions".into(),
                 names.join(","),

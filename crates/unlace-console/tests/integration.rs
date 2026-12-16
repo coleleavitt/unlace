@@ -167,8 +167,8 @@ mod verify_decompile_all;
 #[path = "verify_decompile_all_parity.rs"]
 mod verify_decompile_all_parity;
 
-#[path = "verify_decompile_project_helpers.rs"]
-mod verify_decompile_project_helpers;
+#[path = "verify_project_helpers.rs"]
+mod verify_project_helpers;
 
 #[path = "verify_direction_flag.rs"]
 mod verify_direction_flag;

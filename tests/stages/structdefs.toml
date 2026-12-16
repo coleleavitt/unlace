@@ -5,8 +5,7 @@
 # fields.  The signature names `mystruct` and the body names two of its
 # members, and with the option off nothing in the output says what a
 # `mystruct` is: the layout the decompiler is printing field accesses
-# against exists only in the type factory (and, for a whole-binary run, in
-# `unlace decompile-project`'s header).
+# against exists only in the type factory .
 #
 # Two passes over the SAME decompiled function: the default (off) prints the
 # bare function document, then `option structdefs on` prints the struct

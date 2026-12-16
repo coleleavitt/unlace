@@ -49,7 +49,7 @@
 #     w_gpbump: steps a global `int *` by 4 bytes (`gp++`), and
 #     w_tfirst: reads the first element of a `.data` table by name: both
 #               print that integer form in both passes.  A batch
-#               (`decompile-all`, `decompile-project`) never lets another
+#               (`decompile-all`) never lets another
 #               function type the global or name the table an array, since
 #               the one declaration would rescale this byte step or make
 #               this scalar the array; one function at a time has no batch,

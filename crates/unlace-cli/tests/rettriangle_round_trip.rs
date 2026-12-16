@@ -95,7 +95,7 @@ fn a_one_block_if_before_a_constant_return_round_trips_through_the_printed_c() {
         let path = common::fixture(image);
         for opt in ["off", "on"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 path.as_str(),
                 "--functions",
                 funcs.as_str(),

@@ -1021,7 +1021,7 @@ to make it: one function can index a buffer by bytes that another reads four
 bytes at a time, and a table one function zero-extends another sign-extends. The
 claim ends up as one declaration in an export's header, which every body is
 compiled against, and a body reads `dat_4020[i]` at the declared element. So
-`decompile-all` keep a ledger
+`decomp_all` keep a ledger
 (`elemptr.rs (Ledger)`, on the `Architecture` beside `calleevote`'s) over two
 kinds of object (`Obj`): the pointer a global holds (`dat_5068`, typed `char *`)
 and the table at a constant address (`dat_5020`, declared `unsigned char
@@ -1081,7 +1081,7 @@ disagreement are decided again: on bash -O2 that is 17 functions instead of 23,
 and 3.6 s of redo instead of 14.7 s.
 
 Only a batch that decides its functions together types an object at all: the
-callee-first driver of `decompile-all`
+callee-first driver of `decomp_all`
 (`elemptr.rs (start)` with `objects`), and a batch of one function (a
 single-function `decompile`, one `--addr`), whose declarations it alone reads.
 Several functions decompiled with nobody to agree on their globals type none of
@@ -1164,7 +1164,7 @@ pins the batch leaving the global and the table untyped, and
 `tests/cli/elemptr-passes-a-table-with-a-zero-byte-as-its-address.json` a caller
 passing the table to a callee's stated parameter.
 `decompile_all_cli/ (element_pointers_under_jobs_match_the_serial_run)` pins
-`decompile-all` under `--jobs 4` to their `--jobs 1`
+`decomp_all` under `--jobs 4` to their `--jobs 1`
 output with `--option protoorder off`, neither typing the global that is stepped
 by bytes.
 
@@ -1695,7 +1695,7 @@ before. Those figures predate the parameters, globals, record fields, DWARF
 types and casts at the call above. With them, on the -O2 decbench gzip, dash,
 diff and bash under `whole-binary export --mode aggressive` and gcc 11, compared
 with the build before them, the `called object is not a function` errors fall
-from 63 to 0, and the casts of `decompile-all` from 17,288 to 16,687 (38 added,
+from 63 to 0, and the casts of `decomp_all` from 17,288 to 16,687 (38 added,
 636 removed, most by the record identity; casts on a call's target 28 to 44).
 One statement gains an error: in bash's `rl_bind_key` a register variable that
 also holds a keymap entry's function is now typed as that function pointer and
@@ -2476,7 +2476,7 @@ only those held structures whose size lets them answer, or supersede an answer:
 from the measured layout's own size up to sixteen times it. It reads
 supersession only for the structures that answer.
 
-That leaves an ordering artifact, because `decompile-all` decompiles in address
+That leaves an ordering artifact, because `decomp_all` decompiles in address
 order: `rev_strcmp_size` at the lower address mints the smaller layout,
 `rev_strcmp_df_size` supersedes it, and the first function's own text still
 names the superseded structure it was given before the larger one existed. So a
@@ -2626,7 +2626,7 @@ printed prototype never changes. The change is signalled by bumping the action's
 `count`, the only signal `Action::perform` reads.
 
 Because the ledger lives in the program's `TypeFactory`, `struct_N` is
-program-wide under `unlace decompile-all` and the former whole-binary export, which load
+program-wide under `unlace decomp_all` and the former whole-binary export, which load
 once; `unlace decompile` spawns one engine per function, so there each function
 numbers from `struct_0` again, and so would each worker process of a `--jobs N`
 run if it were left to itself. It is not. The decision a lookup takes reads only
@@ -2672,7 +2672,7 @@ answers the sweep: a structure still answers every layout it answered once, so
 the sweep's lookups never mint, and the ones whose answer changes are renamed
 or decompiled in the same pool. The synthesized structures of a sharded run are
 therefore the eager batch's, name for name -- the batch a pool can run, which on
-`decompile-all` means `--option protoorder off`, since the callee-first order
+`decomp_all` means `--option protoorder off`, since the callee-first order
 (chapter [04](04-calls-and-prototypes.md)) decides what a function measures and
 no worker can see another worker's callees. Chapter [00](00-overview.md) has the
 pool's side, including the checks that send a run back to one ordered worker.
@@ -2699,7 +2699,7 @@ The synthesized layout is printable rather than only inferable: the P9 option
 function's C names reach, so `--option structdefs on --option structsynth param`
 puts `struct struct_0 { ... };` — filler members and all — above the function
 whose parameter this pass retyped, and carries the same text in the per-function
-`types` array of `decompile-all --json`. `structdefs` is off by default, so the
+`types` array of `decomp_all --json`. `structdefs` is off by default, so the
 layouts of a default run live in the former whole-binary export header and nowhere in a
 function's own text.
 
@@ -2903,7 +2903,7 @@ argument count changes, and of the 27 return types that move 24 are struct
 pointers in DWARF, two return a record behind a `void *` handle and one builds
 a `Cell` whose DWARF type sits on an inlined abstract origin.
 
-Serial whole-binary `decompile-all` time (interleaved min-of-15 against `param`
+Serial whole-binary `decomp_all` time (interleaved min-of-15 against `param`
 over `fmt`, `ls` and `sort` at O2 and `bash` O2, on a machine shared with other
 work) moves by -8.2% on `fmt` (its median by 0.0%), -1.3% on `ls`, +3.4% on
 `sort` and +1.2% on `bash`, inside the +5% budget. `sort`'s output is identical
@@ -2916,7 +2916,7 @@ A returned record and a parameter of one function are often two layouts of one
 object, and when a later lookup's layout contains an earlier one, the function's
 own ledger supersedes its earlier answer, which a `--jobs` replay cannot
 reproduce, so the pool sent every function with a synthesized structure back to
-its one ordered worker: tar O2 `decompile-all --jobs 8` took 26.0 s against
+its one ordered worker: tar O2 `decomp_all --jobs 8` took 26.0 s against
 15.2 s under `param`. Asked widest first, a later layout never contains an
 earlier one, the pool renames in place (on tar O2, 109 functions renamed and 10
 decompiled again, against 100 and 9 under `param`), the output is identical to
@@ -2933,7 +2933,7 @@ for the PEB pointer, the same byte offsets `v[0xc]` spelled before), and
 `ELFMAIN #1`/`#2`, where `elfmain off` leaves the entry's argument vector untyped
 and the pass would read `argv[0]`/`argv[1]` as a two-field structure; that pass
 pins the upstream form with `option structsynth off`, since an array of `char *`
-is not a record. Over a 14-binary, 5,610-function `decompile-all` sweep (x86-64
+is not a record. Over a 14-binary, 5,610-function `decomp_all` sweep (x86-64
 coreutils, findutils, grep, gzip, bzip2, diffutils and tar at O0 and O2, and two
 ARM32 firmwares) 483 functions change. 350 of them are the same statements with
 each parameter access rewritten from its byte offset to a field; the other 133
@@ -2947,7 +2947,7 @@ return block the structurer now duplicates (`findutils` `find` O2 `sub_f620`, wh
 remaining `goto label_f752` keeps its label). No function in either arm has a
 `goto` whose label is missing, and the 311 structures of eight serial project
 exports compile with every `offsetof(struct_N, field_0xK)` equal to K.
-Whole-binary `decompile-all` time moves between −3.4% and +2.9% (interleaved
+Whole-binary `decomp_all` time moves between −3.4% and +2.9% (interleaved
 min-of-15 over `fmt`, `ls` and `sort` at O2 and the 1.3 MB `bash` O2), against a
 +5% budget.
 
@@ -2965,12 +2965,12 @@ address held in a temporary that its compare and its store both use. No control
 flow moves, and nothing on ARM32 changes. The 444-slice typesweep is 1,349
 perfect in both arms with no function better or worse, the TRex score is
 unchanged, and 487 structures over ten project exports compile with every
-`offsetof` exact. Serial whole-binary `decompile-all` time moves by −1.7% to −5.0%
+`offsetof` exact. Serial whole-binary `decomp_all` time moves by −1.7% to −5.0%
 against `param` (interleaved min-of-15 over `fmt`, `ls` and `sort` at O2 and `bash`
 O2). What keeps it off by default is the sharded run. A structure with a nested
 or self field has no recipe another process can rebuild, so `--jobs` names every
 function with a synthesized structure in its one ordered worker, where `param`
-renames most of them in place. `decompile-all --jobs 8` on tar O2 takes 26.0 s
+renames most of them in place. `decomp_all --jobs 8` on tar O2 takes 26.0 s
 under `nest` against 15.9 s under `param`, with output identical to the serial
 run either way. Giving the shard protocol a recipe for a field that points at
 another request's structure, or at its own, is what would make `nest` a default
@@ -3055,7 +3055,7 @@ only the function that stores it knows: `gBS = SystemTable->BootServices` types
 the stored value from the entry's locked `EFI_SYSTEM_TABLE *` parameter, and
 every other function reads an untyped word and renders each boot-services call
 as an offset off it. `storetype` (default `uefi`) is a whole-program ledger in
-the `elemptr` style. After each decompile of a `decompile-all` or
+the `elemptr` style. After each decompile of a `decomp_all` or
 the whole-binary export batch,
 `crates/unlace-bandb-base/src/p5_types/storetype.rs (record)` files,
 for every persistent varnode in the processor space, the function as a reader
@@ -3197,7 +3197,7 @@ The type then becomes the function's return type (`ActionOutputPrototype`) and
 reaches callers through `callrettype`. One declaration serves every caller, so
 where a caller keeps the float result as anything else -- holds it in an
 integer, converts it, hands it to an integer parameter, stores it through an
-integer pointer, or returns it as an integer -- `decompile-all` withdraws the
+integer pointer, or returns it as an integer -- `decomp_all` withdraws the
 vote on that function's return and decompiles it and its readers again
 (`voidret`'s withdrawals, chapter 04; `Funcdata::unlace_float_return_withdrawn`,
 read by `floatreg.rs (returned_in_a_float_register)`), and the function
@@ -3604,7 +3604,7 @@ needs, and each prints as the reinterpretation of the bits (`bitcast.rs`);
 sign flip into `ABS` and unary minus, so `fabsf` prints `float fabsf(float a0)
 { return ABS(a0); }` and `copysignf` keeps its masks inside two unions.
 
-In `decompile-all` such a return is not the guess `voidret`'s withdrawals
+In `decomp_all` such a return is not the guess `voidret`'s withdrawals
 (chapter 04) exist for. A reader that keeps the bits in an integer of the
 float's width, in the register the helper returns in, gets the
 reinterpretation `callrettype` prints for any float callee
@@ -3678,7 +3678,7 @@ the RETURN pull does not trim a zero-extended word whose sign bit may be set
 [03](03-ssa-and-simplification.md)), and the function returns the register.
 
 Under those conventions the function's callers can still say it, in
-`decompile-all` (`voidret`, chapter
+`decomp_all` (`voidret`, chapter
 [04](04-calls-and-prototypes.md)). A caller that computes with the register
 above the trimmed value relies on the zero-extension, since no convention lets a
 caller read bits a narrow return leaves unspecified: x86 gcc and clang extend a

@@ -51,7 +51,7 @@ fn guarded_arm_branch_tables_keep_cases_and_the_shared_frame() {
             unlace_base::env::var_os("UNLACE_CLI_WRAPPER").unwrap_or_else(|| binary.into());
         let mut command = Command::new(runner);
         command.env("UNLACE_BINARY", binary).env("UNLACE_SPECS", &specs).args([
-            "decompile-all", elf.to_str().unwrap(), "--target", "ARM:LE:32:v5t:default",
+            "decomp_all", elf.to_str().unwrap(), "--target", "ARM:LE:32:v5t:default",
             "--isa", "arm", "--mode", "reliable", "--jobs", "1", "--json",
             "--assert-strict", "--sleighpath", specs.to_str().unwrap(),
             "--functions", "arm_switch_conditional,arm_switch_unconditional,arm_switch_addls,arm_switch_frame,arm_indirect_call",

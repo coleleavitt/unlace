@@ -41,7 +41,7 @@ fn a_double_whose_bits_the_body_reads_stays_a_double() {
             String::from_utf8_lossy(&built.stderr)
         );
         let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+            run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         let all = callrettype_functions(&stdout, &["bits", "sign", "top", "same"]);
         for want in [

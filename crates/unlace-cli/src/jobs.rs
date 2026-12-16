@@ -1023,7 +1023,7 @@ impl Worker {
     ) -> std::io::Result<Self> {
         let mut cmd = Command::new(exe);
         crate::loadtime::apply_invocation(&mut cmd);
-        cmd.arg("decompile-all")
+        cmd.arg(crate::paths::DECOMPILE_ENGINE_SUBCOMMAND)
             .arg(cfg.binary)
             .arg("--jobs-worker")
             .arg(scratch)

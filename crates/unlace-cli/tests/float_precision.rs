@@ -42,7 +42,7 @@ fn widened_scalar_and_simd_arithmetic_matches_native_bits() {
 
     let specs = common::repo_root().join("specs");
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         native.to_str().unwrap(),
         "--functions",
         "widened_update,packed_update,float_update,widen_roundtrip,widened_product,widened_quotient",

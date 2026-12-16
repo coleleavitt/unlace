@@ -21,13 +21,13 @@ fn run(args: &[&str]) -> String {
 
 #[test]
 fn narrowed_decompile_all_forwards_the_tail_callees_arguments() {
-    let out = run(&["decompile-all", "--addr", FORWARD]);
+    let out = run(&["decomp_all", "--addr", FORWARD]);
     assert!(
         out.contains("target(a0,a1,a2,a3,a4); // tail-call"),
         "{out}"
     );
     let off = run(&[
-        "decompile-all",
+        "decomp_all",
         "--addr",
         FORWARD,
         "--option",

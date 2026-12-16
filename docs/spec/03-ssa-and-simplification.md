@@ -1917,7 +1917,7 @@ oppool1 would remove them on its own, but nothing does behind a rule of the
 cleanup pool, and they would print as assignments nothing reads.
 
 The files are registered when the architecture is built and before any option
-is applied, in the order given: by `unlace decompile-all` and the `--json`
+is applied, in the order given: by `unlace decomp_all` and the `--json`
 path of `unlace decompile` in `crates/unlace-cli/src/decompile_all.rs
 (load_program_with_rust_profiles)`, by every `--jobs` worker from the same
 flag, by the `decomp_dbg` script of `unlace decompile` through the console
@@ -3111,7 +3111,7 @@ conventions leave the bits above a narrow return unspecified, so the printed
 `int` callee compiles to the same instructions. Its callers settle it. A caller that computes with the
 whole register (`add $1,%rax` after the call) relies on the zero-extension the
 callee performs, and its printed C sign-extended the `int` result. In
-`decompile-all` such a function is decompiled again with the width its callers
+`decomp_all` such a function is decompiled again with the width its callers
 compute with (`Funcdata::unlace_wide_return`, `voidret` in chapter
 [04](04-calls-and-prototypes.md)). Wherever a caller computes with more of the
 register than the trimmed value, the pull refuses the trim the same way
@@ -5148,7 +5148,7 @@ bit logic alone). A subtree of the replacement that the old tree already
 computes reuses that varnode. Not done: a narrower op under a zero extension
 (`uint8_t` operands promoted to `int`) is a size change, and the tree stops
 there. Cost with
-the option on: +0.67% instructions over `/usr/bin/patchelf` decompile-all, with
+the option on: +0.67% instructions over `/usr/bin/patchelf` decomp_all, with
 no function changed. Not done: candidates beyond the table above (gooMBA's
 precomputed oracle of simplest forms indexed by I/O fingerprint), products of
 two non-constant terms in a nonlinear tree, and more than three leaves there.

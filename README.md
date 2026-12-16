@@ -37,7 +37,8 @@ export PATH="$PWD/target/release:$PATH"
 ```bash
 unlace decompile ./a.out main                          # one function by name
 unlace decompile ./stripped.bin 0x401040 --addr        # or by address
-unlace decompile-all ./a.out                           # the whole binary to stdout
+unlace project analyze ./a.out                         # every function, stored in ./a.out.unlace
+unlace project export ./a.out.unlace --c              # ...and printed back out as C
 unlace decompile ./a.out main --option compareform canonical   # flip a decision
 unlace catalog                                         # every option and what it fixes
 unlace install-skill                                   # teach Claude Code, Codex or OpenCode to use it

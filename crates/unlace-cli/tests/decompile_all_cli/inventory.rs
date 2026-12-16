@@ -12,7 +12,7 @@ fn decompile_all_refuses_an_executable_section_iat_slot() {
         .unwrap()
         .to_string();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--addr",
         "0x401000",
@@ -42,7 +42,7 @@ fn decompile_all_skips_an_iat_slot_among_other_selectors() {
         .unwrap()
         .to_string();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--addr",
         "0x401000",
@@ -67,7 +67,7 @@ fn decompile_all_skips_an_iat_slot_among_other_selectors() {
     );
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--addr",
         "0x401000",
@@ -87,7 +87,7 @@ fn decompile_all_skips_an_iat_slot_among_other_selectors() {
     );
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--addr",
         "0x401000",
@@ -114,7 +114,7 @@ fn decompile_all_skips_an_iat_slot_among_other_selectors() {
 fn decompile_all_emits_json_for_main() {
     let bin = fauxware();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "main,authenticate",
@@ -202,7 +202,7 @@ fn fast_mode_matches_explicit_options_and_user_override_wins() {
     let sp = specs();
     let run = |extra: &[&str]| -> String {
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--json",
             "--no-vars",
@@ -246,7 +246,7 @@ fn fast_mode_matches_explicit_options_and_user_override_wins() {
     // no-return marker shows only the Listing consumers the precedence check flips.
     let noreturn = noreturn_fixture();
     let base = [
-        "decompile-all",
+        "decomp_all",
         noreturn.as_str(),
         "--functions",
         "compute",
@@ -360,7 +360,7 @@ fn arm_decompile_all_defaults_funcstart_patterns_on() {
     let sp = specs();
     let run = |extra: &[&str]| -> usize {
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--json",
             "--sleighpath",
@@ -407,7 +407,7 @@ fn arm_decompile_all_defaults_aif_on() {
     let sp = specs();
     let run = |extra: &[&str]| -> usize {
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--json",
             "--sleighpath",
@@ -462,7 +462,7 @@ fn arm_decompile_all_raw_thumb_prologue_seed_non_destructive() {
     let sp = specs();
     let run = |extra: &[&str]| -> usize {
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--json",
             "--sleighpath",
@@ -505,7 +505,7 @@ fn arm_functions_inventory_covers_every_decompile_all_entry() {
     let bin = arm_entrymain();
     let sp = specs();
     let inventory = run_json_addrs("functions", &bin, &sp, &[]);
-    let decompiled = run_json_addrs("decompile-all", &bin, &sp, &["--no-vars"]);
+    let decompiled = run_json_addrs("decomp_all", &bin, &sp, &["--no-vars"]);
 
     let missing: Vec<u64> = decompiled
         .iter()
@@ -571,7 +571,7 @@ fn x86_64_functions_inventory_is_unchanged_and_covers_decompile_all() {
         "x86-64 `unlace functions` must not build the Listing — the DIV-15 default is the \
          decompiling surfaces'"
     );
-    let decompiled = run_json_addrs("decompile-all", &bin, &sp, &["--no-vars"]);
+    let decompiled = run_json_addrs("decomp_all", &bin, &sp, &["--no-vars"]);
     let missing: Vec<u64> = decompiled
         .iter()
         .copied()
@@ -603,7 +603,7 @@ fn decompile_all_reports_each_entry_once() {
     let bin = arm_thumb();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--sleighpath",
@@ -650,7 +650,7 @@ fn decompile_all_functions_filter_resolves_an_alias() {
     let bin = arm_thumb();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--sleighpath",
@@ -686,7 +686,7 @@ fn decompile_all_addr_tolerates_the_arm_thumb_bit() {
     let sp = specs();
     let arm = arm_thumb();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         arm.as_str(),
         "--json",
         "--sleighpath",
@@ -713,7 +713,7 @@ fn decompile_all_addr_tolerates_the_arm_thumb_bit() {
         .unwrap()
         .to_string();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         x86.as_str(),
         "--json",
         "--sleighpath",
@@ -751,7 +751,7 @@ fn arm_thumb_pe_functions_and_address_decompile() {
     );
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--addr",
         "0x401001",

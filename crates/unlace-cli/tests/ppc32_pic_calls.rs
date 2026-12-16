@@ -317,7 +317,7 @@ fn call_names_and_xrefs_agree_without_renaming_functions() {
     );
     for jobs in ["1", "2"] {
         let all = run(&[
-            "decompile-all",
+            "decomp_all",
             p,
             "--mode",
             "fast",

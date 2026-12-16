@@ -681,7 +681,7 @@ fn ppc32_default_unwind_retains_the_pc_read_body() {
     let path = common::scratch_file("ppc32-unwind-default", "so");
     std::fs::write(&path, bytes).unwrap();
     let (out, err, status) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         path.to_str().unwrap(),
         "--mode",
         "fast",

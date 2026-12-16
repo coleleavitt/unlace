@@ -40,7 +40,7 @@ int main(void){return 0;}
         .address();
     let mapping = format!("data 0x{address:x} sample_pair validation_samples[4]");
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         sample.to_str().unwrap(),
         "--functions",
         "imaginary,real,numeric",

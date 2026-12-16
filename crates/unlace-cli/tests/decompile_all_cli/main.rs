@@ -99,7 +99,7 @@ fn arm_thumb() -> String {
 fn explicit_isa_does_not_pin_uniform_recovery_spans() {
     let bin = repo_root().join("crates/unlace-analysis/tests/fixtures/arm_interwork_stubs_o0_le32");
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         bin.to_str().unwrap(),
         "--json",
         "--isa",
@@ -190,7 +190,7 @@ fn inventory_and_decompile_all_include_nested_dialog_callbacks() {
         "fast_funcdisc off no longer restores the prior inventory: {without}"
     );
 
-    let (whole, stderr, ok) = run_unlace(&["decompile-all", &bin, "--json", "--sleighpath", &sp]);
+    let (whole, stderr, ok) = run_unlace(&["decomp_all", &bin, "--json", "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for (address, body) in [("0x401000", "sub_401000"), ("0x401410", "sub_401410")] {
         assert!(

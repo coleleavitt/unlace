@@ -48,7 +48,7 @@ fn an_integer_argument_equal_to_a_function_entry_stays_a_number() {
     );
     let sp = specs();
     let (stdout, stderr, ok) =
-        run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+        run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let f = callrettype_functions(&stdout, &["page"]);

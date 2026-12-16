@@ -228,3 +228,199 @@ fn the_schema_description_names_every_real_column() {
         );
     }
 }
+
+#[test]
+fn the_decompile_cache_round_trips_text_and_failures() {
+    let mut p = project();
+    assert_eq!(p.cache_get("k1").unwrap(), None);
+    p.cache_put("k1", "sha", "1.0", "int main(){}", None)
+        .unwrap();
+    p.cache_put("k2", "sha", "1.0", "", Some("boom")).unwrap();
+    assert_eq!(
+        p.cache_get("k1").unwrap(),
+        Some(("int main(){}".to_string(), None))
+    );
+    assert_eq!(
+        p.cache_get("k2").unwrap(),
+        Some((String::new(), Some("boom".to_string())))
+    );
+}
+
+fn decompiled(address: u64, text: Option<&str>, failure: Option<&str>) -> DecompiledFunction {
+    DecompiledFunction {
+        address,
+        byte_address: address,
+        name: format!("f{address:x}"),
+        aliases: vec!["a".into(), "b".into()],
+        size: 8,
+        text: text.map(str::to_string),
+        failure: failure.map(str::to_string),
+    }
+}
+
+#[test]
+fn the_decompiled_table_stores_one_row_per_function_and_options() {
+    let mut p = project();
+    let rows = vec![
+        decompiled(0x2000, Some("int g(){}"), None),
+        decompiled(0x1000, None, Some("boom")),
+    ];
+    p.functions_put("opts", "1.0", "c-language", &rows, RunScope::TopUp)
+        .unwrap();
+    let listed = p.functions_list("opts").unwrap();
+    assert_eq!(listed, vec![rows[1].clone(), rows[0].clone()]);
+    assert!(p.functions_list("other").unwrap().is_empty());
+    p.functions_put("opts", "2.0", "c-language", &rows[..1], RunScope::TopUp)
+        .unwrap();
+    assert_eq!(p.functions_list("opts").unwrap(), vec![rows[0].clone()]);
+}
+
+#[test]
+fn a_rerun_skips_only_this_builds_successful_rows() {
+    let mut p = project();
+    let rows = vec![
+        decompiled(0x2000, Some("int g(){}"), None),
+        decompiled(0x1000, None, Some("timed out")),
+    ];
+    p.functions_put("opts", "1.0", "c-language", &rows, RunScope::TopUp)
+        .unwrap();
+    assert_eq!(p.functions_done("opts", "1.0").unwrap(), vec![0x2000]);
+    assert!(p.functions_done("opts", "2.0").unwrap().is_empty());
+}
+
+#[test]
+fn latest_options_follows_store_order_not_key_order() {
+    let mut p = project();
+    assert_eq!(p.functions_latest_options().unwrap(), None);
+    let row = decompiled(0x10, Some("x"), None);
+    p.functions_put(
+        "zzz",
+        "1.0",
+        "c-language",
+        std::slice::from_ref(&row),
+        RunScope::TopUp,
+    )
+    .unwrap();
+    p.functions_put(
+        "aaa",
+        "1.0",
+        "c-language",
+        std::slice::from_ref(&row),
+        RunScope::TopUp,
+    )
+    .unwrap();
+    assert_eq!(
+        p.functions_latest_options().unwrap().as_deref(),
+        Some("aaa")
+    );
+    p.functions_put("zzz", "1.0", "c-language", &[], RunScope::TopUp)
+        .unwrap();
+    assert_eq!(
+        p.functions_latest_options().unwrap().as_deref(),
+        Some("zzz")
+    );
+}
+
+#[test]
+fn an_empty_whole_run_is_the_latest_and_empty() {
+    let mut p = project();
+    let row = decompiled(0x10, Some("x"), None);
+    p.functions_put(
+        "old",
+        "1.0",
+        "c-language",
+        std::slice::from_ref(&row),
+        RunScope::Whole(&[0x10]),
+    )
+    .unwrap();
+    p.functions_put("new", "1.0", "c-language", &[], RunScope::Whole(&[]))
+        .unwrap();
+    let latest = p.functions_latest().unwrap().unwrap();
+    assert_eq!(latest.options, "new");
+    assert_eq!(latest.language, "c-language");
+    assert!(latest.functions.is_empty());
+}
+
+#[test]
+fn a_whole_run_drops_rows_it_did_not_select() {
+    let mut p = project();
+    let a = decompiled(0x10, Some("a"), None);
+    let b = decompiled(0x20, Some("b"), None);
+    p.functions_put(
+        "k",
+        "1.0",
+        "c-language",
+        &[a.clone(), b],
+        RunScope::Whole(&[0x10, 0x20]),
+    )
+    .unwrap();
+    // 0x10 was skipped as already stored; 0x20 is no longer a function.
+    p.functions_put("k", "1.0", "c-language", &[], RunScope::Whole(&[0x10]))
+        .unwrap();
+    assert_eq!(p.functions_list("k").unwrap(), vec![a.clone()]);
+    // A narrowed run tops up instead.
+    let c = decompiled(0x30, Some("c"), None);
+    p.functions_put(
+        "k",
+        "1.0",
+        "c-language",
+        std::slice::from_ref(&c),
+        RunScope::TopUp,
+    )
+    .unwrap();
+    assert_eq!(p.functions_list("k").unwrap(), vec![a, c]);
+}
+
+#[test]
+fn addresses_above_i64_max_sort_last() {
+    let mut p = project();
+    let high = decompiled(0xffff_fe00_0700_7840, Some("k"), None);
+    let low = decompiled(0x1000, Some("u"), None);
+    p.functions_put(
+        "k",
+        "1.0",
+        "c-language",
+        &[high.clone(), low.clone()],
+        RunScope::TopUp,
+    )
+    .unwrap();
+    assert_eq!(p.functions_list("k").unwrap(), vec![low, high]);
+    assert_eq!(
+        p.functions_done("k", "1.0").unwrap(),
+        vec![0x1000, 0xffff_fe00_0700_7840]
+    );
+}
+
+#[test]
+fn aliases_round_trip_newlines_and_empty_names() {
+    let mut p = project();
+    let mut row = decompiled(0x10, Some("x"), None);
+    row.aliases = vec!["two\nlines".into(), String::new(), "plain".into()];
+    p.functions_put(
+        "k",
+        "1.0",
+        "c-language",
+        std::slice::from_ref(&row),
+        RunScope::TopUp,
+    )
+    .unwrap();
+    assert_eq!(p.functions_list("k").unwrap(), vec![row]);
+}
+
+#[test]
+fn a_new_tool_version_purges_stale_cache_rows() {
+    let mut p = project();
+    p.cache_put("old", "sha", "1.0", "a", None).unwrap();
+    p.cache_put("new", "sha", "2.0", "b", None).unwrap();
+    assert_eq!(p.cache_get("old").unwrap(), None);
+    assert!(p.cache_get("new").unwrap().is_some());
+}
+
+#[test]
+fn cache_clear_reports_the_rows_removed() {
+    let mut p = project();
+    p.cache_put("a", "sha", "1.0", "x", None).unwrap();
+    p.cache_put("b", "sha", "1.0", "y", None).unwrap();
+    assert_eq!(p.cache_clear().unwrap(), 2);
+    assert_eq!(p.cache_get("a").unwrap(), None);
+}

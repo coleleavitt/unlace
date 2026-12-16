@@ -48,7 +48,7 @@ fn complete_rust_array_addresses_match_native_without_memory_reads() {
     let unlace = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let output = process::required_output(Command::new(unlace).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("array_address_x86_64"),
         "--json",
         "--functions",

@@ -78,8 +78,7 @@ fn functions_and_decompile_all_agree_on_size() {
     if !ok {
         panic!("unlace functions failed: {stderr}");
     }
-    let (decompiled, stderr, ok) =
-        run_unlace(&["decompile-all", &bin, "--json", "--sleighpath", &sp]);
+    let (decompiled, stderr, ok) = run_unlace(&["decomp_all", &bin, "--json", "--sleighpath", &sp]);
     if !ok {
         panic!("unlace decompile-all failed: {stderr}");
     }
@@ -110,7 +109,7 @@ fn instruction_budget_overrun_truncates_instead_of_failing() {
     let bin = fauxware();
     let sp = specs();
     let budget = [
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "main",
@@ -175,7 +174,7 @@ fn aggregate_exit_distinguishes_all_failed_from_partial_success() {
         &sp,
     ];
 
-    let mut text_args = vec!["decompile-all", &bin, "--functions", "main"];
+    let mut text_args = vec!["decomp_all", &bin, "--functions", "main"];
     text_args.extend_from_slice(&fatal);
     let (stdout, stderr, ok) = run_unlace(&text_args);
     assert!(!ok, "an all-failed text batch exited zero");
@@ -190,7 +189,7 @@ fn aggregate_exit_distinguishes_all_failed_from_partial_success() {
     );
 
     let mut mixed_args = vec![
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "main,__libc_csu_fini",

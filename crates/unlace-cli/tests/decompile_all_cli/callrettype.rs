@@ -290,7 +290,7 @@ int main(void) {
         let mut listings: Vec<String> = Vec::new();
         for opt in ["off", "on"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--sleighpath",
                 sp.as_str(),

@@ -53,7 +53,7 @@ fn imports_are_named_call_targets_and_not_bodies() {
         stdout.ends_with("0xf0000000\text_log\n0xf0000010\text_fill\n"),
         "{stdout}"
     );
-    let (all, stderr, code) = run_unlace(&["decompile-all", &module]);
+    let (all, stderr, code) = run_unlace(&["decomp_all", &module]);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(all.matches("// Function: ").count(), 10, "{all}");
     assert!(!all.contains("// Function: ext_"), "{all}");
@@ -123,7 +123,7 @@ fn a_refused_body_is_reported_and_the_rest_decompile() {
             &[indexed(0x20, 0), i32_const(3), vec![0x6c]].concat(),
         );
     let module = written("wasm-refused", &builder.build());
-    let (all, stderr, code) = run_unlace(&["decompile-all", &module]);
+    let (all, stderr, code) = run_unlace(&["decomp_all", &module]);
     assert_eq!(code, 0, "{stderr}");
     assert!(
         stderr.contains("1 of 2 function bodies were not lowered")

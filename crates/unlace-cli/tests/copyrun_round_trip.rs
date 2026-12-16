@@ -6,7 +6,7 @@ use std::process::Command;
 fn emitted(option: &str, functions: Option<&str>) -> String {
     let path = common::fixture("copyrun_x86_64");
     let mut args = vec![
-        "decompile-all",
+        "decomp_all",
         path.as_str(),
         "--json",
         "--option",

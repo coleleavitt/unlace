@@ -14,7 +14,7 @@ fn decompile_prototype(bytes: &[u8], prototype: &str, target: &str) -> String {
     std::fs::write(&path, bytes).unwrap();
     let assertion = format!("prototype ReadTwice {prototype}");
     let mut args = vec![
-        "decompile-all",
+        "decomp_all",
         path.to_str().unwrap(),
         "--addr",
         "0x1000",

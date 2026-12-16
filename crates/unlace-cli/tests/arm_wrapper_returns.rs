@@ -119,12 +119,7 @@ fn decompile(bytes: &[u8], ext: &str, passthrough: bool, assertion: Option<&str>
     let path = common::scratch_file("arm-wrapper-returns", ext);
     std::fs::write(&path, bytes).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
-    command.args([
-        "decompile-all",
-        path.to_str().unwrap(),
-        "--mode",
-        "aggressive",
-    ]);
+    command.args(["decomp_all", path.to_str().unwrap(), "--mode", "aggressive"]);
     if !passthrough {
         command.args(["--option", "passthrough", "off"]);
     }

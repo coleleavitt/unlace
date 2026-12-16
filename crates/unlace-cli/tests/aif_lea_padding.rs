@@ -100,7 +100,7 @@ fn a_zero_extending_lea_stays_at_the_discovered_entry_and_round_trips() {
         assert!(entries.contains(&0x401200), "LEA entry lost: {entries:x?}");
         assert!(!entries.iter().any(|&at| (0x401201..0x401210).contains(&at)));
         let (code, stderr, rc) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             fixture.binary.to_str().unwrap(),
             "--mode",
             "aggressive",

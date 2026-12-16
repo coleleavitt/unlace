@@ -18,7 +18,7 @@ fn an_aarch64_double_return_leaves_out_the_zero_fill() {
     let sp = specs();
     let fixture = repo_root().join("crates/unlace-analysis/tests/fixtures/zerofillreturn_a64.o");
     let fixture = fixture.to_str().unwrap();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", fixture, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", fixture, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "double scale(int a0,double *a1)",
@@ -47,7 +47,7 @@ fn an_aarch64_double_return_leaves_out_the_zero_fill() {
     }
     let fwd = repo_root().join("crates/unlace-analysis/tests/fixtures/zerofillfwd_a64.o");
     let (stdout, stderr, ok) =
-        run_unlace(&["decompile-all", fwd.to_str().unwrap(), "--sleighpath", &sp]);
+        run_unlace(&["decomp_all", fwd.to_str().unwrap(), "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let fa = printed_functions(&stdout, &["fa "]);
     let mk = printed_functions(&stdout, &["mk "]);
@@ -75,7 +75,7 @@ fn a_tail_call_wrapper_keeps_the_float_its_readers_read() {
     let fixture =
         repo_root().join("crates/unlace-analysis/tests/fixtures/voidret_complexpick_a64.o");
     let fixture = fixture.to_str().unwrap();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", fixture, "--sleighpath", sp.as_str()]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", fixture, "--sleighpath", sp.as_str()]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "double pick(double a0)",
@@ -99,7 +99,7 @@ fn a_float_result_held_as_bits_round_trips() {
     let sp = specs();
     let fixture = repo_root().join("crates/unlace-analysis/tests/fixtures/floatbits_a64.o");
     let fixture = fixture.to_str().unwrap();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", fixture, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", fixture, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "double getd(int a0,double *a1)",

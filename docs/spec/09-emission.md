@@ -964,7 +964,7 @@ signed `int` whose top bit is set reaches a `long` parameter sign-extended, the
 opposite of what the binary passed, though promotion itself changes nothing at
 this width. `narrowed_arg_cast` therefore also takes a recorded input exactly
 `sizeof(int)` wide (`truncarg.rs (int_arg_cast)`), but only where the
-callee is known to read the register wider: `decompile-all`'s callee-first
+callee is known to read the register wider: `decomp_all`'s callee-first
 `protoorder` statement for the callee gives the parameter in the same storage
 more bytes than the argument (`truncarg.rs (callee_reads_wider)`). Without
 that statement the parameter may be exactly the argument's width, and C
@@ -1001,7 +1001,7 @@ on all of them to fix the few whose callee reads the full register.
 
 **Byte-pointer arguments
 (`crates/unlace-emit/src/p9_emit/pointerargs.rs`).** Buffered
-`decompile-all` and `decompile-graph` reconcile C calls after selecting their
+`decomp_all` and `decompile-graph` reconcile C calls after selecting their
 final successful function results. When a caller passes the address of a whole
 scalar local or parameter to a character-pointer parameter (`char *`,
 `unsigned char *`, or an undefined byte printed as `char`), the call is cast to
@@ -1024,7 +1024,7 @@ retains the existing spelling. No text search identifies a call: each recorded
 position must still contain its recorded expression before its cast is added. A
 position that does not (an emitter defect) leaves only that argument uncast.
 The inserted text contains no newlines. A result that carries a token map
-(`decompile-all --json --tokens`) has each applied cast added to the map
+(`decomp_all --json --tokens`) has each applied cast added to the map
 (§9.2, "The token map on the command line"), and the map ships only if it still
 rebuilds the edited text.
 Structure renaming first adjusts the recorded byte columns. Non-C output and standalone `decompile` do not
@@ -1887,7 +1887,7 @@ produced no `sblocks`), the printer does not emit a flat op listing: it keeps
 the brace-matched prototype shell and plants a single comment in the body
 (`printc/ (PrintC::emit_function_document)`). The failure mode is
 deliberately loud and syntactically valid, so batch consumers (`unlace
-decompile-all --json`) get a parseable function with an explicit tombstone
+decomp_all --json`) get a parseable function with an explicit tombstone
 rather than pseudo-C garbage. The comment distinguishes the two ways a
 function can arrive here, because they call for different investigations: when
 the drive recorded *why* the pipeline aborted for this function
@@ -2335,7 +2335,7 @@ plain text after a markup render. The markup back-end is never wrapped, and
 only C output is: Go ends a statement at a line break, and Rust and Go print
 unbroken (`printc/ (PrintC::set_name)` re-selects the emitter when the
 language changes). Only the console's `print C` (and so plain `unlace decompile` text) is
-broken: the batch render behind `--json`, `decompile-all` and the browser front-end
+broken: the batch render behind `--json`, `decomp_all` and the browser front-end
 returns records that address its code line by line (warning lines, line
 mappings, the call-argument positions later casts are written at), so
 `crates/unlace-console/src/project.rs (decompile_pulled)` prints each
@@ -2429,7 +2429,7 @@ browser build — a `usize` would drop the key's version half and every referenc
 resolved from it would dangle.
 
 **The token map on the command line** (unlace). `unlace decompile --json --tokens`
-and `unlace decompile-all --json --tokens` add `tokens` and `tokens_error` to
+and `unlace decomp_all --json --tokens` add `tokens` and `tokens_error` to
 every record. They are the browser study view's records: the flag sets
 `DecompileOptions::want_tokens`, the one request both front ends make, and
 `crates/unlace-cli/src/decompile_all/tokenmap.rs (fields)` writes what
@@ -3913,7 +3913,7 @@ spellings of `=` and `return`, so it also applies under a flavour that respells 
 Identifiers are still checked against the base language's reserved words
 (`LangProfile::sanitize_identifiers`).
 
-Three surfaces load a flavour. `--language-file FILE` on `decompile` and `decompile-all`
+Three surfaces load a flavour. `--language-file FILE` on `decompile` and `decomp_all`
 (`crates/unlace-cli/src/langfile.rs`) reads and checks the file while the command line is
 parsed, selects its base language as `--language` would, so every reader of the options sees
 the base, and installs the flavour once the options are applied; `--language` and a
@@ -4580,7 +4580,7 @@ call follows as its own statement, as in upstream's output, unless Java's
 **(unlace) Three additive render surfaces** back `unlace decompile-graph` and the
 wasm `project` command. All three are pure *readers* of finished state — they run
 after analysis, insert no ops, flip no options, and change no byte of any
-existing render path (the datatest / stages / `decompile-all --json` outputs
+existing render path (the datatest / stages / `decomp_all --json` outputs
 are untouched), which is why none carries a `phases.toml` row or a DIV entry.
 
 **Type definitions — the `docTypeDefinitions` port.** `printc/
@@ -4966,7 +4966,7 @@ option that says exactly that — *this caller renders a header that defines the
 types* (`DecompileOptions::header_carries_types`, set by the export surfaces). It is deliberately **not** keyed on
 `want_proto`: `unlace decompile-graph` asks for prototypes too, and its document
 is per-function C with no header artifact, so it keeps the preamble inside
-`codeC` exactly as `decompile-all` keeps it in `code`. The preamble is
+`codeC` exactly as `decomp_all` keeps it in `code`. The preamble is
 documentation rather than a translation unit — a `undefined1` padding member
 needs the export's recompile prelude to compile — which is the other half of why
 the definitions stay in the header on the surface that is meant to rebuild.
@@ -4995,7 +4995,7 @@ definition renderer the language plane is that plane's work, not this option's.
 
 **The machine-readable half.** `decompile_drive.rs
 (extract_type_definitions)` reports the same set as the `types` array of a
-`unlace decompile-all --json` function record: one object per type carrying its
+`unlace decomp_all --json` function record: one object per type carrying its
 name, its definition text (`structdefs.rs (definition_text)` — the body for
 a complete composite, the enum block, the typedef line, or the opaque forward
 declaration) and its size, so a consumer reads a recovered layout without
@@ -7098,7 +7098,7 @@ definitions and the `bytearrayc` helper preamble). The
 test fails on a tree that prints back differently, on a function without a tree and on a
 C `raw` node inside a function body; the other languages' `raw` nodes are counted per
 language (`docs/architecture/ctree.md`, section 11).
-`crates/unlace/examples/ctree_roundtrip.rs` over `decompile-all --json --ctree` of every
+`crates/unlace/examples/ctree_roundtrip.rs` over `decomp_all --json --ctree` of every
 fixture binary in the repository (1,482 binaries, 47,525 functions with code): the
 38,332 functions printed in C all have a tree that prints back byte for byte; 38,327 of
 those trees hold no `raw` node and five hold nine between them, all of it text nested
@@ -7182,7 +7182,7 @@ by `;`. A block with one out-edge that does not end in a branch op ends with
 addresses, not as `Block_` labels. Nothing is structured, simplified or typed beyond
 what the raw text shows.
 
-The driver's decompile-all path is unchanged: a budget stop there still reports only
+The driver's decomp_all path is unchanged: a budget stop there still reports only
 the error. With the option off, output is byte-identical to before. The option is a
 judgement call (readable partial output versus an empty body), so it ships default off;
 its catalog row is `crates/unlace-decomp/phases.toml` and its dispatch is

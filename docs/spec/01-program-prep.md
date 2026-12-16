@@ -845,7 +845,7 @@ carry characteristics `0xc00000e0` — `CNT_CODE|INITIALIZED|UNINITIALIZED|READ|
 WRITE` with `MEM_EXECUTE` clear — so there was no executable section for any other
 candidate to land in either. Its whole inventory was the two Import Address Table
 slots, and once those were correctly withheld from the batch set (§1.9)
-`decompile-all` answered `count: 0` on an image `decompile --addr 0x400154`
+`decomp_all` answered `count: 0` on an image `decompile --addr 0x400154`
 renders in full. Where `AddressOfEntryPoint` points into the header page the
 region is therefore published `CODE | READONLY` instead of `DATA | READONLY`, and
 that one address is exempt from the executable-section filter. Nothing is guessed:
@@ -1820,7 +1820,7 @@ the section-flag translation, import resolution (§1.3), and extra constant rang
   decoded the kernel's bytes from a kext's function list and answered
   `count: 0` for a kext function with five callers, while `strings`, `crypto`,
   the `disassemble --as data` provenance and the call graph behind
-  `decompile-all` and `decompile-graph` described the kernel. The peel also
+  `decomp_all` and `decompile-graph` described the kernel. The peel also
   returns the collection's entry map, every entry's segment ranges by bundle
   id, with each distinct header read once, the loaded entry first, within the
   same work budget
@@ -2606,7 +2606,7 @@ entry Thumb walk, so a mixed-mode ARM image's Thumb code is decoded in the mode
 that walk painted. With `--option rawdiscover off` that walk is skipped and the
 load says so once on stderr. With `--option objectview off` the view is dropped
 and the passes do not run. The object-view consumers (`strings`, `crypto`,
-`xrefs`, `decompile-graph`, and the graph-backed `functions`/`decompile-all`
+`xrefs`, `decompile-graph`, and the graph-backed `functions`/`decomp_all`
 filters) read the same PE view through the shared image read.
 
 (unlace) **Static unpacking.** A packed image is the one input on which the whole
@@ -3957,7 +3957,7 @@ function and has no extent: `disassemble` lists its 64-byte window there, and
 `interior_to` no longer names the function in front of it; a selection there
 gets a note naming the function whose flow ended before it instead. The rule
 only bounds what the inventory reports: the `size` of every inventory surface
-(`functions`, `decompile-all --json`, the project index), `disassemble`'s
+(`functions`, `decomp_all --json`, the project index), `disassemble`'s
 default window (with a note naming the range it left out), `interior_to`, and
 the former whole-binary export `.asm`, which prints a `; end of <name>` line where the
 flow ends and still decodes the bytes after it. The decompiler's flow is not
@@ -4409,7 +4409,7 @@ The always-on core, in pass order (`passes.rs (passes_for)`):
   template are referenced inside each other, so a fact ends at the next fact's
   start. The facts join the record facts as bounded strings: they commit before
   the NUL stream and narrow its rows. In `std` (a 446 KB static rustc build) the
-  pass finds 117 literals for +0.008% instructions over decompile-all, and on
+  pass finds 117 literals for +0.008% instructions over decomp_all, and on
   the 50 functions it changes the C output prints 160 string literals instead of
   78.
 - **Rust panic `Location` records** (`panicloc`, unlace, default on,
@@ -5253,7 +5253,7 @@ moves.
 
   *The gate is read at load time, inside the pass.* The named shells are interned
   into the type factory while the signatures are built, which happens during
-  `load file` — upstream of every `option` command and, in `decompile-all`,
+  `load file` — upstream of every `option` command and, in `decomp_all`,
   upstream of the runtime option pass. An architecture flag read inside the pass
   would therefore see the constructor default whatever the operator asked for, so
   the gate is a process environment variable that the console's `option` arm and
@@ -5341,7 +5341,7 @@ moves.
   slices at `-O0`, `-O2` and `-O2 -fno-inline`, naming these pointees moves 70
   functions to a perfect type score and one to a worse one — a `hash_do_for_each`
   callback whose own declaration spells the payload `void *` while its body only
-  ever hands it to `fwrite_unlocked`. The whole-binary `decompile-all` sweep that
+  ever hands it to `fwrite_unlocked`. The whole-binary `decomp_all` sweep that
   accompanies it moves no call target at all (the call-target multiset is
   identical in every function), but it does move numeric literals, and in three
   PLT thunks a control-flow edge: a constant offset into a named aggregate is
@@ -9553,7 +9553,7 @@ both
   when `pdb` and `pdbtypes` are both on, so a default load never reads the type,
   module or line streams. Default off, since it changes the output of every PE
   with a matching `.pdb`; on in the `aggressive` preset. Measured with
-  `decompile-all --mode aggressive` on Mozilla's MSVC-linked images with their
+  `decomp_all --mode aggressive` on Mozilla's MSVC-linked images with their
   published `.pdb`s, it names 1,795 of 2,069 parameters in `softokn3.dll`
   (2 without it), 2,880 of 3,186 in `firefox.exe` (82) and 2,546 of 2,802 in
   `mozglue.dll` (77), fully names 466, 965 and 1,007 signatures (1, 30, 28), and
@@ -10115,7 +10115,7 @@ both
   (`crates/unlace-console/src/decompile_step.rs (decompile_one)`,
   chapter [00](00-overview.md) §0.2), so it applies identically to the console
   `decompile` command and to every whole-binary surface; when it ran only in the
-  console command the option was inert on `decompile-all` (DIV-66). The second
+  console command the option was inert on `decomp_all` (DIV-66). The second
   decompile is expensive — +43% to +77% on a printf-heavy whole binary, because
   the callers that re-decompile are the large ones — which is why this half is
   not the default. It also needs read-only propagation, since on ARM the format
@@ -10154,7 +10154,7 @@ both
      so the override keys exactly as it does for a real call. An indirect call
      through a function pointer produces no edge at all and is therefore
      invisible to this pass. All of this ties `static` to the Listing
-     (`listing`). The decompiling CLI surfaces (`decompile`, `decompile-all`,
+     (`listing`). The decompiling CLI surfaces (`decompile`, `decomp_all`,
      the whole-binary export) build it under `--mode auto`, `aggressive` and
      `reliable`, whatever the binary's size; only `--mode fast` turns it off. The
      console and the XML datatest paths build it only when asked. Without a
@@ -10246,7 +10246,7 @@ both
   object-size parameter takes `rsi`, and `mov %rdi,%rsi` overwrites it before
   anything reads it, so clang passes nothing there. Typed with the conversions
   right after the format, its sites printed their arguments one slot early
-  and dropped the last one, and a `decompile-all` then found a callee's result
+  and dropped the last one, and a `decomp_all` then found a callee's result
   read by no caller and made the callee `void`, dead loop body and all (#1842,
   `rec_score` of the semantic suite's clang `structs` case); typed with the
   slot as a word, the caller's own incoming `rsi` became the argument and
@@ -10574,7 +10574,7 @@ The residual is a fragment the primary's flow never reaches: it stays inside the
 primary's extent but stops being decompiled, because nothing decodes it any more.
 The shape that names it is an `__except` funclet entered only through the
 exception dispatcher. A second, 240 KB MSVC image sizes the effect — comparing
-`decompile-all --json` `line_mappings` on both arms, not extents, since the extent
+`decomp_all --json` `line_mappings` on both arms, not extents, since the extent
 union is blind to it. Of the 99 entries the option removes there (716 records, 93
 of them chained), 97 keep their decompiled coverage inside the primary, and two
 24-byte fragments, `0x140007498` and `0x140015dc8`, lose all of it: 48 bytes.
@@ -10765,7 +10765,7 @@ context) matches immediately before it, at instruction alignment. The
 documented loss. It is the one **deferred** entry pass (§1.1): the sweep is far too
 expensive to run at load and discard, so it runs at the commit point once its gate
 is known. Output-changing, hence default-off — but (unlace, DIV-20) the
-`decompile-all` driver turns it on for non-x86-64 binaries, where it is the
+`decomp_all` driver turns it on for non-x86-64 binaries, where it is the
 *primary* discovery source on stripped ARM firmware, alongside the always-on
 Cortex-M vector-table oracle (6) above: with the vector-table seeds + Thumb region
 paint, the pattern scan and the recursive-descent promotion (§1.6) lift betaflight
@@ -10777,7 +10777,7 @@ compiler's own statement of where that function ends, so a prologue shape inside
 it is its code. gcc sinks a MIPS frame setup past an early `jr ra`
 (`bnez a2,L; nop; jr ra; nop; L: addiu sp,sp,-32`), which matches the
 return-then-stack-adjust pair, and the pass committed a `sub_` there that
-`decompile-all` printed as a second copy of the function's tail; on a big-endian
+`decomp_all` printed as a second copy of the function's tail; on a big-endian
 object, whose analysis view kept its pre-link addresses until it was rebased in its
 own byte order, the start landed at the section offset. The aggressive gap walk
 (§1.6) follows the same rule for its accepts. Over 1,496 MIPS, PowerPC, SPARC, ARM
@@ -12105,7 +12105,7 @@ table it adds 5,087 entries in `fast` mode and removes none; 98% of them start a
 thunk or right after padding or a `ret`, and the rest checked by hand are function
 starts after a thunk table or after a Delphi `jmp`-over-`ret` prologue. On 464
 stripped x86-64 ELFs and 12 i386 PEs without incremental linking it adds and removes
-nothing, so their output is unchanged (`decompile-all` is byte-identical on `gzip`,
+nothing, so their output is unchanged (`decomp_all` is byte-identical on `gzip`,
 `dash`, `diff` and two of the PEs).
 
 The walk-reading rule only sees thunks the walk reached, and a C++ image reaches
@@ -12440,7 +12440,7 @@ million edges: the whole `unlace functions` run drops from 12.9 GB resident to 6
 GB and from 90.9 s to 73.7 s. The output of that command is byte-identical:
 `unlace functions` carries no per-function budget, so nothing it prints can depend
 on how long the run took. The whole-binary decompile surfaces do carry one —
-`decompile-all` and `decompile-graph` under `--mode fast`
+`decomp_all` and `decompile-graph` under `--mode fast`
 abandon a function after ten seconds of WALL CLOCK
 (`crates/unlace-console/src/project.rs`,
 `FAST_WHOLE_BINARY_FN_BUDGET_SECONDS`) — so a run that spends less time
@@ -13350,7 +13350,7 @@ constants live in `.rodata` rather than in `.text` interstices.
 `cortexmvectors`, `ptrentry`, `tailcallentry` and `poolentry` are on in the catalog and
 ARM-gated, which is what keeps the XML datatest corpus byte-identical; the last three
 are Listing consumers, so they act only where `listing` (and, for `poolentry`, `aif`)
-is on -- the whole-binary surfaces (`decompile-all`, `functions`,
+is on -- the whole-binary surfaces (`decomp_all`, `functions`,
 the WASM front-end and the benchmark) inject both on non-x86-64, and the `aggressive`
 preset still lists all four with `listing` and `aif` ahead of them, so it owns them.
 They were evaluated jointly because they compose: measured over the 110 stripped non-x86-64
@@ -13368,12 +13368,12 @@ output — discovery-only `unlace functions` runs about 6% longer on a Cortex-M 
 because it discovers and reports more functions — and is amortized away end to end,
 where the extra bodies dominate the extra discovery.
 
-Driver defaults (unlace): `unlace decompile-all` and `unlace decompile` inject
+Driver defaults (unlace): `unlace decomp_all` and `unlace decompile` inject
 `option listing on` unless the caller names `listing` (DIV-15/DIV-22) — without it
 the default-on no-return propagation is a structural no-op and a stripped binary's
 unnamed exit wrappers swallow the functions after them. Under the `fast` preset
 (DIV-41), those full-tier injections stay off and `fast_funcdisc` is on for
-unfiltered `decompile-all`, and `functions` inventory runs.
+unfiltered `decomp_all`, and `functions` inventory runs.
 An explicit address selection suppresses the preset-provided walk unless the
 caller spells `--option fast_funcdisc on`. Text-surface name selection also
 suppresses a preset-provided walk on the first attempt and restores it in a
@@ -13568,7 +13568,7 @@ therefore still rests on the decoded jump and never on the shared name; the name
 selects which addresses to check.
 
 (unlace) Because the query runs that descent **itself**, it takes its own analysis
-bundle rather than a decompiling surface's. `unlace functions` and `unlace decompile-all`
+bundle rather than a decompiling surface's. `unlace functions` and `unlace decomp_all`
 inject the DIV-15/DIV-20/DIV-68 defaults (the Listing, the prologue-pattern scan,
 AIF); the query surface takes the two *discovery* flags and declines the Listing,
 because the Listing's walk is this walk — a second recursive descent over the same
@@ -14211,7 +14211,7 @@ word, plus another register, or plus the PC names nothing. A pool word can be a
 displacement that happens to be a mapped address, so an access through it is
 filed only if no PC fold in the body consumes the word, the same test its pointer
 edge from the load passes. The rows are `Read` and `Write` rows, which the call
-graph does not read, so `decompile-all` is byte-identical with the option on and
+graph does not read, so `decomp_all` is byte-identical with the option on and
 off; off files only the addresses, as before. Like a base, a pointer the
 function did not form itself (one a caller passes in, or one reloaded from the
 stack) is not tracked.
@@ -14525,7 +14525,7 @@ and its import name, are unchanged. A run that leaves the shape at any step keep
 the rows the constant scan gives it, so an `adr` whose register is then used any
 other way is still a reference. GCC 14 for armhf emits the A32 stub for Thumb code
 too; the Thumb-only PLT (`--thumb-plt`, M-profile) is not recognised.
-The call graph reads the reference rows, so `decompile-all`
+The call graph reads the reference rows, so `decomp_all`
 can visit functions in a different callee-first order; synthesized structures
 are named as a serial run names them whatever the order, and on musl `libc.so`
 (and its stripped copy) and `libstdc++.so` for ARM the output is byte-identical
@@ -14569,12 +14569,12 @@ and the SPARC `call`, and on those architectures each still files a `Jump` to it
 own fall-through. As with the PLT stubs, the call graph reads these
 rows. Where literal-pool words decoded as a predicated instruction run into the
 next function's entry, the skip's row made that function look like a callee of
-the one before it; without it `decompile-all` visits the functions in their real
+the one before it; without it `decomp_all` visits the functions in their real
 callee-first order, which can change the types it infers (`status_caller` in the
 `et_rel_status_arm.o` fixture takes `int`, the parameter type of its callee
 `guarded_status`, instead of `unsigned int`; 2 of 3676 functions of an armhf
 glibc `libc.so.6` change the same way). On musl
-`libc.so` and its stripped copy the `decompile-all` output is byte-identical
+`libc.so` and its stripped copy the `decomp_all` output is byte-identical
 with the option on and off.
 
 (unlace) Every rule above widens what the walk reads out of an instruction it
@@ -14835,7 +14835,7 @@ is no longer silent.
 
 A complete call graph is not a better one for every consumer. Case bodies are
 where an interpreter recurses, so the new edges merge recursive functions into
-larger strongly connected components of `decompile-all`'s callee-first plan, and
+larger strongly connected components of `decomp_all`'s callee-first plan, and
 `protoorder` (`cycles`) gives no member of a cycle the prototypes of its callees:
 bash `-O0`'s `execute_*` recursion grows from 206 to 367 functions and 33 of its
 signatures change, mostly to plainer integer types (`extract_arithmetic_subst`

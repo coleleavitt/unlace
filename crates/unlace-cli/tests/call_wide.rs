@@ -211,8 +211,8 @@ fn require_abi(records: &BTreeMap<String, Value>) {
 #[test]
 fn typed_forwarding_promotes_the_producer_and_text_matches_json() {
     for case in CASES {
-        let off = records(&mut case.command("decompile-all", Some("off"), "evidence"));
-        let on = records(&mut case.command("decompile-all", Some("on"), "evidence"));
+        let off = records(&mut case.command("decomp_all", Some("off"), "evidence"));
+        let on = records(&mut case.command("decomp_all", Some("on"), "evidence"));
         require_bodies(&on, case);
         if case.stem == "mips32_be" {
             assert_ne!(
@@ -222,7 +222,7 @@ fn typed_forwarding_promotes_the_producer_and_text_matches_json() {
                 case.name()
             );
         }
-        let whole = output(&mut case.command("decompile-all", Some("on"), "evidence"));
+        let whole = output(&mut case.command("decomp_all", Some("on"), "evidence"));
         for name in ["produce_sum"].into_iter().chain(CALLERS) {
             assert!(
                 whole.contains(code(&on, name).trim()),
@@ -236,10 +236,10 @@ fn typed_forwarding_promotes_the_producer_and_text_matches_json() {
 #[test]
 fn selected_text_json_and_address_order_share_the_full_image_verdict() {
     for case in CASES {
-        let whole = records(&mut case.command("decompile-all", Some("on"), "evidence"));
+        let whole = records(&mut case.command("decomp_all", Some("on"), "evidence"));
         require_bodies(&whole, case);
         require_abi(&whole);
-        let address_order = records(case.command("decompile-all", Some("on"), "evidence").args([
+        let address_order = records(case.command("decomp_all", Some("on"), "evidence").args([
             "--option",
             "protoorder",
             "off",
@@ -257,7 +257,7 @@ fn selected_text_json_and_address_order_share_the_full_image_verdict() {
             "caller_ignored",
         ] {
             let selected = records(
-                case.command("decompile-all", Some("on"), "evidence")
+                case.command("decomp_all", Some("on"), "evidence")
                     .args(["--functions", name]),
             );
             assert_eq!(selected.len(), 1, "selection expanded beyond {name}");
@@ -269,10 +269,10 @@ fn selected_text_json_and_address_order_share_the_full_image_verdict() {
 #[test]
 fn dwarf_without_assertions_supplies_identical_parallel_contracts() {
     for case in CASES.into_iter().filter(|case| case.dwarf) {
-        let serial = records(&mut case.command("decompile-all", Some("on"), "evidence"));
+        let serial = records(&mut case.command("decomp_all", Some("on"), "evidence"));
         require_bodies(&serial, case);
         require_abi(&serial);
-        let parallel = records(case.command("decompile-all", Some("on"), "evidence").args([
+        let parallel = records(case.command("decomp_all", Some("on"), "evidence").args([
             "--jobs",
             "2",
             "--jobs-chunk",
@@ -286,8 +286,8 @@ fn dwarf_without_assertions_supplies_identical_parallel_contracts() {
 #[test]
 fn default_off_and_legacy_bejoin_modes_keep_complete_records() {
     for case in CASES.into_iter().filter(|case| !case.dwarf) {
-        let default = records(&mut case.command("decompile-all", None, "evidence"));
-        let off = records(&mut case.command("decompile-all", Some("off"), "evidence"));
+        let default = records(&mut case.command("decomp_all", None, "evidence"));
+        let off = records(&mut case.command("decomp_all", Some("off"), "evidence"));
         assert_eq!(
             default,
             off,
@@ -295,8 +295,8 @@ fn default_off_and_legacy_bejoin_modes_keep_complete_records() {
             case.name()
         );
         for mode in ["off", "on"] {
-            let baseline = records(&mut case.command("decompile-all", Some("off"), mode));
-            let enabled = records(&mut case.command("decompile-all", Some("on"), mode));
+            let baseline = records(&mut case.command("decomp_all", Some("off"), mode));
+            let enabled = records(&mut case.command("decomp_all", Some("on"), mode));
             assert_eq!(
                 baseline,
                 enabled,
@@ -316,11 +316,11 @@ fn returnable_mips_entries_and_arm_images_keep_complete_records_and_text() {
                 dwarf,
                 narrowext: "abi",
             };
-            let off = records(&mut case.command("decompile-all", Some("off"), "evidence"));
-            let on = records(&mut case.command("decompile-all", Some("on"), "evidence"));
+            let off = records(&mut case.command("decomp_all", Some("off"), "evidence"));
+            let on = records(&mut case.command("decomp_all", Some("on"), "evidence"));
             assert_eq!(off, on, "{}: unsupported image changed", case.name());
-            let off_text = output(&mut case.command("decompile-all", Some("off"), "evidence"));
-            let on_text = output(&mut case.command("decompile-all", Some("on"), "evidence"));
+            let off_text = output(&mut case.command("decomp_all", Some("off"), "evidence"));
+            let on_text = output(&mut case.command("decomp_all", Some("on"), "evidence"));
             assert_eq!(
                 off_text,
                 on_text,
@@ -335,8 +335,8 @@ fn returnable_mips_entries_and_arm_images_keep_complete_records_and_text() {
             dwarf: true,
             narrowext,
         };
-        let off = records(&mut case.command("decompile-all", Some("off"), "evidence"));
-        let on = records(&mut case.command("decompile-all", Some("on"), "evidence"));
+        let off = records(&mut case.command("decomp_all", Some("off"), "evidence"));
+        let on = records(&mut case.command("decomp_all", Some("on"), "evidence"));
         assert_eq!(
             off, on,
             "narrowext {narrowext}: incompatible DWARF output changed records"
@@ -425,8 +425,8 @@ fn altered_forwarding_and_return_paths_refuse_for_the_same_producer() {
         ),
     ];
     for case in CASES {
-        let positive_off = records(&mut case.command("decompile-all", Some("off"), "evidence"));
-        let positive_on = records(&mut case.command("decompile-all", Some("on"), "evidence"));
+        let positive_off = records(&mut case.command("decomp_all", Some("off"), "evidence"));
+        let positive_on = records(&mut case.command("decomp_all", Some("on"), "evidence"));
         assert_ne!(
             code(&positive_off, "produce_sum"),
             code(&positive_on, "produce_sum")
@@ -437,10 +437,8 @@ fn altered_forwarding_and_return_paths_refuse_for_the_same_producer() {
                 "{}: refusal control {name}; OFF must remain decodable",
                 case.name()
             );
-            let off =
-                records(&mut case.command_for("decompile-all", &image, Some("off"), "evidence"));
-            let on =
-                records(&mut case.command_for("decompile-all", &image, Some("on"), "evidence"));
+            let off = records(&mut case.command_for("decomp_all", &image, Some("off"), "evidence"));
+            let on = records(&mut case.command_for("decomp_all", &image, Some("on"), "evidence"));
             assert_eq!(off, on, "{}: {name} admitted caller evidence", case.name());
         }
     }
@@ -453,8 +451,8 @@ fn mixed_verdict_keeps_refused_producer_records_unchanged() {
         dwarf: true,
         narrowext: "compiler",
     };
-    let off = records(&mut case.command("decompile-all", Some("off"), "evidence"));
-    let on = records(&mut case.command("decompile-all", Some("on"), "evidence"));
+    let off = records(&mut case.command("decomp_all", Some("off"), "evidence"));
+    let on = records(&mut case.command("decomp_all", Some("on"), "evidence"));
     assert_ne!(code(&off, "produce_sum"), code(&on, "produce_sum"));
     for name in ["produce_rejected", "caller_rejected", "contract_rejected"] {
         assert_eq!(off.get(name), on.get(name), "{name}: refused model changed");

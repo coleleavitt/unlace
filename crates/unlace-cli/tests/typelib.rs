@@ -90,8 +90,8 @@ fn a_file_that_is_not_a_library_is_refused() {
 #[test]
 fn a_declared_callback_slot_still_declares_its_callback() {
     let image = fixture("callbacktype_x86_64");
-    let off = unlace(&["decompile-all", &image, "--option", "typelib", "off"]);
-    let auto = unlace(&["decompile-all", &image]);
+    let off = unlace(&["decomp_all", &image, "--option", "typelib", "off"]);
+    let auto = unlace(&["decomp_all", &image]);
     assert!(
         auto.contains("void qsort(void *a0,size_t a1,size_t a2,int (*a3)(void *,void *))"),
         "{auto}"
@@ -111,8 +111,8 @@ fn a_declared_callback_slot_still_declares_its_callback() {
 fn an_image_of_another_target_is_unchanged() {
     for name in ["libctypes_mips32_glibc_le32", "libctypes_widths_i386"] {
         let image = fixture(name);
-        let auto = unlace(&["decompile-all", &image]);
-        let off = unlace(&["decompile-all", &image, "--option", "typelib", "off"]);
+        let auto = unlace(&["decomp_all", &image]);
+        let off = unlace(&["decomp_all", &image, "--option", "typelib", "off"]);
         assert_eq!(auto, off, "{name}");
     }
 }
@@ -122,7 +122,7 @@ fn an_image_of_another_target_is_unchanged() {
 #[test]
 fn a_pe_reads_the_built_in_windows_library() {
     let image = fixture("pe_imports.exe");
-    let (_, stderr, code) = common::run_unlace(&["decompile-all", &image]);
+    let (_, stderr, code) = common::run_unlace(&["decomp_all", &image]);
     assert_eq!(code, 0, "{stderr}");
     assert!(!stderr.contains("[unlace typelib]"), "{stderr}");
 }

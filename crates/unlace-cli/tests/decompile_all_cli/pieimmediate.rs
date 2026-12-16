@@ -40,7 +40,7 @@ fn a_spelled_constant_equal_to_a_function_entry_stays_a_number() {
             String::from_utf8_lossy(&built.stderr)
         );
         let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+            run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         let page = callrettype_functions(&stdout, &["page"]);
         assert!(page.contains("return 0x1000;"), "{opt}:\n{page}");

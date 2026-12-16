@@ -65,7 +65,7 @@ fn a_stated_indirect_jump_is_a_tail_call() {
 #[test]
 fn every_function_of_a_whole_binary_run_takes_its_own_statement() {
     let out = unlace(&[
-        "decompile-all",
+        "decomp_all",
         "--assert",
         "callee dispatch::0x1457 handle_open",
         "--assert",

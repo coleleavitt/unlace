@@ -144,7 +144,7 @@ fn decompile(stem: &str) -> String {
             .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into()),
     );
     cmd.args([
-        "decompile-all",
+        "decomp_all",
         path.to_str().unwrap(),
         "--assert-strict",
         "--functions",

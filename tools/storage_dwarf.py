@@ -437,7 +437,7 @@ def check(unlace: str, path: str, extra: list[str]) -> dict:
             return {"skipped": "no DWARF or an architecture this script has no register table for"}
     info = Dwarf(path)
     truth = info.functions()
-    command = [unlace, "decompile-all", path, "--json", "--storage", *extra]
+    command = [unlace, "decomp_all", path, "--json", "--storage", *extra]
     run = subprocess.run(command, capture_output=True, check=False)
     try:
         doc = json.loads(run.stdout)

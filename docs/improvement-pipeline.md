@@ -91,7 +91,7 @@ provenance.
 
 ```bash
 python3 -m scripts.pipeline.compare /path/to/bin <func> --reference angr   # side-by-side + metrics + signals
-target/release/unlace decompile-all ./bin --json                  # eyeball a whole binary (JSON per function)
+target/release/unlace decomp_all ./bin --json                  # eyeball a whole binary (JSON per function)
 ```
 
 `compare` takes a name, `0x`-address, or `@entry` as selector, and works on any binary —
@@ -144,7 +144,7 @@ investigating.
      `quality` = the goto/structure metric; `restarts` = why the function restarted;
      `region tree` = the P7 region view; `pipeline <variant>` runs reduced sub-queries;
      plus the whole Ghidra console (`print raw`, `graph controlflow`, `list action`).
-     Note `unlace decompile-all` injects `option listing on` (and `funcstart_patterns`/
+     Note `unlace decomp_all` injects `option listing on` (and `funcstart_patterns`/
      `aif` on non-x86-64) — pass the same options to single-function runs when comparing.
    - **Root-cause in the reference**: find the angr pass/class that produces the better
      shape. Ground truth is the *installed* angr in the venv (the version that ran), not
@@ -303,7 +303,7 @@ re-queues violations.
    deletes or re-anchors statements, the PR carries a whole-corpus before/after diff over
    **all** functions the option changes, with each hunk classified. A design that is right
    on its witness and wrong three functions later is the normal failure mode, not the
-   exotic one — measured, it costs one `decompile-all` pair per binary; unmeasured, it
+   exotic one — measured, it costs one `decomp_all` pair per binary; unmeasured, it
    ships deleted assignments.
    For a change to call recovery, `python -m scripts.prepr.aritydiff` runs that pair over
    pinned public MSVC binaries and reports every call whose argument count moved, and

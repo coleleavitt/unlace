@@ -115,7 +115,7 @@ fn unlace() -> std::ffi::OsString {
 
 fn decompile_all(elf: &std::path::Path) -> Vec<(String, String)> {
     let output = process::required_output(Command::new(unlace()).args([
-        "decompile-all",
+        "decomp_all",
         elf.to_str().unwrap(),
         "--json",
     ]));
@@ -236,7 +236,7 @@ fn a_selected_batch_returns_the_indirect_result_its_unselected_caller_reads() {
         bodies
     };
     let selected = decompile(
-        "decompile-all",
+        "decomp_all",
         &["--functions", "batch_wrapper,batch_target,batch_unread"],
     );
     assert_eq!(selected.len(), 3);
@@ -247,7 +247,7 @@ fn a_selected_batch_returns_the_indirect_result_its_unselected_caller_reads() {
     assert_eq!(wrapper, &single["batch_wrapper"]);
 
     let settled = decompile(
-        "decompile-all",
+        "decomp_all",
         &[
             "--functions",
             "batch_wrapper,batch_target,batch_reader,batch_unread",
@@ -261,7 +261,7 @@ fn a_selected_batch_returns_the_indirect_result_its_unselected_caller_reads() {
     assert!(unread.starts_with("void batch_unread("), "{unread}");
     assert_eq!(unread, &settled["batch_unread"]);
     let declared = decompile(
-        "decompile-all",
+        "decomp_all",
         &[
             "--functions",
             "batch_wrapper,batch_target,batch_unread",

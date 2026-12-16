@@ -32,7 +32,7 @@ fn character_code_arrays_round_trip_beside_one_character_literals() {
         .collect();
     for fixture in ["widecodes_gcc_O1_x86_64", "widecodes_clang_O2_x86_64"] {
         let (printed, stderr, code) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &common::fixture(fixture),
             "--functions",
             FUNCS,
@@ -96,7 +96,7 @@ fn stripped_character_code_arrays_are_not_one_character_strings() {
         "widecodes_clang_O2_stripped_x86_64",
     ] {
         let (printed, stderr, code) =
-            common::run_unlace(&["decompile-all", &common::fixture(fixture)]);
+            common::run_unlace(&["decomp_all", &common::fixture(fixture)]);
         assert_eq!(code, 0, "{fixture}: {stderr}");
         assert!(
             !printed.contains("\"h\""),
@@ -135,7 +135,7 @@ fn literals_beside_a_lookup_table_or_an_int_table_keep_their_strings() {
         ),
     ] {
         let (printed, stderr, code) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &common::fixture(fixture),
             "--functions",
             funcs,
@@ -162,7 +162,7 @@ fn ints_shaped_like_offsets_do_not_keep_a_wide_strings_first_character() {
         ("widecodes_overread_clang_O2_stripped_x86_64", None),
     ] {
         let path = common::fixture(fixture);
-        let mut args = vec!["decompile-all", path.as_str()];
+        let mut args = vec!["decomp_all", path.as_str()];
         if let Some(funcs) = funcs {
             args.extend(["--functions", funcs]);
         }

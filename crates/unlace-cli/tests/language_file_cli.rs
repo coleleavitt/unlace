@@ -132,7 +132,7 @@ fn every_surface_prints_the_flavour() {
 
     let (pooled, stderr, code) = run_unlace(
         &[
-            &["decompile-all", &ptx(), "--jobs", "2", "--functions"],
+            &["decomp_all", &ptx(), "--jobs", "2", "--functions"],
             &["swallow_file_in_memory,print_spaces"][..],
             &flag[..],
         ]
@@ -148,7 +148,7 @@ fn every_surface_prints_the_flavour() {
 fn a_respelled_keyword_is_the_only_difference() {
     let functions = "fix_output_parameters,digest_word_file,print_spaces";
     let (plain, _, _) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &ptx(),
         "--functions",
         functions,
@@ -157,7 +157,7 @@ fn a_respelled_keyword_is_the_only_difference() {
     ]);
     let file = flavour("base = \"c\"\n[keywords]\nwhile = \"WHILE\"\n");
     let (flavoured, stderr, code) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &ptx(),
         "--functions",
         functions,
@@ -340,7 +340,7 @@ fn accepted_keywords_and_operators_are_respelled_everywhere() {
         text += accepted.rest;
         let file = flavour(&text);
         let (out, stderr, status) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &ptx(),
             "--functions",
             "main,generate_all_output,find_occurs_in_text",
@@ -384,17 +384,12 @@ fn output_is_unchanged_with_a_file_that_overrides_nothing() {
     for language in ["c", "rust"] {
         let file = flavour(&format!("base = \"{language}\"\n"));
         for surface in [&[][..], &["--json"][..]] {
-            let (plain, _, code) = run_unlace(
-                &[
-                    &["decompile-all", &fauxware, "--language", language],
-                    surface,
-                ]
-                .concat(),
-            );
+            let (plain, _, code) =
+                run_unlace(&[&["decomp_all", &fauxware, "--language", language], surface].concat());
             assert_eq!(code, Some(0));
             let (flavoured, stderr, code) = run_unlace(
                 &[
-                    &["decompile-all", &fauxware, "--language-file", path(&file)],
+                    &["decomp_all", &fauxware, "--language-file", path(&file)],
                     surface,
                 ]
                 .concat(),
@@ -496,7 +491,7 @@ fn a_bad_file_is_refused_with_its_field_named() {
         ("[keywords]\nif = \"when\"\n", "base", "missing"),
     ] {
         let file = flavour(text);
-        for command in ["decompile", "decompile-all"] {
+        for command in ["decompile", "decomp_all"] {
             let mut args = vec![command, "/nonexistent/binary"];
             if command == "decompile" {
                 args.push("main");
@@ -553,7 +548,7 @@ fn the_file_names_the_language() {
             "--option setlanguage rust-language does not apply with --language-file",
         ),
         (
-            vec!["decompile-all", &ptx(), "--option", "outlang", "go"],
+            vec!["decomp_all", &ptx(), "--option", "outlang", "go"],
             "--option outlang go does not apply with --language-file",
         ),
         (
@@ -612,7 +607,7 @@ fn the_json_names_the_flavour_applied() {
         assert_eq!(document["language_flavour"], name);
         for jobs in ["1", "2"] {
             let (stdout, stderr, code) = run_unlace(&[
-                "decompile-all",
+                "decomp_all",
                 &ptx(),
                 "--json",
                 "--functions",

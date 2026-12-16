@@ -24,7 +24,7 @@ fn a_hidden_parameter_after_the_format_keeps_the_last_argument_and_the_callee_re
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "long score(int *a0)",

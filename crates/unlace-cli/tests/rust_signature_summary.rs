@@ -629,7 +629,7 @@ fn application_refuses_batches_workers_and_console_only_controls() {
         ],
         &["exclusive"],
     );
-    for command in ["decompile-all", "decompile-graph"] {
+    for command in ["decomp_all", "decompile-graph"] {
         refuse(
             &[command, binary, "--apply-rust-signatures", manifest],
             &["--apply-rust-signatures"],
@@ -637,7 +637,7 @@ fn application_refuses_batches_workers_and_console_only_controls() {
     }
     refuse(
         &[
-            "decompile-all",
+            "decomp_all",
             binary,
             "--apply-rust-signatures",
             manifest,

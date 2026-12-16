@@ -19,7 +19,7 @@ fn a_float_in_a_general_register_keeps_its_integer_uses_round_trip() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--option",
         "structdefs",
@@ -181,7 +181,7 @@ fn a_float_register_return_and_a_read_void_result_round_trip() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "float nanf(char *a0)",
@@ -269,7 +269,7 @@ fn a_wrapper_returns_its_callees_result_round_trip() {
             .to_string()
     };
     let bin = fixture("floatret_wrap_gcc_O0");
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "int set_tz(char *a0)",
@@ -307,7 +307,7 @@ fn a_wrapper_returns_its_callees_result_round_trip() {
     }
 
     let bin = fixture("floatret_wrap_clang_O0");
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "unsigned int wrapneg(unsigned int a0)",
@@ -373,7 +373,7 @@ fn a_wrapper_returns_its_callees_result_round_trip() {
     // (a separate gap), so this one is checked as text: the callee's integer bits
     // are returned as they are, not converted.
     let bin = fixture("floatret_wrap_gcc_O2");
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "unsigned long wrapneg(void)",
@@ -411,7 +411,7 @@ fn a_reader_of_a_redone_wrapper_round_trips() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--option",
         "structdefs",
@@ -473,7 +473,7 @@ fn a_nan_returned_in_s0_round_trips() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "float qnanf_(void)",
@@ -581,7 +581,7 @@ fn a_float_crossing_an_integer_call_round_trips() {
             .to_string()
     };
     let bin = fixture("floatret_calls_clang_O0");
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let printed = printed_functions(
         &stdout,
@@ -612,7 +612,7 @@ fn a_float_crossing_an_integer_call_round_trips() {
     }
 
     let bin = fixture("floatret_calls_gcc_O0");
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let body = printed_functions(&stdout, &["call_f2u "]);
     for line in body.lines() {
@@ -710,8 +710,7 @@ fn a_float_register_parameter_round_trips() {
         ("clang-O0", "floatparam_x86_64_clang_O0.o"),
         ("clang-O2", "floatparam_x86_64.o"),
     ] {
-        let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", &fixture(name), "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", &fixture(name), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         for want in [
             "void fs(double a0,unsigned int *a1,double *a2)",
@@ -738,8 +737,7 @@ fn a_float_register_parameter_round_trips() {
         ("a64", "floatparam_a64.o"),
         ("x86-clang-O0", "floatparam_x86_64_clang_O0.o"),
     ] {
-        let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", &fixture(name), "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", &fixture(name), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         for want in [
             "void sink(float a0,float a1,float *a2)",
@@ -770,7 +768,7 @@ fn a_float_register_parameter_round_trips() {
     }
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &fixture("floatparam_a64.o"),
         "--sleighpath",
         &sp,
@@ -844,8 +842,7 @@ fn a_global_only_moved_through_float_registers_round_trips() {
             "void ff(float a0,unsigned int *a1)",
         ),
     ] {
-        let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", &fixture(name), "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", &fixture(name), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         let mut want = vec![
             "void ff(float a0,unsigned int *a1)",
@@ -912,7 +909,7 @@ fn an_integer_access_through_an_index_from_a_float_global_refuses_the_float() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for w in [
         "void ixa(unsigned long a0,int a1)",
@@ -944,7 +941,7 @@ fn a_return_stated_in_another_register_is_not_reinterpreted() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     assert!(
         stdout.contains("float sub_11c0("),
@@ -989,8 +986,7 @@ fn a_float_bit_helper_round_trips() {
         ("armhf", "floatbitshelper_armhf.o"),
         ("a64-O0", "floatbitshelper_a64_O0.o"),
     ] {
-        let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", &fixture(name), "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", &fixture(name), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         for want in [
             "float fb_fabsf(float a0)",
@@ -1054,7 +1050,7 @@ fn a_float_bit_helper_round_trips() {
     }
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &fixture("floatbitshelper_x86_64_gcc_O2"),
         "--sleighpath",
         &sp,
@@ -1115,7 +1111,7 @@ fn a_withdrawn_float_bit_helper_is_called_with_its_final_prototype() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &fixture,
         "--option",
         "armfloatreturn",
@@ -1136,7 +1132,7 @@ fn a_withdrawn_float_bit_helper_is_called_with_its_final_prototype() {
         !stdout.contains("float to; }){ .from = a0 }).to)"),
         "a float is handed to fbabs's integer parameter:\n{stdout}"
     );
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &fixture, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &fixture, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     assert!(
         stdout.contains("float fbabs(float a0)"),
@@ -1164,7 +1160,7 @@ fn a_float_handed_on_to_an_integer_parameter_round_trips() {
             .to_str()
             .unwrap()
             .to_string();
-        let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         let printed = printed_functions(&stdout, &["put3 ", "putf2 "]);
         let src = format!(
@@ -1200,7 +1196,7 @@ fn a_float_pair_held_as_an_integer_round_trips() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "unsigned long sub_11d0(void)",
@@ -1268,7 +1264,7 @@ fn a_float_handed_on_through_wrappers_to_an_integer_round_trips() {
             .to_string()
     };
     let bin = fixture("floatret_chain_gcc_O1");
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let names = [
         "sub_1149 ",
@@ -1316,7 +1312,7 @@ fn a_float_handed_on_through_wrappers_to_an_integer_round_trips() {
         );
     }
     let mips = fixture("floatret_chain_mips_O0");
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &mips, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &mips, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let printed = printed_functions(&stdout, &["sub_40085c ", "sub_400898 ", "sub_400b78 "]);
     for want in [
@@ -1367,7 +1363,7 @@ fn a_pair_return_handed_on_stays_whole_round_trips() {
             .to_str()
             .unwrap()
             .to_string();
-        let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         assert!(
             !stdout.contains("unsigned int wrap("),
@@ -1408,7 +1404,7 @@ fn a_float_return_beside_a_global_read_stays_an_integer() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let printed = printed_functions(&stdout, &["sub_1180 "]);
     for want in [
@@ -1440,7 +1436,7 @@ fn a_return_refused_after_a_restart_leaves_the_function_void() {
         repo_root().join("crates/unlace-analysis/tests/fixtures/floatret_restart_pe_i386.exe");
     let sp = specs();
     let decompile = |bin: &str| {
-        let (stdout, stderr, ok) = run_unlace(&["decompile-all", bin, "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", bin, "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         for chunk in stdout.split("// Function: ") {
             let mut lines = chunk.lines().skip(1);
@@ -1499,7 +1495,7 @@ fn a_pointer_handed_on_past_an_int_call_round_trips() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--option",
         "structdefs",
@@ -1540,7 +1536,7 @@ fn a_return_merged_in_pieces_stays_void() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let printed = printed_functions(&stdout, &["wrap "]);
     assert!(
@@ -1574,7 +1570,7 @@ fn a_known_float_import_preserves_its_floating_return() {
             .to_str()
             .unwrap()
             .to_string();
-        let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+        let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed on {name}: {stderr}");
         let printed = printed_functions(&stdout, &["parse ", "parse2 ", "parsef "]);
         let wants: &[&str] = if name == "floatret_parse_gcc_O1.o" {
@@ -1629,7 +1625,7 @@ fn soft_float_imports_keep_their_core_register_values() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     for want in [
         "pow(a1,a0);",
@@ -1669,7 +1665,7 @@ fn arm_images_get_no_double_libc_rows() {
             .unwrap()
             .to_string();
         let (stdout, stderr, ok) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--option",
             "armfloatreturn",
@@ -1701,7 +1697,7 @@ fn arm_images_get_no_double_libc_rows() {
                 "{name}: `double` from a libc row with `armfloatreturn` off:\n{stdout}"
             );
         }
-        let (preset, stderr, ok) = run_unlace(&["decompile-all", &bin, "--sleighpath", &sp]);
+        let (preset, stderr, ok) = run_unlace(&["decomp_all", &bin, "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed on {name}: {stderr}");
         if name.ends_with("soft") {
             assert_eq!(
@@ -1780,7 +1776,7 @@ fn a_float_pointee_keeps_the_callers_integer_stores_round_trip() {
     let have_cc = process::optional_output(Command::new("cc").arg("--version")).is_some();
     for off in [false, true] {
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--option",
             "structdefs",
@@ -1906,7 +1902,7 @@ fn a_byte_pointee_vote_keeps_the_callers_wide_stores() {
         .to_string();
     let sp = specs();
     for off in [false, true] {
-        let mut args = vec!["decompile-all", bin.as_str(), "--sleighpath", &sp];
+        let mut args = vec!["decomp_all", bin.as_str(), "--sleighpath", &sp];
         if off {
             args.extend_from_slice(&["--option", "ptrfromuse", "off"]);
         }
@@ -1940,7 +1936,7 @@ fn callee_first_runs_the_structsynth_convergence_sweep() {
         .to_string();
     let sp = specs();
     let base = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--sleighpath",
         sp.as_str(),
@@ -1989,7 +1985,7 @@ fn a_byte_pointee_vote_keeps_word_fills_and_long_callers_whole() {
         .to_string();
     let sp = specs();
     for off in [false, true] {
-        let mut args = vec!["decompile-all", bin.as_str(), "--sleighpath", &sp];
+        let mut args = vec!["decomp_all", bin.as_str(), "--sleighpath", &sp];
         if off {
             args.extend_from_slice(&["--option", "ptrfromuse", "off"]);
         }
@@ -2028,7 +2024,7 @@ fn a_byte_cursor_refuses_a_word_vote_unless_it_walks_whole_words() {
         .unwrap()
         .to_string();
     let sp = specs();
-    let (stdout, stderr, ok) = run_unlace(&["decompile-all", bin.as_str(), "--sleighpath", &sp]);
+    let (stdout, stderr, ok) = run_unlace(&["decomp_all", bin.as_str(), "--sleighpath", &sp]);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let body = |name: &str| {
         stdout

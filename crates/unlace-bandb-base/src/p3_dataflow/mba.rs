@@ -114,24 +114,21 @@ impl Expr {
         v & mask
     }
 
-    pub(crate) fn ops(&self) -> usize {
+    /// The op count of the tree at the width `mask` covers.
+    pub(crate) fn ops(&self, mask: u64) -> usize {
         match self {
             Expr::Leaf(_) | Expr::Const(_) => 0,
             // `a + b * -1` is the IR's own spelling of `a - b`: the multiply is
             // free, or the rule and the core rules would trade the two forever.
-            Expr::Mul(a, c)
-                if [8u32, 16, 32, 64].contains(&c.wrapping_add(1).trailing_zeros())
-                    && c.wrapping_add(1).count_ones() <= 1 =>
-            {
-                a.ops()
-            }
-            Expr::Neg(a) | Expr::Not(a) | Expr::Mul(a, _) => 1 + a.ops(),
+            // Only -1 at this width is: `* 0xff` is a real multiply at 32 bits.
+            Expr::Mul(a, c) if c & mask == mask => a.ops(mask),
+            Expr::Neg(a) | Expr::Not(a) | Expr::Mul(a, _) => 1 + a.ops(mask),
             Expr::Add(a, b)
             | Expr::Sub(a, b)
             | Expr::Prod(a, b)
             | Expr::And(a, b)
             | Expr::Or(a, b)
-            | Expr::Xor(a, b) => 1 + a.ops() + b.ops(),
+            | Expr::Xor(a, b) => 1 + a.ops(mask) + b.ops(mask),
         }
     }
 
@@ -309,7 +306,7 @@ fn minimal_exprs(n: usize) -> Vec<Expr> {
         }
     }
     let mut out: Vec<Expr> = best.into_values().map(|(_, e)| e).collect();
-    out.sort_by_key(Expr::ops); // stable: ties keep truth-table order
+    out.sort_by_key(|e| e.ops(u64::MAX)); // stable: ties keep truth-table order
     out
 }
 
@@ -438,7 +435,7 @@ fn synth_memo(tt: u64, vars: &[usize], memo: &mut Memo) -> Bool {
     }
     let mut best: Option<Expr> = None;
     let mut offer = |cand: Expr| {
-        if best.as_ref().is_none_or(|b| cand.ops() < b.ops()) {
+        if best.as_ref().is_none_or(|b| cand.ops(u64::MAX) < b.ops(u64::MAX)) {
             best = Some(cand);
         }
     };
@@ -650,7 +647,7 @@ fn group_terms(b: &[u64], vars: &[usize], mask: u64) -> (Vec<(Expr, u64)>, u64) 
     let conj_terms: Vec<(Expr, u64)> = (1..1usize << m)
         .map(|e| (conj(abs(e)), b[abs(e)]))
         .collect();
-    let mut best_ops = sum(conj_terms.clone(), b[0], mask).ops();
+    let mut best_ops = sum(conj_terms.clone(), b[0], mask).ops(mask);
     let mut best = (conj_terms, 0u64);
     let singles: Vec<u64> = (0..m).map(|j| vals[1 << j]).collect();
     let mut weights: Vec<u64> = Vec::new();
@@ -692,7 +689,7 @@ fn group_terms(b: &[u64], vars: &[usize], mask: u64) -> (Vec<(Expr, u64)>, u64) 
                         .filter(|&j| lin[j] != 0)
                         .map(|j| (Expr::Leaf(vars[j]), lin[j])),
                 );
-                let ops = sum(terms.clone(), b[0].wrapping_add(kk) & mask, mask).ops();
+                let ops = sum(terms.clone(), b[0].wrapping_add(kk) & mask, mask).ops(mask);
                 if ops < best_ops {
                     best_ops = ops;
                     best = (terms, kk);
@@ -749,7 +746,7 @@ pub(crate) fn simplify(f: &Expr, n: usize, mask: u64) -> Expr {
             .map(|i| (Expr::Leaf(i), b[1 << i])),
     );
     let cand = sum(terms, k, mask);
-    if cand.ops() < full.ops() { cand } else { full }
+    if cand.ops(mask) < full.ops(mask) { cand } else { full }
 }
 
 /// [`simplify`] for a linear MBA over more than [`MAX_LEAVES`] leaves (the
@@ -1044,7 +1041,7 @@ impl Collector<'_> {
         self.in_shared |= !lone;
         let e = match self.seen.iter().find(|(s, _)| *s == vn) {
             Some((_, e)) => {
-                self.nodes += e.ops();
+                self.nodes += e.ops(mask_of(self.size));
                 (self.nodes <= MAX_NODES).then(|| e.clone())
             }
             None => self.op(op, code, under).inspect(|e| {
@@ -1056,7 +1053,7 @@ impl Collector<'_> {
         self.in_shared = outer;
         let e = e?;
         if !lone && !outer {
-            self.shared_ops += e.ops();
+            self.shared_ops += e.ops(mask_of(self.size));
         }
         Some(e)
     }
@@ -1191,7 +1188,7 @@ fn rewrite(
     }
     let mask = mask_of(size);
     let simple = if !expr.has_arith() {
-        if expr.ops() < MIN_BITWISE_OPS || n > MAX_BITWISE_LEAVES {
+        if expr.ops(mask) < MIN_BITWISE_OPS || n > MAX_BITWISE_LEAVES {
             return (None, shared);
         }
         match synth(truth_table(&expr, n), &(0..n).collect::<Vec<_>>()) {
@@ -1213,7 +1210,7 @@ fn rewrite(
             None => return (None, shared),
         }
     };
-    if simple.ops() >= expr.ops().saturating_sub(col.shared_ops) || !agree(&expr, &simple, n, mask)
+    if simple.ops(mask) >= expr.ops(mask).saturating_sub(col.shared_ops) || !agree(&expr, &simple, n, mask)
     {
         return (None, shared);
     }
@@ -1546,8 +1543,8 @@ pub(crate) fn nonlinear_simplify(f: &Expr, n: usize, bits: u32, budget: usize) -
             Box::new(Expr::Const(ones)),
         ));
     }
-    cands.sort_by_key(Expr::ops);
-    cands.into_iter().filter(|c| c.ops() < budget).find(|c| {
+    cands.sort_by_key(|c| c.ops(mask));
+    cands.into_iter().filter(|c| c.ops(mask) < budget).find(|c| {
         agree(f, c, n, mask)
             && (prove_equal(f, c, n, bits) == Some(true) || enum_equal(f, c, n, bits) == Some(true))
     })
@@ -1653,7 +1650,7 @@ pub(crate) fn collect_deep(
     };
     let expr = col.op(op, code, false)?;
     let mixed = col.mixed || (col.bitwise && expr.has_arith());
-    let budget = expr.ops().saturating_sub(col.shared_ops);
+    let budget = expr.ops(mask_of(size)).saturating_sub(col.shared_ops);
     Some(DeepTree {
         n: col.leaves.len(),
         expr,

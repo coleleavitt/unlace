@@ -18,8 +18,8 @@ fn xor_plus_twice_and_is_add() {
         bx(Expr::Xor(l(0), l(1))),
         bx(Expr::Mul(bx(Expr::And(l(0), l(1))), 2)),
     );
-    let (s, _) = saturate(&f, 2, 32, f.ops(), bitwise_ops(&f)).expect("saturates");
-    assert_eq!(s.ops(), 1);
+    let (s, _) = saturate(&f, 2, 32, f.ops(u64::MAX), bitwise_ops(&f)).expect("saturates");
+    assert_eq!(s.ops(u64::MAX), 1);
     assert!(mba::agree(&f, &s, 2, 0xffff_ffff));
 }
 
@@ -29,9 +29,9 @@ fn constant_key_folds_through_the_identity() {
         bx(Expr::Xor(l(0), k(0x3039))),
         bx(Expr::Mul(bx(Expr::And(l(0), k(0x3039))), 2)),
     );
-    let (s, proof) = saturate(&f, 1, 32, f.ops(), bitwise_ops(&f)).expect("saturates");
+    let (s, proof) = saturate(&f, 1, 32, f.ops(u64::MAX), bitwise_ops(&f)).expect("saturates");
     assert_eq!(proof, Proof::Proved);
-    assert_eq!(s.ops(), 1);
+    assert_eq!(s.ops(u64::MAX), 1);
     assert_eq!(mba::prove_equal(&f, &s, 1, 32), Some(true));
 }
 
@@ -44,7 +44,7 @@ fn composed_identities_cancel() {
         bx(Expr::Mul(bx(Expr::And(l(0), l(1))), 2)),
     );
     let f = Expr::Sub(bx(a), bx(b));
-    let (s, _) = saturate(&f, 2, 64, f.ops(), bitwise_ops(&f)).expect("saturates");
+    let (s, _) = saturate(&f, 2, 64, f.ops(u64::MAX), bitwise_ops(&f)).expect("saturates");
     assert_eq!(s, Expr::Const(0));
 }
 
@@ -56,9 +56,9 @@ fn nested_substitution_over_three_leaves() {
         bx(Expr::Xor(bx(t.clone()), l(2))),
         bx(Expr::Mul(bx(Expr::And(bx(t), l(2))), 2)),
     );
-    let (s, proof) = saturate(&f, 3, 32, f.ops(), bitwise_ops(&f)).expect("saturates");
+    let (s, proof) = saturate(&f, 3, 32, f.ops(u64::MAX), bitwise_ops(&f)).expect("saturates");
     assert_eq!(proof, Proof::Proved);
-    assert_eq!(s.ops(), 2);
+    assert_eq!(s.ops(u64::MAX), 2);
     assert!(mba::agree(&f, &s, 3, 0xffff_ffff));
     assert_eq!(mba::prove_equal(&f, &s, 3, 32), Some(true));
 }
@@ -74,13 +74,13 @@ fn regrouping_arithmetic_alone_is_refused() {
         )),
         k(4),
     );
-    assert!(saturate(&f, 3, 32, f.ops(), bitwise_ops(&f)).is_none());
+    assert!(saturate(&f, 3, 32, f.ops(u64::MAX), bitwise_ops(&f)).is_none());
 }
 
 #[test]
 fn a_tree_without_a_smaller_form_is_left() {
     let f = Expr::Add(l(0), bx(Expr::And(l(0), l(1))));
-    assert!(saturate(&f, 2, 32, f.ops(), bitwise_ops(&f)).is_none());
+    assert!(saturate(&f, 2, 32, f.ops(u64::MAX), bitwise_ops(&f)).is_none());
 }
 
 #[test]

@@ -245,7 +245,7 @@ fn mba_seed(e: &Expr, n: usize, mask: u64) -> Option<Expr> {
     } else {
         mba::from_poly(&mba::to_poly(e, n, mask)?, n, mask)
     };
-    (s.ops() < e.ops() && mba::agree(e, &s, n, mask)).then_some(s)
+    (s.ops(mask) < e.ops(mask) && mba::agree(e, &s, n, mask)).then_some(s)
 }
 
 fn leaf_symbol(i: usize) -> Symbol {
@@ -447,7 +447,7 @@ pub(crate) fn saturate(
         let root = runner.egraph.find(root);
         let (_, best) = Extractor::new(&runner.egraph, OpCount).find_best(root);
         let simple = lower(&best, best.root())?;
-        if simple.ops() >= budget || bitwise_ops(&simple) >= bit_budget {
+        if simple.ops(mask) >= budget || bitwise_ops(&simple) >= bit_budget {
             return None;
         }
         if let Some(leaves) = mba::agree_witness(f, &simple, n, mask) {
@@ -587,10 +587,10 @@ impl Rule for RuleEgraphSimplify {
             return 0;
         }
         // The ops under an op with several readers stay; count them all as bitwise.
-        let kept = t.expr.ops().saturating_sub(t.budget);
+        let kept = t.expr.ops(mba::mask_of(size)).saturating_sub(t.budget);
         let bit_budget = bitwise_ops(&t.expr).saturating_sub(kept);
         let fp = t.fingerprint(mba::mask_of(size));
-        let key = (fp, t.expr.ops(), t.budget);
+        let key = (fp, t.expr.ops(mba::mask_of(size)), t.budget);
         if self.barren.contains(&key) {
             return 0;
         }
@@ -598,7 +598,7 @@ impl Rule for RuleEgraphSimplify {
         // closed forms of `mba` are all it gets, without an e-graph.
         let simple = if bitwise_ops(&t.expr) < 2 {
             mba_seed(&t.expr, t.n, mba::mask_of(size))
-                .filter(|s| s.ops() < t.budget)
+                .filter(|s| s.ops(mba::mask_of(size)) < t.budget)
                 .map(|s| (s, Proof::Screened))
         } else {
             // A tree already regrouped once may only lose bitwise ops now,

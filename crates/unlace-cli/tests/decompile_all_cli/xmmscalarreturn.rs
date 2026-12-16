@@ -5,9 +5,13 @@ use super::*;
 /// The fixture's source, built twice by [`build`] (x86-64 gcc):
 ///
 /// ```text
-/// gcc -O3 -DXSR_O3 -o xmmscalarreturn_o3 xmmscalarreturn.c -lm
-/// gcc -O2          -o xmmscalarreturn_o2 xmmscalarreturn.c -lm
+/// gcc -march=x86-64 -O3 -DXSR_O3 -o xmmscalarreturn_o3 xmmscalarreturn.c -lm
+/// gcc -march=x86-64 -O2          -o xmmscalarreturn_o2 xmmscalarreturn.c -lm
 /// ```
+///
+/// `-march=x86-64` keeps the SSE encodings: a gcc whose default is x86-64-v3
+/// (Ubuntu's amd64v3 variant) emits VEX `vdivss`/`vsqrtsd`, which zero the
+/// register above the lane instead of leaving it.
 ///
 /// At -O3, `mad` vectorizes its second loop, so the body also writes all of
 /// `xmm0`, and its result is a `divss` into the low lane; `sdev` is the same
@@ -96,6 +100,7 @@ fn build(opt: &str, defines: &[&str], tag: &str) -> Option<(PathBuf, PathBuf)> {
     std::fs::write(&src, SOURCE).unwrap();
     let exe = dir.join(format!("xmmscalarreturn_{tag}"));
     let built = Command::new("gcc")
+        .arg("-march=x86-64")
         .arg(opt)
         .args(defines)
         .arg("-o")
@@ -184,7 +189,7 @@ fn a_scalar_float_in_the_low_lane_of_xmm0_is_returned_as_that_lane() {
 }
 
 /// The source of [`a_register_restored_to_its_incoming_value_is_not_returned`],
-/// built with `clang -O3`.
+/// built with `clang -march=x86-64 -O3`.
 const RESTORED_SOURCE: &str = r#"#include <math.h>
 #include <stdio.h>
 __attribute__((noinline)) double rate(const int *nums, int n) {
@@ -221,7 +226,7 @@ fn a_register_restored_to_its_incoming_value_is_not_returned() {
     std::fs::write(&src, RESTORED_SOURCE).unwrap();
     let exe = dir.join("rate");
     let built = Command::new("clang")
-        .args(["-O3", "-o"])
+        .args(["-march=x86-64", "-O3", "-o"])
         .arg(&exe)
         .arg(&src)
         .arg("-lm")

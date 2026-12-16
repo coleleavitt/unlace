@@ -96,3 +96,22 @@ fn a_branch_into_the_copy_from_outside_declines() {
     let got = idioms(&code(&with_branch), (0, 40), &[block(4, 18, &[(None, 26)])]);
     assert!(got.is_empty(), "{got:?}");
 }
+
+#[test]
+fn an_exit_between_disjoint_ranges_is_not_the_locks() {
+    // 0 monitor-enter v1, 2 nop, 4 monitor-exit v1 (unprotected), 6 nop, 8 monitor-exit v1,
+    // 10 return, 12 move-exception v2, 14 monitor-exit v1, 16 throw v2.
+    let sync = code("1d01 0000 1e01 0000 1e01 1101 0d02 1e01 2702");
+    let got = idioms(
+        &sync,
+        (0, 18),
+        &[block(2, 4, &[(None, 12)]), block(6, 10, &[(None, 12)])],
+    );
+    assert_eq!(
+        got.get(&12),
+        Some(&JavaIdiom::Synchronized {
+            enter: 0,
+            exits: vec![8]
+        })
+    );
+}

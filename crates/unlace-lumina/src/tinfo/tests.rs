@@ -169,3 +169,27 @@ fn deep_pointers_stop() {
     ty.push(0x01);
     assert!(decode_func(&ty, &[]).is_none());
 }
+
+#[test]
+fn peer_names_cannot_inject_declaration_text() {
+    let ret = [
+        BT_FUNC,
+        0x30,
+        BT_COMPLEX | BTMT_TYPEDEF,
+        0x04,
+        b'a',
+        b'\n',
+        b'b',
+        0x01,
+    ];
+    assert!(decode_func(&ret, &[]).is_none());
+    let int_of_int = [BT_FUNC, 0x30, BT_INT, 0x02, BT_INT];
+    let f = decode_func(&int_of_int, &[0x04, b'x', b';', b'y']).unwrap();
+    assert_eq!(f.params[0].name, None);
+}
+
+#[test]
+fn trailing_type_bytes_are_refused() {
+    assert!(decode_func(&[BT_FUNC, 0x30, BT_INT, 0x02, BT_INT], &[]).is_some());
+    assert!(decode_func(&[BT_FUNC, 0x30, BT_INT, 0x02, BT_INT, BT_INT], &[]).is_none());
+}

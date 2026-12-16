@@ -43,11 +43,20 @@ fn eof(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::UnexpectedEof, msg.to_string())
 }
 
-/// The payload cap for an inbound frame with packet id `id`.
-pub fn max_payload_for(id: u8) -> u32 {
+/// The payload cap for a request a server reads: only `PULL_MD` (14) and `PUSH_MD` (16) may be large.
+pub fn max_request_payload(id: u8) -> u32 {
     match id {
         14 => MAX_PULL_PAYLOAD,
-        15 | 16 => MAX_PUSH_PAYLOAD,
+        16 => MAX_PUSH_PAYLOAD,
+        _ => DEFAULT_MAX_PAYLOAD,
+    }
+}
+
+/// The payload cap for a reply a client reads: the metadata transfer and the listings
+/// (`GET_POP`, `SHOW_HISTORY`, `DUMP_MD`, `SHOW_PUSHES`, `GET_FUNC_HISTORIES` results) may be large.
+pub fn max_reply_payload(id: u8) -> u32 {
+    match id {
+        15 | 19 | 27 | 29 | 38 | 48 => MAX_PUSH_PAYLOAD,
         _ => DEFAULT_MAX_PAYLOAD,
     }
 }

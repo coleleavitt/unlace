@@ -1632,6 +1632,7 @@ fn dex_query(args: &XrefArgs, bytes: Vec<u8>) -> Result<String, String> {
     let calls = links::calls(&models);
     let rows: Vec<&links::DexCall> = calls
         .iter()
+        .filter(|_| args.instructions)
         .filter(|_| args.kinds.is_empty() || args.kinds.contains(&XrefKind::Call))
         .filter(|c| match args.direction {
             Direction::To => c.callee == Some(target),
@@ -1692,7 +1693,15 @@ fn dex_query(args: &XrefArgs, bytes: Vec<u8>) -> Result<String, String> {
                 Json::Str(args.direction.as_str().to_string()),
             ),
             ("count".into(), Json::Number(rows.len().to_string())),
+            ("coverage".into(), Json::Null),
             ("xrefs".into(), Json::Array(xrefs)),
+            ("data_refs_coverage".into(), Json::Str("unsupported".into())),
+            (
+                "data_refs_reason".into(),
+                Json::Str("DEX code stores no pointers to methods".into()),
+            ),
+            ("data_refs_count".into(), Json::Number("0".into())),
+            ("data_refs".into(), Json::Array(Vec::new())),
         ]);
         return Ok(format!("{}\n", dumps_indent2(&doc)));
     }

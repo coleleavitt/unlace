@@ -71,13 +71,14 @@ impl TypeLib {
                 "typelib: expected `auto`, `off` or a library file, got {v:?}"
             ));
         }
-        let mut magic = [0u8; MAGIC.len()];
         let mut head = Vec::new();
         let read = std::fs::File::open(&path)
-            .and_then(|f| f.take(magic.len() as u64).read_to_end(&mut head));
-        let n = head.len().min(magic.len());
-        magic[..n].copy_from_slice(&head[..n]);
-        let text = n == magic.len() && magic == *MAGIC.as_bytes();
+            .and_then(|f| f.take(MAGIC.len() as u64 + 1).read_to_end(&mut head));
+        // The reader takes lines with `str::lines`, so a CRLF first line is the same line.
+        let first = MAGIC.trim_end().as_bytes();
+        let text = head
+            .strip_prefix(first)
+            .is_some_and(|rest| rest.starts_with(b"\n") || rest.starts_with(b"\r\n"));
         let til = head.starts_with(TIL_MAGIC);
         if read.is_err() || !(text || til) {
             return Err(format!(

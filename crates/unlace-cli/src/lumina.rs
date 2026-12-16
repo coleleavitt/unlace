@@ -279,8 +279,12 @@ fn password(net: &Net) -> Result<String, String> {
 }
 
 fn emit_json(value: &Value) -> i32 {
+    emit_json_with_status(value, 0)
+}
+
+fn emit_json_with_status(value: &Value, status: i32) -> i32 {
     let text = serde_json::to_string_pretty(value).unwrap_or_else(|_| "null".into());
-    crate::output::emit_with_status(&format!("{text}\n"), 0)
+    crate::output::emit_with_status(&format!("{text}\n"), status)
 }
 
 /// A connected, logged-in client and what the server said about the session.
@@ -666,6 +670,11 @@ fn result_name(r: Option<i32>) -> &'static str {
     }
 }
 
+/// A push result the server answered with anything but added or updated.
+fn push_failed(r: Option<i32>) -> bool {
+    r.is_some_and(|c| c != codes::ADDED && c != codes::OK)
+}
+
 /// Read a `--share-policy` file (see `unlace_lumina::privacy` for the format).
 fn load_share_policy(path: &str) -> Result<PrivacyPolicy, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("--share-policy {path}: {e}"))?;
@@ -744,7 +753,7 @@ fn cmd_push(args: &Args) -> Result<i32, String> {
     }
     let added = results.iter().filter(|r| **r == Some(codes::ADDED)).count();
     let updated = results.iter().filter(|r| **r == Some(codes::OK)).count();
-    let failed = results.iter().filter(|r| r.is_some_and(|c| c < 0)).count();
+    let failed = results.iter().filter(|r| push_failed(**r)).count();
     if args.json {
         let rows: Vec<Value> = named
             .iter()
@@ -764,20 +773,23 @@ fn cmd_push(args: &Args) -> Result<i32, String> {
         } else {
             0
         };
-        return Ok(emit_json(&json!({
-            "binary": binary,
-            "server": server,
-            "tls": tls,
-            "session": user_json(&user),
-            "dry_run": args.dry_run,
-            "mode": mode_name(mode),
-            "functions_hashed": inv.hashed.len(),
-            "pushed": pushed,
-            "added": added,
-            "updated": updated,
-            "failed": failed,
-            "functions": rows,
-        })));
+        return Ok(emit_json_with_status(
+            &json!({
+                "binary": binary,
+                "server": server,
+                "tls": tls,
+                "session": user_json(&user),
+                "dry_run": args.dry_run,
+                "mode": mode_name(mode),
+                "functions_hashed": inv.hashed.len(),
+                "pushed": pushed,
+                "added": added,
+                "updated": updated,
+                "failed": failed,
+                "functions": rows,
+            }),
+            i32::from(failed > 0),
+        ));
     }
     let text = match &server {
         Some(s) => format!(

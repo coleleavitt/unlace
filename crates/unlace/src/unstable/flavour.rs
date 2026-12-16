@@ -25,14 +25,19 @@ impl Decompiler {
     /// # Ok::<(), unlace::Error>(())
     /// ```
     pub fn with_language_file(self, path: impl AsRef<Path>) -> Result<Self> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|source| Error::Io {
-            path: path.to_path_buf(),
+        // Resolved once, before the check reads it: the file is read again at load, and the
+        // path that was checked is the one that must be read then.
+        let path = std::path::absolute(path.as_ref()).map_err(|source| Error::Io {
+            path: path.as_ref().to_path_buf(),
+            source,
+        })?;
+        let text = std::fs::read_to_string(&path).map_err(|source| Error::Io {
+            path: path.clone(),
             source,
         })?;
         embed::check_language_file(&text)
             .map_err(|problem| Error::Request(format!("{}: {problem}", path.display())))?;
-        let path = utf8(path)?;
+        let path = utf8(&path)?;
         Ok(self.change(|request| request.language_file = Some(path)))
     }
 }

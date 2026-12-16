@@ -21,6 +21,9 @@ pub(crate) struct CallGraph {
     /// (unlace `pltlocal`) `(stub, definition)` pairs a call through the stub is
     /// built at; empty with the option off.
     plt_local: Vec<(u64, u64)>,
+    /// The object view the graph was built from when the input has no object file of its own
+    /// (a raw image's synthesized ELF), so later scans read the same image.
+    view: Option<Vec<u8>>,
 }
 
 /// (unlace `callbacktype`) [`CallGraph::callback_refs`]: what the graph said
@@ -57,6 +60,15 @@ impl CallbackRefs {
     }
 }
 
+/// The image a scan of `binary` reads: the program's object view when it has one, else the
+/// file's own object image.
+fn rescan_bytes(view: Option<&[u8]>, binary: &str, pref: SlicePref) -> Result<Vec<u8>, String> {
+    match view {
+        Some(view) => Ok(view.to_vec()),
+        None => image_bytes(binary, pref),
+    }
+}
+
 impl CallGraph {
     pub(crate) fn build(
         prog: &ConsoleProgram,
@@ -74,13 +86,13 @@ impl CallGraph {
         pref: SlicePref,
         measured: bool,
     ) -> Result<CallGraph, String> {
-        let bytes = match prog.object_view() {
-            Some(view) => view.to_vec(),
-            None => image_bytes(binary, pref)?,
-        };
+        let view = prog.object_view().map(<[u8]>::to_vec);
+        let bytes = rescan_bytes(view.as_deref(), binary, pref)?;
         let file = unlace_analysis::loadimage_object::parse_object(&bytes)
             .map_err(|e| format!("could not parse {binary}: {e}"))?;
-        Ok(CallGraph::walk(prog, &file, measured))
+        let mut graph = CallGraph::walk(prog, &file, measured);
+        graph.view = view;
+        Ok(graph)
     }
 
     /// [`Self::build`] off an already-parsed image, for a caller that holds one.
@@ -120,6 +132,7 @@ impl CallGraph {
             index,
             entries,
             plt_local,
+            view: None,
         }
     }
 
@@ -404,7 +417,7 @@ impl CallGraph {
     /// that cannot be read again leaves every function open.
     pub(crate) fn open_entries(&self, binary: &str, pref: SlicePref) -> BTreeSet<u64> {
         let seeds: Vec<u64> = self.entries.iter().map(|(entry, _)| *entry).collect();
-        image_bytes(binary, pref)
+        rescan_bytes(self.view.as_deref(), binary, pref)
             .ok()
             .and_then(|bytes| {
                 let file = unlace_analysis::loadimage_object::parse_object(&bytes).ok()?;
@@ -426,7 +439,7 @@ impl CallGraph {
         binary: &str,
         pref: SlicePref,
     ) -> Option<BTreeMap<u64, Vec<u64>>> {
-        let bytes = image_bytes(binary, pref).ok()?;
+        let bytes = rescan_bytes(self.view.as_deref(), binary, pref).ok()?;
         let file = unlace_analysis::loadimage_object::parse_object(&bytes).ok()?;
         if file.architecture() != object::Architecture::Arm
             || file.is_64()

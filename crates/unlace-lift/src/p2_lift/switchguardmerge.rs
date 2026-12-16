@@ -75,6 +75,21 @@ fn pure_block(data: &Funcdata, b: BlockId) -> bool {
     })
 }
 
+/// Is every value `b` defines read only inside `b`? A chain block the merge bypasses must not
+/// define anything its case (or anything after) reads: `sub eax, 100; je` leaves `eax` changed
+/// for the case, which the switch path would no longer do.
+fn outputs_stay_local(data: &Funcdata, b: BlockId) -> bool {
+    data.bb_ops(b).into_iter().all(|o| {
+        let Some(out) = data.obank().get(o).and_then(|op| op.get_out()) else {
+            return true;
+        };
+        data.vbank().get(out).is_some_and(|vn| {
+            vn.descend_iter()
+                .all(|d| data.obank().get(d).and_then(|r| r.get_parent()) == Some(b))
+        })
+    })
+}
+
 /// The block a CBRANCH block `b` goes to when the switch variable `v` is `x`.
 fn branch_for(
     data: &Funcdata,
@@ -159,6 +174,7 @@ fn equality_chain(
             && tb.get_in(0) == from
             && tb.size_out() == 2
             && pure_block(data, t)
+            && outputs_stay_local(data, t)
             && cases.len() < 8;
         let Some(c) = test.then(|| compared_constant(data, t, v)).flatten() else {
             return (end.is_none() && !cases.is_empty()).then_some((cases, t));

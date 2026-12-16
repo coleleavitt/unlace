@@ -32,6 +32,8 @@ pub use p4_calls::*;
 pub use p6_variables::*;
 pub use spec::*;
 pub use substrate::*;
+#[doc(hidden)]
+pub use unlace_base as __unlace_base;
 
 /// The pass hooks this crate's own modules provide: each module's `provide`, in the driver's
 /// order. The driver composes the crates' tables into the default pipeline's

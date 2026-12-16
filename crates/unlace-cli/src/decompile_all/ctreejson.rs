@@ -119,9 +119,13 @@ fn node_json(node: &Node) -> Json {
 
 /// The tree a `ctree` member holds.
 pub(crate) fn from_json(json: &Json) -> Result<ExportTree, String> {
-    let lang = text_of(json, "language")
-        .and_then(OutLang::from_print_name)
-        .ok_or("ctree: bad `language`")?;
+    // Trees written before the member existed are C.
+    let lang = match member(json, "language") {
+        None => OutLang::C,
+        Some(_) => text_of(json, "language")
+            .and_then(OutLang::from_print_name)
+            .ok_or("ctree: bad `language`")?,
+    };
     let style = member(json, "style").ok_or("ctree: no `style`")?;
     let brace = |key: &str| {
         text_of(style, key)
@@ -197,8 +201,9 @@ fn node_from(json: &Json, level: u32) -> Result<Node, String> {
         None => Form::None,
     };
     let list = |key: &str| match member(json, key) {
-        Some(Json::Array(items)) => items.as_slice(),
-        _ => &[],
+        Some(Json::Array(items)) => Ok(items.as_slice()),
+        None => Ok(&[][..]),
+        Some(_) => Err(format!("ctree: `{key}` is not an array")),
     };
     let mut node = Node::with_text(kind, owned("text"));
     node.name = owned("op");
@@ -214,14 +219,14 @@ fn node_from(json: &Json, level: u32) -> Result<Node, String> {
         end_line: number_of(json, "end_line").unwrap_or(0),
         end_col: number_of(json, "end_col").unwrap_or(0),
     };
-    node.addresses = list("addresses")
+    node.addresses = list("addresses")?
         .iter()
         .map(|address| match address {
             Json::Number(digits) => digits.parse().map_err(|_| "ctree: bad address".to_string()),
             _ => Err("ctree: bad address".to_string()),
         })
         .collect::<Result<_, _>>()?;
-    node.children = list("children")
+    node.children = list("children")?
         .iter()
         .map(|child| node_from(child, level + 1))
         .collect::<Result<_, _>>()?;

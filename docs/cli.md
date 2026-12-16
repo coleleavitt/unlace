@@ -3611,7 +3611,7 @@ On arm64e an authenticated virtual call (`blraa x8, x17`) has no static target
 in its own bytes, but `arm64evcall` (default on) resolves it from the vtable
 slot's pointer-auth discriminator. When the slot holds one method of the image
 (or, for a kernelcache entry, of the whole collection) the site is a `call` edge
-to it; when it holds several, the site gets one `vcall` edge to each candidate.
+to it, or a `jump` edge from a non-linking `braa` tail call; when it holds several, the site gets one `vcall` edge to each candidate.
 `--to` a method therefore lists the virtual call sites that may reach it.
 
 `--json` emits

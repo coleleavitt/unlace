@@ -4162,7 +4162,8 @@ naming the candidates. A unique method is unique within the image, or the
 kernel collection, only: a plugin or a third-party kext built against it
 could override the method. The reference walk
 (`crates/unlace-analysis/src/listing/xrefs.rs (XrefKind)`) reads the
-same table: a site with one method is a `call` edge to it, a site with
+same table: a site with one method is a `call` edge to it (a `jump`
+edge when the site is a non-linking `braa` tail call), a site with
 several a `vcall` edge to each, and every method in the image's code is
 walked as a function.
 Stage test: `tests/stages/arm64evcall.toml`, each of three fixtures with the

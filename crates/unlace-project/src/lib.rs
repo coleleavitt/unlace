@@ -90,6 +90,18 @@ pub fn from_sql_address(value: i64) -> u64 {
     value as u64
 }
 
+/// One row of the `decompiled` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecompiledFunction {
+    pub address: u64,
+    pub byte_address: u64,
+    pub name: String,
+    pub aliases: Vec<String>,
+    pub size: i64,
+    pub text: Option<String>,
+    pub failure: Option<String>,
+}
+
 impl Project {
     /// Create a project for `binary` at `path`. Refuses an existing file unless `replace`.
     pub fn create(path: &Path, binary: &BinaryIdentity, replace: bool) -> Result<Self> {
@@ -283,6 +295,91 @@ impl Project {
     /// Remove every cached result; returns how many rows went.
     pub fn cache_clear(&mut self) -> Result<usize> {
         Ok(self.conn.execute("DELETE FROM decompile_cache", [])?)
+    }
+
+    /// Store decompiled functions in one transaction, replacing rows with the same
+    /// `(address, options)` and dropping rows left by other tool builds.
+    pub fn functions_put(
+        &mut self,
+        options: &str,
+        tool_version: &str,
+        rows: &[DecompiledFunction],
+    ) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "DELETE FROM decompiled WHERE tool_version <> ?1",
+            params![tool_version],
+        )?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT OR REPLACE INTO decompiled
+                 (address, options, byte_address, name, aliases, size, text, failure, tool_version)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            )?;
+            for r in rows {
+                stmt.execute(params![
+                    to_sql_address(r.address),
+                    options,
+                    to_sql_address(r.byte_address),
+                    r.name,
+                    r.aliases.join("\n"),
+                    r.size,
+                    r.text,
+                    r.failure,
+                    tool_version
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Every stored function for `options`, ordered by address.
+    pub fn functions_list(&self, options: &str) -> Result<Vec<DecompiledFunction>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT address, byte_address, name, aliases, size, text, failure
+             FROM decompiled WHERE options = ?1 ORDER BY address",
+        )?;
+        let rows = stmt.query_map(params![options], |row| {
+            let aliases: String = row.get(3)?;
+            Ok(DecompiledFunction {
+                address: from_sql_address(row.get(0)?),
+                byte_address: from_sql_address(row.get(1)?),
+                name: row.get(2)?,
+                aliases: aliases
+                    .split('\n')
+                    .filter(|a| !a.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+                size: row.get(4)?,
+                text: row.get(5)?,
+                failure: row.get(6)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The options key of the most recently stored function, if any.
+    pub fn functions_latest_options(&self) -> Result<Option<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT options FROM decompiled ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        )?;
+        let mut rows = stmt.query([])?;
+        match rows.next()? {
+            Some(row) => Ok(Some(row.get(0)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Addresses already stored for `options`, so a rerun can skip them.
+    pub fn functions_done(&self, options: &str) -> Result<Vec<u64>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT address FROM decompiled WHERE options = ?1 ORDER BY address")?;
+        let rows = stmt.query_map(params![options], |row| Ok(from_sql_address(row.get(0)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     /// Store one directive (one `BEGIN IMMEDIATE` transaction).

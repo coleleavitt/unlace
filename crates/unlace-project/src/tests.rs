@@ -247,6 +247,61 @@ fn the_decompile_cache_round_trips_text_and_failures() {
 }
 
 #[test]
+fn the_decompiled_table_stores_one_row_per_function_and_options() {
+    let mut p = project();
+    let row = |address: u64, text: Option<&str>, failure: Option<&str>| DecompiledFunction {
+        address,
+        byte_address: address,
+        name: format!("f{address:x}"),
+        aliases: vec!["a".into(), "b".into()],
+        size: 8,
+        text: text.map(str::to_string),
+        failure: failure.map(str::to_string),
+    };
+    let rows = vec![
+        row(0x2000, Some("int g(){}"), None),
+        row(0x1000, None, Some("boom")),
+    ];
+    p.functions_put("opts", "1.0", &rows).unwrap();
+    let listed = p.functions_list("opts").unwrap();
+    assert_eq!(listed, vec![rows[1].clone(), rows[0].clone()]);
+    assert_eq!(p.functions_done("opts").unwrap(), vec![0x1000, 0x2000]);
+    assert!(p.functions_list("other").unwrap().is_empty());
+    p.functions_put("opts", "2.0", &rows[..1]).unwrap();
+    assert_eq!(p.functions_done("opts").unwrap(), vec![0x2000]);
+}
+
+#[test]
+fn latest_options_names_the_most_recent_functions_put() {
+    let mut p = project();
+    assert_eq!(p.functions_latest_options().unwrap(), None);
+    let row = DecompiledFunction {
+        address: 0x10,
+        byte_address: 0x10,
+        name: "f".into(),
+        aliases: vec![],
+        size: 1,
+        text: Some("x".into()),
+        failure: None,
+    };
+    p.functions_put("first", "1.0", std::slice::from_ref(&row))
+        .unwrap();
+    p.functions_put(
+        "second",
+        "1.0",
+        &[DecompiledFunction {
+            address: 0x20,
+            ..row
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        p.functions_latest_options().unwrap().as_deref(),
+        Some("second")
+    );
+}
+
+#[test]
 fn a_new_tool_version_purges_stale_cache_rows() {
     let mut p = project();
     p.cache_put("old", "sha", "1.0", "a", None).unwrap();

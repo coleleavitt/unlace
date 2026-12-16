@@ -10,7 +10,7 @@
 pub const APPLICATION_ID: i64 = 0x554e_4c43;
 
 /// The schema version this build writes.
-pub const CURRENT_VERSION: i64 = 2;
+pub const CURRENT_VERSION: i64 = 3;
 
 /// Each migration takes the schema from version `n - 1` to `n` (index `n - 1`).
 pub const MIGRATIONS: &[&str] = &[
@@ -80,6 +80,20 @@ pub const MIGRATIONS: &[&str] = &[
         text TEXT NOT NULL,
         failure TEXT,
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );",
+    // v3: one row per decompiled function; the source of truth for `functions`, `decompile` and exports.
+    "CREATE TABLE decompiled (
+        address INTEGER NOT NULL,
+        options TEXT NOT NULL,
+        byte_address INTEGER NOT NULL DEFAULT 0,
+        name TEXT NOT NULL,
+        aliases TEXT NOT NULL DEFAULT '',
+        size INTEGER NOT NULL DEFAULT 0,
+        text TEXT,
+        failure TEXT,
+        tool_version TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (address, options)
     );",
 ];
 
@@ -273,6 +287,27 @@ pub const DESCRIPTION: &[(&str, &[&str], &str, &[Column])] = &[
                 "TEXT",
                 "The failure message, if the run reported one.",
             ),
+            ("created_at", "TEXT", "UTC time stored (ISO 8601)."),
+        ],
+    ),
+    (
+        "decompiled",
+        &["address", "options"],
+        "One row per decompiled function; the source of truth for `functions`, `decompile` and exports.",
+        &[
+            ("address", "INTEGER", "The function's address."),
+            (
+                "options",
+                "TEXT",
+                "Hash of the options the function was decompiled with.",
+            ),
+            ("byte_address", "INTEGER", "The engine's byte offset."),
+            ("name", "TEXT", "The function's name."),
+            ("aliases", "TEXT", "Other names, newline separated."),
+            ("size", "INTEGER", "Size in bytes (0 if unknown)."),
+            ("text", "TEXT", "The decompiled C, if it succeeded."),
+            ("failure", "TEXT", "The failure message, if it failed."),
+            ("tool_version", "TEXT", "The unlace build that produced it."),
             ("created_at", "TEXT", "UTC time stored (ISO 8601)."),
         ],
     ),

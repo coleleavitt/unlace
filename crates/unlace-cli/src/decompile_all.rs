@@ -176,6 +176,8 @@ pub(crate) struct Args {
     /// types globals and tables as a serial batch of one does
     /// (`--jobs-objects`); a worker of a larger pool types neither.
     pub(crate) jobs_objects: bool,
+    /// `--project FILE`: the project file `decompile-all` stores its results in.
+    pub(crate) project: Option<String>,
 }
 
 impl Args {
@@ -224,6 +226,7 @@ impl Args {
             jobs_pointerargs: false,
             jobs_synth: None,
             jobs_objects: false,
+            project: None,
         }
     }
 
@@ -726,6 +729,18 @@ pub fn run(argv: &[String]) -> i32 {
                 .flatten();
             let run_error = discovery_error
                 .or_else(|| BatchOutcome::of(&run.funcs).all_failed_error(&args.binary));
+            let stored = match store_in_project(&args, &run.funcs) {
+                Ok(stored) => stored,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return 1;
+                }
+            };
+            if stored {
+                let status = finish_with_run_error(Ok(()), run_error.as_deref());
+                report_unstructured_gotos(&run.funcs);
+                return status;
+            }
             let text = (!args.json).then(|| render_c(&run.funcs));
             report_unstructured_gotos(&run.funcs);
             // A rejected assertion is reported and the run continues (an agent
@@ -1281,6 +1296,54 @@ fn finish_with_run_error(written: std::io::Result<()>, run_error: Option<&str>) 
         eprintln!("error: {message}");
     }
     status
+}
+
+/// Writes `funcs` into the project's `decompiled` table; `Ok(false)` when no
+/// `--project` was given.
+fn store_in_project(args: &Args, funcs: &[FuncResult]) -> Result<bool, String> {
+    use sha2::{Digest, Sha256};
+    let Some(path) = args.project.as_deref() else {
+        return Ok(false);
+    };
+    let identity = crate::project::binary_identity(&args.binary)?;
+    let mut project = unlace_project::Project::open(std::path::Path::new(path))
+        .map_err(|e| format!("{path}: {e}"))?;
+    project
+        .check_binary(&identity)
+        .map_err(|e| format!("{path}: {e}"))?;
+    let directives = crate::project::directives_for(path, &args.binary)?;
+    let mut hasher = Sha256::new();
+    for (k, v) in &args.options {
+        hasher.update(k.as_bytes());
+        hasher.update([0]);
+        hasher.update(v.as_bytes());
+        hasher.update([0]);
+    }
+    for d in &directives {
+        hasher.update(d.as_bytes());
+        hasher.update([1]);
+    }
+    hasher.update(identity.sha256.as_bytes());
+    let key: String = hasher.finalize().iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    });
+    let rows: Vec<unlace_project::DecompiledFunction> = funcs
+        .iter()
+        .map(|f| unlace_project::DecompiledFunction {
+            address: f.address,
+            byte_address: f.byte_address,
+            name: f.name.clone(),
+            aliases: f.aliases.clone(),
+            size: f.size,
+            text: f.code.clone(),
+            failure: f.error.clone(),
+        })
+        .collect();
+    project
+        .functions_put(&key, env!("CARGO_PKG_VERSION"), &rows)
+        .map_err(|e| format!("{path}: {e}"))?;
+    Ok(true)
 }
 
 /// `unlace functions` entry point (enumeration only — no decompile).
@@ -3790,6 +3853,7 @@ pub(crate) fn parse_args_with_filters(
         jobs_pointerargs,
         jobs_synth,
         jobs_objects,
+        project: project_file.clone(),
     };
     if args.apply_rust_signatures.is_some() {
         crate::rust_signatures::validate_application(&args)?;

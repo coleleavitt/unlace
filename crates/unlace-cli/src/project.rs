@@ -31,6 +31,8 @@ const USAGE: &str = "usage: unlace project <init|schema|set|unset|get|list|query
       any read-only SQL (a statement that could write is refused)\n\
   unlace project export FILE [-o OUT]\n\
       canonical JSON (sorted, hex addresses) for review in git\n\
+  unlace project export FILE --c [-o OUT.c]\n\
+      every function stored by decompile-all --project, as one C file\n\
   unlace project import FILE <JSON> [--replace] [--json]\n\
 \n\
   decompile and decompile-all take --project FILE to apply it.\n\
@@ -58,6 +60,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
     let mut jsonl = false;
     let mut force = false;
     let mut replace = false;
+    let mut c = false;
     let mut out: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
     let mut i = 1;
@@ -68,6 +71,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
             "--jsonl" => jsonl = true,
             "--force" => force = true,
             "--replace" => replace = true,
+            "--c" => c = true,
             "-o" | "--output" => out = Some(take_value(argv, &mut i, a)?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => positional.push(a.to_string()),
@@ -206,9 +210,33 @@ fn main(argv: &[String]) -> Result<i32, String> {
         "export" => {
             need(1, "FILE")?;
             let project = open(&positional[0])?;
-            let text = ProjectJson::export(&project)
-                .and_then(|j| j.to_canonical_string())
-                .map_err(err)?;
+            let text = if c {
+                let Some(options) = project.functions_latest_options().map_err(err)? else {
+                    return Err(
+                        "no decompiled functions stored; run decompile-all --project first".into(),
+                    );
+                };
+                let mut text = String::new();
+                for f in project.functions_list(&options).map_err(err)? {
+                    match (&f.text, &f.failure) {
+                        (Some(code), _) => text.push_str(&format!(
+                            "// Function: {} @ 0x{:x}\n{code}\n\n",
+                            f.name, f.address
+                        )),
+                        (None, failure) => text.push_str(&format!(
+                            "// Function: {} @ 0x{:x}\n... (error: {})\n\n",
+                            f.name,
+                            f.address,
+                            failure.as_deref().unwrap_or("no output")
+                        )),
+                    }
+                }
+                text
+            } else {
+                ProjectJson::export(&project)
+                    .and_then(|j| j.to_canonical_string())
+                    .map_err(err)?
+            };
             match out {
                 Some(path) => {
                     std::fs::write(&path, &text).map_err(|e| format!("{path}: {e}"))?;

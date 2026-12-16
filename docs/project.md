@@ -95,6 +95,17 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
   `--language-file`, `--define-function`, `--kassert`, `--decomp-dbg`, and Rust signature application.
 - `UNLACE_NO_CACHE=1` disables it.
 
+## The decompiled functions table
+
+Schema v3 adds `decompiled(address, options, byte_address, name, aliases, size, text, failure,
+tool_version, created_at)`, one row per function and options hash. `unlace decompile-all --project FILE`
+stores its results there instead of printing them. The options hash covers the arguments, the project's
+directives and the binary's SHA-256. A write drops rows from another unlace version. Like the cache
+table, it is not one of the directive tables and is not exported as JSON.
+
+`unlace project export FILE --c [-o OUT.c]` writes the most recently stored set as one C file, with a
+`// Function: NAME @ 0xADDR` header per function. It fails if nothing is stored.
+
 ## Reading it
 
 `unlace project query FILE "<SELECT ...>"` runs any statement SQLite reports as read-only and

@@ -142,6 +142,12 @@ impl<'a> Parser<'a> {
             "dict" => Value::Dict(Rc::default()),
             "array" => Value::Array(Rc::default()),
             "string" => Value::Str(String::new()),
+            // `<real>`, `<date>` and any other paired value: its text up to the
+            // matching close tag is skipped.
+            other if !empty && other != "true" && other != "false" => {
+                self.text_until(&format!("</{other}>"))?;
+                Value::Other
+            }
             _ => Value::Other,
         };
         if let Some(id) = attr(tag, "ID") {

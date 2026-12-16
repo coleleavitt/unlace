@@ -53,3 +53,11 @@ fn raw_view_is_one_executable_section_at_the_base() {
     }
     assert!(raw_as_elf(&image, 0, 0, "x86").is_none());
 }
+
+#[test]
+fn a_32_bit_te_with_a_wide_image_base_has_no_view() {
+    let mut te = TeImage::thumb(&[0x70, 0x47]).build();
+    assert!(te_as_pe(&te).is_some());
+    te[16..24].copy_from_slice(&0x1_0000_0000u64.to_le_bytes());
+    assert!(te_as_pe(&te).is_none());
+}

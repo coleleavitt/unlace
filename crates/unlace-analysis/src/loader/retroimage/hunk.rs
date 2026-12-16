@@ -144,11 +144,14 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
     let mut symbols = Vec::new();
     let mut notes = Vec::new();
     let mut skipped = 0usize;
+    // 16- and 8-bit, data-relative and PC-relative records, which need a
+    // base register or the place and are not applied.
+    let mut unapplied = 0usize;
     'hunks: for index in 0..hunks.len() {
         let (offset, size) = (hunks[index].offset, hunks[index].size);
         loop {
             let Some(block) = cursor.u32() else {
-                break 'hunks;
+                return Err(truncated());
             };
             match block & 0x3fff_ffff {
                 HUNK_END => break,
@@ -193,7 +196,7 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
                         match target.filter(|_| kind == HUNK_RELOC32 && at + 4 <= size) {
                             Some(target) => relocs.push((offset + at, target)),
                             None if kind == HUNK_RELOC32 => skipped += 1,
-                            None => {}
+                            None => unapplied += 1,
                         }
                     }
                 },
@@ -257,6 +260,11 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
     if skipped != 0 {
         notes.push(format!(
             "{skipped} relocation(s) name a word outside their hunk and were not applied"
+        ));
+    }
+    if unapplied != 0 {
+        notes.push(format!(
+            "{unapplied} 16-bit, 8-bit, data-relative or PC-relative relocation(s) were not applied"
         ));
     }
     if hunks[0].size == 0 || hunks[0].kind != SectionKind::Text {

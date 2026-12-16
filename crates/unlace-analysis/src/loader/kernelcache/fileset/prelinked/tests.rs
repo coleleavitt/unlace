@@ -150,3 +150,43 @@ fn bind_to_kernel_skips_a_section_larger_than_the_file() {
     bind_to_kernel(&mut bytes, 0, &kernel);
     assert_eq!(bytes.len(), 288);
 }
+
+/// A kext's `LC_DYSYMTAB` and `LC_DYLD_INFO_ONLY` offsets are relative to the
+/// kext's `__LINKEDIT` and move with it to the cache, like `LC_SYMTAB`'s.
+#[test]
+fn dysymtab_and_dyld_info_offsets_move_with_linkedit() {
+    let mut bytes = vec![0u8; 0x2000];
+    let put = |b: &mut Vec<u8>, at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    put(&mut bytes, 0, MH_MAGIC_64);
+    put(&mut bytes, 16, 3);
+    put(&mut bytes, 20, 72 + 80 + 48);
+    let seg = 32;
+    put(&mut bytes, seg, LC_SEGMENT_64);
+    put(&mut bytes, seg + 4, 72);
+    bytes[seg + 8..seg + 18].copy_from_slice(b"__LINKEDIT");
+    bytes[seg + 24..seg + 32].copy_from_slice(&0x9000u64.to_le_bytes());
+    bytes[seg + 40..seg + 48].copy_from_slice(&0x400u64.to_le_bytes());
+    bytes[seg + 48..seg + 56].copy_from_slice(&0x100u64.to_le_bytes());
+    let dy = seg + 72;
+    put(&mut bytes, dy, LC_DYSYMTAB);
+    put(&mut bytes, dy + 4, 80);
+    put(&mut bytes, dy + 56, 0x410);
+    put(&mut bytes, dy + 60, 2);
+    let info = dy + 80;
+    put(&mut bytes, info, 0x8000_0022);
+    put(&mut bytes, info + 4, 48);
+    put(&mut bytes, info + 16, 0x420);
+    put(&mut bytes, info + 20, 8);
+    let outer = [Seg {
+        cmd: 0,
+        name: b"__PRELINK_TEXT".to_vec(),
+        vmaddr: 0x9000,
+        fileoff: 0x1800,
+        filesize: 0x100,
+        code: false,
+    }];
+    assert!(absolutize(&mut bytes, &outer, 0));
+    assert_eq!(rd_u32(&bytes, dy + 56), Some(0x1810));
+    assert_eq!(rd_u32(&bytes, info + 16), Some(0x1820));
+    assert_eq!(rd_u32(&bytes, info + 8), Some(0));
+}

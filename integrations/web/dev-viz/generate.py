@@ -47,10 +47,6 @@ MILESTONES = [
      "detail": "The initial Rust port matches all upstream datatest assertions."},
     {"date": "2026-06-20", "title": "Rust takes over", "commit": "9346a1a5",
      "detail": "The C++ engine is removed after verification; Rust is the engine."},
-    {"date": "2026-07-04", "title": "DecBench loop", "commit": "6b270a3e",
-     "detail": "The benchmark loop starts finding, reproducing, and measuring changes on compiled programs."},
-    {"date": "2026-08-08", "title": "Top of optimized C", "url": "https://decbench.com/",
-     "detail": "Unlace ranks first on DecBench’s optimized C dataset."},
     {"date": "2026-08-31", "title": "RE-needs pipeline starts", "commit": "63a124ae",
      "detail": "The first run records problems found while using Unlace for reverse engineering; fixes follow from the re-needs backlog."},
 ]
@@ -141,14 +137,6 @@ def finite(value) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def frontmatter(text: str) -> dict[str, str]:
-    match = re.match(r"---\r?\n(.*?)\r?\n---", text, re.S)
-    if not match:
-        return {}
-    return {m[1]: m[2].strip().strip("\"'") for line in match[1].splitlines()
-            if (m := re.match(r"([\w-]+):\s*(.+)", line))}
-
-
 def plain(text: str | None) -> str:
     text = (text or "").replace("`", "")
     return text[:1].upper() + text[1:]
@@ -209,23 +197,11 @@ def export(repo: Path) -> dict:
              if (m := re.match(r'option = "([^"]+)"', line))}
     options = [{"name": r["option"], "phase": r["phase"], "default": r["default"],
                 "source": r["source_decompiler"].lower(), "inspiration": r["inspiration"],
-                "summary": r["summary"], "tier": r["tier"], "line": lines[r["option"]],
-                "decbench": "decbench:" in r["inspiration"].lower()}
+                "summary": r["summary"], "tier": r["tier"], "line": lines[r["option"]]}
                for r in rows]
     options.sort(key=lambda r: r["name"])
     option_names = {o["name"] for o in options}
 
-    triage = []
-    for path in tracked(repo, "docs/decbench/triage"):
-        if not path.endswith(".md"):
-            continue
-        fm = frontmatter((repo / path).read_text())
-        if not fm.get("case_id"):
-            continue
-        triage.append({"case": fm["case_id"], "pool": fm.get("pool", "unrecorded"),
-                       "status": fm.get("status", "unrecorded"), "path": path,
-                       "feature": fm.get("feature_slug", "")})
-    novel_slugs = {r["feature"] for r in triage if r["pool"].lower() == "novel"}
     first_records = {}
     for commit in commits:
         for slug in commit.pop("records"):
@@ -238,11 +214,9 @@ def export(repo: Path) -> dict:
         rec = json.loads((repo / path).read_text())
         slug = Path(path).parent.name
         option = rec.get("option")
-        metadata = " ".join(str(rec.get(k, "")) for k in ("pool", "test_name", "inspiration"))
         item = {"slug": slug, "path": path,
                 "option": option if isinstance(option, str) and option in option_names else None,
                 "source": rec.get("source_decompiler") or "unrecorded",
-                "novel": slug in novel_slugs or bool(re.search(r"\bnovel\b", metadata, re.I)),
                 "firstRecorded": first_records.get(slug),
                 "speed": rec["speed_delta_pct"] if finite(rec.get("speed_delta_pct")) else None}
         if finite(rec.get("ged_before")) and finite(rec.get("ged_after")):
@@ -255,8 +229,6 @@ def export(repo: Path) -> dict:
     baseline = json.loads((repo / "docs/baseline.json").read_text())
     stage_rows = stage_index.inventory(repo / "tests" / "stages")
     stage_total = sum(row["assertions"] for row in stage_rows)
-    novel_text = (repo / "docs/decbench/novel.md").read_text()
-    novel_match = re.search(r"([\d,]+) cases in ([\d,]+) groups", novel_text)
     phase_counts = Counter(o["phase"] for o in options)
     community = json.loads((repo / "integrations/web/dev-viz/community.json").read_text())
     merged_prs = {int(m[1]) for c in commits
@@ -274,12 +246,6 @@ def export(repo: Path) -> dict:
         "commits": commits,
         "options": options,
         "records": records,
-        "triage": triage,
-        "novelPool": {
-            "cases": int(novel_match[1].replace(",", "")) if novel_match else None,
-            "groups": int(novel_match[2].replace(",", "")) if novel_match else None,
-            "path": "docs/decbench/novel.md",
-        },
         "baselines": {"upstream": baseline["data_footer"], "stages": [stage_total, stage_total]},
         "architecture": architecture(repo),
     }

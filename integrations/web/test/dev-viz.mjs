@@ -15,18 +15,15 @@ assert.deepEqual(data.phases.map((p) => p.id), Array.from({length: 10}, (_, i) =
 assert.ok(data.commits.length > 100, 'full non-merge history was not exported');
 assert.ok(data.options.length > 50, 'option catalog was not exported');
 assert.ok(data.records.length > 20, 'feature records were not exported');
-assert.ok(data.triage.length > 10, 'triage records were not exported');
 assert.ok(data.baselines.upstream[0] === data.baselines.upstream[1]);
 assert.ok(data.baselines.stages[1] > 0, 'no stage assertions counted');
 assert.ok(data.baselines.stages[0] === data.baselines.stages[1]);
 assert.ok(data.options.every((o) => /^P[0-9]$/.test(o.phase) && o.line > 0));
 assert.ok(data.commits.every((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date)));
 assert.ok(data.records.some((r) => r.ged?.before > r.ged?.after));
-assert.ok(data.records.some((r) => r.novel));
 assert.equal(new Set(data.community.changes.map((c) => c.pr)).size, data.community.changes.length);
 assert.ok(data.community.changes.every((c) => c.externalPr || c.issues.length > 0));
 assert.ok(data.community.changes.every((c) => data.commits.some((commit) => commit.subject.endsWith(`(#${c.pr})`))));
-assert.ok(data.milestones.some((m) => m.date === '2026-08-08' && m.title.includes('optimized C')));
 assert.ok(data.milestones.some((m) => m.date === '2026-08-31' && m.commit === '63a124ae'));
 assert.ok(data.options.every((o) => o.source === o.source.toLowerCase()), 'option sources must be case-normalized');
 const arch = data.architecture;

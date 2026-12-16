@@ -40,7 +40,7 @@ only by dev-dependencies); doc tests off; 1,148 port-verification tests and dead
 stubs deleted; one CI test list; 615 inline `#[cfg(test)] mod {}` blocks moved to their own
 files (#1529 fixed `cargo fmt` for four of them that are also included through `#[path]`).
 
-## Benchmark (`notes/sleigh-load-bench`, real decompiler, opt-level 1)
+## Measurement (a throwaway harness over the real decompiler, opt-level 1; since removed)
 Same 20 functions of a small x86-64 ELF (`fauxware`), 3 runs each:
 
 | How                                                   | per function |
@@ -102,19 +102,8 @@ Compiling the spec is not the cost; decoding the compiled file into memory is.
   102-106 ms per load against 103-116 ms at the workspace's `opt-level = 1`. No measurable change.
 
 ### How these numbers were taken
-```sh
-cd notes/sleigh-load-bench && cargo build
-# wall time, 20 loads
-UNLACE_SPECS=$PWD/../../specs target/debug/sleigh-load-bench raw-fresh <fixture> <unlace binary> <20 addresses>
-# instruction profile of one load
-UNLACE_SPECS=$PWD/../../specs valgrind --tool=callgrind --callgrind-out-file=cg.out \
-  target/debug/sleigh-load-bench raw-fresh <fixture> <unlace binary> 0x1000
-callgrind_annotate --inclusive=yes cg.out | head -60    # inclusive
-callgrind_annotate cg.out | head -30                     # self
-callgrind_annotate --inclusive=yes --tree=caller cg.out  # who calls what
-# system calls of one load
-UNLACE_SPECS=$PWD/../../specs strace -c -f target/debug/sleigh-load-bench raw-fresh <fixture> <unlace binary> 0x1000
-```
+Wall time over 20 loads, an instruction profile of one load under callgrind, and `strace -c`
+for its system calls.
 `perf` cannot record on this machine (`perf_event_paranoid` is 2 and no CPU events open),
 so the profile is from callgrind (instruction counts, not time).
 
@@ -273,15 +262,3 @@ A process start is about 20 ms of the 57 ms per `unlace` spawn. The remaining fi
 - `verify_pdbtypes::pdbtypes_names_parameters_and_locals` fails on `main`: `rect_area`'s frame
   array `buf` is folded away, the same symptom as stage assertion INDEXEDSTOREGUARD #16. A
   decompiler-output regression, not a load-time one; not bisected.
-
-## Rerunning the benchmark
-```sh
-cd notes/sleigh-load-bench && cargo build
-UNLACE_SPECS=$PWD/../../specs target/debug/sleigh-load-bench <mode> \
-  ../../crates/unlace-analysis/tests/fixtures/fauxware <path to a built unlace binary> 0x400664 0x40071d ...
-```
-`<mode>` is `spawn`, `inproc-fresh`, `inproc-shared`, `load-only`, `raw-fresh` or `cc`. For an
-instruction profile, run one `raw-fresh` load under
-`valgrind --tool=callgrind --callgrind-out-file=cg.out` and read it with `callgrind_annotate`
-(`--inclusive=yes` for inclusive costs, `--tree=caller` for callers). Do not quote the inclusive
-cost of a recursive function (a `'2` suffix): callgrind counts it once per recursion level.

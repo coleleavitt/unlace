@@ -1743,8 +1743,6 @@ part of `returndup` itself: the merged and split forms compile to the same
 object code, and where the source did write the cascade the gate is wrong
 (`coreutils factor`, GED 0 → 12), which `option returndup off` leaves merged as
 upstream does.
-`docs/decbench/returndup-o0-measurement.md` and
-`docs/decbench/returndup-regression-triage.md` hold the corpus tables.
 
 **`orchainlive` — an operand that computes a live value is a statement.**
 With `option orchainlive on`, the replay above does not fuse a sibling whose
@@ -1787,8 +1785,8 @@ it is inert with `returndup off`.
 
 The same shape is also a source guard clause, `if (!ok) return 0; ...;
 return 0;`, which the option prints as `if (ok) { ... } return 0;`, so the binary
-cannot tell the two apart. Over a decbench sample (12 projects, 126 slices,
-`scripts.decbench.optsweep`) it moves O0 GED 31,382 → 31,219 and GED-perfect
+cannot tell the two apart. Over a decbench sample (12 projects, 126 slices)
+it moves O0 GED 31,382 → 31,219 and GED-perfect
 +56 (64 functions to a perfect match, 8 off, McNemar z = +6.6), and O2 GED
 69,032 → 69,092 with GED-perfect +1; most of the O2 cost is in tar's pax
 decoders, whose source is the one-block `if` the option prints. Because the

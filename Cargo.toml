@@ -50,7 +50,6 @@ default-members = [
     "crates/unlace-bandb-base",
     "crates/unlace-bandb-core",
     "crates/unlace-base",
-    "crates/unlace-bench",
     "crates/unlace-cli",
     "crates/unlace-console",
     "crates/unlace-ctree",

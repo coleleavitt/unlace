@@ -18,8 +18,7 @@ read as written.
 `ged` is the bipartite (Riesen-Bunke) upper bound refined by pairwise swaps,
 with ENTRY and EXIT pinned to each other; `ged_lower_bound` is
 `|dV| + |dE|`. Both count a node or an edge insertion/deletion as 1; node
-labels are ignored, so this is the structural GED decbench's metric measures, not
-its exact value (decbench builds its graphs with Joern).
+labels are ignored, so this is a purely structural GED.
 """
 from __future__ import annotations
 

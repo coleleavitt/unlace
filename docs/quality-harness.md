@@ -7,9 +7,7 @@ line tables, call sites, inlined calls, `noreturn`), decompiles the stripped twi
 `unlace decomp_all --json`, scores every function, and stores one SQLite row per
 (run, function, metric). An A/B of one option is two runs and a paired comparison.
 
-It complements the decbench campaign (`docs/decbench-loop.md`), not replaces it.
-decbench is a fixed third-party tree (Linux C, Joern GED against source, eleven
-decompilers). This harness is the corpus you can regenerate and extend. Ground truth
+This harness is a corpus you can regenerate and extend. Ground truth
 comes from the compiler, so adding an arch, a compiler, an `-O` level or a new fact
 is a manifest line or one function. Per-function rows also make "which functions did
 this pass move, and which way" a SQL query. Issue #32 is the backlog item.
@@ -106,15 +104,14 @@ Every type carries:
 
 - `spelling`, the C spelling with typedef names kept;
 - `resolved`, the same with typedefs resolved;
-- the `structscore.parse_type` record (`ptr`, `base`, `kind`, `size`);
+- the `typeshape.parse_type` record (`ptr`, `base`, `kind`, `size`);
 - `unsigned`, read from `DW_AT_encoding`;
 - for a struct or a pointer to one, `layout`: the binary layout from
-  `structscore.struct_layout` (anonymous members expanded, padding explicit).
+  `typeshape.struct_layout` (anonymous members expanded, padding explicit).
 
 `globals` maps the address of each named file-scope variable to its type
 (`DW_OP_addr` and clang's `DW_OP_addrx`). The extractor is `scripts/quality/dwarf.py`.
-It uses pyelftools only and shares its DIE helpers with
-`scripts/decbench/structscore.py`.
+It uses pyelftools only; its DIE and type helpers are `scripts/quality/typeshape.py`.
 
 ### Adding a fact
 
@@ -174,7 +171,7 @@ parameter, no source body) is absent from that card, never 0.
 | `found`, `decompiled` | higher | unlace lists the entry; the body came out without an error |
 | `proto_exact` | higher | return type, parameter count, variadic-ness and every parameter type match. A type matches at TRex 6, or at 5 when DWARF can't judge the sign. |
 | `param_count_exact`, `param_count_err`, `variadic_match` | | prototype shape |
-| `return_trex`, `param_trex` | higher | TRex prioritized type score, 0..6 (`structscore.trex_predicates`); a missing parameter scores 0 |
+| `return_trex`, `param_trex` | higher | TRex prioritized type score, 0..6 (`typeshape.trex_predicates`); a missing parameter scores 0 |
 | `local_type_f1`, `local_count_err` | | locals: multiset F1 over (pointer level, primitive class and width, or struct); count error |
 | `struct_field_f1` | higher | struct-pointer parameters: field (offset, size) F1 against the DWARF layout. Predicted layouts come from the record's `types`, so run with `--option structdefs on`. |
 | `callee_recall` | higher | share of the DWARF call-site callees the C calls, by name, `sub_<addr>` or the paired function's name |
@@ -196,8 +193,8 @@ straight-line chains are merged.
 
 `cfg_ged` is an upper bound on the edit distance: a bipartite (Riesen-Bunke)
 assignment refined by swaps, with ENTRY and EXIT pinned, and every node or edge
-insertion or deletion costing 1. It is never below `|dV| + |dE|`. It measures the
-same thing as decbench's Joern GED, but the values aren't interchangeable.
+insertion or deletion costing 1. It is never below `|dV| + |dE|`. Node labels are
+ignored: it is a structural distance only.
 
 Macros in the source are not expanded. A macro that hides control flow therefore
 shows up as a difference: compare runs, don't read the absolute value.
@@ -275,7 +272,7 @@ catalogue. Unit tests for the harness are in `scripts/tests/test_quality_harness
 
 - Only ELF ground truth for now (`dwarf.py` reads ELF). Mach-O dSYMs and PDBs are
   the next extractors, and they emit the same sidecar.
-- TRex type scores use `structscore`'s 64-bit pointer width, so on a 32-bit arch a
+- TRex type scores use `typeshape`'s 64-bit pointer width, so on a 32-bit arch a
   pointer-sized integer is compared at 8 bytes.
 - `local_type_f1` pairs locals as multisets, not by storage: it says whether the right
   *kinds* of locals came out, not which variable became which.

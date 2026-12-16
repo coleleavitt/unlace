@@ -1,6 +1,6 @@
 # decbench: the copy-shadow of an unmodified incoming parameter is emitted
 # OUTSIDE the function's entry basic block.
-#   Case: O0-e2fsprogs-e2fsck-save_output  (docs/decbench/triage/)
+#   Case: O0-e2fsprogs-e2fsck-save_output
 #
 # Source (gcc -O0 -fno-pie -fcf-protection=none -c), the guard cascade the
 # triage case reduces to:

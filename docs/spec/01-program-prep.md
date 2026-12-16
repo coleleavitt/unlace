@@ -12924,10 +12924,9 @@ functions off the A32 targets AIF's remaining justification rests on — which i
 finding, not the failure: upstream's guard assumes a function worth finding calls
 something the analyzer already knows, and on bare-metal firmware the functions only
 AIF can find are precisely the leaf helpers that call nothing. The per-image numbers
-are in the option's catalog row, and the instrument that produced them is
-`scripts/decbench/entrysweep.py` (§ the decbench loop), which scores unlace's function
-entries for a stripped image against its unstripped twin's symbol table — the
-discovery-tier measurement the GED loop cannot make.
+are in the option's catalog row. Each one scores unlace's function entries for a
+stripped image against its unstripped twin's symbol table (an entry-recall sweep over
+the decbench corpus, run before that tooling was removed).
 
 `operand_refs` (default-off, matching
 upstream's ELF-off default) shares the deferred slot for the same

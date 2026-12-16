@@ -223,7 +223,7 @@ stacks #1736 theme-swift + #1815) and re-run on the same addresses:
 ## 3. IDA-informed backlog — what is still open
 
 Sources: `unlace-ida95/findings/TRIAGE.md` (118 findings; done 53 / partial 28 / noted 26 / skipped 5 / won't-do 3 / deferred 3),
-`INTEGRATION.md`, `docs/decbench/backlog-ida.md` and `novel.md` (both are generated decbench GED tables from 2026-08-03,
+`INTEGRATION.md`, `backlog-ida.md` and `novel.md` (both were generated decbench GED tables from 2026-08-03, since removed;
 not IDA-comparison items; still the open readability backlog: 2,687 and 2,301 dedup groups). Fork PR state as of today:
 `gh pr list -R coleleavitt/unlace --author coleleavitt --state merged` = 73 merged (the whole `apple/*` wave on 11-09, the
 `fork/*` singles and `theme-perf`/`theme-gortti` on 11-20/21); `--state open` = 42 (`/home/cole/Downloads/perplexity-26.46.0/gaps/open-prs.tsv`).

@@ -4,8 +4,7 @@ WHY this module exists, and why it never does arithmetic: this repo runs several
 output-changing PRs at once and every one of them touches the same handful of hard-coded
 numbers. Round 2 shipped a wrong count because both branches made the *identical*
 `85 -> 86` edit, so git auto-merged them cleanly with no conflict and no diff to review --
-and the right answer was 87 (docs/decbench-loop.md, "Shared counters in a busy queue").
-The rule written down there is this file's whole design: **derive every shared counter from
+and the right answer was 87. The rule that came out of it is this file's whole design: **derive every shared counter from
 a fresh capture on the rebased tree, never by arithmetic.** There is deliberately no
 "base + mine + theirs" anywhere below -- every number is measured now, from phases.toml,
 from a live `unlace catalog --json`, and from the files on disk.

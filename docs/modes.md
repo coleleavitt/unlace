@@ -253,8 +253,7 @@ That is no longer true: since #137 gave it angr's const-return gate, an isolatin
 ablation over the 52,862-function optimized decbench corpus puts it at **+417
 GED-perfect functions and −7,756 aggregate GED**. **DIV-54 promoted it to a
 shipped default**, so it is no longer an `aggressive`-only pass at all — the
-preset merely keeps naming it. See
-`docs/decbench/returndup-regression-triage.md`.
+preset merely keeps naming it.
 
 ## Obfuscated code (suggested option set, not a mode)
 
@@ -371,9 +370,9 @@ especially tight latency budget.
 
 ## Measuring with modes
 
-`aggressive` and `fast` are first-class measurement levers. Run the decbench GED
-benchmark with a `unlace-aggressive` backend (or `unlace decomp_all --mode
-aggressive`) and compare against an explicit `--mode reliable` baseline to find
+`aggressive` and `fast` are first-class measurement levers. Run a corpus with
+`unlace decomp_all <binary> --mode aggressive` (or through `scripts/quality`,
+`docs/quality-harness.md`) and compare against an explicit `--mode reliable` baseline to find
 options that net-help, which then become candidate default-on flips. The omitted-mode
 `auto` policy intentionally changes
 with input size and is therefore not a stable benchmark baseline.

@@ -17,7 +17,7 @@ hand), **evidence** (a dated measurement or report behind a decision; not update
 | What CI runs | `.github/workflows/*.yml`, described in `docs/dev-setup.md` § CI | anything else |
 | Agent rules and repo policy | `CLAUDE.md` (= `AGENTS.md`) | `.claude/rules/` (local), `docs/dev-setup.md` |
 | CLI flags and JSON schemas | `unlace <cmd> --help` (the code), referenced by `docs/cli.md` | |
-| Benchmark numbers | dated machine-readable records: `docs/features/<slug>/record.json`, `docs/baseline*.json`, `docs/decbench/typecampaign/final-l/` | prose that quotes them |
+| Benchmark numbers | dated machine-readable records: `docs/features/<slug>/record.json`, `docs/baseline*.json` | prose that quotes them |
 | Crate layout and the split's decisions | `notes/crate-architecture.md` § 8 | `CLAUDE.md` table (summary) |
 | Open work | GitHub issues on coleleavitt/unlace | handoff files (none are kept in the tree) |
 | Provenance of the port | `LICENSE`, `NOTICE`, `docs/history.md` | |
@@ -30,7 +30,6 @@ hand), **evidence** (a dated measurement or report behind a decision; not update
 | `api.md` | current | the `unlace` library crate |
 | `baseline.json` | generated | parity baseline (`UNLACE_BLESS=1`) |
 | `cli.md` | current | 354 KB CLI reference; its parity section now links to dev-setup. Candidate to shrink: per-command sections repeat each command's `--help` text |
-| `decbench-loop.md` | current | decbench campaign process |
 | `dev-setup.md` | current | owner of build, gates, CI, hooks |
 | `devcontainer.md` | current | `.devcontainer/` |
 | `difffuzz.md` | current | lifter differential fuzzing |
@@ -56,9 +55,6 @@ hand), **evidence** (a dated measurement or report behind a decision; not update
 | `img/` | current | images the docs use |
 | `features/<slug>/` | evidence | one bundle per option or fix: prose, `pr_body.md`, `record.json`, repro sources (`docs/features/README.md`). Nested round dirs, verifier crates and raw dumps were removed (#1030, #1032) |
 | `re-needs/` | evidence (generated index) | RE-friction need records; `index.json`, `opportunities.json` are the pipeline's |
-| `decbench/backlog*.md`, `novel.md`, `triage-queue*.json` | generated (2026-08-03) | `scripts.decbench.mine` / `novel` output; stale snapshots, re-generate rather than edit |
-| `decbench/features*.md`, `round4-grounding.md`, `*-measurement.md`, `returndup-*.md`, `triage/` | evidence | campaign rounds (2026-08) |
-| `decbench/typecampaign/` | evidence | final report `results.md` plus `decisions.md`, `baseline.md`, `final-l/`; intermediate rounds removed (#1035) |
 
 ## notes/
 

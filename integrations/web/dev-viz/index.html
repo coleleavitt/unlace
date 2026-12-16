@@ -129,24 +129,13 @@
             <p class="eyebrow">04 / sources</p>
             <h2>Where changes come from</h2>
           </div>
-          <p>The option catalog records a source and inspiration for each option. These counts group options by their recorded source. Some also name the DecBench function that prompted the change.</p>
+          <p>The option catalog records a source and inspiration for each option. These counts group options by their recorded source.</p>
         </div>
         <div class="prov-layout">
           <div>
             <div class="prov-bars" id="prov-bars" aria-label="Option provenance counts"></div>
             <p class="fineprint">Ghidra includes both <code>ghidra</code> and <code>ghidra-upstream</code> entries. “Unlace” is the catalog’s recorded implementation source; it does not mean the idea has no prior work. These are option counts, not shares of the codebase.</p>
           </div>
-          <div class="research-counters">
-            <article><strong id="decbench-options">—</strong><span>options referencing a DecBench case</span></article>
-            <article><strong id="novel-cases">—</strong><span>benchmark cases labeled NOVEL</span></article>
-            <article><strong id="novel-features">—</strong><span>feature records from those cases</span></article>
-          </div>
-        </div>
-
-        <div class="novel-strip">
-          <div><p class="eyebrow">NOVEL benchmark cases</p><h3>Changes from cases where Unlace already scored best</h3></div>
-          <div class="novel-list" id="novel-list"></div>
-          <p class="fineprint">NOVEL labels cases where Unlace scored best or tied among the available outputs but still had structural or readability problems. It is a benchmark category, not a claim of a new invention.</p>
         </div>
 
         <div class="contributions">
@@ -191,10 +180,10 @@
           <p class="eyebrow">06 / method</p>
           <h2>How changes are tested</h2>
         </div>
-        <p>Coding agents can select problems, implement changes, and run checks. People set the direction and review results. The benchmark loop records test cases, measurements, and the reasons for a change.</p>
+        <p>Coding agents can select problems, implement changes, and run checks. People set the direction and review results. The improvement loop records test cases, measurements, and the reasons for a change.</p>
       </div>
       <ol class="loop">
-        <li><span>01</span><h3>Find</h3><p>Find functions with poor output through benchmarks, RE sessions, or issue reports.</p></li>
+        <li><span>01</span><h3>Find</h3><p>Find functions with poor output through reference comparisons, RE sessions, or issue reports.</p></li>
         <li><span>02</span><h3>Reproduce</h3><p>Check the problem on the current engine and identify its cause.</p></li>
         <li><span>03</span><h3>Implement</h3><p>Add the change to its phase. Make optional behavior configurable per run.</p></li>
         <li><span>04</span><h3>Test</h3><p>Run regression cases, workspace tests, and specification checks.</p></li>
@@ -211,11 +200,6 @@
           <h3>Unlace regression baseline</h3>
           <p>Passing assertions in Unlace’s recorded stage-test baseline. Option-gated changes include comparisons with the option disabled.</p>
         </article>
-        <article>
-          <p class="metric"><strong id="triage-count">—</strong> records</p>
-          <h3>Benchmark triage records</h3>
-          <p id="triage-summary">Repository records show what became a candidate, what an existing option covered, and what was already fixed.</p>
-        </article>
       </div>
     </section>
   </div>
@@ -227,7 +211,7 @@
     <span class="links">
       <a href="https://github.com/coleleavitt/unlace">source</a>
       <a href="https://github.com/coleleavitt/unlace/blob/main/docs/history.md">history</a>
-      <a href="https://github.com/coleleavitt/unlace/blob/main/docs/decbench-loop.md">method</a>
+      <a href="https://github.com/coleleavitt/unlace/blob/main/docs/improvement-pipeline.md">method</a>
       <a href="../decompile/">decompile</a>
     </span>
   </div>

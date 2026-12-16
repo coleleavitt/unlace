@@ -486,22 +486,16 @@ page is otherwise inert — no wasm, no network — and `compare-samples.js` is 
 adding a comparison is a data edit (its header documents the schema; every pane must be
 verbatim tool output).
 
-The samples are **mined, not chosen by hand**: `python3 -m scripts.decbench.showcase` reads
-the DecBench results tree for optimized, medium-sized functions where unlace out-scores IDA
-and no rival out-scores unlace, dumps all five panes plus the original source per candidate,
-and re-decompiles each one with the current build (`--verify`) so a shipped pane is still
-byte-for-byte what unlace prints today. Every sample carries the measured GED for the pair on
-screen (`ged:` in the sample, rendered under the dropdowns). A mined candidate is never
-shipped unread — the selection procedure, including what disqualifies a sample, is
-`docs/decbench-loop.md` → *Finding good unlace examples*.
+A candidate sample is never shipped unread: read every pane, and reject the ones that
+flatter unlace.
 
-The section shows **provenance and the measured score, and nothing else** — no captions,
+The section shows **provenance, and nothing else** — no captions,
 and a neutral dropdown label (`fn() — project binary, arch`); the reader draws their own
 conclusion from the two panes. The right pane defaults to IDA. The one display-only
 normalization is in `index.html`'s `tightenHeader`: unlace and Ghidra both print a blank line
 between a function's signature and its opening brace, and it is collapsed so the panes
 start level. It is whitespace, and only before a column-0 `{` — the committed data stays
-byte-verbatim, which is what `--verify` checks against.
+byte-verbatim.
 
 **Hosting on GitHub Pages.** `.github/workflows/pages.yml` runs this same build in CI
 (stable Rust + `wasm32-wasip1`, `binaryen` for `wasm-opt`; `build.sh` compiles the whole `.sla`

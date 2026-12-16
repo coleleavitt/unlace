@@ -187,7 +187,7 @@ def _scalar(v):
 
 
 def _front_matter(text):
-    """The docs/decbench/triage/*.md dialect that scripts/decbench/status.py already parses,
+    """The need-record dialect: a ``---`` block of flat ``key: value`` lines,
     plus inline ``[a, b]`` lists, which the need record uses for challenges/rounds/touches."""
     m = re.match(r"---\n(.*?)\n---", text, re.S)
     if not m:

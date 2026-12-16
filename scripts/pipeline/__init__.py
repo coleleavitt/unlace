@@ -14,7 +14,7 @@ The reference side is abstracted (`scripts.pipeline.reference`) so angr can late
 or replaced by reko / Binary Ninja / IDA without touching compare/sweep/worker.
 
 Config is environment-driven (see `scripts.pipeline.config`); the defaults target this
-machine's angr checkout + the installed angr 9.2.213 runtime (decbench venv).
+machine's angr checkout + the installed angr 9.2.213 runtime (the reference venv).
 """
 
 from . import config  # noqa: F401

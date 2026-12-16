@@ -6,9 +6,9 @@ keyed by its entry address. Everything is what the compiler itself wrote down:
 - prototype: return type, parameters in declaration order, variadic-ness;
 - locals: every `DW_TAG_variable` under the subprogram and its lexical blocks
   (not under inlined subroutines: those are the callee's);
-- types: a C spelling plus the `structscore.parse_type` record the TRex score
+- types: a C spelling plus the `typeshape.parse_type` record the TRex score
   reads, the DWARF signedness, and the binary layout of any struct a parameter
-  or local points to (`structscore.struct_layout`: typedefs resolved, anonymous
+  or local points to (`typeshape.struct_layout`: typedefs resolved, anonymous
   members expanded, padding explicit);
 - `noreturn` (`DW_AT_noreturn`), `inlined` (callee names of every
   `DW_TAG_inlined_subroutine`), `calls` (`DW_TAG_call_site` /
@@ -26,7 +26,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from ..decbench import structscore as ss
+from . import typeshape as ss
 
 _SUBPROGRAM = "DW_TAG_subprogram"
 _CALL_SITES = ("DW_TAG_call_site", "DW_TAG_GNU_call_site")

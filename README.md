@@ -6,7 +6,6 @@
 
 <p align="center">
   <a href="https://github.com/coleleavitt/unlace/actions/workflows/tests.yml"><img src="https://github.com/coleleavitt/unlace/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
-  <a href="https://codspeed.io/coleleavitt/unlace"><img src="https://img.shields.io/endpoint?url=https://codspeed.io/badge.json" alt="CodSpeed"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
 </p>
 
@@ -20,8 +19,6 @@ experimental are listed in [docs/status.md](docs/status.md).
 
 | Measured locally, 2026-11-22 | Unlace | IDA 9.5 |
 |---|---|---|
-| [DecBench](https://decbench.com) O2-noinline, functions with GED 0 | 36.8% | 36.6% |
-| DecBench O2-noinline, mean GED (lower is better) | 11.08 | 11.61 |
 | Type match, perfect functions on a gcc corpus | 16.9% | 12.2% |
 
 ## Install

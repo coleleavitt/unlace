@@ -38,17 +38,10 @@ function summarize(data) {
   $('stat-tests').textContent = number.format(upstream[1] + stages[1]);
   $('snapshot').innerHTML = `Repository snapshot <a href="${REPO}/commit/${data.meta.sha}">${data.meta.sha.slice(0, 8)}</a> · ${longDate.format(iso(data.meta.end))} UTC`;
   $('data-note').innerHTML = `Generated from Unlace commit <a href="${REPO}/commit/${data.meta.sha}">${data.meta.sha.slice(0, 8)}</a>. Commit attribution counts explicit <code>[AUTOMATED]</code> markers or agent co-author trailers; source churn is added plus removed Rust/C/C++ lines in non-merge commits.`;
-  $('decbench-options').textContent = number.format(data.options.filter((o) => o.decbench).length);
-  $('novel-cases').textContent = data.novelPool.cases == null ? '—' : number.format(data.novelPool.cases);
-  $('novel-features').textContent = number.format(data.records.filter((r) => r.novel).length);
   $('oracle-count').textContent = number.format(upstream[0]);
   $('oracle-total').textContent = number.format(upstream[1]);
   $('stage-count').textContent = number.format(stages[0]);
   $('stage-total').textContent = number.format(stages[1]);
-  $('triage-count').textContent = number.format(data.triage.length);
-  const statuses = Object.entries(data.triage.reduce((a, r) => ((a[r.status] ||= []).push(r), a), {}))
-    .map(([status, rows]) => `${rows.length} ${status.replaceAll('-', ' ')}`);
-  $('triage-summary').textContent = statuses.join(' · ') + '.';
 }
 
 function renderMilestones(data) {
@@ -298,7 +291,6 @@ function renderProvenance(data) {
   const ordered = [...groups].sort((a, b) => b[1] - a[1]);
   const max = ordered[0][1];
   $('prov-bars').innerHTML = ordered.map(([source, count]) => `<div class="prov-row"><span>${esc(sourceLabel(source))}</span><div class="prov-track"><div class="prov-fill" style="width:${count / max * 100}%"></div></div><strong>${count}</strong></div>`).join('');
-  $('novel-list').innerHTML = data.records.filter((r) => r.novel).map((r) => `<a href="${repoLink(r.path)}" title="Recorded source: ${esc(sourceLabel(r.source))}">${esc(title(r.slug))}</a>`).join('');
   const select = $('catalog-source');
   select.insertAdjacentHTML('beforeend', ordered.map(([source]) => `<option value="${esc(source)}">${esc(sourceLabel(source))}</option>`).join(''));
   let limit = 12;
@@ -308,7 +300,7 @@ function renderProvenance(data) {
     const query = search.value.trim().toLowerCase();
     const source = select.value;
     const filtered = data.options.filter((o) => (!source || sourceKey(o.source) === source) && (!query || [o.name,o.phase,o.source,o.inspiration,o.summary].some((v) => String(v).toLowerCase().includes(query))));
-    $('catalog-list').innerHTML = filtered.length ? filtered.slice(0, limit).map((o) => `<article class="catalog-item"><header><a href="${repoLink('crates/unlace-decomp/phases.toml', o.line)}">${esc(o.name)}</a><span class="tag">${o.phase}</span><span class="tag">${esc(sourceLabel(o.source))}</span>${o.decbench ? '<span class="tag">decbench</span>' : ''}</header><p>${esc(o.inspiration)}</p></article>`).join('') : '<p class="catalog-empty">No options match that filter.</p>';
+    $('catalog-list').innerHTML = filtered.length ? filtered.slice(0, limit).map((o) => `<article class="catalog-item"><header><a href="${repoLink('crates/unlace-decomp/phases.toml', o.line)}">${esc(o.name)}</a><span class="tag">${o.phase}</span><span class="tag">${esc(sourceLabel(o.source))}</span></header><p>${esc(o.inspiration)}</p></article>`).join('') : '<p class="catalog-empty">No options match that filter.</p>';
     more.hidden = filtered.length <= limit;
     more.textContent = `Show ${Math.min(24, filtered.length - limit)} more of ${filtered.length}`;
   }

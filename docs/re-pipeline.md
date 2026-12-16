@@ -132,10 +132,10 @@ graded by replay.
 
 ## 3. The two-arm gate
 
-The one thing this loop refuses to do is let an LLM's *narrative* reach a builder. The
-decbench campaign's measured result is the reason: **round 2's refuters overturned the filed
-diagnosis on 3 of 8 cases while the symptom stood in all 8**, and per `docs/decbench-loop.md`
-some wrong mechanisms fire, pass their witness, and ship broken output.
+The one thing this loop refuses to do is let an LLM's *narrative* reach a builder. An
+earlier triage campaign's measured result is the reason: **round 2's refuters overturned the filed
+diagnosis on 3 of 8 cases while the symptom stood in all 8**, and some wrong mechanisms fire,
+pass their witness, and ship broken output.
 
 So every observation carries two executable predicates, and a need is admitted only if, on a
 freshly built `main` at a pinned SHA:
@@ -169,8 +169,7 @@ turns out more interesting than the backlog.
 
 ## 4. The need record
 
-`docs/re-needs/<need_id>.md` — YAML front-matter plus fixed `##` sections, deliberately the
-same dialect as `docs/decbench/triage/<case-id>.md`.
+`docs/re-needs/<need_id>.md` — YAML front-matter plus fixed `##` sections.
 
 ```bash
 python3 -m scripts.repipe.cluster --round 1          # observations -> needs
@@ -430,7 +429,7 @@ REPIPE_MAX_AGENTS=7 REPIPE_ROUND_USD=150 tools/repipe/run.sh --rounds 1
 - **≥2 rejected as `already-supported`/`user-error` — if this is zero, the gate is not
   working.** With unlace's nine-subcommand surface and an eager tester, some fraction of filings
   must be user error.
-- ≥1 hypothesis overturned outside the `absence` class (the decbench prior is ~35%; zero is
+- ≥1 hypothesis overturned outside the `absence` class (the earlier campaign's prior is ~35%; zero is
   evidence the refuter is rubber-stamping).
 - ≥1 PR merged, and ≥1 acceptance probe flipped to PASS and promoted into `tests/cli/`.
 
@@ -450,7 +449,7 @@ landing on three *different* verdicts — one `admitted`, one `already-supported
 acceptance already passed), one `not-reproducible` (its probe failed). Text dedup would have
 merged all three; predicates separated them.
 
-**Three overturned hypotheses**, all in the same shape the decbench campaign found — the
+**Three overturned hypotheses**, all in the same shape the earlier triage campaign found — the
 symptom was real every time and the diagnosis was wrong:
 
 - *bogus function at `0xfe6dca9f`* — filed as a discovery heuristic misfiring. Actually

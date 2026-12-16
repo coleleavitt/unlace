@@ -162,7 +162,7 @@ fn pdata_unsupported_machine_is_not_parsed() {
 /// found nothing at all on this shape (both sections `MEM_EXECUTE`-clear,
 /// the entry in the header page), so `unlace decompile-all` answered
 /// `count: 0` on an image whose entry `unlace decompile --addr` renders in
-/// full (`docs/re-needs/whole-binary-decompilation-treats.md`).
+/// full (`tests/cli/whole-binary-decompilation-treats.json`).
 #[test]
 fn a_header_page_entry_is_discovered() {
     let bytes = fixture("pe_headercode_i386.exe");
@@ -179,7 +179,7 @@ fn a_header_page_entry_is_discovered() {
 /// non-executable is NOT exempt. There the flag is a statement about those
 /// bytes, and unlace answers it by naming the cause and the
 /// `--define-function` that overrides it, which is what
-/// `docs/re-needs/batch-silently-omits-explicitly.md` shipped.
+/// `tests/cli/batch-silently-omits-explicitly.json` shipped.
 #[test]
 fn a_data_section_entry_is_not_discovered() {
     let bytes = fixture("pe_datasection_entry_i386.exe");

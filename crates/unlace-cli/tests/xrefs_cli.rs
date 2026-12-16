@@ -107,7 +107,7 @@ fn rows(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// **The acceptance probe** (`docs/re-needs/`): the exact invocation the RE loop
+/// **The acceptance probe**: the exact invocation the RE loop
 /// recorded as the definition of done. Exit 0, valid JSON, `count > 0`, and every
 /// row carrying an `address_hex`.
 #[test]
@@ -469,7 +469,8 @@ fn the_human_surface_is_a_header_plus_tab_separated_rows() {
     );
 }
 
-/// **The `xrefs-unify-pe-import` acceptance probe** (`docs/re-needs/`), on the
+/// **The `xrefs-unify-pe-import` acceptance probe**
+/// (`tests/cli/xrefs-unify-pe-import.json`), on the
 /// vendored twin of the crackme it was recorded against.
 ///
 /// A MinGW PE reaches an import through two addresses that both carry its name —

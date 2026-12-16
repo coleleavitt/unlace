@@ -7,7 +7,7 @@
 HasNonStreamingMatMulFP64_or_SVE_PERM256, HasBF16 and HasSVE_F16F32MM records that also
 carry an SVE predicate), emitted with `.inst` in `probe.s`. `probe.txt` is LLVM's text
 for each word (`llvm-mc --disassemble -M no-aliases -mattr=+all`, whitespace collapsed),
-written by `tools/gen_aarch64_ext.py`. Built with clang/LLVM 22:
+written by `gen_aarch64_ext.py` (removed; see git history). Built with clang/LLVM 22:
 
 ```sh
 clang --target=aarch64-linux-gnu -march=armv8.6-a+sve+f64mm+i8mm+bf16 -O2 -ffreestanding \

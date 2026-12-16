@@ -1,7 +1,6 @@
 # IDA 9.5 processors and loaders vs unlace (2026-11-24)
 
-Research only, no code changes. This note extends `notes/ida-gaps.md` (open gaps) and
-`notes/ida-module-survey.md` (module survey) and covers only processors, loaders, and the
+Research only, no code changes. This note extends `notes/ida-gaps.md` (open gaps) and covers only processors, loaders, and the
 analysis tricks in the processor modules `pc.so` and `arm.so`. Topics those notes already
 close (PE Load Config, the Thumb-1 switch helpers by body, Cortex-M volatility) are not
 repeated here.
@@ -44,7 +43,7 @@ Each IDA module maps to unlace as follows:
 | **78k0, 78k0s** | NEC 78K0 / 78K0S | `78K0:LE:16:default`, `78K0S:LE:16:default` (`specs/Ghidra/Processors/78K0`); `upd78` is the uCOM-87AD (uPD78C1x), a different ISA | **done** (78K0 test row; 78K0S compiles only) |
 | **tms32055** | TMS320C55x | none (C54x only) | **missing** |
 | **tms320c1** | TMS320C1x | `TMS320C1x` (`TMS320C1x:BE:16:default`, `:LE:`) | **done** |
-| oakdsp | CEVA OakDSP | `oakdsp:LE:16:default`/`modulo`, generated from `teak` (TeakLite II) restricted to Oak's encodings (`tools/gen_oakdsp.py`) | have |
+| oakdsp | CEVA OakDSP | `oakdsp:LE:16:default`/`modulo`, generated from `teak` (TeakLite II) restricted to Oak's encodings (`gen_oakdsp.py` (removed; see git history)) | have |
 | **s390** | S/390 31-bit and z/Architecture | `s390x:BE:64` only | **partial**: no 31-bit ESA/390 |
 | script | IDA's script-defined processors | n/a | n/a |
 
@@ -118,7 +117,7 @@ DOS memory-model inference, `__vbaChkstk`/`__aFchkstk`, and the console/OS loade
 
 ## 5. Addendum: debuginfo and loader plugins (2026-11-24)
 
-Full ranked table and sources: [debuginfo-loaders.md](debuginfo-loaders.md). Loader rows here that are not in sections 2 and 3:
+Full ranked table and sources: `git show 7e494df7f3:notes/ida-gap/debuginfo-loaders.md`. Loader rows here that are not in sections 2 and 3:
 
 - **Mach-O ARM32 relocatable objects** (Thumb BR22, PAIR, SUBTRACTOR, ADDEND): missing. IDA macho `sub_1A920`, `sub_1B390`, `sub_1C760` (0x1A920, 0x1B390, 0x1C760). Only `ARM64_RELOC_BRANCH26` is applied (`crates/unlace-analysis/src/loader/reloc_apply.rs:427`).
 - **ECOFF** (MIPS): missing. IDA coff `sub_E4C0`, `sub_E6D0`, `sub_F470`. No ECOFF reader in `crates/`.

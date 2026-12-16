@@ -1,8 +1,7 @@
 # IDA gap survey: hexarm-specific (Hex-Rays ARM/AArch64)
 
 Area: what the Hex-Rays ARM/AArch64 decompiler (`hexarm.so`, IDA 9.5) does that the x86 one (`hexx64.so`) does
-not, and where unlace stands. Part of the IDA technique-gap survey (see `notes/ida-gaps.md`,
-`notes/ida-module-survey.md`).
+not, and where unlace stands. Part of the IDA technique-gap survey (see `notes/ida-gaps.md`).
 
 ## Method
 

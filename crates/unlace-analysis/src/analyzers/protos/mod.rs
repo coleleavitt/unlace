@@ -222,7 +222,7 @@ const LIBC: &[(&str, Sig)] = &[
     // this prototype the call's result is an untyped `undefined8`, so a wrapper
     // whose last act is `return setlocale(cat, NULL);` (e.g. gnulib's
     // `setlocale_null_androidfix`, a tail call at -O2) loses both the recovered
-    // return value and the `char *` type.  See docs/features/setlocale-rettype/.
+    // return value and the `char *` type (tests/stages/ghangr-setlocale-rettype.toml).
     (
         "setlocale",
         Sig {

@@ -7,7 +7,6 @@ import unittest
 from unittest import mock
 
 from scripts.atomic import atomic_text_writer
-from scripts.repipe.webui import Cache
 
 
 class AtomicWriterTests(unittest.TestCase):
@@ -100,17 +99,6 @@ class AtomicWriterTests(unittest.TestCase):
             with atomic_text_writer(self.directory / "missing" / "record.json"):
                 self.fail("opened under a missing directory")
         self.assert_no_scratch()
-
-    def test_cache_retains_its_serialization_and_best_effort_failure_policy(self):
-        cache = Cache(self.directory)
-        cache_path = self.directory / "webui-cache.json"
-        cache._write_through({"path": Path("example")})
-        previous = '{"path": "example"}'
-        self.assertEqual(cache_path.read_text(), previous)
-        with mock.patch("scripts.atomic.os.replace", side_effect=PermissionError("denied")):
-            cache._write_through({"new": True})
-        self.assertEqual(cache_path.read_text(), previous)
-        self.assertEqual(set(self.directory.iterdir()), {self.path, cache_path})
 
 
 if __name__ == "__main__":

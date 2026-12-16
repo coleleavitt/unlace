@@ -11,7 +11,7 @@ HasSME_LUTv2, HasSME_MOP4, HasSME_TMOP and the IsNonStreamingSafe forms,
 without the records also predicated on SVE2, which `aarch64_sve2` covers),
 emitted with `.inst`. `probe.txt` is LLVM's text for each word
 (`llvm-mc --disassemble -M no-aliases -mattr=+all`, whitespace collapsed),
-written by `tools/gen_aarch64_ext.py`. Built with clang/LLVM 22:
+written by `gen_aarch64_ext.py` (removed; see git history). Built with clang/LLVM 22:
 
 ```sh
 clang --target=aarch64-linux-gnu -march=armv9-a+sme2 -O2 -ffreestanding \

@@ -89,7 +89,7 @@ impl Drop for Scratch {
     }
 }
 
-/// The acceptance probe of `docs/re-needs/unpack-upx-packed-executable.md`:
+/// The acceptance probe of `tests/cli/unpack-upx-packed-executable.json`:
 /// `unlace unpack <packed>` exits 0. Everything else here is the real bar behind
 /// that -- that what it wrote is the original program.
 #[test]
@@ -251,7 +251,7 @@ fn a_block_mislabelled_as_lzma_is_refused_not_guessed_at() {
     );
 }
 
-/// `docs/re-needs/upx-lzma-compression-blocks.md`: a `--lzma` image used to exit
+/// `tests/cli/upx-lzma-compression-blocks.json`: a `--lzma` image used to exit
 /// 1 with "unsupported UPX image: compression method 14 (LZMA)". It is the same
 /// original program as `packed_fixture`, so the recovered bytes are checkable
 /// against the NRV witness's.
@@ -309,7 +309,7 @@ fn headerless_fixture() -> String {
 const HEADERLESS_RANGE: &str = "0x140002000:0x1400020ab";
 const HEADERLESS_SIZE: usize = 792;
 
-/// The acceptance probe of `docs/re-needs/headerless-lzma-payload-unpacked.md`,
+/// The acceptance probe of `tests/cli/headerless-lzma-payload-unpacked.json`,
 /// against a vendored stand-in for its 1.4 MB dataset image: the range the
 /// analyst read out of the decompiler, and a size nobody passed in.
 #[test]

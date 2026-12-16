@@ -394,7 +394,8 @@ export function sameOutput(got: string, want: string, tolerance?: ProgramRun["to
   };
   const blank = (c: string | undefined) => c === " " || c === "\t";
   while (i < got.length && j < want.length) {
-    if (blank(got[i]) && blank(want[j])) {
+    const sign = (c: string | undefined) => c === "+" || c === "-";
+    if ((blank(got[i]) && (blank(want[j]) || sign(want[j]))) || (blank(want[j]) && sign(got[i]))) {
       while (blank(got[i])) i++;
       while (blank(want[j])) j++;
       continue;

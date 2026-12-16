@@ -86,7 +86,8 @@ _PROBE: dict[tuple, str | None] = {}
 
 
 def _run(cmd: list[str], cwd: Path | None = None, timeout: int = 900) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, timeout=timeout)
+    # `input=""`: the probe compiles `-` (stdin), which never ends if the caller's stdin stays open.
+    return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, timeout=timeout, input="")
 
 
 def driver(compiler: str, arch_spec: dict) -> list[str] | None:

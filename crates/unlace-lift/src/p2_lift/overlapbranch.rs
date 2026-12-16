@@ -87,7 +87,7 @@
 use unlace_base::marshal::ElementId;
 
 /// Marshaling element `<overlapbranch>` (unlace).  ElementIds live in the 4000+
-/// range.  Do not read the high-water mark by hand — `scripts.repipe.counters
+/// range.  Do not read the high-water mark by hand — `scripts.counters
 /// --check` derives the next free id and fails on a duplicate.
 pub const ELEM_OVERLAPBRANCH: ElementId = ElementId::new("overlapbranch", 4138);
 

@@ -582,7 +582,7 @@ fn collect_entries_with_pe_mode(file: &object::File, bytes: &[u8], pe_arm: bool)
             // section the image flags non-executable is deliberately NOT exempt
             // -- there the flag IS a statement, and unlace answers it by naming the
             // cause and the `--define-function` that overrides it
-            // (`docs/re-needs/batch-silently-omits-explicitly.md`).
+            // (`tests/cli/batch-silently-omits-explicitly.json`).
             exempt = crate::loader::pe_headers::header_entry(file, bytes).map(code_address);
         }
         // Mach-O: entry (`LC_MAIN`/`LC_UNIXTHREAD`), `LC_FUNCTION_STARTS` (the

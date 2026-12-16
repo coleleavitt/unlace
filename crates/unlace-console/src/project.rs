@@ -819,7 +819,8 @@ pub fn decompile_pulled(
         if !prog.entry_bytes_mapped(&entry) && provenance == EntryProvenance::UndefinedExternal {
             sink(FuncResult {
                 code: Some(format!(
-                    "// {name}: external symbol -- no code at this address in this module\n"
+                    "// {}: external symbol -- no code at this address in this module\n",
+                    comment_text(&name)
                 )),
                 name,
                 address,
@@ -884,7 +885,8 @@ pub fn decompile_pulled(
         if header_carries_types && prog.is_import_stub(byte_address) {
             sink(FuncResult {
                 code: Some(format!(
-                    "// {name}: import stub -- jumps to the library function {name}\n"
+                    "// {0}: import stub -- jumps to the library function {0}\n",
+                    comment_text(&name)
                 )),
                 name,
                 address,
@@ -1617,6 +1619,16 @@ pub fn comment_safe(s: &str) -> String {
 
 // --- .h ------------------------------------------------------------------
 
+/// `name`, a symbol name (binary data), as text inside a `//` or `/* */`
+/// comment: a newline or `*/` in it would end the comment and turn the rest of
+/// the name into code.
+fn comment_text(name: &str) -> String {
+    name.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .replace("*/", "* /")
+}
+
 /// The include-guard macro: the file name sanitized to `[A-Z0-9_]` + `_H`
 /// (a leading digit gets a `_` prefix — a macro name can't start with one).
 pub fn sanitize_guard(file_name: &str) -> String {
@@ -1987,7 +1999,7 @@ pub fn build_header_with_names(
             "\n/* C name conflicts: the generated C does not compile until these are renamed */\n",
         );
         for conflict in conflicts {
-            let _ = writeln!(out, "/* {conflict} */");
+            let _ = writeln!(out, "/* {} */", comment_text(&conflict.to_string()));
         }
     }
     let globals = global_declarations(results, names, &[prelude, types]);
@@ -2084,13 +2096,15 @@ pub fn build_header_with_names(
             (None, None) => {
                 out.push_str(&format!(
                     "/* {} @ 0x{:x}: not defined in this project */\n",
-                    r.name, r.address
+                    comment_text(&r.name),
+                    r.address
                 ));
             }
             _ => {
                 out.push_str(&format!(
                     "/* {} @ 0x{:x}: decompile failed */\n",
-                    r.name, r.address
+                    comment_text(&r.name),
+                    r.address
                 ));
             }
         }
@@ -2253,7 +2267,7 @@ fn global_declarations(
             let _ = writeln!(
                 out,
                 "/* {} is indexed at two element types, so it is not declared: {} */",
-                name,
+                comment_text(name),
                 arrays.join(", ")
             );
             continue;
@@ -2282,7 +2296,7 @@ fn global_declarations(
                 let _ = writeln!(
                     out,
                     "/* {} is read at two types, so it is not declared: {} */",
-                    name,
+                    comment_text(name),
                     all.join(", ")
                 );
                 continue;
@@ -2295,7 +2309,9 @@ fn global_declarations(
             } else {
                 let _ = writeln!(
                     out,
-                    "/* {name} is overlapped by {other}, so it is not declared: {} */",
+                    "/* {} is overlapped by {}, so it is not declared: {} */",
+                    comment_text(name),
+                    comment_text(&other.to_string()),
                     quote(&chosen)
                 );
             }

@@ -87,8 +87,7 @@
 //! the case in the corpus), and a signed `<<` is the one otherwise-neutral
 //! operator `-fsanitize=undefined` reports.  It costs 0 declarations under `auto`
 //! and 8 under `prefer-signed` over the `fmt`/`ls`/`sort`/`du` `-O0`+`-O2` sweep,
-//! and leaves the DWARF-checkable accuracy of every value unchanged; the numbers
-//! and the alternative are in `docs/features/signedness/proposal.md`.  Because
+//! and leaves the DWARF-checkable accuracy of every value unchanged.  Because
 //! the row is a preference and not a demand, it also *carries*: the walk
 //! continues into whatever reads the shifted value, so `(v << 3) >> 2` is decided
 //! by the `>>`.
@@ -180,8 +179,6 @@
 //! the operand of arithmetic the binary wraps, and the emitted C computes what the
 //! binary computes only under `-fwrapv` at the edge of the range.  `castsign`
 //! does not extend that to the highs it admits ([`crate::castsign`]).
-//! `docs/features/signedness/analysis.md` carries the measured agreement rate
-//! against DWARF.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;

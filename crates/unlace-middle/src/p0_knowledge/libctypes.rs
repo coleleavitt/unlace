@@ -41,8 +41,7 @@
 //! Default **streams**: `opaque` for every named aggregate, plus FILE's published
 //! fields on glibc x86-64 (the stdio slots carry the stream globals). The 675
 //! datatest assertions are structurally untouched (no datatest loads a file);
-//! the evidence for the default is the corpus sweep recorded in
-//! `docs/features/libctypes/record.json`. `--option libctypes off` restores the
+//! the evidence for the default is a real-ELF corpus sweep. `--option libctypes off` restores the
 //! byte-identical `void *` tables.
 
 /// Environment variable that gates the named libc aggregate types (read by

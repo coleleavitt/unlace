@@ -604,7 +604,7 @@ Four front-ends drive one engine assembly:
   instruction view alone is a wrong answer that reads like a right one: `.rdata`
   and `__TEXT,__const` decode perfectly well into `ADD`/`OR` rows that describe
   nothing in the program, which is what sent two RE-loop testers to `xxd` and
-  `objdump -s` (`docs/re-needs/cli-mode-read-raw.md`).
+  `objdump -s` (`tests/cli/cli-mode-read-raw.json`).
 
   (unlace) **The byte view says which of its bytes are the file's** (GH #1379).
   It lists the load image, the bytes the decompiler and the browser's Data tab
@@ -676,7 +676,7 @@ Four front-ends drive one engine assembly:
   budget; the note on what `--follow` re-anchored counts only targets it actually
   started a row at that the straight line walked over. It is off by default
   because it costs a second walk and the straight line is the right answer for
-  compiler output (`docs/re-needs/linear-disassembly-silently-skips.md`).
+  compiler output (`tests/cli/linear-disassembly-silently-skips.json`).
 
   (unlace) **A window the caller bounded is answered without the discovery walk.**
   `--count`, `--bytes` and an explicit `start-end` range each bound the listing on
@@ -695,13 +695,13 @@ Four front-ends drive one engine assembly:
   address only it knows, a bare address in a data section — reloads with the full
   bundle and answers exactly as it did before, which is what keeps `unlace
   disassemble sub_1190` from becoming the "no function matches" regression
-  `docs/re-needs/analysis-generated-function-name.md` records. A listing whose
+  `tests/cli/analysis-generated-function-name.json` records. A listing whose
   length is the function extent is never bounded by the caller, so it always takes
   the full walk. The motive is that the walk is priced by the image, not by the
   request: `--mode auto` selects `fast` from 2 MiB up, whose retained
   `fast_funcdisc` pass decodes every executable byte, and on a 9.4 MB PE that is
   99.4% `.text` printing 40 instructions cost 20.1 s
-  (`docs/re-needs/disassembling-40-instructions-takes.md`).
+  (`tests/cli/disassembling-40-instructions-takes.json`).
 - **`unlace_ghidra`** (`crates/unlace-ghidra/src/bin/unlace_ghidra.rs`) —
   the ghidra-mode process front-end: the stock Ghidra GUI spawns it as its
   decompiler core and talks the burst-framed stdin/stdout protocol
@@ -2462,7 +2462,7 @@ both surfaces (`load_program` before `commit_pending_analysis`; the script's
 image slot before `read symbols`). It is the one fact a loader cannot derive at
 all — a packer's plaintext exists only once the packer has run — and the recorded
 workaround was patching a copy of the executable with an external script
-(`docs/re-needs/byte-overlay-assertion-recovered.md`). The overlay lives in the
+(`tests/cli/byte-overlay-assertion-recovered.json`). The overlay lives in the
 load image and nothing is written to disk. Two limits follow from where it lands
 and are reported rather than papered over: an address no loaded segment maps is
 REJECTED naming the span, since inventing backing store would decompile a program
@@ -2762,7 +2762,7 @@ body provenance; the implicit symbol cannot turn an IAT word into code. The
 symbol is the SELECTION's alone: an operand naming some other address that starts
 no function is still
 rejected, which is the only signal an agent gets that a directive is inert
-(`docs/re-needs/prototype-assertion-rejects-explicit.md`). Installing the symbol
+(`tests/cli/prototype-assertion-rejects-explicit.json`). Installing the symbol
 preserves why that address exists — an import's synthetic address stays an
 `UndefinedExternal`, so an addressed import keeps answering with its
 external-symbol note rather than `not mapped in this input` — and folds the
@@ -3177,8 +3177,8 @@ aware: a partial write to SP invalidates ESP-derived values and store facts.
 An unknown pointer store clears remembered store facts; an unsupported
 `CALLOTHER` clears all remembered provenance. Both the
 ported console command and the in-process seed run it, so the script and
-`--json` surfaces render the same C. Measured on the round-9 witness (`docs/re-needs/
-flow-call-override-retain.md`): one directive against a 22-link body, which went
+`--json` surfaces render the same C. Measured on the round-9 witness
+(`tests/cli/flow-call-override-retain.json`): one directive against a 22-link body, which went
 from `LoadLibraryA(s_40151e);` to the whole self-unpacking sequence.
 
 The same bounded walk recognizes a chain reached from the function entry

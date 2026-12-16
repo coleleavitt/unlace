@@ -7,7 +7,7 @@
 //! VMA and [`ConsoleProgram::function_entries_canonical`] yields one record per
 //! entry address. Nothing in that model carries a body, so an inventory record
 //! had no extent at all and a caller could not tell a PLT thunk from `main`
-//! without decompiling the whole binary (`docs/re-needs/functions-json-size.md`).
+//! without decompiling the whole binary (`tests/cli/functions-json-size.json`).
 //!
 //! This module supplies the extent as the **address-contiguous clip**
 //! `[entry, min(next_entry, end_of_containing_code_section))` — the same
@@ -35,7 +35,7 @@
 //! carrying none — a sectionless ELF, or one whose section headers are corrupt
 //! enough that the loader continues from the program headers — publishes no CODE
 //! span anywhere, so *every* entry took the sentinel and the whole binary
-//! reported `0` (`docs/re-needs/zero-function-sizes-make.md`: size-based triage
+//! reported `0` (`tests/cli/zero-function-sizes-make.json`: size-based triage
 //! then discards all of it, `--min-size 1` answering count 0 of total 12 with no
 //! error). When the section table yields no CODE span at all, [`spans`] clips
 //! against the executable load segments instead — coarser, but the same kind of

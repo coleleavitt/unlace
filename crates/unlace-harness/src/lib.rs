@@ -19,8 +19,8 @@
 //! - [`corpus`]: the corpus driver around `liftdiff` — the pinned case table, the
 //!   `XmlArchitecture` bootstrap, the Rust-side extractor (`FlowInfo` followFlow +
 //!   the basic-block builder to the same B2 boundary the C++ snapshot represents),
-//!   and the `run_self_test()` aggregate used by BOTH the `tests/lift_diff.rs`
-//!   integration test and the `unlace-lift-diff` self-test binary.
+//!   and the `run_self_test()` aggregate the `tests/lift_diff.rs` integration
+//!   test runs.
 //! - [`unittest`]: C++ `test.cc`/`test.hh` — the `UnitTest`/`UnitTestSuite`
 //!   framework and the byte-faithful `N/M tests passed.` summary the Python
 //!   harness parses off **stderr**, plus `add_exit_code`.

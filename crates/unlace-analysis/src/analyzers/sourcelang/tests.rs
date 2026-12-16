@@ -33,6 +33,9 @@ fn comment_rust_vs_gcc_vs_clang() {
     assert!(!comment_names_clang(
         b"error: clang version 18.0.0 or newer required\0".as_slice()
     ));
+    assert!(!comment_names_clang(
+        b"error: clang version 18.0.0 (unsupported)\0".as_slice()
+    ));
 
     // empty / no-comment is not Rust.
     assert!(!comment_indicates_rust(b""));

@@ -455,7 +455,7 @@ fn explicit_mixed_path_output_contracts_remain_authoritative() {
     }
 }
 
-/// Synthetic ARM VFP returns from docs/features/armfloatreturn/fixtures/constants.c.
+/// Synthetic ARM VFP returns of float and double constants.
 fn constant_returns() -> Vec<u8> {
     let mut obj = Object::new(BinaryFormat::Elf, Architecture::Arm, Endianness::Little);
     let section = obj.add_section(Vec::new(), b".text".to_vec(), SectionKind::Text);

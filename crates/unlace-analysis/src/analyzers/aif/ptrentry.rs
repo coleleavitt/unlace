@@ -71,7 +71,7 @@
 //! entries** (1,796 vs 1,992). The switch tables it was meant to catch are runs
 //! themselves, so a run test cannot separate them; the lone in-`.text` pointers it
 //! rejects are ordinary `ldr rN,=func` literal-pool constants. It is therefore not
-//! part of the shipped predicate — see `docs/features/ptrentry/analysis.md` §3.
+//! part of the shipped predicate.
 //!
 //! # Terminating-routine validity replaces the length floor
 //!

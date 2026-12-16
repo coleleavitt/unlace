@@ -566,7 +566,7 @@ fn body_text_is_not_a_failure() {
 /// brace-matched shell behind, so a text-surface caller that reads only stdout
 /// cannot tell it from a genuinely empty function -- and this surface used to
 /// answer it with exit 0 and an empty stderr while `--json`, driving the same
-/// engine in process, exited 1 (`docs/re-needs/rejected-flow-override-exits.md`).
+/// engine in process, exited 1 (`tests/cli/rejected-flow-override-exits.json`).
 #[test]
 fn finds_a_raised_decompile_abort() {
     let out = "[decomp]> decompile\nClearing old decompilation\nDecompiling sub_100054\n\

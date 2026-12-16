@@ -27,7 +27,8 @@ Where it came from
   https://crackmes.one/crackme/5ab77f5d33c5d40ad448c6f6),
   `bin/Imagination.zip.__x/Imagination.exe`, byte-identical. That is the binary
   on which a tester found the pixel reader using undeclared stack objects and
-  filed docs/re-needs/pixel-reader-uses-undefined.md.
+  filed the RE-loop need
+  pixel-reader-uses-undefined, whose regression probe is tests/cli/pixel-reader-uses-undefined.json.
 
   sha256 78d28ec6d13b9c1634101e86b2042ed61560db31ba63705adfb2b75f5757b7b4
   It is a third-party crackme, included unmodified as test data only.

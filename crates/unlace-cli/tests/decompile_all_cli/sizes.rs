@@ -99,7 +99,7 @@ fn functions_and_decompile_all_agree_on_size() {
 /// (DIV-120) A function past the instruction budget reports the body unlace DID
 /// decode, not nothing.  `--option maxinstruction 5` puts `fauxware`'s `main` in
 /// the state the 1.8M-instruction obfuscated checker of
-/// `docs/re-needs/checker-exceeds-instruction-ceiling.md` is in by default: the
+/// `tests/cli/checker-exceeds-instruction-ceiling.json` is in by default: the
 /// decompiling surfaces clear `error_toomanyinstructions`, so the overrun
 /// truncates the flow under a warning header that names the knob instead of
 /// failing the function with `code: null`.  Naming the option explicitly still

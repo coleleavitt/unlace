@@ -403,14 +403,14 @@ GFX9.4, GCN 1-4 and GFX12 images still need an explicit `--target`.
 header cannot tell an AVR-Dx part from an Xmega. They share `avr8xt.sla`: I/O at data address 0,
 so `in`/`out` and `lds`/`sts` reach the same bytes; R0-R31 outside the data space; and a
 16-bit PC. Each series has its own pspec, `avr8dx_<series>.pspec`, which
-`tools/gen_avr_dx_pspec.py` writes from Microchip's Apache-2.0 AVR-Dx device pack. The pspec
+`gen_avr_dx_pspec.py` (removed; see git history) writes from Microchip's Apache-2.0 AVR-Dx device pack. The pspec
 labels every data-space register `<instance>_<register>` (`PORTA_DIR`, `TCA0_CNT`), so a
 peripheral access prints by name, not as `dat_400`.
 
 (unlace) The MSP430 families have their own languages, chosen with `--target` (an MSP430 ELF does
 not name its device): `TI_MSP430:LE:16:f1xx`, `f2xx`, `g2xx`, `f4xx` and `i2xx` on `TI_MSP430.sla`, and
 `TI_MSP430X:LE:32:f5xx`, `f6xx`, `fr2xx` (with FR4xx), `fr5xx` and `fr6xx` on `TI_MSP430X.sla`. Each
-has a pspec, `TI_MSP430_<family>.pspec`, which `tools/gen_msp430_pspec.py` writes from TI's BSD-3
+has a pspec, `TI_MSP430_<family>.pspec`, which `gen_msp430_pspec.py` (removed; see git history) writes from TI's BSD-3
 MSP430 GCC support files (the `<device>_symbols.ld` of every device). An address is labelled with
 the name every device of the family gives it, the spelling most of them use, and left unlabelled
 where the devices disagree (LCD_B against LCD_C, Timer_A against Timer_B); the legacy first-timer
@@ -422,7 +422,7 @@ pspec.
 (unlace) The TMS320C28x device families have their own languages, `tms320c28:LE:32:<family>` (f2802x,
 f2802x0, f2803x, f2805x, f2806x, f2807x, f2823x, f2833x, f2837xd, f2837xs, f2838x, f28002x, f28003x,
 f28004x, f280013x, f280015x, f28e12x, f28p55x, f28p551x, f28p65x), chosen with `--target`, on
-`tms320c28.sla`. Each has a pspec, `tms320c28_<family>.pspec`, which `tools/gen_c28_pspec.py` writes
+`tms320c28.sla`. Each has a pspec, `tms320c28_<family>.pspec`, which `gen_c28_pspec.py` (removed; see git history) writes
 from TI C2000Ware's BSD-3 device support headers: each peripheral instance is a variable of a register
 structure (`volatile struct ADC_REGS AdcaRegs;`) that the family's linker command file places
 (CPU1's on a dual-core part), so every register is labelled `<instance>_<register>`
@@ -431,7 +431,7 @@ each instance's frame is volatile. Lines under `#if` are kept as a CPU1 build co
 
 (unlace) The PIC18F Q-series families have their own languages, `PIC-18:LE:24:Q10`, `Q20`, `Q24`,
 `Q35`, `Q40`, `Q41`, `Q43`, `Q83` and `Q84`, chosen with `--target`. Each family has a pspec,
-`pic18q_<family>.pspec`, which `tools/gen_pic18q_pspec.py` writes from Microchip's Apache-2.0
+`pic18q_<family>.pspec`, which `gen_pic18q_pspec.py` (removed; see git history) writes from Microchip's Apache-2.0
 PIC18F-Q device pack. It labels every SFR except the core registers, which SLEIGH already names.
 Q10 has the classic core and runs on `pic18.sla`. The other families have the K42/Q core and run on
 `pic18q.sla`, which `pic18.sinc` builds with `SFR_PAGE` 0x4 and `ACCESS_LOW` 0x500. On that core:
@@ -3098,7 +3098,7 @@ funcsym stream:
   resolver-address map — so a tail `jmp` to a glibc math/mem/str dispatcher's stub
   is recovered as a `tailcalljump` to a discovered function instead of flowing into
   the stub and rendering `(*dat_...)(...)`; the FP-return-type recovery it unblocks
-  is a Ghidra-divergent follow-up (`docs/features/ifuncfpret/proposal.md`).
+  is a Ghidra-divergent follow-up.
   Two ABIs need special handling: PowerPC (ELFv2 `.plt` is a NOBITS data table, not
   decodable code; PPC32 uses its own secure-PLT stub shape), and **MIPS**, which
   has no PLT and no jump-slot relocations at all — its resolver walks the
@@ -5034,7 +5034,7 @@ moves.
   names: of its 147 entries, 128 name their parameters
   (`ReadFile(hFile, lpBuffer, nNumberOfBytesToRead, lpNumberOfBytesRead,
   lpOverlapped)`) and 37 the result, read from the mingw-w64 8.0.0 declarations, which carry the
-  SDK's names, by `docs/features/libcnames/gen_win32_names.py`; mingw-w64
+  SDK's names; mingw-w64
   leaves the OLE Automation `BSTR` family unnamed, and those six take the names
   the SDK documentation gives them. A result is named only where it is one kind
   of thing and the SDK names that thing as another entry point's parameter:
@@ -5316,8 +5316,7 @@ moves.
 
   Every offset, width and alignment in those tables was measured against the
   installed headers with `offsetof`/`sizeof`/`_Alignof`, not restated from
-  memory; the program and its output are recorded in
-  `docs/features/libctypes/glibc.md`.
+  memory.
 
   A name the operator declares by hand (`--define-function 0x…=fopen`) arrives
   long after load, with the image out of reach, so it cannot re-run that target
@@ -5353,11 +5352,11 @@ moves.
   to reach for when a pointee name is in question; the cost the default carries
   is in the whole-binary project export, whose `.c` reads fields out of a shell its
   `.h` declares incomplete (the `.h` is unaffected). `glibc` is measured the same
-  way against `opaque`, and its own sweep is in `docs/features/libctypes/glibc.md`:
+  way against `opaque`:
   across twenty-six whole binaries it turns 792 `field_0x<hex>` accesses into 28
   and 2,946 piece reads into 2,429, and moves the stack declaration count by 10
-  in 14,487. Four things that sweep is NOT evidence for are recorded there with
-  their counterexamples. The functional `PTRSUB(` form is **not** absent under
+  in 14,487. Four things that sweep is NOT evidence for, with their
+  counterexamples, follow. The functional `PTRSUB(` form is **not** absent under
   `glibc`: giving `FILE` a member at offset 0 makes a `PTRSUB(p,0)` matching where
   the fieldless shell let `RulePtrsubUndo` remove it, and the printer falls back
   to the functional spelling rather than `&p->_flags` — two sites in one libselinux
@@ -9027,7 +9026,7 @@ both
   the call is not printed as reachable.
   The concurrency runtime's entry points come from a second, generated table
   (`swiftconcurrency.rs`, from the Swift project's
-  `swift/Runtime/Concurrency.h` by `tools/gen_swift_concurrency.py`, 64-bit
+  `swift/Runtime/Concurrency.h` by `gen_swift_concurrency.py` (removed; see git history), 64-bit
   images only): the plain ones join these prototypes, and the `swiftasync`
   ones, which take the caller's context in the `swiftasync` register, are
   carried as facts the `swiftcall` commit binds (§4, *Swift*).
@@ -9762,7 +9761,7 @@ both
   is that compiler's runtime (libgcc, libstdc++; compiler-rt, libc++) (`analyzers/flirt/cruntime.rs`).
   The order does not change the arbitration, which scores candidates rather than taking the first. When
   signature files were given and none is that runtime, the pass reports the compiler and its release on stderr.
-  `tools/flirt_crt_packs.sh` builds the glibc and libgcc packs from the host's `libc.a` and `libgcc.a` into
+  `flirt_crt_packs.sh` (removed; see git history) builds the glibc and libgcc packs from the host's `libc.a` and `libgcc.a` into
   `$XDG_CACHE_HOME/unlace/flirt` (not committed). Their header library names carry the release (`glibc-2.43`, `libgcc-15.3.0`).
   A signature header records a release only in its library name (`libgcc 15.2.0`); when it does, a family file
   built for another release is reported on stderr too, and a file without one is not. Whether the packs IDA ships name a release is not measured.
@@ -9994,7 +9993,7 @@ both
   placeholders, give way to a name the image's own metadata states, and take the
   built-in libc prototype (`apply_renamed_library_facts`) or the type library's
   (`names_beyond_imports`). The table is `syscalltables.rs (LINUX_X86_64)`,
-  generated by `tools/gen_syscall_tables.py` from the kernel's
+  generated by `gen_syscall_tables.py` (removed; see git history) from the kernel's
   `arch/x86/entry/syscalls/syscall_64.tbl`, its argument counts from the i386
   table by name and else from the entry point's declaration in
   `include/linux/syscalls.h`.
@@ -10232,15 +10231,27 @@ both
   named general-register parameters, and `fp_offset`, 48 plus sixteen times
   the number of named vector-register parameters (ABI 3.5.7): clang as one
   eight-byte constant (`movabs $0x3000000010,%rax; mov %rax,(%rsp)`), gcc as
-  two four-byte words beside each other. Every function of the image the pass
-  admits ran it. When the count names general slots after the format, the
+  two four-byte words beside each other. gcc's two words count only as one
+  `va_list`'s: at adjacent offsets off the same base register, at most eight
+  instructions apart, with no call, jump or return between them and nothing
+  between them writing the base register or storing over either word; and a
+  `gp_offset` of 0 is no format function's, which names its format.
+  The entry check only requires an `AL` read; it does not prove the function
+  ran `va_start`, and the pair search may find no pair even for an admitted
+  function. When the count names general slots after the format, the
   conversions follow them, and each such slot is an untyped word, as wide as
   the site's block last wrote it, unless the callee writes all of its register
   before reading any of it on the straight-line path from its entry
   (`fmtvastart.rs (written_before_read)`): the incoming value is dead there
   and the slot is no argument of the call, so it is left out of the site's
   list with its storage reserved (`PrototypePieces::input_storage`), and the
-  call prints as the source wrote it. glibc's clang fortify path replaces
+  call prints as the source wrote it. The walk tracks the register byte by
+  byte, so x86-64's `mov %edi,%esi` (a write of `esi` and its zero extension
+  into `rsi`) writes all of `rsi`; a same-register `xor` or `sub` reads
+  nothing; and a write after a branch inside the instruction's own p-code (a
+  `cmov`) may not happen and kills nothing. A `gp_offset` of 48 names all six
+  general registers and says nothing of named stack parameters after them, so
+  where the conversions start is unknown and the callee's sites are not typed. glibc's clang fortify path replaces
   `printf` with the static wrapper `_ZL6printfPKcU17pass_object_size1z`,
   `printf(const char *fmt pass_object_size(1), ...)`, whose hidden
   object-size parameter takes `rsi`, and `mov %rdi,%rsi` overwrites it before
@@ -10252,9 +10263,12 @@ both
   slot as a word, the caller's own incoming `rsi` became the argument and
   `main` a function of two parameters. A body with no such pair, or with two
   that disagree, states nothing and the format stays the last named
-  parameter. Named vector-register parameters are not placed: a `double`
-  named before the format still has the format's floating conversions
-  assigned from `xmm0`.
+  parameter. On x86-64 System V the pass uses only the named general-register
+  count from `va_start` to place conversions; it does not account for named
+  vector-register or stack parameters
+  (`analyzers/formatstring/fmtvastart.rs (named_general_slots)`), so a
+  `double` named before the format still has the format's floating
+  conversions assigned from `xmm0`.
 
   A parked override is consumed at flow time, so a function that has one never
   adopts IR that was followed before the park.
@@ -15761,7 +15775,7 @@ wraps) as for a raw image, and names the IRQ handlers a raw image's vector
 table found from the interrupts. A leading XML declaration is dropped before
 the reader sees it (the vendors' files declare `standalone="no"`, which the
 unlace XML grammar does not take). `svd.rs (bundled)` reads a device from
-`svd_devices.br`, the descriptions `tools/gen_svd_bundle.py` cuts from the
+`svd_devices.br`, the descriptions `gen_svd_bundle.py` (removed; see git history) cuts from the
 vendors' device packs down to what `parse` reads and stores as one Brotli
 stream (180 devices, 77 KiB); `--svd` takes a bundled name when no file of
 that name exists, the bundled name equal to the argument or else the longest

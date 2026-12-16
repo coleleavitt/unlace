@@ -384,7 +384,7 @@ try {
   await page.waitFor(`document.getElementById('crumbname').textContent === 'pasted.elf' && document.getElementById('vname').textContent === 'main'`, { what: 'Ctrl+V base64 opened', timeout: 60000 });
   await noExceptions('base64 text opens a program from Paste base64 and from Ctrl+V; a stray word only warns');
 
-  for (const path of ['/', '/dev-viz/']) {
+  for (const path of ['/']) {
     const html = await (await fetch(`${server.base}${path}`)).text();
     assert.ok(/href="\.\.?\/decompile\/"/.test(html), `${path} links to /decompile/`);
   }

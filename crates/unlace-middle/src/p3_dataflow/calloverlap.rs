@@ -48,8 +48,10 @@ use unlace_base::types::int4;
 /// `option calloverlap off` — both overlap guards stay inert.
 pub const LEVEL_OFF: int4 = 0;
 
-/// `option calloverlap auto` (the default) — both guards, but only for a narrow
-/// scalar ABI slot inside a wide register on a truncated-address target.
+/// `option calloverlap auto` (the default) — both guards for a narrow general
+/// ABI slot inside a wide register on a truncated-address target, and the
+/// input guard for a floating-point slot at the low end of a wider register on
+/// any target (x86-64's `XMM0_Qa` in an `XMM0` that `movq` wrote whole).
 pub const LEVEL_AUTO: int4 = 1;
 
 /// `option calloverlap in` — the input guard (`guardCallOverlappingInput`) for
@@ -206,9 +208,36 @@ pub fn auto_register(
                     .get_default_data_space()
                     .is_some_and(|s| s.is_truncated() && s.get_addr_size() == 4)
         }
-        type_class::TYPECLASS_FLOAT => !output,
+        type_class::TYPECLASS_FLOAT => !output && !joined_over(list, addr, size),
         _ => false,
     }
+}
+
+/// Does a `join` entry of `list` take a piece of `[addr, addr+size)`? Its
+/// storage is in the join space, so `contained_by` never sees it, and a float
+/// slot under such a pair is not the register's one slot.
+fn joined_over(
+    list: &crate::fspec::ParamListStandard,
+    addr: &unlace_base::address::Address,
+    size: int4,
+) -> bool {
+    let Some(space) = addr.get_space() else {
+        return false;
+    };
+    let (lo, hi) = (addr.get_offset(), addr.get_offset() + size as u64);
+    list.get_entry()
+        .iter()
+        .filter_map(|e| e.get_join_record())
+        .any(|j| {
+            (0..j.num_pieces()).any(|i| {
+                let p = j.get_piece(i);
+                p.space
+                    .as_ref()
+                    .is_some_and(|s| s.get_index() == space.get_index())
+                    && p.offset < hi
+                    && lo < p.offset + p.size as u64
+            })
+        })
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).

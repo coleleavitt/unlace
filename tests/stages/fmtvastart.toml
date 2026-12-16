@@ -27,6 +27,9 @@
 # of the argument list, with its storage reserved, and prints the call as the
 # source wrote it. Declaring it as a word made the caller's own incoming rsi
 # an argument, and `main` a function of two parameters.
+#
+# Pass 1 runs with `option formatcallees off` and pins that output; pass 2 runs
+# the default.
 
 [image]
 arch = 'x86:LE:64:default:gcc'
@@ -42,6 +45,14 @@ hex = 'c3'
 
 [script]
 commands = [
+    'clear architecture',
+    'load file crates/unlace-analysis/tests/fixtures/fortify_printf_clang_O2',
+    'option listing on',
+    'option formatcallees off',
+    'read symbols',
+    'load function main',
+    'decompile',
+    'print C',
     'clear architecture',
     'load file crates/unlace-analysis/tests/fixtures/fortify_printf_clang_O2',
     'option listing on',
@@ -66,3 +77,13 @@ literal = 'printf("none:%d %ld\n",0xd,score(v2));'
 name = 'FMTVASTART #3: main keeps its one parameter, the argc it builds the record from'
 count = 1
 regex = 'main\((int4|int8|long) a0\)'
+
+[[match]]
+name = "FMTVASTART #4: off, no override types the site: the caller's own rsi travels in the hidden slot"
+count = 1
+literal = 'printf("score:%d %ld\n",a1,0xc,score(&v1));'
+
+[[match]]
+name = 'FMTVASTART #5: off, main takes the rsi it hands the wrapper as a second parameter'
+count = 1
+literal = 'main(int8 a0,unsigned long a1)'

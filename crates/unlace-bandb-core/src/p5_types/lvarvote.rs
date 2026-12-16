@@ -16,7 +16,9 @@
 //!
 //! With the option on, `weighted_pick` runs over the same votes the fold sees. It
 //! returns `None` when every vote is `type_order`-equal, so a local whose uses agree
-//! keeps the fold's type exactly. The original ballot's `not_pointer` evidence hint is
+//! keeps the fold's type exactly. Where `vectorvote` applies, a vector type the fold
+//! picked also stands against a winning placeholder array of its size
+//! (`vectorvote::vote_replaces`). The original ballot's `not_pointer` evidence hint is
 //! not carried here (it is derived from the uses, not from the votes), so a pointer
 //! vote wins whenever one competes, and the signedness majority is taken over the
 //! same-width integer votes alone.

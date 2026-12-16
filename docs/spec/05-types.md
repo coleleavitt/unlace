@@ -557,7 +557,10 @@ Varnode (its output type) and one per op that reads it (its `input_type_local`).
 (`crates/unlace-bandb-core/src/p5_types/lvarvote.rs`) groups equal votes and ranks the groups: an
 unknown type loses to a known one; then the group the most votes support (a vote supports the groups it
 converts to without loss, so two integers of one width support each other); then the group's own vote
-count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged. The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
+count; then the first vote seen. The winner seeds the local's type and propagation runs unchanged, except
+where the `vectorvote` rule applies (`ctypes`): a vector type the fold picked (`__m128d`) stands against
+a winning placeholder array of its size (`undefined1[16]`), which no 16-byte LOAD's vote makes a type the
+value has (`crates/unlace-bandb-core/src/p5_types/vectorvote.rs (vote_replaces)`). The original ballot's pointer-first preference is ported: when a pointer group competes in the best-penalty
 class, only pointer groups stay in the ballot. Its `not_pointer` evidence hint is not carried (it comes from the
 uses, not the votes), so any competing pointer vote wins. The signed/unsigned majority is ported too: an integer
 winner takes the signedness most same-width integer votes state, and a tie keeps the winner's own type.
@@ -872,8 +875,7 @@ does. The signedness can also move the *other* way as a knock-on — a correct
 `char *` arriving as `unsigned char *`: on dash at `-O0`, 13 lines in seven
 functions and four signatures go that way, two of those bodies losing a
 character literal, against 23 lines that move forward and four `strcmp` casts
-that disappear. `docs/features/charptr/` carries the census, the per-function
-moves and that corpus classification.
+that disappear.
 
 **A pointer used only as an array (`elemptr`).** `charptr` names a pointee from
 what the program *passes*; the commonest evidence of an element type is simpler
@@ -1178,8 +1180,7 @@ knock-on the rule cannot see from one function: a callee parameter it now declar
 conversion, and a constant a caller uses at one pointee type while a callee
 declares another keeps `globalref`'s two-type cast; and an integer computed
 through a pointer it typed (`lim + (-beg - k)`) prints as pointer arithmetic
-until a pointer difference is recognised. `docs/features/elemptr/` carries the
-census, the functions with more casts and the whole-corpus classification.
+until a pointer difference is recognised.
 
 **The truth-valued byte (`boolbyte`).** `TYPE_BOOL` only ever enters the
 lattice as an op's *output*: every `booloutput` opcode's `get_output_local` is
@@ -1313,8 +1314,7 @@ reaches the printer.
 The option is on by default. With the default flipped none of the 675 datatest
 assertions moves and the stage corpus is PARITY OK; over the decbench type
 sweep the flip moves functions onto a perfect `type_match` and none off it,
-with no function scored worse (the measurement is in
-`docs/features/boolbyte/record.json`, `default_on_flip`). What the default costs is
+with no function scored worse. What the default costs is
 the name surface described in the last bullets but one: the functions whose
 merge moves renumber their remaining `vN` locals, so a `--assert type vN` or
 `--assert name vN` written against an older run can address a different
@@ -2305,10 +2305,10 @@ printed none. That is the price of the right type. The same holds when the prove
 pointee is only a guess: `mergelines_node` at `-O0` proves `lo` a pointer to 8-byte
 words, the locals it is read into stay `long`, and each read pays a cast. Over the
 45 castbench binaries it removes 134 casts in 53 of the 4,815 functions unlace and
-IDA both emit and adds 35 in 14 (`docs/features/fieldtype/record.json`). It stays off
+IDA both emit and adds 35 in 14. It stays off
 because of the ledger below: a reader shares a record only on exact field-type
 agreement, so a field one reader re-types moves which record another reader is
-answered with (`docs/features/fieldtype/default-on-evaluation.md`).
+answered with.
 `tests/stages/fieldtype.toml` pins both passes, including the index and the
 merged number as controls, and the compiled round trip in `decompile_all_cli/`
 checks the printed C computes what the binary does.
@@ -2439,8 +2439,8 @@ itself is unchanged, and with the option off it misorders the same reader on raw
 offsets: `*(uint4 *)((int8)a0 + 7)` also prints after `*(char *)&a0[2] = ...`.
 
 The rules were drawn from builds scored against DWARF
-(`docs/features/structsynth/dedup_heldout.py`, which scores claimed fields with
-the measure of `layoutscore.py` and lists every set). The growth bounds come from
+(a held-out dedup score: each claimed field is scored against the DWARF layout of
+the record it lands in, per set). The growth bounds come from
 `fmt`, `ls`, `sort` and `du`. The pointer rule comes from 17 independently picked
 builds and was checked on 22 more. The table and integer rules come from 28
 builds a reviewer picked, mostly outside coreutils, and were checked on 26 chosen
@@ -2515,10 +2515,10 @@ case, not the exception. Measured against DWARF over the eight layout builds
 (`fmt`, `ls`, `sort` and `du` at -O0 and -O2: 835 pointer-to-struct parameters
 and 9,443 fields), 23 of the 77 ground-truth records unlace types at all are given
 more than one `struct_N`, while the opposite error -- one `struct_N` standing for
-two different records -- is 1 of 136. The census behind those numbers, and the
-two ceilings it establishes (the reading function itself dereferences 1,469 of
+two different records -- is 1 of 136. The census behind those numbers also
+establishes two ceilings: the reading function itself dereferences 1,469 of
 the 9,443 fields; every function taking a pointer to the same record dereferences
-5,922 between them), is `docs/features/structmerge/recall.md`.
+5,922 between them.
 
 [`structmerge`](../options.md) (`off|siblings`, default `off`) spends the second
 number. When nothing held answers a freshly measured layout, the lookup looks for
@@ -2559,8 +2559,7 @@ the growth bounds can reach.
 On the eight layout builds, per-parameter claimed-field precision against DWARF
 rises from 0.8713 to 0.8730 and recall from 0.0932 to 0.0960 (F1 0.1684 to
 0.1731), with seven fewer `struct_N` names covering the same records and no
-ground-truth record newly given two names
-(`docs/features/structsynth/layoutscore.py`).
+ground-truth record newly given two names.
 
 Agreement is a shape, not an identity, and the option is `off` by default because
 of what that costs. At the floor -- two shared claims one of which is a pointer
@@ -2576,8 +2575,7 @@ corner: 19 of the 63 merges over sixteen coreutils/grep/diffutils/gzip/findutils
 builds clear the bar at exactly that floor, 38 at three claims and 6 at four.
 Over 177 builds the merge adds 1,105 claimed fields of which 916 are real DWARF
 fields and 189 are not, so pooled claimed-field precision falls 0.9330 -> 0.9312
-while F1 rises on all eight sets
-(`docs/features/structmerge/default-on-evaluation.md`). `on` a record states what
+while F1 rises on all eight sets. `on` a record states what
 one further function proved about it; `off` it states exactly what its own reader
 measured, which is the more conservative reading and what every earlier round
 measured.
@@ -2875,7 +2873,7 @@ arms, nesting unchanged) and the headers carry 539 structures instead of 500.
 **The default is `locals`.** Flipping it moves no datatest assertion
 (675/675) and no stage assertion of another feature (1306/1306; the only new
 keys are `tests/stages/structsynth-locals.toml`'s, whose first pass pins
-`param`), and `PYTHONPATH=. python3 -m scripts.repipe.clitests` is 221/221. The 444-slice typesweep is 1,472
+`param`), and `PYTHONPATH=. python3 -m scripts.clitests` is 221/221. The 444-slice typesweep is 1,472
 perfect in both arms (aggregate 3,773.19) with no function better or worse and
 no function's scored variable count changed. Of its 65,377 scored decisions
 708 differ only in `struct_N` numbering and 95 change type: each is a -O0 stack
@@ -3816,7 +3814,10 @@ Whether `ctypes` is on or off, a vector-typed value is made to read as C:
   union, `((union { __m128d from; double to[2]; }){ .from = v }).to[1]`
   (`crates/unlace-emit/src/p9_emit/printc/casts.rs (push_vector_lane)`). A cast
   would convert the value, and
-  GCC and Clang refuse to convert a vector to a type of another size.
+  GCC and Clang refuse to convert a vector to a type of another size. On a
+  big-endian target the byte offset counts from the other end, so offset 0 is
+  the last lane; a constant vector, whose space has no byte order of the
+  target's, takes the default data space's (`casts.rs (stored_big_endian)`).
 - A vector type keeps its name in a declaration, and as an Intel pointee it is
   the unaligned, aliasing type the same headers declare, `__m128_u *`
   (`crates/unlace-emit/src/p9_emit/langc.rs (relabel)`). `realtypes` spelled a

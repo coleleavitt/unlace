@@ -1015,3 +1015,39 @@ fn assembly_scratch_matches_legacy_format_edge_cases() {
         assert_eq!(actual, legacy_instruction_line(addr, raw, mnem, body));
     }
 }
+
+/// A symbol name printed in a comment cannot end it: a newline would end a `//`
+/// comment and a `*/` a block one, leaving the rest of the name as code.
+#[test]
+fn a_symbol_name_in_a_comment_cannot_end_it() {
+    assert_eq!(super::comment_text("plain_name"), "plain_name");
+    assert_eq!(
+        super::comment_text("f\nint evil(void) { return 1; }"),
+        "f int evil(void) { return 1; }"
+    );
+    assert_eq!(super::comment_text("g*/ int x;"), "g* / int x;");
+    assert!(!super::comment_text("a\r\n*/\0").contains(['\n', '\r', '\0']));
+}
+
+/// The `// Function:` header of each rendered function cannot be ended by its
+/// name or its error text.
+#[test]
+fn a_function_header_keeps_a_hostile_name_inside_its_comment() {
+    let mut body = streamed("void f(void)", "int");
+    body.name = "f\nint injected;".into();
+    body.code = Some("void f(void) {}\n".into());
+    let mut failed = streamed("void g(void)", "int");
+    failed.name = "g\nint also;".into();
+    failed.error = Some("bad\nint third;".into());
+    let text = super::render_c(&[body, failed]);
+    assert!(
+        text.lines()
+            .all(|l| !l.starts_with("int injected") && !l.starts_with("int also")),
+        "{text}"
+    );
+    assert!(
+        text.contains("// Function: f\\nint injected; @ 0x1000"),
+        "{text}"
+    );
+    assert!(!text.lines().any(|l| l.starts_with("int third")), "{text}");
+}

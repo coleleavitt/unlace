@@ -17,7 +17,7 @@ Read-only queries: `functions`, `strings`, `xrefs` (string to user, then to the 
 
 Limits. Most plugin functions are `sub_*`. Names come from the strings each function uses, and from neighbouring routines. Many diagnostic strings have no code xref (they are read through tables), so the emitter is named only where the xref or the pseudocode shows it. Unlace status comes from reading the source on `origin/main` (grep and file reads). No unlace binary was run for this note.
 
-Existing notes read first: `hexarm-specific.md` (ACLE, barriers, NEON on AArch64), `hexrays-microcode.md` and `hexrays-microcode-deep.md` (section 3 names the PPC `__tw*`, `__sync` and MIPS intrinsics but does not rank them), `processor-modules.md` (the procs modules: switches, SP, no-return) and `processors-loaders.md` (delay slots row). The rows below are the lifter-plugin side, which those notes do not cover.
+Existing notes read first: `hexarm-specific.md` (ACLE, barriers, NEON on AArch64), `hexrays-microcode.md` and `git show 7e494df7f3:notes/ida-gap/hexrays-microcode-deep.md` (section 3 names the PPC `__tw*`, `__sync` and MIPS intrinsics but does not rank them), `git show 7e494df7f3:notes/ida-gap/processor-modules.md` (the procs modules: switches, SP, no-return) and `processors-loaders.md` (delay slots row). The rows below are the lifter-plugin side, which those notes do not cover.
 
 ## Ranked table
 

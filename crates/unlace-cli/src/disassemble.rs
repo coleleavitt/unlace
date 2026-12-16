@@ -8,7 +8,7 @@
 //! ```
 //!
 //! The floor an RE agent falls back to when the ceiling gives way. Three
-//! independent testers in the RE loop (`docs/re-pipeline.md`) reached for
+//! independent testers in the RE-friction loop reached for
 //! `unlace disassemble` **after** decompilation had already failed them — a
 //! function with no recovered body, a `switch(0)` dispatcher, an indirect call
 //! through a decrypted stack buffer — and got `unknown subcommand`. Every one of
@@ -57,7 +57,7 @@
 //! it deliberately: an `EB 01` jumps over one junk byte, and from that byte on
 //! the listing is a decode of instructions the program never executes. It does
 //! not merely lose a row — it invents calls and out-of-image jumps that are not
-//! in the bytes (`docs/re-needs/linear-disassembly-silently-skips.md`).
+//! in the bytes (`tests/cli/linear-disassembly-silently-skips.json`).
 //!
 //! Two answers. The listing always reports the addresses its OWN branches name
 //! that no row of it starts at ([`unlace_console::disasm::skipped_targets`]), because a decode a byte
@@ -78,7 +78,7 @@
 //! asked unlace for the encoded globals at `0x100003f30` got `ADD byte ptr
 //! [RCX],AL` / `OR CL,byte ptr [RBX]` back — a decode of `00 01 02 03 ..` that is
 //! correct in the translator and a lie about the program. It went to `xxd`, which
-//! is the friction this view removes (`docs/re-needs/cli-mode-read-raw.md`).
+//! is the friction this view removes (`tests/cli/cli-mode-read-raw.json`).
 //!
 //! So the target picks its own rendering. `--as auto` (the default) asks the
 //! loader which section the start address is in: a section carrying `DATA`

@@ -5,8 +5,7 @@ IDA side: the decompiled modules and SQL exports in `~/SiteResearch/ida-pro`
 (`sqlite/apple__{objc,macho,dsc,dscu,kcu,swift}.sqlite`, `objc_plugin/all/`, `macho/all/`); every mechanism
 is described in my own words, with the module's own progress/diagnostic strings as anchors.
 unlace side: main at f7e6edec8e (`unlace catalog --json`, `crates/unlace-analysis/src`). The Swift decompile
-gaps measured on Perplexity are in `notes/ida-apple-mechanisms.md` (rows 1-13) and are not repeated here;
-rows below that touch Swift point at it. Research only, no code.
+gaps measured on Perplexity were surveyed separately and are not repeated here. Research only, no code.
 
 Status: **done** = unlace does it (option named); **partial**; **missing**; **n/a** = out of scope for a
 static decompiler (debugger, UI, decryption keys).
@@ -47,7 +46,7 @@ static decompiler (debugger, UI, decryption keys).
 | 30 | `OSMetaClassBase::safeMetaCast` / `OSDynamicCast` call sites: the result typed as the class whose `gMetaClass` is the second argument ("cast: N call sites typed") (kcu) | none | missing |
 | 31 | Kext symbols imported from a matching symbolicated kernel / linked collection ("importing symbols from") (kcu) | linked-collection pointers resolved by `kernelcache-boot`; no KDK symbol import | partial |
 | 32 | DriverKit `__osclassinfo`, IORPC dispatch (no IDA equivalent found) | `osclassinfo`, `dextrpc` | ahead |
-| 33 | Swift: calling convention, value witnesses, metadata, strings, ARC `_xN` entry points (swift) | `swiftmetadata` family; open rows in `notes/ida-apple-mechanisms.md` | partial (see there) |
+| 33 | Swift: calling convention, value witnesses, metadata, strings, ARC `_xN` entry points (swift) | `swiftmetadata` family | partial |
 | 34 | `__swiftcall` for every function that calls a Swift runtime entry point (closures, partial-apply forwarders) (swift; mechanisms row 1) | `swiftcall.rs` binds only functions placed in a type or named by a symbol | missing |
 
 ## Ranked top 10

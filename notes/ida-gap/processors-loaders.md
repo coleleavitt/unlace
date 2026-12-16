@@ -1,7 +1,6 @@
 # IDA 9.5 processors and loaders vs unlace (2026-11-24)
 
-Research only, no code changes. This note extends `notes/ida-gaps.md` (open gaps) and
-`notes/ida-module-survey.md` (module survey) and covers only processors, loaders, and the
+Research only, no code changes. This note extends `notes/ida-gaps.md` (open gaps) and covers only processors, loaders, and the
 analysis tricks in the processor modules `pc.so` and `arm.so`. Topics those notes already
 close (PE Load Config, the Thumb-1 switch helpers by body, Cortex-M volatility) are not
 repeated here.

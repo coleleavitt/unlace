@@ -229,5 +229,3 @@ What came out differently from the plan:
 - **`--jobs`:** `--tokens` and `--ctree` cross `--jobs` workers in the result frame (version
   14), so the document is the same at every job count (#1546). Without `--option protoorder
   off`, `--jobs` output can still differ from a serial run, as before.
-
-A walkthrough with real output is in [`extensibility-demo.md`](extensibility-demo.md).

@@ -3,6 +3,7 @@
 use crate::common;
 use common::process;
 use object::{Object, ObjectSymbol};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[test]
@@ -38,11 +39,17 @@ fn pe64_heap_offset_control() {
     check_heap("x86_64-w64-windows-gnu");
 }
 
-fn decompile(binary: &std::path::Path, entry: u64, facts: &[String]) -> String {
+/// The recompile surface: `--header` writes the declarations the body relies on,
+/// and only output that carries them relocates a constant into a named global.
+/// Returns a translation unit that includes the header.
+fn decompile(binary: &Path, entry: u64, facts: &[String]) -> PathBuf {
+    let header = binary.with_extension("dll.h");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_unlace"));
     cmd.arg("decomp_all")
         .arg(binary)
         .args(["--addr", &format!("0x{entry:x}")])
+        .arg("--header")
+        .arg(&header)
         .arg("--sleighpath")
         .arg(common::repo_root().join("specs"))
         .args([
@@ -66,7 +73,43 @@ fn decompile(binary: &std::path::Path, entry: u64, facts: &[String]) -> String {
         "decompile-all failed:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    let generated = binary.with_extension("dll.c");
+    std::fs::write(
+        &generated,
+        "#include \"sample.dll.h\"\n".to_string() + &String::from_utf8_lossy(&out.stdout),
+    )
+    .unwrap();
+    generated
+}
+
+fn compiles(target: &str, generated: &Path) {
+    process::required_output(
+        Command::new("clang")
+            .arg(format!("--target={target}"))
+            .args(["-std=gnu11", "-ffreestanding", "-Werror", "-c"])
+            .arg(generated)
+            .arg("-o")
+            .arg(generated.with_extension("o")),
+    );
+}
+
+/// Link the regenerated function with `driver` on the host and run it at -O0
+/// and -O2. The host's 64-bit pointer model matches PE64 only.
+fn runs(generated: &Path, driver: String) {
+    let source = generated.with_file_name("driver.c");
+    std::fs::write(&source, driver).unwrap();
+    for opt in ["-O0", "-O2"] {
+        let exe = generated.with_file_name(format!("check{opt}"));
+        process::required_output(
+            Command::new("clang")
+                .args(["-std=gnu11", opt])
+                .arg(generated)
+                .arg(&source)
+                .arg("-o")
+                .arg(&exe),
+        );
+        process::required_output(&mut Command::new(exe));
+    }
 }
 
 fn check(target: &str, pointer: bool, slot: &str) {
@@ -121,7 +164,8 @@ API float send_slot(int index){Descriptor d;d.character.length=4;d.character.dat
         "typedef union Descriptor {TypedCharacter character;void *scalar;} Descriptor;".into(),
         format!("type {name}::v1 Descriptor"),
     ];
-    let body = decompile(&binary, entry, &facts);
+    let generated = decompile(&binary, entry, &facts);
+    let body = std::fs::read_to_string(&generated).unwrap();
     println!("{target} pointer={pointer}\n{body}");
     if pointer {
         assert!(
@@ -136,6 +180,20 @@ API float send_slot(int index){Descriptor d;d.character.length=4;d.character.dat
         assert!(
             body.contains(&format!("0x{:x}", arena + 64)),
             "integer control changed:\n{body}"
+        );
+    }
+    compiles(target, &generated);
+    if pointer && wide {
+        runs(
+            &generated,
+            format!("#define SLOT(index) {slot}\n")
+                + r#"
+#include "sample.dll.h"
+Arena arena;
+static int current;
+float consume(void *opaque){Descriptor *d=opaque;if(d->character.length!=4||d->character.data!=arena.bank+SLOT(current))return -12345;return *d->character.data;}
+int main(void){for(int i=0;i<496;i++){current=i;arena.bank[i]=(float)i+0.25f;if(send_slot(i)!=arena.bank[SLOT(i)])return 1;}return 0;}
+"#,
         );
     }
     let _ = std::fs::remove_dir_all(root);
@@ -202,11 +260,28 @@ API float send_heap(__UINTPTR_TYPE__ heap){Descriptor d;d.character.length=4;d.c
         "typedef union Descriptor {TypedCharacter character;void *scalar;} Descriptor;".into(),
         format!("type {name}::v1 Descriptor"),
     ];
-    let body = decompile(&binary, entry, &facts);
+    let generated = decompile(&binary, entry, &facts);
+    let body = std::fs::read_to_string(&generated).unwrap();
     println!("{target} heap\n{body}");
     assert!(
         body.contains(&format!("0x{:x}", arena + 64)) && !body.contains("&arena"),
         "byte offset from an integer address was relocated into arena:\n{body}"
     );
+    compiles(target, &generated);
+    if wide {
+        runs(
+            &generated,
+            format!(
+                r#"
+#include "sample.dll.h"
+Arena arena;
+static float target = 2.5f;
+float consume(void *opaque){{Descriptor *d=opaque;if(d->character.length!=4||d->character.data!=&target)return -12345;return *d->character.data;}}
+int main(void){{return send_heap((unsigned long long)&target-0x{:x}ULL)!=2.5f;}}
+"#,
+                arena + 64
+            ),
+        );
+    }
     let _ = std::fs::remove_dir_all(root);
 }

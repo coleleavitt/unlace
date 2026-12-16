@@ -258,22 +258,33 @@ fn pe_trace_names_only_free_placeholders() {
 
     let binary = traced(&root, &image, &image.stripped, "project.dll", &plain);
     let entry = format!("0x{:x}", image.sample);
+    // A prototype supplies types, not a name (docs/cli.md): the trace still
+    // fills the placeholder. A `function` directive names it, and the trace
+    // leaves a given name alone.
+    let prototype = format!("prototype {entry} int sample(void)");
+    let function = format!("function {entry}=sample");
     for mode in ["on", "lines"] {
-        let (code, _) = unlace(&[
-            "decomp_all".as_ref(),
-            binary.as_os_str(),
-            "--addr".as_ref(),
-            entry.as_ref(),
-            "--option".as_ref(),
-            "cvftrace".as_ref(),
-            mode.as_ref(),
-            "--assert".as_ref(),
-            format!("prototype {entry} int sample(void)").as_ref(),
-        ]);
-        assert!(
-            code.contains("int sample(void)") && code.contains("return 7;"),
-            "{mode}: {code}"
-        );
+        for (named, expected) in [(false, "int FROM_TRACE(void)"), (true, "int sample(void)")] {
+            let mut args: Vec<&std::ffi::OsStr> = vec![
+                "decomp_all".as_ref(),
+                binary.as_os_str(),
+                "--addr".as_ref(),
+                entry.as_ref(),
+                "--option".as_ref(),
+                "cvftrace".as_ref(),
+                mode.as_ref(),
+                "--assert".as_ref(),
+                prototype.as_ref(),
+            ];
+            if named {
+                args.extend::<[&std::ffi::OsStr; 2]>(["--assert".as_ref(), function.as_ref()]);
+            }
+            let (code, _) = unlace(&args);
+            assert!(
+                code.contains(expected) && code.contains("return 7;"),
+                "{mode}, named={named}: {code}"
+            );
+        }
     }
 
     let mut renamed = std::fs::read(&binary).unwrap();

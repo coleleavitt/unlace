@@ -36,7 +36,7 @@ fn a_table_indexed_by_rows_wider_than_its_first_string_is_no_literal() {
         String::from_utf8_lossy(&built.stderr)
     );
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         exe.to_str().unwrap(),
         "--sleighpath",
         &specs(),

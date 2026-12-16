@@ -15,7 +15,7 @@ fn records() -> serde_json::Value {
     let binary = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let result = process::required_output(Command::new(binary).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("rust_empty_match_x86_64"),
         "--json",
         "--language",

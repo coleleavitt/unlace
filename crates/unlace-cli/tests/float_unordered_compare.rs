@@ -61,7 +61,7 @@ fn float_compare_flags_keep_their_unordered_case() {
         let two = format!("data 0x{} double two", symbol(&native, "two"));
         let huge = format!("data 0x{} double huge", symbol(&native, "huge"));
         let (printed, stderr, rc) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             native.to_str().unwrap(),
             "--functions",
             FUNCTIONS,

@@ -35,7 +35,7 @@ fn a_negative_literal_past_int_max_is_decimal() {
         String::from_utf8_lossy(&built.stderr)
     );
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         obj.to_str().unwrap(),
         "--sleighpath",
         &specs(),

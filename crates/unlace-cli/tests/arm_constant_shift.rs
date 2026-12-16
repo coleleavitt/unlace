@@ -152,7 +152,7 @@ fn signed_constant_lsl_is_defined_and_preserves_signed_consumers() {
     command.env("UNLACE_SPECS", common::repo_root().join("specs"));
     command.env("UNLACE_DECODE_JOBS", "1");
     command.args([
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--raw-image",
         "--base",

@@ -281,12 +281,7 @@ fn decompile_with(bytes: &[u8], options: &[&str]) -> String {
     let path = common::scratch_file("passthrough-own-return", "o");
     std::fs::write(&path, bytes).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .args([
-            "decompile-all",
-            path.to_str().unwrap(),
-            "--mode",
-            "aggressive",
-        ])
+        .args(["decomp_all", path.to_str().unwrap(), "--mode", "aggressive"])
         .args(options)
         .output()
         .unwrap();

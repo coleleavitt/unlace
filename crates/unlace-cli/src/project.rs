@@ -3,7 +3,7 @@
 //! `init` binds a new file to a binary by its SHA-256; `set`/`unset` store and remove
 //! `--assert` directives (plus `bookmark`); `get`/`list`/`query` read it back (`query` takes
 //! any read-only SQL); `export`/`import` move it through canonical JSON for review in git.
-//! `--project FILE` on `decompile` and `decompile-all` applies it ([`directives_for`]): its
+//! `--project FILE` on `decompile` (and `project analyze`) applies it ([`directives_for`]): its
 //! rows become `--assert` directives ahead of the command line's own, so an explicit `--assert`
 //! still wins. The store itself is the `unlace-project` crate; `docs/project.md` is the design.
 
@@ -14,10 +14,12 @@ use unlace_project::{BinaryIdentity, Project, ProjectJson};
 
 use crate::args::take_value;
 
-const USAGE: &str = "usage: unlace project <init|schema|set|unset|get|list|query|export|import> ...\n\
+const USAGE: &str = "usage: unlace project <init|analyze|schema|set|unset|get|list|query|export|import> ...\n\
 \n\
   unlace project init <binary> [-o FILE] [--force] [--json]\n\
       create FILE (default <binary>.unlace) bound to the binary's SHA-256\n\
+  unlace project analyze <binary> [-o FILE] [engine options: --mode, --option N V, --functions, --addr, --isa, ...]\n\
+      decompile every function into FILE (default <binary>.unlace, created when missing)\n\
   unlace project schema [--json]\n\
       every table and column, with what it holds\n\
   unlace project set FILE <directive|@file>... [--json]\n\
@@ -32,10 +34,10 @@ const USAGE: &str = "usage: unlace project <init|schema|set|unset|get|list|query
   unlace project export FILE [-o OUT]\n\
       canonical JSON (sorted, hex addresses) for review in git\n\
   unlace project export FILE --c [-o OUT.c]\n\
-      every function stored by decompile-all --project, as one C file\n\
+      every function stored by project analyze, as one C file\n\
   unlace project import FILE <JSON> [--replace] [--json]\n\
 \n\
-  decompile and decompile-all take --project FILE to apply it.\n\
+  decompile and project analyze take --project FILE / FILE to apply it.\n\
   tables: types functions data prototypes patches assertions callsites locals comments bookmarks\n\
 \n\
   --json roots: init {project,binary,schema_version}; schema {schema_version,tables:[{name,key,description,columns}]};\n\
@@ -212,9 +214,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
             let project = open(&positional[0])?;
             let text = if c {
                 let Some(options) = project.functions_latest_options().map_err(err)? else {
-                    return Err(
-                        "no decompiled functions stored; run decompile-all --project first".into(),
-                    );
+                    return Err("no decompiled functions stored; run project analyze first".into());
                 };
                 let mut text = String::new();
                 for f in project.functions_list(&options).map_err(err)? {
@@ -262,7 +262,57 @@ fn main(argv: &[String]) -> Result<i32, String> {
     }
 }
 
-/// `--project FILE` on decompile/decompile-all: the project's overrides as directives, after
+/// `unlace project analyze <binary> [-o FILE] [engine options]`: decompile every function
+/// into FILE (default `<binary>.unlace`, created when missing). The C text comes back out
+/// through `project export FILE --c`.
+pub(crate) fn analyze(argv: &[String]) -> i32 {
+    crate::args::report(analyze_into_project(argv))
+}
+
+fn analyze_into_project(argv: &[String]) -> Result<i32, String> {
+    let Some(binary) = argv.first().filter(|a| !a.starts_with('-')) else {
+        return Err("project analyze needs <binary>".into());
+    };
+    let mut engine_args = Vec::with_capacity(argv.len() + 2);
+    let mut file: Option<String> = None;
+    let mut i = 0;
+    while i < argv.len() {
+        match argv[i].as_str() {
+            "-o" | "--output" if i > 0 => {
+                let flag = argv[i].clone();
+                file = Some(take_value(argv, &mut i, &flag)?);
+            }
+            _ => engine_args.push(argv[i].clone()),
+        }
+        i += 1;
+    }
+    let path = file.unwrap_or_else(|| default_project_path(binary).to_string_lossy().into_owned());
+    if !Path::new(&path).exists() {
+        let identity = binary_identity(binary)?;
+        Project::create(Path::new(&path), &identity, false).map_err(|e| format!("{path}: {e}"))?;
+    }
+    engine_args.push("--project".into());
+    engine_args.push(path.clone());
+    let status = crate::decompile_all::run(&engine_args);
+    if status == 0 {
+        let project = open(&path)?;
+        if let Some(options) = project
+            .functions_latest_options()
+            .map_err(|e| e.to_string())?
+        {
+            let stored = project
+                .functions_list(&options)
+                .map_err(|e| e.to_string())?
+                .len();
+            eprintln!(
+                "stored {stored} functions in {path}; `unlace project export {path} --c` prints them"
+            );
+        }
+    }
+    Ok(status)
+}
+
+/// `--project FILE` on decompile and project analyze: the project's overrides as directives, after
 /// checking that the project was made for `binary`.
 pub(crate) fn directives_for(project: &str, binary: &str) -> Result<Vec<String>, String> {
     let p = open(project)?;

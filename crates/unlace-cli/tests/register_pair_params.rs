@@ -111,7 +111,7 @@ fn decompile(bytes: &[u8]) -> String {
     let unlace = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let output = Command::new(unlace)
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&path)
         .args(["--assert-strict", "--sleighpath"])
         .arg(specs)

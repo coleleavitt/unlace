@@ -513,10 +513,20 @@ def substitute(value, ctx):
     return _subst(value, _token_values(ctx))
 
 
+def _argv(cmd, ctx):
+    """The substituted argv. Recorded probes still say `decompile-all`; the binary's batch
+    engine is now the hidden `decomp_all` subcommand, so the alias is applied here and the
+    recorded fixtures stay untouched."""
+    argv = [str(x) for x in substitute(cmd, ctx)]
+    if len(argv) > 1 and argv[1] == "decompile-all":
+        argv[1] = "decomp_all"
+    return argv
+
+
 def resolve(probe, ctx):
     """The substituted ``{cmd, cwd, env}`` a run would use. Handy for logging a transcript."""
     p = normalize(probe)
-    return {"cmd": [str(x) for x in substitute(p["cmd"], ctx)],
+    return {"cmd": _argv(p["cmd"], ctx),
             "cwd": str(substitute(p.get("cwd") or "{{WORK}}", ctx)),
             "env": substitute(p.get("env") or {}, ctx)}
 
@@ -803,7 +813,7 @@ def run(probe, ctx=None, timeout=None):
         if target.get("binary_rel"):
             ctx["bin"] = os.path.join(str(ctx.get("work") or os.getcwd()),
                                       target["binary_rel"])
-    denied = check_executable([str(x) for x in substitute(p["cmd"], ctx)])
+    denied = check_executable(_argv(p["cmd"], ctx))
     if denied:
         if owned_tmp:
             shutil.rmtree(owned_tmp, ignore_errors=True)
@@ -818,7 +828,7 @@ def run(probe, ctx=None, timeout=None):
             shutil.rmtree(owned_tmp, ignore_errors=True)
         raise ProbeError(mismatch)
     try:
-        argv = [str(x) for x in substitute(p["cmd"], ctx)]
+        argv = _argv(p["cmd"], ctx)
         cwd = str(substitute(p.get("cwd") or "{{WORK}}", ctx))
         env_extra = {k: str(v) for k, v in substitute(p.get("env") or {}, ctx).items()}
         env = dict(os.environ)

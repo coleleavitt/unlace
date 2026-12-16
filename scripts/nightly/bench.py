@@ -66,7 +66,7 @@ def strip_copy(src: Path, dest: Path) -> Path:
 def run_unlace(unlace: Path, specs: Path, binary: Path, out: Path, timeout: float) -> dict:
     """One timed `decompile-all`; CPU time comes from the child's own rusage."""
     env = dict(os.environ, UNLACE_SPECS=str(specs))
-    cmd = [str(unlace), "decompile-all", str(binary), "--json",
+    cmd = [str(unlace), "decomp_all", str(binary), "--json",
            "--max-fn-seconds", str(MAX_FN_SECONDS)]
     err = out.with_suffix(".stderr")
     start = time.perf_counter()

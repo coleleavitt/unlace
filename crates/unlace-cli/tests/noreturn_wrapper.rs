@@ -75,7 +75,7 @@ fn fixture() -> Option<Fixture> {
 fn decompile(fixture: &Fixture, options: &[&str], single: bool) -> Value {
     let assertion = format!("@{}", fixture.assertions.display());
     let mut args = vec![
-        if single { "decompile" } else { "decompile-all" },
+        if single { "decompile" } else { "decomp_all" },
         fixture.image.to_str().unwrap(),
     ];
     if single {

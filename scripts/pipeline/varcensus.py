@@ -228,7 +228,7 @@ def json_surface(payload: dict) -> dict:
 def run_unlace(binary: Path, options: list[list[str]], mode: str | None,
              want_json: bool, timeout: int) -> tuple[str, dict | None]:
     unlace = paths.binary("unlace", "UNLACE_BIN")
-    base = [str(unlace), "decompile-all", str(binary)]
+    base = [str(unlace), "decomp_all", str(binary)]
     if mode:
         base += ["--mode", mode]
     for k, v in options:

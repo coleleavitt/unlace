@@ -93,7 +93,7 @@ fn the_json_surface_counts_the_marker_per_function() {
 #[test]
 fn decompile_all_carries_the_count_on_every_record() {
     let (stdout, stderr, code) =
-        run_unlace(&["decompile-all", &fixture(), "--language", "rust", "--json"]);
+        run_unlace(&["decomp_all", &fixture(), "--language", "rust", "--json"]);
     assert!(
         stdout.contains("\"unstructured_gotos\": 1"),
         "expected one lossy record in:\n{stdout}"

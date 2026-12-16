@@ -64,7 +64,7 @@ Every `UNLACE_*` environment variable the Rust code reads is also read under its
 name, as a deprecated alias: `UNLACE_<NAME>` wins when both are set (`unlace_base::env`). The
 Python tools under `scripts/` and `tools/` still read only their `UNLACE_*` names.
 
-Heavy runs (decompile-all over a corpus, `cargo test -p unlace-harness --test parity`) go through
+Heavy runs (project analyze over a corpus, `cargo test -p unlace-harness --test parity`) go through
 `tools/hooks/unlace-slot <cmd>`, which holds one of `UNLACE_SLOTS` (default 6)
 machine-wide slots.
 

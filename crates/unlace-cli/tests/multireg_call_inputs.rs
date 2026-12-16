@@ -43,7 +43,7 @@ fn unlocked_sparc_math_wrappers_preserve_entry_values() {
     );
     for overlap in ["off", "in", "full"] {
         let mut args = vec![
-            "decompile-all".to_owned(),
+            "decomp_all".to_owned(),
             object.to_str().unwrap().to_owned(),
             "--json".to_owned(),
             "--assert-strict".to_owned(),

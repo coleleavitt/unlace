@@ -30,7 +30,7 @@ fn successive_float_narrowing_matches_native() {
             .arg(&native),
     );
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         native.to_str().unwrap(),
         "--functions",
         "rounded_twice",

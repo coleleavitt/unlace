@@ -45,7 +45,7 @@ fn complete_rust_array_decay_matches_native_pointer_consumers() {
     let unlace = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let output = process::required_output(Command::new(unlace).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("array_decay_x86_64"),
         "--json",
         "--functions",

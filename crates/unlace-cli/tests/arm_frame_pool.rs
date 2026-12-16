@@ -10,7 +10,7 @@ fn decompile(path: &Path, frames: &str, pools: &str) -> Value {
     // turns it off with the pool check so the phantom entry is reproduced.
     let out = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args([
-            "decompile-all",
+            "decomp_all",
             path.to_str().unwrap(),
             "--json",
             "--jobs",

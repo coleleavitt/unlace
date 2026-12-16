@@ -65,7 +65,7 @@ fn check_target(target: &str, width: usize) {
     ];
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&binary)
         .args([
             "--addr",

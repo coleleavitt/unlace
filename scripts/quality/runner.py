@@ -75,7 +75,7 @@ def option_args(options: list[tuple[str, str]]) -> list[str]:
 
 def decompile_all(exe: str, binary: str, options, extra: list[str], timeout: int,
                   max_fn_seconds: int) -> tuple[dict | None, str | None, float]:
-    cmd = [exe, "decompile-all", binary, "--json", "--max-fn-seconds", str(max_fn_seconds)]
+    cmd = [exe, "decomp_all", binary, "--json", "--max-fn-seconds", str(max_fn_seconds)]
     cmd += option_args(options) + extra
     start = time.time()
     try:
@@ -168,7 +168,7 @@ def project_scores(exe: str, binary: str, options, extra: list[str], timeout: in
     """-> {pred function name: recompiles 0/1}."""
     out_dir = Path(tempfile.mkdtemp(prefix="quality-project-"))
     try:
-        cmd = [exe, "decompile-all", binary,
+        cmd = [exe, "decomp_all", binary,
                "--max-fn-seconds", str(max_fn_seconds)] + option_args(options) + extra
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)

@@ -1933,7 +1933,14 @@ declared from built-in CMSIS-Core layouts, so `SCB.VTOR`, `NVIC.ISER[n]`,
 members (`--option cortexmscs off` leaves the raw addresses). An SVD
 peripheral at one of those addresses replaces the built-in block.
 
-## `unlace decompile-all` / `unlace functions` — whole binary, machine-readable
+## `unlace project analyze` / `unlace functions` — whole binary, machine-readable
+
+`decompile-all` is no longer a public subcommand. `unlace project analyze <binary> [-o FILE]` runs
+the same engine, stores every function in the project file (`<binary>.unlace` by default, created
+when missing), and `unlace project export FILE --c -o out.c` writes the C. Everything below that
+says `decompile-all` describes that engine: its options, selection flags and `--json` documents.
+The engine is still reachable as the hidden subcommand `unlace decomp_all`, which the `--jobs`
+workers, the tests and the scripts use; the old name exits 2 with a pointer to `project analyze`.
 
 ```bash
 unlace functions ./a.out --summary --json                # where do I start?  (~1 KB)

@@ -41,7 +41,7 @@ fn run(case: &str, records: &[&str], argument: &str) -> String {
     let unlace = unlace_base::env::var_os("UNLACE_TEST_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let mut cmd = Command::new(unlace);
-    cmd.arg("decompile-all")
+    cmd.arg("decomp_all")
         .arg(&binary)
         .args([
             "--addr",

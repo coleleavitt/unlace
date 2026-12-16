@@ -193,7 +193,7 @@ fn decompile_shapes() -> std::collections::HashMap<String, String> {
     let image = common::repo_root().join("tests/fixtures/bitfield-byte-pull/shapes-no-debug.o");
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command.args([
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--json",
         "--max-fn-seconds",
@@ -271,7 +271,7 @@ fn field_read_from_a_read_modify_write_word_prints_before_both_stores() {
     let image = common::repo_root().join("tests/fixtures/bitfield-byte-pull/rmw-mipsbe.o");
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command.args([
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--json",
         "--max-fn-seconds",

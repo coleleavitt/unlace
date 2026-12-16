@@ -31,7 +31,7 @@ fn recovered_scalar_call_results_preserve_low_bytes_and_signedness() {
     let bodies = |language: &str| {
         let mut command = Command::new(&unlace);
         command.args([
-            "decompile-all",
+            "decomp_all",
             &common::fixture("scalar_call_results_x86_64"),
             "--functions",
             &names,

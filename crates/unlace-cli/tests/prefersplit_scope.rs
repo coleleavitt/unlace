@@ -82,7 +82,7 @@ fn a_pure_integer_call_is_inert() {
 fn worker_batch_keeps_the_documented_schedule() {
     let path = fixture();
     let (out, err, code) = run(&[
-        "decompile-all",
+        "decomp_all",
         &path,
         "--functions",
         "ccw_entry,ccw_helper",
@@ -98,7 +98,7 @@ fn worker_batch_keeps_the_documented_schedule() {
 fn naming_protoorder_orders_the_narrowed_batch() {
     let path = fixture();
     let (out, err, code) = run(&[
-        "decompile-all",
+        "decomp_all",
         &path,
         "--functions",
         "ccw_entry,ccw_helper",

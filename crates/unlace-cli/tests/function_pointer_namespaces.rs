@@ -17,7 +17,7 @@ fn capture(strategy: &str) -> serde_json::Value {
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let selected = format!("{},interior_address,data_address", NAMES.join(","));
     let result = process::required_output(Command::new(binary).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("function_pointer_namespaces_x86_64"),
         "--json",
         "--language",

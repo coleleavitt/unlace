@@ -208,7 +208,7 @@ fn a_volatile_data_assertion_keeps_each_read_in_decompile_all() {
         "data 0x601000 int volatile cursor",
     ] {
         let (out, err, code) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             path.to_str().unwrap(),
             "--addr",
             "0x400000",
@@ -251,7 +251,7 @@ fn volatile_typedef_data_preserves_scalar_and_array_reads() {
             ],
         )
         .unwrap();
-        for command in ["decompile", "decompile-all"] {
+        for command in ["decompile", "decomp_all"] {
             let (out, err, code) = common::run_unlace(&[
                 command,
                 path.to_str().unwrap(),
@@ -364,7 +364,7 @@ fn mapped_volatile_access(command: &str, hex: &str, declaration: &str) -> String
 #[test]
 fn volatile_whole_aggregates_name_the_scalar_access() {
     let reads = "8b0425001060008b14250010600001d0c3";
-    for command in ["decompile", "decompile-all"] {
+    for command in ["decompile", "decomp_all"] {
         for (declaration, access) in [
             ("volatile int cursor[1]", "cursor[0]"),
             ("volatile int cursor[1][1]", "cursor[0][0]"),
@@ -379,7 +379,7 @@ fn volatile_whole_aggregates_name_the_scalar_access() {
 
 #[test]
 fn volatile_array_accesses_keep_the_operation_width() {
-    for command in ["decompile", "decompile-all"] {
+    for command in ["decompile", "decomp_all"] {
         for (hex, declaration, access) in [
             (
                 "8b0425001060008b14250010600001d0c3",
@@ -426,7 +426,7 @@ fn volatile_array_accesses_keep_the_operation_width() {
 #[test]
 fn inferred_simd_temporaries_have_scalar_declarations() {
     let hex = "660f6f042500106000660f6f142500106000660ffcc2660f7ec0c3";
-    for command in ["decompile", "decompile-all"] {
+    for command in ["decompile", "decomp_all"] {
         let out = mapped_volatile_access(command, hex, "volatile char cursor[32]");
         assert_eq!(out.matches("unsigned __int128 v").count(), 2, "{out}");
         assert_eq!(

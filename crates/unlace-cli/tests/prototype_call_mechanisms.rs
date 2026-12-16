@@ -98,7 +98,7 @@ pair:
         )
         .unwrap();
         let (output, error, status) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             original.to_str().unwrap(),
             "--functions",
             "sample",
@@ -271,7 +271,7 @@ int main(int argc, char **argv) {
         )
         .unwrap();
         let (output, error, status) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             original.to_str().unwrap(),
             "--functions",
             "sample",

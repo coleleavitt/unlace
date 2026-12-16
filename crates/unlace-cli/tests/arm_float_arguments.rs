@@ -66,7 +66,7 @@ fn decompile(bytes: &[u8], option: &str) -> String {
     std::fs::write(&path, bytes).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args([
-            "decompile-all",
+            "decomp_all",
             path.to_str().unwrap(),
             "--mode",
             "aggressive",
@@ -93,12 +93,7 @@ fn decompile(bytes: &[u8], option: &str) -> String {
 fn decompile_with(bytes: &[u8], options: &[&str]) -> String {
     let path = common::scratch_file("arm-float-inputs-with", "o");
     std::fs::write(&path, bytes).unwrap();
-    let mut args = vec![
-        "decompile-all",
-        path.to_str().unwrap(),
-        "--mode",
-        "aggressive",
-    ];
+    let mut args = vec!["decomp_all", path.to_str().unwrap(), "--mode", "aggressive"];
     for pair in options.chunks(2) {
         args.extend(["--option", pair[0], pair[1]]);
     }
@@ -796,7 +791,7 @@ fn declared_cross_bank_order_outranks_recovery() {
     std::fs::write(&path, image(Some(1))).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args([
-            "decompile-all",
+            "decomp_all",
             path.to_str().unwrap(),
             "--mode",
             "aggressive",
@@ -873,7 +868,7 @@ fn mixed_input_banks_and_variadic_base_storage_agree() {
         .join("../unlace-analysis/tests/fixtures/fmtlf_armhf");
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args([
-            "decompile-all",
+            "decomp_all",
             fixture.to_str().unwrap(),
             "--mode",
             "aggressive",
@@ -945,7 +940,7 @@ fn compiled_arm_and_thumb_sources_preserve_mixed_values_and_declared_order_contr
             );
             let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
                 .args([
-                    "decompile-all",
+                    "decomp_all",
                     image.to_str().unwrap(),
                     "--mode",
                     "aggressive",

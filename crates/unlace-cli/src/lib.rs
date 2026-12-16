@@ -66,7 +66,6 @@ type CommandHandler = fn(&[String]) -> i32;
 
 const COMMANDS: &[(&str, CommandHandler)] = &[
     ("decompile", |args| args::report(decompile::main(args))),
-    ("decompile-all", decompile_all::run),
     ("decompile-graph", decompile_graph::run),
     ("slice", slicecmd::run),
     ("map", |args| args::report(map::main(args))),
@@ -110,7 +109,24 @@ fn run_cli() -> ExitCode {
         usage();
         return ExitCode::from(2);
     }
-    let sub = args[1].as_str();
+    // The batch engine keeps `decompile-all` as its internal parser/gate label; it is
+    // reachable only through the hidden subcommand, never under that public name.
+    // `project analyze` is the batch engine too: it takes the engine's image, mode and
+    // option arguments, so it goes through the same gates, then stores into the project.
+    let analyze = args[1] == "project" && args.get(2).is_some_and(|verb| verb == "analyze");
+    let engine = args[1] == paths::DECOMPILE_ENGINE_SUBCOMMAND || analyze;
+    let sub = if engine {
+        "decompile-all"
+    } else {
+        args[1].as_str()
+    };
+    if !engine && sub == "decompile-all" {
+        eprintln!(
+            "unlace: `decompile-all` was removed; `unlace project analyze <binary>` stores every \
+             function in the project file and `unlace project export FILE --c -o out.c` writes the C"
+        );
+        return ExitCode::from(2);
+    }
     match sub {
         paths::DECOMP_DBG_SUBCOMMAND => {
             return unlace_console::consolemain::main(args[1..].to_vec());
@@ -118,7 +134,7 @@ fn run_cli() -> ExitCode {
         paths::SLACOMP_SUBCOMMAND => return unlace_slacomp::slacompmain::main(args[1..].to_vec()),
         _ => {}
     }
-    let mut rest = args[2..].to_vec();
+    let mut rest = args[if analyze { 3 } else { 2 }..].to_vec();
     if let Err(e) = args::take_global_image(&mut rest) {
         eprintln!("error: {e}");
         return ExitCode::from(2);
@@ -176,6 +192,8 @@ fn run_cli() -> ExitCode {
             usage();
             0
         }
+        _ if analyze => project::analyze(rest),
+        _ if engine => decompile_all::run(rest),
         other => {
             if let Some((_, run)) = COMMANDS.iter().find(|(name, _)| *name == other) {
                 run(rest)
@@ -203,7 +221,6 @@ fn usage() {
          (`--dir DIR` for other agents).  `unlace install-skill --print` shows it without installing.\n\
          \n\
          unlace decompile <binary> [--isa auto|arm|thumb] <func> [--addr] [--json] [--project FILE] [--no-vars] [--omit aliases,line_mappings,variables,types] [--tokens] [--storage] [--slice ARCH] [--language auto|c|rust|java|go] [--mode auto|reliable|aggressive|fast] [--option NAME VALUE]... [--kassert ARGS]... [--define-function S[-E][=N]|@FILE]... [--assert DIRECTIVE|@FILE]... [--types FILE.h|DIR]... [--types-cpp CC] [--max-fn-seconds N] [--max-fn-memory MiB] [--raw-image --target T --base VMA]\n\
-         unlace decompile-all <binary> [--isa auto|arm|thumb] [--json] [--project FILE] [--functions a,b,..] [--addr 0xVMA]... [--no-vars] [--omit aliases,line_mappings,variables,types] [--tokens] [--storage] [--language auto|c|rust|java|go] [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--assert DIRECTIVE|@FILE]... [--types FILE.h|DIR]... [--types-cpp CC] [--raw-image --target T --base VMA (--entry|--addr VMA)...]\n\
          unlace decompile-graph <binary> [--isa auto|arm|thumb] [-o FILE] [--label TEXT] [--max-fn-seconds N] [--max-fn-memory MiB] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]...\n\
          unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]\n\
          unlace map <binary> <name|0xaddr> (--line N | --span L1:C1-L2:C2 | --addr 0xADDR) [--json] [--language auto|c|rust|java|go] [--mode auto|reliable|aggressive|fast] [--option N V]...   # output spans <-> instruction addresses, and the variables live at an address\n\

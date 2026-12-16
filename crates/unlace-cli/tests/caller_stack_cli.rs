@@ -125,7 +125,7 @@ fn incoming_addresses_and_kernel_payloads_roundtrip() {
 fn decompile_all_preserves_caller_storage_and_prototypes() {
     let object = build_object();
     let mut args = vec![
-        "decompile-all".to_string(),
+        "decomp_all".to_string(),
         object.to_str().unwrap().to_string(),
         "--functions".to_string(),
         FUNCTIONS.join(","),

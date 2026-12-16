@@ -68,7 +68,7 @@ fn build(source: &str) -> (std::path::PathBuf, std::path::PathBuf, String) {
 
 fn decompile(elf: &std::path::Path, assertions: &str, functions: &str, options: &[&str]) -> String {
     let mut args = vec![
-        "decompile-all",
+        "decomp_all",
         elf.to_str().unwrap(),
         "--functions",
         functions,

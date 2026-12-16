@@ -132,7 +132,7 @@ fn a_symbol_selects_the_member_that_defines_it() {
 
 #[test]
 fn an_unselected_member_is_refused_with_the_member_names() {
-    let (stdout, stderr, code) = unlace(&["decompile-all", &archive()]);
+    let (stdout, stderr, code) = unlace(&["decomp_all", &archive()]);
     assert_eq!(code, 2);
     assert!(stdout.is_empty());
     assert!(stderr.contains("--member NAME (sq.o, cube.o)"), "{stderr}");

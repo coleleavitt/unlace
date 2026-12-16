@@ -108,14 +108,7 @@ fn an_emulator_program_decodes_its_interrupts_as_x87_instructions() {
     ]);
     assert!(off.contains("INT 0x35") && !off.contains("FLD1"), "{off}");
 
-    let c = stdout(&[
-        "decompile-all",
-        exe,
-        "--addr",
-        "0x10025",
-        "--addr",
-        "0x10040",
-    ]);
+    let c = stdout(&["decomp_all", exe, "--addr", "0x10025", "--addr", "0x10040"]);
     assert!(c.contains("void sub_10025(double a0)"), "{c}");
     assert!(
         c.contains("*(double *)0x70 = (double)((long double)1 + (long double)a0 * (long double)*(double *)0x68);"),
@@ -124,7 +117,7 @@ fn an_emulator_program_decodes_its_interrupts_as_x87_instructions() {
     assert!(c.contains("*(double *)0x70 = (double)*a0;"), "{c}");
     assert!(!c.contains("swi(0x3"), "{c}");
     let c_off = stdout(&[
-        "decompile-all",
+        "decomp_all",
         exe,
         "--addr",
         "0x10025",

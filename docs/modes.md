@@ -7,7 +7,7 @@ they reference existing option names and live in one table,
 `crates/unlace-middle/src/p0_knowledge/modes.rs` (`MODE_TABLE`), applied
 by `Architecture::apply_mode` (a fan-out over `set_unlace_option`).
 
-Select a mode with `--mode <name>` on `unlace decompile`, `unlace decompile-all`,
+Select a mode with `--mode <name>` on `unlace decompile`, `unlace project analyze`,
 or `unlace functions`. If the flag is omitted, these
 file-based front-ends use `auto`. The console `mode <name>` command accepts the
 three concrete presets; `auto` must be resolved by a front-end that knows the

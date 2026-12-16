@@ -60,7 +60,7 @@ fn run(
     let specs = common::repo_root().join("specs");
     let mut args = if batch {
         vec![
-            "decompile-all",
+            "decomp_all",
             image.to_str().unwrap(),
             "--functions",
             "probe",

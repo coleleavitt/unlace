@@ -105,7 +105,7 @@ fn mapped_byte_accesses_compile_and_preserve_bytes() {
     ];
     let names = "write1,write2,write4,write8,read1,read2,read4,read8,read_signed4,whole_write,whole_read,overlap_copy,read_const4,whole_write1,whole_read1,whole_write2,whole_read2,whole_write4,whole_read4";
     let mut args: Vec<String> = [
-        "decompile-all",
+        "decomp_all",
         native.to_str().unwrap(),
         "--functions",
         names,
@@ -231,7 +231,7 @@ fn arm_copy_uses_target_endian_and_preserves_struct_and_volatile_controls() {
                 .arg(&object),
         );
         let mut args: Vec<String> = [
-            "decompile-all",
+            "decomp_all",
             elf.to_str().unwrap(),
             "--mode",
             "reliable",

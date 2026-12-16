@@ -18,7 +18,7 @@ fn records(language: &str) -> serde_json::Value {
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let facts = common::fixture("highslice_guard.unlace");
     let result = process::required_output(Command::new(binary).args([
-        "decompile-all",
+        "decomp_all",
         &common::fixture("highslice_guard_x86_64"),
         "--json",
         "--language",
@@ -164,7 +164,7 @@ fn narrow_guards_with_empty_rust_arms_preserve_enclosing_loops() {
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let result = process::required_output(
         Command::new(unlace)
-            .args(["decompile-all", "--option", "highsliceguard", "on"])
+            .args(["decomp_all", "--option", "highsliceguard", "on"])
             .arg(&native)
             .args([
                 "--json",

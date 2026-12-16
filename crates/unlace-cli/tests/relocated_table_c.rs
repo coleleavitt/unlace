@@ -73,7 +73,7 @@ fn relocated_tables_preserve_values_after_independent_relayout() {
                 .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into()),
         )
         .env("UNLACE_SPECS", common::repo_root().join("specs"))
-        .args(["decompile-all"])
+        .args(["decomp_all"])
         .arg(&object)
         .args([
             "--functions",

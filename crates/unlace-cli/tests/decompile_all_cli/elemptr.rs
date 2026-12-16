@@ -81,7 +81,7 @@ fn check_elemptr_spellings() {
         let bin = fixtures.join(&stem);
         for arm in ["on", "off"] {
             let (code, stderr, ok) = run_unlace(&[
-                "decompile-all",
+                "decomp_all",
                 bin.to_str().unwrap(),
                 "--sleighpath",
                 sp.as_str(),
@@ -179,7 +179,7 @@ fn check_narrowload_spellings(
         let bin = fx.join(&stem);
         for elem in ["on", "off"] {
             let (code, stderr, ok) = run_unlace(&[
-                "decompile-all",
+                "decomp_all",
                 bin.to_str().unwrap(),
                 "--sleighpath",
                 sp.as_str(),
@@ -248,7 +248,7 @@ fn element_pointers_under_jobs_match_the_serial_run() {
         .to_string();
     let sp = specs();
     let off = ["--sleighpath", sp.as_str(), "--option", "protoorder", "off"];
-    let serial: Vec<&str> = ["decompile-all", bin.as_str()]
+    let serial: Vec<&str> = ["decomp_all", bin.as_str()]
         .iter()
         .chain(off.iter())
         .copied()
@@ -269,7 +269,7 @@ fn element_pointers_under_jobs_match_the_serial_run() {
         "gp is indexed as an array without a batch:\n{got}"
     );
     let (callee_first, _, ok) =
-        run_unlace(&["decompile-all", bin.as_str(), "--sleighpath", sp.as_str()]);
+        run_unlace(&["decomp_all", bin.as_str(), "--sleighpath", sp.as_str()]);
     assert!(ok);
     assert!(
         callee_first.contains("dat_300053e0[dat_30005080[v2]] = (char)v2;"),

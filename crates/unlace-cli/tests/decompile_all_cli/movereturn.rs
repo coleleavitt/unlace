@@ -19,7 +19,7 @@ fn a_fixed_address_stored_through_is_no_return_value() {
             .join("crates/unlace-analysis/tests/fixtures")
             .join(fixture);
         let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", path.to_str().unwrap(), "--sleighpath", &sp]);
+            run_unlace(&["decomp_all", path.to_str().unwrap(), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         for want in [
             "void touch(void)",

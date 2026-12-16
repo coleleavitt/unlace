@@ -1,4 +1,5 @@
-//! `project export --c` writes every function stored by `decompile-all --project`.
+//! `project analyze` stores every function in the project file and `project export --c`
+//! writes them back out; the old `decompile-all` entry is gone.
 use crate::common;
 
 use std::process::Command;
@@ -42,27 +43,23 @@ fn export_c_fails_on_an_empty_project() {
 }
 
 #[test]
-fn export_c_writes_what_decompile_all_stored() {
+fn export_c_writes_what_analyze_stored() {
     let dir = scratch("full");
     let binary = dir.join("t.o");
     std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
     let project = dir.join("t.o.unlace");
-    let init = unlace()
-        .args(["project", "init"])
-        .arg(&binary)
-        .output()
-        .unwrap();
-    assert!(init.status.success(), "{init:?}");
     let run = unlace()
-        .arg("decompile-all")
+        .args(["project", "analyze"])
         .arg(&binary)
-        .arg("--project")
-        .arg(&project)
         .arg("--sleighpath")
         .arg(common::repo_root().join("specs"))
         .output()
         .unwrap();
     assert!(run.status.success(), "{run:?}");
+    assert!(
+        project.exists(),
+        "analyze creates the project beside the binary"
+    );
     let c = dir.join("out.c");
     let export = unlace()
         .args(["project", "export"])
@@ -75,4 +72,12 @@ fn export_c_writes_what_decompile_all_stored() {
     assert!(export.status.success(), "{export:?}");
     let text = std::fs::read_to_string(&c).unwrap();
     assert!(text.contains("// Function: self_loop"), "{text}");
+}
+
+#[test]
+fn decompile_all_is_no_longer_a_command() {
+    let out = unlace().arg("decompile-all").output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("project analyze"), "{stderr}");
 }

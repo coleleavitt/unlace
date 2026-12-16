@@ -186,7 +186,7 @@ fn decompile(image: &[u8], asserts: &[&str], options: &[&str]) -> String {
     let binary = scratch.path().join("fixture.elf");
     std::fs::write(&binary, image).unwrap();
     let mut command = unlace();
-    command.args(["decompile-all"]).arg(&binary);
+    command.args(["decomp_all"]).arg(&binary);
     for option in options {
         command.args(["--option", option, "off"]);
     }
@@ -869,7 +869,7 @@ fn fixtures() -> PathBuf {
 fn source_decompile(fixture: &SourceFixture) -> String {
     let mut command = unlace();
     command
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(fixtures().join(fixture.name))
         .args([
             "--addr",

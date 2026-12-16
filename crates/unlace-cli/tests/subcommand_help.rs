@@ -157,7 +157,7 @@ fn every_json_surface_names_its_root_in_help() {
         ("rust-signatures", "{status,"),
         ("sbom", "{bomFormat,"),
         ("decompile", "{binary,"),
-        ("decompile-all", "{binary,"),
+        ("decomp_all", "{binary,"),
         ("map", "{binary,"),
         ("functions", "{binary,"),
         ("disassemble", "{binary,"),

@@ -38,7 +38,7 @@ fn bodies_of(name: &str, mode: &str, extra: &[&str]) -> std::collections::HashMa
     let mut command = Command::new(unlace());
     command
         .args([
-            "decompile-all",
+            "decomp_all",
             &fixture,
             "--option",
             "calleereginputs",
@@ -193,7 +193,7 @@ fn custom_surfaces_agree_or_say_why_not() {
 
     // The whole-binary run prints the parameter in the callee and passes it at the call.
     let (c, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &fixture,
         "--option",
         "calleereginputs",
@@ -219,7 +219,7 @@ fn custom_surfaces_agree_or_say_why_not() {
         narrowed["0x401060"]
     );
     let (_, stderr, _) = run(&[
-        "decompile-all",
+        "decomp_all",
         &fixture,
         "--addr",
         "0x401000",
@@ -234,7 +234,7 @@ fn custom_surfaces_agree_or_say_why_not() {
 
     // A worker pool cannot hold the whole-image decision, so naming it is refused.
     let (_, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &fixture,
         "--jobs",
         "2",

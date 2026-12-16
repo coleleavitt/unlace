@@ -110,7 +110,7 @@ def artifact_path(case: dict) -> Path:
 
 def fresh_block(case: dict, options: list[list[str]], unlace_bin: str) -> str:
     addr = case_addr(case)
-    cmd = [unlace_bin, "decompile-all", case["stripped_path"], "--json",
+    cmd = [unlace_bin, "decomp_all", case["stripped_path"], "--json",
            "--addr", addr]
     for name, value in options:
         cmd += ["--option", name, value]

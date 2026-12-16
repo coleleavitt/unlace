@@ -60,8 +60,8 @@ such as a kernel address, reads as a negative number, so print one with `printf(
 
 ## How the decompiler uses it
 
-`unlace decompile` and `unlace decompile-all` (and `functions`, the whole-binary export and
-`decompile-graph`, which share that parser) take `--project FILE`. The project's rows are rendered
+`unlace decompile` and `unlace project analyze` (and `functions`, the whole-binary export and
+`decompile-graph`, which share that parser) take the project. `decompile` takes `--project FILE`. The project's rows are rendered
 back into `--assert` directives in the table order above:
 1. types first, so later directives can name them;
 2. function entries before anything keyed by a function name;
@@ -98,8 +98,10 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 ## The decompiled functions table
 
 Schema v3 adds `decompiled(address, options, byte_address, name, aliases, size, text, failure,
-tool_version, created_at)`, one row per function and options hash. `unlace decompile-all --project FILE`
-stores its results there instead of printing them. The options hash covers the arguments, the project's
+tool_version, created_at)`, one row per function and options hash. `unlace project analyze <binary> [-o FILE]`
+stores its results there (FILE defaults to `<binary>.unlace` and is created when missing) instead of
+printing them. `decompile-all` is no longer a public command; the engine behind it is the hidden
+`decomp_all` subcommand that the `--jobs` workers and the tests use. The options hash covers the arguments, the project's
 directives and the binary's SHA-256. A write drops rows from another unlace version. Like the cache
 table, it is not one of the directive tables and is not exported as JSON.
 

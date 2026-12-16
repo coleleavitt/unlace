@@ -281,13 +281,7 @@ fn storage_is_asked_for_and_goes_with_the_variables() {
 /// A `--jobs` worker's record carries the same storage the serial run reports.
 #[test]
 fn storage_crosses_the_worker_pool() {
-    let common = [
-        "decompile-all",
-        "--storage",
-        "--option",
-        "protoorder",
-        "off",
-    ];
+    let common = ["decomp_all", "--storage", "--option", "protoorder", "off"];
     let serial = run(&common);
     let pooled = run(&[&common[..], &["--jobs", "2"]].concat());
     let variables = |doc: &Value| -> Vec<Value> {

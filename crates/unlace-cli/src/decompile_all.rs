@@ -3581,7 +3581,7 @@ pub(crate) fn parse_args_with_filters(
             }
             "--language-file" => {
                 return Err(format!(
-                    "--language-file does not apply to {cmd}; use it with decompile or decompile-all"
+                    "--language-file does not apply to {cmd}; use it with decompile or project analyze"
                 ));
             }
             "--mode" => mode = Some(take(argv, &mut i, "--mode")?),
@@ -3914,7 +3914,7 @@ fn parse_entry_selector(s: &str) -> Result<EntrySelector, String> {
 
 fn usage_decompile_all() {
     eprintln!(
-        "usage: unlace decompile-all <binary> [--json] [--ctree] [--project FILE] [--functions a,b,..] [--addr 0xVMA].. \\\n\
+        "usage: unlace project analyze <binary> [--json] [--ctree] [--project FILE] [--functions a,b,..] [--addr 0xVMA].. \\\n\
          \x20                   [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
          \x20                   [--tokens] [--storage] \\\n\
          \x20                   [--max-fn-seconds N] [--max-fn-memory MiB] \\\n\

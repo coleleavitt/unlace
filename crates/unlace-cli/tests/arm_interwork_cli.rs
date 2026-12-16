@@ -372,7 +372,7 @@ fn whole_binary_decompile_keeps_each_callee_in_its_own_mode() {
         ("blx-bl-all", blx_then_bl(), &AFTERCALL[..]),
     ] {
         let path = stripped(stem, &code);
-        let mut args = vec!["decompile-all", path.to_str().unwrap()];
+        let mut args = vec!["decomp_all", path.to_str().unwrap()];
         args.extend_from_slice(extra);
         let all = unlace(&args);
         assert!(
@@ -474,7 +474,7 @@ fn a_fall_through_does_not_redecode_the_next_function_symbol() {
     bytes[24..28].copy_from_slice(&0x10040u32.to_le_bytes());
     let path = common::scratch_file("fall-through", "elf");
     std::fs::write(&path, bytes).unwrap();
-    let all = unlace(&["decompile-all", path.to_str().unwrap()]);
+    let all = unlace(&["decomp_all", path.to_str().unwrap()]);
     assert!(body(&all, "thumb_tail").contains("sub_10020("), "{all}");
     assert!(body(&all, "sub_10020").contains("return 9;"), "{all}");
     std::fs::remove_file(path).unwrap();
@@ -558,10 +558,10 @@ fn whole_binary_decompile_of_gcc_interworking_objects_has_no_bad_decode() {
     ] {
         let path = fixture(name);
         let lib = path.to_str().unwrap();
-        let all = unlace(&["decompile-all", lib]);
+        let all = unlace(&["decomp_all", lib]);
         assert!(!all.contains("halt_"), "{name}: {all}");
         assert!(
-            run(&["decompile-all", lib], &WALK_OFF).contains("halt_"),
+            run(&["decomp_all", lib], &WALK_OFF).contains("halt_"),
             "{name}"
         );
     }
@@ -606,7 +606,7 @@ fn static_thumb_functions_after_an_arm_export_keep_their_mode() {
                 extra,
             );
             assert!(second.contains(popcount.1), "{name} {extra:?}: {second}");
-            let all = run(&["decompile-all", lib], extra);
+            let all = run(&["decomp_all", lib], extra);
             for entry in [ternary, popcount.0] {
                 let header = format!("@ {entry}");
                 assert!(
@@ -664,10 +664,7 @@ fn a_call_that_never_returns_leaves_the_next_function_in_its_own_mode() {
                 extra,
             );
             assert!(alone.contains("v1 += v2 ^ 5;"), "{name} {extra:?}: {alone}");
-            let all = run(
-                &["decompile-all", lib, "--option", "looprotate", "off"],
-                extra,
-            );
+            let all = run(&["decomp_all", lib, "--option", "looprotate", "off"], extra);
             let named = format!("sub_{}", &addr[2..]);
             assert!(
                 body(&all, &named).contains("v1 += v2 ^ 5;"),
@@ -687,7 +684,7 @@ fn static_thumb_functions_after_an_unsized_arm_export_keep_their_mode() {
     for extra in VALUES {
         let all = run(
             &[
-                "decompile-all",
+                "decomp_all",
                 path.to_str().unwrap(),
                 "--option",
                 "looprotate",
@@ -720,7 +717,7 @@ fn a_call_that_returns_elsewhere_but_not_at_its_site_leaves_the_next_function_al
     for extra in [&[][..], &ON[..]] {
         let alone = run(&["decompile", lib, "0x524", "--addr"], extra);
         assert!(alone.contains(expected), "{extra:?}: {alone}");
-        let all = run(&["decompile-all", lib], extra);
+        let all = run(&["decomp_all", lib], extra);
         assert!(body(&all, "sub_524").contains(expected), "{extra:?}: {all}");
     }
 }
@@ -742,7 +739,7 @@ fn an_exception_that_does_not_come_back_leaves_the_next_function_alone() {
             let alone = run(&["decompile", lib, addr, "--addr"], extra);
             assert!(alone.contains(expected), "{addr} {extra:?}: {alone}");
         }
-        let all = run(&["decompile-all", lib], extra);
+        let all = run(&["decomp_all", lib], extra);
         assert!(body(&all, "sub_510").contains(u), "{extra:?}: {all}");
         assert!(body(&all, "sub_56c").contains(v), "{extra:?}: {all}");
     }

@@ -59,7 +59,7 @@ fn decompile_all(fixture_name: &str, ctypes: &str) -> String {
     let bin = fixture(fixture_name);
     let out = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args([
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--sleighpath",
             &sp,
@@ -178,7 +178,7 @@ fn the_two_vocabularies_no_longer_coexist() {
 /// spelling is whatever the mode policy gives.
 fn decompile_all_with(path: &str, args: &[&str]) -> String {
     let sp = specs();
-    let mut argv = vec!["decompile-all", path, "--sleighpath", sp.as_str()];
+    let mut argv = vec!["decomp_all", path, "--sleighpath", sp.as_str()];
     argv.extend_from_slice(args);
     let (stdout, stderr, code) = common::run_unlace(&argv);
     assert_eq!(

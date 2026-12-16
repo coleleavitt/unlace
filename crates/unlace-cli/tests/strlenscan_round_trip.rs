@@ -183,7 +183,7 @@ fn an_inline_string_length_round_trips_through_the_printed_strlen() {
         let path = common::fixture(image);
         for opt in ["off", "on"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 path.as_str(),
                 "--functions",
                 funcs.as_str(),

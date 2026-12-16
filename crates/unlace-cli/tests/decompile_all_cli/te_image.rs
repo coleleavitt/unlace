@@ -117,7 +117,7 @@ fn te_image_auto_detects_entry_mapping_and_thumb_context() {
     assert!(stdout.contains("\"count\": 1"), "{stdout}");
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--addr",
         "0x401001",
@@ -131,7 +131,7 @@ fn te_image_auto_detects_entry_mapping_and_thumb_context() {
     );
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--addr",
         "0x401001",
@@ -160,8 +160,8 @@ fn te_object_view_commands_read_the_pe_view() {
     for (command, flag) in [
         ("functions", vec!["--summary"]),
         ("functions", vec!["--reachable-from", "0x401000"]),
-        ("decompile-all", vec!["--summary"]),
-        ("decompile-all", vec!["--reachable-from", "0x401000"]),
+        ("decomp_all", vec!["--summary"]),
+        ("decomp_all", vec!["--reachable-from", "0x401000"]),
         ("xrefs", vec!["--to", "0x401000"]),
         ("decompile-graph", vec![]),
         ("strings", vec!["--no-xrefs"]),

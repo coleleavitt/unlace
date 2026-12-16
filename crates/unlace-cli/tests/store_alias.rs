@@ -53,7 +53,7 @@ fn a_global_is_read_where_the_binary_reads_it_around_a_pointer_store() {
         ("storealias_clang_O2_x86_64", all.as_str(), None),
     ] {
         let (printed, stderr, code) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &common::fixture(fixture),
             "--functions",
             funcs,

@@ -1573,7 +1573,7 @@ fn usage() {
          SLEIGH tree and which engine binary it drives; without them both are found\n\
          beside this executable (see `unlace docs cli`, and UNLACE_SPECS/UNLACE_DECOMP_DBG).\n\
          \n\
-         Whole-binary runs are `unlace decompile-all` / `unlace functions`."
+         Whole-binary runs are `unlace project analyze` / `unlace functions`."
     );
 }
 

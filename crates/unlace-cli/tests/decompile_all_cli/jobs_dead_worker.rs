@@ -6,7 +6,7 @@ use super::*;
 fn fauxware_serial_json() -> String {
     let (bin, sp) = (fauxware(), specs());
     let args: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--json",
         "--max-fn-seconds",
@@ -31,7 +31,7 @@ fn fauxware_pooled_with_fault(fault: &str, max_fn_seconds: &str) -> (String, Str
     let bin = fauxware();
     let sp = specs();
     let args: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--max-fn-seconds",
@@ -162,7 +162,7 @@ fn jobs_a_transient_worker_death_loses_nothing() {
 fn a_render_panic_leaves_later_functions_on_the_configured_printer() {
     let (bin, sp) = (fauxware(), specs());
     let run: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--json",
         "--max-fn-seconds",
@@ -220,7 +220,7 @@ fn a_render_panic_leaves_later_functions_on_the_configured_printer() {
 fn a_jump_table_recovery_panic_is_the_functions_error() {
     let (bin, sp) = (common::fixture("switchtable_x86_64"), specs());
     let run: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--json",
         "--max-fn-seconds",
@@ -444,7 +444,7 @@ fn jobs_rerunning_a_dead_worker_never_loops() {
     let bin = fauxware();
     let sp = specs();
     let args = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--max-fn-seconds",
@@ -520,7 +520,7 @@ fn jobs_a_worker_that_dies_in_its_load_loses_nothing() {
     let bin = fauxware();
     let sp = specs();
     let args = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--max-fn-seconds",

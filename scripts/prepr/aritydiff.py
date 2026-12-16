@@ -160,7 +160,7 @@ def compare(binary: str, before: dict[str, dict], after: dict[str, dict]) -> Bin
 
 def decompile(unlace: str, binary: Path, options: list[str], max_fn_seconds: int) -> dict[str, dict]:
     result = subprocess.run(
-        [unlace, "decompile-all", str(binary), "--json", "--max-fn-seconds", str(max_fn_seconds), *options],
+        [unlace, "decomp_all", str(binary), "--json", "--max-fn-seconds", str(max_fn_seconds), *options],
         capture_output=True, text=True, errors="replace",
     )
     if result.returncode != 0 or not result.stdout.strip():

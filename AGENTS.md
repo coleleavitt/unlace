@@ -16,7 +16,7 @@ decompiler (Apache-2.0, see `LICENSE`/`NOTICE`) and has its own defaults now.
 - The original unlace (the research decompiler) is archived on branch `master` and tag
   `unlace-v1-final`. Don't touch either. Its Apple support is being ported into `unlace-analysis`.
 - The kuna name survives only in `docs/history.md` and archived notes; everything live is `unlace`
-  (crates `unlace-*`, the `unlace` binary, `UNLACE_*` env vars, modules `unlace_<slug>.rs`).
+  (crates `unlace-*`, the `unlace` binary, `UNLACE_*` env vars).
 
 ## Layout
 | Path | Owns |
@@ -62,8 +62,8 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
 - **Never re-pin `docs/baseline.json` to hide a regression.** Sanctioned re-pins
   (`UNLACE_BLESS=1`) say why in the commit message.
 - **Code style**: edition 2024, `cargo fmt --all` before committing. Comments are rare (file
-  or function headers). New logic goes in a new `unlace_<slug>.rs` module in its phase folder
-  (template: `p2_lift/loweredswitch.rs`). Ported files keep their C++ method names;
+  or function headers). New logic goes in a new `<slug>.rs` module in its phase folder, with no
+  `unlace_` prefix (template: `p2_lift/loweredswitch.rs`). Ported files keep their C++ method names;
   `decompiler/cpp/*.cc` in comments means upstream Ghidra, not a repo path. New ElementIds use
   4000+, new PcodeOp addlflags start at 0x1000.
 - **IDA/Hex-Rays material is allowed here** (since 2026-11-23): IDA-informed features, TIL,

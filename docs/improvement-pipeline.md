@@ -175,7 +175,7 @@ investigating.
    implementation before human approval. When the call is close, have a second
    opinion (a subagent) make it, and record its verdict verbatim in `record.json`.
 5. **Pick the slug and write the plan.** The slug becomes the option name,
-   `unlace_<slug>.rs`, `docs/features/<slug>/`, and the branch suffix (Route A: use
+   `<slug>.rs`, `docs/features/<slug>/`, and the branch suffix (Route A: use
    `select`'s `SLUG` field). Write `docs/features/<slug>/plan.md` (the design) before
    starting §3.
 
@@ -183,14 +183,14 @@ investigating.
 
 Canonical template: `crates/unlace-lift/src/p2_lift/loweredswitch.rs`
 (+ its `phases.toml` row and `tests/stages/ghangr-loweredswitch.toml`). Model the code,
-registration, and test on it. New logic lives in `unlace_<slug>.rs` inside the owning phase
+registration, and test on it. New logic lives in `<slug>.rs` inside the owning phase
 folder; edits to ported-core files only where an anchor demands it, each marked
 `// (unlace)`. Develop with the option **default-OFF** — default output stays
 byte-identical until the ablation says otherwise.
 
 The artifact checklist (every item, or the gates fail opaquely):
 
-1. `crates/<band crate>/src/<phase>/unlace_<slug>.rs` (the crate that owns the phase,
+1. `crates/<band crate>/src/<phase>/<slug>.rs` (the crate that owns the phase,
    `docs/phases.md` → *Source layout*) — the feature, early-return
    when its flag is off. Flag on the architecture struct, defaulted in its reset path.
    ElementId from the 4000+ range (grep for the current highest).
@@ -295,7 +295,7 @@ forced feature.
 Non-negotiable; the worker prompt enforces them per-feature and the orchestrator
 re-queues violations.
 
-1. **One PR per ported feature.** Exactly one `unlace_<slug>.rs` + one stage test + one
+1. **One PR per ported feature.** Exactly one `<slug>.rs` + one stage test + one
    `docs/features/<slug>/` bundle per PR, and at most one option. No drive-by changes.
 2. **End-to-end testcase.** The stage test of §3.5 over the full
    `binary → decompile(addr|func)` path: two-pass (option off = the bug, default = the fix)

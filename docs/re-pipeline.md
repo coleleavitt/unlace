@@ -230,7 +230,7 @@ Getting the track wrong is the most likely way to waste a builder session.
 | | **`tooling`** (the majority) | **`quality`** | **`perf`** |
 |---|---|---|---|
 | The gap is | a missing or broken capability | unlace's emitted C is wrong | it is too slow |
-| Lives in | `unlace-cli`, `unlace-console`, `unlace-analysis` | `crates/<band crate>/src/pN_*/unlace_<slug>.rs` | either |
+| Lives in | `unlace-cli`, `unlace-console`, `unlace-analysis` | `crates/<band crate>/src/pN_*/<slug>.rs` | either |
 | Changes emitted C | **no** | **yes** | must not |
 | `phases.toml` option | **not required** — the rule is "a judgement call ships behind a named option", and a new subcommand is not one | **required for a judgement call** (plus all 8 ritual steps); **forbidden for a strict correctness fix**, which ships always-on with a one-pass stage test (`AGENTS.md` → *Rules*) | only if output moves |
 | Counters | none | `phases/tests.rs` (2 asserts + the tier tuple + the count-encoding *test names*), `catalog_bytecompat.rs` (no count; the `phase_catalog.toml` fixture), `tests/stages/catalog.toml`, `unlace-base/src/xml.rs` | none |

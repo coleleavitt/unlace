@@ -25,8 +25,9 @@ Seconds. Errors fail the run:
   unless a commit carries `Assertion-change: <test>: <why the new expectation is
   right>` (`catalog`'s are exempt; its counts are computed now).
 
-A new `unlace_*.rs` with no `phases.toml` change prints a warning: that is right
-only for a strict correctness fix (`AGENTS.md`, *Rules*).
+A new module directly in a phase folder (`crates/*/src/pN_*/<slug>.rs`) with no
+`phases.toml` change prints a warning: that is right only for a strict correctness fix
+(`AGENTS.md`, *Rules*).
 
 ## `aritydiff`: call arities over real binaries
 

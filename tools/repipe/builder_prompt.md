@@ -69,7 +69,7 @@ them exactly. First decide whether the need is a **fix** or a **feature** (worke
 hard rule 4, `AGENTS.md` → *Rules*): a strict correctness fix, whose `off`
 value would only reproduce C that is false about the program, ships always-on with NO option
 and a one-pass `tests/stages/ghdec-<slug>.xml`; a refinement of an existing option extends
-that option. Only a judgement call gets the full option ritual: one `unlace_<slug>.rs` in the
+that option. Only a judgement call gets the full option ritual: one `<slug>.rs` in the
 owning phase folder, a fully-populated `[[settable]]` row, registration in
 `option_dispatch.rs`, an Architecture flag, **all four hard-coded catalog counters**
 (`python -m scripts.repipe.counters --fix`), a two-pass `tests/stages/ghdec-<slug>.xml`, the

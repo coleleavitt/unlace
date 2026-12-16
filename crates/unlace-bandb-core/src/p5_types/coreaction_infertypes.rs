@@ -119,8 +119,13 @@ pub fn output_type_local(data: &Funcdata, op: OpId) -> Rc<Datatype> {
         // (unlace swiftcall) a throwing call's error is an object reference.
         if in0_off == crate::userop::BUILTIN_SWIFT_ERROR as u64
             && let Some(Ok(t)) = arch.types().map(|t| {
+                let ws = arch
+                    .manage()
+                    .get_default_data_space()
+                    .map(|s| s.get_word_size())
+                    .unwrap_or(1);
                 t.get_type_void()
-                    .and_then(|v| t.get_type_pointer(out_size, v, 1))
+                    .and_then(|v| t.get_type_pointer(out_size, v, ws))
             })
         {
             return t;
@@ -205,7 +210,7 @@ pub fn output_type_local(data: &Funcdata, op: OpId) -> Rc<Datatype> {
                 .map(|s| s.get_word_size())
                 .unwrap_or(1);
             if let Ok(ptr) = tlst
-                .get_type_char(1)
+                .get_type_char(tlst.get_size_of_char())
                 .and_then(|c| tlst.get_type_pointer(out_size, c, ws))
             {
                 return ptr;
@@ -378,6 +383,17 @@ fn vector_userop_type(
 }
 
 #[doc(hidden)]
+/// The `va_list` structures to look a `va_start`/`va_arg` operand up by, as
+/// `(name, size)`: AAPCS64's `__va_list` alone on such a target, where the
+/// System V `__va_list_tag` a type library may also define is not its type.
+fn va_list_names(aapcs64: bool) -> &'static [(&'static str, int4)] {
+    if aapcs64 {
+        &[("__va_list", 32)]
+    } else {
+        &[("__va_list_tag", 24), ("__va_list", 32)]
+    }
+}
+
 /// (unlace `vastart`, `vaarg`) The System V x86-64 `struct __va_list_tag`
 /// (`gp_offset`, `fp_offset`, `overflow_arg_area`, `reg_save_area`), its
 /// fields laid out the first time a pass asks: the builtin `va_start` user op
@@ -531,7 +547,7 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
         if let Some(ptr) = va_list_tag(data).and_then(|tag| tlst.get_type_pointer(8, tag, 1).ok()) {
             return ptr;
         }
-        for (name, size) in [("__va_list_tag", 24), ("__va_list", 32)] {
+        for &(name, size) in va_list_names(arch.aapcs64_va_list) {
             if let Ok(ptr) = tlst
                 .get_type_struct(name)
                 .and_then(|t| tlst.get_type_pointer(8, t, 1))
@@ -572,7 +588,7 @@ fn input_type_local_with(data: &Funcdata, op: OpId, slot: int4, recovered: bool)
                     .map(|s| s.get_word_size())
                     .unwrap_or(1);
                 if let Ok(ptr) = tlst
-                    .get_type_char(1)
+                    .get_type_char(tlst.get_size_of_char())
                     .and_then(|c| tlst.get_type_pointer(in_size, c, ws))
                 {
                     return ptr;
@@ -2829,3 +2845,12 @@ crate::unlace_flag!(
 
 #[cfg(test)]
 mod propagate_type_tests;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_aapcs64_operand_is_typed_by_its_own_va_list() {
+        assert_eq!(super::va_list_names(true), &[("__va_list", 32)]);
+        assert_eq!(super::va_list_names(false)[0], ("__va_list_tag", 24));
+    }
+}

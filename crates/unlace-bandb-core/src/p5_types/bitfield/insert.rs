@@ -447,18 +447,13 @@ impl BitFieldInsertTransform {
         if !k.is_constant() {
             return false;
         }
-        let k = k.get_offset();
-        let (and_mask, or_mask) = if inner == OpCode::CPUI_INT_AND {
-            (k, c)
-        } else {
-            (c, k)
-        };
-        let mask = state.bits_field.get_mask();
-        if ((!and_mask | or_mask) & mask) != mask {
-            return false;
+        match masked_value(inner, k.get_offset(), c, state.bits_field.get_mask()) {
+            Some(v) => {
+                *value = v;
+                true
+            }
+            None => false,
         }
-        *value = or_mask;
-        true
     }
 
     /// Follow bitfield back through one branch of INT_OR (C++ `handleOrBack`,
@@ -1496,5 +1491,49 @@ impl BitFieldInsertTransform {
         for vn in dead_points {
             data.destroy_varnode_recursive(vn).ok();
         }
+    }
+}
+
+/// The field bits `mask` of a mask pair around an unknown `x`, when the pair
+/// decides every one of them: `(x & k) | c` (`inner` an AND) sets them to `c`,
+/// `(x | k) & c` (`inner` an OR) to `k & c`, the OR's bits the AND clears
+/// cleared again.
+fn masked_value(inner: OpCode, k: uintb, c: uintb, mask: uintb) -> Option<uintb> {
+    let (and_mask, or_mask) = if inner == OpCode::CPUI_INT_AND {
+        (k, c)
+    } else {
+        (c, k)
+    };
+    if ((!and_mask | or_mask) & mask) != mask {
+        return None;
+    }
+    Some(if inner == OpCode::CPUI_INT_AND {
+        c
+    } else {
+        k & c
+    })
+}
+
+#[cfg(test)]
+mod masked_value_tests {
+    use super::*;
+
+    #[test]
+    fn an_or_under_an_and_keeps_only_the_bits_the_and_lets_through() {
+        // (x | 0b1111) & 0b0101 over the low four bits is 0b0101.
+        assert_eq!(
+            masked_value(OpCode::CPUI_INT_OR, 0b1111, 0b0101, 0b1111),
+            Some(0b0101)
+        );
+        // (x & 0b0000) | 0b0110 is 0b0110.
+        assert_eq!(
+            masked_value(OpCode::CPUI_INT_AND, 0b0000, 0b0110, 0b1111),
+            Some(0b0110)
+        );
+        // (x | 0b0001) & 0b1111 leaves three bits to x.
+        assert_eq!(
+            masked_value(OpCode::CPUI_INT_OR, 0b0001, 0b1111, 0b1111),
+            None
+        );
     }
 }

@@ -164,7 +164,7 @@ pub(crate) fn oracle_simplify(f: &Expr, n: usize, bits: u32, budget: usize) -> O
     };
     let fp = fingerprint(f, n, u64::MAX)?;
     let cand = table().get(&(n, fingerprint_key(&fp)))?;
-    if cand.ops() >= budget {
+    if cand.ops(mask) >= budget {
         return None;
     }
     (agree(f, cand, n, mask)

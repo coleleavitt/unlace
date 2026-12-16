@@ -219,11 +219,11 @@ fn scan(
         let Some(o) = data.obank().get(op) else {
             continue;
         };
-        match o.code() {
-            OpCode::CPUI_CALL | OpCode::CPUI_CALLIND => return Walk::Ended,
-            OpCode::CPUI_INDIRECT | OpCode::CPUI_MULTIEQUAL => continue,
-            _ => {}
+        if matches!(o.code(), OpCode::CPUI_INDIRECT | OpCode::CPUI_MULTIEQUAL) {
+            continue;
         }
+        // A following call reads the live bytes too (its target or an argument)
+        // before the path ends there.
         if !zeroes_itself(data, o)
             && (0..o.num_input()).any(|i| {
                 o.get_in(i)
@@ -231,6 +231,9 @@ fn scan(
             })
         {
             return Walk::Read;
+        }
+        if matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND) {
+            return Walk::Ended;
         }
         if let Some(out) = o.get_out() {
             live &= !range.bytes(data, out);

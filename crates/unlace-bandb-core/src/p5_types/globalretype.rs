@@ -29,6 +29,8 @@ pub type GlobalKey = (int4, uintb);
 /// for each object so its rules can be tested without a type factory.
 pub struct RetypedGlobals<T> {
     objects: BTreeMap<GlobalKey, Retyped<T>>,
+    /// The largest object recorded: how far below a byte a covering one can start.
+    widest: uintb,
 }
 
 struct Retyped<T> {
@@ -40,6 +42,7 @@ impl<T> Default for RetypedGlobals<T> {
     fn default() -> Self {
         Self {
             objects: BTreeMap::new(),
+            widest: 0,
         }
     }
 }
@@ -56,18 +59,23 @@ impl<T> RetypedGlobals<T> {
             }
         }
         self.objects.insert(key, Retyped { size, ty });
+        self.widest = self.widest.max(size);
         true
     }
 
     /// The retyped object whose storage covers `(space, offset)`, with the
     /// byte's offset within that object.
     pub fn covering(&self, space: int4, offset: uintb) -> Option<(&T, uintb)> {
-        let (&(found_space, start), entry) = self.objects.range(..=(space, offset)).next_back()?;
-        if found_space != space {
-            return None;
-        }
-        let within = offset - start;
-        (within < entry.size).then_some((&entry.ty, within))
+        // Records may overlap (a wider record keeps a narrower one that starts
+        // inside it), so the nearest start below is not the only candidate.
+        let from = offset.saturating_sub(self.widest.saturating_sub(1));
+        self.objects
+            .range((space, from)..=(space, offset))
+            .rev()
+            .find_map(|(&(_, start), entry)| {
+                let within = offset - start;
+                (within < entry.size).then_some((&entry.ty, within))
+            })
     }
 
     /// How many objects the ledger holds.
@@ -87,6 +95,17 @@ pub type Ledger = RetypedGlobals<Rc<Datatype>>;
 #[cfg(test)]
 mod tests {
     use super::RetypedGlobals;
+
+    #[test]
+    fn a_wider_record_covers_past_a_narrower_one_inside_it() {
+        let mut g = RetypedGlobals::default();
+        assert!(g.record((1, 0x100), 4, "a"));
+        assert!(g.record((1, 0x110), 4, "b"));
+        assert!(g.record((1, 0x100), 32, "wide"));
+        assert_eq!(g.covering(1, 0x118), Some((&"wide", 0x18)));
+        assert_eq!(g.covering(1, 0x112), Some((&"b", 2)));
+        assert_eq!(g.covering(1, 0x120), None);
+    }
 
     #[test]
     fn covers_every_byte_of_a_recorded_object() {

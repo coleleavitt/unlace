@@ -9,9 +9,12 @@
 //! agree modulo the operand size, so `INT_EQUAL` folds to the match and
 //! `INT_NOTEQUAL` to its negation. The ordering comparisons (`INT_LESS`,
 //! `INT_LESSEQUAL`, `INT_SLESS`, `INT_SLESSEQUAL`) fold on the signed displacements
-//! of the two offsets. That assumes the frame base plus both displacements does not
-//! wrap the address space, which holds for any real frame but is not proved here.
-//! Addresses from different bases and global addresses are not classified yet.
+//! of the two offsets. That assumes the frame neither wraps the address space nor
+//! straddles the signed boundary. On 32- and 64-bit address spaces no real stack
+//! does either, but on 8- and 16-bit ones the boundary is mid-RAM (an 8051 IDATA
+//! stack crosses `0x80`), so ordering folds need addresses of at least
+//! [`MIN_ORDER_SIZE`] bytes. Addresses from different bases and global addresses
+//! are not classified yet.
 //!
 //! Gated by option `addrcompare` (default on). It runs from
 //! [`ActionRangeFold`](crate::rangefold::ActionRangeFold), so the action
@@ -33,6 +36,9 @@ crate::unlace_flag!(
     unset: true,
     shipped: true
 );
+
+/// The smallest address size whose stack frames are trusted not to wrap or straddle the sign bit.
+const MIN_ORDER_SIZE: int4 = 4;
 
 /// The spacebase value an address is taken from, and the constant offset from it.
 fn stack_address(data: &Funcdata, vn: VarnodeId) -> Option<(VarnodeId, uintb)> {
@@ -75,6 +81,7 @@ fn fold_value(data: &Funcdata, op: OpId) -> Option<bool> {
     match o.code() {
         OpCode::CPUI_INT_EQUAL => Some((off_a.wrapping_sub(off_b) & calc_mask(size)) == 0),
         OpCode::CPUI_INT_NOTEQUAL => Some((off_a.wrapping_sub(off_b) & calc_mask(size)) != 0),
+        _ if size < MIN_ORDER_SIZE => None,
         OpCode::CPUI_INT_LESS | OpCode::CPUI_INT_SLESS => Some(da < db),
         OpCode::CPUI_INT_LESSEQUAL | OpCode::CPUI_INT_SLESSEQUAL => Some(da <= db),
         _ => None,

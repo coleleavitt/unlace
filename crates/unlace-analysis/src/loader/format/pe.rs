@@ -138,6 +138,22 @@ impl ObjectFormat for PeFormat {
     }
 }
 
+/// Is `bytes` a PE image: an `MZ` header whose `e_lfanew` points at `PE\0\0`?
+pub fn is_pe_image(bytes: &[u8]) -> bool {
+    if bytes.get(0..2) != Some(&b"MZ"[..]) {
+        return false;
+    }
+    let Some(pe) = bytes
+        .get(0x3c..0x40)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    else {
+        return false;
+    };
+    pe.checked_add(4)
+        .and_then(|end| bytes.get(pe..end))
+        .is_some_and(|sig| sig == b"PE\0\0")
+}
+
 /// Is `bytes` a PE image whose optional-header `Subsystem` is Windows GUI (2) or
 /// console (3)?
 ///

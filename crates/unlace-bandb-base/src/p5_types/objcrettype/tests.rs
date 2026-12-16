@@ -56,3 +56,13 @@ fn a_factory_names_its_class() {
     assert!(!factory_of("NSNumber", "stringWithFormat:"));
     assert!(!factory_of("NSData", "dataTaskWithURL:") && !factory_of("NSNumber", "WithX:"));
 }
+
+#[test]
+fn only_the_init_family_returns_its_receiver() {
+    for sel in ["init", "initWithFrame:", "initWith:", "init:"] {
+        assert!(returns_receiver(sel), "{sel}");
+    }
+    for sel in ["initialize", "initiateTransfer", "inits"] {
+        assert!(!returns_receiver(sel), "{sel}");
+    }
+}

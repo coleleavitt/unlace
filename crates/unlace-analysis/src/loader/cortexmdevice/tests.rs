@@ -26,3 +26,12 @@ fn mapped_ranges_are_cut_out_of_the_device_regions() {
     );
     assert_eq!(unmapped(0x5000_0000, &[]), [(0x4000_0000, 0x5000_0000)]);
 }
+
+#[test]
+fn a_section_the_image_does_not_allocate_maps_nothing() {
+    use unlace_sleigh::loadimage::section_flags::{DATA, UNALLOC};
+    let debug = [(0x4000_0000, 0x1000, UNALLOC)];
+    assert_eq!(unmapped(1 << 32, &debug), DEVICE.to_vec());
+    let loaded = [(0x4000_0000, 0x1000, DATA)];
+    assert_eq!(unmapped(1 << 32, &loaded)[0], (0x4000_1000, 0x6000_0000));
+}

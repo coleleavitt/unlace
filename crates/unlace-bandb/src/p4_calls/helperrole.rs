@@ -34,14 +34,25 @@ pub enum HelperRole {
     CountTrailing,
 }
 
-/// The role of a library function by name, decorations stripped.
-pub fn role_of_name(name: &str) -> Option<HelperRole> {
+/// A library function's name with its decorations stripped.
+fn bare_name(name: &str) -> &str {
     let mut n = name.split('@').next().unwrap_or(name);
     for p in ["j_", "__imp_", "_imp_", "imp_"] {
         n = n.strip_prefix(p).unwrap_or(n);
     }
     let n = n.trim_start_matches('_');
-    let n = n.strip_prefix("builtin_").unwrap_or(n);
+    n.strip_prefix("builtin_").unwrap_or(n)
+}
+
+/// Is `name` a fortified (`_FORTIFY_SOURCE`) variant, `__memcpy_chk` and kin,
+/// whose extra object-size argument aborts an overflowing call?
+pub fn is_fortified_name(name: &str) -> bool {
+    bare_name(name).ends_with("_chk")
+}
+
+/// The role of a library function by name, decorations stripped.
+pub fn role_of_name(name: &str) -> Option<HelperRole> {
+    let n = bare_name(name);
     Some(match n {
         "memcpy" | "memcpy_chk" => HelperRole::Memcpy,
         "memmove" | "memmove_chk" => HelperRole::Memmove,
@@ -69,21 +80,33 @@ pub fn role_of(data: &Funcdata, op: OpId) -> Option<HelperRole> {
                 .get(o.get_in(0)?)
                 .filter(|v| v.is_constant())?
                 .get_offset() as u32;
-            Some(match id {
-                userop::BUILTIN_MEMCPY => HelperRole::Memcpy,
-                userop::BUILTIN_MEMSET => HelperRole::Memset,
-                userop::BUILTIN_STRLEN => HelperRole::Strlen,
-                userop::BUILTIN_STRNCPY => HelperRole::Strncpy,
-                userop::BUILTIN_STRCPY => HelperRole::Strcpy,
-                userop::BUILTIN_BSWAP | userop::BUILTIN_BITREV => HelperRole::ByteSwap,
-                userop::BUILTIN_ROTL => HelperRole::Rotate,
-                userop::BUILTIN_ABS | userop::BUILTIN_LABS => HelperRole::Abs,
-                userop::BUILTIN_CTZ => HelperRole::CountTrailing,
-                _ => return None,
-            })
+            role_of_builtin(id)
         }
         _ => None,
     }
+}
+
+/// The role of a `CALLOTHER` builtin by its id.
+pub fn role_of_builtin(id: u32) -> Option<HelperRole> {
+    Some(match id {
+        userop::BUILTIN_MEMCPY => HelperRole::Memcpy,
+        userop::BUILTIN_MEMSET => HelperRole::Memset,
+        userop::BUILTIN_MEMCMP => HelperRole::Memcmp,
+        userop::BUILTIN_STRLEN => HelperRole::Strlen,
+        userop::BUILTIN_STRNCPY => HelperRole::Strncpy,
+        userop::BUILTIN_STRCPY => HelperRole::Strcpy,
+        userop::BUILTIN_BSWAP | userop::BUILTIN_BITREV => HelperRole::ByteSwap,
+        userop::BUILTIN_ROTL => HelperRole::Rotate,
+        userop::BUILTIN_ABS | userop::BUILTIN_LABS => HelperRole::Abs,
+        userop::BUILTIN_CTZ => HelperRole::CountTrailing,
+        _ => return None,
+    })
+}
+
+/// Is `op` a `CALL` to a fortified variant ([`is_fortified_name`])?
+fn fortified(data: &Funcdata, op: OpId) -> bool {
+    data.get_call_specs_index(op)
+        .is_some_and(|i| is_fortified_name(data.get_call_specs(i).get_name()))
 }
 
 /// `v` with `COPY`s, zero/sign extensions and the `INDIRECT`s a call leaves on
@@ -193,7 +216,8 @@ impl Rule for RuleStrcpyChain {
         if role == Some(HelperRole::Strlen) {
             return drop_unread_strlen(op, data);
         }
-        if role != Some(HelperRole::Memcpy) {
+        // `__memcpy_chk` aborts on overflow: `strcpy` would drop that check.
+        if role != Some(HelperRole::Memcpy) || fortified(data, op) {
             return 0;
         }
         let Some(o) = data.obank().get(op) else {
@@ -244,11 +268,13 @@ impl Rule for RuleStrcpyChain {
             return 0;
         }
         data.op_set_opcode(op, crate::typeop::type_op_for(OpCode::CPUI_CALLOTHER));
-        // The strlen is dead once the copy no longer reads it.
+        // The strlen is dead once the copy no longer reads it, and so are the
+        // arithmetic ops on its length nothing reads; a call or store is not.
         if let Some(l) = strlen_out {
             let dead = |data: &Funcdata, u: OpId| {
                 data.obank()
                     .get(u)
+                    .filter(|p| !p.is_call() && p.code() != OpCode::CPUI_CALLOTHER)
                     .and_then(|p| p.get_out())
                     .is_some_and(|w| data.descend_snapshot(w).is_empty())
             };
@@ -274,3 +300,7 @@ crate::unlace_flag!(
     unset: false,
     shipped: true
 );
+
+#[cfg(test)]
+#[path = "helperrole/tests.rs"]
+mod tests;

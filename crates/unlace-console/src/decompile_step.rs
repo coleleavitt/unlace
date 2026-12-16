@@ -345,7 +345,7 @@ fn decompile_one_prefollowed_once(
                     .set(Rc::new(unlace_decomp::floatglobals::FloatGlobalsFound(
                         found,
                     )));
-                result = unlace_decomp::decompile_drive::decompile_func_full_with_override_dyn(
+                result = unlace_decomp::decompile_drive::decompile_func_full_with_objects(
                     arch,
                     name,
                     entry.clone(),
@@ -357,6 +357,8 @@ fn decompile_one_prefollowed_once(
                     &flow_overrides,
                     proto_overrides,
                     seed.mapped_params,
+                    None,
+                    seed.object_assertions,
                     seed.purpose,
                 );
             }
@@ -372,26 +374,36 @@ fn decompile_one_prefollowed_once(
             .as_ref()
             .is_ok_and(|fd| fd.get_arch().opaque_globals_wanted.get())
     {
+        // The same bound as the float scan: a single-function run over a large
+        // image does not scan every function for one decompile.
         let found = arch
             .unlace_states
             .get_rc::<unlace_decomp::floatglobals::FloatScan>()
-            .map(|input| unlace_analysis::listing::opaqueglobals::scan(arch, &input))
-            .unwrap_or_default();
-        arch.unlace_states.set(Rc::new(found));
-        result = unlace_decomp::decompile_drive::decompile_func_full_with_override_dyn(
-            arch,
-            name,
-            entry.clone(),
-            size,
-            seed.mapped_symbols,
-            seed.usepoint_symbols,
-            seed.dynamic_symbols,
-            seed.pending_proto,
-            &flow_overrides,
-            proto_overrides,
-            seed.mapped_params,
-            seed.purpose,
-        );
+            .filter(|input| {
+                arch.unlace_float_scan_batch
+                    || input.code_bytes() <= unlace_decomp::floatglobals::SINGLE_FUNCTION_SCAN_BYTES
+            })
+            .map(|input| unlace_analysis::listing::opaqueglobals::scan(arch, &input));
+        let rescanned = found.is_some();
+        arch.unlace_states.set(Rc::new(found.unwrap_or_default()));
+        if rescanned {
+            result = unlace_decomp::decompile_drive::decompile_func_full_with_objects(
+                arch,
+                name,
+                entry.clone(),
+                size,
+                seed.mapped_symbols,
+                seed.usepoint_symbols,
+                seed.dynamic_symbols,
+                seed.pending_proto,
+                &flow_overrides,
+                proto_overrides,
+                seed.mapped_params,
+                None,
+                seed.object_assertions,
+                seed.purpose,
+            );
+        }
     }
     // A parked override the drive contradicts is withdrawn, and the function is
     // driven again without it. See [`audit_parked_format_sites`].
@@ -928,27 +940,32 @@ fn objc_retargets(arch: &mut Architecture, fd: &unlace_decomp::funcdata::Funcdat
                         .is_some_and(|o| *o.get_addr() == send.site)
                 })
                 .map(|fc| fc.get_entry_address().clone());
-            let Some(mut pieces) = stub_entry.and_then(|e| {
+            // Without the stub's prototype the site keeps its own; the
+            // retarget below still gives the call graph its edge.
+            if let Some(mut pieces) = stub_entry.and_then(|e| {
                 arch.symboltab
                     .function_proto_pieces_across_scopes(&e)
                     .cloned()
-            }) else {
-                continue;
-            };
-            if let (Some(first), Some(t)) = (pieces.intypes.first_mut(), send.self_type.as_ref()) {
-                *first = Rc::clone(t);
-                if let Some((_, p)) = pieces.input_storage.iter_mut().find(|(slot, _)| *slot == 0) {
-                    p.type_ = Some(Rc::clone(t));
+            }) {
+                if let (Some(first), Some(t)) =
+                    (pieces.intypes.first_mut(), send.self_type.as_ref())
+                {
+                    *first = Rc::clone(t);
+                    if let Some((_, p)) =
+                        pieces.input_storage.iter_mut().find(|(slot, _)| *slot == 0)
+                    {
+                        p.type_ = Some(Rc::clone(t));
+                    }
                 }
+                let imp = Address::new(space, send.imp);
+                if let Some(declared) = arch.symboltab.function_proto_pieces_across_scopes(&imp)
+                    && declared.outtype.is_some()
+                {
+                    pieces.outtype = declared.outtype.clone();
+                }
+                pieces.name = send.label.clone();
+                arch.unlace_objc_site_pieces.insert(site, pieces);
             }
-            let imp = Address::new(space, send.imp);
-            if let Some(declared) = arch.symboltab.function_proto_pieces_across_scopes(&imp)
-                && declared.outtype.is_some()
-            {
-                pieces.outtype = declared.outtype.clone();
-            }
-            pieces.name = send.label.clone();
-            arch.unlace_objc_site_pieces.insert(site, pieces);
         }
         arch.unlace_objc_retargets.insert(site, send.imp);
         n += 1;

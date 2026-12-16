@@ -302,11 +302,7 @@ fn branches_through(data: &Funcdata, call: &FuncCallSpecs, addr: &Address, size:
         return false;
     };
     let arch = data.get_arch();
-    let Some(vcall) = arch
-        .vcall_targets
-        .get(&site)
-        .filter(|v| v.targets.len() == 1)
-    else {
+    let Some(vcall) = arch.vcall_targets.get(&site) else {
         return false;
     };
     let Some(space) = addr.get_space() else {

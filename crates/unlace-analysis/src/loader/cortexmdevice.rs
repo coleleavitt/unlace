@@ -28,11 +28,12 @@ pub fn is_m_profile(archid: &str, file: Option<&object::File<'_>>) -> bool {
 }
 
 /// The parts of [`DEVICE`] in `space` that no `mapped` `(vma, size, flags)`
-/// range covers, as `[start, end)`.
+/// range covers, as `[start, end)`. A record the image does not allocate (a
+/// debug section with a VMA) maps nothing.
 fn unmapped(space_end: u64, mapped: &[(u64, u64, u32)]) -> Vec<(u64, u64)> {
     let mut taken: Vec<(u64, u64)> = mapped
         .iter()
-        .filter(|m| m.1 > 0)
+        .filter(|m| m.1 > 0 && m.2 & unlace_sleigh::loadimage::section_flags::UNALLOC == 0)
         .map(|&(vma, size, _)| (vma, vma.saturating_add(size)))
         .collect();
     taken.sort_unstable();

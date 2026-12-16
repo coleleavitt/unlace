@@ -1158,9 +1158,16 @@ impl StringSequence {
         // endLoc(endAddr) == lower_bound(endAddr + 1); the half-open window is
         // [startAddr, endAddr + 1).
         let scan_end = &end_addr + 1;
+        // A constant COPY that starts below the array but runs into it would be
+        // overwritten by the moved writes: the window starts early enough to see it.
+        let scan_begin = if self.start_addr.get_offset() >= MAX_COPY_REACH as u64 {
+            &self.start_addr + -MAX_COPY_REACH
+        } else {
+            self.start_addr.clone()
+        };
         let ids: Vec<VarnodeId> = data
             .vbank()
-            .iter_loc_addr_range(&self.start_addr, &scan_end)
+            .iter_loc_addr_range(&scan_begin, &scan_end)
             .collect();
         let mut diff: int4 = self
             .root_addr
@@ -1171,6 +1178,12 @@ impl StringSequence {
         for vn in ids {
             let v = data.vbank().get(vn).expect("collectCopyOps: stale vn");
             if !v.is_written() {
+                continue;
+            }
+            if v.get_offset() < self.start_addr.get_offset() {
+                if reaches_into(v.get_offset(), v.get_size(), self.start_addr.get_offset()) {
+                    return false;
+                }
                 continue;
             }
             let op = v.get_def().expect("collectCopyOps: written vn has no def");
@@ -2074,3 +2087,12 @@ fn op_get_in(data: &Funcdata, op: OpId, slot: int4) -> VarnodeId {
 
 #[cfg(test)]
 mod tests;
+
+/// How far below a string's first byte a written varnode can start and still
+/// reach into it ([`StringSequence::collect_copy_ops`]).
+const MAX_COPY_REACH: i64 = 16;
+
+/// Does a `size`-byte write at `off`, below `start`, reach `start` or beyond?
+fn reaches_into(off: u64, size: int4, start: u64) -> bool {
+    off.wrapping_add(size.max(0) as u64) > start
+}

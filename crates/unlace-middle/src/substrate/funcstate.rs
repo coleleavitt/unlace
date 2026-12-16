@@ -97,6 +97,17 @@ impl FuncStates {
             .expect("per-function state slot holds its own type")
     }
 
+    /// The state of `S` when a pass has created it, without creating it (or the
+    /// table) for a function that never used it.
+    pub fn try_get<S: FuncState>(&self) -> Option<&S> {
+        self.slots
+            .get()?
+            .get(S::id().0)?
+            .get()?
+            .value
+            .downcast_ref::<S>()
+    }
+
     /// The state of `S` for writing, created with its default on first use.
     pub fn get_mut<S: FuncState>(&mut self) -> &mut S {
         let id = S::id().0;

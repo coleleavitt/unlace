@@ -67,7 +67,7 @@ fn three_variable_function() {
         and(and(x(), y()), z()),
     );
     let s = simplify(&f, 3, m);
-    assert_eq!(s.ops(), 2, "{s:?}");
+    assert_eq!(s.ops(u64::MAX), 2, "{s:?}");
     assert!(agree(&f, &s, 3, m));
 }
 
@@ -86,7 +86,7 @@ fn wide_linear_mba_over_seven_leaves_folds() {
     let mask = u64::MAX;
     let s = simplify_wide(&f, 7, mask);
     assert!(agree(&f, &s, 7, mask));
-    assert!(s.ops() < f.ops());
+    assert!(s.ops(u64::MAX) < f.ops(u64::MAX));
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn four_leaf_group_is_one_boolean_function() {
         and(and(leaf(0), leaf(1)), and(leaf(2), leaf(3))),
     );
     let s = simplify(&f, 4, m);
-    assert_eq!(s.ops(), 3, "{s:?}");
+    assert_eq!(s.ops(u64::MAX), 3, "{s:?}");
     assert!(agree(&f, &s, 4, m));
 }
 
@@ -135,7 +135,7 @@ fn six_leaves_in_three_groups() {
     });
     assert!(f.is_linear());
     let s = simplify(&f, 6, m);
-    assert_eq!(s.ops(), 5, "{s:?}");
+    assert_eq!(s.ops(u64::MAX), 5, "{s:?}");
     assert!(agree(&f, &s, 6, m));
 }
 
@@ -177,7 +177,7 @@ fn linear_part_search_finds_leaf_plus_xor() {
         and(x(), not(y())),
     );
     let s = simplify(&f, 2, m);
-    assert_eq!(s.ops(), 2, "{s:?}");
+    assert_eq!(s.ops(u64::MAX), 2, "{s:?}");
     assert!(agree(&f, &s, 2, m));
 }
 
@@ -192,7 +192,7 @@ fn group_search_agrees_on_random_linear_mbas() {
             let f = sum(terms, splitmix(&mut st) % 3, u64::MAX);
             let s = simplify(&f, n, u64::MAX);
             assert!(agree(&f, &s, n, u64::MAX), "{f:?} -> {s:?}");
-            assert!(s.ops() <= f.ops(), "{f:?} -> {s:?}");
+            assert!(s.ops(u64::MAX) <= f.ops(u64::MAX), "{f:?} -> {s:?}");
         }
     }
 }
@@ -203,7 +203,7 @@ fn complemented_boolean_term_carries_its_constant() {
     let m = u32::MAX as u64;
     let f = Expr::Add(and(x(), y()), Box::new(Expr::Not(y())));
     let s = simplify(&f, 2, m);
-    assert_eq!(s.ops(), 2, "{s:?}");
+    assert_eq!(s.ops(u64::MAX), 2, "{s:?}");
     assert!(agree(&f, &s, 2, m));
 }
 
@@ -293,7 +293,7 @@ fn shifted_leaf_under_or_hides_an_xor_key() {
         )),
         c(0xf8c05b04),
     );
-    let s = nonlinear_simplify(&f, 1, 32, f.ops()).expect("proven");
+    let s = nonlinear_simplify(&f, 1, 32, f.ops(u64::MAX)).expect("proven");
     assert_eq!(s, Expr::Xor(x(), c(0xcedb25b9)));
 }
 
@@ -320,7 +320,7 @@ fn chained_masked_doubles_hide_an_xor_key() {
         )),
         c(0x2694b02b),
     );
-    let s = nonlinear_simplify(&f, 1, 32, f.ops()).expect("proven");
+    let s = nonlinear_simplify(&f, 1, 32, f.ops(u64::MAX)).expect("proven");
     assert_eq!(s, Expr::Xor(x(), c(0xcceca7b6)));
 }
 
@@ -337,7 +337,7 @@ fn negated_sum_of_ors_is_an_xor_key() {
         )),
         c(0x53a5c4e9),
     );
-    let s = nonlinear_simplify(&f, 1, 32, f.ops()).expect("proven");
+    let s = nonlinear_simplify(&f, 1, 32, f.ops(u64::MAX)).expect("proven");
     assert_eq!(s, Expr::Xor(x(), c(0x1f4bf7f4)));
 }
 
@@ -348,19 +348,19 @@ fn keys_a_compiler_split_are_one_constant_again() {
         Box::new(Expr::Xor(x(), c(0xc0d76561))),
         Box::new(Expr::Mul(and(x(), c(0x40d76561)), 2)),
     );
-    let s = nonlinear_simplify(&f, 1, 32, f.ops()).expect("proven");
-    assert_eq!(s.ops(), 1, "{s:?}");
+    let s = nonlinear_simplify(&f, 1, 32, f.ops(u64::MAX)).expect("proven");
+    assert_eq!(s.ops(u64::MAX), 1, "{s:?}");
     assert!(agree(&f, &s, 1, u32::MAX as u64));
     // (x ^ 0x40d76561) + 0x80000000 == x ^ 0xc0d76561 at 32 bits
     let f = Expr::Add(Box::new(Expr::Xor(x(), c(0x40d76561))), c(0x8000_0000));
-    let s = nonlinear_simplify(&f, 1, 32, f.ops()).expect("proven");
+    let s = nonlinear_simplify(&f, 1, 32, f.ops(u64::MAX)).expect("proven");
     assert_eq!(s, Expr::Xor(x(), c(0xc0d76561)));
 }
 
 #[test]
 fn nonlinear_tree_without_a_smaller_form_is_left() {
     let f = Expr::Xor(Box::new(Expr::Add(x(), c(5))), c(3));
-    assert_eq!(nonlinear_simplify(&f, 1, 64, f.ops()), None);
+    assert_eq!(nonlinear_simplify(&f, 1, 64, f.ops(u64::MAX)), None);
 }
 
 #[test]
@@ -404,4 +404,18 @@ fn wide_equal_products_are_not_proved() {
     let p = Expr::Prod(x(), y());
     let q = Expr::Prod(y(), x());
     assert_eq!(enum_equal(&p, &q, 2, 64), None);
+}
+
+#[test]
+fn only_minus_one_at_the_width_is_a_free_multiply() {
+    let neg = |c| Expr::Mul(Box::new(Expr::Leaf(0)), c);
+    assert_eq!(neg(0xffff_ffff).ops(0xffff_ffff), 0);
+    assert_eq!(neg(u64::MAX).ops(u64::MAX), 0);
+    assert_eq!(neg(0xff).ops(0xff), 0);
+    assert_eq!(
+        neg(0xff).ops(0xffff_ffff),
+        1,
+        "x * 255 is a multiply at 32 bits"
+    );
+    assert_eq!(neg(0xffff).ops(u64::MAX), 1);
 }

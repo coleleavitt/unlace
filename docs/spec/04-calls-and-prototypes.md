@@ -855,8 +855,9 @@ and stores it or hands it to `vprintf`. Before the action pipeline runs, a
 straight-line decode of each direct callee's entry block (at most 24
 instructions, cached per run) tracks the values that are the entry stack pointer
 plus a constant through `COPY`, `INT_ADD` and `INT_SUB`, and marks the callee
-variadic when one at or above the entry stack pointer is stored, or sits in a
-register other than the stack pointer at the first call or branch. A
+variadic when one at or above the entry stack pointer is stored, or sits in an
+argument register (`x0`-`x7`) at the first call or branch; a callee-saved
+register keeping it at a call is no evidence. A
 non-variadic function usually reads a named stack parameter with a load and
 never keeps the address of its incoming argument area, so it is not marked;
 one that does keep such an address (passes `&param` on, or stores it) is
@@ -1091,7 +1092,10 @@ refuses the two shapes the sweep found: an import has no body to decode and
 declines outright, while a variadic register-save prologue (`str x3,[sp,#136];
 stp x4,x5,[sp,#144]; stp x6,x7,[sp,#160]`) reads argument registers a
 five-argument witness does not claim. A fixed-arity callee reads exactly the
-registers its prototype names.
+registers its prototype names. The site's own list is compared with the witness
+without `swiftself`, which every witness leaves out (it is decided per call), so
+a Swift call that recovered only `self` still lines up with a sibling's
+`self + argument` witness.
 
 A stripped printf-like callee is the useful exception to that body test. Its
 variadic register-save prologue reads every argument register, but two calls
@@ -2061,7 +2065,7 @@ at the match (01 §1.4).
   sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
   and flows the function again once when that changes the record. The next
   solve reads the record back: each recorded instruction's stack pointer is a
-  known constant instead of an unknown, so the system has fewer unknowns.
+  known constant instead of an unknown, so the system has fewer unknowns. A system the nominal model already solves still records the stack pointers it pins, with no call corrected.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared
@@ -2875,7 +2879,7 @@ classified:
   null-page rule cannot see a callee that takes a small number in `x8` by its
   own convention behind an import, such as the OCaml runtime's `caml_allocN`
   reached through a PLT stub. That number is dropped (`caml_allocN()`). Third,
-  at an arm64e virtual call `arm64evcall` resolved to one method, the register
+  at an arm64e virtual call `arm64evcall` resolved (to one method or several), the register
   the call branched through (`ldr x8, [x16]; blraa x8, x17`) holds the
   callee's own address, which no callee returns through. Flow builds such a
   site as a direct call, so the loaded slot would otherwise stay live in `x8`
@@ -5300,7 +5304,8 @@ since the previous call or branch (at most 16 back, decoded forward from the
 earliest start that lands exactly on the call) and up to 8 after it. A site's
 arity runs through the last SysV argument register it writes; an earlier one it
 leaves alone is its own parameter passed through. A site reads the result when
-the return register is read before it is written after the call. The import's
+the return register is read before it is written after the call; a zero idiom
+(`xor eax,eax`, `sub eax,eax`) writes it without reading it. The import's
 vote is the largest site arity, and whether any site reads the result. The vote
 is stated as a `protoorder` statement marked `callers_vote` (pointer-width
 registers of undecided type). `passthrough` takes such a statement's registers
@@ -5335,7 +5340,8 @@ register (x22 / r14) ahead of `swiftself` with `storage="class2"` — its own
 section again — for an `async` function's task context. All four take
 Swift's return rule: Swift returns up to four words in registers (x0–x3;
 rax, rdx, rcx, r8), so the derivation appends two output entries after the
-default model's second general one and moves the C model's indirect-result
+default model's second general one, copies of that entry (AArch64's
+`extension="zero"` included) on x2/x3 or rcx/r8, and moves the C model's indirect-result
 rule (`minsize="17"` → the hidden return through x8 / rax) to 33 bytes. A
 struct of 17 to 32 bytes a Swift function returns therefore comes back as a
 register join where the C model would have read it through x8; from 33
@@ -5446,19 +5452,24 @@ opaque `swift_error()`, so the caller's test reads the call's error as a call
 result — `v5 = swift_error(); if (v5) { ... }` — rather than an uninitialized
 register, and where nothing reads it the op dies as any other; and in a
 function under a throwing model, the last write of the register before a
-`return` with no call between them feeds `swift_throw(e)`, so the error
-handed back is visible at the return instead of a dead write of
-`swift_allocError`'s result.
+`return` feeds `swift_throw(e)`, so the error handed back is visible at the
+return instead of a dead write of `swift_allocError`'s result. The return
+side runs after the call side, so the `swift_error()` after a throwing call
+is such a write: a function that returns straight after a throwing call
+throws the error it forwards. A call between the write and the return ends
+the search unless its model does not throw (Swift's non-throwing models and
+the C model both preserve the register).
 
 A function with no signature and no name to say so still states its
 convention by what it calls (`unlace_swiftcall::callee_evidence`, read in the
 decompile drive before the model is set): a body that calls `swift_willThrow`
-throws, one that calls one of the task runtime's twelve suspension entry points
+throws, one that calls one of the task runtime's sixteen suspension entry points
 (`ASYNC_CALLEES`: `swift_task_alloc`, `swift_task_dealloc`, `swift_task_switch`,
 `swift_continuation_init`, `swift_continuation_await`, `swift_asyncLet_begin`,
 `swift_asyncLet_get`, `swift_asyncLet_get_throwing`, `swift_asyncLet_finish`,
-`swift_taskGroup_wait_next_throwing`, `swift_task_future_wait`,
-`swift_task_future_wait_throwing`, matched by exact name)
+`swift_asyncLet_wait`, `swift_asyncLet_wait_throwing`, `swift_asyncLet_consume`,
+`swift_asyncLet_consume_throwing`, `swift_taskGroup_wait_next_throwing`,
+`swift_task_future_wait`, `swift_task_future_wait_throwing`, matched by exact name)
 is `async`, as is one whose body reads the `swiftasync` register (below),
 and the metadata's binding is upgraded to the matching model —
 `__swiftasynccall`, or `__swiftasynccall_throws` when the body also throws,
@@ -5581,7 +5592,7 @@ them. That value is the function's input, and an input in a register the
 model preserves across calls reads, to the realistic-ancestor walk, as no
 argument at all, so every such call dropped it. A `swiftself` trial whose
 value is the caller's own input, at a call under a Swift model in a function
-decompiled under one, is scored active at a direct call (`passes_own_self`),
+decompiled under one (any of the four: the `async` models take `swiftself` too), is scored active at a direct call (`passes_own_self`),
 through copies too (a `self` saved in another callee-saved register and moved
 back is still the caller's own), after `stale_self` has had its say for a
 callee that may not take `self`. A call that then passes nothing but that
@@ -5651,16 +5662,26 @@ model choice), so the call passes the register.
 throwing function hands its incoming `swifterror` value (zero by contract) on
 to a throwing callee without storing zero first, so `throwing_call`'s zeroing
 store is not there. A call after which, in its own block and before any other
-call, write or return, the caller reads the error register other than to store
-it, while no op on any path from the entry to the call writes the register
-(the walk back over the predecessors is bounded at 64 blocks), takes
-`__swiftcall_throws` (`error_passing_call`): under the C model that read would
-be of the caller's own unwritten preserved register.
+call, write or return, the caller tests the error register — its first reader
+is a comparison, a conditional branch or the AND of x86's `test` whose result is
+compared in turn, or a copy
+whose value is tested; a copy into a temporary that is only stored is a save
+and arithmetic is no test — while no op on any path from the entry to the call
+writes the register (the walk back over the predecessors is bounded at 64
+blocks), takes `__swiftcall_throws` (`error_passing_call`): under the C model
+that read would be of the caller's own unwritten preserved register. The scan
+stops at the call's block boundary before it looks at an op, so a read heading
+a successor block is not this call's test. This evidence and `throwing_call`'s
+(`throwing_model`) do not apply to a callee named as a C or Objective-C
+function or bound to a model that is not Swift's, and a callee that is `async`
+(by its bound model or `async_callee_model`) takes `__swiftasynccall_throws`,
+keeping its context, rather than the synchronous `__swiftcall_throws`.
 
 *A two-word result read apart is a pair.* A call result in a join of two
 registers, 16 bytes, every reader of which is a `SUBPIECE` taking one whole
 8-byte word and both words read, of a call not named as a C or Objective-C
-function (`objc_msgSend…`, `-[C m]`, a plain C identifier other than `sub_`),
+function (`objc_msgSend…`, `-[C m]`, a plain C identifier other than `sub_`,
+a C++ name: demangled with `::` or mangled `_Z…`),
 gets the call-output local type `swift.pair`,
 a structure of two `undefined8` fields `_0` and `_1`
 (`pair_output_type`, consulted by `TypeOpCall::getOutputLocal`'s unlocked
@@ -7987,7 +8008,7 @@ the argument the function wrote: nanopb's `pb_get_encoded_size(size_t *,
 const pb_msgdesc_t *, const void *)` forwards `x1` and `x2` to `pb_encode`
 and printed `void _pb_get_encoded_size(unsigned long *a0)` with `_pb_encode(&v1)`;
 now `_pb_encode(&v1,a1,a2)` and three parameters
-(`tests/cli/passthrough-q0-zeroing-is-not-a-variadic-setup.json`).
+(`tests/cli/passthrough-q0-zeroing-is-not-a-variadic-setup.json`). A register a declared parameter occupies (custom storage) is never return-only.
 
 The argument is as wide as the callee's body reads it — the narrowest of the
 trial, the stated parameter and the widest body read starting at `R` — so a
@@ -8463,7 +8484,7 @@ functions, most of them by inventing arguments. Each call site gets a
   constant the function stored there (`unlace_passthrough::ends_rescued_run`,
   recorded on the trial by `check_input_trial_use`): with every argument
   register in front of it forwarded, it is a frame local in the
-  outgoing-argument area, not an argument the forwarded registers lead up to.
+  outgoing-argument area, not an argument the forwarded registers lead up to. The successor whose straight run of blocks leads to the call is the call's own path and is not searched.
   mirai's `main` stores its function pointers there before
   `xprintf("DEBUG MODE YO\n")` and printed eleven arguments and five
   parameters; where the reload after the call is not yet linked to the slot
@@ -11226,7 +11247,8 @@ of an input does (`scale_err`: `oflow`'s `r0` on one exit, the function's own
 `r0` beside the `s0` it converts on the other, printed `return a1`). A trial
 the function's own value in another storage class competes with is yielded
 to it (`callresultuse.rs (yield_to_own_value)`, `passthrough`'s
-`returns_own_value`).
+`returns_own_value`); the planted trial is settled first, so the yield has the
+last word on it.
 
 The RETURN keeps upstream's strict reading under `on`: `bl g; cbz x0,L; ...;
 L: ret` is `long h(long a) { long r = g(a); if (r) *p = 1; return r; }` and
@@ -11546,14 +11568,17 @@ stays a 16-byte vector. A declared output is never touched.
 memcmp, strlen, strcpy, strncpy, strcmp) from its callee's name with decorations
 stripped (`_memcpy`, `j_strlen`, `__imp_memcpy`, `memcpy@GLIBC`, a `builtin_`
 prefix), and a `CALLOTHER` from its builtin id (the copy/fill/strlen builtins and
-the `bitidioms` byte-swap, rotate, abs and ctz ones), Hex-Rays' `funcrole_t`.
+`memcmp` and the `bitidioms` byte-swap, rotate, abs and ctz ones), Hex-Rays' `funcrole_t`.
 `RuleStrcpyChain` reads the roles: `memcpy(d, s, strlen(s) + 1)` becomes the
 typed builtin `strcpy(d, s)` (`char *` in and out) when the length's source and
 the copy's source are one value through copies, extensions and the `INDIRECT`s
-a call leaves on a preserved register; the call spec of a rewritten `CALL` is
+a call leaves on a preserved register, and not for a fortified `__memcpy_chk`,
+whose object-size check `strcpy` would drop; the call spec of a rewritten `CALL` is
 deleted, along with its own return-address push under `callpush` (which only
 recognises a push ahead of a `CALL`), and a `strlen` whose length nobody reads
-is removed (it has no other effect). On `-O2 -fno-builtin` `dup_into` the two calls print as `strcpy(a0,a1)`.
+is removed (it has no other effect), with the arithmetic on that length nothing
+else reads; a call that reads the length keeps it, whether or not its own
+result is used. On `-O2 -fno-builtin` `dup_into` the two calls print as `strcpy(a0,a1)`.
 
 **(unlace) va_start** (`vastart`, default on;
 `crates/unlace-bandb/src/p4_calls/vastart.rs (ActionVaStart)`,
@@ -11582,7 +11607,11 @@ creation of it per field, so the `va_list` keeps every later reader. `last` is t
 no named float argument, the integer argument register `gp_offset/8 - 1`. The
 offsets count register-passed named arguments only: with more named
 arguments than argument registers, the ones on the stack are not counted and
-`last` names an earlier parameter. When
+`last` names an earlier parameter. The AAPCS64 `va_list` (option `vaargaapcs`:
+`__stack`, `__gr_top`, `__vr_top` and the two offsets at `X+24`) counts the
+general registers `__gr_offs` leaves named (`8 + __gr_offs/8`) plus the vector
+registers `__vr_offs` does (`8 + __vr_offs/16`), and a stack word that is not its
+offset constant is passed over, not the end of the search. When
 the body never reads that register (clang folds a constant named argument of a
 static variadic function into its body), the register's input is created for
 `va_start` to read, as `va_start(ap, last)` does in C, so the function's own
@@ -11590,7 +11619,8 @@ input recovery keeps every named parameter and the unread ones before it
 (`inputparamgap`): `sub_1260(unsigned long a0,...)` with `va_start(v1)` becomes
 `sub_1260(a0,a1,a2,...)` with `va_start(v1,a2)`
 (`crates/unlace-bandb/src/p4_calls/vastart.rs (unread_last_named)`). The
-save area's slots lose their address-forced liveness and local mapping (as the
+save area's slots (offsets within the area's length of its start, the range
+allowed to wrap past zero) lose their address-forced liveness and local mapping (as the
 stack-guard strip does for the canary slot), so dead-code removes the spills
 and the `al` test, and an unlocked prototype is marked variadic. Lua 5.4
 x86-64 (DWARF): 6 functions, 489 lines to 230; ld.so: 8 functions (2 callers

@@ -221,13 +221,29 @@ fn constant(v: &VarnodeData) -> Option<i64> {
     Some(((v.offset << bits) as i64) >> bits)
 }
 
+/// Does an argument register (`args`; any register beside the stack pointer
+/// when the language names none) hold an address at or above the entry stack
+/// pointer at a call: the incoming stack-argument area handed to a callee as
+/// a `va_list`? A callee-saved register keeping it says nothing.
+fn hands_on_arguments(known: &BTreeMap<Loc, Val>, sp_loc: Loc, args: &[Loc]) -> bool {
+    known.iter().any(|(l, v)| {
+        let arg = if args.is_empty() {
+            *l != sp_loc && l.0 == sp_loc.0
+        } else {
+            args.iter()
+                .any(|a| a.0 == l.0 && a.1 <= l.1 && l.1 + u64::from(l.2) <= a.1 + u64::from(a.2))
+        };
+        arg && matches!(v, Val::Sp(o) if *o >= 0)
+    })
+}
+
 /// Does the straight-line entry block of the function at `entry` keep the
 /// address of its incoming stack-argument area (Apple's `va_start`)?
 ///
 /// Tracks the values that are the entry stack pointer plus a constant through
 /// `COPY`, `INT_ADD` and `INT_SUB`. Answers `true` at the first `STORE` of such
 /// a value at or above the entry stack pointer, or a `CALL`/`BRANCH` reached
-/// with one in a register other than the stack pointer; `false` at any other
+/// with one in an argument register ([`hands_on_arguments`]); `false` at any other
 /// control transfer, an undecodable instruction or the instruction budget.
 pub fn probe<T: Translate + ?Sized>(
     tr: &T,
@@ -235,6 +251,10 @@ pub fn probe<T: Translate + ?Sized>(
     sp: &(Rc<AddrSpace>, uintb, u32),
 ) -> bool {
     let sp_loc: Loc = (sp.0.get_index(), sp.1, sp.2);
+    let args: Vec<Loc> = (0..8)
+        .filter_map(|i| tr.get_register_data(&format!("x{i}")).ok())
+        .filter_map(|v| loc(&v))
+        .collect();
     let mut known: BTreeMap<Loc, Val> = BTreeMap::new();
     known.insert(sp_loc, Val::Sp(0));
     let Some(space) = entry.get_space().cloned() else {
@@ -266,9 +286,7 @@ pub fn probe<T: Translate + ?Sized>(
                 | OpCode::CPUI_CALLIND
                 | OpCode::CPUI_BRANCH
                 | OpCode::CPUI_BRANCHIND => {
-                    return known.iter().any(|(l, v)| {
-                        *l != sp_loc && l.0 == sp_loc.0 && matches!(v, Val::Sp(o) if *o >= 0)
-                    });
+                    return hands_on_arguments(&known, sp_loc, &args);
                 }
                 OpCode::CPUI_CBRANCH | OpCode::CPUI_RETURN => return false,
                 _ => {}

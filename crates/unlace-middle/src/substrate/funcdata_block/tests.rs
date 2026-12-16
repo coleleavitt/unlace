@@ -675,3 +675,28 @@ fn branch_remove_internal_patches_multiequals_behind_a_converted_op() {
         );
     }
 }
+
+#[test]
+fn node_split_through_refuses_a_free_input_before_moving_the_edge() {
+    // a -> b, a2 -> b, b -> c, with b reading a free varnode: the split fails and
+    // leaves both in-edges on b.
+    let mut fd = build_fd();
+    let root = fd.bblocks_root_pub();
+    let a = fd.bblocks_mut().new_block_basic(root);
+    let a2 = fd.bblocks_mut().new_block_basic(root);
+    let b = fd.bblocks_mut().new_block_basic(root);
+    let c = fd.bblocks_mut().new_block_basic(root);
+    fd.bblocks_mut().add_edge(a, b);
+    fd.bblocks_mut().add_edge(a2, b);
+    fd.bblocks_mut().add_edge(b, c);
+    let rs = ramspace(&fd);
+    let free = fd.new_varnode(4, &addr(&rs, 0x300), None);
+    let op = fd.new_op(1, addr(&rs, 0x2000));
+    fd.op_set_opcode_code(op, OpCode::CPUI_COPY);
+    fd.op_set_input(op, free, 0).unwrap();
+    fd.new_unique_out(4, op).unwrap();
+    fd.op_insert(op, b, None);
+    assert!(fd.node_split_through(b, 0, false).is_err());
+    assert_eq!(fd.bblocks_ref().block(b).size_in(), 2);
+    assert_eq!(fd.bblocks_ref().block(a).get_out(0), b);
+}

@@ -2266,7 +2266,13 @@ fn reaches_call_argument(fd: &Funcdata, base: VarnodeId) -> bool {
                         return true;
                     }
                 }
-                OpCode::CPUI_COPY | OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB => {
+                OpCode::CPUI_COPY
+                | OpCode::CPUI_CAST
+                | OpCode::CPUI_INT_ADD
+                | OpCode::CPUI_INT_SUB
+                | OpCode::CPUI_PTRADD
+                | OpCode::CPUI_PTRSUB
+                | OpCode::CPUI_MULTIEQUAL => {
                     if let Some(out) = op.get_out() {
                         work.push(out);
                     }
@@ -2327,12 +2333,31 @@ pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
 /// address with no index term, and the accessed value is 8 bytes.
 fn wide_stack_accesses(fd: &Funcdata) -> std::collections::BTreeSet<i64> {
     let mut out = std::collections::BTreeSet::new();
+    // The space a frame address points into: an access through it in any other
+    // space is not to the frame.
+    let Some(frame_space) = fd
+        .get_arch()
+        .manage()
+        .get_stack_space()
+        .and_then(|s| s.get_contain().cloned())
+    else {
+        return out;
+    };
     for code in [OpCode::CPUI_LOAD, OpCode::CPUI_STORE] {
         let ops: Vec<OpId> = fd.obank().iter_code(code).collect();
         for id in ops {
             let Some(op) = fd.obank().get(id) else {
                 continue;
             };
+            let in_frame_space = op
+                .get_in(0)
+                .and_then(|v| fd.vbank().get(v))
+                .is_some_and(|v| {
+                    v.is_constant() && v.get_offset() == frame_space.get_index() as u64
+                });
+            if !in_frame_space {
+                continue;
+            }
             let size = match code {
                 OpCode::CPUI_LOAD => op
                     .get_out()

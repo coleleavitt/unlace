@@ -170,7 +170,7 @@ pub struct IfaceDecompData {
     /// (unlace `--assert map`) The forced merges per function name, as two instance keys.
     pub pending_maps: std::collections::BTreeMap<
         String,
-        std::collections::BTreeSet<(
+        Vec<(
             (unlace_base::address::Address, unlace_base::address::Address),
             (unlace_base::address::Address, unlace_base::address::Address),
         )>,
@@ -4164,10 +4164,10 @@ decomp_command!(
         let to = crate::hightarget::printed_instance_key(fd, &second, maxduplicates, arch)
             .map_err(IfaceError::execution)?;
         let fname = fd.get_name().to_string();
-        dcp.pending_maps
-            .entry(fname)
-            .or_default()
-            .insert((from, to));
+        let maps = dcp.pending_maps.entry(fname).or_default();
+        if !maps.contains(&(from.clone(), to.clone())) {
+            maps.push((from, to));
+        }
         status.out("Successfully added map\n");
         Ok(())
     }

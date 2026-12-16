@@ -4322,6 +4322,14 @@ fn fs_read_intrinsic_spelling_takes_width_suffix() {
         Some("__readfsbyte(0x0)")
     );
     assert_eq!(segment_read_intrinsic("readfs", 16, 0x28), None);
+    assert_eq!(
+        segment_read_intrinsic("readfs", 8, 0xffff_ffff_ffff_fff0),
+        None
+    );
+    assert_eq!(
+        segment_read_intrinsic("readfs", 4, 0xffff_fff0).as_deref(),
+        Some("__readfsdword(0xfffffff0)")
+    );
 }
 
 #[test]

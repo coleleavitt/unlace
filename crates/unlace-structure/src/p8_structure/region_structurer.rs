@@ -900,7 +900,21 @@ impl<'a> RegionStructurer<'a> {
                 return Ok(false);
             }
         }
-        let Some(start) = (0..n).find(|&i| self.graph.block(comps[i]).size_in() == 0) else {
+        // A goto's orphaned target has no in-edge either, so the entry is the one component
+        // with no in-edge that no goto names; any doubt declines.
+        let mut targets = Vec::new();
+        for &bl in &comps {
+            let b = self.graph.block(bl);
+            match b.get_type() {
+                BlockType::MultiGoto => return Ok(false),
+                BlockType::Goto => targets.extend(b.get_goto_target()),
+                BlockType::If => targets.extend(b.get_if_goto_target()),
+                _ => {}
+            }
+        }
+        let mut entries = (0..n)
+            .filter(|&i| self.graph.block(comps[i]).size_in() == 0 && !targets.contains(&comps[i]));
+        let (Some(start), None) = (entries.next(), entries.next()) else {
             return Ok(false);
         };
         let mut placed = vec![false; n];

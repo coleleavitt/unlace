@@ -220,7 +220,7 @@ impl PrintC {
         for text in plates {
             self.emit.tag_line();
             self.emit.tag_comment(
-                &format!("/* {text} */"),
+                &format!("/* {} */", super::typedecl::comment_body(&text)),
                 SyntaxHighlight::CommentColor,
                 &space,
                 off,
@@ -238,7 +238,7 @@ impl PrintC {
         for text in super::super::godefer::header_lines(fd, arch) {
             self.emit.tag_line();
             self.emit.tag_comment(
-                &format!("/* {text} */"),
+                &format!("/* {} */", super::typedecl::comment_body(&text)),
                 SyntaxHighlight::CommentColor,
                 &space,
                 off,

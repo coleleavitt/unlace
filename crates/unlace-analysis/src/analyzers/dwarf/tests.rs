@@ -592,3 +592,136 @@ fn array_storage_includes_every_dimension_and_checks_overflow() {
         assert_eq!(built.map(|ty| ty.get_size()), expected_bytes);
     }
 }
+
+/// A global typed `int g[]` (or `int g[][3]`) has a dimension with no length;
+/// its built type counts it as 1, so it must not be locked as that extent.
+#[test]
+fn unbounded_array_globals_are_not_locked() {
+    let mut dies: BTreeMap<usize, DieSnap> = BTreeMap::new();
+    let mut int = DieSnap::new(gimli::DW_TAG_base_type, 1);
+    int.byte_size = Some(4);
+    dies.insert(1, int);
+    let mut open = DieSnap::new(gimli::DW_TAG_array_type, 1);
+    open.type_ref = Some(1);
+    open.children = vec![3, 4];
+    dies.insert(2, open);
+    dies.insert(3, DieSnap::new(gimli::DW_TAG_subrange_type, 2));
+    let mut inner = DieSnap::new(gimli::DW_TAG_subrange_type, 2);
+    inner.array_count = Some(3);
+    dies.insert(4, inner.clone());
+    let mut td = DieSnap::new(gimli::DW_TAG_typedef, 1);
+    td.type_ref = Some(2);
+    dies.insert(5, td);
+    let mut fixed = DieSnap::new(gimli::DW_TAG_array_type, 1);
+    fixed.type_ref = Some(1);
+    fixed.children = vec![7];
+    dies.insert(6, fixed);
+    dies.insert(7, inner);
+    assert!(has_unbounded_array(Some(2), &dies));
+    assert!(has_unbounded_array(Some(5), &dies));
+    assert!(!has_unbounded_array(Some(6), &dies));
+    assert!(!has_unbounded_array(Some(1), &dies));
+}
+
+/// A global `Foo *g` whose class `Foo` the C mapping cannot build comes out
+/// `void *`; that fallback is not locked, a real `void *` still is.
+#[test]
+fn pointer_globals_with_a_lost_pointee_are_not_locked() {
+    let types = factory();
+    let mut dies: BTreeMap<usize, DieSnap> = BTreeMap::new();
+    let mut class = DieSnap::new(gimli::DW_TAG_class_type, 1);
+    class.name = "Foo".into();
+    class.byte_size = Some(8);
+    dies.insert(1, class);
+    let mut to_class = DieSnap::new(gimli::DW_TAG_pointer_type, 1);
+    to_class.type_ref = Some(1);
+    to_class.byte_size = Some(8);
+    dies.insert(2, to_class);
+    let mut to_void = DieSnap::new(gimli::DW_TAG_pointer_type, 1);
+    to_void.byte_size = Some(8);
+    dies.insert(3, to_void);
+    let built =
+        |off| build_datatype(Some(off), &dies, &types, 1, &mut TypeWalk::new(), false).unwrap();
+    let lost = built(2);
+    assert!(global_type_is_whole(&lost));
+    assert!(lost_pointee(Some(2), &dies, &lost));
+    assert!(!lost_pointee(Some(3), &dies, &built(3)));
+}
+
+/// A variable with no `DW_AT_type` maps to `void`; it has no slot width to
+/// corroborate a CFA shift with.
+#[test]
+fn untyped_variables_are_not_cfa_shiftable() {
+    let types = factory();
+    let void = types.get_type_void().unwrap();
+    let int = types.get_base(4, type_metatype::TYPE_INT).unwrap();
+    assert!(!cfa_shiftable(gimli::DW_TAG_variable, &void));
+    assert!(cfa_shiftable(gimli::DW_TAG_variable, &int));
+    assert!(!cfa_shiftable(gimli::DW_TAG_formal_parameter, &int));
+}
+
+/// The calibration reads the unwind table of the file it is handed; a
+/// companion debug file has none, so the image's own is the one used.
+#[test]
+fn cfa_calibration_reads_the_given_files_unwind_table() {
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/cet_pie_x86_64"
+    ))
+    .unwrap();
+    let image = object::File::parse(&*bytes).unwrap();
+    let (&start, rule) = dwarfcfarule::cfa_rules_of_file(&image)
+        .iter()
+        .find(|(_, r)| r.reg == dwarfcfarule::X86_64_DWARF_RBP)
+        .map(|(a, r)| (a, *r))
+        .unwrap();
+    let types = factory();
+    let local = || crate::pass::LocalFact {
+        func_addr: start,
+        name: "x".into(),
+        type_: types.get_base(4, type_metatype::TYPE_INT).unwrap(),
+        stack_offset: -12,
+        cfa_rbp_delta: None,
+        cfa_shiftable: true,
+    };
+    let mut out = AnalysisOutput::default();
+    out.locals.push(local());
+    calibrate_cfa(&image, &mut out);
+    assert_eq!(out.locals[0].cfa_rbp_delta, Some(rule.offset));
+    let mut obj = object::write::Object::new(
+        object::BinaryFormat::Elf,
+        object::Architecture::X86_64,
+        object::Endianness::Little,
+    );
+    obj.add_section(
+        Vec::new(),
+        b".debug_info".to_vec(),
+        object::SectionKind::Debug,
+    );
+    let companion_bytes = obj.write().unwrap();
+    let companion = object::File::parse(&*companion_bytes).unwrap();
+    let mut out = AnalysisOutput::default();
+    out.locals.push(local());
+    calibrate_cfa(&companion, &mut out);
+    assert_eq!(out.locals[0].cfa_rbp_delta, None);
+}
+
+/// A `DW_CC_nocall` parameter whose location list is empty was removed like
+/// one with no `DW_AT_location`.
+#[test]
+fn nocall_drops_parameters_with_an_empty_location() {
+    let mut dies: BTreeMap<usize, DieSnap> = BTreeMap::new();
+    let mut kept = DieSnap::new(gimli::DW_TAG_formal_parameter, 2);
+    kept.has_location = true;
+    dies.insert(1, kept);
+    let mut empty = DieSnap::new(gimli::DW_TAG_formal_parameter, 2);
+    empty.has_location = true;
+    empty.empty_location = true;
+    dies.insert(2, empty);
+    dies.insert(3, DieSnap::new(gimli::DW_TAG_formal_parameter, 2));
+    let mut sub = DieSnap::new(gimli::DW_TAG_subprogram, 1);
+    sub.nocall = true;
+    let mut out = Vec::new();
+    note_nocall(&sub, 0x1000, "f", [1, 2, 3].into_iter(), &dies, &mut out);
+    assert_eq!(out, vec![(0x1000, "f".to_string(), vec![1, 2])]);
+}

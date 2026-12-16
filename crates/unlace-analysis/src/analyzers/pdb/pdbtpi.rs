@@ -117,7 +117,7 @@ impl<'t, 'f> TpiMapper<'t, 'f> {
         indices
             .into_iter()
             .filter_map(|index| self.map(index))
-            .filter(|ty| matches!(ty.kind, DatatypeKind::Struct { .. }))
+            .filter(|ty| matches!(ty.kind, DatatypeKind::Struct { .. }) && !ty.is_incomplete())
             .collect()
     }
 

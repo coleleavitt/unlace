@@ -296,7 +296,7 @@ impl FuncStartPatterns {
 
     /// [`Self::scan`], with the `TMode` value the matching pair sets.
     pub fn scan_with_mode(&self, sec_addr: u64, data: &[u8]) -> Vec<(u64, Option<u32>)> {
-        self.scan_hits(sec_addr, data)
+        self.scan_hits(sec_addr, data, false)
             .into_iter()
             .filter(|h| !h.weak)
             .map(|h| (h.vma, h.mode))
@@ -306,7 +306,9 @@ impl FuncStartPatterns {
     /// Every start in `data`, strong and weak. After a start is accepted the
     /// scan resumes past the prologue that matched, so no second start is
     /// reported inside it (IDA patfind 0x9000).
-    pub fn scan_hits(&self, sec_addr: u64, data: &[u8]) -> Vec<Hit> {
+    /// Without `keep_weak` a weak start is neither reported nor skipped past, so
+    /// a strong start inside its bytes is still found.
+    pub fn scan_hits(&self, sec_addr: u64, data: &[u8], keep_weak: bool) -> Vec<Hit> {
         let mut out: Vec<Hit> = Vec::new();
         let n = data.len();
         let mut resume = 0usize;
@@ -342,7 +344,9 @@ impl FuncStartPatterns {
                     }
                 }
             }
-            if let Some((mode, weak, len)) = hit {
+            if let Some((mode, weak, len)) = hit
+                && (keep_weak || !weak)
+            {
                 out.push(Hit { vma, mode, weak });
                 resume = off + len.max(1);
             }
@@ -607,12 +611,10 @@ fn compile(xmls: &[(&str, &'static str)], align: u64) -> FuncStartPatterns {
 /// `object` architecture + endianness, the analyzer-tier analog of the SLEIGH
 /// language id). Cached per arch so the parse runs once.
 ///
-/// **`None` also when the vendored XMLs parse to an empty set** — i.e. when an
-/// arch's `<patternpairs>` carry only `<possiblefuncstart/>` (AArch64, PowerPC).
-/// Those are a weaker hint Ghidra confirms later with the Listing, not a
-/// byte-decidable function start, so they contribute nothing here (a documented
-/// LOSS). The arches that yield a non-empty set are x86-64, i386, ARM, RISC-V,
-/// and MIPS.
+/// An arch whose `<patternpairs>` carry only `<possiblefuncstart/>` (AArch64,
+/// PowerPC) yields weak hits only ([`FuncStartPatterns::only_weak`]); the entry
+/// pass takes those on an ELF outside every FDE body. A big-endian ARM image
+/// takes the big-endian ARM patterns.
 pub fn for_arch(
     arch: object::Architecture,
     little_endian: bool,
@@ -637,7 +639,13 @@ pub fn for_arch(
         A::Aarch64 | A::Aarch64_Ilp32 => cached!(AARCH64, compile(&[AARCH64_LE], 4)),
         // ARM/Thumb: 2-byte alignment covers Thumb (an A32 start is still 4-aligned
         // by its byte content; a 2-byte grid only widens the candidate set).
-        A::Arm => cached!(ARMLE, compile(&[ARM_LE], 2)),
+        A::Arm => {
+            if little_endian {
+                cached!(ARMLE, compile(&[ARM_LE], 2))
+            } else {
+                cached!(ARMBE, compile(&[ARM_BE], 2))
+            }
+        }
         // RISC-V: 2-byte alignment (the compressed C extension).
         A::Riscv32 | A::Riscv64 => cached!(RISCV, compile(&[RISCV_GC], 2)),
         // MIPS: 4-byte fixed-width; pick endianness.
@@ -663,8 +671,7 @@ pub fn for_arch(
 /// The pattern set for an object, chosen by its format as well as its
 /// architecture (IDA picks the file by compiler, patfind 0x6350): an ELF or
 /// Mach-O x86 image is SysV-compiled, so it takes the gcc patterns alone rather
-/// than the gcc+windows union, and a big-endian ARM image takes the
-/// big-endian ARM patterns.
+/// than the gcc+windows union.
 pub fn for_object(file: &object::File) -> Option<&'static FuncStartPatterns> {
     use object::read::Object;
     use object::{Architecture as A, BinaryFormat as F};
@@ -676,12 +683,10 @@ pub fn for_object(file: &object::File) -> Option<&'static FuncStartPatterns> {
     }
     static X8664_GCC: OnceLock<FuncStartPatterns> = OnceLock::new();
     static X86_GCC_ONLY: OnceLock<FuncStartPatterns> = OnceLock::new();
-    static ARMBE: OnceLock<FuncStartPatterns> = OnceLock::new();
     let sysv = matches!(file.format(), F::Elf | F::MachO);
     match file.architecture() {
         A::X86_64 | A::X86_64_X32 if sysv => cached(&X8664_GCC, || compile(&[X86_64_GCC], 1)),
         A::I386 if sysv => cached(&X86_GCC_ONLY, || compile(&[X86_GCC, X86_GCC_PRE], 1)),
-        A::Arm if !file.is_little_endian() => cached(&ARMBE, || compile(&[ARM_BE], 2)),
         arch => for_arch(arch, file.is_little_endian()),
     }
 }

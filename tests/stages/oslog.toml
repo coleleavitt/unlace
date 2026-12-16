@@ -20,7 +20,8 @@
 # with clang's `__builtin_os_log_format`, see the fixtures README; the format
 # strings are in `__TEXT,__oslogstring`). `_log_code` @0x100000418 logs one
 # int, `_log_pair` @0x1000004a8 a long and a string (the string written as an
-# unaligned 8-byte store), `_log_plain` @0x100000600 no arguments.
+# unaligned 8-byte store), `_log_plain` @0x100000600 no arguments,
+# `_log_private` @0x100000554 a `%{private}s` string and an int.
 #
 # Pass 1 (`option oslog off`, the BUG for the call shape): the format string
 # is a literal (the literal-pool fix is unconditional), the header and value
@@ -56,6 +57,9 @@ commands = [
     'load addr 0x100000600',
     'decompile',
     'print C',
+    'load addr 0x100000554',
+    'decompile',
+    'print C',
     'option oslog on',
     'load addr 0x100000418',
     'decompile',
@@ -64,6 +68,9 @@ commands = [
     'decompile',
     'print C',
     'load addr 0x100000600',
+    'decompile',
+    'print C',
+    'load addr 0x100000554',
     'decompile',
     'print C',
 ]
@@ -80,7 +87,7 @@ regex = 's_10000067c|s_100000697|s_1000006ce'
 
 [[match]]
 name = 'off keeps the raw buffer call'
-count = 3
+count = 4
 literal = '_os_log_impl(0x100000000,'
 
 [[match]]
@@ -102,3 +109,13 @@ literal = '_os_log_impl(&__mh_execute_header,a0,0,"loaded %ld entries from %s",a
 name = 'on prints a call without arguments'
 count = 1
 literal = '_os_log_impl(&__mh_execute_header,dat_100004020,0,"no arguments here");'
+
+[[match]]
+name = 'on prints the private string and the int'
+count = 1
+literal = '_os_log_impl(&__mh_execute_header,a0,0x11,"open %{private}s flags=0x%x",a1,a2);'
+
+[[match]]
+name = 'the privacy format string prints as a literal both ways'
+count = 2
+literal = '"open %{private}s flags=0x%x"'

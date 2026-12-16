@@ -1126,6 +1126,10 @@ impl AnalysisOutput {
         self.call_prototypes
             .iter_mut()
             .for_each(|(_, p)| fix_proto(p));
+        self.swift_types
+            .declared
+            .iter_mut()
+            .for_each(|d| fix_proto(&mut d.pieces));
         let helpers = &mut self.swift_helpers;
         helpers.symbols.iter_mut().for_each(|s| {
             if s.kind == SymKind::Data {
@@ -1494,3 +1498,6 @@ pub fn run_analyses(ctx: &AnalysisCtx, passes: &[Box<dyn AnalysisPass>]) -> Anal
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

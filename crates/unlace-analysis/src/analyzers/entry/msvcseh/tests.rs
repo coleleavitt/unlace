@@ -117,7 +117,7 @@ fn x86_levels_chain_outward() {
         .collect();
     assert_eq!(chain, vec![0x30, 0x20, 0x10]);
     assert_eq!(
-        x86_routine_end(&[0x90, 0x90, 0xC3], 0x1000, 0x1000),
+        x86_routine_end(&[(0x1000, &[0x90, 0x90, 0xC3][..])], 0x1000),
         Some(0x1003)
     );
 }
@@ -133,4 +133,15 @@ fn constant_filter_names() {
 fn c_specific_handler_names() {
     assert!(is_c_specific_handler("__C_specific_handler"));
     assert!(!is_c_specific_handler("__CxxFrameHandler3"));
+}
+
+/// A `__finally` routine in another code section than its parent is found in
+/// that section.
+#[test]
+fn a_finally_routine_in_another_section_is_found() {
+    let text: [u8; 4] = [0x90; 4];
+    let other: [u8; 3] = [0x90, 0x90, 0xC3];
+    let code: [(u64, &[u8]); 2] = [(0x1000, &text), (0x5000, &other)];
+    assert_eq!(x86_routine_end(&code, 0x5000), Some(0x5003));
+    assert_eq!(x86_routine_end(&code, 0x9000), None);
 }

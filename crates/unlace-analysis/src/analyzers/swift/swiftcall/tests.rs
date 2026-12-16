@@ -63,3 +63,20 @@ fn imported_requirement_thunks_that_throw_bind() {
         None
     );
 }
+
+#[test]
+fn async_imports_alone_set_the_registers() {
+    let regs = Registers::for_arch(object::Architecture::Aarch64).unwrap();
+    let mut out = AnalysisOutput::default();
+    bind_async_imports(&regs, ["$sSS9hasPrefixySbSSF"].into_iter(), &mut out);
+    assert!(out.swift_types.regs.is_none());
+    bind_async_imports(
+        &regs,
+        ["$sScTss5NeverORszABRs_rlE5yieldyyYaFZ"].into_iter(),
+        &mut out,
+    );
+    assert_eq!(
+        out.swift_types.regs,
+        Some((regs.self_reg, regs.error_reg, regs.async_reg))
+    );
+}

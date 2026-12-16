@@ -225,6 +225,38 @@ fn linked_image_is_untouched() {
     );
 }
 
+/// Typed DWARF globals and import call sites outside the loaded image are
+/// dropped with the other address-keyed facts.
+#[test]
+fn typed_globals_and_import_sites_outside_the_image_are_dropped() {
+    let view = RebasedView {
+        bytes: Vec::new(),
+        ranges: vec![(0x1000, 0x2000)],
+    };
+    let tf = unlace_decomp::dtype::TypeFactoryImpl::new();
+    tf.setup_sizes(Some(8), 8, 4);
+    tf.cache_core_types().unwrap();
+    let ty = unlace_decomp::dtype::TypeFactory::get_type_void(&tf).unwrap();
+    let typed = |addr| crate::pass::TypedDataFact {
+        addr,
+        name: "g".to_string(),
+        type_: std::rc::Rc::clone(&ty),
+    };
+    let mut out = AnalysisOutput {
+        dwarf_typed_globals: vec![typed(0x1100), typed(0x9000)],
+        import_call_sites: vec![
+            (0x1200, vec![0x1300, 0x9100]),
+            (0x9200, vec![0x1400]),
+            (0x1500, vec![0x9300]),
+        ],
+        ..AnalysisOutput::default()
+    };
+    retain_in_image(&mut out, &view);
+    assert_eq!(out.dwarf_typed_globals.len(), 1);
+    assert_eq!(out.dwarf_typed_globals[0].addr, 0x1100);
+    assert_eq!(out.import_call_sites, vec![(0x1200, vec![0x1300])]);
+}
+
 #[test]
 fn typed_globals_outside_the_image_are_dropped() {
     use crate::pass::{AnalysisOutput, TypedDataFact};

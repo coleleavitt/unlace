@@ -39,7 +39,8 @@ pub fn representative_rule(rows: impl IntoIterator<Item = CfaRule>) -> Option<Cf
 
 /// Every FDE of an `.eh_frame` section (`section`, loaded at `section_addr`), keyed
 /// by its start address, with its representative CFA rule. An FDE whose unwind
-/// table cannot be built, or whose rows are all expressions, is absent. A corrupt
+/// table cannot be built or read to its end, or whose rows are all expressions,
+/// is absent. A corrupt
 /// entry ends the walk and keeps the FDEs read before it.
 pub fn cfa_rules(
     section: &[u8],
@@ -77,13 +78,22 @@ pub fn cfa_rules(
             continue;
         };
         let mut rows = Vec::new();
-        while let Ok(Some(row)) = table.next_row() {
-            if let gimli::CfaRule::RegisterAndOffset { register, offset } = row.cfa() {
-                rows.push(CfaRule {
-                    reg: register.0,
-                    offset: *offset,
-                });
+        let complete = loop {
+            match table.next_row() {
+                Ok(Some(row)) => {
+                    if let gimli::CfaRule::RegisterAndOffset { register, offset } = row.cfa() {
+                        rows.push(CfaRule {
+                            reg: register.0,
+                            offset: *offset,
+                        });
+                    }
+                }
+                Ok(None) => break true,
+                Err(_) => break false,
             }
+        };
+        if !complete {
+            continue;
         }
         if let Some(rule) = representative_rule(rows) {
             out.insert(start, rule);
@@ -141,6 +151,30 @@ mod tests {
     fn empty_section_has_no_rules() {
         let rules = cfa_rules(&[], 0, None, None, RunTimeEndian::Little, 8);
         assert!(rules.is_empty());
+    }
+
+    /// A CIE (`CFA = RSP + 8`) and an FDE at 0x1000 that sets `CFA = RBP + 16`
+    /// and then hits `tail`.
+    fn eh_frame(tail: u8) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend(12u32.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        b.extend([1, 0, 1, 0x78, 0x10, 0x0c, 0x07, 0x08]);
+        b.extend(28u32.to_le_bytes());
+        b.extend(20u32.to_le_bytes());
+        b.extend(0x1000u64.to_le_bytes());
+        b.extend(0x10u64.to_le_bytes());
+        b.extend([0x41, 0x0c, 0x06, 0x10, 0x41, tail, 0, 0]);
+        b.extend(0u32.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn a_table_that_fails_midway_gives_no_rule() {
+        let good = cfa_rules(&eh_frame(0), 0, None, None, RunTimeEndian::Little, 8);
+        assert_eq!(good.get(&0x1000), Some(&rule(6, 16)));
+        let bad = cfa_rules(&eh_frame(0x3f), 0, None, None, RunTimeEndian::Little, 8);
+        assert!(bad.is_empty());
     }
 
     #[test]

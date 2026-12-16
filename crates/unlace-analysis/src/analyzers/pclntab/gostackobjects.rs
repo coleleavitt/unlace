@@ -66,10 +66,15 @@ pub(super) fn parse(body: &[u8], end: End) -> Option<Vec<StackObject>> {
         .collect()
 }
 
+/// The most pointer words one object's bitmap is read for (a 512 KiB object
+/// on a 64-bit target): a larger `ptrdata` is a corrupt record.
+pub(super) const MAX_OBJECT_WORDS: usize = 1 << 16;
+
 /// The word indices of the pointers in the `ptrdata`-byte prefix of a type, read from
 /// the GC bitmap `bits` that starts at its `gcdataoff`: one bit per pointer-sized word,
 /// least significant bit of each byte first. `ptrdata` zero is a pointer-free type and
-/// a negative one (a GC program) is not read. `None` when the bitmap is too short.
+/// a negative one (a GC program) is not read. `None` when the bitmap is too short or
+/// spans more than [`MAX_OBJECT_WORDS`] words.
 pub(super) fn pointer_words(bits: &[u8], ptrdata: i32, ptr_size: u8) -> Option<Vec<u32>> {
     if ptrdata < 0 || ptr_size == 0 {
         return None;
@@ -77,7 +82,7 @@ pub(super) fn pointer_words(bits: &[u8], ptrdata: i32, ptr_size: u8) -> Option<V
     let words = usize::try_from(ptrdata)
         .ok()?
         .div_ceil(usize::from(ptr_size));
-    if bits.len() < words.div_ceil(8) {
+    if words > MAX_OBJECT_WORDS || bits.len() < words.div_ceil(8) {
         return None;
     }
     let mut out = Vec::new();

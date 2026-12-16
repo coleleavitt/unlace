@@ -63,3 +63,13 @@ fn pointer_words_pointer_free_and_rejected_inputs() {
     assert_eq!(pointer_words(&[0xff], -8, 8), None);
     assert_eq!(pointer_words(&[0xff], 72, 8), None);
 }
+
+#[test]
+fn an_oversized_object_is_not_read() {
+    let bits = vec![0xffu8; MAX_OBJECT_WORDS / 8 + 1];
+    assert!(pointer_words(&bits, (MAX_OBJECT_WORDS as i32) * 8, 8).is_some());
+    assert_eq!(
+        pointer_words(&bits, (MAX_OBJECT_WORDS as i32 + 8) * 8, 8),
+        None
+    );
+}

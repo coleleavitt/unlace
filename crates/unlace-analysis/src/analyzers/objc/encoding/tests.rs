@@ -476,3 +476,25 @@ fn an_array_argument_is_a_pointer() {
     assert_eq!(p.intypes[2].get_metatype(), type_metatype::TYPE_PTR);
     assert_eq!(p.intypes[2].get_ptr_to().unwrap().get_size(), 8);
 }
+
+/// An array member aligns to its element, not its size: a byte then `int[3]`
+/// puts the array at 4.
+#[test]
+fn an_array_member_aligns_to_its_element() {
+    let f = factory();
+    let tctx = TypeCtx::new(&f, 8, 1);
+    let s = struct_type("{ArrAlign=C[3i]}", &tctx).unwrap();
+    assert_eq!(s.get_field(1).unwrap().offset, 4);
+    assert_eq!(s.get_size(), 16);
+}
+
+/// A zero-width bit-field ends the run before it: `b3b0b5` is two runs, the
+/// second in the next unit.
+#[test]
+fn a_zero_width_bit_field_ends_the_run() {
+    let f = factory();
+    let tctx = TypeCtx::new(&f, 8, 1);
+    let s = struct_type("{Bits=b3b0b5}", &tctx).unwrap();
+    assert_eq!(s.num_depend(), 2);
+    assert_eq!(s.get_field(1).unwrap().offset, 4);
+}

@@ -181,6 +181,16 @@ pub fn c_type_definition_name(ct: &crate::dtype::Datatype) -> Option<std::borrow
 /// what it quotes. Every ASCII control byte becomes a space and both comment
 /// delimiters lose their second character to `_`; nothing else is touched, so a
 /// name that could never break a comment prints verbatim.
+/// A comment body that cannot end its `/* ... */` early: every `*/` it holds
+/// becomes `* /` (a file path such as `/tmp/*/main.go`, read from the image).
+pub(super) fn comment_body(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains("*/") {
+        std::borrow::Cow::Owned(text.replace("*/", "* /"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
 pub(super) fn comment_safe(raw: &str) -> std::borrow::Cow<'_, str> {
     let breaks = |w: &[u8]| matches!(w, [b'*', b'/'] | [b'/', b'*']);
     let bytes = raw.as_bytes();

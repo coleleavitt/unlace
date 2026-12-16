@@ -762,3 +762,35 @@ fn malformed_headers_yield_nothing() {
         assert!(Builder::new(index, &types, 8, 1).prototype("g").is_none())
     });
 }
+
+/// The `_Pragma` operator form of a packing pragma caps alignment the same way.
+#[test]
+fn a_pragma_operator_packs_like_the_directive() {
+    let text = concat!(
+        "_Pragma(\"pack(push, 1)\")\n",
+        "struct One { char a; long b; };\n",
+        "_Pragma(\"pack(pop)\")\n",
+        "struct After { char a; long b; };\n",
+        "long f(struct One *, struct After *);\n",
+    );
+    let headers = [header(text, ARM64)];
+    let types = super::super::tests::fmt_factory();
+    with(&headers, &["f"], ARM64, |index| {
+        let proto = Builder::new(index, &types, 8, 1)
+            .prototype("f")
+            .expect("prototype");
+        let offset = |k: usize| {
+            let record = proto.intypes[k].get_ptr_to().expect("pointer");
+            record.get_field(1).map(|f| f.offset)
+        };
+        assert_eq!(offset(0), Some(1));
+        assert_eq!(offset(1), Some(8));
+    });
+}
+
+/// A name only the named-aggregate tables declare is left to the SDK headers.
+#[test]
+fn named_aggregate_only_names_are_not_plain_builtins() {
+    assert!(super::super::has_plain_builtin_prototype("puts"));
+    assert!(!super::super::has_plain_builtin_prototype("popen"));
+}

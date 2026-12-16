@@ -3304,11 +3304,9 @@ impl ConsoleProgram {
                     continue;
                 };
                 if let Some(bytes) = self.read_bytes(lo, size) {
-                    let weak_ok = set.only_weak();
                     seeds.extend(
-                        set.scan_hits(lo, &bytes)
+                        set.scan_hits(lo, &bytes, set.only_weak())
                             .into_iter()
-                            .filter(|h| weak_ok || !h.weak)
                             .map(|h| h.vma),
                     );
                 }

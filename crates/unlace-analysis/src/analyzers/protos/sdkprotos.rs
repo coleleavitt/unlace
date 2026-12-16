@@ -74,7 +74,9 @@ impl AnalysisPass for SdkProtoPass {
             .iter()
             .map(|(name, _)| name.as_str())
             .chain(by_name.iter().map(String::as_str))
-            .filter(|name| !name.starts_with("objc_msgSend") && !super::has_builtin_prototype(name))
+            .filter(|name| {
+                !name.starts_with("objc_msgSend") && !super::has_plain_builtin_prototype(name)
+            })
             .collect();
         if wanted.is_empty() {
             return out;
@@ -536,6 +538,24 @@ fn select_branches(text: &str, target: Target) -> Selected {
                     Err(()) => lost = true,
                 },
                 _ => {}
+            }
+        }
+        // `_Pragma("pack(push, 1)")` is the operator form of the directive.
+        if directive.is_none()
+            && active
+            && let Some(inner) = line
+                .trim_start()
+                .strip_prefix("_Pragma(")
+                .and_then(|r| r.trim_start().strip_prefix('"'))
+                .and_then(|r| r.split('"').next())
+        {
+            if unsure && (inner.trim_start().starts_with("pack") || inner.contains("align=")) {
+                lost = true;
+            } else {
+                match packing_pragma(inner, cap, &mut stack) {
+                    Ok(now) => cap = now,
+                    Err(()) => lost = true,
+                }
             }
         }
         let to = out.text.len();

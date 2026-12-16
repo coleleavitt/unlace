@@ -236,9 +236,9 @@ fn dispatch_record(
         return None;
     }
     if stride == DISPATCH_2022 {
-        let flag_word = img.read_ptr(va + 0x18)?;
+        let allow_async = img.read_u32(va + 0x18)? & 0xff;
         let entitlement = img.read_ptr(va + 0x20)?;
-        if flag_word > 1 || (entitlement != 0 && img.read_cstr(entitlement).is_none()) {
+        if allow_async > 1 || (entitlement != 0 && img.read_cstr(entitlement).is_none()) {
             return None;
         }
     }

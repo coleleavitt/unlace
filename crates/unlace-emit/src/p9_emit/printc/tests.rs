@@ -4362,3 +4362,12 @@ fn a_loose_try_is_not_a_finally() {
     assert!(print.java_try_form(&[0x40], true, false).is_some());
     assert!(print.java_try_form(&[0x40], true, true).is_none());
 }
+
+#[test]
+fn a_comment_body_cannot_close_its_comment() {
+    assert_eq!(
+        super::typedecl::comment_body("main.main at /tmp/*/main.go:7"),
+        "main.main at /tmp/* /main.go:7"
+    );
+    assert_eq!(super::typedecl::comment_body("plain"), "plain");
+}

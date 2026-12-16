@@ -52,7 +52,8 @@
 //! Go pclntab pass) is format-neutral. [`detect_compiler`] therefore dispatches on
 //! `file.format()`:
 //!
-//! - **ELF** — [`detect_compiler_elf`], the original logic, **byte-identical**.
+//! - **ELF** — [`detect_compiler_elf`], the original logic, then the DWARF
+//!   producer fallback.
 //! - **PE** ([`detect_compiler_pe`]) — the MSVC `Rich` header / `@comp.id`
 //!   records (the toolchain fingerprint MSVC's linker stamps between the DOS stub
 //!   and the PE header → MSVC vs Clang), plus the MinGW `GCC: (...)` record.
@@ -82,7 +83,7 @@
 //! The format-specific arms are **detection-only**: nothing in the output changes
 //! unless a language-specific pass acts, and those passes act only for
 //! `Rustc`/`Go` — so a PE/Mach-O detecting as `Gcc`/`Clang`/`Unknown` produces
-//! byte-identical output, and the **ELF path is untouched**.
+//! byte-identical output.
 
 mod dwarfproducer;
 pub use dwarfproducer::dwarf_compiler;
@@ -277,7 +278,7 @@ pub fn effective_compiler_bytes(bytes: &[u8]) -> Compiler {
 /// object format. `bytes` is the raw image (needed for the PE `Rich` header and
 /// the Mach-O load commands — `object::File` does not surface either).
 ///
-/// - **ELF** — [`detect_compiler_elf`] (the original logic, byte-identical).
+/// - **ELF** — [`detect_compiler_elf`] (the original logic, then the DWARF fallback).
 /// - **PE** — [`detect_compiler_pe`].
 /// - **Mach-O** — [`detect_compiler_macho`].
 /// - any other format (COFF object, raw, …) — [`Compiler::Unknown`].
@@ -297,8 +298,8 @@ pub fn detect_compiler(file: &object::File, bytes: &[u8]) -> Compiler {
     }
 }
 
-/// The ELF detection — **byte-identical to the pre-multi-format logic.** Kept as a
-/// standalone fn so the ELF path is provably unchanged by the format dispatch.
+/// The ELF detection: the pre-multi-format logic, then the DWARF producer
+/// fallback ([`dwarf_compiler`]) for an image whose `.comment` was stripped.
 ///
 /// Faithful precedence (a binary may carry several toolchain records; we report
 /// the most specific source language):

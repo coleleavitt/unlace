@@ -52,6 +52,7 @@ fn stack_block_stores_name_the_invoke_captures_and_cell() {
     assert_eq!(
         cells,
         vec![ByrefCell {
+            epoch: 0,
             frame: 64,
             depth: 0,
             flags: 0,
@@ -92,4 +93,45 @@ fn signature_names_the_block_first() {
         invoke_prototype("b", "v16@0:8", &tctx, &layout).is_none(),
         "a method signature is not a block's"
     );
+}
+
+/// On a 32-bit image the `Block_layout` words are four bytes: `invoke` at 12,
+/// `descriptor` at 16, twenty bytes in all.
+#[test]
+fn block_layout_follows_the_pointer_size() {
+    let f = unlace_decomp::dtype::TypeFactoryImpl::new();
+    f.set_default_alignment_map();
+    f.set_max_basetype_size(8);
+    f.setup_sizes(Some(4), 4, 4);
+    let _ = f.cache_core_types();
+    let tctx = TypeCtx::new(&f, 4, 1);
+    let layout = block_layout(&tctx).unwrap();
+    let offsets: Vec<(String, i32)> = (0..layout.num_depend())
+        .filter_map(|i| layout.get_field(i))
+        .map(|f| (f.name.clone(), f.offset))
+        .collect();
+    assert_eq!(offsets[3], ("invoke".to_string(), 12));
+    assert_eq!(offsets[4], ("descriptor".to_string(), 16));
+    assert_eq!(layout.get_size(), 20);
+}
+
+/// A second function's cell at the same frame offset is its own: each cell
+/// and literal carries the scan that found it.
+#[test]
+fn cells_belong_to_the_function_that_built_them() {
+    let cell: [u32; 5] = [
+        0x9101_03E8, // add x8, sp, #64
+        0xA904_23FF, // stp xzr, x8, [sp, #64]
+        0xD2C0_0409, // movz x9, #0x20, lsl #32
+        0xF900_2BE9, // str x9, [sp, #80]
+        0xD65F_03C0, // ret
+    ];
+    let bytes: Vec<u8> = cell
+        .iter()
+        .chain(cell.iter())
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+    let (_, cells) = stack_block_sites(&|_| None, &[(0x1000, &bytes)], &[]);
+    let epochs: Vec<(u32, u64)> = cells.iter().map(|c| (c.epoch, c.frame)).collect();
+    assert_eq!(epochs, vec![(0, 64), (1, 64)]);
 }

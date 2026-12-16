@@ -34,28 +34,11 @@ pub fn access_widths(
     data_space: &Rc<AddrSpace>,
     objects: &[(u64, u64)],
 ) -> Vec<(u64, u32)> {
-    let mut sorted: Vec<(u64, u64)> = objects.iter().copied().filter(|&(_, s)| s > 0).collect();
-    sorted.sort_unstable();
-    if sorted.is_empty() {
+    let mut widths = Widths::new(objects);
+    if widths.sorted.is_empty() {
         return Vec::new();
     }
-    let owner = |a: u64| -> Option<u64> {
-        let i = sorted.partition_point(|&(s, _)| s <= a);
-        let (s, size) = *sorted.get(i.checked_sub(1)?)?;
-        (a < s + size).then_some(s)
-    };
-    // width per object (0 = conflicting widths seen), and whether any access
-    // indexes into it or lands past its first element
-    let mut seen: BTreeMap<u64, (u32, bool)> = BTreeMap::new();
-    let mut note = |a: u64, w: u32, indexed: bool| {
-        if let Some(o) = owner(a) {
-            let e = seen.entry(o).or_insert((w, false));
-            if e.0 != w {
-                e.0 = 0;
-            }
-            e.1 |= indexed || a != o;
-        }
-    };
+    let mut note = |a: u64, w: u32, indexed: bool| widths.note(a, w, indexed);
     let is_data = |vn: &unlace_num::pcoderaw::VarnodeData| {
         vn.space.as_ref().is_some_and(|s| Rc::ptr_eq(s, data_space))
     };
@@ -138,14 +121,54 @@ pub fn access_widths(
             }
         }
     }
-    sorted
-        .iter()
-        .filter_map(|&(a, size)| {
-            let (w, spread) = *seen.get(&a)?;
-            let fits = w > 0 && u64::from(w) <= size && size % u64::from(w) == 0;
-            (fits && (spread || u64::from(w) == size)).then_some((a, w))
-        })
-        .collect()
+    widths.finish()
+}
+
+/// The widths seen per object.
+struct Widths {
+    sorted: Vec<(u64, u64)>,
+    /// Width per object (0 = conflicting widths seen, or an access running
+    /// past its end), and whether any access indexes into it or lands past its
+    /// first element.
+    seen: BTreeMap<u64, (u32, bool)>,
+}
+
+impl Widths {
+    fn new(objects: &[(u64, u64)]) -> Widths {
+        let mut sorted: Vec<(u64, u64)> = objects.iter().copied().filter(|&(_, s)| s > 0).collect();
+        sorted.sort_unstable();
+        Widths {
+            sorted,
+            seen: BTreeMap::new(),
+        }
+    }
+
+    fn owner(&self, a: u64) -> Option<(u64, u64)> {
+        let i = self.sorted.partition_point(|&(s, _)| s <= a);
+        let (s, size) = *self.sorted.get(i.checked_sub(1)?)?;
+        (a - s < size).then_some((s, size))
+    }
+
+    fn note(&mut self, a: u64, w: u32, indexed: bool) {
+        if let Some((o, size)) = self.owner(a) {
+            let e = self.seen.entry(o).or_insert((w, false));
+            if e.0 != w || a - o + u64::from(w) > size {
+                e.0 = 0;
+            }
+            e.1 |= indexed || a != o;
+        }
+    }
+
+    fn finish(self) -> Vec<(u64, u32)> {
+        self.sorted
+            .iter()
+            .filter_map(|&(a, size)| {
+                let (w, spread) = *self.seen.get(&a)?;
+                let fits = w > 0 && u64::from(w) <= size && size % u64::from(w) == 0;
+                (fits && (spread || u64::from(w) == size)).then_some((a, w))
+            })
+            .collect()
+    }
 }
 
 /// Every address the decoded code reads or writes as data: a `LOAD`/`STORE`
@@ -273,3 +296,6 @@ pub fn data_targets(
 /// How many straight-line instructions a register keeps a constant for in
 /// [`data_targets`].
 const CARRY_INSNS: u32 = 8;
+
+#[cfg(test)]
+mod tests;

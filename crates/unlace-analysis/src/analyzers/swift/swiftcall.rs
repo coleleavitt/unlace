@@ -866,6 +866,21 @@ fn throws(entity: &NodeRef) -> bool {
     }
 }
 
+/// Record the image's async imports; the engine builds the Swift ABI they are
+/// called under only once the registers are set, so they set them too.
+pub fn bind_async_imports<'a>(
+    regs: &Registers,
+    names: impl Iterator<Item = &'a str>,
+    out: &mut AnalysisOutput,
+) {
+    out.swift_types.async_imports = async_imports(names);
+    if !out.swift_types.async_imports.is_empty() {
+        out.swift_types
+            .regs
+            .get_or_insert((regs.self_reg, regs.error_reg, regs.async_reg));
+    }
+}
+
 /// The imported functions whose mangled names say `async`, under that name
 /// and the one it is shown by, with whether they throw: a call through an
 /// import stub has no body to read the `swiftasync` register in.

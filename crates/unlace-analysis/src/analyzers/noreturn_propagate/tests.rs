@@ -710,21 +710,24 @@ fn empty_listing_consumer_is_inert_via_pass() {
 #[test]
 fn argument_filler_accepts_exit_code_stores_and_rejects_handle_clobbers() {
     // MSVC pushes the code as an immediate, then the handle; GCC stores both.
-    assert!(argument_filler(&[0x68, 1, 0, 0, 0xc0], false, false)); // push imm32
-    assert!(argument_filler(&[0x6a, 0x02], false, false)); // push imm8
+    // Read back from the call, the code's push comes after the handle's.
+    assert!(argument_filler(&[0x68, 1, 0, 0, 0xc0], false, true)); // push imm32
+    assert!(argument_filler(&[0x6a, 0x02], false, true)); // push imm8
+    assert!(!argument_filler(&[0x6a, 0x02], false, false)); // a push nearer the call is the handle
     assert!(argument_filler(
         &[0xc7, 0x44, 0x24, 0x04, 1, 0, 0, 0],
         false,
         true
     ));
     // A register as the code: pushed (MSVC), or stored as [esp+4] (GCC).
-    assert!(argument_filler(&[0x51], false, false)); // push ecx
+    assert!(argument_filler(&[0x51], false, true)); // push ecx
     assert!(argument_filler(&[0x53], false, true)); // push ebx
     assert!(argument_filler(&[0x89, 0x54, 0x24, 0x04], false, true)); // mov [esp+4],edx
     assert!(argument_filler(&[0x89, 0x44, 0x24, 0x04], false, false)); // mov [esp+4],eax
-    // A load into a non-eax register after the handle store (GCC's `mov edx,[ebp+8]`).
+    // A load into a non-eax register on either side of the handle store (GCC's
+    // `mov edx,[ebp+8]`).
     assert!(argument_filler(&[0x8b, 0x55, 0x08], false, true));
-    assert!(!argument_filler(&[0x8b, 0x55, 0x08], false, false));
+    assert!(argument_filler(&[0x8b, 0x55, 0x08], false, false));
     // Things that can change eax or are not plain argument stores.
     assert!(!argument_filler(&[0x50], false, false)); // push eax: a handle, not a code
     assert!(!argument_filler(&[0x8b, 0x03], false, true)); // mov eax,[ebx]
@@ -739,4 +742,32 @@ fn argument_filler_x86_64_takes_immediates_only() {
     assert!(argument_filler(&[0x31, 0xd2], true, true)); // xor edx, edx
     assert!(!argument_filler(&[0x89, 0x54, 0x24, 0x04], true, true));
     assert!(!argument_filler(&[0x8b, 0x55, 0x08], true, true));
+}
+
+/// The handle is pushed last: a push read before it (nearer the call) is the
+/// handle slot, so `push -1; push ecx; call` passes `ecx`, not the
+/// pseudo-handle. Further back, a pushed register is the exit code.
+#[test]
+fn only_the_last_push_is_the_handle() {
+    assert!(!argument_filler(&[0x51], false, false));
+    assert!(argument_filler(&[0x51], false, true));
+    assert!(!argument_filler(&[0x6a, 0xff], false, false));
+}
+
+/// A load into another register may sit on either side of the handle store.
+#[test]
+fn a_load_into_another_register_is_a_filler_either_side() {
+    assert!(argument_filler(&[0x8b, 0x55, 0x08], false, false));
+    assert!(argument_filler(&[0x8b, 0x55, 0x08], false, true));
+    assert!(!argument_filler(&[0x8b, 0x45, 0x08], false, false));
+}
+
+/// A tail `jmp [rip+disp32]` reads its slot as the call form does.
+#[test]
+fn a_tail_jump_through_a_slot_names_the_slot() {
+    let jmp = [0xff, 0x25, 0x10, 0x00, 0x00, 0x00];
+    assert_eq!(x86_slot_of(&jmp, 0x1000, true, false), Some(0x1016));
+    assert_eq!(x86_slot_of(&jmp, 0x1000, true, true), None);
+    let call = [0xff, 0x15, 0x10, 0x00, 0x00, 0x00];
+    assert_eq!(x86_slot_of(&call, 0x1000, true, true), Some(0x1016));
 }

@@ -1347,7 +1347,8 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
         let Some(name) = c_name(&e.name) else {
             continue;
         };
-        if !seen.insert(name.clone()) {
+        // Two IDA names can spell one C name; the first that renders takes it.
+        if seen.contains(&name) {
             continue;
         }
         match &ty.kind {
@@ -1358,15 +1359,21 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
                 }
                 if let Some(rec) = r.record_lines(&name, udt, union) {
                     lines.extend(rec);
+                    seen.insert(name);
                 }
             }
-            Kind::Func(_) => {}
-            Kind::Ref(rf) if rf.name.as_deref() == Some(e.name.as_str()) => {}
+            Kind::Func(_) => {
+                seen.insert(name);
+            }
+            Kind::Ref(rf) if rf.name.as_deref() == Some(e.name.as_str()) => {
+                seen.insert(name);
+            }
             _ => {
                 if let Some(text) = r.declare(ty, "", &name, "type", 0) {
                     let line = format!("T {name} *\t{text}");
                     if line.len() <= MAX_LINE {
                         lines.push(line);
+                        seen.insert(name);
                     }
                 }
             }

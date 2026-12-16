@@ -3017,8 +3017,10 @@ TLS block, `PT_TLS` rounded up to its alignment, immediately below the thread
 pointer, so the `STT_TLS` symbol with value `v` lives at
 `v - align_up(p_memsz, p_align)`. The `tlsnames` analysis pass
 (`crates/unlace-analysis/src/analyzers/tls/mod.rs (TlsNamesPass)`, x86
-and x86-64 ELF images that are not relocatable objects) reads `PT_TLS` from the
-program headers and the defined `STT_TLS` symbols into a
+and x86-64 ELF executables: `ET_EXEC`, or an `ET_DYN` with a program
+interpreter or `DF_1_PIE`; a shared object's block is placed at load time)
+reads `PT_TLS` from the program headers and the defined `STT_TLS` symbols
+(`.symtab`, then `.dynsym` for a stripped executable) into a
 `crates/unlace-bandb-base/src/p5_types/tlsnames.rs (TlsLayout)`
 (symbols sorted, a symbol that overlaps the previous one or runs past the block
 dropped), and the commit stores it on the architecture. `ActionTlsNames` runs

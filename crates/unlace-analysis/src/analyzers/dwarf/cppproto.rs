@@ -334,8 +334,9 @@ fn degrade_datatype(
 /// chasing each child's own `DW_AT_abstract_origin` for the name and type an
 /// out-of-line concrete instance leaves on its abstract counterpart.
 ///
-/// The same direct-children / fixed-frame-relative scope as the name-only
-/// collector; a child that cannot be fully grounded is skipped, never a failure.
+/// The same scopes ([`super::dwarfscopes::scope_vars`]) and repeated-name
+/// suffixes as the name-only collector; a child that cannot be fully grounded
+/// is skipped, never a failure.
 pub(super) fn collect_fbreg_locals(
     func_addr: u64,
     sub: &DieSnap,
@@ -349,16 +350,8 @@ pub(super) fn collect_fbreg_locals(
         return;
     };
     let mut walk = TypeWalk::new();
-    let scopes = super::dwarfscopes::enabled();
-    let mut pending: Vec<usize> = sub.children.iter().rev().copied().collect();
-    while let Some(coff) = pending.pop() {
-        let Some(child) = dies.get(&coff) else {
-            continue;
-        };
-        if child.tag == gimli::DW_TAG_lexical_block && scopes {
-            pending.extend(child.children.iter().rev().copied());
-            continue;
-        }
+    let mut names = super::dwarfscopes::LocalNames::default();
+    for child in super::dwarfscopes::scope_vars(sub, dies) {
         if !matches!(
             child.tag,
             gimli::DW_TAG_variable | gimli::DW_TAG_formal_parameter
@@ -387,7 +380,7 @@ pub(super) fn collect_fbreg_locals(
         };
         out.push(crate::pass::LocalFact {
             func_addr,
-            name,
+            name: names.unique(&name),
             type_: ty,
             stack_offset: base.wrapping_add(fbreg),
             cfa_rbp_delta: None,
@@ -395,3 +388,6 @@ pub(super) fn collect_fbreg_locals(
         });
     }
 }
+
+#[cfg(test)]
+mod tests;

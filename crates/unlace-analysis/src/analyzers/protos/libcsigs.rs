@@ -5,8 +5,9 @@
 //! 27 leaves its caller's arguments as an inferred `unsigned long`, which is the
 //! single largest source of unlace's `type_match` gap on plain C.
 //!
-//! This pass adds the measured remainder. The entries were chosen by frequency,
-//! not intuition: `objdump` over the 547 C binaries of the frozen decbench corpus
+//! This pass adds the measured remainder. The C entries were chosen by frequency,
+//! not intuition (the C++ exception-runtime block below is admitted by its ABI
+//! declaration instead, since every C++ binary that throws calls it): `objdump` over the 547 C binaries of the frozen decbench corpus
 //! gives a PLT call-site histogram, and the 1587 cases where IDA scores a perfect
 //! `type_match` and unlace does not give a per-case callee ranking. A name is in the
 //! table when it clears **>= 100 corpus call sites or >= 3 of those cases**.

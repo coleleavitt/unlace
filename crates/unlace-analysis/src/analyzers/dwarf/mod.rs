@@ -167,7 +167,7 @@ type Reader<'a> = gimli::EndianSlice<'a, gimli::RunTimeEndian>;
 /// fallback (`.debug_info`→`__debug_info`) purely as a belt-and-suspenders guard
 /// for any `object` version whose auto-mapping misses an id — it is a no-op when
 /// the primary lookup already hit. `None` => the format has no such section.
-fn dwarf_section_data(file: &object::File, id: gimli::SectionId) -> Option<Vec<u8>> {
+pub(crate) fn dwarf_section_data(file: &object::File, id: gimli::SectionId) -> Option<Vec<u8>> {
     if let Some(sec) = file.section_by_name(id.name()) {
         return sec.uncompressed_data().map(|d| d.into_owned()).ok();
     }
@@ -222,6 +222,101 @@ fn global_type_is_whole(t: &Datatype) -> bool {
             t.get_metatype(),
             type_metatype::TYPE_VOID | type_metatype::TYPE_UNKNOWN
         )
+}
+
+/// (unlace `dwarf_cfa_calib`) Whether a stack local may be shifted by the CFA
+/// calibration: a sized scalar variable, not a parameter, an aggregate or a
+/// variable DWARF gives no type.
+fn cfa_shiftable(tag: gimli::DwTag, ty: &Datatype) -> bool {
+    tag == gimli::DW_TAG_variable
+        && ty.get_size() > 0
+        && !matches!(
+            ty.get_metatype(),
+            type_metatype::TYPE_VOID
+                | type_metatype::TYPE_STRUCT
+                | type_metatype::TYPE_UNION
+                | type_metatype::TYPE_ARRAY
+        )
+}
+
+/// (unlace `dwarf_cfa_calib`) Give each shiftable local its function's
+/// `.eh_frame` `CFA = RBP + k` constant from `file` (x86-64 only).
+fn calibrate_cfa(file: &object::File<'_>, out: &mut AnalysisOutput) {
+    if out.locals.is_empty()
+        || !matches!(
+            object::Object::architecture(file),
+            object::Architecture::X86_64
+        )
+    {
+        return;
+    }
+    let deltas: std::collections::BTreeMap<u64, i64> = dwarfcfarule::cfa_rules_of_file(file)
+        .into_iter()
+        .filter(|(_, rule)| rule.reg == dwarfcfarule::X86_64_DWARF_RBP)
+        .map(|(pc, rule)| (pc, rule.offset))
+        .collect();
+    for local in out.locals.iter_mut().filter(|local| local.cfa_shiftable) {
+        local.cfa_rbp_delta = deltas.get(&local.func_addr).copied();
+    }
+}
+
+/// (unlace `dwarfglobaltypes`) Whether the type at `off`, through its
+/// qualifiers, is an array with a dimension DWARF gives no length for: its
+/// built type counts that dimension as 1, an extent too small to lock.
+fn has_unbounded_array(mut off: Option<usize>, dies: &BTreeMap<usize, DieSnap>) -> bool {
+    for _ in 0..16 {
+        let Some(die) = off.and_then(|o| dies.get(&o)) else {
+            return false;
+        };
+        match die.tag {
+            gimli::DW_TAG_typedef
+            | gimli::DW_TAG_const_type
+            | gimli::DW_TAG_volatile_type
+            | gimli::DW_TAG_restrict_type => off = die.type_ref,
+            gimli::DW_TAG_array_type => {
+                let mut subranges = die
+                    .children
+                    .iter()
+                    .filter_map(|c| dies.get(c))
+                    .filter(|c| c.tag == gimli::DW_TAG_subrange_type)
+                    .peekable();
+                return if subranges.peek().is_none() {
+                    die.array_count.is_none()
+                } else {
+                    subranges.any(|c| c.array_count.is_none())
+                };
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// (unlace `dwarfglobaltypes`) Whether `built` is the `void *` the pointer arm
+/// falls back to for a DWARF pointer whose pointee it could not build (a C++
+/// class under the C mapping, a function type with `calltargettype` off):
+/// locking it would hide the pointee the uses still show.
+fn lost_pointee(off: Option<usize>, dies: &BTreeMap<usize, DieSnap>, built: &Datatype) -> bool {
+    let mut off = off;
+    for _ in 0..16 {
+        let Some(die) = off.and_then(|o| dies.get(&o)) else {
+            return false;
+        };
+        match die.tag {
+            gimli::DW_TAG_typedef
+            | gimli::DW_TAG_const_type
+            | gimli::DW_TAG_volatile_type
+            | gimli::DW_TAG_restrict_type => off = die.type_ref,
+            gimli::DW_TAG_pointer_type => {
+                return die.type_ref.is_some()
+                    && built
+                        .get_ptr_to()
+                        .is_some_and(|p| p.get_metatype() == type_metatype::TYPE_VOID);
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Port of `DWARFAnalyzer`: install DWARF function/global names and typed
@@ -293,6 +388,9 @@ struct DieSnap {
     prototyped: bool,
     /// True if the DIE carries a `DW_AT_location` (a global var has a real address).
     has_location: bool,
+    /// (unlace `dwarfnocall`) The `DW_AT_location` describes no storage at all:
+    /// an empty expression or a location list without entries.
+    empty_location: bool,
     /// (unlace `dwarfnocall`) `DW_AT_calling_convention` is `DW_CC_nocall`.
     nocall: bool,
     /// `DW_OP_addr` operand of a simple `DW_AT_location`, if that is its form.
@@ -362,6 +460,7 @@ impl DieSnap {
             declaration: false,
             prototyped: false,
             has_location: false,
+            empty_location: false,
             nocall: false,
             addr_location: None,
             fbreg_location: None,
@@ -597,6 +696,15 @@ fn snapshot_unit_filtered(
         }
         if let Some(loc) = entry.attr_value(gimli::DW_AT_location) {
             snap.has_location = true;
+            snap.empty_location = match &loc {
+                gimli::AttributeValue::Exprloc(e) => e.0.is_empty(),
+                gimli::AttributeValue::Block(b) => b.is_empty(),
+                _ => dwarf
+                    .attr_locations(unit, loc)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|mut list| matches!(list.next(), Ok(None))),
+            };
             snap.addr_location = simple_addr_location(&loc, unit.encoding().address_size)
                 .or_else(|| indexed_addr_location(dwarf, unit, &loc));
             snap.fbreg_location = simple_fbreg_location(&loc).or_else(|| {
@@ -1479,7 +1587,7 @@ fn build_pieces(
 }
 
 /// (unlace `dwarfnocall`) Record which parameters of a `DW_CC_nocall` subprogram
-/// carry no location. The compiler changed such a function's convention (clang's
+/// carry no location (none, or one that describes no storage). The compiler changed such a function's convention (clang's
 /// dead-argument elimination on an internal function): a parameter it removed
 /// is still listed but has no `DW_AT_location`, and the remaining ones moved
 /// into the earlier argument slots.
@@ -1496,7 +1604,10 @@ fn note_nocall(
     }
     let dropped: Vec<usize> = params
         .enumerate()
-        .filter(|(_, p)| dies.get(p).is_some_and(|d| !d.has_location))
+        .filter(|(_, p)| {
+            dies.get(p)
+                .is_some_and(|d| !d.has_location || d.empty_location)
+        })
         .map(|(i, _)| i)
         .collect();
     if !dropped.is_empty() {
@@ -1627,13 +1738,7 @@ fn collect_fbreg_locals(
                 type_: ty.clone(),
                 stack_offset,
                 cfa_rbp_delta: None,
-                cfa_shiftable: child.tag == gimli::DW_TAG_variable
-                    && !matches!(
-                        ty.get_metatype(),
-                        type_metatype::TYPE_STRUCT
-                            | type_metatype::TYPE_UNION
-                            | type_metatype::TYPE_ARRAY
-                    ),
+                cfa_shiftable: cfa_shiftable(child.tag, &ty),
             });
         }
         if let Some((dwarf_reg, lo)) = reg {
@@ -1705,11 +1810,15 @@ impl DwarfPass {
                     && let Ok(file) = object::File::parse(&*bytes)
                     && dwarf_section_data(&file, gimli::SectionId::DebugInfo).is_some()
                 {
-                    return DwarfPass.run(&AnalysisCtx {
+                    let mut out = DwarfPass.run(&AnalysisCtx {
                         file: &file,
                         image_path: Some(path.as_path()),
                         ..*ctx
                     });
+                    // The unwind table is the image's: a companion keeps only
+                    // the debug sections.
+                    calibrate_cfa(ctx.file, &mut out);
+                    return out;
                 }
             }
             return out;
@@ -1971,7 +2080,11 @@ impl DwarfPass {
                                 .map(|t| t.get_size())
                                 .filter(|&s| s >= 1)
                                 .unwrap_or(1) as u32;
-                            if let Some(t) = ty.filter(|t| global_type_is_whole(t)) {
+                            if let Some(t) = ty.filter(|t| {
+                                global_type_is_whole(t)
+                                    && !has_unbounded_array(snap.type_ref, &dies)
+                                    && !lost_pointee(snap.type_ref, &dies, t)
+                            }) {
                                 out.dwarf_typed_globals.push(crate::pass::TypedDataFact {
                                     addr,
                                     name: snap.name.clone(),
@@ -2010,22 +2123,7 @@ impl DwarfPass {
         }
         // (unlace `dwarf_cfa_calib`) Each local carries its function's CFA-RBP constant
         // (x86-64 only). The unwind table is read only when the pass parks stack locals.
-        if !out.locals.is_empty()
-            && matches!(
-                object::Object::architecture(ctx.file),
-                object::Architecture::X86_64
-            )
-        {
-            let deltas: std::collections::BTreeMap<u64, i64> =
-                dwarfcfarule::cfa_rules_of_file(ctx.file)
-                    .into_iter()
-                    .filter(|(_, rule)| rule.reg == dwarfcfarule::X86_64_DWARF_RBP)
-                    .map(|(pc, rule)| (pc, rule.offset))
-                    .collect();
-            for local in out.locals.iter_mut().filter(|local| local.cfa_shiftable) {
-                local.cfa_rbp_delta = deltas.get(&local.func_addr).copied();
-            }
-        }
+        calibrate_cfa(ctx.file, &mut out);
         out
     }
 }

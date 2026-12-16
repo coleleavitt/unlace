@@ -91,7 +91,7 @@ pub fn tail_call_entries(file: &object::File, listing: &Listing, all_arches: boo
     use object::read::Object;
     let supported = match file.architecture() {
         A::Arm => true,
-        A::Aarch64 | A::X86_64 | A::I386 | A::Riscv64 | A::Riscv32 => all_arches,
+        A::Aarch64 | A::X86_64 | A::X86_64_X32 | A::I386 | A::Riscv64 | A::Riscv32 => all_arches,
         _ => false,
     };
     if !supported {
@@ -228,21 +228,44 @@ fn terminates(listing: &Listing, target: u64) -> bool {
 
 /// True iff the instruction restores the stack frame — an epilogue, never a
 /// function start. ARM `POP` / `VPOP` / `LDM SP!` / `ADD SP`; x86 `POP` /
-/// `LEAVE` / `ADD (E|R)SP`; AArch64 `LDP x29,x30` and `LDR`/`LDP` post-indexed
-/// off `sp`; RISC-V `ld`/`lw ra` and `addi sp,sp,+n`.
+/// `LEAVE` / `ADD (E|R)SP` by a positive amount; AArch64 `LDP x29,x30` off `sp`
+/// and `LDR`/`LDP` post-indexed off `sp`; RISC-V `ld`/`lw ra`, `addi sp,sp,+n`,
+/// `c.addi16sp sp,+n` and the Zcmp `cm.pop`/`cm.popret` family.
 fn restores_frame(i: &Insn) -> bool {
     let m = i.mnemonic.to_ascii_lowercase();
     let o = i.operands.to_ascii_lowercase().replace(' ', "");
+    let first = o.split(',').next().unwrap_or("");
+    let last = o.rsplit(',').next().unwrap_or("");
+    let grows = |imm: &str| {
+        let imm = imm.trim_start_matches('#');
+        imm.starts_with('-')
+            || imm
+                .strip_prefix("0x")
+                .and_then(|h| u64::from_str_radix(h, 16).ok())
+                .is_some_and(|v| h_is_negative(v, imm.len() - 2))
+    };
+    if m.starts_with("cm.pop") {
+        return true;
+    }
+    if m == "c.addi16sp" {
+        return first == "sp" && !grows(last);
+    }
     match m.split('.').next().unwrap_or("") {
         "pop" | "vpop" | "leave" => true,
         "ldmia" | "ldm" | "ldmfd" => o.starts_with("sp!"),
-        "add" | "adds" => o.starts_with("sp") || o.starts_with("rsp") || o.starts_with("esp"),
-        "ldp" => o.starts_with("x29,x30") || o.contains("[sp],"),
+        "add" | "adds" => matches!(first, "sp" | "rsp" | "esp") && !grows(last),
+        "ldp" => (o.starts_with("x29,x30") && o.contains("[sp")) || o.contains("[sp],"),
         "ldr" => o.contains("[sp],"),
         "ld" | "lw" | "c" => o.starts_with("ra,") && o.contains("(sp)"),
-        "addi" | "c.addi16sp" => o.starts_with("sp,sp,") && !o.starts_with("sp,sp,-"),
+        "addi" => o.starts_with("sp,sp,") && !grows(last),
         _ => false,
     }
+}
+
+/// A hex immediate of `digits` digits that only a sign-extended negative
+/// amount would spell (`0xffffffffffffffe8`).
+fn h_is_negative(v: u64, digits: usize) -> bool {
+    matches!(digits, 8 | 16) && v >> (digits * 4 - 1) & 1 == 1
 }
 
 #[cfg(test)]

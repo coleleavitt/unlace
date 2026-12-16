@@ -10,7 +10,8 @@
 //!   dereferences on the spot: moved into a register or a stack slot, stored
 //!   to memory, or used in arithmetic whose result the walk does not know
 //!   (`arr[i]` adds an index to `arr`);
-//! - every pointer-sized word of loaded data that holds such an address
+//! - every pointer-sized word of loaded data, at any byte offset, that holds
+//!   such an address
 //!   (`int *p = &g;`), unless it is the address of a slot the run-time loader
 //!   fills, which the relocation table itself spells.
 //!
@@ -26,8 +27,9 @@
 //! Read-only data counts as data nothing writes: its sections are listed
 //! with the writable ones.
 //!
-//! Nothing is clean when a function was too long to walk to its end, or when
-//! the image cannot list its loader slots.
+//! Nothing is clean when a function was too long to walk to its end, when
+//! the image cannot list its loader slots, or when initialized data could not
+//! be read (its pointers and values are unknown, not zero).
 
 use std::collections::BTreeSet;
 
@@ -45,9 +47,6 @@ const ESCAPE_REACH: u64 = 256;
 /// The widest object taken for a scalar: a pointer to its neighbour is not a
 /// pointer one element off its end.
 const SCALAR: u64 = 8;
-/// How many named objects starting at or before an address are checked for
-/// containing it.
-const NESTED: usize = 8;
 
 /// The stores and held addresses the walk has filed.
 #[derive(Default)]
@@ -123,27 +122,23 @@ fn decide(
     if writes.incomplete || !matches!(ptr, 4 | 8) {
         return None;
     }
-    let mut taken: BTreeSet<u64> = writes.taken.union(&evidence.escapes).copied().collect();
-    external.sort_unstable();
-    let width = ptr as usize;
-    for section in image
+    let data: Vec<&super::floatglobals::Section> = image
         .sections
         .iter()
         .filter(|s| s.flags & section_flags::CODE == 0)
+        .collect();
+    // Initialized data the scan could not read may hold pointers it cannot
+    // see, and its own values are unknown, not zero.
+    if data
+        .iter()
+        .any(|s| s.bytes.is_none() && s.flags & section_flags::NOLOAD == 0)
     {
-        let Some(bytes) = section.bytes.as_deref() else {
-            continue;
-        };
-        let skip = (section.lo.wrapping_neg() % u64::from(ptr)) as usize;
-        for word in bytes.get(skip..).unwrap_or_default().chunks_exact(width) {
-            let mut raw = [0u8; 8];
-            let value = if image.big_endian {
-                raw[8 - width..].copy_from_slice(word);
-                u64::from_be_bytes(raw)
-            } else {
-                raw[..width].copy_from_slice(word);
-                u64::from_le_bytes(raw)
-            };
+        return None;
+    }
+    let mut taken: BTreeSet<u64> = writes.taken.union(&evidence.escapes).copied().collect();
+    external.sort_unstable();
+    for bytes in data.iter().filter_map(|s| s.bytes.as_deref()) {
+        for value in words(bytes, ptr as usize, image.big_endian) {
             let slot = external.partition_point(|&(lo, _)| lo <= value);
             let filled = slot > 0 && value < external[slot - 1].1;
             if image.is_writable_data(value) && !filled {
@@ -153,24 +148,57 @@ fn decide(
     }
     let mut dirty = external;
     dirty.extend(writes.stores.iter().copied());
-    let reach = u64::from(ptr);
-    for &at in &taken {
-        let after = objects.partition_point(|&(start, _)| start <= at);
-        let around: Vec<(u64, u64)> = objects[..after]
+    dirty.extend(held_reach(objects, &taken, u64::from(ptr)));
+    let data = data
+        .iter()
+        .map(|s| (s.lo, s.hi, s.bytes.is_some()))
+        .collect();
+    Some(UnwrittenGlobals::new(data, dirty))
+}
+
+/// Every `width`-byte word of `bytes`, at every byte offset: a packed field
+/// holds a pointer at any alignment.
+fn words(bytes: &[u8], width: usize, big_endian: bool) -> impl Iterator<Item = u64> + '_ {
+    bytes.windows(width).map(move |word| {
+        let mut raw = [0u8; 8];
+        if big_endian {
+            raw[8 - width..].copy_from_slice(word);
+            u64::from_be_bytes(raw)
+        } else {
+            raw[..width].copy_from_slice(word);
+            u64::from_le_bytes(raw)
+        }
+    })
+}
+
+/// The ranges a store through each held address may reach (see the module
+/// docs), over the sorted named `objects`.
+fn held_reach(objects: &[(u64, u64)], taken: &BTreeSet<u64>, reach: u64) -> Vec<(u64, u64)> {
+    // The furthest end among the objects up to each index: walking back from
+    // an address stops once no earlier object can still reach it.
+    let furthest: Vec<u64> = objects
+        .iter()
+        .scan(0u64, |m, o| {
+            *m = (*m).max(o.1);
+            Some(*m)
+        })
+        .collect();
+    let reaching = |after: usize, end: u64| {
+        objects[..after]
             .iter()
+            .zip(&furthest[..after])
             .rev()
-            .take(NESTED)
+            .take_while(move |&(_, &m)| m >= end)
+            .map(|(o, _)| *o)
+    };
+    let mut dirty = Vec::new();
+    for &at in taken {
+        let after = objects.partition_point(|&(start, _)| start <= at);
+        let around: Vec<(u64, u64)> = reaching(after, at.saturating_add(1))
             .filter(|o| o.1 > at)
-            .copied()
             .collect();
         if around.is_empty() {
-            let floor = objects[..after]
-                .iter()
-                .rev()
-                .take(NESTED)
-                .map(|o| o.1)
-                .max()
-                .unwrap_or(0);
+            let floor = after.checked_sub(1).map_or(0, |i| furthest[i]);
             let ceiling = objects.get(after).map_or(u64::MAX, |o| o.0);
             dirty.push((
                 at.saturating_sub(reach).max(floor.min(at)),
@@ -178,21 +206,15 @@ fn decide(
             ));
         }
         dirty.extend(around);
-        let before = objects[..after]
-            .iter()
-            .rev()
-            .take(NESTED)
-            .filter(|o| o.1 == at);
+        let before = reaching(after, at).filter(|o| o.1 == at);
         let ahead = objects[after..]
             .iter()
-            .take_while(|o| o.0 <= at.saturating_add(reach));
-        dirty.extend(before.chain(ahead).filter(|o| o.1 - o.0 > SCALAR).copied());
+            .take_while(|o| o.0 <= at.saturating_add(reach))
+            .copied();
+        dirty.extend(before.chain(ahead).filter(|o| o.1 - o.0 > SCALAR));
     }
-    let data = image
-        .sections
-        .iter()
-        .filter(|s| s.flags & section_flags::CODE == 0)
-        .map(|s| (s.lo, s.hi, s.bytes.is_some()))
-        .collect();
-    Some(UnwrittenGlobals::new(data, dirty))
+    dirty
 }
+
+#[cfg(test)]
+mod tests;

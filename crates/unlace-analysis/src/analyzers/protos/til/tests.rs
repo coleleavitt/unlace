@@ -216,3 +216,24 @@ fn anonymous_type_names_become_identifiers() {
     assert_eq!(super::c_name("int"), None);
     assert_eq!(super::c_name("std::vector<int>"), None);
 }
+
+/// `x::y` and `x__y` spell one C name; when the first cannot be laid out the
+/// second still defines it.
+#[test]
+fn an_unrenderable_entry_does_not_take_its_c_name() {
+    let mut broken = vec![0x0d];
+    broken.extend(dt(1 << 3));
+    broken.push(0x3d);
+    broken.extend(dt(7));
+    broken.extend_from_slice(b"missing");
+    let mut point = vec![0x0d];
+    point.extend(dt(1 << 3));
+    point.push(I32);
+    let types = vec![
+        entry("x::y", 1, &broken, &["m"]),
+        entry("x__y", 2, &point, &["v"]),
+    ];
+    let bytes = library(0x31, false, &symbols(0x30), &types);
+    let text = to_typelib(&bytes, "elf x86_64", 8).unwrap();
+    assert!(text.lines().any(|l| l.starts_with("S x__y *")), "{text}");
+}

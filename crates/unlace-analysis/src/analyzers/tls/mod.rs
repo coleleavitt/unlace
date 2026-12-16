@@ -70,6 +70,40 @@ fn pt_tls(bytes: &[u8]) -> Option<(u64, u64)> {
     })
 }
 
+/// Whether the pass reads `file`: an executable (`ET_EXEC` or a PIE), whose
+/// block sits at a fixed offset from the thread pointer, or on AArch64 a
+/// relocatable object. A shared object's block is placed at load time.
+fn applies(file: &object::File, bytes: &[u8], aarch64: bool) -> bool {
+    match file.kind() {
+        object::ObjectKind::Relocatable => aarch64,
+        _ => crate::analyzers::entry::elfmain::is_executable(file, bytes),
+    }
+}
+
+/// The defined `STT_TLS` symbols, `(value, size, name)`, from `.symtab` and
+/// then `.dynsym` (a stripped executable keeps its exported ones there), the
+/// first table's record per name. In an object a value is relative to its
+/// section, so `tls` places it.
+fn tls_symbols(
+    file: &object::File,
+    tls: Option<&crate::loader::reloc_object::RelocTls>,
+) -> Vec<(u64, u64, String)> {
+    let mut seen = std::collections::BTreeSet::new();
+    file.symbols()
+        .chain(file.dynamic_symbols())
+        .filter(|s| s.kind() == SymbolKind::Tls && !s.is_undefined())
+        .filter_map(|s| {
+            let value = match (tls, s.section_index()) {
+                (Some(t), Some(sec)) => t.offset_of(sec)? + s.address(),
+                (Some(_), None) => return None,
+                (None, _) => s.address(),
+            };
+            let name = s.name().ok()?.to_string();
+            seen.insert(name.clone()).then_some((value, s.size(), name))
+        })
+        .collect()
+}
+
 impl AnalysisPass for TlsNamesPass {
     fn phase(&self) -> Phase {
         Phase::P1
@@ -91,7 +125,7 @@ impl AnalysisPass for TlsNamesPass {
             return out;
         }
         let relocatable = ctx.file.kind() == object::ObjectKind::Relocatable;
-        if relocatable && !aarch64 {
+        if !applies(ctx.file, ctx.bytes, aarch64) {
             return out;
         }
         let tls = relocatable
@@ -105,20 +139,7 @@ impl AnalysisPass for TlsNamesPass {
                 None => return out,
             },
         };
-        let symbols: Vec<(u64, u64, String)> = ctx
-            .file
-            .symbols()
-            .filter(|s| s.kind() == SymbolKind::Tls && !s.is_undefined())
-            .filter_map(|s| {
-                // in an object a TLS symbol's value is relative to its section
-                let value = match (&tls, s.section_index()) {
-                    (Some(t), Some(sec)) => t.offset_of(sec)? + s.address(),
-                    (Some(_), None) => return None,
-                    (None, _) => s.address(),
-                };
-                Some((value, s.size(), s.name().ok()?.to_string()))
-            })
-            .collect();
+        let symbols = tls_symbols(ctx.file, tls.as_ref());
         out.tls_layout = if aarch64 {
             TlsLayout::variant1(memsz, align, symbols)
         } else {
@@ -127,3 +148,6 @@ impl AnalysisPass for TlsNamesPass {
         out
     }
 }
+
+#[cfg(test)]
+mod tests;

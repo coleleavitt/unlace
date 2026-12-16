@@ -140,7 +140,7 @@ const REQUESTS: &[(&str, &str)] = &[
     ("CoGetInterfaceAndReleaseStream", "hpgp"),
     ("CoGetObjectContext", "hgp"),
     ("CoGetCallContext", "hgp"),
-    ("OleCreate", "hgguppp"),
+    ("OleCreate", "hggupppp"),
 ];
 
 /// Builds and caches the COM types of one image.

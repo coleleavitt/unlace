@@ -60,3 +60,30 @@ fn globals_do_not_overlap() {
         }
     }
 }
+
+fn factory() -> unlace_decomp::dtype::TypeFactoryImpl {
+    let f = unlace_decomp::dtype::TypeFactoryImpl::new();
+    f.set_default_alignment_map();
+    f.set_max_basetype_size(8);
+    f.setup_sizes(Some(4), 4, 4);
+    let _ = f.cache_core_types();
+    f
+}
+
+/// A held `SCB_Type` of the right size but another layout is not reused; the
+/// one the table builds is.
+#[test]
+fn a_same_sized_struct_of_another_layout_is_not_reused() {
+    let scb = find(tables::V7M, "SCB");
+    let f = factory();
+    let size = scb.extent() as i32;
+    let shell = f.get_type_struct(scb.type_name).unwrap();
+    let word = f.get_base(4, type_metatype::TYPE_UINT).unwrap();
+    let field = unlace_decomp::dtype::TypeField::new(0, 0, "only".to_string(), word);
+    f.set_fields_struct_raw(&shell, vec![field], Vec::new(), size, 4, 0)
+        .unwrap();
+    assert!(block_type(&f, scb).is_none());
+    let g = factory();
+    let built = block_type(&g, scb).unwrap();
+    assert!(std::rc::Rc::ptr_eq(&block_type(&g, scb).unwrap(), &built));
+}

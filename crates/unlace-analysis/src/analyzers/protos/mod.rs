@@ -961,12 +961,14 @@ pub fn declared_libc_prototype(
     build_pieces(name, sig, types, word_size, layout).ok()
 }
 
-/// Whether a built-in table declares `name`, so no other source types it.
-pub(crate) fn has_builtin_prototype(name: &str) -> bool {
+/// Whether the plain libc tables declare `name`, so the SDK headers do not
+/// type it. The named-aggregate tables are left out: they seed nothing where
+/// the glibc layouts do not hold (Mach-O), and the SDK headers type those
+/// names there.
+pub(crate) fn has_plain_builtin_prototype(name: &str) -> bool {
     LIBC.iter()
         .chain(libcsigs::LIBC_EXT.iter())
         .any(|(n, _)| *n == name)
-        || libctypes::declared_named_prototype(name).is_some()
 }
 
 /// Collect the set of FUNC symbol names present in the object — the names the

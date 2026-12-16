@@ -148,9 +148,10 @@ fn in_ranges(ranges: &[(u64, u64)], va: u64) -> bool {
 }
 
 fn init_functions(file: &object::File, img: &MachoImage) -> Vec<u64> {
+    use object::read::ObjectSegment;
     let base = file
-        .sections()
-        .find(|s| s.segment_name().ok().flatten() == Some("__TEXT"))
+        .segments()
+        .find(|s| s.name().ok().flatten() == Some("__TEXT"))
         .map(|s| s.address());
     let mut out = Vec::new();
     for sec in file.sections() {
@@ -180,7 +181,7 @@ fn init_functions(file: &object::File, img: &MachoImage) -> Vec<u64> {
 /// A class name as the constructor receives it: a short C identifier.
 fn class_name(img: &MachoImage, va: u64) -> Option<String> {
     let s = img.read_cstr(va)?;
-    let ok = (2..=0x60).contains(&s.len())
+    let ok = (1..=0x60).contains(&s.len())
         && s.chars()
             .next()
             .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')

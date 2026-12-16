@@ -78,3 +78,15 @@ fn epilogue_starts_are_recognised() {
     assert!(restores_frame(&insn("addi", "sp,sp,16")));
     assert!(!restores_frame(&insn("addi", "sp,sp,-16")));
 }
+
+#[test]
+fn frame_allocations_and_lookalikes_are_not_epilogues() {
+    assert!(!restores_frame(&insn("ADD", "SPL,0x1")));
+    assert!(!restores_frame(&insn("ADD", "RSP,-0x18")));
+    assert!(!restores_frame(&insn("ADD", "RSP,0xffffffffffffffe8")));
+    assert!(!restores_frame(&insn("ldp", "x29, x30, [x0]")));
+    assert!(restores_frame(&insn("ldp", "x29, x30, [sp, #0x10]")));
+    assert!(restores_frame(&insn("c.addi16sp", "sp,0x20")));
+    assert!(!restores_frame(&insn("c.addi16sp", "sp,-0x20")));
+    assert!(restores_frame(&insn("cm.popret", "{ra,s0},32")));
+}

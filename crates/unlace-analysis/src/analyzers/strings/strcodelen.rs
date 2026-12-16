@@ -10,10 +10,11 @@
 //! register within a few instructions, the way IDA 9.5's rust plugin does
 //! (rust.so 0xd200, x86 hooks 0xc6f0/0xc710, ARM 0xd960/0xd930):
 //!
-//! - x86-64 (SysV): `lea r64, [rip+d]` (or, in a non-PIE image, `mov r32,
+//! - x86-64: `lea r64, [rip+d]` (or, in a non-PIE image, `mov r32,
 //!   imm32`) and `mov r32, imm32` (`B8+r`, with REX.B for r8-r15) into the next
-//!   argument register (`rdx` beside a returned `rax`), within 32 bytes either
-//!   side;
+//!   argument register of the image's convention (SysV, or Microsoft x64 for a
+//!   PE: `rcx` then `rdx`; `rdx` beside a returned `rax`), within 32 bytes
+//!   either side;
 //! - AArch64: `adrp xN` + `add xN, xN, #lo` and `movz w(N+1), #imm`, within
 //!   eight instructions either side.
 //!
@@ -30,17 +31,19 @@ use super::strrecords::{RoRegion, is_text, ro_regions};
 use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, Phase, StringFact};
 
 /// SysV integer argument registers by x86 register number.
-const SYSV_ARGS: [u8; 6] = [7, 6, 2, 1, 8, 9];
+const SYSV_ARGS: &[u8] = &[7, 6, 2, 1, 8, 9];
+/// Microsoft x64 integer argument registers (a PE image).
+const WIN64_ARGS: &[u8] = &[1, 2, 8, 9];
 const WINDOW: usize = 32;
 
 /// The register that carries the length beside a pointer in `reg`: the next
 /// argument register, or `rdx` beside a returned `rax`.
-fn next_arg(reg: u8) -> Option<u8> {
+fn next_arg(args: &[u8], reg: u8) -> Option<u8> {
     if reg == 0 {
         return Some(2);
     }
-    let i = SYSV_ARGS.iter().position(|&r| r == reg)?;
-    SYSV_ARGS.get(i + 1).copied()
+    let i = args.iter().position(|&r| r == reg)?;
+    args.get(i + 1).copied()
 }
 
 /// `mov r32, imm32` loading `reg` at `code[i..]`: the immediate.
@@ -85,7 +88,7 @@ fn nearest_mov(code: &[u8], i: usize, width: usize, reg: u8, len_reg: u8) -> Opt
     consumed.then_some(len)
 }
 
-fn x86_hits(vma: u64, code: &[u8], regions: &[RoRegion], out: &mut Vec<StringFact>) {
+fn x86_hits(args: &[u8], vma: u64, code: &[u8], regions: &[RoRegion], out: &mut Vec<StringFact>) {
     let mut i = 0;
     while i + 7 <= code.len() {
         let rex = code[i];
@@ -93,7 +96,7 @@ fn x86_hits(vma: u64, code: &[u8], regions: &[RoRegion], out: &mut Vec<StringFac
             let reg = ((code[i + 2] >> 3) & 7) + if rex == 0x4c { 8 } else { 0 };
             let disp = i32::from_le_bytes(code[i + 3..i + 7].try_into().expect("4 bytes"));
             let ptr = (vma + i as u64 + 7).wrapping_add(disp as i64 as u64);
-            if let Some(len_reg) = next_arg(reg)
+            if let Some(len_reg) = next_arg(args, reg)
                 && let Some(len) = nearest_mov(code, i, 7, reg, len_reg)
             {
                 push(regions, ptr, u64::from(len), out);
@@ -105,7 +108,8 @@ fn x86_hits(vma: u64, code: &[u8], regions: &[RoRegion], out: &mut Vec<StringFac
             (0..16).find_map(|reg| mov_imm(code, i, reg).map(|v| (reg, u64::from(v))))
         {
             let width = if code[i] == 0x41 { 6 } else { 5 };
-            if let Some(len_reg) = next_arg(reg).filter(|_| regions.iter().any(|r| r.contains(ptr)))
+            if let Some(len_reg) =
+                next_arg(args, reg).filter(|_| regions.iter().any(|r| r.contains(ptr)))
                 && let Some(len) = nearest_mov(code, i, width, reg, len_reg)
             {
                 push(regions, ptr, u64::from(len), out);
@@ -182,10 +186,14 @@ pub fn scan(file: &object::File) -> Vec<StringFact> {
     let regions = ro_regions(file);
     let mut out = Vec::new();
     let arch = file.architecture();
+    let args = match file.format() {
+        object::BinaryFormat::Pe | object::BinaryFormat::Coff => WIN64_ARGS,
+        _ => SYSV_ARGS,
+    };
     for sec in file.sections().filter(|s| s.kind() == SectionKind::Text) {
         let Ok(code) = sec.data() else { continue };
         match arch {
-            object::Architecture::X86_64 => x86_hits(sec.address(), code, &regions, &mut out),
+            object::Architecture::X86_64 => x86_hits(args, sec.address(), code, &regions, &mut out),
             object::Architecture::Aarch64 => a64_hits(sec.address(), code, &regions, &mut out),
             _ => {}
         }

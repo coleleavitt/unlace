@@ -110,3 +110,41 @@ fn a_defined_struct_does_not_replace_a_table() {
     assert_eq!(efi.get("PROTOCOL_12345678").unwrap().get_size(), 16);
     assert_eq!(efi.defined_fields("PROTOCOL_12345678").unwrap().len(), 2);
 }
+
+#[test]
+fn a_service_table_signature_needs_a_header() {
+    let mut table = b"BOOTSERV".to_vec();
+    table.extend(0x0002_0046u32.to_le_bytes());
+    table.extend(376u32.to_le_bytes());
+    table.extend(0u32.to_le_bytes());
+    table.extend(0u32.to_le_bytes());
+    assert!(table_header(&table));
+    let mut text = b"BOOTSERV is a string".to_vec();
+    text.resize(24, b' ');
+    assert!(!table_header(&text));
+}
+
+#[test]
+fn pei_getters_are_per_architecture() {
+    assert!(PEI_GETTERS.iter().all(|(arch, ..)| matches!(
+        arch,
+        object::Architecture::Arm | object::Architecture::Aarch64
+    )));
+    assert_eq!(
+        PEI_GETTERS
+            .iter()
+            .filter(|(arch, ..)| *arch == object::Architecture::X86_64)
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn tcg2_guid_names_its_interface() {
+    let raw: [u8; 16] = [
+        0x6c, 0x76, 0x7f, 0x60, 0x55, 0x74, 0xbe, 0x42, 0x93, 0x0b, 0xe4, 0xd7, 0x6d, 0xb2, 0x72,
+        0x0f,
+    ];
+    let name = guid_names().get(&raw).copied().unwrap();
+    assert_eq!(protocols::interface_of(name), Some("EFI_TCG2_PROTOCOL"));
+}

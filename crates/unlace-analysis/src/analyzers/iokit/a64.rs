@@ -180,6 +180,10 @@ fn clobber_generic(ins: u32, regs: &mut Regs) {
             regs.set((ins >> 10) & 31, None);
         }
     }
+    // A pre- or post-indexed pair writes its base back.
+    if (ins >> 27) & 7 == 0b101 && matches!((ins >> 23) & 3, 1 | 3) {
+        regs.set(rn(ins), None);
+    }
     if (ins >> 27) & 7 == 0b111 && (ins >> 24) & 3 == 0 && (ins >> 10) & 1 == 1 {
         regs.set(rn(ins), None);
     }
@@ -244,3 +248,6 @@ pub(super) fn constants(img: &MachoImage, entry: u64, budget: usize) -> Vec<u64>
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

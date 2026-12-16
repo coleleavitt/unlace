@@ -160,10 +160,10 @@ pub fn scan(file: &object::File, out: &mut AnalysisOutput) {
                 name: name.to_string(),
                 by_signature: false,
             });
-            if !out.call_fixups.iter().any(|f| f.func_name == name) {
+            if !out.call_fixups.iter().any(|f| f.addr == Some(addr)) {
                 out.call_fixups.push(CallFixupFact {
                     func_name: name.to_string(),
-                    addr: None,
+                    addr: Some(addr),
                 });
             }
         }

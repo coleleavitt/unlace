@@ -227,13 +227,16 @@ fn last_act_is_terminal_call(listing: &Listing, entry: u64, terminal: &BTreeSet<
         }
         // A jump into the dead tail past the last real instruction (`jne .L`, with
         // `.L` a NOP after a call to a no-return callee) reaches code that falls off
-        // the function, so the function returns on that path. This is checked before
+        // the function, so the function returns on that path; one into an `int3`
+        // there traps instead. This is checked before
         // the call-only arm below, which would skip a conditional jump.
         if insn.flow.is_jump
-            && insn
-                .flows
-                .iter()
-                .any(|&t| !outside(t) && t > last_real && !terminal.contains(&t))
+            && insn.flows.iter().any(|&t| {
+                !outside(t)
+                    && t > last_real
+                    && !terminal.contains(&t)
+                    && !listing.instruction_at(t).is_some_and(discstrict::is_int3)
+            })
         {
             return false;
         }

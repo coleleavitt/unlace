@@ -528,3 +528,24 @@ fn arch_marker_passes_registered() {
     assert!(d.contains(&"mips_gp"), "mips_gp must be registered");
     assert!(d.contains(&"mips_isa"), "mips_isa must be registered");
 }
+
+/// A data read that lands inside a candidate's first instruction, not only on
+/// its first byte, marks it as data.
+#[test]
+fn a_data_read_inside_the_first_instruction_counts() {
+    use crate::listing::model::{FlowType, Insn};
+    let insn = Insn {
+        addr: 0x100,
+        len: 4,
+        fall_through: None,
+        flow: FlowType::default(),
+        flows: Vec::new(),
+        mnemonic: String::new().into(),
+        operands: String::new(),
+        pcode: None,
+    };
+    let listing = crate::listing::Listing::from_parts_for_test(vec![insn], &[0x100]);
+    let targets = std::collections::BTreeSet::from([0x102]);
+    assert!(super::first_insn_read_as_data(&listing, &targets, 0x100));
+    assert!(!super::first_insn_read_as_data(&listing, &targets, 0x104));
+}

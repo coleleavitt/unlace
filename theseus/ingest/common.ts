@@ -227,7 +227,8 @@ export async function retdecReferences(dataset: string, jobs: RefJob[], opts: { 
       const why = text ? "RetDec printed no function at this address" : `RetDec failed: ${r.output.split("\n").filter(Boolean).slice(-1)[0] ?? "no output"}`;
       // A failed run does not replace an output an earlier run already has.
       const kept = (a: string) => (done[a] !== undefined && !done[a].startsWith("// decompile failed") ? done[a] : undefined);
-      writeFileSync(json, JSON.stringify({ ...done, ...Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? kept(a) ?? `// decompile failed: ${why}`])) }));
+      writeFileSync(`${json}.tmp`, JSON.stringify({ ...done, ...Object.fromEntries(j.addresses.map((a) => [a, fns.get(a) ?? kept(a) ?? `// decompile failed: ${why}`])) }));
+      renameSync(`${json}.tmp`, json);
       if (text) writeFileSync(join(refs, `${name}.retdec.c`), text);
       writeFileSync(join(refs, `${name}.retdec.meta.json`), JSON.stringify({ version: "5.0", seconds, functions: j.addresses.length }));
       rmSync(work, { recursive: true, force: true });

@@ -3818,7 +3818,10 @@ Whether `ctypes` is on or off, a vector-typed value is made to read as C:
   union, `((union { __m128d from; double to[2]; }){ .from = v }).to[1]`
   (`crates/unlace-emit/src/p9_emit/printc/casts.rs (push_vector_lane)`). A cast
   would convert the value, and
-  GCC and Clang refuse to convert a vector to a type of another size.
+  GCC and Clang refuse to convert a vector to a type of another size. On a
+  big-endian target the byte offset counts from the other end, so offset 0 is
+  the last lane; a constant vector, whose space has no byte order of the
+  target's, takes the default data space's (`casts.rs (stored_big_endian)`).
 - A vector type keeps its name in a declaration, and as an Intel pointee it is
   the unaligned, aliasing type the same headers declare, `__m128_u *`
   (`crates/unlace-emit/src/p9_emit/langc.rs (relabel)`). `realtypes` spelled a

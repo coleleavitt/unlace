@@ -635,8 +635,8 @@ impl Walk<'_> {
             return Vec::new();
         };
         let prefix = self.id0.node_key(node);
-        let mut by_key: BTreeMap<u64, (Option<u64>, Option<String>, Option<String>)> =
-            BTreeMap::new();
+        type Slot = (Option<u64>, Option<String>, Option<String>);
+        let mut by_key: BTreeMap<u64, Slot> = BTreeMap::new();
         for entry in self.id0.prefixed(&prefix) {
             let Some((&tag, sub)) = entry.key[prefix.len()..].split_first() else {
                 continue;

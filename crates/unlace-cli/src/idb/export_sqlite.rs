@@ -223,13 +223,10 @@ fn write_all(tx: &Transaction, r: &Records) -> Result<(), rusqlite::Error> {
         }
     }
     let ptr_size = u8::try_from(r.info.bitness / 8).unwrap_or(8);
-    let (til, til_error) = match local_til(r.til.as_deref(), &r.info) {
-        Ok(til) => (til, None),
-        Err((til, error)) => (til, error),
-    };
+    let (til, til_error) = local_til(r.til.as_deref(), &r.info);
     insert_til(
         tx,
-        r.til.is_some().then_some(&til),
+        (r.til.is_some() && til_error.is_none()).then_some(&til),
         til_error.as_deref(),
         ptr_size,
     )?;

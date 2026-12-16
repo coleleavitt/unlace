@@ -304,7 +304,7 @@ pub(crate) struct Knowledge {
 /// and each function's prototype, named by its C identifier.
 fn render_types(db: &mut Database) {
     let ptr_size = u8::try_from(db.info.bitness / 8).unwrap_or(8);
-    let til = local_til(db.til.as_deref(), &db.info).unwrap_or_else(|(til, _)| til);
+    let (til, _) = local_til(db.til.as_deref(), &db.info);
     db.types = til::c_declarations(&til, ptr_size)
         .into_iter()
         .map(|(ordinal, name, declaration)| LocalType {
@@ -326,12 +326,12 @@ fn render_types(db: &mut Database) {
     }
 }
 
-/// The database's type library parsed, or an empty one sized by the root record (with why
-/// when the section is there but does not parse).
+/// The database's type library parsed, or an empty one sized by the root record, with why
+/// when the section is there but does not parse.
 pub(crate) fn local_til(
     bytes: Option<&[u8]>,
     info: &unlace_idb::Info,
-) -> Result<til::Til, (til::Til, Option<String>)> {
+) -> (til::Til, Option<String>) {
     let empty = || til::Til {
         header: til::Header {
             format: 0x12,
@@ -349,9 +349,9 @@ pub(crate) fn local_til(
         aliases: BTreeMap::new(),
     };
     match bytes.map(til::Til::parse) {
-        Some(Ok(til)) => Ok(til),
-        Some(Err(e)) => Err((empty(), Some(e))),
-        None => Err((empty(), None)),
+        Some(Ok(til)) => (til, None),
+        Some(Err(e)) => (empty(), Some(e)),
+        None => (empty(), None),
     }
 }
 

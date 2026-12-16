@@ -167,3 +167,84 @@ fn sppin_parses_hex_addresses_and_signed_deltas() {
     assert!(parse_stack_pins("zz:1").is_err());
     assert!(parse_stack_pins("0x40:x").is_err());
 }
+
+mod calls {
+    use std::rc::Rc;
+
+    use unlace_base::address::Address;
+    use unlace_base::space::{
+        AddrSpace, AddrSpaceManager, ConstantSpace, UniqueSpace, addrspace_flags, spacetype,
+    };
+
+    use super::super::*;
+    use crate::context::ArchContext;
+    use crate::fspec::{FuncCallSpecs, FuncProto};
+
+    fn fd() -> Funcdata {
+        let mut m = AddrSpaceManager::new();
+        m.insert_space(Rc::new(ConstantSpace::new())).unwrap();
+        m.insert_space(Rc::new(UniqueSpace::new(1, 0, false)))
+            .unwrap();
+        let ram = Rc::new(AddrSpace::new(
+            spacetype::IPTR_PROCESSOR,
+            "ram",
+            false,
+            4,
+            1,
+            2,
+            addrspace_flags::hasphysical,
+            1,
+            1,
+        ));
+        m.insert_space(Rc::clone(&ram)).unwrap();
+        Funcdata::new(
+            "f",
+            "f",
+            Rc::new(ArchContext::new(m)),
+            Address::new(ram, 0x1000),
+            0x1000_0000,
+            0x40,
+        )
+        .unwrap()
+    }
+
+    fn ram(fd: &Funcdata, off: u64) -> Address {
+        Address::new(
+            Rc::clone(fd.get_arch().manage().get_space_by_name("ram").unwrap()),
+            off,
+        )
+    }
+
+    /// A direct call at `at` to 0x2000 whose model extrapop is `model`.
+    fn call(fd: &mut Funcdata, at: u64, model: int4) {
+        let op = fd.new_op(1, ram(fd, at));
+        fd.op_set_opcode_code(op, OpCode::CPUI_CALL);
+        let target = fd.new_constant(4, 0x2000);
+        fd.op_set_input(op, target, 0).unwrap();
+        let mut fc = FuncCallSpecs::new(op, ram(fd, 0x2000));
+        fc.proto_mut().set_extra_pop(model);
+        fd.push_call_specs(fc);
+    }
+
+    #[test]
+    fn a_spread_pop_keeps_the_callees_stack_effect() {
+        let mut fd = fd();
+        call(&mut fd, 0x1100, 4);
+        call(&mut fd, 0x1200, 8);
+        let mut verdicts = vec![Verdict::Pop(8), Verdict::Keep];
+        spread(&fd, &mut verdicts, &[true, false]);
+        assert_eq!(verdicts[1], Verdict::Pop(4), "4 + 8 is 8 + 4");
+    }
+
+    #[test]
+    fn a_call_site_prototype_states_its_extrapop() {
+        let mut fd = fd();
+        call(&mut fd, 0x1100, 4);
+        call(&mut fd, 0x1200, 4);
+        let at = ram(&fd, 0x1200);
+        fd.get_override_mut()
+            .insert_proto_override(at, Box::new(FuncProto::new()));
+        assert!(!stated(&fd, 0));
+        assert!(stated(&fd, 1));
+    }
+}

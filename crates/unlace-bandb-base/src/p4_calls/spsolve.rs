@@ -975,11 +975,18 @@ fn classify(data: &Funcdata) -> Vec<Site> {
 }
 
 /// Has `option extrapop <n> <name>` stated the extrapop of the callee of call
-/// spec `i`? The call spec already carries it (`ActionDefaultParams`,
-/// `ArchContext::query_function`), and the solve keeps it.
+/// spec `i`, or a prototype override declared this call site's? The call spec
+/// already carries it (`ActionDefaultParams`, `ArchContext::query_function`,
+/// the override's prototype), and the solve keeps it.
 fn stated(data: &Funcdata, i: int4) -> bool {
-    let entry = data.get_call_specs(i).get_entry_address();
-    !entry.is_invalid() && data.get_arch().query_function_extra_pop(entry).is_some()
+    let fc = data.get_call_specs(i);
+    let entry = fc.get_entry_address();
+    let declared = !entry.is_invalid() && data.get_arch().query_function_extra_pop(entry).is_some();
+    declared
+        || data
+            .obank()
+            .get(fc.get_op())
+            .is_some_and(|o| data.get_override().find_proto_override(o.get_addr()).is_some())
 }
 
 /// Is `op` an indirect call whose target a user-defined p-code operation of
@@ -1269,9 +1276,16 @@ fn solve_calls(
         },
     };
     let eqs = tracker.equations(false)?;
-    if eqs.is_empty() || eliminate(&eqs, tracker.vars.len()).is_some() {
+    if eqs.is_empty() {
         trace_note(data, "consistent with every call at zero: nothing to solve");
         return None;
+    }
+    if let Some(solved) = eliminate(&eqs, tracker.vars.len()) {
+        // No call needs a correction, but the stack pointers the walk could not
+        // read that the system pins are still recorded.
+        let writeback = stack_writeback(data, &tracker.var_of, &tracker.vars, &solved);
+        trace_note(data, "consistent with every call at zero: nothing to solve");
+        return (!writeback.is_empty()).then(|| (vec![Verdict::Keep; data.num_calls() as usize], writeback));
     }
     tracker.vars.clear();
     tracker.var_of.clear();
@@ -1469,18 +1483,28 @@ fn spread(data: &Funcdata, verdicts: &mut [Verdict], pinned: &[bool]) {
             .is_some_and(|o| o.code() == OpCode::CPUI_CALL);
         (call && !fc.get_entry_address().is_invalid()).then(|| fc.get_entry_address().clone())
     };
+    // A pop is relative to its own call's model extrapop, which a call-site
+    // prototype can change: what the callee does is the model plus the pop.
+    let model = |i: usize| i64::from(data.get_call_specs(i as int4).get_extra_pop());
     let mut by_callee: BTreeMap<Address, Option<Verdict>> = BTreeMap::new();
     for i in (0..verdicts.len()).filter(|&i| pinned[i]) {
         if let Some(entry) = direct(i) {
+            let effect = match verdicts[i] {
+                Verdict::Pop(extra) => Verdict::Pop(model(i) + extra),
+                v => v,
+            };
             by_callee
                 .entry(entry)
-                .and_modify(|seen| *seen = seen.filter(|s| *s == verdicts[i]))
-                .or_insert(Some(verdicts[i]));
+                .and_modify(|seen| *seen = seen.filter(|s| *s == effect))
+                .or_insert(Some(effect));
         }
     }
     for i in (0..verdicts.len()).filter(|&i| !pinned[i]) {
         if let Some(Some(agreed)) = direct(i).and_then(|entry| by_callee.get(&entry)) {
-            verdicts[i] = *agreed;
+            verdicts[i] = match *agreed {
+                Verdict::Pop(total) => Verdict::Pop(total - model(i)),
+                v => v,
+            };
         }
     }
 }

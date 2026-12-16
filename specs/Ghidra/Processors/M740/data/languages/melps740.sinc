@@ -55,14 +55,15 @@ define pcodeop __cpu_stp;
 # Macros
 # ---------------------------------------------------------------------------------------------
 
-# The stack is in page SPH (0 or 1): the address is SPH:S, kept in the 16-bit SP.
+# The stack is in page SPH (0 or 1): the address is SPH:S, kept in the 16-bit SP. Only S moves,
+# so the stack wraps within its page.
 macro push8(v) {
 	*:1 SP = v;
-	SP = SP - 1;
+	S = S - 1;
 }
 
 macro pull8(v) {
-	SP = SP + 1;
+	S = S + 1;
 	v = *:1 SP;
 }
 

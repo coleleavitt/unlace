@@ -380,6 +380,11 @@ fn pairs_in(
     halves.into_iter().collect()
 }
 
+/// The MIPS-encoded languages whose LWL/LWR pair forms hang off `PAIR_INSTRUCTION_FLAG`.
+fn paints_language(archid: &str) -> bool {
+    archid.starts_with("MIPS:") || archid.starts_with("Allegrex:")
+}
+
 /// Set `PAIR_INSTRUCTION_FLAG` on both halves of every unaligned pair in the
 /// image, once. Inert on a language without the flag and on an image with no
 /// executable ranges (the XML datatests).
@@ -387,7 +392,7 @@ pub fn paint(arch: &mut Architecture) {
     if arch.unlace_mips_pairs_painted {
         return;
     }
-    if !arch.archid.starts_with("MIPS:") || arch.litpool_const.is_empty() {
+    if !paints_language(&arch.archid) || arch.litpool_const.is_empty() {
         return;
     }
     if arch.with_context_db(|db| db.get_variable(PAIR_FLAG).is_err()) {

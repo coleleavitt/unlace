@@ -610,6 +610,29 @@ macro MULT(res, a, b) {
 	<done>
 }
 
+# The MULX family (Dolphin's MultiplyMulX): with $sr.SU set, ax0.l * ax1.l is unsigned and a
+# .l/.h pair multiplies the unsigned low half by the signed high half; ax0.h * ax1.h stays signed.
+mxsign: is _aax0lh4=0 & _aax1lh3=0 { export 1:1; }
+mxsign: is _aax0lh4=0 & _aax1lh3=1 { export 2:1; }
+mxsign: is _aax0lh4=1 & _aax1lh3=0 { export 3:1; }
+mxsign: is _aax0lh4=1 & _aax1lh3=1 { export 0:1; }
+
+macro MULXP(res, a, b, sign) {
+	local x:8 = sext(a);
+	local y:8 = sext(b);
+	if ($(SR_MUL_UNSIGNED) == 0 || sign == 0) goto <mul>;
+	if (sign == 2) goto <ylo>;
+	y = zext(b);
+	if (sign == 3) goto <mul>;
+	<ylo>
+	x = zext(a);
+	<mul>
+	res = x * y;
+	if ($(SR_MUL_MODIFY)) goto <done>;
+	res = res << 1;
+	<done>
+}
+
 #---------------------------------------------------------------------------------------------------
 # Define regular opcodes and opcode parameters.
 # (These are separated for technical reasons, described at the end of the file.)
@@ -1771,8 +1794,8 @@ a_opp:aaxl3, aaxh3, aacf0 is aacf0 & aaxl3 & aaxh3 {
 # 101s t000 xxxx xxxx
 with : aop0_3=0b000 & aop5_8=0b101 {
 a_opc:"MULX" is epsilon {}
-a_opp:aax0lh4, aax1lh3 is aax1lh3 & aax0lh4 & aaxh3 {
-	local p8:8; MULT(p8, aax0lh4, aax1lh3); SETPROD(p8);
+a_opp:aax0lh4, aax1lh3 is aax1lh3 & aax0lh4 & aaxh3 & mxsign {
+	local p8:8; MULXP(p8, aax0lh4, aax1lh3, mxsign); SETPROD(p8);
 }
 }
 
@@ -1798,9 +1821,9 @@ a_opp:aacf3 is aacf3 {
 # 1011 r001 xxxx xxxx
 with : aop1_3=0b01 & aop5_8=0b101 {
 a_opc:"MULXMVZ" is epsilon {}
-a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 {
+a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 & mxsign {
 	local old:8; GETPROD(old);
-	local new:8; MULT(new, aax0lh4, aax1lh3);
+	local new:8; MULXP(new, aax0lh4, aax1lh3, mxsign);
 	local t:8 = old & 0xffffffffffff0000;
 	aacf0 = t:5;
 	SETPROD(new);
@@ -1811,9 +1834,9 @@ a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 {
 # 101s t10r xxxx xxxx
 with : aop1_3=0b10 & aop5_8=0b101 {
 a_opc:"MULXAC" is epsilon {}
-a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 {
+a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 & mxsign {
 	local old:8; GETPROD(old);
-	local new:8; MULT(new, aax0lh4, aax1lh3);
+	local new:8; MULXP(new, aax0lh4, aax1lh3, mxsign);
 	aacf0 = aacf0 + old:5;
 	SETPROD(new);
 	FLAGS40(aacf0);
@@ -1823,9 +1846,9 @@ a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 {
 # 101s t11r xxxx xxxx
 with : aop1_3=0b11 & aop5_8=0b101 {
 a_opc:"MULXMV" is epsilon {}
-a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 {
+a_opp:aax0lh4, aax1lh3, aacf0 is aacf0 & aax1lh3 & aax0lh4 & mxsign {
 	local old:8; GETPROD(old);
-	local new:8; MULT(new, aax0lh4, aax1lh3);
+	local new:8; MULXP(new, aax0lh4, aax1lh3, mxsign);
 	aacf0 = old:5;
 	SETPROD(new);
 	FLAGS40(aacf0);

@@ -7,7 +7,7 @@ define space register type=register_space size=2;
 
 define pcodeop GetPagedOffset;
 define pcodeop segment;
-define pcodeop c166_switch_load;  # Special load for switch tables - injector emits segment() when followed by jmpi
+define pcodeop c166_switch_load;  # Switch-table load through a register (segment 0, like [Rwm])
 # Return frames: the IP/CSP words that CALL*, TRAP and RET* put on and take off the system stack are bookkeeping
 # for the decompiler (the cspec replaces these operations by nothing); in the emulator they push and pop on SP.
 define pcodeop c166_push_ret;
@@ -247,16 +247,16 @@ DataImmB: "#"^data16  is data16 { export *[const]:1 data16; }
 IndexImmW: [rwi] is rwi & rwi=0 & idx_imm=1 & idx_mode=0 { export *:2 rwi; }
 IndexImmW: [rwi^"+"] is rwi & rwi=0 & idx_imm=1 & idx_mode=1 { local addr:2 = rwi; rwi = rwi + 2; export *:2 addr; }
 # Other registers - use segment
-IndexImmW: [rwi] is idx_imm=1 & idx_mode=0 & rwi { local addr:3 = c166_reg_offset_addr(rwi, 0:2); export *:2 addr; }
-IndexImmW: [rwi^"+"] is idx_imm=1 & idx_mode=1 & rwi { local addr:3 = c166_reg_offset_addr(rwi, 0:2); export *:2 addr; rwi = rwi + 2; }
+IndexImmW: [rwi] is idx_imm=1 & idx_mode=0 & rwi & ExtMode { local addr:3 = c166_reg_offset_addr(rwi, 0:2, ExtMode); export *:2 addr; }
+IndexImmW: [rwi^"+"] is idx_imm=1 & idx_mode=1 & rwi & ExtMode { local addr:3 = c166_reg_offset_addr(rwi, 0:2, ExtMode); export *:2 addr; rwi = rwi + 2; }
 IndexImmW: "#"^data3 is idx_imm=0 & data3 { export *[const]:2 data3; }
 
 # r0 (stack pointer) - direct access for bytes (rwi & rwi=0: define first, then constrain)
 IndexImmB: [rwi] is rwi & rwi=0 & idx_imm=1 & idx_mode=0 { export *:1 rwi; }
 IndexImmB: [rwi^"+"] is rwi & rwi=0 & idx_imm=1 & idx_mode=1 { local addr:2 = rwi; rwi = rwi + 1; export *:1 addr; }
 # Other registers - use segment for bytes
-IndexImmB: [rwi] is idx_imm=1 & idx_mode=0 & rwi { local addr:3 = c166_reg_offset_addr(rwi, 0:2); export *:1 addr; }
-IndexImmB: [rwi^"+"] is idx_imm=1 & idx_mode=1 & rwi { local addr:3 = c166_reg_offset_addr(rwi, 0:2); export *:1 addr; rwi = rwi + 1; }
+IndexImmB: [rwi] is idx_imm=1 & idx_mode=0 & rwi & ExtMode { local addr:3 = c166_reg_offset_addr(rwi, 0:2, ExtMode); export *:1 addr; }
+IndexImmB: [rwi^"+"] is idx_imm=1 & idx_mode=1 & rwi & ExtMode { local addr:3 = c166_reg_offset_addr(rwi, 0:2, ExtMode); export *:1 addr; rwi = rwi + 1; }
 IndexImmB: "#"^data3 is idx_imm=0 & data3 { export *[const]:1 data3; }
 
 
@@ -339,8 +339,14 @@ ExtCountDec: is Counter=1 [ TmpR=ExtrEn; TmpP=ExtpEn; TmpS=ExtsEn; Counter=0; Ex
 	ExtrEn=TmpR; ExtpEn=TmpP; ExtsEn=TmpS; ] { local NOP:1 = 0; }
 ExtCountDec: is Counter!=0 & Counter!=1 [ Counter = Counter - 1; globalset(inst_start, Counter);] { local NOP:1 = 0; }
 
-LongMemAddrW: mem is mem { local tmp:3 = GetPagedOffset(mem:2); export *:2tmp; }
-LongMemAddrB: mem is mem { local tmp:3 = GetPagedOffset(mem:2); export *:1tmp; }
+# The address-extension window an operand is in: 0 none (DPP paging), 1 EXTP (page in ExtpValue),
+# 2 EXTS (segment in ExtsValue). The c166 address fixups in c166.cspec select on it.
+ExtMode: is ExtsEn=1 { export 2:1; }
+ExtMode: is ExtpEn=1 & ExtsEn=0 { export 1:1; }
+ExtMode: is ExtpEn=0 & ExtsEn=0 { export 0:1; }
+
+LongMemAddrW: mem is mem & ExtMode { local tmp:3 = GetPagedOffset(mem:2, ExtMode); export *:2tmp; }
+LongMemAddrB: mem is mem & ExtMode { local tmp:3 = GetPagedOffset(mem:2, ExtMode); export *:1tmp; }
 
 # 'mem' addresses of the same SFRs (DPP3 = 3 is what the SFR area needs), unless an EXTP/EXTS window is active
 LongMemAddrW: memoff is ExtsEn=0 & ExtpEn=0 & mem=0xfe00 & mem [ memoff = 0 + mem; ] { export DPP0; }
@@ -392,20 +398,21 @@ LongMemAddrB: memoff is ExtsEn=0 & ExtpEn=0 & mem=0xff1f & mem [ memoff = 0 + me
 
 # Register-indirect accesses go through c166_reg_offset_addr so EXTP/EXTS overrides
 # and DPP-paged translation are honoured (segment(0, reg) ignored both).
-# Direct r0 forms preserve stack analysis when no override is active.
+# Direct r0 forms preserve stack analysis when no override is active (and, with an offset, when the
+# offset is below 0x200, the c166_reg_offset_addr cut-off for unpaged access).
 RwnIndW: [rwn] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwn & rwn=0 { export *:2 rwn; }
 RwnIndWP: [rwn+] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwn & rwn=0 { local addr:2 = rwn; rwn=rwn+2; export *:2 addr; }
 RwmIndW: [rwm] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0 { export *:2 rwm; }
 RwmIndWP: [rwm+] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0 { local addr:2 = rwm; rwm=rwm+2; export *:2 addr; }
 RwmIndWM: [-rwm] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0 { rwm=rwm-2; export *:2 rwm; }
-RwmIndWOff: [rwm+DataImmW] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0; DataImmW { local off:2 = DataImmW + rwm; export *[ram]:2 off; }
+RwmIndWOff: [rwm+DataImmW] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0; DataImmW & data16 < 0x200 { local off:2 = DataImmW + rwm; export *[ram]:2 off; }
 
-RwnIndW: [rwn] is rwn { local addr:3 = c166_reg_offset_addr(rwn, 0:2); export *:2 addr; }
-RwnIndWP: [rwn+] is rwn { local addr:3 = c166_reg_offset_addr(rwn, 0:2); export *:2 addr; rwn=rwn+2; }
-RwmIndW: [rwm] is rwm { local addr:3 = c166_reg_offset_addr(rwm, 0:2); export *:2 addr; }
-RwmIndWP: [rwm+] is rwm { local addr:3 = c166_reg_offset_addr(rwm, 0:2); export *:2 addr; rwm=rwm+2; }
-RwmIndWM: [-rwm] is rwm { rwm=rwm-2; local addr:3 = c166_reg_offset_addr(rwm, 0:2); export *:2 addr; }
-RwmIndWOff: [rwm+DataImmW] is rwm; DataImmW { local addr:3 = c166_reg_offset_addr(rwm, DataImmW); export *[ram]:2 addr; }
+RwnIndW: [rwn] is rwn & ExtMode { local addr:3 = c166_reg_offset_addr(rwn, 0:2, ExtMode); export *:2 addr; }
+RwnIndWP: [rwn+] is rwn & ExtMode { local addr:3 = c166_reg_offset_addr(rwn, 0:2, ExtMode); export *:2 addr; rwn=rwn+2; }
+RwmIndW: [rwm] is rwm & ExtMode { local addr:3 = c166_reg_offset_addr(rwm, 0:2, ExtMode); export *:2 addr; }
+RwmIndWP: [rwm+] is rwm & ExtMode { local addr:3 = c166_reg_offset_addr(rwm, 0:2, ExtMode); export *:2 addr; rwm=rwm+2; }
+RwmIndWM: [-rwm] is rwm & ExtMode { rwm=rwm-2; local addr:3 = c166_reg_offset_addr(rwm, 0:2, ExtMode); export *:2 addr; }
+RwmIndWOff: [rwm+DataImmW] is rwm & ExtMode; DataImmW { local addr:3 = c166_reg_offset_addr(rwm, DataImmW, ExtMode); export *[ram]:2 addr; }
 
 # Byte variants use same address injector.
 RwnIndB: [rwn] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwn & rwn=0 { export *:1 rwn; }
@@ -413,14 +420,14 @@ RwnIndBP: [rwn+] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwn & rwn=0 { local addr:2
 RwmIndB: [rwm] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0 { export *:1 rwm; }
 RwmIndBP: [rwm+] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0 { local addr:2 = rwm; rwm=rwm+1; export *:1 addr; }
 RwmIndBM: [-rwm] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0 { rwm=rwm-1; export *:1 rwm; }
-RwmIndBOff: [rwm+DataImmW] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0; DataImmW { local off:2 = DataImmW + rwm; export *[ram]:1 off; }
+RwmIndBOff: [rwm+DataImmW] is Counter=0 & ExtpEn=0 & ExtsEn=0 & rwm & rwm=0; DataImmW & data16 < 0x200 { local off:2 = DataImmW + rwm; export *[ram]:1 off; }
 
-RwnIndB: [rwn] is rwn { local addr:3 = c166_reg_offset_addr(rwn, 0:2); export *:1 addr; }
-RwnIndBP: [rwn+] is rwn { local addr:3 = c166_reg_offset_addr(rwn, 0:2); export *:1 addr; rwn=rwn+1; }
-RwmIndB: [rwm] is rwm { local addr:3 = c166_reg_offset_addr(rwm, 0:2); export *:1 addr; }
-RwmIndBP: [rwm+] is rwm { local addr:3 = c166_reg_offset_addr(rwm, 0:2); export *:1 addr; rwm=rwm+1; }
-RwmIndBM: [-rwm] is rwm { rwm=rwm-1; local addr:3 = c166_reg_offset_addr(rwm, 0:2); export *:1 addr; }
-RwmIndBOff: [rwm+DataImmW] is rwm; DataImmW { local addr:3 = c166_reg_offset_addr(rwm, DataImmW); export *[ram]:1 addr; }
+RwnIndB: [rwn] is rwn & ExtMode { local addr:3 = c166_reg_offset_addr(rwn, 0:2, ExtMode); export *:1 addr; }
+RwnIndBP: [rwn+] is rwn & ExtMode { local addr:3 = c166_reg_offset_addr(rwn, 0:2, ExtMode); export *:1 addr; rwn=rwn+1; }
+RwmIndB: [rwm] is rwm & ExtMode { local addr:3 = c166_reg_offset_addr(rwm, 0:2, ExtMode); export *:1 addr; }
+RwmIndBP: [rwm+] is rwm & ExtMode { local addr:3 = c166_reg_offset_addr(rwm, 0:2, ExtMode); export *:1 addr; rwm=rwm+1; }
+RwmIndBM: [-rwm] is rwm & ExtMode { rwm=rwm-1; local addr:3 = c166_reg_offset_addr(rwm, 0:2, ExtMode); export *:1 addr; }
+RwmIndBOff: [rwm+DataImmW] is rwm & ExtMode; DataImmW { local addr:3 = c166_reg_offset_addr(rwm, DataImmW, ExtMode); export *[ram]:1 addr; }
 
 RWnRWmEqual: is rwn=rwm { local NOP:1 = 0; }
 
@@ -1326,7 +1333,6 @@ macro Move(a, b) {
 }
 
 # MOV Rwn, [Rwm] where Rwn==Rwm - Switch table load pattern (same register for dest and ptr)
-# Uses c166_switch_load pcodeop - injector checks if followed by jmpi and emits segment() if so
 :mov rwn, [rwm] is ExtCountDec & op=0xA8 & rwn & rwm & RWnRWmEqual {
 	local val:2 = c166_switch_load(rwn);
 	rwn = val;
@@ -1406,12 +1412,12 @@ macro Move(a, b) {
 
 # MOVB Rwn, #data4
 :movb rbm, "#"^data4 is ExtCountDec & op=0xE1 & rbm & data4 {
-	Move(rbm, zext(data4:1));
+	Move(rbm, data4:1);
 }
 
 # MOVB reg, #data8
 :movb ShortMemAddrB, DataImmB is ExtCountDec & op=0xE7 & ShortMemAddrB; DataImmB {
-	Move(ShortMemAddrB, zext(DataImmB));
+	Move(ShortMemAddrB, DataImmB);
 }
 
 # MOVB Rwn, [Rwm]

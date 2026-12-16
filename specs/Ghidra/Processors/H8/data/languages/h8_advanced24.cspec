@@ -68,7 +68,7 @@
       <register name="er4"/>
       <register name="er5"/>
       <register name="er6"/>
-      <register name="er7"/>
+      <register name="sp24"/>
     </unaffected>
   </prototype>
   <prototype name="__regparam3" extrapop="4" stackshift="4">
@@ -86,7 +86,7 @@
       <register name="er4"/>
       <register name="er5"/>
       <register name="er6"/>
-      <register name="er7"/>
+      <register name="sp24"/>
     </unaffected>
   </prototype>
 </compiler_spec>

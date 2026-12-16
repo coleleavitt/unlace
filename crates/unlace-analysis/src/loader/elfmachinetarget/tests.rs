@@ -106,3 +106,29 @@ fn every_selected_id_is_enumerated() {
         assert!(ids.iter().any(|id| Some(id.as_str()) == select(m, f, w)));
     }
 }
+
+#[test]
+fn opinion_only_machines_select_their_language() {
+    let ids: Vec<String> = super::language_ids().collect();
+    for (machine, want) in [
+        (7, "i860:LE:32:XP:default"),
+        (104, "F2MC:LE:24:default:default"),
+        (137, "vc4:LE:32:default:default"),
+        (144, "PRU:LE:32:v4:default"),
+        (240, "pi32:LE:32:default:default"),
+        (241, "pi32v2:LE:32:default:default"),
+        (242, "q32s:LE:32:default:default"),
+        (0x8800, "TC32:LE:32:default:default"),
+    ] {
+        assert_eq!(select(machine, 0, false), Some(want));
+        assert!(ids.iter().any(|i| i == want), "{want}");
+    }
+    assert_eq!(
+        select_by_header(39, 0, true, 0),
+        Some("MCORE:BE:32:default:default")
+    );
+    assert_eq!(
+        select_by_header(39, 0, false, 0),
+        Some("MCORE:LE:32:default:default")
+    );
+}

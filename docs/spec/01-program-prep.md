@@ -8434,7 +8434,14 @@ every other binary's pass list is byte-identical to before the pass existed):
     runs a fixture that sends to an imported class with `objcresolve` and
     `objcrettype` off and on. The init family follows clang's method-family
     rule: `init` followed by its end, a colon or an uppercase letter, so
-    `initialize` is not one.
+    `initialize` is not one. The `new` family past `new` itself
+    (`newWithOptions:`, the same rule) returns the receiver class when no
+    class of the chain declares it, clang's related result type. An undeclared
+    `[super …]` in a class method returns its own class only for an
+    allocation (`alloc`, `new…`); the receiver-returning selectors (`self`,
+    `copy`, `init…`) keep that rule for instance methods, since a class
+    method's receiver is the class object. With `objcivars` off a class has no
+    record, so a send that would return it stays `id`.
 
   - **By-value aggregates and global blocks**
     (`crates/unlace-analysis/src/analyzers/objc/encoding.rs (struct_type)`,

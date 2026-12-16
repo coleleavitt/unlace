@@ -87,6 +87,27 @@ fn allocates(sel: &str) -> bool {
     matches!(sel, "alloc" | "allocWithZone:" | "new")
 }
 
+/// The `new` method family past `new` itself (`newWithOptions:`): `new`
+/// followed by its end, a colon or an uppercase letter. Clang gives an
+/// undeclared one the receiver class's instance as its related result type.
+fn new_family(sel: &str) -> bool {
+    sel.strip_prefix("new").is_some_and(|rest| {
+        rest.chars()
+            .next()
+            .is_none_or(|c| c == ':' || c.is_ascii_uppercase())
+    })
+}
+
+/// Whether an undeclared `[super sel]` returns the sending method's own class:
+/// an instance method's receiver-returning send, a class method's allocation.
+fn super_returns_own(sel: &str, class_method: bool) -> bool {
+    if class_method {
+        allocates(sel) || new_family(sel)
+    } else {
+        returns_receiver(sel)
+    }
+}
+
 /// Selectors that return their receiver (`instancetype` on an instance): the
 /// `init` method family, whose selector is `init` followed by its end, a colon
 /// or an uppercase letter (clang's ARC method-family rule, so `initialize` is
@@ -398,7 +419,7 @@ fn instancetype_at(
                 _ if allocates(&sel) => class,
                 Some(ObjcReturn::Class(c)) => c.clone(),
                 Some(ObjcReturn::Instancetype) => class,
-                None if factory_of(&class, &sel) => class,
+                None if factory_of(&class, &sel) || new_family(&sel) => class,
                 None => return None,
             };
             struct_pointer(data, &result)
@@ -416,7 +437,7 @@ fn instancetype_at(
             let result = match returns {
                 Some(ObjcReturn::Class(c)) => c.as_str(),
                 Some(ObjcReturn::Instancetype) => own,
-                None if returns_receiver(&sel) || class_method && allocates(&sel) => own,
+                None if super_returns_own(&sel, class_method) => own,
                 None => return None,
             };
             struct_pointer(data, result)

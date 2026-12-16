@@ -66,3 +66,23 @@ fn only_the_init_family_returns_its_receiver() {
         assert!(!returns_receiver(sel), "{sel}");
     }
 }
+
+#[test]
+fn the_new_family_returns_the_receiver_class() {
+    for sel in ["new", "newWithOptions:", "new:", "newObject"] {
+        assert!(new_family(sel), "{sel}");
+    }
+    for sel in ["newer", "news", "renew", "init"] {
+        assert!(!new_family(sel), "{sel}");
+    }
+}
+
+#[test]
+fn a_class_method_super_send_keeps_the_instance_rule_out() {
+    assert!(super_returns_own("initWithFrame:", false));
+    assert!(super_returns_own("self", false));
+    assert!(!super_returns_own("self", true));
+    assert!(!super_returns_own("copy", true));
+    assert!(super_returns_own("alloc", true));
+    assert!(super_returns_own("newWithOptions:", true));
+}

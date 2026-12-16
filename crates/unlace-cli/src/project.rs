@@ -420,6 +420,18 @@ pub(crate) fn build_id() -> &'static str {
     })
 }
 
+/// Feed `hasher` the contents of every `@FILE` a directive names: an `--assert @FILE` and a
+/// `bytes <addr> @FILE` overlay are read when parsed, so their paths alone would hide an edit.
+pub(crate) fn hash_named_files(hasher: &mut sha2::Sha256, directive: &str) {
+    use sha2::Digest;
+    for token in directive.split_whitespace() {
+        if let Some(path) = token.strip_prefix('@').filter(|p| !p.is_empty()) {
+            hasher.update(std::fs::read(path).unwrap_or_default());
+            hasher.update([0]);
+        }
+    }
+}
+
 /// The default project file of a binary: `<binary>.unlace` beside it.
 pub(crate) fn default_project_path(binary: &str) -> PathBuf {
     let path = Path::new(binary);

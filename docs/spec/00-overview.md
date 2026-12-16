@@ -319,7 +319,8 @@ Four front-ends drive one engine assembly:
   it stores each function in the project file's `decompiled` table and records
   the run in `decompiled_runs` (a whole-binary run replaces its result set, a
   narrowed one tops it up; `docs/project.md`), and `project export --c` reads the
-  latest run back. `decomp_all` is the hidden one-shot entry the `--jobs` workers,
+  latest run back (`crates/unlace-project/src/lib.rs (Project::functions_put,
+  Project::functions_latest)`). `decomp_all` is the hidden one-shot entry the `--jobs` workers,
   tests and scripts use. The engine behind both: load and analyze **once** in-process
   (`bootstrap_from_object` → options → `commit_pending_analysis`, i.e. the
   `load file` + `read symbols` seam inlined,

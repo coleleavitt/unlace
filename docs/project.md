@@ -61,7 +61,9 @@ such as a kernel address, reads as a negative number, so print one with `printf(
 ## How the decompiler uses it
 
 `unlace decompile` and `unlace project analyze` (and `functions`, the whole-binary export and
-`decompile-graph`, which share that parser) take the project. `decompile` takes `--project FILE`. The project's rows are rendered
+`decompile-graph`, which share that parser) take the project: `decompile` with `--project FILE`
+(else the `<binary>.unlace` beside it, for its cache), `project analyze` with `-o FILE`, which both
+applies the project's directives and receives the stored functions. The project's rows are rendered
 back into `--assert` directives in the table order above:
 1. types first, so later directives can name them;
 2. function entries before anything keyed by a function name;

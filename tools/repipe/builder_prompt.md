@@ -78,7 +78,8 @@ the ablation, and `scripts.pipeline.timeit`.
 
 Two standing requirements bite hardest here and are not optional:
 - **Sweep every changed function, not just the witness.** Any pass that moves, deletes or
-  re-anchors statements needs a whole-corpus `project analyze --json` before/after pair with each hunk
+  re-anchors statements needs a whole-corpus `unlace decomp_all --json` before/after pair (not `project analyze`, which
+  writes each binary's `.unlace` file, so the two builds would overwrite each other's rows) with each hunk
   classified. A design that is right on its witness and wrong three functions later is the
   normal failure mode. `paramcopyhoist` shipped a mechanism that fired, passed its witness,
   and silently deleted a live assignment.

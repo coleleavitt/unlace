@@ -1328,6 +1328,7 @@ fn options_key(args: &Args, identity: &unlace_project::BinaryIdentity) -> String
     for d in &args.assertions {
         hasher.update(d.raw.as_bytes());
         hasher.update([1]);
+        crate::project::hash_named_files(&mut hasher, &d.raw);
     }
     for d in &args.func_decls {
         hasher.update(format!("{:x}-{:?}={:?}", d.start, d.end, d.name).as_bytes());

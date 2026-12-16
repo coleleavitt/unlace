@@ -73,3 +73,22 @@ fn a_stored_name_cannot_end_its_comment() {
     assert_eq!(c.lines().count(), 2, "{c}");
     assert!(c.starts_with("// Function: f\\nint injected(void) {} @ 0x10 (error: timed\\nout)"));
 }
+
+#[test]
+fn a_named_file_is_hashed_by_its_contents() {
+    use sha2::{Digest, Sha256};
+    let dir = std::env::temp_dir().join(format!("unlace-hashfiles-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("patch.bin");
+    let directive = format!("bytes 0x1000 @{}", file.display());
+    let digest = || {
+        let mut h = Sha256::new();
+        hash_named_files(&mut h, &directive);
+        h.finalize()
+    };
+    std::fs::write(&file, [1u8, 2]).unwrap();
+    let before = digest();
+    std::fs::write(&file, [3u8, 4]).unwrap();
+    assert_ne!(before, digest());
+    let _ = std::fs::remove_dir_all(&dir);
+}

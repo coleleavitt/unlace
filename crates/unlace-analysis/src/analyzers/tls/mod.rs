@@ -88,7 +88,7 @@ fn tls_symbols(
     file: &object::File,
     tls: Option<&crate::loader::reloc_object::RelocTls>,
 ) -> Vec<(u64, u64, String)> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = std::collections::BTreeSet::new();
     file.symbols()
         .chain(file.dynamic_symbols())
         .filter(|s| s.kind() == SymbolKind::Tls && !s.is_undefined())

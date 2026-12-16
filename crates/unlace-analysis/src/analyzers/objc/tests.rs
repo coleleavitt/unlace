@@ -259,10 +259,12 @@ fn sdk_classes_a_method_returns_are_added() {
             returns: Some(ObjcReturn::Class("NSBar".into())),
         },
     );
-    let sdk = HashMap::from([
+    let sdk = [
         ("NSFoo".to_string(), foo),
         ("NSBar".to_string(), ObjcClass::default()),
-    ]);
+    ]
+    .into_iter()
+    .collect();
     let obj = object::write::Object::new(
         object::BinaryFormat::Elf,
         object::Architecture::X86_64,

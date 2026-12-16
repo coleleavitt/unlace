@@ -242,13 +242,15 @@ fn typed_globals_and_import_sites_outside_the_image_are_dropped() {
         name: "g".to_string(),
         type_: std::rc::Rc::clone(&ty),
     };
-    let mut out = AnalysisOutput::default();
-    out.dwarf_typed_globals = vec![typed(0x1100), typed(0x9000)];
-    out.import_call_sites = vec![
-        (0x1200, vec![0x1300, 0x9100]),
-        (0x9200, vec![0x1400]),
-        (0x1500, vec![0x9300]),
-    ];
+    let mut out = AnalysisOutput {
+        dwarf_typed_globals: vec![typed(0x1100), typed(0x9000)],
+        import_call_sites: vec![
+            (0x1200, vec![0x1300, 0x9100]),
+            (0x9200, vec![0x1400]),
+            (0x1500, vec![0x9300]),
+        ],
+        ..AnalysisOutput::default()
+    };
     retain_in_image(&mut out, &view);
     assert_eq!(out.dwarf_typed_globals.len(), 1);
     assert_eq!(out.dwarf_typed_globals[0].addr, 0x1100);

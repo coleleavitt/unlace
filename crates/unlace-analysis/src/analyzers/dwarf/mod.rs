@@ -697,7 +697,7 @@ fn snapshot_unit_filtered(
                 gimli::AttributeValue::Exprloc(e) => e.0.is_empty(),
                 gimli::AttributeValue::Block(b) => b.is_empty(),
                 _ => dwarf
-                    .attr_locations(unit, loc.clone())
+                    .attr_locations(unit, loc)
                     .ok()
                     .flatten()
                     .is_some_and(|mut list| matches!(list.next(), Ok(None))),

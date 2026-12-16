@@ -55,14 +55,23 @@ const SIGNATURES: &[(&[u8; 8], &str, &str)] = &[
     (b"PEI SERV", "EFI_PEI_SERVICES", "mPeiServices"),
 ];
 
-const PEI_GETTERS: &[(&[u8], u64, &str)] = &[
-    (&[0x1d, 0xee, 0x50, 0x0f, 0x70, 0x47], 2, "ArmReadTpidrurw"),
+/// `(architecture, bytes, step, name)`: Thumb and A32 `mrc p15 TPIDRURW; bx lr`
+/// on 32-bit ARM, `mrs x0, TPIDR_EL0; ret` on AArch64.
+const PEI_GETTERS: &[(object::Architecture, &[u8], u64, &str)] = &[
     (
+        object::Architecture::Arm,
+        &[0x1d, 0xee, 0x50, 0x0f, 0x70, 0x47],
+        2,
+        "ArmReadTpidrurw",
+    ),
+    (
+        object::Architecture::Arm,
         &[0x50, 0x0f, 0x1d, 0xee, 0x1e, 0xff, 0x2f, 0xe1],
         4,
         "ArmReadTpidrurw",
     ),
     (
+        object::Architecture::Aarch64,
         &[0x40, 0xd0, 0x3b, 0xd5, 0xc0, 0x03, 0x5f, 0xd6],
         4,
         "ArmReadTpidrurw",
@@ -262,7 +271,10 @@ fn pei_getters(
         .filter(|s| s.kind() == SectionKind::Text)
     {
         let Ok(data) = section.data() else { continue };
-        for (pattern, step, name) in PEI_GETTERS {
+        for (_, pattern, step, name) in PEI_GETTERS
+            .iter()
+            .filter(|(arch, ..)| *arch == ctx.file.architecture())
+        {
             for off in (0..data.len().saturating_sub(pattern.len() - 1)).step_by(*step as usize) {
                 if &data[off..off + pattern.len()] != *pattern {
                     continue;
@@ -274,6 +286,18 @@ fn pei_getters(
         }
     }
     found
+}
+
+/// Whether `bytes` open with a plausible `EFI_TABLE_HEADER` after its
+/// signature: a `HeaderSize` that covers at least the header and a zero
+/// `Reserved` word.
+fn table_header(bytes: &[u8]) -> bool {
+    let u32_at = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    matches!(u32_at(12), Some(24..=0x1000)) && u32_at(20) == Some(0)
 }
 
 /// The facts read off the data sections alone: statically defined service
@@ -294,7 +318,8 @@ fn static_data(
         }
         let Ok(data) = section.data() else { continue };
         let base = section.address();
-        for off in (0..data.len().saturating_sub(7)).step_by(8) {
+        let align = if ctx.file.is_64() { 8 } else { 4 };
+        for off in (0..data.len().saturating_sub(7)).step_by(align) {
             let Some((_, ty, name)) = SIGNATURES
                 .iter()
                 .find(|(sig, ..)| &data[off..off + 8] == *sig)
@@ -303,7 +328,7 @@ fn static_data(
             };
             let Some(t) = efi.get(ty) else { continue };
             let size = t.get_size() as u64;
-            if off as u64 + size > data.len() as u64 {
+            if off as u64 + size > data.len() as u64 || !table_header(&data[off..]) {
                 continue;
             }
             claimed.push((base + off as u64, base + off as u64 + size));

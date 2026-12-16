@@ -5505,8 +5505,9 @@ moves.
   `EFI_DXE_SERVICES`, `EFI_PEI_SERVICES`, the console text protocols and
   `EFI_CONFIGURATION_TABLE`, laid out with natural alignment at the image's
   pointer width, with `EFI_STATUS`/`EFI_TPL`/`EFI_HANDLE`/`EFI_EVENT`/
-  `EFI_PHYSICAL_ADDRESS` as typedefs and every service member a function pointer
-  with its specification prototype, so a boot-services call renders as
+  `EFI_PHYSICAL_ADDRESS` as typedefs and every service function a function-pointer
+  member with its specification prototype (event, reserved and opaque fields keep
+  their specification types), so a boot-services call renders as
   `(*v1->LocateProtocol)(&guid,NULL,&iface)`. A `This` parameter is `VOID *`,
   because a completed structure cannot hold a pointer to itself. Three data
   facts follow. Every 16-byte value at 4-byte alignment in a data section that

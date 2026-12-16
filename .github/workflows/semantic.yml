@@ -1,0 +1,114 @@
+name: Semantic compile-and-run
+
+# Reusable: the T4 corpus (tools/semantic/README.md). Every function of the construct cases is
+# decompiled by the `unlace-release` artifact of the calling run, its emitted C compiled in place
+# of the original and run. Fails only when a row that passes in tools/semantic/baseline.toml no
+# longer passes. Pull requests call it for x86_64-gcc; the nightly calls it for every config.
+
+on:
+  workflow_call:
+    inputs:
+      configs:
+        description: comma list of tools/semantic/run.py configs
+        type: string
+        required: true
+      title:
+        type: string
+        default: Semantic suite (T4)
+      artifact:
+        description: name of the uploaded results
+        type: string
+        default: semantic
+      retention-days:
+        type: number
+        default: 14
+      timeout-minutes:
+        type: number
+        default: 30
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  semantic:
+    name: semantic compile-and-run (${{ inputs.configs }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    env:
+      UNLACE_SLA_CACHE: ${{ github.workspace }}/.sla-cache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: unlace-release
+          path: target/release
+
+      - run: chmod +x target/release/unlace
+
+      # gcc builds the x86_64-gcc rows. clang builds x86_64-clang; qemu-user runs the aarch64
+      # rows, and llvm supplies llvm-nm/llvm-objcopy for their objects (binutils' are x86-only).
+      - name: Install the compilers
+        env:
+          CONFIGS: ${{ inputs.configs }}
+        run: |
+          pkgs="gcc binutils"
+          case "$CONFIGS" in *clang*|*aarch64*) pkgs="$pkgs clang llvm";; esac
+          case "$CONFIGS" in *aarch64*) pkgs="$pkgs qemu-user";; esac
+          sudo apt-get update -q
+          # shellcheck disable=SC2086
+          sudo apt-get install -y -q $pkgs
+
+      # The aarch64 rows link with zig's cc, pinned to the release the baseline was recorded with
+      # (notes/semantic-results.md).
+      - name: Install zig 0.15.2
+        if: contains(inputs.configs, 'aarch64-zig')
+        run: |
+          curl -sSfL https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
+          mkdir -p "$RUNNER_TEMP/zig"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+
+      - name: Record the compilers
+        run: |
+          gcc --version | head -1
+          if command -v clang >/dev/null; then clang --version | head -1; fi
+          if command -v zig >/dev/null; then zig version; fi
+
+      # Restored only: the gates job saves this cache on main.
+      - name: Restore the .sla cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .sla-cache
+          key: sla-v2-${{ runner.os }}-${{ hashFiles('specs/**/*.slaspec', 'specs/**/*.sinc', 'Cargo.lock', 'crates/unlace-slacomp/**', 'crates/unlace-sleigh/**', 'crates/unlace-base/**', 'crates/unlace-num/**') }}
+
+      - name: Run the semantic rows against the baseline
+        env:
+          CONFIGS: ${{ inputs.configs }}
+        run: |
+          mkdir -p out
+          python3 tools/semantic/run.py --unlace target/release/unlace --sleighpath specs \
+            --config "$CONFIGS" --opt O0,O2 --jobs "$(nproc)" \
+            --baseline tools/semantic/baseline.toml --json out/semantic.json --markdown out/semantic.md
+
+      - name: Table for the run summary
+        if: always()
+        env:
+          TITLE: ${{ inputs.title }}
+        run: |
+          if [ -f out/semantic.md ]; then
+            { echo "## $TITLE"; echo; cat out/semantic.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('out/semantic.json') != ''
+        with:
+          name: ${{ inputs.artifact }}
+          path: out/semantic.*
+          retention-days: ${{ inputs.retention-days }}

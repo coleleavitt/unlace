@@ -24,80 +24,17 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The T4 corpus (tools/semantic/README.md): every function of the construct cases is decompiled,
-  # its emitted C compiled in place of the original and run. Fails only when a row that passes in
-  # tools/semantic/baseline.toml no longer passes (run.py --baseline); newly passing rows are listed.
+  build:
+    uses: ./.github/workflows/build-release.yml
+
+  # The T4 corpus on every config (semantic.yml). Fails only when a row that passes in
+  # tools/semantic/baseline.toml no longer passes; newly passing rows are listed.
   semantic:
-    name: semantic compile-and-run
-    runs-on: ubuntu-26.04
-    timeout-minutes: 90
-    env:
-      CARGO_INCREMENTAL: "0"
-      UNLACE_SLA_CACHE: ${{ github.workspace }}/.sla-cache
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust (stable)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
-      # gcc and clang build the x86_64 rows; qemu-user runs the aarch64 rows. llvm supplies
-      # llvm-nm and llvm-objcopy, which read the aarch64 objects; the runner's x86-only
-      # binutils objcopy cannot, and every aarch64 row failed setup with it.
-      - name: Install gcc, clang, llvm, qemu-user and binutils
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q gcc clang llvm qemu-user binutils
-
-      # The aarch64 rows link with zig's cc. Pinned to the release the baseline was recorded with
-      # (notes/semantic-results.md).
-      - name: Install zig 0.15.2
-        run: |
-          curl -sSfL https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
-          mkdir -p "$RUNNER_TEMP/zig"
-          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
-          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
-
-      - name: Record the compilers
-        run: |
-          gcc --version | head -1
-          clang --version | head -1
-          zig version
-          qemu-aarch64 --version | head -1
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: nightly-semantic
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
-
-      - name: Restore the .sla cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .sla-cache
-          key: sla-v2-${{ runner.os }}-${{ hashFiles('specs/**/*.slaspec', 'specs/**/*.sinc', 'Cargo.lock', 'crates/unlace-slacomp/**', 'crates/unlace-sleigh/**', 'crates/unlace-base/**', 'crates/unlace-num/**') }}
-
-      - name: Build unlace
-        run: cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli
-
-      - name: Run the semantic suite against its baseline
-        run: |
-          mkdir -p out
-          python3 tools/semantic/run.py --unlace target/release/unlace --sleighpath specs \
-            --config x86_64-gcc,x86_64-clang,aarch64-zig --opt O0,O2 --jobs "$(nproc)" \
-            --baseline tools/semantic/baseline.toml --json out/semantic.json --markdown out/semantic.md
-
-      - name: Table for the run summary
-        if: always()
-        run: |
-          if [ -f out/semantic.md ]; then
-            { echo "## Semantic suite (T4)"; echo; cat out/semantic.md; } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('out/semantic.json') != ''
-        with:
-          name: semantic-nightly
-          path: out/semantic.*
-          retention-days: 30
+    needs: build
+    uses: ./.github/workflows/semantic.yml
+    with:
+      configs: x86_64-gcc,x86_64-clang,aarch64-zig
+      title: Semantic suite (T4)
+      artifact: semantic-nightly
+      retention-days: 30
+      timeout-minutes: 90

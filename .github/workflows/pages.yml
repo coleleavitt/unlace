@@ -8,6 +8,9 @@ name: Deploy web demo to GitHub Pages
 # (page + glue + WASI shim + wasm + the full runtime SLEIGH tree, lazily
 # fetched), so nothing talks to a backend and it decompiles whatever the CLI
 # supports (ELF/PE/Mach-O, all arches). See docs/web-integration.md.
+#
+# It builds its own wasm32 target rather than reusing build-release.yml's native binary, and
+# runs only by hand.
 
 # unlace: manual only. The publish step pushes to Noelo-Lab/decompile.run with a deploy key
 # this repository does not hold, and Pages is not set up for coleleavitt/unlace.

@@ -21,7 +21,11 @@
 //! The method arguments of a send are then the call's open tail, taken from
 //! the same register and stack trials as before but placed after the receiver
 //! and the selector. The return is left to recovery for the sends, since the
-//! method decides whether it comes back in `x0`, `d0` or nowhere.
+//! method decides whether it comes back in `x0`, `d0` or nowhere. The x86
+//! variants are declared the same way: `objc_msgSend_fpret`/`_fp2ret` as a
+//! send, and the `_stret` sends (`objc_msgSend_stret`, `objc_msgSendSuper_stret`,
+//! `objc_msgSendSuper2_stret`) with the caller's result buffer first and no
+//! return value.
 
 use std::rc::Rc;
 
@@ -89,7 +93,7 @@ const RUNTIME: &[(&str, &str, &[&str])] = &[
     ("objc_setProperty_atomic", "v", &["@", ":", "@", "q"]),
     ("objc_setProperty_atomic_copy", "v", &["@", ":", "@", "q"]),
     ("objc_getProperty", "@", &["@", ":", "q", "B"]),
-    ("objc_copyStruct", "v", &["^v", "^v", "q", "B", "B"]),
+    ("objc_copyStruct", "v", &["^v", "^v", "Q", "B", "B"]),
 ];
 
 const ARG_NAMES: [&str; 5] = ["obj", "a1", "a2", "a3", "a4"];
@@ -119,14 +123,22 @@ enum Fixed {
     Send,
     /// `struct objc_super *super, SEL op`.
     SuperSend,
+    /// `void *result, id self, SEL op`: a send whose aggregate result the
+    /// caller's buffer receives (`_stret`).
+    StretSend,
     /// `NSString *format`, with a `void` return.
     Log,
 }
 
 const VARIADIC: &[(&str, Fixed)] = &[
     ("objc_msgSend", Fixed::Send),
+    ("objc_msgSend_fpret", Fixed::Send),
+    ("objc_msgSend_fp2ret", Fixed::Send),
+    ("objc_msgSend_stret", Fixed::StretSend),
     ("objc_msgSendSuper", Fixed::SuperSend),
     ("objc_msgSendSuper2", Fixed::SuperSend),
+    ("objc_msgSendSuper_stret", Fixed::StretSend),
+    ("objc_msgSendSuper2_stret", Fixed::StretSend),
     ("NSLog", Fixed::Log),
 ];
 
@@ -134,6 +146,10 @@ fn variadic(name: &str, fixed: Fixed, tctx: &TypeCtx) -> Option<PrototypePieces>
     let ptr = || decode_ivar_type("^v", tctx);
     let (outtype, intypes) = match fixed {
         Fixed::Send | Fixed::SuperSend => (None, vec![ptr()?, ptr()?]),
+        Fixed::StretSend => (
+            Some(tctx.types.get_type_void().ok()?),
+            vec![ptr()?, ptr()?, ptr()?],
+        ),
         Fixed::Log => (Some(tctx.types.get_type_void().ok()?), vec![ptr()?]),
     };
     Some(PrototypePieces {
@@ -174,7 +190,10 @@ pub fn prototypes(
         }
     }
     if arm64 {
-        for sym in file.symbols() {
+        for sym in file
+            .symbols()
+            .filter(|s| s.is_definition() && s.address() != 0)
+        {
             let Ok(n) = sym.name() else { continue };
             let n = n.strip_prefix('_').unwrap_or(n);
             if let Some(reg) = outlined_register(n) {

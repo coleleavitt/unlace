@@ -230,3 +230,46 @@ fn resolver_is_noop_on_non_chained_fixup_macho() {
         }
     }
 }
+
+/// A class an SDK method returns joins the class table, so a send chained on
+/// the result resolves through it.
+#[test]
+fn sdk_classes_a_method_returns_are_added() {
+    use unlace_decomp::objcrettype::{ObjcClass, ObjcClassTable, ObjcMethod, ObjcReturn};
+    let f = unlace_decomp::dtype::TypeFactoryImpl::new();
+    f.set_default_alignment_map();
+    f.set_max_basetype_size(8);
+    f.setup_sizes(Some(8), 8, 4);
+    let _ = f.cache_core_types();
+    let tctx = TypeCtx::new(&f, 8, 1);
+    let mut table = ObjcClassTable::default();
+    table.classes.insert(
+        "Mine".into(),
+        ObjcClass {
+            superclass: Some("NSFoo".into()),
+            ..Default::default()
+        },
+    );
+    let mut foo = ObjcClass::default();
+    foo.methods.insert(
+        (false, "bar".into()),
+        ObjcMethod {
+            label: "-[NSFoo bar]".into(),
+            imp: 0,
+            returns: Some(ObjcReturn::Class("NSBar".into())),
+        },
+    );
+    let sdk = HashMap::from([
+        ("NSFoo".to_string(), foo),
+        ("NSBar".to_string(), ObjcClass::default()),
+    ]);
+    let obj = object::write::Object::new(
+        object::BinaryFormat::Elf,
+        object::Architecture::X86_64,
+        object::Endianness::Little,
+    );
+    let bytes = obj.write().unwrap();
+    let file = object::File::parse(&*bytes).unwrap();
+    add_sdk_classes(&mut table, sdk, &file, &tctx);
+    assert!(table.classes.contains_key("NSBar"));
+}

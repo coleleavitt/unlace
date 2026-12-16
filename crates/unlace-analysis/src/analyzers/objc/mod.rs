@@ -383,8 +383,9 @@ impl AnalysisPass for ObjcMetadataPass {
 
 /// (unlace `objcresolve`) The SDK classes a send of this image can reach: every
 /// class it imports (`_OBJC_CLASS_$_NSNumber`) or subclasses, with their
-/// superclasses. Their records are declared so a result typed by one of them,
-/// or by a class one of their methods returns, is that class's pointer.
+/// superclasses, and the classes their methods return (with theirs). Their
+/// records are declared so a result typed by one of them is that class's
+/// pointer, and a send on it resolves.
 fn add_sdk_classes(
     table: &mut unlace_decomp::objcrettype::ObjcClassTable,
     mut sdk: HashMap<String, unlace_decomp::objcrettype::ObjcClass>,
@@ -416,10 +417,14 @@ fn add_sdk_classes(
             continue;
         };
         wanted.extend(class.superclass.clone());
-        returned.extend(class.methods.values().filter_map(|m| match &m.returns {
-            Some(ObjcReturn::Class(c)) => Some(c.clone()),
-            _ => None,
-        }));
+        // A class a method returns is a receiver too: a send chained on the
+        // result resolves through its record.
+        for m in class.methods.values() {
+            if let Some(ObjcReturn::Class(c)) = &m.returns {
+                returned.insert(c.clone());
+                wanted.push(c.clone());
+            }
+        }
         returned.insert(name.clone());
         table.classes.insert(name, class);
     }

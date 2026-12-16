@@ -135,3 +135,14 @@ opt-level = 1
 # Without it, decompile-all on grep/sort/libselinux ran 3-4% slower than the single crate did.
 [profile.release]
 lto = "thin"
+
+# CI's one build (.github/workflows/build-release.yml): the binary the gates, semantic suite and
+# oracle run, and every workspace test, from one compile. Optimised like release but with the dev
+# profile's debug assertions and overflow checks, and without LTO, which would run over each of
+# several hundred test binaries.
+[profile.ci]
+inherits = "release"
+lto = false
+debug-assertions = true
+overflow-checks = true
+debug = "line-tables-only"

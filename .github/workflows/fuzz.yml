@@ -16,7 +16,7 @@ name: Fuzz
 # `unlace-fuzz --minimise crates/unlace-fuzz/crash-corpus < input.bin` commits the
 # minimised input as a regression fixture.
 #
-# It builds its own test binary rather than reusing build-release.yml's: the sweeps need the
+# It builds its own test binary rather than reusing build.yml's: the sweeps need the
 # dev profile's debug assertions and overflow checks, and the job runs once a day.
 
 on:

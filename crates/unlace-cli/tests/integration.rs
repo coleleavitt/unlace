@@ -1071,6 +1071,8 @@ mod typelib;
 
 #[path = "calleeargsmsvc_cli.rs"]
 mod calleeargsmsvc_cli;
+#[path = "idb_export_sqlite_cli.rs"]
+mod idb_export_sqlite_cli;
 #[path = "importcache_cli.rs"]
 mod importcache_cli;
 #[path = "initterm_cli.rs"]

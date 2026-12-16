@@ -216,7 +216,18 @@ fn text(bytes: &[u8]) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-fn read(data: &[u8], load: Load) -> Result<Database> {
+/// The parsed sections a [`Database`] and a [`crate::Records`] are read from.
+pub(crate) struct Parts {
+    pub(crate) w: Width,
+    pub(crate) id0: Id0,
+    pub(crate) root: RootInfo,
+    pub(crate) bytes: Bytes,
+    /// The NAM section's addresses.
+    pub(crate) names: Vec<u64>,
+    pub(crate) til: Option<Vec<u8>>,
+}
+
+pub(crate) fn parts(data: &[u8]) -> Result<Parts> {
     let sections = crate::sections::read(data)?;
     let w = Width {
         wide: sections.wide,
@@ -236,6 +247,25 @@ fn read(data: &[u8], load: Load) -> Result<Database> {
         Some(nam) => crate::nam::read(nam, w)?,
         None => Vec::new(),
     };
+    Ok(Parts {
+        w,
+        id0,
+        root,
+        bytes,
+        names,
+        til: sections.til,
+    })
+}
+
+fn read(data: &[u8], load: Load) -> Result<Database> {
+    let Parts {
+        w,
+        id0,
+        root,
+        bytes,
+        names,
+        til,
+    } = parts(data)?;
     let mut r = Walk {
         w,
         id0: &id0,
@@ -262,18 +292,18 @@ fn read(data: &[u8], load: Load) -> Result<Database> {
         comments,
         types: Vec::new(),
         entry_points,
-        til: sections.til,
+        til,
         memory,
         errors: r.errors,
     })
 }
 
-struct Walk<'a> {
-    w: Width,
-    id0: &'a Id0,
-    root: &'a RootInfo,
-    bytes: &'a Bytes,
-    errors: Vec<String>,
+pub(crate) struct Walk<'a> {
+    pub(crate) w: Width,
+    pub(crate) id0: &'a Id0,
+    pub(crate) root: &'a RootInfo,
+    pub(crate) bytes: &'a Bytes,
+    pub(crate) errors: Vec<String>,
 }
 
 impl Walk<'_> {
@@ -283,11 +313,11 @@ impl Walk<'_> {
         }
     }
 
-    fn node(&self, address: u64) -> u64 {
+    pub(crate) fn node(&self, address: u64) -> u64 {
         self.root.node(self.w, address)
     }
 
-    fn info(&mut self) -> Result<Info> {
+    pub(crate) fn info(&mut self) -> Result<Info> {
         let id0 = self.id0;
         let w = self.w;
         let root_node = root::root_node(id0)?;
@@ -318,7 +348,7 @@ impl Walk<'_> {
         })
     }
 
-    fn segment_names(&mut self) -> BTreeMap<u64, String> {
+    pub(crate) fn segment_names(&mut self) -> BTreeMap<u64, String> {
         let mut names = BTreeMap::new();
         let Some(node) = self.id0.node_by_name("$ segstrings") else {
             return names;
@@ -437,7 +467,7 @@ impl Walk<'_> {
         text(cstr(value))
     }
 
-    fn type_info(&self, address: u64) -> Option<TypeInfo> {
+    pub(crate) fn type_info(&self, address: u64) -> Option<TypeInfo> {
         if !self.bytes.flags(address)?.may_have_type() {
             return None;
         }
@@ -605,8 +635,8 @@ impl Walk<'_> {
             return Vec::new();
         };
         let prefix = self.id0.node_key(node);
-        let mut by_key: BTreeMap<u64, (Option<u64>, Option<String>, Option<String>)> =
-            BTreeMap::new();
+        type Slot = (Option<u64>, Option<String>, Option<String>);
+        let mut by_key: BTreeMap<u64, Slot> = BTreeMap::new();
         for entry in self.id0.prefixed(&prefix) {
             let Some((&tag, sub)) = entry.key[prefix.len()..].split_first() else {
                 continue;

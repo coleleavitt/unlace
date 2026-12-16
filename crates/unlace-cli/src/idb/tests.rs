@@ -292,3 +292,26 @@ fn the_raw_load_maps_segments_and_no_return_functions() {
     assert!(!is_database_file(notice));
     assert!(raw_load(notice).unwrap().is_none());
 }
+
+#[test]
+fn export_publish_replaces_only_with_force() {
+    let dir = tempfile::tempdir().unwrap();
+    let (temp, out) = (
+        dir.path().join(".out.partial"),
+        dir.path().join("out.sqlite"),
+    );
+    std::fs::write(&temp, b"new").unwrap();
+    std::fs::write(&out, b"raced in").unwrap();
+    let err = export_sqlite::publish(&temp, &out, false).unwrap_err();
+    assert!(err.to_string().contains("--force"), "{err}");
+    assert_eq!(std::fs::read(&out).unwrap(), b"raced in");
+    export_sqlite::publish(&temp, &out, true).unwrap();
+    assert_eq!(std::fs::read(&out).unwrap(), b"new");
+    assert!(!temp.exists());
+
+    let fresh = dir.path().join("fresh.sqlite");
+    std::fs::write(&temp, b"first").unwrap();
+    export_sqlite::publish(&temp, &fresh, false).unwrap();
+    assert_eq!(std::fs::read(&fresh).unwrap(), b"first");
+    assert!(!temp.exists());
+}

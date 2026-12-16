@@ -5975,6 +5975,7 @@ formats, 32- and 64-bit, zlib or zstd compressed; a port of idb-rs's readers) an
 unlace idb info target.i64 --json              # processor, SLEIGH target, input hashes, segments, counts
 unlace idb list target.i64 functions --jsonl   # or segments | names | comments | types | entries
 unlace idb import target.i64 --binary ./target # store it in ./target.unlace, bound to ./target
+unlace idb export-sqlite target.i64 target.sqlite  # every table below, queryable with sqlite3
 unlace decomp_all ./target --project ./target.unlace --json
 ```
 
@@ -5983,6 +5984,7 @@ unlace decomp_all ./target --project ./target.unlace --json
 | `info <db>` | the database-wide facts | `{path, processor, target, address_bits, bitness, big_endian, version, file_format, compiler, input:{file,size,crc32,md5,sha256}, image_base, segments:[{start,end,name,class,perms,bitness,kind}], counts:{functions,named,typed,noreturn,library,names,comments,types,entry_points}, errors}` |
 | `list <db> [<kind>]` | one kind of record, `functions` by default; `--jsonl` prints one per line | `{kind, records:[...]}`; a function is `{start,end,name,named,noreturn,library,thunk,prototype,comment,tails}` |
 | `import <db> [--project FILE \| --binary BIN] [--no-types] [--no-comments] [--force]` | store the knowledge in a project file (below) | `{project, binary, target, stored, counts, noreturn, skipped_count, skipped:[{record,reason}]}` |
+| `export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR] [--json\|--jsonl]` | write the database to SQLite in idb-rs's schema (below); prints rows per table | `{path, output, tables:{<table>:rows}, errors:[{table,count,example}]}` |
 
 `target` is the SLEIGH language id IDA's processor maps to (`metapc` → `x86:LE:{16,32,64}`, `ARM` →
 `ARM:LE:32:v8` or `AARCH64:LE:64:v8A`, `mipsl`/`mipsb`, `ppc`, `sparcb`, `riscv`, `68K`, `8051`, `avr`,
@@ -6013,6 +6015,73 @@ type C cannot spell here (a `__usercall` signature with arguments in named regis
 the database does not define) is left out and listed in `skipped`. A `.til` of format 0x13 or
 later (newer than unlace_til reads) contributes no types. IDA's no-return flags are stored as
 `noreturn <entry>` directives and listed in `noreturn`.
+
+### Exporting a database to SQLite
+
+`unlace idb export-sqlite target.i64 target.sqlite` writes the database in the schema of idb-rs's
+`idb-tools export-sqlite` (same table and column names), so a query written for one runs on the
+other's output. It refuses to replace an existing file unless `--force`, and refuses an output
+that is the input. The file is built under a temporary name beside the output and moved over it
+only when complete, so a failed export leaves the old file. The rows come from
+`unlace_idb::Records` (`crates/unlace-idb/src/records.rs`); the writer is
+`crates/unlace-cli/src/idb/export_sqlite.rs`.
+
+| table | rows |
+|---|---|
+| `meta(key, value)` | `bitness` (address width), `processor`, `idb_version`, `netdelta`, `ida_info`, the input file's name, size, CRC32, MD5, SHA-256, `image_base`, and the database's creation version, time, open count and seconds open, `c_header_path`, `c_predefined_macros` |
+| `segments(start, end, name, class, perm, bitness, type, align, comb, selector, flags, orgbase, color)` | one per `$ segs` record; `perm` is `rwx` with `-`, NULL when IDA records none; `bitness`/`type`/`align`/`comb`/`flags` are idb-rs's names (`S64Bits`, `Code`, `RelPara`, `Pub`, `SegmentFlag(LoaderCreated)`) |
+| `segment_strings(idx, name)` | the `$ segstrings` table segment names and classes index |
+| `functions(start, end, name, dummy_name, flags, flags_text, frame, frsize, frregs, argsize, fpd, tailqty, pntqty, regvarqty, llabelqty, color, prototype)` | each function's entry chunk; `name` is `sub_<HEX>` with `dummy_name = 1` when IDA holds none |
+| `function_chunks(start, end, owner, flags)` | each tail chunk and the function that owns it |
+| `function_regvars(func, start, end, register, name, comment)` | registers renamed over a range |
+| `names(ea, name, aflags, is_public, is_weak)` | every address the NAM section lists |
+| `comments(ea, kind, line, text)` | `function`, `function_repeatable`, and on items `regular`, `repeatable`, `anterior`/`posterior` (with the line) |
+| `imports(module, ea, name, ordinal)` | `$ imports`: each module netnode's names by address and ordinals |
+| `exports(ea, name, forwarded, prototype)` | `$ entry points` entries that have an address and a name |
+| `heads(ea, size, flags, kind, data_type)` | every code and data item from the ID1/IDAS/ID2 flags |
+| `strings(ea, len, width, layout, text)` | string-literal items, decoded by their `NALT_STRTYPE` width |
+| `xrefs(frm, "to", type, type_name, is_code, user)` | the `x` (code) and `d` (data) netnode tags of mapped addresses |
+| `netnodes(key, value, node, tag, idx, subkey)` | every ID0 entry, its key split when it is a netnode key |
+| `tils`, `til_types`, `til_members`, `til_enum_values`, `til_symbols`, `til_macros`, view `types` | the database's local types |
+| `pseudocode(ea, name, text)` | empty unless `--pseudocode-dir DIR` names a Hex-Rays dump (one `.c` file per function whose first line is `// <name> @ 0x<ea>`) |
+| `export_errors("table", count, example)` | items that did not decode, per table, with the first message |
+
+Indexes cover the address and name columns, and `pseudocode_fts`, `til_types_fts` and
+`til_symbols_fts` are FTS5 tables over the text columns.
+
+```sh
+sqlite3 target.sqlite "select printf('%#x', start), name from functions order by start"
+sqlite3 target.sqlite "select printf('%#x', frm), type_name from xrefs x join functions f on x.\"to\" = f.start where f.name = 'main'"
+sqlite3 target.sqlite "select module, name, ordinal from imports order by module, name"
+sqlite3 target.sqlite "select printf('%#x', ea), text from strings where text like '%usage%'"
+sqlite3 target.sqlite "select * from export_errors"
+```
+
+**Against idb-tools.** On `cat.i64`, `gcc.i64`, `MultiArch.i64`, `FlawedGrace.idb` and
+`func_comment.idb`, every row of `segments`, `segment_strings`, `functions` (but `prototype`),
+`function_chunks`, `function_regvars`, `names`, `comments`, `imports`, `exports` (but
+`prototype`), `heads`, `strings`, `xrefs`, `netnodes`, `meta` (but `ida_info`), `til_types`
+(name, ordinal, kind), `til_members` (name, index) and `til_symbols` (name, value) is the same as
+idb-tools 3ccdf96 writes. Where they differ:
+- `meta.ida_info` is the debug form of each tool's own root-record struct.
+- `prototype` and the `decl` columns are rendered by unlace's TIL reader, not idb-rs's: a
+  prototype that names a type the database's type library does not define (`size_t`, `FILE`),
+  or puts arguments in named registers, is NULL, so fewer are filled (on `cat.i64` 62 of 209
+  against 148), and the text can differ (no `__noreturn`).
+- unlace's TIL reader keeps no enum members, macros, member offsets or sizes, or storage
+  classes: `til_enum_values` and `til_macros` are empty, and `til_types.size`, the `til_members`
+  layout columns and `til_symbols.sclass` are NULL.
+- `pseudocode` is filled only from `--pseudocode-dir`; unlace does not decompile during the export.
+- `meta.input_file` stops at its NUL; idb-tools keeps the terminator.
+- A Pascal string's `text` leaves out its length prefix and stops at the stated length, and wide
+  strings of a big-endian database are read big-endian; idb-tools decodes both as little-endian
+  C strings. (None of the five databases has either.) A string item longer than 1 MiB is read to
+  its first 1 MiB and counted in `export_errors`.
+- A malformed `$ imports` module or ordinal value, a register-variable string longer than its
+  record, or a segment that wraps the address space is counted in `export_errors`; a database
+  without `$ entry points` has no exports and no error.
+- On a database without `$ segstrings` (older than IDA 7), segment names come from the per-index
+  name netnodes, where idb-tools leaves them NULL.
 
 ### Decompiling a database directly
 

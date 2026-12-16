@@ -36,7 +36,7 @@ python -m scripts.prepr.aritydiff BASE_UNLACE HEAD_UNLACE --corpus msvc32 [BINAR
 python -m scripts.prepr.aritydiff BASE_UNLACE HEAD_UNLACE --corpus msvc32 --option NAME on
 ```
 
-Both builds run `decompile-all` over every binary; each call whose argument
+Both builds run the whole-binary engine (`unlace decomp_all --json`) over every binary; each call whose argument
 count changed is reported per binary, with `-v` listing them. Build `BASE_UNLACE`
 from the merge base (`git worktree add`, a separate `CARGO_TARGET_DIR`).
 Each build reads the specs it finds itself; export `UNLACE_SPECS` to give both

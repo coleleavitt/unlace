@@ -71,7 +71,12 @@ fn export_c_writes_what_analyze_stored() {
         .unwrap();
     assert!(export.status.success(), "{export:?}");
     let text = std::fs::read_to_string(&c).unwrap();
-    assert!(text.contains("// Function: self_loop"), "{text}");
+    assert!(text.contains("// Function: self_loop @ 0x"), "{text}");
+    assert!(!text.contains("(error:"), "{text}");
+    assert!(
+        text.contains("self_loop("),
+        "the C body is exported: {text}"
+    );
 }
 
 /// A rerun must not decompile what the file already holds, and must not lose it either.
@@ -163,7 +168,7 @@ fn export_c_selects_one_stored_function() {
         .unwrap();
     assert!(!missing.status.success());
     assert!(
-        String::from_utf8_lossy(&missing.stderr).contains("no stored function matches"),
+        String::from_utf8_lossy(&missing.stderr).contains("matches \"no_such_function\""),
         "{missing:?}"
     );
 }
@@ -248,4 +253,121 @@ fn decompile_no_cache_leaves_the_cache_empty() {
     };
     assert_eq!(cached(true), 0, "--no-cache must not write");
     assert_eq!(cached(false), 1, "a plain run stores its output");
+}
+
+#[test]
+fn export_function_requires_c() {
+    let dir = scratch("needc");
+    let binary = dir.join("t.o");
+    std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
+    let init = unlace()
+        .args(["project", "init"])
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{init:?}");
+    let out = unlace()
+        .args(["project", "export"])
+        .arg(dir.join("t.o.unlace"))
+        .args(["--function", "self_loop"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("add --c"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn analyze_help_prints_usage() {
+    let out = unlace()
+        .args(["project", "analyze", "--help"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("project analyze"),
+        "{out:?}"
+    );
+}
+
+/// Editing the default project beside the binary changes the cache key.
+#[test]
+fn decompile_cache_key_follows_the_default_project() {
+    let dir = scratch("cachekey");
+    let binary = dir.join("t.o");
+    std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
+    let project = dir.join("t.o.unlace");
+    assert!(
+        unlace()
+            .args(["project", "init"])
+            .arg(&binary)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let decompile = || {
+        let out = unlace()
+            .arg("decompile")
+            .arg(&binary)
+            .arg("self_loop")
+            .arg("--sleighpath")
+            .arg(common::repo_root().join("specs"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    let rows = || {
+        let out = unlace()
+            .args(["project", "query"])
+            .arg(&project)
+            .arg("select count(*) as n from decompile_cache")
+            .arg("--json")
+            .output()
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        v["rows"][0]["n"].as_u64().unwrap()
+    };
+    decompile();
+    decompile();
+    assert_eq!(rows(), 1, "a repeat hits the same key");
+    let set = unlace()
+        .args(["project", "set"])
+        .arg(&project)
+        .arg("prototype self_loop int self_loop(int n)")
+        .output()
+        .unwrap();
+    assert!(set.status.success(), "{set:?}");
+    decompile();
+    assert_eq!(rows(), 2, "a changed project is a new key");
+}
+
+/// `export --c` refuses a run whose text is not C.
+#[test]
+fn export_c_refuses_a_non_c_run() {
+    let dir = scratch("rust");
+    let binary = dir.join("t.o");
+    std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
+    let run = unlace()
+        .args(["project", "analyze"])
+        .arg(&binary)
+        .args(["--language", "rust"])
+        .arg("--sleighpath")
+        .arg(common::repo_root().join("specs"))
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let out = unlace()
+        .args(["project", "export"])
+        .arg(dir.join("t.o.unlace"))
+        .arg("--c")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("not C"),
+        "{out:?}"
+    );
 }

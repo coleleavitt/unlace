@@ -1,14 +1,14 @@
 """Run unlace over the corpus and score every function into the database.
 
 `score_run` decompiles each binary's stripped twin once
-(`unlace decompile-all <stripped> --json` with the run's `--option` arms), pairs
+(`unlace decomp_all <stripped> --json` with the run's `--option` arms), pairs
 the records with the ground-truth functions, scores each pair (`metrics.score`)
 and writes one `results` row per metric. `--project` also runs
-`decompile-all` for the whole-binary C and adds `recompiles` (a
+`decomp_all` for the whole-binary C and adds `recompiles` (a
 `clang -fsyntax-only` pass over it, errors attributed to the function they
 fall in).
 
-`ingest` scores a decompile-all-shaped JSON document another tool produced (a
+`ingest` scores a whole-binary-shaped JSON document another tool produced (a
 reference decompiler's exporter), so a reference run sits in the same tables.
 
 Pairing: in an object, unlace's `object_location` (`section+offset`) against the
@@ -267,7 +267,7 @@ def score_run(con, bins: list[dict], label: str, options: list[tuple[str, str]],
 
 
 def ingest(con, b: dict, doc_path: Path, label: str, tool: str, keep_code: bool = False) -> int:
-    """Score an existing decompile-all-shaped JSON document as its own run."""
+    """Score an existing whole-binary-shaped JSON document as its own run."""
     gt = json.loads(Path(b["gt"]).read_text())
     doc = json.loads(Path(doc_path).read_text())
     run_id = db.new_run(con, label=label, tool=tool, started=time.strftime("%Y-%m-%dT%H:%M:%S"),

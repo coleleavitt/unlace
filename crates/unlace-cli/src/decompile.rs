@@ -1357,6 +1357,8 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         && rules.is_empty()
         && language_file.is_none()
         && func_decls.is_empty()
+        && slice_queries.is_empty()
+        && engine.is_none()
         && !no_cache
         && project_file
             .as_ref()
@@ -1402,7 +1404,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
             sleighpath: sleighpath.as_deref(),
             raw_image,
             base,
-            no_cache,
+            cache: cached_text,
         }));
     }
 
@@ -1598,8 +1600,9 @@ pub(crate) struct SingleRequest<'a> {
     pub(crate) sleighpath: Option<&'a str>,
     pub(crate) raw_image: bool,
     pub(crate) base: Option<u64>,
-    /// `--no-cache`: neither read nor write the project file's decompile cache.
-    pub(crate) no_cache: bool,
+    /// Whether this request may read and write the project file's decompile cache: a
+    /// text request with no input the key cannot see, and no `--no-cache`.
+    pub(crate) cache: bool,
 }
 
 impl SingleRequest<'_> {
@@ -1665,8 +1668,10 @@ impl SingleRequest<'_> {
         argv
     }
 
-    /// Cache key for this request, or `None` when no project file is available. Perf-only
-    /// budget flags are left out so a retry with a larger budget can hit.
+    /// Cache key for this request. The budget flags are left out: only a result with no
+    /// failure is stored, and a run that finished gives the same text under any budget.
+    /// An `--assert @FILE` is hashed by its contents, and the effective project's
+    /// directives are hashed whether it was named or is the default one beside the binary.
     fn cache_key(&self, sha256: &str) -> Option<String> {
         use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
@@ -1678,20 +1683,28 @@ impl SingleRequest<'_> {
                 other => {
                     hasher.update(other.as_bytes());
                     hasher.update([0]);
+                    if other == "--assert"
+                        && let Some(file) = argv.get(i + 1).and_then(|v| v.strip_prefix('@'))
+                    {
+                        hasher.update(std::fs::read(file).ok()?);
+                        hasher.update([0]);
+                    }
                     i += 1;
                 }
             }
         }
-        if let Some(pos) = argv.iter().position(|a| a == "--project") {
-            let project = argv.get(pos + 1)?;
-            for directive in crate::project::directives_for(project, self.binary).ok()? {
+        let project = self.cache_project_path();
+        if project.is_file() {
+            for directive in
+                crate::project::directives_for(&project.to_string_lossy(), self.binary).ok()?
+            {
                 hasher.update(directive.as_bytes());
                 hasher.update([1]);
             }
         }
         hasher.update(self.command().as_bytes());
         hasher.update(sha256.as_bytes());
-        hasher.update(env!("CARGO_PKG_VERSION").as_bytes());
+        hasher.update(crate::project::build_id().as_bytes());
         Some(
             hasher
                 .finalize()
@@ -1703,7 +1716,7 @@ impl SingleRequest<'_> {
 
     fn cache_project_path(&self) -> std::path::PathBuf {
         let argv = self.forwarded;
-        match argv.iter().position(|a| a == "--project") {
+        match argv.iter().rposition(|a| a == "--project") {
             Some(pos) if pos + 1 < argv.len() => std::path::PathBuf::from(&argv[pos + 1]),
             _ => crate::project::default_project_path(self.binary),
         }
@@ -1747,11 +1760,7 @@ fn run_in_process(req: &SingleRequest) -> i32 {
     // it has to reconcile against a prose stderr line — the missing error channel
     // is half of why this flag exists. The verdict follows the document, matching
     // `run`'s stdout-then-stderr ordering.
-    let mut cache = if req.no_cache {
-        None
-    } else {
-        open_cache(req)
-    };
+    let mut cache = if req.cache { open_cache(req) } else { None };
     let cached = cache
         .as_ref()
         .and_then(|slot| slot.project.cache_get(&slot.key).ok().flatten());
@@ -1759,14 +1768,17 @@ fn run_in_process(req: &SingleRequest) -> i32 {
         Some(hit) => hit,
         None => match decompile_one(&args, req.target) {
             Ok(answered) => {
-                if let Some(slot) = cache.as_mut() {
-                    let _ = slot.project.cache_put(
+                if answered.1.is_none()
+                    && let Some(slot) = cache.as_mut()
+                    && let Err(e) = slot.project.cache_put(
                         &slot.key,
                         &slot.sha256,
-                        env!("CARGO_PKG_VERSION"),
+                        crate::project::build_id(),
                         &answered.0,
-                        answered.1.as_deref(),
-                    );
+                        None,
+                    )
+                {
+                    eprintln!("note: the project's decompile cache was not updated: {e}");
                 }
                 answered
             }

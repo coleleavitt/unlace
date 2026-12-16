@@ -53,7 +53,7 @@ const GHIDRA_TYPE_NAMES: &[&str] = &[
     "wchar4",
 ];
 
-/// Run `unlace decompile-all <fixture> --option ctypes <on|off>`.
+/// Run `unlace decomp_all <fixture> --option ctypes <on|off>`.
 fn decompile_all(fixture_name: &str, ctypes: &str) -> String {
     let sp = specs();
     let bin = fixture(fixture_name);
@@ -71,7 +71,7 @@ fn decompile_all(fixture_name: &str, ctypes: &str) -> String {
         .expect("failed to spawn the unlace binary");
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
-        panic!("unlace decompile-all failed on {fixture_name}: {stderr}");
+        panic!("unlace decomp_all failed on {fixture_name}: {stderr}");
     }
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
@@ -174,7 +174,7 @@ fn the_two_vocabularies_no_longer_coexist() {
     assert_eq!(word_count(&on, "uint4"), 0);
 }
 
-/// Run `unlace decompile-all <path> <args>` with no `--option ctypes`, so the
+/// Run `unlace decomp_all <path> <args>` with no `--option ctypes`, so the
 /// spelling is whatever the mode policy gives.
 fn decompile_all_with(path: &str, args: &[&str]) -> String {
     let sp = specs();
@@ -183,7 +183,7 @@ fn decompile_all_with(path: &str, args: &[&str]) -> String {
     let (stdout, stderr, code) = common::run_unlace(&argv);
     assert_eq!(
         code, 0,
-        "unlace decompile-all {args:?} failed on {path}: {stderr}"
+        "unlace decomp_all {args:?} failed on {path}: {stderr}"
     );
     stdout
 }

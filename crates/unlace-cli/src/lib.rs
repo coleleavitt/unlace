@@ -192,7 +192,12 @@ fn run_cli() -> ExitCode {
             usage();
             0
         }
-        _ if analyze => project::analyze(rest),
+        _ if analyze => project::analyze(
+            rest,
+            args.get(3)
+                .filter(|a| !a.starts_with('-'))
+                .map(String::as_str),
+        ),
         _ if engine => decompile_all::run(rest),
         other => {
             if let Some((_, run)) = COMMANDS.iter().find(|(name, _)| *name == other) {

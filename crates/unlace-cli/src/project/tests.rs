@@ -57,3 +57,19 @@ fn bookmarks_skip_the_engine_check_and_unknown_directives_fail_it() {
     assert!(checked("frobnicate 0x10").is_err());
     assert_eq!(checked("name v2 credbuf").unwrap(), "name v2 credbuf");
 }
+
+#[test]
+fn a_stored_name_cannot_end_its_comment() {
+    let row = unlace_project::DecompiledFunction {
+        address: 0x10,
+        byte_address: 0x10,
+        name: "f\nint injected(void) {}".into(),
+        aliases: vec![],
+        size: 1,
+        text: None,
+        failure: Some("timed\nout".into()),
+    };
+    let c = render_stored_c(&[row]);
+    assert_eq!(c.lines().count(), 2, "{c}");
+    assert!(c.starts_with("// Function: f\\nint injected(void) {} @ 0x10 (error: timed\\nout)"));
+}

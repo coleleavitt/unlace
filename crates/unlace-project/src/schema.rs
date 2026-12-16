@@ -87,13 +87,20 @@ pub const MIGRATIONS: &[&str] = &[
         options TEXT NOT NULL,
         byte_address INTEGER NOT NULL DEFAULT 0,
         name TEXT NOT NULL,
-        aliases TEXT NOT NULL DEFAULT '',
+        aliases TEXT NOT NULL DEFAULT '[]',
         size INTEGER NOT NULL DEFAULT 0,
         text TEXT,
         failure TEXT,
         tool_version TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
         PRIMARY KEY (address, options)
+    );
+    CREATE TABLE decompiled_runs (
+        options TEXT PRIMARY KEY,
+        tool_version TEXT NOT NULL,
+        language TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        stored_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );",
 ];
 
@@ -303,12 +310,40 @@ pub const DESCRIPTION: &[(&str, &[&str], &str, &[Column])] = &[
             ),
             ("byte_address", "INTEGER", "The engine's byte offset."),
             ("name", "TEXT", "The function's name."),
-            ("aliases", "TEXT", "Other names, newline separated."),
+            (
+                "aliases",
+                "TEXT",
+                "Other names, as a JSON array of strings.",
+            ),
             ("size", "INTEGER", "Size in bytes (0 if unknown)."),
             ("text", "TEXT", "The decompiled C, if it succeeded."),
             ("failure", "TEXT", "The failure message, if it failed."),
             ("tool_version", "TEXT", "The unlace build that produced it."),
             ("created_at", "TEXT", "UTC time stored (ISO 8601)."),
+        ],
+    ),
+    (
+        "decompiled_runs",
+        &["options"],
+        "One row per stored `project analyze` run: which options key is the latest result set.",
+        &[
+            (
+                "options",
+                "TEXT",
+                "The options key the run stored its functions under.",
+            ),
+            ("tool_version", "TEXT", "The unlace build that ran it."),
+            (
+                "language",
+                "TEXT",
+                "The output language its text is in (`c-language` for C).",
+            ),
+            (
+                "seq",
+                "INTEGER",
+                "Increases with every stored run; the highest is the latest.",
+            ),
+            ("stored_at", "TEXT", "UTC time stored (ISO 8601)."),
         ],
     ),
     (

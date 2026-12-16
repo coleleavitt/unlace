@@ -7,6 +7,7 @@
 //! rows become `--assert` directives ahead of the command line's own, so an explicit `--assert`
 //! still wins. The store itself is the `unlace-project` crate; `docs/project.md` is the design.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -92,6 +93,9 @@ fn main(argv: &[String]) -> Result<i32, String> {
     };
     if json && jsonl {
         return Err("--json and --jsonl are exclusive".into());
+    }
+    if select.is_some() && !c {
+        return Err("--function selects a stored function for --c; add --c".into());
     }
     let rows_form = if jsonl {
         RowsForm::Lines
@@ -216,10 +220,17 @@ fn main(argv: &[String]) -> Result<i32, String> {
             need(1, "FILE")?;
             let project = open(&positional[0])?;
             let text = if c {
-                let Some(options) = project.functions_latest_options().map_err(err)? else {
+                let Some(latest) = project.functions_latest().map_err(err)? else {
                     return Err("no decompiled functions stored; run project analyze first".into());
                 };
-                let stored = project.functions_list(&options).map_err(err)?;
+                if latest.language != "c-language" {
+                    return Err(format!(
+                        "the latest project analyze run rendered {}, not C; rerun it with \
+                         --language c to export C",
+                        latest.language
+                    ));
+                }
+                let stored = latest.functions;
                 let selected = match &select {
                     None => stored,
                     Some(want) => {
@@ -229,30 +240,15 @@ fn main(argv: &[String]) -> Result<i32, String> {
                             .collect();
                         if hits.is_empty() {
                             return Err(format!(
-                                "no stored function matches {want:?}; `unlace project query {} \
-                                 'select name, address from decompiled'` lists what is stored",
+                                "no function in the latest project analyze run matches {want:?}; \
+                                 `unlace project export {} --c` prints that run",
                                 positional[0]
                             ));
                         }
                         hits
                     }
                 };
-                let mut text = String::new();
-                for f in selected {
-                    match (&f.text, &f.failure) {
-                        (Some(code), _) => text.push_str(&format!(
-                            "// Function: {} @ 0x{:x}\n{code}\n\n",
-                            f.name, f.address
-                        )),
-                        (None, failure) => text.push_str(&format!(
-                            "// Function: {} @ 0x{:x}\n... (error: {})\n\n",
-                            f.name,
-                            f.address,
-                            failure.as_deref().unwrap_or("no output")
-                        )),
-                    }
-                }
-                text
+                render_stored_c(&selected)
             } else {
                 ProjectJson::export(&project)
                     .and_then(|j| j.to_canonical_string())
@@ -283,6 +279,42 @@ fn main(argv: &[String]) -> Result<i32, String> {
     }
 }
 
+/// Stored rows as one C file, in the `// Function:` layout the batch engine prints.
+fn render_stored_c(rows: &[unlace_project::DecompiledFunction]) -> String {
+    let mut text = String::new();
+    for f in rows {
+        let name = comment_safe(&f.name);
+        match (&f.text, &f.failure) {
+            (Some(code), _) => {
+                let _ = write!(text, "// Function: {name} @ 0x{:x}\n{code}\n\n", f.address);
+            }
+            (None, failure) => {
+                let _ = write!(
+                    text,
+                    "// Function: {name} @ 0x{:x} (error: {})\n\n",
+                    f.address,
+                    comment_safe(failure.as_deref().unwrap_or("no output"))
+                );
+            }
+        }
+    }
+    text
+}
+
+/// `s` with every control character escaped, so a binary-supplied name cannot end a `//`
+/// comment and inject source.
+fn comment_safe(s: &str) -> String {
+    s.chars()
+        .flat_map(|c| {
+            if c.is_control() {
+                c.escape_default().collect::<Vec<_>>()
+            } else {
+                vec![c]
+            }
+        })
+        .collect()
+}
+
 /// Does a stored row answer to `want`: its name, one of its aliases, or either of its
 /// addresses written as `0x…`?
 fn matches_selector(f: &unlace_project::DecompiledFunction, want: &str) -> bool {
@@ -297,14 +329,23 @@ fn matches_selector(f: &unlace_project::DecompiledFunction, want: &str) -> bool 
 /// `unlace project analyze <binary> [-o FILE] [engine options]`: decompile every function
 /// into FILE (default `<binary>.unlace`, created when missing). The C text comes back out
 /// through `project export FILE --c`.
-pub(crate) fn analyze(argv: &[String]) -> i32 {
-    crate::args::report(analyze_into_project(argv))
+///
+/// `input` is the binary as the user named it. `argv` has been through the image front end,
+/// so for a firmware image, container or archive member its binary is a prepared temporary
+/// file; the project is created beside, bound to and checked against `input` instead.
+pub(crate) fn analyze(argv: &[String], input: Option<&str>) -> i32 {
+    if argv.iter().any(|a| a == "-h" || a == "--help") {
+        eprint!("{USAGE}");
+        return 0;
+    }
+    crate::args::report(analyze_into_project(argv, input))
 }
 
-fn analyze_into_project(argv: &[String]) -> Result<i32, String> {
-    let Some(binary) = argv.first().filter(|a| !a.starts_with('-')) else {
+fn analyze_into_project(argv: &[String], input: Option<&str>) -> Result<i32, String> {
+    let Some(prepared) = argv.first().filter(|a| !a.starts_with('-')) else {
         return Err("project analyze needs <binary>".into());
     };
+    let binary = input.unwrap_or(prepared);
     let mut engine_args = Vec::with_capacity(argv.len() + 2);
     let mut file: Option<String> = None;
     let mut i = 0;
@@ -325,6 +366,8 @@ fn analyze_into_project(argv: &[String]) -> Result<i32, String> {
     }
     engine_args.push("--project".into());
     engine_args.push(path.clone());
+    engine_args.push("--project-binary".into());
+    engine_args.push(binary.to_string());
     let status = crate::decompile_all::run(&engine_args);
     if status == 0 {
         let project = open(&path)?;
@@ -353,6 +396,28 @@ pub(crate) fn directives_for(project: &str, binary: &str) -> Result<Vec<String>,
         .map_err(|e| format!("--project {project}: {e}"))?;
     p.directives()
         .map_err(|e| format!("--project {project}: {e}"))
+}
+
+/// This build's identity for cached and stored results: the release version plus the
+/// executable's size and modification time, so a rebuild with unchanged version text still
+/// invalidates what an older build stored.
+pub(crate) fn build_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        let version = option_env!("UNLACE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+        let stamp = std::env::current_exe()
+            .and_then(|exe| exe.metadata())
+            .map(|meta| {
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                format!("{:x}.{modified:x}", meta.len())
+            })
+            .unwrap_or_default();
+        format!("{version}+{stamp}")
+    })
 }
 
 /// The default project file of a binary: `<binary>.unlace` beside it.

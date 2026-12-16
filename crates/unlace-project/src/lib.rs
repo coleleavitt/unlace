@@ -90,6 +90,62 @@ pub fn from_sql_address(value: i64) -> u64 {
     value as u64
 }
 
+/// What a stored `project analyze` run covered; see [`Project::functions_put`].
+#[derive(Clone, Copy, Debug)]
+pub enum RunScope<'a> {
+    /// A narrowed run (`--functions`, `--addr`, a triage filter): it only adds rows.
+    TopUp,
+    /// A whole-binary run, with the byte address of every function it selected.
+    Whole(&'a [u64]),
+}
+
+/// The most recently stored `project analyze` run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LatestRun {
+    pub options: String,
+    /// The output language its text is in (`c-language` for C).
+    pub language: String,
+    pub functions: Vec<DecompiledFunction>,
+}
+
+fn latest_run(conn: &Connection) -> Result<Option<(String, String)>> {
+    Ok(conn
+        .query_row(
+            "SELECT options, language FROM decompiled_runs ORDER BY seq DESC LIMIT 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
+fn list_decompiled(conn: &Connection, options: &str) -> Result<Vec<DecompiledFunction>> {
+    let mut stmt = conn.prepare(
+        "SELECT address, byte_address, name, aliases, size, text, failure
+         FROM decompiled WHERE options = ?1 ORDER BY address < 0, address",
+    )?;
+    let rows = stmt.query_map(params![options], |row| {
+        Ok((
+            DecompiledFunction {
+                address: from_sql_address(row.get(0)?),
+                byte_address: from_sql_address(row.get(1)?),
+                name: row.get(2)?,
+                aliases: Vec::new(),
+                size: row.get(4)?,
+                text: row.get(5)?,
+                failure: row.get(6)?,
+            },
+            row.get::<_, String>(3)?,
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (mut f, aliases) = row?;
+        f.aliases = serde_json::from_str(&aliases)?;
+        out.push(f);
+    }
+    Ok(out)
+}
+
 /// One row of the `decompiled` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecompiledFunction {
@@ -297,19 +353,31 @@ impl Project {
         Ok(self.conn.execute("DELETE FROM decompile_cache", [])?)
     }
 
-    /// Store decompiled functions in one transaction, replacing rows with the same
-    /// `(address, options)` and dropping rows left by other tool builds.
+    /// Store one `project analyze` run in one transaction: its functions replace rows with
+    /// the same `(address, options)`, rows and runs left by other tool builds are dropped, and
+    /// the run becomes the latest result set even when it stored nothing.
+    ///
+    /// [`RunScope::Whole`] names every byte address the run selected (decompiled now or
+    /// skipped as already stored); rows under `options` outside that set are removed, so a
+    /// whole-binary run leaves exactly its own result set. [`RunScope::TopUp`] (a narrowed
+    /// run) only adds.
     pub fn functions_put(
         &mut self,
         options: &str,
         tool_version: &str,
+        language: &str,
         rows: &[DecompiledFunction],
+        scope: RunScope<'_>,
     ) -> Result<()> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute(
             "DELETE FROM decompiled WHERE tool_version <> ?1",
+            params![tool_version],
+        )?;
+        tx.execute(
+            "DELETE FROM decompiled_runs WHERE tool_version <> ?1",
             params![tool_version],
         )?;
         {
@@ -324,7 +392,7 @@ impl Project {
                     options,
                     to_sql_address(r.byte_address),
                     r.name,
-                    r.aliases.join("\n"),
+                    serde_json::to_string(&r.aliases)?,
                     r.size,
                     r.text,
                     r.failure,
@@ -332,56 +400,82 @@ impl Project {
                 ])?;
             }
         }
+        if let RunScope::Whole(selected) = scope {
+            let keep: std::collections::HashSet<u64> = selected
+                .iter()
+                .copied()
+                .chain(rows.iter().map(|r| r.byte_address))
+                .collect();
+            let stale: Vec<i64> = {
+                let mut stmt =
+                    tx.prepare("SELECT byte_address FROM decompiled WHERE options = ?1")?;
+                let found = stmt.query_map(params![options], |row| row.get::<_, i64>(0))?;
+                found
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .filter(|b| !keep.contains(&from_sql_address(*b)))
+                    .collect()
+            };
+            let mut stmt =
+                tx.prepare("DELETE FROM decompiled WHERE options = ?1 AND byte_address = ?2")?;
+            for b in stale {
+                stmt.execute(params![options, b])?;
+            }
+        }
+        tx.execute(
+            "INSERT INTO decompiled_runs (options, tool_version, language, seq)
+             VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(seq), 0) + 1 FROM decompiled_runs))
+             ON CONFLICT(options) DO UPDATE SET
+                 tool_version = excluded.tool_version,
+                 language = excluded.language,
+                 seq = excluded.seq,
+                 stored_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+            params![options, tool_version, language],
+        )?;
         tx.commit()?;
         Ok(())
     }
 
-    /// Every stored function for `options`, ordered by address.
+    /// Every stored function for `options`, in unsigned address order.
     pub fn functions_list(&self, options: &str) -> Result<Vec<DecompiledFunction>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT address, byte_address, name, aliases, size, text, failure
-             FROM decompiled WHERE options = ?1 ORDER BY address",
-        )?;
-        let rows = stmt.query_map(params![options], |row| {
-            let aliases: String = row.get(3)?;
-            Ok(DecompiledFunction {
-                address: from_sql_address(row.get(0)?),
-                byte_address: from_sql_address(row.get(1)?),
-                name: row.get(2)?,
-                aliases: aliases
-                    .split('\n')
-                    .filter(|a| !a.is_empty())
-                    .map(str::to_owned)
-                    .collect(),
-                size: row.get(4)?,
-                text: row.get(5)?,
-                failure: row.get(6)?,
-            })
-        })?;
-        Ok(rows.collect::<std::result::Result<_, _>>()?)
+        list_decompiled(&self.conn, options)
     }
 
-    /// The options key of the most recently stored function, if any.
+    /// The options key of the most recently stored run, if any.
     pub fn functions_latest_options(&self) -> Result<Option<String>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT options FROM decompiled ORDER BY created_at DESC, rowid DESC LIMIT 1",
-        )?;
-        let mut rows = stmt.query([])?;
-        match rows.next()? {
-            Some(row) => Ok(Some(row.get(0)?)),
-            None => Ok(None),
-        }
+        Ok(latest_run(&self.conn)?.map(|(options, _)| options))
     }
 
-    /// Byte addresses already stored for `options`, so a rerun can skip them. The
-    /// byte address is the engine's own coordinate, stable across the address-unit
-    /// scaling a raw image applies to the user-facing `address`.
-    pub fn functions_done(&self, options: &str) -> Result<Vec<u64>> {
+    /// The latest run and its functions, read from one snapshot so a concurrent
+    /// `project analyze` cannot pair one run's key with another's rows.
+    pub fn functions_latest(&self) -> Result<Option<LatestRun>> {
+        let tx = self.conn.unchecked_transaction()?;
+        let Some((options, language)) = latest_run(&tx)? else {
+            return Ok(None);
+        };
+        let functions = list_decompiled(&tx, &options)?;
+        tx.finish()?;
+        Ok(Some(LatestRun {
+            options,
+            language,
+            functions,
+        }))
+    }
+
+    /// Byte addresses a rerun under `options` may skip, sorted: rows this build stored
+    /// without a failure. A failed function is retried, and another build's rows are
+    /// redone (its next store purges them).
+    pub fn functions_done(&self, options: &str, tool_version: &str) -> Result<Vec<u64>> {
         let mut stmt = self.conn.prepare(
-            "SELECT byte_address FROM decompiled WHERE options = ?1 ORDER BY byte_address",
+            "SELECT byte_address FROM decompiled
+             WHERE options = ?1 AND tool_version = ?2 AND failure IS NULL",
         )?;
-        let rows = stmt.query_map(params![options], |row| Ok(from_sql_address(row.get(0)?)))?;
-        Ok(rows.collect::<std::result::Result<_, _>>()?)
+        let rows = stmt.query_map(params![options, tool_version], |row| {
+            Ok(from_sql_address(row.get(0)?))
+        })?;
+        let mut done: Vec<u64> = rows.collect::<std::result::Result<_, _>>()?;
+        done.sort_unstable();
+        Ok(done)
     }
 
     /// Store one directive (one `BEGIN IMMEDIATE` transaction).

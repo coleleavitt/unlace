@@ -11576,7 +11576,12 @@ is, below) before the offset COPYs, turns those COPYs into indirect creations of
 feeds every write of each pointer value to its field from one new indirect
 creation of it per field, so the `va_list` keeps every later reader. `last` is the prototype's parameter
 `gp_offset/8 + (fp_offset-48)/16 - 1`, or, before a prototype exists and with
-no named float argument, the integer argument register `gp_offset/8 - 1`. When
+no named float argument, the integer argument register `gp_offset/8 - 1`. The
+AAPCS64 `va_list` (option `vaargaapcs`: `__stack`, `__gr_top`, `__vr_top` and the
+two offsets at `X+24`) counts the general registers `__gr_offs` leaves named
+(`8 + __gr_offs/8`) plus the vector registers `__vr_offs` does (`8 + __vr_offs/16`),
+and a stack word that is not its offset constant is passed over, not the end of
+the search. When
 the body never reads that register (clang folds a constant named argument of a
 static variadic function into its body), the register's input is created for
 `va_start` to read, as `va_start(ap, last)` does in C, so the function's own
@@ -11584,7 +11589,8 @@ input recovery keeps every named parameter and the unread ones before it
 (`inputparamgap`): `sub_1260(unsigned long a0,...)` with `va_start(v1)` becomes
 `sub_1260(a0,a1,a2,...)` with `va_start(v1,a2)`
 (`crates/unlace-bandb/src/p4_calls/vastart.rs (unread_last_named)`). The
-save area's slots lose their address-forced liveness and local mapping (as the
+save area's slots (offsets within the area's length of its start, the range
+allowed to wrap past zero) lose their address-forced liveness and local mapping (as the
 stack-guard strip does for the canary slot), so dead-code removes the spills
 and the `al` test, and an unlocked prototype is marked variadic. Lua 5.4
 x86-64 (DWARF): 6 functions, 489 lines to 230; ld.so: 8 functions (2 callers

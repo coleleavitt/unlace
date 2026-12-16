@@ -249,7 +249,9 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
     for &(x, size, op) in &writes {
         let (gr, vr, offsets) = match size {
             8 => {
-                let c = written_const(data, op)?;
+                let Some(c) = written_const(data, op) else {
+                    continue;
+                };
                 (
                     crate::vaargaapcs::signed(c, 4),
                     crate::vaargaapcs::signed(c >> 32, 4),
@@ -257,11 +259,15 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
                 )
             }
             4 => {
-                let g = written_const(data, op)?;
-                let vop = at(x.wrapping_add(4), 4)
+                let Some(g) = written_const(data, op) else {
+                    continue;
+                };
+                let Some((vop, v)) = at(x.wrapping_add(4), 4)
                     .into_iter()
-                    .find(|&o| written_const(data, o).is_some())?;
-                let v = written_const(data, vop)?;
+                    .find_map(|o| written_const(data, o).map(|v| (o, v)))
+                else {
+                    continue;
+                };
                 (
                     crate::vaargaapcs::signed(g, 4),
                     crate::vaargaapcs::signed(v, 4),
@@ -292,7 +298,9 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
         }
         let pointers = vec![stack_op, gr_op, vr_op];
         let block = |o: OpId| data.obank().get(o).and_then(|x| x.get_parent());
-        let b0 = block(op)?;
+        let Some(b0) = block(op) else {
+            continue;
+        };
         if !offsets
             .iter()
             .chain(pointers.iter())
@@ -300,7 +308,7 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
         {
             continue;
         }
-        let named = (8 + gr / 8) as int4;
+        let named = aapcs_named(gr, vr);
         return Some(VaStart {
             list,
             offsets,
@@ -314,6 +322,19 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
         });
     }
     None
+}
+
+/// The named arguments of an AAPCS64 `va_start`: the general registers
+/// `__gr_offs` (`-8` per unnamed one) leaves and the vector registers
+/// `__vr_offs` (`-16` per unnamed one) leaves.
+fn aapcs_named(gr: i64, vr: i64) -> int4 {
+    ((8 + gr / 8) + (8 + vr / 16)) as int4
+}
+
+/// Is stack offset `off` inside the `len` bytes from `start`, the range
+/// possibly wrapping past zero?
+fn in_save_area(off: u64, start: u64, len: u64) -> bool {
+    off.wrapping_sub(start) < len
 }
 
 /// The input that carries the last named argument: the prototype's parameter
@@ -458,7 +479,6 @@ fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult
         data.op_set_input(op, value, 0)?;
     }
     if let Some(stack) = data.get_arch().manage().get_stack_space().cloned() {
-        let end = m.save_area.wrapping_add(m.save_len);
         let spills: Vec<VarnodeId> = data
             .vbank()
             .iter_loc()
@@ -467,7 +487,7 @@ fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult
                     n.get_addr()
                         .get_space()
                         .is_some_and(|s| s.get_index() == stack.get_index())
-                        && (m.save_area..end).contains(&n.get_offset())
+                        && in_save_area(n.get_offset(), m.save_area, m.save_len)
                 })
             })
             .collect();
@@ -637,3 +657,7 @@ crate::unlace_flag!(
     unset: false,
     shipped: true
 );
+
+#[cfg(test)]
+#[path = "vastart/tests.rs"]
+mod tests;

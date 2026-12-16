@@ -652,7 +652,7 @@ impl PrintC {
         {
             return;
         }
-        let mut absorbed = std::collections::HashSet::new();
+        let mut absorbed = std::collections::BTreeSet::new();
         for id in ids_rev(self.ctree.as_ref()) {
             if absorbed.contains(&id) {
                 continue;

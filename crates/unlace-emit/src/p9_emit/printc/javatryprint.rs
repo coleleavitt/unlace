@@ -141,7 +141,7 @@ pub fn statement_in_range(fd: &Funcdata, table: &CatchTable, handler: u64, op: O
 /// the statement inlines is read, however many there are.
 fn statement_reaches(fd: &Funcdata, op: OpId, covers: impl Fn(u64) -> bool) -> bool {
     let mut stack = vec![op];
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = std::collections::BTreeSet::new();
     while let Some(cur) = stack.pop() {
         if !seen.insert(cur) {
             continue;

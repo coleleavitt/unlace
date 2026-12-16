@@ -4589,13 +4589,20 @@ count word compared earlier in the same block or by the branch ending the one
 block that leads to it, and only when the two compared values are one
 string's two words: some call or return takes them as consecutive inputs, or a
 `PIECE` joins them, past the copies between registers. Every consumer must
-agree on one constant count word, or the word is left alone (a
+agree on one constant count word, and a consumer of the register that takes
+the word as no string's (bit logic, an address, a piece's low half) leaves it
+alone too, since the rewrite replaces the word in the `COPY` every consumer
+reads; equalities and the forwarding ops are neutral. Otherwise the word is
+left alone (a
 small literal is never decoded unpaired), so the halves of two arms are never
 joined into a string neither arm holds. The decoded literal must then have
 every byte past the count zero, the
 ASCII flag true to the bytes, UTF-8; an immortal payload read-only in the
-image, text, and of the count the partner states (without a partner, at
-least three bytes). The object word's constant is then replaced, where it
+image, of the count the partner states and then any UTF-8, or, without a
+partner, at least three bytes that look like text; a partner that is not an
+immortal count word (`0xd000…`/`0x1000…`) rejects the word rather than
+counting as none. The count compared beside an object word may itself be a
+`COPY` of the constant. The object word's constant is then replaced, where it
 is written, by the bounded literal (`get_internal_string`, as `fatstr`), so
 `*(ulong *)&v1[8] = 0xe500000000000000` prints as `"shape"` and a struct
 store of `0x80000001038e4750` as its forty-byte text, and the empty literal

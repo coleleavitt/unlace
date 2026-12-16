@@ -129,6 +129,35 @@ fn records_of_malformed_input_are_an_error_not_a_panic() {
 }
 
 #[test]
+fn string_text_reads_the_strtype_layout_width_and_byte_order() {
+    use crate::records::string_text;
+    assert_eq!(
+        string_text(b"abc\0junk", 0, false),
+        ("TerminatedChar", 1, "abc".to_string())
+    );
+    assert_eq!(
+        string_text(b"\x03abcdef", 0b0100, false),
+        ("Pascal1", 1, "abc".to_string())
+    );
+    assert_eq!(
+        string_text(b"h\0i\0\0\0", 1, false),
+        ("TerminatedChar", 2, "hi".to_string())
+    );
+    assert_eq!(
+        string_text(b"\0h\0i\0\0", 1, true),
+        ("TerminatedChar", 2, "hi".to_string())
+    );
+    assert_eq!(
+        string_text(b"\x02\0h\0i\0z\0", 0b1001, false),
+        ("Pascal2", 2, "hi".to_string())
+    );
+    assert_eq!(
+        string_text(b"\x09", 0b0100, false),
+        ("Pascal1", 1, String::new())
+    );
+}
+
+#[test]
 fn recognizes_the_magic() {
     assert!(Database::is_database(b"IDA1\0\0"));
     assert!(Database::is_database(b"IDA2"));

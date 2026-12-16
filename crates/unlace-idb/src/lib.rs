@@ -10,7 +10,8 @@
 //! decoder (`unlace_analysis::protos::til`) renders them as C.
 //!
 //! Every read is bounded by its section; malformed input is an [`Error`] or a skipped
-//! item listed in [`Database::errors`], never a panic.
+//! item listed in [`Database::errors`] (or counted per table in [`Records::errors`]), never a
+//! panic.
 
 mod bytes;
 mod database;

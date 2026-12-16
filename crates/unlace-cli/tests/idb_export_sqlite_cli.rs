@@ -95,3 +95,53 @@ fn export_sqlite_keeps_an_existing_file_without_force() {
     assert_eq!(doc["tables"]["xrefs"], 2490);
     assert_eq!(doc["errors"], serde_json::json!([]));
 }
+
+#[test]
+fn export_sqlite_refuses_its_input_as_output_and_keeps_the_old_file_on_failure() {
+    let copy = scratch_file("cat-copy", "i64");
+    std::fs::copy(database(), &copy).unwrap();
+    let copy_str = copy.to_string_lossy().into_owned();
+    let before = std::fs::read(&copy).unwrap();
+    let (_, stderr, code) = run_unlace(&["idb", "export-sqlite", &copy_str, &copy_str, "--force"]);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("is the input database"), "{stderr}");
+    assert_eq!(std::fs::read(&copy).unwrap(), before);
+
+    let out = scratch_file("cat-export-failed", "sqlite");
+    std::fs::write(&out, b"previous export").unwrap();
+    let out_str = out.to_string_lossy().into_owned();
+    let missing = scratch_file("no-such-dump", "d");
+    let (_, stderr, code) = run_unlace(&[
+        "idb",
+        "export-sqlite",
+        &database(),
+        &out_str,
+        "--force",
+        "--pseudocode-dir",
+        &missing.to_string_lossy(),
+    ]);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("no-such-dump"), "{stderr}");
+    assert_eq!(std::fs::read(&out).unwrap(), b"previous export");
+    let leftovers = std::fs::read_dir(out.parent().unwrap())
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with(&format!(".{}.", out.file_name().unwrap().to_string_lossy()))
+        })
+        .count();
+    assert_eq!(leftovers, 0);
+}
+
+#[test]
+fn export_sqlite_jsonl_is_one_line() {
+    let out = scratch_file("cat-export-jsonl", "sqlite");
+    let out_str = out.to_string_lossy().into_owned();
+    let (stdout, stderr, code) =
+        run_unlace(&["idb", "export-sqlite", &database(), &out_str, "--jsonl"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    let doc: serde_json::Value = serde_json::from_str(&stdout).expect("JSON");
+    assert_eq!(doc["tables"]["functions"], 209);
+}

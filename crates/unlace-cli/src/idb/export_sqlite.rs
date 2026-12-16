@@ -152,24 +152,50 @@ fn db_err(e: rusqlite::Error) -> String {
     format!("sqlite: {e}")
 }
 
-/// Write the database at `input` to a new SQLite file at `output`.
+/// Write the database at `input` to a new SQLite file at `output`. The file is built beside
+/// `output` under a temporary name and moved over it only once complete, so a failed export
+/// leaves an existing `output` as it was.
 pub(crate) fn export(
     input: &str,
     output: &Path,
     force: bool,
     pseudocode_dir: Option<&Path>,
 ) -> Result<Outcome, String> {
-    if output.exists() {
-        if !force {
-            return Err(format!(
-                "{} exists; pass --force to replace it",
-                output.display()
-            ));
-        }
-        std::fs::remove_file(output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if same(Path::new(input), output) {
+        return Err(format!(
+            "{} is the input database; name another output",
+            output.display()
+        ));
+    }
+    if output.exists() && !force {
+        return Err(format!(
+            "{} exists; pass --force to replace it",
+            output.display()
+        ));
     }
     let records = Records::open(input).map_err(|e| format!("{input}: {e}"))?;
-    let mut conn = Connection::open(output).map_err(db_err)?;
+    let name = output
+        .file_name()
+        .ok_or_else(|| format!("{}: not a file path", output.display()))?;
+    let mut temp_name = std::ffi::OsString::from(".");
+    temp_name.push(name);
+    temp_name.push(format!(".{}.partial", std::process::id()));
+    let temp = output.with_file_name(temp_name);
+    let _ = std::fs::remove_file(&temp);
+    let written = write(&temp, &records, pseudocode_dir).and_then(|outcome| {
+        std::fs::rename(&temp, output)
+            .map(|()| outcome)
+            .map_err(|e| format!("{}: {e}", output.display()))
+    });
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written
+}
+
+fn write(path: &Path, records: &Records, pseudocode_dir: Option<&Path>) -> Result<Outcome, String> {
+    let mut conn = Connection::open(path).map_err(db_err)?;
     conn.execute_batch(
         "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
          PRAGMA temp_store = MEMORY; PRAGMA cache_size = -1000000;",
@@ -179,7 +205,7 @@ pub(crate) fn export(
     tx.execute_batch(SCHEMA).map_err(db_err)?;
     tx.execute_batch(TIL_SCHEMA).map_err(db_err)?;
     let mut errors = records.errors.clone();
-    write_all(&tx, &records).map_err(db_err)?;
+    write_all(&tx, records).map_err(db_err)?;
     if let Some(dir) = pseudocode_dir {
         insert_pseudocode(&tx, dir, &mut errors)?;
     }
@@ -202,6 +228,7 @@ pub(crate) fn export(
             .map_err(db_err)?;
         counts.push((*table, n));
     }
+    conn.close().map_err(|(_, e)| db_err(e))?;
     Ok(Outcome { counts, errors })
 }
 

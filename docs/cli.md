@@ -5984,7 +5984,7 @@ unlace decomp_all ./target --project ./target.unlace --json
 | `info <db>` | the database-wide facts | `{path, processor, target, address_bits, bitness, big_endian, version, file_format, compiler, input:{file,size,crc32,md5,sha256}, image_base, segments:[{start,end,name,class,perms,bitness,kind}], counts:{functions,named,typed,noreturn,library,names,comments,types,entry_points}, errors}` |
 | `list <db> [<kind>]` | one kind of record, `functions` by default; `--jsonl` prints one per line | `{kind, records:[...]}`; a function is `{start,end,name,named,noreturn,library,thunk,prototype,comment,tails}` |
 | `import <db> [--project FILE \| --binary BIN] [--no-types] [--no-comments] [--force]` | store the knowledge in a project file (below) | `{project, binary, target, stored, counts, noreturn, skipped_count, skipped:[{record,reason}]}` |
-| `export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR]` | write the database to SQLite in idb-rs's schema (below); prints rows per table | `{path, output, tables:{<table>:rows}, errors:[{table,count,example}]}` |
+| `export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR] [--json\|--jsonl]` | write the database to SQLite in idb-rs's schema (below); prints rows per table | `{path, output, tables:{<table>:rows}, errors:[{table,count,example}]}` |
 
 `target` is the SLEIGH language id IDA's processor maps to (`metapc` → `x86:LE:{16,32,64}`, `ARM` →
 `ARM:LE:32:v8` or `AARCH64:LE:64:v8A`, `mipsl`/`mipsb`, `ppc`, `sparcb`, `riscv`, `68K`, `8051`, `avr`,
@@ -6020,7 +6020,9 @@ later (newer than unlace_til reads) contributes no types. IDA's no-return flags 
 
 `unlace idb export-sqlite target.i64 target.sqlite` writes the database in the schema of idb-rs's
 `idb-tools export-sqlite` (same table and column names), so a query written for one runs on the
-other's output. It refuses to replace an existing file unless `--force`. The rows come from
+other's output. It refuses to replace an existing file unless `--force`, and refuses an output
+that is the input. The file is built under a temporary name beside the output and moved over it
+only when complete, so a failed export leaves the old file. The rows come from
 `unlace_idb::Records` (`crates/unlace-idb/src/records.rs`); the writer is
 `crates/unlace-cli/src/idb/export_sqlite.rs`.
 
@@ -6070,6 +6072,14 @@ idb-tools 3ccdf96 writes. Where they differ:
   classes: `til_enum_values` and `til_macros` are empty, and `til_types.size`, the `til_members`
   layout columns and `til_symbols.sclass` are NULL.
 - `pseudocode` is filled only from `--pseudocode-dir`; unlace does not decompile during the export.
+- `meta.input_file` stops at its NUL; idb-tools keeps the terminator.
+- A Pascal string's `text` leaves out its length prefix and stops at the stated length, and wide
+  strings of a big-endian database are read big-endian; idb-tools decodes both as little-endian
+  C strings. (None of the five databases has either.) A string item longer than 1 MiB is read to
+  its first 1 MiB and counted in `export_errors`.
+- A malformed `$ imports` module or ordinal value, a register-variable string longer than its
+  record, or a segment that wraps the address space is counted in `export_errors`; a database
+  without `$ entry points` has no exports and no error.
 - On a database without `$ segstrings` (older than IDA 7), segment names come from the per-index
   name netnodes, where idb-tools leaves them NULL.
 

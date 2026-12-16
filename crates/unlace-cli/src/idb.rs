@@ -598,7 +598,13 @@ fn main(argv: &[String]) -> Result<i32, String> {
             )?;
             let text = export_sqlite::outcome_text(&output, &outcome);
             let value = export_sqlite::outcome_json(&path, &output, &outcome);
-            Ok(emit(json || jsonl, value, text))
+            if jsonl {
+                return Ok(crate::output::emit_with_status(
+                    &(value.to_string() + "\n"),
+                    0,
+                ));
+            }
+            Ok(emit(json, value, text))
         }
         other => Err(format!("unknown idb command {other:?}\n{USAGE}")),
     }

@@ -29,6 +29,8 @@ const FF_CODE: u32 = 0x0000_0600;
 const DT_TYPE: u32 = 0xf000_0000;
 const FF_STRLIT: u32 = 0x5000_0000;
 const XREF_USER: u8 = 0x20;
+/// The most bytes of one string literal read for its text.
+const MAX_STRING_BYTES: u64 = 1 << 20;
 const RIDX_H_PATH: i64 = 65;
 const RIDX_C_MACROS: i64 = 66;
 const RIDX_IDA_VERSION: i64 = 1303;
@@ -397,7 +399,9 @@ impl Ctx<'_> {
         let root_node = root::root_node(self.id0).ok();
         opt(
             "input_file",
-            Ok(root_node.and_then(|n| self.id0.node_value(n)).map(lossy)),
+            Ok(root_node
+                .and_then(|n| self.id0.node_value(n))
+                .map(|v| lossy(cstr(v)))),
         );
         opt(
             "input_file_size",
@@ -459,8 +463,7 @@ impl Ctx<'_> {
         let w = self.w;
         let mut strings = Vec::new();
         let mut by_index = BTreeMap::new();
-        let has_strings = self.id0.node_by_name("$ segstrings");
-        if let Some(node) = has_strings {
+        if let Some(node) = self.id0.node_by_name("$ segstrings") {
             for (_, value) in self.id0.sup_range(node, ARRAY_SUP_TAG) {
                 let mut r = Reader::new(value);
                 let parsed = (|| -> Result<()> {
@@ -494,7 +497,7 @@ impl Ctx<'_> {
             }
         }
         let name_of = |index: u64| -> Option<String> {
-            if has_strings.is_some() {
+            if !by_index.is_empty() {
                 by_index.get(&index).cloned()
             } else {
                 self.id0.name_by_index(index).map(|n| lossy(&n))
@@ -631,8 +634,7 @@ impl Ctx<'_> {
                     .ok_or("Invalid function register address end")?;
                 let mut ds = || -> std::result::Result<String, String> {
                     let len = r.unpack_dd().map_err(short)? as usize;
-                    let n = len.min(r.rest().len());
-                    Ok(lossy(r.take(n).map_err(short)?))
+                    Ok(lossy(r.take(len).map_err(short)?))
                 };
                 let register = ds()?;
                 if register.is_empty() {
@@ -697,12 +699,16 @@ impl Ctx<'_> {
             return out;
         };
         let w = self.w;
-        let modules: Vec<(u64, u64)> = self
-            .id0
-            .sup_range(imports, ARRAY_ALT_TAG)
-            .filter_map(|(i, value)| Some((i, w.from_le(value)?)))
-            .filter(|(i, _)| *i != w.max())
-            .collect();
+        let mut modules: Vec<(u64, u64)> = Vec::new();
+        for (i, value) in self.id0.sup_range(imports, ARRAY_ALT_TAG) {
+            if i == w.max() {
+                continue;
+            }
+            match w.from_le(value) {
+                Some(node) => modules.push((i, node)),
+                None => e.add("imports", format!("module {i}: Invalid netnode_altval")),
+            }
+        }
         for (i, node) in modules {
             let module = self
                 .id0
@@ -717,10 +723,13 @@ impl Ctx<'_> {
                     e.add("imports", "Invalid sup index key");
                     continue;
                 };
-                let ordinal = self
-                    .id0
-                    .sup(node, address, ARRAY_ALT_TAG)
-                    .and_then(|v| w.from_le(v));
+                let ordinal = self.id0.sup(node, address, ARRAY_ALT_TAG).and_then(|v| {
+                    let ordinal = w.from_le(v);
+                    if ordinal.is_none() {
+                        e.add("imports", format!("{address:#x}: Invalid ordinal altval"));
+                    }
+                    ordinal
+                });
                 out.push(ImportRow {
                     module: module.clone(),
                     address,
@@ -745,10 +754,9 @@ impl Ctx<'_> {
     /// `ID0Section::entry_points`: a duplicate or undecodable entry fails the whole table.
     fn entry_points(&self) -> std::result::Result<Vec<ExportRow>, String> {
         let w = self.w;
-        let node = self
-            .id0
-            .node_by_name("$ entry points")
-            .ok_or("Unable to find functions")?;
+        let Some(node) = self.id0.node_by_name("$ entry points") else {
+            return Ok(Vec::new());
+        };
         let prefix = self.id0.node_key(node);
         type Slot = (Option<u64>, Option<String>, Option<String>);
         let mut by_key: BTreeMap<u64, Slot> = BTreeMap::new();
@@ -859,8 +867,18 @@ impl Ctx<'_> {
                 e.add("strings", format!("{:#x}: no strtype", item.address));
                 continue;
             };
+            let want = item.size.min(MAX_STRING_BYTES);
+            if want < item.size {
+                e.add(
+                    "strings",
+                    format!(
+                        "{:#x}: a {}-byte string, read the first {want}",
+                        item.address, item.size
+                    ),
+                );
+            }
             let mut buf = Vec::new();
-            for i in 0..item.size {
+            for i in 0..want {
                 let Some(at) = item.address.checked_add(i).filter(|a| *a <= self.w.max()) else {
                     break;
                 };
@@ -869,13 +887,7 @@ impl Ctx<'_> {
                     None => break,
                 }
             }
-            let layout = match (code & 0xfc) >> 2 {
-                1 => "Pascal1",
-                2 => "Pascal2",
-                3 => "Pascal4",
-                _ => "TerminatedChar",
-            };
-            let (width, text) = decode_string(&buf, code & 3);
+            let (layout, width, text) = string_text(&buf, code, self.root.big_endian());
             strings.push(StringRow {
                 address: item.address,
                 len: item.size,
@@ -981,33 +993,49 @@ fn data_type_name(flags: u32) -> &'static str {
     }
 }
 
-/// The text of a string literal's bytes: one, two or four bytes a character, to the first
-/// zero character.
-fn decode_string(bytes: &[u8], width: u8) -> (u8, String) {
-    match width {
-        1 => {
-            let units: Vec<u16> = bytes
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|c| u16::from_le_bytes(*c))
-                .take_while(|c| *c != 0)
-                .collect();
-            (2, String::from_utf16_lossy(&units))
+/// A string literal's `strtype` code decoded (`nalt.hpp`): its layout name, bytes per
+/// character, and the text after a Pascal length prefix, to the stated length or the first
+/// zero character, in the database's byte order.
+pub(crate) fn string_text(bytes: &[u8], code: u8, big_endian: bool) -> (&'static str, u8, String) {
+    let width: usize = match code & 3 {
+        1 => 2,
+        2 => 4,
+        _ => 1,
+    };
+    let (layout, prefix) = match (code & 0xfc) >> 2 {
+        1 => ("Pascal1", 1),
+        2 => ("Pascal2", 2),
+        3 => ("Pascal4", 4),
+        _ => ("TerminatedChar", 0),
+    };
+    let unit = |c: &[u8]| -> u64 {
+        let fold = |acc: u64, b: &u8| (acc << 8) | u64::from(*b);
+        if big_endian {
+            c.iter().fold(0, fold)
+        } else {
+            c.iter().rev().fold(0, fold)
         }
-        2 => {
-            let text = bytes
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| u32::from_le_bytes(*c))
-                .take_while(|c| *c != 0)
-                .map(|c| char::from_u32(c).unwrap_or('\u{fffd}'))
-                .collect();
-            (4, text)
-        }
-        _ => (1, lossy(cstr(bytes))),
+    };
+    let mut body = bytes;
+    if prefix > 0 {
+        let Some((len, rest)) = bytes.split_at_checked(prefix) else {
+            return (layout, width as u8, String::new());
+        };
+        let chars = usize::try_from(unit(len)).unwrap_or(usize::MAX);
+        body = &rest[..chars.saturating_mul(width).min(rest.len())];
     }
+    let units = body.chunks_exact(width).map(unit).take_while(|c| *c != 0);
+    let text = match width {
+        1 => lossy(cstr(body)),
+        2 => {
+            let units: Vec<u16> = units.map(|c| c as u16).collect();
+            String::from_utf16_lossy(&units)
+        }
+        _ => units
+            .map(|c| char::from_u32(c as u32).unwrap_or('\u{fffd}'))
+            .collect(),
+    };
+    (layout, width as u8, text)
 }
 
 /// One `$ segs` record, with its name and class string indexes.
@@ -1084,6 +1112,10 @@ fn read_segment(value: &[u8], w: Width) -> std::result::Result<(SegmentRow, u64,
     if !r.is_empty() {
         return Err(format!("{} bytes after the segment", r.rest().len()));
     }
+    let end = start
+        .checked_add(size)
+        .filter(|e| *e <= w.max())
+        .ok_or("a segment wraps the address space")?;
     let names = [
         (0x01, "Comorg"),
         (0x02, "Orgbase"),
@@ -1100,7 +1132,7 @@ fn read_segment(value: &[u8], w: Width) -> std::result::Result<(SegmentRow, u64,
         .collect();
     let row = SegmentRow {
         start,
-        end: w.wrap(start.wrapping_add(size)),
+        end,
         name: None,
         class: None,
         perm: (perm != 0).then(|| {

@@ -518,8 +518,14 @@ impl XrefIndex {
     /// (unlace `addrtable`) File each slot of an absolute pointer table as a
     /// [`XrefKind::Data`] reference from the slot to the code it holds, the
     /// reference Ghidra's `AddressTable.makeTable` creates. A slot is data, so it
-    /// is not attributed to any function.
-    fn file_pointer_tables(&mut self, tables: &[crate::addrtable::AddrTable], width: u64) {
+    /// is not attributed to any function. On 32-bit ARM a slot's Thumb bit is
+    /// cleared: the reference is to the function's entry.
+    fn file_pointer_tables(
+        &mut self,
+        tables: &[crate::addrtable::AddrTable],
+        width: u64,
+        thumb_bit: bool,
+    ) {
         let key = |r: &Xref| (r.to, r.from, r.kind);
         let mut added = false;
         let function_rows: Vec<(u64, Vec<(u64, u64, XrefKind)>)> = self
@@ -529,6 +535,7 @@ impl XrefIndex {
             .collect();
         for table in tables {
             for (slot, &to) in (table.addr..).step_by(width as usize).zip(&table.elements) {
+                let to = if thumb_bit { to & !1 } else { to };
                 let instruction: Arc<str> = format!("addr 0x{to:x}").into();
                 self.refs.push(Xref {
                     from: slot,
@@ -1835,10 +1842,10 @@ fn descend(
             // (unlace `arm64evcall`) A resolved arm64e virtual call: a call edge to
             // the one method its slot holds, a `vcall` edge to each of several.
             for &target in vcall.into_iter().flatten() {
-                let kind = if vcall.is_some_and(|t| t.len() == 1) {
-                    XrefKind::Call
-                } else {
-                    XrefKind::VirtualCall
+                let kind = match (vcall.is_some_and(|t| t.len() == 1), c.flow.is_call) {
+                    (true, true) => XrefKind::Call,
+                    (true, false) => XrefKind::Jump,
+                    (false, _) => XrefKind::VirtualCall,
                 };
                 st.file(vma, target, kind, &text);
                 if !sections_are_runtime || in_range(&exec_set, target) {
@@ -2224,6 +2231,7 @@ fn descend(
         index.file_pointer_tables(
             &crate::addrtable::scan_address_tables(file, 2, width),
             width as u64,
+            file.architecture() == object::Architecture::Arm,
         );
     }
     index.stopped = stopped;

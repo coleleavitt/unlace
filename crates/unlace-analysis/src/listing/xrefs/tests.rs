@@ -1025,3 +1025,19 @@ fn duplicate_edges_from_one_site_collapse() {
     assert_eq!(index.refs_from_instruction(0x1102).len(), 1);
     assert_eq!(index.refs_from_function(0x1000).len(), 2);
 }
+
+/// A Thumb function pointer in an ARM address table references the
+/// function's even entry.
+#[test]
+fn arm_table_slots_reference_the_even_entry() {
+    let mut index = import_index();
+    let table = crate::addrtable::AddrTable {
+        addr: 0x5000,
+        len: 1,
+        elements: vec![0x1031],
+        read_only: true,
+    };
+    index.file_pointer_tables(std::slice::from_ref(&table), 4, true);
+    assert!(index.refs_to(0x1030).iter().any(|r| r.from == 0x5000));
+    assert!(index.refs_to(0x1031).is_empty());
+}

@@ -244,3 +244,33 @@ fn imported_class_slots_name_their_class() {
     let slots = imported_class_slots(&file, &bytes);
     assert_eq!(slots, [(0x1_0000_4000, "NSObject".to_string())]);
 }
+
+/// A class method call on an imported class loads its receiver from a
+/// `__objc_classrefs` slot dyld binds to `_OBJC_CLASS_$_<Class>`; that slot is
+/// in the class table whatever kind of fixups bound it.
+#[test]
+fn imported_classref_slots_name_their_class() {
+    use object::read::{Object, ObjectSection};
+    let mut obj = object::write::Object::new(
+        object::BinaryFormat::MachO,
+        object::Architecture::Aarch64,
+        object::Endianness::Little,
+    );
+    let refs = obj.add_section(
+        b"__DATA".to_vec(),
+        b"__objc_classrefs".to_vec(),
+        object::SectionKind::Data,
+    );
+    obj.append_section_data(refs, &[0; 16], 8);
+    let bytes = obj.write().unwrap();
+    let file = object::File::parse(bytes.as_slice()).unwrap();
+    let base = file.section_by_name("__objc_classrefs").unwrap().address();
+    let binds = [(base + 8, std::rc::Rc::from("_OBJC_CLASS_$_NSString"))]
+        .into_iter()
+        .collect();
+    let img = MachoImage::new(&file).with_binds(binds);
+    assert_eq!(
+        objcrefs::imported_classref_slots(&file, &img, 8),
+        [(base + 8, "NSString".to_string())]
+    );
+}

@@ -136,11 +136,19 @@ fn bad_odex(what: &str) -> UnlaceError {
     UnlaceError::lowlevel(format!("malformed ODEX: {what}"))
 }
 
+/// The most bytes the DEX files of one VDEX may copy out of its DEX section.
+const MAX_VDEX_COPIES: usize = 1 << 31;
+
 /// The DEX files of a VDEX's DEX section: one per checksum, each starting
 /// 4-byte aligned after the previous one's `file_size`. A standard DEX file is
 /// its own `file_size` bytes; a compact DEX file's data may lie in a section
 /// shared after the last file, so it runs to the section's end.
 fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
+    vdex_dex_files_within(bytes, MAX_VDEX_COPIES)
+}
+
+/// [`vdex_dex_files`], the files copying at most `copy_budget` bytes in all.
+fn vdex_dex_files_within(bytes: &[u8], mut copy_budget: usize) -> UnlaceResult<Vec<Vec<u8>>> {
     let bad = |what: &str| UnlaceError::lowlevel(format!("malformed VDEX: {what}"));
     let version = bytes.get(4..7).unwrap_or_default();
     if version != b"027" {
@@ -175,6 +183,8 @@ fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
     // many there can be whatever the checksum count says.
     let mut files = Vec::with_capacity(count.min((end - start) / 0x70));
     let mut at = start;
+    // Every compact file copies the shared tail, so many small ones would copy
+    // it over and over: the copies together may not exceed the budget.
     for _ in 0..count {
         let file_size = le32(bytes, at + 0x20).ok_or_else(|| bad("truncated DEX header"))? as usize;
         if at + file_size > end || file_size < 0x70 {
@@ -188,6 +198,9 @@ fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
         } else {
             at + file_size
         };
+        copy_budget = copy_budget
+            .checked_sub(file_end - at)
+            .ok_or_else(|| bad("the DEX files copy more than the size limit"))?;
         files.push(bytes[at..file_end].to_vec());
         at = (at + file_size + 3) & !3;
     }
@@ -614,6 +627,21 @@ mod tests {
         let models = load_dex_models(bytes).unwrap();
         assert_eq!(models.len(), 2);
         assert_eq!(models[0].file.bytes().len(), hello.len());
+    }
+
+    #[test]
+    fn compact_dex_files_may_not_copy_the_shared_tail_without_bound() {
+        let mut cdex = vec![0u8; 0x70];
+        cdex[..8].copy_from_slice(b"cdex001\0");
+        cdex[0x20..0x24].copy_from_slice(&0x70u32.to_le_bytes());
+        let section = cdex.repeat(3);
+        let mut bytes = vdex(b"027", &section);
+        bytes[20..24].copy_from_slice(&12u32.to_le_bytes());
+        bytes[28..32].copy_from_slice(&48u32.to_le_bytes());
+        bytes.splice(40..40, [0u8; 8]);
+        let copies = 3 * 0x150 - 3 * 0x70;
+        assert_eq!(vdex_dex_files_within(&bytes, copies).unwrap().len(), 3);
+        assert!(vdex_dex_files_within(&bytes, copies - 1).is_err());
     }
 
     #[test]

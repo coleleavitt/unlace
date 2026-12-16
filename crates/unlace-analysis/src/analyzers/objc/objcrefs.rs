@@ -319,6 +319,26 @@ pub(super) fn emit(
 
 /// The address of every pointer-sized slot of the sections named `name`, bounded by the
 /// bytes the file actually backs it with (a header size alone is untrusted).
+/// The `__objc_classrefs` slots dyld binds to another image's class, with the
+/// class each holds: the receiver a class method call loads from such a slot.
+pub(super) fn imported_classref_slots(
+    file: &object::File,
+    img: &MachoImage,
+    ps: u64,
+) -> Vec<(u64, String)> {
+    section_slots(file, SEC_CLASSREFS, ps)
+        .into_iter()
+        .filter(|&va| img.rebase_ptr(va).is_none())
+        .filter_map(|va| {
+            let class = img
+                .bind_name(va)?
+                .strip_prefix(CLASS_SYMBOL_PREFIX)?
+                .to_string();
+            Some((va, class))
+        })
+        .collect()
+}
+
 pub(super) fn section_slots(file: &object::File, name: &str, ps: u64) -> Vec<u64> {
     let mut slots = Vec::new();
     for sec in super::sections::sections_named(file, name) {

@@ -242,6 +242,13 @@ impl AnalysisPass for ObjcMetadataPass {
         table
             .class_slot_at
             .extend(imported_class_slots(ctx.file, ctx.bytes));
+        table
+            .class_slot_at
+            .extend(objcrefs::imported_classref_slots(
+                ctx.file,
+                &img,
+                img.ptr_size() as u64,
+            ));
         out.objc_classes = Some(table);
         for (class, name) in &classes {
             out.symbols.push(SymFact {

@@ -7250,6 +7250,9 @@ place without deleting any op. The read becomes `riscv_read_csr(csr)` and keeps 
 The write becomes a user op with no output: `riscv_write_csr`, `riscv_set_csr` or
 `riscv_clear_csr`, with the stored value (for a set or clear, the mask, peeled from `~x`)
 as its second operand. A read-modify-write access (csrrs, csrrc, csrrw) therefore lowers to
-two user ops, the read and then the write, not the single `riscv_read_set_csr` form. The
-CSR number is the csreg offset divided by the register size. With the option off, or for an
+two user ops, the read and then the write, not the single `riscv_read_set_csr` form. A
+clear's mask stays `~x` in the IR, and the printer (`p9_emit/riscvcsrmask.rs`) prints the
+value csrc clears: `x` when the NEGATE is inlined, `~t` when the mask is a variable `t` of
+its own (so a later write to `x` does not change what prints), and the complement of a
+constant mask the NEGATE folded into. The CSR number is the csreg offset divided by the register size. With the option off, or for an
 instruction this rewrite does not model, nothing changes.

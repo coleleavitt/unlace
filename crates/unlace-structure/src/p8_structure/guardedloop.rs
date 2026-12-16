@@ -43,9 +43,9 @@ fn last_basic(graph: &BlockGraph, id: BlockId) -> Option<BlockId> {
     }
 }
 
-/// Every leaf a plain goto under `root` lands on (`root` itself when a multi-goto
-/// leaves the targets unknown).
-fn goto_targets(graph: &BlockGraph, root: BlockId) -> BTreeSet<BlockId> {
+/// Every leaf a plain goto under `root` lands on, a switch case's goto included, or
+/// `None` when a multi-goto leaves the targets unknown.
+fn goto_targets(graph: &BlockGraph, root: BlockId) -> Option<BTreeSet<BlockId>> {
     let mut out = BTreeSet::new();
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
@@ -55,13 +55,19 @@ fn goto_targets(graph: &BlockGraph, root: BlockId) -> BTreeSet<BlockId> {
             BlockType::If if b.get_if_goto_type() == block_flags::f_goto_goto => {
                 b.get_if_goto_target()
             }
-            BlockType::MultiGoto => return [root].into_iter().collect(),
+            BlockType::MultiGoto => return None,
             _ => None,
         };
         out.extend(target.and_then(|t| graph.get_front_leaf(t)));
+        out.extend(
+            b.switch_caseblocks()
+                .iter()
+                .filter(|case| case.gototype == block_flags::f_goto_goto)
+                .filter_map(|case| graph.get_front_leaf(case.block)),
+        );
         stack.extend(b.get_list().iter().copied());
     }
-    out
+    Some(out)
 }
 
 fn basics_under(graph: &BlockGraph, root: BlockId, out: &mut BTreeSet<BlockId>) {
@@ -243,8 +249,14 @@ impl Compare<'_> {
     ) -> bool {
         use OpCode::*;
         let call = matches!(a.code(), CPUI_CALL | CPUI_CALLIND | CPUI_CALLOTHER);
+        let width = |o: &crate::op::PcodeOp| {
+            o.get_out()
+                .and_then(|v| self.data.vbank().get(v))
+                .map(|v| v.get_size())
+        };
         if a.code() != b.code()
             || a.num_input() != b.num_input()
+            || width(a) != width(b)
             || (call && !self.calls)
             || matches!(a.code(), CPUI_MULTIEQUAL | CPUI_INDIRECT | CPUI_STORE)
         {
@@ -649,7 +661,9 @@ pub fn guardedloop_apply(data: &mut Funcdata) -> i32 {
         return 0;
     }
     let root = data.sblocks_root();
-    let targets = goto_targets(data.sblocks_ref(), root);
+    let Some(targets) = goto_targets(data.sblocks_ref(), root) else {
+        return 0;
+    };
     let mut loops = Vec::new();
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
@@ -713,5 +727,34 @@ impl Action for ActionGuardedLoop {
         unlace_middle::debug_assert_settled!(data, Casts);
         self.base.count += guardedloop_apply(data);
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::goto_targets;
+    use crate::block::{BlockGraph, BlockKind, FlowBlock};
+
+    /// A multi-goto's targets are unknown, so no loop may be rewritten: the set is `None`,
+    /// not a set holding the root that matches no leaf.
+    #[test]
+    fn a_multi_goto_leaves_the_targets_unknown() {
+        let mut graph = BlockGraph::new();
+        let root = graph.arena.insert(FlowBlock::new_kind(BlockKind::Graph));
+        let source = graph.new_block(root);
+        let a = graph.new_block(root);
+        let b = graph.new_block(root);
+        graph.add_edge(source, a);
+        graph.add_edge(source, b);
+        assert_eq!(goto_targets(&graph, root).map(|t| t.len()), Some(0));
+        let mut graph = BlockGraph::new();
+        let root = graph.arena.insert(FlowBlock::new_kind(BlockKind::Graph));
+        let source = graph.new_block(root);
+        let a = graph.new_block(root);
+        let b = graph.new_block(root);
+        graph.add_edge(source, a);
+        graph.add_edge(source, b);
+        graph.new_block_multi_goto(root, source, 0);
+        assert_eq!(goto_targets(&graph, root), None);
     }
 }

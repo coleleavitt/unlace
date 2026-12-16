@@ -317,7 +317,12 @@ impl Rotation<'_> {
         let (Some(a), Some(b)) = (def(g), def(f)) else {
             return false;
         };
-        if a.code() != b.code() || a.num_input() != b.num_input() || !pure(a.code()) {
+        let width = |v: VarnodeId| data.vbank().get(v).map(|n| n.get_size());
+        if a.code() != b.code()
+            || a.num_input() != b.num_input()
+            || !pure(a.code())
+            || width(g) != width(f)
+        {
             return false;
         }
         let ins = |o: &crate::op::PcodeOp| {
@@ -651,10 +656,16 @@ fn rotate(data: &mut Funcdata, header: BlockId) -> unlace_base::error::UnlaceRes
         .get(tail_op)
         .map(|o| o.get_addr().clone())
         .ok_or_else(|| UnlaceError::lowlevel("looprotate: addr"))?;
-    let flip = data
+    let (flip, fallthru_true) = data.obank().get(tail_op).map_or((false, false), |o| {
+        (o.is_boolean_flip(), o.is_fallthru_true())
+    });
+    let taken_at = data
         .obank()
         .get(tail_op)
-        .is_some_and(|o| o.is_boolean_flip());
+        .and_then(|o| o.get_in(0))
+        .and_then(|v| data.vbank().get(v))
+        .map(|v| v.get_addr().clone())
+        .ok_or_else(|| UnlaceError::lowlevel("looprotate: tail target"))?;
     let tail_slots: Vec<BlockId> = (0..2)
         .map(|i| data.bblocks_ref().block(l.tail).get_out(i))
         .collect();
@@ -695,7 +706,7 @@ fn rotate(data: &mut Funcdata, header: BlockId) -> unlace_base::error::UnlaceRes
     let mut map: BTreeMap<VarnodeId, VarnodeId> = back;
     let branch = data.new_op(2, at.clone());
     data.op_set_opcode_code(branch, OpCode::CPUI_CBRANCH);
-    let dest = data.new_code_ref(&at);
+    let dest = data.new_code_ref(&taken_at);
     data.op_set_input(branch, dest, 0)?;
     data.op_insert_end(branch, n);
     for op in ops {
@@ -737,12 +748,16 @@ fn rotate(data: &mut Funcdata, header: BlockId) -> unlace_base::error::UnlaceRes
             .ok_or_else(|| UnlaceError::lowlevel("looprotate: out"))?;
         map.insert(orig, out);
     }
-    let c = *map
-        .get(&cond)
-        .ok_or_else(|| UnlaceError::lowlevel("looprotate: cond copy"))?;
+    // A condition the loop does not compute (an invariant) needs no copy.
+    let c = map.get(&cond).copied().unwrap_or(cond);
     data.op_set_input(branch, c, 1)?;
-    if flip && let Some(o) = data.obank_mut().get_mut(branch) {
-        o.set_flag(crate::op::pcodeop_flags::boolean_flip);
+    if let Some(o) = data.obank_mut().get_mut(branch) {
+        if flip {
+            o.set_flag(crate::op::pcodeop_flags::boolean_flip);
+        }
+        if fallthru_true {
+            o.set_flag(crate::op::pcodeop_flags::fallthru_true);
+        }
     }
     if twin.is_some() {
         data.remove_unreachable_blocks(false, true)?;

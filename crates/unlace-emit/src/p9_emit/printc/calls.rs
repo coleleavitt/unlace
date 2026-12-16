@@ -711,11 +711,18 @@ impl PrintC {
             crate::printlanguage::SyntaxHighlight::type_color,
             op_key(op),
         ));
-        let args: Vec<crate::context::VarnodeId> = fd
+        let args: Vec<(i32, crate::context::VarnodeId)> = fd
             .obank()
             .get(fold.ctor_op)
-            .map(|c| (2..c.num_input()).filter_map(|i| c.get_in(i)).collect())
+            .map(|c| {
+                (2..c.num_input())
+                    .filter_map(|i| c.get_in(i).map(|vn| (i, vn)))
+                    .collect()
+            })
             .unwrap_or_default();
+        let ctor_proto = fd
+            .get_call_specs_index(fold.ctor_op)
+            .map(|index| fd.get_call_specs(index).proto());
         if args.is_empty() {
             self.push_atom(&Atom::syntax(
                 "",
@@ -727,8 +734,8 @@ impl PrintC {
         for _ in 1..args.len() {
             self.push_op(&tokens::COMMA, Some(op_key(op)));
         }
-        for vn in args {
-            self.push_vn_ir(fd, arch, vn, op);
+        for (slot, vn) in args {
+            self.push_call_argument_ir(fd, arch, vn, op, slot, ctor_proto);
         }
     }
 

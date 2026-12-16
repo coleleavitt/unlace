@@ -338,9 +338,10 @@ struct Written {
     /// size)`, and whether the write is a move.
     direct: Vec<(int4, u64, u64, bool)>,
     /// A store through a pointer was made (every stack write is one), and one
-    /// of them stored a moved value.
+    /// of them stored a value the instruction computed. Their destinations
+    /// are not resolved, so the stores are a move only when every one is.
     stores: bool,
-    stores_move: bool,
+    stores_computed: bool,
     /// The temporaries that hold a moved value.
     moved: BTreeSet<u64>,
     /// Where the instruction's last op branches, when it branches to an
@@ -381,7 +382,7 @@ impl Written {
     /// Whether the instruction's write of `home` is a move.
     fn moves(&self, home: &Home) -> bool {
         if home.space.get_type() == spacetype::IPTR_SPACEBASE {
-            return self.stores_move;
+            return self.stores && !self.stores_computed;
         }
         self.last(home).is_some_and(|moved| moved)
     }
@@ -436,7 +437,7 @@ impl PcodeEmit for Written {
             (OpCode::CPUI_INT_SUB, [value, by]) => zero(by) && self.is_moved(value),
             (OpCode::CPUI_STORE, [_, _, value]) => {
                 self.stores = true;
-                self.stores_move |= self.is_moved(value);
+                self.stores_computed |= !self.is_moved(value);
                 false
             }
             _ => false,
@@ -1103,4 +1104,63 @@ fn holds(block: &CoverBlock, order: uintm) -> bool {
         uindex: order,
         multiequal: false,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn space(tp: spacetype, name: &str, ind: i32) -> Rc<AddrSpace> {
+        Rc::new(AddrSpace::new(tp, name, false, 8, 1, ind, 0, 0, 0))
+    }
+
+    fn vn(space: &Rc<AddrSpace>, offset: u64) -> VarnodeData {
+        VarnodeData {
+            space: Some(Rc::clone(space)),
+            offset,
+            size: 8,
+        }
+    }
+
+    /// An instruction that stores one register unchanged and one value it
+    /// computed (`stp x0, tmp, [sp]` with `tmp = x1 + 1`): which stack slot
+    /// got which value is not resolved, so no stack home counts as moved.
+    #[test]
+    fn a_computed_store_beside_a_moved_one_is_not_a_move() {
+        let constant = space(spacetype::IPTR_CONSTANT, "const", 0);
+        let register = space(spacetype::IPTR_PROCESSOR, "register", 1);
+        let unique = space(spacetype::IPTR_INTERNAL, "unique", 2);
+        let stack = space(spacetype::IPTR_SPACEBASE, "stack", 3);
+        let addr = Address::new(Rc::clone(&register), 0);
+        let home = Home {
+            space: stack,
+            offset: 0x10,
+            size: 8,
+        };
+        let store = |w: &mut Written, value: VarnodeData| {
+            w.dump(
+                &addr,
+                OpCode::CPUI_STORE,
+                None,
+                &[vn(&constant, 0), vn(&unique, 0x100), value],
+            );
+        };
+
+        let mut moved_only = Written::default();
+        store(&mut moved_only, vn(&register, 0));
+        store(&mut moved_only, vn(&register, 8));
+        assert!(moved_only.moves(&home));
+
+        let mut mixed = Written::default();
+        mixed.dump(
+            &addr,
+            OpCode::CPUI_INT_ADD,
+            Some(&vn(&unique, 0x200)),
+            &[vn(&register, 8), vn(&constant, 1)],
+        );
+        store(&mut mixed, vn(&register, 0));
+        store(&mut mixed, vn(&unique, 0x200));
+        assert!(mixed.reaches(&home));
+        assert!(!mixed.moves(&home));
+    }
 }

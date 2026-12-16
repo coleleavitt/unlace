@@ -136,6 +136,13 @@ fn byte_pointer(ty: &Datatype) -> bool {
     }
 }
 
+/// Whether a `root` of type `ty` prints as a `char *` itself: a pointer to single bytes. Any
+/// other root (an integer, a pointer to a byte array or to `void`) is cast, so `strcmp`
+/// takes a character pointer and `root + at` steps bytes, not whole arrays.
+pub fn is_char_pointer(ty: &Datatype) -> bool {
+    ty.get_metatype() == type_metatype::TYPE_PTR && ty.get_ptr_to().is_some_and(|to| byte(&to))
+}
+
 /// The string compare `pieces` make together, if they are one (see the module comment).
 pub fn fold(pieces: &[Piece]) -> Option<Fold> {
     let first = pieces.first()?;
@@ -145,8 +152,15 @@ pub fn fold(pieces: &[Piece]) -> Option<Fold> {
         Base::Pointer { .. } => None,
     };
     let start = pieces.iter().map(|p| p.at).min()?;
-    let end = pieces.iter().map(|p| p.at + p.bytes.len() as u32).max()?;
+    let end = pieces
+        .iter()
+        .map(|p| p.at.checked_add(u32::try_from(p.bytes.len()).ok()?))
+        .collect::<Option<Vec<u32>>>()?
+        .into_iter()
+        .max()?;
+    let held: usize = pieces.iter().map(|p| p.bytes.len()).sum();
     if size.is_some_and(|size| end > size)
+        || (end - start) as usize > held
         || end - start < 2
         || pieces.iter().all(|p| p.bytes.len() < 2)
     {

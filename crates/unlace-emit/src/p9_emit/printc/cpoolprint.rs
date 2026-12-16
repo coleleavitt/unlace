@@ -118,10 +118,10 @@ impl PrintC {
                         let key = Some(op_key(op));
                         match self.out_lang {
                             OutLang::Java => self.push_op(&tokens::OBJECT_MEMBER, key),
-                            // C's member form, which a language flavour may change.
-                            OutLang::C => self.push_member_through_pointer(key),
-                            OutLang::Rust | OutLang::Go => {
-                                self.push_op(&tokens::POINTER_MEMBER, key);
+                            // The language's member form: `->` in C, `(*p).f` in Rust
+                            // and Go, which have no `->`.
+                            OutLang::C | OutLang::Rust | OutLang::Go => {
+                                self.push_member_through_pointer(key)
                             }
                         }
                         self.push_vn_ir(fd, arch, vn, op);

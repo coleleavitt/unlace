@@ -240,3 +240,49 @@ fn loadtime_gates_use_the_last_named_option() {
     assert_eq!(last_option_value(&options, "ifuncfpret"), Some("off"));
     assert_eq!(last_option_value(&options, "macho-arm64e"), Some("off"));
 }
+
+#[test]
+fn a_seedless_raw_image_keeps_pattern_discovery() {
+    let path = sparse_binary(64);
+    let binary = path.to_string_lossy().into_owned();
+    let raw = |extra: &[&str]| {
+        let mut argv = vec![
+            binary.clone(),
+            "--raw-image".to_string(),
+            "--target".into(),
+            "ARM:LE:32:v8".into(),
+            "--base".into(),
+            "0x1000".into(),
+        ];
+        argv.extend(extra.iter().map(|a| a.to_string()));
+        parse_args(&argv, "decompile-all")
+    };
+    let fast = raw(&["--mode", "fast"]).unwrap();
+    assert_eq!(
+        crate::loadtime::last_option_value(&fast.options, "funcstart_patterns"),
+        Some("on")
+    );
+    assert!(
+        raw(&[
+            "--option",
+            "funcstart_patterns",
+            "off",
+            "--option",
+            "funcstart_patterns",
+            "on"
+        ])
+        .is_ok()
+    );
+    assert!(
+        raw(&[
+            "--option",
+            "funcstart_patterns",
+            "on",
+            "--option",
+            "funcstart_patterns",
+            "off"
+        ])
+        .is_err()
+    );
+    let _ = std::fs::remove_file(path);
+}

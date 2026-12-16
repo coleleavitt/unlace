@@ -180,3 +180,14 @@ fn a_table_in_code_loaded_at_zero_stores_its_entries() {
     let open = open_function_entries(&file, &bytes, &entries);
     assert_eq!(open.into_iter().collect::<Vec<_>>(), vec![0x10, 0x20]);
 }
+
+#[test]
+fn a_rescan_reads_the_object_view_the_graph_was_built_from() {
+    let missing = "/nonexistent/unlace-raw-image.bin";
+    let view = b"\x7fELF synthesized";
+    assert_eq!(
+        rescan_bytes(Some(view), missing, SlicePref::default()).unwrap(),
+        view
+    );
+    assert!(rescan_bytes(None, missing, SlicePref::default()).is_err());
+}

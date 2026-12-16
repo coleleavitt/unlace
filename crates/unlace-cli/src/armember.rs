@@ -232,17 +232,26 @@ fn bundle_members<'a>(bundle: &'a Bundle<'a>) -> Vec<Member<'a>> {
     out
 }
 
-/// Spell the K-th member storing a repeated name `NAME#K`.
+/// Spell the K-th member storing a repeated name `NAME#K`, skipping a K whose spelling is
+/// another member's stored name, so every selector names one member.
 fn number_repeats(out: &mut [Member<'_>]) {
     let mut total: BTreeMap<String, usize> = BTreeMap::new();
     for m in out.iter() {
         *total.entry(m.stored.clone()).or_default() += 1;
     }
+    let mut taken: std::collections::BTreeSet<String> =
+        out.iter().map(|m| m.stored.clone()).collect();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for m in out.iter_mut().filter(|m| total[&m.stored] > 1) {
         let k = seen.entry(m.stored.clone()).or_default();
-        *k += 1;
-        m.name = format!("{}#{k}", m.stored);
+        let name = loop {
+            *k += 1;
+            let name = format!("{}#{k}", m.stored);
+            if taken.insert(name.clone()) {
+                break name;
+            }
+        };
+        m.name = name;
     }
 }
 
@@ -562,3 +571,6 @@ pub(crate) fn resolve(sub: &str, argv: &mut Vec<String>) -> Result<Resolved, Str
     argv[at] = staged.to_string_lossy().into_owned();
     Ok(Resolved::Run(Some(dir)))
 }
+
+#[cfg(test)]
+mod tests;

@@ -180,12 +180,10 @@ jobs:
       - name: spec anchors and phase-folder ownership (tools/check_spec.py)
         run: python3 tools/check_spec.py
 
-      # The RE-friction loop's regression corpus (docs/re-pipeline.md). Every gap the loop
-      # closes leaves the acceptance probe that proved the fix in tests/cli/; running them
-      # here is what stops a closed need from silently re-opening. Needs no dataset -- every
-      # case targets an in-repo fixture -- and an empty corpus passes.
+      # The CLI regression probes in tests/cli/: each pins the fixed behaviour of one
+      # `unlace` invocation. Needs no dataset -- every case targets an in-repo fixture.
       - name: tests/cli probes
-        run: PYTHONPATH=$PWD python3 -m scripts.repipe.clitests
+        run: PYTHONPATH=$PWD python3 -m scripts.clitests
 
       - name: unlace catalog --check
         run: ./target/release/unlace catalog --check
@@ -200,12 +198,12 @@ jobs:
       # other gate passes cleanly: a stale hard-coded settable count only fails
       # whichever cargo test happens to assert it, and a duplicate ElementId fails
       # nothing at all -- three separate ones (4110, 4122, 4132) reached main before
-      # this step existed, the last created by two concurrent builders in one round
+      # this step existed, the last created by two concurrent branches
       # each grepping for "the next free id" and getting the same answer. Two options
       # sharing an id compare EQUAL (ElementId's PartialEq is an id comparison), so
       # the first code that dispatches on one takes the wrong branch silently.
       - name: shared counters and ElementId uniqueness
-        run: PYTHONPATH=$PWD python3 -m scripts.repipe.counters --check
+        run: PYTHONPATH=$PWD python3 -m scripts.counters --check
 
       # `catalog --check` above proves options.md documents the same option SET;
       # this proves it is the generator's exact bytes. That is the assertion in

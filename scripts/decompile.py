@@ -1,14 +1,8 @@
-"""Thin library shim: ``decompile(binary, target, ...)`` for the pipeline.
+"""Thin library shim: ``decompile(binary, target, ...)`` for Python tooling.
 
-The **user-facing CLI** that used to live here was ported to the Rust ``unlace``
-binary (``unlace decompile <binary> <func> ...``); see ``crates/unlace-cli``.
-The Rust binary is the one project paradigm now.
-
-What remains here is **only the library function** the still-Python feature
-pipeline (``scripts/pipeline/``) imports as
-``from .. import decompile as kdecompile`` and calls as ``kdecompile.decompile(...)``
-/ ``kdecompile.DecompileError``. If the pipeline is itself ported to Rust later,
-this shim can go.
+The user-facing CLI is the Rust ``unlace`` binary (``unlace decompile <binary> <func> ...``);
+see ``crates/unlace-cli``. What remains here is only the library function ``scripts/timeit.py``
+imports as ``from . import decompile as kdecompile``.
 
 It drives the (Rust) ``decomp_dbg`` console binary as a subprocess, feeding it the
 same command language the datatests use and capturing the decompiled C via
@@ -72,7 +66,7 @@ def decompile(
 ):
     """Decompile ``target`` (a function name or address) in ``binary`` to C source.
 
-    The library entry point the pipeline depends on; see the module docstring.
+    The library entry point; see the module docstring.
     Returns the decompiled C as a string (or ``(c, regions)`` with ``regions=True``).
     """
     binary = os.path.abspath(str(binary))

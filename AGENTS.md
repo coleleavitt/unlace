@@ -86,7 +86,7 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   you won't fix, reply in its thread with the reason. Re-fetch right before merging, so a
   finding posted during your pass is not missed. Then merge.
 - When the user asks you to merge a PR, do the review-comment pass above, then squash-merge;
-  don't wait for CI. The unattended pipelines (`open_pr.sh --merge`) still wait for checks.
+  don't wait for CI.
 - Don't review or rebase-fix a PR labelled `needs rebase`; that's the author's job.
 - Keep RAM under 90% during builds; if it climbs, kill the job and ask. No Windows-only work.
 
@@ -114,7 +114,6 @@ suite, so you are the nextest gate (or add the `full-ci` label).
 | `docs/multilang.md` | Rust/Go/Swift source-language support. |
 | `docs/difffuzz.md` | Differential fuzzing of the lifter against Unicorn. |
 | `docs/quality-harness.md` | DWARF ground-truth scoring and option A/B. |
-| `docs/improvement-pipeline.md`, `docs/re-pipeline.md` | The autonomous improvement and RE-friction loops. |
 | `docs/ghidra-integration.md`, `docs/web-integration.md` | The front-ends. |
 | `docs/missing-ghidra-analyses.md` | Analyzer gap vs Ghidra. |
 | `docs/sleigh-from-isa-specs.md` | Generating SLEIGH from Sail specs. |

@@ -205,7 +205,7 @@ fn a_malformed_directive_is_rejected_naming_itself() {
 /// the declared name, so a declaration that renames the function parked its
 /// signature on a fresh symbol and the selected function kept its recovered
 /// one, exiting 0 with nothing on stderr
-/// (`docs/re-needs/text-output-silently-ignores.md`).
+/// (`tests/cli/text-output-silently-ignores.json`).
 #[test]
 fn a_prototype_that_renames_the_function_still_names_its_target() {
     let d = one("prototype sub_1400055e0 void * sha256(void *out,void *input)");
@@ -414,7 +414,7 @@ fn only_a_readonly_range_implies_read_only_propagation() {
 /// cross-function console spelling and moves to the program slot.  Before
 /// this the qualifier was dropped and `param callee::0 ECX char *maze`
 /// retyped the CALLER
-/// (`docs/re-needs/qualified-parameter-assertions-modify.md`).
+/// (`tests/cli/qualified-parameter-assertions-modify.json`).
 #[test]
 fn bytes_takes_an_address_and_hex_or_a_file() {
     assert_eq!(

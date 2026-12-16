@@ -10,7 +10,7 @@
 //!
 //! That is normally invisible, because a compiler puts no code there. A hand-
 //! built or packed image can, and one does: the witness for
-//! `docs/re-needs/pe-header-entry-mapped.md` declares `AddressOfEntryPoint`
+//! `tests/cli/pe-header-entry-mapped.json` declares `AddressOfEntryPoint`
 //! `0x154`, which is the byte immediately after its two-entry section table, so
 //! the declared entry lived in the header page. Every unlace surface answered
 //! "address 0x400154 is not mapped in this input" — including `decompile
@@ -23,7 +23,7 @@
 //! the header page the region is marked CODE
 //! ([`declared_entry_in_header`]): no scan guessed that, the image named the
 //! address the OS jumps to, and treating it as data is what left the witness for
-//! `docs/re-needs/whole-binary-decompilation-treats.md` reporting zero functions
+//! `tests/cli/whole-binary-decompilation-treats.json` reporting zero functions
 //! from `unlace decompile-all`.
 
 use object::FileKind;
@@ -79,7 +79,7 @@ pub(crate) fn header_entry(file: &object::File, bytes: &[u8]) -> Option<u64> {
 /// `AddressOfEntryPoint` is the one address a PE names as code without any help
 /// from a section flag, and a packer that lays its stub in the slack after the
 /// section table names one in here: the witness for
-/// `docs/re-needs/whole-binary-decompilation-treats.md` declares `0x154`, the
+/// `tests/cli/whole-binary-decompilation-treats.json` declares `0x154`, the
 /// byte immediately after its two-entry table. Mapping those bytes as data left
 /// whole-binary decompilation reporting zero functions on an image whose entry
 /// `unlace decompile --addr 0x400154` renders in full.

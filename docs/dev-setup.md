@@ -157,7 +157,7 @@ cargo build -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli
 cargo test -p unlace-harness --test parity               # datatests + stages vs their baselines
 python3 tools/check_spec.py                              # docs/spec anchors, phase-folder ownership
 PYTHONPATH=. python3 -m unittest discover -s scripts/tests -p 'test_*.py'   # Python tooling, test layout, layering
-PYTHONPATH=. python3 -m scripts.repipe.clitests          # tests/cli acceptance probes
+PYTHONPATH=. python3 -m scripts.clitests                 # tests/cli regression probes
 target/debug/unlace catalog --check                      # option catalog vs docs/options.md
 python3 scripts/check_determinism.py                     # no new unordered-map iteration (lint)
 python3 scripts/check_determinism.py --run target/debug/unlace   # same input, same output (run)
@@ -257,7 +257,7 @@ tools/hooks/unlace-ci-gates.sh [fast|parity|full]   # default parity
 
 - `fast`: rustfmt, ignored fixtures, `scripts/check_test_layout.py`, the determinism lint.
 - `parity` adds: the Python tooling tests, build, specs, lint, the parity target,
-  `tools/check_spec.py`, the CLI probes, `unlace catalog --check`, the determinism run, the repipe counters,
+  `tools/check_spec.py`, the CLI probes, `unlace catalog --check`, the determinism run, the shared counters (`scripts/counters.py`),
   `docs/options.md` freshness and unlace-ghidra. A full pass records the
   tree hash in `$CARGO_TARGET_DIR/.ci-gates-pass`.
 - `full` adds the workspace suite under nextest (slow; CI runs it on every push to main).
@@ -279,7 +279,7 @@ full three-configuration run stays in the nightly.
 | `tidy` | `cargo fmt --all --check`, the Python tooling tests (`scripts/check_test_layout.py`, `scripts/check_layers.py`, `scripts/check_determinism.py`, `scripts/tests`), actionlint with shellcheck over `.github/workflows` | about 1 min |
 | `clippy` | `cargo clippy --release ... -- -D warnings` on unlace-cli, unlace-base and unlace-num (the rest of the workspace is not clippy-clean yet) | about 2 min |
 | `semantic-gcc` | `tools/semantic/run.py --config x86_64-gcc --opt O0,O2 --baseline tools/semantic/baseline.toml`: each case compiled and run against its reference, failing only on a row that passed in the baseline and no longer does | about 4 min (mostly the release build) |
-| `parity gates` | release build, `cargo test --release -p unlace-harness --test parity`, `tools/check_spec.py`, the `tests/cli` probes, `unlace catalog --check`, the determinism run, the repipe counters, `docs/options.md` freshness, the unlace-ghidra harness, and the web tests when `UNLACE_WEB` is `true` | about 10 min |
+| `parity gates` | release build, `cargo test --release -p unlace-harness --test parity`, `tools/check_spec.py`, the `tests/cli` probes, `unlace catalog --check`, the determinism run, the shared counters (`scripts/counters.py`), `docs/options.md` freshness, the unlace-ghidra harness, and the web tests when `UNLACE_WEB` is `true` | about 10 min |
 | `workspace suite (build)` | builds every workspace test binary into a cargo-nextest archive (`cargo nextest archive`) | about 12 min |
 | `cargo workspace suite (1/3..3/3)` | three jobs, each running a third of the archive (`--partition count:N/3`) under the nextest profile `ci` (`.config/nextest.toml`), which leaves out only the parity gates (the `parity gates` job runs them). Both suite jobs are skipped on a PR from a branch of this repository unless it has the `full-ci` label | a few min each |
 

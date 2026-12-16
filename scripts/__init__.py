@@ -1,8 +1,8 @@
 """scripts -- Python helpers for the Rust unlace decompiler.
 
-The user-facing CLI is the Rust `unlace` binary; what remains here is the still-Python
-feature pipeline (``scripts/pipeline/``) and the thin ``decompile`` library shim it
-depends on. Run from the repo root (``python -m scripts.pipeline.<mod>``).
+The user-facing CLI is the Rust `unlace` binary; what remains here is repo tooling (gate
+checks, the tests/cli probe runner, the quality harness) and the thin ``decompile`` library
+shim. Run from the repo root (``python -m scripts.<mod>``).
 
 Public API (lazily imported):
     from scripts import decompile, DecompileError, FunctionNotFound, LoadError

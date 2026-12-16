@@ -1,4 +1,4 @@
-//! Declared function boundaries end-to-end — `docs/re-needs/no-cli-function-boundary-override.md`.
+//! Declared function boundaries end-to-end — `tests/cli/no-cli-function-boundary-override.json`.
 //!
 //! Every function boundary unlace knows is one it DERIVED: discovery finds the
 //! entries and the extent is the address-contiguous clip `[entry, next_entry)`
@@ -34,7 +34,7 @@ const PAST_THE_END: &str = "sub_1393";
 
 /// The second function in the fixture, whose `JZ 0x1098` at `0x1081` lets a
 /// declared end land exactly on a conditional branch's target
-/// (`docs/re-needs/explicit-function-boundary-aborts.md`).
+/// (`tests/cli/explicit-function-boundary-aborts.json`).
 const BRANCH_ENTRY: u64 = 0x1070;
 /// An end the `JZ` targets — the cut edge.
 const BRANCH_END: u64 = 0x1098;

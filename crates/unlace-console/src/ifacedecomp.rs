@@ -1043,7 +1043,7 @@ fn parse_storage_and_type(
 /// selected function with its recovered one.  Here `<func>` says which function
 /// the signature describes, which is what the in-process surface
 /// (`assertions::apply_prototype`) already did — the two surfaces disagreed
-/// about the same directive (`docs/re-needs/text-output-silently-ignores.md`).
+/// about the same directive (`tests/cli/text-output-silently-ignores.json`).
 ///
 /// `<func>` is a name or an entry address
 /// ([`crate::assertions::resolve_proto_target`]); the pieces are parked through
@@ -1912,7 +1912,7 @@ decomp_command!(
         // decompile.  Without it a caller has no way to say what a CALLEE takes,
         // and the qualifier the `--assert` grammar documents was dropped on the
         // way here, so the directive silently retyped the caller instead
-        // (`docs/re-needs/qualified-parameter-assertions-modify.md`).
+        // (`tests/cli/qualified-parameter-assertions-modify.json`).
         if peek_qualifier(s).is_some() {
             let tok = s.read_token();
             let (func, index_tok) = split_qualifier(&tok).expect("peek_qualifier saw a qualifier");
@@ -4750,7 +4750,7 @@ decomp_command!(
     /// The statement a static loader cannot derive.  A stage-1 unpacker's output
     /// exists only once that stage has run, so an agent that has recovered the
     /// plaintext otherwise has to patch a copy of the executable outside unlace and
-    /// re-load it (`docs/re-needs/byte-overlay-assertion-recovered.md`).  The
+    /// re-load it (`tests/cli/byte-overlay-assertion-recovered.json`).  The
     /// overlay lives in the load image, so nothing is written to disk, and it
     /// must be stated before `read symbols` — every later read of those addresses
     /// serves it, and no read is taken twice.

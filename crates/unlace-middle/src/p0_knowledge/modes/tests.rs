@@ -407,7 +407,7 @@ fn aggressive_carries_every_default_off_option() {
         // slices / 10,748 functions move none onto perfect `type_match`, 2 up
         // and 4 down, aggregate -0.57. Nearly all of the earlier +4.93 was the
         // skip-the-first-character idiom, which is indistinguishable from a
-        // struct field. The preset run of `PYTHONPATH=. python3 -m scripts.repipe.clitests` also moves six probes
+        // struct field. The preset run of `PYTHONPATH=. python3 -m scripts.clitests` also moves six probes
         // that pin the pointer spelling `protoorder` and `ptrfromuse` produce.
         "charptr",
         // (unlace `fieldtype`) Declare a synthesized field some access holds as

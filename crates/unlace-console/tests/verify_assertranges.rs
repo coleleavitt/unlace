@@ -1,4 +1,4 @@
-//! The `--assert` range directives end-to-end — `docs/re-needs/no-cli-data-code-override.md`.
+//! The `--assert` range directives end-to-end — `tests/cli/no-cli-data-code-override.json`.
 //!
 //! `readonly` and `volatile` work in the console, `global add`/`global remove`
 //! were `engine_unavailable` stubs, and none of the four was reachable from the

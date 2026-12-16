@@ -1,4 +1,4 @@
-//! `--assert bytes` end-to-end — `docs/re-needs/byte-overlay-assertion-recovered.md`.
+//! `--assert bytes` end-to-end — `tests/cli/byte-overlay-assertion-recovered.json`.
 //!
 //! A packer's plaintext exists only after the packer has run, so it is a fact no
 //! loader can derive and the only one an agent working a self-modifying binary

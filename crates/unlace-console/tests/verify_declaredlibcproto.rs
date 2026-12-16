@@ -1,5 +1,5 @@
 //! A declared function name answers out of the built-in libc signature tables —
-//! `docs/re-needs/both-argument-recovery-options.md`.
+//! `tests/cli/both-argument-recovery-options.json`.
 //!
 //! `libproto` and `libcsigs` match a name the IMAGE carries: its FUNC symbols, its
 //! imports. A stripped, statically linked target has neither, so the only evidence

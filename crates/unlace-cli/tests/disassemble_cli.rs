@@ -602,7 +602,7 @@ fn the_derived_cap_never_bounds_an_explicit_request() {
 
 /// The need this view closes: an agent inspecting the encoded globals at a data
 /// address got instructions back and left unlace for `xxd`
-/// (`docs/re-needs/cli-mode-read-raw.md`). Now the span comes back as one
+/// (`tests/cli/cli-mode-read-raw.json`). Now the span comes back as one
 /// contiguous hex string, per-row bytes, and an ASCII gutter — and `auto` picks
 /// it without being asked, because `.rodata` is not an instruction stream.
 #[test]

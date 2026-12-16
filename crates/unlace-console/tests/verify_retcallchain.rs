@@ -1,5 +1,5 @@
 //! The RET-call chain a `flow <addr> call` override extends along —
-//! `docs/re-needs/flow-call-override-retain.md`.
+//! `tests/cli/flow-call-override-retain.json`.
 //!
 //! A `push <continuation>; push <target>; ret` run is a call written without a
 //! `call` instruction, and a body built out of them is one such `ret` per

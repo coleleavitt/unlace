@@ -2869,7 +2869,7 @@ arms, nesting unchanged) and the headers carry 539 structures instead of 500.
 **The default is `locals`.** Flipping it moves no datatest assertion
 (675/675) and no stage assertion of another feature (1306/1306; the only new
 keys are `tests/stages/structsynth-locals.toml`'s, whose first pass pins
-`param`), and `PYTHONPATH=. python3 -m scripts.repipe.clitests` is 221/221. The 444-slice typesweep is 1,472
+`param`), and `PYTHONPATH=. python3 -m scripts.clitests` is 221/221. The 444-slice typesweep is 1,472
 perfect in both arms (aggregate 3,773.19) with no function better or worse and
 no function's scored variable count changed. Of its 65,377 scored decisions
 708 differ only in `struct_N` numbering and 95 change type: each is a -O0 stack

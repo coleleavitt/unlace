@@ -33,10 +33,10 @@ decompiler (Apache-2.0, see `LICENSE`/`NOTICE`) and has its own defaults now.
 | `crates/unlace` | The in-process embedding API (`Decompiler`: load, declare bounds, decompile). |
 | `crates/unlace-sleigh`, `-slacomp` | SLEIGH runtime and compiler. |
 | `crates/unlace-cli`, `-console`, `-project`, `-idb` | The `unlace` binary, `decomp_dbg`, the SQLite project file, the IDA database reader. |
-| `crates/unlace-lumina`, `-plugin` | The IDA Lumina protocol (client and server), the out-of-tree analysis plugin SDK. |
+| `crates/unlace-lumina` | The IDA Lumina protocol (client and server). |
 | `crates/unlace-ghidra`, `-wasm`, `integrations/` | Ghidra and browser front-ends. |
 | `crates/unlace-harness` | Datatest runner and parity gates (`tests/parity.rs`). |
-| `crates/unlace-stagefile`, `-testkit`, `-fuzz`, `-lift-diff` | TOML stage-test parser, shared test paths, whole-pipeline fuzz harness, the lift-differential self-test. |
+| `crates/unlace-stagefile`, `-testkit`, `-fuzz` | TOML stage-test parser, shared test paths, whole-pipeline fuzz harness. |
 | `crates/unlace-decomp-dylib` | Dev only: the decompiler and analysis crates as one dylib so front ends relink fast. |
 | `tests/datatests/`, `tests/stages/`, `tests/golden/` | XML corpus (675 assertions vs `docs/baseline.json`), TOML stage tests, golden vectors. |
 | `specs/Ghidra/Processors/` | SLEIGH sources, compiled on first use into `$XDG_CACHE_HOME/unlace/sla`. Nothing to build by hand. |

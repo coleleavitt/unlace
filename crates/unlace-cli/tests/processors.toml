@@ -97,9 +97,10 @@ arcv2_list_sum = """
 arcompact_return = """
 e07ee078
 """
-# ARCompact (LE): mul64_s r0,r1 (0x782c, the 16-bit form ARCv2 reuses as mpy_s); j_s [blink]
+# ARCompact (LE): mul64_s r0,r1 (0x782c, the 16-bit form ARCv2 reuses as mpy_s); mov r0,r57
+# (the product's low word); j_s [blink]
 arcompact_mul64_s = """
-2c78e07e
+2c780a20400ee07e
 """
 r32c = """
 f260df9f9f9f9f9f9f9f9f9f9f9f9f9ffa40bbedfff220df9f9f9f9f9f9f9f9f
@@ -4105,7 +4106,7 @@ forbid = ["halt_baddata"]
 [[family.function]]
 test = "arcompact_mul64_s_decodes"
 address = "0x0"
-expect = ["return;"]
+expect = ["return a0 * a1;"]
 
 # C-SKY ET_REL (EM_CSKY, ABIv2) routes to CSKY:LE:32:v2 (#776); bsr32 calls take PCREL_IMM26BY2.
 [[family]]
@@ -4829,7 +4830,7 @@ forbid = ["halt_baddata", "dat_8002"]
 [[family.function]]
 test = "k78_callt_reads_table_entry"
 address = "0x0"
-expect = ["(*dat_40)();"]
+expect = ["(*dat_40)();\n}"]
 
 # The C166 address fixups have static bodies: an offset below 0x200 is a segment-0 address,
 # a larger one goes through DPP paging.

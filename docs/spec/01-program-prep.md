@@ -463,7 +463,8 @@ Further machines are routed the same way:
   `EM_MICROBLAZE` (189, and the old 0xbaab) in the header's byte order and ELF class.
 
 A PE with machine `0x0EBC` (EFI Byte Code), which `object` has no architecture for, loads as
-`EBC:LE:64:default` (`loadimage_object.rs (language_id_for)`).
+`EBC:LE:64:default` when it is PE32+ and `EBC:LE:32:default` when it is PE32
+(`loadimage_object.rs (language_id_for)`).
 
 (unlace) TI compilers (cl2000 and its siblings) emit every branch target inside a function as a
 `$C$L<n>` symbol typed `STT_FUNC`, local, size 0. The ELF symbol-table inventory skips these

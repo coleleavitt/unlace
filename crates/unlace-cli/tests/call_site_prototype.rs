@@ -33,7 +33,7 @@ fn a_stated_call_has_exactly_its_stated_arguments() {
         before.contains("(unsigned long)(a0 + 1)); // jump-as-call"),
         "{before}"
     );
-    for surface in [&["decompile", "report"][..], &["decompile-all"][..]] {
+    for surface in [&["decompile", "report"][..], &["decomp_all"][..]] {
         let (out, err, code) = decompile(
             surface,
             &[
@@ -54,7 +54,7 @@ fn a_stated_call_has_exactly_its_stated_arguments() {
 /// what types the target, so the call is still one C can make.
 #[test]
 fn a_stated_call_through_an_untyped_slot_stays_callable() {
-    for surface in [&["decompile", "report"][..], &["decompile-all"][..]] {
+    for surface in [&["decompile", "report"][..], &["decomp_all"][..]] {
         let (out, err, code) = decompile(
             surface,
             &["callproto report::0x13b0 void f(char *, char *, int, int)"],
@@ -71,7 +71,7 @@ fn a_stated_call_through_an_untyped_slot_stays_callable() {
 /// says it was not.
 #[test]
 fn a_restated_call_keeps_the_later_prototype() {
-    for surface in [&["decompile", "report"][..], &["decompile-all"][..]] {
+    for surface in [&["decompile", "report"][..], &["decomp_all"][..]] {
         let (out, err, code) = decompile(
             surface,
             &[
@@ -100,7 +100,7 @@ fn a_restated_call_keeps_the_later_prototype() {
 /// refused by name rather than read as a syntax error or ignored.
 #[test]
 fn a_named_calling_convention_is_rejected() {
-    for surface in [&["decompile", "report"][..], &["decompile-all"][..]] {
+    for surface in [&["decompile", "report"][..], &["decomp_all"][..]] {
         let (_, err, _) = decompile(
             surface,
             &["callproto 0x13b0 void MSABI f(char *, char *, int, int)"],
@@ -115,7 +115,7 @@ fn a_named_calling_convention_is_rejected() {
 /// A variadic declaration types the target too: its fixed parameters and `...`.
 #[test]
 fn a_stated_variadic_call_stays_callable() {
-    for surface in [&["decompile", "report"][..], &["decompile-all"][..]] {
+    for surface in [&["decompile", "report"][..], &["decomp_all"][..]] {
         let (out, err, code) =
             decompile(surface, &["callproto report::0x13b0 void f(char *, ...)"]);
         assert_eq!(code, 0, "{surface:?}: {err}");
@@ -131,7 +131,7 @@ fn a_stated_variadic_call_stays_callable() {
 #[test]
 fn the_default_convention_under_an_alias_is_accepted() {
     let decl = "callproto sub_140001000::0x140001024 void *__cdecl f(void *, unsigned long, void *, void *, unsigned int, unsigned int *)";
-    for surface in [&["decompile", "sub_140001000"][..], &["decompile-all"][..]] {
+    for surface in [&["decompile", "sub_140001000"][..], &["decomp_all"][..]] {
         let (_, err, code) = decompile_in(
             "importcall_pe_x86_64.exe",
             surface,
@@ -160,7 +160,7 @@ fn a_placed_parameter_is_read_from_its_storage() {
 
 #[test]
 fn an_address_that_is_not_a_call_is_rejected() {
-    for surface in [&["decompile", "report"][..], &["decompile-all"][..]] {
+    for surface in [&["decompile", "report"][..], &["decomp_all"][..]] {
         let (out, err, code) =
             decompile(surface, &[SLOT, "callproto report::0x1395 void f(char *)"]);
         assert_eq!(code, 0, "{surface:?}: {err}");

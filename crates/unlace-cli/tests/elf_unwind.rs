@@ -136,7 +136,7 @@ fn fde_only_entries_keep_their_emitted_body() {
         let path = common::scratch_file("elf-fde-only", "elf");
         std::fs::write(&path, bytes).unwrap();
         let (out, err, status) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             path.to_str().unwrap(),
             "--json",
             "--mode",

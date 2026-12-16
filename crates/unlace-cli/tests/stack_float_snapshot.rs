@@ -58,7 +58,7 @@ fn decompile_all(image: &Path, stackviews: bool) -> serde_json::Value {
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command
         .args([
-            "decompile-all",
+            "decomp_all",
             image.to_str().unwrap(),
             "--functions",
             FUNCTIONS,

@@ -9,7 +9,7 @@ const FUNCTIONS: [&str; 12] = [
 
 fn emitted(fixture: &str, option: &str) -> String {
     let (output, error, status) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &common::fixture(fixture),
         "--json",
         "--functions",

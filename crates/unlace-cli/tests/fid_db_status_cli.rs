@@ -197,7 +197,7 @@ fn every_document_that_reports_a_run_carries_the_status() {
     let doc: Value = serde_json::from_slice(&decompiled.stdout).unwrap();
     assert_eq!(only_report(&doc)["status"], "incompatible");
     assert_eq!(doc["functions"][0]["name"], "sub_401020");
-    let all = unlace(Some(&db), &["decompile-all", &binary(), "--json"]);
+    let all = unlace(Some(&db), &["decomp_all", &binary(), "--json"]);
     assert_eq!(
         only_report(&serde_json::from_slice(&all.stdout).unwrap())["status"],
         "incompatible"

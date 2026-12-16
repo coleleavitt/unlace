@@ -219,7 +219,7 @@ wherever both have semantics. The shipped `riscv.zb.sinc` keeps `orc.b` opaque: 
 agree with QEMU on every vector, 0 differ and 5 lift to user operations.
 
 **Decompilation.** Two test images were decompiled with
-`unlace decompile-all --sleighpath`, once with each spec:
+`unlace decomp_all --sleighpath`, once with each spec:
 
 - a musl subset (string, ctype, stdlib, search, prng and the math files that
   load) built with `zig cc -mcpu=generic_rv64+...+zba+zbb+zbs+zbc+zicond+zbkb
@@ -227,7 +227,7 @@ agree with QEMU on every vector, 0 differ and 5 lift to user operations.
 - 29 small functions written to hit each instruction.
 
 On musl, 273 of 301 function bodies are identical. Neither spec produced an
-error, a bad instruction or an unstructured goto, and decompile-all took
+error, a bad instruction or an unstructured goto, and decomp_all took
 2.1–2.4 s with either spec. The remaining differences come from the select
 shape of `min`, `max` and `czero`. The hand-written spec writes rd twice;
 the generated one writes it once through a temporary. Each shape reads better

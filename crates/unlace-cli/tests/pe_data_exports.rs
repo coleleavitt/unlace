@@ -71,7 +71,7 @@ __declspec(dllexport) void write_byte(void) { exported_bytes[0] = 7; }
     );
     let declaration = format!("data 0x{data:x} unsigned char exported_bytes[16]");
     let (_, stderr, status) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         binary.to_str().unwrap(),
         "--addr",
         &format!("0x{code:x}"),

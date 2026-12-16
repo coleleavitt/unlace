@@ -234,7 +234,7 @@ uint4 consume(const struct RGB *rgb) {
     for enabled in [false, true] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
         command
-            .arg("decompile-all")
+            .arg("decomp_all")
             .arg(&image)
             .args(["--addr", &format!("0x{build_address:x}"), "--jobs", "1"])
             .args([

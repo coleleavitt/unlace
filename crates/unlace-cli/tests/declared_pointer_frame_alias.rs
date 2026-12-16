@@ -57,7 +57,7 @@ fn declared_pointer_writes_are_accepted_under_a_restored_frame_base() {
     );
     let specs = common::repo_root().join("specs");
     let (_, error, status) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--functions",
         "sample",

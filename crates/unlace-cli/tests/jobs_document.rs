@@ -12,7 +12,7 @@ fn a_worker_ships_the_token_map_the_tree_and_the_storage() {
         .to_owned();
     let document = |jobs: &str| {
         let (stdout, stderr, code) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &sample,
             "--json",
             "--tokens",
@@ -50,7 +50,7 @@ fn the_token_map_and_tree_follow_the_structsynth_names() {
         .to_owned();
     let document = |jobs: &str| {
         let (stdout, stderr, code) = run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &binary,
             "--json",
             "--tokens",

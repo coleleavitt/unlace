@@ -50,7 +50,7 @@ fn decompile(binary: &std::path::Path) -> String {
             .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into()),
     );
     cmd.env("UNLACE_SPECS", common::repo_root().join("specs"));
-    cmd.arg("decompile-all").arg(binary).args([
+    cmd.arg("decomp_all").arg(binary).args([
         "--mode",
         "reliable",
         "--assert-strict",
@@ -137,7 +137,7 @@ fn decompile_imported_kind(binary: &std::path::Path, floating: bool) -> String {
             .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into()),
     )
     .env("UNLACE_SPECS", common::repo_root().join("specs"))
-    .arg("decompile-all")
+    .arg("decomp_all")
     .arg(binary)
     .args([
         "--addr",

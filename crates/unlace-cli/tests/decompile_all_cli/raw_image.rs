@@ -61,7 +61,7 @@ fn raw_image_supported_surfaces_share_seed_and_base_semantics() {
     assert!(stdout.contains("\"name\": \"func_"), "{stdout}");
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--raw-image",
         "--target",
@@ -101,7 +101,7 @@ fn raw_image_supported_surfaces_share_seed_and_base_semantics() {
     assert!(stdout.contains("return 7;"), "{stdout}");
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--raw-image",
         "--target",
@@ -189,7 +189,7 @@ fn raw_image_discovers_called_functions_beyond_its_seeds() {
 
     // `--entry` seeds without selecting, so the whole inventory is decompiled.
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--json",
         "--raw-image",
@@ -215,7 +215,7 @@ fn raw_image_discovers_called_functions_beyond_its_seeds() {
         "the default spoke on a raw image:\n{stderr}"
     );
     let (named, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--json",
         "--raw-image",
@@ -243,7 +243,7 @@ fn raw_image_discovers_called_functions_beyond_its_seeds() {
 
     // `--addr` still narrows a raw run to the addresses named.
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--json",
         "--raw-image",
@@ -311,7 +311,7 @@ fn raw_image_decompile_scales_word_addressed_selector() {
     assert!(stdout.contains("0x101\tsub_101"), "{stdout}");
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--raw-image",
         "--target",
@@ -383,7 +383,7 @@ fn raw_image_decompile_scales_word_addressed_selector() {
     );
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--raw-image",
         "--target",
@@ -415,7 +415,7 @@ fn raw_decompile_all_preserves_byte_addressed_data_coordinates() {
     );
 
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--raw-image",
         "--target",
@@ -738,7 +738,7 @@ fn raw_image_rejects_missing_metadata_and_object_only_surfaces() {
 
     for args in [
         vec![
-            "decompile-all",
+            "decomp_all",
             &binary,
             "--raw-image",
             "--target",

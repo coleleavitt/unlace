@@ -24,7 +24,7 @@ fn boolean_conversions_preserve_narrowing_and_single_call_evaluation() {
     let bodies = |language: &str| {
         let mut command = Command::new(&unlace);
         command.args([
-            "decompile-all",
+            "decomp_all",
             &common::fixture("rust_integer_conversions_x86_64"),
             "--functions",
             names,

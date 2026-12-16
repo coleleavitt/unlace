@@ -565,7 +565,7 @@ pub fn emit_catalog_markdown() -> String {
     );
     out.push_str(
         "Set any option per run: `unlace decompile <bin> <fn> --option <name> <value>` \
-         (repeatable), `unlace decompile-all <bin> --option <name> <value>`, or the \
+         (repeatable), `unlace project analyze <bin> --option <name> <value>`, or the \
          console `option <name> <value>`. Defaults are the shipped values; what a \
          default does is described in its row below. The algorithms behind these \
          options are described in `docs/spec/`.\n\n",

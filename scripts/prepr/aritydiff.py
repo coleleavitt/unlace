@@ -3,7 +3,7 @@
     python -m scripts.prepr.aritydiff BASE_UNLACE HEAD_UNLACE [--corpus msvc32] [BINARY ...]
         [--option NAME VALUE] [--verbose] [--json] [--max-fn-seconds N]
 
-Both builds run `unlace decompile-all --json` over every binary. In each function
+Both builds run the whole-binary engine (`decomp_all --json`, or `decompile-all` on an older build) over every binary. In each function
 whose printed code differs, the calls are matched by callee and order, and each
 argument count that changed is reported. The run fails (exit status 1) when any
 call loses an argument, when a function stops decompiling, or when a binary
@@ -16,6 +16,7 @@ measured before it ships.
 """
 import argparse
 import collections
+import functools
 import json
 import re
 import subprocess
@@ -116,7 +117,7 @@ class BinaryReport:
 
 
 def functions(output: str) -> dict[str, dict]:
-    """The `decompile-all --json` records, keyed by entry address."""
+    """The whole-binary `--json` records, keyed by entry address."""
     return {f["address_hex"]: f for f in json.loads(output).get("functions", [])}
 
 
@@ -158,13 +159,22 @@ def compare(binary: str, before: dict[str, dict], after: dict[str, dict]) -> Bin
     return report
 
 
+@functools.lru_cache(maxsize=None)
+def engine_subcommand(unlace: str) -> str:
+    """The whole-binary engine of this build: `decomp_all`, or `decompile-all` on a build
+    from before `project analyze` replaced it (a baseline arm is often one)."""
+    probe = subprocess.run([unlace, "decomp_all", "--help"], capture_output=True)
+    return "decomp_all" if probe.returncode == 0 else "decompile-all"
+
+
 def decompile(unlace: str, binary: Path, options: list[str], max_fn_seconds: int) -> dict[str, dict]:
     result = subprocess.run(
-        [unlace, "decompile-all", str(binary), "--json", "--max-fn-seconds", str(max_fn_seconds), *options],
+        [unlace, engine_subcommand(unlace), str(binary), "--json", "--max-fn-seconds",
+         str(max_fn_seconds), *options],
         capture_output=True, text=True, errors="replace",
     )
     if result.returncode != 0 or not result.stdout.strip():
-        raise RuntimeError(f"{unlace} decompile-all {binary} failed: {result.stderr.strip()[:400]}")
+        raise RuntimeError(f"{unlace} {engine_subcommand(unlace)} {binary} failed: {result.stderr.strip()[:400]}")
     return functions(result.stdout)
 
 

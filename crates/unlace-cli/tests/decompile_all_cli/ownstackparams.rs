@@ -40,7 +40,7 @@ fn a_stack_argument_past_unread_registers_is_a_parameter() {
             String::from_utf8_lossy(&built.stderr)
         );
         let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+            run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         let pick = callrettype_functions(&stdout, &["pick"]);
         assert!(

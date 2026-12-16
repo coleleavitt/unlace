@@ -13,7 +13,7 @@ fn watchdog_stops_heritage_guard_placement() {
     let start = Instant::now();
     let (stdout, stderr, _) = run_unlace_with_timeout(
         &[
-            "decompile-all",
+            "decomp_all",
             bin.to_str().unwrap(),
             "--functions",
             "big",
@@ -59,7 +59,7 @@ fn watchdog_stops_region_structuring_and_the_batch_continues() {
     let start = Instant::now();
     let result = run_unlace_with_timeout(
         &[
-            "decompile-all",
+            "decomp_all",
             path.to_str().unwrap(),
             "--raw-image",
             "--target",
@@ -126,7 +126,7 @@ fn memory_limit_stops_one_function_and_the_batch_continues() {
     for jobs in ["1", "2"] {
         let (stdout, stderr, ok) = run_unlace_with_timeout(
             &[
-                "decompile-all",
+                "decomp_all",
                 bin,
                 "--json",
                 "--max-fn-seconds",
@@ -191,7 +191,7 @@ fn ordinary_functions_never_trip_the_memory_limit() {
     let bin = fauxware();
     let sp = specs();
     let base = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--max-fn-seconds",
@@ -278,7 +278,7 @@ fn the_memory_limit_defaults_to_the_cgroup_cap() {
         std::fs::write(leaf.join("memory.max"), "1073741824\n").unwrap();
         std::fs::write(leaf.join("memory.current"), format!("{current}\n")).unwrap();
         let env = [("UNLACE_CGROUP_ROOT", root.path().to_str().unwrap())];
-        let mut args = vec!["decompile-all", bin, "--json", "--sleighpath", &sp];
+        let mut args = vec!["decomp_all", bin, "--json", "--sleighpath", &sp];
         if !extra.contains(&"--max-fn-seconds") {
             args.extend_from_slice(&["--max-fn-seconds", "0"]);
         }
@@ -335,7 +335,7 @@ fn decompile_all_converges_on_past_pathological_function() {
     let bin = hang_repro();
     let res = run_unlace_with_timeout(
         &[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--addr",
             "0x1bd04",
@@ -397,7 +397,7 @@ fn decompile_all_watchdog_quiet_on_healthy_function() {
     // milliseconds on a release build; the default 120s budget applies.
     let res = run_unlace_with_timeout(
         &[
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--addr",
             "0x5020",

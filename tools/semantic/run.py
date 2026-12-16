@@ -254,7 +254,7 @@ def run_case(args, cfg_name, opt, case):
     # the functions under test recovered, and a double constant main loads into a GPR
     # for a call stays an integer. Name the default so the suite gets the whole-program
     # behaviour; a --option on the command line comes after it and still wins.
-    cmd = args.wrap + [args.unlace, "decompile-all", str(orig),
+    cmd = args.wrap + [args.unlace, "decomp_all", str(orig),
                        "--functions", ",".join(funcs + ["main"]), "--sleighpath", args.sleighpath,
                        "--option", "protoorder", "cycles"]
     for name, value in args.option:

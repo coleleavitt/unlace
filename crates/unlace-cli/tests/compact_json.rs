@@ -123,7 +123,7 @@ fn decompile_and_decompile_all_answer_with_one_compact_document() {
     let (single, code) = json(&["decompile", &bin, "main", "--json", "--omit", ALL]);
     assert_eq!(code, 0);
     let (batch, code) = json(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "main",
@@ -138,7 +138,7 @@ fn decompile_and_decompile_all_answer_with_one_compact_document() {
 
     let (single, _) = json(&["decompile", &bin, "main", "--json", "--no-vars"]);
     let (batch, _) = json(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "main",
@@ -182,7 +182,7 @@ fn record_selection_is_refused_without_json_or_with_an_unknown_key() {
     for args in [
         vec!["decompile", bin.as_str(), "main", "--omit", "types"],
         vec!["decompile", bin.as_str(), "main", "--no-vars"],
-        vec!["decompile-all", bin.as_str(), "--omit", "types"],
+        vec!["decomp_all", bin.as_str(), "--omit", "types"],
         vec![
             "decompile",
             bin.as_str(),
@@ -191,7 +191,7 @@ fn record_selection_is_refused_without_json_or_with_an_unknown_key() {
             "--omit",
             "lines",
         ],
-        vec!["decompile-all", bin.as_str(), "--json", "--omit", ""],
+        vec!["decomp_all", bin.as_str(), "--json", "--omit", ""],
         vec!["functions", bin.as_str(), "--json", "--omit", "types"],
     ] {
         let (stdout, stderr, code) = common::run_unlace(&args);
@@ -273,7 +273,7 @@ fn omitted_aliases_leave_the_name_address_and_code() {
     assert_eq!(record(&all)["code"], full_record["code"]);
 
     let (batch, code) = json(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         &alias,

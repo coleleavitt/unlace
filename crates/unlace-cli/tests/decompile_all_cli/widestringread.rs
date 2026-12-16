@@ -41,7 +41,7 @@ fn a_read_wider_than_its_string_symbol_reads_the_symbols_storage() {
         String::from_utf8_lossy(&built.stderr)
     );
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         exe.to_str().unwrap(),
         "--sleighpath",
         &specs(),

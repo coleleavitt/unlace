@@ -250,7 +250,7 @@ fn demangled_veneers() -> String {
     std::fs::write(&path, image).unwrap();
     let specs = common::repo_root().join("specs");
     let (stdout, stderr, code) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         path.to_str().unwrap(),
         "--sleighpath",
         specs.to_str().unwrap(),

@@ -37,7 +37,7 @@ fn printed_integer_conversions_match_native_rounding() {
     process::required_output(&mut Command::new(&native));
     let specs = common::repo_root().join("specs");
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         native.to_str().unwrap(),
         "--functions",
         "rounded32,narrowed64,widened16,exact32,trunc_after_narrow",

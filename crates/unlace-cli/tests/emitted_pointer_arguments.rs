@@ -53,7 +53,7 @@ fn object(funcs: &[Func]) -> PathBuf {
 
 fn decompile(input: &Path, extra: &[&str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .args(["decompile-all", input.to_str().unwrap()])
+        .args(["decomp_all", input.to_str().unwrap()])
         .args(extra)
         .output()
         .unwrap();

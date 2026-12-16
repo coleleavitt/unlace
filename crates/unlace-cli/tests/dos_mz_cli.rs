@@ -200,7 +200,7 @@ fn a_dos_executable_loads_at_its_entry_with_relocated_far_calls() {
 
     for args in [
         vec!["decompile", exe, "sub_10020"],
-        vec!["decompile-all", exe, "--addr", "0x10020"],
+        vec!["decomp_all", exe, "--addr", "0x10020"],
     ] {
         let out = unlace(&args);
         let text = String::from_utf8_lossy(&out.stdout);
@@ -259,7 +259,7 @@ fn a_near_call_wraps_inside_the_entry_code_segment() {
         "the linear sum is not the target: {listing}"
     );
 
-    let out = unlace(&["decompile-all", exe, "--addr", "0x11000"]);
+    let out = unlace(&["decomp_all", exe, "--addr", "0x11000"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),
@@ -291,7 +291,7 @@ fn a_relocated_far_call_states_its_segment_and_a_far_pointer_load_does_not() {
         "the call wrapped in segment 0x1000: {listing}"
     );
 
-    let out = unlace(&["decompile-all", exe, "--addr", "0x1ba00"]);
+    let out = unlace(&["decomp_all", exe, "--addr", "0x1ba00"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),

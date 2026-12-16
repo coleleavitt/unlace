@@ -13,7 +13,7 @@ Round {{ROUND}} · challenge `{{HEXID}}` · time budget **{{TIME_BUDGET}} minute
   use it, not any other path, so your work is measured). Start with:
   ```
   unlace functions ./target/{{TARGET}} --json
-  unlace decompile-all ./target/{{TARGET}} --json
+  unlace project analyze ./target/{{TARGET}} --json
   unlace decompile ./target/{{TARGET}} <name-or-0xaddr> [--addr]
   unlace catalog --json          # every decision you can flip
   unlace decompile ./target/{{TARGET}} <fn> --option NAME VALUE

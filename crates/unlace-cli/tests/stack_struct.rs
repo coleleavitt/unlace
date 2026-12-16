@@ -250,7 +250,7 @@ fn wide_pieces_print_as_c() {
         assert!(code.contains(want), "missing `{want}`:\n{code}");
     }
     let pair = common::fixture("zerofillfwd_a64.o");
-    let (pair_code, stderr, status) = common::run_unlace(&["decompile-all", &pair]);
+    let (pair_code, stderr, status) = common::run_unlace(&["decomp_all", &pair]);
     assert_eq!(status, 0, "{stderr}");
     assert!(
         pair_code.contains("return *(unsigned __int128 *)v1;"),

@@ -80,7 +80,7 @@ def main():
         name = image['file']
         if not (name.startswith('flow-mips32r2-') and name.endswith('ssp-stripped.so')): continue
         directory = out / name; directory.mkdir(exist_ok=True)
-        doc = json.loads(run([args.unlace, 'decompile-all', ROOT / name, '--json', '--sleighpath', args.specs]))
+        doc = json.loads(run([args.unlace, 'decomp_all', ROOT / name, '--json', '--sleighpath', args.specs]))
         function = next(f for f in doc['functions'] if f['address'] == image['symbols']['duplicate']['address'])
         assert not function['error'], function
         body = function['code']; recovered = function['name']

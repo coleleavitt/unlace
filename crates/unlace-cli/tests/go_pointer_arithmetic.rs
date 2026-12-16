@@ -28,7 +28,7 @@ fn pointer_byte_arithmetic_survives_go_checkptr_at_both_native_widths() {
                 .arg(&fixture),
         );
         let mut command = Command::new(&unlace);
-        command.args(["decompile-all"]).arg(&fixture).args([
+        command.args(["decomp_all"]).arg(&fixture).args([
             "--language",
             "go",
             "--json",

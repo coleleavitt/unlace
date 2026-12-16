@@ -42,7 +42,7 @@ Rejected alternatives, for the record:
 - **A shim process wrapping unlace's existing CLI.** The protocol is not
   request/response: the native side issues **callback queries mid-decompile**
   (per-instruction p-code, symbols at an address, bytes, types — §4) that a
-  `unlace decompile-all` wrapper cannot answer; and the response is not C text but a
+  `unlace decomp_all` wrapper cannot answer; and the response is not C text but a
   typed dual-document (`HighFunction` + token markup with cross-referenced ids, §6)
   over live program state. There is no shim-shaped solution.
 

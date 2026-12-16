@@ -16,7 +16,7 @@ fn boolean_loop_expressions_preserve_values_calls_and_stores() {
     let bodies = |language: &str| {
         let mut command = Command::new(&unlace);
         command.args([
-            "decompile-all",
+            "decomp_all",
             &common::fixture("rust_boolean_expressions_x86_64"),
             "--functions",
             "loop_xor,loop_and,loop_or,loop_eager,loop_and_call,loop_or_call,loop_store",

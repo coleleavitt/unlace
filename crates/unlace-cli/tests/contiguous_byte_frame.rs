@@ -26,7 +26,7 @@ fn emitted_frame(mutable: bool, options: &[&str]) -> String {
     .unwrap();
     let directive = format!("@{}", assertions.display());
     let mut args = vec![
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--raw-image",
         "--base",

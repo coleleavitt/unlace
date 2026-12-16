@@ -14,7 +14,7 @@ fn query_functions(enabled: bool, directives: &[String], no_vars: bool, function
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command
         .args([
-            "decompile-all",
+            "decomp_all",
             &fixture,
             "--functions",
             functions,
@@ -60,7 +60,7 @@ fn dwarf_query(jobs: &str, enabled: bool, no_vars: bool, directives: &[String]) 
     let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
     command
         .args([
-            "decompile-all",
+            "decomp_all",
             &fixture,
             "--functions",
             "main,take_nest",

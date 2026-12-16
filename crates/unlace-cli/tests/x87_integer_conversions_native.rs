@@ -29,7 +29,7 @@ fn truncating_control_words_become_c_conversions() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut decompile = Command::new(env!("CARGO_BIN_EXE_unlace"));
     decompile
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&binary)
         .arg("--sleighpath")
         .arg(root.join("specs"))

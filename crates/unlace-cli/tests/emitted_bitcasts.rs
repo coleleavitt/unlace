@@ -118,7 +118,7 @@ fn storage_transfers_preserve_float_bits_and_numeric_conversions_keep_their_valu
             std::fs::write(&input, obj.write().unwrap()).unwrap();
             let mut cmd = Command::new(env!("CARGO_BIN_EXE_unlace"));
             cmd.args([
-                "decompile-all",
+                "decomp_all",
                 input.to_str().unwrap(),
                 "--functions",
                 "bits32,unbits32,bits64,unbits64,numeric32,trunc32",
@@ -263,7 +263,7 @@ fn floating_fields_are_reinterpreted_before_integer_truncation() {
         .join("../unlace-analysis/tests/fixtures/ftol_i386.obj");
     let decomp = Command::new(env!("CARGO_BIN_EXE_unlace"))
         .args([
-            "decompile-all",
+            "decomp_all",
             input.to_str().unwrap(),
             "--functions",
             "ftol_conv",

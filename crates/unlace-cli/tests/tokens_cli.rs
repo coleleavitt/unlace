@@ -22,7 +22,7 @@ fn path(fixture: &str) -> String {
 fn document(fixture: &str, extra: &[&str]) -> Value {
     let binary = path(fixture);
     let specs = path("specs");
-    let mut args = vec!["decompile-all", &binary, "--json", "--sleighpath", &specs];
+    let mut args = vec!["decomp_all", &binary, "--json", "--sleighpath", &specs];
     args.extend(extra);
     let (stdout, stderr, status) = common::run_unlace(&args);
     assert_eq!(status, 0, "{fixture} {extra:?}: {stderr}");

@@ -7,7 +7,7 @@ use crate::common;
 
 fn decompile_all(extra: &[&str]) -> String {
     let fixture = common::fixture("uefi_diskio_x64.efi");
-    let mut args = vec!["decompile-all", fixture.as_str()];
+    let mut args = vec!["decomp_all", fixture.as_str()];
     args.extend_from_slice(extra);
     let (out, err, code) = common::run_unlace(&args);
     assert_eq!(code, 0, "{err}");

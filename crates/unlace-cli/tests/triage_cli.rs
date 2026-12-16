@@ -338,7 +338,7 @@ fn summary_orients_without_emitting_the_inventory() {
 #[test]
 fn decompile_all_narrows_the_run_not_the_output() {
     let (out, err, code) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &fauxware(),
         "--json",
         "--reachable-from",
@@ -357,7 +357,7 @@ fn decompile_all_narrows_the_run_not_the_output() {
     assert!(out.contains("\"name\": \"authenticate\""), "{out}");
     assert!(!out.contains("\"name\": \"_start\""), "{out}");
 
-    let (whole, _, code) = run_unlace(&["decompile-all", &fauxware(), "--json"]);
+    let (whole, _, code) = run_unlace(&["decomp_all", &fauxware(), "--json"]);
     assert_eq!(code, 0);
     assert!(
         out.len() * 2 < whole.len(),
@@ -373,7 +373,7 @@ fn decompile_all_narrows_the_run_not_the_output() {
     );
 
     let (filtered, _, code) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &fauxware(),
         "--json",
         "--filter",

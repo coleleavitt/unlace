@@ -52,7 +52,7 @@ fn prepare(cc: &str, level: &str, dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
 fn decompile(binary: &Path, functions: &str) -> String {
     let specs = common::repo_root().join("specs");
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         binary.to_str().unwrap(),
         "--functions",
         functions,

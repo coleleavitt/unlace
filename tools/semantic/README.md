@@ -9,7 +9,7 @@ program is run with the original and with the decompiled function on the same fi
 
 | Path | What it is |
 |---|---|
-| `cases/*.c` | One small program per construct: loops, calls and arguments, globals and aliasing, structs, arrays, switches, signed/unsigned and width conversions, floats, tail calls, noreturn, varargs. Each `main` calls the functions under test on fixed inputs and prints every result and side effect. |
+| `cases/*.c` | One small program per construct (41): loops (including -O2 shapes and break/continue), calls and the ABI (many and mixed arguments, structs by value, out parameters, function pointers, recursion), globals, statics and aliasing, structs, unions, bitfields and packed layouts, arrays (1-D and 2-D), strings, linked lists, search and sort, switches (dense, sparse, fallthrough), signed/unsigned, char and width conversions, 64-bit and constant division, bit tricks, saturation, fixed point, floats and float conversions, checksums, a state machine, tail calls, noreturn, varargs. Each `main` calls the functions under test on fixed inputs and prints every result and side effect. |
 | `cases/case.h` | `T` marks a function under test (`weak, noinline`), `P` prints one value. |
 | `vector.h` | The Intel vector types the emitted C names (`__m128i`, `__m256d`, ...) and the `ZEXT1632`, `ZEXT1664`, `ZEXT3264` widths. Included first, ahead of `orig.h` and `shim.h`. |
 | `shim.h` | The p-code helper spellings unlace prints (`CONCATxy`, `SUBxy`, `ZEXTxy`, `SEXTxy`, `CARRYn`, `SCARRYn`, `SBORROWn`, `NAN`, `POPCOUNT`, `builtin_memcpy`, ...). Everything else comes from the header unlace writes for the run. |

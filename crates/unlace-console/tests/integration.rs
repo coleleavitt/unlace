@@ -30,6 +30,9 @@ mod verify_cortexmdevice;
 #[path = "verify_esp_object_view.rs"]
 mod verify_esp_object_view;
 
+#[path = "verify_esprom_rechip.rs"]
+mod verify_esprom_rechip;
+
 #[path = "verify_language_database.rs"]
 mod verify_language_database;
 #[path = "verify_memoryspecs.rs"]

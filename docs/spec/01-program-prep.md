@@ -15914,8 +15914,13 @@ every ROM function of the chip is a function symbol at its address, with the
 call fixup and the libc prototype its name selects, so the call renders as
 `memcpy(dst,src,n)`; every ROM data symbol is a named untyped global unless a
 symbol already covers the address; and every peripheral register range of the
-chip's map that the image does not load into is volatile, so a register poll
-keeps its read. A ROM function is a symbol only: it has no bytes in the input,
+chip's map is volatile except the parts a loaded segment covers (on the ESP32
+the RTC fast memory lies inside the peripheral span, and an RTC segment is
+memory while the UART and GPIO registers around it stay volatile), so a
+register poll keeps its read. The chip is applied once per loaded file: a
+later analysis commit (`read symbols`) under another chip, or `off`, is
+refused with a message to load the file again, rather than leaving the first
+chip's names and ranges beside the second's. A ROM function is a symbol only: it has no bytes in the input,
 so it is not in the function inventory and nothing decompiles it. `auto` uses
 the chip the image header names (an image without the extended header is an
 ESP8266) and names no chip on any other input, which is what keeps the option

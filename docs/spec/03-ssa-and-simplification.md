@@ -4534,7 +4534,8 @@ bind, a `COPY` relocation's object, any relocation unlace does not apply); and
 the surroundings of every data address the program *holds* instead of
 dereferencing on the spot (moved to a register or stack slot, stored, used in
 arithmetic with an unknown result, or found in a pointer-sized word of loaded
-data). A held address inside a named object marks that object. Outside every
+data at any byte offset). A held address inside a named object marks that
+object, however many smaller objects start between the two. Outside every
 named object it marks the 256 bytes after it that no named object claims. A
 named object wider than 8 bytes that ends at the address or starts within a
 pointer width after it is marked too, for an end pointer and a biased base.
@@ -4544,7 +4545,8 @@ over a global asks, and the function is then decompiled again; it costs about
 0.65 s per MiB of code. Nothing is unmarked when a function exceeded the
 walk's instruction limit, when the image cannot list its loader slots (a
 relocatable object, unread relocation tables, a Mach-O without chained
-fixups), or on a processor the walk does not model. The step is opt-in because
+fixups), when an initialized data section could not be read (over 256 MiB or
+a failed load), or on a processor the walk does not model. The step is opt-in because
 the scan cannot see a store through a pointer it did not connect to the
 global, code it did not reach, or another module writing the global by name;
 a fold made on it is a statement about the code the scan saw.

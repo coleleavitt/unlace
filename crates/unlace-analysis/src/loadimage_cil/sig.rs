@@ -127,7 +127,8 @@ impl Reader<'_> {
             0x13 => CilType::Var(self.uint()?),
             0x14 => {
                 let elem = boxed(self)?;
-                let rank = self.uint()?;
+                // The runtime's limit (`MAX_RANK`); a larger rank is malformed.
+                let rank = self.uint().filter(|r| (1..=32).contains(r))?;
                 for _ in 0..self.uint()? {
                     self.uint()?;
                 }
@@ -322,3 +323,6 @@ pub fn type_ref_name(md: &Metadata, rid: u32) -> String {
     parts.reverse();
     parts.join(".")
 }
+
+#[cfg(test)]
+mod tests;

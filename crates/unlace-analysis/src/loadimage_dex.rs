@@ -137,9 +137,9 @@ fn bad_odex(what: &str) -> UnlaceError {
 }
 
 /// The DEX files of a VDEX's DEX section: one per checksum, each starting
-/// 4-byte aligned after the previous one's `file_size`. A compact DEX file's
-/// data may lie in a section shared after the last file, so each runs to the
-/// section's end.
+/// 4-byte aligned after the previous one's `file_size`. A standard DEX file is
+/// its own `file_size` bytes; a compact DEX file's data may lie in a section
+/// shared after the last file, so it runs to the section's end.
 fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
     let bad = |what: &str| UnlaceError::lowlevel(format!("malformed VDEX: {what}"));
     let version = bytes.get(4..7).unwrap_or_default();
@@ -171,7 +171,9 @@ fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
         .checked_add(size)
         .filter(|&e| e <= bytes.len())
         .ok_or_else(|| bad("DEX section past the end"))?;
-    let mut files = Vec::with_capacity(count);
+    // Each file is at least a 0x70-byte header, so the section bounds how
+    // many there can be whatever the checksum count says.
+    let mut files = Vec::with_capacity(count.min((end - start) / 0x70));
     let mut at = start;
     for _ in 0..count {
         let file_size = le32(bytes, at + 0x20).ok_or_else(|| bad("truncated DEX header"))? as usize;
@@ -181,7 +183,12 @@ fn vdex_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
         if !is_dex(&bytes[at..]) {
             return Err(bad("DEX section entry without a DEX magic"));
         }
-        files.push(bytes[at..end].to_vec());
+        let file_end = if unlace_decomp::dex::format::is_compact_dex(&bytes[at..]) {
+            end
+        } else {
+            at + file_size
+        };
+        files.push(bytes[at..file_end].to_vec());
         at = (at + file_size + 3) & !3;
     }
     Ok(files)
@@ -267,9 +274,16 @@ fn dex_number(name: &str) -> Option<u32> {
 /// The zip central directory's `classes*.dex` entries, in load order.
 fn apk_dex_names(bytes: &[u8]) -> UnlaceResult<Vec<(u32, ZipEntry)>> {
     let floor = bytes.len().saturating_sub(22 + 0xffff);
-    let eocd = (floor..=bytes.len().saturating_sub(22))
-        .rev()
-        .find(|&at| le32(bytes, at) == Some(0x0605_4b50))
+    let candidates = || {
+        (floor..=bytes.len().saturating_sub(22))
+            .rev()
+            .filter(|&at| le32(bytes, at) == Some(0x0605_4b50))
+    };
+    // A signature inside the archive comment is not the record: the record's
+    // comment length reaches exactly to the end of the file.
+    let eocd = candidates()
+        .find(|&at| le16(bytes, at + 20).is_some_and(|n| at + 22 + n as usize == bytes.len()))
+        .or_else(|| candidates().next())
         .ok_or_else(|| bad_zip("no end of central directory"))?;
     let count = le16(bytes, eocd + 10).ok_or_else(|| bad_zip("truncated directory"))?;
     let mut at = le32(bytes, eocd + 16).ok_or_else(|| bad_zip("truncated directory"))? as usize;
@@ -328,7 +342,12 @@ pub fn apk_dex_files(bytes: &[u8]) -> UnlaceResult<Vec<Vec<u8>>> {
             0 => data.to_vec(),
             8 => {
                 let mut out = Vec::with_capacity(entry.size);
-                std::io::Read::read_to_end(&mut flate2::read::DeflateDecoder::new(data), &mut out)
+                // One byte past the stated size is enough to tell it is wrong.
+                let mut inflater = std::io::Read::take(
+                    flate2::read::DeflateDecoder::new(data),
+                    entry.size as u64 + 1,
+                );
+                std::io::Read::read_to_end(&mut inflater, &mut out)
                     .map_err(|e| bad_zip(&format!("{}: {e}", entry.name)))?;
                 out
             }
@@ -580,6 +599,34 @@ mod tests {
     fn a_vdex_entry_without_a_dex_magic_is_refused() {
         assert!(load_dex_models(vdex(b"027", &hello())).is_ok());
         assert!(load_dex_models(vdex(b"027", &[0u8; 0x80])).is_err());
+    }
+
+    #[test]
+    fn each_standard_dex_of_a_vdex_is_its_own_file_size() {
+        let hello = hello();
+        let mut section = hello.clone();
+        section.resize(hello.len().next_multiple_of(4), 0);
+        section.extend_from_slice(&hello);
+        let mut bytes = vdex(b"027", &section);
+        bytes[20..24].copy_from_slice(&8u32.to_le_bytes());
+        bytes[28..32].copy_from_slice(&44u32.to_le_bytes());
+        bytes.splice(40..40, [0u8; 4]);
+        let models = load_dex_models(bytes).unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].file.bytes().len(), hello.len());
+    }
+
+    #[test]
+    fn a_zip_comment_holding_the_record_signature_does_not_hide_the_directory() {
+        let mut apk = zip(&[("classes.dex", 0, hello())]);
+        let mut fake = b"PK\x05\x06\0\0\0\0".to_vec();
+        fake.extend_from_slice(&900u16.to_le_bytes());
+        fake.extend_from_slice(&[0; 12]);
+        let len = apk.len();
+        apk[len - 2..].copy_from_slice(&(fake.len() as u16 + 2).to_le_bytes());
+        apk.extend_from_slice(&fake);
+        apk.extend_from_slice(b"xx");
+        assert_eq!(load_dex_models(apk).unwrap().len(), 1);
     }
 
     #[test]

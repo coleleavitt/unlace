@@ -311,7 +311,9 @@ fn swift_metadata(file: &object::File, signed: &SignedImage) -> Vec<(u64, u64, u
             continue;
         }
         let start = point - address_point;
-        let end = start + size;
+        let Some(end) = start.checked_add(size) else {
+            continue;
+        };
         if end > va {
             out.push((point, start, end));
         }

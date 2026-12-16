@@ -167,7 +167,7 @@ type Reader<'a> = gimli::EndianSlice<'a, gimli::RunTimeEndian>;
 /// fallback (`.debug_info`→`__debug_info`) purely as a belt-and-suspenders guard
 /// for any `object` version whose auto-mapping misses an id — it is a no-op when
 /// the primary lookup already hit. `None` => the format has no such section.
-fn dwarf_section_data(file: &object::File, id: gimli::SectionId) -> Option<Vec<u8>> {
+pub(crate) fn dwarf_section_data(file: &object::File, id: gimli::SectionId) -> Option<Vec<u8>> {
     if let Some(sec) = file.section_by_name(id.name()) {
         return sec.uncompressed_data().map(|d| d.into_owned()).ok();
     }

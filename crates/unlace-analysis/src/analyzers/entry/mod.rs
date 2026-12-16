@@ -385,7 +385,7 @@ pub fn full_pattern_starts_with_mode(file: &object::File) -> Vec<(u64, Option<u3
 
     let mut cand: Vec<(u64, Option<u32>)> = Vec::new();
     for (addr, _hi, data) in &execs {
-        for hit in set.scan_hits(*addr, data) {
+        for hit in set.scan_hits(*addr, data, weak_ok) {
             if hit.weak && (!weak_ok || fdeinterior::is_interior(&bodies, hit.vma)) {
                 continue;
             }

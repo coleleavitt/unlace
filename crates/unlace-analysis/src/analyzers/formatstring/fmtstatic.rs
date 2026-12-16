@@ -385,6 +385,12 @@ pub(super) fn written_width(
     let hi = off.wrapping_add(u64::from(size));
     let mut width = None;
     for vma in backward_block(listing, call_site) {
+        // A call clobbers the register, as `fold` takes it: what the block
+        // wrote before it says nothing about the value at the site.
+        if listing.instruction_at(vma).is_some_and(|i| i.flow.is_call) {
+            width = None;
+            continue;
+        }
         let lifted = lift(ctx, vma, lifts)?;
         for (opc, out, ins) in &lifted.ops {
             let Some((s, o, sz)) = out.as_ref().and_then(key_of) else {

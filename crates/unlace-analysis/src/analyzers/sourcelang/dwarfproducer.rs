@@ -3,17 +3,9 @@
 //! `.comment` was stripped but whose debug info was kept.
 
 use super::Compiler;
-use object::{Object, ObjectSection};
+use object::Object;
 
 const UNITS: usize = 16;
-
-fn section<'a>(file: &'a object::File<'a>, name: &str) -> &'a [u8] {
-    let macho = format!("__{}", name.trim_start_matches('.'));
-    file.section_by_name(name)
-        .or_else(|| file.section_by_name(&macho))
-        .and_then(|s| s.data().ok())
-        .unwrap_or(&[])
-}
 
 /// The compiler the debug info names, if any unit says.
 pub fn dwarf_compiler(file: &object::File) -> Option<Compiler> {
@@ -22,10 +14,12 @@ pub fn dwarf_compiler(file: &object::File) -> Option<Compiler> {
     } else {
         gimli::RunTimeEndian::Big
     };
-    let dwarf = gimli::Dwarf::load(|id| -> Result<_, gimli::Error> {
-        Ok(gimli::EndianSlice::new(section(file, id.name()), endian))
+    // The DWARF pass's reader: compressed sections are inflated.
+    let sections = gimli::DwarfSections::load(|id| -> Result<Vec<u8>, gimli::Error> {
+        Ok(crate::analyzers::dwarf::dwarf_section_data(file, id).unwrap_or_default())
     })
     .ok()?;
+    let dwarf = sections.borrow(|s| gimli::EndianSlice::new(s, endian));
     let mut units = dwarf.units();
     let mut verdict = None;
     for _ in 0..UNITS {

@@ -90,9 +90,19 @@ fn block_type(types: &dyn TypeFactory, block: &Block) -> Option<Rc<Datatype>> {
     }
     let size = i32::try_from(block.extent()).ok()?;
     if let Some(existing) = types.find_by_name(block.type_name).ok()? {
+        // A held struct of this name is reused only when it has a field of
+        // the table's width at every register's offset: another layout would
+        // name the wrong members.
+        let offsets: Vec<(i32, i32)> = (0..existing.num_depend())
+            .filter_map(|i| existing.get_field(i))
+            .map(|f| (f.offset, f.field_type.get_size()))
+            .collect();
         let same = existing.get_metatype() == type_metatype::TYPE_STRUCT
             && !existing.is_incomplete()
-            && existing.get_size() == size;
+            && existing.get_size() == size
+            && block.fields.iter().all(|&(_, off, size, count)| {
+                offsets.contains(&(off as i32, i32::from(size) * count as i32))
+            });
         return same.then_some(existing);
     }
     let mut fields = Vec::with_capacity(block.fields.len());

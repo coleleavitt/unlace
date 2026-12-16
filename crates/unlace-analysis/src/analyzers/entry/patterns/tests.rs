@@ -23,7 +23,7 @@ fn aarch64_possiblefuncstart_pairs_are_weak_hits() {
     let data = [
         0xc0, 0x03, 0x5f, 0xd6, 0xfd, 0x7b, 0xbf, 0xa9, 0xfd, 0x03, 0x00, 0x91,
     ];
-    let hits = set.scan_hits(0x1000, &data);
+    let hits = set.scan_hits(0x1000, &data, true);
     assert_eq!(
         hits,
         vec![Hit {
@@ -35,6 +35,21 @@ fn aarch64_possiblefuncstart_pairs_are_weak_hits() {
     assert!(
         set.scan(0x1000, &data).is_empty(),
         "a weak hit is not a strong start"
+    );
+    assert!(set.scan_hits(0x1000, &data, false).is_empty());
+}
+
+/// A big-endian ARM language id never takes the little-endian ARM patterns:
+/// it gets the big-endian set (whose vendored pairs all need `validcode`, so
+/// it is empty and there is no byte scan).
+#[test]
+fn big_endian_arm_languages_take_the_be_patterns() {
+    let le = for_language("ARM:LE:32:v7").unwrap();
+    let be = for_language("ARM:BE:32:v7");
+    assert!(be.is_none_or(|be| !std::ptr::eq(be, le)));
+    assert_eq!(
+        be.map(|s| s as *const _),
+        for_arch(object::Architecture::Arm, false).map(|s| s as *const _)
     );
 }
 

@@ -2405,6 +2405,7 @@ pub fn run_addrtable(
     if let Some(view) = &view {
         crate::loader::relocrebase::retain_in_image(&mut out, view);
     }
+    out.sanitize_names(symbolnamechars_mode());
     out
 }
 

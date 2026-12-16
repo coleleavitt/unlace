@@ -266,7 +266,7 @@ fn main_claim(file: &object::File, bytes: &[u8]) -> Option<(u64, Source)> {
 /// an `ET_DYN` that is a PIE executable (it carries a program interpreter or
 /// declares `DF_1_PIE`)? A plain `ET_DYN` shared object is not, so a `.so` that
 /// happens to export `main` is left alone.
-fn is_executable(file: &object::File, bytes: &[u8]) -> bool {
+pub(crate) fn is_executable(file: &object::File, bytes: &[u8]) -> bool {
     match file.kind() {
         object::ObjectKind::Executable => true,
         // A PIE executable is an `ET_DYN` that carries a program interpreter or

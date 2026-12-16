@@ -5663,7 +5663,8 @@ throwing function hands its incoming `swifterror` value (zero by contract) on
 to a throwing callee without storing zero first, so `throwing_call`'s zeroing
 store is not there. A call after which, in its own block and before any other
 call, write or return, the caller tests the error register — its first reader
-is a comparison, a conditional branch or the AND of x86's `test`, or a copy
+is a comparison, a conditional branch or the AND of x86's `test` whose result is
+compared in turn, or a copy
 whose value is tested; a copy into a temporary that is only stored is a save
 and arithmetic is no test — while no op on any path from the entry to the call
 writes the register (the walk back over the predecessors is bounded at 64

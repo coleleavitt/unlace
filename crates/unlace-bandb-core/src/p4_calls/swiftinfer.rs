@@ -547,7 +547,8 @@ pub fn error_passing_call(data: &Funcdata, call: OpId) -> Option<Rc<ProtoModel>>
 }
 
 /// Does `op`, the first reader of the error register after a call, test it: a
-/// comparison, a branch on it, or the AND of x86's `test`? A copy counts when
+/// comparison, a branch on it, or the AND of x86's `test` when its result is
+/// compared in turn? A copy counts when
 /// its value is tested (`copy` allows one); a copy into a temporary that is
 /// only stored is a save, and arithmetic or a store is no test at all.
 fn is_test(data: &Funcdata, op: OpId, copy: bool) -> bool {
@@ -561,8 +562,25 @@ fn is_test(data: &Funcdata, op: OpId, copy: bool) -> bool {
         | OpCode::CPUI_INT_LESSEQUAL
         | OpCode::CPUI_INT_SLESS
         | OpCode::CPUI_INT_SLESSEQUAL
-        | OpCode::CPUI_INT_AND
         | OpCode::CPUI_CBRANCH => true,
+        // x86's `test`: the AND only counts when its result is tested in turn.
+        OpCode::CPUI_INT_AND => o
+            .get_out()
+            .and_then(|v| data.vbank().get(v))
+            .is_some_and(|v| {
+                v.descend_iter().any(|d| {
+                    data.obank().get(d).is_some_and(|u| {
+                        matches!(
+                            u.code(),
+                            OpCode::CPUI_INT_EQUAL
+                                | OpCode::CPUI_INT_NOTEQUAL
+                                | OpCode::CPUI_INT_SLESS
+                                | OpCode::CPUI_INT_SLESSEQUAL
+                                | OpCode::CPUI_CBRANCH
+                        )
+                    })
+                })
+            }),
         OpCode::CPUI_COPY if copy => o
             .get_out()
             .and_then(|v| data.vbank().get(v))

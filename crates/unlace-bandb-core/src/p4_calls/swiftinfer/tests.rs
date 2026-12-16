@@ -192,3 +192,26 @@ fn cxx_names_are_not_swift() {
         assert!(may_be_swift_name(name), "{name}");
     }
 }
+
+#[test]
+fn an_and_whose_result_nothing_tests_is_no_error_test() {
+    let mut fx = Fx::new();
+    let bl = fx.block();
+    let call = fx.call(bl, "");
+    let err = fx.err;
+    fx.emit(bl, OpCode::CPUI_INT_AND, &[err, err], 8);
+    assert!(!throws(&fx, call));
+}
+
+#[test]
+fn an_and_compared_with_zero_is_the_error_test() {
+    let mut fx = Fx::new();
+    let bl = fx.block();
+    let call = fx.call(bl, "");
+    let err = fx.err;
+    let and = fx.emit(bl, OpCode::CPUI_INT_AND, &[err, err], 8);
+    let tested = fx.out(and);
+    let zero = fx.fd.new_constant(8, 0);
+    fx.emit(bl, OpCode::CPUI_INT_EQUAL, &[tested, zero], 1);
+    assert!(throws(&fx, call));
+}

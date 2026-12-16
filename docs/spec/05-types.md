@@ -1693,7 +1693,8 @@ no statement gains an error; under gcc 15, 15 statements whose call no longer
 fails report the pre-existing assignment type error gcc 15 stopped at the call
 before. Those figures predate the parameters, globals, record fields, DWARF
 types and casts at the call above. With them, on the -O2 decbench gzip, dash,
-diff and bash under `whole-binary export --mode aggressive` and gcc 11, compared
+diff and bash under the removed `decompile-project --mode aggressive` export (its `.c` and
+`.h`) and gcc 11, compared
 with the build before them, the `called object is not a function` errors fall
 from 63 to 0, and the casts of `decomp_all` from 17,288 to 16,687 (38 added,
 636 removed, most by the record identity; casts on a call's target 28 to 44).

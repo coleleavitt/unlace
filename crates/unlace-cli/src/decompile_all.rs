@@ -1163,8 +1163,8 @@ pub(crate) fn flatten_targets(entries: &[FunctionEntry]) -> Vec<jobs::TargetSpec
         .collect()
 }
 
-/// The worker command line this run implies, resolved once so every pool —
-/// every pool — spawns identical workers.
+/// The worker command line this run implies, resolved once so every pool
+/// spawns identical workers.
 pub(crate) fn pool_config<'a>(
     args: &'a Args,
     want_proto: bool,
@@ -1347,10 +1347,11 @@ fn options_key(args: &Args, identity: &unlace_project::BinaryIdentity) -> String
         .iter()
         .chain(args.language_file.as_ref().map(|f| &f.path))
     {
-        hasher.update(std::fs::read(file).unwrap_or_default());
+        crate::project::hash_framed(&mut hasher, &std::fs::read(file).unwrap_or_default());
         hasher.update([4]);
     }
-    // Everything else that decides the text. The selection (`--functions`, `--addr`,
+    // Everything else that decides the text, the ARM/Thumb `--isa` and a raw image's
+    // `--entry` seeds included. The selection (`--functions`, `--addr`,
     // `--jobs`) is deliberately absent: two runs that select different functions the
     // same way share a key, which is what makes an incremental rerun and a
     // single-function lookup land on the rows a whole-binary run wrote.
@@ -1361,9 +1362,16 @@ fn options_key(args: &Args, identity: &unlace_project::BinaryIdentity) -> String
         args.slice.as_deref().unwrap_or(""),
         args.target.as_deref().unwrap_or(""),
         if args.raw_image { "raw" } else { "" },
+        args.isa.map_or("", ArmIsa::as_str),
     ] {
         hasher.update(part.as_bytes());
         hasher.update([2]);
+    }
+    // A raw image's `--addr` selectors also seed its load, next to `--entry`.
+    let raw_seeds = args.raw_image.then_some(&args.addrs).into_iter().flatten();
+    for seed in args.entry_seeds.iter().chain(raw_seeds) {
+        hasher.update(format!("{seed:?}").as_bytes());
+        hasher.update([5]);
     }
     for rule in &args.rules {
         hasher.update(rule.as_bytes());
@@ -4261,6 +4269,9 @@ mod discovery_tests;
 
 #[cfg(test)]
 mod mode_tests;
+
+#[cfg(test)]
+mod options_key_tests;
 
 #[cfg(test)]
 mod triage_tests;

@@ -3919,7 +3919,7 @@ the base, and installs the flavour once the options are applied; `--language` an
 `setlanguage` for another language are refused with it, and a `--jobs` worker reads the file
 again. The console command `language file <path>` does the same in a script. The facade's is
 `Decompiler::with_language_file` in `crates/unlace/src/unstable/flavour.rs`.
-`decompile-graph` refuse the flag: their output is C by contract.
+`decompile-graph` refuses the flag: its output is C by contract.
 
 **(unlace) The rust-language back-end.** `option setlanguage rust-language` selects
 it (`p0_knowledge/options.rs (OptionSetLanguage)`, the upstream selector, which
@@ -4817,6 +4817,8 @@ The README has two layouts (`crates/unlace-console/src/project.rs
 (render_readme, ReadmeLayout)`). `Standard` lists the artifacts a CLI export
 writes; `Document`, the layout the wasm `project` command renders, is the same
 without an index entry, because that one-document export carries no index.
+`Streamed` and `Progress` are the layouts of the removed CLI `--stream` and `--progress`
+exports; no front end renders them now, and only the README tests still exercise them.
 
 **The graph document.** `unlace decompile-graph`
 (`crates/unlace-cli/src/decompile_graph.rs`) is another additive reader

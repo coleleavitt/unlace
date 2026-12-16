@@ -312,7 +312,13 @@ Four front-ends drive one engine assembly:
   echo above it, and one belonging to `read symbols` is reported with the
   in-process surfaces' message and exit code rather than the C. A refused
   `option` line is read the same way and reported ahead of it (`option_failure`,
-  below).
+  below). When a project file is in effect (`--project FILE`, or `<binary>.unlace`
+  beside the binary), a text request with none of the flags that change the engine's
+  inputs or output shape runs in process instead, through the project's decompile cache:
+  the key hashes the arguments, the contents of every file an `--assert` reads, the
+  effective project's directives, the binary's SHA-256 and the build identity, and only a
+  run with no failure is stored (`crates/unlace-cli/src/decompile.rs (run_in_process,
+  SingleRequest::cache_key)`; `docs/project.md`). `--no-cache` bypasses it.
 - (unlace) **`unlace project analyze` / `unlace decomp_all` / `unlace functions`**
   (`crates/unlace-cli/src/decompile_all.rs (run, decompile_all)`) — the
   whole-binary, machine-readable surface. `project analyze` is the public entry:
@@ -538,9 +544,11 @@ Four front-ends drive one engine assembly:
   run.** Selection succeeded and individual failures were isolated, but a non-empty
   result set with no `FuncResult::code` body is not a usable decompilation. The shared
   `crates/unlace-console/src/project.rs (BatchOutcome)` classifier makes
-  `decomp_all` and `decompile-graph` report that state as a run-level error. This is an aggregate verdict, not fail-fast: all text/JSON records
-  and the graph document are finished first; one body keeps a mixed batch at exit
-  zero and every failed function remains its own error record. An empty narrowed
+  `decomp_all` (and `project analyze`) report that state as a run-level error. This is an aggregate verdict, not fail-fast: all text/JSON records
+  are finished first; one body keeps a mixed batch at exit
+  zero and every failed function remains its own error record. `decompile-graph` does
+  not apply it: its document carries each failure in that function's record, and it exits
+  zero whenever the document renders. An empty narrowed
   selection has no result set and remains an ordinary filter answer.
 
   Explicit selection of an entry with **no mapped bytes** — a relocatable

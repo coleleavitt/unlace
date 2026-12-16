@@ -1670,7 +1670,7 @@ impl SingleRequest<'_> {
 
     /// Cache key for this request. The budget flags are left out: only a result with no
     /// failure is stored, and a run that finished gives the same text under any budget.
-    /// A file an `--assert` names (`@FILE`, `bytes <addr> @FILE`) is hashed by its contents, and the effective project's
+    /// A file an `--assert` reads (`@FILE`, `bytes <addr> @FILE`, either one inside an `@FILE`) is hashed by its contents, and the effective project's
     /// directives are hashed whether it was named or is the default one beside the binary.
     fn cache_key(&self, sha256: &str) -> Option<String> {
         use sha2::{Digest, Sha256};
@@ -1686,7 +1686,7 @@ impl SingleRequest<'_> {
                     if other == "--assert"
                         && let Some(value) = argv.get(i + 1)
                     {
-                        crate::project::hash_named_files(&mut hasher, value);
+                        crate::project::hash_assert_files(&mut hasher, value);
                     }
                     i += 1;
                 }

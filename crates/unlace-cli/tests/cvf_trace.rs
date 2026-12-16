@@ -270,7 +270,10 @@ fn pe_trace_names_only_free_placeholders() {
             "--assert".as_ref(),
             format!("prototype {entry} int sample(void)").as_ref(),
         ]);
-        assert!(code.contains("return 7;"), "{mode}: {code}");
+        assert!(
+            code.contains("int sample(void)") && code.contains("return 7;"),
+            "{mode}: {code}"
+        );
     }
 
     let mut renamed = std::fs::read(&binary).unwrap();

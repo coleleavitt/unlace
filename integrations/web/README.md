@@ -40,7 +40,7 @@ itself: click a line to see its instructions, press `Space` for the assembly or 
 side by side, double-click a name to rename it, and `?` for help; add `?student=true` to
 the address for the hints and hover cards. ⋯ → **Download C code (.zip)** exports the
 whole binary as a recompile-oriented project — `<name>.c` / `<name>.h` / `<name>.asm` /
-`README.md`, the former whole-binary export artifacts — built into a ZIP inside the Worker;
+`README.md`, the whole-binary export artifacts — built into a ZIP inside the Worker;
 only the final ZIP buffer crosses back to the page. It supports whatever the CLI supports
 — every format and architecture unlace has a `.sla` for — with no per-format configuration
 (the engine resolves each binary; the Worker fetches only the one `.sla` it needs). See

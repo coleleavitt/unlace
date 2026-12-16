@@ -1046,7 +1046,7 @@ fn a_function_header_keeps_a_hostile_name_inside_its_comment() {
         "{text}"
     );
     assert!(
-        text.contains("// Function: f int injected; @ 0x1000"),
+        text.contains("// Function: f\\nint injected; @ 0x1000"),
         "{text}"
     );
     assert!(!text.lines().any(|l| l.starts_with("int third")), "{text}");

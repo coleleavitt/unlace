@@ -9521,7 +9521,7 @@ pass: `unlace decompile`, a run narrowed by `--addr` or `--functions`,
 `--jobs N` run that does not name the option parks nothing, and its stderr note
 says the run lacks the callee-first order this option rides; naming it
 (`--jobs N --option callbacktype on`) is refused, the way `--option protoorder`
-is. Of the other inert surfaces, two say so on stderr (`warn_protoorder_inert`,
+is. Of the other inert surfaces, one says so on stderr (`warn_protoorder_inert`,
 shared with `protoorder`): `decompile-graph`. `unlace decompile` does not,
 and neither does `protoorder` there — it forks one `decomp_dbg` per function,
 which is a surface neither option has ever reached.

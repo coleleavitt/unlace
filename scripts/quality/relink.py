@@ -6,7 +6,7 @@ of the -O0 build of the program's sources):
 1. the program is built at -O0 with every such function weakened, and run; its exit status and
    stdout are the reference;
 2. the same sources are built at the chosen optimisation level, unstripped but without DWARF,
-   and "unlace decompile-all" decompiles the functions from that image;
+   and "unlace decomp_all --header" decompiles the functions from that image;
 3. each exported function is compiled alone with the project's header and tools/semantic's
    shim.h and vector.h, linked over the weak -O0 object, run, and compared with the reference.
 
@@ -35,6 +35,7 @@ from .. import paths
 from . import corpus, runner
 
 HEADER = re.compile(r"^// Function: (\S+) @ (0x[0-9a-fA-F]+)(.*)$")
+MAIN_DECL = re.compile(r"^[A-Za-z_][^;{}#\n]*\bmain\s*\([^;{}]*\)\s*;[^\n]*\n", re.MULTILINE)
 SHIM = paths.repo_root() / "tools" / "semantic"
 OUTCOMES = ("pass", "wrong", "nocompile", "decomp", "missing", "setup")
 
@@ -138,16 +139,21 @@ def relink_unit(doc, unit, compiler, opt, unlace, sleighpath, work, timeout=60, 
     funcs = sorted(names)
     proj = work / "proj"
     shutil.rmtree(proj, ignore_errors=True)
-    rc, out, err = _run([unlace, "decomp_all", str(img), "--functions",
-                         ",".join(funcs + ["main"]), "--sleighpath", sleighpath], timeout=decomp_timeout)
     proj.mkdir(parents=True, exist_ok=True)
+    header = proj / "img.h"
+    rc, out, err = _run([unlace, "decomp_all", str(img), "--functions",
+                         ",".join(funcs + ["main"]), "--sleighpath", sleighpath,
+                         "--header", str(header)], timeout=decomp_timeout)
     c_file = proj / "img.c"
     if rc == 0:
         c_file.write_text(out)
-    if rc != 0 or not out.strip():
+    if rc != 0 or not out.strip() or not header.exists():
         for fn in funcs:
-            row(fn, "decomp", "decompile-all: %s" % _first_error(out + err))
+            row(fn, "decomp", "decomp_all: %s" % _first_error(out + err))
         return rows
+    # main is decompiled only so the tested functions get their callers; its recovered
+    # prototype is not one C allows for main, so it leaves the header.
+    header.write_text(MAIN_DECL.sub("", header.read_text()))
     chunks = {}
     name, rest, buf = None, "", []
     for line in c_file.read_text(errors="replace").splitlines():
@@ -171,7 +177,7 @@ def relink_unit(doc, unit, compiler, opt, unlace, sleighpath, work, timeout=60, 
             row(fn, "decomp", rest.strip() or "no body")
             continue
         tu = work / (fn + ".c")
-        tu.write_text('#include "vector.h"\n#include "shim.h"\n\n' + code + "\n")
+        tu.write_text('#include "vector.h"\n#include "img.h"\n#include "shim.h"\n\n' + code + "\n")
         fobj, exe = work / (fn + ".o"), work / (fn + ".exe")
         rc, _, err = _run([cc, "-c", "-std=c11", "-O0", "-fwrapv", "-fno-strict-aliasing", "-w",
                            "-I", str(proj), "-I", str(SHIM)] + ["-fno-pie"] + [str(tu), "-o", str(fobj)])

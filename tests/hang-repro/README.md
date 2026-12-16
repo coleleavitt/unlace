@@ -24,7 +24,7 @@ heritage (`Heritage::heritage` → `LocationMap::add`) and dead-code elimination
 (`ActionDeadCode::apply`) under `ActionRestartGroup::apply`. Single-function repro:
 
 ```bash
-timeout 90 target/release/unlace decompile-all \
+timeout 90 target/release/unlace decomp_all \
     tests/hang-repro/ssh-sk-helper --addr 0x1bd04 --json --max-fn-seconds 0
 # BEFORE the fix: exit 124 (hang) with the watchdog disabled; with the default
 # watchdog it returned in ~120s with the per-function budget error.
@@ -54,7 +54,7 @@ stripped: no `.symtab`, no DWARF; x86-64 PIE; from openssh-portable built at `-O
 
 ```bash
 # from the unlace repo root, after `make` (binary at target/release/unlace)
-timeout 120 target/release/unlace decompile-all \
+timeout 120 target/release/unlace decomp_all \
     tests/hang-repro/ssh-sk-helper --json
 # BEFORE the fix (bug): timed out at 120s (exit 124), no JSON, 100% CPU throughout.
 # AFTER the fix: whole-binary JSON in seconds.
@@ -116,5 +116,5 @@ fixture for `--max-fn-memory`: `big` stops at the limit and `after` still
 decompiles.
 
 ```bash
-unlace decompile-all tests/hang-repro/escaped_locals --functions big --json --max-fn-seconds 1
+unlace decomp_all tests/hang-repro/escaped_locals --functions big --json --max-fn-seconds 1
 ```

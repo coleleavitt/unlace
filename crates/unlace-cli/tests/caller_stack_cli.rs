@@ -142,6 +142,10 @@ fn decompile_all_preserves_caller_storage_and_prototypes() {
         text.contains("caller_first(void)") && !text.contains("Stack000"),
         "{text}"
     );
+    let driver = std::fs::read_to_string(fixture("caller_stack_driver.c")).unwrap();
+    let printed = common::scratch_file("caller-stack-batch", "c");
+    std::fs::write(&printed, format!("#include <unistd.h>\n{text}{driver}")).unwrap();
+    roundtrip(&printed, None);
 }
 
 #[test]

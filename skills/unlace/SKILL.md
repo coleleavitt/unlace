@@ -6,7 +6,9 @@ description: Use the unlace CLI to recover searchable C and assembly, trace prog
 # unlace for reversing binaries
 
 unlace provides fast, flexible, source-like decompilation through a CLI on PATH, not an
-MCP server. It needs no connection and saves no analysis state between invocations.
+MCP server. It needs no connection. One-shot commands (`decompile`, `functions`) save no
+analysis state between invocations; `project analyze` keeps its results in a project file
+beside the binary and reuses them on the next run.
 In a checkout, the built CLI is `target/release/unlace`.
 
 Decompile once for the chosen scope, then reuse the output with `rg`, file reads, and
@@ -17,8 +19,13 @@ byte offsets. These examples focus on CTF reversing.
 Default to decompiling the entire binary:
 
 ```bash
-unlace decompile-all ./challenge --jobs auto --option warnlevel caveats > challenge.c
+unlace project analyze ./challenge --language c --jobs auto --option warnlevel caveats
+unlace project export ./challenge.unlace --c -o challenge.c
 ```
+
+`project analyze` stores every function in `./challenge.unlace` (created beside the
+binary); a rerun decompiles only what is not stored yet, and `project export --c` writes
+the stored C. `--language c` keeps a Rust binary, whose default output is Rust, exportable as C.
 
 
 `--jobs auto` sizes parallel processing using CPU and memory availability. Use an
@@ -31,12 +38,12 @@ skip this extra call if scope is clear. Its `summary.runtime` array names a PyIn
 or Nuitka bundle, a .NET assembly, a UPX stub, AutoIt, VB6 or twinBASIC with the tool to
 use instead; other subcommands print the same hint as a `note:` line on stderr.
 
-For a few dozen short functions, `unlace decompile-all ./challenge` is manageable to
-read directly; use a project when assembly or repeated navigation is needed.
+For a few dozen short functions, the exported `challenge.c` is manageable to read
+directly; `unlace project export ./challenge.unlace --c --function main` prints one.
 
-Select known targets before decompiling: project export accepts `--functions name1,name2`
+Select known targets before decompiling: `project analyze` accepts `--functions name1,name2`
 or repeatable `--addr 0x401000`. `--filter REGEX` and `--reachable-from main` are only
-for `functions` and `decompile-all`. Static reachability can miss runtime dispatch.
+for `functions` and `project analyze`. Static reachability can miss runtime dispatch.
 
 Use `decompile` for a function needed immediately, a failed function, or an option comparison:
 
@@ -45,7 +52,7 @@ unlace decompile ./challenge main
 unlace decompile ./challenge 0x401230 --addr --json
 ```
 
-Batch multiple functions instead of looping over `decompile`. Use `decompile-all --json`
+Batch multiple functions instead of looping over `decompile`. Use `project analyze --json`
 for structured batch output. When only the code is needed,
 `--omit aliases,line_mappings,variables,types` drops those collections (named in the
 document's `omitted`), keeping it near the size of the C.
@@ -120,14 +127,14 @@ Read the actual error and apply a relevant suggested correction before retrying.
 For a DOS `.COM` loaded at offset `0x100`:
 
 ```bash
-unlace decompile-all ./challenge.com --raw-image \
+unlace project analyze ./challenge.com --raw-image \
   --target 'x86:LE:16:Real Mode' --base 0x100 --entry 0x100 --jobs 1
 ```
 
 Adjust target/base/entry to the image; a bare-metal firmware image usually keeps its
 entry in its first word, so `entry = *(uint32_t *)&file[0]` and the base is that value
 rounded down to the region start. `--entry` only seeds the load: discovery sweeps the
-executable bytes for call targets from there, so an unfiltered `decompile-all` emits
+executable bytes for call targets from there, so an unfiltered `project analyze` stores
 what the image calls, not just the seed (`--addr`
 to narrow). Raw-image decompilation requires explicit entries and serial execution;
 `--summary`, `--reachable-from`, `strings`, `xrefs`, `disassemble`, and `read` require

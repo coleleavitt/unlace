@@ -2,7 +2,7 @@
 // the case's own test harness, then run. A case from a compiler's test suite
 // has no harness: the program it came from is the test (see programTest).
 //
-// `decompile-all` prints the function as bare C, so this file prepends a minimal
+// `decomp_all` prints the function as bare C, so this file prepends a minimal
 // prelude and declares the callees and globals the code names by address. The function is renamed to its source name, the callees it calls by
 // address are renamed from the unstripped binary's symbols, and every global
 // `dat_<addr>` is defined from the binary's own bytes. A global whose bytes hold
@@ -114,37 +114,74 @@ export interface Unit {
  * renamed, every `dat_<addr>` global defined from the binary's bytes. `options` are
  * extra unlace arguments (`--option NAME VALUE` pairs) for the decompile.
  */
-const PRELUDE = `#include <stdint.h>
+/**
+ * `unlace decomp_all <args>` with stdout written to `outFile` and read back whole: `code`
+ * is the C alone, never the notes the run prints on stderr nor a tail of a large output;
+ * `output` is the run's own report (stderr) for diagnostics.
+ */
+export async function decompAll(unlace: string, args: string[], outFile: string, opts: { cwd: string; env: Record<string, string> }): Promise<{ ok: boolean; code: string; output: string }> {
+  rmSync(outFile, { force: true });
+  const r = await run(["sh", "-c", 'out="$1"; shift; exec "$@" > "$out"', "sh", outFile, unlace, "decomp_all", ...args], { ...opts, tail: 200 });
+  return { ok: r.ok, code: existsSync(outFile) ? readFileSync(outFile, "utf8") : "", output: r.output };
+}
+
+export const PRELUDE = `#include <stdint.h>
 #include <stddef.h>
 #include <string.h>
 #include <math.h>
 `;
 
-function declarations(code: string): string {
+let preludeNames: Set<string> | undefined;
+
+/** The functions the prelude's own headers declare: a callee renamed to one of them keeps that prototype. */
+async function declaredByPrelude(): Promise<Set<string>> {
+  if (!preludeNames) {
+    const r = await run(["sh", "-c", 'printf "%s" "$1" | cc -E -P -', "sh", PRELUDE], { cwd: "/tmp", tail: 10_000_000 });
+    preludeNames = new Set(r.output.match(/\b[A-Za-z_]\w*(?=\s*\()/g) ?? []);
+  }
+  return preludeNames;
+}
+
+/**
+ * Declarations for the names the code uses by address. A function the code itself defines
+ * is declared with its own signature (the line after its `// Function:` header, before the
+ * `{` of its body), so a later definition cannot conflict; any other callee is `extern long`.
+ */
+export function declarations(code: string): string {
   const out: string[] = [];
-  for (const f of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) out.push(`extern long ${f}();`);
+  const defined = new Set<string>();
+  for (const m of code.matchAll(/^\/\/ Function: (\S+) @ \S+\n([^\n{]+)\n\{/gm)) {
+    defined.add(m[1]);
+    // The printer may end a signature with a `// warning` comment; the `;` goes before it.
+    out.push(`${m[2].replace(/\s*\/\/.*$/, "").trim()};`);
+  }
+  for (const f of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) if (!defined.has(f)) out.push(`extern long ${f}();`);
   for (const g of new Set(code.match(/\b(?:dat|s)_[0-9a-f]{4,}\b/g) ?? [])) out.push(`extern unsigned char ${g}[];`);
   return out.join("\n") + "\n";
 }
 
 export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env: Record<string, string>, options: string[] = []): Promise<Unit | ExecResult> {
   if (!c.function) return { status: "skipped", detail: "no source name" };
-  const dp = await run([unlace, "decompile-all", c.binary, "--addr", c.address, "--max-fn-seconds", "60", ...options], { cwd: dir, env, tail: 10_000_000 });
+  const dp = await decompAll(unlace, [c.binary, "--addr", c.address, "--max-fn-seconds", "60", ...options], join(dir, "decomp.c"), { cwd: dir, env });
   const cFile = "f.c";
-  if (!dp.ok || !dp.output.includes("// Function:")) return { status: "build_error", detail: `decompile-all failed:\n${dp.output}`, errorClass: "decompile_failed" };
+  if (!dp.ok || !dp.code.includes("// Function:")) return { status: "build_error", detail: `decomp_all failed:\n${dp.output}`, errorClass: "decompile_failed" };
   mkdirSync(join(dir, "u"), { recursive: true });
-  let code = dp.output;
+  let code = dp.code;
   const own = code.match(/\/\/ Function: (\S+) @/)?.[1];
   if (!own) return { status: "skipped", detail: "no function in the export" };
   if (/\(error:/.test(code.split("\n").find((l) => l.startsWith("// Function:")) ?? "")) return { status: "skipped", detail: "unlace failed on the function" };
   if (c.exec && "object" in c.exec) return programTest({ ...c, exec: c.exec, function: c.function }, dir, { cFile, code, own });
 
-  // Names: the function itself, then its callees by address.
+  // Names: the function itself, then its callees by address. The callees are declared
+  // while they still carry their `sub_<addr>` names, and the declarations follow each rename.
+  let decls = "";
   const rename = (from: string, to: string) => {
     const re = new RegExp(`\\b${from}\\b`, "g");
     code = code.replace(re, to);
+    decls = decls.replace(re, to);
   };
   rename(own, c.function);
+  decls = declarations(code);
   const local = new Set([c.function]);
   const symbolsOf = c.unstripped ? (await info(c.unstripped)).symbols : [];
   // unlace names an entry `sub_<addr>`, or `nullsub_<addr>` when its body is a bare return.
@@ -152,10 +189,11 @@ export async function buildUnit(unlace: string, c: CorpusCase, dir: string, env:
     const addr = parseInt(callee.slice(callee.indexOf("_") + 1), 16);
     const sym = symbolsOf.find((s) => s.func && s.addr === addr);
     if (!sym) return { status: "skipped", detail: `calls ${callee}, which has no name to link against` };
+    if ((await declaredByPrelude()).has(sym.name)) decls = decls.replace(new RegExp(`^extern long ${callee}\\(\\);\\n`, "m"), "");
     rename(callee, sym.name);
     local.add(sym.name);
   }
-  writeFileSync(join(dir, "u", cFile), PRELUDE + declarations(code) + code);
+  writeFileSync(join(dir, "u", cFile), PRELUDE + decls + code);
 
   // Globals named by address, defined from the binary's bytes.
   const globals = [...new Set(code.match(/\bdat_[0-9a-f]+\b/g) ?? [])];

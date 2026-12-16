@@ -1,7 +1,8 @@
 //! The PE resource directory as a flat record list: every leaf of the
 //! three-level tree (type, name, language) with its RVA and size. Walked with
-//! `object`'s `ResourceDirectory` API, depth-capped at 8 and bounded at 65536
-//! records, so a hostile directory cannot recurse or allocate without limit.
+//! `object`'s `ResourceDirectory` API, depth-capped at 8, bounded at 65536
+//! records and at 1 << 20 entries visited, so a hostile directory cannot recurse,
+//! allocate or (by pointing many entries at one table) loop without limit.
 //! Named (string) type, name or language entries read as id 0.
 
 use object::endian::LittleEndian;
@@ -12,6 +13,7 @@ use object::read::pe::{
 
 const MAX_DEPTH: u8 = 8;
 const MAX_RECORDS: usize = 65536;
+const MAX_VISITS: usize = 1 << 20;
 
 /// One leaf of the resource tree: its type, name and language ids, and where
 /// its data sits (RVA and byte size).
@@ -42,8 +44,16 @@ pub fn resource_entries<'data, Pe: ImageNtHeaders>(
     let Ok(root) = rsrc_dir.root() else {
         return Vec::new();
     };
+    walk_directory(rsrc_dir, &root)
+}
+
+fn walk_directory<'data>(
+    dir: ResourceDirectory<'data>,
+    root: &ResourceDirectoryTable<'data>,
+) -> Vec<PeResourceEntry> {
     let mut out = Vec::new();
-    walk_resource_table(rsrc_dir, &root, 0, [0; 3], &mut out);
+    let mut visits = 0;
+    walk_resource_table(dir, root, 0, [0; 3], &mut out, &mut visits);
     out
 }
 
@@ -55,14 +65,16 @@ fn walk_resource_table<'data>(
     depth: u8,
     ids: [u32; 3],
     out: &mut Vec<PeResourceEntry>,
+    visits: &mut usize,
 ) {
     if depth > MAX_DEPTH {
         return;
     }
     for entry in table.entries {
-        if out.len() >= MAX_RECORDS {
+        if out.len() >= MAX_RECORDS || *visits >= MAX_VISITS {
             return;
         }
+        *visits += 1;
         let entry_id = match entry.name_or_id() {
             ResourceNameOrId::Id(id) => u32::from(id),
             ResourceNameOrId::Name(_) => 0,
@@ -75,7 +87,7 @@ fn walk_resource_table<'data>(
         }
         match entry.data(dir) {
             Ok(ResourceDirectoryEntryData::Table(sub)) => {
-                walk_resource_table(dir, &sub, depth.saturating_add(1), next, out);
+                walk_resource_table(dir, &sub, depth.saturating_add(1), next, out, visits);
             }
             Ok(ResourceDirectoryEntryData::Data(leaf)) => {
                 out.push(PeResourceEntry {

@@ -40,6 +40,8 @@
   <volatile inputop="read_volatile" outputop="write_volatile">
     <range space="ram" first="0x0000" last="0x005f"/>
     <range space="ram" first="0x7000" last="0x743f"/>
+    <range space="ram" first="0x7500" last="0x753f"/>
+    <range space="io" first="0x0000" last="0xffff"/>
   </volatile>
 
   <default_symbols>

@@ -290,6 +290,10 @@ fn the_tree_pass_reports_one_line_per_printed_function() {
         .expect("boolless parses");
     assert_eq!(c.check_trees(&mut failures), "");
     assert_eq!((c.get_tests_applied(), c.get_tests_succeeded()), (0, 0));
+    assert!(
+        failures.iter().any(|f| f.contains("script command failed")),
+        "{failures:?}"
+    );
 }
 
 #[test]

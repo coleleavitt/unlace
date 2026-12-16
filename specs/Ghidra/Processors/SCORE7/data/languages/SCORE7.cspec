@@ -90,6 +90,8 @@
         <register name="r25"/>
         <register name="r26"/>
         <register name="r27"/>
+        <register name="r30"/>
+        <register name="r31"/>
       </killedbycall>
     </prototype>
   </default_proto>

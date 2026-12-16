@@ -7,8 +7,10 @@ name: Conflicts
 # conflicting PR looks ready in the PR list.
 #
 # A push to main can break any open PR, so that event rechecks all of them; a
-# push to a PR rechecks that PR. `pull_request_target` (not `pull_request`)
-# because a fork PR's `pull_request` token is read-only and cannot label. It is
+# push to a PR, or retargeting it (`edited`), rechecks that PR. Only PRs into
+# main are checked, since the comment tells the author to rebase onto main.
+# `pull_request_target` (not `pull_request`) because a fork PR's
+# `pull_request` token is read-only and cannot label. It is
 # safe here: the job never checks out or runs the PR's code, it only reads
 # GitHub's mergeability and edits labels.
 
@@ -16,7 +18,8 @@ on:
   push:
     branches: [main]
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
 
 permissions: {}
 

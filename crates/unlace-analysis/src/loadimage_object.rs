@@ -2158,6 +2158,11 @@ fn language_id_for(
     if let Some(target) = target {
         return Ok(target.as_bytes().to_vec());
     }
+    if file.format() == object::BinaryFormat::Pe
+        && pe_machine(bytes) == Some(IMAGE_FILE_MACHINE_EBC)
+    {
+        return Ok(ebc_language_id(file.is_64()).as_bytes().to_vec());
+    }
     if let Some(id) = crate::loader::mipsocteon::language_id(file).map_err(|error| {
         UnlaceError::lowlevel(format!(
             "File: {filename}: {error}; pass an explicit --target"
@@ -2311,6 +2316,19 @@ pub fn effective_architecture(file: &object::File, bytes: &[u8]) -> Architecture
     match container_machine(file, bytes) {
         Some(IMAGE_FILE_MACHINE_ARM | IMAGE_FILE_MACHINE_THUMB) => Architecture::Arm,
         _ => parsed,
+    }
+}
+
+/// `IMAGE_FILE_MACHINE_EBC`: EFI Byte Code, which `object` has no architecture for.
+pub const IMAGE_FILE_MACHINE_EBC: u16 = 0x0ebc;
+
+/// The language an EFI Byte Code PE loads as. EBC code runs at the host's natural width, so the
+/// container picks it: a PE32+ image is built for 64-bit UEFI, a PE32 image for 32-bit.
+pub fn ebc_language_id(pe32_plus: bool) -> &'static str {
+    if pe32_plus {
+        "EBC:LE:64:default:default"
+    } else {
+        "EBC:LE:32:default:default"
     }
 }
 
@@ -2562,6 +2580,7 @@ pub fn elf_language_ids() -> Vec<String> {
     if let Some(id) = compose_language_id(Architecture::I386, "LE", Some("borlanddelphi")) {
         out.push(id);
     }
+    out.extend([true, false].map(|wide| ebc_language_id(wide).to_string()));
     out.extend(crate::loader::arctarget::language_ids());
     out.extend(crate::loader::elfmachinetarget::language_ids());
     out.extend(crate::loader::ppcaputarget::language_ids());

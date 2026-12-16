@@ -58,6 +58,7 @@
         <register name="gr127"/>
       </unaffected>
       <killedbycall>
+        <register name="gr96"/>
         <register name="gr97"/>
         <register name="gr98"/>
         <register name="gr99"/>

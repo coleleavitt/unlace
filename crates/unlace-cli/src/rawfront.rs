@@ -78,7 +78,10 @@ pub fn prepare(
         args: args.to_vec(),
         temp: Vec::new(),
     };
-    let svd_file = take_flag(&mut prepared.args, "--svd");
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        return Ok(prepared);
+    }
+    let svd_file = take_flag(&mut prepared.args, "--svd")?;
     if !RAW_COMMANDS.contains(&sub) {
         return match svd_file {
             Some(_) => Err(format!("--svd does not apply to {sub}")),
@@ -99,6 +102,9 @@ pub fn prepare(
     };
     if crate::idb::is_database_file(&binary) {
         crate::idb::prepare_args(sub, &mut prepared.args, &mut prepared.temp)?;
+        if let Some(device) = &device {
+            declare_device(device, &mut prepared.args);
+        }
         return Ok(prepared);
     }
     let Ok(mut bytes) = std::fs::read(&binary) else {
@@ -122,6 +128,8 @@ pub fn prepare(
             .cloned()
     };
     let mut flat_entries: Vec<u64> = Vec::new();
+    // A container's load address, applied after the Cortex-M probe has had the chance to use it.
+    let mut inferred_base: Option<u64> = None;
     if member.is_some() || (!has(out, "--raw-image") && !is_object(&bytes)) {
         let found = match member {
             Some(flat) => Some(containers::Container::Flat(flat)),
@@ -132,9 +140,7 @@ pub fn prepare(
                 format,
                 bytes: inner,
             }) => {
-                let path = temp_path(&binary, "elf");
-                std::fs::write(&path, &inner)
-                    .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+                let path = crate::scratchfile::write("unlace-firmware", &binary, "elf", &inner)?;
                 eprintln!(
                     "[unlace firmware] {format}: loading the ELF it wraps ({} bytes)",
                     inner.len()
@@ -155,9 +161,8 @@ pub fn prepare(
                 if let Some(note) = &flat.note {
                     eprintln!("[unlace firmware] {}: {note}", flat.format);
                 }
-                let path = temp_path(&binary, "bin");
-                std::fs::write(&path, &flat.bytes)
-                    .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+                let path =
+                    crate::scratchfile::write("unlace-firmware", &binary, "bin", &flat.bytes)?;
                 eprintln!(
                     "[unlace firmware] {}: {} bytes at {:#x}, target {}, entries {:x?}",
                     flat.format,
@@ -175,14 +180,17 @@ pub fn prepare(
                     out.extend(["--assert".into(), directive.clone()]);
                 }
                 if !flat.symbols.is_empty() {
-                    let list = temp_path(&binary, "functions");
                     let text: String = flat
                         .symbols
                         .iter()
                         .map(|(a, n)| format!("{a:#x}={n}\n"))
                         .collect();
-                    std::fs::write(&list, text)
-                        .map_err(|e| format!("could not write {}: {e}", list.display()))?;
+                    let list = crate::scratchfile::write(
+                        "unlace-firmware",
+                        &binary,
+                        "functions",
+                        text.as_bytes(),
+                    )?;
                     out.extend(["--define-function".into(), format!("@{}", list.display())]);
                     prepared.temp.push(list);
                 }
@@ -192,7 +200,7 @@ pub fn prepare(
                     out.extend(["--target".into(), t.clone()]);
                 }
                 if !has(out, "--base") && (flat.target.is_some() || has(out, "--target")) {
-                    out.extend(["--base".into(), format!("{:#x}", flat.base)]);
+                    inferred_base = Some(flat.base);
                 }
                 if flat.thumb && !has(out, "--isa") {
                     out.extend(["--isa".into(), "thumb".into()]);
@@ -212,14 +220,19 @@ pub fn prepare(
     }
     let target = value(out, "--target");
     let cortex = match &target {
-        Some(t) => raw && t.starts_with("ARM:LE:32"),
+        Some(t) => t.starts_with("ARM:LE:32"),
         None => true,
     };
     let table = if cortex && !has(out, "--base") {
-        cortexm::probe(&bytes, None)
+        cortexm::probe(&bytes, inferred_base)
     } else {
         None
     };
+    if table.is_none()
+        && let Some(base) = inferred_base
+    {
+        out.extend(["--base".into(), format!("{base:#x}")]);
+    }
     if let Some(table) = &table {
         if !raw {
             out.push("--raw-image".into());
@@ -303,7 +316,11 @@ pub fn prepare(
 /// structure per peripheral type, a global at each base and a volatile range
 /// over its registers. A type named like a built-in System Control Space
 /// block takes the device name in front.
-fn declare_device(device: &svd::Device, out: &mut Vec<String>) {
+/// The declarations go before the caller's own `--assert`s, so a caller's directive at a
+/// peripheral's address is applied after (and wins over) the generated one.
+fn declare_device(device: &svd::Device, args: &mut Vec<String>) {
+    let mut generated = Vec::new();
+    let out = &mut generated;
     let mut declared = std::collections::BTreeSet::new();
     for p in device
         .peripherals
@@ -338,6 +355,11 @@ fn declare_device(device: &svd::Device, out: &mut Vec<String>) {
         device.peripherals.len(),
         device.interrupts.len()
     );
+    let at = args
+        .iter()
+        .position(|a| a == "--assert")
+        .unwrap_or(args.len());
+    args.splice(at..at, generated);
 }
 
 /// A `--base` value: hexadecimal with `0x`, else decimal.
@@ -348,22 +370,18 @@ fn parse_address(s: &str) -> Option<u64> {
     }
 }
 
-/// Remove `flag VALUE` from `args`, returning the value.
-fn take_flag(args: &mut Vec<String>, flag: &str) -> Option<String> {
-    let i = args.iter().position(|a| a == flag)?;
-    let value = args.get(i + 1).cloned();
-    args.drain(i..(i + 2).min(args.len()));
-    value
-}
-
-fn temp_path(binary: &str, ext: &str) -> std::path::PathBuf {
-    let stem = std::path::Path::new(binary)
-        .file_name()
-        .map_or("image".into(), |n| n.to_string_lossy().to_string());
-    std::env::temp_dir().join(format!(
-        "unlace-firmware-{}-{stem}.{ext}",
-        std::process::id()
-    ))
+/// Remove `flag VALUE` from `args`, returning the value; a flag without one is an error.
+fn take_flag(args: &mut Vec<String>, flag: &str) -> Result<Option<String>, String> {
+    let Some(i) = args.iter().position(|a| a == flag) else {
+        return Ok(None);
+    };
+    let value = args
+        .get(i + 1)
+        .filter(|v| !v.starts_with("--"))
+        .cloned()
+        .ok_or_else(|| format!("{flag} needs a value"))?;
+    args.drain(i..i + 2);
+    Ok(Some(value))
 }
 
 /// Formats the loader parses itself.
@@ -372,7 +390,15 @@ fn is_object(bytes: &[u8]) -> bool {
     magic == b"\x7fELF"
         || magic.starts_with(b"MZ")
         || magic.starts_with(b"VZ")
-        || matches!(magic, [0xfe | 0xce | 0xcf | 0xca, 0xed | 0xfa | 0xfe, ..])
+        || matches!(
+            magic,
+            [0xfe, 0xed, 0xfa, 0xce | 0xcf]
+                | [0xce | 0xcf, 0xfa, 0xed, 0xfe]
+                | [0xca, 0xfe, 0xba, 0xbe]
+        )
         || magic == b"dyld"
         || magic == b"!<ar"
 }
+
+#[cfg(test)]
+mod tests;

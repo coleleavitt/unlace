@@ -43,27 +43,57 @@
         </pcode>
     </callotherfixup>
 
+    <!-- Address translation. A 16-bit data address selects DPP0-DPP3 with its top two bits and
+         keeps the low 14: (DPPn[9:0] << 14) | addr[13:0]. Inside an EXTP window the page comes
+         from ExtpValue, inside an EXTS window the segment from ExtsValue (mode 1 and 2, see
+         ExtMode in c166.sinc). -->
     <callotherfixup targetop="GetPagedOffset">
-        <pcode dynamic="true">
+        <pcode>
             <input name="mem" size="2"/>
+            <input name="mode" size="1"/>
             <output name="off" size="3"/>
+            <body><![CDATA[
+            local pg:2 = mem >> 14;
+            local dpp:2 = (DPP0 * zext(pg == 0)) + (DPP1 * zext(pg == 1)) + (DPP2 * zext(pg == 2)) + (DPP3 * zext(pg == 3));
+            local paged:3 = (zext(dpp & 0x3ff) << 14) | zext(mem & 0x3fff);
+            local extp:3 = (zext(ExtpValue & 0x3ff) << 14) | zext(mem & 0x3fff);
+            local exts:3 = (zext(ExtsValue) << 16) | zext(mem);
+            off = (paged * zext(mode == 0)) + (extp * zext(mode == 1)) + (exts * zext(mode == 2));
+            ]]></body>
         </pcode>
     </callotherfixup>
 
+    <!-- Switch-table load through a register: segment 0, like the [Rwm] operands. -->
     <callotherfixup targetop="c166_switch_load">
-        <pcode dynamic="true">
+        <pcode>
             <input name="ptr" size="2"/>
             <output name="val" size="2"/>
+            <body><![CDATA[
+            local a:3 = zext(ptr);
+            val = *[ram]:2 a;
+            ]]></body>
         </pcode>
     </callotherfixup>
 
-    <!-- [rwm+#imm] address calculation: if imm < 0x200, use segment(0, rwm+imm) for stack-friendly access -->
-    <!-- else use DPP-paged addressing for proper memory translation -->
+    <!-- [Rw+#imm]: an offset below 0x200 addresses segment 0 directly (stack and near data),
+         a larger one goes through DPP paging; EXTP/EXTS windows override both. -->
     <callotherfixup targetop="c166_reg_offset_addr">
-        <pcode dynamic="true">
+        <pcode>
             <input name="reg" size="2"/>
             <input name="offset" size="2"/>
+            <input name="mode" size="1"/>
             <output name="addr" size="3"/>
+            <body><![CDATA[
+            local a:2 = reg + offset;
+            local pg:2 = a >> 14;
+            local dpp:2 = (DPP0 * zext(pg == 0)) + (DPP1 * zext(pg == 1)) + (DPP2 * zext(pg == 2)) + (DPP3 * zext(pg == 3));
+            local paged:3 = (zext(dpp & 0x3ff) << 14) | zext(a & 0x3fff);
+            local small:1 = offset < 0x200;
+            local normal:3 = (zext(a) * zext(small)) + (paged * zext(small == 0));
+            local extp:3 = (zext(ExtpValue & 0x3ff) << 14) | zext(a & 0x3fff);
+            local exts:3 = (zext(ExtsValue) << 16) | zext(a);
+            addr = (normal * zext(mode == 0)) + (extp * zext(mode == 1)) + (exts * zext(mode == 2));
+            ]]></body>
         </pcode>
     </callotherfixup>
 

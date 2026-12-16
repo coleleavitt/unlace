@@ -273,6 +273,7 @@ fn json_refuses_the_flags_it_cannot_honor() {
         vec!["--trace"],
         vec!["--kassert", "noop"],
         vec!["--decomp-dbg", "/nonexistent/decomp_dbg"],
+        vec!["--slice-query", "back:0x10:0x10:8"],
     ] {
         let mut argv = vec!["decompile", bin.as_str(), "_DT_INIT", "--json"];
         argv.extend_from_slice(&extra);
@@ -419,4 +420,20 @@ fn a_run_that_finds_functions_still_exits_zero() {
     assert!(stdout.contains("\"error\": null"), "{stdout}");
     assert!(stdout.contains("\"name\": \"_DT_INIT\""), "{stdout}");
     assert!(stderr.is_empty(), "a healthy run says nothing: {stderr}");
+}
+
+/// A value spliced into the console script cannot carry a second command on a new line.
+#[test]
+fn a_line_break_in_a_script_value_is_refused() {
+    let bin = fixture();
+    for extra in [
+        ["--slice-query", "back:0x10:0x10:8\nquit"],
+        ["--kassert", "noop\nopenfile write /tmp/x"],
+    ] {
+        let mut argv = vec!["decompile", bin.as_str(), "_DT_INIT"];
+        argv.extend_from_slice(&extra);
+        let (_, stderr, code) = run_unlace(&argv);
+        assert_eq!(code, Some(2), "{extra:?}: {stderr}");
+        assert!(stderr.contains("line break"), "{stderr}");
+    }
 }

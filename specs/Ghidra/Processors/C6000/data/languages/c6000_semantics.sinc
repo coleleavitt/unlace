@@ -1526,7 +1526,7 @@ macro c6000_sem_round_qp_to_dp(exact, d, mode, flags) {
   local minDP:8 = 0x0010000000000000;
   local maxQP:16 = float2float(maxDP);
   local minQP:16 = float2float(minDP);
-  if (magnitude f> maxQP) goto <overflow>;
+  if (magnitude f> maxQP) goto <aboveMax>;
   if (magnitude f< minQP && magnitude f!= zeroQP) goto <underflow>;
   d = float2float(exact);
   local rounded:16 = float2float(d);
@@ -1555,6 +1555,20 @@ macro c6000_sem_round_qp_to_dp(exact, d, mode, flags) {
   <increment> d = d + 1;
   goto <done>;
   <decrement> d = d - 1;
+  goto <done>;
+  # Above the largest DP value: nearest rounds down to it below the half-ulp midpoint, toward
+  # zero below 2^1024; rounding away from zero always overflows.
+  <aboveMax>
+  if (roundMode == 2 && sign == 0) goto <overflow>;
+  if (roundMode == 3 && sign != 0) goto <overflow>;
+  local halfQP:16 = float2float(0x7c90000000000000:8);
+  local ovfQP:16 = maxQP f+ halfQP;
+  if (roundMode == 0) goto <ovfCheck>;
+  ovfQP = ovfQP f+ halfQP;
+  <ovfCheck>
+  if (magnitude f>= ovfQP) goto <overflow>;
+  flags = flags | 0x80;
+  d = sign | 0x7fefffffffffffff;
   goto <done>;
   <overflow>
   flags = flags | 0xc0;
@@ -2077,7 +2091,7 @@ macro c6000_sem_round_dp_to_sp(a, d, mode, flags) {
   local signSP:4 = high:4 & 0x80000000;
   local roundMode:4 = mode;
   if (magnitude == 0) goto <convert>;
-  if (magnitude > 0x47efffffe0000000) goto <overflow>;
+  if (magnitude > 0x47efffffe0000000) goto <aboveMax>;
   if (magnitude < 0x3810000000000000) goto <underflow>;
   <convert>
   d = float2float(a);
@@ -2107,6 +2121,19 @@ macro c6000_sem_round_dp_to_sp(a, d, mode, flags) {
   <increment> d = d + 1;
   goto <done>;
   <decrement> d = d - 1;
+  goto <done>;
+  # Above the largest SP value: nearest rounds down to it below the half-ulp midpoint, toward
+  # zero below 2^128; rounding away from zero always overflows.
+  <aboveMax>
+  if (roundMode == 2 && sign == 0) goto <overflow>;
+  if (roundMode == 3 && sign != 0) goto <overflow>;
+  local ovf:8 = 0x47effffff0000000;
+  if (roundMode == 0) goto <ovfCheck>;
+  ovf = 0x47f0000000000000;
+  <ovfCheck>
+  if (magnitude >= ovf) goto <overflow>;
+  flags = flags | 0x80; # INEX
+  d = signSP | 0x7f7fffff;
   goto <done>;
   <overflow>
   flags = flags | 0xc0; # INEX | OVER

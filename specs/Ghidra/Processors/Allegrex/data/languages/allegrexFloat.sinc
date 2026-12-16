@@ -179,7 +179,7 @@ macro trapIfSNaN(x1, x2) { }
 
 :c.ueq.s fs, ft              is prime=17 & fct=51 & fmt1 & fd=0 & format=0x10 & fs & ft {
     trapIfSNaN(fs:4, ft:4);
-    fcsr[23,1] = (fs:4 f== ft:4);
+    fcsr[23,1] = (fs:4 f== ft:4) || nan(fs:4) || nan(ft:4); # Equal or NaN
 }
 
 :c.olt.s fs, ft              is prime=17 & fct=52 & fmt1 & fd=0 & format=0x10 & fs & ft {

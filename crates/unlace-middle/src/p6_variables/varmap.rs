@@ -1997,7 +1997,12 @@ impl ScopeLocal {
                 &next,
                 &state.wide_access,
                 types,
-            )? {
+            )?
+            .filter(|joined| {
+                // A symbol already over part of the pair keeps both words as they are.
+                let mut fit = joined.clone();
+                self.adjust_fit(&mut fit) && fit.size == joined.size
+            }) {
                 cur = joined;
                 cur_end = cur_end.max(next_end);
             } else if cur.attempt_join(&next) {

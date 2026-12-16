@@ -8,6 +8,7 @@ fn session(is_admin: bool, features: u32) -> Session {
         username: "u".into(),
         is_admin,
         features,
+        open: false,
     }
 }
 
@@ -145,4 +146,73 @@ impl Write for Duplex {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+#[test]
+fn metadata_commands_need_the_metadata_feature() {
+    let no_md = session(false, !features::METADATA);
+    for id in [
+        Packet::PullMd,
+        Packet::PushMd,
+        Packet::GetPop,
+        Packet::GetFuncHistories,
+    ] {
+        assert!(refusal(id.as_u8(), &no_md).is_some(), "{id:?}");
+    }
+    assert!(refusal(Packet::PullMd.as_u8(), &session(false, features::METADATA)).is_none());
+    assert!(refusal(Packet::GetLuminaInfo.as_u8(), &no_md).is_none());
+}
+
+#[test]
+fn only_pull_and_push_requests_may_be_large() {
+    use crate::wire::{MAX_PULL_PAYLOAD, max_request_payload};
+    assert_eq!(
+        max_request_payload(Packet::PullMd.as_u8()),
+        MAX_PULL_PAYLOAD
+    );
+    assert_eq!(
+        max_request_payload(Packet::PushMd.as_u8()),
+        crate::wire::MAX_PUSH_PAYLOAD
+    );
+    assert_eq!(
+        max_request_payload(Packet::PullMdResult.as_u8()),
+        DEFAULT_MAX_PAYLOAD
+    );
+}
+
+#[test]
+fn a_non_md5_pull_gets_no_answer() {
+    use crate::messages::{FuncInfoAndPattern, PatternId};
+    let h = InMemoryHandler::new();
+    let s = session(false, u32::MAX);
+    h.push(
+        &s,
+        &PushMd {
+            contents: vec![FuncInfoAndPattern {
+                info: FuncInfo {
+                    name: "f".into(),
+                    size: 4,
+                    metadata: vec![1],
+                },
+                pattern: PatternId::md5([7; 16]),
+            }],
+            ..PushMd::default()
+        },
+    )
+    .unwrap();
+    let req = PullMd {
+        patterns: vec![PatternId {
+            kind: 2,
+            data: vec![7; 16],
+        }],
+        ..PullMd::default()
+    };
+    let reply = dispatch(
+        &Frame::new(Packet::PullMd.as_u8(), req.encode().unwrap()),
+        &s,
+        &h,
+    )
+    .unwrap();
+    let got = PullMdResult::decode(&reply.payload).unwrap();
+    assert!(got.results.is_empty(), "{got:?}");
 }

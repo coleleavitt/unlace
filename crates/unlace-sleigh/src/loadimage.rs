@@ -336,7 +336,8 @@ pub trait LoadImage {
 /// directly from a file stream.  The address associated with each byte is
 /// determined by a single value, the vma, which is the address of the first
 /// byte in the file. No symbols are supported; the complete mapped file is
-/// published as one synthetic code section.
+/// published as one synthetic code section, or, after
+/// [`set_sections`](RawLoadImage::set_sections), as one record per given range.
 #[derive(Debug)]
 pub struct RawLoadImage {
     /// Name of the loadimage (the `LoadImage` base-class member)

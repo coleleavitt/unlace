@@ -25,7 +25,9 @@ const FUNC_TAIL: u64 = 0x8000;
 /// What to read besides the analysis itself.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Load {
-    /// Read every segment's bytes into [`Database::memory`].
+    /// Read the segments' bytes into [`Database::memory`]. A read-only, non-BSS segment of which
+    /// the database holds no byte (an import or extern segment IDA synthesizes) is left out, so
+    /// it is not mapped as zeros.
     pub memory: bool,
 }
 
@@ -696,17 +698,7 @@ impl Walk<'_> {
                 continue;
             }
             let mut data = vec![0u8; size as usize];
-            let mut any = false;
-            for (i, slot) in data.iter_mut().enumerate() {
-                if let Some(b) = self
-                    .bytes
-                    .flags(seg.start + i as u64)
-                    .and_then(|f| f.value())
-                {
-                    *slot = b;
-                    any = true;
-                }
-            }
+            let any = self.bytes.fill_values(seg.start, &mut data);
             let code = seg.kind == "code";
             let perms = seg.perms.unwrap_or(Perms {
                 read: true,

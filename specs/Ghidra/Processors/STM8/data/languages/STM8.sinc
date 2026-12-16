@@ -186,13 +186,11 @@ macro addw(a, b) {
 	flagNZ(a);
 }
 macro substractCarry(a, b) {
-	local cc_c = $(CC_C);
-	cc_c = a < b;
-	$(CC_V) = sborrow(a, b);
+	local cin:1 = $(CC_C);
 	local result = a - b;
-	$(CC_C) = $(CC_C) || (result < cc_c);
-	$(CC_V) = $(CC_V) ^^ sborrow(result, cc_c);
-	a = result - cc_c;
+	$(CC_C) = (a < b) || (result < zext(cin));
+	$(CC_V) = sborrow(a, b) ^^ sborrow(result, zext(cin));
+	a = result - zext(cin);
 	flagNZ(a);
 }
 macro addCarry(a, b) {
@@ -288,8 +286,9 @@ Addr24: val24u is val24u { export *:1 val24u; }
 # -		1000 0001			RET			Pop 16-bit return address from stack to PC
 :RET				is Pre00 & op0_8=0x81 {
 	local x:2; popw(x);
-	# PC = (PC & 0xFF0000) | x; ???
-	return [x];
+	# A near return stays in the current 64 KiB bank (zero in the 16-bit model).
+	local t:$(RAM_W) = (inst_start & ~0xffff) | zext(x);
+	return [t];
 }
 # -		1000 0010	addr24	INT			Special jump for interrupt vector table
 :INT Addr24			is Pre00 & op0_8=0x82 ; Addr24 {
@@ -557,8 +556,8 @@ Jcond: "SLE"	is Pre00 & op0_4=0xD	{ local x:1 =  $(CC_Z) || $(CC_N)!=$(CC_V); ex
 Jcond: "SGE"	is Pre00 & op0_4=0xE	{ local x:1 = $(CC_N)==$(CC_V); export x; }			# Branch if signed greater or equal (N=V)
 Jcond: "SLT"	is Pre00 & op0_4=0xF	{ local x:1 = $(CC_N)!=$(CC_V); export x; }			# Branch if signed less than (N!=V)
 
-Jcond: "NH"		is Pre90 & op0_4=0x8	{ local x:1 = !$(CC_V); export x; }					# Branch if not half-carry (H=0)
-Jcond: "H"		is Pre90 & op0_4=0x9	{ local x:1 =  $(CC_V); export x; }					# Branch if half-carry (H=1)
+Jcond: "NH"		is Pre90 & op0_4=0x8	{ local x:1 = !$(CC_H); export x; }					# Branch if not half-carry (H=0)
+Jcond: "H"		is Pre90 & op0_4=0x9	{ local x:1 =  $(CC_H); export x; }					# Branch if half-carry (H=1)
 Jcond: "NM"		is Pre90 & op0_4=0xC	{ local x:1 = !($(CC_I0) || $(CC_I1)); export x; }	# Branch if not interrupt mask (I=0)
 Jcond: "M"		is Pre90 & op0_4=0xD	{ local x:1 =  ($(CC_I0) || $(CC_I1)); export x; }	# Branch if interrupts masked (I=1)
 # strange branches

@@ -881,6 +881,12 @@ fn exported_trees_print_back_over_the_corpora() {
         let mut none: BTreeMap<&str, usize> = BTreeMap::new();
         for run in &runs {
             printed += i64::from(run.applied);
+            mismatches.extend(
+                run.failures
+                    .iter()
+                    .filter(|f| !f.contains("Mismatch -- "))
+                    .cloned(),
+            );
             let mut language = "";
             for line in run.output.lines() {
                 let detail = |prefix| {

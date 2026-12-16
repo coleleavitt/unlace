@@ -142,7 +142,8 @@ IMM16O: val  is lobit=1 & lo8 ; hi8 [ val = (hi8 << 8) | lo8; ] { export *[const
 # LMS / SMS: the operand byte is a word index
 WADDR: addr  is imm8 [ addr = imm8 << 1; ] { export *[const]:2 addr; }
 
-REL: reloc  is simm8 [ reloc = inst_next + simm8; ] { export *:3 reloc; }
+# R15 is 16 bits: a branch wraps within the program bank
+REL: reloc  is simm8 [ reloc = (inst_start & 0xff0000) | ((inst_next + simm8) & 0xffff); ] { export *:3 reloc; }
 
 ###############################################################################
 # Macros

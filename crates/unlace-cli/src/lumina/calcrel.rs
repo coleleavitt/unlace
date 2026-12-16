@@ -66,7 +66,11 @@ pub(crate) struct Inventory {
 
 /// A name a binary's symbol table gave, as opposed to a generated placeholder.
 pub(crate) fn is_real_name(name: &str) -> bool {
-    !name.is_empty() && !name.starts_with("sub_") && !name.starts_with("FUN_")
+    let placeholder = ["sub_", "FUN_"].iter().any(|prefix| {
+        name.strip_prefix(prefix)
+            .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+    });
+    !name.is_empty() && !placeholder
 }
 
 /// Hash every function of `binary`, or only the entries in `only` when it is not empty (each is also
@@ -194,8 +198,9 @@ pub(crate) fn is_padding(bytes: &[u8], x86: bool) -> bool {
 }
 
 /// The `ev_calcrel` mask of one instruction: the value bits of every operand that names an address.
-/// `local`: the instruction branches only inside the function body, which IDA does not mask. `x86`:
-/// mask whole bytes the operand owns entirely, as IDA's field-based mask does.
+/// `local`: the instruction branches only inside the function body, which IDA's x86 module does not
+/// mask; other architectures keep the branch masked. `x86`: mask whole bytes the operand owns
+/// entirely, as IDA's field-based mask does.
 pub(crate) fn calcrel_mask(
     mask: &InsnMask,
     mapped: &[(u64, u64)],
@@ -203,7 +208,7 @@ pub(crate) fn calcrel_mask(
     local: bool,
 ) -> Vec<u8> {
     let mut out = vec![0u8; mask.bytes.len()];
-    if local {
+    if local && x86 {
         return out;
     }
     for op in &mask.operands {

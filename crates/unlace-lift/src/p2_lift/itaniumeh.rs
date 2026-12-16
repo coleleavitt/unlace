@@ -385,12 +385,13 @@ pub use crate::coreoptions::ItaniumEh;
 
 crate::unlace_arch_state!(EhTable);
 
-/// The image's call-site table, when `itaniumeh` is on; empty before the loader commits one.
+/// The image's call-site table, when `itaniumeh` is on and the loader committed one. Flow asks
+/// at every instruction, so an image without a table answers `None` without allocating.
 pub fn eh_table(glb: &crate::context::ArchContext) -> Option<std::rc::Rc<EhTable>> {
-    glb.unlace_options
-        .get::<crate::coreoptions::ItaniumEh>()
-        .on
-        .then(|| glb.unlace_states.get_rc::<EhTable>().unwrap_or_default())
+    if !glb.unlace_options.get::<crate::coreoptions::ItaniumEh>().on {
+        return None;
+    }
+    glb.unlace_states.get_rc::<EhTable>()
 }
 
 #[cfg(test)]

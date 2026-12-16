@@ -857,8 +857,11 @@ instructions, cached per run) tracks the values that are the entry stack pointer
 plus a constant through `COPY`, `INT_ADD` and `INT_SUB`, and marks the callee
 variadic when one at or above the entry stack pointer is stored, or sits in a
 register other than the stack pointer at the first call or branch. A
-non-variadic function reads a named stack parameter with a load and never keeps
-the address of its incoming argument area, so it is not marked.
+non-variadic function usually reads a named stack parameter with a load and
+never keeps the address of its incoming argument area, so it is not marked;
+one that does keep such an address (passes `&param` on, or stores it) is
+marked too, and its calls then read every outgoing slot the caller wrote as an
+argument.
 `ActionActiveParam` then splits a call to a marked callee exactly as it splits a
 declared `...` call; the arguments still need the caller's stores to their
 outgoing slots, so the count is whatever the caller wrote and nothing is added
@@ -872,8 +875,9 @@ so a value the caller merely left in a register scored as a variadic argument.
 At an `objc_msgSend$<sel>` stub, which loads the selector into `x1` itself, the
 caller's stale `x1` became an argument and the gap filling dropped the fixed
 format in `x2`. Apple passes no variadic argument in a register, so every
-fixed-position trial is kept and every other register trial is dropped; the
-stack tail is left as scored. The runtime's send entry points themselves
+fixed-position trial not already proven unused is kept, and every other
+register trial that scored as used is dropped; the stack tail is left as
+scored. The runtime's send entry points themselves
 (`objc_msgSend`, `objc_msgSendSuper`, `objc_msgSendSuper2`) are declared `...`
 but are no C variadics: past the receiver and selector they carry the method's
 arguments in registers exactly as the method takes them, so a call to one keeps
@@ -5286,9 +5290,10 @@ register the function leaves untouched, and nothing in the function names them.
 When no libc, Win32, DWARF or demangled declaration reaches the import, the
 forwarded `rdx` was no argument, and the result was dropped too:
 `void g(a0,a1) { ext3(a0,a1 + 1); }`. The import has no body, but the image calls
-it elsewhere. On an x86-64 ELF the analysis tier records every direct
-`call rel32` to a PLT stub (`unlace-analysis/src/analyzers/protos/importvote.rs`,
-a byte scan). When a function tail-calls an import that no declaration and no
+it elsewhere. On an x86-64 ELF the analysis tier records the direct
+`call rel32`s to each PLT stub, the first 32 per stub (`MAX_SITES`; the sites
+past it take no part in the vote)
+(`crates/unlace-analysis/src/analyzers/protos/importvote.rs`, a byte scan). When a function tail-calls an import that no declaration and no
 statement reached, the drive decodes a window around each of that import's call
 sites (`p4_calls/importvote.rs (seed)`). The window holds the instructions
 since the previous call or branch (at most 16 back, decoded forward from the
@@ -5335,8 +5340,10 @@ rule (`minsize="17"` → the hidden return through x8 / rax) to 33 bytes. A
 struct of 17 to 32 bytes a Swift function returns therefore comes back as a
 register join where the C model would have read it through x8; from 33
 bytes the indirect result register stands, as in C. On x86-64 the default
-model's output is an explicit `join_dual_class` rule rather than a register
-list, so only the threshold changes there.
+model's output also carries a `join_dual_class` rule: the derivation adds the
+`RCX` and `R8` entries after `RDX` as on AArch64, and raises that join's
+`maxsize` from 16 to 32 beside the indirect-result threshold
+(`crates/unlace-bandb-base/src/p4_calls/swiftcall.rs (swift_section)`).
 
 (unlace `swiftcallers`, default off) A function that calls a Swift runtime entry
 point takes `__swiftcall` with no signature, `__swiftcall_throws` when it calls
@@ -5361,6 +5368,10 @@ does not displace the model; `ArchContext::callee_proto_model` answers the
 bound model for a callee with no declared pieces, and `ActionDefaultParams`
 gives a call to it that model instead of the evaluation default, so the
 caller's argument recovery sees the callee's `swiftself`.
+Which direct callees read `swiftself` or `swiftasync` on entry
+(`crates/unlace-bandb-core/src/p4_calls/swiftinfer.rs (seed)`) is taken before
+the first pass and again after every restart re-flow, so a call the re-flow
+materializes (a deindirected one) is judged too.
 
 What the binding cannot do is type the parameter, since a declared parameter
 fixes the arity. An input hint names and types one input storage without
@@ -5442,13 +5453,16 @@ handed back is visible at the return instead of a dead write of
 A function with no signature and no name to say so still states its
 convention by what it calls (`unlace_swiftcall::callee_evidence`, read in the
 decompile drive before the model is set): a body that calls `swift_willThrow`
-throws, one that calls the task runtime's suspension entry points
-(`swift_task_alloc` / `swift_task_dealloc` / `swift_task_switch`,
-`swift_continuation_*`, `swift_asyncLet_*`, the task-group and future waits)
+throws, one that calls one of the task runtime's twelve suspension entry points
+(`ASYNC_CALLEES`: `swift_task_alloc`, `swift_task_dealloc`, `swift_task_switch`,
+`swift_continuation_init`, `swift_continuation_await`, `swift_asyncLet_begin`,
+`swift_asyncLet_get`, `swift_asyncLet_get_throwing`, `swift_asyncLet_finish`,
+`swift_taskGroup_wait_next_throwing`, `swift_task_future_wait`,
+`swift_task_future_wait_throwing`, matched by exact name)
 is `async`, as is one whose body reads the `swiftasync` register (below),
 and the metadata's binding is upgraded to the matching model —
-`__swiftasynccall` with a nameless `async_context` hint on the `swiftasync`
-register — so a stripped image's resume partials take their context
+`__swiftasynccall`, or `__swiftasynccall_throws` when the body also throws,
+with a nameless `async_context` hint on the `swiftasync` register — so a stripped image's resume partials take their context
 (`tests/stages/swiftasync.toml`, the stripped `swift_sigs_elf`). Only the
 calls inside the function's own extent count, from its entry up to the next
 known entry (`Architecture::function_entry_after`): a flow that ran on into
@@ -5466,8 +5480,9 @@ generated by `gen_swift_concurrency.py` (removed; see git history) from the Swif
 the table has a word for is a row: its return type, its parameters under the
 names the header gives them, and, for the `swiftasync` entry points
 (`swift_task_switch`, `swift_task_future_wait`, `swift_asyncLet_get`,
-`swift_taskGroup_wait_next_throwing`, `swift_continuation_await` and their
-kin), which parameter is marked `SWIFT_ASYNC_CONTEXT`. The plain rows are
+`swift_taskGroup_wait_next_throwing` and their kin; `swift_continuation_await`
+takes its continuation context as an ordinary argument and is not one), which
+parameter is marked `SWIFT_ASYNC_CONTEXT`. The plain rows are
 ordinary C prototypes, committed by name with the rest of the runtime's. A
 row with a context parameter is bound to `__swiftasynccall` with that
 parameter's storage pinned to the `swiftasync` register and the others
@@ -7965,8 +7980,9 @@ A return-only register is one that overlaps no argument register at all
 of it). AArch64's 16-byte `q0` is a possible output but no input entry,
 while its low half `d0` is the first float argument; clang clears a local
 struct through it (`movi v0.2d,#0; stp q0,q0,[sp]`) just before calling a
-function that fills the struct, and the test took the write for SysV's vector
-count. The call then counted as set up for a variadic callee and kept only
+function that fills the struct, and the test took that write of a return-only
+register for a variadic-call setup (the generic form of x86-64 SysV's `al`
+vector count, which has no counterpart on AArch64). The call then counted as set up for a variadic callee and kept only
 the argument the function wrote: nanopb's `pb_get_encoded_size(size_t *,
 const pb_msgdesc_t *, const void *)` forwards `x1` and `x2` to `pb_encode`
 and printed `void _pb_get_encoded_size(unsigned long *a0)` with `_pb_encode(&v1)`;
@@ -8348,8 +8364,10 @@ body it never finished reading.
 
 **A forwarded register in front of a live one, whatever the callee stated.**
 One rule of this option asks nothing of the callee, so it reaches an indirect
-call and a call whose target stated no list: `forceInactiveChain`
-(`fspec.cc:1519`, `maxchain = 2`) must not count a register the function hands
+call and a call whose target stated no list: the chain rule
+(`crates/unlace-middle/src/p4_calls/fspec.rs (ParamListStandard::force_inactive_chain)`,
+`maxchain = 2`; upstream `ParamListStandard::forceInactiveChain` in `fspec.cc`)
+must not count a register the function hands
 on untouched as an empty argument slot. The chain rule reads a run of more than
 two inactive slots as the end of the argument list and demotes every trial after
 it, the active ones included; its premise is that an inactive register holds
@@ -9289,7 +9307,8 @@ storage, resolved through the forms a global address takes on the way to a call
 built as, and the copies, casts and zero-extensions between them). Where each
 argument lives is what the call's own recovery recorded; when the entry point
 has a declared prototype (the type library's `qsort`, a `--types` header's) no
-recovery ran, and the storage is the declared parameters'. Anything
+recovery ran, and the storage is the declared parameters'
+(`crates/unlace-bandb/src/p4_calls/callbacktype.rs (declared_or_recovered_storage)`). Anything
 else — a load, a phi, arithmetic on a base — is not one address and is not
 recorded. Of the addresses it did record, `record` also files the ones this
 body used somewhere no callback argument accounts for: every operation that
@@ -11095,13 +11114,17 @@ receiver and argument gone; over 300 functions of such an app's main binary,
 
 Three things in upstream's recovery conspire. A register an unknown callee
 may return is modelled at the call by an INDIRECT creation
-(`Heritage::guardCalls`, `heritage.cc:1522`), and `ancestor_op_use`
-(`funcdata_varnode.cc:1963`) refuses such a value as a trial for the next
+(`crates/unlace-middle/src/p3_dataflow/heritage.rs (guard_calls)`, upstream
+`Heritage::guardCalls`), and `ancestor_op_use`
+(`crates/unlace-middle/src/substrate/funcdata_varnode.rs (ancestor_op_use)`,
+upstream `Funcdata::ancestorOpUse`) refuses such a value as a trial for the next
 call's input or the function's RETURN ("an indirectCreation is an indication
 of an output trial, this should not count as an only use"), as it refuses a
 CALL's output when the callee's prototype is known. The refusal is a design
 choice: `call g; ret` is both `void f(void) { g(); }` and `T f(void) { return
-g(); }`. Second, `only_op_use` (`funcdata_varnode.cc:1851`) refuses a
+g(); }`. Second, `only_op_use`
+(`crates/unlace-middle/src/substrate/funcdata_varnode.rs (only_op_use)`, upstream
+`Funcdata::onlyOpUse`) refuses a
 Varnode two different callees read: the retained object saved in `x22`,
 handed to `containsObject:` and later to `objc_release` is one Varnode after
 copy propagation, and `checkCallDoubleUse` allows the double use only for the
@@ -11138,8 +11161,10 @@ A hand-off also needs one end of it to say it is one
 (`callresultuse.rs (scoring_argument)`): the next callee takes an
 argument in the register, by its body (the bounded entry decode reads it
 before writing it, `CalleeEntryDead::proves_input`) or by a recovery
-`protoorder` stated, or every callee behind the value returns one there, by
-a locked or stated output (`callresultuse.rs (takes_argument)`,
+`protoorder` stated, or every callee behind the value returns one there: a
+CALL or CALLIND output in the register counts by itself, and an INDIRECT
+creation needs the callee's locked or stated output
+(`callresultuse.rs (takes_argument)`, `callresultuse.rs (scores_def)`,
 `callresultuse.rs (returns_value)`). Neither end may say no: a body
 that never reads the register (`CalleeEntryDead::never_takes`), a stated
 recovery that lists no argument there, or a prototype that returns nothing
@@ -11530,7 +11555,7 @@ deleted, along with its own return-address push under `callpush` (which only
 recognises a push ahead of a `CALL`), and a `strlen` whose length nobody reads
 is removed (it has no other effect). On `-O2 -fno-builtin` `dup_into` the two calls print as `strcpy(a0,a1)`.
 
-**va_start** (`vastart`, default on; unlace;
+**(unlace) va_start** (`vastart`, default on;
 `crates/unlace-bandb/src/p4_calls/vastart.rs (ActionVaStart)`,
 run in the full loop after the stack-guard strip): an x86-64 SysV variadic
 function that materializes a `va_list` spills the unnamed argument registers
@@ -11554,7 +11579,10 @@ is, below) before the offset COPYs, turns those COPYs into indirect creations of
 feeds every write of each pointer value to its field from one new indirect
 creation of it per field, so the `va_list` keeps every later reader. `last` is the prototype's parameter
 `gp_offset/8 + (fp_offset-48)/16 - 1`, or, before a prototype exists and with
-no named float argument, the integer argument register `gp_offset/8 - 1`. When
+no named float argument, the integer argument register `gp_offset/8 - 1`. The
+offsets count register-passed named arguments only: with more named
+arguments than argument registers, the ones on the stack are not counted and
+`last` names an earlier parameter. When
 the body never reads that register (clang folds a constant named argument of a
 static variadic function into its body), the register's input is created for
 `va_start` to read, as `va_start(ap, last)` does in C, so the function's own
@@ -11582,7 +11610,7 @@ return g(a0,v1);`. The `va_list` a `va_arg` reads is typed `__va_list_tag *`
 too (`input_type_local`), and a parameter of that type prints `va_list`
 (`langc.rs (is_va_list_parameter)`), which C adjusts to exactly that pointer:
 `int g(int a0,va_list a1)` where it printed `void *a1`. 
-**va_arg** (`vaarg`, default on; unlace;
+**(unlace) va_arg** (`vaarg`, default on;
 `crates/unlace-bandb/src/p4_calls/vaarg.rs (ActionVaArg)`, run
 in the returnsplit group after `vastart`): the reading side of the same ABI.
 A `va_arg(ap, T)` compiles to a test of the offset into the register save area

@@ -128,8 +128,8 @@ pub fn eval(
                 CPUI_INT_AND | CPUI_BOOL_AND => a & b,
                 CPUI_INT_OR | CPUI_BOOL_OR => a | b,
                 CPUI_INT_XOR | CPUI_BOOL_XOR => a ^ b,
-                CPUI_INT_LEFT => a.checked_shl(b as u32).unwrap_or(0),
-                CPUI_INT_RIGHT => a.checked_shr(b as u32).unwrap_or(0),
+                CPUI_INT_LEFT => shift(a, b, u64::checked_shl),
+                CPUI_INT_RIGHT => shift(a, b, u64::checked_shr),
                 CPUI_INT_SRIGHT => (sext(a, wa) >> b.min(63)) as u64,
                 CPUI_INT_EQUAL => (a == b) as u64,
                 CPUI_INT_NOTEQUAL => (a != b) as u64,
@@ -138,14 +138,8 @@ pub fn eval(
                 CPUI_INT_SLESS => (sext(a, wa) < sext(b, wa)) as u64,
                 CPUI_INT_SLESSEQUAL => (sext(a, wa) <= sext(b, wa)) as u64,
                 CPUI_INT_CARRY => (a.wrapping_add(b) & mask(wa) < a) as u64,
-                CPUI_INT_SCARRY => {
-                    let s = sext(a, wa).wrapping_add(sext(b, wa));
-                    (sext(s as u64 & mask(wa), wa) != s) as u64
-                }
-                CPUI_INT_SBORROW => {
-                    let s = sext(a, wa).wrapping_sub(sext(b, wa));
-                    (sext(s as u64 & mask(wa), wa) != s) as u64
-                }
+                CPUI_INT_SCARRY => signed_overflow(sext(a, wa).checked_add(sext(b, wa)), wa),
+                CPUI_INT_SBORROW => signed_overflow(sext(a, wa).checked_sub(sext(b, wa)), wa),
                 CPUI_PIECE => {
                     let lo = size(data, o.get_in(1)?)?;
                     if lo >= 8 {
@@ -158,4 +152,40 @@ pub fn eval(
         }
     };
     Some(r & m)
+}
+
+/// `a` shifted by a count that may exceed `u32` (any such count shifts everything out).
+fn shift(a: u64, count: u64, op: fn(u64, u32) -> Option<u64>) -> u64 {
+    u32::try_from(count)
+        .ok()
+        .and_then(|count| op(a, count))
+        .unwrap_or(0)
+}
+
+/// Whether a signed sum or difference of `width`-byte operands overflows: `None` is an overflow
+/// of the 64-bit arithmetic itself (an 8-byte operand), else the result must fit `width` bytes.
+fn signed_overflow(result: Option<i64>, width: i32) -> u64 {
+    let s = 64 - 8 * width.clamp(1, 8) as u32;
+    result.is_none_or(|r| (((r as u64 & mask(width)) << s) as i64) >> s != r) as u64
+}
+
+#[cfg(test)]
+mod arith_tests {
+    use super::*;
+
+    #[test]
+    fn a_shift_count_past_u32_shifts_everything_out() {
+        assert_eq!(shift(1, 0x1_0000_0001, u64::checked_shl), 0);
+        assert_eq!(shift(0x80, 0x1_0000_0001, u64::checked_shr), 0);
+        assert_eq!(shift(1, 3, u64::checked_shl), 8);
+    }
+
+    #[test]
+    fn eight_byte_signed_overflow_is_seen() {
+        assert_eq!(signed_overflow(i64::MAX.checked_add(1), 8), 1);
+        assert_eq!(signed_overflow(i64::MIN.checked_sub(1), 8), 1);
+        assert_eq!(signed_overflow(Some(5), 8), 0);
+        assert_eq!(signed_overflow(Some(0x80), 1), 1);
+        assert_eq!(signed_overflow(Some(-0x80), 1), 0);
+    }
 }

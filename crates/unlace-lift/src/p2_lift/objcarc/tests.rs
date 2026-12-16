@@ -41,3 +41,9 @@ fn payload_parses_as_one_element_per_fixup() {
     .unwrap();
     assert_eq!(n, 3);
 }
+
+#[test]
+fn retain_block_stays_a_call() {
+    assert!(!PASS_THROUGH.contains(&"objc_retainBlock"));
+    assert!(!payload_xml_aarch64().contains("objc_retainBlock"));
+}

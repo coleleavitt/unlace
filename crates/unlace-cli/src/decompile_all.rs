@@ -3873,9 +3873,8 @@ pub(crate) fn parse_args_with_filters(
         if names.is_some() {
             return Err("--raw-image uses explicit --entry/--addr seeds, not --functions".into());
         }
-        let patterns_off = options
-            .iter()
-            .any(|(name, value)| name == "funcstart_patterns" && value == "off");
+        let patterns_off =
+            crate::loadtime::last_option_value(&options, "funcstart_patterns") == Some("off");
         if addrs.is_empty() && entry_seeds.is_empty() && patterns_off {
             return Err(
                 "--raw-image with funcstart_patterns off requires at least one --entry or --addr"
@@ -3940,6 +3939,15 @@ pub(crate) fn parse_args_with_filters(
         options: merged,
     } = mode_and_options_for_binary(mode.as_deref(), &binary, options)?;
     options = merged;
+    // A seedless raw image has no other function source; a mode preset that turns pattern
+    // discovery off yields here (an explicit `off` was refused above).
+    if raw_image
+        && addrs.is_empty()
+        && entry_seeds.is_empty()
+        && crate::loadtime::last_option_value(&options, "funcstart_patterns") == Some("off")
+    {
+        options.push(("funcstart_patterns".into(), "on".into()));
+    }
     if names.is_none()
         && !addrs.is_empty()
         && !explicit_fast_funcdisc

@@ -366,7 +366,7 @@ fn read_type(c: &mut Cur<'_>, depth: u32) -> Option<CType> {
             }
             let name = c.pstring()?;
             // `#` names an ordinal in the producer's type library, which is not ours.
-            if name.is_empty() || name.starts_with('#') {
+            if !is_decl_name(&name) {
                 return None;
             }
             CType::Named { kind, name }
@@ -410,17 +410,31 @@ pub fn decode_func(ty: &[u8], fields: &[u8]) -> Option<FuncType> {
             });
         }
     }
+    // Bytes past the last parameter are a form this decoder does not read.
+    if !c.at_end() {
+        return None;
+    }
     let mut f = Cur::new(fields);
     for p in &mut params {
         if f.at_end() {
             break;
         }
         let Some(name) = f.pstring() else { break };
-        if !name.is_empty() {
+        if is_decl_name(&name) {
             p.name = Some(name);
         }
     }
     Some(FuncType { cc, ret, params })
+}
+
+/// A name that can be pasted into a C declaration: identifier characters and `::` qualifiers. A name
+/// from a peer with anything else (a newline, a `;`) could inject text into generated declarations.
+fn is_decl_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b == b':')
 }
 
 /// Decode an `MDK_TYPE` chunk: the user-type flag byte, the type string, and optionally a NUL and the

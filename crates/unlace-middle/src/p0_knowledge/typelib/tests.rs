@@ -43,3 +43,12 @@ fn a_colon_list_names_several_libraries() {
     assert_eq!(parsed.unwrap().as_str(), list);
     assert!(bad.is_err());
 }
+
+#[test]
+fn a_crlf_library_file_is_a_library() {
+    let file = std::env::temp_dir().join(format!("unlace-typelib-crlf-{}.ktl", std::process::id()));
+    std::fs::write(&file, "typelib 1\r\ntarget linux x86_64\r\n").unwrap();
+    let parsed = TypeLib::parse(file.to_str().unwrap());
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(parsed, Ok(TypeLib::Files(vec![file.clone()])));
+}

@@ -8,8 +8,8 @@
     <range space="XM"/>
   </global>
 
-  <!-- This is just a dummy stack pointer to make the decompiler work. -->
-  <stackpointer register="sp" space="DM"/>
+  <!-- This is just a dummy stack pointer to make the decompiler work; push increments it. -->
+  <stackpointer register="sp" space="DM" growth="positive"/>
 
   <!-- There is no calling convention: the microcode is hand-written with global register allocation (callers and
        callees were compared in real images).  r1 (reads pop the command queue) is not an argument or result. -->

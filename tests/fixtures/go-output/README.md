@@ -3,10 +3,12 @@
 `output.c` exercises Go emission from a known C ABI, including width conversions,
 short-circuit calls, bottom-tested loops, shared switch cases, pointer indexing,
 bit-preserving float conversions and readonly text. `output-c` was built with
-GCC 11.4.0 on x86-64 Linux:
+GCC 11.4.0 (`Ubuntu 11.4.0-1ubuntu1~22.04.3`, as its `.comment` section records) on x86-64
+Linux. Use that compiler: a newer GCC lays the loops out differently, and the tests pin this
+build's shapes.
 
 ```sh
-gcc -O2 -g -fno-pie -no-pie -fno-inline -fno-stack-protector \
+gcc-11 -O2 -g -fno-pie -no-pie -fno-inline -fno-stack-protector \
     -o output-c output.c
 ```
 

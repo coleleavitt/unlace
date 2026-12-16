@@ -15,6 +15,12 @@ subprocess.run(["clang", "-O1", "-ffreestanding", "-fno-pic", "-fno-asynchronous
                 "-nostdlib", "-static", "-fuse-ld=lld", "-Wl,-e,entry", "-Wl,-Ttext=0x401000",
                 "-Wl,--section-start=.rodata=0x402000", "-Wl,--no-rosegment",
                 "objectview.c", "-o", "objectview.elf"], check=True)
+# The stage loads the flat image with entry 0x401020 and the TE header records RVA 0x1020;
+# `-e entry` names the symbol but does not place it, so check where the linker put it.
+nm = subprocess.run(["llvm-nm", "objectview.elf"], check=True, capture_output=True, text=True).stdout
+entry = next((int(f[0], 16) for f in (l.split() for l in nm.splitlines()) if len(f) == 3 and f[2] == "entry"), None)
+if entry != 0x401020:
+    raise SystemExit(f"entry is at {entry and hex(entry)}, not 0x401020: the stage test and the TE header assume 0x401020")
 for args in (["-O", "binary", "objectview.elf", "objectview.bin"],
              ["-O", "binary", "-j", ".text", "objectview.elf", "text.part"],
              ["-O", "binary", "-j", ".rodata", "objectview.elf", "rodata.part"]):

@@ -143,7 +143,9 @@ pub fn single_register(bytes: &[u8]) -> Option<u16> {
         [0x90, rest @ ..] => {
             let mut r = gimli::EndianSlice::new(rest, gimli::LittleEndian);
             let n = gimli::Reader::read_uleb128(&mut r).ok()?;
-            gimli::Reader::is_empty(&r).then_some(n as u16)
+            gimli::Reader::is_empty(&r)
+                .then(|| u16::try_from(n).ok())
+                .flatten()
         }
         _ => None,
     }

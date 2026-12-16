@@ -43,6 +43,20 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The `.gnu_debuglink` file name as a path: its bytes as they are on a Unix
+/// host, where a name need not be UTF-8.
+fn link_name(name: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        PathBuf::from(std::ffi::OsStr::from_bytes(name))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(String::from_utf8_lossy(name).into_owned())
+    }
+}
+
 /// Where the image's build-id and debuglink say its debug file may be, in
 /// search order, each with the check it must pass.
 pub fn candidates(file: &object::File, image: &Path) -> Vec<(PathBuf, Check)> {
@@ -59,7 +73,7 @@ pub fn candidates(file: &object::File, image: &Path) -> Vec<(PathBuf, Check)> {
         }
     }
     if let Ok(Some((name, crc))) = file.gnu_debuglink() {
-        let name = String::from_utf8_lossy(name).into_owned();
+        let name = link_name(name);
         let parent = image.parent().unwrap_or(Path::new("."));
         let absolute = std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
         out.push((parent.join(&name), Check::Crc(crc)));

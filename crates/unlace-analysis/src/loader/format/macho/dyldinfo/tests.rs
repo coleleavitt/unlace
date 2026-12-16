@@ -39,6 +39,29 @@ fn replays_the_common_opcodes() {
     assert_eq!(out.len(), 3);
 }
 
+/// A text bind (`BIND_TYPE_TEXT_ABSOLUTE32`) patches an instruction, so its
+/// address is not a pointer slot; a pointer bind after it is.
+#[test]
+fn text_binds_are_not_pointer_slots() {
+    let program = [
+        BIND_OPCODE_SET_TYPE_IMM | 2,
+        BIND_OPCODE_SET_SYMBOL_TRAILING_FLAGS_IMM,
+        b'_',
+        b'a',
+        0,
+        BIND_OPCODE_SET_SEGMENT_AND_OFFSET_ULEB,
+        0x10,
+        BIND_OPCODE_DO_BIND,
+        BIND_OPCODE_SET_TYPE_IMM | BIND_TYPE_POINTER,
+        BIND_OPCODE_DO_BIND,
+        BIND_OPCODE_DONE,
+    ];
+    let mut out = Default::default();
+    replay(&program, &[0x1000], 4, &mut out, &mut MAX_BINDS.clone());
+    assert_eq!(out.len(), 1);
+    assert_eq!(out.get(&0x1014).map(|(n, _)| n.as_ref()), Some("_a"));
+}
+
 /// The classic x86-64 `macho_objc` fixture binds `__objc_empty_cache` (the
 /// `class_t.cache` word) and nothing is read from a chained image.
 #[test]

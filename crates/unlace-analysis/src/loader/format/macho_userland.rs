@@ -21,9 +21,17 @@ pub fn is_macho_userland_image(bytes: &[u8]) -> bool {
     let le = |at: usize| -> Option<u32> {
         Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
     };
+    // The header is in the image's byte order: a big-endian (PowerPC) image's
+    // magic reads as `MH_MAGIC` big-endian.
     let header = |at: usize| -> bool {
-        matches!(le(at), Some(MH_MAGIC | MH_MAGIC_64))
-            && matches!(le(at + 12), Some(MH_EXECUTE | MH_DYLIB | MH_BUNDLE))
+        let filetype = if matches!(le(at), Some(MH_MAGIC | MH_MAGIC_64)) {
+            le(at + 12)
+        } else if matches!(be(at), Some(MH_MAGIC | MH_MAGIC_64)) {
+            be(at + 12)
+        } else {
+            None
+        };
+        matches!(filetype, Some(MH_EXECUTE | MH_DYLIB | MH_BUNDLE))
     };
     if be(0) == Some(FAT_MAGIC) {
         let Some(offset) = be(16).and_then(|o| usize::try_from(o).ok()) else {

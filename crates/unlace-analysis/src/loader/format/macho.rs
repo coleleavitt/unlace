@@ -68,6 +68,35 @@ pub fn readonly_segments(file: &object::File) -> Vec<(u64, u64)> {
         .collect()
 }
 
+/// The `[start, end)` ranges of a Mach-O image's segments that stay writable
+/// at run time: mapped with write permission and not flagged `SG_READ_ONLY`
+/// (`__DATA`, not `__DATA_CONST`); empty for any other format.
+pub fn writable_segments(file: &object::File) -> Vec<(u64, u64)> {
+    use object::SegmentFlags;
+    use object::read::{Object, ObjectSegment};
+    if file.format() != object::BinaryFormat::MachO {
+        return Vec::new();
+    }
+    file.segments()
+        .filter(|segment| {
+            matches!(segment.flags(), SegmentFlags::MachO { flags, initprot, .. }
+                if initprot & object::macho::VM_PROT_WRITE != 0
+                    && flags & object::macho::SG_READ_ONLY == 0)
+        })
+        .filter_map(|segment| {
+            let start = segment.address();
+            Some((start, start.checked_add(segment.size())?))
+        })
+        .filter(|(start, end)| start < end)
+        .collect()
+}
+
+/// Whether `section` is a Mach-O `S_CSTRING_LITERALS` pool.
+pub fn is_cstring_literals(section: &object::Section) -> bool {
+    use object::read::ObjectSection;
+    matches!(section.flags(), SectionFlags::MachO { flags } if flags & SECTION_TYPE == S_CSTRING_LITERALS)
+}
+
 /// True when `section` lies wholly inside one of `segments`: its contents are
 /// read-only at run time, whatever kind `object` gives the section.
 pub fn in_readonly_segment(segments: &[(u64, u64)], section: &object::Section) -> bool {
@@ -182,7 +211,8 @@ impl ObjectFormat for MachOFormat {
         // bytes and render `printf("%d\n", …)` (PR-10). Any other
         // `S_CSTRING_LITERALS` pool (`__oslogstring`, kernel `__os_log`,
         // `__objc_methname`) is the same coalesced literal data under a name
-        // `object` does not know.
+        // `object` does not know. The loader clears it again for a pool in a
+        // segment that stays writable ([`writable_segments`]).
         let cstrings = sec_type == S_CSTRING_LITERALS;
         if cstrings
             || matches!(

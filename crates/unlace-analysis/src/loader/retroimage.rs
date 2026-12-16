@@ -55,6 +55,7 @@ impl RetroSection {
         match self.kind {
             SectionKind::Text => section_flags::CODE,
             SectionKind::ReadOnlyData => section_flags::DATA | section_flags::READONLY,
+            SectionKind::UninitializedData => section_flags::DATA | section_flags::NOLOAD,
             _ => section_flags::DATA,
         }
     }

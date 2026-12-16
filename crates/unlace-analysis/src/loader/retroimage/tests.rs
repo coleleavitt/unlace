@@ -320,7 +320,7 @@ fn hunk_relocations_join_separately_placed_hunks() {
         [
             section_flags::CODE,
             section_flags::DATA,
-            section_flags::DATA
+            section_flags::DATA | section_flags::NOLOAD
         ]
     );
     assert_eq!(
@@ -798,4 +798,53 @@ fn omf_and_ne_probes_reject_near_misses() {
     let mut exe = win16_fixture!("hello.exe").to_vec();
     exe[0x40] = b'L';
     assert!(!ne::probe(&exe));
+}
+
+#[test]
+fn a_hunk_file_cut_before_its_last_hunk_end_is_truncated() {
+    let bytes = fixture!("hello.hunk");
+    assert!(parse("cut.hunk", &bytes[..bytes.len() - 4]).is_err());
+}
+
+#[test]
+fn hunk_relocations_that_are_not_applied_are_noted() {
+    let image = load("hello.hunk");
+    assert!(!image.notes.iter().any(|n| n.contains("16-bit")));
+    let mut bytes = fixture!("hello.hunk").to_vec();
+    let reloc32 = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .position(|w| *w == 0x3ecu32.to_be_bytes())
+        .expect("a HUNK_RELOC32 block")
+        * 4;
+    bytes[reloc32..reloc32 + 4].copy_from_slice(&0x3edu32.to_be_bytes());
+    let image = parse("reloc16.hunk", &bytes).unwrap();
+    assert!(
+        image.notes.iter().any(|n| n.contains("16-bit")),
+        "{:?}",
+        image.notes
+    );
+}
+
+#[test]
+fn pef_pattern_data_must_fill_its_section() {
+    let mut out = [0xffu8; 4];
+    assert_eq!(pef::unpack_pattern(&[0x02], &mut out), None);
+    assert_eq!(pef::unpack_pattern(&[0x04], &mut out), Some(()));
+}
+
+#[test]
+fn a_psx_bss_that_overlaps_the_text_is_noted() {
+    let mut bytes = fixture!("hello.psx").to_vec();
+    let t_addr = u32::from_le_bytes(bytes[0x18..0x1c].try_into().unwrap());
+    bytes[0x28..0x2c].copy_from_slice(&t_addr.to_le_bytes());
+    bytes[0x2c..0x30].copy_from_slice(&0x100u32.to_le_bytes());
+    let image = parse("overlap.psx", &bytes).unwrap();
+    assert_eq!(image.sections.len(), 1);
+    assert!(
+        image.notes.iter().any(|n| n.contains(".bss")),
+        "{:?}",
+        image.notes
+    );
 }

@@ -132,6 +132,10 @@ pub(crate) struct DynTypes {
     /// The word-sized absolute relocation (`S + A`).
     pub abs: Option<u32>,
     pub irelative: Option<u32>,
+    /// `COPY`: the loader copies the symbol's whole object into this image.
+    pub copy: Option<u32>,
+    /// The TLS descriptor relocation, which fills two words.
+    pub tlsdesc: Option<u32>,
 }
 
 /// [`DynTypes`] for `arch`, or `None` if unlace does not handle this
@@ -168,12 +172,24 @@ pub(crate) fn dyn_types(arch: object::Architecture) -> Option<DynTypes> {
         object::Architecture::S390x => (elf::R_390_64, elf::R_390_IRELATIVE),
         _ => return None,
     };
+    let (copy, tlsdesc) = match arch {
+        object::Architecture::X86_64 => (elf::R_X86_64_COPY, Some(elf::R_X86_64_TLSDESC)),
+        object::Architecture::Aarch64 => (elf::R_AARCH64_COPY, Some(elf::R_AARCH64_TLSDESC)),
+        object::Architecture::I386 => (elf::R_386_COPY, Some(elf::R_386_TLS_DESC)),
+        object::Architecture::Arm => (elf::R_ARM_COPY, Some(elf::R_ARM_TLS_DESC)),
+        object::Architecture::PowerPc64 => (elf::R_PPC64_COPY, None),
+        object::Architecture::Riscv64 | object::Architecture::Riscv32 => (elf::R_RISCV_COPY, None),
+        object::Architecture::S390x => (elf::R_390_COPY, None),
+        _ => return None,
+    };
     Some(DynTypes {
         relative,
         glob_dat,
         jump_slot,
         abs: Some(abs),
         irelative: Some(irelative),
+        copy: Some(copy),
+        tlsdesc,
     })
 }
 
@@ -246,9 +262,24 @@ pub(crate) fn relro_range(bytes: &[u8]) -> Option<(u64, u64)> {
     None
 }
 
+/// The bytes the loader writes at a relocation of `r_type` against a symbol
+/// of `size` bytes: the whole object for `COPY`, two words for a TLS
+/// descriptor, one word for anything else.
+fn written_extent(types: &DynTypes, r_type: u32, size: u64, width: usize) -> u64 {
+    let word = width as u64;
+    if Some(r_type) == types.copy {
+        size.max(word)
+    } else if Some(r_type) == types.tlsdesc {
+        2 * word
+    } else {
+        word
+    }
+}
+
 /// Read the `width`-byte slot at `vma` out of the mapped `PT_LOAD` bytes — the
 /// implicit addend a `REL`-style table (i386/ARM `.rel.dyn`) stores in the field
-/// being patched rather than in the entry.
+/// being patched rather than in the entry. The bytes of a slot past the
+/// segment's file bytes, within its memory size, are its zero fill.
 fn implicit_addend(file: &object::File, vma: u64, width: usize, le: bool) -> Option<u64> {
     use object::read::ObjectSegment;
     for seg in file.segments() {
@@ -259,16 +290,20 @@ fn implicit_addend(file: &object::File, vma: u64, width: usize, le: bool) -> Opt
         let data = seg.data().ok()?;
         let off = (vma - base) as usize;
         let end = off.checked_add(width)?;
-        if end > data.len() {
+        if end > data.len() && end as u64 > seg.size() {
             continue;
         }
+        let mut field = [0u8; 8];
+        let held = data.get(off..end.min(data.len())).unwrap_or_default();
+        field[..held.len()].copy_from_slice(held);
+        let field = &field[..width];
         let mut v: u64 = 0;
         if le {
-            for b in data[off..end].iter().rev() {
+            for b in field.iter().rev() {
                 v = (v << 8) | *b as u64;
             }
         } else {
-            for b in &data[off..end] {
+            for b in field {
                 v = (v << 8) | *b as u64;
             }
         }
@@ -368,8 +403,8 @@ pub fn resolve(file: &object::File, bytes: &[u8]) -> DynRelocs {
 
     let mut unknown = Vec::new();
     for (offset, r_type, sym, explicit) in entries {
-        let object = sym.map_or(0, |(_, _, size)| size).max(width as u64);
-        let mut unwritten = || unknown.push((offset, offset.saturating_add(object)));
+        let written = written_extent(&types, r_type, sym.map_or(0, |(_, _, size)| size), width);
+        let mut unwritten = || unknown.push((offset, offset.saturating_add(written)));
         // A REL-style table keeps the addend in the slot being patched.
         let addend = match explicit {
             Some(a) => a as u64,

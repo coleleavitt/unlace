@@ -42,6 +42,17 @@ impl AnalysisPass for BtfTypesPass {
 
     fn run(&self, ctx: &AnalysisCtx) -> AnalysisOutput {
         let mut out = AnalysisOutput::default();
+        // The converter completes named structs in the shared type factory, so
+        // the pass does nothing unless its option is on, rather than leaving
+        // the commit gate to drop the facts after the types are built.
+        if !ctx
+            .arch
+            .unlace_options
+            .get::<unlace_decomp::analysisgates::BtfTypes>()
+            .0
+        {
+            return out;
+        }
         let Ok(Some(btf)) = crate::loader::btf::from_file(ctx.file) else {
             return out;
         };
@@ -201,3 +212,6 @@ impl Converter<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

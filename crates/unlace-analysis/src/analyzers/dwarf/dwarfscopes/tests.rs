@@ -5,6 +5,8 @@ fn registers_and_contiguous_pieces_decode() {
     assert_eq!(single_register(&[0x55]), Some(5));
     assert_eq!(single_register(&[0x90, 0x11]), Some(17));
     assert_eq!(single_register(&[0x55, 0x93, 0x08]), None);
+    // DW_OP_regx 0x10005 does not fit a register number and must not wrap to 5.
+    assert_eq!(single_register(&[0x90, 0x85, 0x80, 0x04]), None);
     assert_eq!(
         piece_frame_offset(&[0x91, 0x60, 0x93, 0x08, 0x91, 0x68, 0x93, 0x08]),
         Some(-32)

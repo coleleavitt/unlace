@@ -60,11 +60,15 @@ pub fn parse(filename: &str, bytes: &[u8]) -> UnlaceResult<RetroImage> {
         file_range: Some((HEADER, text_len)),
     }];
     let text_end = t_addr + text_len;
-    if b_size != 0
-        && b_addr >= text_end
-        && b_addr + b_size - t_addr <= MAX_MODULE
-        && b_addr + b_size <= 1 << 32
-    {
+    let bss_fits =
+        b_addr >= text_end && b_addr + b_size - t_addr <= MAX_MODULE && b_addr + b_size <= 1 << 32;
+    if b_size != 0 && !bss_fits {
+        notes.push(format!(
+            "the header's .bss ({b_size:#x} bytes at {b_addr:#x}) overlaps the text or does not fit, \
+             and is not mapped"
+        ));
+    }
+    if b_size != 0 && bss_fits {
         module.resize((b_addr + b_size - t_addr) as usize, 0);
         sections.push(RetroSection {
             name: ".bss".into(),

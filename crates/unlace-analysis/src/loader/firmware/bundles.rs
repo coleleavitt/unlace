@@ -46,7 +46,15 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Packed {
     Stored(Range<usize>),
-    Deflate { data: Range<usize>, crc: u32 },
+    /// A stored zip member, checked against its central-directory CRC-32.
+    StoredCrc {
+        data: Range<usize>,
+        crc: u32,
+    },
+    Deflate {
+        data: Range<usize>,
+        crc: u32,
+    },
     Gzip(Range<usize>),
     Undecoded(String),
 }
@@ -151,16 +159,14 @@ impl<'a> Bundle<'a> {
             Packed::Gzip(range) => {
                 inflate(flate2::read::GzDecoder::new(slice(range)?), &entry.name).map(Cow::Owned)
             }
+            Packed::StoredCrc { data, crc } => {
+                let out = slice(data)?;
+                check_crc(entry, out, *crc)?;
+                Ok(Cow::Borrowed(out))
+            }
             Packed::Deflate { data, crc } => {
                 let out = inflate(flate2::read::DeflateDecoder::new(slice(data)?), &entry.name)?;
-                let mut sum = flate2::Crc::new();
-                sum.update(&out);
-                if out.len() as u64 != entry.size || sum.sum() != *crc {
-                    return Err(format!(
-                        "{}: inflated data does not match its size and CRC-32",
-                        entry.name
-                    ));
-                }
+                check_crc(entry, &out, *crc)?;
                 Ok(Cow::Owned(out))
             }
             Packed::Undecoded(why) => Err(format!("{}: {why}", entry.name)),
@@ -187,6 +193,19 @@ impl<'a> Bundle<'a> {
             ..Flat::default()
         }))
     }
+}
+
+/// A zip member's bytes against the size and CRC-32 its directory entry states.
+fn check_crc(entry: &Entry, out: &[u8], crc: u32) -> Result<(), String> {
+    let mut sum = flate2::Crc::new();
+    sum.update(out);
+    if out.len() as u64 != entry.size || sum.sum() != crc {
+        return Err(format!(
+            "{}: member data does not match its size and CRC-32",
+            entry.name
+        ));
+    }
+    Ok(())
 }
 
 fn inflate(reader: impl Read, what: &str) -> Result<Vec<u8>, String> {
@@ -275,12 +294,19 @@ fn pax_path(body: &[u8]) -> Option<String> {
     None
 }
 
-/// The regular files of a tar stream, up to its first all-zero block.
+/// The regular files of a tar stream, up to its first all-zero block. A
+/// stream that ends before that block, inside a header or inside a member's
+/// padding, is truncated.
 fn tar(b: &[u8]) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
     let mut at = 0usize;
     let mut long: Option<String> = None;
-    while let Some(header) = b.get(at..).and_then(|rest| rest.get(..512)) {
+    loop {
+        let Some(header) = b.get(at..).and_then(|rest| rest.get(..512)) else {
+            return Err(format!(
+                "tar archive ends at {at:#x} without its end-of-archive block"
+            ));
+        };
         if header.iter().all(|&c| c == 0) {
             break;
         }
@@ -314,10 +340,10 @@ fn tar(b: &[u8]) -> Result<Vec<Entry>, String> {
             }
             _ => long = None,
         }
-        at = match end.checked_next_multiple_of(512) {
-            Some(next) => next,
-            None => break,
-        };
+        at = end
+            .checked_next_multiple_of(512)
+            .filter(|&next| next <= b.len())
+            .ok_or_else(|| format!("tar member at {:#x} is cut off in its padding", body - 512))?;
     }
     Ok(entries)
 }
@@ -342,9 +368,16 @@ fn le64(b: &[u8], at: usize) -> Option<u64> {
 /// record, or from the zip64 record its locator names.
 fn zip_directory(b: &[u8]) -> Option<(u64, u64)> {
     let floor = b.len().saturating_sub(22 + 0xffff);
-    let eocd = (floor..=b.len().checked_sub(22)?)
-        .rev()
-        .find(|&at| b[at..].starts_with(b"PK\x05\x06"))?;
+    let candidates = || {
+        (floor..=b.len().saturating_sub(22))
+            .rev()
+            .filter(|&at| b.len() >= 22 && b[at..].starts_with(b"PK\x05\x06"))
+    };
+    // A signature inside the archive comment is not the record: the record's
+    // comment length reaches exactly to the end of the file.
+    let eocd = candidates()
+        .find(|&at| le16(b, at + 20).is_some_and(|n| at + 22 + n as usize == b.len()))
+        .or_else(|| candidates().next())?;
     let (total, offset) = (le16(b, eocd + 10)?, le32(b, eocd + 16)?);
     if total != 0xffff && offset != 0xffff_ffff {
         return Some((total, offset));
@@ -428,7 +461,7 @@ fn zip(b: &[u8]) -> Result<Vec<Entry>, String> {
         let packed = match (zip_data(b, local, packed), method) {
             _ if flags & 1 != 0 => Packed::Undecoded("the member is encrypted".into()),
             (None, _) => Packed::Undecoded("the member's data runs past the file".into()),
-            (Some(data), 0) => Packed::Stored(data),
+            (Some(data), 0) => Packed::StoredCrc { data, crc },
             (Some(data), 8) => Packed::Deflate { data, crc },
             (Some(_), other) => {
                 Packed::Undecoded(format!("zip compression method {other} is not decoded"))
@@ -610,9 +643,16 @@ fn fit(b: &[u8]) -> Result<Option<(Vec<Entry>, Option<String>)>, String> {
             .ok_or_else(short)
     };
     let (total, structs, strings) = (header(4)?, header(8)?, header(12)?);
+    if total > b.len() {
+        return Err(short());
+    }
     let end = structs
         .checked_add(header(36)?)
-        .filter(|&end| end <= b.len())
+        .filter(|&end| end <= total)
+        .ok_or_else(short)?;
+    let strings_end = strings
+        .checked_add(header(32)?)
+        .filter(|&end| end <= total)
         .ok_or_else(short)?;
     let mut tree = FitTree::default();
     let mut at = structs;
@@ -630,7 +670,7 @@ fn fit(b: &[u8]) -> Result<Option<(Vec<Entry>, Option<String>)>, String> {
                 let (len, name_off, start) = (header(at)?, header(at + 4)?, at + 8);
                 let name = strings
                     .checked_add(name_off)
-                    .and_then(|n| b.get(n..))
+                    .and_then(|n| b.get(n..strings_end))
                     .map(text)
                     .ok_or_else(short)?;
                 let value = b
@@ -666,15 +706,15 @@ fn fit_target(arch: &str, code: &[u8]) -> Option<String> {
         "arm64" => "AARCH64:LE:64:v8A".into(),
         "x86" | "i386" => "x86:LE:32:default".into(),
         "x86_64" => "x86:LE:64:default".into(),
-        "mips" => format!("MIPS:{}:32:default", super::containers::mips_endian(code)),
-        "mips64" => format!("MIPS:{}:64:default", super::containers::mips_endian(code)),
+        "mips" => format!("MIPS:{}:32:default", super::containers::mips_endian(code)?),
+        "mips64" => format!("MIPS:{}:64:default", super::containers::mips_endian(code)?),
         "powerpc" | "ppc" => "PowerPC:BE:32:default".into(),
         "sh" => "SuperH4:LE:32:default".into(),
         "sparc" => "sparc:BE:32:default".into(),
         "sparc64" => "sparc:BE:64:default".into(),
         "m68k" => "68000:BE:32:default".into(),
         "xtensa" => "Xtensa:LE:32:default".into(),
-        "riscv" => "RISCV:LE:64:default".into(),
+        "riscv" => format!("RISCV:LE:{}:default", super::containers::riscv_xlen(code)),
         _ => return None,
     })
 }

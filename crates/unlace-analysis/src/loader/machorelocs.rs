@@ -49,7 +49,9 @@ pub fn resolve(file: &object::File, bytes: &[u8]) -> DynRelocs {
             width,
         }));
     out.writes.sort_unstable_by_key(|w| w.vma);
-    let listed = fixups.damage().is_none() && !out.writes.is_empty();
+    // A chained image whose chains are all read lists every loader-written
+    // slot, even when there are none.
+    let listed = fixups.damage().is_none() && (fixups.is_chained() || !out.writes.is_empty());
     out.runtime_written = listed.then(|| {
         fixups
             .binds()

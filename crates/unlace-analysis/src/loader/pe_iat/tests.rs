@@ -215,3 +215,10 @@ fn c_runtime_names_come_from_crt_dlls_only() {
         assert!(!is_c_runtime_dll(dll.as_bytes()), "{dll}");
     }
 }
+
+#[test]
+fn a_pre_vc7_delay_va_below_the_image_base_names_nothing() {
+    assert_eq!(delay_rva(0x40_3000, 0x40_0000, false), Some(0x3000));
+    assert_eq!(delay_rva(0x3000, 0x40_0000, false), None);
+    assert_eq!(delay_rva(0x3000, 0x40_0000, true), Some(0x3000));
+}

@@ -1195,3 +1195,58 @@ fn invalid_instruction_encodings_do_not_mutate_fields() {
         assert_eq!(field, before);
     }
 }
+
+#[test]
+fn riscv_data_relocations_follow_the_elf_byte_order() {
+    let set = classify_info(Architecture::Riscv64, reloc(elf::R_RISCV_SET32, false))
+        .unwrap()
+        .unwrap();
+    let mut field = [0u8; 4];
+    apply_info(
+        set,
+        reloc(elf::R_RISCV_SET32, false),
+        &mut field,
+        false,
+        0x1122_3344,
+        0,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(field, [0x11, 0x22, 0x33, 0x44]);
+    let add = classify_info(Architecture::Riscv64, reloc(elf::R_RISCV_ADD32, false))
+        .unwrap()
+        .unwrap();
+    apply_info(
+        add,
+        reloc(elf::R_RISCV_ADD32, false),
+        &mut field,
+        false,
+        1,
+        0,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(field, [0x11, 0x22, 0x33, 0x45]);
+}
+
+#[test]
+fn a_checked_movw_g3_past_64_bits_is_out_of_range() {
+    let spec = classify_info(
+        Architecture::Aarch64,
+        reloc(elf::R_AARCH64_MOVW_UABS_G3, false),
+    )
+    .unwrap()
+    .unwrap();
+    let movz = 0xd2e0_0000u32.to_le_bytes();
+    let mut field = movz;
+    let mut info = reloc(elf::R_AARCH64_MOVW_UABS_G3, false);
+    apply_info(spec, info, &mut field, true, u64::MAX, 0, None, None).unwrap();
+    info.addend = 1;
+    let mut field = movz;
+    assert!(matches!(
+        apply_info(spec, info, &mut field, true, u64::MAX, 0, None, None),
+        Err(RelocationFailure::OutOfRange)
+    ));
+}

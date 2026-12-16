@@ -27,6 +27,28 @@ fn votes_the_flash_base_and_names_handlers() {
 }
 
 #[test]
+fn a_vote_for_a_base_that_misses_a_handler_is_not_taken() {
+    let base = 0x0800_0000u32;
+    let mut b = image(base);
+    b.resize(0x1400, 0);
+    b[0x1300..0x1302].copy_from_slice(&[0xfe, 0xe7]);
+    b[4 * 37..4 * 38].copy_from_slice(&(base + 0x1381).to_le_bytes());
+    b[4 * 38..4 * 39].copy_from_slice(&(base + 0x201).to_le_bytes());
+    let t = probe(&b, None).unwrap();
+    assert_eq!(t.base, 0x0800_0000);
+    let names: Vec<&str> = t.handlers.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Reset_Handler",
+            "Default_Handler",
+            "IRQ20_Handler",
+            "IRQ21_Handler"
+        ]
+    );
+}
+
+#[test]
 fn rejects_a_non_vector_table() {
     assert!(probe(&[0x7f, b'E', b'L', b'F', 0, 0, 0, 0], None).is_none());
     let mut b = image(0);

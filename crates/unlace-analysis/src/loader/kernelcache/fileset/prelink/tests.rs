@@ -78,3 +78,18 @@ fn idref_expansion_shares_values_instead_of_copying_them() {
     };
     assert_eq!(items.len(), 41);
 }
+
+#[test]
+fn paired_values_of_other_types_are_skipped() {
+    let text = "<dict><key>a</key><real>1.5</real><key>b</key>\
+                <date>2020-01-01T00:00:00Z</date><key>c</key><string>x</string></dict>";
+    let mut parser = Parser {
+        text,
+        pos: 0,
+        ids: Default::default(),
+    };
+    let Some(Value::Dict(items)) = parser.value(0) else {
+        panic!("the dict parses");
+    };
+    assert_eq!(items.len(), 3);
+}

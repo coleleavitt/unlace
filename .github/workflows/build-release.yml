@@ -1,0 +1,62 @@
+name: Build release unlace
+
+# Reusable: builds the release `unlace` once per run and hands it to the jobs that only run it
+# (the semantic suite, the oracle), so they stop compiling the workspace themselves. On a push to
+# main the binary is also cached under its commit, which is the base a later pull request's
+# oracle job compares against.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: build release unlace
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # Same package set and profile as the gates job, so both share one dependency cache and
+      # build `unlace` with the same feature unification.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Build
+        run: cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unlace-release
+          path: target/release/unlace
+          retention-days: 3
+
+      - name: Stage the binary for the commit cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: mkdir -p .unlace-bin && cp target/release/unlace .unlace-bin/unlace
+
+      - name: Cache the binary under its commit (oracle base for later PRs)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: .unlace-bin
+          key: unlace-bin-${{ github.sha }}

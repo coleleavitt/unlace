@@ -125,7 +125,7 @@ jobs:
       # crowd main's out of the repository's cache quota.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: gates
+          shared-key: release
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build binaries
@@ -250,72 +250,19 @@ jobs:
           node integrations/web/test/decompile-worker.mjs
           node integrations/web/test/decompile-replay.mjs
 
-  # The T4 semantic suite (tools/semantic/README.md), per PR: the x86_64-gcc rows only, about 4 s
-  # of runs, against tools/semantic/baseline.toml. run.py exits 1 only when a row that passes in
-  # the baseline no longer passes, so the job fails on a regression and nothing else. The full
-  # three-configuration run stays in nightly.yml's semantic job. Set up like that job; the gcc
-  # rows link and run natively, so gcc and binutils are all it needs beyond the Rust build.
+  # The release `unlace` the semantic and oracle jobs run, built once (build-release.yml).
+  build:
+    uses: ./.github/workflows/build-release.yml
+
+  # The x86_64-gcc rows of the T4 corpus (semantic.yml; the nightly runs every config). The rows
+  # link and run natively, so gcc and binutils are all it needs beyond the built binary.
   semantic-gcc:
-    name: semantic compile-and-run (x86_64-gcc)
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    env:
-      CARGO_INCREMENTAL: "0"
-      UNLACE_SLA_CACHE: ${{ github.workspace }}/.sla-cache
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Install Rust (stable)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
-      - name: Install gcc and binutils
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q gcc binutils
-
-      - name: Record the compiler
-        run: gcc --version | head -1
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: semantic-gcc
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
-
-      # Restored only, as in the nightly job: the parity job saves this cache on main.
-      - name: Restore the .sla cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .sla-cache
-          key: sla-v2-${{ runner.os }}-${{ hashFiles('specs/**/*.slaspec', 'specs/**/*.sinc', 'Cargo.lock', 'crates/unlace-slacomp/**', 'crates/unlace-sleigh/**', 'crates/unlace-base/**', 'crates/unlace-num/**') }}
-
-      - name: Build unlace
-        run: cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli
-
-      - name: Run the x86_64-gcc semantic rows against the baseline
-        run: |
-          mkdir -p out
-          python3 tools/semantic/run.py --unlace target/release/unlace --sleighpath specs \
-            --config x86_64-gcc --opt O0,O2 --jobs "$(nproc)" \
-            --baseline tools/semantic/baseline.toml --json out/semantic.json --markdown out/semantic.md
-
-      - name: Table for the run summary
-        if: always()
-        run: |
-          if [ -f out/semantic.md ]; then
-            { echo "## Semantic suite, x86_64-gcc (T4)"; echo; cat out/semantic.md; } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('out/semantic.json') != ''
-        with:
-          name: semantic-gcc
-          path: out/semantic.*
-          retention-days: 14
+    needs: build
+    uses: ./.github/workflows/semantic.yml
+    with:
+      configs: x86_64-gcc
+      title: Semantic suite, x86_64-gcc (T4)
+      artifact: semantic-gcc
 
   # The oracle (docs/oracle.md): the quality corpus (scripts/quality, DWARF ground truth) is
   # decompiled by the base build and by this one, and `scripts.oracle diff` fails the job when a
@@ -328,6 +275,7 @@ jobs:
   # is uploaded.
   oracle:
     name: oracle (quality gate vs base, IDA comparison)
+    needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -338,11 +286,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Rust (stable)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
       - name: Install the corpus toolchain
         run: |
           sudo apt-get update -q
@@ -351,29 +294,64 @@ jobs:
           "$RUNNER_TEMP/py/bin/pip" install --quiet pyelftools
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: oracle
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
-
       - name: Restore the .sla cache
         uses: actions/cache/restore@v4
         with:
           path: .sla-cache
           key: sla-v2-${{ runner.os }}-${{ hashFiles('specs/**/*.slaspec', 'specs/**/*.sinc', 'Cargo.lock', 'crates/unlace-slacomp/**', 'crates/unlace-sleigh/**', 'crates/unlace-base/**', 'crates/unlace-num/**') }}
 
-      - name: Build this unlace and the base unlace
+      # This commit's binary comes from the build job; the base's from the commit cache that every
+      # push to main fills (build-release.yml), and is built here only on a miss.
+      - uses: actions/download-artifact@v4
+        with:
+          name: unlace-release
+          path: target/release
+
+      - name: Resolve the base commit
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            base=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
+          chmod +x target/release/unlace
+          if [ "$EVENT" = pull_request ]; then
+            base=$(git merge-base "$PR_BASE" HEAD)
           else
             base=$(git rev-parse HEAD^)
           fi
           echo "base $base"
-          cargo build --release -p unlace-cli
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
           git worktree add -q "$RUNNER_TEMP/base" "$base"
-          (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-base" cargo build --release -p unlace-cli)
+
+      - name: Restore the base binary
+        id: basebin
+        uses: actions/cache/restore@v4
+        with:
+          path: .unlace-bin
+          key: unlace-bin-${{ steps.base.outputs.sha }}
+
+      - name: Install Rust (stable; base cache miss)
+        if: steps.basebin.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.basebin.outputs.cache-hit != 'true'
+        with:
+          shared-key: release
+          save-if: false
+          workspaces: ${{ runner.temp }}/base -> ${{ github.workspace }}/target-base
+
+      - name: Build the base unlace (cache miss)
+        if: steps.basebin.outputs.cache-hit != 'true'
+        run: |
+          (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-base" \
+            cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli)
+          mkdir -p .unlace-bin && cp target-base/release/unlace .unlace-bin/unlace
+
+      - name: Place the base binary
+        run: mkdir -p target-base/release && cp .unlace-bin/unlace target-base/release/unlace
 
       # Every configured cell must build: a skipped one would drop its functions from both runs.
       - name: Build the corpus

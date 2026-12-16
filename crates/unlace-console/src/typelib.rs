@@ -47,7 +47,7 @@ use std::rc::Rc;
 use unlace_analysis::pass::{AnalysisOutput, FidMatch, TypeLibFacts};
 use unlace_base::types::int4;
 use unlace_decomp::architecture::Architecture;
-use unlace_decomp::dtype::{Datatype, TypeFactory, TypeField, flags, type_metatype};
+use unlace_decomp::dtype::{Datatype, DatatypeKind, TypeFactory, TypeField, flags, type_metatype};
 use unlace_decomp::fspec::PrototypePieces;
 use unlace_decomp::libcnames::LibraryNames;
 use unlace_decomp::typelib::TypeLib;
@@ -256,6 +256,21 @@ pub struct Reader<'l, 'a> {
     asked: BTreeMap<&'a str, bool>,
 }
 
+/// A record whose members are unknown, through typedefs: a struct shell is
+/// incomplete and a union shell has no member. Its width and the registers it
+/// travels in are guesses, so it cannot be passed or returned by value.
+fn opaque_record(ty: &Rc<Datatype>) -> bool {
+    let mut t = Rc::clone(ty);
+    while let Some(base) = t.get_typedef().cloned() {
+        t = base;
+    }
+    match &t.kind {
+        DatatypeKind::Struct { .. } => t.is_incomplete(),
+        DatatypeKind::Union { field } => field.is_empty(),
+        _ => false,
+    }
+}
+
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|w| w.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_'))
@@ -279,7 +294,8 @@ impl<'l, 'a> Reader<'l, 'a> {
 
     /// The prototype the library declares for `name`, with every type it
     /// names interned. `None` when the library has none for this C library, a
-    /// type it names cannot be read, or it passes a `long double` by value.
+    /// type it names cannot be read, or it passes a `long double` or a record
+    /// of unknown members by value.
     pub fn prototype(&mut self, name: &str) -> Option<PrototypePieces> {
         let (held, text) = *self.lib.functions.get(name)?;
         if (self.other && held != Other::Same) || !self.ready(text, Some(name), 0) {
@@ -288,6 +304,7 @@ impl<'l, 'a> Reader<'l, 'a> {
         let pieces = parse_protopieces(&format!("{text};"), self.types, self.org).ok()?;
         let unmodeled = pieces.outtype.iter().chain(&pieces.intypes).any(|ty| {
             ty.get_metatype() == type_metatype::TYPE_FLOAT && ty.get_size() > MAX_FLOAT_BYTES
+                || opaque_record(ty)
         });
         (pieces.name == name && !unmodeled).then_some(pieces)
     }

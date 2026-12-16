@@ -4821,7 +4821,9 @@ moves.
   entry defines becomes a record (a struct or a union, as the tag says) of
   unknown members. A prototype that passes or returns a
   `long double` by value is not offered, because the compiler models do not
-  place one. A malformed library is refused with its line number, an entry
+  place one, nor is one that passes or returns such a record of unknown members
+  by value (an incomplete struct shell, a union shell with no member): its
+  width and registers would be guesses. A malformed library is refused with its line number, an entry
   that does not parse is skipped alone, and a member that does not fit where
   the file puts it is left a hole; sizes, offsets, line lengths, the file size
   and the depth of one type's references are all bounded.
@@ -5643,8 +5645,9 @@ moves.
   with the layout of their interface, plus `EFI_MM_SYSTEM_TABLE` and
   `EFI_SMM_SYSTEM_TABLE2`. A member the generator cannot lay out exactly (a
   union, a bit-field, a packed or unknown by-value type) ends its struct, so
-  every offset in the table is the header's. A pointer typedef stands for its
-  pointee one level deeper (`EFI_STRING` is `CHAR16 *`, `BASE_LIST` `UINTN *`),
+  every offset in the table is the header's. A pointer typedef, a `struct` tag's
+  included, stands for its pointee one level deeper (`EFI_STRING` is
+  `CHAR16 *`, `BASE_LIST` `UINTN *`),
   so it keeps a type the table can write; a pointer to a struct that is not an
   interface is `VOID *`. A struct is built in the type
   factory the first time something names it

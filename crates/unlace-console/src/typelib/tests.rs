@@ -496,14 +496,20 @@ fn names_beyond_imports_take_one_agreed_name_per_address() {
     );
 }
 
-/// An undefined tag keeps its keyword: `union u *` names a union.
+/// An undefined tag keeps its keyword: `union u *` names a union. Passed or
+/// returned by value, a record of unknown members has no ABI to follow.
 #[test]
 fn an_unknown_union_tag_is_a_union() {
     let text = "typelib 1\ntarget a\nsource b\n\
-F f *\tint f(union never_u *, struct never_s *)\n";
+F f *\tint f(union never_u *, struct never_s *)\n\
+F by_union *\tint by_union(union never_u)\n\
+F by_struct *\tstruct never_s by_struct(int)\n";
     let lib = Library::parse(text).unwrap();
     let f = factory();
-    assert!(Reader::new(&lib, false, &f, ORG).prototype("f").is_some());
+    let mut reader = Reader::new(&lib, false, &f, ORG);
+    assert!(reader.prototype("f").is_some());
+    assert!(reader.prototype("by_union").is_none());
+    assert!(reader.prototype("by_struct").is_none());
     let u = f.find_by_name("never_u").unwrap().unwrap();
     let s = f.find_by_name("never_s").unwrap().unwrap();
     assert_eq!(u.get_metatype(), meta::TYPE_UNION);

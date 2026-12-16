@@ -8,7 +8,8 @@
 //! declaration-only subprograms (`dwarfdecls`), so `reachable_for_import` adds them
 //! as roots. The edges are the references a type mapper follows (`DW_AT_type`,
 //! `DW_AT_specification`/`DW_AT_abstract_origin`, `DW_AT_discr`) plus the DIE-tree
-//! children. The walk is iterative, so a deep or cyclic type chain in a hostile file
+//! children; a kept DIE also keeps its ancestors (not their other children), which
+//! qualify its name. The walk is iterative, so a deep or cyclic type chain in a hostile file
 //! cannot exhaust the stack. The option is off by default; the filter in the DWARF
 //! pass only runs when it is on.
 
@@ -52,6 +53,19 @@ fn walk(dies: &BTreeMap<usize, DieSnap>, is_seed: impl Fn(&DieSnap) -> bool) -> 
         stack.extend(die.origin_ref);
         stack.extend(die.discr_ref);
         stack.extend(die.children.iter().copied());
+    }
+    // A kept DIE's ancestors stay too, without their other children: the
+    // namespace or class that qualifies its name, the unit a Go method's
+    // receiver is read from.
+    let kept: Vec<usize> = seen.iter().copied().collect();
+    for off in kept {
+        let mut up = dies.get(&off).and_then(|d| d.parent);
+        while let Some(p) = up {
+            if !seen.insert(p) {
+                break;
+            }
+            up = dies.get(&p).and_then(|d| d.parent);
+        }
     }
     seen
 }

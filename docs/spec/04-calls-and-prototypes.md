@@ -5405,7 +5405,10 @@ witness of any requirement (an instance one of a class-bound protocol, a
 static one) takes the `Self` metadata and the witness table last. A
 subscript's getter takes the indices and returns the element; its setter
 takes the new element first, then the indices. Two symbols of different
-signatures at one address (identical code folding) declare neither. A free
+signatures at one address (identical code folding) declare neither, types
+compared by what a pointer points to. `async` and `throws` are read through
+the `static` and witness wrappers, so an async static member takes the async
+model and no declaration. A free
 function's `async` model (its resume partials' too, whose demangled marker
 stands beside the function it splits) or throwing model is bound even when the
 signature cannot be declared; it takes the `async_context` hint and no `self`
@@ -11627,8 +11630,12 @@ offsets count register-passed named arguments only, so the overflow area
 SysV, plus 8 per argument on AAPCS64), and when it counts one or more `last` is
 the last of them, its stack input created when the body never reads it (with
 the sixth integer register's, so the named registers stay parameters):
-`seven(a0, ..., a6, ...)` with `va_start(v1, a6)`. A declared variadic
-prototype names its final fixed parameter instead. Offsets that fill a
+`seven(a0, ..., a6, ...)` with `va_start(v1, a6)`. With a named argument in a
+vector register as well the last one is not known (a named `double` after the
+stacked integers arrives in `xmm0`), so `last` is left out. A declared
+variadic prototype names its final fixed parameter instead. A named
+aggregate wider than eight bytes ending at the overflow area reads as its
+last eight bytes; the `va_list` cannot tell it from two scalars. Offsets that fill a
 register file (`gp_offset` 48, `fp_offset` 176, an AAPCS64 offset 0) with no
 overflow area read leave `last` out rather than name an earlier parameter. The
 AAPCS64 `va_list` (option `vaargaapcs`:

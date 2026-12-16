@@ -210,9 +210,11 @@ fn find(data: &Funcdata) -> Option<VaStart> {
         pointers.extend(at(x.wrapping_add(16), 8).filter(|&o| written(data, o) == Some(save)));
         let named = (gp / 8 + (fp - 48) / 16) as int4;
         // The return address sits at the entry stack pointer, the first stack
-        // argument above it.
-        let stack_last =
-            stack_address(data, overflow).and_then(|(_, off, _)| last_stack_slot(off, 8));
+        // argument above it. A named vector-register argument may come after
+        // the stacked ones, so with one the last named argument is not known.
+        let stack_last = stack_address(data, overflow)
+            .and_then(|(_, off, _)| last_stack_slot(off, 8))
+            .filter(|_| fp == 48);
         let m = VaStart {
             list: x,
             offsets,
@@ -342,7 +344,7 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
             named,
             gp: named + 1,
             saturated: gr == 0 || vr == 0,
-            stack_last: last_stack_slot(stack_off, 0),
+            stack_last: last_stack_slot(stack_off, 0).filter(|_| vr == -128),
         });
     }
     None

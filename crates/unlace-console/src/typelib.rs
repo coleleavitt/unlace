@@ -266,7 +266,7 @@ fn opaque_record(ty: &Rc<Datatype>) -> bool {
     }
     match &t.kind {
         DatatypeKind::Struct { .. } => t.is_incomplete(),
-        DatatypeKind::Union { field } => field.is_empty(),
+        DatatypeKind::Union { field } => t.is_incomplete() || field.is_empty(),
         _ => false,
     }
 }
@@ -329,7 +329,7 @@ impl<'l, 'a> Reader<'l, 'a> {
                 }
             } else if let Some(union) = tag
                 && !self.held(word)
-                && !self.shell(word, union, 1, 1)
+                && !self.opaque(word, union)
             {
                 return false;
             }
@@ -346,6 +346,16 @@ impl<'l, 'a> Reader<'l, 'a> {
         match self.lib.types.get_key_value(name) {
             Some((&name, _)) => self.define(name, 0),
             None => false,
+        }
+    }
+
+    /// A record a tag names and no entry defines: a struct shell of one byte,
+    /// or a union declared and left incomplete (its width unknown too).
+    fn opaque(&self, name: &str, union: bool) -> bool {
+        if union {
+            self.types.unlace_declare_record(name, true).is_ok()
+        } else {
+            self.shell(name, false, 1, 1)
         }
     }
 

@@ -513,6 +513,10 @@ F by_struct *\tstruct never_s by_struct(int)\n";
     let u = f.find_by_name("never_u").unwrap().unwrap();
     let s = f.find_by_name("never_s").unwrap().unwrap();
     assert_eq!(u.get_metatype(), meta::TYPE_UNION);
+    assert!(
+        u.is_incomplete(),
+        "an undefined union keeps no invented layout"
+    );
     assert_eq!(s.get_metatype(), meta::TYPE_STRUCT);
 }
 

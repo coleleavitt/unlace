@@ -116,19 +116,41 @@ pub struct Declared {
 type Params = Vec<(String, Rc<Datatype>)>;
 
 impl Declared {
-    /// The type names of every part, to tell two declarations apart.
-    fn signature(&self) -> Vec<String> {
-        let name = |t: &Rc<Datatype>| t.get_name().to_string();
-        let opt = |t: &Option<Rc<Datatype>>| t.as_ref().map(name).unwrap_or_default();
-        self.params
-            .iter()
-            .map(|(_, t)| name(t))
-            .chain([
-                name(&self.ret),
-                opt(&self.swiftself),
-                opt(&self.exploded_self),
-            ])
-            .collect()
+    /// Whether `other` declares the same types in every part.
+    fn same_signature(&self, other: &Declared) -> bool {
+        let opt = |a: &Option<Rc<Datatype>>, b: &Option<Rc<Datatype>>| match (a, b) {
+            (Some(a), Some(b)) => same_type(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        self.params.len() == other.params.len()
+            && self
+                .params
+                .iter()
+                .zip(&other.params)
+                .all(|((_, a), (_, b))| same_type(a, b))
+            && same_type(&self.ret, &other.ret)
+            && opt(&self.swiftself, &other.swiftself)
+            && opt(&self.exploded_self, &other.exploded_self)
+    }
+}
+
+/// Whether two types are the same, a pointer by what it points to (an unnamed
+/// pointer type has no name of its own).
+fn same_type(a: &Rc<Datatype>, b: &Rc<Datatype>) -> bool {
+    if Rc::ptr_eq(a, b) {
+        return true;
+    }
+    if a.get_metatype() != b.get_metatype()
+        || a.get_size() != b.get_size()
+        || a.get_name() != b.get_name()
+    {
+        return false;
+    }
+    match (a.get_ptr_to(), b.get_ptr_to()) {
+        (Some(x), Some(y)) => same_type(&x, &y),
+        (None, None) => true,
+        _ => false,
     }
 }
 
@@ -446,7 +468,7 @@ impl Binder<'_, '_> {
             }
             std::collections::btree_map::Entry::Occupied(o) => {
                 let (prev, prev_model) = o.get();
-                if *prev_model != model || prev.signature() != d.signature() {
+                if *prev_model != model || !prev.same_signature(&d) {
                     o.remove();
                     self.undeclared.insert(addr);
                 }
@@ -941,8 +963,18 @@ fn nominal(owner: &NodeRef) -> Option<String> {
     print_full(&Node::with(Kind::Type, vec![n]))
 }
 
+/// The function a `static` or protocol-witness entity wraps, itself otherwise.
+fn unwrapped(entity: &NodeRef) -> &NodeRef {
+    match entity.kind {
+        Kind::Static => entity.first().map_or(entity, unwrapped),
+        Kind::ProtocolWitness => entity.child(1).map_or(entity, unwrapped),
+        _ => entity,
+    }
+}
+
 /// Whether the function type of an entity is `async`.
 fn is_async(entity: &NodeRef) -> bool {
+    let entity = unwrapped(entity);
     let Some(mut t) = entity.child_of_kind(Kind::Type) else {
         return false;
     };
@@ -967,6 +999,7 @@ fn is_async(entity: &NodeRef) -> bool {
 
 /// Whether the function type of an entity throws.
 fn throws(entity: &NodeRef) -> bool {
+    let entity = unwrapped(entity);
     let Some(mut t) = entity.child_of_kind(Kind::Type) else {
         return false;
     };

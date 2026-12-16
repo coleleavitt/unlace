@@ -4817,9 +4817,9 @@ moves.
   else in the library is interned, so an image that imports `poll` gains
   `pollfd` and `nfds_t` and not the other 345 records. A type name the factory
   already holds is used as it is and never redefined, which is how a record from
-  debug information or a `libctypes` shell wins. A `struct` or `union` tag no
-  entry defines becomes a record (a struct or a union, as the tag says) of
-  unknown members. A prototype that passes or returns a
+  debug information or a `libctypes` shell wins. A `struct` tag no entry
+  defines becomes a one-byte record of unknown members, and a `union` tag a
+  union declared and left incomplete. A prototype that passes or returns a
   `long double` by value is not offered, because the compiler models do not
   place one, nor is one that passes or returns such a record of unknown members
   by value (an incomplete struct shell, a union shell with no member): its
@@ -8452,10 +8452,12 @@ every other binary's pass list is byte-identical to before the pass existed):
     locals as class pointers (108 to 121); `tests/stages/objcsdksend.toml`
     runs a fixture that sends to an imported class with `objcresolve` and
     `objcrettype` off and on. The init family follows clang's method-family
-    rule: `init` followed by its end, a colon or an uppercase letter, so
-    `initialize` is not one. The `new` family past `new` itself
-    (`newWithOptions:`, the same rule) returns the receiver class when no
-    class of the chain declares it, clang's related result type. An undeclared
+    rule: past leading underscores, `init` followed by its end or anything but a
+    lowercase letter, so `initialize` is not one. The `new` family past `new`
+    itself (`newWithOptions:`, `new2`, `_newObject`, the same rule) returns the
+    receiver class when no class of the chain declares its result, clang's
+    related result type; an SDK declaration of a result that is no object
+    (`int`, `void`) is recorded as such and types nothing. An undeclared
     `[super …]` in a class method returns its own class only for an
     allocation (`alloc`, `new…`); the receiver-returning selectors (`self`,
     `copy`, `init…`) keep that rule for instance methods, since a class

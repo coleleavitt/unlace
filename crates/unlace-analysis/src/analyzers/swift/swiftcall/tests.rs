@@ -267,3 +267,42 @@ fn async_imports_alone_set_the_registers() {
         Some((regs.self_reg, regs.error_reg, regs.async_reg))
     );
 }
+
+/// An async static member is async through its `static` wrapper: it takes the
+/// async model and no locked declaration.
+#[test]
+fn an_async_static_member_takes_the_async_model() {
+    super::super::swifttypes::tests::with_types(|types| {
+        let f = types.namer.code[0].0;
+        let mut b = binder(types);
+        b.symbols(&[(f, "$s1m1KC2styS2iYaFZ".to_string())], true);
+        assert_eq!(b.bound.get(&f).map(|x| x.model), Some(SWIFTASYNCCALL));
+        assert!(!b.declared.contains_key(&f));
+        assert!(is_async(&entity("$s1m1KC2styS2iYaFZ")));
+        assert!(!is_async(&entity("$s1m1KC2styS2iFZ")));
+    });
+}
+
+/// Two unnamed pointer types differ by what they point to.
+#[test]
+fn pointers_to_different_types_are_different_signatures() {
+    super::super::swifttypes::tests::with_types(|types| {
+        let base = |size| {
+            types
+                .tf
+                .get_base(size, unlace_decomp::dtype::type_metatype::TYPE_INT)
+                .unwrap()
+        };
+        let ptr = |t| types.tf.get_type_pointer(8, t, 1).unwrap();
+        let declared = |param: Rc<Datatype>| Declared {
+            params: vec![("a0".to_string(), param)],
+            ret: types.tf.get_type_void().unwrap(),
+            swiftself: None,
+            exploded_self: None,
+        };
+        let to_int = declared(ptr(base(4)));
+        let to_long = declared(ptr(base(8)));
+        assert!(to_int.same_signature(&declared(ptr(base(4)))));
+        assert!(!to_int.same_signature(&to_long));
+    });
+}

@@ -69,12 +69,24 @@ fn only_the_init_family_returns_its_receiver() {
 
 #[test]
 fn the_new_family_returns_the_receiver_class() {
-    for sel in ["new", "newWithOptions:", "new:", "newObject"] {
+    for sel in [
+        "new",
+        "newWithOptions:",
+        "new:",
+        "newObject",
+        "new2",
+        "_newObject",
+        "__new",
+    ] {
         assert!(new_family(sel), "{sel}");
     }
-    for sel in ["newer", "news", "renew", "init"] {
+    for sel in ["newer", "news", "renew", "init", "_newer"] {
         assert!(!new_family(sel), "{sel}");
     }
+    for sel in ["init2", "_initWithFrame:"] {
+        assert!(returns_receiver(sel), "{sel}");
+    }
+    assert!(!returns_receiver("_initialize"));
 }
 
 #[test]

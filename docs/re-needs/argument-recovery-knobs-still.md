@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: major
 probe_id: p-ea5af8c3b2f7
-acceptance_id: a-a94fa26848a4
+acceptance_id: a-cdee677c39be
 hypothesis_status: overturned
 credibility: 1.0
 instances: 2
@@ -99,7 +99,7 @@ Recover the allocation size passed to sub_140002c90 in the checker.
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "a-a94fa26848a4",
+  "probe_id": "a-cdee677c39be",
   "target": {
     "binary_rel": "bin/trappy attack.exe",
     "binary_sha256": "4872962a99da4def9048556345bdd1699a41b77dc0a148c8c28412b8adb3a06e",

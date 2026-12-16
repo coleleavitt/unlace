@@ -44,7 +44,7 @@
     "counters --check": "no drift; mergecheck --against origin/main: merge guards clean, 0 rejects"
   },
   "acceptance": {
-    "acceptance_id": "a-158b5fb547d3",
+    "acceptance_id": "a-a84c6df16e70",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/arm-literal-pool-disassembly.json",

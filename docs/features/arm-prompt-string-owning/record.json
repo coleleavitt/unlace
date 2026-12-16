@@ -25,7 +25,7 @@
     "The promoted CLI probe asserts strings[0].functions[0].name == 'main', which the dataset acceptance could not: the captain's own trap note observed that attributing the string to the gap-fill entry already covering the load site satisfies the len_gt/xrefs_count clauses without discovering anything."
   ],
   "acceptance": {
-    "probe_id": "a-7837f5c28063",
+    "probe_id": "a-5da81a48d901",
     "command": "unlace strings <arm_kgme1> --json --filter 'Enter your key'",
     "before": "xrefs_count 0, functions []",
     "after": "xrefs_count 1, functions [{name: main, address_hex: 0x8cf8}]",

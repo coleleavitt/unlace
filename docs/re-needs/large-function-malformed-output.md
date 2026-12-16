@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: major
 probe_id: p-8355fed97a86
-acceptance_id: a-2a1f5bccb422
+acceptance_id: a-fc4be5d2fd5e
 hypothesis_status: overturned
 credibility: 0.8
 instances: 1
@@ -97,7 +97,7 @@ Readable pseudocode for the core checker at 0x140002d50, with coherent C++ strin
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "a-2a1f5bccb422"
+  "probe_id": "a-fc4be5d2fd5e"
 }
 ```
 

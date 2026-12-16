@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: major
 probe_id: p-4d8cc41166db
-acceptance_id: a-0f1c487a5eb9
+acceptance_id: a-b75f691034fd
 hypothesis_status: upheld
 credibility: 0.85
 instances: 1
@@ -80,7 +80,7 @@ Before the repair, even the stronger two-parameter declaration below rendered
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "a-0f1c487a5eb9",
+  "probe_id": "a-b75f691034fd",
   "kind": "cli",
   "timeout_s": 60,
   "cmd": [

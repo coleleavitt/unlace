@@ -51,7 +51,7 @@
     "cargo test -p unlace-cli --test subcommand_help": "5/5 with the fix; 4 of the 5 FAIL without it (A/B run by reverting the three source files and rebuilding). The fifth, `an_unknown_option_is_still_a_usage_error`, passes either way by design: it is the guard that the new arm did not swallow a real usage error."
   },
   "acceptance": {
-    "acceptance_id": "a-a47f53062e49",
+    "acceptance_id": "a-cb4bedb05f19",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/decompile-rejects-subcommand-help.json",

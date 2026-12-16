@@ -26,7 +26,7 @@
   ],
   "acceptance": {
     "probe_id": "p-2bbc8bf1ae41",
-    "acceptance_id": "a-18663b946a0d",
+    "acceptance_id": "a-ffb69960d1b3",
     "before": "FAIL (34 functions, no functions[*].address == 72347)",
     "after": "PASS",
     "verify": "scripts.repipe.verify --need elf-discovery-omits-explicit --json -> pass 1 / fail 0 / unrunnable 0, transition closed"

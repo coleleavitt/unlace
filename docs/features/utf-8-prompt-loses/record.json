@@ -45,7 +45,7 @@
   },
   "acceptance": {
     "probe_id": "p-34a6b92abff4",
-    "acceptance_id": "a-2b59e0e61f43",
+    "acceptance_id": "a-b2ff31782cae",
     "verdict": "PASS",
     "command": "unlace strings <no-standards> --encoding all --json --filter magical",
     "before": {

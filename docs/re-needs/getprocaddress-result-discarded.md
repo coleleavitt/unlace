@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: major
 probe_id: p-ac20c1602ca0
-acceptance_id: a-f2df446f39d5
+acceptance_id: a-d3458d43a244
 hypothesis_status: inconclusive
 credibility: 0.8
 instances: 1
@@ -138,7 +138,7 @@ the pointer, so a correct decompilation may legitimately keep that line.
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "a-f2df446f39d5",
+  "probe_id": "a-d3458d43a244",
   "target": {
     "binary_rel": "bin/ObfuscationFiesta.exe",
     "binary_sha256": "b852fd5bfa65f7d71b903fb1852ae8ad03f2611637a42d501a897424647deec9",

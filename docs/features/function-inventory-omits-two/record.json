@@ -24,7 +24,7 @@
   ],
   "acceptance": {
     "probe_id": "p-7893d3fda03c",
-    "acceptance_id": "a-e8bc8dd2c6a2",
+    "acceptance_id": "a-59bcda18c328",
     "before": "FAIL (228 functions; neither 0x140003c60 nor 0x1400041b0 present)",
     "after": "PASS",
     "verify": "scripts.repipe.verify --need function-inventory-omits-two --json -> pass 1 / fail 0 / unrunnable 0, transition closed"

@@ -4,7 +4,7 @@ title: an agent cannot rename or retype anything, or force a prototype
 track: tooling
 status: closed
 severity: major
-acceptance_id: a-76f56989c6d3
+acceptance_id: a-f0f755e2ed61
 hypothesis_status: overturned
 credibility: 1.0
 instances: 1
@@ -37,7 +37,7 @@ run reports each one's fate as machine-readable JSON. FAILS at e3db5512: every
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "a-76f56989c6d3",
+  "probe_id": "a-f0f755e2ed61",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",

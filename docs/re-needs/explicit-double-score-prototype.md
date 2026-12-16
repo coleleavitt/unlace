@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: major
 probe_id: p-f5ab11021f25
-acceptance_id: a-106f570103b3
+acceptance_id: a-d2f6f59f7c7f
 hypothesis_status: upheld
 credibility: 0.85
 instances: 1

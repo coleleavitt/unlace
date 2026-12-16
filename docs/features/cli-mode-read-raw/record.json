@@ -47,7 +47,7 @@
     "cargo test -p unlace-cli --test disassemble_cli": "96/96"
   },
   "acceptance": {
-    "acceptance_id": "a-ecb7f35d39aa",
+    "acceptance_id": "a-19ee333f9a14",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/cli-mode-read-raw.json",

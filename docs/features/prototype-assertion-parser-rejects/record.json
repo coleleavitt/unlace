@@ -28,7 +28,7 @@
     }
   ],
   "acceptance": {
-    "probe": "a-75f3ebee0ff0",
+    "probe": "a-90bedda1af02",
     "status": "PASS",
     "promoted": [
       "tests/cli/prototype-assertion-parser-rejects.json",

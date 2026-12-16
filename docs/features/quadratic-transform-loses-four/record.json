@@ -76,7 +76,7 @@
     "make rust-test": "green"
   },
   "acceptance": {
-    "probe": "a-b49275132108",
+    "probe": "a-56ab7c441a8e",
     "passes": true,
     "promoted_to": "tests/cli/quadratic-transform-loses-four.json",
     "fixture": "crates/unlace-analysis/tests/fixtures/indexaliasguard_i386"

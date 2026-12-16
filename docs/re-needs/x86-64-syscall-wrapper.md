@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: blocker
 probe_id: p-babb09aa99a6
-acceptance_id: a-266d44a4acaf
+acceptance_id: a-c24f2b41e637
 hypothesis_status: upheld
 credibility: 0.45
 instances: 1

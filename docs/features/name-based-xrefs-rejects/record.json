@@ -44,7 +44,7 @@
     "cargo test -p unlace-cli": "489/489 (whole crate, after the final refactor)"
   },
   "acceptance": {
-    "acceptance_id": "a-6576d0dff8a6",
+    "acceptance_id": "a-7312e7575486",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/name-based-xrefs-rejects.json",

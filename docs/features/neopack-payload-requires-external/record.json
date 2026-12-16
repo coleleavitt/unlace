@@ -24,7 +24,7 @@
   ],
   "acceptance": {
     "probe_id": "p-c9020a5d7fe1",
-    "acceptance_id": "a-74d47ac7b3b6",
+    "acceptance_id": "a-cd1c7bc890ae",
     "before": "FAIL (rc 1, 'no UPX PackHeader found')",
     "after": "PASS",
     "verify": "scripts.repipe.verify --need neopack-payload-requires-external --json -> pass 1 / fail 0 / regressed 0, transition closed"

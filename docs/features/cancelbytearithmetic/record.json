@@ -35,7 +35,7 @@
     "Close the need under #621 only after the exact-base sweep, target acceptance and serialized registry rebase are complete."
   ],
   "acceptance": {
-    "id": "a-88e307f76db7",
+    "id": "a-408981fd94ee",
     "promoted_probe": "tests/cli/cancelling-byte-arithmetic-splits.json",
     "option_off_control": "tests/cli/cancelling-byte-arithmetic-splits-option-off.json",
     "positive": "builtin_strncpy(usage,\"Usage: %s <password>\\n\",0x15);",

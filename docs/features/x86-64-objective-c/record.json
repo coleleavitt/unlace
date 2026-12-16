@@ -29,7 +29,7 @@
     "evidence": "The full unlace-analysis crate suite passed 748 unit tests plus 3 integration tests, and the unchanged datatest and stages baselines passed 675/675 and 779/779. The full Rust workspace suite also passed with UNLACE_DECOMP_TEST unset."
   },
   "acceptance": {
-    "acceptance_id": "a-78b86f730467",
+    "acceptance_id": "a-c888f172cc1c",
     "result": "PASS",
     "dataset_witness": "-[CrackMeManager checkCode:] moved from the incorrect 0x100001d2a, size 1 body to the metadata IMP 0x100001d2b, size 290 with no function error.",
     "vendored_twin": "macho_objc_odd_imp moved from 0x100000640, size 1 to 0x100000641, size 15 and returns arg1 * 3 + 7.",

@@ -6,7 +6,7 @@
   "div": "DIV-149",
   "status": "closed",
   "acceptance": {
-    "id": "a-5557685cdbec",
+    "id": "a-e3714528e4ad",
     "passed": true,
     "clauses": {
       "exit_code == 0": "PASS",

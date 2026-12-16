@@ -18,7 +18,7 @@
     "make rust-test in a repipe worktree reports one unrelated failure, verify_w10_proto_unlock 'oracle promote_compare signature drifted'. It is the launcher's UNLACE_DECOMP_TEST pointing the C++ oracle at unlace's own decomp_test_dbg, whose modern spelling ('unsigned int') cannot contain the 'xunknown4' the assertion requires. Falsified per the recipe: `env -u UNLACE_DECOMP_TEST cargo test -p unlace-decomp --test verify_w10_proto_unlock` is 4/4 green. CI has no decomp_test_dbg at the default path and skips the oracle block entirely."
   ],
   "acceptance": {
-    "id": "a-555cfdcc80e2",
+    "id": "a-bb40cb01f54a",
     "status": "PASS",
     "retargeted": "The filed acceptance ran against a dataset binary (graphy), which `verify --promote` refuses because CI has no dataset. Retargeted verbatim in shape onto the in-repo fauxware fixture and re-derived the id; both directives measured `rejected` on the unpatched tree at 7e77fb8c."
   },

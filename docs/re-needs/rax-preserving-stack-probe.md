@@ -5,7 +5,7 @@ track: quality
 status: open
 severity: blocker
 probe_id: p-5ac15314ce59
-acceptance_id: a-5557685cdbec
+acceptance_id: a-e3714528e4ad
 hypothesis_status: overturned
 credibility: 0.85
 instances: 1

@@ -38,7 +38,7 @@
     "unlace catalog --check": "OK"
   },
   "acceptance": {
-    "acceptance_id": "a-88c4db106ade",
+    "acceptance_id": "a-c769e8117218",
     "result": "PASS",
     "promoted_to": "tests/cli/no-cli-function-boundary-override.json",
     "reproduction_confirmed_on_main": "p-83ce32ba278c passes on main (5fec5ff9): exit 2, 'error: unknown option --define-function'; the acceptance fails there for the same reason"

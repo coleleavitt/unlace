@@ -51,7 +51,7 @@
     "cargo test -p unlace-cli --test option_name_cli": "4/4 with the fix; 3 of the 4 FAIL without it (A/B by reverting unlace-cli/src and rebuilding). The fourth, `a_catalogued_name_still_gets_past_the_parser`, passes either way by design -- it is the guard that the check did not start refusing real names."
   },
   "acceptance": {
-    "acceptance_id": "a-4c01c2fcb1ed",
+    "acceptance_id": "a-625292acbcca",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/unknown-option-name-silently.json",

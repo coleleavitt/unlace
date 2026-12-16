@@ -54,7 +54,7 @@
     "with_xrefs": "0.79 s under nul, 0.93 s under any (+18% for 2.9x the rows). The reference walk is per-row-extent, so the added rows are the added cost; the load and lift it dominates are unchanged."
   },
   "acceptance": {
-    "acceptance_id": "a-7d115bcb7ba0",
+    "acceptance_id": "a-c923aeb6a807",
     "result": "PASS",
     "verifier": "scripts.repipe.verify --need string-inventory-include-non --json -> counts.pass 1, transition closed. The recorded acceptance is UNCHANGED and still measures the dataset witness (sha 19351f6b9a6b8a...): exit 0 with count 635, first row `out.js` at 0xb2024.",
     "promoted_to": "tests/cli/string-inventory-include-non.json",

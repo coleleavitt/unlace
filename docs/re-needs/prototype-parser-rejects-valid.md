@@ -5,7 +5,7 @@ track: tooling
 status: closed
 severity: minor
 probe_id: p-4a5243ba1588
-acceptance_id: a-555cfdcc80e2
+acceptance_id: a-bb40cb01f54a
 hypothesis_status: overturned
 credibility: 0.7
 instances: 1
@@ -77,7 +77,7 @@ Specify the interpreter's code pointer through a prototype assertion.
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "a-555cfdcc80e2",
+  "probe_id": "a-bb40cb01f54a",
   "kind": "cli",
   "target": {
     "binary_rel": "crates/unlace-analysis/tests/fixtures/fauxware",

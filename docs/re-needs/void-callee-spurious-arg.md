@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: major
 probe_id: p-cb96bbe2ca7e
-acceptance_id: a-293516d9c2f1
+acceptance_id: a-bb43a4290bbc
 hypothesis_status: inconclusive
 credibility: 0.8
 instances: 1
@@ -92,7 +92,7 @@ A call consistent with unlace's own recovered declaration `int _secret_function(
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "a-293516d9c2f1"
+  "probe_id": "a-bb43a4290bbc"
 }
 ```
 

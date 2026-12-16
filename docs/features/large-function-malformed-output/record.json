@@ -40,7 +40,7 @@
   "unlace catalog --check": "catalog OK"
  },
  "acceptance": {
-  "probe_id": "a-2a1f5bccb422",
+  "probe_id": "a-fc4be5d2fd5e",
   "cmd": "unlace decompile selam.exe 0x140002d50 --addr",
   "clauses": [
    "exit_code eq 0",

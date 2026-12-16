@@ -5,7 +5,7 @@ track: tooling
 status: closed
 severity: major
 probe_id: p-a862d011f87f
-acceptance_id: a-158ef4220dee
+acceptance_id: a-e814ea398ac5
 hypothesis_status: upheld
 credibility: 1.0
 instances: 1
@@ -156,7 +156,7 @@ promotes to `tests/cli/` verbatim.
     ]
   },
   "notes": "Desired: `--assert 'flow <addr> branch|call|callreturn|return'` reaches the ported IfcFlowOverride path and is reported in the assertions fate array. The output clause is MEASURED: `override flow 0x1405 return` in decomp_dbg today collapses the 65-line sub_13c9 body (v1..v25, 682-byte extent) to `return dat_4014;`. In-repo fixture, promotes verbatim.",
-  "probe_id": "a-158ef4220dee"
+  "probe_id": "a-e814ea398ac5"
 }
 ```
 

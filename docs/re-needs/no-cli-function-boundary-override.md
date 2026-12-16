@@ -4,8 +4,8 @@ title: an agent cannot tell unlace where a function starts or ends
 track: tooling
 status: closed
 severity: blocker
-probe_id: p-83ce32ba278c
-acceptance_id: a-88c4db106ade
+probe_id: p-396596160a64
+acceptance_id: a-c769e8117218
 hypothesis_status: upheld
 credibility: 1.0
 instances: 1
@@ -36,7 +36,7 @@ the declared end instead of swallowing its neighbours.
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "a-88c4db106ade",
+  "probe_id": "a-c769e8117218",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",
@@ -123,7 +123,7 @@ Asserts the CURRENT bad behaviour: every named boundary flag is rejected, so the
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "p-83ce32ba278c",
+  "probe_id": "p-396596160a64",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",

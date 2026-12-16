@@ -30,7 +30,7 @@
     }
   ],
   "acceptance": {
-    "dataset_acceptance_id_after_hardening": "a-43296fdf37fe",
+    "dataset_acceptance_id_after_hardening": "a-6a9ec651731d",
     "dataset_status": "PASS on the original PolyMLP.exe dataset witness: scripts.repipe.verify reports 1 pass, 0 fail, with `v3 = v5 + log(v3 + v6);` satisfying the rename-tolerant full-assignment guard and `log(SUB84(` absent.",
     "promoted_probe": "tests/cli/named-log-prototype-repair.json",
     "promoted_probe_id": "a-20918fc99877",

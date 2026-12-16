@@ -5,7 +5,7 @@ track: tooling
 status: closed
 severity: major
 probe_id: p-b95fa6549eeb
-acceptance_id: a-e9643c3e9aaa
+acceptance_id: a-823e0501d581
 hypothesis_status: upheld
 credibility: 1.0
 instances: 5
@@ -88,7 +88,7 @@ Use standard C parameter types in prototype assertions.
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "a-e9643c3e9aaa",
+  "probe_id": "a-823e0501d581",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",

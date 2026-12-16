@@ -4,7 +4,7 @@ title: an agent cannot mark a range as code or data, or set a type at an address
 track: tooling
 status: closed
 severity: major
-acceptance_id: a-567d3207ce62
+acceptance_id: a-caa73aab4d9e
 hypothesis_status: overturned
 credibility: 1.0
 instances: 1
@@ -130,7 +130,7 @@ Refutation below.
     ]
   },
   "notes": "Desired: two range facts an agent knows and unlace cannot derive, on one `unlace decompile --json`. scale/bias are .data (writable, so never loader-readonly) and nothing writes them: asserted readonly they fold to `* 7` / `+ 100`. 0x50000000 is device memory, so unlace CSEs its two reads into one; asserted volatile keeps both. FAILS at ed353fb2: exit 2, unknown directive. In-repo fixture.",
-  "probe_id": "a-567d3207ce62"
+  "probe_id": "a-caa73aab4d9e"
 }
 ```
 

@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: minor
 probe_id: p-909191fe1944
-acceptance_id: a-38de212485a2
+acceptance_id: a-db3e87b5589b
 hypothesis_status: overturned
 credibility: 0.7
 instances: 1

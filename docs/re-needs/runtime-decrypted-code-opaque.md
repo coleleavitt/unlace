@@ -5,7 +5,7 @@ track: quality
 status: open
 severity: minor
 probe_id: p-f83385153d24
-acceptance_id: a-da7ddcf87198
+acceptance_id: a-d60b38f195bf
 hypothesis_status: inconclusive
 credibility: 0.8
 instances: 1
@@ -92,7 +92,7 @@ Follow the constant-seeded LCG/XOR loop, treat the resulting 197 stack bytes as 
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "a-da7ddcf87198"
+  "probe_id": "a-d60b38f195bf"
 }
 ```
 

@@ -52,7 +52,7 @@
     "note": "Unlike the sibling `analysis-generated-function-name` fix, this needs no second attempt: the fallback is inside resolve_entry, so it costs one extra Architecture::name_function render on a name that was about to fail anyway."
   },
   "acceptance": {
-    "acceptance_id": "a-37f20d36850b",
+    "acceptance_id": "a-533655821959",
     "result": "PASS",
     "verifier": "scripts.repipe.verify --need string-owner-function-name --json -> counts.pass 1, transition closed. The recorded acceptance is UNCHANGED and still measures the dataset witness graphy (sha 1fb1f75b6a3939...): `unlace decompile <bin> sub_100a3be` now exits 0 and prints `char * sub_100a3be(unsigned int a0) { ... return &\"No error information\"[...]; }`.",
     "promoted_to": "tests/cli/string-owner-function-name.json",

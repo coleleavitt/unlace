@@ -6,7 +6,7 @@
   "div": "DIV-151",
   "status": "closed",
   "acceptance": {
-    "id": "a-224d0ec3cc25",
+    "id": "a-74b4b7a7cad3",
     "passed": true,
     "clauses": {
       "stdout_matches while\\s*\\(": "PASS (the decrypt loop is retained -- this clause already passed before the fix)",

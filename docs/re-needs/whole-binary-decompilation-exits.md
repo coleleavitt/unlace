@@ -5,7 +5,7 @@ track: tooling
 status: closed
 severity: major
 probe_id: p-6b7d31fb2398
-acceptance_id: a-ca0acbabc161
+acceptance_id: a-d474538eb517
 hypothesis_status: inconclusive
 credibility: 0.7
 instances: 1
@@ -104,7 +104,7 @@ The original EndOfWorld report is retained in the decision log as the observatio
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "a-ca0acbabc161",
+  "probe_id": "a-d474538eb517",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",

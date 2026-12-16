@@ -38,7 +38,7 @@
     "reading": "Every one of the 1,290 unlocked selections is a `--option namestyle ghidra` run, which the arithmetic pins without listing them: the two style columns are 2,428 selections each, and 3,566 identical = 2,428 (default column, byte-identical throughout) + 1,138 (ghidra column). So the default naming style is untouched and every change is a MISS becoming a hit on the exact name `unlace functions` prints -- which is the defect. Nothing regressed and no already-resolving selection moved, as the gating makes structural: the retry is unreachable unless the name match found nothing."
   },
   "acceptance": {
-    "id": "a-2f69533e66cc",
+    "id": "a-ec6470cfa46e",
     "verifier": "scripts.repipe.verify --need changing-namestyle-invalidates-discovered --json -> counts.pass 1, transition closed. The recorded acceptance is UNCHANGED and still measures the dataset witness 0xJam3z-Medium (sha c1e78f2a0ba7...): `unlace decompile <bin> sub_15dc --option namestyle ghidra` exits 0 and prints the body containing 'Correct! You solved the challenge.'",
     "promoted_to": "tests/cli/changing-namestyle-invalidates-discovered.json"
   },

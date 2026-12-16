@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: minor
 probe_id: p-1d6eb3f72061
-acceptance_id: a-d7fec4000cb6
+acceptance_id: a-d9b640581364
 hypothesis_status: inconclusive
 credibility: 0.8
 instances: 1
@@ -92,7 +92,7 @@ Readable, valid C initializing the local message buffer, ideally from the recogn
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "a-d7fec4000cb6"
+  "probe_id": "a-d9b640581364"
 }
 ```
 

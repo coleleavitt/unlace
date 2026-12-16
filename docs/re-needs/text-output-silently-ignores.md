@@ -5,7 +5,7 @@ track: tooling
 status: closed
 severity: major
 probe_id: p-8cb750f382af
-acceptance_id: a-5a9ec955c9a0
+acceptance_id: a-d4f34f87fb53
 hypothesis_status: upheld
 credibility: 0.7
 instances: 1
@@ -71,7 +71,7 @@ Assign the hash helper a pointer return and named pointer parameters.
 ```json
 {
   "schema": "re-probe/1",
-  "probe_id": "a-5a9ec955c9a0",
+  "probe_id": "a-d4f34f87fb53",
   "kind": "cli",
   "cmd": [
     "{{UNLACE}}",

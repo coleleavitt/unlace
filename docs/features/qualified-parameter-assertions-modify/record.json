@@ -50,7 +50,7 @@
     "unlace catalog --check": "catalog OK: documents exactly the registered unlace options"
   },
   "acceptance": {
-    "acceptance_id": "a-64ae0f00be99",
+    "acceptance_id": "a-500198c7b54d",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/qualified-parameter-assertions-modify.json",

@@ -51,7 +51,7 @@
     "unlace catalog --check": "catalog OK: documents exactly the registered unlace options"
   },
   "acceptance": {
-    "acceptance_id": "a-94788ed2c81d",
+    "acceptance_id": "a-efcfdfc42ff0",
     "previous_acceptance_id": "a-bb9896e9cfbb",
     "result": "PASS",
     "transition": "closed",

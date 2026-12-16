@@ -51,7 +51,7 @@
     "unlace catalog --check": "catalog OK: documents exactly the registered unlace options"
   },
   "acceptance": {
-    "acceptance_id": "a-df3bacaa5f17",
+    "acceptance_id": "a-7c1b9abc21a5",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/prototype-assertion-rejects-explicit.json",

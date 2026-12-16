@@ -25,7 +25,7 @@
   ],
   "acceptance": {
     "probe_id": "p-c41c2026e1e6",
-    "acceptance_id": "a-849f8de4d221",
+    "acceptance_id": "a-26854fd88467",
     "before": "FAIL (17 functions, no 0x104f4)",
     "after": "PASS",
     "verify": "scripts.repipe.verify --need arm-inventory-omits-41 --json -> pass 1 / fail 0 / unrunnable 0, transition closed"

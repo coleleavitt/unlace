@@ -19,7 +19,7 @@
   "rust_test": "green",
   "check_spec": "OK (lenient + strict)",
   "catalog_check": "OK",
-  "acceptance_id": "a-106f570103b3",
+  "acceptance_id": "a-d2f6f59f7c7f",
   "acceptance_passed": true,
   "ablation_changed": 0,
   "speed_off_ms": 304.31,

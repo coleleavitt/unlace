@@ -54,7 +54,7 @@
     "probe_still_passes": false,
     "probe_note": "the filed probe asserts the pre-#509 behaviour (IAT slots as function bodies with an `out(` body) and already failed on main before this PR",
     "acceptance_passes": true,
-    "acceptance_id": "a-a28f3cfabf9d",
+    "acceptance_id": "a-80a5cf5a4f98",
     "acceptance_retargeted_to": "crates/unlace-analysis/tests/fixtures/pe_headercode_i386.exe",
     "acceptance_replaces_clause": "json[0] count > 2 (unreachable on the witness; see decisions)",
     "bug_functions_before": 2,

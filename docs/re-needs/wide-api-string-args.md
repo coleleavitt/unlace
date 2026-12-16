@@ -5,7 +5,7 @@ track: quality
 status: closed
 severity: major
 probe_id: p-3c2902ec2d39
-acceptance_id: a-038711a56c33
+acceptance_id: a-1d7428db785b
 hypothesis_status: inconclusive
 credibility: 0.8
 instances: 1
@@ -92,7 +92,7 @@ The complete DLL and window-name wide strings used by LoadLibraryW and FindWindo
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "a-038711a56c33"
+  "probe_id": "a-1d7428db785b"
 }
 ```
 

@@ -50,7 +50,7 @@
     "generated_name": "1.84-1.96 s, against exit 1 in 0.73-1.03 s before; the second attempt is a whole-program decode, the DIV-68 price unlace functions already pays on the same image"
   },
   "acceptance": {
-    "acceptance_id": "a-022969ccc61d",
+    "acceptance_id": "a-f3d86fb91f95",
     "result": "PASS",
     "verifier": "scripts.repipe.verify --need analysis-generated-function-name --json -> counts.pass 1, transition closed",
     "promoted_to": "tests/cli/analysis-generated-function-name.json",

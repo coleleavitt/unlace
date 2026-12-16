@@ -32,7 +32,7 @@
     "The acceptance was strengthened during reduction: it requires two distinct GetDlgItemTextA calls with all four arguments and excludes both the original witness RVA 0x173dc and the fixture RVA 0x10c4, so deleting a call or cosmetically replacing one target cannot pass."
   ],
   "acceptance": {
-    "probe_id": "a-983e58b7c36b",
+    "probe_id": "a-fcc5abaf273c",
     "repeat": 3,
     "result": "pass 3/3; transition closed; all five clauses passed",
     "expected_calls": [

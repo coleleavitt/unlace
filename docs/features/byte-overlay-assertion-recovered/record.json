@@ -6,7 +6,7 @@
   "round": 12,
   "branch": "feat/re-byte-overlay-assertion-recovered",
   "probe_id": "p-a0a4c1957f1e",
-  "acceptance_id": "a-09471914203f",
+  "acceptance_id": "a-17f2404cbd22",
   "instances": 1,
   "summary": "New `--assert 'bytes <addr> <hex|@FILE>'` directive: the bytes mapped at an address are the caller's, whatever the image file holds. Applied to the load image ahead of the analysis commit (console spelling `override bytes`, image slot before `read symbols`), so every later decode sees them and the file on disk is untouched. Closes the recorded workaround of applying a recovered transform in Python to a patched copy of the executable.",
   "decisions": [
@@ -54,7 +54,7 @@
     "unlace catalog --check": "catalog OK"
   },
   "acceptance": {
-    "acceptance_id": "a-09471914203f",
+    "acceptance_id": "a-17f2404cbd22",
     "result": "PASS",
     "transition": "closed",
     "promoted_to": "tests/cli/byte-overlay-assertion-recovered.json",

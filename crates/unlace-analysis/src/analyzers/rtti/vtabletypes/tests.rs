@@ -30,7 +30,7 @@ fn a_bases_virtual_edge_does_not_place_the_virtual_base_in_the_derived_class() {
     let v = TypeInfo::for_test(0x10, "V", Vec::new(), Vec::new());
     let b = TypeInfo::for_test(0x20, "B", vec![(0x10, 16)], vec![(0x10, -24)]);
     let d = TypeInfo::for_test(0x30, "D", vec![(0x20, 0), (0x10, 40)], Vec::new());
-    let by_addr: HashMap<u64, &TypeInfo> = [&v, &b, &d].into_iter().map(|t| (t.addr, t)).collect();
+    let by_addr = [&v, &b, &d].into_iter().map(|t| (t.addr, t)).collect();
     let mut subs = subobjects(0x30, &by_addr);
     subs.sort_unstable();
     assert_eq!(subs, [(0x10, 40), (0x20, 0)]);

@@ -568,7 +568,7 @@ fn sanitize_selector(sel: &str) -> String {
 /// The data import slots dyld binds to another image's `OBJC_CLASS_$_` object,
 /// with the class each holds, so a message to an imported class resolves
 /// whether or not the `importdata` pass that names those slots is on.
-fn imported_class_slots(file: &object::File, bytes: &[u8]) -> HashMap<u64, String> {
+fn imported_class_slots(file: &object::File, bytes: &[u8]) -> Vec<(u64, String)> {
     crate::loader::macho_stubs::resolve_macho_data_import_slots(file, bytes)
         .into_iter()
         .filter_map(|(slot, raw)| {

@@ -56,7 +56,7 @@ fn text_binds_are_not_pointer_slots() {
         BIND_OPCODE_DO_BIND,
         BIND_OPCODE_DONE,
     ];
-    let mut out = HashMap::new();
+    let mut out = Default::default();
     replay(&program, &[0x1000], 4, &mut out, &mut MAX_BINDS.clone());
     assert_eq!(out.len(), 1);
     assert_eq!(out.get(&0x1014).map(|(n, _)| n.as_ref()), Some("_a"));

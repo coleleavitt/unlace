@@ -305,10 +305,16 @@ pub(crate) fn dynamic_imports(bytes: &[u8]) -> Option<DynImports> {
     })
 }
 
-/// The libraries a dynamically linked image names (`DT_NEEDED`) and its
-/// program interpreter (`PT_INTERP`), read from the program headers alone.
-/// `None` when the file is not an ELF or has no `PT_DYNAMIC`.
-pub(crate) fn needed_and_interp(bytes: &[u8]) -> Option<(Vec<Vec<u8>>, Option<Vec<u8>>)> {
+/// What a dynamically linked image links against: the libraries it names
+/// (`DT_NEEDED`) and its program interpreter (`PT_INTERP`).
+pub(crate) struct Linkage {
+    pub needed: Vec<Vec<u8>>,
+    pub interp: Option<Vec<u8>>,
+}
+
+/// The [`Linkage`] read from the program headers alone. `None` when the file
+/// is not an ELF or has no `PT_DYNAMIC`.
+pub(crate) fn needed_and_interp(bytes: &[u8]) -> Option<Linkage> {
     let img = Image::parse(bytes)?;
     let tags = dynamic_tags(&img)?;
     let strtab = tags
@@ -331,7 +337,7 @@ pub(crate) fn needed_and_interp(bytes: &[u8]) -> Option<(Vec<Vec<u8>>, Option<Ve
                 let data = bytes.get(off..off.checked_add(usize::try_from(filesz).ok()?)?)?;
                 Some(data.split(|&b| b == 0).next().unwrap_or_default().to_vec())
             });
-    Some((needed, interp))
+    Some(Linkage { needed, interp })
 }
 
 /// The `(d_tag, d_un)` pairs of the `PT_DYNAMIC` segment, up to `DT_NULL`.

@@ -812,8 +812,10 @@ fn hunk_relocations_that_are_not_applied_are_noted() {
     assert!(!image.notes.iter().any(|n| n.contains("16-bit")));
     let mut bytes = fixture!("hello.hunk").to_vec();
     let reloc32 = bytes
-        .chunks_exact(4)
-        .position(|w| w == 0x3ecu32.to_be_bytes())
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .position(|w| *w == 0x3ecu32.to_be_bytes())
         .expect("a HUNK_RELOC32 block")
         * 4;
     bytes[reloc32..reloc32 + 4].copy_from_slice(&0x3edu32.to_be_bytes());

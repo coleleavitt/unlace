@@ -814,7 +814,7 @@ impl<'a> Types<'a> {
                     let size = t.get_size() as u32;
                     let a = match t.get_metatype() {
                         type_metatype::TYPE_STRUCT => (t.get_alignment().max(1) as u32).min(16),
-                        _ => size.max(1).min(8),
+                        _ => size.clamp(1, 8),
                     };
                     let off = end.div_ceil(a) * a;
                     fields.push((off as i32, format!("_{i}"), t));

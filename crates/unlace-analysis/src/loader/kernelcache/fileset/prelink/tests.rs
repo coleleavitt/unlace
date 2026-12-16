@@ -86,7 +86,7 @@ fn paired_values_of_other_types_are_skipped() {
     let mut parser = Parser {
         text,
         pos: 0,
-        ids: HashMap::new(),
+        ids: Default::default(),
     };
     let Some(Value::Dict(items)) = parser.value(0) else {
         panic!("the dict parses");

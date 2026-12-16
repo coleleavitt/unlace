@@ -242,9 +242,5 @@ fn imported_class_slots_name_their_class() {
     let bytes = std::fs::read(path).unwrap();
     let file = object::File::parse(bytes.as_slice()).unwrap();
     let slots = imported_class_slots(&file, &bytes);
-    assert_eq!(
-        slots.get(&0x1_0000_4000).map(String::as_str),
-        Some("NSObject")
-    );
-    assert_eq!(slots.len(), 1);
+    assert_eq!(slots, [(0x1_0000_4000, "NSObject".to_string())]);
 }

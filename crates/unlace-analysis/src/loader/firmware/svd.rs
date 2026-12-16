@@ -253,11 +253,11 @@ pub fn parse(bytes: &[u8]) -> Result<Device, String> {
         regs.sort_by_key(|r| r.offset);
         (format!("{}_Type", c_name(&declared[owner].name)), regs)
     };
-    for i in 0..declared.len() {
+    for (i, peripheral) in declared.iter().enumerate() {
         let (type_name, registers) = resolve(i);
         dev.peripherals.push(Peripheral {
-            name: c_name(&declared[i].name),
-            base: declared[i].base,
+            name: c_name(&peripheral.name),
+            base: peripheral.base,
             type_name,
             registers,
         });

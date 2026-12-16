@@ -125,7 +125,8 @@ impl BtfExt {
     /// and flags, every field of the header and the tables is a 32-bit word.
     pub fn parse(bytes: &[u8]) -> Result<BtfExt, ExtError> {
         if super::is_big_endian(bytes) {
-            return Self::parse_le(&super::swap_words(bytes, &[4..bytes.len()]));
+            let body = 4..bytes.len();
+            return Self::parse_le(&super::swap_words(bytes, std::slice::from_ref(&body)));
         }
         Self::parse_le(bytes)
     }

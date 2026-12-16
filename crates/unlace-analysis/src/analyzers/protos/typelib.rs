@@ -53,7 +53,9 @@ fn target(file: &object::File, bytes: &[u8]) -> Option<(&'static str, bool)> {
     let Some(dynstr) = section(".dynstr") else {
         // A dynamically linked image without a section table still names its
         // libraries and loader in `PT_DYNAMIC` and `PT_INTERP`.
-        if let Some((needed, interp)) = crate::loader::elf_dynseg::needed_and_interp(bytes) {
+        if let Some(crate::loader::elf_dynseg::Linkage { needed, interp }) =
+            crate::loader::elf_dynseg::needed_and_interp(bytes)
+        {
             if needed.iter().any(|n| n == b"libc.so.6") {
                 return Some(("linux x86_64", true));
             }

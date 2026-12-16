@@ -180,7 +180,7 @@ fn relocation_entries_stride_by_the_stated_entry_size() {
 #[test]
 fn needed_libraries_and_interpreter_come_from_the_program_headers() {
     let bytes = synthetic(24, &rela_tags(None));
-    let (needed, interp) = needed_and_interp(&bytes).unwrap();
+    let Linkage { needed, interp } = needed_and_interp(&bytes).unwrap();
     assert_eq!(needed, [b"libc.so.6".to_vec()]);
     assert_eq!(interp.as_deref(), Some(&b"/lib64/ld-linux-x86-64.so.2"[..]));
     assert!(needed_and_interp(&fixture("noshdr_x86_64")).is_none());

@@ -182,3 +182,59 @@ fn constants_split_by_a_return_or_an_overwrite_are_no_va_start() {
         );
     }
 }
+
+/// Seven named integer arguments fill the six argument registers and put the
+/// seventh on the stack: `gp_offset` stays 48 whatever the count, and the
+/// `overflow_arg_area` `va_start` stores starts past the named stack argument,
+/// so `last` is that seventh argument, not the sixth register.
+const NAMED_ON_STACK: &str = r#"
+#include <stdarg.h>
+__attribute__((noinline)) long vsum(va_list ap) { return va_arg(ap, long); }
+long seven(long a, long b, long c, long d, long e, long f, long g, ...) {
+    va_list ap;
+    va_start(ap, g);
+    long x = vsum(ap);
+    va_end(ap);
+    return x;
+}
+long _start(void) { return seven(1, 2, 3, 4, 5, 6, 7, 8); }
+"#;
+
+#[test]
+fn a_named_argument_on_the_stack_is_va_starts_last() {
+    if !have_gcc() {
+        return;
+    }
+    let source = common::scratch_file("vastart-stack-named", "c");
+    let binary = source.with_extension("elf");
+    std::fs::write(&source, NAMED_ON_STACK).unwrap();
+    let built = Command::new("gcc")
+        .args([
+            "-O1",
+            "-nostdlib",
+            "-static",
+            "-no-pie",
+            "-fno-stack-protector",
+            "-o",
+        ])
+        .arg(&binary)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
+        .arg("decomp_all")
+        .arg(&binary)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(&source);
+    let _ = std::fs::remove_file(&binary);
+    let text = String::from_utf8(output.stdout).unwrap();
+    let body = function(&text, "seven");
+    assert!(body.contains("a6,...)"), "{body}");
+    assert!(body.contains("va_start(v1,a6);"), "{body}");
+}

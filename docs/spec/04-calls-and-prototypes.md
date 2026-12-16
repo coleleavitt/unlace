@@ -11621,9 +11621,17 @@ feeds every write of each pointer value to its field from one new indirect
 creation of it per field, so the `va_list` keeps every later reader. `last` is the prototype's parameter
 `gp_offset/8 + (fp_offset-48)/16 - 1`, or, before a prototype exists and with
 no named float argument, the integer argument register `gp_offset/8 - 1`. The
-offsets count register-passed named arguments only: with more named
-arguments than argument registers, the ones on the stack are not counted and
-`last` names an earlier parameter. The AAPCS64 `va_list` (option `vaargaapcs`:
+offsets count register-passed named arguments only, so the overflow area
+`va_start` stores decides the rest: it starts past the named stack arguments
+(entry stack pointer plus 8 for the return address plus 8 per argument on
+SysV, plus 8 per argument on AAPCS64), and when it counts one or more `last` is
+the last of them, its stack input created when the body never reads it (with
+the sixth integer register's, so the named registers stay parameters):
+`seven(a0, ..., a6, ...)` with `va_start(v1, a6)`. A declared variadic
+prototype names its final fixed parameter instead. Offsets that fill a
+register file (`gp_offset` 48, `fp_offset` 176, an AAPCS64 offset 0) with no
+overflow area read leave `last` out rather than name an earlier parameter. The
+AAPCS64 `va_list` (option `vaargaapcs`:
 `__stack`, `__gr_top`, `__vr_top` and the two offsets at `X+24`) counts the
 general registers `__gr_offs` leaves named (`8 + __gr_offs/8`) plus the vector
 registers `__vr_offs` does (`8 + __vr_offs/16`), and a stack word that is not its

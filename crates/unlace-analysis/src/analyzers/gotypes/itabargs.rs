@@ -34,10 +34,16 @@ const MAX_STEPS: usize = 16;
 const READS_FIRST: [&str; 5] = ["CMP", "TEST", "PUSH", "NOP", "BT"];
 
 /// Mnemonics that write integer registers they do not name.
-const IMPLICIT_WRITES: [&str; 12] = [
+const IMPLICIT_WRITES: [&str; 38] = [
     "MUL", "IMUL", "DIV", "IDIV", "CDQ", "CQO", "CWD", "CPUID", "SYSCALL", "RDTSC", "XCHG",
-    "CMPXCHG",
+    "CMPXCHG", "LODSB", "LODSW", "LODSD", "LODSQ", "STOSB", "STOSW", "STOSD", "STOSQ", "MOVSB",
+    "MOVSW", "MOVSQ", "SCASB", "SCASW", "SCASD", "SCASQ", "CMPSB", "CMPSW", "CMPSQ", "INSB",
+    "INSW", "INSD", "OUTSB", "OUTSW", "OUTSD", "XLAT", "LEAVE",
 ];
+
+/// String forms whose spelling an SSE instruction shares; the SSE one names
+/// an `XMM` register.
+const STRING_OR_SSE: [&str; 2] = ["MOVSD", "CMPSD"];
 
 /// The spellings of integer register `reg` and its narrower parts.
 fn aliases(reg: &str) -> Vec<String> {
@@ -63,7 +69,10 @@ fn may_write(mnemonic: &str, operands: &str, reg: &str) -> bool {
         return true;
     }
     let base = mnemonic.split_whitespace().last().unwrap_or(mnemonic);
-    if IMPLICIT_WRITES.contains(&base) {
+    let base = base.split('.').next().unwrap_or(base);
+    if IMPLICIT_WRITES.contains(&base)
+        || (STRING_OR_SSE.contains(&base) && !operands.contains("XMM"))
+    {
         return true;
     }
     if READS_FIRST.contains(&base) {

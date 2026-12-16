@@ -734,19 +734,27 @@ fn empty_fileset_is_an_error_not_a_panic() {
 /// fileset walk, so no segment read runs past its command.
 #[test]
 fn short_segment_command_is_refused() {
-    let mut bytes = macho_header(12, 2, 40);
-    bytes.extend(0x8000_0035u32.to_le_bytes());
-    bytes.extend(32u32.to_le_bytes());
-    bytes.extend(0u64.to_le_bytes());
-    bytes.extend(0x100u64.to_le_bytes());
-    bytes.extend(24u32.to_le_bytes());
-    bytes.extend(0u32.to_le_bytes());
-    bytes.extend(b"kern\0\0\0\0");
-    bytes.extend(0x19u32.to_le_bytes());
-    bytes.extend(8u32.to_le_bytes());
-    bytes.resize(0x200, 0);
-    bytes[0x100 + 12..0x100 + 16].copy_from_slice(&2u32.to_le_bytes());
-    assert!(peel(bytes, &KernelcacheChoice::Entry("all".into())).is_err());
+    // A well-formed fileset entry (its name inside its 40 bytes) and then a
+    // segment command of `seg` bytes, the collection's only other command.
+    let collection = |seg: u32| {
+        let mut bytes = macho_header(12, 2, 40 + seg);
+        bytes.extend(0x8000_0035u32.to_le_bytes());
+        bytes.extend(40u32.to_le_bytes());
+        bytes.extend(0u64.to_le_bytes());
+        bytes.extend(0x100u64.to_le_bytes());
+        bytes.extend(32u32.to_le_bytes());
+        bytes.extend(0u32.to_le_bytes());
+        bytes.extend(b"kern\0\0\0\0");
+        bytes.extend(0x19u32.to_le_bytes());
+        bytes.extend(seg.to_le_bytes());
+        bytes.resize(bytes.len() + seg as usize - 8, 0);
+        bytes.resize(0x200, 0);
+        bytes
+    };
+    let whole = super::fileset::entries(&collection(72)).expect("a 72-byte segment walks");
+    assert_eq!(whole[0].id, "kern");
+    assert!(super::fileset::entries(&collection(8)).is_none());
+    assert!(peel(collection(8), &KernelcacheChoice::Entry("all".into())).is_err());
 }
 
 fn declared(size: u32) -> Vec<u8> {

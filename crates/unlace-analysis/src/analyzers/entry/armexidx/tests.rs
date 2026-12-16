@@ -67,3 +67,44 @@ fn a_non_arm_image_has_no_entries() {
     let bytes = fixture("ehcatch_x86_64.so");
     assert!(scan(&object::File::parse(&*bytes).expect("parse")).is_empty());
 }
+
+/// An image whose symbols name both Thumb and A32 functions leaves a start
+/// with no Thumb bit undecided, so it is neither painted nor seeded.
+#[test]
+fn a_mixed_image_leaves_an_unmarked_start_undecided() {
+    use object::write::{Object, Symbol, SymbolSection};
+    use object::{Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolScope};
+
+    let mut obj = Object::new(BinaryFormat::Elf, Architecture::Arm, Endianness::Little);
+    let text = obj.add_section(Vec::new(), b".text".to_vec(), SectionKind::Text);
+    obj.append_section_data(text, &[0; 0x40], 4);
+    for (name, value) in [(&b"thumb_fn"[..], 0x11), (&b"arm_fn"[..], 0x20)] {
+        obj.add_symbol(Symbol {
+            name: name.to_vec(),
+            value,
+            size: 4,
+            kind: object::SymbolKind::Text,
+            scope: SymbolScope::Linkage,
+            weak: false,
+            section: SymbolSection::Section(text),
+            flags: SymbolFlags::None,
+        });
+    }
+    let exidx = obj.add_section(
+        Vec::new(),
+        b".ARM.exidx".to_vec(),
+        SectionKind::ReadOnlyData,
+    );
+    let mut table = Vec::new();
+    for (i, target) in [0x11u64, 0x20, 0x30].into_iter().enumerate() {
+        let place = 8 * i as u64;
+        table.extend(((target.wrapping_sub(place)) as u32 & 0x7fff_ffff).to_le_bytes());
+        table.extend(0x80b0_b0b0u32.to_le_bytes());
+    }
+    obj.append_section_data(exidx, &table, 4);
+    let bytes = obj.write().expect("write the object");
+    let file = object::File::parse(&*bytes).expect("parse");
+    let modes: Vec<_> = scan(&file).iter().map(|e| (e.start, e.thumb)).collect();
+    assert_eq!(modes, [(0x10, Some(true)), (0x20, None), (0x30, None)]);
+    assert_eq!(starts(&file).collect::<Vec<_>>(), [0x10]);
+}

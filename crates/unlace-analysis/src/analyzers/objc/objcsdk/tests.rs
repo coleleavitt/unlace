@@ -257,3 +257,15 @@ fn comments_and_preprocessor_lines_are_dropped() {
     assert!(!t.contains("import") && !t.contains("multi") && !t.contains("define"));
     assert!(t.contains("- (void)a;") && t.contains("- (void)b;") && t.contains("NSString *s;"));
 }
+
+/// A comment opener inside a directive's string literal opens no comment, so
+/// the `#endif` after it survives.
+#[test]
+fn a_directive_string_holds_no_comment() {
+    let text = "#define TYPES \"image/*\" '/'\n#endif\n@interface A\n@end /* c */\n";
+    let out = super::strip(text, true);
+    assert!(out.contains("#define TYPES \"image/*\" '/'"), "{out}");
+    assert!(out.contains("#endif"), "{out}");
+    assert!(out.contains("@interface A"), "{out}");
+    assert!(!out.contains("/* c */"), "{out}");
+}

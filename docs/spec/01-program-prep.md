@@ -7571,7 +7571,10 @@ every other binary's pass list is byte-identical to before the pass existed):
   `MOV dst,src` copies it to (the compiler often loads it into `RCX` and moves
   it to `RAX` just before the call), each dropped at an instruction that names
   it or one of its parts as its first operand (except `CMP`, `TEST`, `PUSH`,
-  `NOP`, `BT`) or writes registers it does not name. At the call it votes
+  `NOP`, `BT`) or writes registers it does not name (the multiply, divide and
+  sign-extend forms, `CPUID`, `SYSCALL`, `XCHG`, and the string instructions
+  `LODS`, `STOS`, `MOVS`, `SCAS`, `CMPS`, `INS`, `OUTS` with or without a
+  `REP` prefix, `XLAT`, `LEAVE`). At the call it votes
   `(callee, register) -> interface` for every register still in the set. A Go value of interface type has one
   static type, so a pair with two interfaces is dropped; a pair every vote
   agrees on, whose interface has a record, becomes an unlocked input hint:
@@ -8303,7 +8306,8 @@ every other binary's pass list is byte-identical to before the pass existed):
     it is written anywhere): an SDK root contributes the `Headers/` of every
     framework the image links (`LC_LOAD_DYLIB`, 73 on Toyota; ~0.1 s), any
     other directory every `.h` up to eight directories below it. The reader takes the declaration
-    subset of the grammar — comments and preprocessor lines stripped,
+    subset of the grammar — comments and preprocessor lines stripped (a
+    string or character literal, in a directive too, opens no comment),
     `@interface` / `@protocol` / category bodies with their ivar block skipped,
     `- (ret)sel:(T)a …;` methods, `@property (attrs) T name;` as a getter and
     (unless `readonly`) a `setName:` setter with `getter=`/`setter=` honoured,

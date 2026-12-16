@@ -80,7 +80,10 @@ fn te_image_auto_detects_entry_mapping_and_thumb_context() {
     ]);
     assert!(ok, "TE functions with ghidra names failed: {stderr}");
     assert!(stdout.contains("\"count\": 1"), "{stdout}");
-    assert!(stdout.contains("\"func_0x00401000\""), "{stdout}");
+    assert!(
+        stdout.contains("\"name\": \"func_0x00401000\""),
+        "{stdout}"
+    );
 
     let (stdout, stderr, ok) = run_unlace(&[
         "read",

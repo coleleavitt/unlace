@@ -191,6 +191,22 @@ pub(crate) fn strip(text: &str, directives: bool) -> String {
                         i += 1;
                     }
                     i = (i + 2).min(b.len());
+                } else if b[i] == b'"' || b[i] == b'\'' {
+                    // A literal (`"image/*"`) is copied whole: no comment
+                    // starts inside it.
+                    let quote = b[i];
+                    let start = i;
+                    i += 1;
+                    while i < b.len() && b[i] != quote && b[i] != b'\n' {
+                        if b[i] == b'\\' && b.get(i + 1).is_some_and(|&c| c != b'\n') {
+                            i += 1;
+                        }
+                        i += 1;
+                    }
+                    if b.get(i) == Some(&quote) {
+                        i += 1;
+                    }
+                    out.extend_from_slice(&b[start..i]);
                 } else {
                     out.push(b[i]);
                     i += 1;

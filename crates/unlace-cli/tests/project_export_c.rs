@@ -175,3 +175,77 @@ fn decompile_all_is_no_longer_a_command() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("project analyze"), "{stderr}");
 }
+
+/// A warm `--json` run still prints the whole document, not just what was missing.
+#[test]
+fn analyze_json_prints_every_function_on_a_warm_project() {
+    let dir = scratch("json");
+    let binary = dir.join("t.o");
+    std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
+    let analyze = |json: bool| {
+        let mut cmd = unlace();
+        cmd.args(["project", "analyze"]).arg(&binary);
+        if json {
+            cmd.arg("--json");
+        }
+        cmd.arg("--sleighpath")
+            .arg(common::repo_root().join("specs"))
+            .output()
+            .unwrap()
+    };
+    let first = analyze(false);
+    assert!(first.status.success(), "{first:?}");
+    let warm = analyze(true);
+    assert!(warm.status.success(), "{warm:?}");
+    let doc: serde_json::Value = serde_json::from_slice(&warm.stdout).expect("a JSON document");
+    let printed = doc["functions"].as_array().map_or(0, Vec::len);
+    let rows = unlace()
+        .args(["project", "query"])
+        .arg(dir.join("t.o.unlace"))
+        .arg("select count(*) as n from decompiled")
+        .arg("--json")
+        .output()
+        .unwrap();
+    let rows: serde_json::Value = serde_json::from_slice(&rows.stdout).unwrap();
+    let stored = rows["rows"][0]["n"].as_u64().unwrap() as usize;
+    assert!(printed > 0);
+    assert_eq!(printed, stored, "--json covers every stored function");
+}
+
+/// `--no-cache` neither reads nor writes the project's decompile cache.
+#[test]
+fn decompile_no_cache_leaves_the_cache_empty() {
+    let dir = scratch("nocache");
+    let binary = dir.join("t.o");
+    std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
+    let init = unlace()
+        .args(["project", "init"])
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{init:?}");
+    let cached = |no_cache: bool| {
+        let mut cmd = unlace();
+        cmd.arg("decompile").arg(&binary).arg("self_loop");
+        if no_cache {
+            cmd.arg("--no-cache");
+        }
+        let out = cmd
+            .arg("--sleighpath")
+            .arg(common::repo_root().join("specs"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let rows = unlace()
+            .args(["project", "query"])
+            .arg(dir.join("t.o.unlace"))
+            .arg("select count(*) as n from decompile_cache")
+            .arg("--json")
+            .output()
+            .unwrap();
+        let rows: serde_json::Value = serde_json::from_slice(&rows.stdout).unwrap();
+        rows["rows"][0]["n"].as_u64().unwrap()
+    };
+    assert_eq!(cached(true), 0, "--no-cache must not write");
+    assert_eq!(cached(false), 1, "a plain run stores its output");
+}

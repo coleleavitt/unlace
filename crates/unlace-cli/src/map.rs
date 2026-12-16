@@ -493,6 +493,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         sleighpath: sleighpath.as_deref(),
         raw_image,
         base,
+        no_cache: true,
     }
     .args()?;
 

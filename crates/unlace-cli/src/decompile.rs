@@ -1119,6 +1119,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
     let mut target: Option<String> = None;
     let mut addr = false;
     let mut json = false;
+    let mut no_cache = false;
     let mut apply_rust_signatures: Option<String> = None;
     let mut bfd_target: Option<String> = None;
     let mut raw = false;
@@ -1160,6 +1161,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         match a {
             "--addr" => addr = true,
             "--json" => json = true,
+            "--no-cache" => no_cache = true,
             "--apply-rust-signatures" => {
                 let value = take_value(argv, &mut i, "--apply-rust-signatures")?;
                 if apply_rust_signatures.replace(value).is_some() {
@@ -1355,7 +1357,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         && rules.is_empty()
         && language_file.is_none()
         && func_decls.is_empty()
-        && std::env::var_os("UNLACE_NO_CACHE").is_none()
+        && !no_cache
         && project_file
             .as_ref()
             .map(std::path::PathBuf::from)
@@ -1400,6 +1402,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
             sleighpath: sleighpath.as_deref(),
             raw_image,
             base,
+            no_cache,
         }));
     }
 
@@ -1481,7 +1484,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
 fn usage() {
     eprintln!(
         "usage: unlace decompile <binary> <name|0xaddr> [--addr] [--json] [--ctree] [--raw] [--regions] [--trace] [--cfg-dot] \\\n\
-         \x20                     [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
+         \x20                     [--no-cache] [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
          \x20                     [--tokens] [--storage] \\\n\
          \x20                     [--language auto|c|rust|java|go | --language-file FILE] \\\n\
          \x20                     [--mode auto|reliable|aggressive|fast] \\\n\
@@ -1595,6 +1598,8 @@ pub(crate) struct SingleRequest<'a> {
     pub(crate) sleighpath: Option<&'a str>,
     pub(crate) raw_image: bool,
     pub(crate) base: Option<u64>,
+    /// `--no-cache`: neither read nor write the project file's decompile cache.
+    pub(crate) no_cache: bool,
 }
 
 impl SingleRequest<'_> {
@@ -1742,7 +1747,7 @@ fn run_in_process(req: &SingleRequest) -> i32 {
     // it has to reconcile against a prose stderr line — the missing error channel
     // is half of why this flag exists. The verdict follows the document, matching
     // `run`'s stdout-then-stderr ordering.
-    let mut cache = if std::env::var_os("UNLACE_NO_CACHE").is_some() {
+    let mut cache = if req.no_cache {
         None
     } else {
         open_cache(req)

@@ -740,7 +740,7 @@ pub fn run(argv: &[String]) -> i32 {
                     return 1;
                 }
             };
-            if stored {
+            if stored && !args.json {
                 let status = finish_with_run_error(Ok(()), run_error.as_deref());
                 report_unstructured_gotos(&run.funcs);
                 return status;
@@ -1370,9 +1370,10 @@ pub(crate) fn project_slot(
 
 /// The addresses this run need not decompile again: already stored under the same
 /// options key, so a rerun over a binary whose project is warm only pays for what
-/// is missing. `--refresh` decompiles everything regardless.
+/// is missing. `--refresh` decompiles everything regardless, and so does `--json`, whose
+/// document must cover every selected function, not just the ones not yet stored.
 fn already_stored(args: &Args) -> Result<Vec<u64>, String> {
-    if args.refresh || args.project.is_none() {
+    if args.refresh || args.json || args.project.is_none() {
         return Ok(Vec::new());
     }
     let Some((project, key)) = project_slot(args)? else {

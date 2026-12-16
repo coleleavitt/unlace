@@ -93,7 +93,7 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 - Requests that change the engine's inputs or output shape bypass the cache: `--json`, `--idb`,
   `--raw`, `--regions`, `--trace`, `--cfg-dot`, `--types`, `--types-cpp`, `--rules`,
   `--language-file`, `--define-function`, `--kassert`, `--decomp-dbg`, and Rust signature application.
-- `UNLACE_NO_CACHE=1` disables it.
+- `--no-cache` on `unlace decompile` neither reads nor writes it.
 
 ## The decompiled functions table
 

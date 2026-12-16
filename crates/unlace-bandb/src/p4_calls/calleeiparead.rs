@@ -41,12 +41,14 @@
 //! anything in, a caller that does read it was compiled against the callee's
 //! real clobber set, and the read is the evidence. [`caller_reads_across`] walks
 //! forward from the call: a path ends where the register's bytes are all
-//! written again or at the next call (that call answers for itself), and any
-//! other op that reads a byte still live from the call counts.
+//! written again or at the next call (that call answers for itself, and only
+//! its target is read there), and any other op that reads a byte still live
+//! from the call counts.
 //!
 //! This is also what keeps the over-arity problem away: a register only a later
-//! call's argument trial would read is not a read here (trials are not ops yet
-//! at heritage), so such a register keeps the ABI's answer.
+//! call's argument would read is not a read here (the arguments on a call op
+//! are its prototype's, not the caller's code), so such a register keeps the
+//! ABI's answer.
 //!
 //! # What it will not do
 //!
@@ -222,17 +224,24 @@ fn scan(
         if matches!(o.code(), OpCode::CPUI_INDIRECT | OpCode::CPUI_MULTIEQUAL) {
             continue;
         }
-        // A following call reads the live bytes too (its target or an argument)
-        // before the path ends there.
+        // A following call reads only its target here: its other inputs are
+        // the arguments its prototype (locked, or trials) put on it, not the
+        // caller's instructions.
+        let is_call = matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND);
+        let read_slots = if is_call {
+            o.num_input().min(1)
+        } else {
+            o.num_input()
+        };
         if !zeroes_itself(data, o)
-            && (0..o.num_input()).any(|i| {
+            && (0..read_slots).any(|i| {
                 o.get_in(i)
                     .is_some_and(|vn| range.bytes(data, vn) & live != 0)
             })
         {
             return Walk::Read;
         }
-        if matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND) {
+        if is_call {
             return Walk::Ended;
         }
         if let Some(out) = o.get_out() {

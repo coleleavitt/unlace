@@ -177,3 +177,12 @@ fn a_following_call_through_the_register_reads_it() {
     op(&mut fd, bl, OpCode::CPUI_CALLIND, None, &[RDX]);
     assert!(reads_rdx(&fd, c));
 }
+
+#[test]
+fn a_following_calls_argument_is_not_a_read() {
+    let mut fd = build_fd();
+    let bl = block(&mut fd);
+    let c = call(&mut fd, bl);
+    op(&mut fd, bl, OpCode::CPUI_CALL, None, &[RDI, EDX]);
+    assert!(!reads_rdx(&fd, c));
+}

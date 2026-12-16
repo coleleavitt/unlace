@@ -795,9 +795,13 @@ the op order of the call's block and then its successors, tracks which bytes
 of the range are still the value from the call, ends a path where all of them
 are written again or at the next CALL or CALLIND, skips INDIRECT and
 MULTIEQUAL markers, does not count `x ^ x` or `x - x`, and declines after 4096
-ops. A register only a later call's argument trial would read is not a read
-(trials are not ops during heritage), so that register keeps the convention's
-answer and no call gains an argument from it. The callee must still be a body in
+ops. At the next call only its target counts as a read (a CALLIND through the
+register). Its other inputs are the arguments its prototype put there, a locked
+one's or the trials, and not the caller's code: a register only a later call's
+argument would read is not a read, so that register keeps the convention's
+answer and no call gains an argument from it. A locked prototype that declares
+an argument the callee does not take (`option dwarfnocall off`) would otherwise
+have the earlier call keep the caller's stale input in that register. The callee must still be a body in
 the return-register arm's sense (`calleeretpreserves.rs (body_is_a_body)`):
 more than one instruction and a write to a register the convention names. The
 clause answers only for a register the model returns a value in as the second

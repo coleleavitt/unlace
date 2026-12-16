@@ -224,29 +224,33 @@ impl FlowEnvironment for ArchFlowEnv {
         crate::calleenoreturn::is_no_return(self.arch(), entry)
             || crate::spsolve::callee_never_returns(self.arch(), entry)
     }
-    // The cache `objcresolve` filled is read only while the option is on.
     fn query_call_retarget(&self, callsite: &Address) -> Option<Address> {
-        let arch = self.arch();
-        if !arch
+        // Retargets an earlier decompile installed are only followed while the option is on.
+        if !self
+            .arch()
             .unlace_options
             .get::<crate::objcrettype::ObjcResolve>()
             .0
         {
             return None;
         }
-        let imp = *arch.unlace_objc_retargets.get(&callsite.get_offset())?;
+        let imp = *self
+            .arch()
+            .unlace_objc_retargets
+            .get(&callsite.get_offset())?;
         Some(Address::new(Rc::clone(callsite.get_space()?), imp))
     }
     fn query_call_site_pieces(&self, callsite: &Address) -> Option<crate::fspec::PrototypePieces> {
-        let arch = self.arch();
-        if !arch
+        if !self
+            .arch()
             .unlace_options
             .get::<crate::objcrettype::ObjcResolve>()
             .0
         {
             return None;
         }
-        arch.unlace_objc_site_pieces
+        self.arch()
+            .unlace_objc_site_pieces
             .get(&callsite.get_offset())
             .cloned()
     }
@@ -1753,6 +1757,9 @@ fn run_pipeline(arch: &mut Architecture, fd: &mut Funcdata) -> UnlaceResult<int4
         crate::calleedeadarg::seed_callee_entry_dead(arch, fd);
         crate::darwinvarargs::seed(arch, fd);
         crate::swiftcall::seed_self_readers(arch, fd);
+        // (unlace `swiftcall`) The re-flow can materialize direct calls the first seed
+        // never saw, so which callees read `swiftself`/`swiftasync` is taken again.
+        crate::swiftinfer::seed(arch, fd);
         // (unlace `zerofillreturn`) And the zero fills, read off the fresh p-code.
         crate::zerofillreturn::seed(fd);
         crate::importvote::seed(arch, fd);

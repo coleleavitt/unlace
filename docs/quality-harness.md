@@ -56,7 +56,11 @@ Every scoring command narrows the corpus with `--unit`, `--compiler`, `--opt`,
   there is none), `gcc_flags`/`clang_flags`, `link` (this machine can link for it)
   and `host` (libc headers are available). A cell whose driver is missing or can't
   compile an empty file for the target is skipped and listed in `corpus.json` with
-  the reason. Shipped: x86_64, i686, aarch64, arm, thumb (Cortex-M), riscv64, mips,
+  the reason. A cell is stripped all or nothing: when any of its binaries fails to
+  strip, none of the previous stripped binaries is replaced and the cell is skipped.
+  A rebuild that is skipped keeps the cell's earlier successful build in
+  `corpus.json`, marked `stale` with the reason, so it is still scored but the
+  index says its binaries predate the current sources and flags. Shipped: x86_64, i686, aarch64, arm, thumb (Cortex-M), riscv64, mips,
   ppc64le. Which of them build depends on the installed clang targets and cross gccs.
 - `[[program]]`: synthetic programs, paths relative to the manifest. `synth/` is
   freestanding C (no libc header; `synth/common.h` declares what it uses), so it

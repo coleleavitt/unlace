@@ -819,3 +819,29 @@ fn an_apk_call_resolves_into_another_dex_file() {
         "{framework}"
     );
 }
+
+/// A DEX answer has the document shape of every other xrefs answer, and `--kind pointer`
+/// asks for no instruction rows.
+#[test]
+fn a_dex_answer_keeps_the_xrefs_shape_and_the_pointer_filter() {
+    let doc = xrefs(&[&two_apk(), "--to", "demo::Hello::add", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&doc).unwrap();
+    for key in [
+        "coverage",
+        "data_refs_coverage",
+        "data_refs_reason",
+        "data_refs_count",
+        "data_refs",
+    ] {
+        assert!(v.get(key).is_some(), "{key}: {doc}");
+    }
+    let pointers = xrefs(&[
+        &two_apk(),
+        "--to",
+        "demo::Hello::add",
+        "--kind",
+        "pointer",
+        "--json",
+    ]);
+    assert_eq!(json_int(&pointers, "/count"), Some(0), "{pointers}");
+}

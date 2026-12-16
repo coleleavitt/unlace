@@ -155,8 +155,11 @@ fn fill_unknown(old: &PrototypePieces, new: &PrototypePieces) -> PrototypePieces
             }
         })
         .collect();
+    // An explicit `void` return from the better-ranked source is a fact, not a gap.
     let outtype = match &old.outtype {
-        Some(t) if slot_score(t) > 0 => Some(Rc::clone(t)),
+        Some(t) if slot_score(t) > 0 || t.get_metatype() == type_metatype::TYPE_VOID => {
+            Some(Rc::clone(t))
+        }
         _ => new.outtype.clone().or_else(|| old.outtype.clone()),
     };
     PrototypePieces {

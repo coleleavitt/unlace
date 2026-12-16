@@ -93,13 +93,20 @@ pub fn jump_table_at() -> Option<u64> {
 
 /// (unlace decompile-all watchdog) Marks the drive as recovering the jump table
 /// of the indirect jump at an address until dropped, for [`note_budget_site`].
+/// Not `Send`: it restores this thread's value, so it must drop on this thread.
 #[doc(hidden)]
-pub struct JumpTableScope(Option<u64>);
+pub struct JumpTableScope(Option<u64>, ThreadBound);
+
+/// Pins a scope guard to the thread whose thread-locals it saved.
+type ThreadBound = std::marker::PhantomData<*const ()>;
 
 impl JumpTableScope {
     #[doc(hidden)]
     pub fn enter(at: u64) -> Self {
-        JumpTableScope(FN_TABLE_AT.with(|t| t.replace(Some(at))))
+        JumpTableScope(
+            FN_TABLE_AT.with(|t| t.replace(Some(at))),
+            std::marker::PhantomData,
+        )
     }
 }
 
@@ -120,9 +127,14 @@ pub fn budget_spent(deadline: std::time::Instant) -> bool {
 
 /// Publishes a drive's deadline to [`deadline_passed`], with no budget site
 /// named yet and no [`budget_probe`] spent, and restores the ones before it
-/// when the drive ends.
+/// when the drive ends. Not `Send`, like [`JumpTableScope`].
 #[doc(hidden)]
-pub struct DeadlineScope(Option<std::time::Instant>, Option<String>, bool);
+pub struct DeadlineScope(
+    Option<std::time::Instant>,
+    Option<String>,
+    bool,
+    ThreadBound,
+);
 
 impl DeadlineScope {
     #[doc(hidden)]
@@ -131,6 +143,7 @@ impl DeadlineScope {
             FN_DEADLINE.with(|d| d.replace(deadline)),
             FN_BUDGET_SITE.with(|s| s.borrow_mut().take()),
             FN_SPENT.with(|s| s.replace(false)),
+            std::marker::PhantomData,
         )
     }
 }

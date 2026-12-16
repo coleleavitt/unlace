@@ -119,6 +119,34 @@ pub(crate) struct Layout {
     subtables: Vec<SubtableLayout>,
 }
 
+impl Layout {
+    /// Refuse a layout (from a corrupt cache copy) whose counts or runs the stream cannot back,
+    /// before anything is allocated from them: every template is at least one byte, and every
+    /// run lies inside the stream.
+    fn check(&self, stream_len: usize) -> UnlaceResult<()> {
+        let corrupt = || UnlaceError::decoder("Corrupt .sla layout");
+        if self.templates > stream_len {
+            return Err(corrupt());
+        }
+        if self
+            .rest
+            .iter()
+            .any(|run| run.start > run.end || run.end > stream_len)
+        {
+            return Err(corrupt());
+        }
+        // The runs of a real layout are disjoint, so together they fit in the stream.
+        let total = self
+            .rest
+            .iter()
+            .try_fold(0usize, |sum, run| sum.checked_add(run.end - run.start));
+        if total.is_none_or(|total| total > stream_len) {
+            return Err(corrupt());
+        }
+        Ok(())
+    }
+}
+
 /// A byte range of the stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Span {
@@ -474,6 +502,7 @@ impl SlaStream {
         Vec<u8>,
     )> {
         let SlaStream { bytes, layout } = self;
+        layout.check(bytes.len())?;
         let rest_len = layout
             .rest
             .iter()
@@ -1004,3 +1033,6 @@ impl LazyDecision {
         }
     }
 }
+
+#[cfg(test)]
+mod check_tests;

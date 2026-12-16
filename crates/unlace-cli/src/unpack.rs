@@ -136,6 +136,13 @@ pub fn run(argv: &[String]) -> i32 {
     if unlace_analysis::loader::firmware::uefifv::has_volume(&image) {
         return run_firmware_volume(&args, &image);
     }
+    if args.protocols {
+        eprintln!(
+            "error: --protocols applies to a UEFI firmware image; {} is not one",
+            args.binary
+        );
+        return 2;
+    }
 
     // NEOLite is recognized before UPX is even asked, on its own loader section
     // rather than on UPX's failure, so nothing about the UPX arm -- including
@@ -883,6 +890,11 @@ fn parse_args(argv: &[String]) -> Result<Option<Args>, String> {
         i += 1;
     }
     let binary = binary.ok_or_else(|| "unpack requires <binary>".to_string())?;
+    if protocols && list {
+        return Err(
+            "--protocols and --list are exclusive (--list writes no module to analyze)".into(),
+        );
+    }
     // Every raw-mode modifier is inert without a range, and an analyst who
     // spelled the properties but forgot the range wants to be told so, not to
     // get a silent PackHeader search.
@@ -1014,6 +1026,31 @@ fn usage() {
     );
 }
 
+/// File names for extracted modules: `<stem>.<ext>`, then `<stem>_2.<ext>`, ... skipping
+/// any complete name already emitted (a module whose own name is `<stem>_2`).
+#[derive(Default)]
+struct ModuleNames {
+    counts: std::collections::BTreeMap<String, usize>,
+    used: std::collections::BTreeSet<String>,
+}
+
+impl ModuleNames {
+    fn unique(&mut self, stem: &str, ext: &str) -> String {
+        let n = self.counts.entry(stem.to_string()).or_default();
+        loop {
+            *n += 1;
+            let file = if *n == 1 {
+                format!("{stem}.{ext}")
+            } else {
+                format!("{stem}_{n}.{ext}")
+            };
+            if self.used.insert(file.clone()) {
+                return file;
+            }
+        }
+    }
+}
+
 /// The interface instances the module at `path` installs; none when it does
 /// not load.
 fn module_installs(
@@ -1045,7 +1082,7 @@ fn run_firmware_volume(args: &Args, image: &[u8]) -> i32 {
         eprintln!("error: could not create {}: {e}", dir.display());
         return 1;
     }
-    let mut used = std::collections::BTreeMap::<String, usize>::new();
+    let mut names = ModuleNames::default();
     let mut rows = Vec::new();
     for m in &walk.modules {
         let stem = m.name.clone().unwrap_or_else(|| m.guid.clone());
@@ -1059,10 +1096,7 @@ fn run_firmware_volume(args: &Args, image: &[u8]) -> i32 {
                 }
             })
             .collect();
-        let n = used.entry(stem.clone()).or_default();
-        *n += 1;
-        let stem = if *n == 1 { stem } else { format!("{stem}_{n}") };
-        let file = format!("{stem}.{}", if m.te { "te" } else { "efi" });
+        let file = names.unique(&stem, if m.te { "te" } else { "efi" });
         if !args.list
             && let Err(e) = std::fs::write(dir.join(&file), &m.image)
         {
@@ -1167,3 +1201,6 @@ fn run_firmware_volume(args: &Args, image: &[u8]) -> i32 {
     }
     0
 }
+
+#[cfg(test)]
+mod tests;

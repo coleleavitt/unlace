@@ -8,9 +8,11 @@
     </tracked_set>
   </context_data>
   <register_data>
-    <!-- interrupt pending, cycle counter and JTAG receive change outside program control -->
+    <!-- interrupt pending, cycle counter and JTAG receive change outside program control;
+         a write to JTAG transmit sends data -->
     <register name="IP" volatile="true"/>
     <register name="CC" volatile="true"/>
     <register name="JRX" volatile="true"/>
+    <register name="JTX" volatile="true"/>
   </register_data>
 </processor_spec>

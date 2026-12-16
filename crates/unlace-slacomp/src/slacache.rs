@@ -265,8 +265,14 @@ fn signature(path: &Path) -> Option<(u64, u128)> {
     Some((meta.len(), nanos))
 }
 
+/// The stamp of `slaspec`, named by its path with the directory resolved but not the file: two
+/// symlinked aliases of one `.slaspec` in different directories resolve their relative includes
+/// differently, so each keeps its own stamp.
 fn stamp_path(dir: &Path, stem: &str, slaspec: &Path) -> PathBuf {
-    let full = fs::canonicalize(slaspec).unwrap_or_else(|_| slaspec.to_path_buf());
+    let full = match (slaspec.parent().map(fs::canonicalize), slaspec.file_name()) {
+        (Some(Ok(parent)), Some(name)) => parent.join(name),
+        _ => slaspec.to_path_buf(),
+    };
     let id = fnv(FNV_OFFSET, full.to_string_lossy().as_bytes());
     dir.join(format!("{stem}-{id:016x}.stamp"))
 }
@@ -311,15 +317,13 @@ fn absolute(path: &Path) -> PathBuf {
     }
 }
 
-/// Record `key`, the current signature of every source of `slaspec` and every include path
-/// that does not exist, so creating one also invalidates the stamp (best effort).
-fn write_stamp(stamp: &Path, slaspec: &Path, key: &str) {
+/// The current signature of every source of `slaspec` and every include path that does not
+/// exist, one stamp line each; `None` when a source cannot be read.
+fn signatures(slaspec: &Path) -> Option<String> {
     let closure = closure(slaspec);
-    let mut text = format!("{}\t{key}\n", stamp_header());
+    let mut text = String::new();
     for file in closure.found {
-        let Some((len, nanos)) = signature(&file) else {
-            return;
-        };
+        let (len, nanos) = signature(&file)?;
         text.push_str(&format!(
             "{len}\t{nanos}\t{}\n",
             absolute(&file).to_string_lossy()
@@ -328,21 +332,44 @@ fn write_stamp(stamp: &Path, slaspec: &Path, key: &str) {
     for file in closure.missing {
         text.push_str(&format!("-\t-\t{}\n", absolute(&file).to_string_lossy()));
     }
-    let temp = stamp.with_extension(format!("stamp.{}.tmp", std::process::id()));
+    Some(text)
+}
+
+/// Record `key` with the source `signatures` taken before it was computed, so creating or
+/// editing a source also invalidates the stamp (best effort).
+fn write_stamp(stamp: &Path, key: &str, signatures: &str) {
+    let text = format!("{}\t{key}\n{signatures}", stamp_header());
+    let temp = unique_temp(stamp);
     if fs::write(&temp, text).is_ok() && fs::rename(&temp, stamp).is_err() {
         let _ = fs::remove_file(&temp);
     }
 }
 
-/// [`cache_key`], answered from the stamp when the sources are unchanged.
+/// A temporary name beside `path` that no other writer, in this process or another, shares.
+fn unique_temp(path: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.{n}.tmp", std::process::id()));
+    path.with_file_name(name)
+}
+
+/// [`cache_key`], answered from the stamp when the sources are unchanged. The stamp is written
+/// only when the sources read the same before and after the key, so an edit in between never
+/// pairs the old key with the new signatures.
 fn current_key(dir: &Path, stem: &str, slaspec: &Path) -> String {
     let stamp = stamp_path(dir, stem, slaspec);
     if let Some(key) = stamped_key(&stamp) {
         return key;
     }
+    let before = signatures(slaspec);
     let key = cache_key(slaspec);
-    if fs::create_dir_all(dir).is_ok() {
-        write_stamp(&stamp, slaspec, &key);
+    if let Some(before) = before
+        && signatures(slaspec).as_ref() == Some(&before)
+        && fs::create_dir_all(dir).is_ok()
+    {
+        write_stamp(&stamp, &key, &before);
     }
     key
 }
@@ -421,6 +448,9 @@ const MIN_RAW_IMAGE: usize = 2 << 20;
 /// unlace) gets one.
 pub fn read_image(sla: impl AsRef<Path>) -> io::Result<Vec<u8>> {
     let sla = sla.as_ref();
+    if sla.parent() != Some(cache_dir().as_path()) {
+        return fs::read(sla);
+    }
     let raw = sla.with_extension(RAW_EXTENSION);
     if let Ok(mut image) = fs::read(&raw)
         && let Some((_, layout)) = split_raw_image(&image)
@@ -431,9 +461,6 @@ pub fn read_image(sla: impl AsRef<Path>) -> io::Result<Vec<u8>> {
         return Ok(image);
     }
     let compressed = fs::read(sla)?;
-    if sla.parent() != Some(cache_dir().as_path()) {
-        return Ok(compressed);
-    }
     match raw_sla_image(&compressed) {
         Ok(mut image) => {
             if image.len() >= MIN_RAW_IMAGE && index_raw_image(&mut image).is_ok() {
@@ -448,7 +475,7 @@ pub fn read_image(sla: impl AsRef<Path>) -> io::Result<Vec<u8>> {
 /// Write `image` to `raw` through a temporary file in the same directory, and remove the
 /// copies of the same language left by earlier keys.
 fn write_raw_image(raw: &Path, image: &[u8]) {
-    let temp = raw.with_extension(format!("{RAW_EXTENSION}.{}.tmp", std::process::id()));
+    let temp = unique_temp(raw);
     if fs::write(&temp, image).is_err() || fs::rename(&temp, raw).is_err() {
         let _ = fs::remove_file(&temp);
         return;

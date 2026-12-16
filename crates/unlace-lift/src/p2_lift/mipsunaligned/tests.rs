@@ -148,3 +148,10 @@ fn an_octeon_bit_branch_is_a_branch_on_octeon_alone() {
     let lands = [(0x1000, vec![bbit0, 0, lwl(3, 0, 2), lwr(3, 3, 2), 0])];
     assert!(pairs_in(&lands, true, true, true, &[], &|_| false).is_empty());
 }
+
+#[test]
+fn allegrex_pairs_are_painted_like_mips() {
+    assert!(paints_language("MIPS:BE:32:default"));
+    assert!(paints_language("Allegrex:LE:32:default"));
+    assert!(!paints_language("PowerPC:BE:32:default"));
+}

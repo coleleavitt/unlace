@@ -1627,12 +1627,23 @@ fn is_intrinsic(kind: TokenKind) -> bool {
 /// identifiers and treats one as an intrinsic only in a call
 /// (`PcodeCompile.findInternalFunction`), so a register, macro parameter or
 /// label named `carry`, `borrow` or `nan` reads as that symbol; the C++
-/// scanner made each word a keyword everywhere.
+/// scanner made each word a keyword everywhere. A `#` comment between the name
+/// and `(` is skipped, as the scanner skips it.
 fn applied(after: &[u8]) -> bool {
-    after
-        .iter()
-        .find(|c| !matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
-        == Some(&b'(')
+    let mut i = 0;
+    while let Some(&c) = after.get(i) {
+        match c {
+            b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r' => i += 1,
+            b'#' => {
+                i += after[i..]
+                    .iter()
+                    .position(|&c| c == b'\n')
+                    .unwrap_or(after.len() - i)
+            }
+            other => return other == b'(',
+        }
+    }
+    false
 }
 
 /// sem-state multi-character operators (slghscan.l:596-621).  Ordered so the
@@ -1942,4 +1953,18 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         return Some(0);
     }
     haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+#[cfg(test)]
+mod applied_tests {
+    use super::applied;
+
+    #[test]
+    fn a_comment_before_the_paren_still_applies_the_intrinsic() {
+        assert!(applied(b" (a, b)"));
+        assert!(applied(b" # the flag\n  (a, b)"));
+        assert!(!applied(b" # (not a call)\n = 1;"));
+        assert!(!applied(b" = 1;"));
+        assert!(!applied(b"   "));
+    }
 }

@@ -20,6 +20,24 @@ k78_routines = """
 a1050d039e0080af0000000000000000
 a1000d01bdfcaf
 """
+# NEC 78K0 (LE) at 0x800: callf !0x810; ret. 0x810 mov a,#5; mov !0x8000,a; ret.
+k78_callf = """
+0c10af00000000000000000000000000
+a1059e0080af
+"""
+# NEC 78K0 (LE) at 0: callt [0x40]; ret. 0x40 dw 0x50. 0x50 mov a,#7; mov !0x8002,a; ret.
+k78_callt = """
+c1af0000000000000000000000000000
+00000000000000000000000000000000
+00000000000000000000000000000000
+00000000000000000000000000000000
+50000000000000000000000000000000
+a1079e0280af
+"""
+# Infineon C166 (LE): mov [r4+#0x300],r1; mov [r4+#0x10],r2; ret
+c166_reg_offset_stores = """
+c4140003c4241000cb00
+"""
 # TeakLite II / OakDSP (16-bit words): mov #5,a0; add #3,a0; mov a0l,(r0); ret
 teak_oak_acc_store = """
 185e0500c0860300401b80450000
@@ -78,6 +96,11 @@ arcv2_list_sum = """
 # ARCompact (ARC600/ARC700) j_s [blink] then nop_s: the 16-bit return and nop encodings.
 arcompact_return = """
 e07ee078
+"""
+# ARCompact (LE): mul64_s r0,r1 (0x782c, the 16-bit form ARCv2 reuses as mpy_s); mov r0,r57
+# (the product's low word); j_s [blink]
+arcompact_mul64_s = """
+2c780a20400ee07e
 """
 r32c = """
 f260df9f9f9f9f9f9f9f9f9f9f9f9f9ffa40bbedfff220df9f9f9f9f9f9f9f9f
@@ -4071,6 +4094,20 @@ test = "arcompact_return_decompiles"
 address = "0x0"
 expect = ["return;"]
 
+# ARCompact decodes the 16-bit mul64_s (ARCv2's mpy_s slot) instead of rejecting it.
+[[family]]
+name = "arcompact_mul64_s"
+language = "ARC:LE:32:ARCompact"
+base = "0x0"
+image = "arcompact_mul64_s"
+args = ["--addr"]
+forbid = ["halt_baddata"]
+
+[[family.function]]
+test = "arcompact_mul64_s_decodes"
+address = "0x0"
+expect = ["return a0 * a1;"]
+
 # C-SKY ET_REL (EM_CSKY, ABIv2) routes to CSKY:LE:32:v2 (#776); bsr32 calls take PCREL_IMM26BY2.
 [[family]]
 name = "elfroute_csky_o"
@@ -4768,6 +4805,46 @@ expect = ["dat_8000 = 8;"]
 test = "k78_bnz_loop"
 address = "0x20"
 expect = ["} while ("]
+
+# CALLF (2 bytes) takes its target's high bits from the opcode byte.
+[[family]]
+name = "k78_callf"
+language = "78K0:LE:16:default"
+base = "0x800"
+image = "k78_callf"
+forbid = ["halt_baddata"]
+
+[[family.function]]
+test = "k78_callf_reaches_its_target"
+address = "0x800"
+expect = ["sub_810();"]
+
+# CALLT is one byte: the ret after it still belongs to the caller.
+[[family]]
+name = "k78_callt"
+language = "78K0:LE:16:default"
+base = "0x0"
+image = "k78_callt"
+forbid = ["halt_baddata", "dat_8002"]
+
+[[family.function]]
+test = "k78_callt_reads_table_entry"
+address = "0x0"
+expect = ["(*dat_40)();\n}"]
+
+# The C166 address fixups have static bodies: an offset below 0x200 is a segment-0 address,
+# a larger one goes through DPP paging.
+[[family]]
+name = "c166_reg_offset"
+language = "C166:LE:16:default"
+base = "0x0"
+image = "c166_reg_offset_stores"
+forbid = ["c166_reg_offset_addr", "halt_baddata"]
+
+[[family.function]]
+test = "c166_reg_offset_stores_lift"
+address = "0x0"
+expect = ["+ 0x10) = ", "& 0x3fff"]
 
 [[family]]
 name = "aarch64_svc_names"

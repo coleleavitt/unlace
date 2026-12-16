@@ -214,7 +214,7 @@ exit and tail to its current component (`blockaction.rs (ifnoexit_deferred)`):
 the scan folds nothing until it stops, so the set holds for all of it, and a
 scan costs one pass over the loop bodies instead of one per component.
 
-**`loopcontinue` — preserve secondary latches before greedy loop folding.**
+**(unlace) `loopcontinue` — preserve secondary latches before greedy loop folding.**
 A single-entry natural loop can have several back-edges to the same head:
 error retries and early continues, followed by the ordinary end-of-body latch.
 The collapse schemas can consume each retry as a smaller loop before their
@@ -255,24 +255,29 @@ switches. A jump into any other leaf, including the latch of a `while( true )`
 loop, keeps its goto. `off` restores the original collapse precedence and
 rendering.
 
-**`gotochain` — a goto to a label that only jumps on is retargeted.** `gotochain.rs (ActionGotoChain)` runs right after `taildup`, in the same `blockrecovery` group, with `gotochain on` (the default; `gotochain off` keeps the labels). For each statement list it looks at every adjacent pair `L; goto T;` where `L` is a copy leaf whose basic block holds only unconditional branches (so reaching `L` runs no statement). Each plain goto (`goto L;`, or the goto arm of an `if (c) goto L;`) that names `L` is retargeted to `T`, following chains transitively and declining a cycle. The new target gets the label flag on its front leaf, and `gotolabel::release_converted_labels` releases `L`'s label once no carrier still names it. Switch-case and multi-goto edges are not retargeted, so a label they name keeps its `label_N:`. The pass only changes which label a `goto` names; the statements and the control flow they reach are unchanged.
+**(unlace) `gotochain` — a goto to a label that only jumps on is retargeted.** `gotochain.rs (ActionGotoChain)` runs right after `taildup`, in the same `blockrecovery` group, with `gotochain on` (the default; `gotochain off` keeps the labels). For each statement list it looks at every adjacent pair `L; goto T;` where `L` is a copy leaf whose basic block holds only unconditional branches (so reaching `L` runs no statement). Each plain goto (`goto L;`, or the goto arm of an `if (c) goto L;`) that names `L` is retargeted to `T`, following chains transitively and declining a cycle. The new target gets the label flag on its front leaf, and `gotolabel::release_converted_labels` releases `L`'s label once no carrier still names it. Switch-case and multi-goto edges are not retargeted, so a label they name keeps its `label_N:`. The pass only changes which label a `goto` names; the statements and the control flow they reach are unchanged.
 
-**`gotosink` — backward gotos become loops; a jump over a run becomes an
+**(unlace) `gotosink` — backward gotos become loops; a jump over a run becomes an
 `if`.** `gotosink.rs (ActionGotoSink)` runs after the other
-blockrecovery passes that edit the tree (last before `paramcopyhoist`), with
+blockrecovery passes that edit the tree, ahead of `crossjumptail` and
+`guardedloop`, which still edit it (then `paramcopyhoist`), with
 `gotosink on` (the default). It first splices every `BlockList` that is a
 member of a list or graph into its parent (`BlockGraph::unlace_flatten_lists`):
 a nested list prints its members in order anyway, so the edit is invisible,
 and a jump that named the list now names its first member, where it lands.
-Then, to a fixpoint over every list:
+Then, over every list, until a round changes nothing or for at most 64 rounds
+(`gotosink_apply`; a function still changing after 64 keeps its remaining
+gotos):
 
 * A component that ends in a plain jump back to the front leaf of an earlier
   component of the same list, `L: S1..Sk; goto L;`, is wrapped with
   everything from `L` on in a `BlockInfLoop` around a `BlockList`; the jump
   at the end is the loop's back edge, which the print-time census leaves out,
-  and every other plain jump to `L` whose innermost loop is the new one is
-  retagged `continue`. A conditional jump back, `L: S1..Sk; if (c) goto L;`,
-  becomes a `BlockDoWhile` whose body ends in the jump's condition block.
+  and every other jump to `L`, plain or an if-goto, whose innermost loop is the
+  new one is retagged `continue`. A conditional jump back, `L: S1..Sk; if (c) goto L;`,
+  becomes a `BlockDoWhile` whose body ends in the jump's condition block,
+  when that condition is one basic block; a complex condition block is left
+  as it is (`loop_once`).
   A run holding a `break` or `continue` that no loop (for `continue`) or loop
   or switch (for `break`) inside it encloses is skipped.
 * An if-goto whose target is the front leaf of a later component of the same
@@ -1998,13 +2003,15 @@ constants through COPYs, or the same pure op over operands that are the same,
 commuted for commutative ops; BOOL_NEGATEs flip the sense). A counting loop
 also qualifies (`counting`): `F` is `i + 1 != n` (or `==` with the other
 sense) with `i` a header MULTIEQUAL stepping by one and `n` invariant, and the
-guard is `x0 < n` or `x0 + 1 <= n` (`k <= n` with constant `k`) for `i`'s
-entry value `x0`, signed or unsigned; then `i` runs from `x0` up to `n - 1`
+guard is `x0 < n` for `i`'s entry value `x0`, or, when `x0` is a constant,
+`x0 + 1 <= n` folded to a constant `k <= n` (`below` takes a `<=` only with a
+constant left operand), signed or unsigned; then `i` runs from `x0` up to `n - 1`
 without wrapping and the tail's compare is replaced by `i + 1 < n`. `P` must
 have no side effect (no LOAD, STORE or call), since it now runs on the
 skipped path too. Values leaving the loop must be available at the top: with
-one exit block, each of its MULTIEQUALs reads, from `T`, a back-edge value (or
-a COPY of one) or an invariant and, from `G`, the same value on entry; with
+one exit block, each of its MULTIEQUALs reads, from `T`, a back-edge value
+itself (a COPY of one is not followed, so such a loop is left unrotated) or an
+invariant and, from `G`, the same value on entry (`exit_values`); with
 two return blocks (the guard's `return 0;`, the loop's `return c;`), both
 hold only COPYs and a RETURN and the guard's returns what the loop's would on
 the entry values. The rotation then creates a header `N`, moves `H`'s

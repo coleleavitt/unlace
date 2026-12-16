@@ -96,6 +96,20 @@
         <pentry minsize="1" maxsize="8" extension="inttype">
           <register name="r2"/>
         </pentry>
+        <!-- structures, unions and anything wider than 8 bytes (long double) are returned
+             through a caller-supplied buffer whose address is passed in r2 -->
+        <rule>
+          <datatype name="struct"/>
+          <hidden_return/>
+        </rule>
+        <rule>
+          <datatype name="union"/>
+          <hidden_return/>
+        </rule>
+        <rule>
+          <datatype name="any" minsize="9"/>
+          <hidden_return/>
+        </rule>
       </output>
       <unaffected>
         <register name="r6"/>

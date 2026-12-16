@@ -27,6 +27,9 @@
         <pentry minsize="1" maxsize="1">
           <register name="A"/>
         </pentry>
+        <pentry minsize="2" maxsize="2">
+          <addr space="join" piece1="Y" piece2="A"/>
+        </pentry>
       </output>
       <unaffected>
         <register name="SP"/>

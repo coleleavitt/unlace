@@ -44,12 +44,12 @@
     <symbol name="PCON" address="erf:F0"/>
     <symbol name="SMR" address="erf:FB"/>
     <symbol name="WDTMR" address="erf:FF"/>
-    <symbol name="IRQ0_VECTOR" address="code:0000"/>
-    <symbol name="IRQ1_VECTOR" address="code:0002"/>
-    <symbol name="IRQ2_VECTOR" address="code:0004"/>
-    <symbol name="IRQ3_VECTOR" address="code:0006"/>
-    <symbol name="IRQ4_VECTOR" address="code:0008"/>
-    <symbol name="IRQ5_VECTOR" address="code:000A"/>
+    <symbol name="IRQ0_VECTOR" address="code:0000" type="code_ptr"/>
+    <symbol name="IRQ1_VECTOR" address="code:0002" type="code_ptr"/>
+    <symbol name="IRQ2_VECTOR" address="code:0004" type="code_ptr"/>
+    <symbol name="IRQ3_VECTOR" address="code:0006" type="code_ptr"/>
+    <symbol name="IRQ4_VECTOR" address="code:0008" type="code_ptr"/>
+    <symbol name="IRQ5_VECTOR" address="code:000A" type="code_ptr"/>
     <symbol name="RESET" address="code:000C" entry="true"/>
   </default_symbols>
   <default_memory_blocks>

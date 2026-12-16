@@ -68,7 +68,9 @@ fn loop_end_call_has_one_callee() {
     ] {
         assert!(listing.contains(row), "{row} missing from\n{listing}");
     }
-    let (stdout, _, _) = run_unlace(&["xrefs", &elf, "--to", "0x1046"]);
+    let (stdout, stderr, code) = run_unlace(&["xrefs", &elf, "--to", "0x1046"]);
+    assert_eq!(code, 0, "xrefs failed: {stderr}");
+    assert!(stdout.starts_with("# "), "xrefs answered nothing: {stdout}");
     assert!(
         !stdout.contains("\tcall\t"),
         "the loop start is not a callee:\n{stdout}"

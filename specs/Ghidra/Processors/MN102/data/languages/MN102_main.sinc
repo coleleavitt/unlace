@@ -308,7 +308,7 @@ macro nz16(v) {
     # signed 16 x 16; the low 16 bits of the product (sign-extended) to Dn, the high 16 to MDR.
     # VF is cleared; NF/ZF from the 32-bit product; the other flags are undefined.
     local res32:4 = sext(d1w:2) * sext(d2w:2);
-    d2w = res32:3;
+    d2w = sext(res32:2);
     MDR = res32(2);
     VF = 0;
     NF = (res32 s< 0);
@@ -316,7 +316,7 @@ macro nz16(v) {
 }
 :MULU d1w,d2w is opcode2=0xF3 & opcode2x=0x5 & d1w & d2w {
     local res32:4 = zext(d1w:2) * zext(d2w:2);
-    d2w = res32:3;
+    d2w = zext(res32:2);
     MDR = res32(2);
     VF = 0;
     NF = (res32 s< 0);

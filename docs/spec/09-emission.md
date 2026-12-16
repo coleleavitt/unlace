@@ -1740,7 +1740,9 @@ comparison and ASR consumers are in
 The guard is omitted when the count's non-zero mask is below 32, since the
 count then cannot reach 32: a count masked by `0x1f` or less, or a right shift
 that leaves at most five bits (`word >> 0x1b`). The shift still prints through
-the unsigned conversion and the signed result cast, with each operand once, so
+the unsigned conversion, and through the result cast when the output is signed
+(an unsigned result takes none; `printc/expr.rs (emit_constant_lsl)`), with
+each operand once, so
 the repeatability proof is not required. Option `armshiftguard` (P9,
 cast-policy, default `on`) controls the unproven counts: `off` prints them the
 same plain way, `(uint4)x << (count & 0xff)`, which matches ARM only for counts
@@ -6614,7 +6616,7 @@ The callee is identified by its name with leading underscores removed:
 the fifth and sixth argument), `os_signpost_emit_with_name_impl` (seventh and
 eighth), and the kernel's variadic `os_log_internal`, which takes no buffer.
 The buffer must resolve to a constant stack offset and the size to a constant of
-at most 1024 bytes. The bytes are read only from the pre-call inputs of the
+2 to 1024 bytes. The bytes are read only from the pre-call inputs of the
 stack INDIRECT effects of that exact call, the same evidence the Rust print-argument recovery (`rustfmtargs.rs`) uses
 for its descriptor cells. An input's constant bytes are read through copies,
 zero extensions, PIECE and AND/OR with a constant mask, so a header written as
@@ -6627,12 +6629,15 @@ An item whose bytes are all constant prints as that constant. Otherwise the
 cells inside its slot must hold one value: a single cell of exactly the slot,
 or cells that are byte pieces (SUBPIECE, also through a whole-byte logical
 right shift) of one variable of the slot's width at the matching offsets, the
-form an unaligned or split frame store takes. That variable prints in the
+form an unaligned or split frame store takes; the split form is joined only on a
+little-endian stack, and on a big-endian one a value spread over several cells
+is not. That variable prints in the
 buffer's place when it still holds the value at the call: it is a constant, it
 is a variable no other instance of its high-level variable assigns, or no
 statement between the store and the call in their block assigns it (the call's
 own INDIRECT effects excepted). Otherwise a single exact cell prints as the
-frame variable it is, and a multi-cell value refuses the decode.
+value the call's effect reads from it, a variable or an expression
+(`oslog.rs (value_item)`), and a multi-cell value refuses the decode.
 
 A store into the buffer is not printed when it only fills it: it is the COPY or
 SUBPIECE that defines the cell, its output has no reader but the call's effect,

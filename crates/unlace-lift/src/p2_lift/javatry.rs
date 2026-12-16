@@ -131,12 +131,13 @@ impl JavaTryPlan {
     }
 }
 
-/// Can the Dalvik instruction with opcode `op` throw? Moves, constants,
-/// branches, compares and arithmetic other than integer division cannot.
+/// Can the Dalvik instruction with opcode `op` throw? Moves, numeric constants,
+/// branches, compares and arithmetic other than integer division cannot;
+/// `const-string` (0x1a, 0x1b) resolves a string and can.
 pub fn can_throw(op: u8) -> bool {
     !matches!(
         op,
-        0x00..=0x1b
+        0x00..=0x19
             | 0x28..=0x3d
             | 0x7b..=0x92
             | 0x95..=0x9d

@@ -421,3 +421,35 @@ fn arguments_parse_and_refuse() {
     assert!(parse_args(&argv(&["bin", "--bogus"])).is_err());
     assert!(parse_args(&argv(&["a", "b"])).is_err());
 }
+
+/// An x86-64 `ET_DYN` with no section headers: one program header of type `p_type`.
+fn bare_et_dyn(p_type: u32) -> Vec<u8> {
+    let mut b = vec![0u8; 64 + 56 + 16];
+    b[..4].copy_from_slice(b"\x7fELF");
+    b[4] = 2;
+    b[5] = 1;
+    b[6] = 1;
+    b[16..18].copy_from_slice(&3u16.to_le_bytes());
+    b[18..20].copy_from_slice(&62u16.to_le_bytes());
+    b[20..24].copy_from_slice(&1u32.to_le_bytes());
+    b[32..40].copy_from_slice(&64u64.to_le_bytes());
+    b[52..54].copy_from_slice(&64u16.to_le_bytes());
+    b[54..56].copy_from_slice(&56u16.to_le_bytes());
+    b[56..58].copy_from_slice(&1u16.to_le_bytes());
+    b[58..60].copy_from_slice(&64u16.to_le_bytes());
+    let ph = &mut b[64..120];
+    ph[..4].copy_from_slice(&p_type.to_le_bytes());
+    ph[8..16].copy_from_slice(&120u64.to_le_bytes());
+    ph[32..40].copy_from_slice(&16u64.to_le_bytes());
+    ph[40..48].copy_from_slice(&16u64.to_le_bytes());
+    b[120..136].copy_from_slice(b"/lib/ld.so\0\0\0\0\0\0");
+    b
+}
+
+#[test]
+fn a_pie_without_section_headers_is_an_application() {
+    let pie = bare_et_dyn(object::elf::PT_INTERP);
+    assert_eq!(collect::collect(&pie).unwrap().role, "application");
+    let lib = bare_et_dyn(object::elf::PT_NOTE);
+    assert_eq!(collect::collect(&lib).unwrap().role, "library");
+}

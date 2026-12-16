@@ -3941,7 +3941,10 @@ parameter (the `__thiscall` resolution of chapter 04); a COM method, `__stdcall`
 with `this` on the stack, reads no ECX and takes no hint. Each reported vftable
 whose slot count is its class's becomes a data object of type `C_vtbl`: the
 `rtti` label at its address (`Square::vftable`) is retyped and type-locked,
-else an object `C_vftable` is added.
+else an object `C_vftable` is added
+(`crates/unlace-console/src/msvcclasses.rs (commit_table)`). A table is left
+untyped when a symbol that starts before it covers its address, or when the
+`C_vftable` name is already taken.
 
 A vptr store or load types the object it goes through
 (`crates/unlace-bandb-core/src/p5_types/vtblbase.rs (class_pointer)`).
@@ -4330,8 +4333,8 @@ wholes when the leaves are exactly one of these shapes, with `d = ahi - bhi`:
 - unsigned: `ahi < bhi || d < c` (borrow out), which is `a < b`, or
   `bhi < ahi || d < 1 - c` (carry out), which is `a >= b`.
 
-A negated tree gives the complementary compare with its operands swapped
-(`b s<= a`). A high word of `b` that is the constant 0 lets the terms that
+A negated tree gives the complementary compare with its operands swapped:
+`b s<= a` for a signed tree, `b <= a` for an unsigned one. A high word of `b` that is the constant 0 lets the terms that
 vanish with it be absent (`ahi s< c` is `a s< b`, `ahi < c` is `a < b`). The
 high word of `b` is read off the leaves, so `b` may be a constant, a split
 value or two unrelated words, which `find_create_whole` joins. Every leaf must
@@ -4581,21 +4584,32 @@ partner back along the same `MULTIEQUAL` arms the word came through. A
 partner `MULTIEQUAL` of the same block takes the same input slot; one of
 another block takes the arm its branch selects when both branches test the
 same condition (one varnode, or the same pure operation on the same inputs,
-under any number of `BOOL_NEGATE`s) on the same side, which is how a run of
-`csel`s, one per register of the string, stays paired. An object word an
+under `BOOL_NEGATE`s: up to four are peeled from each condition and the rest
+is compared as one pure operation, so five still match and a deeper chain
+leaves the word unpaired) on the same side, which is how a run of
+`csel`s, one per register of the string, stays paired (`swiftstr.rs (same_arm)`). An object word an
 `INT_EQUAL` / `INT_NOTEQUAL` compares (a string's equality fast path,
 `x0 == count && x1 == object` before the runtime compare) is paired with the
 count word compared earlier in the same block or by the branch ending the one
 block that leads to it, and only when the two compared values are one
 string's two words: some call or return takes them as consecutive inputs, or a
-`PIECE` joins them, past the copies between registers. Every consumer must
-agree on one constant count word, and a consumer of the register that takes
-the word as no string's (bit logic, an address, a piece's low half) leaves it
-alone too, since the rewrite replaces the word in the `COPY` every consumer
-reads; equalities and the forwarding ops are neutral. Otherwise the word is
-left alone (a
-small literal is never decoded unpaired), so the halves of two arms are never
-joined into a string neither arm holds. The decoded literal must then have
+`PIECE` joins them, past the copies between registers. Every consumer the walk
+recognizes must agree on one constant count word, and a consumer of the
+register that takes the word as no string's (bit logic, an address, a piece's
+low half) leaves it alone too, since the rewrite replaces the word in the
+`COPY` every consumer reads; equalities and the forwarding ops are neutral.
+Otherwise the word is left alone (a small literal is never decoded unpaired),
+so the halves of two arms are never joined into a string neither arm holds. A
+store's partner comes from the first store to the slot eight bytes below
+found searching forward in the block, then the first found searching back;
+each direction stops at the first store to that slot, and the first one
+writing a constant other than the object word wins, so a later store can win
+over a closer earlier one and not every candidate is checked. The
+searches are bounded and give up silently past their bounds: a store's
+partner is looked for within 24 ops of it in its block (`MAX_SCAN`), and the
+flow walk passes at most 8 `MULTIEQUAL`s on one way and visits at most 64
+values (`MAX_FLOW_DEPTH`, `MAX_FLOW_VISITS`), so a literal built further apart
+or through more joins stays a constant. The decoded literal must then have
 every byte past the count zero, the
 ASCII flag true to the bytes, UTF-8; an immortal payload read-only in the
 image, of the count the partner states and then any UTF-8, or, without a

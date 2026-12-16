@@ -274,5 +274,132 @@ class RecompilesTests(unittest.TestCase):
             self.assertEqual(runner.project_scores("unlace", "bin", [], [], 10, 10), {})
 
 
+class DecompileAllTests(unittest.TestCase):
+    def test_a_nonzero_exit_is_an_error_even_with_json(self):
+        from unittest import mock
+        failed = mock.Mock(returncode=1, stdout='{"count": 0, "error": "no functions", "functions": []}',
+                           stderr="")
+        with mock.patch.object(runner.subprocess, "run", return_value=failed):
+            doc, err, _ = runner.decompile_all("unlace", "bin", [], [], 10, 10)
+        self.assertIsNone(doc)
+        self.assertIn("no functions", err)
+
+
+class ByOptionTests(unittest.TestCase):
+    def test_an_unfinished_run_is_left_out(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript(db.SCHEMA)
+        bid = db.upsert_binary(con, {"id": "u/c/b"})
+        fid = db.upsert_function(con, bid, "0x1", "f", 1, 10, {})
+        done = db.new_run(con, label="done", tool="unlace")
+        partial = db.new_run(con, label="partial", tool="unlace")
+        con.execute("UPDATE runs SET finished='now' WHERE id=?", (done,))
+        con.executemany("INSERT INTO results VALUES(?,?,?,?)",
+                        [(done, fid, "cfg_ged", 1), (partial, fid, "cfg_ged", 5)])
+        self.assertEqual([r["label"] for r in report.by_option(con, "cfg_ged")["runs"]], ["done"])
+
+
+class FunctionPointerDepthTests(unittest.TestCase):
+    def test_a_pointer_to_a_function_pointer_keeps_both_hops(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from scripts.quality import dwarf
+        sub = SimpleNamespace(tag="DW_TAG_subroutine_type")
+        with mock.patch.object(dwarf.ss, "_resolve", return_value=(sub, 2)):
+            spelling = dwarf._resolved_spelling(None)
+        self.assertEqual(typeshape.parse_type(spelling)["ptr"], 2)
+
+
+class CorpusCellTests(unittest.TestCase):
+    def _cell(self, **extra):
+        return {"unit": "u", "compiler": "gcc", "opt": "O2", "arch": "x86_64", "binaries": [], **extra}
+
+    def test_a_skipped_retry_keeps_the_earlier_build(self):
+        from scripts.quality import corpus
+        built = self._cell(binaries=[{"id": "u/b"}])
+        retry = self._cell(skipped="compile failed")
+        self.assertEqual(corpus.merge_cells([built], [retry]), [{**built, "stale": "compile failed"}])
+        self.assertEqual(corpus.merge_cells([retry], [built]), [built])
+        self.assertEqual(corpus.merge_cells([{**built, "stale": "compile failed"}], [built]), [built])
+        self.assertEqual(corpus.merge_cells([], [retry]), [retry])
+
+    def test_a_cell_whose_every_strip_fails_is_skipped(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from scripts.quality import corpus
+        unit = corpus.Unit("u", "program", [Path("u.c")], [], [], "exe", {})
+        cell = corpus.Cell(unit, "gcc", "O2", "x86_64")
+        manifest = {"arch": {"x86_64": {"link": True, "host": True}}, "matrix": {}}
+
+        def run(cmd, *args, **kwargs):
+            return mock.Mock(returncode=1 if cmd[0] == "strip" else 0, stderr="strip: bad")
+
+        with tempfile.TemporaryDirectory() as out, \
+                mock.patch.object(corpus, "driver", return_value=["cc"]), \
+                mock.patch.object(corpus, "strip_tool", return_value="strip"), \
+                mock.patch.object(corpus, "_run", side_effect=run):
+            record = corpus.build_cell(cell, manifest, Path(out), False, None)
+        self.assertEqual(record["skipped"], "strip failed")
+        self.assertEqual(record["binaries"], [])
+
+    def test_a_failed_strip_leaves_the_previous_stripped_twin(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from scripts.quality import corpus
+        unit = corpus.Unit("u", "program", [Path("u.c")], [], [], "exe", {})
+        cell = corpus.Cell(unit, "gcc", "O2", "x86_64")
+        manifest = {"arch": {"x86_64": {"link": True, "host": True}}, "matrix": {}}
+
+        def run(cmd, *args, **kwargs):
+            if cmd[0] == "strip":
+                # GNU strip deletes its -o file when it fails part-way.
+                Path(cmd[cmd.index("-o") + 1]).unlink(missing_ok=True)
+                return mock.Mock(returncode=1, stderr="strip: File size limit exceeded")
+            return mock.Mock(returncode=0, stderr="")
+
+        with tempfile.TemporaryDirectory() as out:
+            twin = Path(out) / "u" / cell.tag / "u.stripped"
+            twin.parent.mkdir(parents=True)
+            twin.write_bytes(b"previous build")
+            with mock.patch.object(corpus, "driver", return_value=["cc"]), \
+                    mock.patch.object(corpus, "strip_tool", return_value="strip"), \
+                    mock.patch.object(corpus, "_run", side_effect=run):
+                corpus.build_cell(cell, manifest, Path(out), False, None)
+            self.assertEqual(twin.read_bytes(), b"previous build")
+
+    def test_one_failed_strip_of_several_replaces_no_twin(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from scripts.quality import corpus
+        unit = corpus.Unit("u", "program", [Path("a.c"), Path("b.c")], [], [], "exe", {})
+        cell = corpus.Cell(unit, "gcc", "O2", "x86_64")
+        manifest = {"arch": {"x86_64": {"link": False, "host": True}}, "matrix": {}}
+
+        def run(cmd, *args, **kwargs):
+            if cmd[0] == "strip":
+                out = Path(cmd[cmd.index("-o") + 1])
+                if "a.o" in cmd[-1]:
+                    out.write_bytes(b"new a")
+                    return mock.Mock(returncode=0, stderr="")
+                return mock.Mock(returncode=1, stderr="strip: bad b")
+            return mock.Mock(returncode=0, stderr="")
+
+        with tempfile.TemporaryDirectory() as out:
+            obj = Path(out) / "u" / cell.tag / "obj"
+            obj.mkdir(parents=True)
+            (obj / "a.o.stripped").write_bytes(b"old a")
+            with mock.patch.object(corpus, "driver", return_value=["cc"]), \
+                    mock.patch.object(corpus, "strip_tool", return_value="strip"), \
+                    mock.patch.object(corpus, "_run", side_effect=run):
+                record = corpus.build_cell(cell, manifest, Path(out), False, None)
+            self.assertEqual(record["skipped"], "strip failed")
+            self.assertEqual(record["binaries"], [])
+            self.assertEqual((obj / "a.o.stripped").read_bytes(), b"old a")
+            self.assertEqual(list(obj.glob("*.tmp")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

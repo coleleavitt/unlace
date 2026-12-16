@@ -43,10 +43,10 @@ pub(super) fn run(binary: &str, output: Option<&str>, list: bool, json: bool) ->
             return 1;
         }
     };
-    let mut name = crate::loadtime::invocation_var(unlace_decomp::dyldcache::DYLDIMAGE_ENV)
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let mut name = requested_image(
+        &crate::loadtime::invocation_var(unlace_decomp::dyldcache::DYLDIMAGE_ENV)
+            .unwrap_or_default(),
+    );
     if name.is_empty()
         && let Ok(cache) = DyldCache::open(path)
         && let [only] = cache.images()
@@ -76,6 +76,13 @@ pub(super) fn run(binary: &str, output: Option<&str>, list: bool, json: bool) ->
         )
     };
     crate::output::emit_with_status(&text, 0)
+}
+
+/// The image `--image` named; empty for none (no flag, or `none`).
+pub(super) fn requested_image(value: &str) -> String {
+    unlace_decomp::dyldcache::image_name(value)
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// The image's file name for the default output path, `image` when it has none.

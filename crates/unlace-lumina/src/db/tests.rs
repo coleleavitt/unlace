@@ -13,6 +13,7 @@ fn session() -> Session {
         username: "alice".into(),
         is_admin: false,
         features: u32::MAX,
+        open: false,
     }
 }
 
@@ -170,4 +171,101 @@ fn an_empty_key_is_a_bad_pattern() {
     let mut p = push_of("f", vec![], push_mode::OVERRIDE);
     p.contents[0].pattern.data.clear();
     assert_eq!(db.push(&session(), &p).unwrap(), vec![codes::BAD_PATTERN]);
+}
+
+#[test]
+fn an_overlong_password_is_refused_before_hashing() {
+    let db = SqliteStore::open_in_memory().unwrap();
+    let long = "x".repeat(MAX_PASSWORD_LEN + 1);
+    assert!(db.upsert_user("root", &long, false).is_err());
+    db.upsert_user("root", "hunter2", false).unwrap();
+    let helo = Helo {
+        protocol_version: 6,
+        username: Some("root".into()),
+        password: Some("y".repeat(1 << 20)),
+        ..Helo::default()
+    };
+    let started = std::time::Instant::now();
+    assert!(db.handle_helo(peer(), &helo).is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+#[test]
+fn a_missing_random_source_stores_no_login() {
+    assert!(random_salt(Path::new("/nonexistent/unlace-random")).is_err());
+    assert!(random_salt(Path::new("/dev/urandom")).is_ok());
+}
+
+#[test]
+fn an_open_session_is_revoked_once_a_user_exists() {
+    let db = SqliteStore::open_in_memory().unwrap();
+    let helo = Helo {
+        protocol_version: 6,
+        username: Some("guest".into()),
+        ..Helo::default()
+    };
+    let accept = db.handle_helo(peer(), &helo).unwrap();
+    assert!(accept.open);
+    let s = Session {
+        open: accept.open,
+        ..session()
+    };
+    db.admit(&s).unwrap();
+    db.upsert_user("root", "hunter2", true).unwrap();
+    assert_eq!(
+        db.admit(&s).unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    db.admit(&session()).unwrap();
+}
+
+#[test]
+fn a_non_md5_pattern_is_a_bad_pattern() {
+    let db = SqliteStore::open_in_memory().unwrap();
+    let mut p = push_of("f", vec![], push_mode::OVERRIDE);
+    p.contents[0].pattern.kind = 2;
+    assert_eq!(db.push(&session(), &p).unwrap(), vec![codes::BAD_PATTERN]);
+    assert!(db.get(&[5; 16]).unwrap().is_none());
+}
+
+#[test]
+fn a_store_from_before_push_funcs_links_its_old_pushes() {
+    let dir = std::env::temp_dir().join(format!("unlace-lumina-mig-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("old.db");
+    let _ = std::fs::remove_file(&path);
+    {
+        let db = SqliteStore::open(&path).unwrap();
+        db.push(&session(), &push_of("f", vec![1], push_mode::OVERRIDE))
+            .unwrap();
+        let mut two = push_of("g", vec![2], push_mode::OVERRIDE);
+        two.contents.push(FuncInfoAndPattern {
+            info: FuncInfo {
+                name: "h".into(),
+                size: 4,
+                metadata: vec![3],
+            },
+            pattern: PatternId::md5([8; 16]),
+        });
+        db.push(&session(), &two).unwrap();
+        // Both pushes in one second, as two quick pushes are.
+        db.conn()
+            .execute_batch(
+                "UPDATE pushes SET ts = 7; UPDATE history SET ts = 7; DROP TABLE push_funcs",
+            )
+            .unwrap();
+    }
+    let db = SqliteStore::open(&path).unwrap();
+    let batches = db.show_pushes(&session(), 10).unwrap();
+    assert_eq!(batches.len(), 2);
+    let names = |b: &PushBatch| {
+        b.funcs
+            .iter()
+            .map(|f| f.info.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&batches[0]), ["g", "h"]);
+    assert_eq!(names(&batches[1]), ["f"]);
+    drop(db);
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -23,8 +23,9 @@ use unlace_base::error::UnlaceResult;
 /// (`unlace_analysis::analyzers::callfixup`) drops them all under `option objcarc off`.
 pub const FIXUP_PREFIX: &str = "unlace_objcarc_";
 
-/// Runtime entry points whose result is their argument.
-pub const PASS_THROUGH: [&str; 9] = [
+/// Runtime entry points whose result is their argument. `objc_retainBlock` is not one: it copies
+/// a stack block to the heap and returns the copy.
+pub const PASS_THROUGH: [&str; 8] = [
     "objc_retain",
     "objc_autorelease",
     "objc_retainAutorelease",
@@ -33,7 +34,6 @@ pub const PASS_THROUGH: [&str; 9] = [
     "objc_retainAutoreleasedReturnValue",
     "objc_unsafeClaimAutoreleasedReturnValue",
     "objc_claimAutoreleasedReturnValue",
-    "objc_retainBlock",
 ];
 
 /// Runtime entry points with no value: a release.

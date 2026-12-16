@@ -3,7 +3,7 @@
 # Issue: an `async` function and its resume partials take the task's
 # context in the swiftasync register (r14 on x86-64, x22 on arm64), which
 # no name says once the image is stripped; under the C model it is an
-# unnamed register read, `long v3; // r14`.
+# unnamed register read, `int8 *v1; // r14`.
 #
 # Stage / sub-stage: P4 prototype models, the callee rule in the decompile
 # drive (`unlace_swiftcall::callee_evidence`): a body that calls the task

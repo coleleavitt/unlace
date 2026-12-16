@@ -117,10 +117,10 @@ def worst(con: sqlite3.Connection, run_ref, metric: str, limit: int = 25) -> dic
 
 
 def by_option(con: sqlite3.Connection, metric: str) -> dict:
-    """Every run's mean on one metric, keyed by its label and option arms."""
+    """Every finished run's mean on one metric, keyed by its label and option arms."""
     rows = con.execute(
         "SELECT u.id, u.label, u.options, count(*), avg(r.value) FROM results r JOIN runs u ON u.id = r.run_id "
-        "WHERE r.metric = ? GROUP BY u.id ORDER BY u.id", (metric,)).fetchall()
+        "WHERE r.metric = ? AND u.finished IS NOT NULL GROUP BY u.id ORDER BY u.id", (metric,)).fetchall()
     return {"metric": metric, "runs": [{"run": i, "label": l, "options": json.loads(o or "[]"),
                                         "n": n, "mean": round(m, 4) if m is not None else None}
                                        for i, l, o, n, m in rows]}

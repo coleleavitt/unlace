@@ -904,6 +904,8 @@ sRel13: addr is sd11 [ addr = (inst_start & 0xfffffffc) + (sd11 << 2); ] { expor
 :tst_s sb, sc is maj=0x0f & sop5=0x0b & sb & sc { local r:4 = sb & sc; flagsZN(r); }
 @ifndef ARCOMPACT
 :mpy_s sb, sb2, sc is maj=0x0f & sop5=0x0c & sb & sb2 & sc { sb = sb * sc; }
+@else
+:mul64_s sb, sc is maj=0x0f & sop5=0x0c & sb & sc { local p:8 = sext(sb) * sext(sc); r57 = p:4; local mid:6 = p(2); r58 = mid:4; r59 = p(4); }
 @endif
 :sexb_s sb, sc is maj=0x0f & sop5=0x0d & sb & sc { local x:4 = sc; sb = sext(x:1); }
 @ifdef ARCOMPACT

@@ -324,3 +324,39 @@ fn ia64_counts_both_generated_tables() {
         );
     }
 }
+
+#[test]
+fn a_sidecar_beside_an_image_outside_the_cache_is_ignored() {
+    let dir = scratch("sidecar");
+    let sla = dir.join("lang.sla");
+    fs::write(&sla, b"compressed").unwrap();
+    let mut unrelated = unlace_sleigh::slaformat::RAW_SLA_HEADER.to_vec();
+    unrelated.extend_from_slice(b"not this image");
+    fs::write(sla.with_extension("slr"), &unrelated).unwrap();
+    assert_eq!(read_image(&sla).unwrap(), b"compressed");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn temporary_names_are_unique_within_a_process() {
+    let path = Path::new("/cache/x86-abc.slr");
+    let a = unique_temp(path);
+    let b = unique_temp(path);
+    assert_ne!(a, b);
+    assert_eq!(a.parent(), path.parent());
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_aliases_in_different_directories_keep_their_own_stamps() {
+    let dir = scratch("alias");
+    let (a, b) = (dir.join("a"), dir.join("b"));
+    fs::create_dir_all(&a).unwrap();
+    fs::create_dir_all(&b).unwrap();
+    let real = a.join("x.slaspec");
+    fs::write(&real, b"@include \"x.sinc\"\n").unwrap();
+    let alias = b.join("x.slaspec");
+    std::os::unix::fs::symlink(&real, &alias).unwrap();
+    assert_ne!(stamp_path(&dir, "x", &real), stamp_path(&dir, "x", &alias));
+    let _ = fs::remove_dir_all(&dir);
+}

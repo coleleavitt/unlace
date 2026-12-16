@@ -154,9 +154,11 @@ repstart: target is replen [target = inst_start - replen; ]
 :^parainst is parainst & phase=0 & reploop=1 & repstart
 [ phase=1; reploop=0; globalset(inst_next, reploop); ]
 {
-    # Repeat until the counter reaches zero
+    # Repeat until the counter reaches zero; a zero count (rep skipped the body) does not loop
+    if (rep_count == 0) goto <done>;
     rep_count = rep_count - 1;
     if (rep_count != 0) goto repstart;
+    <done>
     build parainst;
 }
 

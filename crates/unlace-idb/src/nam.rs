@@ -9,6 +9,15 @@ use crate::reader::{Reader, Width, err};
 const DEFAULT_PAGE_SIZE: usize = 0x2000;
 const MAX_NAMES: u64 = 1 << 26;
 
+/// Room for `count` addresses, but no more than `body` can hold, so a forged count cannot force a
+/// large allocation before parsing fails.
+fn capacity(count: u64, body: usize, w: Width) -> usize {
+    let word = if w.wide { 8 } else { 4 };
+    usize::try_from(count)
+        .unwrap_or(usize::MAX)
+        .min(body / word)
+}
+
 pub(crate) fn read(data: &[u8], w: Width) -> Result<Vec<u64>> {
     let mut r = Reader::new(data);
     let magic = r.take(4)?;
@@ -60,9 +69,12 @@ pub(crate) fn read(data: &[u8], w: Width) -> Result<Vec<u64>> {
         return err("NAM is shorter than its header page");
     };
     let mut r = Reader::new(body);
-    let mut out = Vec::with_capacity(count as usize);
+    let mut out = Vec::with_capacity(capacity(count, body.len(), w));
     for _ in 0..count {
         out.push(r.usize(w)?);
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;

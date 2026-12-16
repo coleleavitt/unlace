@@ -205,3 +205,12 @@ fn a_named_file_is_hashed_by_its_contents() {
     assert_ne!(before, digest());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn repeated_column_names_get_distinct_json_keys() {
+    let columns: Vec<String> = ["id", "name", "name", "name_2"]
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert_eq!(row_keys(&columns), ["id", "name", "name_2", "name_2_2"]);
+}

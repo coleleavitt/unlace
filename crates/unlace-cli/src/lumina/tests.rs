@@ -98,3 +98,13 @@ fn result_names_cover_the_codes() {
     assert_eq!(result_name(Some(codes::OK)), "updated");
     assert_eq!(result_name(Some(-7)), "error");
 }
+
+#[test]
+fn an_unknown_push_result_counts_as_failed() {
+    assert!(!push_failed(None));
+    assert!(!push_failed(Some(codes::ADDED)));
+    assert!(!push_failed(Some(codes::OK)));
+    assert!(push_failed(Some(codes::BAD_PATTERN)));
+    assert!(push_failed(Some(7)));
+    assert_eq!(result_name(Some(7)), "error");
+}

@@ -43,19 +43,32 @@ fn compression(raw: u8) -> Result<Compression> {
 }
 
 fn inflate(data: &[u8], how: Compression) -> Result<Vec<u8>> {
+    inflate_limited(data, how, MAX_INFLATED)
+}
+
+/// Decompress `data`, refusing output longer than `limit` rather than truncating it.
+fn inflate_limited(data: &[u8], how: Compression, limit: u64) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     match how {
+        Compression::None if data.len() as u64 > limit => {
+            return err(format!("a section is larger than {limit} bytes"));
+        }
         Compression::None => out.extend_from_slice(data),
         Compression::Zlib => {
             flate2::read::ZlibDecoder::new(data)
-                .take(MAX_INFLATED)
+                .take(limit.saturating_add(1))
                 .read_to_end(&mut out)?;
         }
         Compression::Zstd => {
             let decoder = ruzstd::decoding::StreamingDecoder::new(data)
                 .map_err(|e| crate::Error::Format(format!("zstd: {e}")))?;
-            decoder.take(MAX_INFLATED).read_to_end(&mut out)?;
+            decoder
+                .take(limit.saturating_add(1))
+                .read_to_end(&mut out)?;
         }
+    }
+    if out.len() as u64 > limit {
+        return err(format!("a section inflates past {limit} bytes"));
     }
     Ok(out)
 }
@@ -221,3 +234,6 @@ pub(crate) fn read(file: &[u8]) -> Result<Sections> {
         (false, Some(other)) => err(format!("unsupported IDB version {other}")),
     }
 }
+
+#[cfg(test)]
+mod tests;

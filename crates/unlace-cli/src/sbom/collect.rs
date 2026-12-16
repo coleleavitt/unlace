@@ -131,7 +131,7 @@ pub(crate) fn collect(bytes: &[u8]) -> Result<Inventory, String> {
         } else {
             "big"
         },
-        role: role(&file),
+        role: role(&file, bytes),
         entry: file.entry(),
         compiler: compiler_name(unlace_analysis::sourcelang::detect_compiler(&file, bytes)),
         ..Inventory::default()
@@ -183,13 +183,43 @@ fn compiler_name(compiler: unlace_analysis::sourcelang::Compiler) -> &'static st
 }
 
 /// `library` for a shared object, `application` otherwise. An ELF `ET_DYN`
-/// with an `.interp` is a position-independent executable.
-fn role(file: &object::File) -> &'static str {
-    let pie =
-        file.format() == object::BinaryFormat::Elf && file.section_by_name(".interp").is_some();
+/// with a `PT_INTERP` segment (or an `.interp` section), or with `DF_1_PIE` (a
+/// static PIE), is a position-independent executable.
+fn role(file: &object::File, bytes: &[u8]) -> &'static str {
+    let pie = file.format() == object::BinaryFormat::Elf
+        && (file.section_by_name(".interp").is_some() || elf_pie(bytes));
     match file.kind() {
         ObjectKind::Dynamic if !pie => "library",
         _ => "application",
+    }
+}
+
+fn elf_pie(bytes: &[u8]) -> bool {
+    use object::read::elf::{Dyn, ElfFile, FileHeader, ProgramHeader};
+    fn pie<Elf: FileHeader<Endian = object::Endianness>>(bytes: &[u8]) -> bool {
+        let Ok(file) = ElfFile::<Elf>::parse(bytes) else {
+            return false;
+        };
+        let endian = file.endian();
+        file.elf_program_headers().iter().any(|ph| {
+            ph.p_type(endian) == object::elf::PT_INTERP
+                || ph
+                    .dynamic(endian, bytes)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|dyns| {
+                        dyns.iter().any(|d| {
+                            d.tag32(endian) == Some(object::elf::DT_FLAGS_1 as i32)
+                                && d.val32(endian)
+                                    .is_some_and(|v| v & object::elf::DF_1_PIE != 0)
+                        })
+                    })
+        })
+    }
+    match object::FileKind::parse(bytes) {
+        Ok(object::FileKind::Elf32) => pie::<object::elf::FileHeader32<object::Endianness>>(bytes),
+        Ok(object::FileKind::Elf64) => pie::<object::elf::FileHeader64<object::Endianness>>(bytes),
+        _ => false,
     }
 }
 

@@ -1,0 +1,39 @@
+# bitscan-threshold: a select on a threshold other than zero is no abs (option bitidioms).
+#
+# Source (x86-64):
+#   int tabs(int x) { return x < 3 ? -x : x; }   mov eax,edi ; neg eax ; cmp edi,3 ; cmovge eax,edi
+#
+# RuleIntAbs folds a MULTIEQUAL of x and -x chosen by a signed compare only when
+# the compare splits at zero: it samples x = -5, -1, 1 and 5, so a threshold of 3
+# (which picks -x at 1 and 2) stays a select. Stage: P3 simplification.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401000', name = 'tabs' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+readonly = true
+hex = '89f8f7d883ff030f4dc7c3'
+
+[script]
+commands = [
+    'lo fu tabs',
+    'decompile',
+    'print C',
+    'quit',
+]
+
+[[match]]
+name = 'UNLACE-BITSCAN-THRESHOLD #1: a threshold-3 select is no abs'
+count = 0
+literal = 'return abs('
+
+[[match]]
+name = 'UNLACE-BITSCAN-THRESHOLD #2: it keeps the compare against 3'
+min = 1
+max = 99
+literal = '3'

@@ -258,13 +258,12 @@ fn raw_sends(fd: &Funcdata, space: &Rc<AddrSpace>, out: &mut Vec<(uintb, &'stati
 }
 
 /// Where the transport header starts after an IPv4 header whose first byte is
-/// `first` (version and IHL): `IHL * 4`, past any options, and 20 when the byte
-/// is unknown; `None` for a first byte that is no IPv4 header's.
+/// `first` (version and IHL): `IHL * 4`, past any options, when that byte is a
+/// constant version-4 one; otherwise (filled in later, or only zeroed) 20.
 fn transport_offset(first: Option<uintb>) -> Option<uintb> {
     match first {
-        None => Some(IP_HEADER),
         Some(b) if b >> 4 == 4 && b & 0xf >= 5 => Some(4 * (b & 0xf)),
-        Some(_) => None,
+        _ => Some(IP_HEADER),
     }
 }
 
@@ -394,6 +393,6 @@ mod tests {
         assert_eq!(transport_offset(Some(0x45)), Some(20));
         assert_eq!(transport_offset(Some(0x46)), Some(24));
         assert_eq!(transport_offset(None), Some(20));
-        assert_eq!(transport_offset(Some(0x60)), None);
+        assert_eq!(transport_offset(Some(0x00)), Some(20), "a zeroed header byte");
     }
 }

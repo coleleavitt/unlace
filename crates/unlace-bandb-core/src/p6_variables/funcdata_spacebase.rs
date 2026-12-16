@@ -712,7 +712,7 @@ impl FuncdataSpacebaseExt for Funcdata {
         state.gather_symbols(&hints);
         crate::indexstride::settle(self, &mut state);
         crate::sockfamily::settle(self, &mut state, &space);
-        let headers = crate::pkthdr::settle(self, &mut state, &space);
+        crate::pkthdr::settle(self, &mut state, &space);
         crate::arrayextent::extend_unbounded(self, &mut state, &space, &unbounded);
 
         super::callarrayextent::coalesce_delay_slot_init(self, &mut state, &space);
@@ -749,9 +749,6 @@ impl FuncdataSpacebaseExt for Funcdata {
         let types_rc = self.get_arch().types_rc();
         if let (Some(t), Some(lm)) = (types_rc, self.get_scope_local_mut()) {
             let _ = lm.restructure(&mut state, t.as_ref());
-            // The packet headers are typelocked once mapped, so a later layout that
-            // no longer sees the constant stores keeps them.
-            crate::pkthdr::lock(lm, &space, &headers);
         }
         let rebased = crate::endptrbound::rebase_bounds(self, &space, &endptr_walks);
         self.note_store_reach_checks(reach_checks);

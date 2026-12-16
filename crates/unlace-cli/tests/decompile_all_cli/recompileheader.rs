@@ -85,3 +85,34 @@ fn header_is_refused_with_a_worker_pool() {
     );
     assert!(!header.exists());
 }
+
+/// A header path that is the input binary, by any name, is refused before anything is
+/// written, so the binary survives.
+#[test]
+fn header_never_overwrites_the_input_binary() {
+    let fixture = repo_root().join("crates/unlace-analysis/tests/fixtures/globalref_x86_64");
+    let bin = common::scratch_file("recompileheader-input", "elf");
+    std::fs::copy(&fixture, &bin).unwrap();
+    let original = std::fs::read(&bin).unwrap();
+    let link = common::scratch_file("recompileheader-link", "h");
+    std::fs::hard_link(&bin, &link).unwrap();
+    let sp = specs();
+    for header in [&bin, &link] {
+        let (_, stderr, ok) = run_unlace(&[
+            "decomp_all",
+            bin.to_str().unwrap(),
+            "--sleighpath",
+            &sp,
+            "--functions",
+            "put",
+            "--header",
+            header.to_str().unwrap(),
+        ]);
+        assert!(!ok && stderr.contains("is the input binary"), "{stderr}");
+        assert_eq!(
+            std::fs::read(&bin).unwrap(),
+            original,
+            "--header overwrote the input"
+        );
+    }
+}

@@ -1647,6 +1647,14 @@ struct AllRun {
 /// The filters run BEFORE the decompile loop on purpose: narrowing the output
 /// would still pay for 1,150 decompiles.
 fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
+    if let Some(path) = &args.header
+        && same_file(
+            std::path::Path::new(path),
+            std::path::Path::new(&args.binary),
+        )
+    {
+        return Err(format!("--header {path} is the input binary"));
+    }
     let load_started = std::time::Instant::now();
     let mut prog = load_program(args, DriverDefaults::Decompile)?;
     let load_seconds = load_started.elapsed().as_secs_f64();
@@ -1783,10 +1791,24 @@ fn write_header(
         .map_or_else(|| args.binary.clone(), |n| n.to_string_lossy().into_owned());
     let prelude = print_c_recompile_prelude(prog.arch());
     let types = print_c_types(prog.arch_mut());
-    let mut ordered = funcs.to_vec();
-    ordered.sort_by(|a, b| a.address.cmp(&b.address).then_with(|| a.name.cmp(&b.name)));
-    let header = unlace_console::project::build_header(&file_name, &prelude, &types, &ordered)?;
+    let header = unlace_console::project::build_header(&file_name, &prelude, &types, funcs)?;
     std::fs::write(path, header).map_err(|e| format!("cannot write {path}: {e}"))
+}
+
+/// Whether two paths name one file, through a symlink or a hard link too.
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (std::fs::metadata(a), std::fs::metadata(b)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+    }
 }
 
 /// Arm the per-function budgets `args` asks for: the wall-clock watchdog on the

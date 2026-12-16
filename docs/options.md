@@ -1025,8 +1025,8 @@ Three tiers:
 | unlace strings or functions on a TE image finds no strings and no functions beyond the entry | [`objectview`](#objectview----on--off-default-on) |
 | a raw firmware image decompiles with every string as a bare address | [`objectview`](#objectview----on--off-default-on) |
 | prologue-only functions in a raw image are never discovered | [`objectview`](#objectview----on--off-default-on) |
-| a stripped loader's hash loop shows as an ordinary loop with no hint | [`apihash`](#apihash----on--off-default-off) |
-| functions that resolve imports by hash carry no marker | [`apihash`](#apihash----on--off-default-off) |
+| a stripped loader's hash loop shows as an ordinary loop with no hint | [`apihash`](#apihash----on--off-default-on) |
+| functions that resolve imports by hash carry no marker | [`apihash`](#apihash----on--off-default-on) |
 | stripped static-linked library function stays sub_<addr> although its fingerprint is known | [`fid`](#fid----on--off--strict-default-off) |
 | no .fid database renames applied in a stripped binary | [`fid`](#fid----on--off--strict-default-off) |
 | a function named from a .fid database keeps a0/a1 parameters and recovered types | [`fid`](#fid----on--off--strict-default-off) |
@@ -1403,11 +1403,11 @@ Three tiers:
 | a function prints as one loop over a state variable with a long if-else chain | [`deflatten`](#deflatten----on--off-default-off) |
 | the state constants of a flattened function are not listed | [`deflatten`](#deflatten----on--off-default-off) |
 | the case block for a state value is unknown when reading a flattened function | [`deflatten`](#deflatten----on--off-default-off) |
-| a variadic function has fourteen parameters a0..a13 | [`varargsave`](#varargsave----on--off-default-off) |
-| if (al) guards stores of xmm registers in a printf wrapper | [`varargsave`](#varargsave----on--off-default-off) |
-| va_list fields are assigned 8 and 0x30 by hand | [`varargsave`](#varargsave----on--off-default-off) |
-| __builtin_dwarf_cfa() appears in a variadic function | [`varargsave`](#varargsave----on--off-default-off) |
-| the format argument of a logging function is the ninth parameter | [`varargsave`](#varargsave----on--off-default-off) |
+| a variadic function has fourteen parameters a0..a13 | [`varargsave`](#varargsave----on--off-default-on) |
+| if (al) guards stores of xmm registers in a printf wrapper | [`varargsave`](#varargsave----on--off-default-on) |
+| va_list fields are assigned 8 and 0x30 by hand | [`varargsave`](#varargsave----on--off-default-on) |
+| __builtin_dwarf_cfa() appears in a variadic function | [`varargsave`](#varargsave----on--off-default-on) |
+| the format argument of a logging function is the ninth parameter | [`varargsave`](#varargsave----on--off-default-on) |
 | a variable-length array renders as negative indexing off a stack symbol | [`alloca`](#alloca----on--off-default-on) |
 | alloca renders as stack pointer arithmetic | [`alloca`](#alloca----on--off-default-on) |
 | a while loop assigns a stack word to itself (stack-clash probe) | [`alloca`](#alloca----on--off-default-on) |
@@ -4076,11 +4076,11 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **Where / provenance:** P1/code-data-partition · unlace · analysis-enablement · unlace-te-raw-object-view
 - **Example:** `unlace functions fw.bin --raw-image --target ARM:LE:32:v7 --base 0x8000000 --entry 0x8000101 --isa thumb --option objectview off`
 
-### `apihash` -- on | off, default `off`
+### `apihash` -- on | off, default `on`
 
 - **Symptoms:** a stripped loader's hash loop shows as an ordinary loop with no hint; functions that resolve imports by hash carry no marker.
 - **What it does:** Report the API-hash loops in each function: a loop header that multiplies by 33 is a DJB2 hint, and one that holds a rotate idiom (shift right, shift left, or) is a ROR13 hint. Each finding is a warning on the function naming the algorithm and the header block. The loop check reads only the header block's own operations, so it misses a rotate split across blocks. Each 32-bit constant that an equality compare uses is also tried against the API roster and the global symbol names under each hash algorithm; a match is reported as a warning naming the symbol.
-- **When to flip:** Off by default. Turn on to triage shellcode or a malware loader that resolves its imports by hash: the warning marks the functions that do it. The warning is a hint, not a name, so confirm against the hash constant.
+- **When to flip:** On by default: the warning marks the functions of shellcode or a malware loader that resolves its imports by hash, and costs nothing on code without such loops. Turn OFF to drop the warnings. The warning is a hint, not a name, so confirm against the hash constant.
 - **Where / provenance:** P1/analysis-hint · unlace · new-analysis · unlace-apihash-loops
 - **Example:** `option apihash on`
 
@@ -4912,11 +4912,11 @@ Part of the decompiler; not the control surface. Flip only to reproduce upstream
 - **Where / provenance:** P3/simplification-quiescence · unlace · opt-in-tool · unlace#1307
 - **Example:** `option deflatten on`
 
-### `varargsave` -- on | off, default `off`
+### `varargsave` -- on | off, default `on`
 
 - **Symptoms:** a variadic function has fourteen parameters a0..a13; if (al) guards stores of xmm registers in a printf wrapper; va_list fields are assigned 8 and 0x30 by hand; __builtin_dwarf_cfa() appears in a variadic function; the format argument of a logging function is the ninth parameter.
 - **What it does:** Read the System V x86-64 register save area of a variadic function as `...` and `va_start`. Such a function spills every argument register its named parameters do not use into a 176-byte area (rdi..r9 at base+8*i, then `test al,al` around a block that stores xmm0..xmm7 at base+48+16*j) and builds its `va_list` (gp_offset, fp_offset, overflow_arg_area, reg_save_area). Every one of those stores reads an argument register, so input recovery gave `log_msg(const char *fmt, ...)` fourteen parameters, eight xmm copies under `if (al)` on an undefined byte, and `__builtin_dwarf_cfa()`. Before heritage the pass matches the layout exactly - a suffix of rdi..r9 at stride 8 ending at r9, a suffix of xmm0..7 at stride 16 behind the branch, and in the join block the four va_list stores whose offsets agree with the named-register counts (clang writes gp_offset and fp_offset as one 8-byte store) - removes the save stores, pins the branch around the vector block, turns the va_list set-up into `va_start(&ap)` and marks the prototype variadic: `void log_msg(char *a0,...) { va_start(v1); __vfprintf_chk(stderr,1,a0,v1); }`. It declines when the function reads its own save area (an inlined va_arg: the area's address reaches anything but the reg_save_area store, stays live past the block, or any other load or store addresses the area), and on an -O0 spill of named arguments, which has no vector block. x86-64 non-Windows language ids only.
-- **When to flip:** Off by default: `vastart` (default on) folds the same va_list prologue, and the va_arg work builds on it. Turn ON for a function vastart declines, or to get the variadic prototype from the save-area layout. The symptom it fixes is a gcc or clang x86-64 variadic function (a printf-style logger) printed with fourteen parameters a0..a13, an `if (v1)` block of xmm copies on an undefined `al`, and its va_list as four separate stores. A function whose own va_arg loop reads the save area keeps that form either way.
+- **When to flip:** On by default, as the fallback for a function `vastart` (default on) declines: it reads the variadic prototype from the save-area layout. Turn OFF to keep the raw register save area. The symptom it fixes is a gcc or clang x86-64 variadic function (a printf-style logger) printed with fourteen parameters a0..a13, an `if (v1)` block of xmm copies on an undefined `al`, and its va_list as four separate stores. A function whose own va_arg loop reads the save area keeps that form either way.
 - **Where / provenance:** P4/input-prototype · unlace · type-inference · ida95-52
 - **Example:** `option varargsave on`
 

@@ -18,8 +18,9 @@ const USAGE: &str = "usage: unlace project <init|analyze|schema|set|unset|get|li
 \n\
   unlace project init <binary> [-o FILE] [--force] [--json]\n\
       create FILE (default <binary>.unlace) bound to the binary's SHA-256\n\
-  unlace project analyze <binary> [-o FILE] [engine options: --mode, --option N V, --functions, --addr, --isa, ...]\n\
-      decompile every function into FILE (default <binary>.unlace, created when missing)\n\
+  unlace project analyze <binary> [-o FILE] [--refresh] [engine options: --mode, --option N V, --functions, --addr, --isa, ...]\n\
+      decompile every function into FILE (default <binary>.unlace, created when missing);\n\
+      functions already stored under the same options are skipped unless --refresh\n\
   unlace project schema [--json]\n\
       every table and column, with what it holds\n\
   unlace project set FILE <directive|@file>... [--json]\n\
@@ -33,8 +34,8 @@ const USAGE: &str = "usage: unlace project <init|analyze|schema|set|unset|get|li
       any read-only SQL (a statement that could write is refused)\n\
   unlace project export FILE [-o OUT]\n\
       canonical JSON (sorted, hex addresses) for review in git\n\
-  unlace project export FILE --c [-o OUT.c]\n\
-      every function stored by project analyze, as one C file\n\
+  unlace project export FILE --c [--function NAME|0xADDR] [-o OUT.c]\n\
+      the functions stored by project analyze, as C; no --function means all of them\n\
   unlace project import FILE <JSON> [--replace] [--json]\n\
 \n\
   decompile and project analyze take --project FILE / FILE to apply it.\n\
@@ -63,6 +64,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
     let mut force = false;
     let mut replace = false;
     let mut c = false;
+    let mut select: Option<String> = None;
     let mut out: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
     let mut i = 1;
@@ -74,6 +76,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
             "--force" => force = true,
             "--replace" => replace = true,
             "--c" => c = true,
+            "--function" => select = Some(take_value(argv, &mut i, a)?),
             "-o" | "--output" => out = Some(take_value(argv, &mut i, a)?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => positional.push(a.to_string()),
@@ -216,8 +219,26 @@ fn main(argv: &[String]) -> Result<i32, String> {
                 let Some(options) = project.functions_latest_options().map_err(err)? else {
                     return Err("no decompiled functions stored; run project analyze first".into());
                 };
+                let stored = project.functions_list(&options).map_err(err)?;
+                let selected = match &select {
+                    None => stored,
+                    Some(want) => {
+                        let hits: Vec<_> = stored
+                            .into_iter()
+                            .filter(|f| matches_selector(f, want))
+                            .collect();
+                        if hits.is_empty() {
+                            return Err(format!(
+                                "no stored function matches {want:?}; `unlace project query {} \
+                                 'select name, address from decompiled'` lists what is stored",
+                                positional[0]
+                            ));
+                        }
+                        hits
+                    }
+                };
                 let mut text = String::new();
-                for f in project.functions_list(&options).map_err(err)? {
+                for f in selected {
                     match (&f.text, &f.failure) {
                         (Some(code), _) => text.push_str(&format!(
                             "// Function: {} @ 0x{:x}\n{code}\n\n",
@@ -260,6 +281,17 @@ fn main(argv: &[String]) -> Result<i32, String> {
         }
         other => Err(format!("unknown project command {other:?}\n{USAGE}")),
     }
+}
+
+/// Does a stored row answer to `want`: its name, one of its aliases, or either of its
+/// addresses written as `0x…`?
+fn matches_selector(f: &unlace_project::DecompiledFunction, want: &str) -> bool {
+    if f.name == want || f.aliases.iter().any(|a| a == want) {
+        return true;
+    }
+    want.strip_prefix("0x")
+        .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+        .is_some_and(|addr| addr == f.address || addr == f.byte_address)
 }
 
 /// `unlace project analyze <binary> [-o FILE] [engine options]`: decompile every function

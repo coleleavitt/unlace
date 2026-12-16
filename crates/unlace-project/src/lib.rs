@@ -373,11 +373,13 @@ impl Project {
         }
     }
 
-    /// Addresses already stored for `options`, so a rerun can skip them.
+    /// Byte addresses already stored for `options`, so a rerun can skip them. The
+    /// byte address is the engine's own coordinate, stable across the address-unit
+    /// scaling a raw image applies to the user-facing `address`.
     pub fn functions_done(&self, options: &str) -> Result<Vec<u64>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT address FROM decompiled WHERE options = ?1 ORDER BY address")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT byte_address FROM decompiled WHERE options = ?1 ORDER BY byte_address",
+        )?;
         let rows = stmt.query_map(params![options], |row| Ok(from_sql_address(row.get(0)?)))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }

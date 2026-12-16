@@ -66,7 +66,7 @@ fixed crate list that does not include it, and
 is `cargo nextest run --workspace --exclude unlace-wasm --profile ci` (`cargo test --workspace`), which compiles it natively and
 runs its frontend tests.
 
-`unlace_wasm` runs `unlace decompile-all`'s core loop via the **shared whole-binary export
+`unlace_wasm` runs `unlace decomp_all`'s core loop via the **shared whole-binary export
 core** — `unlace_console::project` (`decompile_targets` + the `.c`/`.h`/`.asm`/`README.md`
 artifact builders, moved there from `unlace-cli` so wasm32-wasip1 can reach them without
 `unlace-cli`'s subprocess/CLI machinery, which cannot compile for wasm). It reuses the
@@ -77,10 +77,10 @@ metadata(binary).len() → resolve_overrides_for_size(...) // <500 KiB aggressiv
   → bootstrap_from_object(binary, "", [spec_root])   // load image + resolve arch + build translator
   → apply resolved overrides + command-scoped discovery policy + non-conflicting driver injections
   → commit_pending_analysis()                                   // the `read symbols` seam
-  → unlace_console::project::decompile_targets(...)  // the same loop unlace decompile-all runs
+  → unlace_console::project::decompile_targets(...)  // the same loop unlace decomp_all runs
 ```
 
-Its `--json` is `unlace decompile-all --json`'s fields (`name`, `address`, `address_hex`,
+Its `--json` is `unlace decomp_all --json`'s fields (`name`, `address`, `address_hex`,
 `aliases`, `size`, `code`, `error`, `unstructured_gotos`,
 `variables[{name,type,kind,arg_index,stack_offset,size}]`)
 — including the one-record-per-entry contract and the `aliases` array documented in
@@ -90,7 +90,7 @@ direct-call closure and validated absolute pointer-table roots, not just loader
 metadata.
 
 **Every command shares one discovery policy — `list` included** (DIV-53). All three
-commands apply the same `decompile-all` driver injections (`listing`, plus
+commands apply the same `decomp_all` driver injections (`listing`, plus
 `funcstart_patterns` and `aif` on a non-x86-64 target, each skipped when the selected mode
 names that option), so the browser inventory is exactly the target set the `project`
 export decompiles. This is where the wasm front-end deliberately diverges from `unlace
@@ -127,7 +127,7 @@ reaches the requested entry directly. Name selection keeps discovery active so
 a generated `sub_<addr>` name can resolve, then exports only the selected
 function. This is the same selector/inventory split as the native front-end:
 selecting one function does not silently export its discovered call closure.
-The output adds one per-function field the native `decompile-all --json` does not
+The output adds one per-function field the native `decomp_all --json` does not
 carry: `"kind"` —
 `"func"` | `"plt"` | `"thunk"`
 (`unlace-console/src/classify.rs`, shared with `unlace decompile-graph`: an `object`-crate
@@ -181,7 +181,7 @@ unlace_wasm <binary> <spec-root> uses <0xADDR> <LEN> [--mode M] [--assert D]...
 Because every request is a fresh process, the page's edit session IS its directive list: it
 resends the list on every call, and the same list replays natively as `unlace decompile
 <bin> <fn> --assert @file`. What becomes of each directive is an `assertions` row —
-`{directive, kind, phase, subphase, status, detail, fatal}`, the `decompile-all --json`
+`{directive, kind, phase, subphase, status, detail, fatal}`, the `decomp_all --json`
 report — on every document (`list`, `decompile`, `inspect`, `read`, `project`). A directive
 that binds to nothing is a `rejected` row and the command still exits 0 with its payload;
 a directive that does not parse is the run's error (`error: --assert "<directive>": <why>`
@@ -347,7 +347,7 @@ PE section's virtual size can exceed; `writable` follows the segment that maps t
 section) and `known_types:[{name, size, kind}]` (the
 factory's named non-core types: `struct`, `union`, `enum`, `typedef`, `scalar`), and
 `decompile` adds the top-level `language` and the per-function `line_mappings`, `types`
-and per-variable `line_numbers`/`addresses` of `unlace decompile-all --json`. The line
+and per-variable `line_numbers`/`addresses` of `unlace decomp_all --json`. The line
 evidence costs a second render per function, so only a one-function `decompile` pays for
 it; the whole-binary `decompile` carries the fields empty (`inspect` always has them).
 
@@ -413,7 +413,7 @@ worker that cannot answer.
 **Robust, format-agnostic specs (whatever the CLI supports).** The demo carries
 **no per-format or per-arch logic** — the *engine* detects the format
 (ELF/PE/Mach-O/COFF) and resolves the SLEIGH language for any binary, exactly as
-`unlace decompile-all` does. Two facts make a lightweight lazy scheme possible:
+`unlace decomp_all` does. Two facts make a lightweight lazy scheme possible:
 
 - The decompiler reads only the **runtime** spec files — `.ldefs` + `.pspec` +
   `.cspec` + `.dwarf` (not the `.sinc`/`.slaspec` SLEIGH *source*). Those total
@@ -1437,7 +1437,7 @@ benign PE is committed because this environment has no PE linker.
 
 - No decompiler-core changes: the wasm target reuses the native code paths verbatim. The
   console tier hosts the **shared** whole-binary export core (`unlace_console::project`, moved
-  from `unlace-cli`, with `decompile-all` output verified
+  from `unlace-cli`, with `decomp_all` output verified
   byte-identical across the move) plus one additive probe (`ConsoleProgram::
   lone_jump_target`) that no native output path calls.
 - No wasm-only dependency or option: `unlace_wasm` and the native file front-ends

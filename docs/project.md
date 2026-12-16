@@ -100,13 +100,28 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 Schema v3 adds `decompiled(address, options, byte_address, name, aliases, size, text, failure,
 tool_version, created_at)`, one row per function and options hash. `unlace project analyze <binary> [-o FILE]`
 stores its results there (FILE defaults to `<binary>.unlace` and is created when missing) instead of
-printing them. `decompile-all` is no longer a public command; the engine behind it is the hidden
-`decomp_all` subcommand that the `--jobs` workers and the tests use. The options hash covers the arguments, the project's
+printing them. `decompile-all` is no longer a command at all; `unlace decomp_all` is the same
+engine as a one-shot that prints instead of storing. The options hash covers the arguments, the project's
 directives and the binary's SHA-256. A write drops rows from another unlace version. Like the cache
 table, it is not one of the directive tables and is not exported as JSON.
 
-`unlace project export FILE --c [-o OUT.c]` writes the most recently stored set as one C file, with a
-`// Function: NAME @ 0xADDR` header per function. It fails if nothing is stored.
+`unlace project export FILE --c [--function NAME|0xADDR] [-o OUT.c]` writes the most recently stored
+set as C, with a `// Function: NAME @ 0xADDR` header per function; `--function` narrows it to one
+stored row, by name, alias or either address. It fails if nothing is stored.
+
+A rerun of `project analyze` skips every function already stored under the same options key, so the
+second run over a warm file costs a load rather than a decompile (`/usr/bin/ls`, debug build: 17.7 s
+cold, 0.57 s warm). `--refresh` decompiles the selection again regardless. The key covers the
+`--option` pairs, the mode, `--no-vars`, the language flavour, the slice, the SLEIGH target, the raw
+-image base, the rule files, the project's own directives and the binary's SHA-256 -- but NOT which
+functions were selected, which is what lets a narrowed run top up the same set of rows.
+
+`unlace decompile` does NOT read this table. A function decompiled inside a whole-binary run and the
+same function decompiled alone are not the same text: the whole-binary run recovers callee
+prototypes first, so it names and types more variables (`main` of `/usr/bin/ls` differs on roughly
+half its declaration lines). Serving one from the other would make `decompile` answer differently
+depending on whether the project file happened to be warm. `project export --c --function NAME` is
+the way to read the stored text; `decompile` keeps its own exact-match cache for its own output.
 
 ## Reading it
 

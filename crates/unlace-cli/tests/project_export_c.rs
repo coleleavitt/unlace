@@ -74,6 +74,100 @@ fn export_c_writes_what_analyze_stored() {
     assert!(text.contains("// Function: self_loop"), "{text}");
 }
 
+/// A rerun must not decompile what the file already holds, and must not lose it either.
+#[test]
+fn analyze_skips_functions_already_stored() {
+    let dir = scratch("incremental");
+    let binary = dir.join("t.o");
+    std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
+    let project = dir.join("t.o.unlace");
+    let analyze = || {
+        unlace()
+            .args(["project", "analyze"])
+            .arg(&binary)
+            .arg("--sleighpath")
+            .arg(common::repo_root().join("specs"))
+            .output()
+            .unwrap()
+    };
+    let first = analyze();
+    assert!(first.status.success(), "{first:?}");
+    let stored = |dir: &std::path::Path| -> String {
+        let out = unlace()
+            .args(["project", "export"])
+            .arg(dir.join("t.o.unlace"))
+            .arg("--c")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let before = stored(&dir);
+
+    let second = analyze();
+    assert!(second.status.success(), "{second:?}");
+    let note = String::from_utf8_lossy(&second.stderr);
+    assert!(
+        note.contains("already stored"),
+        "a warm rerun must skip what is stored: {note}"
+    );
+    assert_eq!(before, stored(&dir), "a skipped rerun must keep the rows");
+
+    let refreshed = unlace()
+        .args(["project", "analyze"])
+        .arg(&binary)
+        .arg("--refresh")
+        .arg("--sleighpath")
+        .arg(common::repo_root().join("specs"))
+        .output()
+        .unwrap();
+    assert!(refreshed.status.success(), "{refreshed:?}");
+    assert!(
+        !String::from_utf8_lossy(&refreshed.stderr).contains("already stored"),
+        "--refresh decompiles every selected function"
+    );
+    assert_eq!(before, stored(&dir), "--refresh reproduces the same text");
+    assert!(project.exists());
+}
+
+#[test]
+fn export_c_selects_one_stored_function() {
+    let dir = scratch("select");
+    let binary = dir.join("t.o");
+    std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
+    let project = dir.join("t.o.unlace");
+    let run = unlace()
+        .args(["project", "analyze"])
+        .arg(&binary)
+        .arg("--sleighpath")
+        .arg(common::repo_root().join("specs"))
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let one = unlace()
+        .args(["project", "export"])
+        .arg(&project)
+        .args(["--c", "--function", "self_loop"])
+        .output()
+        .unwrap();
+    assert!(one.status.success(), "{one:?}");
+    let text = String::from_utf8_lossy(&one.stdout);
+    assert!(text.contains("// Function: self_loop"), "{text}");
+    assert_eq!(text.matches("// Function:").count(), 1, "{text}");
+
+    let missing = unlace()
+        .args(["project", "export"])
+        .arg(&project)
+        .args(["--c", "--function", "no_such_function"])
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("no stored function matches"),
+        "{missing:?}"
+    );
+}
+
 #[test]
 fn decompile_all_is_no_longer_a_command() {
     let out = unlace().arg("decompile-all").output().unwrap();

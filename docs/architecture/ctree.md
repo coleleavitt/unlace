@@ -419,7 +419,7 @@ stays on the `if` line, `case` labels one level inside the `switch` and their st
 `while( true )` for a loop that never tests, and operator tokens placed by `form` and `spacing` as
 `PrintC::emit_op` places them.
 
-**Surfaces.** `unlace decompile --json --ctree` and `decompile-all --json --ctree` write the tree as
+**Surfaces.** `unlace decompile --json --ctree` and `decomp_all --json --ctree` write the tree as
 the record's `ctree` member (`docs/cli.md`, "The JSON documents", `--ctree`; the JSON is
 `crates/unlace-cli/src/decompile_all/ctreejson.rs`, which also reads it back).
 `unlace::unstable::printer` re-exports the tree and the `Printer` trait and adds `Decompiler::tree`
@@ -477,7 +477,7 @@ Measured (2026-11-26):
   `synchronized` kind are not in the vocabulary yet); the Rust ones are `if !(...)` conditions,
   raw-pointer expressions and unstructured-goto `panic!` lines; the Go ones are `for` loop
   temporaries and `fallthrough`.
-- The fixture binaries in the repository, through `unlace decompile-all --json --ctree` piped into
+- The fixture binaries in the repository, through `unlace decomp_all --json --ctree` piped into
   `ctree_roundtrip`: 1,482 binaries, 47,525 functions with code. 38,332 are printed in C: every
   tree (7.5 million nodes in all) prints back byte for byte. 38,327 hold no `raw` node; the other
   five hold nine between them, all of it text nested past level 61 (the five functions named under

@@ -167,7 +167,7 @@ no-op and the datatest parity oracle (`docs/baseline.json`) cannot be perturbed
 by any analysis change. Only the real-object path pays for — or benefits from —
 tier one.
 
-## 0.2 Front-ends and the decompile-all walk
+## 0.2 Front-ends and the whole-binary walk
 
 The public command names and handlers have one ordered table in
 `crates/unlace-cli/src/main.rs`. Dispatch and the top-level help's
@@ -179,7 +179,7 @@ missing or unknown commands retain exit status 2 and diagnostics on stderr.
 The CLI shares flag-value and option-pair consumption in
 `crates/unlace-cli/src/args.rs`. Command-specific parsers retain their
 flag sets and diagnostics; option names are validated before loading, and pairs
-remain in argv order when forwarded from `decompile --json` to `decompile-all`.
+remain in argv order when forwarded from `decompile --json` to `decomp_all`.
 Missing flag values make the parsers return a usage error (exit status 2)
 immediately, without invoking the command engine.
 
@@ -313,7 +313,7 @@ Four front-ends drive one engine assembly:
   in-process surfaces' message and exit code rather than the C. A refused
   `option` line is read the same way and reported ahead of it (`option_failure`,
   below).
-- (unlace) **`unlace decompile-all` / `unlace functions`**
+- (unlace) **`unlace decomp_all` / `unlace functions`**
   (`crates/unlace-cli/src/decompile_all.rs (run, decompile_all)`) — the
   whole-binary, machine-readable surface: load and analyze **once** in-process
   (`bootstrap_from_object` → options → `commit_pending_analysis`, i.e. the
@@ -324,7 +324,7 @@ Four front-ends drive one engine assembly:
   pipeline drive catches un-ported-seam panics, and the render/variable
   extraction is wrapped in its own `catch_unwind` so a printer invariant cannot
   discard the functions already decompiled. `unlace functions` is enumeration
-  only, but it enumerates what `decompile-all` would decompile: both surfaces
+  only, but it enumerates what `decomp_all` would decompile: both surfaces
   take the same driver discovery defaults, so on a stripped non-x86-64 binary
   the inventory is built with `funcstart_patterns`, `aif`, and the Listing that
   gates them, exactly as a whole-binary run is (DIV-68). What the inventory
@@ -334,7 +334,7 @@ Four front-ends drive one engine assembly:
   entry set. An explicit `--option`, and any preset that names one of these
   options, still wins on either surface.
 
-  The `--json` record is one shape for `decompile-all` and `unlace decompile`,
+  The `--json` record is one shape for `decomp_all` and `unlace decompile`,
   which renders its one function through the same serializer
   (`crates/unlace-cli/src/decompile_all.rs (result_json)`). A caller can
   narrow it with `--omit` (`crates/unlace-cli/src/decompile_all/omit.rs`):
@@ -452,7 +452,7 @@ Four front-ends drive one engine assembly:
   never an instruction boundary; elsewhere an odd address is genuine and is left
   alone. `unlace functions` and wasm `list` report this complete canonical
   inventory, including callable import pointer slots. Unfiltered
-  `decompile-all`, and wasm whole-binary runs derive their
+  `decomp_all`, and wasm whole-binary runs derive their
   default target set through
   `crates/unlace-console/src/engine.rs (ConsoleProgram::function_entries_executable)`:
   only entries inside a loader section carrying `CODE` are treated as function
@@ -505,7 +505,7 @@ Four front-ends drive one engine assembly:
   free by not setting the bit: a NEOLite-packed PE flags all six of its sections
   `INITIALIZED_DATA|READ|WRITE`, `.text` included, so `--define-function
   0x4f7001-0x4f700c=entry` enumerated an 11-byte function that `unlace decompile`
-  emitted a body for and that unfiltered `decompile-all` then dropped, answering
+  emitted a body for and that unfiltered `decomp_all` then dropped, answering
   `count: 0` with a null error. A declaration is an assertion rather than a
   candidate, so it outranks the filter; nothing undeclared is lifted with it, and
   the filter is unchanged for every image whose flags mean what they say.
@@ -517,7 +517,7 @@ Four front-ends drive one engine assembly:
   *no body*, because the canonical inventory retains import pointer slots for
   call naming and an image can consist of nothing else. The reported NEOLite PE
   enumerates six imported Win32 names at its Import Address Table and no body at
-  all, so `decompile-all` named the cause while `unlace functions` and `unlace
+  all, so `decomp_all` named the cause while `unlace functions` and `unlace
   functions --summary` answered `count: 6` with a null error and exit 0 — the
   packed-image diagnosis the caller can act on, withheld from the two surfaces an
   agent orients with first. All three now ask
@@ -532,7 +532,7 @@ Four front-ends drive one engine assembly:
   run.** Selection succeeded and individual failures were isolated, but a non-empty
   result set with no `FuncResult::code` body is not a usable decompilation. The shared
   `crates/unlace-console/src/project.rs (BatchOutcome)` classifier makes
-  `decompile-all` and `decompile-graph` report that state as a run-level error. This is an aggregate verdict, not fail-fast: all text/JSON records
+  `decomp_all` and `decompile-graph` report that state as a run-level error. This is an aggregate verdict, not fail-fast: all text/JSON records
   and the graph document are finished first; one body keeps a mixed batch at exit
   zero and every failed function remains its own error record. An empty narrowed
   selection has no result set and remains an ordinary filter answer.
@@ -1517,7 +1517,7 @@ value, since a `&Box<dyn Any + Send>` downcasts as the box and loses the
 message). Each front-end then decides how to report it, and every one of them
 must make the failure observable:
 
-- `decompile-all` / wasm record it as the function's
+- `decomp_all` / wasm record it as the function's
   `error` field and continue the batch (above).
 - The console keeps the session alive — it prints `Skipping <fn>: <reason>` and
   returns success, so a datatest's `<stringmatch>` rules still evaluate rather
@@ -1634,7 +1634,7 @@ console `decompile` command
 (`crates/unlace-console/src/ifacedecomp.rs`, `IfcDecompile`) and the
 whole-binary loop
 (`crates/unlace-console/src/project.rs (decompile_targets)`, behind
-`decompile-all` / wasm) go through it. Duplicating the
+`decomp_all` / wasm) go through it. Duplicating the
 step is a defect, not a variation: while the loop lived only in the console
 command, `--option formatstring on` was a **silent no-op** on every whole-binary
 surface even though `--mode aggressive` — and therefore `auto` under 500 KiB —
@@ -1667,7 +1667,7 @@ discovery sources where the x86-64 scan oracle does not apply).
 The discovery bundle belongs to every surface, `unlace functions` included
 (DIV-68). Discovery passes exist to add entries, so an inventory command that
 declined them reported an entry set the whole-binary command contradicted —
-`decompile-all` decompiled functions `functions` did not list. Because both
+`decomp_all` decompiled functions `functions` did not list. Because both
 non-x86-64 passes read the Listing's code units and are inert without it, the
 Listing is part of that bundle and not separable from it. The Listing-only
 default remains the decompiling surfaces': on x86-64 it is measured entry-neutral,
@@ -1685,7 +1685,7 @@ discovery half back for a **second attempt**, made only when the console answers
 a by-name selection with `no function matches`.
 
 The gap that forced this: on a non-x86-64 image `unlace functions` listed, and
-`unlace decompile-all` decompiled, entries that exist only because
+`unlace decomp_all` decompiled, entries that exist only because
 `funcstart_patterns` found them, while `unlace decompile <that generated name>`
 answered that no such function exists. unlace printed a name it would not then
 accept, which is worse than not finding the function at all — an agent cannot
@@ -1709,7 +1709,7 @@ script this surface has always emitted, and only a MISS — not an ambiguity, no
 load failure, not a pipeline abort, and never an `--addr` selector — buys the
 second one.
 
-(unlace) **The watchdog.** `decompile-all --max-fn-seconds N` (`0` disables) is
+(unlace) **The watchdog.** `decomp_all --max-fn-seconds N` (`0` disables) is
 driver policy, not a phase-model option. An unfiltered whole-binary run in the
 resolved `fast` preset defaults to 10 seconds per function. Native selected
 runs and other presets retain 120 seconds, and an explicit value always wins.
@@ -1792,7 +1792,7 @@ its own, measuring from where the follow left the resident set. Its clock is
 charged for the follow: the IR carries how long the follow took
 (`crates/unlace-middle/src/substrate/funcdata.rs (Funcdata::flow_spent)`)
 and the adopting drive's deadline is that much nearer, so `unlace decompile`'s
-budget bounds the follow and the analysis together, as a `decompile-all`
+budget bounds the follow and the analysis together, as a `decomp_all`
 drive's does. A `decompile` that rebuilds the flow instead (a console fact
 between the two commands, `formatstring full`) follows it again inside its
 own drive and is not charged for the load's follow. When the adopting drive
@@ -1852,7 +1852,7 @@ park read the graph, and the park's answers about the targets are taken up
 front (`crates/unlace-cli/src/callgraph.rs (CallGraph::callback_refs)`).
 On serde-hkx's `hkxc.exe` that is 242 of the 312 MiB of heap the first
 function started with, leaving about what a `--jobs` worker starts with.
-The `decompile-all --json` document is written to stdout a record at a time
+The `decomp_all --json` document is written to stdout a record at a time
 (`crates/unlace-cli/src/decompile_all.rs (write_selected_json)`), so
 neither it nor the value tree it is rendered from is held whole beside the
 results; built whole, the two took about four times the document's size at
@@ -1939,7 +1939,7 @@ that can already refuse (`fillrefine.rs (split_fill)`, chapter 03).
 function decompiled later can measure more of a record that an earlier one has
 already named. The layout ledger then mints the larger layout beside the older
 one instead of widening it (chapter [05](05-types.md) §5.2, struct synthesis).
-After an eager batch (`decompile_targets` behind `decompile-all`,
+After an eager batch (`decompile_targets` behind `decomp_all`,
 `decompile_export_targets` behind the browser front-end's project export),
 `crates/unlace-console/src/project.rs (converge_synthesized_structs)`
 asks the ledger which names have been superseded and decompiles again, once,
@@ -1988,7 +1988,7 @@ another kept definition names it.
 (unlace) **The worker pool.** The per-function loop is ~96% of a whole-binary run's
 wall clock, and the engine is structurally single-threaded: a `Funcdata` holds
 `Rc<ArchContext>` and the flow environment a raw `*const Architecture`, so nothing
-in the pipeline is `Send`. `--jobs N` on `decompile-all` and
+in the pipeline is `Send`. `--jobs N` on `decomp_all` and
 `decompile-graph` therefore fans the loop out over **processes**, re-executing the
 `unlace` binary itself (`crates/unlace-cli/src/jobs.rs`) in a hidden worker
 mode. `--jobs 1` is the default and is the in-process loop above, unchanged; the
@@ -2040,7 +2040,7 @@ The pool is driver policy, and its contract is that it cannot be observed in the
 output. Work is planned longest-first into equal-work chunks and handed out
 dynamically, which is deliberately not output order; every target owns a slot
 index and results are filed positionally, so the merged document is identical to
-`--jobs 1` whatever order the workers finish in. On `decompile-all` that is
+`--jobs 1` whatever order the workers finish in. On `decomp_all` that is
 `--jobs 1 --option protoorder off`: the serial default decompiles callees first
 (chapter [04](04-calls-and-prototypes.md)) and a worker cannot see another
 worker's callees, so a pool never takes that order and says so on stderr before
@@ -2135,10 +2135,10 @@ checks, since it asks a different number of questions on every run.
 
 Across thirty-two binaries (seventeen projects at O0, O2 and
 O2-noinline, stripped and with DWARF, an ARM firmware ELF and two PEs) at
-`--jobs 2` and `--jobs 4`, `decompile-all` (text and `--json`) and `decompile-graph` are byte-identical to the serial run, with 788 of the 852 functions that synthesize renamed at
+`--jobs 2` and `--jobs 4`, `decomp_all` (text and `--json`) and `decompile-graph` are byte-identical to the serial run, with 788 of the 852 functions that synthesize renamed at
 `--jobs 4`, 93 decompiled again and none sent to the one-worker path; a third
 pass that forces every one of them to decompile again lands on the same
-documents. (On `decompile-all` the serial side of that comparison is
+documents. (On `decomp_all` the serial side of that comparison is
 `--option protoorder off`, above.) What a pool cannot repair is a header type
 it never touches: `dash` with DWARF still places one debug-info structure in
 one of two spots from one serial run to the next, since the type tree orders it
@@ -2339,7 +2339,7 @@ from the address width for a small size, and keys the name with `as` so a
 declaration that gives a name but no extent cannot have its name read as the end
 address. The CLI flag is `--define-function <start[-end][=name] | @file>`
 (`crates/unlace-cli/src/funcdecl.rs`), repeatable, honored by
-`decompile`, `decompile-all`, `functions`, `decompile-graph`,
+`decompile`, `decomp_all`, `functions`, `decompile-graph`,
 `disassemble`, `read` and `raw-pcode`.
 `end` is exclusive. The script surface emits the console command AFTER `read
 symbols` and BEFORE the load, and the in-process surfaces apply the declarations
@@ -2772,7 +2772,7 @@ which enumerates the inventory once for a whole batch of targets). An address
 that is itself an entry, or that no extent covers, has no answer. `unlace
 decompile` asks the console with `function containing <selector>` before
 installing the selection's symbol and reads the answer off the transcript; the
-in-process surfaces (`decompile --json`, `decompile-all`)
+in-process surfaces (`decompile --json`, `decomp_all`)
 ask about the targets their selection already resolved and deduplicated
 (`crates/unlace-cli/src/interior.rs (selections)`), and an unfiltered
 run, which selects inventory entries only, asks nothing. `decompile-graph` does
@@ -2781,7 +2781,7 @@ interior target. Each prints
 one `note:` per record on stderr naming the containing function and the offset,
 and the JSON record of such a target carries it as `interior_to`. The key exists only
 there, so `unlace decompile --json` of an entry stays byte-identical to its
-`decompile-all` record, and the exit status and the C are unchanged. A
+`decomp_all` record, and the exit status and the C are unchanged. A
 `--define-function` at the address registers an entry there before the
 question is asked, which is how a caller says the fragment is meant.
 

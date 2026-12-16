@@ -178,6 +178,9 @@ pub(crate) struct Args {
     pub(crate) jobs_objects: bool,
     /// `--project FILE`: the project file `decompile-all` stores its results in.
     pub(crate) project: Option<String>,
+    /// `--refresh`: decompile every selected function even when the project already
+    /// holds a row for it under this run's options key.
+    pub(crate) refresh: bool,
 }
 
 impl Args {
@@ -227,6 +230,7 @@ impl Args {
             jobs_synth: None,
             jobs_objects: false,
             project: None,
+            refresh: false,
         }
     }
 
@@ -1316,6 +1320,28 @@ fn options_key(
         hasher.update(d.as_bytes());
         hasher.update([1]);
     }
+    // Everything else that decides the text. The selection (`--functions`, `--addr`,
+    // `--jobs`) is deliberately absent: two runs that select different functions the
+    // same way share a key, which is what makes an incremental rerun and a
+    // single-function lookup land on the rows a whole-binary run wrote.
+    for part in [
+        args.mode,
+        if args.no_vars { "no-vars" } else { "vars" },
+        args.language_file.as_ref().map_or("", |f| f.name.as_str()),
+        args.slice.as_deref().unwrap_or(""),
+        args.target.as_deref().unwrap_or(""),
+        if args.raw_image { "raw" } else { "" },
+    ] {
+        hasher.update(part.as_bytes());
+        hasher.update([2]);
+    }
+    for rule in &args.rules {
+        hasher.update(rule.as_bytes());
+        hasher.update([3]);
+    }
+    if let Some(base) = args.base {
+        hasher.update(base.to_le_bytes());
+    }
     hasher.update(identity.sha256.as_bytes());
     hasher.finalize().iter().fold(String::new(), |mut s, b| {
         let _ = write!(s, "{b:02x}");
@@ -1323,20 +1349,47 @@ fn options_key(
     })
 }
 
-/// Writes `funcs` into the project's `decompiled` table; `Ok(false)` when no
-/// `--project` was given.
-fn store_in_project(args: &Args, funcs: &[FuncResult]) -> Result<bool, String> {
+/// The project a `--project` run reads and writes, with the options key its rows
+/// live under; `Ok(None)` when no `--project` was given.
+pub(crate) fn project_slot(
+    args: &Args,
+) -> Result<Option<(unlace_project::Project, String)>, String> {
     let Some(path) = args.project.as_deref() else {
-        return Ok(false);
+        return Ok(None);
     };
     let identity = crate::project::binary_identity(&args.binary)?;
-    let mut project = unlace_project::Project::open(std::path::Path::new(path))
+    let project = unlace_project::Project::open(std::path::Path::new(path))
         .map_err(|e| format!("{path}: {e}"))?;
     project
         .check_binary(&identity)
         .map_err(|e| format!("{path}: {e}"))?;
     let directives = crate::project::directives_for(path, &args.binary)?;
     let key = options_key(args, &directives, &identity);
+    Ok(Some((project, key)))
+}
+
+/// The addresses this run need not decompile again: already stored under the same
+/// options key, so a rerun over a binary whose project is warm only pays for what
+/// is missing. `--refresh` decompiles everything regardless.
+fn already_stored(args: &Args) -> Result<Vec<u64>, String> {
+    if args.refresh || args.project.is_none() {
+        return Ok(Vec::new());
+    }
+    let Some((project, key)) = project_slot(args)? else {
+        return Ok(Vec::new());
+    };
+    project
+        .functions_done(&key)
+        .map_err(|e| format!("{}: {e}", args.project.as_deref().unwrap_or_default()))
+}
+
+/// Writes `funcs` into the project's `decompiled` table; `Ok(false)` when no
+/// `--project` was given.
+fn store_in_project(args: &Args, funcs: &[FuncResult]) -> Result<bool, String> {
+    let Some((mut project, key)) = project_slot(args)? else {
+        return Ok(false);
+    };
+    let path = args.project.as_deref().unwrap_or_default();
     let rows: Vec<unlace_project::DecompiledFunction> = funcs
         .iter()
         .map(|f| unlace_project::DecompiledFunction {
@@ -1564,7 +1617,29 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
     };
     let interior = crate::interior::selections(&prog, args, &targets);
     let declared = crate::funcdecl::Declared::of(&prog);
+    // `whole` is read off the SELECTED set, not what survives the incremental skip:
+    // the callee-first decision must not flip just because a previous run already
+    // filled part of the table.
     let whole = targets.len() == discovered && args.addrs.is_empty() && args.names.is_none();
+    let stored = already_stored(args)?;
+    let targets = if stored.is_empty() {
+        targets
+    } else {
+        let before = targets.len();
+        let kept: Vec<_> = targets
+            .into_iter()
+            .filter(|t| stored.binary_search(&t.addr.get_offset()).is_err())
+            .collect();
+        if kept.len() < before {
+            eprintln!(
+                "note: {} of {before} functions are already stored; decompiling {} (--refresh \
+                 redoes every one)",
+                before - kept.len(),
+                kept.len()
+            );
+        }
+        kept
+    };
     let (callee_first, explicit) = callee_first_decision(&prog, args, targets.len(), whole);
     // `--jobs N`: hand the targets to the worker pool and release the parent's
     // program (2.0 GB on an 18 MB PE) before the workers start — nothing below
@@ -3386,6 +3461,7 @@ pub(crate) fn parse_args_with_filters(
     let mut assertions: Vec<unlace_console::assertions::Directive> = Vec::new();
     let mut assert_strict = false;
     let mut project_file: Option<String> = None;
+    let mut refresh = false;
     let mut types: Vec<String> = Vec::new();
     let mut types_cpp: Option<String> = None;
     let mut mode: Option<String> = None;
@@ -3468,6 +3544,7 @@ pub(crate) fn parse_args_with_filters(
             }
             "--assert-strict" => assert_strict = true,
             "--project" => project_file = Some(take(argv, &mut i, "--project")?),
+            "--refresh" if cmd == "decompile-all" => refresh = true,
             "--types" => types.push(take(argv, &mut i, "--types")?),
             "--types-cpp" => types_cpp = Some(take(argv, &mut i, "--types-cpp")?),
             "--jobs" if jobs_flag => {
@@ -3863,6 +3940,7 @@ pub(crate) fn parse_args_with_filters(
         jobs_synth,
         jobs_objects,
         project: project_file.clone(),
+        refresh,
     };
     if args.apply_rust_signatures.is_some() {
         crate::rust_signatures::validate_application(&args)?;

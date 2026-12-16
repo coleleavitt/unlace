@@ -4,7 +4,7 @@ A ground-truth benchmark you build yourself, for judging a new pass or option by
 delta. It compiles programs and packages with gcc and clang at several `-O` levels and
 arches, keeps DWARF as the ground truth (prototypes, types, locals, struct layouts,
 line tables, call sites, inlined calls, `noreturn`), decompiles the stripped twin with
-`unlace decompile-all --json`, scores every function, and stores one SQLite row per
+`unlace decomp_all --json`, scores every function, and stores one SQLite row per
 (run, function, metric). An A/B of one option is two runs and a paired comparison.
 
 It complements the decbench campaign (`docs/decbench-loop.md`), not replaces it.
@@ -158,7 +158,7 @@ build, and the scorer reads whatever the sidecar holds.
 ## The scorecards (`score`, `ab`, `ingest`)
 
 `score` decompiles each stripped binary once:
-`unlace decompile-all <stripped> --json --max-fn-seconds N`, plus the run's
+`unlace decomp_all <stripped> --json --max-fn-seconds N`, plus the run's
 `--option` arms and `--arg`s. It then pairs records to the ground truth:
 
 - in an object, by `object_location` against the DWARF entry's symbol section;
@@ -213,7 +213,7 @@ answers "which setting of which pass was best on this metric" across all runs in
 database.
 
 **A reference decompiler.** `ingest --binary <corpus id> --json doc.json --tool ida --label ida-9.5`
-scores any document shaped like `decompile-all --json` as its own run. The minimum is
+scores any document shaped like `decomp_all --json` as its own run. The minimum is
 `functions[].{address, name, code}`; `variables`, `line_mappings`, `warnings`,
 `types` and `object_location` make more metrics apply. An exporter for IDA or
 Ghidra that writes that shape puts the reference in the same tables, and then

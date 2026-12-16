@@ -591,7 +591,7 @@ almost never holds the pair. A table of `INT n; RET` thunks holds every `INT
 34h-3Dh` back to back but no pair, because each `RET` byte reads as a register
 ModR/M. A language without `fpuEmu` ignores the option, and so does a
 bytechunk or raw image under `auto`. On the deark-unpacked `DAZZLE.EXE`
-(Turbo C, issue #1288) the evidence holds, and `decompile-all` changes 18
+(Turbo C, issue #1288) the evidence holds, and `decomp_all` changes 18
 functions. All 75 calls through `swi(0x34)`..`swi(0x3d)` become float
 arithmetic. The last three bad-instruction warnings go away and
 `funcboundflow` truncations go from 10 to 7. Two phantom functions that IDA
@@ -1063,7 +1063,7 @@ the decode stops at the budget rather than running to the end of the reachable
 body; a function of 1.8 million instructions truncates in seconds instead of
 exhausting memory. The truncated function carries a warning header naming the
 budget and the option that raises it. The CLI's decompiling surfaces (`unlace
-decompile`, `decompile-all`, `decompile-graph`) choose the
+decompile`, `decomp_all`, `decompile-graph`) choose the
 truncating policy (DIV-120) so an oversized function yields the body unlace did
 decode; the engine default is still upstream's throw.
 
@@ -1573,7 +1573,7 @@ test that `decompile_drive.rs (ArchFlowEnv::is_tail_call_table)` hands
   `flow.rs (FlowInfo::new_address)` makes): following the table can only end
   in `halt_missing()`, so the jump is a tail call and keeps the arguments the
   caller sets, `ext(a0 + 1); // tail-call`;
-- the destination is a function a callee-first `decompile-all` decompiled
+- the destination is a function a callee-first `decomp_all` decompiled
   earlier and filed (`gottailcall.rs (callable)`).
 
 After each function of a callee-first run, `gottailcall.rs (record)`
@@ -1793,7 +1793,7 @@ keeps the `sub rsp,8; call f; add rsp,8; jmp g` alignment shape gcc emits at
 its first word through the stack pointer is symmetric, because its pop reads only
 the first word back. One-directional: the rule can only decline a recovery
 `tailcallframe` would have made, never introduce one. Byte-identical on both
-parity corpora and across 803 `decompile-all` runs of the decbench corpus.
+parity corpora and across 803 `decomp_all` runs of the decbench corpus.
 
 **(unlace) Fall-through function bound — `option funcboundflow`, default on
 (DIV-67), `crates/unlace-lift/src/p2_lift/funcboundflow.rs
@@ -2795,7 +2795,7 @@ error instead, as in the main drive; within a drive, one spent while the rest
 of the flow finishes does not replace the panic. An error the sub-decompilation
 returns still demotes that one table, as upstream's `LowlevelError` does.
 Demoting on a panic too printed the panic but left the function with C, its
-table dropped and no error, so a `decompile-all` record could not tell a
+table dropped and no error, so a `decomp_all` record could not tell a
 function whose recovery crashed from one with an ordinary unrecoverable table.
 For tests,
 `UNLACE_JUMPTABLE_FAULT=<entry>` (`jumptablefault.rs (check)`) panics the
@@ -6783,7 +6783,7 @@ edge (`FlowInfo::eh_records_seen`); later calls to the same pad stay plain
 calls. That keeps the cost down (one extra block per pad, not per call), and
 the printer shows those calls inside the same `try`. Under `itaniumeh catch`
 only pads with a catch clause get an edge, so cleanup pads stay hidden. On
-`/usr/bin/patchelf` (252 KB, g++, decompile-all, user-mode instruction count
+`/usr/bin/patchelf` (252 KB, g++, decomp_all, user-mode instruction count
 on one P-core) `off` takes 102.87 G instructions, `catch` 103.35 G (+0.5%) and
 `on` 128.95 G (+25%). The aggressive preset uses `catch`.
 

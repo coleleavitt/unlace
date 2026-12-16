@@ -244,7 +244,7 @@ The same input gives the same output, byte for byte, whatever the process, its h
   order-insensitive can carry `// determinism:allow: <why>` on its line or the line above.
 - **The run** (`--run UNLACE`, the parity gates job): decompiles a small fixed corpus of in-repo
   binaries (ELF on x86-64, i386, AArch64, ARM, RISC-V and MIPS, Mach-O, PE, a kernel module and a Go
-  binary; `CORPUS` in the script) with `decompile-all --json` twice in fresh processes, and once
+  binary; `CORPUS` in the script) with `decomp_all --json` twice in fresh processes, and once
   under `--jobs 1` and once under `--jobs 4` (both with `--option protoorder off`, the pool's
   serial equivalent; see docs/cli.md), and fails on any byte difference, printing the first lines
   that differ. `--corpus FILE...` runs other binaries.

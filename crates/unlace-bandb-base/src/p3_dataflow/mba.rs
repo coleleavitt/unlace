@@ -435,7 +435,10 @@ fn synth_memo(tt: u64, vars: &[usize], memo: &mut Memo) -> Bool {
     }
     let mut best: Option<Expr> = None;
     let mut offer = |cand: Expr| {
-        if best.as_ref().is_none_or(|b| cand.ops(u64::MAX) < b.ops(u64::MAX)) {
+        if best
+            .as_ref()
+            .is_none_or(|b| cand.ops(u64::MAX) < b.ops(u64::MAX))
+        {
             best = Some(cand);
         }
     };
@@ -746,7 +749,11 @@ pub(crate) fn simplify(f: &Expr, n: usize, mask: u64) -> Expr {
             .map(|i| (Expr::Leaf(i), b[1 << i])),
     );
     let cand = sum(terms, k, mask);
-    if cand.ops(mask) < full.ops(mask) { cand } else { full }
+    if cand.ops(mask) < full.ops(mask) {
+        cand
+    } else {
+        full
+    }
 }
 
 /// [`simplify`] for a linear MBA over more than [`MAX_LEAVES`] leaves (the
@@ -1210,7 +1217,8 @@ fn rewrite(
             None => return (None, shared),
         }
     };
-    if simple.ops(mask) >= expr.ops(mask).saturating_sub(col.shared_ops) || !agree(&expr, &simple, n, mask)
+    if simple.ops(mask) >= expr.ops(mask).saturating_sub(col.shared_ops)
+        || !agree(&expr, &simple, n, mask)
     {
         return (None, shared);
     }
@@ -1544,10 +1552,14 @@ pub(crate) fn nonlinear_simplify(f: &Expr, n: usize, bits: u32, budget: usize) -
         ));
     }
     cands.sort_by_key(|c| c.ops(mask));
-    cands.into_iter().filter(|c| c.ops(mask) < budget).find(|c| {
-        agree(f, c, n, mask)
-            && (prove_equal(f, c, n, bits) == Some(true) || enum_equal(f, c, n, bits) == Some(true))
-    })
+    cands
+        .into_iter()
+        .filter(|c| c.ops(mask) < budget)
+        .find(|c| {
+            agree(f, c, n, mask)
+                && (prove_equal(f, c, n, bits) == Some(true)
+                    || enum_equal(f, c, n, bits) == Some(true))
+        })
 }
 
 /// The nonlinear path: the tree under `op` collected again with arithmetic

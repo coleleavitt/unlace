@@ -35,8 +35,15 @@ impl Fx {
         ));
         m.insert_space(Rc::clone(&ram)).unwrap();
         let entry = Address::new(Rc::clone(&ram), 0x1000);
-        let fd = Funcdata::new("f", "f", Rc::new(ArchContext::new(m)), entry, 0x1000_0000, 0x40)
-            .unwrap();
+        let fd = Funcdata::new(
+            "f",
+            "f",
+            Rc::new(ArchContext::new(m)),
+            entry,
+            0x1000_0000,
+            0x40,
+        )
+        .unwrap();
         Fx {
             fd,
             at: Address::new(ram, 0x1004),
@@ -151,7 +158,10 @@ fn a_rotate_anded_with_a_variable_stays_a_rotate() {
     let y = fx.fd.set_input_varnode(y).unwrap();
     fx.emit(bl, OpCode::CPUI_INT_AND, &[out, y], 4);
     assert_eq!(RuleBitIdioms::new("g").rotate_to_swap(op, &mut fx.fd), 0);
-    assert_eq!(fx.fd.obank().get(op).unwrap().code(), OpCode::CPUI_CALLOTHER);
+    assert_eq!(
+        fx.fd.obank().get(op).unwrap().code(),
+        OpCode::CPUI_CALLOTHER
+    );
 }
 
 #[test]

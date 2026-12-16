@@ -148,7 +148,8 @@ crate::unlace_func_state!(State, keep_across_clear: false);
 
 /// Did installing a call mechanism fail, so the pipeline must stop?
 fn failed(data: &crate::funcdata::Funcdata) -> bool {
-    data.unlace_state::<State>().failure.is_some()
+    data.unlace_state_if_any::<State>()
+        .is_some_and(|s| s.failure.is_some())
 }
 
 /// Changing a call's return mechanism requires rebuilding its pre-SSA effects.

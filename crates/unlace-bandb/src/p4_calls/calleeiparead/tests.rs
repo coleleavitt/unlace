@@ -168,3 +168,12 @@ fn a_read_before_the_call_is_not_across_it() {
     let c = call(&mut fd, bl);
     assert!(!reads_rdx(&fd, c));
 }
+
+#[test]
+fn a_following_call_through_the_register_reads_it() {
+    let mut fd = build_fd();
+    let bl = block(&mut fd);
+    let c = call(&mut fd, bl);
+    op(&mut fd, bl, OpCode::CPUI_CALLIND, None, &[RDX]);
+    assert!(reads_rdx(&fd, c));
+}

@@ -1552,6 +1552,12 @@ impl Funcdata {
         self.unlace_states.get::<S>()
     }
 
+    /// [`Self::unlace_state`] only when the pass has created it.
+    #[inline]
+    pub fn unlace_state_if_any<S: crate::funcstate::FuncState>(&self) -> Option<&S> {
+        self.unlace_states.try_get::<S>()
+    }
+
     /// A unlace pass's per-function state for writing ([`crate::funcstate`]).
     #[inline]
     pub fn unlace_state_mut<S: crate::funcstate::FuncState>(&mut self) -> &mut S {

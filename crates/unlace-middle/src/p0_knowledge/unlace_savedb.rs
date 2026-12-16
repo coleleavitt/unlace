@@ -103,8 +103,7 @@ pub fn register_ids(registry: &mut unlace_base::marshal::IdRegistry) {
         &ATTRIB_TYPELOCK,
         &ATTRIB_VOLATILE,
     ] {
-        if registry.find_attribute(a.get_name(), 0)
-            == unlace_base::marshal::ATTRIB_UNKNOWN.get_id()
+        if registry.find_attribute(a.get_name(), 0) == unlace_base::marshal::ATTRIB_UNKNOWN.get_id()
         {
             registry.register_attribute(a);
         }

@@ -25,7 +25,9 @@ impl Fx {
         let manager = Rc::clone(&original.get_arch().manage);
         drop(original);
         let mut context = ArchContext::new_shared(manager);
-        context.unlace_options.set(crate::vaargaapcs::VaArgAapcs::On);
+        context
+            .unlace_options
+            .set(crate::vaargaapcs::VaArgAapcs::On);
         context.aapcs64_va_list = true;
         let mut fd = Funcdata::new("f", "f", Rc::new(context), entry, 0x1000_0000, 0x40).unwrap();
         let sp = make_sp_in(&mut fd);
@@ -76,7 +78,11 @@ fn an_unrelated_stack_word_does_not_end_the_search() {
     let junk = fx.fd.new_varnode(8, &reg_addr(&fx.fd, 0x60), None);
     let junk = fx.fd.set_input_varnode(junk).unwrap();
     fx.store(0u64.wrapping_sub(0x10), 8, junk);
-    for (field, off) in [(0, 0x40), (8, SAVE.wrapping_add(192)), (16, SAVE.wrapping_add(128))] {
+    for (field, off) in [
+        (0, 0x40),
+        (8, SAVE.wrapping_add(192)),
+        (16, SAVE.wrapping_add(128)),
+    ] {
         let p = fx.stack_ptr(off);
         fx.store(LIST.wrapping_add(field), 8, p);
     }

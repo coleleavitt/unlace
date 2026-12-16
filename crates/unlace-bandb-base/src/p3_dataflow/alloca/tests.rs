@@ -24,7 +24,10 @@ fn only_a_realignment_within_the_stack_alignment_is_dropped() {
     assert!(realigns_nothing(-8, 7));
     assert!(!realigns_nothing(-32, 31), "an over-aligned buffer moves");
     assert!(!realigns_nothing(-64, 63));
-    assert!(!realigns_nothing(-16, 16), "an addend of the full alignment moves");
+    assert!(
+        !realigns_nothing(-16, 16),
+        "an addend of the full alignment moves"
+    );
     assert!(!realigns_nothing(-16, 0x3f));
     assert!(!realigns_nothing(-12, 3));
 }

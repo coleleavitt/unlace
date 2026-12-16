@@ -3334,8 +3334,29 @@ impl Ledger {
     /// Replace what the function entered at `me` said about every object.
     #[doc(hidden)]
     pub fn file(&mut self, me: u64, said: BTreeMap<Obj, GlobalVerdict>) {
-        for per in self.verdicts.values_mut() {
-            per.remove(&me);
+        // An object this function no longer speaks of is decided again without it.
+        let dropped: Vec<Obj> = self
+            .verdicts
+            .iter_mut()
+            .filter_map(|(g, per)| per.remove(&me).is_some().then_some(*g))
+            .filter(|g| !said.contains_key(g))
+            .collect();
+        for g in dropped {
+            let settled = self
+                .verdicts
+                .get(&g)
+                .and_then(|per| decide_object(g, per).settled);
+            if self.settled.get(&g) != settled.as_ref() {
+                let signs = Rc::make_mut(&mut self.settled);
+                match settled {
+                    Some(s) => {
+                        signs.insert(g, s);
+                    }
+                    None => {
+                        signs.remove(&g);
+                    }
+                }
+            }
         }
         for (g, v) in said {
             let per = self.verdicts.entry(g).or_default();

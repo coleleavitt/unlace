@@ -280,9 +280,15 @@ fn only_an_indexed_slot_name_is_structural() {
 fn a_string_overlapping_a_typed_object_anywhere_is_suppressed() {
     let spans = super::merge_spans([(0x100, 0x140), (0x13c, 0x150), (0x200, 0x210)].into_iter());
     assert_eq!(spans, [(0x100, 0x150), (0x200, 0x210)]);
-    assert!(super::overlaps_span(&spans, 0xf0, 0x108), "starts before, runs into it");
+    assert!(
+        super::overlaps_span(&spans, 0xf0, 0x108),
+        "starts before, runs into it"
+    );
     assert!(super::overlaps_span(&spans, 0x120, 0x128));
-    assert!(!super::overlaps_span(&spans, 0x150, 0x160), "starts where it ends");
+    assert!(
+        !super::overlaps_span(&spans, 0x150, 0x160),
+        "starts where it ends"
+    );
     assert!(!super::overlaps_span(&spans, 0xf0, 0x100));
     let high = super::merge_spans([(u64::MAX - 4, (u64::MAX - 4).saturating_add(16))].into_iter());
     assert!(super::overlaps_span(&high, u64::MAX - 1, u64::MAX));
@@ -304,7 +310,11 @@ fn a_typed_global_replaces_the_untyped_data_symbol_at_its_address() {
     let typed = std::collections::BTreeSet::from([0x100]);
     super::drop_untyped_data_symbols(&mut symbols, &typed);
     assert_eq!(symbols.len(), 2);
-    assert!(symbols.iter().all(|s| s.kind == SymKind::Function || s.addr == 0x200));
+    assert!(
+        symbols
+            .iter()
+            .all(|s| s.kind == SymKind::Function || s.addr == 0x200)
+    );
 }
 
 #[test]
@@ -325,8 +335,14 @@ fn the_save_state_registry_knows_the_symbol_database_elements() {
     for (name, id) in [
         ("db", unlace_decomp::unlace_savedb::ELEM_DB.get_id()),
         ("scope", unlace_decomp::remote_provider::ELEM_SCOPE.get_id()),
-        ("symbollist", unlace_decomp::remote_provider::ELEM_SYMBOLLIST.get_id()),
-        ("mapsym", unlace_decomp::remote_provider::ELEM_MAPSYM.get_id()),
+        (
+            "symbollist",
+            unlace_decomp::remote_provider::ELEM_SYMBOLLIST.get_id(),
+        ),
+        (
+            "mapsym",
+            unlace_decomp::remote_provider::ELEM_MAPSYM.get_id(),
+        ),
     ] {
         assert_eq!(registry.find_element(name, 0), id, "<{name}>");
     }

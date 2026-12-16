@@ -245,12 +245,26 @@ fn raw_sends(fd: &Funcdata, space: &Rc<AddrSpace>, out: &mut Vec<(uintb, &'stati
         if protocol == IPPROTO_RAW || sets_hdrincl(fd, sock) {
             out.push((start, "iphdr"));
             let carried = stored_byte(fd, space, start + PROTOCOL).unwrap_or(protocol);
-            if let Some(l4) = transport(carried) {
-                out.push((space.wrap_offset(start + IP_HEADER), l4));
+            if let (Some(l4), Some(at)) = (
+                transport(carried),
+                transport_offset(stored_byte(fd, space, start)),
+            ) {
+                out.push((space.wrap_offset(start + at), l4));
             }
         } else if let Some(l4) = transport(protocol) {
             out.push((start, l4));
         }
+    }
+}
+
+/// Where the transport header starts after an IPv4 header whose first byte is
+/// `first` (version and IHL): `IHL * 4`, past any options, and 20 when the byte
+/// is unknown; `None` for a first byte that is no IPv4 header's.
+fn transport_offset(first: Option<uintb>) -> Option<uintb> {
+    match first {
+        None => Some(IP_HEADER),
+        Some(b) if b >> 4 == 4 && b & 0xf >= 5 => Some(4 * (b & 0xf)),
+        Some(_) => None,
     }
 }
 
@@ -368,5 +382,18 @@ pub fn lock(lm: &mut ScopeLocal, space: &Rc<AddrSpace>, starts: &[uintb]) {
         if is_header {
             lm.set_attribute(symbol, crate::varnode::varnode_flags::typelock);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::transport_offset;
+
+    #[test]
+    fn the_transport_header_follows_the_ip_options() {
+        assert_eq!(transport_offset(Some(0x45)), Some(20));
+        assert_eq!(transport_offset(Some(0x46)), Some(24));
+        assert_eq!(transport_offset(None), Some(20));
+        assert_eq!(transport_offset(Some(0x60)), None);
     }
 }

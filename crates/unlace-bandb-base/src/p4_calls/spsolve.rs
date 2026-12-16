@@ -983,10 +983,11 @@ fn stated(data: &Funcdata, i: int4) -> bool {
     let entry = fc.get_entry_address();
     let declared = !entry.is_invalid() && data.get_arch().query_function_extra_pop(entry).is_some();
     declared
-        || data
-            .obank()
-            .get(fc.get_op())
-            .is_some_and(|o| data.get_override().find_proto_override(o.get_addr()).is_some())
+        || data.obank().get(fc.get_op()).is_some_and(|o| {
+            data.get_override()
+                .find_proto_override(o.get_addr())
+                .is_some()
+        })
 }
 
 /// Is `op` an indirect call whose target a user-defined p-code operation of
@@ -1285,7 +1286,8 @@ fn solve_calls(
         // read that the system pins are still recorded.
         let writeback = stack_writeback(data, &tracker.var_of, &tracker.vars, &solved);
         trace_note(data, "consistent with every call at zero: nothing to solve");
-        return (!writeback.is_empty()).then(|| (vec![Verdict::Keep; data.num_calls() as usize], writeback));
+        return (!writeback.is_empty())
+            .then(|| (vec![Verdict::Keep; data.num_calls() as usize], writeback));
     }
     tracker.vars.clear();
     tracker.var_of.clear();

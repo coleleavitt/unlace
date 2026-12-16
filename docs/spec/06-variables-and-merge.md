@@ -2625,7 +2625,9 @@ names. Two triggers mark a buffer: every store to its first byte is the constant
 `0x45` (version 4, IHL 5), or it is the buffer of a `sendto` on a
 `socket(AF_INET, SOCK_RAW, protocol)` the same function created, when the program
 supplies the IP header (`IPPROTO_RAW`, or `setsockopt(fd, IPPROTO_IP,
-IP_HDRINCL, ...)`). A raw socket of a transport protocol without `IP_HDRINCL`
+IP_HDRINCL, ...)`); there the transport record starts `IHL * 4` bytes on when the
+header's first byte is a constant with options (IHL above 5), and none is declared
+when that byte is no IPv4 header's. A raw socket of a transport protocol without `IP_HDRINCL`
 carries the transport header at the buffer's start, and the kernel builds the IP
 header itself, so only the transport record is declared. The records are the
 layouts `crates/unlace-analysis/src/analyzers/protos/libctypes/glibc.rs` publishes,

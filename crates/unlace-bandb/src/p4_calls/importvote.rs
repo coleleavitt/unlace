@@ -348,7 +348,12 @@ mod tests {
         };
         let at = Address::new(Rc::clone(&reg), 0);
         let mut zero = Emit::default();
-        zero.dump(&at, OpCode::CPUI_INT_XOR, Some(&eax), &[eax.clone(), eax.clone()]);
+        zero.dump(
+            &at,
+            OpCode::CPUI_INT_XOR,
+            Some(&eax),
+            &[eax.clone(), eax.clone()],
+        );
         assert!(zero.reads.is_empty());
         let mut mix = Emit::default();
         mix.dump(&at, OpCode::CPUI_INT_XOR, Some(&eax), &[eax.clone(), ecx]);

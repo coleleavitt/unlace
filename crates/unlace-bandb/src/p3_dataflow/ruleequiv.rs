@@ -516,7 +516,12 @@ mod tests {
 
     #[test]
     fn an_assignment_count_past_u64_is_inconclusive_at_any_budget() {
-        let r = rule("add_comm", 2, bin(BinOp::Add, v(0), v(1)), bin(BinOp::Add, v(1), v(0)));
+        let r = rule(
+            "add_comm",
+            2,
+            bin(BinOp::Add, v(0), v(1)),
+            bin(BinOp::Add, v(1), v(0)),
+        );
         assert!(matches!(
             verify_rule(&r, 63..=63, u64::MAX),
             Outcome::Inconclusive { .. }

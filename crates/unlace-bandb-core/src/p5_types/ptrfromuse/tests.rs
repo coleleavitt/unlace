@@ -96,3 +96,29 @@ fn candidate_is_stable_across_calls() {
     let f = factory();
     assert!(Rc::ptr_eq(&byte_ptr(&f), &byte_ptr(&f)));
 }
+
+/// `i * 24 + 8` is a subscript with a field offset; `i * 8 + 0x601040` adds a
+/// global's address, which is the base, not an offset.
+#[test]
+fn only_a_field_offset_inside_one_element_is_looked_through() {
+    use crate::funcdata_spacebase::spacebase_fixtures::{build_fd, reg_addr};
+    use unlace_num::opcodes::OpCode;
+    let mut fd = build_fd();
+    let i = fd.new_varnode(8, &reg_addr(&fd, 0x40), None);
+    let i = fd.set_input_varnode(i).unwrap();
+    let mut emit = |fd: &mut Funcdata, code: OpCode, a: VarnodeId, b: VarnodeId| {
+        let op = fd.new_op(2, reg_addr(fd, 0x1004));
+        fd.op_set_opcode_code(op, code);
+        fd.op_set_input(op, a, 0).unwrap();
+        fd.op_set_input(op, b, 1).unwrap();
+        fd.new_unique_out(8, op).unwrap()
+    };
+    let k = fd.new_constant(8, 24);
+    let scaled = emit(&mut fd, OpCode::CPUI_INT_MULT, i, k);
+    let field = fd.new_constant(8, 8);
+    let member = emit(&mut fd, OpCode::CPUI_INT_ADD, scaled, field);
+    assert!(is_scaled_index(&fd, member));
+    let table = fd.new_constant(8, 0x60_1040);
+    let global = emit(&mut fd, OpCode::CPUI_INT_ADD, scaled, table);
+    assert!(!is_scaled_index(&fd, global));
+}

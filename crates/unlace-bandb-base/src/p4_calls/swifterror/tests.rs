@@ -91,7 +91,13 @@ impl Fx {
 
     fn at(&self, off: u64) -> Address {
         Address::new(
-            Rc::clone(self.fd.get_arch().manage().get_space_by_name("ram").unwrap()),
+            Rc::clone(
+                self.fd
+                    .get_arch()
+                    .manage()
+                    .get_space_by_name("ram")
+                    .unwrap(),
+            ),
             off,
         )
     }

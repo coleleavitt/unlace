@@ -44,18 +44,27 @@ fn element_size(data: &Funcdata, p: VarnodeId) -> Option<u64> {
 /// Is `p` the address of a structure field that is not an array? An offset
 /// added to it selects another field, not an element.
 fn scalar_field(data: &Funcdata, p: VarnodeId) -> bool {
-    use crate::dtype::type_metatype::{TYPE_ARRAY, TYPE_STRUCT};
-    let Some(d) = data
-        .vbank()
-        .get(p)
-        .and_then(|v| v.get_def())
-        .and_then(|d| data.obank().get(d))
-    else {
-        return false;
+    use crate::dtype::type_metatype::{TYPE_ARRAY, TYPE_STRUCT, TYPE_UNION};
+    // The field address may reach `p` through copies and casts.
+    let mut p = p;
+    let d = loop {
+        let Some(d) = data
+            .vbank()
+            .get(p)
+            .and_then(|v| v.get_def())
+            .and_then(|d| data.obank().get(d))
+        else {
+            return false;
+        };
+        match d.code() {
+            OpCode::CPUI_COPY | OpCode::CPUI_CAST => match d.get_in(0) {
+                Some(src) if src != p => p = src,
+                _ => return false,
+            },
+            OpCode::CPUI_PTRSUB => break d,
+            _ => return false,
+        }
     };
-    if d.code() != OpCode::CPUI_PTRSUB {
-        return false;
-    }
     let (Some(base), Some(off)) = (
         d.get_in(0).and_then(|b| data.vbank().get(b)),
         d.get_in(1).and_then(|o| data.vbank().get(o)),
@@ -65,10 +74,14 @@ fn scalar_field(data: &Funcdata, p: VarnodeId) -> bool {
     let Some(record) = base
         .get_type()
         .get_ptr_to()
-        .filter(|t| t.get_metatype() == TYPE_STRUCT)
+        .filter(|t| matches!(t.get_metatype(), TYPE_STRUCT | TYPE_UNION))
     else {
         return false;
     };
+    // A union member is another view of the same bytes, never an element run.
+    if record.get_metatype() == TYPE_UNION {
+        return true;
+    }
     match record.get_sub_type(off.get_offset() as i64) {
         Ok((Some(field), _)) => field.get_metatype() != TYPE_ARRAY,
         _ => true,
@@ -85,6 +98,16 @@ fn divide(c: u64, size: int4, k: u64) -> Option<u64> {
     let bits = 8 * size.clamp(1, 8) as u32;
     let signed = ((c << (64 - bits)) as i64) >> (64 - bits);
     (signed % k as i64 == 0).then(|| ((signed / k as i64) as u64) & crate::regioneval::mask(size))
+}
+
+/// Can the compare `code` against the `size`-byte constant `c` be rescaled with
+/// [`divide`]'s signed quotient? A signed compare can; an unsigned compare or an
+/// equality only while `c`'s sign bit is clear, where its signed and unsigned
+/// readings agree (`0x80000000 / 4` is not `0xe0000000` unsigned).
+fn compare_bound_rescales(code: OpCode, c: u64, size: int4) -> bool {
+    let signed = matches!(code, OpCode::CPUI_INT_SLESS | OpCode::CPUI_INT_SLESSEQUAL);
+    let sign_bit = 1u64 << (8 * size.clamp(1, 8) as u32 - 1);
+    signed || c & sign_bit == 0
 }
 
 /// What a reader of a web member does with it.
@@ -126,6 +149,9 @@ fn classify(data: &Funcdata, op: OpId, w: VarnodeId, k: u64) -> Option<Use> {
         | CPUI_INT_SLESS | CPUI_INT_SLESSEQUAL => {
             let slot = if o.get_in(0) == Some(w) { 1 } else { 0 };
             let (c, s) = constant(data, o.get_in(slot)?)?;
+            if !compare_bound_rescales(o.code(), c, s) {
+                return None;
+            }
             divide(c, s, k)?;
             Some(Use::Compare(op, slot))
         }
@@ -344,3 +370,28 @@ crate::unlace_flag!(
     unset: false,
     shipped: true
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unsigned_bound_with_its_sign_bit_set_is_not_rescaled() {
+        assert!(!compare_bound_rescales(
+            OpCode::CPUI_INT_LESS,
+            0x8000_0000,
+            4
+        ));
+        assert!(!compare_bound_rescales(
+            OpCode::CPUI_INT_EQUAL,
+            0x8000_0000,
+            4
+        ));
+        assert!(compare_bound_rescales(
+            OpCode::CPUI_INT_SLESS,
+            0xffff_fff0,
+            4
+        ));
+        assert!(compare_bound_rescales(OpCode::CPUI_INT_LESS, 0x40, 4));
+    }
+}

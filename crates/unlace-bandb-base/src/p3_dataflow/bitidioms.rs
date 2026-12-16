@@ -200,13 +200,7 @@ fn rotate_source(
 /// joined pair), whose bits are read at the rotate's position. A mask not yet
 /// folded to a constant counts when `pending` (a rotate not yet formed waits
 /// for the next pass) and not otherwise (a formed one stays a rotate).
-fn masked_to_one_half(
-    data: &Funcdata,
-    out: VarnodeId,
-    n: u64,
-    size: int4,
-    pending: bool,
-) -> bool {
+fn masked_to_one_half(data: &Funcdata, out: VarnodeId, n: u64, size: int4, pending: bool) -> bool {
     let full = if size >= 8 {
         u64::MAX
     } else {
@@ -902,15 +896,19 @@ fn match_bitscan(data: &Funcdata, head: BlockId) -> Option<BitScan> {
         .iter()
         .map(|x| 63 - x.leading_zeros() as u64)
         .collect();
-    let (index, counter, kind) = phis.iter().zip(&exits).enumerate().find_map(|(i, (p, e))| {
-        if *e == lowest {
-            Some((i, p.0, ScanKind::Trailing))
-        } else if *e == highest {
-            Some((i, p.0, ScanKind::Highest))
-        } else {
-            None
-        }
-    })?;
+    let (index, counter, kind) = phis
+        .iter()
+        .zip(&exits)
+        .enumerate()
+        .find_map(|(i, (p, e))| {
+            if *e == lowest {
+                Some((i, p.0, ScanKind::Trailing))
+            } else if *e == highest {
+                Some((i, p.0, ScanKind::Highest))
+            } else {
+                None
+            }
+        })?;
     // A loop that leaves on a zero source must leave the builtin's value for
     // zero; one that never leaves is guarded by a zero test before it (`bsf`).
     if let Some(Some(state)) = run(0)

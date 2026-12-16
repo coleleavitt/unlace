@@ -92,12 +92,14 @@ fn allocates(sel: &str) -> bool {
 /// or an uppercase letter (clang's ARC method-family rule, so `initialize` is
 /// not one), and the retain-style ones.
 fn returns_receiver(sel: &str) -> bool {
-    sel.strip_prefix("init")
-        .is_some_and(|rest| rest.chars().next().is_none_or(|c| c == ':' || c.is_ascii_uppercase()))
-        || matches!(
-            sel,
-            "self" | "retain" | "autorelease" | "copy" | "mutableCopy"
-        )
+    sel.strip_prefix("init").is_some_and(|rest| {
+        rest.chars()
+            .next()
+            .is_none_or(|c| c == ':' || c.is_ascii_uppercase())
+    }) || matches!(
+        sel,
+        "self" | "retain" | "autorelease" | "copy" | "mutableCopy"
+    )
 }
 
 impl ObjcClassTable {

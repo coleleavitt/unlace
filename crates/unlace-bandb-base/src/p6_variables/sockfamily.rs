@@ -86,6 +86,21 @@ fn family_record(family: uintb) -> Option<&'static str> {
 /// constant whose first two bytes agree, ignoring the INDIRECTs calls put there.
 fn family_stored(fd: &Funcdata, space: &Rc<AddrSpace>, start: uintb) -> Option<uintb> {
     let addr = Address::new(Rc::clone(space), start);
+    // A byte store into the family field (one of its two bytes rewritten) is a
+    // value no whole-field constant states.
+    for at in [start, space.wrap_offset(start + 1)] {
+        let byte = Address::new(Rc::clone(space), at);
+        let written = fd.vbank().iter_loc_size_addr(1, &byte).any(|vn| {
+            fd.vbank()
+                .get(vn)
+                .and_then(|v| v.get_def())
+                .and_then(|d| fd.obank().get(d))
+                .is_some_and(|op| op.code() != OpCode::CPUI_INDIRECT)
+        });
+        if written {
+            return None;
+        }
+    }
     let mut family = None;
     for size in [2, 4, 8] {
         for vn in fd.vbank().iter_loc_size_addr(size, &addr) {

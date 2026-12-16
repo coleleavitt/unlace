@@ -412,6 +412,10 @@ fn only_minus_one_at_the_width_is_a_free_multiply() {
     assert_eq!(neg(0xffff_ffff).ops(0xffff_ffff), 0);
     assert_eq!(neg(u64::MAX).ops(u64::MAX), 0);
     assert_eq!(neg(0xff).ops(0xff), 0);
-    assert_eq!(neg(0xff).ops(0xffff_ffff), 1, "x * 255 is a multiply at 32 bits");
+    assert_eq!(
+        neg(0xff).ops(0xffff_ffff),
+        1,
+        "x * 255 is a multiply at 32 bits"
+    );
     assert_eq!(neg(0xffff).ops(u64::MAX), 1);
 }

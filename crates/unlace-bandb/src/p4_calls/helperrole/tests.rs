@@ -42,7 +42,11 @@ impl Fx {
         let mut fd = Funcdata::new("f", "f", Rc::new(context), entry, 0x1000_0000, 0x40).unwrap();
         let root = fd.bblocks_root_pub();
         let block = fd.bblocks_mut().new_block_basic(root);
-        Fx { fd, block, pc: 0x1100 }
+        Fx {
+            fd,
+            block,
+            pc: 0x1100,
+        }
     }
 
     fn input(&mut self, off: u64) -> VarnodeId {

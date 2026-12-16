@@ -18,9 +18,15 @@ fn only_an_argument_register_hands_on_the_stack_arguments() {
     let mut known = BTreeMap::new();
     known.insert(sp, Val::Sp(0));
     known.insert(x19, Val::Sp(0));
-    assert!(!hands_on_arguments(&known, sp, &args), "a saved register is no evidence");
+    assert!(
+        !hands_on_arguments(&known, sp, &args),
+        "a saved register is no evidence"
+    );
     known.insert(x1, Val::Sp(16));
     assert!(hands_on_arguments(&known, sp, &args));
     known.insert(x1, Val::Sp(-16));
-    assert!(!hands_on_arguments(&known, sp, &args), "below the entry sp is the frame");
+    assert!(
+        !hands_on_arguments(&known, sp, &args),
+        "below the entry sp is the frame"
+    );
 }

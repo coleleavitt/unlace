@@ -318,9 +318,13 @@ fn global_read(data: &Funcdata, vn: VarnodeId) -> Option<(Address, int4)> {
 fn bitcopy_source(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
     let sub = data.vbank().get(vn)?.get_def()?;
     let so = data.obank().get(sub)?;
-    if so.code() != OpCode::CPUI_SUBPIECE
-        || crate::coreaction_infertypes::compute_byte_offset_for_composite_subpiece(data, sub)? != 0
-    {
+    // The truncation constant counts from the least significant byte on either
+    // endianness; a memory byte offset would be `in - out` on a big-endian target.
+    let low = so
+        .get_in(1)
+        .and_then(|c| data.vbank().get(c))
+        .is_some_and(|c| c.is_constant() && c.get_offset() == 0);
+    if so.code() != OpCode::CPUI_SUBPIECE || !low {
         return None;
     }
     let zdef = data.vbank().get(so.get_in(0)?)?.get_def()?;
@@ -1565,4 +1569,61 @@ pub fn spells(data: &Funcdata, c: VarnodeId) -> bool {
     }
     node.get_size() <= 8
         && (bits == format.get_encoding(f64::NAN) || bits == format.get_encoding(-f64::NAN))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use unlace_base::address::Address;
+    use unlace_base::space::{
+        AddrSpace, AddrSpaceManager, ConstantSpace, UniqueSpace, addrspace_flags, spacetype,
+    };
+
+    use super::*;
+    use crate::context::ArchContext;
+
+    /// `SUBPIECE(zext(src), 0)` on a big-endian target is still `src`'s bits.
+    #[test]
+    fn a_low_truncation_of_a_zero_extension_is_a_bit_copy_on_big_endian() {
+        let mut m = AddrSpaceManager::new();
+        m.insert_space(Rc::new(ConstantSpace::new())).unwrap();
+        m.insert_space(Rc::new(UniqueSpace::new(1, 0, true)))
+            .unwrap();
+        let reg = Rc::new(AddrSpace::new(
+            spacetype::IPTR_PROCESSOR,
+            "register",
+            true,
+            4,
+            1,
+            2,
+            addrspace_flags::hasphysical | addrspace_flags::big_endian,
+            1,
+            1,
+        ));
+        m.insert_space(Rc::clone(&reg)).unwrap();
+        let mut fd = Funcdata::new(
+            "f",
+            "f",
+            Rc::new(ArchContext::new(m)),
+            Address::new(Rc::clone(&reg), 0x1000),
+            0x1000,
+            0x40,
+        )
+        .unwrap();
+        let src = fd.new_varnode(8, &Address::new(Rc::clone(&reg), 0x10), None);
+        let src = fd.set_input_varnode(src).unwrap();
+        let pc = Address::new(Rc::clone(&reg), 0x1004);
+        let zext = fd.new_op(1, pc.clone());
+        fd.op_set_opcode_code(zext, OpCode::CPUI_INT_ZEXT);
+        fd.op_set_input(zext, src, 0).unwrap();
+        let wide = fd.new_unique_out(16, zext).unwrap();
+        let sub = fd.new_op(2, pc);
+        fd.op_set_opcode_code(sub, OpCode::CPUI_SUBPIECE);
+        fd.op_set_input(sub, wide, 0).unwrap();
+        let zero = fd.new_constant(4, 0);
+        fd.op_set_input(sub, zero, 1).unwrap();
+        let low = fd.new_unique_out(8, sub).unwrap();
+        assert_eq!(bitcopy_source(&fd, low), Some(src));
+    }
 }

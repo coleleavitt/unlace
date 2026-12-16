@@ -215,8 +215,8 @@ fn takes_argument(
     addr: &Address,
     size: int4,
 ) -> Evidence {
-    if let Some(e) = runtime_entry(fc.get_name())
-        .and_then(|rr| runtime_evidence(rr, &register_name(data, addr)))
+    if let Some(e) =
+        runtime_entry(fc.get_name()).and_then(|rr| runtime_evidence(rr, &register_name(data, addr)))
     {
         return e;
     }

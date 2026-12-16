@@ -102,7 +102,7 @@
       </output>
       <unaffected>
         <register name="sp"/>
-        <register name="ra"/>
+        <register name="ra.w2"/>
         <register name="fp"/>
         <register name="r5"/>
         <register name="r6"/>

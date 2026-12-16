@@ -297,6 +297,8 @@ IND: "@R"^rin is rsel=1 & ri & rin & rambk & irbk {
 :clr1 "0x101, 1" is hi3=6 & bm=1 & bd8=1 & b3=1 ; imm8=0x01 [ rambk = 0; globalset(inst_next, rambk); ] { psw = psw & ~2; }
 :clr1 "0x101, 3" is hi3=6 & bm=1 & bd8=1 & b3=3 ; imm8=0x01 [ irbk = irbk & 2; globalset(inst_next, irbk); ] { psw = psw & 0xf7; }
 :clr1 "0x101, 4" is hi3=6 & bm=1 & bd8=1 & b3=4 ; imm8=0x01 [ irbk = irbk & 1; globalset(inst_next, irbk); ] { psw = psw & 0xef; }
+# MOV #i8 to PSW loads RAMBK0 (bit 1) and IRBK0/1 (bits 3, 4) from the immediate
+:mov "#"imm8b, "0x101" is hi4=2 & l31=1 & d8=1 ; imm8=0x01 ; imm8b [ rambk = (imm8b >> 1) & 1; irbk = (imm8b >> 3) & 3; globalset(inst_next, rambk); globalset(inst_next, irbk); ] { psw = imm8b; }
 
 # ACC:C is the 16-bit multiplicand/dividend, B the 8-bit multiplier/divisor
 :mul is opc=0x30 {

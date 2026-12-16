@@ -369,7 +369,7 @@ macro cmpw(d, s) { local a:2 = d; local b:2 = s; CY = a < b; Z = a == b; AC = (a
 :CLR1 "CY" is o0_7=0x21 { CY = 0; }
 :NOT1 "CY" is o0_7=0x1 { CY = CY ^ 1; }
 :CALL cabs is o0_7=0x9a ; cabs { local r:2 = inst_next; push16(r); call cabs; }
-:CALLF callf is o7_7=0x0 & o0_3=0xc & callf { local r:2 = inst_next; push16(r); call callf; }
+:CALLF callf is (o7_7=0x0 & o0_3=0xc) ... & callf { local r:2 = inst_next; push16(r); call callf; }
 :CALLT callt is o6_7=0x3 & o0_0=0x1 & callt { local t:2 = callt; local r:2 = inst_next; push16(r); call [t]; }
 :BRK is o0_7=0xbf { local p:1 = 0; getpsw(p); push8(p); local r:2 = inst_next; push16(r); IE = 0; local t:2 = *[ram]:2 0x3e:2; call [t]; }
 :RET is o0_7=0xaf { local t:2 = 0; pop16(t); return [t]; }

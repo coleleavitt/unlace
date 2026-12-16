@@ -853,7 +853,7 @@ for sfx, w, k, ops in [("d", 8, "", (0x1a, 0x1b, 0x1c, 0x1d)), ("e", 4, "s", (0x
     for mn, lo, dst, conv in [(f"cf{sfx}br", fx[4], "b_rlE", "{d} = trunc(t);"), (f"cg{sfx}br", fx[5], "b_rE", "{d} = trunc(t);"),
                               (f"clf{sfx}br", fx[6], "b_rlE", "local u:8 = trunc(t); {d} = u:4;"), (f"clg{sfx}br", fx[7], "b_rE", "local u:9 = trunc(t); {d} = u:8;")]:
         for mc, rnd in RND:
-            Q(f"{mn} {dst},{mc[1:] or 'b_nC'},{fs}", f"b_op16=0xb3{lo:02x} & {dst} & b_nC{mc} & {fs}", rnd.format(w=w, s=fs) + " ccFloat(t); " + conv.format(d=dst))
+            Q(f"{mn} {dst},{mc[1:] or 'b_nC'},{fs}", f"b_op16=0xb3{lo:02x} & {dst} & b_nC{mc} & {fs}", rnd.format(w=w, s=fs) + f" ccFloat({fs}); " + conv.format(d=dst))
     for mc, rnd in [("=5", "{d} = round_toward_zero({s});"), ("=6", "{d} = ceil({s});"), ("=7", "{d} = floor({s});"), ("", "{d} = round({s});")]:
         Q(f"fi{sfx}br {fd},{mc[1:] or 'b_nC'},{fs}", f"b_op16=0xb3{fx[8]:02x} & {fd} & b_nC{mc} & {fs}", rnd.format(d=fd, s=fs))
 Q("lcdfr b_fE,b_fF", "b_op16=0xb373 & b_fE & b_fF", "b_fE = f- b_fF;")

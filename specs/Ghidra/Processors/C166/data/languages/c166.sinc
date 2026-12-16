@@ -243,6 +243,12 @@ attach variables [ rwi ] [ r0 r1 r2 r3 ];
 DataImmW: "#"^data16  is data16 { export *[const]:2 data16; }
 DataImmB: "#"^data16  is data16 { export *[const]:1 data16; }
 
+# The address-extension window an operand is in: 0 none (DPP paging), 1 EXTP (page in ExtpValue),
+# 2 EXTS (segment in ExtsValue). The c166 address fixups in c166.cspec select on it.
+ExtMode: is ExtsEn=1 { export 2:1; }
+ExtMode: is ExtpEn=1 & ExtsEn=0 { export 1:1; }
+ExtMode: is ExtpEn=0 & ExtsEn=0 { export 0:1; }
+
 # r0 (stack pointer) - direct access (rwi & rwi=0: define first, then constrain)
 IndexImmW: [rwi] is rwi & rwi=0 & idx_imm=1 & idx_mode=0 { export *:2 rwi; }
 IndexImmW: [rwi^"+"] is rwi & rwi=0 & idx_imm=1 & idx_mode=1 { local addr:2 = rwi; rwi = rwi + 2; export *:2 addr; }
@@ -339,11 +345,6 @@ ExtCountDec: is Counter=1 [ TmpR=ExtrEn; TmpP=ExtpEn; TmpS=ExtsEn; Counter=0; Ex
 	ExtrEn=TmpR; ExtpEn=TmpP; ExtsEn=TmpS; ] { local NOP:1 = 0; }
 ExtCountDec: is Counter!=0 & Counter!=1 [ Counter = Counter - 1; globalset(inst_start, Counter);] { local NOP:1 = 0; }
 
-# The address-extension window an operand is in: 0 none (DPP paging), 1 EXTP (page in ExtpValue),
-# 2 EXTS (segment in ExtsValue). The c166 address fixups in c166.cspec select on it.
-ExtMode: is ExtsEn=1 { export 2:1; }
-ExtMode: is ExtpEn=1 & ExtsEn=0 { export 1:1; }
-ExtMode: is ExtpEn=0 & ExtsEn=0 { export 0:1; }
 
 LongMemAddrW: mem is mem & ExtMode { local tmp:3 = GetPagedOffset(mem:2, ExtMode); export *:2tmp; }
 LongMemAddrB: mem is mem & ExtMode { local tmp:3 = GetPagedOffset(mem:2, ExtMode); export *:1tmp; }

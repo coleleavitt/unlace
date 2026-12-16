@@ -26,6 +26,8 @@
 //! - `EM_TI_PRU`: `PRU:LE:32:v4` (V4 decodes V3 firmware too).
 //! - JieLi 240, 241 and 242: `pi32`, `pi32v2` and `q32s`.
 //! - Telink `0x8800`: `TC32:LE:32:default`.
+//! - `EM_MICROBLAZE` (and the old `0xbaab`): the MicroBlaze language of the header's byte order
+//!   and ELF class.
 use object::Endian;
 use object::read::elf::FileHeader;
 
@@ -50,6 +52,8 @@ const EM_JIELI_PI32: u16 = 240;
 const EM_JIELI_PI32V2: u16 = 241;
 const EM_JIELI_Q32S: u16 = 242;
 const EM_TELINK_TC32: u16 = 0x8800;
+const EM_MICROBLAZE: u16 = 189;
+const EM_MICROBLAZE_OLD: u16 = 0xbaab;
 
 const GFX9: &[u32] = &[0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x3f, 0x51];
 const GFX10: &[u32] = &[
@@ -105,6 +109,10 @@ pub(crate) fn language_ids() -> impl Iterator<Item = String> {
         "pi32v2:LE:32:default:default",
         "q32s:LE:32:default:default",
         "TC32:LE:32:default:default",
+        "MicroBlaze:BE:32:default:default",
+        "MicroBlaze:LE:32:default:default",
+        "MicroBlaze:BE:64:default:default",
+        "MicroBlaze:LE:64:default:default",
     ]
     .into_iter()
     .map(String::from)
@@ -147,6 +155,19 @@ fn select(machine: u16, flags: u32, wide: bool) -> Option<&'static str> {
             }
         }
         _ => return None,
+    })
+}
+
+/// MicroBlaze: the language of the header's byte order and ELF class.
+fn select_microblaze(machine: u16, big: bool, wide: bool) -> Option<&'static str> {
+    if machine != EM_MICROBLAZE && machine != EM_MICROBLAZE_OLD {
+        return None;
+    }
+    Some(match (big, wide) {
+        (true, false) => "MicroBlaze:BE:32:default:default",
+        (false, false) => "MicroBlaze:LE:32:default:default",
+        (true, true) => "MicroBlaze:BE:64:default:default",
+        (false, true) => "MicroBlaze:LE:64:default:default",
     })
 }
 
@@ -229,6 +250,7 @@ pub(crate) fn language_id(file: &object::File<'_>) -> Option<String> {
     };
     select(machine, flags, wide)
         .or_else(|| select_by_header(machine, flags, big, abi))
+        .or_else(|| select_microblaze(machine, big, wide))
         .map(String::from)
 }
 

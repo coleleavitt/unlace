@@ -1,5 +1,6 @@
 use super::select;
 use super::select_by_header;
+use super::select_microblaze;
 
 #[test]
 fn header_byte_order_and_flags_select_their_language() {
@@ -131,4 +132,21 @@ fn opinion_only_machines_select_their_language() {
         select_by_header(39, 0, false, 0),
         Some("MCORE:LE:32:default:default")
     );
+}
+
+#[test]
+fn microblaze_follows_byte_order_and_class() {
+    assert_eq!(
+        select_microblaze(189, true, false),
+        Some("MicroBlaze:BE:32:default:default")
+    );
+    assert_eq!(
+        select_microblaze(0xbaab, false, false),
+        Some("MicroBlaze:LE:32:default:default")
+    );
+    assert_eq!(
+        select_microblaze(189, false, true),
+        Some("MicroBlaze:LE:64:default:default")
+    );
+    assert_eq!(select_microblaze(190, false, false), None);
 }

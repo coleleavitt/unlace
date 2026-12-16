@@ -173,7 +173,7 @@ JCC: "NH"               is opcode=0x28                                    { loca
 JCC: "NM"               is opcode=0x2C                                    { local tmp = !I; export tmp; }
 @endif
 @ifdef ST72
-JCC: "NM"               is opcode=0x2C                                    { local tmp = (I1 == 0) && (I0 == 0); export tmp; }
+JCC: "NM"               is opcode=0x2C                                    { local tmp = !((I1 == 1) && (I0 == 1)); export tmp; }
 @endif
 JCC: "PL"               is opcode=0x2A                                    { local tmp = !N; export tmp; }
 JCC: "UGT"              is opcode=0x22                                    { local tmp = (C == 0) && (Z == 0); export tmp; }

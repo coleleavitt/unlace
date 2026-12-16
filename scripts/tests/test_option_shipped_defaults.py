@@ -16,7 +16,7 @@ FLAG = re.compile(
 )
 # Known disagreements, each a default flip that needs its own measurement; remove an entry
 # when the flag and the catalog row are reconciled.
-KNOWN = {"apihash", "varargsave"}
+KNOWN: set[str] = set()
 
 
 def catalog_defaults():

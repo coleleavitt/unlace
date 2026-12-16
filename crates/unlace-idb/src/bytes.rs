@@ -200,6 +200,63 @@ impl Bytes {
             .map(|i| Flags(self.id2[i].1))
     }
 
+    /// The byte values of `out.len()` addresses from `start` (zero where the database holds no
+    /// value), and whether any was held: [`Self::flags`] then [`Flags::value`] per address, in one
+    /// sweep of each source instead of a search per address.
+    pub(crate) fn fill_values(&self, start: u64, out: &mut [u8]) -> bool {
+        let end = start.saturating_add(out.len() as u64);
+        let mut covered = vec![false; out.len()];
+        let mut any = false;
+        for range in &self.ranges {
+            let r_end = range.start.saturating_add(range.flags.len() as u64);
+            let (lo, hi) = (range.start.max(start), r_end.min(end));
+            for a in lo..hi {
+                let at = (a - start) as usize;
+                covered[at] = true;
+                if let Some(v) = Flags(range.flags[(a - range.start) as usize]).value() {
+                    out[at] = v;
+                    any = true;
+                }
+            }
+        }
+        let sparse = &self.sparse;
+        let mut valued = sparse.valued.partition_point(|r| r.1 <= start);
+        let mut record = sparse.records.partition_point(|r| r.0 < start);
+        for &(r_start, r_end) in &sparse.ranges {
+            for a in r_start.max(start)..r_end.min(end) {
+                let at = (a - start) as usize;
+                if covered[at] {
+                    continue;
+                }
+                covered[at] = true;
+                while sparse.valued.get(valued).is_some_and(|v| v.1 <= a) {
+                    valued += 1;
+                }
+                while sparse.records.get(record).is_some_and(|r| r.0 < a) {
+                    record += 1;
+                }
+                if sparse.valued.get(valued).is_some_and(|v| v.0 <= a) {
+                    out[at] = match sparse.records.get(record) {
+                        Some(&(ra, flags, _)) if ra == a => (flags & MS_VAL) as u8,
+                        _ => 0,
+                    };
+                    any = true;
+                }
+            }
+        }
+        let first = self.id2.partition_point(|e| e.0 < start);
+        for &(a, flags, _) in self.id2[first..].iter().take_while(|e| e.0 < end) {
+            let at = (a - start) as usize;
+            if !covered[at]
+                && let Some(v) = Flags(flags).value()
+            {
+                out[at] = v;
+                any = true;
+            }
+        }
+        any
+    }
+
     /// The flags ID1 or IDAS hold for `address`, without ID2.
     fn id1_flags(&self, address: u64) -> Option<Flags> {
         if self.ranges_hold(address) {
@@ -443,3 +500,6 @@ fn read_id2(data: &[u8], w: Width) -> Result<Vec<(u64, u32, u64)>> {
     out.dedup_by_key(|e| e.0);
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;

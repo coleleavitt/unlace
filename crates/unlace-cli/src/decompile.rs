@@ -1187,7 +1187,9 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
                 record_flag = Some(a);
                 forwarded.push(a.into());
             }
-            "--slice-query" => slice_queries.push(take_value(argv, &mut i, "--slice-query")?),
+            "--slice-query" => {
+                slice_queries.push(script_word(take_value(argv, &mut i, "--slice-query")?)?)
+            }
             "--raw" => raw = true,
             "--raw-image" => raw_image = true,
             "--base" => base = Some(parse_cli_address(&take_value(argv, &mut i, "--base")?)?),
@@ -1231,7 +1233,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
                 forwarded.push("--rules".into());
                 forwarded.push(value);
             }
-            "--kassert" => kasserts.push(take_value(argv, &mut i, "--kassert")?),
+            "--kassert" => kasserts.push(script_word(take_value(argv, &mut i, "--kassert")?)?),
             "--define-function" => {
                 let value = take_value(argv, &mut i, "--define-function")?;
                 func_decls.extend(crate::funcdecl::parse_flag(&value)?);
@@ -1379,6 +1381,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
             ("--cfg-dot", cfg_dot),
             ("--kassert", !kasserts.is_empty()),
             ("--decomp-dbg", decomp_dbg.is_some()),
+            ("--slice-query (unlace slice)", !slice_queries.is_empty()),
         ] {
             if requested {
                 let request = if apply_rust_signatures.is_some() {
@@ -1746,6 +1749,15 @@ fn open_cache(req: &SingleRequest) -> Option<CacheSlot> {
 
 /// `unlace decompile --json`: `decompile-all`'s in-process load narrowed to the one
 /// selected function, emitted through `decompile-all`'s own serializer.
+/// A value spliced into one line of the console script: a line break in it would start another
+/// console command.
+fn script_word(value: String) -> Result<String, String> {
+    if value.contains(['\n', '\r']) {
+        return Err(format!("{value:?}: a line break is not allowed here"));
+    }
+    Ok(value)
+}
+
 fn run_in_process(req: &SingleRequest) -> i32 {
     let args = match req.args() {
         Ok(args) => args,

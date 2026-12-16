@@ -7012,7 +7012,7 @@ same place are one handler, catching both types
   part of its condition.
 - Every other instruction inside a range that can throw (an invoke, a field or
   array access, an allocation, a cast, `throw`, a monitor operation, integer
-  division) is preceded by `t = java_throws(); CBRANCH handler, t` for each of
+  division, a `const-string` that resolves a string) is preceded by `t = java_throws(); CBRANCH handler, t` for each of
   its handlers. These edges carry the register state at the throw to the
   handler, so a value the protected code assigns reaches the catch body.
 - Dalvik's `throw` lifts to `throwException(x)` and a RETURN; the RETURN is

@@ -231,7 +231,7 @@ fn usage() {
          unlace slice <binary> <func> <0xaddr> <[space:]offset:size> [--forward] [decompile options]\n\
          unlace map <binary> <name|0xaddr> (--line N | --span L1:C1-L2:C2 | --addr 0xADDR) [--json] [--language auto|c|rust|java|go] [--mode auto|reliable|aggressive|fast] [--option N V]...   # output spans <-> instruction addresses, and the variables live at an address\n\
          unlace functions <binary> [--isa auto|arm|thumb] [--json] [--jobs N|auto] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--raw-image --target T --base VMA (--entry|--addr VMA)...]\n\
-         unlace xrefs <binary> [--isa auto|arm|thumb] (--to <name|0xaddr> | --from <name|0xaddr>) [--json] [--kind call,jump,data,read,write,vcall] [--mode auto|reliable|aggressive|fast]\n\
+         unlace xrefs <binary> [--isa auto|arm|thumb] (--to <name|0xaddr> | --from <name|0xaddr>) [--json] [--kind call,jump,data,read,write,vcall,pointer] [--mode auto|reliable|aggressive|fast]\n\
          unlace crypto <binary> [--isa auto|arm|thumb] [--json] [--algorithm SUBSTR] [--section NAME] [--no-xrefs]\n\
          unlace blobs <binary> [--isa auto|arm|thumb] [--json] [--extract DIR] [--kind png,jpeg,gif,bmp,ico,zip,gzip,xz,zstd] [--section NAME] [--no-xrefs]\n\
          unlace unpack <binary> [-o OUT] [--json]\n\
@@ -260,7 +260,11 @@ fn usage() {
          --image NAME[+NAME...] (any subcommand): load those images of a dyld shared cache\n\
          --follow-images N (decompile, disassemble, xrefs): also load up to N images holding\n\
          a requested address outside them (default 2)\n\
-         --member [NAME] (any <binary> that is an ar, tar or zip archive or a U-Boot FIT image): load that member, or list the members when no NAME follows; <lib.a>:NAME is the same selection"
+         --member [NAME] (decompile, decompile-all, decompile-graph, map, functions, disassemble, raw-pcode,\n\
+         read, xrefs, strings, crypto, blobs, on an ar, tar or zip archive or a U-Boot FIT image): load that\n\
+         member, or list the members when no NAME follows; <lib.a>:NAME is the same selection\n\
+         --svd FILE|DEVICE (decompile, decompile-all, functions, map): type a CMSIS-SVD device's peripherals\n\
+         as volatile globals and name a raw dump's interrupt handlers"
     );
 }
 

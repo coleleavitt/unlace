@@ -258,7 +258,11 @@ pub fn data_targets(
             };
             let value = match op.opcode {
                 OpCode::CPUI_LOAD | OpCode::CPUI_STORE => {
-                    if let Some(c) = op.ins.get(1).and_then(|p| base(p, &bases)) {
+                    let in_data = op.ins.first().is_some_and(|id| {
+                        space_type(id) == Some(spacetype::IPTR_CONSTANT)
+                            && id.offset == data_space.get_index() as u64
+                    });
+                    if in_data && let Some(c) = op.ins.get(1).and_then(|p| base(p, &bases)) {
                         out.insert(c);
                     }
                     None

@@ -13282,7 +13282,11 @@ gives **the AIF data veto** (`aifdataveto`, default-on;
 a discovered entry (not a symbol, and not the target of a decoded call or
 branch) whose first instruction the code reads or writes as data is dropped from
 the entry stream, and an AIF gap entry likewise, IDA's roll-back of a
-speculative run with a `dr_R`/`dr_W` xref. A register a constant was put in
+speculative run with a `dr_R`/`dr_W` xref. The first instruction is the
+listing's, or for a gap entry the listing never decoded the length the
+decoder gives it, so a read of its second byte counts. A `LOAD` or `STORE`
+counts only through the default data space (its space-id input), so an access
+in another space names no code address. A register a constant was put in
 stays known for the next eight straight-line instructions, until something else
 writes it or a branch, call or user op ends the run, and two known addends sum,
 so an AArch64 `adrp x17, P; add x17, x17, #o; ldrsw x16, [x17, x16, lsl #2]`

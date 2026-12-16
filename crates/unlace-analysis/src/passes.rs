@@ -1903,7 +1903,15 @@ pub fn run_listing_consumers_replaying_observed(
             };
             let mut veto_out = AnalysisOutput::default();
             let string_at = |e: u64| crate::aif::aifstringveto::string_at(&file, e);
-            let read_as_data = |e: u64| first_insn_read_as_data(&listing, &targets, e);
+            let decoded_len = |e: u64| {
+                let at = unlace_base::address::Address::new(std::rc::Rc::clone(code_space), e);
+                translate
+                    .instruction_length(&at)
+                    .ok()
+                    .and_then(|n| u64::try_from(n).ok())
+            };
+            let read_as_data =
+                |e: u64| first_insn_read_as_data(&listing, &targets, e, &decoded_len);
             veto_out.data_vetoed = listing
                 .functions()
                 .filter(|(_, f)| !f.from_symbol)
@@ -2608,15 +2616,20 @@ fn sanitize_all_names(split: &mut [(&'static str, AnalysisOutput)]) {
 }
 
 /// (unlace `aifdataveto`) Some code reads data anywhere in the bytes of the
-/// first instruction at `entry`.
+/// first instruction at `entry`. A gap candidate the listing never decoded
+/// takes the length `decoded_len` gives it.
 fn first_insn_read_as_data(
     listing: &crate::listing::Listing,
     targets: &std::collections::BTreeSet<u64>,
     entry: u64,
+    decoded_len: &dyn Fn(u64) -> Option<u64>,
 ) -> bool {
     let span = listing
         .instruction_at(entry)
-        .map_or(1, |i| u64::from(i.len).max(1));
+        .map(|i| u64::from(i.len))
+        .or_else(|| decoded_len(entry))
+        .unwrap_or(1)
+        .max(1);
     targets
         .range(entry..entry.saturating_add(span))
         .next()

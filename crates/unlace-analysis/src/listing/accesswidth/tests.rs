@@ -21,3 +21,32 @@ fn an_access_past_the_end_does_not_reshape() {
     w.note(0x1004, 4, false);
     assert_eq!(w.finish(), vec![(0x1000, 4)]);
 }
+
+/// A `LOAD` counts as a data read only through the data space's id: the same
+/// `mov eax, [0x2000]` names no target when another space is the data space.
+#[test]
+fn a_load_through_another_space_is_no_data_target() {
+    use crate::listing::model::{FlowType, Insn};
+    let (sleigh, ram, _) =
+        crate::listing::decode::tests::x86_with(&[0xa1, 0x00, 0x20, 0x00, 0x00], false);
+    let insn = Insn {
+        addr: 0x1000,
+        len: 5,
+        fall_through: Some(0x1005),
+        flow: FlowType::default(),
+        flows: Vec::new(),
+        mnemonic: String::new().into(),
+        operands: String::new(),
+        pcode: None,
+    };
+    let listing = crate::listing::Listing::from_parts_for_test(vec![insn], &[0x1000]);
+    assert!(data_targets(&listing, &sleigh, &ram, &ram).contains(&0x2000));
+    let other = Rc::clone(
+        sleigh
+            .base()
+            .manager()
+            .get_space_by_name("register")
+            .expect("register space"),
+    );
+    assert!(!data_targets(&listing, &sleigh, &ram, &other).contains(&0x2000));
+}

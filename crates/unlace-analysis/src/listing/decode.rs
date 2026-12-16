@@ -345,4 +345,4 @@ pub fn mnemonic_at(translate: &dyn Translate, vma: u64, code_space: &Rc<AddrSpac
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

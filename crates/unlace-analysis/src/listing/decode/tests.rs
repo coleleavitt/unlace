@@ -70,7 +70,10 @@ fn repo_root() -> PathBuf {
         .unwrap()
 }
 
-fn x86_with(bytes: &[u8], fail: bool) -> (Sleigh, Rc<AddrSpace>, Rc<Cell<usize>>) {
+pub(in crate::listing) fn x86_with(
+    bytes: &[u8],
+    fail: bool,
+) -> (Sleigh, Rc<AddrSpace>, Rc<Cell<usize>>) {
     let path = repo_root().join("specs/Ghidra/Processors/x86/data/languages/x86.sla");
     let sla = unlace_slacomp::slacache::read_sla(&path)
         .unwrap_or_else(|error| panic!("required compiled spec {}: {error}", path.display()));

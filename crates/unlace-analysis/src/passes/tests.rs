@@ -545,7 +545,20 @@ fn a_data_read_inside_the_first_instruction_counts() {
         pcode: None,
     };
     let listing = crate::listing::Listing::from_parts_for_test(vec![insn], &[0x100]);
-    let targets = std::collections::BTreeSet::from([0x102]);
-    assert!(super::first_insn_read_as_data(&listing, &targets, 0x100));
-    assert!(!super::first_insn_read_as_data(&listing, &targets, 0x104));
+    let targets = std::collections::BTreeSet::from([0x102, 0x206]);
+    let none = |_: u64| None;
+    assert!(super::first_insn_read_as_data(
+        &listing, &targets, 0x100, &none
+    ));
+    assert!(!super::first_insn_read_as_data(
+        &listing, &targets, 0x104, &none
+    ));
+    // A gap candidate the listing never decoded spans its decoded length.
+    assert!(!super::first_insn_read_as_data(
+        &listing, &targets, 0x204, &none
+    ));
+    let four = |_: u64| Some(4);
+    assert!(super::first_insn_read_as_data(
+        &listing, &targets, 0x204, &four
+    ));
 }

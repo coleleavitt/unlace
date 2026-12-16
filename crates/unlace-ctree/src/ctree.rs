@@ -161,9 +161,10 @@ pub enum StmtKind {
     },
     /// `do { } while` (bottom-tested loop).
     DoWhile { body: StmtId, cond: ExprId },
-    /// `for`, from a top-tested loop with an initializer and an iterator op.
+    /// `for`, from a top-tested loop with an iterator op and, when it has
+    /// one, an initializer (`for (; c; i++)` has none).
     For {
-        init: OpId,
+        init: Option<OpId>,
         cond: ExprId,
         step: OpId,
         body: StmtId,

@@ -5,9 +5,9 @@
 //! is [`StmtKind::Ops`], a `BlockIf` is an [`StmtKind::If`] whose `pre` is the condition block's
 //! statements (built like any block and marked as a condition) and whose condition names the
 //! condition block (an if-goto's `then` is a [`StmtKind::Goto`]), a `BlockWhileDo` a
-//! [`StmtKind::For`] when it carries its initializer and iterator ops and a [`StmtKind::While`]
-//! otherwise, a `BlockDoWhile` a [`StmtKind::DoWhile`] whose condition is its body's branch, a
-//! `BlockInfLoop` a [`StmtKind::Loop`], a `BlockSwitch` a [`StmtKind::Switch`] over its
+//! [`StmtKind::For`] when it carries an iterator op (its initializer optional, as the printer's
+//! `for (; c; i++)`) and a [`StmtKind::While`] otherwise, a `BlockDoWhile` a
+//! [`StmtKind::DoWhile`] whose condition is its body's branch, a `BlockInfLoop` a [`StmtKind::Loop`], a `BlockSwitch` a [`StmtKind::Switch`] over its
 //! components, a `BlockGoto` a sequence of its body and a [`StmtKind::Goto`], and a condition or
 //! multi-goto block a sequence of its components. Nesting past the depth bound is
 //! [`StmtKind::Opaque`] and prints from its origin block. The builder decides nothing a printer
@@ -116,14 +116,14 @@ fn build_while(fd: &Funcdata, tree: &mut CTree, blk: BlockId, depth: usize) -> S
     let body = build_stmt(fd, tree, block.get_block(1), depth + 1);
     let pre = build_cond(fd, tree, cond_block, depth + 1);
     let cond = tree.add_expr(ExprKind::Branch(cond_block));
-    match (block.get_initialize_op(), block.get_iterate_op()) {
-        (Some(init), Some(step)) => StmtKind::For {
-            init,
+    match block.get_iterate_op() {
+        Some(step) => StmtKind::For {
+            init: block.get_initialize_op(),
             cond,
             step,
             body,
         },
-        _ => StmtKind::While {
+        None => StmtKind::While {
             pre: Some(pre),
             cond,
             body,

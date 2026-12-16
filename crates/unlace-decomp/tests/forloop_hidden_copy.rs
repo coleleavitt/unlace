@@ -153,3 +153,24 @@ fn for_iterator_can_pass_an_independent_visible_copy() {
     assert!(fd.obank().get(increment).unwrap().not_printed());
     assert_eq!(fd.op_next_op(copy), Some(increment));
 }
+
+/// A loop with an iterator and no initializer is a `for` in the tree, as the
+/// printer's `for (; c; i++)`, not a `while`.
+#[test]
+fn a_for_without_an_initializer_is_a_for_in_the_tree() {
+    use unlace_decomp::ctree::StmtKind;
+    let (mut fd, wd, increment, _) = terminal_copy_fixture(false);
+    fd.finalize_forloop_printing();
+    assert!(fd.sblocks_ref().block(wd).get_initialize_op().is_none());
+    let tree = unlace_decomp::ctreebuild::build(&fd).expect("a ctree");
+    let at = tree.stmt_for(wd).expect("the loop's statement");
+    match &tree.stmt(at).kind {
+        StmtKind::For { init, step, .. } => {
+            assert_eq!((*init, *step), (None, increment));
+        }
+        _ => panic!(
+            "expected a for, got {}",
+            tree.dump().lines().next().unwrap_or_default()
+        ),
+    }
+}

@@ -151,8 +151,16 @@ impl Sparse {
 pub(crate) struct Bytes {
     ranges: Vec<Range1>,
     sparse: Sparse,
-    /// ID2: `(address, flags)` of items, address-ordered.
-    id2: Vec<(u64, u32)>,
+    /// ID2: `(address, flags, item size)` of items, address-ordered.
+    id2: Vec<(u64, u32, u64)>,
+}
+
+/// One code or data item: its first address, flags and size in bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Item {
+    pub(crate) address: u64,
+    pub(crate) flags: Flags,
+    pub(crate) size: u64,
 }
 
 impl Bytes {
@@ -192,6 +200,93 @@ impl Bytes {
             .map(|i| Flags(self.id2[i].1))
     }
 
+    /// The flags ID1 or IDAS hold for `address`, without ID2.
+    fn id1_flags(&self, address: u64) -> Option<Flags> {
+        if self.ranges_hold(address) {
+            let i = self.ranges.partition_point(|r| r.start <= address) - 1;
+            let range = &self.ranges[i];
+            return Some(Flags(range.flags[(address - range.start) as usize]));
+        }
+        self.sparse.flags(address).map(Flags)
+    }
+
+    /// Every code and data item, address-ordered (`all_bytes_no_tails`): an item's size
+    /// is its first byte and the tail bytes after it in the same stored range. An ID2 item
+    /// counts where ID1 and IDAS hold no item start.
+    pub(crate) fn items(&self) -> Vec<Item> {
+        let mut out = Vec::new();
+        let mut push = |address: u64, flags: Flags, size: u64| {
+            if flags.is_code() || flags.is_data() {
+                out.push(Item {
+                    address,
+                    flags,
+                    size,
+                });
+            }
+        };
+        for range in &self.ranges {
+            let mut i = 0;
+            while i < range.flags.len() {
+                let flags = Flags(range.flags[i]);
+                let mut j = i + 1;
+                if !flags.is_tail() {
+                    while j < range.flags.len() && Flags(range.flags[j]).is_tail() {
+                        j += 1;
+                    }
+                    push(range.start + i as u64, flags, (j - i) as u64);
+                }
+                i = j;
+            }
+        }
+        let records = &self.sparse.records;
+        for &(start, end) in &self.sparse.ranges {
+            let first = records.partition_point(|r| r.0 < start);
+            for (k, &(address, _, _)) in records.iter().enumerate().skip(first) {
+                if address >= end {
+                    break;
+                }
+                let Some(flags) = self.sparse.flags(address).map(Flags) else {
+                    continue;
+                };
+                if !(flags.is_code() || flags.is_data()) || (k > 0 && records[k - 1].0 == address) {
+                    continue;
+                }
+                let mut pos = address + 1;
+                let mut next = k + 1;
+                let mut item_end = records[k].2;
+                while pos < end {
+                    while records.get(next).is_some_and(|r| r.0 < pos) {
+                        next += 1;
+                    }
+                    match records.get(next) {
+                        Some(r) if r.0 == pos => {
+                            if r.1 & MS_CLS != FF_TAIL {
+                                break;
+                            }
+                            item_end = r.2;
+                            pos += 1;
+                            next += 1;
+                        }
+                        r if pos < item_end => {
+                            pos = r.map_or(end, |r| r.0).min(item_end).min(end);
+                        }
+                        _ => break,
+                    }
+                }
+                push(address, flags, pos - address);
+            }
+        }
+        for &(address, flags, size) in &self.id2 {
+            let flags = Flags(flags);
+            if flags.is_tail() || self.id1_flags(address).is_some_and(|f| !f.is_tail()) {
+                continue;
+            }
+            push(address, flags, size);
+        }
+        out.sort_by_key(|i| i.address);
+        out
+    }
+
     /// Every address with flags that is not the tail of an item, in address order.
     pub(crate) fn heads(&self) -> Vec<(u64, Flags)> {
         let mut out = Vec::new();
@@ -209,7 +304,7 @@ impl Bytes {
                 out.push((address, flags));
             }
         }
-        for &(address, flags) in &self.id2 {
+        for &(address, flags, _) in &self.id2 {
             let flags = Flags(flags);
             if !flags.is_tail() && !self.ranges_hold(address) {
                 out.push((address, flags));
@@ -313,7 +408,7 @@ fn read_id1(data: &[u8], w: Width) -> Result<Vec<Range1>> {
     Ok(out)
 }
 
-fn read_id2(data: &[u8], w: Width) -> Result<Vec<(u64, u32)>> {
+fn read_id2(data: &[u8], w: Width) -> Result<Vec<(u64, u32, u64)>> {
     if data.get(..9) != Some(b"IDAS\x1d\xa5UU\x00".as_slice()) {
         return err("invalid ID2 magic");
     }
@@ -336,8 +431,8 @@ fn read_id2(data: &[u8], w: Width) -> Result<Vec<(u64, u32)>> {
             break;
         }
         let flags = r.unpack_dd()?;
-        r.unpack_usize(w)?;
-        out.push((address, flags));
+        let size = r.unpack_usize(w)?;
+        out.push((address, flags, size));
     }
     out.sort_unstable_by_key(|e| e.0);
     out.dedup_by_key(|e| e.0);

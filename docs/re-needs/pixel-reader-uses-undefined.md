@@ -4,7 +4,7 @@ title: Pixel reader uses undefined stack objects after an accepted API prototype
 track: quality
 status: open
 severity: blocker
-probe_id: p-058e4fa81777
+probe_id: p-4d684631f48a
 acceptance_id: a-4dee2c242bb9
 hypothesis_status: upheld
 credibility: 1.0

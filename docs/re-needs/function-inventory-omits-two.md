@@ -4,7 +4,7 @@ title: Function inventory omits two address-taken VM handlers
 track: loader
 status: open
 severity: major
-probe_id: p-7893d3fda03c
+probe_id: p-af3d61440c2b
 acceptance_id: a-59bcda18c328
 hypothesis_status: overturned
 credibility: 0.7

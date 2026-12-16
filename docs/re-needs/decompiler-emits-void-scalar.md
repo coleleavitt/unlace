@@ -4,7 +4,7 @@ title: Decompiler emits a void scalar local and uses it in arithmetic
 track: quality
 status: open
 severity: major
-probe_id: p-338523ce8c44
+probe_id: p-e585ec08195b
 acceptance_id: a-3cfe0cbe967c
 hypothesis_status: overturned
 credibility: 1.0

@@ -4,7 +4,7 @@ title: Explicit branch assertion is converted back into a tail call
 track: quality
 status: closed
 severity: major
-probe_id: p-bc1cfbde3d40
+probe_id: p-011da89c3c9c
 acceptance_id: a-a50d7fe499c0
 hypothesis_status: upheld
 credibility: 0.7

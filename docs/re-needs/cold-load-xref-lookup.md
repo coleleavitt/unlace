@@ -4,7 +4,7 @@ title: Cold-load xref lookup takes about four seconds on a 466 KB ELF
 track: perf
 status: closed
 severity: minor
-probe_id: p-6d1e0b3b78b9
+probe_id: p-4c04998d6c10
 acceptance_id: a-1166f3a88783
 hypothesis_status: overturned
 credibility: 0.85

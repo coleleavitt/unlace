@@ -24,7 +24,7 @@
     "It also closes the sibling need `arm-inventory-invents-function` (`stdout_absent 0x152b4`), which was filed as the opposite error on the same image. Not self-closed here \u2014 recorded for the captain."
   ],
   "acceptance": {
-    "probe_id": "p-c41c2026e1e6",
+    "probe_id": "p-d0fdae012733",
     "acceptance_id": "a-26854fd88467",
     "before": "FAIL (17 functions, no 0x104f4)",
     "after": "PASS",

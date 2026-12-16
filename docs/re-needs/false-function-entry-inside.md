@@ -4,7 +4,7 @@ title: False function entry inside an instruction splits the checker inventory
 track: quality
 status: closed
 severity: major
-probe_id: p-a508b5cf3d7c
+probe_id: p-4863321cc16c
 acceptance_id: a-7a1e1f21959e
 hypothesis_status: inconclusive
 credibility: 0.7

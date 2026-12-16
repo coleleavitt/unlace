@@ -4,7 +4,7 @@ title: Byte comparisons incorrectly dereference an eight-byte pointer
 track: quality
 status: closed
 severity: major
-probe_id: p-a6d39efa3b1d
+probe_id: p-b1585f964c36
 acceptance_id: a-7830b33e0916
 hypothesis_status: upheld
 credibility: 0.85

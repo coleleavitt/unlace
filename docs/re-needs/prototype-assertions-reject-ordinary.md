@@ -4,7 +4,7 @@ title: Prototype assertions reject ordinary unsigned int declarations
 track: tooling
 status: closed
 severity: major
-probe_id: p-b95fa6549eeb
+probe_id: p-aac65de325c0
 acceptance_id: a-823e0501d581
 hypothesis_status: upheld
 credibility: 1.0

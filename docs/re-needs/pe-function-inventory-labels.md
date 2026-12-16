@@ -4,7 +4,7 @@ title: PE function inventory labels executable routines as vftables
 track: tooling
 status: closed
 severity: major
-probe_id: p-8e912566d7ea
+probe_id: p-bcc35d0a3811
 acceptance_id: a-b98b0828a08b
 hypothesis_status: overturned
 credibility: 0.7

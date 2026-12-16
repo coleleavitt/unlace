@@ -4,7 +4,7 @@ title: a void callee is called with an argument
 track: quality
 status: closed
 severity: major
-probe_id: p-cb96bbe2ca7e
+probe_id: p-1cf6d5e58b90
 acceptance_id: a-bb43a4290bbc
 hypothesis_status: inconclusive
 credibility: 0.8
@@ -59,7 +59,7 @@ A call consistent with unlace's own recovered declaration `int _secret_function(
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "p-cb96bbe2ca7e"
+  "probe_id": "p-1cf6d5e58b90"
 }
 ```
 

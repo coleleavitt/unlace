@@ -4,7 +4,7 @@ title: Whole-binary decompilation exits zero when every function fails
 track: tooling
 status: closed
 severity: major
-probe_id: p-6b7d31fb2398
+probe_id: p-4375b24b602e
 acceptance_id: a-d474538eb517
 hypothesis_status: inconclusive
 credibility: 0.7

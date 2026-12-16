@@ -4,7 +4,7 @@ title: stack-string initialisation is emitted as an invalid array cast
 track: quality
 status: closed
 severity: minor
-probe_id: p-1d6eb3f72061
+probe_id: p-acf6db6600ed
 acceptance_id: a-d9b640581364
 hypothesis_status: inconclusive
 credibility: 0.8
@@ -59,7 +59,7 @@ Readable, valid C initializing the local message buffer, ideally from the recogn
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "p-1d6eb3f72061"
+  "probe_id": "p-acf6db6600ed"
 }
 ```
 

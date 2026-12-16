@@ -4,7 +4,7 @@ title: x86-64 syscall wrapper returns the incoming syscall number
 track: quality
 status: closed
 severity: blocker
-probe_id: p-babb09aa99a6
+probe_id: p-93f1cf0a1cf0
 acceptance_id: a-c24f2b41e637
 hypothesis_status: upheld
 credibility: 0.45

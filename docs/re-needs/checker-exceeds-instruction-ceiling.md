@@ -4,7 +4,7 @@ title: Checker exceeds instruction ceiling with no discoverable override
 track: tooling
 status: closed
 severity: blocker
-probe_id: p-59baa2cff0a9
+probe_id: p-24a31f0b3954
 acceptance_id: a-4de3a3357b13
 hypothesis_status: inconclusive
 credibility: 0.7

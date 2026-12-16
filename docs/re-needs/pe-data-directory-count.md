@@ -4,7 +4,7 @@ title: PE data-directory count rejection blocks all code inspection
 track: tooling
 status: open
 severity: blocker
-probe_id: p-498998c72431
+probe_id: p-90239cee6d3c
 acceptance_id: a-ec78a9e81973
 hypothesis_status: upheld
 credibility: 0.85

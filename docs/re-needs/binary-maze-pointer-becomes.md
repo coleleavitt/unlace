@@ -4,7 +4,7 @@ title: Binary maze pointer becomes an empty string literal
 track: quality
 status: open
 severity: major
-probe_id: p-44a61fdb36be
+probe_id: p-5968d297af2d
 acceptance_id: a-54c46c773229
 hypothesis_status: overturned
 credibility: 0.85

@@ -4,7 +4,7 @@ title: Name-based xrefs rejects memcmp although its candidates are aliases
 track: tooling
 status: open
 severity: minor
-probe_id: p-264f6f6dbdd7
+probe_id: p-3e2b248f31cc
 acceptance_id: a-7312e7575486
 hypothesis_status: upheld
 credibility: 0.7

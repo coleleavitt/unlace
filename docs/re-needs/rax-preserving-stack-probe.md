@@ -4,7 +4,7 @@ title: RAX-preserving stack probe leaves an undefined stack base
 track: quality
 status: open
 severity: blocker
-probe_id: p-5ac15314ce59
+probe_id: p-3bd949e7d58d
 acceptance_id: a-e3714528e4ad
 hypothesis_status: overturned
 credibility: 0.85

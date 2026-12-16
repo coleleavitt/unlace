@@ -4,7 +4,7 @@ title: Sectionless ELF import relocations do not name PLT calls
 track: loader
 status: open
 severity: major
-probe_id: p-83c6426f6804
+probe_id: p-a68d9db0e0f9
 acceptance_id: a-ba063016b63b
 hypothesis_status: upheld
 credibility: 0.85

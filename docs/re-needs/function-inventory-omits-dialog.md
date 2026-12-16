@@ -4,7 +4,7 @@ title: Function inventory omits the dialog callback that xrefs recognizes
 track: quality
 status: closed
 severity: major
-probe_id: p-5e71731ba9ec
+probe_id: p-2546394f2a8e
 acceptance_id: a-4ea6e6ed261e
 hypothesis_status: upheld
 credibility: 0.7

@@ -27,7 +27,7 @@
     "sweep": "All 263 `parse line`/`parse file` payloads across tests/datatests + tests/stages (95 files) replayed in per-file order through the pre- and post-change decomp_dbg against a common fixture: 0 differing files."
   },
   "acceptance": {
-    "probe_id": "p-0fb156776be6",
+    "probe_id": "p-f2c6f0322268",
     "acceptance_id": "a-146cdadb206d",
     "result": "PASS",
     "promoted_to": "tests/cli/prototype-parser-rejects-previously.json"

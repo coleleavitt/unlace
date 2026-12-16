@@ -4,7 +4,7 @@ title: Keyboard callback uses undefined locals as incoming event arguments
 track: quality
 status: closed
 severity: major
-probe_id: p-2fa68bfb8456
+probe_id: p-a95e74b82fe2
 acceptance_id: a-89aa6f853e82
 hypothesis_status: overturned
 credibility: 0.7

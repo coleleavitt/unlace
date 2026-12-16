@@ -4,7 +4,7 @@ title: VM temporary is declared as an integer but dereferenced as a pointer
 track: quality
 status: closed
 severity: major
-probe_id: p-24314022cb06
+probe_id: p-885499405d30
 acceptance_id: a-b84781d6f51e
 hypothesis_status: upheld
 credibility: 0.85

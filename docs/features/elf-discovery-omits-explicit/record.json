@@ -25,7 +25,7 @@
     "No `tests/stages/` XML testcase: the datatest/stages path uses `LoadImageXml` over `<bytechunk>` and never constructs an `ObjectLoadImage`, so an analysis-tier oracle is unreachable from it. Gated on the cargo suite plus the promoted CLI probe instead (the deviation `relocobjects`/`cortexmvectors`/`arm-inventory-omits-41` recorded)."
   ],
   "acceptance": {
-    "probe_id": "p-2bbc8bf1ae41",
+    "probe_id": "p-4087229afd07",
     "acceptance_id": "a-ffb69960d1b3",
     "before": "FAIL (34 functions, no functions[*].address == 72347)",
     "after": "PASS",

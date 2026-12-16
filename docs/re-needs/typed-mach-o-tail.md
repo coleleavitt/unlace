@@ -4,7 +4,7 @@ title: Typed Mach-O tail stub drops both forwarded arguments
 track: quality
 status: closed
 severity: major
-probe_id: p-4d8cc41166db
+probe_id: p-f0ddd3889245
 acceptance_id: a-b75f691034fd
 hypothesis_status: upheld
 credibility: 0.85

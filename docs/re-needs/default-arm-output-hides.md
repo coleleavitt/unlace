@@ -4,7 +4,7 @@ title: Default ARM output hides the success literal behind a global
 track: tooling
 status: open
 severity: minor
-probe_id: p-c5f9d392d81a
+probe_id: p-951aba8ca11f
 acceptance_id: a-64e7e9ae3932
 hypothesis_status: upheld
 credibility: 0.85

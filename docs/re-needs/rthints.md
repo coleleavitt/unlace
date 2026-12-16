@@ -4,7 +4,7 @@ title: Orientation does not say when an image is a bundle, managed assembly or p
 track: tooling
 status: closed
 severity: major
-probe_id: p-43cf2fa671d8
+probe_id: p-81dccf22df11
 acceptance_id: a-a87b23f247c7
 hypothesis_status: upheld
 credibility: 0.9

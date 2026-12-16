@@ -4,7 +4,7 @@ title: xrefs does not unify a PE import thunk with its IAT symbol
 track: tooling
 status: closed
 severity: major
-probe_id: p-dc85ba90889e
+probe_id: p-96af8296bc91
 acceptance_id: a-fb49d4e7aa0b
 hypothesis_status: upheld
 credibility: 0.7

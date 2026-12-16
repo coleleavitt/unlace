@@ -4,7 +4,7 @@ title: BCryptGetProperty status is tested through an unassigned local
 track: quality
 status: open
 severity: major
-probe_id: p-9def21a83111
+probe_id: p-18db14751346
 acceptance_id: a-9e232fb944d3
 hypothesis_status: upheld
 credibility: 0.85

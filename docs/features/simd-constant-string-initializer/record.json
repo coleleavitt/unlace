@@ -3,7 +3,7 @@
   "need_id": "simd-constant-string-initializer",
   "track": "quality",
   "opportunity": "re-need:simd-constant-string-initializer",
-  "probe_id": "p-7127e6d559a3",
+  "probe_id": "p-d3fb35476d83",
   "acceptance_id": "a-108fc28bbfbb",
   "instances": 1,
   "scope": "increment",

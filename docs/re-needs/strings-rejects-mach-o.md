@@ -4,7 +4,7 @@ title: strings rejects a Mach-O that decompile-all and read accept
 track: tooling
 status: closed
 severity: major
-probe_id: p-c7723f06652b
+probe_id: p-2fc2caa02f1e
 acceptance_id: a-b9be5b429906
 hypothesis_status: overturned
 credibility: 0.7

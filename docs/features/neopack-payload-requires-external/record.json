@@ -23,7 +23,7 @@
     "Only PE32 x86 is rebuilt. One NEOLite image exists to check against, and a PE32+ layout would be rebuilt from offsets nothing has verified, so it is declined by name. The parse reads the entry point and section table BEFORE the optional-header magic (both live at magic-independent offsets) so that such an image is still RECOGNIZED and gets 'unsupported NEOLite image: ...' rather than the misleading 'not packed'."
   ],
   "acceptance": {
-    "probe_id": "p-c9020a5d7fe1",
+    "probe_id": "p-6eba0cd8f282",
     "acceptance_id": "a-cd1c7bc890ae",
     "before": "FAIL (rc 1, 'no UPX PackHeader found')",
     "after": "PASS",

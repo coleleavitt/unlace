@@ -4,7 +4,7 @@ title: Zero function sizes make size-based triage discard the entire binary
 track: tooling
 status: closed
 severity: major
-probe_id: p-9b9b0d274cdf
+probe_id: p-42920b774bcc
 acceptance_id: a-d2119eb20782
 hypothesis_status: upheld
 credibility: 0.7

@@ -4,7 +4,7 @@ title: Linux compatibility int 0x80 stays opaque in an x86-64 image
 track: quality
 status: closed
 severity: major
-probe_id: p-99117a0902de
+probe_id: p-4d5f9ef7ce10
 acceptance_id: a-3d2972316d9e
 hypothesis_status: upheld
 credibility: 0.85

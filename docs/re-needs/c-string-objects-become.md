@@ -4,7 +4,7 @@ title: C++ string objects become five-level pointer types in the checker
 track: quality
 status: closed
 severity: major
-probe_id: p-a597c89a3648
+probe_id: p-925431b326be
 acceptance_id: a-39a177f80b9a
 hypothesis_status: overturned
 credibility: 0.7

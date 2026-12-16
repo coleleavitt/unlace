@@ -4,7 +4,7 @@ title: Unpack cannot proceed without a UPX PackHeader
 track: tooling
 status: open
 severity: blocker
-probe_id: p-c9020a5d7fe1
+probe_id: p-6eba0cd8f282
 acceptance_id: a-33a1a6e9d3f4
 hypothesis_status: overturned
 credibility: 0.85

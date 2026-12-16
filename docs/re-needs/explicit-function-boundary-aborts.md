@@ -4,7 +4,7 @@ title: Explicit function boundary aborts on a branch to its exclusive end
 track: quality
 status: closed
 severity: blocker
-probe_id: p-75d948cd4495
+probe_id: p-d15a8f7acd8c
 acceptance_id: a-c466634f4e75
 hypothesis_status: upheld
 credibility: 1.0

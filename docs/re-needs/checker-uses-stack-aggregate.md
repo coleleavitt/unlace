@@ -4,7 +4,7 @@ title: Checker uses a stack aggregate without declaring it
 track: quality
 status: closed
 severity: major
-probe_id: p-0aa9ec21399b
+probe_id: p-b8abca3e5904
 acceptance_id: a-8c19e09f6210
 hypothesis_status: upheld
 credibility: 0.7

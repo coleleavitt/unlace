@@ -10,7 +10,7 @@ const sourceKey = (source) => source.toLowerCase() === 'ghidra-upstream' ? 'ghid
 const sourceLabel = (source) => ({'ghidra':'Ghidra','angr':'angr','ida':'IDA','binja':'Binary Ninja','unlace':'Unlace','oxidizer':'Oxidizer'}[sourceKey(source)] || title(source));
 const kilo = (lines) => lines < 1000 ? String(lines) : `${(lines / 1000).toFixed(lines < 10000 ? 1 : 0)}k`;
 const iso = (date) => new Date(`${date}T00:00:00Z`);
-const repoLink = (path, line = '') => `${REPO}/blob/main/${path}${line ? `#L${line}` : ''}`;
+const repoLink = (path, line = '') => esc(encodeURI(`${REPO}/blob/main/${path}${line ? `#L${line}` : ''}`));
 
 function daysBetween(start, end) {
   const out = [];

@@ -23,7 +23,7 @@
     "The refuter's size hazard held and is a correction, not a regression: seeding gives the bounder something to stop at, so sub_140003c50 goes 32 -> 16 and sub_140004050 384 -> 352 on the witness (plus sub_140003bc0 144 -> 96, sub_140003db0 464 -> 400). 31 entries disappear corpus-wide and every one is a start the new seed supersedes rather than a loss \u2014 0x140028d1c in CrackVM-V2.exe was four bytes into the MOV RAX,[RSP+0x28] that opens the function its vtable slot names, and the new start 0x140028d18 is the real entry (unlace's own RTTI naming agrees: std::codecvt::vfunc_8)."
   ],
   "acceptance": {
-    "probe_id": "p-7893d3fda03c",
+    "probe_id": "p-af3d61440c2b",
     "acceptance_id": "a-59bcda18c328",
     "before": "FAIL (228 functions; neither 0x140003c60 nor 0x1400041b0 present)",
     "after": "PASS",

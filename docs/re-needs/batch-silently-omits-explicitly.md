@@ -4,7 +4,7 @@ title: Batch silently omits an explicitly defined function in a data section
 track: tooling
 status: open
 severity: blocker
-probe_id: p-f8d3f0389e36
+probe_id: p-07b7311c8b5e
 acceptance_id: a-877f1b523f19
 hypothesis_status: upheld
 credibility: 0.85

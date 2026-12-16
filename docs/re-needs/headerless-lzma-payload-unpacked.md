@@ -4,7 +4,7 @@ title: Headerless LZMA payload cannot be unpacked with analyst-supplied paramete
 track: tooling
 status: open
 severity: blocker
-probe_id: p-c9020a5d7fe1
+probe_id: p-7f2ce8f9090c
 acceptance_id: a-173a56fd32cb
 hypothesis_status: upheld
 credibility: 0.85

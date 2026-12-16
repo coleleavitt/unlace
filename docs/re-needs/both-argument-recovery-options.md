@@ -4,7 +4,7 @@ title: Both argument-recovery options still emit argumentless ptrace calls
 track: quality
 status: open
 severity: major
-probe_id: p-80a79049a86b
+probe_id: p-ad54dff2ac17
 acceptance_id: a-21809f2a6e2f
 hypothesis_status: overturned
 credibility: 0.85

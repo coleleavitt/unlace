@@ -4,7 +4,7 @@ title: Mach-O entry function is not identified as main
 track: quality
 status: closed
 severity: major
-probe_id: p-d21d1d48685f
+probe_id: p-068615927948
 acceptance_id: a-46422de504c9
 hypothesis_status: inconclusive
 credibility: 0.7

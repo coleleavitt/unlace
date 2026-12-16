@@ -4,7 +4,7 @@ title: ELF discovery omits the explicit x86-64 CRT main target
 track: loader
 status: open
 severity: major
-probe_id: p-2bbc8bf1ae41
+probe_id: p-4087229afd07
 acceptance_id: a-ffb69960d1b3
 hypothesis_status: upheld
 credibility: 0.85

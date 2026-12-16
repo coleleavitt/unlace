@@ -4,7 +4,7 @@ title: PPC64 ELFv2 local entry points split every function into an 8-byte named 
 track: quality
 status: closed
 severity: major
-probe_id: p-a15704a28a56
+probe_id: p-82db6e2f032c
 acceptance_id: a-7539bade9c06
 hypothesis_status: upheld
 credibility: 0.9

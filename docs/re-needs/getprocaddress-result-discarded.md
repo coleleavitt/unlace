@@ -4,7 +4,7 @@ title: a GetProcAddress result is discarded and the pointer left uninitialised
 track: quality
 status: closed
 severity: major
-probe_id: p-ac20c1602ca0
+probe_id: p-2490d31516b1
 acceptance_id: a-d3458d43a244
 hypothesis_status: inconclusive
 credibility: 0.8
@@ -83,7 +83,7 @@ Passes today == the bug is present.
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "p-ac20c1602ca0",
+  "probe_id": "p-2490d31516b1",
   "target": {
     "binary_rel": "bin/ObfuscationFiesta.exe",
     "binary_sha256": "b852fd5bfa65f7d71b903fb1852ae8ad03f2611637a42d501a897424647deec9",

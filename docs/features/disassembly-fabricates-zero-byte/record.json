@@ -44,7 +44,7 @@
     "not_covered": "The windowed (--count / --bytes / range) path is not reachable from decompile-graph; it is covered by the acceptance probe, the promoted tests/cli case and the two disassemble_cli.rs e2e tests."
   },
   "acceptance": {
-    "probe_id": "p-26e8859f6f77",
+    "probe_id": "p-55fb547c982a",
     "acceptance_id": "a-7e73b1774678",
     "verdict": "PASS",
     "command": "unlace disassemble <keygenme> 0x80d18b0 --count 30 --json",

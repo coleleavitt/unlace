@@ -4,7 +4,7 @@ title: VM terminal opcode is emitted as an empty case label
 track: quality
 status: closed
 severity: major
-probe_id: p-b0dfb36b575d
+probe_id: p-19016b539068
 acceptance_id: a-1d3d4cf0424d
 hypothesis_status: overturned
 credibility: 0.85

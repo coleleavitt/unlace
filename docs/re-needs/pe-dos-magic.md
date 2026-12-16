@@ -4,7 +4,7 @@ title: A PE whose DOS e_magic is not MZ is rejected before any code is mapped
 track: tooling
 status: open
 severity: blocker
-probe_id: p-edc6f397bde5
+probe_id: p-1f665472e707
 acceptance_id: a-b10e972df1e7
 hypothesis_status: upheld
 credibility: 0.9

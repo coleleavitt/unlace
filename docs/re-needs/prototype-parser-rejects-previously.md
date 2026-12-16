@@ -4,7 +4,7 @@ title: Prototype parser rejects a previously declared struct tag as return type
 track: tooling
 status: open
 severity: minor
-probe_id: p-0fb156776be6
+probe_id: p-f2c6f0322268
 acceptance_id: a-146cdadb206d
 hypothesis_status: inconclusive
 credibility: 0.7

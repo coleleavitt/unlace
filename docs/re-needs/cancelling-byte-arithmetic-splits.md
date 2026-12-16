@@ -4,7 +4,7 @@ title: Cancelling byte arithmetic splits a declared string buffer
 track: quality
 status: closed
 severity: minor
-probe_id: p-6e4b95aaf73b
+probe_id: p-2e4a5758443f
 acceptance_id: a-408981fd94ee
 hypothesis_status: upheld
 credibility: 0.7

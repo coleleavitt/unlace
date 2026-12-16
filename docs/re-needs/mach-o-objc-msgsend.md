@@ -4,7 +4,7 @@ title: Mach-O objc_msgSend import remains an anonymous pointer call
 track: quality
 status: closed
 severity: minor
-probe_id: p-909191fe1944
+probe_id: p-f846cb462e21
 acceptance_id: a-db3e87b5589b
 hypothesis_status: overturned
 credibility: 0.7

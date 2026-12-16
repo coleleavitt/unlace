@@ -4,7 +4,7 @@ title: Bulk decompilation decodes a PE import pointer slot as a function
 track: loader
 status: open
 severity: major
-probe_id: p-4673be7e96d8
+probe_id: p-e40b1e1f9f95
 acceptance_id: a-3aa6c94ad326
 hypothesis_status: upheld
 credibility: 0.7

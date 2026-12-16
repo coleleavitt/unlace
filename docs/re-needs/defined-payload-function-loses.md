@@ -4,7 +4,7 @@ title: Defined payload function loses its incoming context at a direct call
 track: quality
 status: open
 severity: major
-probe_id: p-b5e2ca6ff2cc
+probe_id: p-85595d32258b
 acceptance_id: a-44fcfb6b6bc2
 hypothesis_status: upheld
 credibility: 1.0

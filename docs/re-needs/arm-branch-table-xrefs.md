@@ -4,7 +4,7 @@ title: ARM switch cases behind an A32 jump table have no references
 track: tooling
 status: open
 severity: major
-probe_id: p-db34e7133577
+probe_id: p-833d68602942
 acceptance_id: a-a409336528a3
 hypothesis_status: upheld
 credibility: 0.9

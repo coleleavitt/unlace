@@ -4,7 +4,7 @@ title: SSA renaming panics on a protected function
 track: quality
 status: open
 severity: major
-probe_id: p-f29a4d139e4a
+probe_id: p-dac187de4615
 acceptance_id: a-3ff4466cd5fb
 hypothesis_status: overturned
 credibility: 0.7

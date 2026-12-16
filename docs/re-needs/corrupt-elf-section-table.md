@@ -4,7 +4,7 @@ title: Corrupt ELF section table blocks analysis despite readable program header
 track: tooling
 status: closed
 severity: blocker
-probe_id: p-b0eecb741356
+probe_id: p-9080e917887b
 acceptance_id: a-ec78a9e81973
 hypothesis_status: overturned
 credibility: 0.85

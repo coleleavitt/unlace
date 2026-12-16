@@ -4,7 +4,7 @@ title: Changing namestyle invalidates a discovered function name
 track: tooling
 status: open
 severity: minor
-probe_id: p-e0fd907be6d0
+probe_id: p-030deae7255e
 acceptance_id: a-ec6470cfa46e
 hypothesis_status: upheld
 credibility: 0.7

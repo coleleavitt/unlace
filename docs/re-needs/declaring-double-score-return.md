@@ -4,7 +4,7 @@ title: Declaring a double score return disconnects the log result from its accum
 track: quality
 status: closed
 severity: major
-probe_id: p-ce0e609fb71c
+probe_id: p-693c154b955c
 acceptance_id: a-75b5ee744e39
 hypothesis_status: overturned
 credibility: 0.85

@@ -4,7 +4,7 @@ title: Ghidra naming style disconnects the VM body from its parameters
 track: quality
 status: closed
 severity: major
-probe_id: p-1aad63758f5d
+probe_id: p-bcc271549c5b
 acceptance_id: a-4bbb38306a4f
 hypothesis_status: upheld
 credibility: 0.7

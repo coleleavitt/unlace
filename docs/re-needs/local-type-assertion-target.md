@@ -4,7 +4,7 @@ title: Local type assertion cannot target the register temporary printed by unla
 track: tooling
 status: open
 severity: major
-probe_id: p-cf0aec905051
+probe_id: p-2379f18b8cab
 acceptance_id: a-276d7c87f78f
 hypothesis_status: upheld
 credibility: 0.7

@@ -4,7 +4,7 @@ title: Block processing panics with an out-of-bounds index
 track: quality
 status: closed
 severity: major
-probe_id: p-84fba836c289
+probe_id: p-736bfbb26f54
 acceptance_id: a-7bacfd3e9eaa
 hypothesis_status: upheld
 credibility: 0.7

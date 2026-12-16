@@ -4,7 +4,7 @@ title: code decrypted at runtime stays an opaque indirect call
 track: quality
 status: open
 severity: minor
-probe_id: p-f83385153d24
+probe_id: p-66dd41bcfb7b
 acceptance_id: a-d60b38f195bf
 hypothesis_status: inconclusive
 credibility: 0.8
@@ -59,7 +59,7 @@ Follow the constant-seeded LCG/XOR loop, treat the resulting 197 stack bytes as 
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "p-f83385153d24"
+  "probe_id": "p-66dd41bcfb7b"
 }
 ```
 

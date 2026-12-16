@@ -4,7 +4,7 @@ title: Declared checker extent does not suppress interior function-boundary cuts
 track: quality
 status: closed
 severity: major
-probe_id: p-9d292ed0d0f9
+probe_id: p-2fd09e4b5443
 acceptance_id: a-d545b26990d6
 hypothesis_status: upheld
 credibility: 0.85

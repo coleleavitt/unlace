@@ -44,7 +44,7 @@
     "not_covered": "A non-Latin UTF-16 literal is still not recovered -- unchanged scope of the utf16 arm, restated in the spec."
   },
   "acceptance": {
-    "probe_id": "p-34a6b92abff4",
+    "probe_id": "p-575035733404",
     "acceptance_id": "a-b2ff31782cae",
     "verdict": "PASS",
     "command": "unlace strings <no-standards> --encoding all --json --filter magical",

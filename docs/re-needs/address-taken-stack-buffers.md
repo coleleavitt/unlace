@@ -4,7 +4,7 @@ title: Address-taken stack buffers lack JSON use locations
 track: quality
 status: closed
 severity: minor
-probe_id: p-570c29173fd3
+probe_id: p-b929a8725258
 acceptance_id: a-e155675edfdd
 hypothesis_status: overturned
 credibility: 0.7

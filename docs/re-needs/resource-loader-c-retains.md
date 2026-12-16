@@ -4,7 +4,7 @@ title: Resource-loader C retains return-address stores and drops API arguments
 track: quality
 status: open
 severity: blocker
-probe_id: p-ea0ebaae9eee
+probe_id: p-d108691c9811
 acceptance_id: a-0ac290ab3415
 hypothesis_status: overturned
 credibility: 0.45

@@ -4,7 +4,7 @@ title: decompile rejects subcommand --help
 track: tooling
 status: open
 severity: minor
-probe_id: p-24c7355a0b22
+probe_id: p-7f97847901b2
 acceptance_id: a-cb4bedb05f19
 hypothesis_status: inconclusive
 credibility: 1.0

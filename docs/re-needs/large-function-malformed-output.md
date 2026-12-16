@@ -4,7 +4,7 @@ title: a large checker decompiles into malformed and prohibitively noisy C
 track: quality
 status: closed
 severity: major
-probe_id: p-8355fed97a86
+probe_id: p-214547ffacc2
 acceptance_id: a-fc4be5d2fd5e
 hypothesis_status: overturned
 credibility: 0.8
@@ -60,7 +60,7 @@ Readable pseudocode for the core checker at 0x140002d50, with coherent C++ strin
   },
   "cwd": "{{WORK}}",
   "repeat": 1,
-  "probe_id": "p-8355fed97a86"
+  "probe_id": "p-214547ffacc2"
 }
 ```
 

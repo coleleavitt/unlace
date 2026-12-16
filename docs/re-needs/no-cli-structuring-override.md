@@ -4,7 +4,7 @@ title: an agent cannot reclassify a flow from the CLI -- `--assert` has no `flow
 track: tooling
 status: closed
 severity: major
-probe_id: p-a862d011f87f
+probe_id: p-75eee3806857
 acceptance_id: a-e814ea398ac5
 hypothesis_status: upheld
 credibility: 1.0
@@ -83,7 +83,7 @@ is ever reached (`unlace-cli/src/assertdecl.rs:275`), exit 2, nothing on stdout.
     ]
   },
   "notes": "The gap as it stands: the one structuring override whose engine path IS ported (IfcFlowOverride, unlace-console/src/ifacedecomp.rs:2911) has no spelling on the --assert plane, so an agent driving the unlace binary cannot reclassify a flow at all.",
-  "probe_id": "p-a862d011f87f"
+  "probe_id": "p-75eee3806857"
 }
 ```
 

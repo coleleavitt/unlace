@@ -3,7 +3,7 @@
   "need_id": "win32-process-enumeration-loses",
   "track": "quality",
   "opportunity": "re-need:win32-process-enumeration-loses",
-  "probe_id": "p-92a90707ef5a",
+  "probe_id": "p-a784203f9cc5",
   "acceptance_id": "a-2cdd989b14f0",
   "promoted_probe_id": "a-a3786d6af10e",
   "instances": 2,

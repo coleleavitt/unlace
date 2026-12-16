@@ -9,7 +9,7 @@
   "subphase": "constsequence",
   "module": "crates/unlace-bandb-base/src/p5_types/rodatastring.rs",
   "default": "on",
-  "probe_id": "p-1d6eb3f72061",
+  "probe_id": "p-acf6db6600ed",
   "acceptance_id": "a-d9b640581364",
   "acceptance_passes": true,
   "touches": [

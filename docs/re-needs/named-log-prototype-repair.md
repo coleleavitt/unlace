@@ -4,7 +4,7 @@ title: Named log prototype does not repair the call through its PE thunk
 track: quality
 status: closed
 severity: major
-probe_id: p-eaee43130b01
+probe_id: p-6ed4e6d55bd2
 acceptance_id: a-6a9ec651731d
 hypothesis_status: upheld
 credibility: 0.85

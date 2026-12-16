@@ -4,7 +4,7 @@ title: Explicit double score prototype returns unassigned XMM0 halves
 track: quality
 status: closed
 severity: major
-probe_id: p-f5ab11021f25
+probe_id: p-539027b2dd21
 acceptance_id: a-d2f6f59f7c7f
 hypothesis_status: upheld
 credibility: 0.85

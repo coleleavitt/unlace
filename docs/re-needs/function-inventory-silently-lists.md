@@ -4,7 +4,7 @@ title: Function inventory silently lists only imports when no code is discovered
 track: tooling
 status: open
 severity: major
-probe_id: p-df21f1ca2667
+probe_id: p-80ec42692908
 acceptance_id: a-aa8b9ffa51e1
 hypothesis_status: upheld
 credibility: 0.7

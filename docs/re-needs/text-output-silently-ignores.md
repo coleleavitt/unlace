@@ -4,7 +4,7 @@ title: Text output silently ignores a prototype override that JSON output applie
 track: tooling
 status: closed
 severity: major
-probe_id: p-8cb750f382af
+probe_id: p-07bdbdf9567c
 acceptance_id: a-d4f34f87fb53
 hypothesis_status: upheld
 credibility: 0.7

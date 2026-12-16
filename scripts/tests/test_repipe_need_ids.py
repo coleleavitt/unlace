@@ -10,7 +10,7 @@ from scripts.repipe import verify
 
 REPO = Path(__file__).resolve().parents[2]
 NEEDS = REPO / "docs" / "re-needs"
-ARMS = (("Acceptance", True, "acceptance_id"), ("Probe", False, "probe_id"))
+ARMS = (("Acceptance", True, "acceptance_id"), ("Reproduction", False, "probe_id"))
 
 
 def front_matter(text, key):

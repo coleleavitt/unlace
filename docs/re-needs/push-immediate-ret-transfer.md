@@ -4,7 +4,7 @@ title: PUSH immediate / RET transfer to the original entry disappears
 track: quality
 status: closed
 severity: major
-probe_id: p-8dae1261fd45
+probe_id: p-f64881791a6c
 acceptance_id: a-1ebdf486b317
 hypothesis_status: upheld
 credibility: 0.7

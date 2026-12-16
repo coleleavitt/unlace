@@ -4,7 +4,7 @@ title: Get-PC helper loses a live stat-buffer argument
 track: quality
 status: open
 severity: major
-probe_id: p-8980f5aa3c7b
+probe_id: p-722ea42fcd19
 acceptance_id: a-91feda702d7a
 hypothesis_status: upheld
 credibility: 1.0

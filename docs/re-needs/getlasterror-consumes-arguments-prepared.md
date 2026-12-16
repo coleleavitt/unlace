@@ -4,7 +4,7 @@ title: GetLastError consumes arguments prepared for FormatMessageA
 track: quality
 status: open
 severity: major
-probe_id: p-17d6a2545f66
+probe_id: p-40d8d75656ec
 acceptance_id: a-f2f55b8ee3cd
 hypothesis_status: inconclusive
 credibility: 0.85

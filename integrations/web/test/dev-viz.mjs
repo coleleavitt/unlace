@@ -39,7 +39,7 @@ assert.ok(arch.schedule.passes.length > 200, 'the default schedule was not expor
 assert.ok(arch.schedule.passes.every((p) => p.phase in arch.phases), 'a scheduled pass has no phase');
 assert.ok(arch.schedule.loops.some((l) => l.name === 'mainloop' && l.end > l.start));
 
-const {dailyRows, sourceKey} = runInNewContext(app.replace(/main\(\);\s*$/, '') + '\n({dailyRows, sourceKey})');
+const {dailyRows, sourceKey, repoLink} = runInNewContext(app.replace(/main\(\);\s*$/, '') + '\n({dailyRows, sourceKey, repoLink})');
 const day = (date, added, removed = 0, agent = false) => ({date, added, removed, agent});
 const rows = dailyRows({commits: [day('2026-07-04', 10), day('2026-06-30', 3, 2), day('2026-07-01', 4), day('2026-07-04', 5, 2, true)]});
 assert.deepEqual(JSON.parse(JSON.stringify(rows)), [
@@ -52,6 +52,8 @@ assert.ok(dailyRows(data).every((row) => row.commits > 0));
 assert.equal(sourceKey('ghidra-upstream'), sourceKey('ghidra'));
 assert.equal(sourceKey('IDA'), sourceKey('ida'));
 assert.notEqual(sourceKey('unlace'), sourceKey('ghidra'));
+assert.doesNotMatch(repoLink('crates/x/src/p3_dataflow/a" onmouseover="alert(1)<b>.rs', 7), /["<>]/, 'a file name must not break out of its href');
+assert.match(repoLink('crates/unlace-bandb/src/p4_calls/gobool.rs', 3), /\/blob\/main\/crates\/unlace-bandb\/src\/p4_calls\/gobool\.rs#L3$/);
 
 const serialized = JSON.stringify(data);
 assert.doesNotMatch(serialized, /\/(Users|home)\//, 'local paths leaked into public data');

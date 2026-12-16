@@ -4,7 +4,7 @@ title: Default decompilation fails despite an explicit function extent
 track: quality
 status: open
 severity: major
-probe_id: p-dfb1e0ead0ec
+probe_id: p-2e854eecf22f
 acceptance_id: a-fa69533bf064
 hypothesis_status: overturned
 credibility: 0.7

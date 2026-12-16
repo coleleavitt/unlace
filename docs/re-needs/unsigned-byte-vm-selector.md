@@ -4,7 +4,7 @@ title: Unsigned-byte VM selector gets an unreachable negative case label
 track: quality
 status: closed
 severity: major
-probe_id: p-541ad2bd1eb0
+probe_id: p-6d5927183ac6
 acceptance_id: a-b4988a9c681c
 hypothesis_status: upheld
 credibility: 0.7

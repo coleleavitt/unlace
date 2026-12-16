@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from scripts.quality import cfg, db, metrics, report, runner, textmetrics
+from scripts.quality import cfg, db, metrics, report, runner, textmetrics, typeshape
 
 
 SOURCE = """
@@ -59,6 +59,17 @@ class CfgTests(unittest.TestCase):
         g = cfg.build('{ s = "if (x) { goto y; }"; /* while (1) */ return; }')
         self.assertEqual(g["counts"]["if"], 0)
         self.assertEqual(g["counts"]["loop"], 0)
+
+
+class HeaderLayoutTests(unittest.TestCase):
+    def test_struct_tagged_members_resolve_to_their_definitions(self):
+        header = (
+            "struct inner {\n    int a;\n    int b;\n};\n"
+            "struct outer {\n    struct inner in;\n    struct outer *next;\n    long c;\n};\n")
+        outer = typeshape.header_layouts(header)["outer"]
+        self.assertTrue(outer["complete"])
+        self.assertEqual([(f["offset"], f["size"]) for f in outer["fields"]], [(0, 8), (8, 8), (16, 8)])
+        self.assertEqual(outer["fields"][1]["pointee"], "outer")
 
 
 class MetricTests(unittest.TestCase):

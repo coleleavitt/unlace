@@ -10,9 +10,10 @@ the workspace suite are not repeated: every push to `main` already ran them
 
 ## How a change is judged
 
-`tools/semantic/run.py --baseline tools/semantic/baseline.toml` fails the job only when a
-row that passes in the baseline no longer passes; rows that newly pass are listed in the
-report so the baseline can be raised. The table is the job's summary on the run page; the
+`tools/semantic/run.py --baseline tools/semantic/baseline.toml` fails the job when a row
+that passes in the baseline no longer passes, and when a case cannot be set up at all (its
+original fails to compile or link). Rows that newly pass are listed in the report so the
+baseline can be raised. The table is the job's summary on the run page; the
 per-row data is the run's `semantic-nightly` artifact (30-day retention). How the suite
 works and how to re-record the baseline: `tools/semantic/README.md`.
 
@@ -20,6 +21,7 @@ works and how to re-record the baseline: `tools/semantic/README.md`.
 
 ```bash
 cargo build --release -p unlace-cli
+mkdir -p out
 python3 tools/semantic/run.py --unlace target/release/unlace --sleighpath specs \
     --config x86_64-gcc,x86_64-clang,aarch64-zig --opt O0,O2 --jobs "$(nproc)" \
     --baseline tools/semantic/baseline.toml --json out/semantic.json --markdown out/semantic.md

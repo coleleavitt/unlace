@@ -82,7 +82,7 @@ Master's `Cmd` enum is at `crates/unlace-cli/src/args.rs:29-414`, dispatched in 
 | R7 | xtask helpers: golden regeneration, parity measurement, project round-trip, release | `xtask/src/main.rs` (`regen_goldens`, `measure_parity`), `xtask/src/project_roundtrip.rs`, `xtask/src/release.rs` | Partial: `scripts/measure_parity.*`, `tools/check_spec.py`, `Makefile`. No project round-trip check | S | Covered mostly |
 | R8 | Formal proofs (Rocq 9.1, zero admits) | `rocq-tests/` (48 files, 336,216 B; `COVERAGE.md` 14,204 B), `docs/formal-verification.md`, `scripts/verify_proofs.sh` | No Rocq or Coq files on main | L | Watch list. Proofs mirror master's modules |
 | R9 | CI workflows | master: `ci.yml`, `fuzz.yml`, `claude-code-review.yml`, `claude.yml`, `release.yml` | Main: `tests.yml`, `coverage.yml`, `nightly.yml`, `pages.yml`, `conflicts.yml`, `release.yml` | n/a | Covered. Fuzz is R5 |
-| R10 | Benchmarks | `benches/hexrays_comparison/`, `benches/spec/` | None: the benchmark crate was removed 2026-12-16 | n/a | Not carried |
+| R10 | Benchmarks | `benches/hexrays_comparison/`, `benches/spec/` | No Rust benchmark crate (`unlace-bench` was removed 2026-12-16) | n/a | Not carried |
 | R11 | Agent skill installer and built-in docs | none on master | Yes: `crates/unlace-cli/src/skill.rs:1`, `crates/unlace-cli/src/docs.rs` | n/a | Main ahead |
 | R12 | Lumina extras: collaboration, privacy client, public DB, legacy JSON | `crates/unlace-lumina/src/collab.rs` (5,871 B), `privacy_client.rs` (3,286 B), `public_db.rs` (6,063 B), `legacy_json.rs` (12,081 B) | Partial: main has `client.rs`, `db.rs`, `helo.rs`, `protocol.rs`, `server.rs` (15,222 B), `tls.rs`, `tinfo.rs` (21,677 B) | M | Watch list. Privacy client needs a decision first |
 

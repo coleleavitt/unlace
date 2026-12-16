@@ -10,7 +10,7 @@ which slow tests belong in the nightly run instead of every push.
 | T2 stage behaviour | Does each decision we made (a fix, an option, a default) still do what its test says? | a stage assertion fails | a few minutes for 931 files |
 | T3 determinism | Same input, same bytes, whatever the process, hash seed or `--jobs`? | two runs differ; a new unordered-map iteration | seconds (lint), about 1 min (run) |
 | T4 semantic compile-and-run | Is the emitted C (Go, Rust) a program that computes what the binary computes? | the emitted code fails to compile, or computes a different result | tens of seconds per test; the 7 slowest 40-80 s each |
-| T5 real-binary quality | On real binaries, is the output closer to source (GED, type match)? | a score drop in an A/B | minutes per corpus; `scripts/quality` builds its own |
+| T5 real-binary quality | On real binaries, is the output closer to source (GED, type match)? | a metric moves the wrong way in an A/B (GED up, type match down) | minutes per corpus; `scripts/quality` builds its own |
 
 T1 and T2 prove compatibility and intent on synthetic bytes. T3 is a property of every output, so
 it runs on a small fixed corpus. T4 is the only tier that checks meaning rather than text. T5 is
@@ -87,5 +87,6 @@ cannot gate a PR.
 | T3 determinism | `tidy` (static lint), `gates` (`--run`) | same | not run |
 | T4 crate tests, the seven slow ones included | `rust-test` partitions only for fork PRs and PRs with `full-ci`; skipped for internal PRs | `rust-test` partitions (`ci` profile) | not run |
 | T4 semantic corpus (`tools/semantic`) | not run | not run | `semantic` (`--baseline`) |
+| T5 `scripts/quality` | not run | not run | not run (by hand) |
 
 **2026-11-25.** The daily coverage workflow (`coverage.yml`), the nightly `slow-tests` job, the nextest `nightly` profile and `scripts/check_test_tiers.py` are gone: the seven slow tests run in the `ci` partitions with everything else, so there is one list of what CI runs and nothing to keep in sync. The nightly runs only the `semantic` job (the decbench sample was removed 2026-12-16). Local line coverage is still `bash scripts/coverage.sh` (`docs/observatory.md`).

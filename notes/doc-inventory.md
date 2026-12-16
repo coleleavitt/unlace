@@ -78,7 +78,7 @@ hand), **evidence** (a dated measurement or report behind a decision; not update
   `docs/spec/02-lift-and-flow.md` (itaniumeh limits); the rest was session state (#1037).
 - `docs/features/`: 5,695 files (about 220 MB) of nested round evidence, verifier Cargo projects, logs,
   diffs and dumps (#1030, #1032). 226 MB tracked before, 16 MB after.
-- `docs/decbench/` (then the decbench campaign's records): intermediate type-campaign rounds and session ledgers (#1035); the whole tree, its scripts and the nightly decbench job were removed 2026-12-16.
+- `docs/decbench/typecampaign/`: intermediate rounds and session ledgers (#1035).
 - Gate lists repeated in `CLAUDE.md` and `docs/cli.md` now link to `docs/dev-setup.md` (#1038, #1042).
 
 Everything removed stays in git history: `git log --diff-filter=D -- <dir>` finds the commit and

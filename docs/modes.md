@@ -371,7 +371,7 @@ especially tight latency budget.
 ## Measuring with modes
 
 `aggressive` and `fast` are first-class measurement levers. Run a corpus with
-`unlace decomp_all --mode aggressive` (for example through `scripts/quality`,
+`unlace decomp_all <binary> --mode aggressive` (or through `scripts/quality`,
 `docs/quality-harness.md`) and compare against an explicit `--mode reliable` baseline to find
 options that net-help, which then become candidate default-on flips. The omitted-mode
 `auto` policy intentionally changes

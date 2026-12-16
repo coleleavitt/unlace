@@ -19,7 +19,7 @@ opener in `tools/pipeline/` and `scripts/pipeline/`.
 
 One iteration:
 
-1. **Find** a case unlace is bad at (§1 — three routes).
+1. **Find** a case unlace is bad at (§1 — two routes).
 2. **Investigate**: reproduce it, confirm the reference is genuinely better, localize the
    decision to a phase (§2).
 3. **Implement** one option-gated feature, modelled on `loweredswitch.rs` (§3).

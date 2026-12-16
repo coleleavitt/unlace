@@ -2492,8 +2492,10 @@ impl Action for ActionReturnRecovery {
             retrec_trace("checked", data, &active);
             crate::zerocallregs::drop_epilogue_zeros(data, &mut active, &return_ops);
             crate::passthrough::keep_tail_return_whole(data, &mut active);
-            crate::callresultuse::yield_to_own_value(data, &mut active, &return_ops);
+            // The planted trial is settled first, so a yield to the function's
+            // own value in another class has the last word on it.
             crate::callresultuse::settle_planted(data, &mut active);
+            crate::callresultuse::yield_to_own_value(data, &mut active, &return_ops);
             crate::zerofillreturn::drop_zero_fill(data, &mut active, &return_ops);
             crate::hfareturn::keep_lower_results(data, &mut active, &return_ops);
             crate::armfloatreturn::narrow_returns(data, &mut active);

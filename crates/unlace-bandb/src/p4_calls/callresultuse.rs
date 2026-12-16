@@ -215,12 +215,10 @@ fn takes_argument(
     addr: &Address,
     size: int4,
 ) -> Evidence {
-    if let Some(rr) = runtime_entry(fc.get_name()).filter(|_| in_x0(data, addr)) {
-        return if rr.input == 0 {
-            Evidence::Yes
-        } else {
-            Evidence::No
-        };
+    if let Some(e) = runtime_entry(fc.get_name())
+        .and_then(|rr| runtime_evidence(rr, &register_name(data, addr)))
+    {
+        return e;
     }
     let entry = fc.get_entry_address();
     if let Some(facts) = data.unlace_callee_entry_dead(entry) {
@@ -325,6 +323,27 @@ fn runtime_entry(name: &str) -> Option<RuntimeEntry> {
         .ok()
         .filter(|&n| n <= 28 && reg.bytes().all(|b| b.is_ascii_digit()))?;
     Some(RuntimeEntry { input, result })
+}
+
+/// What a runtime entry point says of a value in the register named `reg`:
+/// its object register (`x0`, or `x19` for `objc_release_x19`) takes it, and
+/// `x0` beside another object register does not.
+fn runtime_evidence(rr: RuntimeEntry, reg: &str) -> Option<Evidence> {
+    if reg == format!("x{}", rr.input) {
+        Some(Evidence::Yes)
+    } else if reg == "x0" {
+        Some(Evidence::No)
+    } else {
+        None
+    }
+}
+
+/// The name of the 8-byte register starting at `addr`, or empty.
+fn register_name(data: &Funcdata, addr: &Address) -> String {
+    match (addr.get_space(), data.get_arch().manage().register_lookup()) {
+        (Some(space), Some(lookup)) => lookup.get_exact_register_name(space, addr.get_offset(), 8),
+        _ => String::new(),
+    }
 }
 
 /// Is `addr` the start of the register named `x0`, as on AArch64, where the
@@ -816,12 +835,16 @@ fn first_call_input(data: &Funcdata, register: &Address, size: int4) -> bool {
         first.contains(&fc.get_op())
             && data
                 .unlace_protoorder_types(fc.get_entry_address())
-                .is_some_and(|s| {
-                    s.inputs
-                        .iter()
-                        .any(|(a, sz, _)| a == register && *sz == size)
-                })
+                .is_some_and(|s| states_register(&s.inputs, register, size))
     })
+}
+
+/// Does one of the stated `inputs` share a byte with `[register, +size)`? A
+/// narrower input (`w0` in `x0`) is the register's too.
+fn states_register<T>(inputs: &[(Address, int4, T)], register: &Address, size: int4) -> bool {
+    inputs
+        .iter()
+        .any(|(a, sz, _)| !disjoint(a, *sz, register, size))
 }
 
 /// The output model's first general-purpose register (`x0`, `rax`, `r0`), whole.

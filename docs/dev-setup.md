@@ -270,36 +270,69 @@ tools/hooks/unlace-ci-gates.sh [fast|parity|full]   # default parity
 
 ## CI
 
-`.github/workflows/tests.yml` runs on every pull request and every push to `main`. Its jobs start
-together, except that the gates job, `semantic-gcc` and `oracle` wait for `build`: that job
-compiles the release workspace once (`build-release.yml`), uploads `unlace` and a nextest archive
-of the release tests, and the three download them instead of compiling. `semantic-gcc` runs the x86_64-gcc rows of the T4 semantic suite
-(`tools/semantic/README.md`) through the reusable `semantic.yml`; the nightly calls the same two
-reusable workflows for all three configurations.
+`.github/workflows/tests.yml` runs on every pull request and every push to `main`, in stages, so
+a cheap failure stops the run before any runner spends time compiling:
+
+1. `changes`, `tidy` and `clippy`. `changes` (`dorny/paths-filter`) decides whether the event
+   touches code: `crates/`, `specs/`, `Cargo.*`, `tests/`, `tools/semantic/`, `scripts/`,
+   `integrations/`, `.config/`, `.github/`, `clippy.toml` or `rustfmt.toml`. A pull request that
+   touches none of them runs only `tidy` and `docs`; every other job reports skipped. Pushes and
+   manual runs always count as code.
+2. `build` (`build-release.yml`), after stage 1 passes: the release `unlace` and a nextest archive
+   of the release tests, each cached under the content key of its build inputs (below), so cargo
+   runs only when those inputs are new. The workspace suite's build also starts here.
+3. `smoke and integration gates`, `semantic-gcc` and `oracle` download `build`'s artifacts and
+   compile nothing; the workspace suite runs its partitions from its own archive.
+
+`ci-ok` needs every job and fails if any failed or was cancelled, treating a skipped job as
+passed. It is the one check to require on `main`, whichever jobs an event skips. The nightly
+calls the same `build-release.yml` and `semantic.yml` for all three semantic configurations.
 
 | Job | What it runs | Typical time |
 |---|---|---|
-| `tidy` | `cargo fmt --all --check`, the Python tooling tests (`scripts/check_test_layout.py`, `scripts/check_layers.py`, `scripts/check_determinism.py`, `scripts/tests`), actionlint with shellcheck over `.github/workflows` | about 1 min |
+| `changes` | the path filter above | seconds |
+| `tidy` | `cargo fmt --all --check`, the Python tooling tests (`scripts/check_test_layout.py`, `scripts/check_layers.py`, `scripts/check_determinism.py`, `scripts/tests`), `tools/check_spec.py`, actionlint with shellcheck over `.github/workflows` | about 1 min |
 | `clippy` | `cargo clippy --release ... -- -D warnings` on unlace-cli, unlace-base and unlace-num (the rest of the workspace is not clippy-clean yet) | about 2 min |
-| `build` | `cargo build --release` of unlace-console, -harness, -slacomp and -cli; uploads `unlace` as the `unlace-release` artifact and the parity and unlace-ghidra test binaries as a nextest archive (`release-tests`), and on a push to `main` also caches `unlace` as `unlace-bin-<sha>` | about 10 min |
-| `semantic-gcc` | after `build`: `tools/semantic/run.py --config x86_64-gcc --opt O0,O2 --baseline tools/semantic/baseline.toml` on the downloaded binary, failing only on a row that passed in the baseline and no longer does | about 2 min |
-| `smoke and integration gates` | after `build`, from its artifacts (no compile): the parity smoke and the unlace-ghidra harness via `cargo nextest run --archive-file`, `tools/check_spec.py`, the `tests/cli` probes, `unlace catalog --check`, the determinism run, the shared counters, `docs/options.md` freshness, the unlace-ghidra harness, and the web tests when `UNLACE_WEB` is `true` | about 10 min |
-| `oracle` | after `build`: takes this commit's binary from it and the base's from the `unlace-bin-<sha>` cache (building the base only on a miss), builds the quality corpus, scores both against DWARF and runs `scripts.oracle diff` (`docs/oracle.md`); with the IDA secrets, also Hex-Rays the corpus and add the unlace-vs-IDA table to the job summary | about 15 min |
-| `workspace suite (build)` | builds every workspace test binary into a cargo-nextest archive (`cargo nextest archive`) | about 12 min |
-| `cargo workspace suite (1/3..3/3)` | three jobs, each running a third of the archive (`--partition count:N/3`) under the nextest profile `ci` (`.config/nextest.toml`), which leaves out only the parity gates (the `parity gates` job runs them). Both suite jobs are skipped on a PR from a branch of this repository unless it has the `full-ci` label | a few min each |
+| `docs` | docs-only pull requests: `unlace catalog --check` and `docs/options.md` freshness with a cached binary of the same build inputs, no build | seconds |
+| `build` | `cargo build --release` of unlace-console, -harness, -slacomp and -cli, and `cargo nextest archive --cargo-profile release` of unlace-harness and unlace-ghidra; uploads them as the `unlace-release` and `release-tests` artifacts. Restores both from the cache when the content key matches | about 10 min; under 1 min on a hit |
+| `semantic-gcc` | `tools/semantic/run.py --config x86_64-gcc --opt O0,O2 --baseline tools/semantic/baseline.toml` on the downloaded binary, failing only on a row that passed in the baseline and no longer does | about 2 min |
+| `smoke and integration gates` | from `build`'s artifacts: the parity smoke and the unlace-ghidra harness via `cargo nextest run --archive-file`, the `tests/cli` probes, `unlace catalog --check`, the determinism run, the shared counters, `docs/options.md` freshness, and the web tests when `UNLACE_WEB` is `true` | about 10 min |
+| `oracle` | this commit's binary from `build`, the base's from the content-keyed cache (built only on a miss): builds the quality corpus, scores both against DWARF and runs `scripts.oracle diff` (`docs/oracle.md`); with the IDA secrets, also Hex-Rays the corpus and adds the unlace-vs-IDA table to the job summary | about 15 min |
+| `workspace suite (build)` | builds every workspace test binary (dev profile) into a nextest archive, for the partitions that have not passed on this tree | about 12 min |
+| `cargo workspace suite (N/3)` | one job per remaining partition (`--partition count:N/3`) under the nextest profile `ci` (`.config/nextest.toml`). Both suite jobs are skipped on a PR from a branch of this repository unless it has the `full-ci` label | a few min each |
+| `ci-ok` | the aggregate check | seconds |
 
 Caching:
 
-- `Swatinem/rust-cache` keeps the dependency build under a key per unit set: `release` is shared
-  by `build`, the oracle's base build on a commit-cache miss and the opt-in web build, `clippy` and
-  `rust-test-nextest` build different units and keep their own.
-  Only runs on `main` save it; PR runs read it. The workspace suite also saves after a
-  failing test (`cache-on-failure`).
-- The `.sla` cache (`UNLACE_SLA_CACHE=.sla-cache`) is restored under a hash of
+- **Build outputs.** `.github/source-key.sh` prints two git object-id digests of a checkout:
+  `code` over `crates/`, `specs/`, `Cargo.toml`, `Cargo.lock`, `.config/` and
+  `build-release.yml`, and `docs` over the four docs the binary embeds (`docs/cli.md`,
+  `options.md`, `phases.md`, `modes.md`). `build` caches `unlace` as
+  `unlace-bin-v1-<code>-<docs>` and the release test archive as `unlace-tests-v1-<code>-<docs>`.
+  A re-run, or a push whose inputs match an earlier build, restores them and cargo never runs.
+  The oracle keys its base worktree the same way and accepts any `unlace-bin-v1-<code>-` entry,
+  so a pull request's base is a hit whenever `main` built it. Bump `v1` to discard them all. The
+  key does not include the Rust version: CI builds with the current stable, and a hit may come
+  from an older one.
+- **Workspace suite.** Its archive is about 2.8 GB, too large to cache per key. Instead each
+  partition that passes saves an empty marker, `suite-pass-v1-<tree>-p<N>`, keyed by the
+  commit's tree. The build job runs only the partitions without one, and is skipped when none
+  remain.
+- **Dependencies.** `Swatinem/rust-cache` keeps the dependency build under a key per unit set:
+  `release` is shared by `build`, the oracle's base build on a miss and the opt-in web build;
+  `clippy` and `rust-test-nextest` build different units and keep their own. Only runs on
+  `main` save it; PR runs read it. The workspace suite also saves after a failing test
+  (`cache-on-failure`).
+- **SLEIGH.** The `.sla` cache (`UNLACE_SLA_CACHE=.sla-cache`) is restored under a hash of
   `specs/**/*.{slaspec,sinc}`, `Cargo.lock` and the slacomp, sleigh, base and num crates, and
-  saved by the parity job on `main`. It only saves compile time: a miss compiles each language
+  saved by the gates job on `main`. It only saves compile time: a miss compiles each language
   the tests need on first use.
+- Caches are branch-scoped: an entry saved on `main` is visible to every pull request, one a
+  pull request saves only to that pull request.
 - `CARGO_INCREMENTAL=0` for the whole workflow (CI builds are never incremental).
+
+`fuzz.yml`, `pages.yml` and `release.yml` keep their own builds (dev profile, wasm32, per-target
+release with embedded specs), each noted in its header.
 
 A new push to a PR cancels that PR's running workflow. Each commit on `main` runs in a
 concurrency group of its own, so no landed commit's run is cancelled or replaced.

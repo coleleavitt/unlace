@@ -4965,7 +4965,8 @@ the markup back-end to bind to. The project export core (used by the browser fro
 bodies include a header that already carries every definition, and printing them
 again above each body would redefine them. The suppression is keyed on a batch
 option that says exactly that — *this caller renders a header that defines these
-types* (`DecompileOptions::header_carries_types`, set by the export surfaces). It is deliberately **not** keyed on
+types* (`DecompileOptions::header_carries_types`, set by the browser export and by
+`decomp_all --header`, which writes the same header beside its stdout). It is deliberately **not** keyed on
 `want_proto`: `unlace decompile-graph` asks for prototypes too, and its document
 is per-function C with no header artifact, so it keeps the preamble inside
 `codeC` exactly as `decomp_all` keeps it in `code`. The preamble is

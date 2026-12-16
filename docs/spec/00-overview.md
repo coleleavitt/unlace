@@ -245,11 +245,15 @@ archive and a U-Boot FIT image, whose member tables come from
 (chapter [01](01-program-prep.md)). A member is named by
 its stored path or its FIT `/images` node name and is decoded only when it is
 selected or tested for being an object. A FIT with no member named selects the
-image its default configuration boots, else its only image with a load
-address. A selected FIT image that states a load address and is not an object
-file is not staged by this module: `resolve` returns its flat image
-(`Resolved::Flat`) and `crates/unlace-cli/src/rawfront.rs (prepare)`
-lays it out as it does a U-Boot legacy image. A tar or zip archive with no
+image its default configuration boots, else its only object member, else its
+only image with a load address (`crates/unlace-cli/src/armember.rs (select)`).
+A selected FIT image that states a load address and is not an object file is
+not staged by this module for `decompile`, `decompile-all`, `functions` and
+`map` (`rawfront.rs (RAW_COMMANDS)`) when the FIT is the first argument:
+`resolve` returns its flat image (`Resolved::Flat`) and
+`crates/unlace-cli/src/rawfront.rs (prepare)` lays it out as it does a U-Boot
+legacy image. Every other command (`disassemble`, `xrefs`, `decompile-graph`,
+...) stages the member as a file, like an archive member. A tar or zip archive with no
 object member and no member named is passed through untouched, so the loader
 reports it as it did before these formats were recognized.
 

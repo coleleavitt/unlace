@@ -100,6 +100,8 @@ pub struct RuleRow {
     pub group: Cow<'static, str>,
     /// The [`RuleState`] properties (C++ 2nd `Rule(...)` ctor arg).
     pub flags: u32,
+    /// The [`RuleState`] breakpoint word the rule starts with.
+    pub breakpoint: u32,
     /// Construct a fresh boxed Rule.
     pub ctor: Rc<dyn Fn() -> Box<dyn Rule>>,
 }
@@ -159,7 +161,9 @@ impl SchedNode {
                 let mut pool = ActionPool::new(flags, name);
                 for row in rules {
                     let rule = (row.ctor)();
-                    pool.add_rule(RuleState::new(row.group, row.flags, row.name), rule);
+                    let mut state = RuleState::new(row.group, row.flags, row.name);
+                    state.breakpoint = row.breakpoint;
+                    pool.add_rule(state, rule);
                 }
                 Box::new(pool)
             }
@@ -410,6 +414,7 @@ macro_rules! rrow {
             name: Cow::Borrowed($name),
             group: Cow::Borrowed($group),
             flags: 0,
+            breakpoint: 0,
             ctor: Rc::new(|| -> Box<dyn Rule> { Box::new($ctor) }),
         }
     };

@@ -3894,7 +3894,8 @@ outside comments and constants. A key that leaves one behind is not offered for 
   `(*p).f` at every member access, the constant-pool reference of `printc/cpoolprint.rs`
   included. Rust takes `goto = "c-goto"` (with `keywords.goto`, which Rust lacks) and
   `label = "c-colon"`: the jump Rust renders as a diverging marker prints as a `goto`
-  statement and its target as a label line, so no marker is counted.
+  statement and its target as a label line, so no marker is counted. The goto form without
+  the label form is refused: its targets would print only as comments.
 - **Capabilities.** C takes `implicit_bool_conditions = false`, which is `truthycond off`:
   the capability is read at the one site that option acts on. No other capability is
   overridable. Ten are read by nothing. `c_for`, `integer_promotion` and
@@ -6592,7 +6593,7 @@ where `p` is the object the first argument points to, read the way a load
 through that pointer is printed (`printc/ (push_throw_call)`). A call of
 `__cxa_rethrow` with no argument prints as a bare `throw`. The module is
 `crates/unlace-emit/src/p9_emit/itaniumthrow.rs` and reuses the `msvceh`
-throw token and argument printing. The allocate and construct calls that precede the throw print as calls by default. With `itaniumthrowfold` on (default off), `printc/ (push_itanium_throw_fold)` prints the throw as `throw T(args)` and drops the `__cxa_allocate_exception` and constructor statements, when the object is a fresh allocation whose constructor call sits in the same basic block with nothing else reading the object in between, and the constructor's name spells its class (`T::T` or `ns::T::T`). The pairing is `crates/unlace-emit/src/p9_emit/itaniumthrowfold.rs`; a stripped or mangled constructor name folds nothing.
+throw token and argument printing. The allocate and construct calls that precede the throw print as calls by default. With `itaniumthrowfold` on (default off), `printc/ (push_itanium_throw_fold)` prints the throw as `throw T(args)` and drops the `__cxa_allocate_exception` and constructor statements, when the object is a fresh allocation whose constructor call sits in the same basic block, nothing but the constructor and the throw reads the object, no op between the constructor and the throw calls, stores or writes the storage of a constructor argument (the arguments print at the throw), and the constructor's name spells its class (`T::T` or `ns::T::T`). The pairing is `crates/unlace-emit/src/p9_emit/itaniumthrowfold.rs`; a stripped or mangled constructor name folds nothing.
 With `itaniumeh` off the calls print as calls.
 
 ### Apple unified-logging calls (`oslog`)
@@ -6824,8 +6825,10 @@ above leave, whose arms are such leaves each printing one `RETURN` of a constant
 or an explicit variable, becomes one return (`return_ternary_shape`): a `1` or
 `0` arm against a `bool`-typed variable `x` gives `Or`/`And` of the condition (or
 its negation) and `x` (`c ? 1 : x` is `c || x`, `c ? x : 1` is `!c || x`,
-`c ? x : 0` is `c && x`, `c ? 0 : x` is `!c && x`); any other pair gives
-`Ternary(cond, A, B)`. `emit_return_value` prints the value: a condition through
+`c ? x : 0` is `c && x`, `c ? 0 : x` is `!c && x`); any other pair whose two
+values have one size and type class (and, for pointers, one type) gives `Ternary(cond, A, B)`, and a pair that
+differs (an `int` arm beside an `unsigned int` one, which `?:` would convert to
+`unsigned`) keeps its two returns. `emit_return_value` prints the value: a condition through
 its `ONLY_BRANCH` render, an arm as its `RETURN`'s value, and `?`/`:`/`&&`/`||`
 between operands.
 
@@ -6834,7 +6837,9 @@ P8's terminal-arm tie toward the no-return arm, `docs/spec/08-structuring.md`),
 the pass then takes an
 `if`/`else` without a goto, neither rewritten above, whose structured arms
 differ in whether they have an out edge (one returns or ends in a no-return call,
-the other falls through). The arm without an out edge becomes the `if`'s only
+the other falls through), unless the arm without an out edge ends in a goto block, which
+keeps its target and can fall through when the jump is to the next statement. The arm
+without an out edge becomes the `if`'s only
 body and the other arm follows the `if` (`Seq[if, arm]`, `hoisted_after`). When
 that arm was the else, the condition's `CBRANCH` goes into `flipped_branches` and
 the `CBRANCH` render flips it, so it prints as any negated branch does; the
@@ -7137,7 +7142,8 @@ integer prints as the IDA part macro that names it (`partmacro.rs`, `macro_name`
 `HIWORD` for a two-byte part at offset 2 of a four-byte value, `LODWORD` and
 `HIDWORD` for four bytes at offset 0 or 4 of an eight-byte value. A part is named only when
 its offset is a multiple of its width and it lies inside the value (2, 4 or 8 bytes, a
-scalar integer or unknown type, not a float, pointer, bool or aggregate).
+scalar integer or unknown type, not a float, pointer, bool or aggregate). The part itself must
+be unsigned or unknown: the macros give an unsigned part, so a signed one keeps its cast.
 
 Nested parts fold before naming. A SUBPIECE whose input is a SUBPIECE, or a whole-byte
 `INT_RIGHT`/`INT_SRIGHT` by a constant, is read from its source with the byte offsets

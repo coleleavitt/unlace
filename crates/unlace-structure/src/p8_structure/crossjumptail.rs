@@ -65,6 +65,17 @@ fn jump_target(graph: &BlockGraph, id: BlockId) -> Option<BlockId> {
     }
 }
 
+/// The jumps under `root` that [`apply_once`] can rewrite.
+fn jump_count(graph: &BlockGraph, root: BlockId) -> usize {
+    let mut stack = vec![root];
+    let mut n = 0;
+    while let Some(id) = stack.pop() {
+        n += usize::from(jump_target(graph, id).is_some());
+        stack.extend(graph.block(id).get_list().iter().copied());
+    }
+    n
+}
+
 fn index_in(graph: &BlockGraph, list: BlockId, id: BlockId) -> Option<usize> {
     graph.block(list).get_list().iter().position(|&c| c == id)
 }
@@ -120,47 +131,45 @@ fn header_ops(graph: &BlockGraph, root: BlockId) -> Vec<OpId> {
     out
 }
 
-/// Printed ops and calls under `id`, or `None` when it cannot be copied.
+/// Printed ops and calls under `id`, or `None` when it cannot be copied. The tree is
+/// walked with an explicit stack, so a deeply nested run cannot overflow the call stack.
 fn run_cost(data: &Funcdata, id: BlockId, header: &[OpId]) -> Option<(usize, usize)> {
     let graph = data.sblocks_ref();
-    let b = graph.block(id);
-    match b.get_type() {
-        BlockType::Copy => {
-            let bb = b.get_copy()?;
-            let (mut ops, mut calls) = (0, 0);
-            let mut cur = data.bb_op_head(bb);
-            while let Some(o) = cur {
-                cur = data.bb_op_next(o);
-                let op = data.obank().get(o)?;
-                if header.contains(&o) || op.code() == OpCode::CPUI_RETURN {
-                    return None;
-                }
-                if op.not_printed() || op.is_branch() {
-                    continue;
-                }
-                ops += 1;
-                if matches!(
-                    op.code(),
-                    OpCode::CPUI_CALL | OpCode::CPUI_CALLIND | OpCode::CPUI_CALLOTHER
-                ) {
-                    calls += 1;
+    let (mut ops, mut calls) = (0, 0);
+    let mut pending = vec![id];
+    while let Some(id) = pending.pop() {
+        let b = graph.block(id);
+        match b.get_type() {
+            BlockType::Copy => {
+                let bb = b.get_copy()?;
+                let mut cur = data.bb_op_head(bb);
+                while let Some(o) = cur {
+                    cur = data.bb_op_next(o);
+                    let op = data.obank().get(o)?;
+                    if header.contains(&o) || op.code() == OpCode::CPUI_RETURN {
+                        return None;
+                    }
+                    if op.not_printed() || op.is_branch() {
+                        continue;
+                    }
+                    ops += 1;
+                    if matches!(
+                        op.code(),
+                        OpCode::CPUI_CALL | OpCode::CPUI_CALLIND | OpCode::CPUI_CALLOTHER
+                    ) {
+                        calls += 1;
+                    }
                 }
             }
-            Some((ops, calls))
-        }
-        BlockType::Goto => None,
-        BlockType::If if b.get_if_goto_target().is_some() => None,
-        BlockType::Ls | BlockType::Graph | BlockType::If | BlockType::Condition => {
-            let (mut ops, mut calls) = (0, 0);
-            for &c in b.get_list() {
-                let (o, k) = run_cost(data, c, header)?;
-                ops += o;
-                calls += k;
+            BlockType::Goto => return None,
+            BlockType::If if b.get_if_goto_target().is_some() => return None,
+            BlockType::Ls | BlockType::Graph | BlockType::If | BlockType::Condition => {
+                pending.extend(b.get_list().iter().copied());
             }
-            Some((ops, calls))
+            _ => return None,
         }
-        _ => None,
     }
+    Some((ops, calls))
 }
 
 /// Does the run `members` fit the copy bounds: no jump, at most `MAX_RUN_OPS` printed
@@ -343,7 +352,10 @@ fn plan(
     } else {
         graph.block(rl).get_list()[..=k].to_vec()
     };
-    let site = dest(graph, graph.block(g).get_parent()?, g, true);
+    // Only an unconditional jump ends its case: after `if (c) goto L` the false path
+    // still falls through, so that case must not be marked as exiting.
+    let unconditional = graph.block(g).get_type() == BlockType::Goto;
+    let site = dest(graph, graph.block(g).get_parent()?, g, unconditional);
     let carried = carrier(graph, g);
     if let Some((c, list, at)) = carried
         && c != g
@@ -577,7 +589,10 @@ pub fn crossjumptail_apply(data: &mut Funcdata) -> i32 {
     }
     data.sblocks_mut().unlace_flatten_lists(root);
     let mut targets = Vec::new();
-    for _ in 0..64 {
+    // A copied run holds no jump, and a jump takes at most two rounds (an else-arm move,
+    // then its rewrite), so twice the jumps reach the fixpoint; never fewer than 64.
+    let rounds = 64.max(2 * jump_count(data.sblocks_ref(), root) + 1);
+    for _ in 0..rounds {
         match apply_once(data, gates) {
             Some(t) => targets.push(t),
             None => break,

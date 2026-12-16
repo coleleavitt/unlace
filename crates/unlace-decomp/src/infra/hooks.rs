@@ -12,7 +12,9 @@
 //! | Phase | Point | Group of the leaf |
 //! |---|---|---|
 //! | P2 | after `start` (ops lifted, CFG built) | `base` |
-//! | P3, P4, P5 | after `fullloop` reaches its fixed point | `base` |
+//! | P3 | after `fullloop` reaches its fixed point | `analysis` |
+//! | P4 | the same point | `protorecovery` |
+//! | P5 | the same point | `typerecovery` |
 //! | P6 | after `copymarker` (HighVariables merged) | `merge` |
 //! | P7 | after the final `blockstructure` | `blockrecovery` |
 //! | P8 | after the last structure pass, before `prototypewarnings` | `blockrecovery` |
@@ -61,6 +63,11 @@ impl HookRegistry {
         self.rules.is_empty() && self.phases.is_empty()
     }
 
+    /// Whether a registered rule has the name `name`.
+    pub fn has_rule(&self, name: &str) -> bool {
+        self.rules.iter().any(|hook| hook.state.name == name)
+    }
+
     /// Register `rule` behind the last rule of `after_group`, in the first
     /// pool of the schedule that holds a rule of that group.  `state` names
     /// the rule and gives the group that decides which roots keep it.
@@ -80,9 +87,7 @@ impl HookRegistry {
                 "No rule pool holds the group: {after_group}"
             )));
         }
-        if rows.iter().any(|(_, _, name)| *name == state.name)
-            || self.rules.iter().any(|hook| hook.state.name == state.name)
-        {
+        if rows.iter().any(|(_, _, name)| *name == state.name) || self.has_rule(&state.name) {
             return Err(UnlaceError::lowlevel(format!(
                 "A rule is already named: {}",
                 state.name
@@ -174,6 +179,7 @@ impl HookRule {
             name: Cow::Owned(self.state.name.clone()),
             group: Cow::Owned(self.state.basegroup.clone()),
             flags: self.state.flags,
+            breakpoint: self.state.breakpoint,
             ctor: Rc::new(move || {
                 rule.clone_rule(&own)
                     .expect("checked by HookRegistry::add_rule")
@@ -185,7 +191,10 @@ impl HookRule {
 /// The group the boundary leaf of `phase` is scheduled under.
 fn boundary_group(phase: UnlacePhase) -> Option<&'static str> {
     match phase {
-        UnlacePhase::P2 | UnlacePhase::P3 | UnlacePhase::P4 | UnlacePhase::P5 => Some("base"),
+        UnlacePhase::P2 => Some("base"),
+        UnlacePhase::P3 => Some("analysis"),
+        UnlacePhase::P4 => Some("protorecovery"),
+        UnlacePhase::P5 => Some("typerecovery"),
         UnlacePhase::P6 => Some("merge"),
         UnlacePhase::P7 | UnlacePhase::P8 => Some("blockrecovery"),
         UnlacePhase::Infra | UnlacePhase::P0 | UnlacePhase::P1 | UnlacePhase::P9 => None,

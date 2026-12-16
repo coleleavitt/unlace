@@ -652,8 +652,14 @@ impl PrintC {
         {
             return;
         }
+        let mut absorbed = std::collections::BTreeSet::new();
         for id in ids_rev(self.ctree.as_ref()) {
-            while self.fold_nested_and(fd, id) {}
+            if absorbed.contains(&id) {
+                continue;
+            }
+            while let Some(inner) = self.fold_nested_and(fd, id) {
+                absorbed.insert(inner);
+            }
         }
     }
 
@@ -752,11 +758,7 @@ impl PrintC {
             .map(|&leaf| (leaf, tree.wrap_label(leaf)))
             .collect();
         for parent in parents {
-            for child in tree.children(parent) {
-                if let Some(&label) = wrapped.get(&child) {
-                    tree.replace_child(parent, child, label);
-                }
-            }
+            tree.replace_children(parent, &|child| wrapped.get(&child).copied());
         }
         if let Some(root) = tree.root()
             && let Some(&label) = wrapped.get(&root)
@@ -1244,10 +1246,11 @@ impl PrintC {
                 and: true,
                 other: yes_op,
             },
-            _ => ReturnValue::Ternary {
+            _ if same_value_type(fd, yes, no) => ReturnValue::Ternary {
                 yes: yes_op,
                 no: no_op,
             },
+            _ => return None,
         };
         Some((cond_block, yes_op, value))
     }
@@ -1784,6 +1787,10 @@ impl PrintC {
         if body_exits == else_exits {
             return;
         }
+        let exiting = block.get_block(if body_exits { 1 } else { 2 });
+        if tail_is_goto(sb, exiting) {
+            return;
+        }
         let flip = if else_exits {
             if sb.block(cond_block).get_type() != BlockType::Copy {
                 return;
@@ -1868,8 +1875,9 @@ impl PrintC {
     /// `if (a) { if (b) { X } }` becomes `if (a && b) { X }`. Both have no else and no goto;
     /// the inner `if` is not rewritten, prints nothing before its test (no statement, no
     /// comment, no label), its condition is a single leaf, and neither prints as a switch or
-    /// an exception form. True when it folded (the new body may fold again).
-    fn fold_nested_and(&mut self, fd: &Funcdata, id: StmtId) -> bool {
+    /// an exception form. The inner `if` it absorbed, which no statement holds any more, when
+    /// it folded (the new body may fold again).
+    fn fold_nested_and(&mut self, fd: &Funcdata, id: StmtId) -> Option<StmtId> {
         let Some((outer_blk, cond, then)) = self.ctree.as_ref().and_then(|tree| {
             let stmt = tree.stmt(id);
             let StmtKind::If {
@@ -1883,7 +1891,7 @@ impl PrintC {
             };
             Some((stmt.origin?, *cond, *then))
         }) else {
-            return false;
+            return None;
         };
         let Some((inner_blk, inner_cond, body)) = self.ctree.as_ref().and_then(|tree| {
             let condition_ok = is_and_chain(tree, cond);
@@ -1902,7 +1910,7 @@ impl PrintC {
             };
             condition_ok.then_some((stmt.origin?, inner_cond, *body))
         }) else {
-            return false;
+            return None;
         };
         let sb = fd.sblocks_ref();
         for blk in [outer_blk, inner_blk] {
@@ -1913,7 +1921,7 @@ impl PrintC {
                 || self.switch_plans.ifs.contains_key(&blk)
                 || self.is_eh_if(fd, blk)
             {
-                return false;
+                return None;
             }
         }
         if sb.block(inner_blk).get_block(0) != inner_cond
@@ -1922,27 +1930,25 @@ impl PrintC {
             || (sb.block(inner_cond).is_unstructured_target()
                 && !self.goto_rewrites.labels.contains(&inner_cond))
         {
-            return false;
+            return None;
         }
         let Some(under) = sb.block(inner_cond).get_copy() else {
-            return false;
+            return None;
         };
         let bb_index = fd.bblocks_ref().block(under).get_index();
         self.commsorter.setup_block_list(bb_index);
         self.commsorter.setup_op_list(None);
         if self.commsorter.has_next() {
-            return false;
+            return None;
         }
-        let Some(tree) = self.ctree.as_mut() else {
-            return false;
-        };
+        let tree = self.ctree.as_mut()?;
         let right = tree.add_expr(ExprKind::Branch(inner_cond));
         let chain = tree.add_expr(ExprKind::And(cond, right));
         if let StmtKind::If { cond, then, .. } = &mut tree.stmt_mut(id).kind {
             *cond = chain;
             *then = body;
         }
-        true
+        Some(then)
     }
 
     /// (unlace `orexit`) In the sequence `id`, fold each run of adjacent `if`s without else that
@@ -2363,5 +2369,86 @@ fn labelled_kind(kind: &StmtKind, ty: BlockType) -> bool {
         BlockType::DoWhile => matches!(kind, StmtKind::DoWhile { .. }),
         BlockType::InfLoop => matches!(kind, StmtKind::Loop { .. }),
         _ => false,
+    }
+}
+
+/// Whether the two returned values of a `c ? a : b` have one type: C converts the arms of
+/// a `?:` to a common type before the return converts it, so `int` beside `unsigned int`
+/// would return `-1` as `4294967295` where two `return`s each keep their own value, and two
+/// pointers must point to one type for the `?:` to compile.
+fn same_value_type(fd: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
+    let class = |vn: VarnodeId| {
+        fd.vbank()
+            .get(vn)
+            .map(|v| (v.get_size(), v.get_type().get_metatype()))
+    };
+    let pointers_agree = match (fd.vbank().get(a), fd.vbank().get(b)) {
+        (Some(x), Some(y)) => {
+            x.get_type().get_metatype() != crate::dtype::type_metatype::TYPE_PTR
+                || std::rc::Rc::ptr_eq(x.get_type(), y.get_type())
+        }
+        _ => false,
+    };
+    same_arm_class(class(a), class(b)) && pointers_agree
+}
+
+fn same_arm_class(
+    a: Option<(int4, crate::dtype::type_metatype)>,
+    b: Option<(int4, crate::dtype::type_metatype)>,
+) -> bool {
+    a.is_some() && a == b
+}
+
+#[cfg(test)]
+mod arm_type_tests {
+    use super::same_arm_class;
+    use crate::dtype::type_metatype::{TYPE_INT, TYPE_UINT};
+
+    #[test]
+    fn a_signed_and_an_unsigned_arm_do_not_share_a_ternary() {
+        assert!(same_arm_class(Some((4, TYPE_INT)), Some((4, TYPE_INT))));
+        assert!(!same_arm_class(Some((4, TYPE_INT)), Some((4, TYPE_UINT))));
+        assert!(!same_arm_class(Some((4, TYPE_INT)), Some((8, TYPE_INT))));
+        assert!(!same_arm_class(None, None));
+    }
+}
+
+/// Whether `blk` ends in a goto block. A goto block has no out edge yet keeps its
+/// target, and a jump to the next statement prints nothing, so such an arm can fall
+/// through even though it has no out edge.
+fn tail_is_goto(sb: &crate::block::BlockGraph, mut blk: BlockId) -> bool {
+    loop {
+        let block = sb.block(blk);
+        match block.get_type() {
+            BlockType::Goto => return true,
+            BlockType::Ls | BlockType::Graph if block.get_size() > 0 => {
+                blk = block.get_block(block.get_size() - 1);
+            }
+            _ => return false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod goto_tail_tests {
+    use super::tail_is_goto;
+    use crate::block::{BlockGraph, BlockKind, FlowBlock};
+
+    #[test]
+    fn a_list_ending_in_a_goto_block_can_fall_through() {
+        let mut graph = BlockGraph::new();
+        let root = graph.arena.insert(FlowBlock::new_kind(BlockKind::Graph));
+        let target = graph.new_block(root);
+        let first = graph.arena.insert(FlowBlock::new());
+        let first = graph.new_block_copy(root, first);
+        let source = graph.arena.insert(FlowBlock::new());
+        let source = graph.new_block_copy(root, source);
+        graph.add_edge(first, source);
+        graph.add_edge(source, target);
+        let jump = graph.new_block_goto(root, source);
+        let list = graph.new_block_list(root, &[first, jump]).unwrap();
+        assert!(tail_is_goto(&graph, list));
+        assert!(tail_is_goto(&graph, jump));
+        assert!(!tail_is_goto(&graph, first));
     }
 }

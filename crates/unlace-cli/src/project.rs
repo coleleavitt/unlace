@@ -7,7 +7,6 @@
 //! rows become `--assert` directives ahead of the command line's own, so an explicit `--assert`
 //! still wins. The store itself is the `unlace-project` crate; `docs/project.md` is the design.
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -283,36 +282,15 @@ fn main(argv: &[String]) -> Result<i32, String> {
 fn render_stored_c(rows: &[unlace_project::DecompiledFunction]) -> String {
     let mut text = String::new();
     for f in rows {
-        let name = comment_safe(&f.name);
-        match (&f.text, &f.failure) {
-            (Some(code), _) => {
-                let _ = write!(text, "// Function: {name} @ 0x{:x}\n{code}\n\n", f.address);
-            }
-            (None, failure) => {
-                let _ = write!(
-                    text,
-                    "// Function: {name} @ 0x{:x} (error: {})\n\n",
-                    f.address,
-                    comment_safe(failure.as_deref().unwrap_or("no output"))
-                );
-            }
-        }
+        unlace_console::project::write_c_function(
+            &mut text,
+            &f.name,
+            f.address,
+            f.text.as_deref(),
+            f.failure.as_deref(),
+        );
     }
     text
-}
-
-/// `s` with every control character escaped, so a binary-supplied name cannot end a `//`
-/// comment and inject source.
-fn comment_safe(s: &str) -> String {
-    s.chars()
-        .flat_map(|c| {
-            if c.is_control() {
-                c.escape_default().collect::<Vec<_>>()
-            } else {
-                vec![c]
-            }
-        })
-        .collect()
 }
 
 /// Does a stored row answer to `want`: its name, one of its aliases, or either of its
@@ -428,6 +406,19 @@ pub(crate) fn hash_named_files(hasher: &mut sha2::Sha256, directive: &str) {
         if let Some(path) = token.strip_prefix('@').filter(|p| !p.is_empty()) {
             hasher.update(std::fs::read(path).unwrap_or_default());
             hasher.update([0]);
+        }
+    }
+}
+
+/// Feed `hasher` every file one `--assert` value reads: its `@FILE` and, inside that file,
+/// each line's `bytes <addr> @FILE` overlay.
+pub(crate) fn hash_assert_files(hasher: &mut sha2::Sha256, value: &str) {
+    hash_named_files(hasher, value);
+    if let Some(path) = value.strip_prefix('@')
+        && let Ok(text) = std::fs::read_to_string(path)
+    {
+        for line in text.lines() {
+            hash_named_files(hasher, line);
         }
     }
 }

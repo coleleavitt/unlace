@@ -71,7 +71,38 @@ fn a_stored_name_cannot_end_its_comment() {
     };
     let c = render_stored_c(&[row]);
     assert_eq!(c.lines().count(), 2, "{c}");
-    assert!(c.starts_with("// Function: f\\nint injected(void) {} @ 0x10 (error: timed\\nout)"));
+    assert!(c.starts_with("// Function: f\\nint injected(void) {} @ 0x10  (error: timed\\nout)"));
+}
+
+/// `project export --c` and `decomp_all` print one layout: a stored row renders exactly
+/// as the run that produced it printed it.
+#[test]
+fn stored_rows_render_as_the_batch_engine_prints() {
+    let rows = [
+        unlace_project::DecompiledFunction {
+            address: 0x10,
+            byte_address: 0x10,
+            name: "ok".into(),
+            aliases: vec![],
+            size: 1,
+            text: Some("int ok(void) { return 1; }".into()),
+            failure: None,
+        },
+        unlace_project::DecompiledFunction {
+            address: 0x20,
+            byte_address: 0x20,
+            name: "bad".into(),
+            aliases: vec![],
+            size: 1,
+            text: None,
+            failure: Some("budget".into()),
+        },
+    ];
+    assert_eq!(
+        render_stored_c(&rows),
+        "// Function: ok @ 0x10\nint ok(void) { return 1; }\n\n\
+         // Function: bad @ 0x20  (error: budget)\n\n"
+    );
 }
 
 #[test]

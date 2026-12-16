@@ -1563,22 +1563,57 @@ fn code_ranges(spans: &[(u64, u64, u32)]) -> Vec<(u64, u64)> {
 pub fn render_c(funcs: &[FuncResult]) -> String {
     let mut out = String::new();
     for f in funcs {
-        match (&f.code, &f.error) {
-            (Some(code), _) => {
-                out.push_str(&format!("// Function: {} @ 0x{:x}\n", f.name, f.address));
-                out.push_str(code);
-                out.push_str("\n\n");
-            }
-            (None, Some(err)) => {
-                out.push_str(&format!(
-                    "// Function: {} @ 0x{:x}  (error: {})\n\n",
-                    f.name, f.address, err
-                ));
-            }
-            (None, None) => {}
-        }
+        write_c_function(
+            &mut out,
+            &f.name,
+            f.address,
+            f.code.as_deref(),
+            f.error.as_deref(),
+        );
     }
     out
+}
+
+/// One function in the `// Function:` layout [`render_c`] prints, shared with the C a
+/// project file's stored rows export as: the header and its code, or the header
+/// carrying the failure; nothing when there is neither. The name and the failure come
+/// from the binary and the engine, so control characters in them are escaped and
+/// cannot end the `//` comment.
+pub fn write_c_function(
+    out: &mut String,
+    name: &str,
+    address: u64,
+    code: Option<&str>,
+    error: Option<&str>,
+) {
+    let name = comment_safe(name);
+    match (code, error) {
+        (Some(code), _) => {
+            out.push_str(&format!("// Function: {name} @ 0x{address:x}\n"));
+            out.push_str(code);
+            out.push_str("\n\n");
+        }
+        (None, Some(err)) => {
+            out.push_str(&format!(
+                "// Function: {name} @ 0x{address:x}  (error: {})\n\n",
+                comment_safe(err)
+            ));
+        }
+        (None, None) => {}
+    }
+}
+
+/// `s` with every control character escaped.
+pub fn comment_safe(s: &str) -> String {
+    s.chars()
+        .flat_map(|c| {
+            if c.is_control() {
+                c.escape_default().collect::<Vec<_>>()
+            } else {
+                vec![c]
+            }
+        })
+        .collect()
 }
 
 // --- .h ------------------------------------------------------------------

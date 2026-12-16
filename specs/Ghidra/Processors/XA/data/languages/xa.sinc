@@ -274,11 +274,17 @@ dseg_ps: is psi { local b:1 = (SSEL >> psi) & 1; local s:1 = (DS & (b - 1)) | (E
 # segment byte for a code operand through pointer register n (SSEL bit n: 0 = PC[23:16], 1 = CS)
 cseg_ps: is psi { local b:1 = (SSEL >> psi) & 1; local nx:3 = inst_next; local p:1 = nx(2); local s:1 = (p & (b - 1)) | (CS & (0 - b)); export s; }
 
-# relative targets: (address of next instruction with bit 0 cleared) + 2 * displacement
-rel8:  t is b2s  [ t = (((inst_next >> 1) << 1) + b2s * 2) & 0xffffff; ]  { export *:1 t; }
-rel8a: t is xa8s [ t = (((inst_next >> 1) << 1) + xa8s * 2) & 0xffffff; ] { export *:1 t; }
-rel8b: t is xb8s [ t = (((inst_next >> 1) << 1) + xb8s * 2) & 0xffffff; ] { export *:1 t; }
-rel16: t is r16 [ t = (((inst_next >> 1) << 1) + r16 * 2) & 0xffffff; ] { export *:1 t; }
+# relative targets: (address of next instruction with bit 0 cleared) + 2 * displacement, wrapping
+# within the 16-bit space in page 0 mode
+@ifdef PAGE0
+@define RELMASK "0xffff"
+@else
+@define RELMASK "0xffffff"
+@endif
+rel8:  t is b2s  [ t = (((inst_next >> 1) << 1) + b2s * 2) & $(RELMASK); ]  { export *:1 t; }
+rel8a: t is xa8s [ t = (((inst_next >> 1) << 1) + xa8s * 2) & $(RELMASK); ] { export *:1 t; }
+rel8b: t is xb8s [ t = (((inst_next >> 1) << 1) + xb8s * 2) & $(RELMASK); ] { export *:1 t; }
+rel16: t is r16 [ t = (((inst_next >> 1) << 1) + r16 * 2) & $(RELMASK); ] { export *:1 t; }
 @ifdef PAGE0
 addr24: t is xa8 ; xb8 ; xc8 [ t = ((xa8 << 8) | xb8) & 0xfffe; ] { export *:1 t; }
 @else

@@ -445,7 +445,7 @@ Q10 has the classic core and runs on `pic18.sla`. The other families have the K4
 0xf80-0xfff. Q71 has no language: its PPS registers differ between pin counts. The three-word
 `MOVFFL` is not decoded.
 
-Five further machines are routed the same way:
+Further machines are routed the same way:
 - `EM_68K` (4) selects `68000:BE:32:Coldfire` when `e_flags` names a ColdFire ISA
   (`EF_M68K_CF_MASK`), `68000:BE:32:default` for `EF_M68K_M68000`, and `68000:BE:32:MC68020`
   otherwise (gcc's default `-m68020` has no flag).
@@ -456,6 +456,15 @@ Five further machines are routed the same way:
 - `EM_CUDA` (190) selects the SASS language of the `sm_NN` in `e_flags`. The SM number is in
   bits 8-15 from ELF ABI version 8 (CUDA 12.8 ptxas), and in bits 0-7 before that. An
   architecture with no SASS language (sm_30, sm_32) still needs `--target`.
+- Machines whose only selection was a Ghidra `.opinion` file: `EM_MCORE` (39, the header's byte
+  order), `EM_860` (7, `i860:LE:32:XP`), `EM_F2MC16` (104, the near-call `F2MC:LE:24:default`),
+  `EM_VIDEOCORE3` (137, `vc4:LE:32:default`), `EM_TI_PRU` (144, `PRU:LE:32:v4`), the JieLi
+  machines 240-242 (`pi32`, `pi32v2`, `q32s`), Telink's 0x8800 (`TC32:LE:32:default`) and
+  `EM_MICROBLAZE` (189, and the old 0xbaab) in the header's byte order and ELF class.
+
+A PE with machine `0x0EBC` (EFI Byte Code), which `object` has no architecture for, loads as
+`EBC:LE:64:default` when it is PE32+ and `EBC:LE:32:default` when it is PE32
+(`loadimage_object.rs (language_id_for)`).
 
 (unlace) TI compilers (cl2000 and its siblings) emit every branch target inside a function as a
 `$C$L<n>` symbol typed `STT_FUNC`, local, size 0. The ELF symbol-table inventory skips these
@@ -6089,7 +6098,8 @@ moves.
   expressions remain outside this fixed-local path. The offset is relative to
   the subprogram's `DW_AT_frame_base`
   (`crates/unlace-analysis/src/analyzers/dwarf/dwarfscopes.rs (frame_base_offset)`):
-  gcc's `DW_OP_call_frame_cfa` is `call_frame_cfa`; clang's frame-pointer
+  gcc's `DW_OP_call_frame_cfa` is `call_frame_cfa` (per architecture, and for MicroBlaze,
+  which `object` has no architecture for, keyed on the language id); clang's frame-pointer
   bases are where the standard prologue leaves them, RBP on x86-64 16 bytes
   below the CFA, EBP on i386 8 below, x29 on AArch64 16 below, s0 on RISC-V at
   the CFA; any other register base (an `-fomit-frame-pointer` RSP) moves with

@@ -66,6 +66,7 @@ define pcodeop ceinst;
 define pcodeop ce_mac;            # DSP multiply-accumulate forms of the custom engine
 define pcodeop ce_op;             # other custom-engine operations (min, max, saturating ...)
 define pcodeop custom_engine;     # lcb/lcw/lce/scb/scw/sce
+define pcodeop custom_engine_postinc;
 define pcodeop coprocessor_to;    # mtcN / mtccN / ldcN
 define pcodeop coprocessor_from;  # mfcN / mfccN / stcN
 define pcodeop coprocessor_op;    # copN
@@ -723,13 +724,14 @@ PCESEP: " || " is epsilon { }
 :extzh rd32, ra32 is $(S32) & func6=47 & cu=0 & rd32 & ra32 { rd32 = zext(ra32:2); }
 :extzh.c rd32, ra32 is $(S32) & func6=47 & cu=1 & rd32 & ra32 { local r:4 = zext(ra32:2); zn(r); rd32 = r; }
 
-# Custom-engine loads/stores with post-increment (not emulated by MAME; no public description)
-:lcb "["^ra32^"]+" is $(S32) & func6=48 & cu=0 & ra32 { custom_engine(48:1, ra32); }
-:lcw rd32, "["^ra32^"]+" is $(S32) & func6=49 & cu=0 & rd32 & ra32 { rd32 = custom_engine(49:1, ra32); }
-:lce rd32, "["^ra32^"]+" is $(S32) & func6=51 & cu=0 & rd32 & ra32 { rd32 = custom_engine(51:1, ra32); }
-:scb rd32, "["^ra32^"]+" is $(S32) & func6=52 & cu=0 & rd32 & ra32 { custom_engine(52:1, rd32, ra32); }
-:scw rd32, "["^ra32^"]+" is $(S32) & func6=53 & cu=0 & rd32 & ra32 { custom_engine(53:1, rd32, ra32); }
-:sce "["^ra32^"]+" is $(S32) & func6=55 & cu=0 & ra32 { custom_engine(55:1, ra32); }
+# Custom-engine loads/stores with post-increment (not emulated by MAME; no public description). The
+# step is not known, so the updated base register comes from custom_engine_postinc.
+:lcb "["^ra32^"]+" is $(S32) & func6=48 & cu=0 & ra32 { custom_engine(48:1, ra32); ra32 = custom_engine_postinc(48:1, ra32); }
+:lcw rd32, "["^ra32^"]+" is $(S32) & func6=49 & cu=0 & rd32 & ra32 { local a:4 = ra32; rd32 = custom_engine(49:1, a); ra32 = custom_engine_postinc(49:1, a); }
+:lce rd32, "["^ra32^"]+" is $(S32) & func6=51 & cu=0 & rd32 & ra32 { local a:4 = ra32; rd32 = custom_engine(51:1, a); ra32 = custom_engine_postinc(51:1, a); }
+:scb rd32, "["^ra32^"]+" is $(S32) & func6=52 & cu=0 & rd32 & ra32 { custom_engine(52:1, rd32, ra32); ra32 = custom_engine_postinc(52:1, ra32); }
+:scw rd32, "["^ra32^"]+" is $(S32) & func6=53 & cu=0 & rd32 & ra32 { custom_engine(53:1, rd32, ra32); ra32 = custom_engine_postinc(53:1, ra32); }
+:sce "["^ra32^"]+" is $(S32) & func6=55 & cu=0 & ra32 { custom_engine(55:1, ra32); ra32 = custom_engine_postinc(55:1, ra32); }
 
 # Shifts and rotates by an immediate (the rb field)
 :slli rd32, ra32, rbnum is $(S32) & func6=56 & cu=0 & rd32 & ra32 & rbnum { local sh:4 = rbnum; rd32 = ra32 << sh; }

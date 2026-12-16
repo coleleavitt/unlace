@@ -3,9 +3,9 @@
   <data_organization>
     <pointer_size value="2"/>
     <char_size value="1"/>
-    <short_size value="1"/>
-    <integer_size value="1"/>
-    <long_size value="2"/>
+    <short_size value="2"/>
+    <integer_size value="2"/>
+    <long_size value="4"/>
   </data_organization>
   <global>
     <range space="ram"/>

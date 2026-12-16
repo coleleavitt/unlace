@@ -100,8 +100,8 @@ macro setNZFlags(result) {
 #### Opcode 0x4X
 :beq imm10_rptr is op6=0x10 & imm10_rptr { if ($(Z)) goto imm10_rptr; }
 :bne imm10_rptr is op6=0x11 & imm10_rptr { if (!$(Z)) goto imm10_rptr; }
-:bmi imm10_rptr is op6=0x12 & imm10_rptr { if (!$(N)) goto imm10_rptr; }
-:bpl imm10_rptr is op6=0x13 & imm10_rptr { if ($(N)) goto imm10_rptr; }
+:bmi imm10_rptr is op6=0x12 & imm10_rptr { if ($(N)) goto imm10_rptr; }
+:bpl imm10_rptr is op6=0x13 & imm10_rptr { if (!$(N)) goto imm10_rptr; }
 
 #### Opcode 0x6X
 

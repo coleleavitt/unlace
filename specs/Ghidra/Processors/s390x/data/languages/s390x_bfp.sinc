@@ -45,22 +45,22 @@
 :cdgbr b_fE,b_rF is b_op16=0xb3a5 & b_fE & b_rF { b_fE = int2float(b_rF); }
 :cdlfbr b_fE,b_rlF is b_op16=0xb391 & b_fE & b_rlF { local u:8 = zext(b_rlF); b_fE = int2float(u); }
 :cdlgbr b_fE,b_rF is b_op16=0xb3a1 & b_fE & b_rF { local u:9 = zext(b_rF); b_fE = int2float(u); }
-:cfdbr b_rlE,5,b_fF is b_op16=0xb399 & b_rlE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(t); b_rlE = trunc(t); }
-:cfdbr b_rlE,6,b_fF is b_op16=0xb399 & b_rlE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(t); b_rlE = trunc(t); }
-:cfdbr b_rlE,7,b_fF is b_op16=0xb399 & b_rlE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(t); b_rlE = trunc(t); }
-:cfdbr b_rlE,b_nC,b_fF is b_op16=0xb399 & b_rlE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(t); b_rlE = trunc(t); }
-:cgdbr b_rE,5,b_fF is b_op16=0xb3a9 & b_rE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(t); b_rE = trunc(t); }
-:cgdbr b_rE,6,b_fF is b_op16=0xb3a9 & b_rE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(t); b_rE = trunc(t); }
-:cgdbr b_rE,7,b_fF is b_op16=0xb3a9 & b_rE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(t); b_rE = trunc(t); }
-:cgdbr b_rE,b_nC,b_fF is b_op16=0xb3a9 & b_rE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(t); b_rE = trunc(t); }
-:clfdbr b_rlE,5,b_fF is b_op16=0xb39d & b_rlE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clfdbr b_rlE,6,b_fF is b_op16=0xb39d & b_rlE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clfdbr b_rlE,7,b_fF is b_op16=0xb39d & b_rlE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clfdbr b_rlE,b_nC,b_fF is b_op16=0xb39d & b_rlE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clgdbr b_rE,5,b_fF is b_op16=0xb3ad & b_rE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
-:clgdbr b_rE,6,b_fF is b_op16=0xb3ad & b_rE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
-:clgdbr b_rE,7,b_fF is b_op16=0xb3ad & b_rE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
-:clgdbr b_rE,b_nC,b_fF is b_op16=0xb3ad & b_rE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
+:cfdbr b_rlE,5,b_fF is b_op16=0xb399 & b_rlE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(b_fF); b_rlE = trunc(t); }
+:cfdbr b_rlE,6,b_fF is b_op16=0xb399 & b_rlE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(b_fF); b_rlE = trunc(t); }
+:cfdbr b_rlE,7,b_fF is b_op16=0xb399 & b_rlE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(b_fF); b_rlE = trunc(t); }
+:cfdbr b_rlE,b_nC,b_fF is b_op16=0xb399 & b_rlE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(b_fF); b_rlE = trunc(t); }
+:cgdbr b_rE,5,b_fF is b_op16=0xb3a9 & b_rE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(b_fF); b_rE = trunc(t); }
+:cgdbr b_rE,6,b_fF is b_op16=0xb3a9 & b_rE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(b_fF); b_rE = trunc(t); }
+:cgdbr b_rE,7,b_fF is b_op16=0xb3a9 & b_rE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(b_fF); b_rE = trunc(t); }
+:cgdbr b_rE,b_nC,b_fF is b_op16=0xb3a9 & b_rE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(b_fF); b_rE = trunc(t); }
+:clfdbr b_rlE,5,b_fF is b_op16=0xb39d & b_rlE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(b_fF); local u:8 = trunc(t); b_rlE = u:4; }
+:clfdbr b_rlE,6,b_fF is b_op16=0xb39d & b_rlE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(b_fF); local u:8 = trunc(t); b_rlE = u:4; }
+:clfdbr b_rlE,7,b_fF is b_op16=0xb39d & b_rlE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(b_fF); local u:8 = trunc(t); b_rlE = u:4; }
+:clfdbr b_rlE,b_nC,b_fF is b_op16=0xb39d & b_rlE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(b_fF); local u:8 = trunc(t); b_rlE = u:4; }
+:clgdbr b_rE,5,b_fF is b_op16=0xb3ad & b_rE & b_nC=5 & b_fF { local t:8 = b_fF; ccFloat(b_fF); local u:9 = trunc(t); b_rE = u:8; }
+:clgdbr b_rE,6,b_fF is b_op16=0xb3ad & b_rE & b_nC=6 & b_fF { local t:8 = ceil(b_fF); ccFloat(b_fF); local u:9 = trunc(t); b_rE = u:8; }
+:clgdbr b_rE,7,b_fF is b_op16=0xb3ad & b_rE & b_nC=7 & b_fF { local t:8 = floor(b_fF); ccFloat(b_fF); local u:9 = trunc(t); b_rE = u:8; }
+:clgdbr b_rE,b_nC,b_fF is b_op16=0xb3ad & b_rE & b_nC & b_fF { local t:8 = round(b_fF); ccFloat(b_fF); local u:9 = trunc(t); b_rE = u:8; }
 :fidbr b_fE,5,b_fF is b_op16=0xb35f & b_fE & b_nC=5 & b_fF { b_fE = round_toward_zero(b_fF); }
 :fidbr b_fE,6,b_fF is b_op16=0xb35f & b_fE & b_nC=6 & b_fF { b_fE = ceil(b_fF); }
 :fidbr b_fE,7,b_fF is b_op16=0xb35f & b_fE & b_nC=7 & b_fF { b_fE = floor(b_fF); }
@@ -89,22 +89,22 @@
 :cegbr b_fsE,b_rF is b_op16=0xb3a4 & b_fsE & b_rF { b_fsE = int2float(b_rF); }
 :celfbr b_fsE,b_rlF is b_op16=0xb390 & b_fsE & b_rlF { local u:8 = zext(b_rlF); b_fsE = int2float(u); }
 :celgbr b_fsE,b_rF is b_op16=0xb3a0 & b_fsE & b_rF { local u:9 = zext(b_rF); b_fsE = int2float(u); }
-:cfebr b_rlE,5,b_fsF is b_op16=0xb398 & b_rlE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(t); b_rlE = trunc(t); }
-:cfebr b_rlE,6,b_fsF is b_op16=0xb398 & b_rlE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(t); b_rlE = trunc(t); }
-:cfebr b_rlE,7,b_fsF is b_op16=0xb398 & b_rlE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(t); b_rlE = trunc(t); }
-:cfebr b_rlE,b_nC,b_fsF is b_op16=0xb398 & b_rlE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(t); b_rlE = trunc(t); }
-:cgebr b_rE,5,b_fsF is b_op16=0xb3a8 & b_rE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(t); b_rE = trunc(t); }
-:cgebr b_rE,6,b_fsF is b_op16=0xb3a8 & b_rE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(t); b_rE = trunc(t); }
-:cgebr b_rE,7,b_fsF is b_op16=0xb3a8 & b_rE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(t); b_rE = trunc(t); }
-:cgebr b_rE,b_nC,b_fsF is b_op16=0xb3a8 & b_rE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(t); b_rE = trunc(t); }
-:clfebr b_rlE,5,b_fsF is b_op16=0xb39c & b_rlE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clfebr b_rlE,6,b_fsF is b_op16=0xb39c & b_rlE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clfebr b_rlE,7,b_fsF is b_op16=0xb39c & b_rlE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clfebr b_rlE,b_nC,b_fsF is b_op16=0xb39c & b_rlE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(t); local u:8 = trunc(t); b_rlE = u:4; }
-:clgebr b_rE,5,b_fsF is b_op16=0xb3ac & b_rE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
-:clgebr b_rE,6,b_fsF is b_op16=0xb3ac & b_rE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
-:clgebr b_rE,7,b_fsF is b_op16=0xb3ac & b_rE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
-:clgebr b_rE,b_nC,b_fsF is b_op16=0xb3ac & b_rE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(t); local u:9 = trunc(t); b_rE = u:8; }
+:cfebr b_rlE,5,b_fsF is b_op16=0xb398 & b_rlE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(b_fsF); b_rlE = trunc(t); }
+:cfebr b_rlE,6,b_fsF is b_op16=0xb398 & b_rlE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(b_fsF); b_rlE = trunc(t); }
+:cfebr b_rlE,7,b_fsF is b_op16=0xb398 & b_rlE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(b_fsF); b_rlE = trunc(t); }
+:cfebr b_rlE,b_nC,b_fsF is b_op16=0xb398 & b_rlE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(b_fsF); b_rlE = trunc(t); }
+:cgebr b_rE,5,b_fsF is b_op16=0xb3a8 & b_rE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(b_fsF); b_rE = trunc(t); }
+:cgebr b_rE,6,b_fsF is b_op16=0xb3a8 & b_rE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(b_fsF); b_rE = trunc(t); }
+:cgebr b_rE,7,b_fsF is b_op16=0xb3a8 & b_rE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(b_fsF); b_rE = trunc(t); }
+:cgebr b_rE,b_nC,b_fsF is b_op16=0xb3a8 & b_rE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(b_fsF); b_rE = trunc(t); }
+:clfebr b_rlE,5,b_fsF is b_op16=0xb39c & b_rlE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(b_fsF); local u:8 = trunc(t); b_rlE = u:4; }
+:clfebr b_rlE,6,b_fsF is b_op16=0xb39c & b_rlE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(b_fsF); local u:8 = trunc(t); b_rlE = u:4; }
+:clfebr b_rlE,7,b_fsF is b_op16=0xb39c & b_rlE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(b_fsF); local u:8 = trunc(t); b_rlE = u:4; }
+:clfebr b_rlE,b_nC,b_fsF is b_op16=0xb39c & b_rlE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(b_fsF); local u:8 = trunc(t); b_rlE = u:4; }
+:clgebr b_rE,5,b_fsF is b_op16=0xb3ac & b_rE & b_nC=5 & b_fsF { local t:4 = b_fsF; ccFloat(b_fsF); local u:9 = trunc(t); b_rE = u:8; }
+:clgebr b_rE,6,b_fsF is b_op16=0xb3ac & b_rE & b_nC=6 & b_fsF { local t:4 = ceil(b_fsF); ccFloat(b_fsF); local u:9 = trunc(t); b_rE = u:8; }
+:clgebr b_rE,7,b_fsF is b_op16=0xb3ac & b_rE & b_nC=7 & b_fsF { local t:4 = floor(b_fsF); ccFloat(b_fsF); local u:9 = trunc(t); b_rE = u:8; }
+:clgebr b_rE,b_nC,b_fsF is b_op16=0xb3ac & b_rE & b_nC & b_fsF { local t:4 = round(b_fsF); ccFloat(b_fsF); local u:9 = trunc(t); b_rE = u:8; }
 :fiebr b_fsE,5,b_fsF is b_op16=0xb357 & b_fsE & b_nC=5 & b_fsF { b_fsE = round_toward_zero(b_fsF); }
 :fiebr b_fsE,6,b_fsF is b_op16=0xb357 & b_fsE & b_nC=6 & b_fsF { b_fsE = ceil(b_fsF); }
 :fiebr b_fsE,7,b_fsF is b_op16=0xb357 & b_fsE & b_nC=7 & b_fsF { b_fsE = floor(b_fsF); }

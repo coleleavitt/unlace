@@ -264,6 +264,10 @@ HRs: pc is h2=1 & hrs=7 & pc { tmp:4 = inst_start + 4; export tmp; }
 	pc = rm3_4 & 0xfffffffe;
 	goto [pc];
 }
+:tjex rm3_4     is op7=3 & bit8=1 & bit7=0 & rm3_4 & rm3_4=15 {
+	pc = (inst_start + 4) & 0xfffffffe;
+	goto [pc];
+}
 :tjex HRs       is op7=3 & bit8=1 & bit7=1 & HRs & low3=0 & hrs=6 & h2=1 {
 	pc = lr & 0xfffffffe;
 	return [pc];

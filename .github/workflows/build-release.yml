@@ -7,6 +7,11 @@ name: Build release unlace
 
 on:
   workflow_call:
+    inputs:
+      tests:
+        description: also archive the release test binaries the gates job runs (parity, unlace-ghidra)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,6 +54,26 @@ jobs:
           name: unlace-release
           path: target/release/unlace
           retention-days: 3
+
+      # The gates job's release tests (the parity smoke and the unlace-ghidra harness), built
+      # here and run there from a nextest archive, so that job compiles nothing.
+      - uses: taiki-e/install-action@cargo-nextest
+        if: inputs.tests
+
+      - name: Archive the release test binaries
+        if: inputs.tests
+        run: |
+          cargo nextest archive --cargo-profile release -p unlace-harness -p unlace-ghidra \
+            --archive-file release-tests.tar.zst
+          ls -la release-tests.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.tests
+        with:
+          name: release-tests
+          path: release-tests.tar.zst
+          retention-days: 3
+          compression-level: 0
 
       - name: Stage the binary for the commit cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

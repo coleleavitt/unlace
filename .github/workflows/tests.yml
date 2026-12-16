@@ -104,15 +104,26 @@ jobs:
 
   gates:
     name: smoke and integration gates
+    needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 60
+    # The archive's binaries run from outside the checkout, so they find the repository root
+    # (fixtures, tests/datatests) and the specs through these, as in the workspace suite.
+    env:
+      UNLACE_ROOT: ${{ github.workspace }}
+      UNLACE_SPECS: ${{ github.workspace }}/specs
+      SLEIGHHOME: ${{ github.workspace }}/specs
     steps:
       - uses: actions/checkout@v4
 
+      # Cargo is here only to drive nextest over the build job's archive (and to build the
+      # opt-in web worker); this job compiles nothing of the workspace.
       - name: Install Rust (stable)
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+
+      - uses: taiki-e/install-action@cargo-nextest
 
       # The browser front-end (integrations/web, unlace-wasm) is opt-in: its steps run only
       # when the repository variable UNLACE_WEB is `true`.
@@ -120,16 +131,29 @@ jobs:
         if: vars.UNLACE_WEB == 'true'
         run: rustup target add wasm32-wasip1
 
-      # Same cache action and workspace the release/pages workflows use.
-      # Only main writes the caches: PR runs read them, and their own entries would only
-      # crowd main's out of the repository's cache quota.
+      # The opt-in web worker build is the one thing here that compiles.
       - uses: Swatinem/rust-cache@v2
+        if: vars.UNLACE_WEB == 'true'
         with:
           shared-key: release
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: false
 
-      - name: Build binaries
-        run: cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-tests
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: unlace-release
+          path: target/release
+
+      # --extract-to . puts the test binaries (and decomp_test_dbg, which the parity test names
+      # with env!("CARGO_BIN_EXE_...")) at the paths the build job compiled them under.
+      - name: Unpack the release tests
+        run: |
+          chmod +x target/release/unlace
+          cargo nextest list --archive-file release-tests.tar.zst --workspace-remap . \
+            --extract-to . --extract-overwrite >/dev/null
 
       # The engine compiles each .slaspec it needs into the .sla cache (UNLACE_SLA_CACHE,
       # crates/unlace-slacomp/src/slacache.rs) on first use. Restoring the cache only saves
@@ -145,7 +169,9 @@ jobs:
       # panic. Their string assertions are a report (`-- --ignored`), not a gate: correctness is
       # the semantic job, output quality is the oracle job.
       - name: smoke -- datatest and stage corpora run without errors
-        run: cargo test --release -p unlace-harness --test parity
+        run: |
+          cargo nextest run --archive-file release-tests.tar.zst --workspace-remap . \
+            -E 'package(unlace-harness) & binary(parity)'
 
       - name: Save the .sla cache
         if: always() && steps.sla.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
@@ -188,7 +214,7 @@ jobs:
       # -- skipped on an internal PR. Forgetting to regenerate options.md after
       # touching option metadata is a routine miss (AGENTS.md calls it out), so
       # the cheap job carries it rather than deferring it to the push to main.
-      # Free: it reuses the release binary this job already built.
+      # Free: it reuses the release binary the build job made.
       - name: docs/options.md is the generator's bytes
         run: |
           ./target/release/unlace catalog --markdown > /tmp/options.generated.md
@@ -205,11 +231,12 @@ jobs:
       # suite too, but that job is skipped on internal PRs -- and a regression in
       # the GUI path is exactly what these pins exist to catch pre-merge. Cheap:
       # release profile over the deps the binaries step already built (~2 min
-      # compile, seconds of runtime). `--include-ignored` picks up the heavier
+      # compile in the build job, seconds of runtime here). `--include-ignored` picks up the heavier
       # sort/grep breadth test that the dev-profile workspace run skips.
       - name: ghidra-sim differential harness (unlace-ghidra, release)
         run: |
-          cargo test -p unlace-ghidra --release -- --include-ignored --nocapture
+          cargo nextest run --archive-file release-tests.tar.zst --workspace-remap . \
+            -E 'package(unlace-ghidra)' --run-ignored all --no-capture
 
       # Node 22: the web suites below are written for (and only run on) a
       # current Node; the runner's default Node is not pinned. The suites that
@@ -253,6 +280,8 @@ jobs:
   # The release `unlace` the semantic and oracle jobs run, built once (build-release.yml).
   build:
     uses: ./.github/workflows/build-release.yml
+    with:
+      tests: true
 
   # The x86_64-gcc rows of the T4 corpus (semantic.yml; the nightly runs every config). The rows
   # link and run natively, so gcc and binutils are all it needs beyond the built binary.

@@ -1339,7 +1339,7 @@ fn options_key(args: &Args, identity: &unlace_project::BinaryIdentity) -> String
         .iter()
         .chain(args.language_file.as_ref().map(|f| &f.path))
     {
-        hasher.update(std::fs::read(file).unwrap_or_default());
+        crate::project::hash_framed(&mut hasher, &std::fs::read(file).unwrap_or_default());
         hasher.update([4]);
     }
     // Everything else that decides the text, the ARM/Thumb `--isa` and a raw image's
@@ -1359,7 +1359,9 @@ fn options_key(args: &Args, identity: &unlace_project::BinaryIdentity) -> String
         hasher.update(part.as_bytes());
         hasher.update([2]);
     }
-    for seed in &args.entry_seeds {
+    // A raw image's `--addr` selectors also seed its load, next to `--entry`.
+    let raw_seeds = args.raw_image.then_some(&args.addrs).into_iter().flatten();
+    for seed in args.entry_seeds.iter().chain(raw_seeds) {
         hasher.update(format!("{seed:?}").as_bytes());
         hasher.update([5]);
     }

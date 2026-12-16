@@ -401,27 +401,31 @@ pub(crate) fn build_id() -> &'static str {
 /// Feed `hasher` the contents of every `@FILE` a directive names: an `--assert @FILE` and a
 /// `bytes <addr> @FILE` overlay are read when parsed, so their paths alone would hide an edit.
 pub(crate) fn hash_named_files(hasher: &mut sha2::Sha256, directive: &str) {
-    use sha2::Digest;
     for token in directive.split_whitespace() {
         if let Some(path) = token.strip_prefix('@').filter(|p| !p.is_empty()) {
-            hasher.update(std::fs::read(path).unwrap_or_default());
-            hasher.update([0]);
+            hash_framed(hasher, &std::fs::read(path).unwrap_or_default());
         }
     }
+}
+
+/// `bytes` behind its length: an overlay's bytes may hold any value, so no separator byte
+/// could keep two files' contents from running together.
+pub(crate) fn hash_framed(hasher: &mut sha2::Sha256, bytes: &[u8]) {
+    use sha2::Digest;
+    hasher.update((bytes.len() as u64).to_le_bytes());
+    hasher.update(bytes);
 }
 
 /// Feed `hasher` every file one `--assert` value reads: its `@FILE` (the whole rest of the
 /// value, as the parser reads it, spaces included) and, inside that file, each line's
 /// `bytes <addr> @FILE` overlay.
 pub(crate) fn hash_assert_files(hasher: &mut sha2::Sha256, value: &str) {
-    use sha2::Digest;
     let Some(path) = value.strip_prefix('@') else {
         hash_named_files(hasher, value);
         return;
     };
     let text = std::fs::read(path).unwrap_or_default();
-    hasher.update(&text);
-    hasher.update([0]);
+    hash_framed(hasher, &text);
     for line in String::from_utf8_lossy(&text).lines() {
         hash_named_files(hasher, line);
     }

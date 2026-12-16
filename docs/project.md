@@ -138,7 +138,8 @@ the same options key, so the second run over a warm file costs a load rather tha
 and `--json` (whose document covers every selected function), decompile the selection again. The
 key covers the `--option` pairs (output language included), the mode, `--no-vars`, the language
 flavour and the contents of its file, the slice, the SLEIGH target, the ARM/Thumb `--isa`, the
-raw-image base and its `--entry` seeds, the contents
+raw-image base and its `--entry` seeds (on a raw image `--addr` seeds the load too, so it is
+in the key there), the contents
 of the rule files, `--define-function`, the assertions the run applied (the project's directives
 and the command line's, `@FILE`s expanded) and the binary's SHA-256 -- but NOT which functions were
 selected, which is what lets a narrowed run top up the same set of rows.

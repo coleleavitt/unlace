@@ -1,9 +1,9 @@
 # NEC 78K/0 and 78K/0S
 
-Generated for unlace by `tools/gen_78k0.py` from the "Instruction code list" of NEC's
+Generated for unlace by `gen_78k0.py` (removed; see git history) from the "Instruction code list" of NEC's
 78K/0 Series Instructions user's manual (U12326E) and 78K/0S Series Instructions user's manual
 (U11047E). Do not edit the `.slaspec` files by hand: change the generator and rerun it
-(`python3 tools/gen_78k0.py specs/Ghidra/Processors/78K0/data/languages`).
+(`python3 gen_78k0.py specs/Ghidra/Processors/78K0/data/languages`).
 
 Languages:
 

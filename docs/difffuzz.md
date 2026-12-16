@@ -386,7 +386,7 @@ mnemonics). Capstone 5 does not decode them. QEMU runs with
   gives every register the p-code does not read new contents, keeping vl, vtype, vxrm and
   fcsr. If a byte the p-code writes through a user operation changes, the result is
   `missing-input`, tagged with the case's tail/mask policy (`tu/mu` etc.).
-- **After vtype context (`tools/gen_rvv_groups.py`)** (pinned `unlace-92c033f5ca`, 400
+- **After vtype context (`gen_rvv_groups.py` (removed; see git history))** (pinned `unlace-92c033f5ca`, 400
   encodings, seeds 5/6): VLEN 128 247 match, 17 with findings; VLEN 256 239 match, 29 with
   findings. Every remaining finding is fflags or vxsat, which the lift leaves out.
 - **First run** (pinned `unlace-cc4eab698b`, 400 encodings each):
@@ -675,7 +675,7 @@ scalar float arithmetic, integer and flag semantics are compared.
     --count 1500 --seed 41 --unlace <unlace> --sleighpath specs
 ```
 
-`tools/x86_avx512_sweep.py --enc EncVEX` / `--enc EncNormal` (with VEX or legacy `--predicates`) is the
+`x86_avx512_sweep.py --enc EncVEX` (removed; see git history) / `--enc EncNormal` (with VEX or legacy `--predicates`) is the
 matching decode check against `llvm-objdump` for those encodings.
 
 ### 32-bit x86 (`--arch x86-32-native`) and real mode (`--arch x86-16`)

@@ -2034,7 +2034,7 @@ one it was: byte for byte the document of the build before this member existed
 (six fixtures), and the `--storage` document less its `storage` members is the
 same JSON.
 
-`tools/storage_dwarf.py` checks the ranges against DWARF. For every function
+`storage_dwarf.py` (removed; see git history) checks the ranges against DWARF. For every function
 with DWARF and every variable reported under a name DWARF gives a parameter or
 local of that function (a name two scopes declare is skipped), it compares,
 byte by byte over the function, where DWARF's location places the variable (a

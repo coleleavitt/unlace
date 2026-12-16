@@ -43,7 +43,7 @@ Each IDA module maps to unlace as follows:
 | **78k0, 78k0s** | NEC 78K0 / 78K0S | `78K0:LE:16:default`, `78K0S:LE:16:default` (`specs/Ghidra/Processors/78K0`); `upd78` is the uCOM-87AD (uPD78C1x), a different ISA | **done** (78K0 test row; 78K0S compiles only) |
 | **tms32055** | TMS320C55x | none (C54x only) | **missing** |
 | **tms320c1** | TMS320C1x | `TMS320C1x` (`TMS320C1x:BE:16:default`, `:LE:`) | **done** |
-| oakdsp | CEVA OakDSP | `oakdsp:LE:16:default`/`modulo`, generated from `teak` (TeakLite II) restricted to Oak's encodings (`tools/gen_oakdsp.py`) | have |
+| oakdsp | CEVA OakDSP | `oakdsp:LE:16:default`/`modulo`, generated from `teak` (TeakLite II) restricted to Oak's encodings (`gen_oakdsp.py` (removed; see git history)) | have |
 | **s390** | S/390 31-bit and z/Architecture | `s390x:BE:64` only | **partial**: no 31-bit ESA/390 |
 | script | IDA's script-defined processors | n/a | n/a |
 

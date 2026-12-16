@@ -24,6 +24,68 @@ fn peripherals_become_structures_and_interrupts_names() {
     assert_eq!(d.interrupts.get(&37).map(String::as_str), Some("USART1"));
 }
 
+const DERIVED: &str = r#"<device><name>D</name><size>32</size><peripherals>
+<peripheral derivedFrom="TIM1"><name>TIM2</name><baseAddress>0x40000400</baseAddress><registers>
+<register><name>CCR</name><addressOffset>0x8</addressOffset><size>16</size></register>
+<register><name>EXTRA</name><addressOffset>0xC</addressOffset></register>
+</registers></peripheral>
+<peripheral><name>TIM1</name><baseAddress>0x40000000</baseAddress><registers>
+<register><name>CR</name><addressOffset>0x0</addressOffset></register>
+<register><name>SR</name><addressOffset>0x4</addressOffset><size>8</size></register>
+<register derivedFrom="SR"><name>SR2</name><addressOffset>0x5</addressOffset></register>
+<register><name>CCR</name><addressOffset>0x8</addressOffset></register>
+<register><name>ADDR</name><addressOffset>0x10</addressOffset><size>24</size></register>
+<register><name>WIDE</name><addressOffset>0x14</addressOffset><size>64</size></register>
+<register><name>CH%s</name><addressOffset>0x20</addressOffset><dim>3</dim><dimIncrement>4</dimIncrement><dimIndex>A-C</dimIndex></register>
+</registers></peripheral>
+<peripheral derivedFrom="TIM1"><name>TIM3</name><baseAddress>0x40000800</baseAddress></peripheral>
+</peripherals></device>"#;
+
+#[test]
+fn derived_peripherals_merge_their_base_in_any_order() {
+    let d = parse(DERIVED.as_bytes()).unwrap();
+    let names = |p: &Peripheral| -> Vec<(String, u64, u32)> {
+        p.registers
+            .iter()
+            .map(|r| (r.name.clone(), r.offset, r.size))
+            .collect()
+    };
+    let [tim2, tim1, tim3] = &d.peripherals[..] else {
+        panic!()
+    };
+    let base = names(tim1);
+    assert_eq!(
+        base[..4],
+        [
+            ("CR".into(), 0, 4),
+            ("SR".into(), 4, 1),
+            ("SR2".into(), 5, 1),
+            ("CCR".into(), 8, 4)
+        ]
+    );
+    assert_eq!(
+        base[6..].iter().map(|r| r.0.as_str()).collect::<Vec<_>>(),
+        ["CHA", "CHB", "CHC"]
+    );
+    let merged = names(tim2);
+    assert!(merged.contains(&("CCR".into(), 8, 2)));
+    assert!(merged.contains(&("EXTRA".into(), 0xc, 4)));
+    assert!(merged.contains(&("CR".into(), 0, 4)));
+    assert_eq!(tim2.type_name, "TIM2_Type");
+    assert_eq!((tim3.type_name.as_str(), names(tim3)), ("TIM1_Type", base));
+}
+
+#[test]
+fn odd_and_misaligned_registers_keep_their_offsets() {
+    let d = parse(DERIVED.as_bytes()).unwrap();
+    let s = d.peripherals[1].c_struct();
+    assert!(
+        s.contains(" unsigned char ADDR[3]; unsigned char _reserved"),
+        "{s}"
+    );
+    assert!(s.contains(" unsigned char WIDE[8];"), "{s}");
+}
+
 #[test]
 fn a_standalone_declaration_parses() {
     let doc = format!(

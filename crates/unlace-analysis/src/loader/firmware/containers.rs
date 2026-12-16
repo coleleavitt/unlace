@@ -104,7 +104,9 @@ fn uimage(b: &[u8]) -> Result<Container, String> {
     let size = be32(b, 12).ok_or("short uImage header")? as usize;
     let load = u64::from(be32(b, 16).ok_or("short uImage header")?);
     let ep = u64::from(be32(b, 20).ok_or("short uImage header")?);
-    let (arch, comp) = (b[29], b[31]);
+    let (Some(&arch), Some(&comp)) = (b.get(29), b.get(31)) else {
+        return Err("short uImage header".into());
+    };
     let payload = b
         .get(64..64 + size)
         .ok_or("uImage payload runs past the file")?;
@@ -113,7 +115,7 @@ fn uimage(b: &[u8]) -> Result<Container, String> {
         1 => {
             let mut out = Vec::new();
             flate2::read::GzDecoder::new(payload)
-                .take(MAX_SPAN)
+                .take(MAX_SPAN + 1)
                 .read_to_end(&mut out)
                 .map_err(|e| format!("uImage gzip payload: {e}"))?;
             out
@@ -124,20 +126,30 @@ fn uimage(b: &[u8]) -> Result<Container, String> {
             ));
         }
     };
+    if bytes.len() as u64 > MAX_SPAN {
+        return Err(format!("uImage payload is larger than {MAX_SPAN:#x} bytes"));
+    }
+    let mips = |bits: u8| mips_endian(&bytes).map(|e| format!("MIPS:{e}:{bits}:default"));
     let target = match arch {
         2 => Some("ARM:LE:32:v7".to_string()),
         22 => Some("AARCH64:LE:64:v8A".into()),
         3 => Some("x86:LE:32:default".into()),
         24 => Some("x86:LE:64:default".into()),
-        5 => Some(format!("MIPS:{}:32:default", mips_endian(&bytes))),
-        6 => Some(format!("MIPS:{}:64:default", mips_endian(&bytes))),
+        5 => mips(32),
+        6 => mips(64),
         7 => Some("PowerPC:BE:32:default".into()),
         9 => Some("SuperH4:LE:32:default".into()),
         10 => Some("sparc:BE:32:default".into()),
         11 => Some("sparc:BE:64:default".into()),
         12 => Some("68000:BE:32:default".into()),
         25 => Some("Xtensa:LE:32:default".into()),
-        26 => Some("RISCV:LE:64:default".into()),
+        26 => Some(format!("RISCV:LE:{}:default", riscv_xlen(&bytes))),
+        _ => None,
+    };
+    let note = match arch {
+        5 | 6 if target.is_none() => {
+            Some("the MIPS byte order is not evident from the payload; pass --target".into())
+        }
         _ => None,
     };
     Ok(Container::Flat(Flat {
@@ -147,12 +159,38 @@ fn uimage(b: &[u8]) -> Result<Container, String> {
         bytes,
         entries: vec![ep & !u64::from(arch == 2)],
         thumb: arch == 2 && ep & 1 == 1,
+        note,
         ..Flat::default()
     }))
 }
 
-/// MIPS byte order by which reading finds more `jr ra` (0x03e00008).
-pub(super) fn mips_endian(code: &[u8]) -> &'static str {
+/// RISC-V register width of `code`, which `IH_ARCH_RISCV` does not state: RV64
+/// when at least 1 in 25 aligned 32-bit words is an RV64-only encoding (`ld`,
+/// `sd`, or an `OP-32`/`OP-IMM-32` word op), which RV64 code exceeds many times
+/// over and RV32 code or data stays below.
+pub(super) fn riscv_xlen(code: &[u8]) -> u32 {
+    let (mut words, mut rv64) = (0usize, 0usize);
+    for w in code.as_chunks::<4>().0 {
+        let v = u32::from_le_bytes(*w);
+        if v & 3 != 3 {
+            continue;
+        }
+        words += 1;
+        let (opcode, funct3) = (v & 0x7f, (v >> 12) & 7);
+        if matches!(opcode, 0x1b | 0x3b) || (matches!(opcode, 0x03 | 0x23) && funct3 == 3) {
+            rv64 += 1;
+        }
+    }
+    if words > 0 && rv64 * 25 >= words {
+        64
+    } else {
+        32
+    }
+}
+
+/// MIPS byte order by which reading finds more `jr ra` (0x03e00008); `None`
+/// when both orders find the same number.
+pub(super) fn mips_endian(code: &[u8]) -> Option<&'static str> {
     let count = |be: bool| {
         code.as_chunks::<4>()
             .0
@@ -167,16 +205,16 @@ pub(super) fn mips_endian(code: &[u8]) -> &'static str {
             })
             .count()
     };
-    if count(true) >= count(false) {
-        "BE"
-    } else {
-        "LE"
+    match count(true).cmp(&count(false)) {
+        std::cmp::Ordering::Greater => Some("BE"),
+        std::cmp::Ordering::Less => Some("LE"),
+        std::cmp::Ordering::Equal => None,
     }
 }
 
 fn hex_line(line: &str) -> Option<Vec<u8>> {
     let digits = line.strip_prefix(':')?;
-    if digits.len() % 2 != 0 {
+    if digits.len() % 2 != 0 || !digits.is_ascii() {
         return None;
     }
     let rec: Option<Vec<u8>> = (0..digits.len())
@@ -242,7 +280,7 @@ fn srec(b: &[u8]) -> Result<Option<Container>, String> {
         let (Some(kind), Some(rest)) = (line.get(1..2), line.get(2..)) else {
             return Ok(None);
         };
-        if line.as_bytes()[0] != b'S' || rest.len() % 2 != 0 {
+        if line.as_bytes()[0] != b'S' || rest.len() % 2 != 0 || !rest.is_ascii() {
             return Ok(None);
         }
         let rec: Option<Vec<u8>> = (0..rest.len())
@@ -262,6 +300,9 @@ fn srec(b: &[u8]) -> Result<Option<Container>, String> {
             "0" | "5" | "6" => continue,
             _ => return Ok(None),
         };
+        if rec.len() < width + 2 {
+            return Ok(None);
+        }
         let addr = rec[1..1 + width]
             .iter()
             .fold(0u64, |a, &x| a << 8 | u64::from(x));
@@ -305,6 +346,9 @@ fn bflt(b: &[u8]) -> Result<Container, String> {
         .get(..data_end)
         .ok_or("bFLT data runs past the file")?
         .to_vec();
+    if bss_end as u64 > MAX_SPAN {
+        return Err(format!("bFLT bss ends at {bss_end:#x}, past {MAX_SPAN:#x}"));
+    }
     image.resize(bss_end.max(data_end), 0);
     const HDR: u32 = 0x40;
     let mut patch = |at: usize| {
@@ -327,11 +371,16 @@ fn bflt(b: &[u8]) -> Result<Container, String> {
     }
     Ok(Container::Flat(Flat {
         format: "uClinux bFLT",
-        target: Some("68000:BE:32:Coldfire".into()),
+        target: None,
         base: 0,
         bytes: image,
         entries: vec![u64::from(entry)],
         thumb: false,
+        note: Some(
+            "bFLT does not state the processor (uClinux builds it for ColdFire, ARM, \
+             SuperH, Blackfin and others); pass --target"
+                .into(),
+        ),
         ..Flat::default()
     }))
 }
@@ -353,8 +402,9 @@ fn mbn(b: &[u8]) -> Option<Container> {
     (0..limit).step_by(4).find_map(|at| {
         let e = b.get(at..at + 0x34)?;
         let machine = u16::from_le_bytes([e[18], e[19]]);
+        let class = if machine == 0xb7 { 2 } else { 1 };
         (e.starts_with(b"\x7fELF")
-            && e[4] == 1
+            && e[4] == class
             && e[5] == 1
             && matches!(machine, 0x28 | 0xa4 | 0xb7))
         .then(|| Container::Embedded {
@@ -532,7 +582,8 @@ fn bios(b: &[u8]) -> Option<Container> {
 }
 
 /// The protected-mode view of a BIOS image: the whole flash mapped so it ends
-/// at 4 GiB, as the chipset aliases it.
+/// at 4 GiB, as the chipset aliases it, entered at the reset vector 16 bytes
+/// below the top.
 pub fn bios_flash(b: &[u8]) -> Option<Flat> {
     if !bios_reset_vector(b) {
         return None;
@@ -543,6 +594,7 @@ pub fn bios_flash(b: &[u8]) -> Option<Flat> {
         target: None,
         base: (1u64 << 32) - size as u64,
         bytes: b[..size].to_vec(),
+        entries: vec![0xffff_fff0],
         ..Flat::default()
     })
 }

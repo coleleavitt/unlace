@@ -53,6 +53,100 @@ fn an_lzma_section_is_decoded_and_its_name_kept() {
     assert_eq!(w.modules[0].name.as_deref(), Some("DiskIoDxe"));
 }
 
+fn extended_section(kind: u8, body: &[u8]) -> Vec<u8> {
+    let mut s = vec![0xff, 0xff, 0xff, kind];
+    s.extend(((8 + body.len()) as u32).to_le_bytes());
+    s.extend(body);
+    while s.len() % 4 != 0 {
+        s.push(0);
+    }
+    s
+}
+
+fn guided_body(g: [u8; 16], data_off: u16, attributes: u16, payload: &[u8]) -> Vec<u8> {
+    let mut body = g.to_vec();
+    body.extend(data_off.to_le_bytes());
+    body.extend(attributes.to_le_bytes());
+    body.extend(payload);
+    body
+}
+
+#[test]
+fn an_extended_size_lzma_section_starts_at_its_data_offset() {
+    let inner = section(0x10, b"MZ-ext");
+    let mut packed = Vec::new();
+    lzma_rs::lzma_compress(&mut std::io::BufReader::new(inner.as_slice()), &mut packed).unwrap();
+    let body = guided_body(LZMA, 8 + 20, 1, &packed);
+    let w = walk(&volume_with(&extended_section(0x02, &body)));
+    assert_eq!(w.modules.len(), 1, "{:?}", w.undecoded);
+    assert_eq!(w.modules[0].image, b"MZ-ext");
+}
+
+#[test]
+fn a_guided_section_without_processing_required_is_walked() {
+    let other = [0x5a; 16];
+    let body = guided_body(other, 4 + 20, 0, &section(0x10, b"MZ-plain"));
+    let w = walk(&volume_with(&section(0x02, &body)));
+    assert_eq!(w.modules.len(), 1, "{:?}", w.undecoded);
+    let body = guided_body(other, 4 + 20, 1, &section(0x10, b"MZ-plain"));
+    assert!(walk(&volume_with(&section(0x02, &body))).modules.is_empty());
+}
+
+#[test]
+fn a_disposable_section_is_walked() {
+    let w = walk(&volume_with(&section(
+        0x03,
+        &section(0x10, b"MZ-in-disposable"),
+    )));
+    assert_eq!(w.modules.len(), 1, "{:?}", w.undecoded);
+}
+
+#[test]
+fn a_compression_section_must_hold_its_stated_length() {
+    let inner = section(0x10, b"MZ-stored");
+    let mut body = (inner.len() as u32 + 100).to_le_bytes().to_vec();
+    body.push(0);
+    body.extend(&inner);
+    let w = walk(&volume_with(&section(0x01, &body)));
+    assert!(w.modules.is_empty());
+    assert_eq!(w.undecoded.len(), 1);
+    body[..4].copy_from_slice(&(inner.len() as u32).to_le_bytes());
+    assert_eq!(walk(&volume_with(&section(0x01, &body))).modules.len(), 1);
+}
+
+#[test]
+fn a_large_file_size_that_overflows_ends_the_volume() {
+    let mut fv = volume_with(&[]);
+    let file = 0x48;
+    fv[file + 0x13] = 0x01;
+    fv.extend(u64::MAX.to_le_bytes());
+    let total = fv.len() as u64;
+    fv[0x20..0x28].copy_from_slice(&total.to_le_bytes());
+    assert!(walk(&fv).modules.is_empty());
+}
+
+fn bare_volume(len: usize) -> Vec<u8> {
+    let mut fv = vec![0u8; len];
+    fv[0x20..0x28].copy_from_slice(&(len as u64).to_le_bytes());
+    fv[0x28..0x2c].copy_from_slice(b"_FVH");
+    fv[0x30..0x32].copy_from_slice(&0x38u16.to_le_bytes());
+    fv
+}
+
+#[test]
+fn volumes_are_found_at_the_end_and_after_an_odd_length() {
+    assert!(has_volume(&bare_volume(0x38)));
+    let mut two = bare_volume(0x3c);
+    two.resize(0x40, 0xff);
+    two.extend(bare_volume(0x38));
+    assert_eq!(walk(&two).volumes, 2);
+}
+
+#[test]
+fn firmware_volume_image_files_are_named() {
+    assert_eq!(file_type_name(0x0b), "FIRMWARE_VOLUME_IMAGE");
+}
+
 #[test]
 fn standard_and_tiano_compressed_files_are_decoded() {
     let fv = std::fs::read(

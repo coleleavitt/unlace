@@ -134,7 +134,7 @@ fn swiftself_is_left_out_of_the_site_as_of_the_witness() {
     let mut context = crate::context::ArchContext::new_shared(Rc::clone(&manager));
     context.unlace_states.set(Rc::new(abi));
     let fd = Funcdata::new("f", "f", Rc::new(context), entry, 0x1000_0000, 0x40).unwrap();
-    let own = comparable(&fd, &[swiftself.clone()]);
+    let own = comparable(&fd, std::slice::from_ref(&swiftself));
     let witness = vec![x0.clone()];
     assert_eq!(missing_tail(&witness, &own), Some(&witness[..]));
     assert_eq!(missing_tail(&witness, &[swiftself]), None);

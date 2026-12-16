@@ -106,7 +106,7 @@ fn only_a_field_offset_inside_one_element_is_looked_through() {
     let mut fd = build_fd();
     let i = fd.new_varnode(8, &reg_addr(&fd, 0x40), None);
     let i = fd.set_input_varnode(i).unwrap();
-    let mut emit = |fd: &mut Funcdata, code: OpCode, a: VarnodeId, b: VarnodeId| {
+    let emit = |fd: &mut Funcdata, code: OpCode, a: VarnodeId, b: VarnodeId| {
         let op = fd.new_op(2, reg_addr(fd, 0x1004));
         fd.op_set_opcode_code(op, code);
         fd.op_set_input(op, a, 0).unwrap();

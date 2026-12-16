@@ -336,6 +336,16 @@ fn walk_import_table<Pe: ImageNtHeaders>(
     }
 }
 
+/// The RVA a delay-import descriptor field names. `vc7` is attribute bit 0:
+/// set, the field is an RVA; clear (the pre-VC7 form), it is a VA, and one
+/// below the image base or past 4 GiB above it names nothing.
+fn delay_rva(field: u32, image_base: u64, vc7: bool) -> Option<u32> {
+    if vc7 {
+        return Some(field);
+    }
+    u32::try_from(u64::from(field).checked_sub(image_base)?).ok()
+}
+
 /// Walk the delay-load import directory (`IMAGE_DELAYLOAD_DESCRIPTOR`, data
 /// directory 13) the way [`walk_import_table`] walks the regular one: the `i`-th
 /// name-table entry names the `i`-th delay IAT slot. Until its first call a
@@ -360,15 +370,16 @@ fn walk_delay_import_table<Pe: ImageNtHeaders>(
     };
     let image_base = pe.relative_address_base();
     while let Ok(Some(desc)) = descs.next() {
-        // Attributes bit 0 clear is the pre-VC7 form, which stores VAs where
-        // the current one stores RVAs.
-        let rva = |field: u32| match desc.attributes.get(LE) & 1 {
-            0 => (field as u64).wrapping_sub(image_base) as u32,
-            _ => field,
+        let rva = |field: u32| delay_rva(field, image_base, desc.attributes.get(LE) & 1 != 0);
+        let (Some(name_rva), Some(iat_rva), Some(names_rva)) = (
+            rva(desc.dll_name_rva.get(LE)),
+            rva(desc.import_address_table_rva.get(LE)),
+            rva(desc.import_name_table_rva.get(LE)),
+        ) else {
+            continue;
         };
-        let dll = dt.name(rva(desc.dll_name_rva.get(LE))).unwrap_or(b"");
-        let iat_rva = rva(desc.import_address_table_rva.get(LE));
-        let Ok(mut names) = dt.thunks(rva(desc.import_name_table_rva.get(LE))) else {
+        let dll = dt.name(name_rva).unwrap_or(b"");
+        let Ok(mut names) = dt.thunks(names_rva) else {
             continue;
         };
         let iat = sections.pe_data_at(bytes, iat_rva).unwrap_or(&[]);
@@ -378,9 +389,9 @@ fn walk_delay_import_table<Pe: ImageNtHeaders>(
             i += 1;
             let name = match thunk.is_ordinal() {
                 true => ordinal_import_name(dll, thunk.ordinal()),
-                false => match dt.hint_name(rva(thunk.address())) {
-                    Ok((_, n)) => n.to_vec(),
-                    Err(_) => continue,
+                false => match rva(thunk.address()).map(|at| dt.hint_name(at)) {
+                    Some(Ok((_, n))) => n.to_vec(),
+                    _ => continue,
                 },
             };
             let slot_va = image_base

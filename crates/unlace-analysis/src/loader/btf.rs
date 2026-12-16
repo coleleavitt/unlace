@@ -2,7 +2,8 @@
 //! eBPF object. The section is the type description of the program: map and
 //! context structs, helper prototypes, and the global data sections.
 //!
-//! Layout (kernel `include/uapi/linux/btf.h`, all little-endian): a 24-byte
+//! Layout (kernel `include/uapi/linux/btf.h`, in the object's byte order; a
+//! big-endian blob is swapped to little-endian before parsing): a 24-byte
 //! header, then the type section at `hdr_len + type_off` and the string table at
 //! `hdr_len + str_off`. Type ids start at 1; id 0 is `void` and has no record.
 //! Each record is a 12-byte `btf_type` followed by kind-specific data. The
@@ -195,8 +196,49 @@ pub struct Btf {
     strings: Vec<u8>,
 }
 
+/// `bytes` with each 32-bit word in `words` (byte ranges, word aligned) and
+/// the 16-bit magic byte-swapped: a big-endian BTF blob in the little-endian
+/// layout this reader takes. Every multi-byte field after the magic is a
+/// 32-bit word; the string table and the version and flag bytes are not.
+pub(super) fn swap_words(bytes: &[u8], words: &[std::ops::Range<usize>]) -> Vec<u8> {
+    let mut out = bytes.to_vec();
+    out[..2].reverse();
+    for range in words {
+        let end = range.end.min(out.len());
+        if let Some(body) = out.get_mut(range.start..end) {
+            for word in body.as_chunks_mut::<4>().0 {
+                word.reverse();
+            }
+        }
+    }
+    out
+}
+
+/// Whether `bytes` starts with the BTF magic in big-endian order.
+pub(super) fn is_big_endian(bytes: &[u8]) -> bool {
+    bytes.get(..2) == Some(&BTF_MAGIC.to_be_bytes()[..])
+}
+
 impl Btf {
+    /// Parse a BTF blob in either byte order (a big-endian eBPF object
+    /// writes it big-endian).
     pub fn parse(bytes: &[u8]) -> Result<Btf, BtfError> {
+        if is_big_endian(bytes) {
+            let be = |at: usize| {
+                bytes
+                    .get(at..at + 4)
+                    .map(|w| u32::from_be_bytes(w.try_into().unwrap_or_default()) as usize)
+                    .ok_or(BtfError::Short)
+            };
+            let hdr = be(4)?;
+            let types = hdr.saturating_add(be(8)?);
+            let le = swap_words(bytes, &[4..hdr, types..types.saturating_add(be(12)?)]);
+            return Self::parse_le(&le);
+        }
+        Self::parse_le(bytes)
+    }
+
+    fn parse_le(bytes: &[u8]) -> Result<Btf, BtfError> {
         let header = parse_header(bytes)?;
         let types_bytes = section(bytes, header.hdr_len, header.type_off, header.type_len)?;
         let strings = section(bytes, header.hdr_len, header.str_off, header.str_len)?;

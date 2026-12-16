@@ -80,8 +80,17 @@ fn expand(e: &Element, name: &str, offset: u64) -> Vec<(String, u64)> {
     let index: Vec<String> = match text(e, "dimIndex") {
         Some(list) if list.contains('-') && !list.contains(',') => {
             let (a, b) = list.split_once('-').unwrap_or_default();
-            match (a.trim().parse::<u64>(), b.trim().parse::<u64>()) {
-                (Ok(a), Ok(b)) => (a..=b).map(|i| i.to_string()).collect(),
+            let (a, b) = (a.trim(), b.trim());
+            match (
+                a.parse::<u64>(),
+                b.parse::<u64>(),
+                a.as_bytes(),
+                b.as_bytes(),
+            ) {
+                (Ok(a), Ok(b), ..) => (a..=b).map(|i| i.to_string()).collect(),
+                (.., &[a], &[b]) if a.is_ascii_uppercase() && b.is_ascii_uppercase() => {
+                    (a..=b).map(|c| char::from(c).to_string()).collect()
+                }
                 _ => Vec::new(),
             }
         }
@@ -114,9 +123,22 @@ fn registers(parent: &Element, prefix: &str, base: u64, size_bits: u32, out: &mu
         let Some(offset) = text(e, "addressOffset").and_then(|o| number(&o)) else {
             continue;
         };
+        // A derived register without its own size takes its base register's.
+        let inherited = e
+            .get_attribute_value("derivedFrom")
+            .ok()
+            .map(|v| String::from_utf8_lossy(v).to_string())
+            .and_then(|base| {
+                let leaf = c_name(base.rsplit('.').next().unwrap_or(&base));
+                let name = format!("{prefix}{leaf}");
+                out.iter().rev().find(|r| r.name == name || r.name == leaf)
+            })
+            .map(|r| r.size * 8);
         let size = text(e, "size")
             .and_then(|s| number(&s))
-            .map_or(size_bits, |s| s as u32);
+            .map(|s| s as u32)
+            .or(inherited)
+            .unwrap_or(size_bits);
         for (n, off) in expand(e, &name, base + offset) {
             let full = format!("{prefix}{}", c_name(&n));
             if is_cluster {
@@ -150,7 +172,13 @@ pub fn parse(bytes: &[u8]) -> Result<Device, String> {
     let Some(list) = child(root, "peripherals") else {
         return Ok(dev);
     };
-    let mut by_name: BTreeMap<String, (String, Vec<Register>)> = BTreeMap::new();
+    struct Declared {
+        name: String,
+        base: u64,
+        derived: Option<String>,
+        regs: Vec<Register>,
+    }
+    let mut declared = Vec::new();
     for p in list
         .get_children()
         .iter()
@@ -173,13 +201,6 @@ pub fn parse(bytes: &[u8]) -> Result<Device, String> {
             .get_attribute_value("derivedFrom")
             .ok()
             .map(|v| String::from_utf8_lossy(v).to_string());
-        let type_name = match derived.as_ref().and_then(|d| by_name.get(d)) {
-            Some((t, base_regs)) if regs.is_empty() => {
-                regs = base_regs.clone();
-                t.clone()
-            }
-            _ => format!("{}_Type", c_name(&name)),
-        };
         for irq in p
             .get_children()
             .iter()
@@ -192,13 +213,53 @@ pub fn parse(bytes: &[u8]) -> Result<Device, String> {
                 dev.interrupts.entry(v as u32).or_insert(c_name(&n));
             }
         }
-        regs.sort_by_key(|r| r.offset);
-        by_name.insert(name.clone(), (type_name.clone(), regs.clone()));
-        dev.peripherals.push(Peripheral {
-            name: c_name(&name),
+        declared.push(Declared {
+            name,
             base,
+            derived,
+            regs,
+        });
+    }
+    let index: BTreeMap<&str, usize> = declared
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.name.as_str(), i))
+        .collect();
+    // `(type name, registers)` of peripheral `i`, its `derivedFrom` chain
+    // resolved wherever the base is declared; a cycle stops at its first repeat.
+    let resolve = |mut i: usize| {
+        let mut chain = vec![i];
+        while let Some(&base) = declared[i]
+            .derived
+            .as_deref()
+            .and_then(|d| index.get(d))
+            .filter(|b| !chain.contains(b))
+        {
+            chain.push(base);
+            i = base;
+        }
+        let owner = chain
+            .iter()
+            .copied()
+            .find(|&j| !declared[j].regs.is_empty())
+            .unwrap_or(chain[0]);
+        let mut regs: Vec<Register> = Vec::new();
+        for &j in chain.iter().rev() {
+            for r in &declared[j].regs {
+                regs.retain(|old| old.name != r.name);
+                regs.push(r.clone());
+            }
+        }
+        regs.sort_by_key(|r| r.offset);
+        (format!("{}_Type", c_name(&declared[owner].name)), regs)
+    };
+    for (i, peripheral) in declared.iter().enumerate() {
+        let (type_name, registers) = resolve(i);
+        dev.peripherals.push(Peripheral {
+            name: c_name(&peripheral.name),
+            base: peripheral.base,
             type_name,
-            registers: regs,
+            registers,
         });
     }
     Ok(dev)
@@ -300,7 +361,9 @@ impl Peripheral {
     }
 
     /// `struct <type> { ... };` with reserved padding, one member per
-    /// non-overlapping register.
+    /// non-overlapping register. A register whose width is not 1, 2, 4 or 8
+    /// bytes, or whose offset is not a multiple of its width, is a byte array
+    /// of its width, so no implicit padding moves a member off its SVD offset.
     pub fn c_struct(&self) -> String {
         let mut body = String::new();
         let mut at = 0u64;
@@ -317,12 +380,17 @@ impl Peripheral {
                 pad += 1;
             }
             let ty = match r.size {
-                1 => "unsigned char",
-                2 => "unsigned short",
-                8 => "unsigned long long",
-                _ => "unsigned int",
+                _ if r.offset % u64::from(r.size) != 0 => None,
+                1 => Some("unsigned char"),
+                2 => Some("unsigned short"),
+                4 => Some("unsigned int"),
+                8 => Some("unsigned long long"),
+                _ => None,
             };
-            body.push_str(&format!(" {ty} {};", r.name));
+            match ty {
+                Some(ty) => body.push_str(&format!(" {ty} {};", r.name)),
+                None => body.push_str(&format!(" unsigned char {}[{}];", r.name, r.size)),
+            }
             at = r.offset + u64::from(r.size);
         }
         format!("struct {} {{{body} }};", self.type_name)

@@ -7,8 +7,11 @@
 //! symbols renumbered into one local / external / undefined order, their
 //! section ordinals moved to the merged section list, and each stub or
 //! pointer section's `reserved1` moved to its entry's part of the merged
-//! indirect table. The rebuilt header goes in front of the collection, so every
-//! file offset moves by the header's page-rounded size.
+//! indirect table. Entries whose string tables differ get one merged table,
+//! each symbol's `n_strx` moved to its entry's part of it. The rebuilt header
+//! goes in front of the collection, so every file offset moves by the header's
+//! page-rounded size, and the first `__LINKEDIT` is extended over the rebuilt
+//! tables behind the collection.
 
 use super::{
     FilesetEntry, HEADER_LEN, LC_SEGMENT_64, LC_SYMTAB, NLIST_LEN, load_commands, rd_u32, rd_u64,
@@ -156,7 +159,8 @@ pub(super) fn merge(
     let mut nundef: Vec<u8> = Vec::new();
     let mut indirect: Vec<Result<(usize, u32), u32>> = Vec::new();
     let mut starts: Vec<u64> = Vec::new();
-    let mut strtab: Option<(u32, u32)> = None;
+    // Each distinct `(stroff, strsize)` string table, in first-use order.
+    let mut strtabs: Vec<(u32, u32)> = Vec::new();
     let mut have_linkedit = false;
     let mut sections_seen = 0usize;
     let mut kind_ordinal: [Option<u8>; 2] = [None, None];
@@ -220,7 +224,15 @@ pub(super) fn merge(
         }
         starts.extend(function_starts(&bytes, &cmds));
         let Some(syms) = syms else { continue };
-        strtab.get_or_insert((syms.stroff, syms.strsize));
+        let table = (syms.stroff, syms.strsize);
+        if !strtabs.contains(&table) {
+            strtabs.push(table);
+        }
+        let str_base: u32 = strtabs
+            .iter()
+            .take_while(|&&t| t != table)
+            .map(|&(_, size)| size)
+            .sum();
         let mut index: Vec<u32> = vec![u32::MAX; syms.nsyms];
         for (range, out) in [
             (&syms.local, &mut nlocal),
@@ -233,6 +245,10 @@ pub(super) fn merge(
                     bytes[syms.symoff + s * NLIST_LEN..syms.symoff + (s + 1) * NLIST_LEN].to_vec();
                 if n[5] != 0 {
                     n[5] = section_map.get(n[5] as usize).copied().unwrap_or(0);
+                }
+                let strx = u32::from_le_bytes([n[0], n[1], n[2], n[3]]);
+                if strx != 0 {
+                    n[..4].copy_from_slice(&strx.wrapping_add(str_base).to_le_bytes());
                 }
                 out.extend_from_slice(&n);
             }
@@ -279,9 +295,9 @@ pub(super) fn merge(
 
     let starts_base = segs
         .iter()
-        .rev()
-        .find(|s| seg_name(s, 0) == b"__TEXT")
-        .and_then(|s| rd_u64(s, 24));
+        .filter(|s| seg_name(s, 0) == b"__TEXT")
+        .filter_map(|s| rd_u64(s, 24))
+        .min();
     let ranges: Vec<(u64, u64)> = segs
         .iter()
         .filter_map(|s| {
@@ -318,8 +334,24 @@ pub(super) fn merge(
     let symoff = tail_start.div_ceil(8) * 8;
     let indirectoff = symoff + nlocal.len() + nextdef.len() + nundef.len();
     let startsoff = indirectoff + indirect.len() * 4;
+    // One table is used where it lies; several are copied behind the rest.
+    let merged_strings: Vec<u8> = if strtabs.len() > 1 {
+        let mut table = Vec::new();
+        for &(off, size) in &strtabs {
+            table.extend_from_slice(
+                bytes
+                    .get(off as usize..off as usize + size as usize)
+                    .ok_or("a string table runs past the collection")?,
+            );
+        }
+        table
+    } else {
+        Vec::new()
+    };
+    let stringsoff = startsoff + starts_blob.len();
+    let tail_end = stringsoff + merged_strings.len();
 
-    let mut out = Vec::with_capacity(startsoff + starts_blob.len());
+    let mut out = Vec::with_capacity(tail_end);
     let first = &all[*chosen.first().ok_or("no entries to merge")?];
     let at = first.fileoff as usize;
     let filetype = if has_kernel {
@@ -339,6 +371,14 @@ pub(super) fn merge(
             .checked_add(shift as u64)
             .ok_or("segment offset overflows")?;
         seg[40..48].copy_from_slice(&fileoff.to_le_bytes());
+        if seg_name(&seg, 0) == b"__LINKEDIT" && fileoff < tail_end as u64 {
+            let filesize = (tail_end as u64 - fileoff).max(rd_u64(&seg, 48).unwrap_or(0));
+            let vmsize = rd_u64(&seg, 32)
+                .unwrap_or(0)
+                .max(filesize.next_multiple_of(PAGE as u64));
+            seg[32..40].copy_from_slice(&vmsize.to_le_bytes());
+            seg[48..56].copy_from_slice(&filesize.to_le_bytes());
+        }
         let nsects = rd_u32(&seg, 64).unwrap_or(0) as usize;
         for k in 0..nsects {
             let s = SEGMENT_LEN + k * SECTION_LEN;
@@ -354,14 +394,23 @@ pub(super) fn merge(
     for e in extra {
         out.extend_from_slice(&e);
     }
-    let (stroff, strsize) = strtab.unwrap_or((0, 0));
     let w = |out: &mut Vec<u8>, vals: &[u32]| {
         vals.iter()
             .for_each(|v| out.extend_from_slice(&v.to_le_bytes()))
     };
-    let stroff = stroff
-        .checked_add(shift32)
-        .ok_or("string table offset overflows the merged image")?;
+    let (stroff, strsize) = match strtabs.as_slice() {
+        [] => (0, 0),
+        &[(off, size)] => (
+            off.checked_add(shift32)
+                .ok_or("string table offset overflows the merged image")?,
+            size,
+        ),
+        _ => (
+            u32::try_from(stringsoff)
+                .map_err(|_| "the merged image does not fit 32-bit file offsets")?,
+            merged_strings.len() as u32,
+        ),
+    };
     w(
         &mut out,
         &[
@@ -409,7 +458,7 @@ pub(super) fn merge(
             ],
         );
     }
-    if u32::try_from(startsoff + starts_blob.len()).is_err() {
+    if u32::try_from(tail_end).is_err() {
         return Err("the merged image does not fit 32-bit file offsets".into());
     }
     out.resize(shift, 0);
@@ -422,5 +471,6 @@ pub(super) fn merge(
         .iter()
         .for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
     out.extend_from_slice(&starts_blob);
+    out.extend_from_slice(&merged_strings);
     Ok(out)
 }

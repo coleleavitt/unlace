@@ -19,7 +19,9 @@
 //! - **Raw → ELF.** One `PT_LOAD` and one `.text` section (`SHF_ALLOC |
 //!   SHF_WRITE | SHF_EXECINSTR`, the read-write-execute block Ghidra's raw
 //!   importer makes) covering the mapped bytes at the caller's base (the
-//!   container's image, not the file, when a loader strips a header), with the machine,
+//!   container's image, not the file, when a loader strips a header; a
+//!   segmented image such as an ESP application, whose runs load apart, gets
+//!   no view), with the machine,
 //!   class and byte order of the selected SLEIGH language and the first entry
 //!   as `e_entry`.
 
@@ -52,6 +54,11 @@ pub fn te_as_pe(te: &[u8]) -> Option<Vec<u8>> {
             | object::pe::IMAGE_FILE_MACHINE_IA64
             | object::pe::IMAGE_FILE_MACHINE_RISCV64
     );
+    // A PE32 optional header holds a 32-bit ImageBase; a TE that states a
+    // wider one for a 32-bit machine is malformed.
+    if !wide && u32::try_from(image_base).is_err() {
+        return None;
+    }
     let optional_size: usize = if wide { 240 } else { 224 };
     let header_len = stripped.max(0x40 + 24 + optional_size);
     let shift = u32::try_from(header_len - stripped).ok()?;

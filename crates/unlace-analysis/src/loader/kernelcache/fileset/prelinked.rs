@@ -351,9 +351,36 @@ fn absolutize(bytes: &mut [u8], outer: &[Seg], at: usize) -> bool {
             } else {
                 bytes[p + 8..p + 12].copy_from_slice(&dataoff.to_le_bytes());
             }
+        } else if let Some(pairs) = linkedit_tables(cmd, rd_u32(bytes, p + 4).unwrap_or(0)) {
+            // `(offset, count or size)` pairs of `LC_DYSYMTAB` (the table of
+            // contents, module table, external references, indirect symbols and
+            // both relocation lists) and `LC_DYLD_INFO[_ONLY]` (the rebase,
+            // bind, weak, lazy and export programs).
+            for &field in pairs {
+                let off = rd_u32(bytes, p + field).unwrap_or(0);
+                if off == 0 {
+                    continue;
+                }
+                match rel(off) {
+                    0 => bytes[p + field..p + field + 8].fill(0),
+                    moved => bytes[p + field..p + field + 4].copy_from_slice(&moved.to_le_bytes()),
+                }
+            }
         }
     }
     true
+}
+
+/// The byte offsets, within a command of kind `cmd` and `cmdsize` bytes, of
+/// the `__LINKEDIT` file offsets it holds, each followed by its count or size.
+fn linkedit_tables(cmd: u32, cmdsize: u32) -> Option<&'static [usize]> {
+    const LC_DYLD_INFO: u32 = 0x22;
+    const LC_DYLD_INFO_ONLY: u32 = 0x8000_0022;
+    match cmd {
+        LC_DYSYMTAB if cmdsize >= 80 => Some(&[32, 40, 48, 56, 64, 72]),
+        LC_DYLD_INFO | LC_DYLD_INFO_ONLY if cmdsize >= 48 => Some(&[8, 16, 24, 32, 40]),
+        _ => None,
+    }
 }
 
 /// Remove the segment commands of the header at `at` that `drop` selects, and

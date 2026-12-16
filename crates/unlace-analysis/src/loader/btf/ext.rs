@@ -4,7 +4,7 @@
 //! line info (source position of each instruction), and CO-RE relocation
 //! records (field accesses the loader must patch).
 //!
-//! Layout (kernel `include/uapi/linux/btf.h`, little-endian): a 24-byte v1
+//! Layout (kernel `include/uapi/linux/btf.h`, in the object's byte order): a 24-byte v1
 //! header, extended to 32 bytes in v2 with the CO-RE table offset and length.
 //! Each table starts at `hdr_len + off` and begins with a `rec_size` word. Records
 //! may be longer than the fields this reader knows, so the stride is `rec_size`
@@ -121,7 +121,17 @@ pub struct BtfExt {
 }
 
 impl BtfExt {
+    /// Parse a `.BTF.ext` blob in either byte order. Past the magic, version
+    /// and flags, every field of the header and the tables is a 32-bit word.
     pub fn parse(bytes: &[u8]) -> Result<BtfExt, ExtError> {
+        if super::is_big_endian(bytes) {
+            let body = 4..bytes.len();
+            return Self::parse_le(&super::swap_words(bytes, std::slice::from_ref(&body)));
+        }
+        Self::parse_le(bytes)
+    }
+
+    fn parse_le(bytes: &[u8]) -> Result<BtfExt, ExtError> {
         if bytes.len() < HEADER_V1_LEN {
             return Err(ExtError::Short);
         }

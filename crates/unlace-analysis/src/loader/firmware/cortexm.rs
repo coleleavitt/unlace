@@ -135,13 +135,21 @@ pub fn probe(bytes: &[u8], base: Option<u64>) -> Option<VectorTable> {
     }
     let mut handlers: Vec<Handler> = Vec::new();
     for ((name, _), &addr) in slots.iter().zip(&targets) {
-        match handlers.iter_mut().find(|h| h.addr == addr) {
-            Some(h) if name.starts_with("IRQ") => h.name = "Default_Handler".into(),
-            Some(_) => {}
-            None => handlers.push(Handler {
+        if !handlers.iter().any(|h| h.addr == addr) {
+            handlers.push(Handler {
                 name: name.clone(),
                 addr,
-            }),
+            });
+        }
+    }
+    for h in &mut handlers {
+        let irqs = slots
+            .iter()
+            .zip(&targets)
+            .filter(|&((name, _), &t)| t == h.addr && name.starts_with("IRQ"))
+            .count();
+        if irqs >= 2 {
+            h.name = "Default_Handler".into();
         }
     }
     Some(VectorTable {
@@ -152,25 +160,37 @@ pub fn probe(bytes: &[u8], base: Option<u64>) -> Option<VectorTable> {
     })
 }
 
+/// The voted base. Only bases that hold every handler are candidates (one
+/// per 4 KiB page between the highest handler less the image length and the
+/// lowest handler), so the work is bounded by pages times distinct targets
+/// rather than dummy-pattern hits times targets.
 fn vote(bytes: &[u8], targets: &[u64], words: usize) -> Option<u64> {
-    let mut hits = Vec::new();
-    let mut off = 4 * words;
-    while off + 2 <= bytes.len() {
-        if DUMMY.iter().any(|p| bytes[off..].starts_with(p)) {
-            hits.push(off as u64);
-        }
-        off += 2;
-    }
-    let mut votes: std::collections::BTreeMap<u64, usize> = std::collections::BTreeMap::new();
+    let mut slots: std::collections::BTreeMap<u64, usize> = std::collections::BTreeMap::new();
     for &t in targets {
-        for &h in &hits {
-            if t >= h && (t - h) % 0x1000 == 0 {
-                *votes.entry(t - h).or_default() += 1;
-            }
-        }
+        *slots.entry(t).or_default() += 1;
     }
-    votes
-        .into_iter()
+    let (&lowest, &highest) = (slots.keys().next()?, slots.keys().next_back()?);
+    let len = bytes.len() as u64;
+    let first = (highest + 1)
+        .saturating_sub(len)
+        .checked_next_multiple_of(0x1000)?;
+    let dummy_at = |off: u64| {
+        off >= 4 * words as u64
+            && usize::try_from(off)
+                .ok()
+                .and_then(|off| bytes.get(off..))
+                .is_some_and(|rest| DUMMY.iter().any(|p| rest.starts_with(p)))
+    };
+    (first..=lowest & !0xfff)
+        .step_by(0x1000)
+        .map(|b| {
+            let n: usize = slots
+                .iter()
+                .filter(|&(&t, _)| dummy_at(t - b))
+                .map(|(_, &n)| n)
+                .sum();
+            (b, n)
+        })
         .filter(|&(_, n)| n >= MIN_VOTES)
         .max_by_key(|&(b, n)| (n, std::cmp::Reverse(b)))
         .map(|(b, _)| b)

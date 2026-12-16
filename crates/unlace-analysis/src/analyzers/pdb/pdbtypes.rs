@@ -125,50 +125,28 @@ fn unify_outputs(ctx: &AnalysisCtx, out: &mut AnalysisOutput) {
     let Some(image) = ctx.image_path else {
         return;
     };
-    let Some(dir) = image.parent() else {
-        return;
-    };
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut siblings: Vec<std::path::PathBuf> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| {
-            path.as_path() != image
-                && path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        ext.eq_ignore_ascii_case("dll") || ext.eq_ignore_ascii_case("exe")
-                    })
-        })
-        .collect();
-    siblings.sort();
-    siblings.truncate(MAX_SIBLINGS);
+    let siblings = sibling_images(image);
     let word_size = ctx.arch.data_org().1;
     let mut structs: Vec<Rc<Datatype>> = Vec::new();
     for path in &siblings {
-        let Ok(meta) = std::fs::metadata(path) else {
+        let Some(bytes) = read_bounded(path, MAX_SIBLING_BYTES) else {
             continue;
         };
-        if !meta.is_file() || meta.len() > MAX_SIBLING_BYTES {
-            continue;
-        }
-        let Ok(bytes) = std::fs::read(path) else {
-            continue;
-        };
-        let Some(cv) = super::codeview::extract_codeview(&bytes) else {
-            continue;
-        };
-        let candidates = super::locate::pdb_candidates(Some(path.as_path()), &cv);
-        let Some(mut pdb) = super::open_fingerprint_matched(&candidates, &cv) else {
-            continue;
-        };
-        let Ok(info) = pdb.type_information() else {
-            continue;
-        };
-        let mut tpi = TpiMapper::new(&info, ctx.arch.types(), word_size);
-        structs.extend(tpi.complete_structs());
+        // A sibling whose PDB panics the parser is skipped on its own; the
+        // image's facts are already collected.
+        structs.extend(super::guarded("pdbunify", || {
+            let Some(cv) = super::codeview::extract_codeview(&bytes) else {
+                return Vec::new();
+            };
+            let candidates = super::locate::pdb_candidates(Some(path.as_path()), &cv);
+            let Some(mut pdb) = super::open_fingerprint_matched(&candidates, &cv) else {
+                return Vec::new();
+            };
+            let Ok(info) = pdb.type_information() else {
+                return Vec::new();
+            };
+            TpiMapper::new(&info, ctx.arch.types(), word_size).complete_structs()
+        }));
     }
     let canon = pdbshape::canonical_shape_names(structs.iter().map(|ty| &**ty));
     if canon.is_empty() {
@@ -192,6 +170,58 @@ fn unify_outputs(ctx: &AnalysisCtx, out: &mut AnalysisOutput) {
             *ty = pdbshape::rename_struct_shapes(ty, &canon);
         }
     }
+}
+
+/// The directory the image's siblings are in: its parent, or the current
+/// directory for an image named by a bare file name.
+fn sibling_dir(image: &std::path::Path) -> &std::path::Path {
+    image
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."))
+}
+
+/// The `.dll` and `.exe` files beside `image`, in file-name order, at most
+/// [`MAX_SIBLINGS`]. The image itself is told apart by its file name, since the
+/// directory listing spells a bare `app.exe` as `./app.exe`.
+fn sibling_images(image: &std::path::Path) -> Vec<std::path::PathBuf> {
+    sibling_images_in(sibling_dir(image), image)
+}
+
+/// [`sibling_images`] listed from `dir`, the directory `image` is in.
+fn sibling_images_in(dir: &std::path::Path, image: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut siblings: Vec<std::path::PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.file_name() != image.file_name()
+                && path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("dll") || ext.eq_ignore_ascii_case("exe")
+                    })
+        })
+        .collect();
+    siblings.sort();
+    siblings.truncate(MAX_SIBLINGS);
+    siblings
+}
+
+/// The bytes of the regular file `path`, `None` when it is longer than `max`.
+/// The limit is applied while reading, so a file that grows after it is
+/// opened cannot make the read exceed it.
+fn read_bounded(path: &std::path::Path, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(max + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= max).then_some(bytes)
 }
 
 /// Which x86 family the image is, for the register table and frame math.

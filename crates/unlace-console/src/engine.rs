@@ -5638,8 +5638,6 @@ pub(crate) fn bootstrap_raw_image(
         })
     };
     let base_bytes = address_to_byte(base, "base")?;
-    // The object view maps its bytes contiguously at the base: the file itself
-    // only when the image is the file, never a segmented container's.
     let mapped_bytes = match &bytes {
         RawBytes::Whole(bytes) => Some(bytes.clone()),
         RawBytes::Module(module) => Some(module.bytes.clone()),

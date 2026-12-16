@@ -5770,7 +5770,9 @@ moves.
   Windows metadata: `analyzers/com/interfaces.txt` holds 4401 interfaces, each
   with its base and the methods it adds, a letter per return and parameter
   type (`h` HRESULT, `u`/`i` 4-byte integers, `p` a pointer, `w` a wide
-  string, `8` a by-value 64-bit integer, ...), and `analyzers/com/guids.txt`
+  string, `8` an unsigned 64-bit integer, ...; a signed integer keeps its sign,
+  `c`/`n`/`i`/`l` by width and `x` pointer-wide, so `LRESULT` and
+  `VARIANT_BOOL` are signed), and `analyzers/com/guids.txt`
   5239 ids, the interfaces' ids as `IID_<Interface>` and the coclasses'
   as `CLSID_<Class>`. The media, device and printing namespaces are left
   out. The model is IDA 9.5's `comhelper` plugin, which names a GUID from

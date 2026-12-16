@@ -219,11 +219,11 @@ setType hip
 setURI hip
 setValue hip
 = IMXNamespaceManager IUnknown
-putAllowOverride h2
+putAllowOverride hn
 getAllowOverride hp
 reset h
 pushContext h
-pushNodeContext hp2
+pushNodeContext hpn
 popContext h
 declarePrefix hww
 getDeclaredPrefix hiwp
@@ -244,22 +244,22 @@ Setoutput ?
 output hp
 Setencoding hp
 encoding hp
-SetbyteOrderMark h2
+SetbyteOrderMark hn
 byteOrderMark hp
-Setindent h2
+Setindent hn
 indent hp
-Setstandalone h2
+Setstandalone hn
 standalone hp
-SetomitXMLDeclaration h2
+SetomitXMLDeclaration hn
 omitXMLDeclaration hp
 Setversion hp
 version hp
-SetdisableOutputEscaping h2
+SetdisableOutputEscaping hn
 disableOutputEscaping hp
 flush h
 = IMXXMLFilter IDispatch
 getFeature hpp
-putFeature hp2
+putFeature hpn
 getProperty hpp
 putProperty ?
 entityResolver hp
@@ -325,7 +325,7 @@ getPublicId hp
 getSystemId hp
 = ISAXXMLReader IUnknown
 getFeature hwp
-putFeature hw2
+putFeature hwn
 getProperty hwp
 putProperty ?
 getEntityResolver hp
@@ -455,11 +455,11 @@ setOption ?
 setProxy ?
 setProxyCredentials hpp
 = IVBMXNamespaceManager IDispatch
-SetallowOverride h2
+SetallowOverride hn
 allowOverride hp
 reset h
 pushContext h
-pushNodeContext hp2
+pushNodeContext hpn
 popContext h
 declarePrefix hpp
 getDeclaredPrefixes hp
@@ -523,7 +523,7 @@ parent hp
 putref_parent hp
 = IVBSAXXMLReader IDispatch
 getFeature hpp
-putFeature hp2
+putFeature hpn
 getProperty hpp
 putProperty ?
 entityResolver hp
@@ -561,7 +561,7 @@ removeChild hpp
 appendChild hpp
 hasChildNodes hp
 ownerDocument hp
-cloneNode h2p
+cloneNode hnp
 nodeTypeString hp
 text hp
 Settext hp
@@ -617,16 +617,16 @@ load ?
 readyState hp
 parseError hp
 url hp
-Setasync h2
+Setasync hn
 abort h
 loadXML hpp
 save ?
 validateOnParse hp
-SetvalidateOnParse h2
+SetvalidateOnParse hn
 resolveExternals hp
-SetresolveExternals h2
+SetresolveExternals hn
 preserveWhiteSpace hp
-SetpreserveWhiteSpace h2
+SetpreserveWhiteSpace hn
 Setonreadystatechange ?
 Setondataavailable ?
 Setontransformnode ?
@@ -639,7 +639,7 @@ setProperty ?
 getProperty hpp
 = IXMLDOMDocument3 IXMLDOMDocument2
 validateNode hpp
-importNode hp2p
+importNode hpnp
 = IXMLDOMDocumentFragment IXMLDOMNode
 = IXMLDOMDocumentType IXMLDOMNode
 name hp
@@ -715,7 +715,7 @@ addCollection hp
 _newEnum hp
 = IXMLDOMSchemaCollection2 IXMLDOMSchemaCollection
 validate h
-SetvalidateOnLoad h2
+SetvalidateOnLoad hn
 validateOnLoad hp
 getSchema hpp
 getDeclaration hpp
@@ -767,7 +767,7 @@ version hp
 doctype hp
 dtdURL hp
 createElement ?
-Setasync h2
+Setasync hn
 = IXMLElement IDispatch
 tagName hp
 SettagName hp
@@ -855,7 +855,7 @@ formatTime ?
 = IXmlReader IUnknown
 SetInput hp
 GetProperty hup
-SetProperty huz
+SetProperty hux
 Read hp
 GetNodeType hp
 MoveToFirstAttribute h
@@ -881,7 +881,7 @@ ResolveUri hwwwp
 = IXmlWriter IUnknown
 SetOutput hp
 GetProperty hup
-SetProperty huz
+SetProperty hux
 WriteAttributes hpi
 WriteAttributeString hwwww
 WriteCData hw
@@ -911,7 +911,7 @@ Flush h
 = IXmlWriterLite IUnknown
 SetOutput hp
 GetProperty hup
-SetProperty huz
+SetProperty hux
 WriteAttributes hpi
 WriteAttributeString hwuwu
 WriteCData hw
@@ -3602,7 +3602,7 @@ SetSharpness hp
 SetSharpness2 hf
 = IDCompositionAnimation IUnknown
 Reset h
-SetAbsoluteBeginTime h8
+SetAbsoluteBeginTime hl
 AddCubic hdffff
 AddSinusoidal hdffff
 AddRepeat hdd
@@ -5500,7 +5500,7 @@ SetCurrentLevel hu
 Read hpup
 Write hpup
 = IStream ISequentialStream
-Seek h8up
+Seek hlup
 SetSize h8
 CopyTo hp8pp
 Commit hu
@@ -5734,7 +5734,7 @@ SetSmsFormat hi
 OnSmsConfigurationChange hp
 OnSetSmsConfigurationComplete hpuh
 OnSmsSendComplete hpuh
-OnSmsReadComplete hpip2uh
+OnSmsReadComplete hpipnuh
 OnSmsNewClass0Message hpip
 OnSmsDeleteComplete hpuh
 OnSmsStatusChange hp
@@ -5945,7 +5945,7 @@ GetSDOSchema hp
 = ISdoMachine2 ISdoMachine
 GetTemplatesSDO hpp
 EnableTemplates h
-SyncConfigAgainstTemplates hppp2
+SyncConfigAgainstTemplates hpppn
 ImportRemoteTemplates hpp
 Reload h
 = ISdoServiceControl IDispatch
@@ -6041,7 +6041,7 @@ Description hp
 LeaseDuration hp
 RenewLease hip
 EditInternalClient hp
-Enable h2
+Enable hn
 EditDescription hp
 EditInternalPort hi
 = IDynamicPortMappingCollection IDispatch
@@ -6049,7 +6049,7 @@ _NewEnum hp
 get_Item hpipp
 Count hp
 Remove hpip
-Add hpipip2pip
+Add hpipipnpip
 = IEnumNetConnection IUnknown
 Next hupp
 Skip hu
@@ -6115,7 +6115,7 @@ SetScope hi
 RemoteAddresses hp
 SetRemoteAddresses hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 = INetFwAuthorizedApplications IDispatch
 Count hp
 Add hp
@@ -6124,25 +6124,25 @@ Item hpp
 _NewEnum hp
 = INetFwIcmpSettings IDispatch
 AllowOutboundDestinationUnreachable hp
-SetAllowOutboundDestinationUnreachable h2
+SetAllowOutboundDestinationUnreachable hn
 AllowRedirect hp
-SetAllowRedirect h2
+SetAllowRedirect hn
 AllowInboundEchoRequest hp
-SetAllowInboundEchoRequest h2
+SetAllowInboundEchoRequest hn
 AllowOutboundTimeExceeded hp
-SetAllowOutboundTimeExceeded h2
+SetAllowOutboundTimeExceeded hn
 AllowOutboundParameterProblem hp
-SetAllowOutboundParameterProblem h2
+SetAllowOutboundParameterProblem hn
 AllowOutboundSourceQuench hp
-SetAllowOutboundSourceQuench h2
+SetAllowOutboundSourceQuench hn
 AllowInboundRouterRequest hp
-SetAllowInboundRouterRequest h2
+SetAllowInboundRouterRequest hn
 AllowInboundTimestampRequest hp
-SetAllowInboundTimestampRequest h2
+SetAllowInboundTimestampRequest hn
 AllowInboundMaskRequest hp
-SetAllowInboundMaskRequest h2
+SetAllowInboundMaskRequest hn
 AllowOutboundPacketTooBig hp
-SetAllowOutboundPacketTooBig h2
+SetAllowOutboundPacketTooBig hn
 = INetFwMgr IDispatch
 LocalPolicy hp
 CurrentProfileType hp
@@ -6163,7 +6163,7 @@ SetScope hi
 RemoteAddresses hp
 SetRemoteAddresses hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 BuiltIn hp
 = INetFwOpenPorts IDispatch
 Count hp
@@ -6177,18 +6177,18 @@ GetProfileByType hip
 = INetFwPolicy2 IDispatch
 CurrentProfileTypes hp
 get_FirewallEnabled hip
-put_FirewallEnabled hi2
+put_FirewallEnabled hin
 get_ExcludedInterfaces hip
 put_ExcludedInterfaces ?
 get_BlockAllInboundTraffic hip
-put_BlockAllInboundTraffic hi2
+put_BlockAllInboundTraffic hin
 get_NotificationsDisabled hip
-put_NotificationsDisabled hi2
+put_NotificationsDisabled hin
 get_UnicastResponsesToMulticastBroadcastDisabled hip
-put_UnicastResponsesToMulticastBroadcastDisabled hi2
+put_UnicastResponsesToMulticastBroadcastDisabled hin
 Rules hp
 ServiceRestriction hp
-EnableRuleGroup hip2
+EnableRuleGroup hipn
 IsRuleGroupEnabled hipp
 RestoreLocalFirewallDefaults h
 get_DefaultInboundAction hip
@@ -6211,13 +6211,13 @@ _NewEnum hp
 = INetFwProfile IDispatch
 Type hp
 FirewallEnabled hp
-SetFirewallEnabled h2
+SetFirewallEnabled hn
 ExceptionsNotAllowed hp
-SetExceptionsNotAllowed h2
+SetExceptionsNotAllowed hn
 NotificationsDisabled hp
-SetNotificationsDisabled h2
+SetNotificationsDisabled hn
 UnicastResponsesToMulticastBroadcastDisabled hp
-SetUnicastResponsesToMulticastBroadcastDisabled h2
+SetUnicastResponsesToMulticastBroadcastDisabled hn
 RemoteAdminSettings hp
 IcmpSettings hp
 GloballyOpenPorts hp
@@ -6231,7 +6231,7 @@ SetScope hi
 RemoteAddresses hp
 SetRemoteAddresses hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 = INetFwRule IDispatch
 Name hp
 SetName hp
@@ -6260,13 +6260,13 @@ SetInterfaces ?
 InterfaceTypes hp
 SetInterfaceTypes hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 Grouping hp
 SetGrouping hp
 Profiles hp
 SetProfiles hi
 EdgeTraversal hp
-SetEdgeTraversal h2
+SetEdgeTraversal hn
 Action hp
 SetAction hi
 = INetFwRule2 INetFwRule
@@ -6302,10 +6302,10 @@ SetScope hi
 RemoteAddresses hp
 SetRemoteAddresses hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 GloballyOpenPorts hp
 = INetFwServiceRestriction IDispatch
-RestrictService hpp22
+RestrictService hppnn
 ServiceRestricted hppp
 Rules hp
 = INetFwServices IDispatch
@@ -6365,7 +6365,7 @@ InternalClient hp
 Enabled hp
 Description hp
 EditInternalClient hp
-Enable h2
+Enable hn
 EditDescription hp
 EditInternalPort hi
 = IStaticPortMappingCollection IDispatch
@@ -6373,7 +6373,7 @@ _NewEnum hp
 get_Item hipp
 Count hp
 Remove hip
-Add hipip2pp
+Add hipipnpp
 = IUPnPNAT IDispatch
 StaticPortMappingCollection hp
 DynamicPortMappingCollection hp
@@ -6461,9 +6461,9 @@ SetCLSID hp
 OID hp
 SetOID hp
 Abstract hp
-SetAbstract h2
+SetAbstract hn
 Auxiliary hp
-SetAuxiliary h2
+SetAuxiliary hn
 MandatoryProperties hp
 SetMandatoryProperties ?
 OptionalProperties hp
@@ -6479,7 +6479,7 @@ SetPossibleSuperiors ?
 Containment hp
 SetContainment ?
 Container hp
-SetContainer h2
+SetContainer hn
 HelpFileName hp
 SetHelpFileName hp
 HelpFileContext hp
@@ -6525,7 +6525,7 @@ NetAddresses hp
 SetNetAddresses ?
 = IADsComputerOperations IADs
 Status hp
-Shutdown h2
+Shutdown hn
 = IADsContainer IDispatch
 Count hp
 _NewEnum hp
@@ -6807,7 +6807,7 @@ SetMaxRange hi
 MinRange hp
 SetMinRange hi
 MultiValued hp
-SetMultiValued h2
+SetMultiValued hn
 Qualifiers hp
 = IADsPropertyEntry IDispatch
 Clear h
@@ -6882,19 +6882,19 @@ SetControl hi
 Owner hp
 SetOwner hp
 OwnerDefaulted hp
-SetOwnerDefaulted h2
+SetOwnerDefaulted hn
 Group hp
 SetGroup hp
 GroupDefaulted hp
-SetGroupDefaulted h2
+SetGroupDefaulted hn
 DiscretionaryAcl hp
 SetDiscretionaryAcl hp
 DaclDefaulted hp
-SetDaclDefaulted h2
+SetDaclDefaulted hn
 SystemAcl hp
 SetSystemAcl hp
 SaclDefaulted hp
-SetSaclDefaulted h2
+SetSaclDefaulted hn
 CopySecurityDescriptor hp
 = IADsSecurityUtility IDispatch
 GetSecurityDescriptor ?
@@ -6974,7 +6974,7 @@ SetPostalCodes ?
 SeeAlso hp
 SetSeeAlso ?
 AccountDisabled hp
-SetAccountDisabled h2
+SetAccountDisabled hn
 AccountExpirationDate hp
 SetAccountExpirationDate hd
 GraceLoginsAllowed hp
@@ -6982,7 +6982,7 @@ SetGraceLoginsAllowed hi
 GraceLoginsRemaining hp
 SetGraceLoginsRemaining hi
 IsAccountLocked hp
-SetIsAccountLocked h2
+SetIsAccountLocked hn
 LoginHours hp
 SetLoginHours ?
 LoginWorkstations hp
@@ -6996,9 +6996,9 @@ SetPasswordExpirationDate hd
 PasswordMinimumLength hp
 SetPasswordMinimumLength hi
 PasswordRequired hp
-SetPasswordRequired h2
+SetPasswordRequired hn
 RequireUniquePassword hp
-SetRequireUniquePassword h2
+SetRequireUniquePassword hn
 EmailAddress hp
 SetEmailAddress hp
 HomeDirectory hp
@@ -7041,14 +7041,14 @@ DeleteClassDefinition hw
 = IDirectorySearch IUnknown
 SetSearchPreference hpu
 ExecuteSearch hwpup
-AbandonSearch hz
-GetFirstRow hz
-GetNextRow hz
-GetPreviousRow hz
-GetNextColumnName hzp
-GetColumn hzwp
+AbandonSearch hx
+GetFirstRow hx
+GetNextRow hx
+GetPreviousRow hx
+GetNextColumnName hxp
+GetColumn hxwp
 FreeColumn hp
-CloseSearchHandle hz
+CloseSearchHandle hx
 = IDsAdminCreateObj IUnknown
 Initialize hppw
 CreateModal hpp
@@ -7346,21 +7346,21 @@ Clone hp
 GetCount hp
 = IGetClusterDataInfo IUnknown
 GetClusterName hpp
-GetClusterHandle z
+GetClusterHandle x
 GetObjectCount i
 = IGetClusterGroupInfo IUnknown
-GetGroupHandle zi
+GetGroupHandle xi
 = IGetClusterNetInterfaceInfo IUnknown
-GetNetInterfaceHandle zi
+GetNetInterfaceHandle xi
 = IGetClusterNetworkInfo IUnknown
-GetNetworkHandle zi
+GetNetworkHandle xi
 = IGetClusterNodeInfo IUnknown
-GetNodeHandle zi
+GetNodeHandle xi
 = IGetClusterObjectInfo IUnknown
 GetObjectName hipp
 GetObjectType ii
 = IGetClusterResourceInfo IUnknown
-GetResourceHandle zi
+GetResourceHandle xi
 GetResourceTypeName hipp
 GetResourceNetworkName iipp
 = IGetClusterUIInfo IUnknown
@@ -7782,7 +7782,7 @@ NetworkConnectionPropertyChanged ?
 = INetworkCostManager IUnknown
 GetCost hpp
 GetDataPlanStatus hpp
-SetDestinationAddresses hup2
+SetDestinationAddresses hupn
 = INetworkCostManagerEvents IUnknown
 CostChanged hup
 DataPlanStatusChanged hp
@@ -8102,7 +8102,7 @@ CreateRoleAssignment hpp
 OpenRoleAssignment hpp
 DeleteRoleAssignment hp
 BizRulesEnabled hp
-SetBizRulesEnabled h2
+SetBizRulesEnabled hn
 = IAzApplicationGroup IDispatch
 Name hp
 SetName hp
@@ -8143,7 +8143,7 @@ BizRuleLanguage hp
 SetBizRuleLanguage hp
 BizRuleImportedPath hp
 SetBizRuleImportedPath hp
-RoleAssignments hp2p
+RoleAssignments hpnp
 = IAzApplicationGroups IDispatch
 get_Item hip
 Count hp
@@ -8282,7 +8282,7 @@ GetProperty ?
 SetProperty ?
 Submit ?
 = IAzOperation2 IAzOperation
-RoleAssignments hp2p
+RoleAssignments hpnp
 = IAzOperations IDispatch
 get_Item hip
 Count hp
@@ -8355,7 +8355,7 @@ AddPropertyItem ?
 DeletePropertyItem ?
 Submit ?
 = IAzRoleDefinition IAzTask
-RoleAssignments hp2p
+RoleAssignments hpnp
 AddRoleDefinition hp
 DeleteRoleDefinition hp
 RoleDefinitions hp
@@ -8420,7 +8420,7 @@ get_Item hip
 Count hp
 _NewEnum hp
 = IAzTask2 IAzTask
-RoleAssignments hp2p
+RoleAssignments hpnp
 = IAzTasks IDispatch
 get_Item hip
 Count hp
@@ -8459,7 +8459,7 @@ FreeBuffer hp
 = ICertSrvSetup IDispatch
 CAErrorId hp
 CAErrorString hp
-InitializeDefaults h22
+InitializeDefaults hnn
 GetCASetupProperty hip
 SetCASetupProperty hip
 IsPropertyEditable hip
@@ -8469,13 +8469,13 @@ GetKeyLengthList hpp
 GetHashAlgorithmList hpp
 GetPrivateKeyContainerList hpp
 GetExistingCACertificates hp
-CAImportPFX hpp2p
-SetCADistinguishedName hp222
-SetDatabaseInformation hppp2
+CAImportPFX hppnp
+SetCADistinguishedName hpnnn
+SetDatabaseInformation hpppn
 SetParentCAInformation hp
 SetWebCAInformation hp
 Install h
-PreUnInstall h2
+PreUnInstall hn
 PostUnInstall h
 = ICertSrvSetupKeyInformation IDispatch
 ProviderName hp
@@ -8483,7 +8483,7 @@ SetProviderName hp
 Length hp
 SetLength hi
 Existing hp
-SetExisting h2
+SetExisting hn
 ContainerName hp
 SetContainerName hp
 HashAlgorithm hp
@@ -8518,15 +8518,15 @@ GetMSCEPSetupProperty hip
 SetMSCEPSetupProperty hip
 SetAccountInformation hpp
 IsMSCEPStoreEmpty hp
-GetProviderNameList h2p
-GetKeyLengthList h2pp
+GetProviderNameList hnp
+GetKeyLengthList hnpp
 Install h
 PreUnInstall h
 PostUnInstall h
 = IAlternativeName IDispatch
 InitializeFromString hip
 InitializeFromRawData hiip
-InitializeFromOtherName hpip2
+InitializeFromOtherName hpipn
 Type hp
 StrValue hp
 ObjectId hp
@@ -8780,17 +8780,17 @@ _NewEnum hp
 Add hp
 Remove hi
 Clear h
-InitializeFromCertificate h2ip
+InitializeFromCertificate hnip
 = ICertProperty IDispatch
-InitializeFromCertificate h2ip
+InitializeFromCertificate hnip
 InitializeDecode hip
 PropertyId hp
 SetPropertyId hi
 get_RawData hip
-RemoveFromCertificate h2ip
-SetValueOnCertificate h2ip
+RemoveFromCertificate hnip
+SetValueOnCertificate hnip
 = ICertPropertyArchived ICertProperty
-Initialize h2
+Initialize hn
 Archived hp
 = ICertPropertyArchivedKeyHash ICertProperty
 Initialize hip
@@ -8799,8 +8799,8 @@ get_ArchivedKeyHash hip
 Initialize hp
 TemplateName hp
 = ICertPropertyBackedUp ICertProperty
-InitializeFromCurrentTime h2
-Initialize h2d
+InitializeFromCurrentTime hn
+Initialize hnd
 BackedUpValue hp
 BackedUpTime hp
 = ICertPropertyDescription ICertProperty
@@ -8830,7 +8830,7 @@ Initialize hp
 PrivateKey hp
 = ICertPropertyRenewal ICertProperty
 Initialize hip
-InitializeFromCertificateHash h2ip
+InitializeFromCertificateHash hnip
 get_Renewal hip
 = ICertPropertyRequestOriginator ICertProperty
 Initialize hp
@@ -8972,7 +8972,7 @@ get_ItemByName hpp
 get_IndexByObjectId hpp
 = ICspInformation IDispatch
 InitializeFromName hp
-InitializeFromType hip2
+InitializeFromType hipn
 CspAlgorithms hp
 HasHardwareRandomNumberGenerator hp
 IsHardwareDevice hp
@@ -8985,7 +8985,7 @@ Type hp
 Version hp
 KeySpec hp
 IsSmartCard hp
-GetDefaultSecurityDescriptor h2p
+GetDefaultSecurityDescriptor hnp
 LegacyCsp hp
 GetCspStatusFromOperations hpip
 = ICspInformations IDispatch
@@ -9187,8 +9187,8 @@ Notify hwwiip
 = IOCSPAdmin IDispatch
 OCSPServiceProperties hp
 OCSPCAConfigurationCollection hp
-GetConfiguration hp2
-SetConfiguration hp2
+GetConfiguration hpn
+SetConfiguration hpn
 GetMyRoles hpp
 Ping hp
 SetSecurity hpp
@@ -9272,11 +9272,11 @@ Add hp
 Remove hi
 Clear h
 = ISignerCertificate IDispatch
-Initialize h2iip
+Initialize hniip
 get_Certificate hip
 PrivateKey hp
 Silent hp
-SetSilent h2
+SetSilent hn
 ParentWindow hp
 SetParentWindow hi
 UIContextMessage hp
@@ -9299,7 +9299,7 @@ Add hp
 Remove hi
 Clear h
 AddFromCsp hp
-AddAvailableSmimeCapabilities h2
+AddAvailableSmimeCapabilities hn
 = ISmimeCapability IDispatch
 Initialize hpi
 ObjectId hp
@@ -9363,13 +9363,13 @@ GetInnerRequest hip
 Type hp
 EnrollmentContext hp
 Silent hp
-SetSilent h2
+SetSilent hn
 ParentWindow hp
 SetParentWindow hi
 UIContextMessage hp
 SetUIContextMessage hp
 SuppressDefaults hp
-SetSuppressDefaults h2
+SetSuppressDefaults hn
 get_RenewalCertificate hip
 put_RenewalCertificate hip
 ClientId hp
@@ -9379,7 +9379,7 @@ SetCspInformations hp
 HashAlgorithm hp
 SetHashAlgorithm hp
 AlternateSignatureAlgorithm hp
-SetAlternateSignatureAlgorithm h2
+SetAlternateSignatureAlgorithm hn
 get_RawData hip
 = IX509CertificateRequestPkcs10 IX509CertificateRequest
 InitializeFromTemplateName hip
@@ -9399,7 +9399,7 @@ Subject hp
 SetSubject hp
 CspStatuses hp
 SmimeCapabilities hp
-SetSmimeCapabilities h2
+SetSmimeCapabilities hn
 SignatureInformation hp
 KeyContainerNamePrefix hp
 SetKeyContainerNamePrefix hp
@@ -9429,7 +9429,7 @@ PolicyServer hp
 Template hp
 = IX509CertificateRequestPkcs7 IX509CertificateRequest
 InitializeFromTemplateName hip
-InitializeFromCertificate hi2pii
+InitializeFromCertificate hinpii
 InitializeFromInnerRequest hp
 InitializeDecode hpi
 RequesterName hp
@@ -9451,7 +9451,7 @@ get_SenderNonce hip
 put_SenderNonce hip
 SignatureInformation hp
 ArchivePrivateKey hp
-SetArchivePrivateKey h2
+SetArchivePrivateKey hn
 get_KeyArchivalCertificate hip
 put_KeyArchivalCertificate hip
 EncryptionAlgorithm hp
@@ -9466,7 +9466,7 @@ InitializeFromInnerRequestTemplate hppp
 PolicyServer hp
 Template hp
 CheckSignature hi
-CheckCertificateSignature hp2
+CheckCertificateSignature hpn
 = IX509CertificateRequestPkcs10V2 IX509CertificateRequestPkcs10
 InitializeFromTemplate hipp
 InitializeFromPrivateKeyTemplate hippp
@@ -9475,7 +9475,7 @@ PolicyServer hp
 Template hp
 = IX509CertificateRequestPkcs10V3 IX509CertificateRequestPkcs10V2
 AttestPrivateKey hp
-SetAttestPrivateKey h2
+SetAttestPrivateKey hn
 get_AttestationEncryptionCertificate hip
 put_AttestationEncryptionCertificate hip
 EncryptionAlgorithm hp
@@ -9489,12 +9489,12 @@ NameValuePairs hp
 ClaimType hp
 SetClaimType hi
 AttestPrivateKeyPreferred hp
-SetAttestPrivateKeyPreferred h2
+SetAttestPrivateKeyPreferred hn
 = IX509CertificateRequestPkcs7V2 IX509CertificateRequestPkcs7
 InitializeFromTemplate hipp
 PolicyServer hp
 Template hp
-CheckCertificateSignature h2
+CheckCertificateSignature hn
 = IX509CertificateRevocationList IDispatch
 Initialize h
 InitializeDecode hpi
@@ -9522,7 +9522,7 @@ NullSigned hp
 HashAlgorithm hp
 SetHashAlgorithm hp
 AlternateSignatureAlgorithm hp
-SetAlternateSignatureAlgorithm h2
+SetAlternateSignatureAlgorithm hn
 SignatureInformation hp
 get_RawData hip
 get_RawDataToBeSigned hip
@@ -9568,8 +9568,8 @@ Length hp
 Opened hp
 AddCertificate hip
 RemoveCertificate hip
-GetCertificateByIndex h2iip
-GetCertificateCount h2p
+GetCertificateByIndex hniip
+GetCertificateCount hnp
 ExportPublicKey hp
 Open h
 Close h
@@ -9583,7 +9583,7 @@ InstallResponse hipip
 CreatePFX hpiip
 Request hp
 Silent hp
-SetSilent h2
+SetSilent hn
 ParentWindow hp
 SetParentWindow hi
 NameValuePairs hp
@@ -9609,7 +9609,7 @@ AddEnrollmentServer hpipp
 Enroll hppiip
 Initialize hi
 = IX509EnrollmentPolicyServer IDispatch
-Initialize hppi2i
+Initialize hppini
 LoadPolicy hi
 GetTemplates hp
 GetCAsForTemplate hpp
@@ -9653,7 +9653,7 @@ Initialize hpip
 ObjectId hp
 get_RawData hip
 Critical hp
-SetCritical h2
+SetCritical hn
 = IX509ExtensionAlternativeNames IX509Extension
 InitializeEncode hp
 InitializeDecode hip
@@ -9663,7 +9663,7 @@ InitializeEncode hip
 InitializeDecode hip
 get_AuthorityKeyIdentifier hip
 = IX509ExtensionBasicConstraints IX509Extension
-InitializeEncode h2i
+InitializeEncode hni
 InitializeDecode hip
 IsCA hp
 PathLenConstraint hp
@@ -9736,7 +9736,7 @@ Initialize hi
 Url hp
 SetUrl hp
 Default hp
-SetDefault h2
+SetDefault hn
 Flags hp
 SetFlags hi
 AuthFlags hp
@@ -9771,7 +9771,7 @@ SetProviderName hp
 ProviderType hp
 SetProviderType hi
 LegacyCsp hp
-SetLegacyCsp h2
+SetLegacyCsp hn
 Algorithm hp
 SetAlgorithm hp
 KeySpec hp
@@ -9785,7 +9785,7 @@ SetKeyUsage hi
 KeyProtection hp
 SetKeyProtection hi
 MachineContext hp
-SetMachineContext h2
+SetMachineContext hn
 SecurityDescriptor hp
 SetSecurityDescriptor hp
 get_Certificate hip
@@ -9794,9 +9794,9 @@ UniqueContainerName hp
 Opened hp
 DefaultContainer hp
 Existing hp
-SetExisting h2
+SetExisting hn
 Silent hp
-SetSilent h2
+SetSilent hn
 ParentWindow hp
 SetParentWindow hi
 UIContextMessage hp
@@ -9846,7 +9846,7 @@ SetCertificateFriendlyName hp
 Status hp
 get_Certificate hip
 Silent hp
-SetSilent h2
+SetSilent hn
 DeleteRequest h
 = IX509SCEPEnrollment2 IX509SCEPEnrollment
 CreateChallengeAnswerMessage hip
@@ -9870,11 +9870,11 @@ SetPublicKeyAlgorithm hp
 get_Parameters hip
 put_Parameters hip
 AlternateSignatureAlgorithm hp
-SetAlternateSignatureAlgorithm h2
+SetAlternateSignatureAlgorithm hn
 AlternateSignatureAlgorithmSet hp
 NullSigned hp
-SetNullSigned h2
-GetSignatureAlgorithm h22p
+SetNullSigned hn
+GetSignatureAlgorithm hnnp
 SetDefaultValues h
 = IAccountingProviderConfig IUnknown
 Initialize hwp
@@ -9952,7 +9952,7 @@ Next hupp
 Drain h
 Reset h
 = IDedupReadFileCallback IUnknown
-ReadBackupFile hp8uppu
+ReadBackupFile hpluppu
 OrderContainersRestore huppp
 PreviewContainerRead hpup
 = IEnhancedStorageACT IUnknown
@@ -10028,11 +10028,11 @@ SetAccount hi
 WorkingDirectory hp
 SetWorkingDirectory hp
 MonitorCommand hp
-SetMonitorCommand h2
+SetMonitorCommand hn
 KillTimeOut hp
 SetKillTimeOut hi
 LogResult hp
-SetLogResult h2
+SetLogResult hn
 = IFsrmActionEmail IFsrmAction
 MailFrom hp
 SetMailFrom hp
@@ -10097,7 +10097,7 @@ SetLogging hi
 ClassificationReportMailTo hp
 SetClassificationReportMailTo hp
 ClassificationReportEnabled hp
-SetClassificationReportEnabled h2
+SetClassificationReportEnabled hn
 ClassificationLastReportPathWithoutExtension hp
 ClassificationLastError hp
 ClassificationRunningStatus hp
@@ -10150,9 +10150,9 @@ Version hp
 SetVersion hp
 ModuleType hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 NeedsFileContent hp
-SetNeedsFileContent h2
+SetNeedsFileContent hn
 Account hp
 SetAccount hi
 SupportedExtensions hp
@@ -10165,7 +10165,7 @@ SetPropertiesAffected hp
 PropertiesUsed hp
 SetPropertiesUsed hp
 NeedsExplicitValue hp
-SetNeedsExplicitValue h2
+SetNeedsExplicitValue hn
 = IFsrmPipelineModuleImplementation IDispatch
 OnLoad hpp
 OnUnload h
@@ -10224,7 +10224,7 @@ NonMembers hp
 SetNonMembers hp
 = IFsrmFileGroupImported IFsrmFileGroup
 OverwriteOnCommit hp
-SetOverwriteOnCommit h2
+SetOverwriteOnCommit hn
 = IFsrmFileGroupManager IDispatch
 CreateFileGroup hp
 GetFileGroup hpp
@@ -10237,7 +10237,7 @@ SetName hp
 NamespaceRoots hp
 SetNamespaceRoots hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 OperationType hp
 SetOperationType hi
 ExpirationDirectory hp
@@ -10247,7 +10247,7 @@ Notifications hp
 Logging hp
 SetLogging hi
 ReportEnabled hp
-SetReportEnabled h2
+SetReportEnabled hn
 Formats hp
 SetFormats hp
 MailTo hp
@@ -10322,7 +10322,7 @@ CopyTemplate hp
 CommitAndUpdateDerived hiip
 = IFsrmFileScreenTemplateImported IFsrmFileScreenTemplate
 OverwriteOnCommit hp
-SetOverwriteOnCommit h2
+SetOverwriteOnCommit hn
 = IFsrmFileScreenTemplateManager IDispatch
 CreateTemplate hp
 GetTemplate hpp
@@ -10425,7 +10425,7 @@ CopyTemplate hp
 CommitAndUpdateDerived hiip
 = IFsrmQuotaTemplateImported IFsrmQuotaTemplate
 OverwriteOnCommit hp
-SetOverwriteOnCommit h2
+SetOverwriteOnCommit hn
 = IFsrmQuotaTemplateManager IDispatch
 CreateTemplate hp
 GetTemplate hpp
@@ -10484,9 +10484,9 @@ SetMailFrom hp
 AdminEmail hp
 SetAdminEmail hp
 DisableCommandLine hp
-SetDisableCommandLine h2
+SetDisableCommandLine hn
 EnableScreeningAudit hp
-SetEnableScreeningAudit h2
+SetEnableScreeningAudit hn
 EmailTest hp
 SetActionRunLimitInterval hii
 GetActionRunLimitInterval hip
@@ -10496,7 +10496,7 @@ SetCapabilities hi
 StorageType hp
 SetStorageType hi
 UpdatesFileContent hp
-SetUpdatesFileContent h2
+SetUpdatesFileContent hn
 = IFsrmStorageModuleImplementation IFsrmPipelineModuleImplementation
 UseDefinitions hp
 LoadProperties hp
@@ -10510,10 +10510,10 @@ SetQuotaState hu
 GetQuotaState hp
 SetQuotaLogFlags hu
 GetQuotaLogFlags hp
-SetDefaultQuotaThreshold h8
+SetDefaultQuotaThreshold hl
 GetDefaultQuotaThreshold hp
 GetDefaultQuotaThresholdText hwu
-SetDefaultQuotaLimit h8
+SetDefaultQuotaLimit hl
 GetDefaultQuotaLimit hp
 GetDefaultQuotaLimitText hwu
 AddUserSid hpup
@@ -10540,8 +10540,8 @@ GetQuotaLimitText hwu
 GetQuotaUsed hp
 GetQuotaUsedText hwu
 GetQuotaInformation hpu
-SetQuotaThreshold h8i
-SetQuotaLimit h8i
+SetQuotaThreshold hli
+SetQuotaLimit hli
 Invalidate h
 GetAccountStatus hp
 = IDiskQuotaUserBatch IUnknown
@@ -10598,9 +10598,9 @@ SupportedMediaTypes hp
 = IDiscFormat2Data IDiscFormat2
 SetRecorder hp
 Recorder hp
-SetBufferUnderrunFreeDisabled h2
+SetBufferUnderrunFreeDisabled hn
 BufferUnderrunFreeDisabled hp
-SetPostgapAlreadyInImage h2
+SetPostgapAlreadyInImage hn
 PostgapAlreadyInImage hp
 CurrentMediaStatus hp
 WriteProtectStatus hp
@@ -10609,9 +10609,9 @@ FreeSectorsOnMedia hp
 NextWritableAddress hp
 StartAddressOfPreviousSession hp
 LastWrittenAddressOfPreviousSession hp
-SetForceMediaToBeClosed h2
+SetForceMediaToBeClosed hn
 ForceMediaToBeClosed hp
-SetDisableConsumerDvdCompatibilityMode h2
+SetDisableConsumerDvdCompatibilityMode hn
 DisableConsumerDvdCompatibilityMode hp
 CurrentPhysicalMediaType hp
 SetClientName hp
@@ -10622,12 +10622,12 @@ CurrentWriteSpeed hp
 CurrentRotationTypeIsPureCAV hp
 SupportedWriteSpeeds hp
 SupportedWriteSpeedDescriptors hp
-SetForceOverwrite h2
+SetForceOverwrite hn
 ForceOverwrite hp
 MultisessionInterfaces hp
 Write hp
 CancelWrite h
-SetWriteSpeed hi2
+SetWriteSpeed hin
 = IWriteEngine2EventArgs IDispatch
 StartLba hp
 SectorCount hp
@@ -10644,7 +10644,7 @@ CurrentAction hp
 = IDiscFormat2Erase IDiscFormat2
 SetRecorder hp
 Recorder hp
-SetFullErase h2
+SetFullErase hn
 FullErase hp
 CurrentPhysicalMediaType hp
 SetClientName hp
@@ -10656,10 +10656,10 @@ WriteMedia hp
 WriteMedia2 hpi
 CancelWrite h
 ReleaseMedia h
-SetWriteSpeed hi2
+SetWriteSpeed hin
 SetRecorder hp
 Recorder hp
-SetBufferUnderrunFreeDisabled h2
+SetBufferUnderrunFreeDisabled hn
 BufferUnderrunFreeDisabled hp
 StartOfNextSession hp
 LastPossibleStartOfLeadout hp
@@ -10684,16 +10684,16 @@ PrepareMedia h
 AddAudioTrack hp
 CancelAddTrack h
 ReleaseMedia h
-SetWriteSpeed hi2
+SetWriteSpeed hin
 SetRecorder hp
 Recorder hp
-SetBufferUnderrunFreeDisabled h2
+SetBufferUnderrunFreeDisabled hn
 BufferUnderrunFreeDisabled hp
 NumberOfExistingTracks hp
 TotalSectorsOnMedia hp
 FreeSectorsOnMedia hp
 UsedSectorsOnMedia hp
-SetDoNotFinalizeMedia h2
+SetDoNotFinalizeMedia hn
 DoNotFinalizeMedia hp
 ExpectedTableOfContents hp
 CurrentPhysicalMediaType hp
@@ -10757,7 +10757,7 @@ Close h
 = IDiscRecorder2 IDispatch
 EjectMedia h
 CloseTray h
-AcquireExclusiveAccess h2p
+AcquireExclusiveAccess hnp
 ReleaseExclusiveAccess h
 DisableMcn h
 EnableMcn h
@@ -10834,9 +10834,9 @@ WorkingDirectory hp
 SetWorkingDirectory hp
 ChangePoint hp
 StrictFileSystemCompliance hp
-SetStrictFileSystemCompliance h2
+SetStrictFileSystemCompliance hn
 UseRestrictedCharacterSet hp
-SetUseRestrictedCharacterSet h2
+SetUseRestrictedCharacterSet hn
 FileSystemsToCreate hp
 SetFileSystemsToCreate hi
 FileSystemsSupported hp
@@ -10863,7 +10863,7 @@ VolumeNameUDF hp
 VolumeNameJoliet hp
 VolumeNameISO9660 hp
 StageFiles hp
-SetStageFiles h2
+SetStageFiles hn
 MultisessionInterfaces hp
 SetMultisessionInterfaces hp
 = IFileSystemImage2 IFileSystemImage
@@ -10871,7 +10871,7 @@ BootImageOptionsArray hp
 SetBootImageOptionsArray hp
 = IFileSystemImage3 IFileSystemImage2
 CreateRedundantUdfMetadataFiles hp
-SetCreateRedundantUdfMetadataFiles h2
+SetCreateRedundantUdfMetadataFiles hn
 ProbeSpecificFileSystem hip
 = IFileSystemImageResult IDispatch
 ImageStream hp
@@ -10891,7 +10891,7 @@ SetLastAccessedTime hd
 LastModifiedTime hp
 SetLastModifiedTime hd
 IsHidden hp
-SetIsHidden h2
+SetIsHidden hn
 FileSystemName hip
 FileSystemPath hip
 = IFsiDirectoryItem IFsiItem
@@ -10901,12 +10901,12 @@ Count hp
 EnumFsiItems hp
 AddDirectory hp
 AddFile hpp
-AddTree hp2
+AddTree hpn
 Add hp
 Remove hp
 RemoveTree hp
 = IFsiDirectoryItem2 IFsiDirectoryItem
-AddTreeWithNamedStreams hp2
+AddTreeWithNamedStreams hpn
 = IFsiFileItem IFsiItem
 DataSize hp
 DataSize32BitLow hp
@@ -10919,7 +10919,7 @@ IsNamedStream hp
 AddStream hpp
 RemoveStream hp
 IsRealTime hp
-SetIsRealTime h2
+SetIsRealTime hn
 = IFsiNamedStreams IDispatch
 _NewEnum hp
 get_Item hip
@@ -10940,7 +10940,7 @@ GetJolietProperties hp
 SetJolietProperties hp
 = IMultisession IDispatch
 IsSupportedOnCurrentMediaState hp
-SetInUse h2
+SetInUse hn
 InUse hp
 ImportRecorder hp
 = IMultisessionRandomWrite IMultisession
@@ -10977,7 +10977,7 @@ ResultingImageType hp
 StartOfLeadout hp
 SetStartOfLeadoutLimit hi
 StartOfLeadoutLimit hp
-SetDisableGaplessAudio h2
+SetDisableGaplessAudio hn
 DisableGaplessAudio hp
 SetMediaCatalogNumber hp
 MediaCatalogNumber hp
@@ -10997,7 +10997,7 @@ SetISRC hp
 DigitalAudioCopySetting hp
 SetDigitalAudioCopySetting hi
 AudioHasPreemphasis hp
-SetAudioHasPreemphasis h2
+SetAudioHasPreemphasis hn
 TrackIndexes hp
 AddTrackIndex hi
 ClearTrackIndex hi
@@ -11027,7 +11027,7 @@ WriteSection hpii
 CancelWrite h
 SetRecorder hp
 Recorder hp
-SetUseStreamingWrite12 h2
+SetUseStreamingWrite12 hn
 UseStreamingWrite12 hp
 SetStartingSectorsPerSecond hi
 StartingSectorsPerSecond hp
@@ -11254,7 +11254,7 @@ QueryStatus hpp
 = IVdsController IUnknown
 GetProperties hp
 GetSubSystem hp
-GetPortProperties h2p
+GetPortProperties hnp
 FlushCache h
 InvalidateCache h
 Reset h
@@ -11490,7 +11490,7 @@ GetProvider hp
 QueryControllers hp
 QueryLuns hp
 QueryDrives hp
-GetDrive h22p
+GetDrive hnnp
 Reenumerate h
 SetControllerStatus hpipi
 CreateLun hi8piwpp
@@ -11499,7 +11499,7 @@ SetStatus hi
 QueryMaxLunCreateSize hipipp
 = IVdsSubSystem2 IUnknown
 GetProperties2 hp
-GetDrive2 h22up
+GetDrive2 hnnup
 CreateLun2 hi8piwpp
 QueryMaxLunCreateSize2 hipipp
 = IVdsSubSystemImportTarget IUnknown
@@ -11643,14 +11643,14 @@ AddComponentDependency ?
 SetBackupSchema hu
 SaveAsXML hp
 = IVssDifferentialSoftwareSnapshotMgmt IUnknown
-AddDiffArea hpp8
-ChangeDiffAreaMaximumSize hpp8
+AddDiffArea hppl
+ChangeDiffAreaMaximumSize hppl
 QueryVolumesSupportedForDiffAreas hpp
 QueryDiffAreasForVolume hpp
 QueryDiffAreasOnVolume hpp
 QueryDiffAreasForSnapshot ?
 = IVssDifferentialSoftwareSnapshotMgmt2 IVssDifferentialSoftwareSnapshotMgmt
-ChangeDiffAreaMaximumSizeEx hpp8i
+ChangeDiffAreaMaximumSizeEx hppli
 MigrateDiffAreas hppp
 QueryMigrationStatus hppp
 SetSnapshotPriority ?
@@ -11758,7 +11758,7 @@ SetProperty hupu
 GetProperty hupp
 Finalize h
 GetDisplayName hwpu
-Reserved hpppw8pup
+Reserved hpppwlpup
 GetName hpw
 GetVersion hpp
 IsEqual hpu
@@ -11802,8 +11802,8 @@ _NewEnum hp
 ModuleFiles hp
 = IMsmMerge IDispatch
 OpenDatabase hp
-OpenModule hp2
-CloseDatabase h2
+OpenModule hpn
+CloseDatabase hn
 CloseModule h
 OpenLog hp
 CloseLog h
@@ -13374,7 +13374,7 @@ Suspend h
 Resume h
 = IInternetProtocol IInternetProtocolRoot
 Read hpup
-Seek h8up
+Seek hlup
 LockRequest hu
 UnlockRequest h
 = IInternetProtocolEx IInternetProtocol
@@ -13500,8 +13500,8 @@ GetPartitionId hp
 GetApplicationId hp
 GetApplicationInstanceId hp
 = IAppDomainHelper IDispatch
-Initialize hpzp
-DoCallback hpzp
+Initialize hpxp
+DoCallback hpxp
 = IAssemblyLocator IDispatch
 GetModules hpppp
 = IAsyncErrorNotify IUnknown
@@ -13543,7 +13543,7 @@ RecycleApplicationInstances hpi
 AreApplicationInstancesPaused hpp
 DumpApplicationInstance hppip
 IsApplicationInstanceDumpSupported hp
-CreateServiceForApplication hppppppp2
+CreateServiceForApplication hpppppppn
 DeleteServiceForApplication hp
 GetPartitionID hpp
 GetPartitionName hpp
@@ -13772,7 +13772,7 @@ RemoveProperty hp
 GetPerimeterFlag hp
 SetPerimeterFlag hi
 = IContextState IUnknown
-SetDeactivateOnReturn h2
+SetDeactivateOnReturn hn
 GetDeactivateOnReturn hp
 SetMyTransactionVote hi
 GetMyTransactionVote hp
@@ -13798,10 +13798,10 @@ SetLogControlVariants hp
 BeginPrepareVariants h
 PrepareRecordVariants hpp
 EndPrepareVariants hp
-BeginCommitVariants h2
+BeginCommitVariants hn
 CommitRecordVariants hpp
 EndCommitVariants h
-BeginAbortVariants h2
+BeginAbortVariants hn
 AbortRecordVariants hpp
 EndAbortVariants h
 = ICrmFormatLogRecords IUnknown
@@ -14332,7 +14332,7 @@ _NewEnum hp
 = IWdsTransportConfigurationManager IDispatch
 ServicePolicy hp
 DiagnosticsPolicy hp
-get_WdsTransportServicesRunning h2p
+get_WdsTransportServicesRunning hnp
 EnableWdsTransportServices h
 DisableWdsTransportServices h
 StartWdsTransportServices h
@@ -14354,7 +14354,7 @@ FilePath hp
 InitializationRoutine hp
 = IWdsTransportDiagnosticsPolicy IWdsTransportCacheable
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 Components hp
 SetComponents hu
 = IWdsTransportManager IDispatch
@@ -14367,7 +14367,7 @@ SetAutoDisconnectThreshold hu
 MultistreamStreamCount hp
 SetMultistreamStreamCount hu
 SlowClientFallback hp
-SetSlowClientFallback h2
+SetSlowClientFallback hn
 = IWdsTransportNamespace IDispatch
 Type hp
 Id hp
@@ -14386,7 +14386,7 @@ Tombstoned hp
 TombstoneTime hp
 TransmissionStarted hp
 Register h
-Deregister h2
+Deregister hn
 Clone hp
 Refresh h
 RetrieveContents hp
@@ -14394,7 +14394,7 @@ RetrieveContents hp
 = IWdsTransportNamespaceManager IDispatch
 CreateNamespace hipppp
 RetrieveNamespace hpp
-RetrieveNamespaces hpp2p
+RetrieveNamespaces hppnp
 = IWdsTransportNamespaceScheduledCast IWdsTransportNamespace
 StartTransmission h
 = IWdsTransportNamespaceScheduledCastAutoStart IWdsTransportNamespaceScheduledCast
@@ -14430,7 +14430,7 @@ SetUdpPortPolicy hi
 TftpMaximumBlockSize hp
 SetTftpMaximumBlockSize hu
 EnableTftpVariableWindowExtension hp
-SetEnableTftpVariableWindowExtension h2
+SetEnableTftpVariableWindowExtension hn
 = IWdsTransportSession IDispatch
 Content hp
 Id hp
@@ -14463,14 +14463,14 @@ RetrieveTftpClients hp
 Windows hp
 Id hp
 Shared hp
-SetShared h2
+SetShared hn
 Name hp
 Flags hp
 = IRDPSRAPIApplicationFilter IDispatch
 Applications hp
 Windows hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 = IRDPSRAPIApplicationList IDispatch
 _NewEnum hp
 get_Item hip
@@ -14513,14 +14513,14 @@ Password hp
 AttendeeLimit hp
 SetAttendeeLimit hi
 Revoked hp
-SetRevoked h2
+SetRevoked hn
 = IRDPSRAPIInvitationManager IDispatch
 _NewEnum hp
 get_Item ?
 Count hp
 CreateInvitation hpppip
 = IRDPSRAPIPerfCounterLogger IUnknown
-LogValue h8
+LogValue hl
 = IRDPSRAPIPerfCounterLoggingManager IUnknown
 CreateLogger hpp
 = IRDPSRAPISessionProperties IDispatch
@@ -14580,7 +14580,7 @@ Attendees hp
 Invitations hp
 ApplicationFilter hp
 VirtualChannelManager hp
-SetSmartSizing h2
+SetSmartSizing hn
 SmartSizing hp
 RequestControl hi
 SetDisconnectedText hp
@@ -14602,7 +14602,7 @@ CreateVirtualChannel hpiup
 Id hp
 Application hp
 Shared hp
-SetShared h2
+SetShared hn
 Name hp
 Show h
 Flags hp
@@ -14610,10 +14610,10 @@ Flags hp
 _NewEnum hp
 get_Item hip
 = IRDPViewerInputSink IUnknown
-SendMouseButtonEvent hi2uu
+SendMouseButtonEvent hinuu
 SendMouseMoveEvent huu
 SendMouseWheelEvent h2
-SendKeyboardEvent hi2222
+SendKeyboardEvent hi2nnn
 SendSyncEvent hu
 BeginTouchFrame h
 AddTouchInput huuii
@@ -18823,7 +18823,7 @@ GetDomain hppip
 GetBackupDir hpp
 GetSitesContainer hpppip
 GetRSOP hipip
-CreatePermission hpi2p
+CreatePermission hpinp
 CreateSearchCriteria hp
 CreateTrustee hpp
 GetClientSideExtensions hp
@@ -18906,7 +18906,7 @@ DoNotUseW2KDC hp
 SOMSite hp
 SOMDomain hp
 SOMOU hp
-get_SecurityFlags h2222p
+get_SecurityFlags hnnnnp
 DoNotValidateDC hp
 ReportHTML hp
 ReportXML hp
@@ -18929,7 +18929,7 @@ ProcessSecurity hp
 RsopLoggingNoComputer hp
 RsopLoggingNoUser hp
 RsopPlanningAssumeSlowLink hp
-get_RsopPlanningLoopbackOption h2p
+get_RsopPlanningLoopbackOption hnp
 RsopPlanningAssumeUserWQLFilterTrue hp
 RsopPlanningAssumeCompWQLFilterTrue hp
 = IGPMConstants2 IGPMConstants
@@ -18964,7 +18964,7 @@ CreateStarterGPO hp
 CreateGPOFromStarterGPO hpp
 GetStarterGPO hpp
 SearchStarterGPOs hpp
-LoadStarterGPO hp2ppp
+LoadStarterGPO hpnppp
 RestoreStarterGPO hpppp
 = IGPMDomain3 IGPMDomain2
 GenerateReport hippp
@@ -18985,8 +18985,8 @@ UserSysvolVersionNumber hp
 ComputerSysvolVersionNumber hp
 GetWMIFilter hp
 SetWMIFilter hp
-SetUserEnabled h2
-SetComputerEnabled h2
+SetUserEnabled hn
+SetComputerEnabled hn
 IsUserEnabled hp
 IsComputerEnabled hp
 GetSecurityInfo hp
@@ -19016,9 +19016,9 @@ _NewEnum hp
 GPOID hp
 GPODomain hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 Enforced hp
-SetEnforced h2
+SetEnforced hn
 SOMLinkOrder hp
 SOM hp
 Delete h
@@ -19092,7 +19092,7 @@ Result hp
 OverallStatus h
 = IGPMSOM IDispatch
 GPOInheritanceBlocked hp
-SetGPOInheritanceBlocked h2
+SetGPOInheritanceBlocked hn
 Name hp
 Path hp
 CreateGPOLink hipp
@@ -19135,7 +19135,7 @@ ComputerVersion hp
 UserVersion hp
 StarterGPOVersion hp
 Delete h
-Save hp22pppppppp
+Save hpnnpppppppp
 Backup hppppp
 CopyTo hpppp
 GenerateReport hippp
@@ -20056,53 +20056,53 @@ GetColumnConfigData hpp
 SetColumnSortData hpp
 GetColumnSortData hpp
 = IComponent2 IComponent
-QueryDispatch hzip
-GetResultViewType2 hzp
-RestoreResultView hzp
+QueryDispatch hxip
+GetResultViewType2 hxp
+RestoreResultView hxp
 = IComponentData IUnknown
 Initialize hp
 CreateComponent hp
-Notify hpizz
+Notify hpixx
 Destroy h
-QueryDataObject hzip
+QueryDataObject hxip
 GetDisplayInfo hp
 CompareObjects hpp
 = IComponentData2 IComponentData
-QueryDispatch hzip
+QueryDispatch hxip
 = IConsole IUnknown
 SetHeader hp
 SetToolbar hp
 QueryResultView hp
 QueryScopeImageList hp
 QueryResultImageList hp
-UpdateAllViews hpzz
+UpdateAllViews hpxx
 MessageBox hwwup
 QueryConsoleVerb hp
-SelectScopeItem hz
+SelectScopeItem hx
 GetMainWindow hp
-NewWindow hzu
+NewWindow hxu
 = IConsole2 IConsole
-Expand hzi
+Expand hxi
 IsTaskpadViewPreferred h
 SetStatusText hw
 = IConsole3 IConsole2
-RenameScopeItem hz
+RenameScopeItem hx
 = IConsoleNameSpace IUnknown
 InsertItem hp
-DeleteItem hzi
+DeleteItem hxi
 SetItem hp
 GetItem hp
-GetChildItem hzpp
-GetNextItem hzpp
-GetParentItem hzpp
+GetChildItem hxpp
+GetNextItem hxpp
+GetParentItem hxpp
 = IConsoleNameSpace2 IConsoleNameSpace
-Expand hz
-AddExtension hzp
+Expand hx
+AddExtension hxp
 = IConsolePower IUnknown
 SetExecutionState huu
 ResetIdleTimer hu
 = IConsolePowerSink IUnknown
-OnPowerBroadcast huzp
+OnPowerBroadcast huxp
 = IConsoleVerb IUnknown
 GetVerbState hiip
 SetVerbState hiii
@@ -20133,9 +20133,9 @@ AddMenuItems hppp
 Command hip
 = IExtendControlbar IUnknown
 SetControlbar hp
-ControlbarNotify hizz
+ControlbarNotify hixx
 = IExtendPropertySheet IUnknown
-CreatePropertyPages hpzp
+CreatePropertyPages hpxp
 QueryPagesFor hp
 = IExtendPropertySheet2 IExtendPropertySheet
 GetWatermarks hppppp
@@ -20179,41 +20179,41 @@ GetProperty hppp
 AddPage hp
 RemovePage hp
 = IPropertySheetProvider IUnknown
-CreatePropertySheet hw1zpu
-FindPropertySheet hzpp
+CreatePropertySheet hw1xpu
+FindPropertySheet hxpp
 AddPrimaryPages hpipi
 AddExtensionPages h
-Show hzi
+Show hxi
 = IRequiredExtensions IUnknown
 EnableAllExtensions h
 GetFirstExtension hp
 GetNextExtension hp
 = IResultData IUnknown
 InsertItem hp
-DeleteItem hzi
-FindItemByLParam hzp
+DeleteItem hxi
+FindItemByLParam hxp
 DeleteAllRsltItems h
 SetItem hp
 GetItem hp
 GetNextItem hp
-ModifyItemState hizuu
+ModifyItemState hixuu
 ModifyViewStyle hii
 SetViewMode hi
 GetViewMode hp
-UpdateItem hz
-Sort hiuz
+UpdateItem hx
+Sort hiux
 SetDescBarText hw
 SetItemCount hiu
 = IResultData2 IResultData
-RenameResultItem hz
+RenameResultItem hx
 = IResultDataCompare IUnknown
-Compare hzzzp
+Compare hxxxp
 = IResultDataCompareEx IUnknown
 Compare hpp
 = IResultOwnerData IUnknown
 FindItem hpp
 CacheHint hii
-SortItems hiuz
+SortItems hiux
 = ISnapinAbout IUnknown
 GetSnapinDescription hp
 GetProvider hp
@@ -20509,9 +20509,9 @@ SetUnderline hi
 Strikethrough hp
 SetStrikethrough hi
 Weight hp
-SetWeight h2
+SetWeight hn
 Charset hp
-SetCharset h2
+SetCharset hn
 hFont hp
 Clone hp
 IsEqual hp
@@ -20614,7 +20614,7 @@ SetBorderSpace hp
 SetActiveObject hpw
 = IOleInPlaceFrame IOleInPlaceUIWindow
 InsertMenus hpp
-SetMenu hpzp
+SetMenu hpxp
 RemoveMenus hp
 SetStatusText hw
 EnableModeless hi
@@ -20625,7 +20625,7 @@ UIDeactivate h
 SetObjectRects hpp
 ReactivateAndUndo h
 = IOleInPlaceObjectWindowless IOleInPlaceObject
-OnWindowMessage huzzp
+OnWindowMessage huzxp
 GetDropTarget hp
 = IOleInPlaceSite IOleWindow
 CanInPlaceActivate h
@@ -20654,7 +20654,7 @@ InvalidateRect hpi
 InvalidateRgn hpi
 ScrollRect hiipp
 AdjustRect hp
-OnDefWindowMessage huzzp
+OnDefWindowMessage huzxp
 = IOleItemContainer IOleContainer
 GetObject hwuppp
 GetObjectStorage hwppp
@@ -20829,8 +20829,8 @@ RecordCreate p
 RecordCreateCopy hpp
 RecordDestroy hp
 = ISimpleFrameSite IUnknown
-PreMessageFilter hpuzzpp
-PostMessageFilter hpuzzpu
+PreMessageFilter hpuzxpp
+PostMessageFilter hpuzxpu
 = ISpecifyPropertyPages IUnknown
 GetPages hp
 = ITypeChangeEvents IUnknown
@@ -20844,13 +20844,13 @@ Marshal hpupupp
 Unmarshal hpuupp
 Free hp
 = IVBFormat IUnknown
-Format hppp2i22p
+Format hppp2in2p
 = IVBGetControl IUnknown
 EnumControls huup
 = IVariantChangeType IUnknown
 ChangeType hppu2
 = IViewObject IUnknown
-Draw huippppppzz
+Draw huippppppxz
 GetColorSet huipppp
 Freeze huipp
 Unfreeze hu
@@ -20909,11 +20909,11 @@ SetFileNameFormatPattern hp
 LatestOutputLocation hp
 SetLatestOutputLocation hp
 LogAppend hp
-SetLogAppend h2
+SetLogAppend hn
 LogCircular hp
-SetLogCircular h2
+SetLogCircular hn
 LogOverwrite hp
-SetLogOverwrite h2
+SetLogOverwrite hn
 Name hp
 SetName hp
 OutputLocation hp
@@ -20921,18 +20921,18 @@ Index hp
 SetIndex hi
 Xml hp
 SetXml hpp
-CreateOutputLocation h2p
+CreateOutputLocation hnp
 = IAlertDataCollector IDataCollector
 AlertThresholds hp
 SetAlertThresholds hp
 EventLog hp
-SetEventLog h2
+SetEventLog hn
 SampleInterval hp
 SetSampleInterval hu
 Task hp
 SetTask hp
 TaskRunAsSelf hp
-SetTaskRunAsSelf h2
+SetTaskRunAsSelf hn
 TaskArguments hp
 SetTaskArguments hp
 TaskUserTextArguments hp
@@ -20941,9 +20941,9 @@ TriggerDataCollectorSet hp
 SetTriggerDataCollectorSet hp
 = IApiTracingDataCollector IDataCollector
 LogApiNamesOnly hp
-SetLogApiNamesOnly h2
+SetLogApiNamesOnly hn
 LogApisRecursively hp
-SetLogApisRecursively h2
+SetLogApisRecursively hn
 ExePath hp
 SetExePath hp
 LogFilePath hp
@@ -20966,7 +20966,7 @@ SetFiles hp
 ManagementQueries hp
 SetManagementQueries hp
 QueryNetworkAdapters hp
-SetQueryNetworkAdapters h2
+SetQueryNetworkAdapters hn
 RegistryKeys hp
 SetRegistryKeys hp
 RegistryMaxRecursiveDepth hp
@@ -20987,9 +20987,9 @@ Path hp
 GetValue hpp
 GetStatistics hpppp
 = ICounterItem2 ICounterItem
-SetSelected h2
+SetSelected hn
 Selected hp
-SetVisible h2
+SetVisible hn
 Visible hp
 GetDataAt hiip
 = ICounters IDispatch
@@ -21027,7 +21027,7 @@ OutputLocation hp
 RootPath hp
 SetRootPath hp
 Segment hp
-SetSegment h2
+SetSegment hn
 SegmentMaxDuration hp
 SetSegmentMaxDuration hu
 SegmentMaxSize hp
@@ -21045,27 +21045,27 @@ SetSubdirectoryFormatPattern hp
 Task hp
 SetTask hp
 TaskRunAsSelf hp
-SetTaskRunAsSelf h2
+SetTaskRunAsSelf hn
 TaskArguments hp
 SetTaskArguments hp
 TaskUserTextArguments hp
 SetTaskUserTextArguments hp
 Schedules hp
 SchedulesEnabled hp
-SetSchedulesEnabled h2
+SetSchedulesEnabled hn
 UserAccount hp
 Xml hp
 Security hp
 SetSecurity hp
 StopOnCompletion hp
-SetStopOnCompletion h2
+SetStopOnCompletion hn
 DataManager hp
 SetCredentials hpp
 Query hpp
 Commit hppip
 Delete h
-Start h2
-Stop h2
+Start hn
+Stop hn
 SetXml hpp
 SetValue hpp
 GetValue hpp
@@ -21080,9 +21080,9 @@ AddRange hp
 GetDataCollectorSets hpp
 = IDataManager IDispatch
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 CheckBeforeRunning hp
-SetCheckBeforeRunning h2
+SetCheckBeforeRunning hn
 MinFreeDisk hp
 SetMinFreeDisk hu
 MaxSize hp
@@ -21171,15 +21171,15 @@ SetForeColor hu
 Font hp
 putref_Font hp
 Counters hp
-SetShowVerticalGrid h2
+SetShowVerticalGrid hn
 ShowVerticalGrid hp
-SetShowHorizontalGrid h2
+SetShowHorizontalGrid hn
 ShowHorizontalGrid hp
-SetShowLegend h2
+SetShowLegend hn
 ShowLegend hp
-SetShowScaleLabels h2
+SetShowScaleLabels hn
 ShowScaleLabels hp
-SetShowValueBar h2
+SetShowValueBar hn
 ShowValueBar hp
 SetMaximumScale hi
 MaximumScale hp
@@ -21189,7 +21189,7 @@ SetUpdateInterval hf
 UpdateInterval hp
 SetDisplayType hi
 DisplayType hp
-SetManualUpdate h2
+SetManualUpdate hn
 ManualUpdate hp
 SetGraphTitle hp
 GraphTitle hp
@@ -21215,17 +21215,17 @@ SetGridColor hu
 TimeBarColor hp
 SetTimeBarColor hu
 Highlight hp
-SetHighlight h2
+SetHighlight hn
 ShowToolbar hp
-SetShowToolbar h2
+SetShowToolbar hn
 Paste h
 Copy h
 Reset h
-SetReadOnly h2
+SetReadOnly hn
 ReadOnly hp
 SetReportValueType hi
 ReportValueType hp
-SetMonitorDuplicateInstances h2
+SetMonitorDuplicateInstances hn
 MonitorDuplicateInstances hp
 SetDisplayFilter hi
 DisplayFilter hp
@@ -21237,17 +21237,17 @@ SqlDsnName hp
 SetSqlLogSetName hp
 SqlLogSetName hp
 = ISystemMonitor2 ISystemMonitor
-SetEnableDigitGrouping h2
+SetEnableDigitGrouping hn
 EnableDigitGrouping hp
-SetEnableToolTips h2
+SetEnableToolTips hn
 EnableToolTips hp
-SetShowTimeAxisLabels h2
+SetShowTimeAxisLabels hn
 ShowTimeAxisLabels hp
-SetChartScroll h2
+SetChartScroll hn
 ChartScroll hp
 SetDataPointCount hi
 DataPointCount hp
-ScaleToFit h2
+ScaleToFit hn
 SaveAs hpi
 Relog hpii
 ClearData h
@@ -21255,7 +21255,7 @@ LogSourceStartTime hp
 LogSourceStopTime hp
 SetLogViewRange hdd
 GetLogViewRange hpp
-BatchingLock h2i
+BatchingLock hni
 LoadSettings hp
 = ISystemMonitorEvents IUnknown
 OnCounterSelected vi
@@ -21290,9 +21290,9 @@ SetMinimumBuffers hu
 NumberOfBuffers hp
 SetNumberOfBuffers hu
 PreallocateFile hp
-SetPreallocateFile h2
+SetPreallocateFile hn
 ProcessMode hp
-SetProcessMode h2
+SetProcessMode hn
 RealTimeBuffersLost hp
 SetRealTimeBuffersLost hu
 SessionId hp
@@ -21314,7 +21314,7 @@ KeywordsAny hp
 KeywordsAll hp
 Properties hp
 FilterEnabled hp
-SetFilterEnabled h2
+SetFilterEnabled hn
 FilterType hp
 SetFilterType hu
 FilterData hp
@@ -21354,7 +21354,7 @@ CreateValueMapItem hp
 Description hp
 SetDescription hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 Key hp
 SetKey hp
 Value hp
@@ -21374,9 +21374,9 @@ ScaleFactor hp
 Path hp
 GetValue hpp
 GetStatistics hpppp
-SetSelected h2
+SetSelected hn
 Selected hp
-SetVisible h2
+SetVisible hn
 Visible hp
 GetDataAt hiip
 = _ISystemMonitorUnion IUnknown
@@ -21391,15 +21391,15 @@ SetForeColor hu
 Font hp
 putref_Font hp
 Counters hp
-SetShowVerticalGrid h2
+SetShowVerticalGrid hn
 ShowVerticalGrid hp
-SetShowHorizontalGrid h2
+SetShowHorizontalGrid hn
 ShowHorizontalGrid hp
-SetShowLegend h2
+SetShowLegend hn
 ShowLegend hp
-SetShowScaleLabels h2
+SetShowScaleLabels hn
 ShowScaleLabels hp
-SetShowValueBar h2
+SetShowValueBar hn
 ShowValueBar hp
 SetMaximumScale hi
 MaximumScale hp
@@ -21409,7 +21409,7 @@ SetUpdateInterval hf
 UpdateInterval hp
 SetDisplayType hi
 DisplayType hp
-SetManualUpdate h2
+SetManualUpdate hn
 ManualUpdate hp
 SetGraphTitle hp
 GraphTitle hp
@@ -21435,17 +21435,17 @@ SetGridColor hu
 TimeBarColor hp
 SetTimeBarColor hu
 Highlight hp
-SetHighlight h2
+SetHighlight hn
 ShowToolbar hp
-SetShowToolbar h2
+SetShowToolbar hn
 Paste h
 Copy h
 Reset h
-SetReadOnly h2
+SetReadOnly hn
 ReadOnly hp
 SetReportValueType hi
 ReportValueType hp
-SetMonitorDuplicateInstances h2
+SetMonitorDuplicateInstances hn
 MonitorDuplicateInstances hp
 SetDisplayFilter hi
 DisplayFilter hp
@@ -21456,17 +21456,17 @@ SetSqlDsnName hp
 SqlDsnName hp
 SetSqlLogSetName hp
 SqlLogSetName hp
-SetEnableDigitGrouping h2
+SetEnableDigitGrouping hn
 EnableDigitGrouping hp
-SetEnableToolTips h2
+SetEnableToolTips hn
 EnableToolTips hp
-SetShowTimeAxisLabels h2
+SetShowTimeAxisLabels hn
 ShowTimeAxisLabels hp
-SetChartScroll h2
+SetChartScroll hn
 ChartScroll hp
 SetDataPointCount hi
 DataPointCount hp
-ScaleToFit h2
+ScaleToFit hn
 SaveAs hpi
 Relog hpii
 ClearData h
@@ -21474,7 +21474,7 @@ LogSourceStartTime hp
 LogSourceStopTime hp
 SetLogViewRange hdd
 GetLogViewRange hpp
-BatchingLock h2i
+BatchingLock hni
 LoadSettings hp
 = DRendezvousSessionEvents IDispatch
 = IRendezvousApplication IUnknown
@@ -21517,10 +21517,10 @@ SetTerminalServicesWorkDirectory hp
 TerminalServicesInitialProgram hp
 SetTerminalServicesInitialProgram hp
 = IAudioDeviceEndpoint IUnknown
-SetBuffer h8u
+SetBuffer hlu
 GetRTCaps hp
 GetEventDrivenCapable hp
-WriteExclusiveModeParametersToSharedMemory hz88upp
+WriteExclusiveModeParametersToSharedMemory hzllupp
 = IAudioEndpoint IUnknown
 GetFrameFormat hp
 GetFramesPerPacket hp
@@ -21566,9 +21566,9 @@ RetrieveSettings hp
 GetRdpProperty hpp
 SetRdpProperty ?
 = IRemoteDesktopClientTouchPointer IDispatch
-SetEnabled h2
+SetEnabled hn
 Enabled hp
-SetEventsEnabled h2
+SetEventsEnabled hn
 EventsEnabled hp
 SetPointerSpeed hu
 PointerSpeed hp
@@ -21968,7 +21968,7 @@ GetWorkspaceNames hp
 StartRemoteApplication hpp
 GetProcessId hp
 = IWorkspace2 IWorkspace
-StartRemoteApplicationEx hppp2pp
+StartRemoteApplicationEx hpppnpp
 = IWorkspace3 IWorkspace2
 GetClaimsToken2 ?
 SetClaimsToken hp8p
@@ -21987,15 +21987,15 @@ RegisterErrorLogMessage hp
 IsErrorMessageRegistered hpupup
 RegisterErrorEvent hpupu
 = IWorkspaceResTypeRegistry IDispatch
-AddResourceType h2pp
-DeleteResourceType h2p
-GetRegisteredFileExtensions h2p
-GetResourceTypeInfo h2pp
-ModifyResourceType h2pp
+AddResourceType hnpp
+DeleteResourceType hnp
+GetRegisteredFileExtensions hnp
+GetResourceTypeInfo hnpp
+ModifyResourceType hnpp
 = IWorkspaceScriptable IDispatch
 DisconnectWorkspace hp
 StartWorkspace hppppii
-IsWorkspaceCredentialSpecified hp2p
+IsWorkspaceCredentialSpecified hpnp
 IsWorkspaceSSOEnabled hp
 ClearWorkspaceCredential hp
 OnAuthenticated hpp
@@ -22347,7 +22347,7 @@ GetRangeRowset hpzzpupp
 = IMetaData IUnknown
 GetData hpp
 = IMultipleResults IUnknown
-GetResult hpzppp
+GetResult hpxppp
 = INamedEntity IUnknown
 GetValue hp
 DefaultPhrase hp
@@ -22389,7 +22389,7 @@ GetQuery hpp
 GetErrors hpp
 GetLexicalData hpppp
 = IReadData IUnknown
-ReadData hzzpzzzpppp
+ReadData hzzpxzxpppp
 ReleaseChapter hz
 = IRegisterProvider IUnknown
 GetURLMapping hwzp
@@ -22423,7 +22423,7 @@ AddColumns hzpp
 = IRowset IUnknown
 AddRefRows hzppp
 GetData hzzp
-GetNextRows hzzzpp
+GetNextRows hzxxpp
 ReleaseRows hzpppp
 RestartPosition hz
 = IRowsetAsynch IUnknown
@@ -22442,8 +22442,8 @@ GetPendingColumns hzzupp
 IsRowInChapter hzz
 = IRowsetCopyRows IUnknown
 CloseSource h2
-CopyByHROWS h2zzpu
-CopyRows h2zzup
+CopyByHROWS h2zxpu
+CopyRows h2zxup
 DefineSource hpzppp
 = IRowsetIndex IUnknown
 GetIndexInfo hpppp
@@ -22459,19 +22459,19 @@ OnDeletedItem hpi
 OnRowsetEvent hip
 = IRowsetLocate IRowset
 Compare hzzpzpp
-GetRowsAt hzzzpzzpp
+GetRowsAt hzzzpxxpp
 GetRowsByBookmark hzzpppp
 Hash hzzpppp
 = IRowsetScroll IRowsetLocate
 GetApproximatePosition hzzppp
-GetRowsAtRatio hzzzzzpp
+GetRowsAtRatio hzzzzxpp
 = IRowsetExactScroll IRowsetScroll
 GetExactPosition hzzppp
 = IRowsetFastLoad IUnknown
 InsertRow hzp
 Commit hi
 = IRowsetFind IUnknown
-FindNextRow hzzpuzpzzpp
+FindNextRow hzzpuzpxxpp
 = IRowsetIdentity IUnknown
 IsSameRow hzz
 = IRowsetInfo IUnknown
@@ -22522,7 +22522,7 @@ ChangeWatchMode hzu
 DeleteWatchRegion hz
 GetWatchRegionInfo hzppppp
 Refresh hpp
-ShrinkWatchRegion hzzzpz
+ShrinkWatchRegion hzzzpx
 = IRowsetWithParameters IUnknown
 GetParameterInfo hppp
 Requery hppp
@@ -22837,12 +22837,12 @@ PutBreak hi
 = OLEDBSimpleProvider IUnknown
 getRowCount hp
 getColumnCount hp
-getRWStatus hzzp
-getVariant hzzip
+getRWStatus hxxp
+getVariant hxxip
 setVariant ?
 getLocale hp
-deleteRows hzzp
-insertRows hzzp
+deleteRows hxxp
+insertRows hxxp
 find ?
 addOLEDBSimpleProviderListener hp
 removeOLEDBSimpleProviderListener hp
@@ -22850,13 +22850,13 @@ isAsync hp
 getEstimatedRows hp
 stopTransfer h
 = OLEDBSimpleProviderListener IUnknown
-aboutToChangeCell hzz
-cellChanged hzz
-aboutToDeleteRows hzz
-deletedRows hzz
-aboutToInsertRows hzz
-insertedRows hzz
-rowsAvailable hzz
+aboutToChangeCell hxx
+cellChanged hxx
+aboutToDeleteRows hxx
+deletedRows hxx
+aboutToInsertRows hxx
+insertedRows hxx
+rowsAvailable hxx
 transferComplete hi
 = IWSCDefaultProduct IDispatch
 SetDefaultProduct hip
@@ -23065,7 +23065,7 @@ SetStartBoundary hp
 EndBoundary hp
 SetEndBoundary hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 = IBootTrigger ITrigger
 Delay hp
 SetDelay hp
@@ -23076,7 +23076,7 @@ Data hp
 SetData hp
 = IDailyTrigger ITrigger
 DaysInterval hp
-SetDaysInterval h2
+SetDaysInterval hn
 RandomDelay hp
 SetRandomDelay hp
 = IEmailAction IAction
@@ -23121,16 +23121,16 @@ WorkingDirectory hp
 SetWorkingDirectory hp
 = IExecAction2 IExecAction
 HideAppWindow hp
-SetHideAppWindow h2
+SetHideAppWindow hn
 = IIdleSettings IDispatch
 IdleDuration hp
 SetIdleDuration hp
 WaitTimeout hp
 SetWaitTimeout hp
 StopOnIdleEnd hp
-SetStopOnIdleEnd h2
+SetStopOnIdleEnd hn
 RestartOnIdle hp
-SetRestartOnIdle h2
+SetRestartOnIdle hn
 = IIdleTrigger ITrigger
 = ILogonTrigger ITrigger
 Delay hp
@@ -23142,26 +23142,26 @@ SetPeriod hp
 Period hp
 SetDeadline hp
 Deadline hp
-SetExclusive h2
+SetExclusive hn
 Exclusive hp
 = IMonthlyDOWTrigger ITrigger
 DaysOfWeek hp
-SetDaysOfWeek h2
+SetDaysOfWeek hn
 WeeksOfMonth hp
-SetWeeksOfMonth h2
+SetWeeksOfMonth hn
 MonthsOfYear hp
-SetMonthsOfYear h2
+SetMonthsOfYear hn
 RunOnLastWeekOfMonth hp
-SetRunOnLastWeekOfMonth h2
+SetRunOnLastWeekOfMonth hn
 RandomDelay hp
 SetRandomDelay hp
 = IMonthlyTrigger ITrigger
 DaysOfMonth hp
 SetDaysOfMonth hi
 MonthsOfYear hp
-SetMonthsOfYear h2
+SetMonthsOfYear hn
 RunOnLastDayOfMonth hp
-SetRunOnLastDayOfMonth h2
+SetRunOnLastDayOfMonth hn
 RandomDelay hp
 SetRandomDelay hp
 = INetworkSettings IDispatch
@@ -23195,7 +23195,7 @@ Name hp
 Path hp
 State hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 Run ?
 RunEx ?
 GetInstances hip
@@ -23241,7 +23241,7 @@ SetInterval hp
 Duration hp
 SetDuration hp
 StopAtDurationEnd hp
-SetStopAtDurationEnd h2
+SetStopAtDurationEnd hn
 = IRunningTask IDispatch
 Name hp
 InstanceGuid hp
@@ -23349,7 +23349,7 @@ Stop hp
 Pause h
 Resume h
 = ITaskHandlerStatus IUnknown
-UpdateStatus h2p
+UpdateStatus hnp
 TaskCompleted hh
 = ITaskNamedValueCollection IDispatch
 Count hp
@@ -23384,7 +23384,7 @@ ConnectedDomain hp
 HighestVersion hp
 = ITaskSettings IDispatch
 AllowDemandStart hp
-SetAllowDemandStart h2
+SetAllowDemandStart hn
 RestartInterval hp
 SetRestartInterval hp
 RestartCount hp
@@ -23392,21 +23392,21 @@ SetRestartCount hi
 MultipleInstances hp
 SetMultipleInstances hi
 StopIfGoingOnBatteries hp
-SetStopIfGoingOnBatteries h2
+SetStopIfGoingOnBatteries hn
 DisallowStartIfOnBatteries hp
-SetDisallowStartIfOnBatteries h2
+SetDisallowStartIfOnBatteries hn
 AllowHardTerminate hp
-SetAllowHardTerminate h2
+SetAllowHardTerminate hn
 StartWhenAvailable hp
-SetStartWhenAvailable h2
+SetStartWhenAvailable hn
 XmlText hp
 SetXmlText hp
 RunOnlyIfNetworkAvailable hp
-SetRunOnlyIfNetworkAvailable h2
+SetRunOnlyIfNetworkAvailable hn
 ExecutionTimeLimit hp
 SetExecutionTimeLimit hp
 Enabled hp
-SetEnabled h2
+SetEnabled hn
 DeleteExpiredTaskAfter hp
 SetDeleteExpiredTaskAfter hp
 Priority hp
@@ -23414,30 +23414,30 @@ SetPriority hi
 Compatibility hp
 SetCompatibility hi
 Hidden hp
-SetHidden h2
+SetHidden hn
 IdleSettings hp
 SetIdleSettings hp
 RunOnlyIfIdle hp
-SetRunOnlyIfIdle h2
+SetRunOnlyIfIdle hn
 WakeToRun hp
-SetWakeToRun h2
+SetWakeToRun hn
 NetworkSettings hp
 SetNetworkSettings hp
 = ITaskSettings2 IDispatch
 DisallowStartOnRemoteAppSession hp
-SetDisallowStartOnRemoteAppSession h2
+SetDisallowStartOnRemoteAppSession hn
 UseUnifiedSchedulingEngine hp
-SetUseUnifiedSchedulingEngine h2
+SetUseUnifiedSchedulingEngine hn
 = ITaskSettings3 ITaskSettings
 DisallowStartOnRemoteAppSession hp
-SetDisallowStartOnRemoteAppSession h2
+SetDisallowStartOnRemoteAppSession hn
 UseUnifiedSchedulingEngine hp
-SetUseUnifiedSchedulingEngine h2
+SetUseUnifiedSchedulingEngine hn
 MaintenanceSettings hp
 SetMaintenanceSettings hp
 CreateMaintenanceSettings hp
 Volatile hp
-SetVolatile h2
+SetVolatile hn
 = ITaskTrigger IUnknown
 SetTrigger hp
 GetTrigger hp
@@ -23458,9 +23458,9 @@ Remove ?
 Clear h
 = IWeeklyTrigger ITrigger
 DaysOfWeek hp
-SetDaysOfWeek h2
+SetDaysOfWeek hn
 WeeksInterval hp
-SetWeeksInterval h2
+SetWeeksInterval hn
 RandomDelay hp
 SetRandomDelay hp
 = IRtwqAsyncCallback IUnknown
@@ -23522,13 +23522,13 @@ Refresh h
 Save h
 = IAutomaticUpdatesSettings2 IAutomaticUpdatesSettings
 IncludeRecommendedUpdates hp
-SetIncludeRecommendedUpdates h2
+SetIncludeRecommendedUpdates hn
 CheckPermission hiip
 = IAutomaticUpdatesSettings3 IAutomaticUpdatesSettings2
 NonAdministratorsElevated hp
-SetNonAdministratorsElevated h2
+SetNonAdministratorsElevated hn
 FeaturedUpdatesEnabled hp
-SetFeaturedUpdatesEnabled h2
+SetFeaturedUpdatesEnabled hn
 = ICategory IDispatch
 Name hp
 CategoryID hp
@@ -23659,7 +23659,7 @@ InstallationBehavior hp
 IsBeta hp
 IsDownloaded hp
 IsHidden hp
-SetIsHidden h2
+SetIsHidden hn
 IsInstalled hp
 IsMandatory hp
 IsUninstallable hp
@@ -23683,7 +23683,7 @@ UninstallationSteps hp
 KBArticleIDs hp
 AcceptEula h
 DeploymentAction hp
-CopyFromCache hp2
+CopyFromCache hpn
 DownloadPriority hp
 DownloadContents hp
 = IUpdate2 IUpdate
@@ -23724,7 +23724,7 @@ ResultCode hp
 ClientApplicationID hp
 SetClientApplicationID hp
 IsForced hp
-SetIsForced h2
+SetIsForced hn
 Priority hp
 SetPriority hi
 Updates hp
@@ -23768,7 +23768,7 @@ ResultCode hp
 ClientApplicationID hp
 SetClientApplicationID hp
 IsForced hp
-SetIsForced h2
+SetIsForced hn
 ParentHwnd hp
 SetParentHwnd hp
 SetParentWindow hp
@@ -23784,25 +23784,25 @@ RunWizard hpp
 IsBusy hp
 Uninstall hp
 AllowSourcePrompts hp
-SetAllowSourcePrompts h2
+SetAllowSourcePrompts hn
 RebootRequiredBeforeInstallation hp
 = IUpdateInstaller2 IUpdateInstaller
 ForceQuiet hp
-SetForceQuiet h2
+SetForceQuiet hn
 = IUpdateInstaller3 IUpdateInstaller2
 AttemptCloseAppsIfNecessary hp
-SetAttemptCloseAppsIfNecessary h2
+SetAttemptCloseAppsIfNecessary hn
 = IUpdateInstaller4 IUpdateInstaller3
 Commit hu
 = IUpdateLockdown IUnknown
 LockDown hi
 = IUpdateSearcher IDispatch
 CanAutomaticallyUpgradeService hp
-SetCanAutomaticallyUpgradeService h2
+SetCanAutomaticallyUpgradeService hn
 ClientApplicationID hp
 SetClientApplicationID hp
 IncludePotentiallySupersededUpdates hp
-SetIncludePotentiallySupersededUpdates h2
+SetIncludePotentiallySupersededUpdates hn
 ServerSelection hp
 SetServerSelection hi
 BeginSearch ?
@@ -23811,13 +23811,13 @@ EscapeString hpp
 QueryHistory hiip
 Search hpp
 Online hp
-SetOnline h2
+SetOnline hn
 GetTotalHistoryCount hp
 ServiceID hp
 SetServiceID hp
 = IUpdateSearcher2 IUpdateSearcher
 IgnoreDownloadPriority hp
-SetIgnoreDownloadPriority h2
+SetIgnoreDownloadPriority hn
 = IUpdateSearcher3 IUpdateSearcher2
 SearchScope hp
 SetSearchScope hi
@@ -23880,7 +23880,7 @@ SetAddress hp
 BypassList hp
 SetBypassList hp
 BypassProxyOnLocal hp
-SetBypassProxyOnLocal h2
+SetBypassProxyOnLocal hn
 ReadOnly hp
 UserName hp
 SetUserName hp
@@ -23888,7 +23888,7 @@ SetPassword hp
 PromptForCredentials hpp
 PromptForCredentialsFromHwnd hpp
 AutoDetect hp
-SetAutoDetect h2
+SetAutoDetect hn
 = IWindowsDriverUpdate IUpdate
 DriverClass hp
 DriverHardwareID hp
@@ -24360,41 +24360,41 @@ SetValue hp
 Year hp
 SetYear hi
 YearSpecified hp
-SetYearSpecified h2
+SetYearSpecified hn
 Month hp
 SetMonth hi
 MonthSpecified hp
-SetMonthSpecified h2
+SetMonthSpecified hn
 Day hp
 SetDay hi
 DaySpecified hp
-SetDaySpecified h2
+SetDaySpecified hn
 Hours hp
 SetHours hi
 HoursSpecified hp
-SetHoursSpecified h2
+SetHoursSpecified hn
 Minutes hp
 SetMinutes hi
 MinutesSpecified hp
-SetMinutesSpecified h2
+SetMinutesSpecified hn
 Seconds hp
 SetSeconds hi
 SecondsSpecified hp
-SetSecondsSpecified h2
+SetSecondsSpecified hn
 Microseconds hp
 SetMicroseconds hi
 MicrosecondsSpecified hp
-SetMicrosecondsSpecified h2
+SetMicrosecondsSpecified hn
 UTC hp
 SetUTC hi
 UTCSpecified hp
-SetUTCSpecified h2
+SetUTCSpecified hn
 IsInterval hp
-SetIsInterval h2
-GetVarDate h2p
-SetVarDate hd2
-GetFileTime h2p
-SetFileTime hp2
+SetIsInterval hn
+GetVarDate hnp
+SetVarDate hdn
+GetFileTime hnp
+SetFileTime hpn
 = ISWbemEventSource IDispatch
 NextEvent hip
 Security_ hp
@@ -24407,10 +24407,10 @@ Instances_ hipp
 InstancesAsync_ hpipp
 Subclasses_ hipp
 SubclassesAsync_ hpipp
-Associators_ hpppp22ppipp
-AssociatorsAsync_ hppppp22ppipp
-References_ hpp22pipp
-ReferencesAsync_ hppp22pipp
+Associators_ hppppnnppipp
+AssociatorsAsync_ hpppppnnppipp
+References_ hppnnpipp
+ReferencesAsync_ hpppnnpipp
 ExecMethod_ hppipp
 ExecMethodAsync_ hpppipp
 Clone_ hp
@@ -24487,7 +24487,7 @@ Security_ hp
 ItemIndex hip
 = ISWbemPrivilege IDispatch
 IsEnabled hp
-SetIsEnabled h2
+SetIsEnabled hn
 Name hp
 DisplayName hp
 Identifier hp
@@ -24495,10 +24495,10 @@ Identifier hp
 _NewEnum hp
 Item hip
 Count hp
-Add hi2p
+Add hinp
 Remove hi
 DeleteAll h
-AddAsString hp2p
+AddAsString hpnp
 = ISWbemProperty IDispatch
 Value hp
 SetValue hp
@@ -24512,7 +24512,7 @@ IsArray hp
 _NewEnum hp
 Item hpip
 Count hp
-Add hpi2ip
+Add hpinip
 Remove hpi
 = ISWbemQualifier IDispatch
 Value hp
@@ -24520,17 +24520,17 @@ SetValue hp
 Name hp
 IsLocal hp
 PropagatesToSubclass hp
-SetPropagatesToSubclass h2
+SetPropagatesToSubclass hn
 PropagatesToInstance hp
-SetPropagatesToInstance h2
+SetPropagatesToInstance hn
 IsOverridable hp
-SetIsOverridable h2
+SetIsOverridable hn
 IsAmended hp
 = ISWbemQualifierSet IDispatch
 _NewEnum hp
 Item hpip
 Count hp
-Add hpp222ip
+Add hppnnnip
 Remove hpi
 = ISWbemRefreshableItem IDispatch
 Index hp
@@ -24548,7 +24548,7 @@ AddEnum hppipp
 Remove hii
 Refresh hi
 AutoReconnect hp
-SetAutoReconnect h2
+SetAutoReconnect hn
 DeleteAll h
 = ISWbemSecurity IDispatch
 ImpersonationLevel hp
@@ -24567,10 +24567,10 @@ SubclassesOf hpipp
 SubclassesOfAsync hppipp
 ExecQuery hppipp
 ExecQueryAsync hpppipp
-AssociatorsOf hppppp22ppipp
-AssociatorsOfAsync hpppppp22ppipp
-ReferencesTo hppp22pipp
-ReferencesToAsync hpppp22pipp
+AssociatorsOf hpppppnnppipp
+AssociatorsOfAsync hppppppnnppipp
+ReferencesTo hpppnnpipp
+ReferencesToAsync hppppnnpipp
 ExecNotificationQuery hppipp
 ExecNotificationQueryAsync hpppipp
 ExecMethod hpppipp
@@ -25741,11 +25741,11 @@ HasPriority hppi
 HasPriority hppi
 = IUIAnimationStoryboard IUnknown
 AddTransition hpp
-AddKeyframeAtOffset hzdp
+AddKeyframeAtOffset hxdp
 AddKeyframeAfterTransition hpp
-AddTransitionAtKeyframe hppz
-AddTransitionBetweenKeyframes hppzz
-RepeatBetweenKeyframes hzzi
+AddTransitionAtKeyframe hppx
+AddTransitionBetweenKeyframes hppxx
+RepeatBetweenKeyframes hxxi
 HoldVariable hp
 SetLongestAcceptableDelay hd
 Schedule hdp
@@ -25759,11 +25759,11 @@ GetElapsedTime hp
 SetStoryboardEventHandler hp
 = IUIAnimationStoryboard2 IUnknown
 AddTransition hpp
-AddKeyframeAtOffset hzdp
+AddKeyframeAtOffset hxdp
 AddKeyframeAfterTransition hpp
-AddTransitionAtKeyframe hppz
-AddTransitionBetweenKeyframes hppzz
-RepeatBetweenKeyframes hzzdipzi
+AddTransitionAtKeyframe hppx
+AddTransitionBetweenKeyframes hppxx
+RepeatBetweenKeyframes hxxdipzi
 HoldVariable hp
 SetLongestAcceptableDelay hd
 SetSkipDuration hd
@@ -25933,7 +25933,7 @@ ReplaceFromImageList hipipu
 = IPrintDialogCallback IUnknown
 InitDone h
 SelectionChange h
-HandleMessage hpuzzp
+HandleMessage hpuzxp
 = IPrintDialogServices IUnknown
 GetCurrentDevMode hpp
 GetCurrentPrinterName hwp
@@ -26018,7 +26018,7 @@ Notify hi
 Range2 hiip
 RangeFromPoint2 hiiip
 ReleaseCallManager hp
-ReleaseImmContext h8
+ReleaseImmContext hl
 SetEffectColor hii
 SetProperty hii
 SetTypographyOptions hii
@@ -26039,7 +26039,7 @@ GetEffectColor hip
 GetCaretType hp
 SetCaretType hi
 GetImmContext hp
-ReleaseImmContext h8
+ReleaseImmContext hl
 GetPreferredFont hiiiiippp
 GetNotificationMode hp
 SetNotificationMode hi
@@ -26476,8 +26476,8 @@ GetVirtualKey hpp
 InstallIMEA hssp
 InstallIMEW hwwp
 IsIME hp
-IsUIMessageA hpuzz
-IsUIMessageW hpuzz
+IsUIMessageA hpuzx
+IsUIMessageW hpuzx
 NotifyIME hpuuu
 RegisterWordA hpsus
 RegisterWordW hpwuw
@@ -26496,7 +26496,7 @@ UnregisterWordA hpsus
 UnregisterWordW hpwuw
 Activate hi
 Deactivate h
-OnDefWindowProc hpuzzp
+OnDefWindowProc hpuzxp
 FilterClientWindows hpu
 GetCodePageA hpp
 GetLangId hpp
@@ -26545,8 +26545,8 @@ GetVirtualKey hpp
 InstallIMEA hssp
 InstallIMEW hwwp
 IsIME hp
-IsUIMessageA hpuzz
-IsUIMessageW hpuzz
+IsUIMessageA hpuzx
+IsUIMessageW hpuzx
 NotifyIME hpuuu
 RegisterWordA hpsus
 RegisterWordW hpwuw
@@ -26589,10 +26589,10 @@ DisableIME hu
 GetImeMenuItemsA hpuuppup
 GetImeMenuItemsW hpuuppup
 EnumInputContext hup
-RequestMessageA hpzzp
-RequestMessageW hpzzp
-SendIMCA hpuzzp
-SendIMCW hpuzzp
+RequestMessageA hpzxp
+RequestMessageW hpzxp
+SendIMCA hpuzxp
+SendIMCW hpuzxp
 IsSleeping h
 = IActiveIMMMessagePumpOwner IUnknown
 Start h
@@ -26649,13 +26649,13 @@ GetConversionModeCaps hp
 GetPhonetic hpiip
 GetConversion hpiip
 = IImePad IUnknown
-Request hpizz
+Request hpizx
 = IImePadApplet IUnknown
 Initialize hp
 Terminate h
 GetAppletConfig hp
 CreateUI hpp
-Notify hpizz
+Notify hpizx
 = IImePlugInDictDictionaryList IUnknown
 GetDictionariesInUse hppp
 DeleteDictionary hp
@@ -26856,7 +26856,7 @@ HaveToShowWebViewBarricade hp
 DismissedWebViewBarricade h
 = Folder3 Folder2
 ShowWebViewBarricade hp
-SetShowWebViewBarricade h2
+SetShowWebViewBarricade hn
 = FolderItem IDispatch
 Application hp
 Parent hp
@@ -27064,14 +27064,14 @@ OnHttpEquiv hpipp
 GetPalette hp
 RegisterWindow hii
 = IBrowserService2 IBrowserService
-WndProcBS zpuzz
+WndProcBS xpuzx
 SetAsDefFolderSettings h
 GetViewRect hp
 OnSize hz
 OnCreate hp
-OnCommand zzz
+OnCommand xzx
 OnDestroy h
-OnNotify zp
+OnNotify xp
 OnSetFocus h
 OnFrameWindowActivateBS hi
 ReleaseShellView h
@@ -27099,7 +27099,7 @@ _NavigateToPidl2 hpuu
 _TryShell2Rename hpp
 _SwitchActivationNow h
 _ExecChildren hpipuupp
-_SendChildren hpiuzz
+_SendChildren hpiuzx
 GetFolderSetData hp
 _OnFocusChange hu
 v_ShowHideChildWindows hi
@@ -27112,7 +27112,7 @@ _ResizeNextBorder hu
 _ResizeView h
 _GetEffectiveClientArea hpp
 v_GetViewStream ppuw
-ForwardViewMsg zuzz
+ForwardViewMsg xuzx
 SetAcceleratorMenu hp
 _GetToolbarCount i
 _GetToolbarItem pi
@@ -27203,11 +27203,11 @@ QueryContextMenu hpuuuu
 InvokeCommand hp
 GetCommandString hzupsu
 = IContextMenu2 IContextMenu
-HandleMenuMsg huzz
+HandleMenuMsg huzx
 = IContextMenu3 IContextMenu2
-HandleMenuMsg2 huzzp
+HandleMenuMsg2 huzxp
 = IContextMenuCB IUnknown
-CallBack hpppuzz
+CallBack hpppuzx
 = IContextMenuSite IUnknown
 DoContextMenuPopup ?
 = ICopyHookA IUnknown
@@ -27651,7 +27651,7 @@ GetProperties hp
 ApplyProperties hpppp
 = IFileSearchBand IDispatch
 SetFocus h
-SetSearchParameters hp2pp
+SetSearchParameters hpnpp
 SearchID hp
 Scope hp
 QueryFile hp
@@ -27662,7 +27662,7 @@ ShowResolveConflictUIAsync hwp
 SetFindData hp
 GetFindData hp
 = IFileSystemBindData2 IFileSystemBindData
-SetFileID h8
+SetFileID hl
 GetFileID hp
 SetJunctionCLSID hp
 GetJunctionCLSID hp
@@ -27935,7 +27935,7 @@ OnPropertyItemCommit hp
 OnItemStateChanging hpuu
 OnItemStateChanged hpuu
 OnSelectionChanged hp
-OnKeyboardInput huzz
+OnKeyboardInput huzx
 OnBeforeExpand hp
 OnAfterExpand hp
 OnBeginLabelEdit hp
@@ -27993,7 +27993,7 @@ SetCaption hp
 Caption hp
 put_Property hpp
 get_Property hpp
-SetWizardButtons h222
+SetWizardButtons hnnn
 SetHeaderText hpp
 = INewWDEvents IWebWizardHost
 PassportAuthenticate hpp
@@ -28222,7 +28222,7 @@ StopSharingPrinters h
 ArePrintersShared h
 = IShellBrowser IOleWindow
 InsertMenusSB hpp
-SetMenuSB hpzp
+SetMenuSB hpxp
 RemoveMenusSB hp
 SetStatusTextSB hw
 EnableModelessSB hi
@@ -28230,7 +28230,7 @@ TranslateAcceleratorSB hp2
 BrowseObject hpu
 GetViewStateStream hup
 GetControlWindow hup
-SendControlMsg huuzzp
+SendControlMsg huuzxp
 QueryActiveShellView hp
 OnViewWindowActive hp
 SetToolbarItems hpuu
@@ -28305,7 +28305,7 @@ ParseDisplayName hppwppp
 EnumObjects hpup
 BindToObject hpppp
 BindToStorage hpppp
-CompareIDs hzpp
+CompareIDs hxpp
 CreateViewObject hppp
 GetAttributesOf hupp
 GetUIObjectOf hpupppp
@@ -28324,7 +28324,7 @@ InitializeSFB hpp
 SetBandInfoSFB hp
 GetBandInfoSFB hp
 = IShellFolderView IUnknown
-Rearrange hz
+Rearrange hx
 GetArrangeParam hp
 ArrangeGrid h
 AutoArrange h
@@ -28353,7 +28353,7 @@ Select hu
 QuerySupport hp
 SetAutomationObject hp
 = IShellFolderViewCB IUnknown
-MessageSFVCB huzz
+MessageSFVCB huzx
 = IShellFolderViewDual IDispatch
 Application hp
 Parent hp
@@ -28567,7 +28567,7 @@ InvalidateItem hpu
 GetState hp
 SetMenuToolbar hpu
 = IShellMenuCallback IUnknown
-CallbackSM hpuzz
+CallbackSM hpuzx
 = IShellNameSpace IShellFavoritesNameSpace
 EnumOptions hp
 SetEnumOptions hi
@@ -28611,7 +28611,7 @@ AddChannel hp
 AddDesktopComponent hpppppp
 IsSubscribed hpp
 NavigateAndFind hppp
-ImportExportFavorites h2p
+ImportExportFavorites hnp
 AutoCompleteSaveForm hp
 AutoScan hppp
 AutoCompleteAttach hp
@@ -28620,17 +28620,17 @@ ShowBrowserUI hppp
 AddSearchProvider hp
 RunOnceShown h
 SkipRunOnce h
-CustomizeSettings h22p
+CustomizeSettings hnnp
 SqmEnabled hp
 PhishingEnabled hp
 BrandImageUri hp
 SkipTabsWelcome h
 DiagnoseConnection h
-CustomizeClearType h2
+CustomizeClearType hn
 IsSearchProviderInstalled hpp
 IsSearchMigrated hp
 DefaultSearchProvider hp
-RunOnceRequiredSettingsComplete h2
+RunOnceRequiredSettingsComplete hn
 RunOnceHasShown hp
 SearchGuideUrl hp
 = IShellUIHelper3 IShellUIHelper2
@@ -28639,11 +28639,11 @@ IsServiceInstalled hppp
 InPrivateFilteringEnabled hp
 AddToFavoritesBar hppp
 BuildNewTabPage h
-SetRecentlyClosedVisible h2
-SetActivitiesVisible h2
+SetRecentlyClosedVisible hn
+SetActivitiesVisible hn
 ContentDiscoveryReset h
 IsSuggestedSitesEnabled hp
-EnableSuggestedSites h2
+EnableSuggestedSites hn
 NavigateToSuggestedSites hp
 ShowTabsHelp h
 ShowInPrivateHelp h
@@ -28662,7 +28662,7 @@ msSiteModeShowJumpList h
 msSiteModeAddButtonStyle ?
 msSiteModeShowButtonStyle ?
 msSiteModeActivate h
-msIsSiteModeFirstRun h2p
+msIsSiteModeFirstRun hnp
 msAddTrackingProtectionList hpp
 msTrackingProtectionEnabled hp
 msActiveXFilteringEnabled hp
@@ -28673,32 +28673,32 @@ msSiteModeRefreshBadge h
 msSiteModeClearBadge h
 msDiagnoseConnectionUILess h
 msLaunchNetworkClientHelp h
-msChangeDefaultBrowser h2
+msChangeDefaultBrowser hn
 = IShellUIHelper6 IShellUIHelper5
 msStopPeriodicTileUpdate h
 msStartPeriodicTileUpdate ?
 msStartPeriodicTileUpdateBatch ?
 msClearTile h
-msEnableTileNotificationQueue h2
+msEnableTileNotificationQueue hn
 msPinnedSiteState hp
-msEnableTileNotificationQueueForSquare150x150 h2
-msEnableTileNotificationQueueForWide310x150 h2
-msEnableTileNotificationQueueForSquare310x310 h2
+msEnableTileNotificationQueueForSquare150x150 hn
+msEnableTileNotificationQueueForWide310x150 hn
+msEnableTileNotificationQueueForSquare310x310 hn
 msScheduledTileNotification ?
 msRemoveScheduledTileNotification hp
 msStartPeriodicBadgeUpdate ?
 msStopPeriodicBadgeUpdate h
 msLaunchInternetOptions h
 = IShellUIHelper7 IShellUIHelper6
-SetExperimentalFlag hp2
+SetExperimentalFlag hpn
 GetExperimentalFlag hpp
 SetExperimentalValue hpu
 GetExperimentalValue hpp
 ResetAllExperimentalFlagsAndValues h
 GetNeedIEAutoLaunchFlag hpp
-SetNeedIEAutoLaunchFlag hp2
+SetNeedIEAutoLaunchFlag hpn
 HasNeedIEAutoLaunchFlag hpp
-LaunchIE hp2
+LaunchIE hpn
 = IShellUIHelper8 IShellUIHelper7
 GetCVListData hp
 GetCVListLocalData hp
@@ -28736,10 +28736,10 @@ Register hpiip
 RegisterPending hippip
 Revoke hi
 OnNavigate hip
-OnActivated hi2
+OnActivated hin
 FindWindowSW hppipip
 OnCreated hip
-ProcessAttachDetach h2
+ProcessAttachDetach hn
 = ISortColumnArray IUnknown
 GetCount hp
 GetAt hup
@@ -28950,7 +28950,7 @@ SetTabOrder hpp
 SetTabActive hppu
 ThumbBarAddButtons hpup
 ThumbBarUpdateButtons hpup
-ThumbBarSetImageList hpz
+ThumbBarSetImageList hpx
 SetOverlayIcon hppw
 SetThumbnailTooltip hpw
 SetThumbnailClip hpp
@@ -29123,17 +29123,17 @@ HWND hp
 FullName hp
 Path hp
 Visible hp
-SetVisible h2
+SetVisible hn
 StatusBar hp
-SetStatusBar h2
+SetStatusBar hn
 StatusText hp
 SetStatusText hp
 ToolBar hp
 SetToolBar hi
 MenuBar hp
-SetMenuBar h2
+SetMenuBar hn
 FullScreen hp
-SetFullScreen h2
+SetFullScreen hn
 = IWebBrowser2 IWebBrowserApp
 Navigate2 hppppp
 QueryStatusWB hip
@@ -29141,19 +29141,19 @@ ExecWB hiipp
 ShowBrowserBar hppp
 ReadyState hp
 Offline hp
-SetOffline h2
+SetOffline hn
 Silent hp
-SetSilent h2
+SetSilent hn
 RegisterAsBrowser hp
-SetRegisterAsBrowser h2
+SetRegisterAsBrowser hn
 RegisterAsDropTarget hp
-SetRegisterAsDropTarget h2
+SetRegisterAsDropTarget hn
 TheaterMode hp
-SetTheaterMode h2
+SetTheaterMode hn
 AddressBar hp
-SetAddressBar h2
+SetAddressBar hn
 Resizable hp
-SetResizable h2
+SetResizable hn
 = IWebWizardExtension IWizardExtension
 SetInitialURL hw
 SetErrorURL hw
@@ -29192,7 +29192,7 @@ SetPropertyKey hp
 GetPropertyKey hp
 = IPersistSerializedPropStorage IUnknown
 SetFlags hi
-SetPropertyStorage hzu
+SetPropertyStorage hxu
 GetPropertyStorage hpp
 = IPersistSerializedPropStorage2 IPersistSerializedPropStorage
 GetPropertyStorageSize hp
@@ -29620,10 +29620,10 @@ EnumCompositions hp
 FindComposition hupp
 TakeOwnership huppp
 = ITfContextKeyEventSink IUnknown
-OnKeyDown hzzp
-OnKeyUp hzzp
-OnTestKeyDown hzzp
-OnTestKeyUp hzzp
+OnKeyDown hzxp
+OnKeyUp hzxp
+OnTestKeyDown hzxp
+OnTestKeyUp hzxp
 = ITfContextOwner IUnknown
 GetACPFromPoint hpup
 GetTextExt hiipp
@@ -29709,8 +29709,8 @@ QueryRange hppp
 QueryLangID h2p
 GetReconversion hpp
 Reconvert hp
-QueryKey hizzp
-InvokeKey hizz
+QueryKey hizxp
+InvokeKey hizx
 InvokeFunc hpp
 = ITfFnLMInternal ITfFnLMProcessor
 ProcessLattice hp
@@ -29784,27 +29784,27 @@ InsertEmbeddedAtSelection huupp
 = ITfIntegratableCandidateListUIElement IUnknown
 SetIntegrationStyle ?
 GetSelectionStyle hp
-OnKeyDown hzzp
+OnKeyDown hzxp
 ShowCandidateNumbers hp
 FinalizeExactCompositionString h
 = ITfKeyEventSink IUnknown
 OnSetFocus hi
-OnTestKeyDown hpzzp
-OnTestKeyUp hpzzp
-OnKeyDown hpzzp
-OnKeyUp hpzzp
+OnTestKeyDown hpzxp
+OnTestKeyUp hpzxp
+OnKeyDown hpzxp
+OnKeyUp hpzxp
 OnPreservedKey hppp
 = ITfKeyTraceEventSink IUnknown
-OnKeyTraceDown hzz
-OnKeyTraceUp hzz
+OnKeyTraceDown hzx
+OnKeyTraceUp hzx
 = ITfKeystrokeMgr IUnknown
 AdviseKeyEventSink hupi
 UnadviseKeyEventSink hu
 GetForeground hp
-TestKeyDown hzzp
-TestKeyUp hzzp
-KeyDown hzzp
-KeyUp hzzp
+TestKeyDown hzxp
+TestKeyUp hzxp
+KeyDown hzxp
+KeyUp hzxp
 GetPreservedKey hppp
 IsPreservedKey hppp
 PreserveKey huppwu
@@ -29819,7 +29819,7 @@ EnumLatticeElements hupp
 OnSetFocus hu
 OnThreadTerminate hu
 OnThreadItemChange hu
-OnModalInput huuzz
+OnModalInput huuzx
 ShowFloating hu
 GetItemFloatingRect hupp
 = ITfLangBarItem IUnknown
@@ -30121,8 +30121,8 @@ AddBackLink hp
 RemoveBackLink hp
 = IMILBitmapEffectPrimitive IUnknown
 GetOutput huppp
-TransformPoint hup2pp
-TransformRect hup2p
+TransformPoint hupnpp
+TransformRect hupnp
 HasAffineTransform hup
 HasInverseTransform hup
 GetAffineMatrix hup
@@ -30132,7 +30132,7 @@ IsVolatile hup
 = IMILBitmapEffectRenderContext IUnknown
 SetOutputPixelFormat hp
 GetOutputPixelFormat hp
-SetUseSoftwareRenderer h2
+SetUseSoftwareRenderer hn
 SetInitialTransform hp
 GetFinalTransform hp
 SetOutputDPI hdd
@@ -30282,7 +30282,7 @@ Process hp
 Terminate hh
 = IIntelliForms IDispatch
 enabled hp
-Setenabled h2
+Setenabled hn
 = IInternetExplorerManager IUnknown
 CreateObject huwpp
 = IInternetExplorerManager2 IUnknown
@@ -30292,9 +30292,9 @@ SetnextRect hp
 nextRect hp
 SetcontentSrc ?
 contentSrc hp
-SethonorPageBreaks h2
+SethonorPageBreaks hn
 honorPageBreaks hp
-SethonorPageRules h2
+SethonorPageRules hn
 honorPageRules hp
 SetnextRectElement hp
 nextRectElement hp
@@ -30439,7 +30439,7 @@ SetNamedTimerReference hpp
 = ITimerSink IUnknown
 OnTimer ?
 = ITridentTouchInput IUnknown
-OnPointerMessage huzzp
+OnPointerMessage huzxp
 = ITridentTouchInputSite IUnknown
 SetManipulationMode ?
 ZoomToPoint hii

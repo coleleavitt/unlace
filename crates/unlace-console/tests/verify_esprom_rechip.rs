@@ -16,13 +16,17 @@ fn a_second_chip_is_refused_after_the_first_applied() {
     let fixture = root.join("crates/unlace-analysis/tests/fixtures/esprom_esp32.bin");
     let mut prog = bootstrap_from_image_with_isa(fixture.to_str().unwrap(), "", &specs, None)
         .expect("bootstrap the fixture");
-    prog.commit_pending_analysis().expect("the image's own chip");
+    prog.commit_pending_analysis()
+        .expect("the image's own chip");
     prog.commit_pending_analysis().expect("the same chip again");
     prog.arch_mut()
         .unlace_options
         .set(EspRom::Chip(EspChip::Esp32C3));
     let err = prog.commit_pending_analysis().unwrap_err().to_string();
-    assert!(err.contains("esp32") && err.contains("load the file again"), "{err}");
+    assert!(
+        err.contains("esp32") && err.contains("load the file again"),
+        "{err}"
+    );
     prog.arch_mut().unlace_options.set(EspRom::Off);
     assert!(prog.commit_pending_analysis().is_err());
 }

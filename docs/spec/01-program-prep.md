@@ -3054,7 +3054,7 @@ volatile`); a raw-image load under a Cortex-M language does the same. A range
 the image maps itself (a section linked into the Peripheral region, or a raw
 image based there) is left out, since its contents are the image's own. Only
 accesses whose address the decompiler resolves are affected: a register
-reached through a pointer held in a structure or passed as an argument is not.
+reached through a pointer held in a structure or passed as an argument is not. The image's own memory is its allocated sections and its loadable segments; a section the image does not allocate maps nothing.
 
 A Mach-O image also carries its dependency list and run paths, read from the thin image's own load commands by `loader/macho_dylibs.rs`. Every `LC_LOAD_DYLIB`, `LC_LOAD_WEAK_DYLIB`, `LC_REEXPORT_DYLIB`, `LC_LAZY_LOAD_DYLIB` and `LC_LOAD_UPWARD_DYLIB` becomes a `Dylib` that keeps the command that named it, its install name and its current and compatibility versions; each `LC_RPATH` becomes a run path, kept as written. Both lists are in load-command order and are exposed by `ObjectLoadImage::macho_dependencies`. They are facts the file states, so no option gates them. The walk is bounded by the header's `sizeofcmds` and each command's `cmdsize`; a command that runs past the input ends it and an unterminated string is dropped. A fat file is peeled before the loader sees it, and any input that is not a thin Mach-O yields an empty list. A relocatable object names no dylib and carries none.
 
@@ -5519,8 +5519,9 @@ moves.
   ...). Every ARM PEI-services getter (Thumb `mrc p15,0,r0,c13,c0,2; bx lr`, the
   A32 form, AArch64 `mrs x0, tpidr_el0; ret`) in a code section becomes
   `ArmReadTpidrurw` returning `EFI_PEI_SERVICES **`. A typed data fact outranks a
-  string literal the string scan found at the same address (a table's
-  signature reads as text), so the commit skips such a string. The model is IDA
+  string literal the string scan found overlapping it (a table's
+  signature reads as text), so the commit skips such a string; only a typed fact the commit
+  will install counts, and its span saturates at the top of the space. The model is IDA
   9.5's `uefi.so` load-time half.
 
   With option `uefientry on` (default off), the entry point is named by the
@@ -6172,7 +6173,7 @@ moves.
   over imports. `dwarf_lines`
   (`crates/unlace-analysis/src/analyzers/dwarf/lines.rs (DwarfLinesPass)`)
   is the separate `.debug_line` pass: each row becomes a `file:line` instruction
-  comment in the commentdb; default-off because it changes the output.
+  comment in the commentdb; default-off because it changes the output. An untyped data symbol at a DWARF global's address is dropped with the data object there, and a global outside the loaded image is dropped by the in-image filter.
 - **DWARF C++ prototypes** (`cppproto`, always on,
   `crates/unlace-analysis/src/analyzers/dwarf/cppproto.rs`) is the
   C++ arm of that same pass. Keying every recovery off a subprogram DIE's own
@@ -8362,7 +8363,7 @@ every other binary's pass list is byte-identical to before the pass existed):
     carries the method's own prototype (`-[Base setInner:](self, SEL, id)`) and
     `unlace xrefs` its edge. An `objc_msgSend$<sel>` stub site has no selector
     argument, so it keeps the stub's argument shape (`query_call_site_pieces`)
-    with `self` typed as the receiver's class and the method's declared return.
+    with `self` typed as the receiver's class and the method's declared return. The retarget cache and its site prototypes are read only while `objcresolve` is on, and a resolved stub site is retargeted even when the stub has no prototype to override.
     The retarget is the unlace analog of Hex-Rays' `cot_obj` callee plus the code
     xref it adds; `unlace xrefs --from f` decompiles `f` and `--to m` the callers
     of the selector's stub and then of `objc_msgSend` (at most 512), reading the
@@ -8410,7 +8411,9 @@ every other binary's pass list is byte-identical to before the pass existed):
     a 72 MB iOS app this resolves 88 more sends (64 to 152) and types 13 more
     locals as class pointers (108 to 121); `tests/stages/objcsdksend.toml`
     runs a fixture that sends to an imported class with `objcresolve` and
-    `objcrettype` off and on.
+    `objcrettype` off and on. The init family follows clang's method-family
+    rule: `init` followed by its end, a colon or an uppercase letter, so
+    `initialize` is not one.
 
   - **By-value aggregates and global blocks**
     (`crates/unlace-analysis/src/analyzers/objc/encoding.rs (struct_leaves)`,
@@ -13276,7 +13279,7 @@ ld.so, llvm-nm and llvm-objdump the function lists are unchanged.
 gives a discovered function a body. The Listing keys a function by its entry,
 and every consumer that needs a body clips `[entry, next entry)`; that clip
 mis-assigns the two shapes compilers produce most: a tail several functions jump
-into (a shared epilogue or error path) and a part placed after another function.
+into (a shared epilogue or error path) and a part placed after another function. A single-function load (`function_extent_at`) reports the same chunk body as the inventory.
 The chunk model is IDA's `func_t` with tails, computed after the walk from the
 decoded flow. A function's body is the flow closure of its entry over
 fall-through and branch targets; a call target is never followed, and neither is

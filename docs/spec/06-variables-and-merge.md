@@ -2614,7 +2614,7 @@ stores into it rather than by the declared parameter: a program that really
 declares `struct sockaddr` and fills `sa_data` itself prints as the family
 record (`option sockfamily off`). A value stored whole into `sin_addr` takes
 `struct in_addr` from the field, so the parameter it comes from can be
-declared `in_addr`.
+declared `in_addr`. A one-byte write into either byte of the family field refuses the retype.
 
 **A raw socket's packet buffer by its headers (unlace `pkthdr`, default `off`).** A
 buffer a program builds a packet in and sends on a raw socket is the packet's
@@ -4744,7 +4744,7 @@ hints at `sstart` and `sstart + 4`, with `sstart` on an 8-byte boundary, both
 fixed, unlocked, and of unknown or integer metatype, join into one 8-byte hint
 of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
 `join`). The join runs only in the non-overlapping branch, before
-`attempt_join`.
+`attempt_join`. An 8-byte access counts only when its LOAD or STORE addresses the frame's containing space.
 
 The join is taken only where an 8-byte LOAD or STORE of a direct frame address
 starts at the lower word, so one access covers both halves. The offsets are

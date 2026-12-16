@@ -2061,7 +2061,7 @@ at the match (01 §1.4).
   sets the stack pointer to something unreadable (`spsolve.rs (stack_writeback)`),
   and flows the function again once when that changes the record. The next
   solve reads the record back: each recorded instruction's stack pointer is a
-  known constant instead of an unknown, so the system has fewer unknowns.
+  known constant instead of an unknown, so the system has fewer unknowns. A system the nominal model already solves still records the stack pointers it pins, with no call corrected.
 - **`ActionFuncLink`** (`coreaction_protos.rs (ActionFuncLink)`) arms each
   call site. Unlocked or varargs prototype → input recovery on
   (`init_active_input`). Locked prototype → one pre-marked trial per declared
@@ -2875,7 +2875,7 @@ classified:
   null-page rule cannot see a callee that takes a small number in `x8` by its
   own convention behind an import, such as the OCaml runtime's `caml_allocN`
   reached through a PLT stub. That number is dropped (`caml_allocN()`). Third,
-  at an arm64e virtual call `arm64evcall` resolved to one method, the register
+  at an arm64e virtual call `arm64evcall` resolved (to one method or several), the register
   the call branched through (`ldr x8, [x16]; blraa x8, x17`) holds the
   callee's own address, which no callee returns through. Flow builds such a
   site as a direct call, so the loaded slot would otherwise stay live in `x8`
@@ -7991,7 +7991,7 @@ the argument the function wrote: nanopb's `pb_get_encoded_size(size_t *,
 const pb_msgdesc_t *, const void *)` forwards `x1` and `x2` to `pb_encode`
 and printed `void _pb_get_encoded_size(unsigned long *a0)` with `_pb_encode(&v1)`;
 now `_pb_encode(&v1,a1,a2)` and three parameters
-(`tests/cli/passthrough-q0-zeroing-is-not-a-variadic-setup.json`).
+(`tests/cli/passthrough-q0-zeroing-is-not-a-variadic-setup.json`). A register a declared parameter occupies (custom storage) is never return-only.
 
 The argument is as wide as the callee's body reads it — the narrowest of the
 trial, the stated parameter and the widest body read starting at `R` — so a
@@ -8465,7 +8465,7 @@ functions, most of them by inventing arguments. Each call site gets a
   constant the function stored there (`unlace_passthrough::ends_rescued_run`,
   recorded on the trial by `check_input_trial_use`): with every argument
   register in front of it forwarded, it is a frame local in the
-  outgoing-argument area, not an argument the forwarded registers lead up to.
+  outgoing-argument area, not an argument the forwarded registers lead up to. The successor whose straight run of blocks leads to the call is the call's own path and is not searched.
   mirai's `main` stores its function pointers there before
   `xprintf("DEBUG MODE YO\n")` and printed eleven arguments and five
   parameters; where the reload after the call is not yet linked to the slot
@@ -11221,7 +11221,8 @@ of an input does (`scale_err`: `oflow`'s `r0` on one exit, the function's own
 `r0` beside the `s0` it converts on the other, printed `return a1`). A trial
 the function's own value in another storage class competes with is yielded
 to it (`callresultuse.rs (yield_to_own_value)`, `passthrough`'s
-`returns_own_value`).
+`returns_own_value`); the planted trial is settled first, so the yield has the
+last word on it.
 
 The RETURN keeps upstream's strict reading under `on`: `bl g; cbz x0,L; ...;
 L: ret` is `long h(long a) { long r = g(a); if (r) *p = 1; return r; }` and

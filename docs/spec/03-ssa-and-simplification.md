@@ -810,7 +810,7 @@ keeps its two-register `RBX:RAX` result. Fixtures built by gcc at `-O2` show
 the clause at work beyond GH-1497: the `persistcalls` and `prunedssa`
 `churn` functions keep their accumulator in `RDX` across every call to a
 `sink` that writes only `RAX`, and printed it as hundreds of locals nothing
-assigns until the read across the call kept it.
+assigns until the read across the call kept it. A following call's inputs (its target through the register) are read before that call ends the path.
 
 **The return register is a different question.** That positive finding — a write
 to a register the model marks `<unaffected>` — is the signature of a hand-rolled

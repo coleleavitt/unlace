@@ -535,7 +535,7 @@ refusal 12 times with its own first parameter as the target, and still prints
 dereferences the same kind of argument at offset 0, prints
 `void sub_3000(unsigned long *a0)`. (With `libctypes` at its default the same
 parameter is already named `FILE *` from the callee tables, which is why that
-pair witnesses the *engine* behaviour rather than the shipped default.)
+pair witnesses the *engine* behaviour rather than the shipped default.) Beside a scaled index, an INT_ADD constant is looked through only as a field offset smaller than the element size; a global's address there is the base.
 
 With `option ptrfromlocal on` (default off), the same seed fold offers the `ptrfromuse`
 walk (`unlace_ptrfromuse::pointer_from_local_use`) to a pointer-width value a `CALL`, `CALLIND` or
@@ -899,7 +899,7 @@ value a `CALL` returns when the callee left the pointee open (a `void *` or an
 unlocked output — an allocator), provided no phi joins it with anything but a
 copy of itself or a null; a global the image names nothing at, decided once per
 pass from every Varnode of the function that holds its storage; and a constant
-address inside a section of program data that is the base of an indexed access.
+address inside a section of program data that is the base of an indexed access. A function's redo that no longer reports an object re-decides that object's settled sign without it.
 A global counts as unnamed when no symbol covers it or the one that starts there
 carries no type (an ELF symtab entry), so an unstripped image's `table` is decided
 the same way a stripped image's `dat_4088` is.
@@ -4392,7 +4392,7 @@ argument register pair under `armpairparam` (`armpairparam.rs
 double-precision pieces; `RuleDoubleIn` then folds the arithmetic or compare,
 and `ActionInputPrototype` reports one 8-byte parameter. The rule does nothing
 when the function's prototype is locked, since the declaration already decides
-the inputs. `off` keeps the two parameters.
+the inputs. `off` keeps the two parameters. The equality trigger joins only through an INT_OR compared with zero, the write guard also counts a written varnode that starts below the pair and overlaps it, and a word an earlier join of an overlapping pair consumed is not joined again.
 
 **Pairing input words a split compare links.** A compiler that splits a 64-bit
 compare across branches (MSVC's `cmp hi; jl; jg; cmp lo; jb`, the shape
@@ -4475,7 +4475,7 @@ tile a contiguous region with one repeated fill byte, with **at least 2 COPYs
 and a 16-byte minimum footprint** — the guard that keeps a lone string NUL
 terminator from being claimed as a memset (the Stack-string ablation in
 DIV-2). Rewrite: one `builtin_memset(dest, value, count)` CALLOTHER; teardown
-shares the string path's COPY removal. Off restores the per-element stores.
+shares the string path's COPY removal. Off restores the per-element stores. The collection window starts 16 bytes below the string, and a constant COPY that starts below it and reaches into it refuses the sequence.
 
 The live rule uses `StringSequence` for collection and replacement. The legacy
 `MemsetSequence` detection model does not collect IR through its direct
@@ -4660,7 +4660,7 @@ from `TypeBitField` in `dtype.rs`): `RuleBitFieldStore`/`RuleBitFieldOut`
 trace backward from a store (or mapped write) through the OR/AND/SHIFT web and
 re-express it as explicit `INSERT` ops per field
 (`crates/unlace-bandb-core/src/p5_types/bitfield/insert.rs
-(BitFieldInsertTransform)`); a constant written as an INT_AND/INT_OR mask pair (`(V & clear) | set` or `(V | set) & clear`) is one such insert when the two constants determine every bit of the field, and its value is the INT_OR constant (`bitfield/insert.rs (masked_constant)`); `RuleBitFieldLoad`/`RuleBitFieldIn` trace forward
+(BitFieldInsertTransform)`); a constant written as an INT_AND/INT_OR mask pair (`(V & clear) | set` or `(V | set) & clear`) is one such insert when the two constants determine every bit of the field, and its value is the INT_OR constant, cleared by the INT_AND one where the OR sits under the AND (`bitfield/insert.rs (masked_constant)`); `RuleBitFieldLoad`/`RuleBitFieldIn` trace forward
 from a load and re-express the extractions as sign/zero `PULL` ops
 (`bitfield/pull.rs (BitFieldPullTransform)`); `RulePullAbsorb`/
 `RuleInsertAbsorb` (`bitfield/absorb.rs`) then consolidate a shared byte
@@ -4775,7 +4775,7 @@ integer (a denormal float against the integer one). Each witness is filed in a
 run ledger (`VOTE_RECORDS`, one per thread, in `typevote.rs`) with the function, the
 high variable and the reading chosen. `UNLACE_TYPEVOTE_TRACE=1` prints each one. The ledger changes no
 output. Explaining a choice made by another pass (an MBA candidate or a type
-pass), and writing the ledger into the printed output, are not yet done.
+pass), and writing the ledger into the printed output, are not yet done. The ledger keeps the last vote on each variable for the 64 most recently typed functions.
 
 ### Signedness shadow solve (`typeshadow.rs`, measure only)
 

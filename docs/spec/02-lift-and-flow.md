@@ -4006,7 +4006,7 @@ warning. A declared extent (`--define-function S-E`) still wins. Under `functail
 the function's own fall-through, so the extent runs to the end of that tail. The cut
 holds only inside the function; `noreturnfde` (chapter 01, §1.7) carries the same
 extent to its callers, concluding the function no-return when every path through
-the extent ends that way.
+the extent ends that way. Whether a record is `.pdata` is the loaded image's format (an `MZ`/`PE` signature), not its language's compiler spec, which a fallback can leave without `windows`.
 
 ### String-hash switch tables
 

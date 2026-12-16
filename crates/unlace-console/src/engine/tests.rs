@@ -343,6 +343,9 @@ fn the_save_state_registry_knows_the_symbol_database_elements() {
             "mapsym",
             unlace_decomp::remote_provider::ELEM_MAPSYM.get_id(),
         ),
+        ("typegrp", unlace_decomp::dtype::ELEM_TYPEGRP.get_id()),
+        ("typeref", unlace_decomp::dtype::ELEM_TYPEREF.get_id()),
+        ("def", unlace_decomp::dtype::ELEM_DEF.get_id()),
     ] {
         assert_eq!(registry.find_element(name, 0), id, "<{name}>");
     }

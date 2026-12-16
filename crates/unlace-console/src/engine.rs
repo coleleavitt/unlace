@@ -4926,6 +4926,7 @@ pub(crate) fn build_registry() -> IdRegistry {
     register_sleigh_arch_ids(&mut registry);
     register_loadimage_xml_ids(&mut registry);
     register_option_elements(&mut registry);
+    unlace_decomp::dtype::register_type_wire_ids(&mut registry);
     unlace_decomp::unlace_savedb::register_ids(&mut registry);
     registry
 }

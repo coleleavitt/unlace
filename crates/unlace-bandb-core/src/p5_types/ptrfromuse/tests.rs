@@ -121,4 +121,9 @@ fn only_a_field_offset_inside_one_element_is_looked_through() {
     let table = fd.new_constant(8, 0x60_1040);
     let global = emit(&mut fd, OpCode::CPUI_INT_ADD, scaled, table);
     assert!(!is_scaled_index(&fd, global));
+    let back = fd.new_constant(8, 8u64.wrapping_neg());
+    let stepped = emit(&mut fd, OpCode::CPUI_INT_MULT, i, back);
+    let table = fd.new_constant(8, 0x60_1040);
+    let global = emit(&mut fd, OpCode::CPUI_INT_ADD, stepped, table);
+    assert!(!is_scaled_index(&fd, global), "x * -8 has no element size");
 }

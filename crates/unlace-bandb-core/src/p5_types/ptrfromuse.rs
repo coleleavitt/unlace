@@ -406,18 +406,26 @@ fn is_scaled_index(data: &Funcdata, vn: VarnodeId) -> bool {
     scaled_index_at(data, vn, true)
 }
 
-/// The element size of a scaled index `INT_MULT(x, #k)` / `INT_LEFT(x, #c)`.
+/// The element size of a scaled index `INT_MULT(x, #k)` / `INT_LEFT(x, #c)`. A
+/// multiplier is read at its own width as signed: `x * -8` steps backwards and
+/// has no element size.
 fn scale_of(data: &Funcdata, vn: VarnodeId) -> Option<u64> {
     let def = data.obank().get(data.vbank().get(vn)?.get_def()?)?;
-    let const_at = |slot: int4| {
+    let signed_at = |slot: int4| {
         def.get_in(slot)
             .and_then(|c| data.vbank().get(c))
             .filter(|c| c.is_constant())
-            .map(|c| c.get_offset())
+            .map(|c| {
+                let bits = 64 - 8 * c.get_size().clamp(1, 8) as u32;
+                ((c.get_offset() << bits) as i64) >> bits
+            })
     };
     match def.code() {
-        OpCode::CPUI_INT_MULT => const_at(1).or_else(|| const_at(0)).filter(|&k| k > 1),
-        OpCode::CPUI_INT_LEFT => const_at(1).filter(|&c| c > 0 && c < 64).map(|c| 1u64 << c),
+        OpCode::CPUI_INT_MULT => signed_at(1)
+            .or_else(|| signed_at(0))
+            .filter(|&k| k > 1)
+            .map(|k| k as u64),
+        OpCode::CPUI_INT_LEFT => signed_at(1).filter(|&c| c > 0 && c < 64).map(|c| 1u64 << c),
         _ => None,
     }
 }

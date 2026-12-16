@@ -20,14 +20,22 @@ fn masks_at_the_i64_extremes() {
 
 #[test]
 fn only_a_realignment_within_the_stack_alignment_is_dropped() {
-    assert!(realigns_nothing(-16, 15));
-    assert!(realigns_nothing(-8, 7));
-    assert!(!realigns_nothing(-32, 31), "an over-aligned buffer moves");
-    assert!(!realigns_nothing(-64, 63));
+    assert!(realigns_nothing(-16, 15, 16));
+    assert!(realigns_nothing(-8, 7, 16));
     assert!(
-        !realigns_nothing(-16, 16),
+        !realigns_nothing(-32, 31, 16),
+        "an over-aligned buffer moves"
+    );
+    assert!(!realigns_nothing(-64, 63, 16));
+    assert!(
+        !realigns_nothing(-16, 16, 16),
         "an addend of the full alignment moves"
     );
-    assert!(!realigns_nothing(-16, 0x3f));
-    assert!(!realigns_nothing(-12, 3));
+    assert!(!realigns_nothing(-16, 0x3f, 16));
+    assert!(!realigns_nothing(-12, 3, 16));
+    assert!(
+        !realigns_nothing(-16, 15, 4),
+        "a 32-bit stack is only 4-aligned"
+    );
+    assert!(realigns_nothing(-4, 3, 4));
 }

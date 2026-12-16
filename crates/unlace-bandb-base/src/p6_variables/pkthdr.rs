@@ -393,6 +393,10 @@ mod tests {
         assert_eq!(transport_offset(Some(0x45)), Some(20));
         assert_eq!(transport_offset(Some(0x46)), Some(24));
         assert_eq!(transport_offset(None), Some(20));
-        assert_eq!(transport_offset(Some(0x00)), Some(20), "a zeroed header byte");
+        assert_eq!(
+            transport_offset(Some(0x00)),
+            Some(20),
+            "a zeroed header byte"
+        );
     }
 }

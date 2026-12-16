@@ -631,7 +631,7 @@ mod tests {
 
     #[test]
     fn compact_dex_files_may_not_copy_the_shared_tail_without_bound() {
-        let mut cdex = vec![0u8; 0x70];
+        let mut cdex = [0u8; 0x70];
         cdex[..8].copy_from_slice(b"cdex001\0");
         cdex[0x20..0x24].copy_from_slice(&0x70u32.to_le_bytes());
         let section = cdex.repeat(3);

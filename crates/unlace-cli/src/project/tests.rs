@@ -97,12 +97,44 @@ fn stored_rows_render_as_the_batch_engine_prints() {
             text: None,
             failure: Some("budget".into()),
         },
+        unlace_project::DecompiledFunction {
+            address: 0x30,
+            byte_address: 0x30,
+            name: "empty".into(),
+            aliases: vec![],
+            size: 1,
+            text: None,
+            failure: None,
+        },
     ];
     assert_eq!(
         render_stored_c(&rows),
         "// Function: ok @ 0x10\nint ok(void) { return 1; }\n\n\
-         // Function: bad @ 0x20  (error: budget)\n\n"
+         // Function: bad @ 0x20  (error: budget)\n\n\
+         // Function: empty @ 0x30  (error: no output)\n\n"
     );
+}
+
+/// `--assert @FILE` reads the whole rest of the value as the path, spaces included, and
+/// the cache key must hash that same file.
+#[test]
+fn an_assert_file_with_a_space_in_its_path_is_hashed() {
+    use sha2::{Digest, Sha256};
+    let dir = std::env::temp_dir().join(format!("unlace hash spaced {}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("my directives.txt");
+    let value = format!("@{}", file.display());
+    let digest = || {
+        let mut h = Sha256::new();
+        hash_assert_files(&mut h, &value);
+        h.finalize()
+    };
+    std::fs::write(&file, "name main::v1 a\n").unwrap();
+    let before = digest();
+    std::fs::write(&file, "name main::v1 b\n").unwrap();
+    let after = digest();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_ne!(before, after);
 }
 
 #[test]

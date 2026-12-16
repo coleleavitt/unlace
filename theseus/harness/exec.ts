@@ -142,9 +142,19 @@ async function declaredByPrelude(): Promise<Set<string>> {
   return preludeNames;
 }
 
+/**
+ * Declarations for the names the code uses by address. A function the code itself defines
+ * is declared with its own signature (the line after its `// Function:` header, before the
+ * `{` of its body), so a later definition cannot conflict; any other callee is `extern long`.
+ */
 export function declarations(code: string): string {
   const out: string[] = [];
-  for (const f of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) out.push(`extern long ${f}();`);
+  const defined = new Set<string>();
+  for (const m of code.matchAll(/^\/\/ Function: (\S+) @ \S+\n([^\n{]+)\n\{/gm)) {
+    defined.add(m[1]);
+    out.push(`${m[2].trim()};`);
+  }
+  for (const f of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) if (!defined.has(f)) out.push(`extern long ${f}();`);
   for (const g of new Set(code.match(/\b(?:dat|s)_[0-9a-f]{4,}\b/g) ?? [])) out.push(`extern unsigned char ${g}[];`);
   return out.join("\n") + "\n";
 }

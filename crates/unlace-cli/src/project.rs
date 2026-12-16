@@ -410,16 +410,20 @@ pub(crate) fn hash_named_files(hasher: &mut sha2::Sha256, directive: &str) {
     }
 }
 
-/// Feed `hasher` every file one `--assert` value reads: its `@FILE` and, inside that file,
-/// each line's `bytes <addr> @FILE` overlay.
+/// Feed `hasher` every file one `--assert` value reads: its `@FILE` (the whole rest of the
+/// value, as the parser reads it, spaces included) and, inside that file, each line's
+/// `bytes <addr> @FILE` overlay.
 pub(crate) fn hash_assert_files(hasher: &mut sha2::Sha256, value: &str) {
-    hash_named_files(hasher, value);
-    if let Some(path) = value.strip_prefix('@')
-        && let Ok(text) = std::fs::read_to_string(path)
-    {
-        for line in text.lines() {
-            hash_named_files(hasher, line);
-        }
+    use sha2::Digest;
+    let Some(path) = value.strip_prefix('@') else {
+        hash_named_files(hasher, value);
+        return;
+    };
+    let text = std::fs::read(path).unwrap_or_default();
+    hasher.update(&text);
+    hasher.update([0]);
+    for line in String::from_utf8_lossy(&text).lines() {
+        hash_named_files(hasher, line);
     }
 }
 

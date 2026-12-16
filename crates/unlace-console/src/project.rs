@@ -1576,7 +1576,7 @@ pub fn render_c(funcs: &[FuncResult]) -> String {
 
 /// One function in the `// Function:` layout [`render_c`] prints, shared with the C a
 /// project file's stored rows export as: the header and its code, or the header
-/// carrying the failure; nothing when there is neither. The name and the failure come
+/// carrying the failure (`no output` when there is neither). The name and the failure come
 /// from the binary and the engine, so control characters in them are escaped and
 /// cannot end the `//` comment.
 pub fn write_c_function(
@@ -1593,13 +1593,12 @@ pub fn write_c_function(
             out.push_str(code);
             out.push_str("\n\n");
         }
-        (None, Some(err)) => {
+        (None, error) => {
             out.push_str(&format!(
                 "// Function: {name} @ 0x{address:x}  (error: {})\n\n",
-                comment_safe(err)
+                comment_safe(error.unwrap_or("no output"))
             ));
         }
-        (None, None) => {}
     }
 }
 

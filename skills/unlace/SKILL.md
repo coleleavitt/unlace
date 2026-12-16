@@ -6,7 +6,9 @@ description: Use the unlace CLI to recover searchable C and assembly, trace prog
 # unlace for reversing binaries
 
 unlace provides fast, flexible, source-like decompilation through a CLI on PATH, not an
-MCP server. It needs no connection and saves no analysis state between invocations.
+MCP server. It needs no connection. One-shot commands (`decompile`, `functions`) save no
+analysis state between invocations; `project analyze` keeps its results in a project file
+beside the binary and reuses them on the next run.
 In a checkout, the built CLI is `target/release/unlace`.
 
 Decompile once for the chosen scope, then reuse the output with `rg`, file reads, and

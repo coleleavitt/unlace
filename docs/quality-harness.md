@@ -182,7 +182,7 @@ parameter, no source body) is absent from that card, never 0.
 | `gotos`, `gotos_excess` | lower | gotos in the C; gotos beyond those in the source |
 | `unstructured_gotos`, `warnings`, `casts`, `undefined_vars`, `lines` | | source-free signals, straight from the record |
 | `txt_flag_vars`, `txt_empty_blocks`, `txt_dead_stores`, `txt_leaked_temps`, `txt_register_carriers`, `txt_raw_stack_accesses` | lower | text counters on the printed C (`scripts/quality/textmetrics.py`), ported from the archived master's `OutputMetrics`. They read only the printed text, so they score any binary and survive a pipeline redesign. |
-| `recompiles` | higher | `--project` only: the function's definition in `decomp_all`'s whole-binary C has no `clang -fsyntax-only` error |
+| `recompiles` | higher | `--project` only, and only when `clang` is on PATH (absent otherwise): the function's definition in `decomp_all`'s whole-binary C has no `clang -fsyntax-only` error |
 
 **The CFG metric.** `scripts/quality/cfg.py` builds a structure-only CFG from C text,
 and it reads both sides: the original body (cut out at `decl_line`) and unlace's

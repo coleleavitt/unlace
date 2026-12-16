@@ -43,11 +43,11 @@ fn block_layout(tctx: &TypeCtx) -> Option<Rc<Datatype>> {
         TypeField::new(0, 0, "isa".to_string(), Rc::clone(&voidp)),
         TypeField::new(ps, ps, "flags".to_string(), Rc::clone(&int)),
         TypeField::new(ps + 4, ps + 4, "reserved".to_string(), int),
-        TypeField::new(2 * ps, 2 * ps, "invoke".to_string(), Rc::clone(&voidp)),
-        TypeField::new(3 * ps, 3 * ps, "descriptor".to_string(), voidp),
+        TypeField::new(ps + 8, ps + 8, "invoke".to_string(), Rc::clone(&voidp)),
+        TypeField::new(2 * ps + 8, 2 * ps + 8, "descriptor".to_string(), voidp),
     ];
     types
-        .set_fields_struct_raw(&shell, fields, Vec::new(), 4 * ps, ps, 0)
+        .set_fields_struct_raw(&shell, fields, Vec::new(), 3 * ps + 8, ps, 0)
         .ok()
 }
 
@@ -79,6 +79,8 @@ struct Site {
     /// The pc of the isa store, the pc of the last `ret` before it.
     pc: u64,
     last_ret: u64,
+    /// Which function scan built it (see [`Scan::epoch`]).
+    epoch: u32,
     /// The literal's frame offset (from `sp`), and how far `sp` was below the
     /// entry `sp` there, so `frame - depth` is the stack-space offset.
     frame: u64,
@@ -93,6 +95,9 @@ struct Site {
 /// flags, size` and the value.
 #[derive(Clone, Debug, PartialEq)]
 struct ByrefCell {
+    /// Which function scan found it: a frame offset names a slot of one
+    /// function only.
+    epoch: u32,
     frame: u64,
     depth: u64,
     flags: u32,
@@ -117,6 +122,8 @@ struct Scan<'a> {
     /// How far `sp` is below the entry `sp`.
     depth: u64,
     last_ret: u64,
+    /// How many functions [`Scan::flush`] has ended.
+    epoch: u32,
     /// The pointer-sized word at an address of the image (literal pools).
     read_ptr: &'a dyn Fn(u64) -> Option<u64>,
     isa_slots: &'a [u64],
@@ -133,6 +140,7 @@ impl<'a> Scan<'a> {
             cells: Vec::new(),
             depth: 0,
             last_ret: 0,
+            epoch: 0,
             read_ptr,
             isa_slots,
         }
@@ -180,6 +188,7 @@ impl<'a> Scan<'a> {
                 24
             };
             cells.push(ByrefCell {
+                epoch: self.epoch,
                 frame,
                 depth,
                 flags,
@@ -187,6 +196,7 @@ impl<'a> Scan<'a> {
                 value: at(value_at).copied(),
             });
         }
+        self.epoch = self.epoch.wrapping_add(1);
         self.cells.clear();
         self.stores.clear();
         self.regs = [None; 32];
@@ -248,6 +258,7 @@ impl<'a> Scan<'a> {
                 self.pending.push(Site {
                     pc,
                     last_ret: self.last_ret,
+                    epoch: self.epoch,
                     frame: off,
                     depth: self.depth,
                     invoke: 0,
@@ -491,6 +502,7 @@ fn descriptor_signature(img: &MachoImage, desc: u64) -> Option<(String, bool)> {
 /// A capture's type: what the copy helper says it is, else what the store
 /// that filled it was.
 fn capture_type(
+    site: &Site,
     store: &Store,
     kind: Option<u32>,
     cells: &[ByrefCell],
@@ -509,7 +521,11 @@ fn capture_type(
             .types
             .get_type_pointer(tctx.ptr_size, Rc::clone(layout), tctx.word_size)
             .ok(),
-        (Some(8), Some(Held::Stack(frame))) => byref(cells.iter().find(|c| c.frame == frame)),
+        (Some(8), Some(Held::Stack(frame))) => byref(
+            cells
+                .iter()
+                .find(|c| c.epoch == site.epoch && c.frame == frame),
+        ),
         (Some(8), _) => byref(None),
         (_, Some(Held::Stack(_))) | (_, Some(Held::Addr(_))) => decode_ivar_type("^v", tctx),
         _ => decode_ivar_type(
@@ -621,7 +637,7 @@ fn captured_layout(
     else {
         return Rc::clone(layout);
     };
-    if size <= 4 * ps || size > 1 << 16 {
+    if size <= 3 * ps + 8 || size > 1 << 16 {
         return Rc::clone(layout);
     }
     let name = format!("Block_layout_{:x}", site.invoke);
@@ -630,7 +646,7 @@ fn captured_layout(
         return t;
     }
     let mut fields = vec![TypeField::new(0, 0, "block".to_string(), Rc::clone(layout))];
-    let mut end = 4 * ps;
+    let mut end = 3 * ps + 8;
     for (k, store) in site.captures.iter().enumerate() {
         let off = store.off.wrapping_sub(site.frame) as i32;
         if off < end || off + store.width as i32 > size {
@@ -640,7 +656,7 @@ fn captured_layout(
             .iter()
             .find(|(o, _)| *o as i32 == off)
             .map(|(_, k)| *k);
-        let Some(ty) = capture_type(store, kind, cells, tctx, layout) else {
+        let Some(ty) = capture_type(site, store, kind, cells, tctx, layout) else {
             continue;
         };
         fields.push(TypeField::new(off, off, format!("capture_{k}"), ty));
@@ -702,7 +718,7 @@ pub fn emit(img: &MachoImage, file: &object::File, tctx: &TypeCtx, out: &mut Ana
             {
                 continue;
             }
-            let Some(invoke) = img.rebase_ptr(va + 2 * ps) else {
+            let Some(invoke) = img.rebase_ptr(va + ps + 8) else {
                 continue;
             };
             let Some(layout) = layout.get_or_insert_with(|| block_layout(tctx)).as_ref() else {
@@ -724,7 +740,7 @@ pub fn emit(img: &MachoImage, file: &object::File, tctx: &TypeCtx, out: &mut Ana
                 name: label.clone(),
                 by_signature: false,
             });
-            let Some(desc) = img.rebase_ptr(va + 3 * ps) else {
+            let Some(desc) = img.rebase_ptr(va + 2 * ps + 8) else {
                 continue;
             };
             let Some((sig, _)) = descriptor_signature(img, desc) else {

@@ -230,6 +230,17 @@ fn record_layout(
             let digits = p.pos;
             p.skip_frame_offset();
             let width: i32 = members[digits..p.pos].parse().ok().filter(|w| *w <= 64)?;
+            if width == 0 {
+                // A zero-width bit-field closes the run; the next starts in
+                // the next unit.
+                if bits > 0 {
+                    rec.bit_run(bits, tctx)?;
+                    bits = 0;
+                }
+                let unit = 4.min(tctx.ptr_size).max(1);
+                rec.end = rec.end.checked_add(unit - 1)? / unit * unit;
+                continue;
+            }
             bits = bits.checked_add(width)?;
             continue;
         }

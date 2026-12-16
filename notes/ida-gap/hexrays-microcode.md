@@ -6,7 +6,7 @@ allocation, call-argument recovery, type derivation at microcode level. The name
 `notes/ida-hexrays-rules.md` and the module-level gaps in `notes/ida-gaps.md`;
 they are not repeated here, only referenced.
 
-Deepened by [hexrays-microcode-deep.md](hexrays-microcode-deep.md) (2026-11-24): the optimizer strings, option keys and the rows the table above does not cover.
+Deepened by `git show 7e494df7f3:notes/ida-gap/hexrays-microcode-deep.md` (2026-11-24): the optimizer strings, option keys and the rows the table above does not cover.
 
 Method. IDA side: function names/addresses from `~/SiteResearch/ida-pro/hexx64.sqlite`
 (`select text from pseudocode where ea=...`) and the derived string index

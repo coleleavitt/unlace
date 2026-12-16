@@ -10,12 +10,7 @@ reads each instruction's per-pipe fixed bits and operand layout from the GNU
 binutils TILEPro opcode table (`opcodes/tilepro-opc.c`, passed on its command
 line) and emits SLEIGH patterns from them; the p-code for every mnemonic is
 written in the generator itself. No text of the GPL table is in this directory.
-Regenerate with:
-
-```
-python3 gen_tilepro_sleigh.py <binutils>/opcodes/tilepro-opc.c \
-    > specs/Ghidra/Processors/TILEPRO/data/languages/tilepro.slaspec
-```
+The file is now maintained by hand; the generator is `git show 7e494df7f3:tools/gen_tilepro_sleigh.py`.
 
 Language: `TILEPRO:LE:32:default` (Linux ABI: arguments in r0-r9 then the stack
 above an 8-byte caller frame area, result in r0 or r1:r0, return address in lr

@@ -117,7 +117,7 @@ DOS memory-model inference, `__vbaChkstk`/`__aFchkstk`, and the console/OS loade
 
 ## 5. Addendum: debuginfo and loader plugins (2026-11-24)
 
-Full ranked table and sources: [debuginfo-loaders.md](debuginfo-loaders.md). Loader rows here that are not in sections 2 and 3:
+Full ranked table and sources: `git show 7e494df7f3:notes/ida-gap/debuginfo-loaders.md`. Loader rows here that are not in sections 2 and 3:
 
 - **Mach-O ARM32 relocatable objects** (Thumb BR22, PAIR, SUBTRACTOR, ADDEND): missing. IDA macho `sub_1A920`, `sub_1B390`, `sub_1C760` (0x1A920, 0x1B390, 0x1C760). Only `ARM64_RELOC_BRANCH26` is applied (`crates/unlace-analysis/src/loader/reloc_apply.rs:427`).
 - **ECOFF** (MIPS): missing. IDA coff `sub_E4C0`, `sub_E6D0`, `sub_F470`. No ECOFF reader in `crates/`.

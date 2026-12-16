@@ -5355,8 +5355,8 @@ moves.
   way against `opaque`:
   across twenty-six whole binaries it turns 792 `field_0x<hex>` accesses into 28
   and 2,946 piece reads into 2,429, and moves the stack declaration count by 10
-  in 14,487. Four things that sweep is NOT evidence for are recorded there with
-  their counterexamples. The functional `PTRSUB(` form is **not** absent under
+  in 14,487. Four things that sweep is NOT evidence for, with their
+  counterexamples, follow. The functional `PTRSUB(` form is **not** absent under
   `glibc`: giving `FILE` a member at offset 0 makes a `PTRSUB(p,0)` matching where
   the fieldless shell let `RulePtrsubUndo` remove it, and the printer falls back
   to the functional spelling rather than `&p->_flags` — two sites in one libselinux

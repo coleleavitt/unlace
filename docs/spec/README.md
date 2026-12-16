@@ -44,7 +44,10 @@ chapter is anchored to the code that implements it.
    failure mode when it loses. No code recaps, no API documentation.
 5. **Numbers are read from the code at writing time** (rule counts, thresholds,
    budgets). Anything unverifiable is cut or marked `UNVERIFIED:` — and an
-   `UNVERIFIED:` marker must not survive to a commit.
+   `UNVERIFIED:` marker must not survive to a commit. Corpus sweep and census
+   figures quoted without a source came from per-feature records that are no longer
+   in the tree; read them from history with `git show 7e494df7f3:docs/features/<slug>/`
+   (or `docs/re-needs/<slug>.md` for an RE-loop need).
 6. **Link, don't duplicate.** Option metadata (defaults, tiers, symptoms, flip
    guidance) lives in the generated catalog (`docs/options.md`); the spec names an
    option exactly where its algorithm is described and links there.

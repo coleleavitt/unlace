@@ -3257,7 +3257,7 @@ emitted C then computes what the binary computes when it is compiled with
 finds it true for `v1 == LONG_MAX`). Nor does that walk check wide literals: clang
 `-O0` code that compares `ntohl(*p)` with `3000000000u` prints
 `int v1; // eax` beside `if (v1 != 3000000000)`, false for every `v1`.
-(above). The option is judged on its measured agreement rate against DWARF on
+`castsign` does not extend either trade to the highs it admits (above). The option is judged on its measured agreement rate against DWARF on
 unstripped binaries.
 
 **(unlace) paramrefdecl — an `&parameter` reference is the parameter.** Because

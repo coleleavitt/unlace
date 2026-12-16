@@ -52,12 +52,7 @@ def binary(name: str, env_var: str = None) -> Path:
 
 
 def unlace() -> Path:
-    """The ``unlace`` CLI: ``$UNLACE_BIN``, then ``$REPIPE_UNLACE``, else the release build."""
-    for var in ("UNLACE_BIN", "REPIPE_UNLACE"):
-        override = os.environ.get(var)
-        if override:
-            return Path(override)
-    return repo_root() / "target" / "release" / "unlace"
+    return binary("unlace", "UNLACE_BIN")
 
 
 def decomp_dbg() -> Path:

@@ -1,4 +1,4 @@
-# Generated from amdgcn_gfx11.slaspec by gen_amdgpu_gfx12.py (removed; see git history); edit the generator.
+# Generated from amdgcn_gfx11.slaspec by gen_amdgpu_gfx12.py (removed; see git history); now maintained by hand.
 # AMD RDNA 4 (gfx12) shader ISA, wave32: the GFX11 module re-encoded for gfx1200/gfx1201.
 # AMD RDNA3 (gfx11) shader ISA, wave32: the scalar (SOP1, SOP2, SOPK, SOPC, SOPP, SMEM) and vector
 # (VOP1, VOP2, VOPC, VOP3, VOPD, FLAT/GLOBAL/SCRATCH, MUBUF, DS) encodings. Derived from the GFX9

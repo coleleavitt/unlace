@@ -19,5 +19,5 @@ register-move source, which TeakLite II reassigned to `mma_mov`) is added. Over 
 the result agrees with the map on validity, length and mnemonic except for 510 words the map decodes
 only by ignoring reserved bits (aliases of canonical `rep`, `mov ..,icr`, `banke`, `lim`, `swap`,
 `min` encodings), which stay undecoded. Registers keep TeakLite II's names (`r7` for Oak's `rb`,
-`y0` for `y`, `p0h` for `p`). Regenerate with
-`python3 gen_oakdsp.py --unlace <unlace binary> --sleighpath specs`.
+`y0` for `y`, `p0h` for `p`). The three files are now maintained by hand; the generator is
+`git show 7e494df7f3:tools/gen_oakdsp.py`.

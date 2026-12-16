@@ -2435,8 +2435,8 @@ itself is unchanged, and with the option off it misorders the same reader on raw
 offsets: `*(uint4 *)((int8)a0 + 7)` also prints after `*(char *)&a0[2] = ...`.
 
 The rules were drawn from builds scored against DWARF
-(a held-out dedup score, which scores claimed fields with
-the layout score below and lists every set). The growth bounds come from
+(a held-out dedup score: each claimed field is scored against the DWARF layout of
+the record it lands in, per set). The growth bounds come from
 `fmt`, `ls`, `sort` and `du`. The pointer rule comes from 17 independently picked
 builds and was checked on 22 more. The table and integer rules come from 28
 builds a reviewer picked, mostly outside coreutils, and were checked on 26 chosen

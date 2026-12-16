@@ -6,6 +6,10 @@ from LLVM's AMDGPU back end as an encoder: every mnemonic in the spec was assemb
 of the encoding; AMD's published "Vega" Instruction Set Architecture reference describes
 the semantics. No LLVM or AMD text is copied. No prior SLEIGH for GCN or RDNA was found.
 
+The generators, probes and `regen_*.sh` scripts named below were removed; they are under `tools/`
+in commit 7e494df7f3 (`git show 7e494df7f3:tools/<name>`). The files they wrote are now maintained
+by hand.
+
 Language: `AMDGPU:LE:64:GFX9`, the GCN5 encodings of gfx900-gfx908 (Vega, MI50/MI60); CDNA 2 and 3 have
 their own languages (below).
 
@@ -42,8 +46,8 @@ exp/log and the pack/pknorm conversions. `amdgpu_cdna_probe.py vop3` (removed; s
 op_sel picks for the opcodes LLVM prints op_sel for. A 16-bit result zeroes the high half, or for
 those opcodes writes the half op_sel picks. `amdgcn_gfx9_vop3p.sinc` (`gen_amdgpu_gfx11_vop3p.py --gfx9`)
 is VOP3P: the packed 16-bit operations, with op_sel and op_sel_hi picking each lane's half, and
-`v_mad_mix*` as a user-op. `regen_amdgpu_gfx9.sh` (removed; see git history) regenerates both; then rerun
-`regen_amdgpu_cdna.sh` (removed; see git history). Of the 906 VOP3 probe encodings for gfx900, 894 now decode with LLVM's mnemonic
+`v_mad_mix*` as a user-op. `regen_amdgpu_gfx9.sh` regenerated both, followed by
+`regen_amdgpu_cdna.sh`. Of the 906 VOP3 probe encodings for gfx900, 894 now decode with LLVM's mnemonic
 (374 with the same text). The rest are the VINTRP `v_interp_*` forms and `v_mqsad_u32_u8`.
 
 `amdgcn_gfx9_dpp.sinc` (`gen_amdgpu_gfx9_dpp.py` (removed; see git history)) clones every VOP1, VOP2 and VOPC constructor
@@ -85,7 +89,7 @@ spec lacks. Tests: `crates/unlace-cli/tests/amdgpu_raw.rs`.
 ## CDNA: `AMDGPU:LE:64:GFX90A` and `AMDGPU:LE:64:GFX942`
 
 `amdgcn_gfx90a.slaspec` (CDNA 2, MI200) and `amdgcn_gfx942.slaspec` (CDNA 3, gfx940-gfx942, MI300) are
-generated from the GFX9 spec by `gen_amdgpu_cdna.py` (removed; see git history). `regen_amdgpu_cdna.sh` reruns the
+generated from the GFX9 spec by `gen_amdgpu_cdna.py` (removed; see git history). `regen_amdgpu_cdna.sh` reran the
 probes and the generator with LLVM 22 on PATH. `amdgpu_cdna_probe.py map` lists, for every opcode of
 the GFX9 formats, LLVM's gfx900 and CDNA mnemonic. Each GFX9 constructor is kept, moved to the opcode
 its name has on the target (`v_mul_legacy_f32` becomes the VOP3-only opcode 673, since CDNA gives VOP2
@@ -194,9 +198,9 @@ true16), and the generators write the p-code:
   operation is a user-op on the resource, the sampler and the first address; the data passes
   through the `mimg_data` register.
 
-Rerun a generator after changing it, and the probe and the valu generator after adding VOP3
-constructors to the base spec (the probe skips opcodes the base already decodes unless LLVM
-prints a half for them); then rerun `gen_amdgpu_wave64.py`.
+The probe skipped opcodes the base spec already decodes unless LLVM prints a half for them, so
+VOP3 constructors added to the base spec by hand need their generated counterparts edited too,
+and so do the wave64 specs.
 
 Oracle: the probe encodings against `llvm-objdump`. Of the 436 valid VOP3 encodings (destination
 field 0x7e, which `v_cmpx` requires), all but `v_mqsad_u32_u8` print the same mnemonic (when
@@ -217,9 +221,8 @@ output modifiers, and NSA forms of the BVH queries.
 ## RDNA 4: `AMDGPU:LE:64:GFX12` and `AMDGPU:LE:64:GFX12-W64`
 
 `amdgcn_gfx12.slaspec` (gfx1200/gfx1201) is generated from the GFX11 spec by
-`gen_amdgpu_gfx12.py` (removed; see git history); `regen_amdgpu_gfx12.sh` (removed; see git history) reruns the whole chain (the probes, the
-generators and the wave64 spec) with LLVM 22 on PATH. Edit the GFX11 spec or a generator, never the
-output. `amdgpu_gfx12_probe.py map` (removed; see git history) lists, for every opcode of the formats GFX12 keeps (SOP1,
+`gen_amdgpu_gfx12.py` (removed; see git history); `regen_amdgpu_gfx12.sh` (removed; see git history) reran the whole chain (the probes, the
+generators and the wave64 spec) with LLVM 22 on PATH. `amdgpu_gfx12_probe.py map` (removed; see git history) lists, for every opcode of the formats GFX12 keeps (SOP1,
 SOP2, SOPC, SOPK, SOPP, VOP1, VOP2, VOPC, VOP3, VOP3P, the VOPD halves, DS), LLVM's GFX11 and GFX12
 mnemonics. Each GFX11 constructor is kept, renamed (`s_add_co_u32`, `v_mad_co_u64_u32`,
 `s_wait_alu`, `v_dual_max_num_f32`), moved to the opcode of its GFX12 name (`v_max_f32` becomes
@@ -258,7 +261,8 @@ Gaps: the d16 format buffer accesses, `global_load/store_block`, `*_addtid_b32`,
 RDNA runs either wave size; the wave size of a kernel is in its kernel descriptor, not in the
 ELF header, so wave64 code (`clang -mwavefrontsize64`, and much compute code) picks these
 languages explicitly. `amdgcn_gfx10_w64.slaspec`, `amdgcn_gfx11_w64.slaspec` and `amdgcn_gfx12_w64.slaspec` are generated
-from the wave32 specs by `gen_amdgpu_wave64.py` (removed; see git history); edit the wave32 spec and regenerate. The
+from the wave32 specs by `gen_amdgpu_wave64.py` (removed; see git history); a change to a wave32 spec now needs the same change made by hand
+in its wave64 twin. The
 encodings are identical; the generator widens every lane mask: VCC and EXEC are SGPR pairs
 (VOPC e32 and the e32 carry and `v_cndmask` forms write or read `vcc`, `v_cmpx` writes `exec`),
 the VOPC e64 and VOP3b carry-out destinations and the `v_cndmask_b32_e64`/`v_*_co_ci_u32_e64`

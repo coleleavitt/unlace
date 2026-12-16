@@ -1370,7 +1370,8 @@ recovered parameters are exactly the two arguments a drop would leave behind, th
 accounting above is satisfied, and the third argument is deleted although the
 program reads it. `rdx` is unwritten at the `jmp` in the first and at the `call`
 in the second, and that is what declines them — in the second only because the
-call's target is asked and cannot answer. The programs are
+call's target is asked and cannot answer. The programs (at
+`git show 7e494df7f3:docs/features/argclobber/`) are
 `ce-forward-thunk-2param.c` and `ce-import-forward.c`
 (with `ce-forward-thunk-2frame.c` putting an ordinary direct call in front of the
 first), and `tests/cli/argclobber-keeps-an-argument-a-thunk-forwards.json` and

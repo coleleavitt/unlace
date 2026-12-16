@@ -3,8 +3,10 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
+from scripts import paths
 from scripts.clitests import probe, run
 
 
@@ -38,9 +40,23 @@ class ClitestsRunnerTests(unittest.TestCase):
                     ok, why = run.vendorable(json.load(fh))
                 self.assertTrue(ok, why)
 
-    def test_theseus_entry_point_forwards_to_the_runner(self):
+    def test_theseus_binary_wins_over_ambient_unlace_bin(self):
         from scripts.repipe import clitests
-        self.assertIs(clitests.main, run.main)
+        seen = {}
+        env = {"UNLACE_BIN": "/ambient/unlace", "REPIPE_UNLACE": "/theseus/unlace"}
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(clitests, "main", lambda argv: seen.setdefault("bin", paths.unlace())):
+            clitests.forward([])
+        self.assertEqual(seen["bin"], Path("/theseus/unlace"))
+
+    def test_relative_unlace_bin_is_resolved(self):
+        with mock.patch.dict(os.environ, {"UNLACE_BIN": "target/x/unlace"}):
+            self.assertTrue(paths.unlace().is_absolute())
+
+    def test_no_matching_case_fails(self):
+        self.assertEqual(run.main(["--name", "no-such-case"]), 1)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(run.main(["--dir", d]), 1)
 
 
 if __name__ == "__main__":

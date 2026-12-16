@@ -5,7 +5,8 @@ IDA side: the decompiled modules and SQL exports in `~/SiteResearch/ida-pro`
 (`sqlite/apple__{objc,macho,dsc,dscu,kcu,swift}.sqlite`, `objc_plugin/all/`, `macho/all/`); every mechanism
 is described in my own words, with the module's own progress/diagnostic strings as anchors.
 unlace side: main at f7e6edec8e (`unlace catalog --json`, `crates/unlace-analysis/src`). The Swift decompile
-gaps measured on Perplexity were surveyed separately and are not repeated here. Research only, no code.
+gaps measured on Perplexity are in `git show 7e494df7f3:notes/ida-apple-mechanisms.md` and are not
+repeated here. Research only, no code.
 
 Status: **done** = unlace does it (option named); **partial**; **missing**; **n/a** = out of scope for a
 static decompiler (debugger, UI, decryption keys).
@@ -47,7 +48,7 @@ static decompiler (debugger, UI, decryption keys).
 | 31 | Kext symbols imported from a matching symbolicated kernel / linked collection ("importing symbols from") (kcu) | linked-collection pointers resolved by `kernelcache-boot`; no KDK symbol import | partial |
 | 32 | DriverKit `__osclassinfo`, IORPC dispatch (no IDA equivalent found) | `osclassinfo`, `dextrpc` | ahead |
 | 33 | Swift: calling convention, value witnesses, metadata, strings, ARC `_xN` entry points (swift) | `swiftmetadata` family | partial |
-| 34 | `__swiftcall` for every function that calls a Swift runtime entry point (closures, partial-apply forwarders) (swift; mechanisms row 1) | `swiftcall.rs` binds only functions placed in a type or named by a symbol | missing |
+| 34 | `__swiftcall` for every function that calls a Swift runtime entry point (closures, partial-apply forwarders) (swift; row 1 of that Apple note) | `swiftcall.rs` binds only functions placed in a type or named by a symbol | missing |
 
 ## Ranked top 10
 
@@ -65,7 +66,7 @@ Ranking = how much decompiled output it fixes on a typical Apple target x how di
    `PAGE21`/`PAGEOFF12`, `GOT_LOAD_*`, `POINTER_TO_GOT`, `SUBTRACTOR`+`UNSIGNED` pairs, `ADDEND`, and the
    x86-64 `SIGNED`/`BRANCH`/`GOT` kinds, giving externs a synthetic segment. unlace already does this for ELF
    and COFF objects (`loader/reloc_object.rs`); the Mach-O arm is a fix, no option.
-3. **Closures and forwarders get `__swiftcall` (row 34, mechanisms row 1).** 15% of sampled Perplexity
+3. **Closures and forwarders get `__swiftcall` (row 34, row 1 of that Apple note).** 15% of sampled Perplexity
    functions read an unassigned x20. Caller rule from IDA's swift module: a function that calls a Swift runtime
    entry point (through stubs and thunks) takes the model, `__swiftcall_throws` when it calls
    `swift_willThrow`. Refinement of `swiftcall`.

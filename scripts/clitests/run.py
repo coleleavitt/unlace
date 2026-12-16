@@ -93,8 +93,8 @@ def main(argv=None):
     if args.name:
         found = [p for p in found if os.path.basename(p)[:-5] in args.name]
     if not found:
-        print("tests/cli: no cases")
-        return 0
+        print("tests/cli: no cases matched", file=sys.stderr)
+        return 1
 
     rows, failed = [], 0
     for p in found:

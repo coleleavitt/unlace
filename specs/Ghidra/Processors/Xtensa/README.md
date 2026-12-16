@@ -93,12 +93,9 @@ under the Cadence permission notice that heads every generated file.
 How the generator gets its input: `xtensa_hifi_probe.c` (removed; see git history), built against binutils 2.45 with the
 overlay copied in, walks the xtensa-isa API and writes JSON. The JSON holds every format with its
 decoder mask and slot bit map, every opcode each slot can issue with its fixed bits, and every
-operand with its field bits and field-to-value decoding. To regenerate a language:
-
-```
-python3 gen_xtensa_hifi.py core.json xtensa-modules.c specs/Ghidra/Processors/Xtensa/data/languages \
-    xtensa_<core> "<description>" --skip=<names>
-```
+operand with its field bits and field-to-value decoding. The generated languages are now maintained
+by hand; the generator and the probe are `git show 7e494df7f3:tools/gen_xtensa_hifi.py` and
+`git show 7e494df7f3:tools/xtensa_hifi_probe.c`.
 
 `--skip` names the 24-bit operations the base module already decodes under another spelling, which
 slacomp reports as identical patterns:

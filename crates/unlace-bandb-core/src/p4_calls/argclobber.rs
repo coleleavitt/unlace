@@ -183,7 +183,8 @@
 //! the body touches — while the function it jumps to consumes three. The
 //! recovered list then EQUALS the two arguments the drop would leave behind, the
 //! accounting above is satisfied, and the third argument is deleted although the
-//! program reads it. `ce-forward-thunk-2param.c` is that
+//! program reads it. `ce-forward-thunk-2param.c` (with the other witness
+//! programs, at `git show 7e494df7f3:docs/features/argclobber/`) is that
 //! program, `ce-import-forward.c` is the same shape with `ext3(o,a,b)` — an
 //! import nothing states a signature for — in place of the pointer, and
 //! `ce-forward-thunk-2frame.c` puts an ordinary direct call in front of the

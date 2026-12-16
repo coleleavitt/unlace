@@ -30,8 +30,8 @@ Where it came from
   the unlace-re-dataset crackme corpus ("end_of_the_world by ultrasound",
   https://crackmes.one/crackme/5ab77f5433c5d40ad448c1cd), `bin/EndOfWorld.zip.__x/
   EndOfWorld.exe`, byte-identical. That is the binary on which a tester found
-  `unlace unpack` exiting 1 with "no UPX PackHeader found" and filed
-  unpack-proceed-without-upx (tests/cli/unpack-proceed-without-upx.json).
+  `unlace unpack` exiting 1 with "no UPX PackHeader found" and filed the RE-loop need
+  unpack-proceed-without-upx, whose regression probe is tests/cli/unpack-proceed-without-upx.json.
 
   sha256(packed)   see `sha256sum upx_packed_pe_i386.exe`
   It is a third-party crackme, included unmodified as test data only.

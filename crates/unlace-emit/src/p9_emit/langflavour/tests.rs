@@ -117,6 +117,10 @@ fn a_rust_goto_statement_needs_its_keyword() {
         "forms.goto: \"c-goto\" needs keywords.goto: rust has no spelling for it"
     );
     assert_eq!(
+        refused("base = \"rust\"\n[keywords]\ngoto = \"goto\"\n[forms]\ngoto = \"c-goto\"\n"),
+        "forms.goto: \"c-goto\" needs forms.label = \"c-colon\": a goto's target prints only as a comment"
+    );
+    assert_eq!(
         refused("base = \"rust\"\n[keywords]\ngoto = \"goto\"\n"),
         "keywords.goto: the rust printer prints this keyword only with forms.goto = \"c-goto\""
     );

@@ -16,7 +16,7 @@ use crate::dtype::{Datatype, type_metatype};
 use crate::funcdata::Funcdata;
 use unlace_num::opcodes::OpCode;
 
-/// The operands and types needed to emit one guarded variable ARM LSL.
+/// The operands and types needed to emit one variable ARM LSL, guarded or not.
 #[doc(hidden)]
 pub struct ArmRegisterLslPlan {
     pub lhs: VarnodeId,
@@ -31,8 +31,10 @@ pub struct ArmRegisterLslPlan {
     pub guarded: bool,
 }
 
-/// Select a variable ARM `CPUI_INT_LEFT` whose inputs can safely appear twice
-/// in its C conditional expression.
+/// Select a variable ARM `CPUI_INT_LEFT` to print. A guarded plan prints each
+/// input twice (guard and shift), so it needs both to be repeatable; an
+/// unguarded one (count proven below 32, or `armshiftguard off`) prints each
+/// once.
 #[doc(hidden)]
 pub fn plan_arm_register_lsl(
     fd: &Funcdata,

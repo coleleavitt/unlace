@@ -76,3 +76,18 @@ fn label_node_over_a_loop_is_its_origin_node() {
     assert_eq!(tree.node_for(block), Some(label));
     assert_eq!(tree.stmt_for(block), Some(lp));
 }
+
+#[test]
+fn replace_children_swaps_every_mapped_child_in_one_pass() {
+    let block = BlockId::default();
+    let mut tree = CTree::new();
+    let a = tree.add_stmt(StmtKind::Ops { leaf: block }, None);
+    let b = tree.add_stmt(StmtKind::Ops { leaf: block }, None);
+    let c = tree.add_stmt(StmtKind::Ops { leaf: block }, None);
+    let seq = tree.add_stmt(StmtKind::Seq(vec![a, b, c]), None);
+    let (la, lc) = (tree.wrap_label(a), tree.wrap_label(c));
+    tree.replace_children(seq, &|child| {
+        (child == a).then_some(la).or((child == c).then_some(lc))
+    });
+    assert_eq!(tree.children(seq), vec![la, b, lc]);
+}

@@ -649,6 +649,10 @@ pub fn unlace_live_value(conf: &Architecture, option: &str) -> Option<Cow<'stati
             .unlace_options
             .get::<unlace_decomp::ruststdsigs::RustStdSigs>()
             .as_str(),
+        "callresultuse" => conf
+            .unlace_options
+            .get::<unlace_decomp::callresultuse::CallResultUse>()
+            .as_str(),
         "dwarf" => on_off(
             conf.unlace_options
                 .get::<unlace_decomp::analysisgates::Dwarf>()

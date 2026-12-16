@@ -18,9 +18,10 @@ real ELF parser.
 | `typelib_x86_64` | built from `typelib_x86_64.c` (`gcc -O1 -fno-inline -o typelib_x86_64 typelib_x86_64.c`, GCC 15.3.0, glibc 2.43), SHA-256 `bee24c10a0453e1548a0821d85382519e0fe6e5170cc762fbf837b847a2c5772` | x86-64 PIE with no debug information; imports `poll`, `getrlimit`, `setrlimit` (declared by no built-in table) and `puts` (declared by one); builds a `struct pollfd` and a `struct rlimit` on the stack; read by `tests/stages/typelib.toml` |
 | `varargkilledhole_clang_O2_x86_64` | built from `varargkilledhole_clang_O2_x86_64.c` (`clang -O2 -o varargkilledhole_clang_O2_x86_64 varargkilledhole_clang_O2_x86_64.c`, clang 22.1.8, glibc 2.43), SHA-256 `28850952811a51516009cf838f65126724a9d69425c083f36fcc98defe433ef5` | a variadic call whose static callee has a folded constant format: `func0` leaves `rsi` and `rdx` unset before `~crc` in `rcx`, which `myspr`'s `va_start` stores (`varargkilledhole`; CLI probe `tests/cli/varargkilledhole-keeps-the-variadic-value.json`) |
 | `fortify_printf_clang_O2` | built from `fortify_printf.c` (`clang -O2 -march=x86-64 -fno-pie -fcf-protection=none -fno-stack-protector -no-pie -o fortify_printf_clang_O2 fortify_printf.c`, clang 22.1.8), SHA-256 `2266425eab4ca9c4397a070b0689a35e7836aa315ee2f76d34a4f689c82e5547` | x86-64 executable whose two `printf` calls go through glibc's clang fortify wrapper `_ZL6printfPKcU17pass_object_size1z`, with a hidden object-size parameter in `rsi` that the wrapper overwrites before reading; its `va_start` stores `gp_offset` 0x10 (`formatcallees`, `fmtvastart.rs`); read by `tests/stages/fmtvastart.toml` and `unlace-cli/tests/decompile_all_cli/fmtvastart.rs` |
-| `typelib_musl_x86_64` | built from `typelib_musl_x86_64.c` against the musl 1.2.6 headers and a stub `libc.musl-x86_64.so.1` (commands in the source's header comment, clang 22.1.8), SHA-256 `ddf5f8227b9998acdb754e526c029a123c68f5b72b36df3d554e562f63f1bd32` | x86-64 shared object (no `.so` suffix) that needs `libc.musl-x86_64.so.1` and imports `getrusage`, `strerror_r` and `basename`, three names glibc declares differently; read by `unlace-cli/tests/typelib.rs` and the `unlace_typelib` pass's unit test |
+| `typelib_musl_x86_64` | built from `typelib_musl_x86_64.c` against the musl 1.2.6 headers and a stub `libc.musl-x86_64.so.1` (commands in the source's header comment, clang 22.1.8), SHA-256 `ddf5f8227b9998acdb754e526c029a123c68f5b72b36df3d554e562f63f1bd32` | x86-64 shared object (no `.so` suffix) that needs `libc.musl-x86_64.so.1` and imports `getrusage`, `strerror_r` and `basename`: glibc declares the last two differently and lays out `getrusage`'s `struct rusage` differently; read by `unlace-cli/tests/typelib.rs` and the `unlace_typelib` pass's unit test |
 | `noreturnfde_x86_64.so` | built from `noreturnfde_x86_64.s` (`gcc -shared -nostdlib -o noreturnfde_x86_64.so noreturnfde_x86_64.s`, GCC 15.3.0, binutils 2.45.1), SHA-256 `0729762de81d1973a9f42d4238e2a4abc24786e04886ee5aa8a3d9f3f770a851` | x86-64 shared object whose `fatal` has an FDE that ends right after its call to the import `mydie`, as a compiler leaves it after a call it knows does not return; read by `unlace-console/tests/verify_noreturnfde.rs` (`noreturnfde`) |
-| `typelib_custom.ktl` | written by hand | a three-line type library for `linux x86_64` that declares `poll` and a `pollfd` with its own member names; read by `tests/stages/typelib.toml` (`option typelib <path>`) |
+| `typelib_custom.ktl` | written by hand | a type library for `linux x86_64` that declares `poll` and a `pollfd` with its own member names; read by `tests/stages/typelib.toml` (`option typelib <path>`) |
+| `tlsnames_gcc_O1_x86_64` | built from `tlsnames_x86_64.c` with `gcc -O1 -fPIE -pie -o tlsnames_gcc_O1_x86_64 tlsnames_x86_64.c` (GCC 15.3.0 Gentoo, per its `.comment`), SHA-256 `eb7012a88aef4c4ca69ad702dc3890d41306e0500982c9a4cc8890af04fde9d4` | x86-64 PIE whose `bump` reaches three `__thread` variables local-exec (`fs:[-0x10]`, `fs:[-0x60]`, `fs:[-0x50]`); read by `tests/stages/tlsnames.toml` |
 | `ppc32_stack_chk_local_be.o` | built from `ppc32_stack_chk_local_be.s` (`llvm-mc -triple=powerpc-unknown-linux-gnu -filetype=obj ppc32_stack_chk_local_be.s -o ppc32_stack_chk_local_be.o`, Ubuntu LLVM version 21.1.8), SHA-256 `e34a6ba278a540f2100f335c2867c14f32dba1d873f9f09cb35f2d4bc3bd870c` | ELF32 big-endian PowerPC relocatable object; defines global function r6; has an R_PPC_REL24 relocation against undefined symbol __stack_chk_fail_local; r3 is set (mulli 3,3,3) before the branch to the call; read by `unlace-cli/tests/stack_chk_fail_local.rs` and `tests/stages/stackchklocal.toml` |
 | `ppc32_stack_chk_local_le.o` | built from `ppc32_stack_chk_local_le.s` (`llvm-mc -triple=powerpcle-unknown-linux-gnu -filetype=obj ppc32_stack_chk_local_le.s -o ppc32_stack_chk_local_le.o`, Ubuntu LLVM version 21.1.8), SHA-256 `a944a1c90b2f535ec424c48d3c8a49680c657530e65b521c1309080ad4393cf8` | ELF32 little-endian PowerPC relocatable object; defines global function r6; has an R_PPC_REL24 relocation against undefined symbol __stack_chk_fail_local; r3 is set (mulli 3,3,3) before the branch to the call; read by `unlace-cli/tests/stack_chk_fail_local.rs` and `tests/stages/stackchklocal.toml` |
 | `ppc32_stack_chk_local_linked_be.so`, `ppc32_stack_chk_local_linked_le.so` | built from `ppc32_stack_chk_local_linked.s` (`llvm-mc -triple=powerpc-unknown-linux-gnu -filetype=obj ppc32_stack_chk_local_linked.s -o p.o`; `ld.lld -shared -z max-page-size=0x1000 p.o -o ppc32_stack_chk_local_linked_be.so`, and the same with `-triple=powerpcle-unknown-linux-gnu` for `_le.so`, Ubuntu LLVM version 21.1.8), SHA-256 `4b6d867f6ecfd2a62083ed9ff0e2ec1688148f99b27c5b6702b1b0b5d1d49533` (BE) and `9e19f6d135cc8aa73e697bb5d557d7cd9bd2c463c151eca45190a2f7c79ae7e3` (LE) | linked ELF32 PowerPC shared objects, 1696 bytes each; readelf -s: r6 at 0x11c4 with size 52 (GLOBAL), the same body as `ppc32_stack_chk_local_*.o`, its `bl` resolved to __stack_chk_fail_local at 0x11f8 with size 16 (LOCAL HIDDEN, in .symtab only), whose body ends in `bl` to the `__stack_chk_fail` PLT call stub at 0x1208; __stack_chk_fail is the only .dynsym import; read by `unlace-cli/tests/stack_chk_fail_local.rs` and `tests/stages/stackchklocal.toml`; that cargo test also rebuilds both from `ppc32_stack_chk_local_linked.s` when `llvm-mc` and `ld.lld` are installed and checks the rebuilt images the same way |
@@ -848,7 +849,7 @@ gcc -O2 -fPIC -pie -fno-plt -fno-reorder-blocks-and-partition -fno-stack-protect
     -Wl,--build-id=none -o elf_got_noreturn_x86_64 elf_got_noreturn_x86_64.c
 ```
 
-`rust_noreturn_pie_x86_64` (10776 B, source `rust_noreturn_pie_x86_64.rs`) is the same `no_std`
+`rust_noreturn_pie_x86_64` (10776 B, source `rust_noreturn_v0_x86_64.rs`) is the same `no_std`
 source linked as a PIE (`-C relocation-model=pie`, `-z relro,-z now`): `opt`, `sum` and `add` reach
 their panic helpers through `R_X86_64_RELATIVE` `.got` slots, the shape `option relronoreturn`
 resolves during flow (`tests/stages/ghdec-noreturnnames.toml`).
@@ -857,7 +858,7 @@ resolves during flow (`tests/stages/ghdec-noreturnnames.toml`).
 rustc --edition 2021 -C opt-level=2 -C overflow-checks=on -C panic=abort -C relocation-model=pie \
     -C link-arg=-nostartfiles -C link-arg=-nostdlib -C link-arg=-Wl,--build-id=none \
     -C link-arg=-Wl,-z,relro,-z,now -C strip=debuginfo \
-    -o rust_noreturn_pie_x86_64 rust_noreturn_pie_x86_64.rs
+    -o rust_noreturn_pie_x86_64 rust_noreturn_v0_x86_64.rs
 ```
 
 `noreturn_names_x86_64` (16184 B, ELF x86-64 PIE, source `noreturn_names_x86_64.cc`) and
@@ -1929,8 +1930,9 @@ and with `objcarc off` it reads `_holder_vtable7(objc_retain_x19(a0))`.
 `objc_release`, `objc_retainAutoreleasedReturnValue`,
 `objc_autoreleaseReturnValue`, `objc_storeStrong`, `objc_alloc_init`. Two root
 classes: `Base` (`count`, `inner`) and `Holder` (`slot`) with `-make` (two
-alloc/init chains), `-total:` (two message sends whose autoreleased result is
-retained and released) and `-keep:` (an ivar store). Same recipe as
+alloc/init chains), `-total:` (a `count` send returning a scalar, and an
+`inner` send whose autoreleased object result is retained and released) and
+`-keep:` (an ivar store). Same recipe as
 `macho_objc_refs_arm64` (chained fixups, fast stubs, `-x`):
 
 ```bash
@@ -2032,9 +2034,9 @@ slot@`0x100002008`. (`macho_objc_blocks2_x86_64`): `-[Chain build:]`@`0x10000089
 `Runner` whose `-maker:` builds a block capturing a local on its frame
 (`_NSConcreteStackBlock`; at `-O2` the linker relaxes the isa load to
 `ldr x9, <literal>` and the invoke/descriptor to `adr`) and whose
-`-tally:scale:` builds one capturing `self` (an object: the copy helper
-`objc_retain`s it), a `__block long` (a `Block_byref` cell built on the frame,
-`_Block_object_assign` flags 8 in the copy helper), a `double` and an `int`;
+`-tally:scale:` builds one capturing `self` (an object: `_Block_object_assign`
+flags 3 in the copy helper), a `__block long` (a `Block_byref` cell built on the
+frame, flags 8 in the copy helper), a `double` and an `int`;
 both send the block to `-run:with:`. Same recipe as `macho_objc_structs_arm64`
 at `-O2`:
 
@@ -3136,9 +3138,9 @@ SHA-256: `6935ca9260321b3ed56912a451185edb29091c5e3c9c87e56cc821b3c21eec1e`.
 **Expected layouts:** `Swift.Int.Pair {lo@0, hi@8}` 16 bytes and
 `extfix.Holder {pair@0: Swift.Int.Pair, count@16}` 24 bytes; before the
 extension context resolved, `pair` was untyped.
-### `swift_sigs_syms_elf` / `swift_sigs_elf` — declared Swift signatures, four-word returns, async (`swiftcall`)
+### `swift_sigs_syms_elf` / `swift_sigs_elf` — declared Swift signatures, four-register returns, async (`swiftcall`)
 
-`swift_sigs_syms_elf` (x86-64 ELF, 26 KB, symbols kept) is the declared-prototype
+`swift_sigs_syms_elf` (x86-64 ELF, 32 KB, symbols kept) is the declared-prototype
 fixture (`tests/stages/swiftsigs.toml`); `swift_sigs_elf` is the same binary
 after `llvm-strip --strip-all` (`tests/stages/swiftasync.toml`: the async
 context from what the body calls, with no name to say so). Its source
@@ -3151,7 +3153,8 @@ exploded) and a mutating `bump(_:)` (`self` in r13); free functions taking a
 three-word struct by value (`sum3`), a five-word one by address (`sum5`), a
 tuple in and out (`swap2`), and generic ones (`twice<T>`, `hashed<T:
 Hashable>`, the metadata and witness table after their arguments). Built with `swiftc -O -module-name sigfix -parse-as-library swift_sigs_syms_elf.swift
--o swift_sigs_syms_elf` (not stripped: the signatures are the symbols').
+-o swift_sigs_syms_elf` (not stripped: the signatures are the symbols'), then
+`llvm-strip --strip-all -o swift_sigs_elf swift_sigs_syms_elf`.
 
 **Pinned VMAs** (`nm`): `Box.triple(_:)`@`0x3e00`, `Box.wide(_:)`@`0x3e30`,
 `Box.slow(_:)`@`0x3ea0` (resume partial@`0x3110`), `Box.tint(_:)`@`0x3ee0`,

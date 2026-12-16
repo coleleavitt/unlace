@@ -2,6 +2,7 @@
 MIPS32 LE md1rom (scale at 0x90000000, modem_main at 0x90000018) and an
 LZMA md1_dbginfo naming both."""
 import lzma, struct
+from pathlib import Path
 
 WORDS = [0x00041040, 0x00441021, 0x3C039001, 0x8C630000, 0x03E00008, 0x00431021,
          0x27BDFFE8, 0xAFBF0014, 0x3C039001, 0x8C620000, 0x00441021, 0x0C000000,
@@ -15,10 +16,13 @@ def section(name, data, align=16, hdr=0x200):
 
 
 rom = b"".join(struct.pack("<I", w) for w in WORDS)
-syms = b"".join(n.encode() + b"\0" + struct.pack("<II", a, a + 0x18)
-                for n, a in [("scale", 0x90000000), ("modem_main", 0x90000018)])
+ROM = 0x90000000
+syms = b"".join(n.encode() + b"\0" + struct.pack("<II", a, end)
+                for n, a, end in [("scale", ROM, ROM + 0x18),
+                                  ("modem_main", ROM + 0x18, ROM + len(rom))])
 body = b"\0" * 0x1C + b"MT6789_SP\0mt6789\0MOLY.TEST.01\0 2026/10/30\0"
 body += struct.pack("<II", 0, len(body) + 8 + len(syms)) + syms
 img = section("md1rom", rom) + section("md1_dbginfo", lzma.compress(body, format=lzma.FORMAT_ALONE)) \
     + section("md1drdi", b"\x11" * 40)
-open("md1img_mipsel_test.img", "wb").write(img)
+with open(Path(__file__).with_name("md1img_mipsel_test.img"), "wb") as f:
+    f.write(img)

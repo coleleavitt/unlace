@@ -39,3 +39,38 @@ fn a_record_without_its_definition_is_not_passed_by_value() {
     };
     assert_eq!(super::opaque_by_value(&returned).as_deref(), Some("bits"));
 }
+
+/// A `.fid` declaration's calling convention travels with its prototype.
+#[test]
+fn a_named_convention_is_declared_with_the_prototype() {
+    use std::rc::Rc;
+
+    use unlace_analysis::pass::FidProtoFact;
+    use unlace_base::address::Address;
+
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let specs = vec![root.join("specs").to_string_lossy().to_string()];
+    let bin = root.join("tests/fixtures/fid/prog");
+    let mut prog = crate::engine::bootstrap_from_object(bin.to_str().unwrap(), "", &specs).unwrap();
+    let space = prog
+        .arch()
+        .manage()
+        .get_default_code_space()
+        .unwrap()
+        .clone();
+    let entry = 0x4017c0;
+    let addr = Address::new(Rc::clone(&space), entry);
+    let name = prog.ensure_function_symbol(addr.clone()).unwrap();
+    super::apply(
+        &mut prog,
+        &space,
+        vec![FidProtoFact {
+            addr: entry,
+            name: name.clone(),
+            prototype: format!("int MSABI {name}(int a)"),
+            typedefs: Rc::from(Vec::new()),
+        }],
+    );
+    let model = prog.arch().function_prototype_model_at(&addr).unwrap();
+    assert_eq!(model.get_name(), "MSABI");
+}

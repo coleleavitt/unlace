@@ -3911,6 +3911,14 @@ impl Architecture {
         self.declared_proto_models.get(name)
     }
 
+    /// The convention [`Self::set_function_prototype_model_at`] declared at
+    /// `addr`.
+    pub fn function_prototype_model_at(&self, addr: &Address) -> Option<&Rc<ProtoModel>> {
+        let space = addr.get_space()?;
+        self.declared_proto_models_at
+            .get(&(space.get_index(), addr.get_offset()))
+    }
+
     /// Record the calling convention the function at `addr` was declared under
     /// (see [`Self::declared_proto_models_at`]).
     pub fn set_function_prototype_model_at(&mut self, addr: &Address, model: Rc<ProtoModel>) {

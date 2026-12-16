@@ -9732,7 +9732,10 @@ both
   (`crates/unlace-console/src/fidproto.rs (apply)`): only to a
   function that carries the record's name, whether FID renamed it or the symbol
   table already said so, and only when nothing else parked a prototype there, so
-  DWARF and every library table win and a later `--assert` replaces it. The
+  DWARF and every library table win and a later `--assert` replaces it. A
+  calling convention the declaration names (`__stdcall`, a model the compiler
+  spec registers) is declared at the function with it, so its own decompile
+  and its callers use that model rather than the default. The
   type declarations are parsed first; one that redefines a type the program
   already has is rejected by the parser and the program's definition stands. A
   prototype that does not parse is dropped with a header warning on the

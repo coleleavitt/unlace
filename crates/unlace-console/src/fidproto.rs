@@ -6,7 +6,8 @@
 //! `--assert` given later still replaces it. Each record's type declarations
 //! are parsed first; one that names a type the program already has is left
 //! out, the program's own definition standing. A prototype that does not
-//! parse is dropped with a header warning on its function. The text comes
+//! parse is dropped with a header warning on its function. A convention the
+//! declaration names (`__stdcall`) is declared with it. The text comes
 //! from a file, and the parser recurses once per bracket level, so a
 //! declaration nested deeper than [`MAX_NESTING`] is not parsed at all. The
 //! decompile drive checks a parked one against the body
@@ -59,8 +60,12 @@ pub(crate) fn apply(
             })
         };
         match prototype {
-            Ok((mut pieces, _)) => {
+            Ok((mut pieces, model)) => {
                 pieces.name = fact.name;
+                if let Some(model) = crate::assertions::declared_model(prog, &model) {
+                    prog.arch_mut()
+                        .set_function_prototype_model_at(&addr, model);
+                }
                 prog.arch_mut()
                     .set_function_prototype_pieces_at(&addr, pieces);
                 prog.arch_mut().fid_prototypes.insert(fact.addr);

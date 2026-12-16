@@ -13,3 +13,12 @@ fn output_past_the_limit_is_an_error_not_a_truncation() {
     );
     assert!(inflate_limited(&packed, Compression::Zlib, 99).is_err());
 }
+
+#[test]
+fn a_stored_section_past_the_limit_is_refused_before_it_is_copied() {
+    assert_eq!(
+        inflate_limited(&[1, 2, 3], Compression::None, 3).unwrap(),
+        [1, 2, 3]
+    );
+    assert!(inflate_limited(&[1, 2, 3, 4], Compression::None, 3).is_err());
+}

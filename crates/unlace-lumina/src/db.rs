@@ -104,18 +104,7 @@ impl SqliteStore {
         )
         .map_err(map_err)?;
         if !had_push_funcs {
-            // A store from before `push_funcs`: link each push to the history rows written by the
-            // same user in the same second, when no other push shares that user and second.
-            conn.execute(
-                "INSERT INTO push_funcs(push_id, history_id)
-                 SELECT p.id, h.id FROM pushes p
-                 JOIN history h ON h.username = p.username AND h.ts = p.ts
-                 WHERE (SELECT COUNT(*) FROM pushes q
-                        WHERE q.username = p.username AND q.ts = p.ts) = 1
-                 ORDER BY p.id, h.id",
-                [],
-            )
-            .map_err(map_err)?;
+            backfill_push_funcs(&conn)?;
         }
         Ok(Self {
             db: Mutex::new(conn),
@@ -220,6 +209,60 @@ impl SqliteStore {
             .optional()
             .map_err(map_err)
     }
+}
+
+/// Link the pushes of a store from before `push_funcs` to the history rows they wrote. A push
+/// wrote its history rows in one transaction, with its user and second, before its own row, so
+/// the pushes of one user and second (in id order) took that group's history rows (in id order)
+/// in runs of their recorded function counts. A group whose counts do not add up to its rows
+/// (a push that refused a pattern) is left unlinked rather than guessed.
+fn backfill_push_funcs(conn: &Connection) -> io::Result<()> {
+    type Group = (Vec<(i64, i64)>, Vec<i64>);
+    let mut groups: std::collections::BTreeMap<(String, i64), Group> = Default::default();
+    {
+        let mut stmt = conn
+            .prepare("SELECT id, username, ts, funcs FROM pushes ORDER BY id")
+            .map_err(map_err)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .map_err(map_err)?;
+        for row in rows {
+            let (id, user, ts, funcs): (i64, String, i64, i64) = row.map_err(map_err)?;
+            groups.entry((user, ts)).or_default().0.push((id, funcs));
+        }
+        let mut stmt = conn
+            .prepare("SELECT id, username, ts FROM history ORDER BY id")
+            .map_err(map_err)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(map_err)?;
+        for row in rows {
+            let (id, user, ts): (i64, String, i64) = row.map_err(map_err)?;
+            if let Some(group) = groups.get_mut(&(user, ts)) {
+                group.1.push(id);
+            }
+        }
+    }
+    let mut insert = conn
+        .prepare("INSERT INTO push_funcs(push_id, history_id) VALUES(?1, ?2)")
+        .map_err(map_err)?;
+    for (pushes, history) in groups.values() {
+        let runs: Vec<(i64, usize)> = match pushes.as_slice() {
+            [(id, _)] => vec![(*id, history.len())],
+            _ if pushes.iter().map(|p| p.1).sum::<i64>() == history.len() as i64 => pushes
+                .iter()
+                .map(|&(id, funcs)| (id, usize::try_from(funcs).unwrap_or(0)))
+                .collect(),
+            _ => continue,
+        };
+        let mut rows = history.iter();
+        for (push, count) in runs {
+            for history_id in rows.by_ref().take(count) {
+                insert.execute(params![push, history_id]).map_err(map_err)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn func_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FuncInfoAndFrequency> {

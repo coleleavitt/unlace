@@ -238,13 +238,34 @@ fn a_store_from_before_push_funcs_links_its_old_pushes() {
         let db = SqliteStore::open(&path).unwrap();
         db.push(&session(), &push_of("f", vec![1], push_mode::OVERRIDE))
             .unwrap();
-        db.conn().execute_batch("DROP TABLE push_funcs").unwrap();
+        let mut two = push_of("g", vec![2], push_mode::OVERRIDE);
+        two.contents.push(FuncInfoAndPattern {
+            info: FuncInfo {
+                name: "h".into(),
+                size: 4,
+                metadata: vec![3],
+            },
+            pattern: PatternId::md5([8; 16]),
+        });
+        db.push(&session(), &two).unwrap();
+        // Both pushes in one second, as two quick pushes are.
+        db.conn()
+            .execute_batch(
+                "UPDATE pushes SET ts = 7; UPDATE history SET ts = 7; DROP TABLE push_funcs",
+            )
+            .unwrap();
     }
     let db = SqliteStore::open(&path).unwrap();
     let batches = db.show_pushes(&session(), 10).unwrap();
-    assert_eq!(batches.len(), 1);
-    assert_eq!(batches[0].funcs.len(), 1);
-    assert_eq!(batches[0].funcs[0].info.name, "f");
+    assert_eq!(batches.len(), 2);
+    let names = |b: &PushBatch| {
+        b.funcs
+            .iter()
+            .map(|f| f.info.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&batches[0]), ["g", "h"]);
+    assert_eq!(names(&batches[1]), ["f"]);
     drop(db);
     let _ = std::fs::remove_dir_all(&dir);
 }

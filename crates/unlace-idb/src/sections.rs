@@ -50,6 +50,9 @@ fn inflate(data: &[u8], how: Compression) -> Result<Vec<u8>> {
 fn inflate_limited(data: &[u8], how: Compression, limit: u64) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     match how {
+        Compression::None if data.len() as u64 > limit => {
+            return err(format!("a section is larger than {limit} bytes"));
+        }
         Compression::None => out.extend_from_slice(data),
         Compression::Zlib => {
             flate2::read::ZlibDecoder::new(data)

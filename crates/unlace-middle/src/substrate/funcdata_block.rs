@@ -3362,6 +3362,17 @@ impl Funcdata {
             if !calls && (o.is_call() || o.code() == OpCode::CPUI_INDIRECT) {
                 return Err(UnlaceError::lowlevel("nodesplit-through: call in block"));
             }
+            // `patch_inputs` cannot clone a free input, and fails only after the
+            // edge has moved: refuse it while nothing has changed.
+            if !matches!(o.code(), OpCode::CPUI_MULTIEQUAL | OpCode::CPUI_BRANCH)
+                && (0..o.num_input()).any(|i| {
+                    o.get_in(i)
+                        .and_then(|v| self.vbank().get(v))
+                        .is_some_and(|v| v.is_free() && !v.is_constant() && !v.is_annotation())
+                })
+            {
+                return Err(UnlaceError::lowlevel("nodesplit-through: free input"));
+            }
             let Some(out) = o.get_out() else { continue };
             let Some(v) = self.vbank().get(out) else {
                 return Err(UnlaceError::lowlevel("nodesplit-through: stale output"));

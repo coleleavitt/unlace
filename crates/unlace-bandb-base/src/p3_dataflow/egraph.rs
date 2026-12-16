@@ -382,6 +382,17 @@ fn bitwise_ops(e: &Expr) -> usize {
     }
 }
 
+/// The verdict on a candidate no full-width proof decided: proved when the
+/// enumeration agrees, refused when it found a difference or (without one) the
+/// small-width check found a witness, screened otherwise.
+fn unproven(enumerated: Option<bool>, witness: bool) -> Option<Proof> {
+    match enumerated {
+        Some(true) => Some(Proof::Proved),
+        Some(false) => None,
+        None => (!witness).then_some(Proof::Screened),
+    }
+}
+
 /// The first round's budget: most trees that simplify do so in a small
 /// e-graph, and most that do not saturate it without finding anything.
 const QUICK_NODE_LIMIT: usize = 500;
@@ -477,18 +488,20 @@ pub(crate) fn saturate(
                 );
                 None
             }
-            Some(mba::FullWidth::Unknown) | None
-                if mba::enum_equal(f, &simple, n, bits) == Some(true) =>
-            {
-                Some((simple, Proof::Proved))
-            }
-            Some(mba::FullWidth::Unknown) | None => match exhaustive_witness(f, &simple, n) {
-                Some(leaves) => {
-                    trace_refusal(f, &simple, "small-width check", Some(&leaves));
-                    None
+            Some(mba::FullWidth::Unknown) | None => {
+                let enumerated = mba::enum_equal(f, &simple, n, bits);
+                let witness = enumerated
+                    .is_none()
+                    .then(|| exhaustive_witness(f, &simple, n))
+                    .flatten();
+                if enumerated == Some(false) {
+                    trace_refusal(f, &simple, "enumeration found a difference", None);
                 }
-                None => Some((simple, Proof::Screened)),
-            },
+                if let Some(leaves) = &witness {
+                    trace_refusal(f, &simple, "small-width check", Some(leaves));
+                }
+                unproven(enumerated, witness.is_some()).map(|p| (simple, p))
+            }
         }
     };
     let quick = run(eg, mask, QUICK_NODE_LIMIT, QUICK_ITER_LIMIT);

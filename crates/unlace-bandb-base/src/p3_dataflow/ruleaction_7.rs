@@ -805,9 +805,12 @@ impl Rule for RuleModOpt {
             let mut multop = multop_first;
             let mut sub_op: Option<OpId> = None;
             let mut qvn = outvn;
+            // Only the low piece: the low bytes of `x - q * d` depend on the low
+            // bytes of `x` and `q` alone, the higher ones on the borrow below.
             if op_code(data, multop) == OpCode::CPUI_SUBPIECE
                 && op_in(data, multop, 0) == Some(outvn)
                 && vn_is_constant(data, div)
+                && op_in(data, multop, 1).is_some_and(|k| vn_offset(data, k) == 0)
             {
                 sub_op = Some(multop);
                 qvn = op_out(data, multop).expect("modopt: subpiece out");

@@ -211,18 +211,16 @@ fn float_cmp(op: BinOp, x: u64, y: u64, width: u32) -> u64 {
     u64::from(holds)
 }
 
-/// Number of assignments an exhaustive check over `widths` visits, saturating.
-fn planned_cases(arity: usize, widths: RangeInclusive<u32>) -> u64 {
-    let exponent = u32::try_from(arity).unwrap_or(u32::MAX);
+/// Number of assignments an exhaustive check over `widths` visits, `None` when
+/// it does not fit in a `u64` (no budget covers it).
+fn planned_cases(arity: usize, widths: RangeInclusive<u32>) -> Option<u64> {
+    let exponent = u32::try_from(arity).ok()?;
     let mut total: u64 = 0;
     for width in widths {
-        let per = 1u64
-            .checked_shl(width)
-            .and_then(|domain| domain.checked_pow(exponent))
-            .unwrap_or(u64::MAX);
-        total = total.saturating_add(per);
+        let per = 1u64.checked_shl(width)?.checked_pow(exponent)?;
+        total = total.checked_add(per)?;
     }
-    total
+    Some(total)
 }
 
 /// Steps the odometer over `vars`, each slot in `0..domain`. False after the last.
@@ -241,10 +239,15 @@ fn advance(vars: &mut [u64], domain: u64) -> bool {
 /// total exceeds `budget` assignments, in which case nothing is checked.
 pub fn verify_rule(rule: &Rule, widths: RangeInclusive<u32>, budget: u64) -> Outcome {
     assert!(*widths.start() >= 1, "a bit width of 0 has no values");
-    let needed = planned_cases(rule.arity, widths.clone());
-    if needed > budget {
-        return Outcome::Inconclusive { needed, budget };
-    }
+    let needed = match planned_cases(rule.arity, widths.clone()) {
+        Some(needed) if needed <= budget => needed,
+        needed => {
+            return Outcome::Inconclusive {
+                needed: needed.unwrap_or(u64::MAX),
+                budget,
+            };
+        }
+    };
     let mut cases = 0u64;
     for width in widths {
         let domain = match 1u64.checked_shl(width) {
@@ -509,6 +512,15 @@ mod tests {
         assert_eq!(apply_bin(BinOp::FLt, 0b010, 0b110, 3), 0);
         assert_eq!(apply_bin(BinOp::FLt, 0b001, 0b010, 3), 1);
         assert_eq!(apply_bin(BinOp::FLe, 0b011, 0b001, 3), 0);
+    }
+
+    #[test]
+    fn an_assignment_count_past_u64_is_inconclusive_at_any_budget() {
+        let r = rule("add_comm", 2, bin(BinOp::Add, v(0), v(1)), bin(BinOp::Add, v(1), v(0)));
+        assert!(matches!(
+            verify_rule(&r, 63..=63, u64::MAX),
+            Outcome::Inconclusive { .. }
+        ));
     }
 
     #[test]

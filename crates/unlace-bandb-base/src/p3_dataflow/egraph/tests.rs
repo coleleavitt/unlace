@@ -165,3 +165,11 @@ fn pattern_expr(p: &egg::PatternAst<Bv>) -> Expr {
     }
     go(p, p.root())
 }
+
+#[test]
+fn an_enumerated_difference_refuses_the_candidate() {
+    assert_eq!(unproven(Some(true), false), Some(Proof::Proved));
+    assert_eq!(unproven(Some(false), false), None);
+    assert_eq!(unproven(None, false), Some(Proof::Screened));
+    assert_eq!(unproven(None, true), None);
+}

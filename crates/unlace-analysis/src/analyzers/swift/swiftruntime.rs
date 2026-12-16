@@ -65,11 +65,13 @@ pub enum Ty {
     Response,
     /// `swift.BoxPair` (an object and the address of its payload).
     BoxPair,
+    /// `swift.TypeNamePair` (a name and its length).
+    TypeName,
     /// `char *`.
     Str,
-    /// `unsigned long`.
+    /// `size_t`, a word.
     Size,
-    /// `long`.
+    /// `intptr_t`, a word.
     Int,
     /// `unsigned int`.
     U32,
@@ -383,8 +385,8 @@ const RUNTIME: &[(&str, Sig)] = &[
     ("swift_unknownObjectUnownedTakeAssign", sig!(Ptr(Ptr, Ptr))),
     ("swift_stdlib_isStackAllocationSafe", sig!(Bool(Size, Size))),
     ("swift_stdlib_random", sig!(Void(Ptr, Size))),
-    ("swift_getTypeName", sig!(BoxPair(Meta, Bool))),
-    ("swift_getMangledTypeName", sig!(BoxPair(Meta))),
+    ("swift_getTypeName", sig!(TypeName(Meta, Bool))),
+    ("swift_getMangledTypeName", sig!(TypeName(Meta))),
     ("swift_reflectionMirror_count", sig!(Int(Ptr, Meta, Meta))),
     ("swift_reflectionMirror_recursiveCount", sig!(Int(Meta))),
     (
@@ -740,6 +742,11 @@ impl Types<'_> {
         self.tf.get_type_pointer(self.ptr_size, st, 1).ok()
     }
 
+    fn word(&self, meta: type_metatype) -> Option<Rc<Datatype>> {
+        self.tf.get_base(self.ptr_size, meta).ok()
+    }
+
+    /// A struct of two words.
     fn pair(&self, name: &str, fields: [(&str, Rc<Datatype>); 2]) -> Option<Rc<Datatype>> {
         if let Some(t) = self.tf.find_by_name(name).ok().flatten()
             && t.get_size() > 0
@@ -750,15 +757,22 @@ impl Types<'_> {
         let fields = fields
             .into_iter()
             .enumerate()
-            .map(|(i, (n, t))| TypeField::new(i as i32, 8 * i as i32, n.to_string(), t))
+            .map(|(i, (n, t))| TypeField::new(i as i32, self.ptr_size * i as i32, n.to_string(), t))
             .collect();
         self.tf
-            .set_fields_struct_raw(&shell, fields, Vec::new(), 16, 8, 0)
+            .set_fields_struct_raw(
+                &shell,
+                fields,
+                Vec::new(),
+                2 * self.ptr_size,
+                self.ptr_size,
+                0,
+            )
             .ok()
     }
 
     fn metadata_response(&self) -> Option<Rc<Datatype>> {
-        let word = self.tf.get_base(8, type_metatype::TYPE_UINT).ok()?;
+        let word = self.word(type_metatype::TYPE_UINT)?;
         self.pair(
             "swift.MetadataResponse",
             [
@@ -775,15 +789,29 @@ impl Types<'_> {
         {
             return Some(t);
         }
-        let word = self.tf.get_base(8, type_metatype::TYPE_INT).ok()?;
+        let word = self.word(type_metatype::TYPE_INT)?;
         let shell = self.tf.get_type_struct(name).ok()?;
         let fields = ["majorVersion", "minorVersion", "patchVersion"]
             .into_iter()
             .enumerate()
-            .map(|(i, n)| TypeField::new(i as i32, 8 * i as i32, n.to_string(), Rc::clone(&word)))
+            .map(|(i, n)| {
+                TypeField::new(
+                    i as i32,
+                    self.ptr_size * i as i32,
+                    n.to_string(),
+                    Rc::clone(&word),
+                )
+            })
             .collect();
         self.tf
-            .set_fields_struct_raw(&shell, fields, Vec::new(), 24, 8, 0)
+            .set_fields_struct_raw(
+                &shell,
+                fields,
+                Vec::new(),
+                3 * self.ptr_size,
+                self.ptr_size,
+                0,
+            )
             .ok()
     }
 
@@ -791,6 +819,20 @@ impl Types<'_> {
         self.pair(
             "swift.BoxPair",
             [("object", self.void_ptr()?), ("buffer", self.void_ptr()?)],
+        )
+    }
+
+    /// `swift.TypeNamePair` (`swift/Runtime/Metadata.h`): the name and its
+    /// length.
+    fn type_name_pair(&self) -> Option<Rc<Datatype>> {
+        let ch = self.tf.get_type_char(1).ok()?;
+        let data = self.tf.get_type_pointer(self.ptr_size, ch, 1).ok()?;
+        self.pair(
+            "swift.TypeNamePair",
+            [
+                ("data", data),
+                ("length", self.word(type_metatype::TYPE_UINT)?),
+            ],
         )
     }
 
@@ -817,7 +859,7 @@ impl Types<'_> {
             return self.tf.get_type_pointer(self.ptr_size, t, 1).ok();
         }
         let ptr = self.void_ptr()?;
-        let word = self.tf.get_base(8, type_metatype::TYPE_UINT).ok()?;
+        let word = self.word(type_metatype::TYPE_UINT)?;
         let fields = [
             ("parent", Rc::clone(&ptr)),
             ("resume_parent", Rc::clone(&ptr)),
@@ -840,13 +882,13 @@ impl Types<'_> {
         let shell = self.tf.get_type_struct(NAME).ok()?;
         let st = self
             .tf
-            .set_fields_struct_raw(&shell, fields, Vec::new(), off, 8, 0)
+            .set_fields_struct_raw(&shell, fields, Vec::new(), off, self.ptr_size, 0)
             .ok()?;
         self.tf.get_type_pointer(self.ptr_size, st, 1).ok()
     }
 
     fn executor_ref(&self) -> Option<Rc<Datatype>> {
-        let word = self.tf.get_base(8, type_metatype::TYPE_UINT).ok()?;
+        let word = self.word(type_metatype::TYPE_UINT)?;
         self.pair(
             "swift.ExecutorRef",
             [("identity", self.void_ptr()?), ("implementation", word)],
@@ -861,12 +903,13 @@ impl Types<'_> {
             Meta => self.pointer_to("swift.type_metadata")?,
             Response => self.metadata_response()?,
             BoxPair => self.box_pair()?,
+            TypeName => self.type_name_pair()?,
             Str => {
                 let ch = self.tf.get_type_char(1).ok()?;
                 self.tf.get_type_pointer(self.ptr_size, ch, 1).ok()?
             }
-            Size => self.tf.get_base(8, type_metatype::TYPE_UINT).ok()?,
-            Int => self.tf.get_base(8, type_metatype::TYPE_INT).ok()?,
+            Size => self.word(type_metatype::TYPE_UINT)?,
+            Int => self.word(type_metatype::TYPE_INT)?,
             U32 => self.tf.get_base(4, type_metatype::TYPE_UINT).ok()?,
             I32 => self.tf.get_base(4, type_metatype::TYPE_INT).ok()?,
             Bool => self.tf.get_base(1, type_metatype::TYPE_BOOL).ok()?,

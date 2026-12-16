@@ -69,3 +69,49 @@ fn custom_rr_names_name_their_register() {
     assert_eq!(custom_rr_register("swift_retain_n_x1"), None);
     assert_eq!(CUSTOM_RR_REGISTERS.len(), 25);
 }
+
+fn factory(ptr: i32) -> unlace_decomp::dtype::TypeFactoryImpl {
+    let types = unlace_decomp::dtype::TypeFactoryImpl::new();
+    types.set_default_alignment_map();
+    types.set_max_basetype_size(8);
+    types.setup_sizes(Some(ptr), ptr, 4);
+    types
+        .set_core_type("char", 1, type_metatype::TYPE_INT, true)
+        .unwrap();
+    types.cache_core_types().unwrap();
+    types
+}
+
+fn proto<'a>(protos: &'a [PrototypePieces], name: &str) -> &'a PrototypePieces {
+    protos.iter().find(|p| p.name == name).unwrap()
+}
+
+#[test]
+fn words_and_pairs_follow_the_pointer_size() {
+    for ptr in [4, 8] {
+        let tf = factory(ptr);
+        let protos = prototypes(&tf, ptr);
+        let alloc = proto(&protos, "swift_allocObject");
+        assert_eq!(alloc.intypes[1].get_size(), ptr, "size_t on {ptr}-byte");
+        let response = proto(&protos, "swift_getGenericMetadata")
+            .outtype
+            .clone()
+            .unwrap();
+        assert_eq!(response.get_size(), 2 * ptr);
+        assert_eq!(response.get_field(1).unwrap().offset, ptr);
+        let boxed = proto(&protos, "swift_allocBox").outtype.clone().unwrap();
+        assert_eq!(boxed.get_size(), 2 * ptr);
+    }
+}
+
+#[test]
+fn type_name_functions_return_a_name_and_its_length() {
+    let tf = factory(8);
+    let protos = prototypes(&tf, 8);
+    for name in ["swift_getTypeName", "swift_getMangledTypeName"] {
+        let out = proto(&protos, name).outtype.clone().unwrap();
+        assert_eq!(out.get_name(), "swift.TypeNamePair");
+        assert_eq!(out.get_field(0).unwrap().name, "data");
+        assert_eq!(out.get_field(1).unwrap().name, "length");
+    }
+}

@@ -10,7 +10,7 @@ decompile it on `main`:
 
 ```
 $ gcc -m32 -nostdlib -static -Wl,-e,_start -o /tmp/tramp \
-      decompiler/crates/unlace-analysis/tests/fixtures/calltrampoline_i386.s
+      crates/unlace-analysis/tests/fixtures/calltrampoline_i386.s
 $ unlace decompile /tmp/tramp protected
 void protected(void)
 {

@@ -21,7 +21,7 @@ holds the whole import directory. The same binary's real function inventory is
 six entries. Reproduce on the vendored twin added here:
 
 ```
-unlace decompile-all decompiler/crates/unlace-analysis/tests/fixtures/pe_iatincode_i386.exe \
+unlace decompile-all crates/unlace-analysis/tests/fixtures/pe_iatincode_i386.exe \
      --json --filter '^VirtualAlloc$' --no-vars
 ```
 

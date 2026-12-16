@@ -17,7 +17,7 @@ complete and honest.
 - angr test method: `{{TEST_NAME}}`
 - Binary: `{{BINARY}}`
 - Function selector: `{{SELECTOR}}`   (arch override: `{{ARCH}}`)
-- Feature slug: `{{SLUG}}`  → new module `unlace_{{SLUG}}.rs` inside its owning phase folder under `crates/unlace-decomp/src/` (e.g. `p2_lift/unlace_{{SLUG}}.rs`), option name `{{SLUG}}` (pick a clean option name if `{{SLUG}}` is awkward), test `tests/stages/ghangr-{{SLUG}}.xml`, bundle `docs/features/{{SLUG}}/`.
+- Feature slug: `{{SLUG}}`  → new module `{{SLUG}}.rs` inside its owning phase folder in the band crate that holds it (e.g. `crates/unlace-lift/src/p2_lift/{{SLUG}}.rs`), option name `{{SLUG}}` (pick a clean option name if `{{SLUG}}` is awkward), test `tests/stages/ghangr-{{SLUG}}.xml`, bundle `docs/features/{{SLUG}}/`.
 
 ## Environment (already set for this worktree)
 
@@ -40,14 +40,15 @@ where `<PHASE>` ∈ analyze, design, code, build, test, docs, commit, pr. If you
 ## Hard rules
 
 1. **Exactly one feature.** No drive-by refactors. New logic goes in
-   `crates/unlace-decomp/src/<phase folder>/unlace_{{SLUG}}.rs` (wire it into
-   `lib.rs` the way the existing `unlace_*` modules are).
+   `crates/<band crate>/src/<phase folder>/{{SLUG}}.rs`, in the crate that owns the
+   phase (`docs/phases.md` → *Source layout*); wire it into that crate's `lib.rs` the way the
+   existing feature modules are.
    Edits to the ported core files are allowed ONLY where an anchor demands it (registering the
    action/option, a flag on the architecture struct); keep them minimal, mark each with a
    `// (unlace)` comment.
 2. **Never modify `docs/baseline.json`.** The loop must keep `cargo test --release -p unlace-harness --test parity datatests`
    at PARITY OK without re-pinning. (A new stage test needs no baseline re-record: the stage corpus owns its assertions.)
-3. **ElementId** in the 4000+ range — grep the existing `unlace_*.rs` sources and `phases.toml`
+3. **ElementId** in the 4000+ range — grep `crates/` and `phases.toml`
    for the highest id already used and pick the next free one.
 4. **Decide first whether this is a FEATURE or a FIX.** A feature is a judgement call --
    faithfulness vs readability, a speculative or destructive recovery, a speed trade, a
@@ -118,15 +119,16 @@ where `<PHASE>` ∈ analyze, design, code, build, test, docs, commit, pr. If you
   - **If small (the default) — continue to Phase 3** exactly as below.
 
 ### 3. code — implement + register
-- Create `unlace_{{SLUG}}.rs` (an Action/Rule modeled on `loweredswitch.rs`), add a `bool`
+- Create `{{SLUG}}.rs` (an Action/Rule modeled on `loweredswitch.rs`), add a `bool`
   option flag on the architecture struct (defaulted off in its reset path), register the action in
-  the `universalAction` registration (`coreaction*.rs` / `universalaction.rs`) and the option in
-  `options.rs`, and add the `settableTable` row (rule 4). Gate the action to early-return when the
+  the `universalAction` registration (`coreaction*.rs` / `universalaction.rs`) and the option
+  handler in the `unlace_options!` table of `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`,
+  and add the `settableTable` row (rule 4). Gate the action to early-return when the
   flag is off so default output is byte-identical.
 - **Bump the hard-coded catalog counts** (adding an option changes them in TWO places; missing one
   fails `cargo nextest run --workspace --exclude unlace-wasm --profile ci`/`cargo test --release -p unlace-harness --test parity stage_tests` opaquely): the count asserts in
-  `src/p0_knowledge/phases/tests.rs`; the count asserts only. `crates/unlace-decomp/tests/catalog_bytecompat.rs` has no count; its
-  fixture `tests/fixtures/phase_catalog.toml` is recaptured with the recipe in that file's header and converted by `scripts/catalog_fixture_toml.py`. `tests/stages/catalog.toml` computes its
+  `crates/unlace-middle/src/p0_knowledge/phases/tests.rs`; the count asserts only. `crates/unlace-decomp/tests/catalog_bytecompat.rs` has no count; its
+  fixture `crates/unlace-decomp/tests/fixtures/phase_catalog.toml` is recaptured with the recipe in that file's header and converted by `scripts/catalog_fixture_toml.py`. `tests/stages/catalog.toml` computes its
   bucket counts from the compiled catalog: leave it alone.
 
 ### 4. build + test
@@ -185,7 +187,7 @@ where `<PHASE>` ∈ analyze, design, code, build, test, docs, commit, pr. If you
 - Record the URL: `{{UNLACE_PY}} -m scripts.pipeline.state done --worker {{WORKER_ID}} --opportunity "{{OPPORTUNITY_ID}}" --pr "<url>"`.
 
 ## Definition of done
-A pushed `{{BRANCH}}` + open PR adding exactly one `unlace_{{SLUG}}.rs`, one LLM-discoverable `settableTable`
+A pushed `{{BRANCH}}` + open PR adding exactly one `{{SLUG}}.rs`, one LLM-discoverable `settableTable`
 option (provenance fields populated), one `tests/stages/ghangr-{{SLUG}}.xml` + baseline bump, the doc touches,
 and a complete `docs/features/{{SLUG}}/` bundle — with catalog/parity/stage
 gates all green — opened via `tools/pipeline/open_pr.sh` so the before/after demo is embedded.

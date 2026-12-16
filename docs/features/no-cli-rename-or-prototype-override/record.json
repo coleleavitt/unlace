@@ -18,7 +18,7 @@
   "tier": "driver",
   "change_kind": "capability-add",
   "default_on": null,
-  "owning_file": "decompiler/crates/unlace-cli/src/assertdecl.rs",
+  "owning_file": "crates/unlace-cli/src/assertdecl.rs",
   "spec_chapter": "docs/spec/00-overview.md",
   "parity": "make test PARITY OK 675/675; make test-stages PARITY OK 603/603. Structurally unaffected: both corpora are symbol-less bytechunks driven by XML with no CLI in the loop, and nothing on this branch runs unless a --assert directive is passed.",
   "root_cause_class": "absent-capability",

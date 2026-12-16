@@ -8,7 +8,7 @@ acceptance bar.
 
 ## Implemented discovery behavior
 
-The durable fixture `decompiler/crates/unlace-analysis/tests/fixtures/x86listingswitch_i386`
+The durable fixture `crates/unlace-analysis/tests/fixtures/x86listingswitch_i386`
 contains 24 directly called leaves, a four-case dispatcher at `0x100400`, an
 independent function at `0x100480` between the cases, and a real helper reachable
 only from case two. A callback word immediately follows the table. This command
@@ -16,7 +16,7 @@ isolates AIF from the separate `fast_funcdisc` pointer-table entry heuristic:
 
 ```sh
 decompiler/target/release/unlace functions \
-  decompiler/crates/unlace-analysis/tests/fixtures/x86listingswitch_i386 \
+  crates/unlace-analysis/tests/fixtures/x86listingswitch_i386 \
   --mode aggressive --option fast_funcdisc off --option listing on --json
 ```
 
@@ -253,7 +253,7 @@ ranges and contention prevent a tight global performance claim.
 
 ## Original fixed-byte evidence
 
-The public fixture `decompiler/crates/unlace-analysis/tests/fixtures/switchtable_i386`
+The public fixture `crates/unlace-analysis/tests/fixtures/switchtable_i386`
 has a four-entry absolute-pointer table. `dispatch` starts at `0x100000`, checks
 `eax <= 3`, and dispatches at `0x100009`. Its case starts are `0x100010`,
 `0x100017`, `0x10001e`, and `0x100025`; the default starts at `0x10002c`.
@@ -262,7 +262,7 @@ The existing reference reader reaches each case:
 
 ```sh
 decompiler/target/release/unlace xrefs \
-  decompiler/crates/unlace-analysis/tests/fixtures/switchtable_i386 \
+  crates/unlace-analysis/tests/fixtures/switchtable_i386 \
   --to 0x100010 --kind jump --json
 ```
 
@@ -296,7 +296,7 @@ python3 - <<'PY'
 from pathlib import Path
 import subprocess, tempfile
 unlace = Path('decompiler/target/release/unlace').resolve()
-source = Path('decompiler/crates/unlace-analysis/tests/fixtures/switchtable_i386.s').read_text()
+source = Path('crates/unlace-analysis/tests/fixtures/switchtable_i386.s').read_text()
 source = source.replace('\t.section\t.rodata', '''\t.globl independent
 \t.type independent, @function
 independent:

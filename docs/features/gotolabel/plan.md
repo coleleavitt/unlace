@@ -38,7 +38,7 @@ orphan goto may change.
   `BlockMultiGoto` edge and ignores a structured case arm; `mark_unstructured`
   labels a goto target that is the next block in flow.
 * `tests/cli/emitted-goto-keeps-its-label.json`: `unlace decompile
-  decompiler/crates/unlace-analysis/tests/fixtures/datasyms_faillog_x86_64 0x2620
+  crates/unlace-analysis/tests/fixtures/datasyms_faillog_x86_64 0x2620
   --addr` must print both `goto label_2701;` and `label_2701:` (before the fix
   the label line is absent).
 * No stage test: the shape needs a switch arm *plus* a duplicable call-bearing

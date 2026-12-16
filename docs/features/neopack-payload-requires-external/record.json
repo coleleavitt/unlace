@@ -4,7 +4,7 @@
   "scope": "small",
   "opportunity": "RE-need neopack-payload-requires-external \u2014 `unlace unpack` exits 1 with 'no UPX PackHeader found' on a NEOLite-packed PE, so no surface of the CLI has a program to work on; the tester recovered the sections by executing the stub's decompressor in Unicorn (crackmes.one 5ab77f5433c5d40ad448c1c1 bin/CryptoME.zip.__x/CryptoME.exe, round 12).",
   "test_name": "unlace unpack, witness + 169-binary dataset PE sweep",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/neolite_packed_pe_i386.exe",
+  "binary": "crates/unlace-analysis/tests/fixtures/neolite_packed_pe_i386.exe",
   "selector": null,
   "option": null,
   "flag": null,
@@ -32,7 +32,7 @@
   "promoted_probe": {
     "path": "tests/cli/neopack-payload-requires-external.json",
     "retargeted_from": "dataset challenges/5ab77f5433c5d40ad448c1c1/bin/CryptoME.zip.__x/CryptoME.exe (139776 bytes)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/neolite_packed_pe_i386.exe (3584 bytes, sha256 18903a09ce759dd33e8ddcc5ec5b11ebf0420ec080b37a01279667fc48e94725)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/neolite_packed_pe_i386.exe (3584 bytes, sha256 18903a09ce759dd33e8ddcc5ec5b11ebf0420ec080b37a01279667fc48e94725)",
     "why": "verify --promote refuses a dataset target and the witness is a third-party crackme. No NEOLite compressor is obtainable, so the .py sidecar carries a REFERENCE ENCODER for the format and builds the fixture: a verbatim block, an aligned-offset block, extended lengths through the length tree, a repeated-offset (R0) match, a zero tail encoded as matches, a stored plaintext section, and a two-DLL import array. The acceptance's own clauses were tightened from {exit 0, is_json} to five content clauses, because the filed pair could not tell a decode from an empty success.",
     "verified_on_witness": true
   },

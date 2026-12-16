@@ -5,7 +5,7 @@ nothing at all, and the error named no way out. Any in-repo fixture reproduces i
 once the budget is small enough to reach:
 
 ```console
-$ unlace decompile-all decompiler/crates/unlace-analysis/tests/fixtures/midstring_x86_64 \
+$ unlace decompile-all crates/unlace-analysis/tests/fixtures/midstring_x86_64 \
       --functions main --option maxinstruction 5 --json
       "size": 48,
       "code": null,
@@ -18,7 +18,7 @@ that instruction anyway, so the next address was queued and the walk carried on 
 the end of the reachable body, now with one halt per instruction:
 
 ```console
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware main \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/fauxware main \
       --option maxinstruction 5 --option errortoomanyinstructions off
 void main(char *a0,char *a1)
 {

@@ -13,7 +13,7 @@ Not covered: ARCompact (ARC600/ARC700), the DSP and FPU extensions, the
 accumulator multiplies, named auxiliary registers.
 
 The encodings follow the ARCv2 ISA; the decode vectors in
-`decompiler/crates/kuna-sleigh/tests/arcv2_decode.tsv` were assembled with the
+`crates/unlace-sleigh/tests/arcv2_decode.tsv` were assembled with the
 GNU ARC assembler. `docs/spec/02-lift-and-flow.md` describes the model.
 
 ## Local changes

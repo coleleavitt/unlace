@@ -1,11 +1,11 @@
 unlace names `main` on stripped ELF and Mach-O images but never on PE: the entry is the CRT startup, and the function it calls is one more `sub_<addr>`. On the in-repo stripped MinGW fixture:
 
 ```
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/pe_imports_stripped.exe --summary
+$ unlace functions crates/unlace-analysis/tests/fixtures/pe_imports_stripped.exe --summary
 entry	0x1400014f0	sub_1400014f0
 reachable from entry	70
 ...
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/pe_imports_stripped.exe 0x1400011a0 --addr | grep 140001592
+$ unlace decompile crates/unlace-analysis/tests/fixtures/pe_imports_stripped.exe 0x1400011a0 --addr | grep 140001592
   dat_14000c010 = sub_140001592(dat_14000c028,dat_14000c020);
 ```
 

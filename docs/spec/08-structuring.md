@@ -1436,7 +1436,7 @@ the rest goto-shaped. Off by default because the copy grows the code.
 (unlace_scope_break)`. The mechanism is the faithful port of upstream Ghidra's
 `BlockGraph::scopeBreak` — which upstream runs unconditionally but unlace's
 port had left stubbed; the gap was found and the pass registered through the
-angr comparison (record `docs/features/1after909-doit-73591e/`, hence the
+angr comparison (stage test `tests/stages/ghangr-1after909-doit-73591e.toml`, hence the
 angr provenance row). *Pattern:* after collapse, an edge that leaves a loop
 for the loop's single successor (or a switch case exiting straight to the
 switch successor) is the semantic `break;` — without this pass it rendered

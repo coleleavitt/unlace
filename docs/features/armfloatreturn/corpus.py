@@ -30,7 +30,7 @@ for source in sorted((here / "fixtures").glob("*.c")):
         subprocess.run(["clang", *flags, "-O2", "-fno-optimize-sibling-calls", "-c", str(source), "-o", str(obj)],
                        check=True, timeout=60)
         files.append(obj)
-fixtures = root / "decompiler/crates/unlace-analysis/tests/fixtures"
+fixtures = root / "crates/unlace-analysis/tests/fixtures"
 for path in sorted(fixtures.iterdir()):
     head = path.read_bytes()[:20] if path.is_file() else b""
     if head[:4] == b"\x7fELF" and head[5] == 1 and int.from_bytes(head[18:20], "little") == 40:

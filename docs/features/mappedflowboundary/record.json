@@ -5,7 +5,7 @@
   "scope": "small",
   "opportunity": "mapped ELF x86 fall-through::0x10000",
   "test_name": "mapped ELF x86 conditional return at a segment edge",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/mapped_flow_boundary_32.elf",
+  "binary": "crates/unlace-analysis/tests/fixtures/mapped_flow_boundary_32.elf",
   "selector": "0x10000",
   "func_addr": "0x10000",
   "angr_version": null,
@@ -95,7 +95,7 @@
   "speed_budget_pct": 5.0,
   "speed_within_budget": true,
   "speed_forced_off": false,
-  "speed_binary": "decompiler/crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64",
+  "speed_binary": "crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64",
   "speed_selector": "main",
   "speed_method": "one warmup per setting, 25 interleaved samples (on, off, unpatched main at 314.2 ms) on a shared loaded host; identical successful C",
   "overlap_speed": {

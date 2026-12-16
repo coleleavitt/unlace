@@ -4,7 +4,7 @@
   "scope": "small",
   "opportunity": "RE-need arm-inventory-omits-41 \u2014 `unlace functions` on a stripped non-PIE ARM32 executable reported 17 entries and omitted all 41 validators `main` calls (crackmes.one 5edb0b8533c5d449d91ae73b bin/armageddon, round 12).",
   "test_name": "unlace functions / decompile-all inventory, witness + 803-binary decbench sweep",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/armdiscseed_le32",
+  "binary": "crates/unlace-analysis/tests/fixtures/armdiscseed_le32",
   "selector": "0x10190",
   "option": null,
   "flag": null,
@@ -33,7 +33,7 @@
   "promoted_probe": {
     "path": "tests/cli/arm-inventory-omits-41.json",
     "retargeted_from": "dataset challenges/5edb0b8533c5d449d91ae73b/bin/armageddon (25996 bytes)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/armdiscseed_le32 (1028 bytes, hand-assembled)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/armdiscseed_le32 (1028 bytes, hand-assembled)",
     "why": "`verify --promote` refuses a dataset target (CI has no dataset), and the witness is a third-party crackme. The fixture is the same shape: stripped non-PIE ARM32, `main` reachable only through the crt1 literal pool word, and the callee reachable only by `main`'s `bl`.",
     "verified_on_witness": true
   },
@@ -76,11 +76,11 @@
     "unlace catalog --check": "catalog OK"
   },
   "files": {
-    "wiring": "decompiler/crates/unlace-analysis/src/passes.rs",
-    "call_site": "decompiler/crates/console/src/engine.rs",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/armdiscseed_le32",
-    "fixture_generator": "decompiler/crates/unlace-analysis/tests/fixtures/armdiscseed_le32.py",
-    "e2e": "decompiler/crates/console/tests/verify_armdiscseed.rs",
+    "wiring": "crates/unlace-analysis/src/passes.rs",
+    "call_site": "crates/unlace-console/src/engine.rs",
+    "fixture": "crates/unlace-analysis/tests/fixtures/armdiscseed_le32",
+    "fixture_generator": "crates/unlace-analysis/tests/fixtures/armdiscseed_le32.py",
+    "e2e": "crates/unlace-console/tests/verify_armdiscseed.rs",
     "probe": "tests/cli/arm-inventory-omits-41.json",
     "spec": "docs/spec/01-program-prep.md"
   },

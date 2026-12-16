@@ -3,7 +3,7 @@ import subprocess,os,json,hashlib,re
 w=Path('/tmp/unlace-rust-panic-f874');r=Path('/home/mahaloz/kwt/angr-rust-panic-main');base=Path('/home/mahaloz/kwt/angr-rust-panic-base-f874')
 versions=['1.90.0','1.93.1','1.99.1']
 names=['panic_literal','panic_empty','panic_decimal','panic_signed','panic_hex','panic_reorder','panic_narrow','panic_escaped']
-prefix=(r/'decompiler/crates/unlace-analysis/tests/fixtures/rust_fmt_panic.rs').read_text().split('fn main()')[0]
+prefix=(r/'crates/unlace-analysis/tests/fixtures/rust_fmt_panic.rs').read_text().split('fn main()')[0]
 loop='for x in (0u64..256).chain([u64::MAX, u64::MAX-1, 1<<63, (1<<63)-1, 0xffff_ffff, 0xffff, 0x123456789abcdef0]) { let x=black_box(x);'
 original='''fn main() { std::panic::set_hook(Box::new(|_| {})); capture(|| panic_literal()); capture(|| panic_empty());
 '''+loop+'''

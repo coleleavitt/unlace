@@ -18,7 +18,7 @@ $ unlace decompile ./fauxware authenticate \
       "status": "applied",
 ```
 
-(`fauxware` is `decompiler/crates/unlace-analysis/tests/fixtures/fauxware`, in the
+(`fauxware` is `crates/unlace-analysis/tests/fixtures/fauxware`, in the
 repo. Spell the declaration `void *authenticate(...)` instead and the text
 surface applies it — the name in the declaration is the discriminator, not the
 output format.)

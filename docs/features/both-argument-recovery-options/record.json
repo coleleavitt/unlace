@@ -5,7 +5,7 @@
   "option": "declaredlibcproto",
   "div": "DIV-139",
   "phase": "P1",
-  "module": "decompiler/crates/unlace-analysis/src/analyzers/protos/mod.rs (declared_libc_prototype) + decompiler/crates/console/src/engine.rs (ConsoleProgram::seed_declared_libc_prototype)",
+  "module": "crates/unlace-analysis/src/analyzers/protos/mod.rs (declared_libc_prototype) + crates/unlace-console/src/engine.rs (ConsoleProgram::seed_declared_libc_prototype)",
   "default": "on",
   "decisions": [
     "The refuter's overturn is upheld and is the whole diagnosis. Caller-side stack-argument recovery is NOT defeated on the witness: with a prototype declared, the same loop-carried esp accesses yield ptrace(v18[-0xc],v18[-0xb],(void *)v18[-10],(void *)v18[-9]) at every one of the 13 sites. Nothing in stack-arg recovery or the esp/alignment model was touched.",
@@ -47,7 +47,7 @@
   "promoted_probe": {
     "path": "tests/cli/both-argument-recovery-options.json",
     "retargeted_from": "crackmes.one 5ab77f5c33c5d40ad448c615 bin/trace-p.zip.__x/crackme sub_80483b0 (dataset)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/declaredlibcproto_i386 0x8049000 (vendored)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/declaredlibcproto_i386 0x8049000 (vendored)",
     "why": "the need's acceptance stays on the dataset witness so later B_VERIFY runs keep testing the real image; CI has no dataset, so this is the twin",
     "verified_on_witness": "scripts.repipe.verify --need both-argument-recovery-options --json reports acceptance PASS (1/1 closed) on the dataset image",
     "target_binding": "the need's probe and acceptance carried NO target block, so neither could resolve {{BIN}} and the acceptance was unrunnable. Bound both to the dataset challenge (bin/trace-p.zip.__x/crackme); acceptance_id a-804be55f4379 is unchanged, since the hash is over cmd+expect only."

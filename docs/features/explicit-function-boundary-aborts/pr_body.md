@@ -5,7 +5,7 @@ is on a packed or obfuscated image. Declaring an end that any branch crosses
 killed the whole function instead of clipping it:
 
 ```console
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/aif_gap_x86_64 \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/aif_gap_x86_64 \
       0x1070 --addr --define-function 0x1070-0x1098=deregister
 error: Could not find op at target address: (ram,0x00001098)
 $ echo $?

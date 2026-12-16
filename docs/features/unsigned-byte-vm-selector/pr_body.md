@@ -5,7 +5,7 @@ recovery prints the matching case as the unreachable signed value `-0x75`:
 
 ```bash
 decompiler/target/release/unlace decompile \
-  decompiler/crates/unlace-analysis/tests/fixtures/katavm_level1_x86_64 \
+  crates/unlace-analysis/tests/fixtures/katavm_level1_x86_64 \
   0x12d0 --addr
 ```
 

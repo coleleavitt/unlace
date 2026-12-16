@@ -25,8 +25,8 @@
   ],
   "tests": {
     "stages": "tests/stages/calleescratchbody.xml (two-pass, 5 assertions, __chkstk verbatim + an endbr64/ret negative control)",
-    "unit": "decompiler/crates/unlace-decomp/src/p4_calls/calleescratchbody/tests.rs (5 tests)",
-    "cli_probe": "tests/cli/rax-preserving-stack-probe.json, hand-promoted: `verify --promote` refuses a `binary_source: dataset` target and the witness image is 9.4 MB, so the probe is re-pointed at a new vendored fixture, decompiler/crates/unlace-analysis/tests/fixtures/calleescratchbody_x86_64 (4,768 bytes, source .s checked in beside it) -- MSVC's __chkstk verbatim behind the real calling sequence. `--option calleescratchbody off` renders `*(unsigned long *)&(&Stack0000000000000008)[-chkstk()] = a0;` and fails the probe's stdout_absent clause; the default renders `chkstk(); return a0;`."
+    "unit": "crates/unlace-bandb/src/p4_calls/calleescratchbody/tests.rs (5 tests)",
+    "cli_probe": "tests/cli/rax-preserving-stack-probe.json, hand-promoted: `verify --promote` refuses a `binary_source: dataset` target and the witness image is 9.4 MB, so the probe is re-pointed at a new vendored fixture, crates/unlace-analysis/tests/fixtures/calleescratchbody_x86_64 (4,768 bytes, source .s checked in beside it) -- MSVC's __chkstk verbatim behind the real calling sequence. `--option calleescratchbody off` renders `*(unsigned long *)&(&Stack0000000000000008)[-chkstk()] = a0;` and fails the probe's stdout_absent clause; the default renders `chkstk(); return a0;`."
   },
   "gates": {
     "make test": "PARITY OK 675/675",

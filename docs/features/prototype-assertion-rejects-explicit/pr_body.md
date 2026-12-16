@@ -6,7 +6,7 @@ instruction boundary inside `authenticate` that discovery does not call a
 function start:
 
 ```console
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware 0x400678 --addr \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/fauxware 0x400678 --addr \
     --assert-strict --assert 'prototype 0x400678 int4 checkpw(char *user,char *pass)'
 warning: --assert "prototype 0x400678 int4 checkpw(char *user,char *pass)" rejected: no function starts at 0x400678
 unsigned long sub_400678(void) // return-dupe x2

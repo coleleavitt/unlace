@@ -10,7 +10,7 @@
   "div": "DIV-104",
   "phase": "P1",
   "subphase": "code-data-partition",
-  "module": "decompiler/crates/unlace-analysis/src/listing/picbase.rs",
+  "module": "crates/unlace-analysis/src/listing/picbase.rs",
   "symptom": "unlace strings --json --filter Password found the string at 0x8049127 but returned xrefs_count: 0 and functions: [], despite code directly forming its address for output. All 23 strings in the image reported xrefs_count 0.",
   "witness": {
     "challenge": "5ab77f6333c5d40ad448ca52",
@@ -54,10 +54,10 @@
   ],
   "gates": {},
   "artifacts": {
-    "module": "decompiler/crates/unlace-analysis/src/listing/picbase.rs",
-    "seam": "decompiler/crates/unlace-analysis/src/listing/xrefs.rs (build)",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/picbase_i386 (+ .s)",
-    "cargo_gate": "decompiler/crates/console/tests/verify_picbase.rs",
+    "module": "crates/unlace-analysis/src/listing/picbase.rs",
+    "seam": "crates/unlace-analysis/src/listing/xrefs.rs (build)",
+    "fixture": "crates/unlace-analysis/tests/fixtures/picbase_i386 (+ .s)",
+    "cargo_gate": "crates/unlace-console/tests/verify_picbase.rs",
     "stage_test": "tests/stages/picbase.xml",
     "promoted_probe": "tests/cli/strings-json-fails-report.json",
     "spec": "docs/spec/01-program-prep.md section 1.6",

@@ -20,7 +20,7 @@ comparison. Nothing in the function reads it as unsigned.
 
 `Datatype::type_order` ranks the sub-metatypes
 `... SUB_UINT_PLAIN (16) < SUB_INT_PLAIN (17) ...`
-(`decompiler/crates/unlace-decomp/src/substrate/dtype.rs`), and lower is *more
+(`crates/unlace-middle/src/substrate/dtype.rs`), and lower is *more
 specific*. `get_local_type`'s fold keeps the most specific seed
 (`p5_types/coreaction_infertypes.rs`), and every propagation edge adopts the
 lower sub-metatype, so **one `uint` vote outranks every `int` vote on the same

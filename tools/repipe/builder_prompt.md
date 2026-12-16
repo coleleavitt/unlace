@@ -66,10 +66,10 @@ The need is that unlace's *decompiled C* is wrong or bad for a specific function
 existing improvement pipeline's territory and its rules apply **verbatim**. Read
 `tools/pipeline/worker_prompt.md` §§3–8 and `docs/improvement-pipeline.md` §3–4 and follow
 them exactly. First decide whether the need is a **fix** or a **feature** (worker prompt
-hard rule 4, `docs/agents.md` → *Adding features*): a strict correctness fix, whose `off`
+hard rule 4, `AGENTS.md` → *Rules*): a strict correctness fix, whose `off`
 value would only reproduce C that is false about the program, ships always-on with NO option
 and a one-pass `tests/stages/ghdec-<slug>.xml`; a refinement of an existing option extends
-that option. Only a judgement call gets the full option ritual: one `unlace_<slug>.rs` in the
+that option. Only a judgement call gets the full option ritual: one `<slug>.rs` in the
 owning phase folder, a fully-populated `[[settable]]` row, registration in
 `option_dispatch.rs`, an Architecture flag, **all four hard-coded catalog counters**
 (`python -m scripts.repipe.counters --fix`), a two-pass `tests/stages/ghdec-<slug>.xml`, the

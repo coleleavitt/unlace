@@ -7,7 +7,7 @@ and the reachability count collapses to `null` — the two fields the summary
 exists to answer.
 
 ```
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/macho_stripped_main --summary --json
+$ unlace functions crates/unlace-analysis/tests/fixtures/macho_stripped_main --summary --json
   "summary": {
     "entry": {
       "name": "0x5b0",

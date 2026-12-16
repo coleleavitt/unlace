@@ -18,7 +18,7 @@ def functions(path):
  d=json.loads(path.read_text());assert not d.get('error');fs=d['functions'];result={f['address']:f for f in fs};assert len(result)==len(fs)and result;return result
 def capture(binary,language,name,arm):
  root=base if arm=='parent'else r;path=out/f'{name}-{language}-{arm}.json';assert not path.exists();cmd=[str(root/'decompiler/target/release/unlace'),'decompile-all',str(binary),'--language',language,'--json','--jobs','1','--max-fn-seconds','600','--option','godwarfsig','on']
- if name=='joined_callback_return_x86_64':cmd+=['--assert','@'+str(r/'decompiler/crates/unlace-analysis/tests/fixtures/joined_callback_return.unlace')]
+ if name=='joined_callback_return_x86_64':cmd+=['--assert','@'+str(r/'crates/unlace-analysis/tests/fixtures/joined_callback_return.unlace')]
  if name in {'mipsstubs_noreturn_n64el': 'MIPS:LE:64:default', 'mipsgot_gcc_be64': 'MIPS:BE:64:default'}:cmd+=['--target',{'mipsstubs_noreturn_n64el': 'MIPS:LE:64:default', 'mipsgot_gcc_be64': 'MIPS:BE:64:default'}[name]]
  with path.open('w')as stdout,path.with_suffix('.log').open('w')as stderr:
   p=subprocess.Popen(cmd,cwd=r,env=os.environ|{'UNLACE_SPECS':str(r/'specs'),'SLEIGHHOME':str(r/'specs')},stdout=stdout,stderr=stderr,start_new_session=True)

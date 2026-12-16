@@ -24,7 +24,7 @@ def main():
     if args.samples < 1:
         parser.error("--samples must be positive")
     root = Path(__file__).resolve().parents[3]
-    fixtures = root / "decompiler/crates/unlace-analysis/tests/fixtures"
+    fixtures = root / "crates/unlace-analysis/tests/fixtures"
 
     def command(fixture, functions):
         image = fixtures / fixture

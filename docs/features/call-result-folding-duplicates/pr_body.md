@@ -6,7 +6,7 @@ the call in both the loop comparison and the later store.
 
 ```console
 $ decompiler/target/release/unlace decompile \
-    decompiler/crates/unlace-analysis/tests/fixtures/callretmulti_x86_64 \
+    crates/unlace-analysis/tests/fixtures/callretmulti_x86_64 \
     sub_140002930
 if (v3[v1] == (unsigned short)helper()) goto label_40100d;
 v3[v2] = (unsigned short)helper();

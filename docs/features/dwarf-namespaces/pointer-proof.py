@@ -4,7 +4,7 @@ import os,hashlib,json,subprocess,time
 w=Path('/tmp/unlace-dwarf-namespace-p9');r=Path('/home/mahaloz/kwt/angr-dwarf-namespace');base=Path('/home/mahaloz/kwt/angr-base-1d5f')
 while not(w/'build.json').exists():time.sleep(1)
 out=w/'pointer-proof';out.mkdir(exist_ok=False);build=json.loads((w/'build.json').read_text());sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-env=os.environ|{'UNLACE_SPECS':str(r/'specs'),'SLEIGHHOME':str(r/'specs')};fixture=r/'decompiler/crates/unlace-analysis/tests/fixtures/dwarf_function_pointer_x86_64';inputs=[0,1,7,12345,0x7fffffff,0x80000000,0xffffffd7,0xfffffff5,0xffffffff];records=[]
+env=os.environ|{'UNLACE_SPECS':str(r/'specs'),'SLEIGHHOME':str(r/'specs')};fixture=r/'crates/unlace-analysis/tests/fixtures/dwarf_function_pointer_x86_64';inputs=[0,1,7,12345,0x7fffffff,0x80000000,0xffffffd7,0xfffffff5,0xffffffff];records=[]
 for arm,root in [('parent',base),('candidate',r)]:
  cli=root/'decompiler/target/release/unlace';assert sha(cli)==build['parent_cli_sha256'if arm=='parent'else'new_cli_sha256']
  cmd=[str(cli),'decompile-all',str(fixture),'--functions','target,left::target,get_target,main','--language','c','--json'];p=subprocess.run(cmd,cwd=r,env=env,capture_output=True,text=True,check=True);(out/f'{arm}.json').write_text(p.stdout);(out/f'{arm}.log').write_text(p.stderr);doc=json.loads(p.stdout);assert len(doc['functions'])==3 and all(not f.get('error')for f in doc['functions'])

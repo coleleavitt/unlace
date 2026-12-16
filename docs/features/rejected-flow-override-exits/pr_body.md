@@ -19,7 +19,7 @@ surfaces disagree about the same run, and the one a script is most likely to she
 out to is the one that lies. The `--json` assertion ledger is no better: it reports
 `"status": "applied"` for the override the engine had just thrown out.
 
-(The fixture above is `decompiler/crates/unlace-analysis/tests/fixtures/aif_gap_x86_64`,
+(The fixture above is `crates/unlace-analysis/tests/fixtures/aif_gap_x86_64`,
 in the repo. The same three symptoms reproduce byte-for-byte on two crackmes, where
 the deleted body was 955 lines.)
 

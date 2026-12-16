@@ -9,8 +9,8 @@
   "default": null,
   "div": null,
   "touches": [
-    "decompiler/crates/unlace-decomp/src/p2_lift/flow.rs",
-    "decompiler/crates/unlace-decomp/src/infra/decompile_drive.rs"
+    "crates/unlace-lift/src/p2_lift/flow.rs",
+    "crates/unlace-decomp/src/infra/decompile_drive.rs"
   ],
   "summary": "A branch target with no bytes behind it now ends that flow path instead of aborting the function. `FlowInfo::new_address` probes the load image for one byte at the target before queueing it; an unmapped target is recorded on `unprocessed` and in the out-of-extent set, so the edge lands on the halt `fillin_branch_stubs` already plants for it, under a per-site `Funcdata::warning` and a once-per-function `Function flows into unmapped memory` header. Previously the target was queued, the walk popped it, `load_fill` raised `Unable to load N bytes`, and the raise unwound the whole flow follow -- so a function whose own 160 bytes disassemble cleanly produced no C, and `unlace decompile`, reading that failure out of the console transcript, reported the SELECTED entry as an external symbol in another module.",
   "decisions": [

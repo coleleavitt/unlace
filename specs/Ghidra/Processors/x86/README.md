@@ -299,7 +299,7 @@ prefixes). They found:
   EFLAGS bit 1 as 0.
 - XADD with memory writes its register before the sum, so a register that is also in the address
   (`xadd [ebx], bh`) moves the store. #879 reordered it; that changed the op shape the Go atomic
-  proofs (`kuna_atomicxadd`, `kuna_goatomicreturn`) match and `tests/stages/kuna-go-atomic-return.toml`
+  proofs (`atomicxadd`, `goatomicreturn`) match and `tests/stages/go-atomic-return.toml`
   lost 3 assertions, so the old order is back and difffuzz skips that form. Compilers never put
   the register operand inside the address.
 - In 16-bit code: 32-bit addressing (0x67) and the ESI/EDI string forms and XLAT dropped the

@@ -9,7 +9,7 @@ Against the vendored fixture, `accepted` at `0x4006ed` takes no arguments and
 the directive says it takes one:
 
 ```
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware main \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/fauxware main \
     --json --assert 'prototype 0x4006ed int4 accepted(int4 status)'
 ```
 

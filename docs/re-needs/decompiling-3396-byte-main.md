@@ -14,7 +14,7 @@ rounds: [2]
 first_seen_round: 2
 attempts: 6
 covered_by_option: null
-touches: [crates/unlace-decomp, crates/unlace-console, crates/unlace-decomp/phases.toml, crates/unlace-decomp/src/p0_knowledge/options.rs, docs/options.md, docs/history.md, tests/stages]
+touches: [crates/unlace-decomp, crates/unlace-console, crates/unlace-decomp/phases.toml, crates/unlace-middle/src/p0_knowledge/options.rs, docs/options.md, docs/history.md, tests/stages]
 scope: small
 regression_of: null
 pr: "411"
@@ -342,7 +342,7 @@ _none recorded_
 - round 2 B_PLAN (captain): `touches` widened to include `crates/unlace-console` — #385
   landed mostly there (`ifacedecomp.rs`, `decompile_step.rs`) and the declared surface said only
   `unlace-decomp`. Adds no lease (perf holds none); it makes the sibling contract honest. Live sibling
-  `b-r2-c-string-objects` is editing `unlace-decomp/src/p5_types/`, `p0_knowledge/`,
+  `b-r2-c-string-objects` is editing `{unlace-bandb-base,unlace-bandb-core,unlace-bandb}/src/p5_types/`, `p0_knowledge/`,
   `infra/architecture.rs` and `substrate/context.rs` — none of attempt 3's leads, but expect to
   rebase after it merges.
 - round 2 B_DONE (captain): **attempt 3 (#393, `67182c7e`) MERGED and the need STAYS OPEN.**

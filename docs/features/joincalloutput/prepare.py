@@ -2,7 +2,7 @@ from common import *
 import shutil,datetime
 base=Path('/home/mahaloz/kwt/angr-base-83a6f');initial=w.parent
 assert (initial/'breadth/record.json').exists()
-f=r/'decompiler/crates/unlace-analysis/tests/fixtures'
+f=r/'crates/unlace-analysis/tests/fixtures'
 for src,dst in [('callback.c','joined_callback_return.c'),('callback','joined_callback_return_x86_64'),('callback.unlace','joined_callback_return.unlace'),('native-harness.c','joined_callback_return_harness.c')]:shutil.copy2(w/src,f/dst)
 (f/'joined_callback_return.build.txt').write_text('Authored C callbacks returning two signed 64-bit fields, plus scalar and void controls.\nOriginal build:\ncc -O2 -g -fwrapv -fno-pie -no-pie -o /tmp/unlace-joined-callback-return/callback /tmp/unlace-joined-callback-return/callback.c\nThe original callback.c is byte-identical to joined_callback_return.c.\nEquivalent rebuild from this directory:\ncc -O2 -g -fwrapv -fno-pie -no-pie -o joined_callback_return_x86_64 joined_callback_return.c\n\n'+subprocess.check_output(['cc','--version'],text=True).splitlines()[0]+'\nSource SHA256 '+hashlib.sha256((f/'joined_callback_return.c').read_bytes()).hexdigest()+'\nBinary SHA256 '+hashlib.sha256((f/'joined_callback_return_x86_64').read_bytes()).hexdigest()+'\n')
 run(r,w,['cargo','build','--release','-p','unlace-cli','-p','console','-p','unlace-harness'],'build-final.log',r/'decompiler')

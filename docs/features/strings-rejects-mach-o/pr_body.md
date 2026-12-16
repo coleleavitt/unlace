@@ -5,17 +5,17 @@ A Mach-O universal ("fat") binary loads for `unlace functions` and dies for
 in the same run. The vendored 2-slice fixture shows it without a dataset:
 
 ```
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/macho_fat --json | head -4
+$ unlace functions crates/unlace-analysis/tests/fixtures/macho_fat --json | head -4
 {
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/macho_fat",
+  "binary": "crates/unlace-analysis/tests/fixtures/macho_fat",
   "count": 6,
   "total": 6,
 
-$ unlace strings decompiler/crates/unlace-analysis/tests/fixtures/macho_fat --json
-error: could not parse decompiler/crates/unlace-analysis/tests/fixtures/macho_fat: Unsupported file format
+$ unlace strings crates/unlace-analysis/tests/fixtures/macho_fat --json
+error: could not parse crates/unlace-analysis/tests/fixtures/macho_fat: Unsupported file format
 
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/macho_fat --summary --json
-error: could not parse decompiler/crates/unlace-analysis/tests/fixtures/macho_fat: Unsupported file format
+$ unlace functions crates/unlace-analysis/tests/fixtures/macho_fat --summary --json
+error: could not parse crates/unlace-analysis/tests/fixtures/macho_fat: Unsupported file format
 ```
 
 `--slice x86_64` fails identically: the token was parsed and threaded into the

@@ -24,7 +24,7 @@
     },
     {
       "what": "Files another builder holds were avoided.",
-      "detail": "`decompiler/crates/unlace-decomp/src/p4_calls` is leased by `defined-payload-function-loses`. The natural C++-faithful shape (a `model` field on `PrototypePieces`) lives there, so the convention rides an address-keyed side channel instead: `Architecture::declared_proto_models` joined onto the parked pieces in `build_arch_handle` and read through the EXISTING `ArchContext::callee_proto_model` seam, which `ActionDefaultParams` already consumes. Zero p4_calls edits."
+      "detail": "`crates/{unlace-bandb-base,unlace-bandb-core,unlace-bandb,unlace-middle}/src/p4_calls` is leased by `defined-payload-function-loses`. The natural C++-faithful shape (a `model` field on `PrototypePieces`) lives there, so the convention rides an address-keyed side channel instead: `Architecture::declared_proto_models` joined onto the parked pieces in `build_arch_handle` and read through the EXISTING `ArchContext::callee_proto_model` seam, which `ActionDefaultParams` already consumes. Zero p4_calls edits."
     }
   ],
   "acceptance": {

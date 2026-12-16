@@ -5,7 +5,7 @@ r=Path('/home/mahaloz/kwt/angr-integer-field-extract');base=Path('/home/mahaloz/
 sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();build=json.loads((w/'build.json').read_text());prior=json.loads(Path('/tmp/unlace-joined-callback-return/round2/breadth/record.json').read_text())
 assert sha(base/'decompiler/target/release/unlace')==build['parent_cli_sha256'];assert sha(r/'decompiler/target/release/unlace')==build['new_cli_sha256']
 inputs=[(row['fixture'],Path(row['fixture_path'].replace(str(base),str(r))),[item['language']for item in row['records']])for row in prior['records']]
-inputs.append(('integer_field_extract_x86_64',r/'decompiler/crates/unlace-analysis/tests/fixtures/integer_field_extract_x86_64',['c','go','rust']))
+inputs.append(('integer_field_extract_x86_64',r/'crates/unlace-analysis/tests/fixtures/integer_field_extract_x86_64',['c','go','rust']))
 previous={old['fixture']:old for old in prior['records']}
 assert prior['new_cli_sha256']==build['parent_cli_sha256']
 (w/'breadth-inputs.json').write_text(json.dumps([(n,str(p),ls)for n,p,ls in inputs],indent=2)+'\n')
@@ -13,7 +13,7 @@ def functions(path):
  d=json.loads(path.read_text());assert not d.get('error');fs=d['functions'];result={f['address']:f for f in fs};assert len(result)==len(fs)and result;return result
 def capture(binary,language,name,arm):
  root=base if arm=='parent'else r;path=out/f'{name}-{language}-{arm}.json';assert not path.exists();cmd=[str(root/'decompiler/target/release/unlace'),'decompile-all',str(binary),'--language',language,'--json','--jobs','1','--max-fn-seconds','600','--option','godwarfsig','on']
- if name in ['joined_callback_return_x86_64','integer_field_extract_x86_64']:cmd+=['--assert','@'+str(r/('decompiler/crates/unlace-analysis/tests/fixtures/'+name.removesuffix('_x86_64')+'.unlace'))]
+ if name in ['joined_callback_return_x86_64','integer_field_extract_x86_64']:cmd+=['--assert','@'+str(r/('crates/unlace-analysis/tests/fixtures/'+name.removesuffix('_x86_64')+'.unlace'))]
  if name in {'mipsstubs_noreturn_n64el': 'MIPS:LE:64:default', 'mipsgot_gcc_be64': 'MIPS:BE:64:default'}:cmd+=['--target',{'mipsstubs_noreturn_n64el': 'MIPS:LE:64:default', 'mipsgot_gcc_be64': 'MIPS:BE:64:default'}[name]]
  with path.open('w')as stdout,path.with_suffix('.log').open('w')as stderr:
   p=subprocess.Popen(cmd,cwd=r,env=os.environ|{'UNLACE_SPECS':str(r/'specs'),'SLEIGHHOME':str(r/'specs')},stdout=stdout,stderr=stderr,start_new_session=True)

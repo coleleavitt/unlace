@@ -1,7 +1,7 @@
 {
   "opportunity": "decbench:arm-entry-granularity step 5 (PROPOSAL PR #239) - the literal-pool sub-class, measured as a PRECISION defect with a recall side-effect",
   "test_name": "unlace-analysis entry recall + precision, 98 stripped ARM images (91 unique by md5) from the decbench full_run corpus, 48,553 DWARF ground-truth addresses with the Thumb bit masked off low_pc and high_pc",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32",
+  "binary": "crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32",
   "selector": "sub_800014c",
   "func_addr": "0x800014c",
   "angr_version": null,
@@ -241,11 +241,11 @@
     "note": "Re-run in full on the rebased tree (base 11f40f46, funcboundflow). test-stages is 407 not 405 because #280 added tests/stages/funcboundflow.xml; the baseline it is checked against is main s, unchanged."
   },
   "files": {
-    "pass": "decompiler/crates/unlace-analysis/src/analyzers/aif/poolentry.rs",
-    "wiring": "decompiler/crates/unlace-analysis/src/passes.rs",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32",
-    "fixture_generator": "decompiler/crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32.py",
-    "e2e": "decompiler/crates/console/tests/verify_poolentry.rs",
+    "pass": "crates/unlace-analysis/src/analyzers/aif/poolentry.rs",
+    "wiring": "crates/unlace-analysis/src/passes.rs",
+    "fixture": "crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32",
+    "fixture_generator": "crates/unlace-analysis/tests/fixtures/cortexm_poolentry_le32.py",
+    "e2e": "crates/unlace-console/tests/verify_poolentry.rs",
     "spec": "docs/spec/01-program-prep.md"
   },
   "catalog_counts": {

@@ -3,7 +3,7 @@
 ## 1. The option
 
 `calleevote off|types|fields`, default `fields`, P4 `prototype-source`
-(`decompiler/crates/unlace-decomp/src/p4_calls/calleevote.rs`). It needs the
+(`crates/unlace-bandb-core/src/p4_calls/calleevote.rs`). It needs the
 callee-first whole-binary pass `protoorder` drives, so it lives beside it and is
 inert wherever that pass is (single-function `unlace decompile`, narrowed runs,
 `--jobs`, raw images, `--option protoorder off`).
@@ -55,7 +55,7 @@ inert wherever that pass is (single-function `unlace decompile`, narrowed runs,
   `a_callers_record_replaces_the_callees_lone_record`,
   `a_statement_naming_a_superseded_record_is_forgotten`.
 * CLI, two-pass over the whole binary path, fixture
-  `decompiler/crates/unlace-analysis/tests/fixtures/calleevote_x86_64` (+ `.c`):
+  `crates/unlace-analysis/tests/fixtures/calleevote_x86_64` (+ `.c`):
   `tests/cli/calleevote-off-leaves-the-callee-untyped.json`,
   `calleevote-types-takes-what-every-caller-passes.json`,
   `calleevote-fields-reads-a-closed-getters-lone-field.json` (`mark` pins the

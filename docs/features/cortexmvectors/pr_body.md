@@ -43,7 +43,7 @@ lying at or above the table base.
 nothing, so an image that already resolved a table resolves the same section with the same
 harvest. The option can add entries; it cannot remove one.
 
-New module `decompiler/crates/unlace-analysis/src/analyzers/entry/cortexmvectors.rs`,
+New module `crates/unlace-analysis/src/analyzers/entry/cortexmvectors.rs`,
 carrying a standalone `CortexMVectorsPass` (`id() == "cortexmvectors"`) stashed at load and
 gated at commit by `engine.rs::analysis_pass_enabled` — the `eh_frame_full` /
 `funcstart_patterns` shape.
@@ -125,7 +125,7 @@ explicit `<symbol>` definitions and never constructs an `ObjectLoadImage`, so no
 facts exist on that path and the option is unobservable there. Every sibling analysis-tier
 discovery flag (`funcstart_patterns`, `aif`, `eh_frame_full`, `i386_pie_plt`) is gated the
 same way. The two-pass case is therefore
-`decompiler/crates/console/tests/verify_cortexmvectors.rs`, over a new 357-byte
+`crates/unlace-console/tests/verify_cortexmvectors.rs`, over a new 357-byte
 hand-assembled fixture (`cortexm_ccm_vectors_le32`, with its committed generator and a
 fixtures-README row) that fails all three shipped predicates at once:
 

@@ -6,7 +6,7 @@ parameter position alike, while Ghidra's internal `int4` / `uint4` / `float8`
 spellings work. Five testers filed it independently in one round.
 
 ```console
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware authenticate \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/fauxware authenticate \
     --assert 'prototype authenticate unsigned int authenticate(char *user,char *pass)'
 warning: --assert "prototype authenticate unsigned int authenticate(char *user,char *pass)" rejected: Syntax error at line 0 in stream
 extern unsigned int 

@@ -5,7 +5,7 @@ entries its own inventory does not hold — then refuses the name it just printe
 On a fixture already in the tree:
 
 ```console
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64 sub_11b0
+$ unlace decompile crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64 sub_11b0
 void sub_11b0(int *a0,int a1)
 {
   *a0 = a1;
@@ -17,10 +17,10 @@ void sub_11b0(int *a0,int a1)
   a0[1] = 0;
 }
 
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64 sub_1170
+$ unlace decompile crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64 sub_1170
 error: no function "sub_1170" in ...; for a stripped binary pass an address with --addr
 
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64 --addr 0x1170
+$ unlace decompile crates/unlace-analysis/tests/fixtures/tailcallframe_x86_64 --addr 0x1170
 void sub_1170(int *a0) { ... }
 ```
 

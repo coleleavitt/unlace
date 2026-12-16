@@ -44,6 +44,6 @@ no constructors. Decoding stops at the first such instruction.
   disassembler. The only
   differences are notational (`aluipc` prints the resolved page, coprocessor
   registers print as numbers, register runs print in full).
-- Semantics: `decompiler/crates/kuna-sleigh/tests/nanomips_core.rs` runs a
+- Semantics: `crates/unlace-sleigh/tests/nanomips_core.rs` runs a
   compiled workload and a hand-written routine through the p-code emulator and
   compares the results with a native build and with the manual's definitions.

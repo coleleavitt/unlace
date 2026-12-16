@@ -10,7 +10,7 @@
  "source_decompiler": "unlace",
  "inspiration": "RE-friction round 5, needs conditional-indirect-branches-hide (2 instances, blocker). Precedent named by the refuter: option v850indirectbranch, the same class of surgery on a different cause.",
  "phase": "P2 (switch-model)",
- "module": "decompiler/crates/unlace-decomp/src/p2_lift/constselectjump.rs",
+ "module": "crates/unlace-lift/src/p2_lift/constselectjump.rs",
  "change_kind": "structure-recovery",
  "option": "constselectjump",
  "flag": "const_select_jump",
@@ -44,7 +44,7 @@
   "passes": "two-pass: pass 1 default (option off, the bug), pass 2 `option constselectjump on` (the fix)",
   "assertions": 3
  },
- "cli_probe": "tests/cli/conditional-indirect-branches-hide.json (vendored fixture decompiler/crates/unlace-analysis/tests/fixtures/constselectjump_x86_64; the recorded acceptance targets a dataset binary and is not vendorable)",
+ "cli_probe": "tests/cli/conditional-indirect-branches-hide.json (vendored fixture crates/unlace-analysis/tests/fixtures/constselectjump_x86_64; the recorded acceptance targets a dataset binary and is not vendorable)",
  "speed": {
   "fixture_csjmp": {
    "off_ms": 106.96,

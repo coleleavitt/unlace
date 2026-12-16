@@ -137,7 +137,7 @@ the condition-leaf descent. That is the whole defect.
 ## Owning phase
 
 **P8** — Structured AST & goto quality
-(`decompiler/crates/unlace-decomp/src/p8_structure/`), spec chapter
+(`crates/unlace-structure/src/p8_structure/`), spec chapter
 `docs/spec/08-structuring.md` section 8.3.
 
 ## Why the fix is sound
@@ -208,7 +208,7 @@ was dispatched at the same time and merged first. DIV numbers are claimed on
 (#252 declines a datatype copy split into a read-only output, a different
 mechanism entirely).
 
-Both PRs also moved the `decompiler/crates/unlace-base/src/xml.rs` corpus count
+Both PRs also moved the `crates/unlace-base/src/xml.rs` corpus count
 187 -> 188, so the rebase resolves it to **189**, and `docs/baseline-stages.json`
 was **re-recorded** on the merged base rather than hand-merged (the auto-merge
 left a stale `375` in `data_footer`; the correct figure is 381 = 369 + 6 for

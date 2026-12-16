@@ -1,7 +1,7 @@
 {
   "opportunity": "The `decompile-all --json` `variables` surface spelled a one-byte value the type system never committed to `char` -- what the printer emits for the residual TYPE_UNKNOWN carrier under the default `realtypes`. On a machine-readable surface that asserts an element type the recovery never established (the program's own type may as well be `_Bool`, `unsigned char`, a one-byte enum or one byte of an unsplit struct). Ghidra reports the same fact as `undefined1`, IDA as `_BYTE`, and unlace's own framelayout section already reported an uncommitted frame slot as `undefined<N>` -- so one array reported the same fact two different ways.",
   "test_name": "console verify_bytehonest (two-pass e2e over every function of the vendored fauxware) + 5 hermetic predicate unit tests + the tests/cli two-pass probe pair",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/i386_pie_nl",
+  "binary": "crates/unlace-analysis/tests/fixtures/i386_pie_nl",
   "selector": "close_stdout_set_ignore_EPIPE",
   "func_addr": "0x2260",
   "angr_version": null,
@@ -31,7 +31,7 @@
     "before": "\"variables\": [{\"name\": \"param_1\", \"type\": \"char\", \"kind\": \"arg\", \"size\": 1}]",
     "after": "\"variables\": [{\"name\": \"param_1\", \"type\": \"undefined1\", \"kind\": \"arg\", \"size\": 1}]",
     "emitted_c": "void sub_40f0(char a0) { dat_17138 = a0; }  -- byte-identical in both arms",
-    "in_repo_equivalent": "decompiler/crates/unlace-analysis/tests/fixtures/i386_pie_nl @ 0x2260, the same gnulib function carrying its DWARF name -- this is what the tests/cli probe pair pins",
+    "in_repo_equivalent": "crates/unlace-analysis/tests/fixtures/i386_pie_nl @ 0x2260, the same gnulib function carrying its DWARF name -- this is what the tests/cli probe pair pins",
     "metric_caveat": "this function is NOT in decbench's scored set for fmt (the ground truth is fmt's own DWARF, which does not cover the gnulib objects linked into it), so no per-function type_match delta can be attributed to it. It is a BEHAVIOURAL witness; the metric evidence is the corpus sweep below."
   },
   "sweep": {
@@ -45,7 +45,7 @@
     "classification": {
       "char -> undefined1 at size 1, every other field identical": 112
     },
-    "in_repo_fixture_scan": "165 ELF/PE/Mach-O fixtures under decompiler/crates/unlace-analysis/tests/fixtures: 11 rows changed across 8 fixtures (fauxware, i386_pie_nl, cpp_mangled, cpp_noreturn, anon_namespace, fid_lib_x86_64.o, splitstorekeep, pe_void_cookie_multi_exit), every one char -> undefined1, emitted C identical in all 165",
+    "in_repo_fixture_scan": "165 ELF/PE/Mach-O fixtures under crates/unlace-analysis/tests/fixtures: 11 rows changed across 8 fixtures (fauxware, i386_pie_nl, cpp_mangled, cpp_noreturn, anon_namespace, fid_lib_x86_64.o, splitstorekeep, pe_void_cookie_multi_exit), every one char -> undefined1, emitted C identical in all 165",
     "reliable_mode_check": "bash O2: 102 undefined1 rows on the surface, all at size 1 (54 of them this option's, 48 already reported by framelayout's section 3)"
   },
   "benchmark": {
@@ -124,7 +124,7 @@
   },
   "speed": {
     "instrument_1": "scripts.pipeline.timeit --record docs/features/bytehonest/record.json --repeat 15 (unlace decompile of the witness function, medians; the speed_* fields below are its output)",
-    "instrument_2": "paired interleaved A/B of `unlace decompile-all --json` over decompiler/crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64 (160 functions, ~2.2 s per run), 15 ABBA-ordered pairs",
+    "instrument_2": "paired interleaved A/B of `unlace decompile-all --json` over crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64 (160 functions, ~2.2 s per run), 15 ABBA-ordered pairs",
     "paired_delta_median_pct": 0.46,
     "delta_of_minima_pct": -0.32,
     "off_min_ms": 2128.02,
@@ -143,13 +143,13 @@
     "counters --check": "no drift: every hard-coded site agrees with the derived truth"
   },
   "files": [
-    "decompiler/crates/unlace-decomp/src/p6_variables/bytehonest.rs (new)",
-    "decompiler/crates/unlace-decomp/src/p6_variables/bytehonest/tests.rs (new)",
-    "decompiler/crates/unlace-decomp/src/p6_variables/mod.rs",
-    "decompiler/crates/unlace-decomp/src/infra/decompile_drive.rs (extract_variables sections 1+2)",
-    "decompiler/crates/unlace-decomp/src/infra/architecture.rs (byte_honest field, reset_defaults, set_unlace_option)",
-    "decompiler/crates/unlace-decomp/phases.toml ([[settable]] bytehonest)",
-    "decompiler/crates/unlace-decomp/src/p0_knowledge/options.rs",
+    "crates/unlace-emit/src/p9_emit/bytehonest.rs (new)",
+    "crates/unlace-emit/src/p9_emit/bytehonest/tests.rs (new)",
+    "crates/{unlace-bandb-base,unlace-bandb-core,unlace-bandb,unlace-middle}/src/p6_variables/mod.rs",
+    "crates/unlace-decomp/src/infra/decompile_drive.rs (extract_variables sections 1+2)",
+    "crates/unlace-middle/src/infra/architecture.rs (byte_honest field, reset_defaults, set_unlace_option)",
+    "crates/unlace-decomp/phases.toml ([[settable]] bytehonest)",
+    "crates/unlace-middle/src/p0_knowledge/options.rs",
     "decompiler/crates/console/tests/verify_bytehonest.rs (new)",
     "tests/cli/bytehonest-uncommitted-byte-arg.json (new)",
     "tests/cli/bytehonest-uncommitted-byte-arg-option-off.json (new)",

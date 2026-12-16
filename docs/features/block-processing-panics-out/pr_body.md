@@ -13,13 +13,13 @@ void sub_41cd08(void)
 }
 error: decompilation failed for sub_41cd08 ...
 note: decomp_dbg stderr:
-thread 'main' panicked at crates/unlace-decomp/src/substrate/block.rs:648:22:
+thread 'main' panicked at crates/unlace-middle/src/substrate/block.rs:648:22:
 index out of bounds: the len is 1 but the index is 1
 ```
 
 The same panic accounts for 39 functions across 17 images in the RE dataset. A
 vendored 5 KiB reproducer is in this PR: `unlace decompile-all
-decompiler/crates/unlace-analysis/tests/fixtures/phimarkerrun_pe_i386.exe`.
+crates/unlace-analysis/tests/fixtures/phimarkerrun_pe_i386.exe`.
 
 ## The fix
 

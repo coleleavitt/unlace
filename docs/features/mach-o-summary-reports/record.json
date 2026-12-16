@@ -17,12 +17,12 @@
     "The need doc docs/re-needs/mach-o-summary-reports.md is deliberately NOT in this commit: it is untracked on origin/main, need-doc bookkeeping (status/closing_pr) belongs to the captain, and it is the one file in this change likely to collide with a concurrent reindex."
   ],
   "changed": [
-    "decompiler/crates/unlace-analysis/src/analyzers/entry/mod.rs",
-    "decompiler/crates/unlace-cli/src/decompile_all.rs",
-    "decompiler/crates/unlace-cli/src/decompile_graph.rs",
-    "decompiler/crates/console/src/project.rs",
-    "decompiler/crates/unlace-cli/tests/triage_cli.rs",
-    "decompiler/crates/unlace-cli/tests/decompile_graph_cli.rs",
+    "crates/unlace-analysis/src/analyzers/entry/mod.rs",
+    "crates/unlace-cli/src/decompile_all.rs",
+    "crates/unlace-cli/src/decompile_graph.rs",
+    "crates/unlace-console/src/project.rs",
+    "crates/unlace-cli/tests/triage_cli.rs",
+    "crates/unlace-cli/tests/decompile_graph_cli.rs",
     "decompiler/crates/unlace-cli/tests/decompile_project_cli.rs",
     "tests/cli/mach-o-summary-reports.json",
     "docs/cli.md",

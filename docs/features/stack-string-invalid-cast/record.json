@@ -7,13 +7,13 @@
   "div": "DIV-113",
   "phase": "P5",
   "subphase": "constsequence",
-  "module": "decompiler/crates/unlace-decomp/src/p5_types/rodatastring.rs",
+  "module": "crates/unlace-bandb-base/src/p5_types/rodatastring.rs",
   "default": "on",
   "probe_id": "p-1d6eb3f72061",
   "acceptance_id": "a-d7fec4000cb6",
   "acceptance_passes": true,
   "touches": [
-    "decompiler/crates/unlace-decomp"
+    "crates/unlace-decomp"
   ],
   "hypothesis_status": "symptom_stands_mechanism_overturned",
   "decisions": [

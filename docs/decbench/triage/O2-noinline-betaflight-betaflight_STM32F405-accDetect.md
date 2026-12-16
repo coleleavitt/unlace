@@ -143,7 +143,7 @@ unlace does parse and register it (`infra/architecture.rs:2382 init_userops_and_
 `p2_lift/flow.rs:1193-1203` (`xref_control_flow`) queues every injected-userop `CALLOTHER` onto
 `injectlist`. But the drain runs **once**:
 
-`decompiler/crates/unlace-decomp/src/p2_lift/flow.rs:1735`
+`crates/unlace-lift/src/p2_lift/flow.rs:1735`
 ```rust
     pub fn generate_ops(&mut self) -> UnlaceResult<()> {
         self.clear_properties();
@@ -191,7 +191,7 @@ may be an independent P2 jump-table issue.
 
 ## Proposed fix
 
-**Mechanism.** In `decompiler/crates/unlace-decomp/src/p2_lift/flow.rs`,
+**Mechanism.** In `crates/unlace-lift/src/p2_lift/flow.rs`,
 `generate_ops_with_jumptables`, drain the inject list after each table-driven fall-thru round —
 the same `if self.has_inject() { self.inject_pcode()?; }` that `generate_ops` already runs — so
 a registered `<callotherfixup>` is applied uniformly regardless of how the block was

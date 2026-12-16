@@ -14,7 +14,7 @@ rounds: [1, 2]
 first_seen_round: 1
 attempts: 1
 covered_by_option: null
-touches: [crates/unlace-decomp/src/p2_lift]
+touches: [crates/unlace-lift/src/p2_lift, crates/unlace-middle/src/p2_lift]
 scope: large
 regression_of: null
 pr: 417
@@ -193,7 +193,7 @@ _none recorded_
   large need on a hunch is how one becomes unclosable. Add it at proposal-approval time, once
   the proposal says whether the comparison falls out of the same fix.
 - round 3 (builder `b-r3-large-function-m`): hypothesis OVERTURNED, scope confirmed LARGE, proposal
-  filed. `touches` narrowed to `crates/unlace-decomp/src/p2_lift` for increment A. The
+  filed. `touches` narrowed to `crates/{unlace-lift,unlace-middle}/src/p2_lift` for increment A. The
   acceptance arm is recommended for REPLACEMENT rather than augmentation -- see `## Refutation`.
 - round 3 (captain): **ACCEPTANCE RE-CUT**, on the builder's refutation and re-verified
   independently at 2026-09-05 20:40 UTC. `stdout_matches: ["std::string"]` is unsatisfiable on

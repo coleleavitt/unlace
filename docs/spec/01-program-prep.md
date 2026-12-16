@@ -2651,7 +2651,7 @@ trailer at all; they stay in the packed loader's own import table, which the tra
 addresses by offset. That table is found by agreement with the trailer rather than
 through the packed image's import data directory, because retargeting the directory
 at a decoy is the first thing a repacker does to a UPX image, and the witness in
-`tests/fixtures/upx_packed_pe_i386.exe` is exactly that. Where the original's import
+`crates/unlace-analysis/tests/fixtures/upx_packed_pe_i386.exe` is exactly that. Where the original's import
 names were one contiguous run, the trailer says where it started and they are
 written back there in order; where they were scattered -- every MinGW image -- UPX
 leaves each descriptor's name address and each thunk's hint/name address in place
@@ -8842,7 +8842,7 @@ both
   arguments it takes, and a generic type's accessor takes its generic
   arguments after the request, which an import's name does not tell, so
   only the result is locked, at the call site, through the per-site output
-  type lock (`unlace-decomp/src/p5_types/swiftmetaresult.rs`, a
+  type lock (`unlace-bandb/src/p5_types/swiftmetaresult.rs`, a
   `sitetypelock` client, 05), and the arguments stay recovered. A result
   that is a register pair or that joins another value through a phi is
   left untyped. A read outside the 16-byte record (the value witness table

@@ -3,7 +3,7 @@
   "opportunity": "checker-uses-stack-aggregate",
   "pr": "upstream PR #573",
   "test_name": "re-checker-stack-aggregate",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/checker_stack_aggregate_x86_64",
+  "binary": "crates/unlace-analysis/tests/fixtures/checker_stack_aggregate_x86_64",
   "selector": "stack_aggregate",
   "func_addr": "0x401013",
   "angr_version": null,

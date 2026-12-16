@@ -269,7 +269,7 @@ tools/hooks/unlace-ci-gates.sh [fast|parity|full]   # default parity
 ## CI
 
 `.github/workflows/tests.yml` runs on every pull request and every push to `main` (and is
-not called by the nightly, which runs its own `semantic` and `decbench` jobs; see
+not called by the nightly, which runs only its own `semantic` job; see
 notes/test-tiers.md). Its jobs start together; none waits for another. The `semantic-gcc` job runs
 the x86_64-gcc rows of the T4 semantic suite (`tools/semantic/README.md`) against its baseline; the
 full three-configuration run stays in the nightly.
@@ -313,24 +313,6 @@ built without (SPARC, PowerPC, MIPS) checks it with `common::host` in
 `CI` set the same check fails the test, so a runner never skips one.
 `.github/actionlint.yaml` declares the `ubuntu-26.04` runner label, which actionlint does not
 know yet. Run `actionlint` from the repository root before pushing a workflow change.
-
-## Benchmarks
-
-`crates/unlace-bench` holds a divan benchmark suite over committed fixtures:
-`.sla` decode (x86-64, AArch64), image load (an x86-64 ELF and an arm64 Mach-O), the raw
-p-code lift of one function, and full decompiles of a jump-table switch, an arm64 Mach-O
-caller and an irreducible loop. It reads the compiled specs (`$UNLACE_SPECS`, else `specs/`).
-`.github/workflows/codspeed.yml` runs it under CodSpeed's CPU simulation on every push to
-main and every PR (with the same `.sla` cache and `CARGO_INCREMENTAL=0` as `tests.yml`);
-results are at <https://codspeed.io/coleleavitt/unlace>.
-
-```bash
-cargo bench -p unlace-bench                  # wall-clock, plain divan
-cargo install --locked cargo-codspeed                         # once
-cargo codspeed build -p unlace-bench && cargo codspeed run -p unlace-bench
-```
-
-Locally `cargo codspeed run` only checks that every benchmark runs; measurements come from CI.
 
 ## Git hooks
 

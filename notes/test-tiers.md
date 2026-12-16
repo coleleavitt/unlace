@@ -10,12 +10,12 @@ which slow tests belong in the nightly run instead of every push.
 | T2 stage behaviour | Does each decision we made (a fix, an option, a default) still do what its test says? | a stage assertion fails | a few minutes for 931 files |
 | T3 determinism | Same input, same bytes, whatever the process, hash seed or `--jobs`? | two runs differ; a new unordered-map iteration | seconds (lint), about 1 min (run) |
 | T4 semantic compile-and-run | Is the emitted C (Go, Rust) a program that computes what the binary computes? | the emitted code fails to compile, or computes a different result | tens of seconds per test; the 7 slowest 40-80 s each |
-| T5 real-binary quality | On real binaries, is the output closer to source than last night's (GED, type match) and no slower? | a score or speed drop past the threshold | an hour or more; needs the decbench dataset |
+| T5 real-binary quality | On real binaries, is the output closer to source (GED, type match)? | a score drop in an A/B | minutes per corpus; `scripts/quality` builds its own |
 
 T1 and T2 prove compatibility and intent on synthetic bytes. T3 is a property of every output, so
 it runs on a small fixed corpus. T4 is the only tier that checks meaning rather than text. T5 is
-the only tier that measures quality instead of pinning it, so it has to compare against a moving
-baseline (last night) and cannot gate a PR.
+the only tier that measures quality instead of pinning it, so it is an A/B run by hand and
+cannot gate a PR.
 
 ## Where the existing tests sit
 
@@ -31,8 +31,7 @@ baseline (last night) and cannot gate a PR.
 | Tests that build and run what the decompiler emitted (about 129 test files call `cc`/`clang`/`zig`/`rustc`/`go`, nearly all in `unlace-cli/tests`) | T4 | workspace suite |
 | `tools/semantic`: each function of 12 construct programs, decompiled, recompiled in place of the original and run (gcc, clang, zig aarch64; -O0, -O2), vs `tools/semantic/baseline.toml` | T4 (corpus) | nightly.yml `semantic` job (since 2026-11-24; `tools/semantic/README.md`), results in `notes/semantic-results.md` |
 | `tests/bug-repro`, `tests/hang-repro` binaries | T5 inputs (a regression check once an issue is fixed) | through the CLI tests that name them |
-| decbench sample (`nightly.yml` `decbench`, `scripts/nightly`), `scripts/quality` | T5 | nightly.yml, manual dispatch only (no schedule yet) |
-| CodSpeed benchmarks (`unlace-bench`) | T5 (speed) | codspeed.yml, every PR and push |
+| `scripts/quality` (`docs/quality-harness.md`) | T5 | by hand |
 
 ## Findings
 
@@ -64,7 +63,7 @@ baseline (last night) and cannot gate a PR.
   job that builds the workspace tests once and runs `cargo nextest run --profile nightly`, a new
   profile whose `default-filter` is exactly the seven tests in finding 3 (keep the list in one
   place: the `ci` profile's exclusion and the `nightly` profile's inclusion both read it, or a
-  test in `scripts/tests` checks the two lists agree). Then the decbench job, as now. Give
+  test in `scripts/tests` checks the two lists agree). Give
   nightly.yml its schedule once the first manual run has produced a baseline.
 - **Candidates to move next**, once `parity-times.toml` and the JUnit reports show their wall
   time: any stage file over 10 s (`vaarg-loop-gcc.toml` is 6 MB and is the first to measure)
@@ -88,6 +87,5 @@ baseline (last night) and cannot gate a PR.
 | T3 determinism | `tidy` (static lint), `gates` (`--run`) | same | not run |
 | T4 crate tests, the seven slow ones included | `rust-test` partitions only for fork PRs and PRs with `full-ci`; skipped for internal PRs | `rust-test` partitions (`ci` profile) | not run |
 | T4 semantic corpus (`tools/semantic`) | not run | not run | `semantic` (`--baseline`) |
-| T5 decbench sample | `decbench` only for a PR that edits `nightly.yml` or `scripts/nightly/**` | not run | `decbench` (vs last night's build) |
 
-**2026-11-25.** The daily coverage workflow (`coverage.yml`), the nightly `slow-tests` job, the nextest `nightly` profile and `scripts/check_test_tiers.py` are gone: the seven slow tests run in the `ci` partitions with everything else, so there is one list of what CI runs and nothing to keep in sync. The nightly verdict has two rows: semantic and decbench. Local line coverage is still `bash scripts/coverage.sh` (`docs/observatory.md`).
+**2026-11-25.** The daily coverage workflow (`coverage.yml`), the nightly `slow-tests` job, the nextest `nightly` profile and `scripts/check_test_tiers.py` are gone: the seven slow tests run in the `ci` partitions with everything else, so there is one list of what CI runs and nothing to keep in sync. The nightly runs only the `semantic` job (the decbench sample was removed 2026-12-16). Local line coverage is still `bash scripts/coverage.sh` (`docs/observatory.md`).

@@ -528,3 +528,34 @@ fn relr_decoding_stops_at_the_limit() {
         (vec![0x4020, 0x4038], false)
     );
 }
+
+#[test]
+fn only_copy_and_tls_descriptors_write_more_than_a_word() {
+    use object::elf;
+    let types = dyn_types(object::Architecture::X86_64).unwrap();
+    assert_eq!(written_extent(&types, elf::R_X86_64_COPY, 40, 8), 40);
+    assert_eq!(written_extent(&types, elf::R_X86_64_TLSDESC, 4, 8), 16);
+    assert_eq!(written_extent(&types, elf::R_X86_64_GLOB_DAT, 40, 8), 8);
+    assert_eq!(written_extent(&types, elf::R_X86_64_JUMP_SLOT, 0, 8), 8);
+}
+
+#[test]
+fn a_slot_in_a_segments_zero_fill_has_a_zero_implicit_addend() {
+    use object::read::ObjectSegment;
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/libctypes_glibc_x86_64"
+    );
+    let bytes = std::fs::read(path).unwrap();
+    let file = object::File::parse(&*bytes).unwrap();
+    let seg = file
+        .segments()
+        .find(|s| s.size() > s.data().unwrap().len() as u64 + 8)
+        .expect("a segment with a zero-filled tail");
+    let tail = seg.address() + seg.data().unwrap().len() as u64;
+    assert_eq!(implicit_addend(&file, tail, 8, true), Some(0));
+    assert_eq!(
+        implicit_addend(&file, seg.address() + seg.size(), 8, true),
+        None
+    );
+}

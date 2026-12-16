@@ -239,6 +239,9 @@ impl AnalysisPass for ObjcMetadataPass {
                 classt::superclass_name(&img, class.addr).map(|s| display_class_name(&s));
         }
         add_sdk_classes(&mut table, sdk.classes, ctx.file, &tctx);
+        table
+            .class_slot_at
+            .extend(imported_class_slots(ctx.file, ctx.bytes));
         out.objc_classes = Some(table);
         for (class, name) in &classes {
             out.symbols.push(SymFact {
@@ -559,6 +562,20 @@ fn emit_ivars(ivars: &[classt::Ivar], class: &str, objcivars: bool, out: &mut An
 fn sanitize_selector(sel: &str) -> String {
     sel.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+/// The data import slots dyld binds to another image's `OBJC_CLASS_$_` object,
+/// with the class each holds, so a message to an imported class resolves
+/// whether or not the `importdata` pass that names those slots is on.
+fn imported_class_slots(file: &object::File, bytes: &[u8]) -> HashMap<u64, String> {
+    crate::loader::macho_stubs::resolve_macho_data_import_slots(file, bytes)
+        .into_iter()
+        .filter_map(|(slot, raw)| {
+            let name = std::str::from_utf8(&raw).ok()?;
+            let class = name.trim_start_matches('_').strip_prefix("OBJC_CLASS_$_")?;
+            Some((slot, class.to_string()))
+        })
         .collect()
 }
 

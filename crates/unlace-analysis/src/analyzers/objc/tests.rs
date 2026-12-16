@@ -230,3 +230,21 @@ fn resolver_is_noop_on_non_chained_fixup_macho() {
         }
     }
 }
+
+/// An imported class's data slot is in the class table from the `objc` pass
+/// itself, not only from the `importdata`-gated slot names.
+#[test]
+fn imported_class_slots_name_their_class() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/macho_dataslots_arm64"
+    );
+    let bytes = std::fs::read(path).unwrap();
+    let file = object::File::parse(bytes.as_slice()).unwrap();
+    let slots = imported_class_slots(&file, &bytes);
+    assert_eq!(
+        slots.get(&0x1_0000_4000).map(String::as_str),
+        Some("NSObject")
+    );
+    assert_eq!(slots.len(), 1);
+}

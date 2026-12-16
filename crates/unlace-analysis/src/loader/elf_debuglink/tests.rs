@@ -1,4 +1,4 @@
-use super::find_altlink;
+use super::{candidates, find_altlink};
 
 fn fixture(name: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -22,4 +22,35 @@ fn the_altlink_file_is_found_beside_the_debug_file_and_checked() {
         find_altlink(&sup_file, Some(&main)).is_none(),
         "no section, no file"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_debuglink_name_keeps_its_bytes() {
+    use std::os::unix::ffi::OsStrExt;
+    let name = b"\xffapp.debug";
+    let mut link = name.to_vec();
+    link.resize(name.len().next_multiple_of(4) + 4, 0);
+    link.extend(0x1234_5678u32.to_le_bytes());
+    let mut obj = object::write::Object::new(
+        object::BinaryFormat::Elf,
+        object::Architecture::X86_64,
+        object::Endianness::Little,
+    );
+    let sec = obj.add_section(
+        Vec::new(),
+        b".gnu_debuglink".to_vec(),
+        object::SectionKind::Other,
+    );
+    obj.append_section_data(sec, &link, 4);
+    let bytes = obj.write().unwrap();
+    let file = object::File::parse(&*bytes).unwrap();
+    let image = std::path::Path::new("/opt/app/bin/app");
+    let first = candidates(&file, image)
+        .into_iter()
+        .next()
+        .expect("a debuglink candidate")
+        .0;
+    assert_eq!(first.parent(), image.parent());
+    assert_eq!(first.file_name().unwrap().as_bytes(), name);
 }

@@ -951,12 +951,18 @@ impl ObjectLoadImage {
         let mut section_metadata: Vec<ObjectSectionMetadata> = Vec::new();
         let mut data_object_rows: Vec<(u64, u64)> = Vec::new();
         let readonly_segments = crate::loader::format::macho::readonly_segments(&file);
+        let writable_segments = crate::loader::format::macho::writable_segments(&file);
         for sec in file.sections() {
             let mut flags = fmt.section_bits(sec.name().unwrap_or(""), sec.kind(), sec.flags());
             if flags & section_flags::NOLOAD == 0
                 && crate::loader::format::macho::in_readonly_segment(&readonly_segments, &sec)
             {
                 flags |= section_flags::READONLY;
+            }
+            if crate::loader::format::macho::is_cstring_literals(&sec)
+                && crate::loader::format::macho::in_readonly_segment(&writable_segments, &sec)
+            {
+                flags &= !section_flags::READONLY;
             }
             sections.push(SectionInfo {
                 vma: sec.address(),
@@ -1308,6 +1314,11 @@ impl ObjectLoadImage {
             );
             let mut added = 0usize;
             for (addr, name) in symbols {
+                if is_elf {
+                    elf_functions
+                        .definitions
+                        .insert(if arm32_decoder { addr & !1 } else { addr });
+                }
                 if seen.insert(addr) {
                     funcsyms.push(FuncSym {
                         addr,

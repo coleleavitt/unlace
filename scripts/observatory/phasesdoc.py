@@ -56,9 +56,9 @@ def parse(path: Path | None = None) -> dict:
             continue
         folder = cells[1].strip("`").rstrip("/").strip("`")
         if _PHASE_ID.match(cells[0]):
-            folders[cells[0]] = {"folder": folder, "readsAs": cells[2]}
+            folders[cells[0]] = {"folder": folder, "readsAs": cells[-1]}
         else:
-            extra.append({"folder": folder, "readsAs": cells[2]})
+            extra.append({"folder": folder, "readsAs": cells[-1]})
 
     for phase in phases:
         layout = folders.get(phase["id"])

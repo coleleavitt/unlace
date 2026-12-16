@@ -1,4 +1,4 @@
-"""Map unlace-decomp src folders (and the unlace-analysis crate) to their owning
+"""Map the phase crates' src folders (and the unlace-analysis crate) to their owning
 docs/spec chapter via each chapter's ``Anchors:`` block. Reimplements the
 ~15-line parse from tools/check_spec.py (that file runs its checks at import
 time as a CI gate, so it is deliberately not imported here); the unit test
@@ -6,13 +6,11 @@ cross-pins the two by asserting every folder resolves to exactly one chapter."""
 import re
 from pathlib import Path
 
+from scripts.observatory.common import PHASE_CRATES
 from scripts.paths import repo_root
 
 _ANCHORS = re.compile(r"```yaml\nAnchors:\n(.*?)```", re.S)
-_ROOTS = {
-    "unlace-decomp": "crates/unlace-decomp/src",
-    "unlace-analysis": "crates/unlace-analysis/src",
-}
+_ROOTS = {crate: f"crates/{crate}/src" for crate in PHASE_CRATES + ["unlace-analysis"]}
 
 
 def chapters(spec_dir: Path | None = None):
@@ -45,3 +43,12 @@ def folder_chapters(root: Path | None = None) -> dict:
 def chapter_for(owners: dict, crate: str, folder: str) -> str | None:
     crate_map = owners.get(crate, {})
     return crate_map.get(folder) or crate_map.get("*")
+
+
+def phase_chapter(owners: dict, folder: str) -> str | None:
+    """The chapter owning a phase folder, from the first phase crate that anchors it."""
+    for crate in PHASE_CRATES:
+        chapter = owners.get(crate, {}).get(folder)
+        if chapter:
+            return chapter
+    return owners.get("unlace-decomp", {}).get("*")

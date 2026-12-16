@@ -1,12 +1,15 @@
 """Workspace crate inventory (cargo metadata --no-deps) plus line counts for
-tracked Rust sources, per crate and per unlace-decomp phase folder/module."""
+tracked Rust sources, per crate and per phase folder/module. A phase folder
+(`pN_*`, `substrate`, `infra`) is counted across every crate that has one: since
+the crate split a phase's IR half and its passes sit in different crates."""
 import json
+import re
 import subprocess
 from pathlib import Path
 
 from scripts.paths import repo_root
 
-DECOMP = "unlace-decomp"
+PHASE_FOLDER = re.compile(r"^(p[0-9]_[a-z0-9_]+|substrate|infra)$")
 
 
 def _tracked_rs(root: Path) -> list:
@@ -39,28 +42,27 @@ def collect(root: Path | None = None) -> dict:
 
     counts: dict = {}
     folders: dict = {}
-    src_prefix = f"crates/{DECOMP}/src/"
     for rel in _tracked_rs(root):
-        crate = rel.split("/")[1]
+        parts = rel.split("/")
+        crate = parts[1]
         loc = _line_count(root / rel)
         stat = counts.setdefault(crate, {"files": 0, "loc": 0})
         stat["files"] += 1
         stat["loc"] += loc
-        if rel.startswith(src_prefix):
-            parts = rel[len(src_prefix) :].split("/")
-            if len(parts) > 1:
-                folder = folders.setdefault(parts[0], {"files": 0, "loc": 0, "modules": []})
-                folder["files"] += 1
-                folder["loc"] += loc
-                folder["modules"].append(
-                    {
-                        "file": "/".join(parts[1:]),
-                        "loc": loc,
-                        "native": parts[-1].startswith("unlace_"),
-                    }
-                )
+        if len(parts) > 4 and parts[2] == "src" and PHASE_FOLDER.match(parts[3]):
+            folder = folders.setdefault(parts[3], {"files": 0, "loc": 0, "modules": []})
+            folder["files"] += 1
+            folder["loc"] += loc
+            folder["modules"].append(
+                {
+                    "crate": crate,
+                    "file": "/".join(parts[4:]),
+                    "loc": loc,
+                    "native": parts[-1].startswith("unlace_"),
+                }
+            )
     for folder in folders.values():
-        folder["modules"].sort(key=lambda module: -module["loc"])
+        folder["modules"].sort(key=lambda module: (-module["loc"], module["crate"], module["file"]))
 
     crates = []
     for package in sorted(meta["packages"], key=lambda item: item["name"]):

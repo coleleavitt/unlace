@@ -1,6 +1,9 @@
 import unittest
+from pathlib import Path
 
-from scripts.observatory import atlas
+from scripts.observatory import atlas, crates, phasesdoc
+
+REPO = Path(__file__).resolve().parents[2]
 
 
 def canned():
@@ -54,6 +57,16 @@ class AssembleTests(unittest.TestCase):
         extra = data["extraFolders"][0]
         self.assertEqual(extra["specChapter"], "docs/spec/00-overview.md")
         self.assertEqual(extra["loc"], 0)
+
+
+class CollectTests(unittest.TestCase):
+    def test_every_phase_folder_counts_its_lines_across_crates(self):
+        doc = phasesdoc.parse(REPO / "docs" / "phases.md")
+        folders = crates.collect(REPO)["folders"]
+        for entry in doc["phases"] + doc["extraFolders"]:
+            self.assertGreater(folders.get(entry["folder"], {}).get("loc", 0), 0, entry["folder"])
+        p3 = {module["crate"] for module in folders["p3_dataflow"]["modules"]}
+        self.assertTrue({"unlace-middle", "unlace-bandb-core", "unlace-bandb-base", "unlace-bandb"} <= p3)
 
 
 if __name__ == "__main__":

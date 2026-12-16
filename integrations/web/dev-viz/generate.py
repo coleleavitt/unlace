@@ -65,7 +65,7 @@ def tracked(repo: Path, *paths: str) -> list[str]:
 def phase_names(paths: list[str]) -> dict[str, str]:
     owners: dict[str, set[str]] = defaultdict(set)
     for path in paths:
-        match = re.search(r"unlace-decomp/src/p([0-9])_[^/]+/", path)
+        match = re.search(r"crates/[^/]+/src/p([0-9])_[^/]+/", path)
         if match and Path(path).suffix == ".rs":
             owners[Path(path).stem].add("P" + match[1])
     return {name: next(iter(phases)) for name, phases in owners.items()
@@ -78,7 +78,7 @@ def destination(path: str) -> str:
 
 
 def phase_for(path: str, names: dict[str, str]) -> str | None:
-    match = re.search(r"unlace-decomp/src/[ps]([0-9])_[^/]+/", path)
+    match = re.search(r"crates/[^/]+/src/[ps]([0-9])_[^/]+/", path)
     if match:
         return "P" + match[1]
     if "unlace-decomp/src/" in path or path.startswith("decompiler/cpp/"):
@@ -151,7 +151,7 @@ def architecture(repo: Path) -> dict:
             "spec": phase["specChapter"], "files": phase["files"], "loc": phase["loc"],
             "unlaceLoc": sum(m["loc"] for m in phase["modules"] if m["native"]),
             "subphases": len(phase["subphases"]),
-            "modules": [{"file": m["file"], "loc": m["loc"], "unlace": m["native"]}
+            "modules": [{"crate": m["crate"], "file": m["file"], "loc": m["loc"], "unlace": m["native"]}
                         for m in phase["modules"] if not re.search(r"(^|/)tests?(\.rs|/)", m["file"])][:4],
         }
     passes, loops, open_loops = [], [], []
@@ -184,7 +184,7 @@ def export(repo: Path) -> dict:
     if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise ValueError("dev-viz requires full git history (checkout fetch-depth: 0)")
     sha = git(repo, "rev-parse", "HEAD").strip()
-    names = phase_names(tracked(repo, "crates/unlace-decomp/src"))
+    names = phase_names(tracked(repo, "crates"))
     log = git(repo, "log", "HEAD", "--no-merges", "--find-renames", "--numstat",
               "--format=%x1e%H%x1f%cI%x1f%B%x1f")
     commits = parse_commits(log, names)

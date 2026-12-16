@@ -159,7 +159,7 @@ function renderPhaseCard(phase, isShared) {
   const top = modules.slice(0, 10);
   const maxLoc = top.length ? top[0].loc : 1;
   const moduleRows = (list) => list.map((module) => `
-    <tr><td class="mono">${esc(module.file)}${module.native ? "" : ""}</td>
+    <tr><td class="mono">${esc(module.crate ? `${module.crate}/${module.file}` : module.file)}</td>
         <td class="num">${fmt(module.loc)}</td>
         <td><div class="bar"><i style="width:${Math.max(2, (100 * module.loc) / maxLoc)}%;background:${phaseColor(id)}"></i></div></td></tr>`).join("");
   const rest = modules.slice(10);

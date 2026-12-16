@@ -16,6 +16,14 @@ class SpecMapTests(unittest.TestCase):
             self.assertIsNotNone(chapter, f"no owning spec chapter for {entry.name}")
             self.assertTrue((repo_root() / chapter).is_file(), chapter)
 
+    def test_every_phase_folder_has_a_chapter_across_the_crates(self):
+        owners = specmap.folder_chapters()
+        for folder, want in (("p3_dataflow", "docs/spec/03-ssa-and-simplification.md"),
+                             ("p7_regions", "docs/spec/07-regions.md"),
+                             ("p9_emit", "docs/spec/09-emission.md"),
+                             ("substrate", "docs/spec/00-overview.md")):
+            self.assertEqual(specmap.phase_chapter(owners, folder), want, folder)
+
     def test_analysis_crate_is_owned(self):
         owners = specmap.folder_chapters()
         self.assertEqual(

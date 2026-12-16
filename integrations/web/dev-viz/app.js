@@ -222,7 +222,7 @@ function renderArchitecture(data) {
     ...arch.shared.map((f) => ({...f, id: '', name: f.folder === 'substrate' ? 'Shared IR' : 'Framework', shared: true})),
   ];
   const max = Math.max(...rows.map((r) => r.loc));
-  const module = (m) => `<li><a href="${repoLink(`crates/unlace-decomp/src/${m.folder}/${m.file}`)}">${esc(m.file)}</a> <span>${number.format(m.loc)}</span>${m.unlace ? ' <em>Unlace</em>' : ''}</li>`;
+  const module = (m) => `<li><a href="${repoLink(`crates/${m.crate}/src/${m.folder}/${m.file}`)}">${esc(`${m.crate}/${m.file}`)}</a> <span>${number.format(m.loc)}</span>${m.unlace ? ' <em>Unlace</em>' : ''}</li>`;
   $('arch-table').innerHTML = `<div class="arch-head" aria-hidden="true"><span>phase</span><span>lines of Rust</span><span>in unlace_*</span><span>options</span><span>passes</span></div>` + rows.map((r) => {
     const unlaceShare = r.unlaceLoc != null ? Math.round(r.unlaceLoc / r.loc * 100) : null;
     const facts = r.shared ? '<span>—</span><span>—</span><span>—</span>'

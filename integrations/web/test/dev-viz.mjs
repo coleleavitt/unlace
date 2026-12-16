@@ -29,7 +29,11 @@ assert.ok(data.options.every((o) => o.source === o.source.toLowerCase()), 'optio
 const arch = data.architecture;
 assert.deepEqual(Object.keys(arch.phases), data.phases.map((p) => p.id));
 assert.ok(Object.values(arch.phases).every((p) => p.loc > 0 && p.unlaceLoc <= p.loc && /^docs\/spec\/.+\.md$/.test(p.spec)));
-assert.ok(arch.shared.some((f) => f.folder === 'substrate') && arch.shared.some((f) => f.folder === 'infra'));
+for (let i = 1; i <= 9; i++) {
+  assert.ok(arch.phases[`P${i}`].loc > 0, `P${i} counts no lines: its folder is not counted across the crates that hold it`);
+}
+assert.ok(Object.values(arch.phases).every((p) => p.modules.every((m) => /^unlace-[a-z-]+$/.test(m.crate))));
+assert.ok(arch.shared.some((f) => f.folder === 'substrate' && f.loc > 0) && arch.shared.some((f) => f.folder === 'infra' && f.loc > 0));
 assert.ok(arch.crates.some((c) => c.name === 'unlace-decomp'));
 assert.ok(arch.schedule.passes.length > 200, 'the default schedule was not exported');
 assert.ok(arch.schedule.passes.every((p) => p.phase in arch.phases), 'a scheduled pass has no phase');

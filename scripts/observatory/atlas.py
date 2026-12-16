@@ -27,7 +27,7 @@ def assemble(doc: dict, reg: dict, code: dict, owners: dict, sched: dict, meta: 
         phases.append(
             {
                 **phase,
-                "specChapter": specmap.chapter_for(owners, "unlace-decomp", folder),
+                "specChapter": specmap.phase_chapter(owners, folder),
                 "files": stats["files"],
                 "loc": stats["loc"],
                 "modules": stats["modules"],
@@ -53,7 +53,7 @@ def assemble(doc: dict, reg: dict, code: dict, owners: dict, sched: dict, meta: 
         extra.append(
             {
                 **info,
-                "specChapter": specmap.chapter_for(owners, "unlace-decomp", info["folder"]),
+                "specChapter": specmap.phase_chapter(owners, info["folder"]),
                 "files": stats["files"],
                 "loc": stats["loc"],
                 "modules": stats["modules"],

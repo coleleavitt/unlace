@@ -25,6 +25,7 @@ class PhasesDocTests(unittest.TestCase):
             self.assertRegex(phase["folder"], r"^p\d_\w+$")
             self.assertTrue(phase["artifact"])
             self.assertTrue(phase["readsAs"])
+            self.assertFalse(phase["readsAs"].startswith("`unlace-"), "the Crates column read as the role")
         extra = {entry["folder"] for entry in self.doc["extraFolders"]}
         self.assertEqual(extra, {"substrate", "infra"})
 

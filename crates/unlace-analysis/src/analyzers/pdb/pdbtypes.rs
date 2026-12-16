@@ -125,23 +125,7 @@ fn unify_outputs(ctx: &AnalysisCtx, out: &mut AnalysisOutput) {
     let Some(image) = ctx.image_path else {
         return;
     };
-    let Ok(entries) = std::fs::read_dir(sibling_dir(image)) else {
-        return;
-    };
-    let mut siblings: Vec<std::path::PathBuf> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| {
-            path.as_path() != image
-                && path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        ext.eq_ignore_ascii_case("dll") || ext.eq_ignore_ascii_case("exe")
-                    })
-        })
-        .collect();
-    siblings.sort();
-    siblings.truncate(MAX_SIBLINGS);
+    let siblings = sibling_images(image);
     let word_size = ctx.arch.data_org().1;
     let mut structs: Vec<Rc<Datatype>> = Vec::new();
     for path in &siblings {
@@ -195,6 +179,35 @@ fn sibling_dir(image: &std::path::Path) -> &std::path::Path {
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
         .unwrap_or(std::path::Path::new("."))
+}
+
+/// The `.dll` and `.exe` files beside `image`, in file-name order, at most
+/// [`MAX_SIBLINGS`]. The image itself is told apart by its file name, since the
+/// directory listing spells a bare `app.exe` as `./app.exe`.
+fn sibling_images(image: &std::path::Path) -> Vec<std::path::PathBuf> {
+    sibling_images_in(sibling_dir(image), image)
+}
+
+/// [`sibling_images`] listed from `dir`, the directory `image` is in.
+fn sibling_images_in(dir: &std::path::Path, image: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut siblings: Vec<std::path::PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.file_name() != image.file_name()
+                && path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("dll") || ext.eq_ignore_ascii_case("exe")
+                    })
+        })
+        .collect();
+    siblings.sort();
+    siblings.truncate(MAX_SIBLINGS);
+    siblings
 }
 
 /// The bytes of the regular file `path`, `None` when it is longer than `max`.

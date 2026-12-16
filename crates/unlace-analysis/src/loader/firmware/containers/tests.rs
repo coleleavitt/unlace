@@ -87,7 +87,7 @@ fn a_gzip_uimage_past_the_span_limit_is_an_error() {
 fn uimage_riscv_width_and_mips_order_come_from_the_code() {
     // addi a0,a0,1 and sw a0,0(sp): RV32I.
     let rv32: Vec<u8> = [0x0015_0513u32, 0x00a1_2023]
-        .repeat(16)
+        .repeat(128)
         .iter()
         .flat_map(|w| w.to_le_bytes())
         .collect();
@@ -102,6 +102,11 @@ fn uimage_riscv_width_and_mips_order_come_from_the_code() {
         _ => panic!(),
     };
     assert_eq!(target(26, &rv32).as_deref(), Some("RISCV:LE:32:default"));
+    assert_eq!(
+        target(26, &rv32[..64]).as_deref(),
+        Some("RISCV:LE:64:default"),
+        "too little code to rule RV64 out"
+    );
     assert_eq!(target(26, &rv64).as_deref(), Some("RISCV:LE:64:default"));
     assert_eq!(target(5, &[0; 16]), None);
     assert_eq!(

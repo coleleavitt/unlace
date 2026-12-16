@@ -202,3 +202,26 @@ fn a_sibling_longer_than_the_limit_is_not_read() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(read_bounded(&std::env::temp_dir(), 10), None);
 }
+
+#[test]
+fn the_image_is_not_its_own_sibling() {
+    let dir = std::env::temp_dir().join(format!("unlace-pdbsiblings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["app.exe", "lib.dll", "notes.txt"] {
+        std::fs::write(dir.join(name), b"MZ").unwrap();
+    }
+    let named = |image: &std::path::Path| -> Vec<String> {
+        sibling_images(image)
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+    assert_eq!(named(&dir.join("app.exe")), ["lib.dll"]);
+    // A bare `app.exe` is listed from `.` as `./app.exe`.
+    let bare: Vec<String> = sibling_images_in(&dir, std::path::Path::new("app.exe"))
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(bare, ["lib.dll"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

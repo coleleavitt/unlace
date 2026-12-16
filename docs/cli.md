@@ -1865,7 +1865,7 @@ hands that file on to load as an ordinary object:
 
 | container | recognized by | processor | base / entries |
 |---|---|---|---|
-| U-Boot legacy uImage | magic `27 05 19 56` | `ih_arch` (ARM, AArch64, x86, MIPS with the byte order that finds more `jr ra` (`--target` on a tie), PowerPC, SH, SPARC, m68k, Xtensa, RISC-V RV64 or RV32 by the payload's RV64-only encodings) | `ih_load`, `ih_ep` (odd ARM entry: Thumb); gzip payloads inflated, at most 256 MiB |
+| U-Boot legacy uImage | magic `27 05 19 56` | `ih_arch` (ARM, AArch64, x86, MIPS with the byte order that finds more `jr ra` (`--target` on a tie), PowerPC, SH, SPARC, m68k, Xtensa, RISC-V RV64 unless the payload's code clearly lacks RV64-only encodings) | `ih_load`, `ih_ep` (odd ARM entry: Thumb); gzip payloads inflated, at most 256 MiB |
 | Intel HEX | every line a checksummed `:` record | `--target` or the Cortex-M probe | lowest address; type 03/05 records |
 | Motorola S-record | every line a checksummed `S0`-`S9` record | `--target` or the Cortex-M probe | lowest address; S7/S8/S9 |
 | uClinux bFLT v4 | `bFLT` | `--target` (the header states none) | 0; header entry; GOT and relocations rebased past the 64-byte header |

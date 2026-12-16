@@ -56,12 +56,9 @@ fn target(file: &object::File, bytes: &[u8]) -> Option<(&'static str, bool)> {
         if let Some(crate::loader::elf_dynseg::Linkage { needed, interp }) =
             crate::loader::elf_dynseg::needed_and_interp(bytes)
         {
-            if needed.iter().any(|n| n == b"libc.so.6") {
-                return Some(("linux x86_64", true));
-            }
-            let musl_loader = interp.is_some_and(|s| s.windows(8).any(|w| w == b"/ld-musl"));
-            if musl_loader || needed.iter().any(|n| n.starts_with(b"libc.musl-")) {
-                return Some(("linux x86_64", false));
+            let names: Vec<&[u8]> = needed.iter().map(Vec::as_slice).collect();
+            if let Some(glibc) = dynamic_c_library(&names, interp.as_deref()) {
+                return Some(("linux x86_64", glibc));
             }
             if !needed.is_empty() {
                 return None;
@@ -69,18 +66,31 @@ fn target(file: &object::File, bytes: &[u8]) -> Option<(&'static str, bool)> {
         }
         return static_linux();
     };
-    let mut names = dynstr.split(|b| *b == 0);
+    let names: Vec<&[u8]> = dynstr.split(|b| *b == 0).collect();
+    match dynamic_c_library(&names, section(".interp")) {
+        Some(glibc) => Some(("linux x86_64", glibc)),
+        None => static_linux(),
+    }
+}
+
+/// Whether a dynamically linked image's C library is glibc (`true`) or musl
+/// (`false`), from the names its dynamic string table holds (or its
+/// `DT_NEEDED` libraries) and its program interpreter: glibc by `libc.so.6` or
+/// a `GLIBC_` version, musl by its loader or `libc.musl-`, and otherwise glibc
+/// when glibc's loader runs it. `None` when nothing names either.
+fn dynamic_c_library(names: &[&[u8]], interp: Option<&[u8]>) -> Option<bool> {
+    let interp_has =
+        |needle: &[u8]| interp.is_some_and(|s| s.windows(needle.len()).any(|w| w == needle));
     if names
-        .clone()
-        .any(|s| s == b"libc.so.6" || s.starts_with(b"GLIBC_"))
+        .iter()
+        .any(|s| *s == b"libc.so.6" || s.starts_with(b"GLIBC_"))
     {
-        return Some(("linux x86_64", true));
+        return Some(true);
     }
-    let musl_loader = section(".interp").is_some_and(|s| s.windows(8).any(|w| w == b"/ld-musl"));
-    if musl_loader || names.any(|s| s.starts_with(b"libc.musl-")) {
-        return Some(("linux x86_64", false));
+    if interp_has(b"/ld-musl") || names.iter().any(|s| s.starts_with(b"libc.musl-")) {
+        return Some(false);
     }
-    static_linux()
+    interp_has(b"/ld-linux").then_some(true)
 }
 
 /// The target of an image no built-in library serves: its format and machine.

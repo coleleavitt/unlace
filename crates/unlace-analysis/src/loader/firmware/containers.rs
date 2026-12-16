@@ -164,10 +164,11 @@ fn uimage(b: &[u8]) -> Result<Container, String> {
     }))
 }
 
-/// RISC-V register width of `code`, which `IH_ARCH_RISCV` does not state: RV64
-/// when at least 1 in 25 aligned 32-bit words is an RV64-only encoding (`ld`,
-/// `sd`, or an `OP-32`/`OP-IMM-32` word op), which RV64 code exceeds many times
-/// over and RV32 code or data stays below.
+/// RISC-V register width of `code`, which `IH_ARCH_RISCV` does not state. RV32
+/// only on clear evidence: at least 256 instruction-shaped aligned words of
+/// which fewer than 1 in 200 is an RV64-only encoding (`ld`, `sd`, or an
+/// `OP-32`/`OP-IMM-32` word op), which RV64 code exceeds many times over.
+/// Anything less clear keeps the RV64 a RISC-V uImage almost always is.
 pub(super) fn riscv_xlen(code: &[u8]) -> u32 {
     let (mut words, mut rv64) = (0usize, 0usize);
     for w in code.as_chunks::<4>().0 {
@@ -181,10 +182,10 @@ pub(super) fn riscv_xlen(code: &[u8]) -> u32 {
             rv64 += 1;
         }
     }
-    if words > 0 && rv64 * 25 >= words {
-        64
-    } else {
+    if words >= 256 && rv64 * 200 < words {
         32
+    } else {
+        64
     }
 }
 

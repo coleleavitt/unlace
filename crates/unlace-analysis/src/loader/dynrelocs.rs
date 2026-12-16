@@ -278,8 +278,8 @@ fn written_extent(types: &DynTypes, r_type: u32, size: u64, width: usize) -> u64
 
 /// Read the `width`-byte slot at `vma` out of the mapped `PT_LOAD` bytes — the
 /// implicit addend a `REL`-style table (i386/ARM `.rel.dyn`) stores in the field
-/// being patched rather than in the entry. A slot in a segment's zero-filled
-/// tail (past its file bytes, within its memory size) holds zero.
+/// being patched rather than in the entry. The bytes of a slot past the
+/// segment's file bytes, within its memory size, are its zero fill.
 fn implicit_addend(file: &object::File, vma: u64, width: usize, le: bool) -> Option<u64> {
     use object::read::ObjectSegment;
     for seg in file.segments() {
@@ -290,19 +290,20 @@ fn implicit_addend(file: &object::File, vma: u64, width: usize, le: bool) -> Opt
         let data = seg.data().ok()?;
         let off = (vma - base) as usize;
         let end = off.checked_add(width)?;
-        if end > data.len() {
-            if end as u64 <= seg.size() {
-                return Some(0);
-            }
+        if end > data.len() && end as u64 > seg.size() {
             continue;
         }
+        let mut field = [0u8; 8];
+        let held = data.get(off..end.min(data.len())).unwrap_or_default();
+        field[..held.len()].copy_from_slice(held);
+        let field = &field[..width];
         let mut v: u64 = 0;
         if le {
-            for b in data[off..end].iter().rev() {
+            for b in field.iter().rev() {
                 v = (v << 8) | *b as u64;
             }
         } else {
-            for b in &data[off..end] {
+            for b in field {
                 v = (v << 8) | *b as u64;
             }
         }

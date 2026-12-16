@@ -554,6 +554,11 @@ fn a_slot_in_a_segments_zero_fill_has_a_zero_implicit_addend() {
         .expect("a segment with a zero-filled tail");
     let tail = seg.address() + seg.data().unwrap().len() as u64;
     assert_eq!(implicit_addend(&file, tail, 8, true), Some(0));
+    let last = *seg.data().unwrap().last().unwrap();
+    assert_eq!(
+        implicit_addend(&file, tail - 1, 8, true),
+        Some(u64::from(last))
+    );
     assert_eq!(
         implicit_addend(&file, seg.address() + seg.size(), 8, true),
         None

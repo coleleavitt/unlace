@@ -4803,7 +4803,10 @@ moves.
   *Reading.* `TypeLibPass` runs at load and records only what needs the object
   file: the image's target, whether it names glibc (`libc.so.6` or a `GLIBC_`
   version in `.dynstr`) or musl (an `ld-musl` interpreter or a `libc.musl-`
-  dependency), and the imported functions with their addresses. Any other image
+  dependency), and otherwise glibc when glibc's `ld-linux` interpreter runs it.
+  An image without a section table is read the same way from its `DT_NEEDED`
+  libraries and `PT_INTERP`. The pass also records the imported functions with
+  their addresses. Any other image
   is named by its format and machine (a PE is `windows x86` or
   `windows x86_64`), which only the Windows libraries, a library file of that
   target or an IDA type library serve. The library is consulted at the
@@ -15792,8 +15795,9 @@ size or a single-symbol table out of range), Brotli (`brotli-decompressor`, afte
 decoded as EFI 1.1 (4-bit position set) and retried as Tiano. Every
 PE32/TE section is a module named by the file's UI section. `containers.rs (detect)` reads U-Boot
 legacy images (a header shorter than its fields is an error; a stored or
-gzip payload past 256 MiB is refused, not truncated; RISC-V is RV64 only when
-RV64-only encodings make up 4% of the payload's words, and MIPS with no byte
+gzip payload past 256 MiB is refused, not truncated; RISC-V is RV32 only when
+at least 256 instruction-shaped words hold fewer than 1 in 200 RV64-only
+encodings, RV64 otherwise, and MIPS with no byte
 order evident is left to `--target`), Intel HEX and Motorola S-records (ASCII
 records only; an S-record shorter than its address is not a record),
 uClinux bFLT v4 (no processor stated, a `bss_end` past 256 MiB refused;

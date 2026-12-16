@@ -174,6 +174,18 @@ impl Project {
                 let _ = std::fs::remove_file(side);
             }
         }
+        // Claim the path exclusively, so of two concurrent creates only one proceeds.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => ProjectError::Invalid(format!(
+                    "{} exists (pass --force to replace it)",
+                    path.display()
+                )),
+                _ => e.into(),
+            })?;
         let conn = Connection::open(path)?;
         let mut project = Project { conn };
         project.configure(true)?;
@@ -747,7 +759,17 @@ impl Project {
             }
             Ok((columns, out))
         })();
+        // A `BEGIN` is read-only but leaves a transaction open that the next write would trip on.
+        let left_open = !self.conn.is_autocommit();
+        if left_open {
+            self.conn.execute_batch("ROLLBACK")?;
+        }
         self.conn.pragma_update(None, "query_only", "OFF")?;
+        if left_open && result.is_ok() {
+            return Err(ProjectError::Invalid(
+                "query may not open a transaction".into(),
+            ));
+        }
         result
     }
 

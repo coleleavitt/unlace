@@ -577,14 +577,33 @@ fn row_object(columns: &[String], row: &[Value]) -> String {
     format!("{{{}}}", fields.join(","))
 }
 
+/// The JSON member name of each column: its name, with a repeated name (two columns of one
+/// `SELECT` called alike) numbered `name_2`, `name_3`, ... so no row object repeats a key.
+fn row_keys(columns: &[String]) -> Vec<String> {
+    let mut used: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    columns
+        .iter()
+        .map(|c| {
+            let mut key = c.clone();
+            let mut n = 1;
+            while !used.insert(key.clone()) {
+                n += 1;
+                key = format!("{c}_{n}");
+            }
+            key
+        })
+        .collect()
+}
+
 fn emit_rows(form: RowsForm, columns: Vec<String>, rows: Vec<Vec<Value>>) -> i32 {
+    let keys = row_keys(&columns);
     let text = match form {
         RowsForm::Lines => rows
             .iter()
-            .map(|row| row_object(&columns, row) + "\n")
+            .map(|row| row_object(&keys, row) + "\n")
             .collect(),
         RowsForm::Document => {
-            let objects: Vec<String> = rows.iter().map(|row| row_object(&columns, row)).collect();
+            let objects: Vec<String> = rows.iter().map(|row| row_object(&keys, row)).collect();
             format!(
                 "{{\"columns\":{},\"rows\":[{}]}}\n",
                 Value::from(columns.clone()),

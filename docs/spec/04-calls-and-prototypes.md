@@ -5361,6 +5361,10 @@ does not displace the model; `ArchContext::callee_proto_model` answers the
 bound model for a callee with no declared pieces, and `ActionDefaultParams`
 gives a call to it that model instead of the evaluation default, so the
 caller's argument recovery sees the callee's `swiftself`.
+Which direct callees read `swiftself` or `swiftasync` on entry
+(`crates/unlace-bandb-core/src/p4_calls/swiftinfer.rs (seed)`) is taken before
+the first pass and again after every restart re-flow, so a call the re-flow
+materializes (a deindirected one) is judged too.
 
 What the binding cannot do is type the parameter, since a declared parameter
 fixes the arity. An input hint names and types one input storage without

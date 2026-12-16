@@ -1740,6 +1740,9 @@ fn run_pipeline(arch: &mut Architecture, fd: &mut Funcdata) -> UnlaceResult<int4
         crate::calleedeadarg::seed_callee_entry_dead(arch, fd);
         crate::darwinvarargs::seed(arch, fd);
         crate::swiftcall::seed_self_readers(arch, fd);
+        // (unlace `swiftcall`) The re-flow can materialize direct calls the first seed
+        // never saw, so which callees read `swiftself`/`swiftasync` is taken again.
+        crate::swiftinfer::seed(arch, fd);
         // (unlace `zerofillreturn`) And the zero fills, read off the fresh p-code.
         crate::zerofillreturn::seed(fd);
         crate::importvote::seed(arch, fd);

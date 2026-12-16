@@ -64,5 +64,5 @@
       }
     ]
   },
-  "notes": "Promoted acceptance of docs/re-needs/name-based-xrefs-rejects.md, re-pointed from the dataset crackme to its vendored MinGW twin (CI has no dataset): same shape, an import named by both a .text FF25 veneer and an .rdata IAT slot, where --to <name> exited 1 'is ambiguous' while either address answered fine. Stronger than the recorded count>0: the answer must be the veneer's."
+  "notes": "Promoted acceptance of name-based-xrefs-rejects, re-pointed from the dataset crackme to its vendored MinGW twin (CI has no dataset): same shape, an import named by both a .text FF25 veneer and an .rdata IAT slot, where --to <name> exited 1 'is ambiguous' while either address answered fine. Stronger than the recorded count>0: the answer must be the veneer's."
 }

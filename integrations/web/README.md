@@ -8,7 +8,6 @@ server, no backend, no upload. One static bundle, split into the two sites at de
 | URL | Page |
 |---|---|
 | `/` | **Landing** — what unlace is, a side-by-side compare section, the three project goals. Inert: no wasm, no network. |
-| `/dev-viz/` | **Development record** — phase activity, what each phase holds and the order its passes run in, commit cadence, option provenance, recorded measurements, and the autonomous improvement loop. Generated from tracked repository evidence at build time. |
 | `/decompile/` | **The decompiler** — full screen, in plain words, in the site's Noelo palette (dark by default, light on a toggle) with its own app type: open an ELF/PE/Mach-O (the *Open file* button, or drop it anywhere) and read one function as its code (C or Rust), assembly, bytes and stack frame linked line by line, double-click a global to see its data, an Explain panel for whatever is selected, renames/retypes/prototypes/notes and byte patches the engine applies, a patched-program download, and a changes file the CLI replays. *Show hints* (off by default; `?student=true` turns it on) adds the teaching notes and the hover cards that explain what the pointer rests on. *Collaborate* starts a live session with no server: up to 8 people on one program, each other's edits, pointers and pings, the program sent to whoever joins (invite link, reply link; tabs of one browser need only the invite), on one network or, with *Connect across the internet* ticked, across it through Cloudflare's STUN server. |
 
 The engine (Ghidra's decompiler, ported to Rust) compiles to `wasm32-wasip1` and runs in
@@ -73,8 +72,8 @@ tests, then `split-sites.sh`, which divides `dist/` into the two sites:
   serves its `main` branch. The push uses the `DECOMPILE_RUN_DEPLOY_KEY` secret, the
   private half of a write deploy key on that repo. Its `README.md` and `CNAME` come from
   `decompile-run/` here.
-- **`coleleavitt.github.io/unlace`** — what is left in `dist/`: the landing page and `/dev-viz/`, with
-  their decompiler links pointed at decompile.run, and `/decompile/` replaced by
+- **`coleleavitt.github.io/unlace`** — what is left in `dist/`: the landing page, with
+  its decompiler links pointed at decompile.run, and `/decompile/` replaced by
   `decompile-run/redirect.html`, which forwards with the query and fragment intact so old
   invite and student links keep working. This repo's Pages deploys it via
   `actions/deploy-pages` (*Settings → Pages → Source = GitHub Actions*).
@@ -87,7 +86,6 @@ bundle with the decompiler at `/decompile/`, which is also what the tests serve.
 | Path | Role |
 |---|---|
 | `index.html` | The landing page: hero, the compare section, the three goals. Static — its only script wires the two dropdowns. |
-| `dev-viz/` | The development record. `generate.py` exports full git history plus tracked option, feature, and baseline evidence to `data.json`, and reuses the observatory's atlas generator (`scripts/observatory/atlas.py`, `docs/observatory.md`) for per-phase source sizes and the default pass schedule, so it needs `cargo` on the path; `app.js` renders the interactive charts. The generated JSON is ignored in source and assembled into `dist/` by `build.sh`. |
 | `decompile/` | The decompiler: `index.html` + `decompile.css` (Noelo's palette as dark and light tokens, its own type and layout, no `site.css`) + `app.js` and DOM-free modules for the code and assembly panes (including the easy assembly spelling), the function list's groups, the hover card, the Explain panel, the edit session (`--assert` directives), bytes and patching, the stack frame, the Data tab (a global's data, decoded by type, and who uses it), instruction notes and help. `collab/` is *Working together*, loaded only when a session starts or an invite or reply link is opened: the controller and its dialogs, the group protocol, WebRTC and BroadcastChannel links, the shared registers, message checks and codes, pointers and pings. `docs/web-integration.md` §4.2 has the layout, the module table and *Working together*. |
 | `compare-samples.js` | Data for the compare section: `SAMPLES` (unlace's output per function) × `RIVALS` (the right-hand pane). Adding a comparison is a data edit; the header documents the schema. Every pane must be **verbatim** tool output. |
 | `assets/` | The shared design system: `css/site.css`, `fonts/` (Jost, Roboto Mono), `img/` (mark + favicon, derived from `assets/unlace.png`), `js/highlight-c.js` — the one C highlighter the landing page and the decompiler use — and `js/fnfilter.js`, the DOM-free matcher behind the /decompile function search. |
@@ -98,23 +96,6 @@ bundle with the decompiler at `/decompile/`, which is also what the tests serve.
 | `unlace-worker-client.js` | The page-side RPC client. Cancellation terminates/recreates its Worker and rehydrates the retained binary on the next request. |
 | `zip.js` | Dependency-free STORE-only ZIP writer (CRC-32, UTF-8 names, fixed timestamp → deterministic), invoked inside the Worker for Download Binary Source. |
 | `vendor/browser_wasi_shim/` | Vendored [`@bjorn3/browser_wasi_shim`](https://github.com/bjorn3/browser_wasi_shim) (MIT/Apache-2.0) — a pure-JS WASI **preview1** implementation. Pinned in `VERSION`. |
-
-The development chart spaces active UTC days equally and marks omitted dates below
-the axis. Ghidra’s two catalog source labels are combined in both the counts and
-the source filter, and catalog sources are compared case-insensitively. Community counts come from `dev-viz/community.json`: a reviewed
-list of merged outside PRs and merged PRs linked to outside issue reports. Each PR
-counts once, only when it appears in the checked-out commit history. The list’s
-review date is shown on the page; builds do not query GitHub. When updating it,
-check PR authorship, merge status, and the report-to-fix link in the issue discussion;
-closing an issue alone does not qualify. Timeline entries live in `generate.py`.
-
-For a page-only preview (Python 3.11+), without rebuilding WebAssembly:
-
-```bash
-python3 integrations/web/dev-viz/generate.py
-node integrations/web/test/dev-viz.mjs ../
-python3 -m http.server 8000 --directory integrations/web
-```
 | `build.sh` | Builds `unlace_wasm.wasm`, copies the full runtime SLEIGH tree + the shim + the pages + `assets/` into `dist/`, and bundles the small spec files into `specs-small.json`. `wasm-opt -Oz` is applied if present. |
 | `split-sites.sh` | Run after `build.sh` at deploy time: moves the decompiler to the root of `dist-run/` (decompile.run) and leaves `dist/` as coleleavitt.github.io/unlace with a forwarding `/decompile/`. |
 | `test/` | Automated gates (below) + committed ELF/Mach-O fixtures. |

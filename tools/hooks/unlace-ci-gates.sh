@@ -39,7 +39,7 @@ JS_FIFO="${UNLACE_JOBSERVER_FIFO:-/run/user/$(id -u)/unlace-jobserver.fifo}"
 # Heavy test runs take one of UNLACE_SLOTS machine-wide slots (unlace-slot).
 SLOT=("$ROOT/tools/hooks/unlace-slot")
 BIN="$CARGO_TARGET_DIR/debug"
-export UNLACE_SPECS="$ROOT/specs" SLEIGHHOME="$ROOT/specs" REPIPE_UNLACE="$BIN/unlace"
+export UNLACE_SPECS="$ROOT/specs" SLEIGHHOME="$ROOT/specs" UNLACE_BIN="$BIN/unlace"
 FAILED=(); PASSED=()
 skip() { [[ " ${UNLACE_GATES_SKIP:-} " == *" $1 "* ]]; }
 step() { local name="$1"; shift
@@ -60,7 +60,7 @@ fmt() { (cargo fmt --all --check >/dev/null) || { echo "run: cargo fmt --all"; r
 build() { (cargo build -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli); }
 lint() { (cargo clippy -p unlace-cli -p unlace-base -p unlace-num --no-deps -- -D warnings -A unfulfilled-lint-expectations); }
 options_md() { "$BIN/unlace" catalog --markdown | diff -u docs/options.md - ; }
-counters() { PYTHONPATH="$ROOT" python3 -m scripts.repipe.counters --check --unlace "$BIN/unlace"; }
+counters() { PYTHONPATH="$ROOT" python3 -m scripts.counters --check --unlace "$BIN/unlace"; }
 ghidra() { (cargo test -p unlace-ghidra -- --nocapture); }
 web() {
   local t ok=0
@@ -75,7 +75,7 @@ web() {
   node integrations/web/test/decompile-replay.mjs || ok=1
   [ -n "$made" ] && rm -f "$rel"
   if rustup target list --installed 2>/dev/null | grep -qx wasm32-wasip1; then
-    bash integrations/web/build.sh >/dev/null && for t in worker worker-errors dev-viz decompile-worker; do node "integrations/web/test/$t.mjs" || ok=1; done
+    bash integrations/web/build.sh >/dev/null && for t in worker worker-errors decompile-worker; do node "integrations/web/test/$t.mjs" || ok=1; done
   else echo "web worker build skipped: wasm32-wasip1 not installed for $RUSTUP_TOOLCHAIN"; fi
   return $ok
 }
@@ -97,7 +97,7 @@ if [ "$LEVEL" != fast ]; then
   # tests/datatests and tests/stages run without errors (SMOKE OK), in-process.
   step parity "${SLOT[@]}" cargo test -p unlace-harness --test parity
   step check-spec python3 tools/check_spec.py
-  step test-cli "${SLOT[@]}" env PYTHONPATH="$ROOT" python3 -m scripts.repipe.clitests
+  step test-cli "${SLOT[@]}" env PYTHONPATH="$ROOT" python3 -m scripts.clitests
   step catalog-check "$BIN/unlace" catalog --check
   step determinism "${SLOT[@]}" python3 scripts/check_determinism.py --run "$BIN/unlace"
   step counters counters

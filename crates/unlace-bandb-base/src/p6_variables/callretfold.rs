@@ -77,8 +77,7 @@
 //! the call is moved across.  Past the use, the reads left in the span are the
 //! ones the folded expression ends up printed *beside*, inside the one statement
 //! the whole chain collapses into, and de-folding over those moves no statement:
-//! it costs 117 further functions over the 37-binary corpus in
-//! `docs/features/gh657/`, dominated by `__ctype_b_loc()` inlined into the same
+//! it costs 117 further functions over the 37-binary corpus, dominated by `__ctype_b_loc()` inlined into the same
 //! conditional as the loads it now sits next to.  The same reasoning keeps the
 //! INDIRECT half of (3) on the span to the use for implied reads: `dat_33798 =
 //! *__errno_location()` is one call, one load and one store in exactly that

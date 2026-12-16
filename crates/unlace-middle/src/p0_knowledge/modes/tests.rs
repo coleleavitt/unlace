@@ -107,8 +107,8 @@ fn aggressive_carries_every_default_off_option() {
     /// make as the default output under 500 KiB.
     /// `structdefs` prints the definitions of the composites a function
     /// references above it. Nothing about it is wrong output -- the body is
-    /// byte-identical either way, and the corpus sweep in
-    /// `docs/features/structdefs/` shows 523 hunks over six binaries with zero
+    /// byte-identical either way, and the corpus sweep
+    /// shows 523 hunks over six binaries with zero
     /// deleted lines. It is excluded because of what the preset IS: the default
     /// output under 500 KiB, which is the text a caller diffs, feeds to a
     /// matcher, or reads one function of. A preamble in front of every function
@@ -407,9 +407,8 @@ fn aggressive_carries_every_default_off_option() {
         // slices / 10,748 functions move none onto perfect `type_match`, 2 up
         // and 4 down, aggregate -0.57. Nearly all of the earlier +4.93 was the
         // skip-the-first-character idiom, which is indistinguishable from a
-        // struct field. The preset run of `PYTHONPATH=. python3 -m scripts.repipe.clitests` also moves six probes
+        // struct field. The preset run of `PYTHONPATH=. python3 -m scripts.clitests` also moves six probes
         // that pin the pointer spelling `protoorder` and `ptrfromuse` produce.
-        // Full evaluation: docs/features/charptr/default-on-evaluation.md.
         "charptr",
         // (unlace `fieldtype`) Declare a synthesized field some access holds as
         // a pointer as that pointer. Every flip criterion passes (0/675,
@@ -417,8 +416,7 @@ fn aggressive_carries_every_default_off_option() {
         // on the shared set) except fields-only layout precision, .8713 ->
         // .8693: the layout ledger shares a record only on exact field-type
         // agreement, and a field re-typed in one reader and not another moves
-        // which record the other is answered with. Full evaluation:
-        // docs/features/fieldtype/default-on-evaluation.md.
+        // which record the other is answered with.
         "fieldtype",
         // `bytearrayc` changes the C emitted for mapped global integer
         // accesses. This PR adds focused compiler fixtures, not the broad

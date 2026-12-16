@@ -84,7 +84,7 @@ no row checks its output, so treat its results as unverified. [`specs/Ghidra/Pro
 | `unlace_wasm`, in-browser decompiler | `crates/unlace-wasm` | supported | [docs/web-integration.md](web-integration.md) |
 
 Development tools, not user front ends: `unlace-slacomp` (the SLEIGH compiler, `slacomp`),
-`decomp_test_dbg` (in `crates/unlace-harness`), `unlace-lift-diff`. `crates/unlace-decomp-dylib` is a
+`decomp_test_dbg` (in `crates/unlace-harness`). `crates/unlace-decomp-dylib` is a
 dev-only dynamic-link build, excluded from the workspace.
 
 ## Experimental

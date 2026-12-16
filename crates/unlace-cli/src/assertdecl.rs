@@ -9,7 +9,7 @@
 //! `function bounds` and `decompile`.  For an agent that is the difference
 //! between reading a decompilation once and actually working through one — a
 //! rename it cannot state is a rename it does not have
-//! (`docs/re-needs/no-cli-rename-or-prototype-override.md`).
+//! (`tests/cli/no-cli-rename-or-prototype-override.json`).
 //!
 //! # The flag
 //!
@@ -119,7 +119,7 @@ fn names_another(func: &Option<String>, target: Option<&str>) -> Option<String> 
 /// outside the function it belongs to.  Silently applying it to the SELECTED
 /// function instead is what made `--assert 'param callee::0 ECX char *maze'`
 /// rename the caller's parameters
-/// (`docs/re-needs/qualified-parameter-assertions-modify.md`).
+/// (`tests/cli/qualified-parameter-assertions-modify.json`).
 fn unbindable(func: &str) -> String {
     format!(
         "names {func}, which this run did not decompile (decompile {func}, or use \
@@ -150,7 +150,7 @@ pub(crate) fn console_form(d: &Directive, target: Option<&str>) -> Result<Consol
         // `parse line extern <decl>` binds the signature to the name INSIDE the
         // declaration, so a declaration that renames the function landed on a
         // fresh symbol and left the selected one untouched -- silently, since the
-        // console reported no error (`docs/re-needs/text-output-silently-ignores.md`).
+        // console reported no error (`tests/cli/text-output-silently-ignores.json`).
         // `map prototype` takes the target as its first token, as the in-process
         // surface always has.
         Body::Prototype { func, decl } => (

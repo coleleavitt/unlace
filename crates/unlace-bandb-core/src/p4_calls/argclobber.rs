@@ -183,7 +183,8 @@
 //! the body touches — while the function it jumps to consumes three. The
 //! recovered list then EQUALS the two arguments the drop would leave behind, the
 //! accounting above is satisfied, and the third argument is deleted although the
-//! program reads it. `docs/features/argclobber/ce-forward-thunk-2param.c` is that
+//! program reads it. `ce-forward-thunk-2param.c` (with the other witness
+//! programs, at `git show 7e494df7f3:docs/features/argclobber/`) is that
 //! program, `ce-import-forward.c` is the same shape with `ext3(o,a,b)` — an
 //! import nothing states a signature for — in place of the pointer, and
 //! `ce-forward-thunk-2frame.c` puts an ordinary direct call in front of the
@@ -211,8 +212,6 @@
 //! those by carrying the parameter in the recovered list — but only when the
 //! recovery reached far enough to name it, which is why the opaque-transfer
 //! clause stands beside it rather than behind it.
-//! `docs/features/argclobber/` holds the six programs and the corpus
-//! measurement that bounds the rule.
 
 use crate::calleedeadarg::FuncdataCalleedeadargExt;
 use crate::protoorder::FuncdataProtoorderExt;
@@ -407,7 +406,7 @@ fn clobber_of_this_register_reaches(data: &Funcdata, vn: VarnodeId, addr: &Addre
 /// jmp *%rax` never names the registers it passes through, so its own recovery
 /// finds one parameter while its real callee consumes three; with only the
 /// free-bytes test the drop is admitted and a forwarded argument is deleted
-/// (`docs/features/argclobber/ce-forward-thunk.s`).  Requiring the recovered
+/// (`ce-forward-thunk.s`).  Requiring the recovered
 /// list to ACCOUNT for every surviving argument declines it: one recovered
 /// parameter cannot be the two arguments that would remain.
 ///

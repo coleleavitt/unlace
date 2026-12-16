@@ -34,8 +34,7 @@
 //! A declaration whose every slot is not width-stable is **rejected**, not
 //! approximated: `off_t`/`time_t`/`long long`/`char` parameters have no honest
 //! spelling in [`Ty`], so `lseek`, `time`, `strtoll`, `fseeko`, `mmap`, `signal`
-//! and `qsort` are deliberately absent. The full derivation, the ranking and the
-//! rejected set are in `docs/features/libcsigs/`.
+//! and `qsort` are deliberately absent.
 //!
 //! ## Imports only
 //!
@@ -1865,7 +1864,7 @@ pub(super) const LIBC_EXT: &[(&str, Sig)] = &[
         },
     ),
     //
-    // ---- the widened set (docs/features/libcwiden/) ----
+    // ---- the widened set (tests/stages/libcwiden.toml) ----
     //
     // Same provenance and the same rejection rule as the entries above, with the
     // selection re-run over the whole frozen corpus rather than over the 1,587
@@ -4583,7 +4582,7 @@ pub(super) const LIBC_EXT: &[(&str, Sig)] = &[
             vararg: -1,
         },
     ),
-    // ---- floating point (docs/features/floatret/) ----
+    // ---- floating point ----
     // The same corpus rule with `float` and `double` in the vocabulary: every
     // slot is a 4- or 8-byte IEEE value on every target these tables apply to.
     // `long double` (`strtold`) still has no fixed width and stays out. Seeded

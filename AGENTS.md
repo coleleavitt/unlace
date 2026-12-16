@@ -33,10 +33,10 @@ decompiler (Apache-2.0, see `LICENSE`/`NOTICE`) and has its own defaults now.
 | `crates/unlace` | The in-process embedding API (`Decompiler`: load, declare bounds, decompile). |
 | `crates/unlace-sleigh`, `-slacomp` | SLEIGH runtime and compiler. |
 | `crates/unlace-cli`, `-console`, `-project`, `-idb` | The `unlace` binary, `decomp_dbg`, the SQLite project file, the IDA database reader. |
-| `crates/unlace-lumina`, `-plugin` | The IDA Lumina protocol (client and server), the out-of-tree analysis plugin SDK. |
+| `crates/unlace-lumina` | The IDA Lumina protocol (client and server). |
 | `crates/unlace-ghidra`, `-wasm`, `integrations/` | Ghidra and browser front-ends. |
 | `crates/unlace-harness` | Datatest runner; `tests/parity.rs` smoke-runs the datatest and stage corpora. |
-| `crates/unlace-stagefile`, `-testkit`, `-fuzz`, `-lift-diff` | TOML stage-test parser, shared test paths, whole-pipeline fuzz harness, the lift-differential self-test. |
+| `crates/unlace-stagefile`, `-testkit`, `-fuzz` | TOML stage-test parser, shared test paths, whole-pipeline fuzz harness. |
 | `crates/unlace-decomp-dylib` | Dev only: the decompiler and analysis crates as one dylib so front ends relink fast. |
 | `tests/datatests/`, `tests/stages/`, `tests/golden/` | Ghidra's XML corpus, TOML stage tests (reproducible examples; smoke-run, not asserted), golden vectors. |
 | `scripts/oracle/`, `tests/oracle/`, `tools/semantic/` | The output gates: the oracle (unlace vs DWARF and Hex-Rays, `docs/oracle.md`) and compile-and-run correctness. |
@@ -89,7 +89,7 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   you won't fix, reply in its thread with the reason. Re-fetch right before merging, so a
   finding posted during your pass is not missed. Then merge.
 - When the user asks you to merge a PR, do the review-comment pass above, then squash-merge;
-  don't wait for CI. The unattended pipelines (`open_pr.sh --merge`) still wait for checks.
+  don't wait for CI.
 - Don't review or rebase-fix a PR labelled `needs rebase`; that's the author's job.
 - Keep RAM under 90% during builds; if it climbs, kill the job and ask. No Windows-only work.
 
@@ -119,7 +119,6 @@ suite, so you are the nextest gate (or add the `full-ci` label).
 | `docs/multilang.md` | Rust/Go/Swift source-language support. |
 | `docs/difffuzz.md` | Differential fuzzing of the lifter against Unicorn. |
 | `docs/quality-harness.md` | DWARF ground-truth scoring and option A/B. |
-| `docs/improvement-pipeline.md`, `docs/re-pipeline.md` | The autonomous improvement and RE-friction loops. |
 | `docs/ghidra-integration.md`, `docs/web-integration.md` | The front-ends. |
 | `docs/missing-ghidra-analyses.md` | Analyzer gap vs Ghidra. |
 | `docs/sleigh-from-isa-specs.md` | Generating SLEIGH from Sail specs. |

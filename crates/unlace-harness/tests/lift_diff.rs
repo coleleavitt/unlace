@@ -8,10 +8,7 @@
 //! against the committed C++ B2 fixture.
 //!
 //! The driver lives in [`unlace_harness::corpus`] (the pinned case table, the
-//! bootstrap, the extractor, and `run_self_test()`); the SAME driver backs the
-//! `unlace-lift-diff` self-test binary (the declared item gate
-//! `cargo run -p unlace-lift-diff -- --self-test`), so this test and that bin
-//! exercise identical code.  See [`unlace_harness::liftdiff`] for the grammar, the
+//! bootstrap, the extractor, and `run_self_test()`).  See [`unlace_harness::liftdiff`] for the grammar, the
 //! index-keyed structural model, and the precise pre-heritage-action accounting.
 //!
 //! ## Why the model is keyed by block INDEX, not cover-start
@@ -29,8 +26,7 @@
 use unlace_harness::corpus::{self, Expect, Outcome};
 
 /// The gate: run the full corpus differential and assert the documented
-/// expectations + the >= 8 PASS threshold.  Identical to the
-/// `unlace-lift-diff --self-test` predicate (`SelfTestReport::passed`).
+/// expectations + the >= 8 PASS threshold (`SelfTestReport::passed`).
 #[test]
 fn lift_diff_b2_structural() {
     let report = corpus::run_self_test().expect("lift-diff harness error");

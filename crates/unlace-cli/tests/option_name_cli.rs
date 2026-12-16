@@ -2,7 +2,7 @@
 //!
 //! A misspelled option name used to be accepted by `unlace decompile` with exit 0,
 //! an empty stderr and output byte-identical to the run with no `--option` at
-//! all (`docs/re-needs/unknown-option-name-silently.md`), so
+//! all (`tests/cli/unknown-option-name-silently.json`), so
 //! "flipping X did not change anything" was not evidence that X is innocent.
 //! The eight in-process surfaces did reject it, but only after loading the
 //! binary; the check now happens in the parser, which is what lets these tests

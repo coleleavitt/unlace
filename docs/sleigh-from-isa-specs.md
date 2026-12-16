@@ -16,7 +16,7 @@ compares with the hand-written spec, and where the approach stops working.
 | [riscv/riscv-opcodes](https://github.com/riscv/riscv-opcodes) | One line per instruction: fixed bit ranges and operand fields | None | BSD-3-Clause | Independent check of the encodings |
 | Sail Arm-A model ([rems-project/sail-arm](https://github.com/rems-project/sail-arm)) | Decode trees translated from Arm's ASL | Translated ASL | BSD-3-Clause-Clear, released by agreement with Arm | The AArch64 counterpart of the RISC-V model. Not used yet |
 | Arm machine-readable architecture (AARCHMRS) | `Instructions.json`: encodings and operand fields | The XML and HTML releases carry the ASL pseudocode under Arm's own licence (LES-PRE-20349). A BSD-3-Clause JSON release exists, but third-party mirrors report its decode and operation bodies as empty | Mixed | Encodings only, after the licence of that release has been read. Do not commit anything derived from the proprietary ASL |
-| LLVM TableGen (`llvm-tblgen --dump-json`) | Every `Inst` bit, operand fields, predicates | Only instruction-selection patterns, which are partial | Apache-2.0 with LLVM exception | Already used by `tools/gen_aarch64_ext.py` for AArch64 SVE2 and SME, which lift to user operations |
+| LLVM TableGen (`llvm-tblgen --dump-json`) | Every `Inst` bit, operand fields, predicates | Only instruction-selection patterns, which are partial | Apache-2.0 with LLVM exception | Already used by `gen_aarch64_ext.py` (removed; see git history) for AArch64 SVE2 and SME, which lift to user operations |
 | Intel XED datafiles | Full x86 decode (prefixes, ModRM, VEX, EVEX) | None | Apache-2.0 | Possible decode source for x86 extensions. Semantics would still be hand-written |
 
 The Sail models are the only sources that give both encodings and executable
@@ -278,7 +278,7 @@ generation time, not something the model can settle.
   structures, exceptions and memory, and `ConstrainUnpredictable`. Arm's own
   ASL is not under a licence that allows committing derived SLEIGH; the
   BSD-licensed AARCHMRS JSON and LLVM TableGen are usable for decoding only,
-  which `tools/gen_aarch64_ext.py` already does. XED gives x86 decoding but no
+  which `gen_aarch64_ext.py` already does. XED gives x86 decoding but no
   semantics.
 
 ## AArch64 reference semantics

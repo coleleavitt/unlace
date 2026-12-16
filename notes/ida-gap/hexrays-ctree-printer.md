@@ -4,7 +4,7 @@ Scope: what Hex-Rays (hexx64 9.5) does between microcode and text (ctree rules, 
 casts, variable naming and merging, struct/array idioms, string, enum and constant printing,
 comments, layout), and whether unlace's P7 (edge virtualization), P8 (structure) and P9 (emit) do it.
 It extends, and does not repeat, `notes/ida-hexrays-rules.md` (rule names and addresses, the CAST/IF/
-FOR/... family table), `notes/ida-gaps.md` and `notes/ida-module-survey.md`.
+FOR/... family table) and `notes/ida-gaps.md`.
 
 Method.
 - IDA: `~/SiteResearch/ida-pro/hexx64.sqlite` (`select text from pseudocode where ea=<addr>`), the

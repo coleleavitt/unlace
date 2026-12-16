@@ -1,4 +1,4 @@
-//! The `--assert flow` directive end-to-end — `docs/re-needs/no-cli-structuring-override.md`.
+//! The `--assert flow` directive end-to-end — `tests/cli/no-cli-structuring-override.json`.
 //!
 //! `override flow <addr> branch|call|callreturn|return` is the one structuring
 //! override whose engine path is fully ported, and it was reachable only from
@@ -176,7 +176,7 @@ fn branch_and_callreturn_land_as_their_own_flow_types() {
 /// is mutated before `overrideFlow` gives up, so the IR that follows is the one
 /// the same run without the directive would have produced — and discarding it
 /// used to cost the caller a 55-line body plus, on the text CLI, any sign that
-/// anything had gone wrong at all (`docs/re-needs/rejected-flow-override-exits.md`).
+/// anything had gone wrong at all (`tests/cli/rejected-flow-override-exits.json`).
 #[test]
 fn a_flow_type_the_engine_cannot_apply_is_rejected_and_keeps_the_body() {
     let (code, error, report) = run(

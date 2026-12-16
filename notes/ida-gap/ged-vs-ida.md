@@ -22,8 +22,7 @@ and the numbers.
     *How it was measured*.
 - **`callgraph.sqlite`** (107 MB) is IDA 9.5's own call graph: `funcs`, `calls` and `exports`
   for 45 of IDA's own modules (libida, hexx64, hexarm, the loaders; 1,024,632 edges, 990,576
-  `call` and 34,056 `tail`). It has no decompiler output and nothing to score. It is the
-  input to `notes/ida-limits.md`.
+  `call` and 34,056 `tail`). It has no decompiler output and nothing to score.
 
 So the IDA side of the comparison is the stored `ida-9.5` column. Only unlace needs a fresh run.
 

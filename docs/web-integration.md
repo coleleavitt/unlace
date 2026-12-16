@@ -49,10 +49,9 @@ crates/unlace-wasm/     the wasm (and native) binary: `unlace_wasm`
 integrations/web/                the project site + browser harness (assembles a static dist/)
 ```
 
-The site has a **landing page** at `/`, a repository-derived **development
-visualization** at `/dev-viz/`, and the **decompiler application** at `/decompile/` (§4.1);
+The site has a **landing page** at `/` and the **decompiler application** at `/decompile/` (§4.1);
 at deploy time the decompiler moves to its own domain, `decompile.run` (§4.1, *Hosting*).
-Only the last one loads the wasm; everything below describes it.
+Only the decompiler loads the wasm; everything below describes it.
 
 `unlace-wasm` is a **purely additive leaf crate**. It depends only on existing engine crates
 (`unlace-console`, `unlace-decomp`, `unlace-base`) and the already-present `object`; it adds no
@@ -444,7 +443,6 @@ the `specs-small.json` preload bundle. Serve `dist/` with any static file server
 
 ```
 /                     index.html          landing page: hero, compare, goals
-/dev-viz/             dev-viz/index.html development record: cadence, phases, provenance, evidence
 /decompile/           decompile/           the decompiler: linked code, assembly, bytes and stack, edits,
                                            live sessions (loads the wasm; §4.2)
 /assets/              css/site.css · fonts/ · img/ · js/highlight-c.js · js/fnfilter.js
@@ -476,9 +474,9 @@ Filtering is a single pass over precomputed per-row haystacks, and the inventory
 into one `DocumentFragment` so a multi-thousand-row list reflows the sidebar once, not per
 row.
 
-The landing page and `/dev-viz/` share the Noelo Lab site's palette and typefaces
+The landing page shares the Noelo Lab site's palette and typefaces
 (`noelo.org`, BSD-2-Clause; provenance note at the top of `assets/css/site.css`) but not
-its layout: they are tool pages — one display line, then monospace throughout, small
+its layout: it is a tool page — one display line, then monospace throughout, small
 red-ticked section labels instead of a lab-page rail. `/decompile/` has its own stylesheet
 on the same palette, dark by default (§4.2); `assets/js/highlight-c.js` is the single C
 highlighter shared by the compare panes and the decompiler. The landing
@@ -513,7 +511,7 @@ domain:
   repository's Pages serves its `main` branch. Its `README.md` and `CNAME` come from
   `integrations/web/decompile-run/`.
 - **`coleleavitt.github.io/unlace`** is what remains of `dist/`, deployed via `actions/deploy-pages`:
-  the landing page and `/dev-viz/`, whose decompiler links now name
+  the landing page, whose decompiler links now name
   `https://decompile.run/`, and a `/decompile/index.html` replaced by
   `decompile-run/redirect.html`, which forwards with `location.search` and `location.hash`
   so invite links and `?student=true` survive. `integrations/web/CNAME` claims the name;
@@ -538,7 +536,7 @@ linked**, with renames, retypes, prototypes, comments and byte patches that the 
 applies, and live sessions with other people. It began as a second page for students at
 `/decompile2/` and replaced the first `/decompile/` page; the old address is gone. The
 `unlace.d2.*` storage keys and the BroadcastChannel names are unchanged, so saved sessions
-carry over. The landing page and `/dev-viz/` link to it from their nav;
+carry over. The landing page links to it from its nav;
 it asks search engines not to index it (`<meta name="robots" content="noindex">`).
 
 It is written for someone who has never used a decompiler, so it is laid out like an
@@ -1336,7 +1334,7 @@ skips it as too costly):
    engine cannot parse (the binary still opens, the directive is marked), and checks that
    *Show hints* hides the teaching notes and brings them back, that ticking or unticking
    it is remembered across reloads without the parameter (and `?student=true` still wins
-   for its load), that `/` and `/dev-viz/` link to `/decompile/`, and that the old
+   for its load), that `/` links to `/decompile/`, and that the old
    `/decompile2/` address is gone. Any uncaught page
    exception fails it; steps an older engine cannot serve assert the page's fallback and
    are listed as skipped.

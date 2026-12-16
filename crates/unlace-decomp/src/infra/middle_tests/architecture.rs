@@ -146,7 +146,7 @@ fn unlace_anchor_flags_default_to_div_values() {
             .get::<crate::callretfold::FoldCallReturns>()
             .0
     );
-    // (unlace) foldcallretphi default-on (docs/features/foldcallretphi/flip.md).
+    // (unlace) foldcallretphi default-on (docs/spec/06-variables-and-merge.md).
     assert!(
         arch.unlace_options
             .get::<crate::blockaction::BranchFlip>()

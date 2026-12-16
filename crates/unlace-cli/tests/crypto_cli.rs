@@ -1,5 +1,5 @@
 //! Gate for `unlace crypto` — the crypto-constant inventory
-//! (`docs/re-needs/crypto-constant-finder.md`), driven through the built binary
+//! (`tests/cli/crypto-constant-finder.json`), driven through the built binary
 //! on the vendored `cryptoconst_x86_64` fixture: an AES S-box, SHA-256's K and a
 //! custom Base64 alphabet in `.rodata`, each read by one named function, plus
 //! the TEA delta and the CRC-32 polynomial as `.text` immediates.

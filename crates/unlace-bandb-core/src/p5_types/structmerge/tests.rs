@@ -365,8 +365,7 @@ fn off_mints_a_record_per_reader() {
 /// long, 0x10: int}` -- so the union is minted here too, and each reader ends up
 /// declaring a field its own object does not have. Two shared claims one of
 /// which is a pointer is where the floor sits, and 19 of the 63 merges measured
-/// over sixteen real builds fire there;
-/// `docs/features/structmerge/default-on-evaluation.md`
+/// over sixteen real builds fire there; the default-on evaluation
 /// prices the class (189 of 1,105 added fields are not DWARF fields), and it is
 /// why the option ships `off`.
 #[test]

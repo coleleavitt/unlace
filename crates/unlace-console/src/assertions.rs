@@ -7,7 +7,7 @@
 //! module the `unlace` binary had almost no lever to correct it: `rename`,
 //! `retype`, `map param`, `map return`, `map address`, `comment instruction` and
 //! `parse line extern` all work in the console and none of them was reachable
-//! from `unlace` (`docs/re-needs/no-cli-rename-or-prototype-override.md`).  A
+//! from `unlace` (`tests/cli/no-cli-rename-or-prototype-override.json`).  A
 //! rename that does not survive the process that made it is not an interface.
 //!
 //! # The directive
@@ -526,7 +526,7 @@ pub fn apply_program_scoped(prog: &mut ConsoleProgram) {
         // A QUALIFIED `param`/`return` is a statement about the named function's
         // prototype and holds whether or not this run decompiles it, so it is
         // applied here rather than waiting for a selection that may never name
-        // it (`docs/re-needs/qualified-parameter-assertions-modify.md`).
+        // it (`tests/cli/qualified-parameter-assertions-modify.json`).
         if let Some(func) = directive.body.cross_function_prototype() {
             let outcome = match apply_cross_function(prog, &func, &directive.body) {
                 Ok(()) => directive.applied(),
@@ -764,7 +764,7 @@ fn with_semicolon(decl: &str) -> String {
 /// before it has a name it trusts, and the address form used to be accepted and
 /// then discarded: nothing is called `0x140003ddf`, so the by-name park landed
 /// on no symbol at all and the call site kept its recovered signature
-/// (`docs/re-needs/accepted-sqrt-prototype-still.md`).
+/// (`tests/cli/accepted-sqrt-prototype-still.json`).
 ///
 /// Address is also the key the READ side already uses
 /// (`ArchContext::callee_proto_pieces` looks a call spec's entry address up),

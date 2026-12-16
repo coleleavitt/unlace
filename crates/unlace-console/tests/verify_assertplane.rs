@@ -1,4 +1,4 @@
-//! The `--assert` override plane end-to-end — `docs/re-needs/no-cli-rename-or-prototype-override.md`.
+//! The `--assert` override plane end-to-end — `tests/cli/no-cli-rename-or-prototype-override.json`.
 //!
 //! `rename`, `retype`, `map param`, `map return`, `map address`, `comment
 //! instruction` and `parse line extern` all work in the console, and none of
@@ -252,7 +252,7 @@ fn param_locks_the_input_storage_and_name() {
 
 /// A `param` QUALIFIED with another function declares that function's
 /// prototype, and the effect shows up at the CALL SITE
-/// (`docs/re-needs/qualified-parameter-assertions-modify.md`).
+/// (`tests/cli/qualified-parameter-assertions-modify.json`).
 ///
 /// Before this the qualifier was dropped on the way to the console, so
 /// `param callee::0 ...` renamed and retyped the CALLER's inputs while the
@@ -562,7 +562,7 @@ fn output_only_prototype_pieces_do_not_abort_the_drive() {
 }
 
 /// The declarations unlace PRINTS are declarations unlace ACCEPTS
-/// (`docs/re-needs/prototype-assertions-reject-ordinary.md`).  Until the
+/// (`tests/cli/prototype-assertions-reject-ordinary.json`).  Until the
 /// C-declaration grammar learned the standard scalar keywords, a base type was
 /// whatever `findByName` answered, so `int` / `unsigned int` / `long long` --
 /// exactly what the printer emits -- were rejected as syntax errors while
@@ -613,7 +613,7 @@ fn standard_c_scalar_types_reach_the_emitted_c() {
 }
 
 /// `<func>` is what the signature binds to, not the name inside the declaration
-/// (`docs/re-needs/text-output-silently-ignores.md`).  An agent that has worked
+/// (`tests/cli/text-output-silently-ignores.json`).  An agent that has worked
 /// out what a stripped function does writes the declaration under the name it
 /// deserves -- `void *hashit(void *out,void *input)` for `authenticate` -- and
 /// the types must still land on the function that was named as the target.
@@ -664,7 +664,7 @@ fn an_impossible_scalar_combination_is_rejected_by_name() {
 /// `<func>` may be an ENTRY ADDRESS, not just a name — an agent has the address
 /// long before it has a name it trusts, and the address form used to be
 /// accepted and then dropped on the floor
-/// (`docs/re-needs/accepted-sqrt-prototype-still.md`): nothing is called
+/// (`tests/cli/accepted-sqrt-prototype-still.json`): nothing is called
 /// `0x400664`, so the by-name park landed on no symbol at all while the report
 /// still said `applied`.
 #[test]
@@ -847,7 +847,7 @@ fn a_qualified_param_accepts_an_entry_address_as_its_function() {
 }
 
 /// A parameter may be named after a type
-/// (`docs/re-needs/prototype-parser-rejects-valid.md`).  `code` is one of the
+/// (`tests/cli/prototype-parser-rejects-valid.json`).  `code` is one of the
 /// core types every compiler spec registers, so the lexer handed it to the
 /// parser as `TYPE_NAME` and `unsigned char *code` was a syntax error with the
 /// caret on the name -- while the same declaration with the parameter renamed
@@ -891,7 +891,7 @@ fn a_parameter_named_after_a_type_reaches_the_emitted_c() {
     );
 }
 
-// --- the register locals (`docs/re-needs/local-type-assertion-target.md`) ----
+// --- the register locals (`tests/cli/local-type-assertion-target.json`) ----
 //
 // `authenticate`'s `int v1; // eax` is a HighVariable the naming pass named, not
 // a Symbol in the local scope, so the by-name resolution the plane was built on

@@ -242,7 +242,7 @@ not the ReferenceManager). Their products are already covered: strings → `s1-s
 > literal-pool loads. `s1-entry-disc` did **not** subsume that: it and the AIF stages required a
 > canonical frame prologue and a >2-instruction body, which 93% of the affected entries do not
 > have. The gap is now **shipped closed** by the `ptrentry` option
-> ([`features/ptrentry/analysis.md`](features/ptrentry/analysis.md), PR #255), which admits a
+> (PR #255), which admits a
 > pointer target on containment evidence instead of shape, and which DIV-93 put in the
 > `aggressive` preset. Note the precision guard Ghidra ships alongside it, and that `ptrentry`
 > reproduces: the data-side sibling `DataOperandReferenceAnalyzer` overrides `createFunctions`
@@ -300,8 +300,7 @@ struct/enum/typedef definitions travel with a signature (a `struct stat *` is a
 using `off_t`/`time_t`/`long long` is rejected rather than approximated — and the
 table covers libc/POSIX only, not the third-party libraries a `.gdt` set would
 (OpenSSL, GnuTLS, …). Building a real header-derived type database is the open
-follow-up; the current table's derivation and rejected set are in
-`docs/features/libcsigs/`.
+follow-up; the current table's derivation is in `docs/spec/01-program-prep.md`.
 
 ## 9. Engine capabilities unlace *does* inherit — 🟡
 

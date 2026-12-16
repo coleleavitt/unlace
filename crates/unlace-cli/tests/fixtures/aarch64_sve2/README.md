@@ -7,7 +7,7 @@ TableGen (1066 records; predicates HasSVE2, HasSVE2_or_SME, HasSVE2p1*,
 HasSVEAES/AES2/SHA3/SM4/BitPerm, HasNonStreamingSVE*_or_SSVE_*, HasSVEB16B16),
 emitted with `.inst`. `probe.txt` is LLVM's text for each word
 (`llvm-mc --disassemble -M no-aliases -mattr=+all`, whitespace collapsed),
-written by `tools/gen_aarch64_ext.py`. Built with clang/LLVM 22:
+written by `gen_aarch64_ext.py` (removed; see git history). Built with clang/LLVM 22:
 
 ```sh
 clang --target=aarch64-linux-gnu -march=armv9-a+sve2 -O2 -ffreestanding \

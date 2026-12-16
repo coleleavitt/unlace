@@ -21,7 +21,8 @@ Where it came from
   The RE-friction loop's round-20 witness: challenge 64f1f7afd931496abf909525 in
   the unlace-re-dataset crackme corpus, `bin/snake`, byte-identical. That is the
   binary on which a tester found `unlace functions` returning zero functions and
-  filed docs/re-needs/unpack-upx-packed-executable.md.
+  filed the RE-loop need
+  unpack-upx-packed-executable, whose regression probe is tests/cli/unpack-upx-packed-executable.json.
 
   sha256(packed)   see `sha256sum upx_packed_x86_64`
   It is a third-party CTF-style crackme, included unmodified as test data only.

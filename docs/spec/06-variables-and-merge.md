@@ -2034,7 +2034,7 @@ one it was: byte for byte the document of the build before this member existed
 (six fixtures), and the `--storage` document less its `storage` members is the
 same JSON.
 
-`tools/storage_dwarf.py` checks the ranges against DWARF. For every function
+`storage_dwarf.py` (removed; see git history) checks the ranges against DWARF. For every function
 with DWARF and every variable reported under a name DWARF gives a parameter or
 local of that function (a name two scopes declare is skipped), it compares,
 byte by byte over the function, where DWARF's location places the variable (a
@@ -3467,8 +3467,7 @@ Over that second span the question narrows to **writes**
 (`crates/unlace-bandb-base/src/p6_variables/callretfold.rs
 (op_is_write_barrier)`): a call, a `CPUI_STORE` or `CPUI_CALLOTHER`, or a write
 to persistent or address-tied storage. `CPUI_LOAD` is a barrier only up to the
-use. Both halves of that split are measured on the 37-binary sweep in
-`docs/features/gh657/`. Up to the use a `LOAD` is a hazard this pass can decide —
+use. Both halves of that split are measured on the 37-binary sweep. Up to the use a `LOAD` is a hazard this pass can decide —
 the call may `STORE` what it reads, and the use is where the folded text lands,
 so the `LOAD` really is something the call moved across. Past the use the reads
 left in the span are the ones the folded expression is printed *beside*, inside
@@ -3482,8 +3481,7 @@ de-folds 27, the dominant shape being `dat_33798 = *__errno_location();`, which
 is `call 4890; mov (%rax),%eax; mov %eax,0x33798` in `grep` O0 `sub_6c53` — one
 call, one load, one store, in exactly that order. `foldcallretphi` asks both
 questions in full over the whole distance, for its own folds, because those are
-the ones it released; the `foldcallretphi` entry below has that half. Provenance:
-`docs/features/gh657/`.
+the ones it released; the `foldcallretphi` entry below has that half.
 
 A folded call's operands are inflated with its output's cover, as
 `ActionMarkImplied` inflates the inputs of every implied value, so the call lies
@@ -3655,7 +3653,7 @@ shipped: the folds it releases are ones the merge machinery was holding, so what
 the self-effect discount renders differently is decided exactly as it was before
 GH-657. The only thing the option inherits from that fix is what
 the fix changes in the default rendering — measured per function on `ssh` O2,
-`dpkg` O2, `bash` O2, `tar` O0 and `grep` O0 in `docs/features/gh657/`.
+`dpkg` O2, `bash` O2, `tar` O0 and `grep` O0.
 
 It is on by default. The effect is a call spill removed and its expression
 printed at the use: `v31 &= 0xffffffff; if (strcmp(v98,optarg))` in `sort` O2
@@ -3691,8 +3689,6 @@ the 32 binaries no folded call of an undeclared callee feeds one; every such use
 is a declared library call or already prints a cast (`(long)lseek(..) < 0`).
 `--option foldcallret off` restores the spilled form byte-for-byte, along with
 every other call spill.
-Provenance and the corpus sweep:
-`docs/features/foldcallretphi/`.
 
 **(unlace, GH-8500 and #810) `option stackalias`** (default **off**,
 destructive). An address of frame storage can escape into a global and be

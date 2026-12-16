@@ -13,7 +13,7 @@
 //! wrap the address space, which holds for any real frame but is not proved here.
 //! Addresses from different bases and global addresses are not classified yet.
 //!
-//! Gated by option `addrcompare` (default off). It runs from
+//! Gated by option `addrcompare` (default on). It runs from
 //! [`ActionRangeFold`](crate::rangefold::ActionRangeFold), so the action
 //! schedule is unchanged.
 
@@ -25,13 +25,13 @@ use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 
 crate::unlace_flag!(
-    /// (unlace) Fold equality between stack addresses of one frame (option `addrcompare`).
+    /// (unlace) Fold comparisons between stack addresses of one frame (option `addrcompare`).
     /// See [`crate::addrcompare`].
     AddrCompare,
     "addrcompare",
-    "stack-address equality folding",
+    "stack-address comparison folding",
     unset: true,
-    shipped: false
+    shipped: true
 );
 
 /// The spacebase value an address is taken from, and the constant offset from it.

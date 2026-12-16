@@ -113,6 +113,18 @@ fn def(fd: &mut Funcdata, opc: OpCode, ins: &[VarnodeId], size: int4) -> Varnode
     fd.new_unique_out(size, op).unwrap()
 }
 
+/// [`def`], with the output at the return register (`ram:0x3000` stands in for it).
+fn def_reg(fd: &mut Funcdata, opc: OpCode, ins: &[VarnodeId], size: int4) -> VarnodeId {
+    let ram = Rc::clone(fd.get_arch().manage().get_space_by_name("ram").unwrap());
+    let op = fd.new_op(ins.len() as int4, Address::new(Rc::clone(&ram), 0x1000));
+    fd.op_set_opcode_code(op, opc);
+    for (slot, vn) in ins.iter().enumerate() {
+        fd.op_set_input(op, *vn, slot as int4).unwrap();
+    }
+    fd.new_varnode_out_unlaned(size, &Address::new(ram, 0x3000), op)
+        .unwrap()
+}
+
 /// A four-byte running count, the value whose stale bytes the return keeps.
 fn count(fd: &mut Funcdata) -> VarnodeId {
     let ram = Rc::clone(fd.get_arch().manage().get_space_by_name("ram").unwrap());
@@ -220,7 +232,7 @@ fn a_constant_low_byte_needs_a_boolean_over_stale_bytes_elsewhere() {
     let pending = def(&mut fd, OpCode::CPUI_PIECE, &[unfolded, lt], 8);
     assert_eq!(stale_low(&fd, pending), None);
     let zero = fd.new_constant(7, 0);
-    let cleared = def(&mut fd, OpCode::CPUI_PIECE, &[zero, lt], 8);
+    let cleared = def_reg(&mut fd, OpCode::CPUI_PIECE, &[zero, lt], 8);
     fd.op_set_input(compared, cleared, 1).unwrap();
     assert_eq!(rule.apply_op(compared, &mut fd), 1);
     assert_eq!(rule.apply_op(kept, &mut fd), 0);
@@ -228,13 +240,41 @@ fn a_constant_low_byte_needs_a_boolean_over_stale_bytes_elsewhere() {
     // A comparison over stale bytes does, also once the rule has narrowed it.
     let one = fd.new_constant(4, 1);
     let hi = def(&mut fd, OpCode::CPUI_SUBPIECE, &[x, one], 7);
-    let piece = def(&mut fd, OpCode::CPUI_PIECE, &[hi, lt], 8);
+    let piece = def_reg(&mut fd, OpCode::CPUI_PIECE, &[hi, lt], 8);
     fd.op_set_input(compared, piece, 1).unwrap();
     assert_eq!(rule.apply_op(compared, &mut fd), 1);
     assert_eq!(rule.apply_op(kept, &mut fd), 1);
     let narrowed = fd.obank().get(kept).unwrap().get_in(1).unwrap();
     let narrowed = fd.vbank().get(narrowed).unwrap();
     assert!(narrowed.is_constant() && narrowed.get_offset() == 1);
+}
+
+#[test]
+fn the_narrowed_return_keeps_the_register_and_a_unique_return_is_left_alone() {
+    let mut fd = build_fd(GoBoolMode::Always, SourceLang::C);
+    let mut rule = RuleGoBoolReturn::with_group(true, "analysis");
+    let n = count(&mut fd);
+    let x = def(&mut fd, OpCode::CPUI_INT_ZEXT, &[n], 8);
+    let one = fd.new_constant(4, 1);
+    let hi = def(&mut fd, OpCode::CPUI_SUBPIECE, &[x, one], 7);
+    let five = fd.new_constant(8, 5);
+    let lt = def(&mut fd, OpCode::CPUI_INT_SLESS, &[x, five], 1);
+    let in_unique = def(&mut fd, OpCode::CPUI_PIECE, &[hi, lt], 8);
+    let unique_ret = ret(&mut fd, in_unique);
+    assert_eq!(rule.apply_op(unique_ret, &mut fd), 0);
+    assert_eq!(
+        fd.obank().get(unique_ret).unwrap().get_in(1),
+        Some(in_unique)
+    );
+    let in_reg = def_reg(&mut fd, OpCode::CPUI_PIECE, &[hi, lt], 8);
+    let reg_ret = ret(&mut fd, in_reg);
+    assert_eq!(rule.apply_op(reg_ret, &mut fd), 1);
+    let out = fd.obank().get(reg_ret).unwrap().get_in(1).unwrap();
+    let out = fd.vbank().get(out).unwrap();
+    assert_eq!(out.get_addr(), fd.vbank().get(in_reg).unwrap().get_addr());
+    let zext = fd.obank().get(out.get_def().unwrap()).unwrap();
+    assert_eq!(zext.code(), OpCode::CPUI_INT_ZEXT);
+    assert_eq!(zext.get_in(0), Some(lt));
 }
 
 #[test]

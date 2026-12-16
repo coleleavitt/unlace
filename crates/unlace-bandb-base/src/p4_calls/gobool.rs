@@ -218,11 +218,13 @@ impl Rule for RuleGoBoolReturn {
         }
         let size = rv.get_size();
         let at = data.obank().get(op).expect("return op").get_addr().clone();
-        let storage = rv.get_addr().clone();
         let value = match stale_low(data, ret_vn) {
             // RETURN reads ZEXT(bool); the concatenation loses its reader and
             // dies to ordinary dead code, taking the stale high bytes with it.
             Some(Low::Bool { lo, stale }) => {
+                let Some(storage) = return_storage(data, ret_vn) else {
+                    return 0;
+                };
                 let Some((zext, out)) = new_zext(data, lo, size, at, &storage) else {
                     return 0;
                 };
@@ -391,12 +393,20 @@ fn returns_stale_boolean(data: &Funcdata) -> bool {
     })
 }
 
-/// A new `INT_ZEXT` op at `at` reading `lo` into `size` bytes at `storage`, the address
-/// of the concatenation it replaces: the op and its output, not yet inserted.
+/// The storage of `ret_vn`, the value a RETURN reads, when it is not a unique.
 ///
-/// The output keeps the register: a RETURN reading a unique would make the recovered
-/// prototype's output storage a unique (`updateOutputTypes` takes the RETURN varnode's
-/// address), which `callbacktype` then reads as a return wider than the slot declares.
+/// The narrowed value is created there: a RETURN reading a unique would make the
+/// recovered prototype's output storage a unique (`updateOutputTypes` takes the RETURN
+/// varnode's address), which `callbacktype` then reads as a return wider than the slot
+/// declares. A RETURN that already reads a unique is left alone.
+fn return_storage(data: &Funcdata, ret_vn: VarnodeId) -> Option<Address> {
+    let addr = data.vbank().get(ret_vn)?.get_addr().clone();
+    let space = addr.get_space()?;
+    (space.get_type() != unlace_base::space::spacetype::IPTR_INTERNAL).then_some(addr)
+}
+
+/// A new `INT_ZEXT` op at `at` reading `lo` into `size` bytes at `storage`: the op and
+/// its output, not yet inserted.
 fn new_zext(
     data: &mut Funcdata,
     lo: VarnodeId,
@@ -429,16 +439,16 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
     let Some(size) = data.vbank().get(ret_vn).map(|v| v.get_size()) else {
         return 0;
     };
+    let Some(storage) = return_storage(data, ret_vn) else {
+        return 0;
+    };
     let mut lows = Vec::new();
     for slot in 0..p.num_input() {
         let Some(vn) = p.get_in(slot) else {
             return 0;
         };
         if let Some(low) = stale_low(data, vn) {
-            let Some(storage) = data.vbank().get(vn).map(|v| v.get_addr().clone()) else {
-                return 0;
-            };
-            lows.push((slot, low, storage));
+            lows.push((slot, low));
             continue;
         }
         if !boolean_constant(data, vn) {
@@ -447,15 +457,15 @@ fn narrow_phi(data: &mut Funcdata, op: OpId, ret_vn: VarnodeId, phi: OpId) -> in
     }
     let has_stale = lows
         .iter()
-        .any(|(_, low, _)| matches!(low, Low::Bool { stale: true, .. }));
-    let has_const = lows.iter().any(|(_, low, _)| matches!(low, Low::Const(_)));
+        .any(|(_, low)| matches!(low, Low::Bool { stale: true, .. }));
+    let has_const = lows.iter().any(|(_, low)| matches!(low, Low::Const(_)));
     if lows.is_empty() || (has_const && !has_stale && !returns_stale_boolean(data)) {
         return 0;
     }
     if has_stale {
         data.unlace_state_mut::<NarrowedStale>().0 = true;
     }
-    for (slot, low, storage) in lows {
+    for (slot, low) in lows {
         let value = match low {
             Low::Bool { lo, .. } => {
                 let bl = data.bblocks_ref().block(parent).get_in(slot);

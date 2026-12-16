@@ -12,7 +12,10 @@
       "eq": 0
     },
     "stdout_absent": [
-      "sub_1400011d0"
+      "sub_1400011d0",
+      "sub_140001410",
+      "sub_140001450",
+      "sub_140001490"
     ],
     "stdout_matches": [
       "(?m)^0x1400011c0\\tcascade_leaf(\\t\\(sub_1400011c0\\))?$",

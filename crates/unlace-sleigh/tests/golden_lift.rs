@@ -288,22 +288,47 @@ fn run_fixture(fix: &Fixture) -> Vec<String> {
 /// Set::set_context_default needs trait import in scope.
 use unlace_sleigh::translate::Translate;
 
-/// The `class` that tests/golden/triage.toml gives a lift fixture (the first `class` line after its `path` line).
+/// The `class` that tests/golden/triage.toml gives a lift fixture.
 fn triage_class(file: &str) -> Option<String> {
-    let want = format!("path = \"tests/golden/vectors/lift/{file}\"");
     let text = std::fs::read_to_string(repo_root().join("tests/golden/triage.toml"))
         .unwrap_or_else(|e| panic!("read tests/golden/triage.toml: {e}"));
-    let mut found = false;
-    for line in text.lines().map(str::trim) {
-        if line == want {
-            found = true;
-        } else if found {
-            if let Some(rest) = line.strip_prefix("class = \"") {
-                return rest.strip_suffix('"').map(str::to_owned);
-            }
-        }
-    }
-    None
+    triage_class_in(&text, file)
+}
+
+/// The `class` of the `[[golden]]` row of `text` whose `path` names lift fixture `file`.
+fn triage_class_in(text: &str, file: &str) -> Option<String> {
+    let want = format!("tests/golden/vectors/lift/{file}");
+    let table: toml::Table = text
+        .parse()
+        .unwrap_or_else(|e| panic!("parse tests/golden/triage.toml: {e}"));
+    let rows = table.get("golden")?.as_array()?;
+    let row = rows
+        .iter()
+        .find(|r| r.get("path").and_then(|p| p.as_str()) == Some(want.as_str()))?;
+    row.get("class")?.as_str().map(str::to_owned)
+}
+
+#[test]
+fn triage_class_reads_the_matching_row_only() {
+    let text = r#"
+[[golden]]
+path = "tests/golden/vectors/lift/a.txt"
+class = 'mixed' # quoted the other way, with a comment
+
+[[golden]]
+path = "tests/golden/vectors/lift/b.txt"
+
+[[golden]]
+path = "tests/golden/vectors/lift/c.txt"
+class = "exact-pass"   # trailing comment
+"#;
+    assert_eq!(triage_class_in(text, "a.txt").as_deref(), Some("mixed"));
+    assert_eq!(triage_class_in(text, "b.txt"), None);
+    assert_eq!(
+        triage_class_in(text, "c.txt").as_deref(),
+        Some("exact-pass")
+    );
+    assert_eq!(triage_class_in(text, "d.txt"), None);
 }
 
 macro_rules! fixture_test {

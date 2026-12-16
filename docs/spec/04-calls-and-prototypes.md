@@ -5298,7 +5298,8 @@ since the previous call or branch (at most 16 back, decoded forward from the
 earliest start that lands exactly on the call) and up to 8 after it. A site's
 arity runs through the last SysV argument register it writes; an earlier one it
 leaves alone is its own parameter passed through. A site reads the result when
-the return register is read before it is written after the call. The import's
+the return register is read before it is written after the call; a zero idiom
+(`xor eax,eax`, `sub eax,eax`) writes it without reading it. The import's
 vote is the largest site arity, and whether any site reads the result. The vote
 is stated as a `protoorder` statement marked `callers_vote` (pointer-width
 registers of undecided type). `passthrough` takes such a statement's registers
@@ -11539,14 +11540,17 @@ stays a 16-byte vector. A declared output is never touched.
 memcmp, strlen, strcpy, strncpy, strcmp) from its callee's name with decorations
 stripped (`_memcpy`, `j_strlen`, `__imp_memcpy`, `memcpy@GLIBC`, a `builtin_`
 prefix), and a `CALLOTHER` from its builtin id (the copy/fill/strlen builtins and
-the `bitidioms` byte-swap, rotate, abs and ctz ones), Hex-Rays' `funcrole_t`.
+`memcmp` and the `bitidioms` byte-swap, rotate, abs and ctz ones), Hex-Rays' `funcrole_t`.
 `RuleStrcpyChain` reads the roles: `memcpy(d, s, strlen(s) + 1)` becomes the
 typed builtin `strcpy(d, s)` (`char *` in and out) when the length's source and
 the copy's source are one value through copies, extensions and the `INDIRECT`s
-a call leaves on a preserved register; the call spec of a rewritten `CALL` is
+a call leaves on a preserved register, and not for a fortified `__memcpy_chk`,
+whose object-size check `strcpy` would drop; the call spec of a rewritten `CALL` is
 deleted, along with its own return-address push under `callpush` (which only
 recognises a push ahead of a `CALL`), and a `strlen` whose length nobody reads
-is removed (it has no other effect). On `-O2 -fno-builtin` `dup_into` the two calls print as `strcpy(a0,a1)`.
+is removed (it has no other effect), with the arithmetic on that length nothing
+else reads; a call that reads the length keeps it, whether or not its own
+result is used. On `-O2 -fno-builtin` `dup_into` the two calls print as `strcpy(a0,a1)`.
 
 **va_start** (`vastart`, default on; unlace;
 `crates/unlace-bandb/src/p4_calls/vastart.rs (ActionVaStart)`,

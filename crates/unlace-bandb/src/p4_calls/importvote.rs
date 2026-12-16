@@ -77,8 +77,13 @@ impl unlace_sleigh::translate::PcodeEmit for Emit {
         outvar: Option<&VarnodeData>,
         vars: &[VarnodeData],
     ) {
+        // `xor eax,eax` / `sub eax,eax` zero a register without reading it.
+        let zero_idiom = matches!(opc, OpCode::CPUI_INT_XOR | OpCode::CPUI_INT_SUB)
+            && vars.len() == 2
+            && processor(&vars[0]).is_some()
+            && processor(&vars[0]) == processor(&vars[1]);
         for r in vars.iter().filter_map(processor) {
-            if !self.writes.iter().any(|w| overlaps(*w, r)) {
+            if !zero_idiom && !self.writes.iter().any(|w| overlaps(*w, r)) {
                 self.reads.push(r);
             }
         }
@@ -306,3 +311,47 @@ crate::unlace_flag!(
     unset: false,
     shipped: true
 );
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use unlace_base::address::Address;
+    use unlace_base::space::{AddrSpace, spacetype};
+    use unlace_num::opcodes::OpCode;
+    use unlace_num::pcoderaw::VarnodeData;
+    use unlace_sleigh::translate::PcodeEmit;
+
+    use super::Emit;
+
+    #[test]
+    fn a_zero_idiom_does_not_read_the_register() {
+        let reg = Rc::new(AddrSpace::new(
+            spacetype::IPTR_PROCESSOR,
+            "register",
+            false,
+            8,
+            1,
+            1,
+            0,
+            0,
+            0,
+        ));
+        let eax = VarnodeData {
+            space: Some(Rc::clone(&reg)),
+            offset: 0,
+            size: 4,
+        };
+        let ecx = VarnodeData {
+            offset: 8,
+            ..eax.clone()
+        };
+        let at = Address::new(Rc::clone(&reg), 0);
+        let mut zero = Emit::default();
+        zero.dump(&at, OpCode::CPUI_INT_XOR, Some(&eax), &[eax.clone(), eax.clone()]);
+        assert!(zero.reads.is_empty());
+        let mut mix = Emit::default();
+        mix.dump(&at, OpCode::CPUI_INT_XOR, Some(&eax), &[eax.clone(), ecx]);
+        assert_eq!(mix.reads.len(), 2);
+    }
+}

@@ -83,3 +83,11 @@ fn names() {
         Some(("vraddhn_s64".into(), vec![1, 2]))
     );
 }
+
+/// A type name whose lane count overflows the byte total is no vector type.
+#[test]
+fn an_overflowing_lane_count_is_no_type_name() {
+    assert_eq!(parse_type_name("int64x536870913_t"), None);
+    assert_eq!(parse_type_name("uint8x4294967295_t"), None);
+    assert!(parse_type_name("int32x2_t").is_some());
+}

@@ -278,3 +278,21 @@ fn a_list_that_already_covers_or_contradicts_the_stated_one_is_left_alone() {
         "not a leading run"
     );
 }
+
+/// A call that already passes an ARM pair `r1:r0` as one 8-byte argument holds
+/// two places of the stated list `r0, r1, r2`, so the extension goes on at `r2`,
+/// not at the pair's second register; a single word of the pair is one place.
+#[test]
+fn a_pair_in_the_call_s_list_holds_two_places_of_the_stated_list() {
+    let sp = reg_space();
+    let r = |off: u64| Address::new(Rc::clone(&sp), off);
+    let pairs = vec![(r(0x20), 8)];
+    let stated = vec![r(0x20), r(0x24), r(0x28)];
+    let whole = list_positions(&[(r(0x20), 8)], &pairs);
+    assert_eq!(whole, vec![r(0x20), r(0x24)]);
+    assert_eq!(extension(&whole, &stated, &[r(0x24), r(0x28)]), vec![1]);
+    let word = list_positions(&[(r(0x20), 4)], &pairs);
+    assert_eq!(word, vec![r(0x20)]);
+    assert_eq!(pair_size(&pairs, &r(0x20)), Some(8));
+    assert_eq!(pair_size(&pairs, &r(0x24)), None);
+}

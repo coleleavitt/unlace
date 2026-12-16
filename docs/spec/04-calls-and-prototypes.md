@@ -7831,7 +7831,9 @@ input outright, because it expects to see a value moved into the register.
 at a direct, unlocked, non-variadic CALL is an argument when all of these hold:
 
 - the callee's recovered prototype (`RecoveredTypes`, stated by `protoorder` for a
-  callee decompiled first) has a parameter starting at `R`;
+  callee decompiled first) has a parameter starting at `R`, or `R` is the second
+  register of a parameter the callee's model takes in an aligned register pair
+  (`pair_word_of`, below);
 - that list is one `lock` would accept as an **arity claim**, or every register
   it names is one the callee's body takes (*What a body takes*, below)
   (`RecoveredTypes::arity_sound`, computed only while the option is on): every
@@ -8307,10 +8309,16 @@ fwd_inc64(unsigned int a0) { return inc64(a0); }`, its `r1` half dropped. The
 pass reads such a parameter one register at a time (`pair_word_of`,
 `pair_words`): the second register of a stated pair is a word of that
 parameter, read on the callee's terms like a parameter of its size; the claim
-registers one trial per register, both or neither (`pair_claim`); the stated
-list `extension` walks names both registers in the parameter's place; and the
-extension hands the two forwarded registers over as one argument, `PIECE(hi,
-lo)` recorded as the parameter's 8 bytes (`concat_before`). `RuleDoubleInputPair`'s
+registers one trial per register, both or neither (`pair_claim`), and does so
+even where the first register alone answers narrower than the pair, which would
+leave the second unforwarded; the stated list `extension` walks names both
+registers in the parameter's place, and a pair already in the call's list counts
+as its two registers there; and the extension hands the two forwarded registers
+over as one argument, `PIECE(hi, lo)` recorded as the parameter's 8 bytes
+(`concat_before`). The pair is found by its first register and built from whole
+words, whatever width the callee reads each word at, and where the call's list
+already ends with the pair's first register the forwarded second one joins it
+in that same argument. `RuleDoubleInputPair`'s
 PIECE trigger then joins the function's own two inputs the way it joined the
 callee's, so `fwd_inc64` is `long long fwd_inc64(long long a0) { return
 inc64(a0); // tail-call }`, and `void fwd_take64(long long a0,long long *a1)`
@@ -8977,14 +8985,14 @@ a fixed object's address put in `rax`) also counts, when every value the live
 RETURNs hand back is such an address and the function reads it as nothing but
 an array it indexes: the RETURN, the MULTIEQUALs and COPYs that carry it there,
 flag computations no one reads, and sums with a computed index
-(`movereturn.rs (returned_array)`). clang -O0 ends `return str2;` with a fresh
+(`crates/unlace-bandb/src/p4_calls/movereturn.rs (returned_array)`). clang -O0 ends `return str2;` with a fresh
 `lea str2(%rip),%rax`, and clang -O2 ends mbpp's `static char str2[100]; ...;
 str2[j] = '\0'; return str2;` with `lea str2(%rip),%rax; movb $0,(%rcx,%rax);
 ret`. An address the function loads or stores through itself, or at a fixed
 offset, is a base it computed for itself: at clang -O0 -fPIC, `void` functions
 that store a scalar global end `lea w4(%rip),%rax; mov %rcx,(%rax); ret`. A
 `void` function that indexes a global array and leaves its address in `rax`
-reads as returning it, as before; C returns a static buffer far more often than
+reads as returning it; C returns a static buffer far more often than
 the address of a scalar. dmesg's `lea table(%rip),%rax; mov
 %edi,0x8b8(%rax,%rdx,4); ret` stays `void` because its other RETURNs hand back
 an index or a count.

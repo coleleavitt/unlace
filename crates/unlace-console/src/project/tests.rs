@@ -1015,3 +1015,16 @@ fn assembly_scratch_matches_legacy_format_edge_cases() {
         assert_eq!(actual, legacy_instruction_line(addr, raw, mnem, body));
     }
 }
+
+/// A symbol name printed in a comment cannot end it: a newline would end a `//`
+/// comment and a `*/` a block one, leaving the rest of the name as code.
+#[test]
+fn a_symbol_name_in_a_comment_cannot_end_it() {
+    assert_eq!(super::comment_text("plain_name"), "plain_name");
+    assert_eq!(
+        super::comment_text("f\nint evil(void) { return 1; }"),
+        "f int evil(void) { return 1; }"
+    );
+    assert_eq!(super::comment_text("g*/ int x;"), "g* / int x;");
+    assert!(!super::comment_text("a\r\n*/\0").contains(['\n', '\r', '\0']));
+}

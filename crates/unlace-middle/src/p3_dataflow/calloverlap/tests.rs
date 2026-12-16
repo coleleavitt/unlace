@@ -4,7 +4,8 @@ use crate::fspec::{FuncProto, ParamEntry, ProtoModel};
 use std::rc::Rc;
 use unlace_base::address::Address;
 use unlace_base::space::{
-    AddrSpace, AddrSpaceManager, ConstantSpace, RegisterLookup, VarnodeStorage, spacetype,
+    AddrSpace, AddrSpaceManager, ConstantSpace, JoinSpace, RegisterLookup, VarnodeStorage,
+    spacetype,
 };
 
 struct Registers;
@@ -30,6 +31,28 @@ fn sample(
     big: bool,
     truncated: bool,
     slots: &[(u64, type_class)],
+) -> (AddrSpaceManager, FuncProto, Address) {
+    sample_with_outputs(big, truncated, slots, &[])
+}
+
+/// [`sample`] whose model also returns in `outputs`.
+fn sample_with_outputs(
+    big: bool,
+    truncated: bool,
+    slots: &[(u64, type_class)],
+    outputs: &[(u64, type_class)],
+) -> (AddrSpaceManager, FuncProto, Address) {
+    sample_full(big, truncated, slots, outputs, None)
+}
+
+/// [`sample_with_outputs`] whose input list also has a `joined` entry of the
+/// register's two words.
+fn sample_full(
+    big: bool,
+    truncated: bool,
+    slots: &[(u64, type_class)],
+    outputs: &[(u64, type_class)],
+    joined: Option<type_class>,
 ) -> (AddrSpaceManager, FuncProto, Address) {
     let mut manager = AddrSpaceManager::new();
     manager.insert_space(Rc::new(ConstantSpace::new())).unwrap();
@@ -62,6 +85,9 @@ fn sample(
         0,
     ));
     manager.insert_space(register.clone()).unwrap();
+    manager
+        .insert_space(Rc::new(JoinSpace::new(3, false)))
+        .unwrap();
     manager.set_register_lookup(Rc::new(Registers));
     let mut model = ProtoModel::new(&manager);
     model.build_param_list("standard").unwrap();
@@ -83,7 +109,51 @@ fn sample(
         .unwrap();
         model.input_mut().push_entry(entry);
     }
+    if let Some(class) = joined {
+        let word = |offset: u64| VarnodeStorage {
+            space: Some(register.clone()),
+            offset,
+            size: 4,
+        };
+        let record = manager.find_add_join(&[word(0x24), word(0x20)], 0).unwrap();
+        let unified = record.get_unified();
+        let entry = ParamEntry::seed(
+            slots.len() as int4,
+            class,
+            Rc::clone(unified.space.as_ref().unwrap()),
+            unified.offset,
+            8,
+            1,
+            0,
+            0,
+            true,
+            false,
+            model.input().get_entry(),
+            &manager,
+        )
+        .unwrap();
+        model.input_mut().push_entry(entry);
+    }
     model.input_mut().finish_decode();
+    for (group, &(offset, class)) in outputs.iter().enumerate() {
+        let entry = ParamEntry::seed(
+            group as int4,
+            class,
+            register.clone(),
+            offset,
+            4,
+            1,
+            0,
+            0,
+            true,
+            false,
+            model.output().get_entry(),
+            &manager,
+        )
+        .unwrap();
+        model.output_mut().push_entry(entry);
+    }
+    model.output_mut().finish_decode();
     let mut proto = FuncProto::new();
     proto.set_internal(
         Rc::new(model),
@@ -128,6 +198,13 @@ fn auto_registers_a_low_float_input_slot_on_any_target() {
             let (manager, proto, addr) = sample(big, truncated, &[(low, FLOAT)]);
             assert!(auto_register(&manager, &proto, &addr, 8, false));
             assert!(!auto_register(&manager, &proto, &addr, 8, true));
+            let (manager, proto, addr) =
+                sample_with_outputs(big, truncated, &[(low, FLOAT)], &[(low, FLOAT)]);
+            assert!(auto_register(&manager, &proto, &addr, 8, false));
+            assert!(!auto_register(&manager, &proto, &addr, 8, true));
+            let (manager, proto, addr) =
+                sample_with_outputs(big, true, &[(low, GENERAL)], &[(low, GENERAL)]);
+            assert!(auto_register(&manager, &proto, &addr, 8, true));
             assert!(!auto_register(&manager, &proto, &(&addr + 8), 8, false));
             let memory = Address::new(manager.get_default_data_space().unwrap().clone(), 0x20);
             assert!(!auto_register(&manager, &proto, &memory, 8, false));
@@ -162,4 +239,16 @@ fn apply_parses_the_four_modes() {
     assert_eq!(OptionCallOverlap.apply("on").expect("on").0, LEVEL_FULL);
     assert_eq!(OptionCallOverlap.apply("").expect("empty").0, LEVEL_FULL);
     assert!(OptionCallOverlap.apply("wide").is_err());
+}
+
+/// A `join` entry over the register's two words lives in the join space, where
+/// `contained_by` does not see it: the low float slot is then not the
+/// register's one slot, and no trial is guarded.
+#[test]
+fn auto_refuses_a_float_slot_a_join_entry_overlaps() {
+    use type_class::TYPECLASS_FLOAT as FLOAT;
+    let (manager, proto, addr) = sample_full(false, false, &[(0x20, FLOAT)], &[], None);
+    assert!(auto_register(&manager, &proto, &addr, 8, false));
+    let (manager, proto, addr) = sample_full(false, false, &[(0x20, FLOAT)], &[], Some(FLOAT));
+    assert!(!auto_register(&manager, &proto, &addr, 8, false));
 }

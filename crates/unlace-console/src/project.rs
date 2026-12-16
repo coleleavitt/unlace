@@ -819,7 +819,8 @@ pub fn decompile_pulled(
         if !prog.entry_bytes_mapped(&entry) && provenance == EntryProvenance::UndefinedExternal {
             sink(FuncResult {
                 code: Some(format!(
-                    "// {name}: external symbol -- no code at this address in this module\n"
+                    "// {}: external symbol -- no code at this address in this module\n",
+                    comment_text(&name)
                 )),
                 name,
                 address,
@@ -884,7 +885,8 @@ pub fn decompile_pulled(
         if header_carries_types && prog.is_import_stub(byte_address) {
             sink(FuncResult {
                 code: Some(format!(
-                    "// {name}: import stub -- jumps to the library function {name}\n"
+                    "// {0}: import stub -- jumps to the library function {0}\n",
+                    comment_text(&name)
                 )),
                 name,
                 address,
@@ -1583,6 +1585,16 @@ pub fn render_c(funcs: &[FuncResult]) -> String {
 
 // --- .h ------------------------------------------------------------------
 
+/// `name`, a symbol name (binary data), as text inside a `//` or `/* */`
+/// comment: a newline or `*/` in it would end the comment and turn the rest of
+/// the name into code.
+fn comment_text(name: &str) -> String {
+    name.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .replace("*/", "* /")
+}
+
 /// The include-guard macro: the file name sanitized to `[A-Z0-9_]` + `_H`
 /// (a leading digit gets a `_` prefix — a macro name can't start with one).
 pub fn sanitize_guard(file_name: &str) -> String {
@@ -2050,13 +2062,15 @@ pub fn build_header_with_names(
             (None, None) => {
                 out.push_str(&format!(
                     "/* {} @ 0x{:x}: not defined in this project */\n",
-                    r.name, r.address
+                    comment_text(&r.name),
+                    r.address
                 ));
             }
             _ => {
                 out.push_str(&format!(
                     "/* {} @ 0x{:x}: decompile failed */\n",
-                    r.name, r.address
+                    comment_text(&r.name),
+                    r.address
                 ));
             }
         }

@@ -18,12 +18,18 @@
 //! the number of named vector-register parameters (System V AMD64 ABI, 3.5.7).
 //! clang stores the pair as one eight-byte constant (`movabs
 //! $0x3000000010,%rax; mov %rax,(%rsp)`: two named general registers, no
-//! vector one); gcc stores the two four-byte words beside each other. Any
+//! vector one); gcc stores the two four-byte words beside each other. A
 //! function of the image this analyzer admits as a format function reached
-//! a `va_list` library function or tests `al` at its entry, so it ran
-//! `va_start`. [`named_general_slots`] finds the pair in the function's body
-//! and returns the named general-register count; the sites then get an
-//! untyped word for every general slot between the format and that count.
+//! a `va_list` library function or tests `al` at its entry; that is taken to
+//! mean it runs `va_start`, but it proves nothing, and when the search finds
+//! no pair the format is taken as the last named parameter.
+//! [`named_general_slots`] finds the pair in the function's body and returns
+//! the named general-register count; the sites then get an untyped word for
+//! every general slot between the format and that count. Only the general
+//! registers are placed this way: a named vector or stack parameter after the
+//! format is not seen. A `gp_offset` of 48 says all six general registers are
+//! named and no more, so named stack parameters may follow; such a callee's
+//! sites are not typed (`fmtcallee`).
 //!
 //! A hidden slot the callee never reads is no argument of the call. The
 //! fortify wrapper overwrites `rsi` with the format before it reads it
@@ -48,6 +54,9 @@ use super::fmtstatic::{self, Key, LiftCache};
 /// reads.
 const BODY_INSNS: usize = 512;
 
+/// How many instructions apart gcc's `gp_offset` and `fp_offset` stores may be.
+const PAIR_INSNS: usize = 8;
+
 /// How many instructions of a format function's entry the read-before-write
 /// walk looks at, as `fmtcallee`'s `AL` test does.
 const ENTRY_INSNS: usize = 24;
@@ -60,15 +69,26 @@ const FP_AREA_END: u64 = GP_AREA + 8 * 16;
 /// The number of named general-register parameters of the x86-64 System V
 /// variadic function at `entry`, read from the `gp_offset` its `va_start`
 /// stores, when its body stores one `gp_offset`/`fp_offset` pair.
+///
+/// gcc's two four-byte words count as a pair only as one `va_list`'s: stored
+/// at adjacent offsets off the same base register, at most [`PAIR_INSNS`]
+/// instructions apart, with no transfer of control and no write to the base
+/// register between them. A struct or array that happens to hold two such
+/// constants elsewhere is no `va_start`.
 pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCache) -> Option<u64> {
     let end = inp.listing.next_function_after(entry).map(|f| f.entry);
     let mut found: Option<u64> = None;
-    let mut words: Vec<((Key, u64), u64)> = Vec::new();
+    let mut words: Vec<(Key, u64, u64, usize)> = Vec::new();
+    let mut writes: Vec<(Key, usize)> = Vec::new();
+    let mut flows: Vec<usize> = Vec::new();
     let mut seen = 0usize;
-    for (&vma, _) in inp.listing.instructions_in_range(entry, end) {
+    for (&vma, insn) in inp.listing.instructions_in_range(entry, end) {
         seen += 1;
         if seen > BODY_INSNS {
             break;
+        }
+        if insn.flow.is_call || insn.flow.is_jump {
+            flows.push(seen);
         }
         let Some(lifted) = fmtstatic::lift(inp.ctx, vma, lifts) else {
             continue;
@@ -76,7 +96,10 @@ pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCach
         if !lifted.ok {
             continue;
         }
-        for (opc, _, ins) in &lifted.ops {
+        for (opc, out, ins) in &lifted.ops {
+            if let Some(k) = out.as_ref().and_then(fmtstatic::key_of) {
+                writes.push((k, seen));
+            }
             if *opc != OpCode::CPUI_STORE || ins.len() != 3 {
                 continue;
             }
@@ -94,19 +117,28 @@ pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCach
                     }
                 }
                 4 => {
-                    if let Some(at) = pointer_base(&lifted.ops, &ins[1]) {
-                        words.push((at, value));
+                    if let Some((base, off)) = pointer_base(&lifted.ops, &ins[1]) {
+                        words.push((base, off, value, seen));
                     }
                 }
                 _ => {}
             }
         }
     }
-    for ((base, off), gp) in &words {
-        for ((base2, off2), fp) in &words {
+    let together = |base: Key, a: usize, b: usize| {
+        let (lo, hi) = (a.min(b), a.max(b));
+        hi - lo <= PAIR_INSNS
+            && !flows.iter().any(|&f| lo <= f && f < hi)
+            && !writes
+                .iter()
+                .any(|&(k, w)| lo < w && w < hi && overlap(k, base) != 0)
+    };
+    for &(base, off, gp, at) in &words {
+        for &(base2, off2, fp, at2) in &words {
             if base2 == base
-                && *off2 == off.wrapping_add(4)
-                && let Some(n) = pair(*gp, *fp)
+                && off2 == off.wrapping_add(4)
+                && together(base, at, at2)
+                && let Some(n) = pair(gp, fp)
             {
                 if found.is_some_and(|f| f != n) {
                     return None;
@@ -121,16 +153,23 @@ pub(super) fn named_general_slots(inp: &Inputs, entry: u64, lifts: &mut LiftCach
 /// Does the function at `entry` write all of `key` before it reads any of it,
 /// within its first straight-line instructions? The incoming value is dead
 /// there.
+///
+/// The bytes are tracked one by one: x86-64's `mov %edi,%esi` writes `esi` and
+/// then zero-extends it into `rsi`, reading only the bytes it just wrote. A
+/// same-register `xor` or `sub` reads nothing (it is zero whatever the register
+/// held), and a write after a branch inside the instruction's own p-code (a
+/// `cmov`) may not happen, so it kills nothing.
 pub(super) fn written_before_read(
     inp: &Inputs,
     entry: u64,
     key: &Key,
     lifts: &mut LiftCache,
 ) -> bool {
-    let (space, off, size) = *key;
-    let hi = off + u64::from(size);
-    let overlaps = |k: Key| k.0 == space && k.1 < hi && off < k.1 + u64::from(k.2);
-    let covers = |k: Key| k.0 == space && k.1 <= off && hi <= k.1 + u64::from(k.2);
+    if key.2 == 0 || key.2 > 64 {
+        return false;
+    }
+    let full = u64::MAX >> (64 - key.2);
+    let mut written = 0u64;
     let mut at = entry;
     for _ in 0..ENTRY_INSNS {
         let Some(lifted) = fmtstatic::lift(inp.ctx, at, lifts) else {
@@ -139,14 +178,31 @@ pub(super) fn written_before_read(
         if !lifted.ok {
             return false;
         }
-        for (_, out, ins) in &lifted.ops {
-            if ins.iter().filter_map(fmtstatic::key_of).any(overlaps) {
+        let mut branched = false;
+        for (opc, out, ins) in &lifted.ops {
+            let zeroing = matches!(opc, OpCode::CPUI_INT_XOR | OpCode::CPUI_INT_SUB)
+                && ins.len() == 2
+                && fmtstatic::key_of(&ins[0]).is_some()
+                && fmtstatic::key_of(&ins[0]) == fmtstatic::key_of(&ins[1]);
+            if !zeroing
+                && ins
+                    .iter()
+                    .filter_map(fmtstatic::key_of)
+                    .any(|k| overlap(k, *key) & !written != 0)
+            {
                 return false;
             }
-            if let Some(k) = out.as_ref().and_then(fmtstatic::key_of)
-                && overlaps(k)
-            {
-                return covers(k);
+            if matches!(
+                opc,
+                OpCode::CPUI_BRANCH | OpCode::CPUI_CBRANCH | OpCode::CPUI_BRANCHIND
+            ) {
+                branched = true;
+            }
+            if !branched && let Some(k) = out.as_ref().and_then(fmtstatic::key_of) {
+                written |= overlap(k, *key);
+                if written == full {
+                    return true;
+                }
             }
         }
         let Some(insn) = inp.listing.instruction_at(at) else {
@@ -163,10 +219,36 @@ pub(super) fn written_before_read(
     false
 }
 
+/// The bytes of `key` (at most 64) that `k` covers, as a mask with bit `i` for
+/// `key`'s byte `i`.
+fn overlap(k: Key, key: Key) -> u64 {
+    if k.0 != key.0 || key.2 == 0 || key.2 > 64 {
+        return 0;
+    }
+    let lo = k.1.max(key.1);
+    let hi = (k.1 + u64::from(k.2)).min(key.1 + u64::from(key.2));
+    if lo >= hi {
+        return 0;
+    }
+    let width = (hi - lo) as u32;
+    let mask = if width >= 64 {
+        u64::MAX
+    } else {
+        (1u64 << width) - 1
+    };
+    mask << (lo - key.1)
+}
+
 /// The named general-register count a `gp_offset`/`fp_offset` pair states, or
-/// `None` when the two are not a `va_start`'s.
+/// `None` when the two are not a `va_start`'s. A format function names its
+/// format, so its `gp_offset` is at least 8.
 fn pair(gp: u64, fp: u64) -> Option<u64> {
-    (gp % 8 == 0 && gp <= GP_AREA && fp >= GP_AREA && fp <= FP_AREA_END && (fp - GP_AREA) % 16 == 0)
+    (gp % 8 == 0
+        && gp > 0
+        && gp <= GP_AREA
+        && fp >= GP_AREA
+        && fp <= FP_AREA_END
+        && (fp - GP_AREA) % 16 == 0)
         .then_some(gp / 8)
 }
 
@@ -259,7 +341,7 @@ fn pointer_base(
 
 #[cfg(test)]
 mod tests {
-    use super::pair;
+    use super::{overlap, pair};
 
     #[test]
     fn a_va_start_pair_names_the_general_count() {
@@ -279,5 +361,16 @@ mod tests {
         assert_eq!(pair(8, 40), None);
         assert_eq!(pair(8, 56), None);
         assert_eq!(pair(8, 192), None);
+        assert_eq!(pair(0, 48), None);
+    }
+
+    #[test]
+    fn overlap_marks_the_bytes_of_the_key_a_varnode_covers() {
+        let rsi = (2, 0x30, 8);
+        assert_eq!(overlap((2, 0x30, 4), rsi), 0x0f);
+        assert_eq!(overlap((2, 0x30, 8), rsi), 0xff);
+        assert_eq!(overlap((2, 0x34, 4), rsi), 0xf0);
+        assert_eq!(overlap((2, 0x38, 8), rsi), 0);
+        assert_eq!(overlap((3, 0x30, 8), rsi), 0);
     }
 }

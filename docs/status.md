@@ -27,7 +27,7 @@ Each format below is read by the loader tier and reaches the decompiler through 
 | Packed executables: UPX, PKLITE, NEOLITE | `upx/`, `pklite/`, `neolite.rs` | unpacked before loading |
 | Go binaries (buildinfo, pclntab) | `loader/gobuildinfo.rs`, `analyzers/pclntab/` | |
 | Espressif ROM images, Cortex-M, SVD device files | `format/esprom/`, `format/cortexm.rs`, `format/svd.rs` | |
-| IDA databases (`.idb`, `.i64`) | `crates/unlace-idb` (`unlace idb`) | read-only reader, no C dependencies |
+| IDA databases (`.idb`, `.i64`) | `crates/unlace-idb` (`unlace idb`) | read-only reader, no C dependencies; `unlace idb export-sqlite` writes idb-rs's SQLite schema |
 | Raw images | `--raw-image --target <language> --base <addr>` | no symbols; the language is named by the user |
 
 Debug and symbol inputs that feed those loaders: DWARF, PDB, FLIRT and FID signatures, Rust/Go/Swift

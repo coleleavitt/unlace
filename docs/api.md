@@ -203,7 +203,8 @@ each with its `kind`, its children, its C type where the printer knows it (`ty`)
 in the code (`span`) and the instruction addresses it came from. It is the tree
 `unlace decompile --json --ctree` writes as the record's `ctree` member (`docs/cli.md`, "The JSON
 documents", `--ctree`); `tree_from_json` reads that member back. A function has a tree when its output
-language is C; otherwise the call returns `TreeError::Unavailable` with the reason.
+language is C and its text was not rewritten after it was printed; otherwise the call returns
+`TreeError::Unavailable` with the reason (the record's `ctree_error`).
 
 `Printer` prints a tree. Its methods (`function`, `prototype`, `declaration`, `item`, `statement`,
 `expr`) each have a default that prints C in the decompiler's own layout and calls back into the

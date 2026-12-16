@@ -3,7 +3,7 @@ name: Deploy web demo to GitHub Pages
 # Builds the in-browser (WebAssembly) decompiler demo — integrations/web —
 # and publishes it as two GitHub Pages sites: the decompiler at decompile.run
 # (pushed to Noelo-Lab/decompile.run, whose Pages serves its main branch) and
-# the landing page and /dev-viz/ at coleleavitt.github.io/unlace (this repo's Pages). The
+# the landing page at coleleavitt.github.io/unlace (this repo's Pages). The
 # engine runs entirely client-side; the deployed decompiler is a static bundle
 # (page + glue + WASI shim + wasm + the full runtime SLEIGH tree, lazily
 # fetched), so nothing talks to a backend and it decompiles whatever the CLI
@@ -29,10 +29,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # /dev-viz derives its cadence chart from complete repository history.
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Install Rust (stable) + wasm32-wasip1 target
         run: |
@@ -59,9 +56,6 @@ jobs:
 
       - name: Test worker startup errors
         run: node integrations/web/test/worker-errors.mjs
-
-      - name: Test the development evidence snapshot
-        run: node integrations/web/test/dev-viz.mjs
 
       - name: Test the /decompile study view modules
         run: |

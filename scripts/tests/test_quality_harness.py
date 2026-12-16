@@ -265,5 +265,14 @@ class NoreturnClaimTest(unittest.TestCase):
         self.assertFalse(metrics._noreturn_claim(rec))
 
 
+class RecompilesTests(unittest.TestCase):
+    def test_no_clang_scores_nothing_rather_than_everything(self):
+        from unittest import mock
+        decompiled = mock.Mock(returncode=0, stdout="// Function: f @ 0x10\nint f(void) { return g; }\n")
+        with mock.patch.object(runner.shutil, "which", return_value=None), \
+                mock.patch.object(runner.subprocess, "run", return_value=decompiled):
+            self.assertEqual(runner.project_scores("unlace", "bin", [], [], 10, 10), {})
+
+
 if __name__ == "__main__":
     unittest.main()

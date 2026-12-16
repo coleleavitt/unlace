@@ -165,11 +165,19 @@ _FN_HEADER = re.compile(r"^// Function: (\S+) @ (0x[0-9a-fA-F]+|\S+)", re.M)
 
 def project_scores(exe: str, binary: str, options, extra: list[str], timeout: int,
                    max_fn_seconds: int) -> dict:
-    """-> {pred function name: recompiles 0/1}."""
+    """-> {pred function name: recompiles 0/1}; empty without clang, which does the check."""
+    if not shutil.which("clang"):
+        return {}
     out_dir = Path(tempfile.mkdtemp(prefix="quality-project-"))
     try:
+        # The run's recompile header holds the types, globals and prototypes the bodies use;
+        # `--header` is serial-only, so a `--jobs` run is scored against its bodies alone.
+        header = out_dir / "out.h"
+        with_header = "--jobs" not in extra
         cmd = [exe, "decomp_all", binary,
                "--max-fn-seconds", str(max_fn_seconds)] + option_args(options) + extra
+        if with_header:
+            cmd += ["--header", str(header)]
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -183,12 +191,12 @@ def project_scores(exe: str, binary: str, options, extra: list[str], timeout: in
         for m in _FN_HEADER.finditer(c_text):
             spans.append((c_text.count("\n", 0, m.start()) + 1, m.group(1)))
         bad_lines = set()
-        if shutil.which("clang"):
-            p = subprocess.run(["clang", "-fsyntax-only", "-w", "-ferror-limit=0",
-                                "-Dmain=unlace_recovered_main", f"-I{out_dir}", str(cs[0])],
-                               capture_output=True, text=True, timeout=timeout)
-            for m in re.finditer(rf"^{re.escape(str(cs[0]))}:(\d+):\d+: error:", p.stderr, re.M):
-                bad_lines.add(int(m.group(1)))
+        include = ["-include", str(header)] if with_header and header.exists() else []
+        p = subprocess.run(["clang", "-fsyntax-only", "-w", "-ferror-limit=0",
+                            "-Dmain=unlace_recovered_main", f"-I{out_dir}"] + include + [str(cs[0])],
+                           capture_output=True, text=True, timeout=timeout)
+        for m in re.finditer(rf"^{re.escape(str(cs[0]))}:(\d+):\d+: error:", p.stderr, re.M):
+            bad_lines.add(int(m.group(1)))
         recompiles = {}
         for i, (line, name) in enumerate(spans):
             end = spans[i + 1][0] if i + 1 < len(spans) else 1 << 30

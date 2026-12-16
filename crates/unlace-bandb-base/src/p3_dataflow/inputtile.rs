@@ -38,8 +38,8 @@ use crate::varnode::varnode_flags;
 ///
 /// Returns the upstream `LowlevelError` when the storage overlaps an input
 /// Varnode that is not a reconcilable piece. The three `rename_recurse` call
-/// sites currently turn this into a bare panic (`re-needs/ssa-renaming-panics-
-/// protected`), so the message is built to be read standalone: it names the
+/// sites currently turn this into a bare panic (the RE-loop need
+/// `ssa-renaming-panics-protected`), so the message is built to be read standalone: it names the
 /// requested range and, from [`combine_covered_pieces`]'s own scan, the exact
 /// shape of the conflicting Varnode(s) — straddling vs. fully-contained,
 /// write-masked vs. live — rather than the bare "Overlapping input varnodes"
@@ -186,7 +186,7 @@ fn combine_covered_pieces(
 }
 
 // =====================================================================
-// VERIFIER (ssa-renaming-panics-protected, docs/re-needs): the two decision
+// VERIFIER (ssa-renaming-panics-protected): the two decision
 // points this module's overlap scan makes, pinned directly (no full
 // heritage/rename walk needed — see the module doc for why "fully-contained
 // but live" is a decline and not a silent combine).

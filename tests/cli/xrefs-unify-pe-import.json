@@ -64,5 +64,5 @@
       }
     ]
   },
-  "notes": "Promoted acceptance of docs/re-needs/xrefs-unify-pe-import.md, re-pointed from the dataset PE to its vendored MinGW twin (CI has no dataset): same defect, same import, veneer 0x1400079b0 / IAT slot 0x14000d234, count 0 before the fix. Stronger than the recorded count>0 -- the rows must be the REAL uses, and the last clause forbids the veneer's own jmp [slot] from padding the count."
+  "notes": "Promoted acceptance of xrefs-unify-pe-import, re-pointed from the dataset PE to its vendored MinGW twin (CI has no dataset): same defect, same import, veneer 0x1400079b0 / IAT slot 0x14000d234, count 0 before the fix. Stronger than the recorded count>0 -- the rows must be the REAL uses, and the last clause forbids the veneer's own jmp [slot] from padding the count."
 }

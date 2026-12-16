@@ -9,10 +9,10 @@ program is run with the original and with the decompiled function on the same fi
 
 | Path | What it is |
 |---|---|
-| `cases/*.c` | One small program per construct: loops, calls and arguments, globals and aliasing, structs, arrays, switches, signed/unsigned and width conversions, floats, tail calls, noreturn, varargs. Each `main` calls the functions under test on fixed inputs and prints every result and side effect. |
+| `cases/*.c` | One small program per construct (41): loops (including -O2 shapes and break/continue), calls and the ABI (many and mixed arguments, structs by value, out parameters, function pointers, recursion), globals, statics and aliasing, structs, unions, bitfields and packed layouts, arrays (1-D and 2-D), strings, linked lists, search and sort, switches (dense, sparse, fallthrough), signed/unsigned, char and width conversions, 64-bit and constant division, bit tricks, saturation, fixed point, floats and float conversions, checksums, a state machine, tail calls, noreturn, varargs. Each `main` calls the functions under test on fixed inputs and prints every result and side effect. |
 | `cases/case.h` | `T` marks a function under test (`weak, noinline`), `P` prints one value. |
 | `vector.h` | The Intel vector types the emitted C names (`__m128i`, `__m256d`, ...) and the `ZEXT1632`, `ZEXT1664`, `ZEXT3264` widths. Included first, ahead of `orig.h` and `shim.h`. |
-| `shim.h` | The p-code helper spellings unlace prints (`CONCATxy`, `SUBxy`, `ZEXTxy`, `SEXTxy`, `CARRYn`, `SCARRYn`, `SBORROWn`, `NAN`, `POPCOUNT`, `builtin_memcpy`, ...). |
+| `shim.h` | The p-code helper spellings unlace prints (`CONCATxy`, `SUBxy`, `ZEXTxy`, `SEXTxy`, `CARRYn`, `SCARRYn`, `SBORROWn`, `NAN`, `POPCOUNT`, `builtin_memcpy`, ...). Everything else comes from the header unlace writes for the run. |
 | `run.py` | The driver (Python 3, stdlib only). |
 | `baseline.toml` | Outcome of every row on the host named in `notes/semantic-results.md`. |
 
@@ -24,12 +24,16 @@ For each configuration (compiler + target), optimisation level and case:
    reference executable. Its weak `T` symbols are the functions under test. Local data symbols
    are made global in a copy of the object so emitted C can name them. DWARF is stripped from
    the reference (zig's static compiler_rt brings its own; `--keep-debug` keeps it).
-2. `unlace decompile-all <ref> --functions <T list>,main --option protoorder cycles` writes
-   `orig.c` (its stdout; `orig.h` is an empty placeholder). `main` is decompiled but not checked: it is the caller of every function
-   under test, and a decompile-all run settles some return types by what the callers read. The
-   option is the default named explicitly: a run narrowed by `--functions` otherwise skips the
-   callee-first order (`docs/cli.md`), and `main` would never see the parameter types the functions
-   under test recovered.
+2. `unlace decomp_all <ref> --functions <T list>,main --option protoorder cycles --header orig.h`
+   writes `orig.c` (its stdout) and `orig.h`, the recompile header: prelude, type definitions,
+   `extern` declarations of the globals, and the prototypes of the decompiled functions and their
+   callees. `main` is decompiled but not checked: it is the caller of every function under test,
+   and a whole-program run settles some return types by what the callers read. The option is the
+   default named explicitly: a run narrowed by `--functions` otherwise skips the callee-first
+   order (`docs/cli.md`), and `main` would never see the parameter types the functions under test
+   recovered. `main`'s own prototype is then removed from `orig.h`: no tested function calls it,
+   and a recovered `unsigned long main(unsigned long a0,char *a1)` is a declaration of `main` that
+   clang and zig cc reject, which would fail every function of the case.
 3. For each function the driver builds a translation unit: `#include "vector.h"`,
    `#include "orig.h"`, `#include "shim.h"` and that function's body from `orig.c`, compiled `-std=c11 -O0 -fwrapv
    -fno-strict-aliasing` (`--emit-opt` changes the level). Because the original is weak, linking
@@ -68,15 +72,18 @@ the exit status is 1 only when a row that passes in the baseline no longer passe
 rows are listed so they can be blessed with `--save-baseline`. Without it, any row that does not
 pass gives exit status 1.
 
-A full run (58 functions, 3 configurations, 2 levels: 348 rows) takes about 45 s on 6 jobs; the
-x86_64-gcc configuration alone about 4 s.
+A full run (173 functions, 3 configurations, 2 levels: 1,038 rows) takes about 40 s on 12 jobs.
 
 ## Adding a case
 
-Write `cases/<construct>.c`: `#include "case.h"`, mark each function under test `T`, keep data
-non-static and every output deterministic (no uninitialised reads, no evaluation-order
-dependence between a call and its arguments), and print each result with `P`. Run it, check the
-new rows, and re-save the baseline in the same change.
+Write `cases/<construct>.c`: `#include "case.h"`, mark each function under test `T`, keep the
+data the functions under test share with `main` non-static (a `static` in a function under test is
+fine, and `statics.c` tests exactly that), and keep every output deterministic: no undefined
+behaviour (no negative left shifts, no out-of-range reads), no uninitialised or padding bits in a
+printed value, no evaluation-order dependence between a call and its arguments, and every `%u`/`%x`
+argument cast to `unsigned`. Check it under `-fsanitize=undefined,address` and that gcc -O0 and
+clang -O2 print the same thing. Run it on every configuration, check the new rows, and re-save the
+baseline in the same change, so each configuration's new rows are checked.
 
 ## Running it in CI
 

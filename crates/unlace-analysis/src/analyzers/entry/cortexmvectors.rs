@@ -59,7 +59,7 @@
 //! NOT feed the widened handlers to the Listing tier's recursive-descent walk
 //! (`passes::listing_seeds`) nor mirror its region paint into the walk's own
 //! `ContextPainter`. Both were tried and measured over the 16-binary Cortex-M
-//! corpus (`docs/features/cortexmvectors/analysis.md` §4):
+//! corpus:
 //!
 //! | wiring | ground-truth entries recovered | entries LOST |
 //! |---|---|---|

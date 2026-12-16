@@ -46,4 +46,10 @@ fn a_data_import_read_through_its_slot_is_named_as_the_import() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     assert!(!stdout.contains("stderr_ptr"), "{stdout}");
+    assert!(
+        stdout
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .any(|token| token == "stderr"),
+        "the import is named: {stdout}"
+    );
 }

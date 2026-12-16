@@ -1976,7 +1976,7 @@ impl IfaceCommandAction for IfcUnlaceFunctions {
 /// otherwise has nowhere to say: every extent is DERIVED (the address-contiguous
 /// clip in `funcextent`, and an unbounded flow follow), so on an obfuscated or
 /// packed image — where discovery is exactly what fails — the caller had no way
-/// to correct it (`docs/re-needs/no-cli-function-boundary-override.md`).
+/// to correct it (`tests/cli/no-cli-function-boundary-override.json`).
 ///
 /// `start` registers the entry the way `map function` does, so it enumerates,
 /// resolves by name and names its call sites.  `end` is EXCLUSIVE and records
@@ -2205,7 +2205,7 @@ impl IfaceCommandAction for IfcUnlaceFunctionContaining {
 /// out that `sub_1400055e0` hashes a buffer writes
 /// `void *sha256(void *out,void *input)`, and every such declaration landed on a
 /// fresh unrelated symbol while the selected function kept its recovered `void
-/// sub_1400055e0(uint4 *,uint8 *)` (`docs/re-needs/text-output-silently-ignores.md`).
+/// sub_1400055e0(uint4 *,uint8 *)` (`tests/cli/text-output-silently-ignores.json`).
 /// `<func>` is authoritative over the declaration's own name; the declaration
 /// supplies the types and the parameter names.
 pub struct IfcUnlaceMapPrototype;

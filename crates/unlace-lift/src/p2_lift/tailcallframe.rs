@@ -99,7 +99,7 @@ use crate::tailcallsaved::{
 };
 
 /// Marshaling element `<tailcallframe>` (unlace).  ElementIds live in the 4000+
-/// range; `scripts.repipe.counters --check` derives the next free id and fails
+/// range; `scripts.counters --check` derives the next free id and fails
 /// on a duplicate — do not read the high-water mark by hand.
 pub const ELEM_TAILCALLFRAME: ElementId = ElementId::new("tailcallframe", 4139);
 

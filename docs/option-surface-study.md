@@ -1,8 +1,7 @@
 # The option surface study
 
 How unlace's 395 runtime options were classified, what changes, and why. The rules this
-study produced are in `AGENTS.md` (*Rules*) and
-`docs/improvement-pipeline.md` (*Standing requirements*); this file is the record of the
+study produced are in `AGENTS.md` (*Rules*); this file is the record of the
 decisions behind them, one row per option.
 
 ## The three questions
@@ -366,7 +365,7 @@ script, the precedent set by `returndup`, `truthycond`, `branchflip`, `foldcallr
 
 ## Execution
 
-One PR per bucket slice, each gated by the four gates plus `PYTHONPATH=. python3 -m scripts.repipe.clitests`:
+One PR per bucket slice, each gated by the four gates plus `PYTHONPATH=. python3 -m scripts.clitests`:
 
 1. P4 argument/return recovery fixes (REMOVE)
 2. P3 dataflow and heritage fixes (REMOVE)

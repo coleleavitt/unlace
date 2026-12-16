@@ -3257,9 +3257,8 @@ emitted C then computes what the binary computes when it is compiled with
 finds it true for `v1 == LONG_MAX`). Nor does that walk check wide literals: clang
 `-O0` code that compares `ntohl(*p)` with `3000000000u` prints
 `int v1; // eax` beside `if (v1 != 3000000000)`, false for every `v1`.
-`castsign` does not extend either trade to the highs it admits (above). `docs/features/signedness/analysis.md`
-carries the measured agreement rate against DWARF on unstripped binaries, which
-is the number this option is judged on.
+`castsign` does not extend either trade to the highs it admits (above). The option is judged on its measured agreement rate against DWARF on
+unstripped binaries.
 
 **(unlace) paramrefdecl — an `&parameter` reference is the parameter.** Because
 the emitter walks HighVariables rather than the symbol table, it also has to
@@ -3920,7 +3919,7 @@ the base, and installs the flavour once the options are applied; `--language` an
 `setlanguage` for another language are refused with it, and a `--jobs` worker reads the file
 again. The console command `language file <path>` does the same in a script. The facade's is
 `Decompiler::with_language_file` in `crates/unlace/src/unstable/flavour.rs`.
-`decompile-graph` refuse the flag: their output is C by contract.
+`decompile-graph` refuses the flag: its output is C by contract.
 
 **(unlace) The rust-language back-end.** `option setlanguage rust-language` selects
 it (`p0_knowledge/options.rs (OptionSetLanguage)`, the upstream selector, which
@@ -4818,6 +4817,8 @@ The README has two layouts (`crates/unlace-console/src/project.rs
 (render_readme, ReadmeLayout)`). `Standard` lists the artifacts a CLI export
 writes; `Document`, the layout the wasm `project` command renders, is the same
 without an index entry, because that one-document export carries no index.
+`Streamed` and `Progress` are the layouts of the removed CLI `--stream` and `--progress`
+exports; no front end renders them now, and only the README tests still exercise them.
 
 **The graph document.** `unlace decompile-graph`
 (`crates/unlace-cli/src/decompile_graph.rs`) is another additive reader
@@ -4963,7 +4964,8 @@ the markup back-end to bind to. The project export core (used by the browser fro
 bodies include a header that already carries every definition, and printing them
 again above each body would redefine them. The suppression is keyed on a batch
 option that says exactly that — *this caller renders a header that defines these
-types* (`DecompileOptions::header_carries_types`, set by the export surfaces). It is deliberately **not** keyed on
+types* (`DecompileOptions::header_carries_types`, set by the browser export and by
+`decomp_all --header`, which writes the same header beside its stdout). It is deliberately **not** keyed on
 `want_proto`: `unlace decompile-graph` asks for prototypes too, and its document
 is per-function C with no header artifact, so it keeps the preamble inside
 `codeC` exactly as `decomp_all` keeps it in `code`. The preamble is

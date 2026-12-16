@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { AGENT_MODEL, answerWithTool, fingerprint, fingerprintLine, run, type Build, type Case, type CheckHint, type Divergence, type Target } from "theseus";
 import { caseById, type CorpusCase, loadDataset, sample } from "./corpus.ts";
-import { buildUnit, execCase, type ExecResult } from "./exec.ts";
+import { buildUnit, decompAll, declarations, execCase, type ExecResult, PRELUDE } from "./exec.ts";
 import { type FuzzResult, fuzzCase } from "./fuzz.ts";
 
 /** The project root (this file is theseus/harness/target.ts): the judge's cache and the known categories live under its .theseus/. */
@@ -324,14 +324,14 @@ async function evaluateProgram(c: CorpusCase, build: Build, scratch: string, hin
   mkdirSync(dir, { recursive: true });
   const project = join(dir, "p");
   mkdirSync(project, { recursive: true });
-  const dp = await run([build.artifact, "decompile-all", c.binary, "--max-fn-seconds", "20"], { cwd: dir, env: SPECS_ENV, tail: 1_000_000 });
-  const code = dp.output;
+  const dp = await decompAll(build.artifact, [c.binary, "--max-fn-seconds", "20"], join(dir, "decomp.c"), { cwd: dir, env: SPECS_ENV });
+  const code = dp.code;
   const functions = (code.match(/^\/\/ Function: /gm) ?? []).length;
   if (!dp.ok || functions === 0) {
     rmSync(dir, { recursive: true, force: true });
-    return { d: failure({ ok: false, text: dp.output, error: `decompile-all failed: ${dp.output.split("\n").slice(-2).join(" ")}` }), report: [`--- unlace decompile-all ---`, dp.output.split("\n").slice(-40).join("\n")] };
+    return { d: failure({ ok: false, text: dp.output, error: `decomp_all failed: ${dp.output.split("\n").slice(-2).join(" ")}` }), report: [`--- unlace decomp_all ---`, dp.output.split("\n").slice(-40).join("\n")] };
   }
-  writeFileSync(join(project, "all.c"), code);
+  writeFileSync(join(project, "all.c"), PRELUDE + declarations(code) + code);
   const files = ["all.c"];
   const errors: string[] = [];
   for (const f of files) {
@@ -500,12 +500,10 @@ async function baseFailures(checkout: string, key: string, cmd: string[], cli = 
   const sha = (await run(["git", "merge-base", "HEAD", "main"], { cwd: checkout, tail: 1 })).output.trim();
   const path = join(ROOT, ".theseus", "test-baseline", sha, `${key}.json`);
   if (existsSync(path)) return new Set(JSON.parse(readFileSync(path, "utf8")) as string[]);
-  const head = (await run(["git", "rev-parse", "HEAD"], { cwd: ROOT, tail: 1 })).output.trim();
-  let tree = ROOT;
-  if (sha !== head) {
-    tree = join(ROOT, ".theseus", "test-baseline", sha, "tree");
-    if (!existsSync(tree)) await run(["git", "worktree", "add", "--detach", tree, sha], { cwd: ROOT, tail: 5 });
-  }
+  // A worktree of its own even when ROOT is at the merge base: ROOT may hold uncommitted
+  // edits, and a failure they cause is no failure of the base.
+  const tree = join(ROOT, ".theseus", "test-baseline", sha, "tree");
+  if (!existsSync(tree)) await run(["git", "worktree", "add", "--detach", tree, sha], { cwd: ROOT, tail: 5 });
   const cache = join(ROOT, ".theseus", "cache", "main");
   if (cli) await run(["cargo", "build", "--quiet", "-p", "unlace-cli"], { cwd: tree, env: cargoEnv(cache), tail: 40 });
   const env = cli ? { PYTHONPATH: tree, REPIPE_UNLACE: join(cache, "debug", "unlace") } : cargoEnv(cache);
@@ -655,7 +653,7 @@ unlace's own rules apply (AGENTS.md at the repository root): a fix ships without
       const all = async (build: Build) => {
         const out = join(scratch, `reach-${build.id}.json`);
         mkdirSync(scratch, { recursive: true });
-        const cmd = [build.artifact, "decompile-all", program, "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"];
+        const cmd = [build.artifact, "decomp_all", program, "--json", "--omit", "line_mappings,variables", "--max-fn-seconds", "60"];
         await run(["sh", "-c", `"$@" > ${out} 2>/dev/null`, "sh", ...cmd], { cwd: "/tmp", env: SPECS_ENV });
         try {
           const fns = JSON.parse(readFileSync(out, "utf8")).functions as { address: number; name: string; code?: string; error?: string }[];

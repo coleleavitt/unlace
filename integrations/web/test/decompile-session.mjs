@@ -375,6 +375,8 @@ assert.equal(cliCommand('a b.exe', 'sub_401000'), "unlace decompile 'a b.exe' su
   const lines = text.trim().split('\n');
   assert.equal(lines[0], '# unlace study-view session (one --assert directive per line)');
   assert.ok(lines.includes('# replay: unlace decompile sample.elf main --assert @sample.elf.unlace'));
+  // `project analyze` defaults its SQLite project to `<binary>.unlace`, which is this text file.
+  assert.ok(lines.includes('#     or: unlace project analyze sample.elf -o sample.elf.project.unlace --assert @sample.elf.unlace'));
   assert.ok(lines.includes('# saved: 1970-01-01T00:00:00.000Z'));
   const body = lines.filter((l) => stripComment(l));
   assert.deepEqual(body, [

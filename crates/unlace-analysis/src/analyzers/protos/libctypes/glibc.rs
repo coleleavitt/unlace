@@ -25,8 +25,7 @@
 //! Every offset, width and alignment below was measured on the machine this was
 //! written on, by compiling a program of `offsetof`/`sizeof`/`_Alignof` against
 //! the installed headers — not restated from memory, and not copied out of a
-//! header by eye. The program and its output are in
-//! `docs/features/libctypes/glibc.md`.
+//! header by eye.
 //!
 //! ## Three rules the tables obey
 //!

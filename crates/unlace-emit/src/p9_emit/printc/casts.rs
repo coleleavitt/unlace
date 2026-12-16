@@ -259,15 +259,15 @@ impl PrintC {
             return false;
         }
         let lanes = from.get_size() / size;
-        let mut lane = offset / size as u64;
-        if fd
+        let space = fd
             .vbank()
             .get(input)
-            .and_then(|v| v.get_addr().get_space())
-            .is_some_and(|s| s.is_big_endian())
-        {
-            lane = lanes as u64 - 1 - lane;
-        }
+            .and_then(|v| v.get_addr().get_space().cloned());
+        let big_endian = stored_big_endian(
+            space.as_deref(),
+            arch.manage().get_default_data_space().map(|s| &**s),
+        );
+        let lane = vector_lane(lanes, offset, size, big_endian);
         self.push_op(&tokens::SUBSCRIPT, Some(op_key(op)));
         self.push_op(&LANE_BITS, Some(op_key(op)));
         self.push_atom(&Atom::syntax(
@@ -1255,3 +1255,33 @@ impl PrintC {
         name
     }
 }
+
+/// The C index of the `size`-byte lane at byte `offset` of a vector of `lanes`
+/// lanes. A big-endian register holds lane 0 in its most significant bytes, so
+/// byte offset 0 (the least significant) is the last lane there.
+fn vector_lane(lanes: i32, offset: u64, size: i32, big_endian: bool) -> u64 {
+    let lane = offset / size as u64;
+    if big_endian {
+        lanes as u64 - 1 - lane
+    } else {
+        lane
+    }
+}
+
+/// The byte order of a value stored in `space`: its own, or for a constant,
+/// whose space has none of the target's, the target's data space's.
+fn stored_big_endian(
+    space: Option<&unlace_base::space::AddrSpace>,
+    data: Option<&unlace_base::space::AddrSpace>,
+) -> bool {
+    match space {
+        Some(s) if s.get_type() != unlace_base::space::spacetype::IPTR_CONSTANT => {
+            s.is_big_endian()
+        }
+        _ => data.is_some_and(|d| d.is_big_endian()),
+    }
+}
+
+#[cfg(test)]
+#[path = "casts/tests.rs"]
+mod tests;

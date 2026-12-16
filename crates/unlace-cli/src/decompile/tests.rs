@@ -566,7 +566,7 @@ fn body_text_is_not_a_failure() {
 /// brace-matched shell behind, so a text-surface caller that reads only stdout
 /// cannot tell it from a genuinely empty function -- and this surface used to
 /// answer it with exit 0 and an empty stderr while `--json`, driving the same
-/// engine in process, exited 1 (`docs/re-needs/rejected-flow-override-exits.md`).
+/// engine in process, exited 1 (`tests/cli/rejected-flow-override-exits.json`).
 #[test]
 fn finds_a_raised_decompile_abort() {
     let out = "[decomp]> decompile\nClearing old decompilation\nDecompiling sub_100054\n\
@@ -1323,4 +1323,39 @@ fn a_spaced_path_is_one_argument_in_the_load_file_line() {
         "the path must exhaust the line, not leave a second argument"
     );
     assert_eq!(filename, original);
+}
+
+/// A `bytes <addr> @FILE` inside an `--assert @FILE` is read when the directives are
+/// parsed, so editing that overlay must change the cache key.
+#[test]
+fn the_cache_key_reads_an_overlay_named_inside_an_assert_file() {
+    let dir = std::env::temp_dir().join(format!("unlace-cachekey-nested-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let patch = dir.join("patch.bin");
+    let directives = dir.join("dirs.txt");
+    std::fs::write(&directives, format!("bytes 0x10 @{}\n", patch.display())).unwrap();
+    let forwarded = vec!["--assert".to_string(), format!("@{}", directives.display())];
+    let binary = dir.join("absent.bin");
+    let binary = binary.to_str().unwrap();
+    let req = super::SingleRequest {
+        binary,
+        json: false,
+        apply_rust_signatures: None,
+        target: "main",
+        by_address: false,
+        forwarded: &forwarded,
+        mode: None,
+        bfd_target: None,
+        slice: None,
+        sleighpath: None,
+        raw_image: false,
+        base: None,
+        cache: true,
+    };
+    std::fs::write(&patch, [0x90]).unwrap();
+    let before = req.cache_key("sha").unwrap();
+    std::fs::write(&patch, [0xc3]).unwrap();
+    let after = req.cache_key("sha").unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_ne!(before, after);
 }

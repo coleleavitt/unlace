@@ -218,7 +218,7 @@ pub trait LoadImage {
     /// writes over itself exists only after that stage has run, so an agent that
     /// has recovered the plaintext has no way to hand it back: the recorded
     /// workaround was Python and a patched copy of the executable
-    /// (`docs/re-needs/byte-overlay-assertion-recovered.md`).  The overlay is a
+    /// (`tests/cli/byte-overlay-assertion-recovered.json`).  The overlay is a
     /// statement about RAM, not about the file, so nothing is written to disk.
     ///
     /// A loader that cannot take one says so rather than accepting it silently.

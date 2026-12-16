@@ -3,7 +3,7 @@
 #
 # build.sh assembles one tree with the decompiler at /decompile/, which is what the
 # tests serve. This moves the decompiler to the root of dist-run/ (decompile.run) and
-# leaves dist/ as coleleavitt.github.io/unlace: the landing page, /dev-viz/, and a /decompile/ that
+# leaves dist/ as coleleavitt.github.io/unlace: the landing page and a /decompile/ that
 # forwards to decompile.run with its query and fragment. Run it after build.sh.
 set -euo pipefail
 
@@ -41,8 +41,7 @@ echo ">> pointing $DIST/decompile/ at $SITE_URL"
 mkdir -p "$DIST/decompile"
 cp "$HERE/decompile-run/redirect.html" "$DIST/decompile/index.html"
 sed -i -e "s#href=\"\./decompile/\"#href=\"$SITE_URL\"#g" "$DIST/index.html"
-sed -i -e "s#href=\"\.\./decompile/\"#href=\"$SITE_URL\"#g" "$DIST/dev-viz/index.html"
-if grep -n -E 'href="(\.\.?/)decompile/"' "$DIST/index.html" "$DIST/dev-viz/index.html"; then
+if grep -n -E 'href="(\.\.?/)decompile/"' "$DIST/index.html"; then
   echo "error: a site page still links to the local /decompile/"
   exit 1
 fi

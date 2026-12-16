@@ -7,7 +7,7 @@
 //! (SVD alternates) are dropped from the structure; gaps become reserved bytes.
 //!
 //! [`bundled`] reads a device from the descriptions unlace carries
-//! (`svd_devices.br`, written by `tools/gen_svd_bundle.py` from the vendors'
+//! (`svd_devices.br`, written by `gen_svd_bundle.py` (removed; see git history) from the vendors'
 //! Apache-2.0 and BSD-3-Clause device packs), so `--svd STM32F405` needs no file.
 
 use std::collections::BTreeMap;

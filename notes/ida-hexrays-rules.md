@@ -34,7 +34,7 @@ meaning is read from its pseudocode (microcode opcodes: 4 mov, 42 jcnd, 43-52 co
 | `BACKPROP_CC %d` | `sub_18F960` | a conditional jump whose condition has several known values from different predecessors (value ranges) is decided per predecessor and those edges are redirected (jump threading) | partial: Ghidra's `ActionConditionalExe` covers the boolean case; yes, opt-in: `phithread` (default off) threads a join whose branch is decided per predecessor by constant MULTIEQUAL inputs (#286); `phithread ranges` also by the value's range from a branch above the edge |
 | `MERGE_SWITCH_TREES`, `MERGE_GUARDED_SWITCHES`, `ABSORB_EQ_GUARD` | `sub_2F5E60`, `sub_2F6EB0` | join switch trees and guarded tables into one switch | yes: `switchmerge`, `switchguardmerge`, `loweredswitch` |
 | `RESOLVE_TABLE_JUMP`, `RESOLVE_INSN_TABLE_JUMP` | `sub_1E21E0` | jump tables | yes |
-| `UNMERGE_CALLS`, `BREAK_PHI_ARM_MERGES` | `sub_191D80`, `sub_1915E0` | see `notes/ida-unmerge.md` | yes, opt-in: `returndup calls` (call tails, one-successor call blocks #293, `CALLIND` blocks #299) and `phithread` (#286) |
+| `UNMERGE_CALLS`, `BREAK_PHI_ARM_MERGES` | `sub_191D80`, `sub_1915E0` | a shared block reached by `goto` from several predecessors, with one successor and exactly one call, is copied per predecessor; on a two-way block whose arms define the same register, a multi-predecessor arm successor is duplicated | yes, opt-in: `returndup calls` (call tails, one-successor call blocks #293, `CALLIND` blocks #299) and `phithread` (#286) |
 
 ## 2. Language constructs in the ctree
 

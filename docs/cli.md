@@ -559,7 +559,7 @@ given), and one that is not wholly mapped gets one `warning:` on stderr from eve
 command above. A segment the image declares inaccessible, such as a Mach-O
 `__PAGEZERO`, counts as unmapped here even though `read` lists it as zero fill. The `--json` documents of `functions`, `decompile`, `decomp_all`,
 `disassemble`, `read` and `raw-pcode` also carry the sentence in a top-level
-`notes` array (`decompile-graph` say it on stderr only), and
+`notes` array (`decompile-graph` says it on stderr only), and
 the entry's record in `functions` and `decomp_all` carries a `declared` object:
 
 ```console
@@ -1275,7 +1275,7 @@ declaration is reported as rejected; an unsized array parameter (`char *argv[]`)
 and reported as rejected: `sizeof` in a constant expression, a flexible array
 member, an anonymous struct or union member, and an empty parameter list
 (`int f()`). Accepted wherever `--assert` is, with its limits: not with
-`--jobs` above 1 on a whole-binary run, and not with `--stream`.
+`--jobs` above 1 on a whole-binary run.
 
 **Paths containing spaces work (DIV-100).** This is the one surface that reaches the engine
 through a console *script* rather than an in-process call, and the console reads a
@@ -1472,7 +1472,7 @@ What a flavour does not change: type names, declarations and type definitions (t
 `&` and `*` as address-of and dereference, casts, calls, an or of enum constants (`A|B`),
 and anything a language's own emitters write as text (Rust's `loop`, `let` and `as`, Go's
 `func` and `:=`). Identifiers are checked against the base language's reserved words, not
-against the flavour's spellings. `decompile-graph` are C by contract
+against the flavour's spellings. `decompile-graph` is C by contract
 and refuse the flag.
 
 In a Rust flavour, `forms.goto = "c-goto"` with `keywords.goto` and `forms.label = "c-colon"`
@@ -1796,8 +1796,8 @@ be quoted too, as the DOS target needs: `load raw "x86:LE:16:Real Mode:default"
 
 **Load and analysis failures (DIV-90).** `unlace decompile` runs the engine in a
 subprocess, so it recovers *why* a run failed from the console transcript — and
-reports it in the same words `decomp_all` / `functions`
-use, so one failure reads identically from all four commands:
+reports it in the same words `decomp_all` (and `project analyze`), `functions` and
+`decompile-graph` use, so one failure reads identically from all of them:
 
 - **the binary could not be loaded** — `error: could not build an architecture
   for <binary>: <reason>` (e.g. `Non-global scope has empty name`, `No sleigh
@@ -1973,6 +1973,16 @@ The whole-binary surface (the benchmark + LLM path). Runs **in-process**
 `--rules FILE` (repeatable) adds the p-code rewrite rules of a TOML rule file to every function's
 run, in every `--jobs` worker too; see *`--rules FILE`* below.
 
+`decomp_all --header FILE` also writes the recompile header the printed bodies compile against:
+the recompile prelude (scalar and `undefinedN` typedefs, p-code helpers), the type definitions
+the bodies name, an `extern` declaration for every global they name by address, and a prototype
+for every decompiled function and every callee they call. The bodies then leave their type
+definitions out, since the header has them, so `#include "FILE"` followed by the C on stdout is a
+translation unit. It is C-only, needs a serial run (`--jobs 1`, because the type block is built by
+the decompiling process), and is refused with `--project` (and so on `project analyze`), whose
+stored bodies have no header beside them. The semantic suite (`tools/semantic`) compiles each
+function under test this way.
+
 ### Triage — narrowing the run
 
 An unfiltered whole-binary answer is only usable if the caller can narrow it
@@ -2041,8 +2051,8 @@ compatible with character-pointer parameters declared by other successful
 functions in the same output. This conversion adds a cast without narrowing
 the local variable. It also applies to filtered selections, `--jobs`, and
 `--option protoorder off`; the option below controls inference. A callee omitted
-from the output supplies no declaration for this conversion. Standalone and
-streamed output do not perform this batch reconciliation.
+from the output supplies no declaration for this conversion. A single-function
+`decompile` does not perform this batch reconciliation.
 
 ### `--option protoorder` — decompile callees first (on by default)
 
@@ -3087,7 +3097,7 @@ Behaviors specific to `decomp_all`:
   big run's wall clock and happens before any worker is spawned — so `--jobs` is
   accepted by `unlace functions` too, which never spawns a pool at all. That half
   has its own section below.
-  - **The output of a non-stream run does not depend on how the pool scheduled
+  - **The output of a run does not depend on how the pool scheduled
     it.** Work is handed out in a longest-first order that is deliberately not
     output order, but every target owns a slot and results are merged
     positionally, so the document is identical to `--jobs 1`, synthesized
@@ -3232,9 +3242,7 @@ Behaviors specific to `decomp_all`:
 
     A run where no worker dies is unchanged, byte for byte and in time. Re-runs
     happen on the thread that owned the chunk, which was that chunk's serial
-    path anyway, so crashes cost worker loads, not parallelism. `--stream` uses
-    the same pool and the same rule; there a re-run also rebuilds its worker's
-    callee-hint table, one pass over the function inventory per re-run.
+    path anyway, so crashes cost worker loads, not parallelism.
   - **Cancelling the run stops the pool.** Each worker's stdin is a pipe whose
     only write end its parent holds; end-of-pipe means the parent is gone by any
     route including SIGKILL, and the worker deletes the shared scratch directory

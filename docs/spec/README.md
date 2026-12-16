@@ -35,8 +35,7 @@ chapter is anchored to the code that implements it.
    provenance/history, never as the basis of a claim.
 3. **Provenance tags.** Untagged prose describes the Ghidra-derived port (the default
    lineage). Everything else is tagged inline at the section heading and per pass:
-   `(angr)`, `(ida)`, `(unlace)` — agreeing with `source_decompiler` in `phases.toml`
-   and `docs/features/*/record.json`. One sanctioned exception: a unlace-original
+   `(angr)`, `(ida)`, `(unlace)` — agreeing with `source_decompiler` in `phases.toml`. One sanctioned exception: a unlace-original
    implementation whose row records `ghidra-upstream` because an upstream *issue*
    (not upstream code) inspired it may be tagged `(unlace)` with the GH issue named.
 4. **Depth contract.** For each algorithm: (a) the decision rule for the simple case,
@@ -45,7 +44,10 @@ chapter is anchored to the code that implements it.
    failure mode when it loses. No code recaps, no API documentation.
 5. **Numbers are read from the code at writing time** (rule counts, thresholds,
    budgets). Anything unverifiable is cut or marked `UNVERIFIED:` — and an
-   `UNVERIFIED:` marker must not survive to a commit.
+   `UNVERIFIED:` marker must not survive to a commit. Corpus sweep and census
+   figures quoted without a source came from per-feature records that are no longer
+   in the tree; read them from history with `git show 7e494df7f3:docs/features/<slug>/`
+   (or `docs/re-needs/<slug>.md` for an RE-loop need).
 6. **Link, don't duplicate.** Option metadata (defaults, tiers, symptoms, flip
    guidance) lives in the generated catalog (`docs/options.md`); the spec names an
    option exactly where its algorithm is described and links there.

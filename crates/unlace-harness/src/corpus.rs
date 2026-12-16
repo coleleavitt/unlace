@@ -1,5 +1,5 @@
-//! The B2 STRUCTURAL-differential corpus driver (shared by the
-//! `tests/lift_diff.rs` integration test and the `unlace-lift-diff` self-test bin).
+//! The B2 STRUCTURAL-differential corpus driver behind the `tests/lift_diff.rs`
+//! integration test.
 //!
 //! This module holds the pinned corpus case table, the `XmlArchitecture`
 //! bootstrap (extract `<binaryimage>`, scan `.ldefs`, resolve the archid, decode
@@ -784,8 +784,7 @@ pub fn run_case(c: &Case) -> Result<Outcome, String> {
     })
 }
 
-/// The aggregate result of the self-test (used by both the integration test and
-/// the `unlace-lift-diff` bin).
+/// The aggregate result of the self-test (read by the integration test).
 pub struct SelfTestReport {
     pub rows: Vec<(&'static str, Expect, Outcome)>,
     pub npass: usize,

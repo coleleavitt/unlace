@@ -19,7 +19,7 @@
 //! `__isoc99_X` (which `<stdio.h>` redirects `X` to, so the two are one ABI),
 //! the GCC FORTIFY builtins `__X_chk` (their extra object-size slot stays
 //! unnamed) and `__X_2`. `ptrace` is declared variadic, so only its request
-//! is named. The derivation is `docs/features/libcnames/gen_names.py`.
+//! is named.
 //!
 //! A return name is given only where the result is one kind of thing whatever
 //! the arguments: `fd` for the descriptor constructors, `n` for a byte or item
@@ -33,8 +33,7 @@
 //! carry them; mingw-w64 leaves the OLE Automation `BSTR` family unnamed, and
 //! those take the SDK documentation's names. A Win32 result is named only where
 //! it is one kind of thing and the SDK names it as another entry point's
-//! parameter (`hModule`, `hHeap`, `lpMem`, `hFile`). The derivation is
-//! `docs/features/libcnames/gen_win32_names.py`. The two tables are disjoint, so
+//! parameter (`hModule`, `hHeap`, `lpMem`, `hFile`). The two tables are disjoint, so
 //! a name reaches only its own table's prototype.
 
 use unlace_decomp::libcnames::LibraryNames;

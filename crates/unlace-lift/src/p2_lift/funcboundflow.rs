@@ -52,7 +52,7 @@ use unlace_num::opcodes::OpCode;
 
 /// Marshaling element `<funcboundflow>` (unlace).  ElementIds live in the 4000+
 /// range (4122; `orchain` raced this id from the same reasoning and has been renumbered.
-/// Do not read the previous high-water mark by hand -- `scripts.repipe.counters --check`
+/// Do not read the previous high-water mark by hand -- `scripts.counters --check`
 /// derives the next free id and fails on a duplicate).
 pub const ELEM_FUNCBOUNDFLOW: ElementId = ElementId::new("funcboundflow", 4122);
 

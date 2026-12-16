@@ -12,7 +12,7 @@
 //! console script emitted a fixed vocabulary (`load file` / `option` /
 //! `read symbols` / `load function|addr` / `kassert` / `decompile` / `print`),
 //! and "function F spans `[start,end)`" was not expressible anywhere in the
-//! engine (`docs/re-needs/no-cli-function-boundary-override.md`).
+//! engine (`tests/cli/no-cli-function-boundary-override.json`).
 //!
 //! # The declaration
 //!

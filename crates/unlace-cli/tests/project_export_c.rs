@@ -157,7 +157,8 @@ fn export_c_selects_one_stored_function() {
         .unwrap();
     assert!(one.status.success(), "{one:?}");
     let text = String::from_utf8_lossy(&one.stdout);
-    assert!(text.contains("// Function: self_loop"), "{text}");
+    assert!(text.contains("// Function: self_loop @ 0x"), "{text}");
+    assert!(!text.contains("(error:"), "{text}");
     assert_eq!(text.matches("// Function:").count(), 1, "{text}");
 
     let missing = unlace()

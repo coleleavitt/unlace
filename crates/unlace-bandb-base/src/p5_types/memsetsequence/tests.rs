@@ -200,6 +200,28 @@ fn drops_ops_past_contiguous_run() {
     assert_eq!(seq.move_ops().len(), 16);
 }
 
+/// A run that ends at the top of the address space (`0xFFFF_FFFF_FFFF_FFF0` and
+/// `..._FFF8`, eight bytes each) measures 16 bytes: the end offset wraps to 0
+/// instead of overflowing.
+#[test]
+fn a_run_ending_at_the_top_of_the_space_wraps() {
+    let mut fd = build_fd();
+    let bl = mk_block(&mut fd);
+    let wide = 0x5555_5555_5555_5555u64;
+    let op0 = mk_copy_const(&mut fd, bl, 0, 8, wide);
+    let op1 = mk_copy_const(&mut fd, bl, 8, 8, wide);
+    let nodes = vec![
+        node(&fd, 0xFFFF_FFFF_FFFF_FFF0, op0, 8),
+        node(&fd, 0xFFFF_FFFF_FFFF_FFF8, op1, 8),
+    ];
+    let ct = char1(&fd);
+    let seq = MemsetSequence::from_collected(ct, nodes, &fd);
+    assert!(seq.is_valid_fill());
+    assert_eq!(seq.fill_value(), 0x55);
+    assert_eq!(seq.fill_count(), 16);
+    assert_eq!(seq.move_ops().len(), 2);
+}
+
 // --- form_fill_run: negative / decline paths ---------------------------------
 
 /// A different fill byte mid-run ends the contiguous run; if what precedes it is

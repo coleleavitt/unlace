@@ -4,7 +4,7 @@
 //! and the shapes that answer "not vararg-tail" without a call in front of them.
 //! The real witnesses are binaries: openssh `xcalloc`'s third parameter (gcc's
 //! `push %rdx` alignment filler at a variadic call) and gnulib `open_safer`'s
-//! `mode`, both recorded in `docs/features/passthrough/dwarf-confirmation.md`.
+//! `mode`.
 
 use super::*;
 

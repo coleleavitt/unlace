@@ -72,7 +72,7 @@ use crate::funcdata::Funcdata;
 /// Marshaling element `<orchain>` (unlace).  ElementIds live in the 4000+ range
 /// (Originally 4122, which collided: funcboundflow claimed the same id a day earlier from
 /// the same "next free above itecondlist" reasoning. Renumbered to 4136; run
-/// `python3 -m scripts.repipe.counters --check`, which now fails on a duplicate.)
+/// `python3 -m scripts.counters --check`, which now fails on a duplicate.)
 pub const ELEM_ORCHAIN: ElementId = ElementId::new("orchain", 4136);
 
 /// The blocks that are the **shared out-target** of at least one short-circuit fold

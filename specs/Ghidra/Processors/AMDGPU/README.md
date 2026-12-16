@@ -6,6 +6,10 @@ from LLVM's AMDGPU back end as an encoder: every mnemonic in the spec was assemb
 of the encoding; AMD's published "Vega" Instruction Set Architecture reference describes
 the semantics. No LLVM or AMD text is copied. No prior SLEIGH for GCN or RDNA was found.
 
+The generators, probes and `regen_*.sh` scripts named below were removed; they are under `tools/`
+in commit 7e494df7f3 (`git show 7e494df7f3:tools/<name>`). The files they wrote are now maintained
+by hand.
+
 Language: `AMDGPU:LE:64:GFX9`, the GCN5 encodings of gfx900-gfx908 (Vega, MI50/MI60); CDNA 2 and 3 have
 their own languages (below).
 
@@ -37,16 +41,16 @@ Modelled:
 Generated includes: `amdgcn_gfx9_valu.sinc` adds the VOP3, VOPC, VOP1 and VOP2 forms LLVM decodes for
 gfx900 that the constructors above lack: the f16/i16/u16 compares and arithmetic, the 16-bit
 conversions, min3/max3/med3 on 16 bits, v_fma/mad/div_fixup_f16, cube*, qsad/mqsad, the legacy
-exp/log and the pack/pknorm conversions. `tools/amdgpu_cdna_probe.py vop3`/`e32` lists them and
-`tools/gen_amdgpu_gfx11_valu.py --gfx9` writes the p-code. A 16-bit operand is the low half, or the half
+exp/log and the pack/pknorm conversions. `amdgpu_cdna_probe.py vop3` (removed; see git history)/`e32` lists them and
+`gen_amdgpu_gfx11_valu.py --gfx9` (removed; see git history) writes the p-code. A 16-bit operand is the low half, or the half
 op_sel picks for the opcodes LLVM prints op_sel for. A 16-bit result zeroes the high half, or for
 those opcodes writes the half op_sel picks. `amdgcn_gfx9_vop3p.sinc` (`gen_amdgpu_gfx11_vop3p.py --gfx9`)
 is VOP3P: the packed 16-bit operations, with op_sel and op_sel_hi picking each lane's half, and
-`v_mad_mix*` as a user-op. `tools/regen_amdgpu_gfx9.sh` regenerates both; then rerun
-`tools/regen_amdgpu_cdna.sh`. Of the 906 VOP3 probe encodings for gfx900, 894 now decode with LLVM's mnemonic
+`v_mad_mix*` as a user-op. `regen_amdgpu_gfx9.sh` regenerated both, followed by
+`regen_amdgpu_cdna.sh`. Of the 906 VOP3 probe encodings for gfx900, 894 now decode with LLVM's mnemonic
 (374 with the same text). The rest are the VINTRP `v_interp_*` forms and `v_mqsad_u32_u8`.
 
-`amdgcn_gfx9_dpp.sinc` (`tools/gen_amdgpu_gfx9_dpp.py`) clones every VOP1, VOP2 and VOPC constructor
+`amdgcn_gfx9_dpp.sinc` (`gen_amdgpu_gfx9_dpp.py` (removed; see git history)) clones every VOP1, VOP2 and VOPC constructor
 with 32-bit operands into its SDWA form (src0 = 0xf9) and DPP form (0xfa; VOPC has none on GFX9). SDWA reads
 each source's selected byte or word, zero- or sign-extended, with neg/abs on float operations. It writes the
 result through dst_sel and dst_unused (pad, sign-extend or preserve); a VOPC writes VCC or the SGPR pair.
@@ -55,7 +59,7 @@ The row and bank masks are displayed but not modelled. Against `llvm-objdump --m
 random VOPC/VOP2/VOP1 SDWA probe and every VOP2 DPP probe prints the same text. VOP1 DPP misses only the forms
 with 64-bit operands.
 
-`amdgcn_gfx9_mem.sinc` (`tools/gen_amdgpu_gfx9_mem.py`) adds MIMG, MTBUF and VINTRP, and the VOP3
+`amdgcn_gfx9_mem.sinc` (`gen_amdgpu_gfx9_mem.py` (removed; see git history)) adds MIMG, MTBUF and VINTRP, and the VOP3
 `v_interp_*` forms.
 - MIMG: every opcode `amdgpu_cdna_probe.py mimg9` lists. The address range shown is the one LLVM prints,
   because the GFX9 encoding does not carry the address size. The data count is the dmask's bit count
@@ -85,8 +89,8 @@ spec lacks. Tests: `crates/unlace-cli/tests/amdgpu_raw.rs`.
 ## CDNA: `AMDGPU:LE:64:GFX90A` and `AMDGPU:LE:64:GFX942`
 
 `amdgcn_gfx90a.slaspec` (CDNA 2, MI200) and `amdgcn_gfx942.slaspec` (CDNA 3, gfx940-gfx942, MI300) are
-generated from the GFX9 spec by `tools/gen_amdgpu_cdna.py`. `tools/regen_amdgpu_cdna.sh` reruns the
-probes and the generator with LLVM 22 on PATH. `tools/amdgpu_cdna_probe.py map` lists, for every opcode of
+generated from the GFX9 spec by `gen_amdgpu_cdna.py` (removed; see git history). `regen_amdgpu_cdna.sh` reran the
+probes and the generator with LLVM 22 on PATH. `amdgpu_cdna_probe.py map` lists, for every opcode of
 the GFX9 formats, LLVM's gfx900 and CDNA mnemonic. Each GFX9 constructor is kept, moved to the opcode
 its name has on the target (`v_mul_legacy_f32` becomes the VOP3-only opcode 673, since CDNA gives VOP2
 opcode 4 to `v_fmac_f64`), or dropped (gfx942 removes `v_mac_f32`, `v_mad_f32`, `v_mad_legacy_f32`).
@@ -166,11 +170,11 @@ mnemonic the specs lack.
 
 ## GFX11 generated includes: true16, VOP3P/WMMA, MIMG
 
-`amdgcn_gfx11.slaspec` includes three generated files; `tools/amdgpu_gfx11_probe.py` reads
+`amdgcn_gfx11.slaspec` includes three generated files; `amdgpu_gfx11_probe.py` (removed; see git history) reads
 their opcode tables out of `llvm-objdump` (LLVM 22, `-mcpu=gfx1100`, which decodes real
 true16), and the generators write the p-code:
 
-- `amdgcn_gfx11_valu.sinc` (`tools/gen_amdgpu_gfx11_valu.py`, from `probe vop3` and
+- `amdgcn_gfx11_valu.sinc` (`gen_amdgpu_gfx11_valu.py`, from `probe vop3` and
   `probe e32`): every VOP3 opcode the base spec lacks or whose LLVM form names a VGPR half,
   and the VOPC/VOP1/VOP2 e32 forms with halves. In VOP3, op_sel bits 0-2 pick the half of
   each 16-bit source and bit 3 that of the destination (one constructor per combination); in
@@ -180,12 +184,12 @@ true16), and the generators write the p-code:
   min3/max3/med3/maxmin on halves, the u16/i16 adds, shifts and conversions, and the remaining
   VOP3-only opcodes (cube*, xor3, xnor, maxmin/minmax, div_fixup, mqsad/qsad, dot2 f16/bf16,
   pack, the dx9-zero fma, v_cndmask_b16 and v_div_scale_f64).
-- `amdgcn_gfx11_vop3p.sinc` (`tools/gen_amdgpu_gfx11_vop3p.py`): the packed 16-bit
+- `amdgcn_gfx11_vop3p.sinc` (`gen_amdgpu_gfx11_vop3p.py` (removed; see git history)): the packed 16-bit
   integer and float operations, each lane's source half picked by op_sel (low lane) and
   op_sel_hi (high lane) as constants in the p-code; the dot2/dot4/dot8 and fma_mix forms as
   user-ops; and the six WMMA operations, whose 2-, 4- and 8-VGPR tile operands are tuple
   registers passed to the `wmma` user-op.
-- `amdgcn_gfx11_mimg.sinc` (`tools/gen_amdgpu_gfx11_mimg.py`, from `probe mimg`): every
+- `amdgcn_gfx11_mimg.sinc` (`gen_amdgpu_gfx11_mimg.py` (removed; see git history), from `probe mimg`): every
   image opcode with the address VGPR count LLVM gives each opcode, dim and a16, as a range or,
   with NSA, as up to four more single VGPRs in a third word (a fifth and later address share
   its last byte as a tuple), plus the two BVH ray queries. The data count is the dmask's bit
@@ -194,9 +198,9 @@ true16), and the generators write the p-code:
   operation is a user-op on the resource, the sampler and the first address; the data passes
   through the `mimg_data` register.
 
-Rerun a generator after changing it, and the probe and the valu generator after adding VOP3
-constructors to the base spec (the probe skips opcodes the base already decodes unless LLVM
-prints a half for them); then rerun `gen_amdgpu_wave64.py`.
+The probe skipped opcodes the base spec already decodes unless LLVM prints a half for them, so
+VOP3 constructors added to the base spec by hand need their generated counterparts edited too,
+and so do the wave64 specs.
 
 Oracle: the probe encodings against `llvm-objdump`. Of the 436 valid VOP3 encodings (destination
 field 0x7e, which `v_cmpx` requires), all but `v_mqsad_u32_u8` print the same mnemonic (when
@@ -217,9 +221,8 @@ output modifiers, and NSA forms of the BVH queries.
 ## RDNA 4: `AMDGPU:LE:64:GFX12` and `AMDGPU:LE:64:GFX12-W64`
 
 `amdgcn_gfx12.slaspec` (gfx1200/gfx1201) is generated from the GFX11 spec by
-`tools/gen_amdgpu_gfx12.py`; `tools/regen_amdgpu_gfx12.sh` reruns the whole chain (the probes, the
-generators and the wave64 spec) with LLVM 22 on PATH. Edit the GFX11 spec or a generator, never the
-output. `tools/amdgpu_gfx12_probe.py map` lists, for every opcode of the formats GFX12 keeps (SOP1,
+`gen_amdgpu_gfx12.py` (removed; see git history); `regen_amdgpu_gfx12.sh` (removed; see git history) reran the whole chain (the probes, the
+generators and the wave64 spec) with LLVM 22 on PATH. `amdgpu_gfx12_probe.py map` (removed; see git history) lists, for every opcode of the formats GFX12 keeps (SOP1,
 SOP2, SOPC, SOPK, SOPP, VOP1, VOP2, VOPC, VOP3, VOP3P, the VOPD halves, DS), LLVM's GFX11 and GFX12
 mnemonics. Each GFX11 constructor is kept, renamed (`s_add_co_u32`, `v_mad_co_u64_u32`,
 `s_wait_alu`, `v_dual_max_num_f32`), moved to the opcode of its GFX12 name (`v_max_f32` becomes
@@ -233,7 +236,7 @@ wait counters (no-ops), the barrier instructions and the VOP2 f64 operations. Th
   `v_s_exp/log/rcp/rsq/sqrt`, `v_permlane*_var`, the fp8/bf8 conversions as user-ops).
 - `amdgcn_gfx12_vop3p.sinc`: `gen_amdgpu_gfx11_vop3p.py --gfx12`: the packed operations at their
   GFX12 opcodes and the WMMA and SWMMAC operations with the tile sizes `probe wmma` reads.
-- `amdgcn_gfx12_mem.sinc` (`tools/gen_amdgpu_gfx12_mem.py`): the new memory encodings: SMEM
+- `amdgcn_gfx12_mem.sinc` (`gen_amdgpu_gfx12_mem.py` (removed; see git history)): the new memory encodings: SMEM
   (24-bit signed offset, soffset), VGLOBAL/VFLAT/VSCRATCH and VBUFFER (96-bit, th/scope cache
   policy), VIMAGE and VSAMPLE (every address in its own field, the last one a tuple). Loads, stores
   and integer atomics are p-code: a multi-dword scalar load writes each SGPR, and a buffer address
@@ -258,7 +261,8 @@ Gaps: the d16 format buffer accesses, `global_load/store_block`, `*_addtid_b32`,
 RDNA runs either wave size; the wave size of a kernel is in its kernel descriptor, not in the
 ELF header, so wave64 code (`clang -mwavefrontsize64`, and much compute code) picks these
 languages explicitly. `amdgcn_gfx10_w64.slaspec`, `amdgcn_gfx11_w64.slaspec` and `amdgcn_gfx12_w64.slaspec` are generated
-from the wave32 specs by `tools/gen_amdgpu_wave64.py`; edit the wave32 spec and regenerate. The
+from the wave32 specs by `gen_amdgpu_wave64.py` (removed; see git history); a change to a wave32 spec now needs the same change made by hand
+in its wave64 twin. The
 encodings are identical; the generator widens every lane mask: VCC and EXEC are SGPR pairs
 (VOPC e32 and the e32 carry and `v_cndmask` forms write or read `vcc`, `v_cmpx` writes `exec`),
 the VOPC e64 and VOP3b carry-out destinations and the `v_cndmask_b32_e64`/`v_*_co_ci_u32_e64`

@@ -182,6 +182,7 @@ parameter, no source body) is absent from that card, never 0.
 | `gotos`, `gotos_excess` | lower | gotos in the C; gotos beyond those in the source |
 | `unstructured_gotos`, `warnings`, `casts`, `undefined_vars`, `lines` | | source-free signals, straight from the record |
 | `txt_flag_vars`, `txt_empty_blocks`, `txt_dead_stores`, `txt_leaked_temps`, `txt_register_carriers`, `txt_raw_stack_accesses` | lower | text counters on the printed C (`scripts/quality/textmetrics.py`), ported from the archived master's `OutputMetrics`. They read only the printed text, so they score any binary and survive a pipeline redesign. |
+| `recompiles` | higher | `--project` only, and only when `clang` is on PATH (absent otherwise): the function's definition in `decomp_all`'s whole-binary C, compiled against the run's own `--header`, has no `clang -fsyntax-only` error |
 
 **The CFG metric.** `scripts/quality/cfg.py` builds a structure-only CFG from C text,
 and it reads both sides: the original body (cut out at `decl_line`) and unlace's
@@ -276,3 +277,7 @@ catalogue. Unit tests for the harness are in `scripts/tests/test_quality_harness
   pointer-sized integer is compared at 8 bytes.
 - `local_type_f1` pairs locals as multisets, not by storage: it says whether the right
   *kinds* of locals came out, not which variable became which.
+- `recompiles` blames an error on the function whose `// Function:` block holds its
+  line. An error in the header is attributed to no function. `--header` is serial-only,
+  so a run given `--jobs` is checked against its bodies alone, and a type, global or
+  prototype the header would have supplied then counts against the function using it.

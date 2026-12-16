@@ -1,5 +1,5 @@
 # AVX-IFMA (VEX VPMADD52LUQ/HUQ), AVX-VNNI, SM3 and SHA512 (Intel SDM, Intel ISE). User operations; every form
-# clears the destination above its vector length. Cross-checked with llvm-objdump (tools/x86_avx512_sweep.py).
+# clears the destination above its vector length. Cross-checked with llvm-objdump (x86_avx512_sweep.py (removed; see git history)).
 
 define pcodeop vpmadd52luq_avxifma;
 define pcodeop vpmadd52huq_avxifma;

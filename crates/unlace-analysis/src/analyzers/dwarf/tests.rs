@@ -507,7 +507,10 @@ fn cet_pie_fbreg_locals_and_cfa_offsets() {
         "x86-64 CFA == 8"
     );
     assert_eq!(
-        call_frame_cfa(object::Architecture::Unknown, "MicroBlaze:BE:32:default:default"),
+        call_frame_cfa(
+            object::Architecture::Unknown,
+            "MicroBlaze:BE:32:default:default"
+        ),
         Some(0),
         "microblaze.dwarf CFA == 0"
     );

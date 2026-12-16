@@ -2147,7 +2147,9 @@ fn language_id_for(
     if let Some(target) = target {
         return Ok(target.as_bytes().to_vec());
     }
-    if file.format() == object::BinaryFormat::Pe && pe_machine(bytes) == Some(IMAGE_FILE_MACHINE_EBC) {
+    if file.format() == object::BinaryFormat::Pe
+        && pe_machine(bytes) == Some(IMAGE_FILE_MACHINE_EBC)
+    {
         return Ok(EBC_LANGUAGE_ID.as_bytes().to_vec());
     }
     if let Some(id) = crate::loader::mipsocteon::language_id(file).map_err(|error| {

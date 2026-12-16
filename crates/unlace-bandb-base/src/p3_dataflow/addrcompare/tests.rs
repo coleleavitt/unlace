@@ -153,6 +153,25 @@ fn ordering_of_frame_displacements_folds() {
 }
 
 #[test]
+fn ordering_on_a_16_bit_frame_is_left_alone() {
+    let mut fd = build_fd();
+    let sp = formal_input(&mut fd, 0x3000, 2);
+    fd.vbank_mut().get_mut(sp).unwrap().set_spacebase();
+    let c4 = fd.new_constant(2, 4);
+    let a = emit(&mut fd, OpCode::CPUI_INT_ADD, &[sp, c4], 2).1;
+    let cm8 = fd.new_constant(2, 0xfff8);
+    let b = emit(&mut fd, OpCode::CPUI_INT_ADD, &[sp, cm8], 2).1;
+    // With sp = 0x7ffc, b = 0x7ff4 and a = 0x8000: signed, a < b although 4 > -8.
+    let (lt_s, _) = emit(&mut fd, OpCode::CPUI_INT_SLESS, &[b, a], 1);
+    let (lt_u, _) = emit(&mut fd, OpCode::CPUI_INT_LESS, &[a, b], 1);
+    let (eq, _) = emit(&mut fd, OpCode::CPUI_INT_EQUAL, &[a, b], 1);
+    assert_eq!(addrcompare_apply(&mut fd), 1);
+    assert_eq!(fd.obank().get(lt_s).unwrap().code(), OpCode::CPUI_INT_SLESS);
+    assert_eq!(fd.obank().get(lt_u).unwrap().code(), OpCode::CPUI_INT_LESS);
+    assert_eq!(folded_value(&fd, eq), Some(0));
+}
+
+#[test]
 fn equality_of_frame_addresses_still_folds() {
     let mut fd = build_fd();
     let sp = frame_pointer(&mut fd);

@@ -4530,7 +4530,8 @@ scan is the whole-program walk `floatglobals` takes: every function from its
 entry, registers and stack slots followed as constants. It marks as written
 every byte a store with a known address covers; every slot the image's loader
 reports as filled at run time (`LoadImage::unlace_runtime_written`: an import's
-bind, a `COPY` relocation's object, any relocation unlace does not apply); and
+bind word, a `COPY` relocation's whole object, a TLS descriptor's two words, one
+word for any other relocation unlace does not apply); and
 the surroundings of every data address the program *holds* instead of
 dereferencing on the spot (moved to a register or stack slot, stored, used in
 arithmetic with an unknown result, or found in a pointer-sized word of loaded

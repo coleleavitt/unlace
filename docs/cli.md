@@ -1856,13 +1856,13 @@ arguments its header states:
 
 | container | recognized by | processor | base / entries |
 |---|---|---|---|
-| U-Boot legacy uImage | magic `27 05 19 56` | `ih_arch` (ARM, AArch64, x86, MIPS with the byte order that finds more `jr ra`, PowerPC, SH, SPARC, m68k, Xtensa, RISC-V) | `ih_load`, `ih_ep` (odd ARM entry: Thumb); gzip payloads inflated |
+| U-Boot legacy uImage | magic `27 05 19 56` | `ih_arch` (ARM, AArch64, x86, MIPS with the byte order that finds more `jr ra` (`--target` on a tie), PowerPC, SH, SPARC, m68k, Xtensa, RISC-V RV64 or RV32 by the payload's RV64-only encodings) | `ih_load`, `ih_ep` (odd ARM entry: Thumb); gzip payloads inflated, at most 256 MiB |
 | Intel HEX | every line a checksummed `:` record | `--target` or the Cortex-M probe | lowest address; type 03/05 records |
 | Motorola S-record | every line a checksummed `S0`-`S9` record | `--target` or the Cortex-M probe | lowest address; S7/S8/S9 |
-| uClinux bFLT v4 | `bFLT` | ColdFire unless `--target` | 0; header entry; GOT and relocations rebased past the 64-byte header |
+| uClinux bFLT v4 | `bFLT` | `--target` (the header states none) | 0; header entry; GOT and relocations rebased past the 64-byte header |
 | Qualcomm MBN / SBL / GPT image | SBL codeword, MBN header, `EFI PART` | the wrapped ELF's | the ELF is loaded as is |
 | MediaTek `md1img` | chained `0x58881688` section headers | MIPS32 LE (a nanoMIPS `md1rom` is reported: no SLEIGH spec decodes it) | `md1rom` at 0x90000000; `md1_dbginfo` (LZMA) symbols name functions |
-| PC BIOS / flash image | the last 16 bytes are a far jump to segment F000+, a near jump or a backward short jump (after `nop`/`wbinvd`) | `x86:LE:16:Real Mode` | the last 128 KiB below 1 MiB, entry F000:FFF0, `CS` tracked per 64 KiB segment; with `--target x86:LE:32:...` the whole flash ending at 4 GiB |
+| PC BIOS / flash image | the last 16 bytes are a far jump to segment F000+, a near jump or a backward short jump (after `nop`/`wbinvd`) | `x86:LE:16:Real Mode` | the last 128 KiB below 1 MiB, entry F000:FFF0, `CS` tracked per 64 KiB segment; with `--target x86:LE:32:...` the whole flash ending at 4 GiB, entry 0xFFFFFFF0 |
 
 A flat image whose processor the container does not state is probed for a
 Cortex-M vector table like a raw dump. With an `avr8:` `--target` and no
@@ -1874,7 +1874,9 @@ interrupt handlers.
 (`unlace_analysis::loader::firmware::svd`): each peripheral becomes a structure
 `<NAME>_Type` (registers as members, clusters flattened into
 `<cluster>_<register>`, `dim` arrays expanded, overlapping alternates dropped,
-gaps as reserved bytes; a `derivedFrom` peripheral reuses its base's type),
+gaps as reserved bytes, odd-width or misaligned registers as byte arrays; a
+`derivedFrom` peripheral reuses its base's type, or with registers of its own
+gets a type merging them over the base's),
 declared at its base address as a typed global with a volatile range over its
 registers, and each `<interrupt>` names the Cortex-M handler of that IRQ
 `<NAME>_IRQHandler`. The access then reads `USART1.DR = 0x78;` instead of

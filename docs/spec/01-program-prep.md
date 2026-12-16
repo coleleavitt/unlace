@@ -1837,7 +1837,9 @@ truncated or hand-edited Mach-O used to fail the whole load: `object` checks the
 symbol table eagerly in `File::parse`, and the loader reads each segment's file
 range when it maps it. `clamp_out_of_file_ranges` clamps each such range to the
 bytes the file holds (segment `filesize`, section `size`, `nsyms`, `strsize`) in
-a copy of the image, applied at the same two points as the ELF and PE header
+a copy of the image, reading and writing the header in its own byte order (a
+big-endian PowerPC image included) and leaving alone a command too short for
+its header or its section records, applied at the same two points as the ELF and PE header
 repairs, and says so once on stderr. Virtual sizes are untouched, so the rest of
 each data segment still reads as zero-filled memory and nothing is invented. A
 Mach-O with `LC_ENCRYPTION_INFO[_64]` `cryptid != 0` still loads, but its
@@ -8790,9 +8792,12 @@ both
   with a static layout is a C enum of its cases in declaration order (the
   values the runtime gives them, 0, 1, …) at the width its value witness
   table states, so a field or a return of that type prints its case by name;
-  an optional of an integer, a float or a struct (a payload with no spare
-  bit) is a two-field struct named after the instantiation, the payload then
-  a one-byte `is_nil` tag; a Clang-imported type (`__C.CGSize`, `__C.NSString`)
+  an optional whose payload has a spare bit pattern for nil (a pointer, a
+  `Bool`, or a struct holding one anywhere inside) is the payload itself; an
+  optional of an integer, a float or a struct with no spare bit is a
+  two-field struct named after the instantiation at the payload's alignment,
+  the payload then a one-byte `is_nil` tag; a tuple lays each element at its
+  type's alignment (a struct's from its value witness table); a Clang-imported type (`__C.CGSize`, `__C.NSString`)
   is the C type of that name when the image has one (DWARF, the Objective-C
   pass), inline for a struct and through a pointer for a class; in an image
   that kept its symbols, a global variable's storage symbol (`$s…vp`) types
@@ -8924,9 +8929,12 @@ both
   with a static layout is a C enum of its cases in declaration order (the
   values the runtime gives them, 0, 1, …) at the width its value witness
   table states, so a field or a return of that type prints its case by name;
-  an optional of an integer, a float or a struct (a payload with no spare
-  bit) is a two-field struct named after the instantiation, the payload then
-  a one-byte `is_nil` tag; a Clang-imported type (`__C.CGSize`, `__C.NSString`)
+  an optional whose payload has a spare bit pattern for nil (a pointer, a
+  `Bool`, or a struct holding one anywhere inside) is the payload itself; an
+  optional of an integer, a float or a struct with no spare bit is a
+  two-field struct named after the instantiation at the payload's alignment,
+  the payload then a one-byte `is_nil` tag; a tuple lays each element at its
+  type's alignment (a struct's from its value witness table); a Clang-imported type (`__C.CGSize`, `__C.NSString`)
   is the C type of that name when the image has one (DWARF, the Objective-C
   pass), inline for a struct and through a pointer for a class. Any other type
   — an enum with payloads, an imported value type (`Foundation.Date`), a
@@ -15742,33 +15750,51 @@ and `IRQ<n>_Handler`, a target several IRQs share is `Default_Handler`. The CLI
 (`unlace-cli/src/rawfront.rs (prepare)`) turns the table into `--raw-image`
 arguments before a subcommand parses its own, so the engine sees an ordinary
 raw load. `uefifv.rs (walk)` walks UEFI PI firmware volumes for `unlace unpack`:
-FV header (`_FVH`, extended header), FFS files (24- or 32-byte headers, 8-byte
-alignment, erase polarity from the volume attributes), sections (4-byte
-alignment, extended sizes), nested volumes in `FIRMWARE_VOLUME_IMAGE` sections
-and RAW files, compression sections stored uncompressed, and GUID-defined
-sections for EDK2 LZMA (`lzma-rs`, the 13-byte LZMA-alone header), LZMA with
+FV header (`_FVH`, extended header; volumes found at every 8-byte-aligned
+offset, the last possible one included, realigned after a volume of odd length),
+FFS files (24- or 32-byte headers, 8-byte alignment, erase polarity from the
+volume attributes, a large-file size that would overflow ending the volume),
+sections (4-byte alignment, extended sizes), nested volumes in
+`FIRMWARE_VOLUME_IMAGE` sections and RAW files, DISPOSABLE sections walked as
+encapsulation, compression sections stored uncompressed (cut to their stated
+`UncompressedLength`, which a decoded one must match), and GUID-defined
+sections (their data at `DataOffset` from the start of the 4- or 8-byte common
+header) for EDK2 LZMA (`lzma-rs`, the 13-byte LZMA-alone header), LZMA with
 the x86 BCJ filter (decoded as the LZMA SDK `x86_Convert`), Tiano
 (`tiano.rs (decompress)`, a port of EDK2 `BaseTools/Source/C/Common/Decompress.c`
-with the 5-bit position set), Brotli (`brotli-decompressor`, after EDK2's
-16-byte size header) and CRC32; a standard compression section of type 1 is
+with the 5-bit position set, refusing a stream that reads past its compressed
+size or a single-symbol table out of range), Brotli (`brotli-decompressor`, after EDK2's
+16-byte size header) and CRC32; an unrecognized GUID whose attributes lack
+`PROCESSING_REQUIRED` is walked as plain sections; a standard compression section of type 1 is
 decoded as EFI 1.1 (4-bit position set) and retried as Tiano. Every
 PE32/TE section is a module named by the file's UI section. `containers.rs (detect)` reads U-Boot
-legacy images, Intel HEX, Motorola S-records,
-uClinux bFLT v4 (rebasing GOT entries and relocations past the 64-byte header,
-as `binfmt_flat` does), Qualcomm MBN/SBL wrappers, MediaTek `md1img` (the
+legacy images (a header shorter than its fields is an error; a stored or
+gzip payload past 256 MiB is refused, not truncated; RISC-V is RV64 only when
+RV64-only encodings make up 4% of the payload's words, and MIPS with no byte
+order evident is left to `--target`), Intel HEX and Motorola S-records (ASCII
+records only; an S-record shorter than its address is not a record),
+uClinux bFLT v4 (no processor stated, a `bss_end` past 256 MiB refused;
+rebasing GOT entries and relocations past the 64-byte header,
+as `binfmt_flat` does), Qualcomm MBN/SBL wrappers (ELF32 for ARM and Hexagon,
+ELF64 for AArch64), MediaTek `md1img` (the
 `md1rom` section at 0x90000000 as MIPS32 LE, the LZMA `md1_dbginfo` symbol
 records as function names, a nanoMIPS ROM reported because no SLEIGH spec
 decodes it) and PC BIOS images (the reset-vector test of IDA's
 `bios_image.py`; the last 128 KiB mapped below 1 MiB with `register CS`
 assertions for segments E000 and F000, or with a 32-bit target the whole flash
-ending at 4 GiB), and returns either one
+ending at 4 GiB, entered at 0xFFFFFFF0), and returns either one
 flat image (lowest to highest loaded address, gaps filled, at most 256 MiB)
 with the processor, base and entries its header states, or the ELF it wraps. `svd.rs (parse)` reads a CMSIS-SVD device with the unlace XML
-reader: peripherals (`derivedFrom` reusing the base's registers and type),
-clusters, `dim`/`dimIncrement`/`dimIndex` expansion, register sizes inherited
-from the peripheral or device, and `<interrupt>` names. `Peripheral::c_struct`
-lays a peripheral out as a C structure, dropping a register that overlaps an
-earlier one and padding gaps. The CLI asserts the structure (`typedef`), the
+reader: peripherals (`derivedFrom` resolved in any declaration order: a
+derived peripheral with no registers of its own reuses its base's type, one
+with registers gets its own type holding the base's registers with its own
+added or overriding same-named ones), clusters, `dim`/`dimIncrement`/`dimIndex`
+expansion (numeric or single-letter ranges), register sizes inherited from a
+`derivedFrom` register, the peripheral or the device, and `<interrupt>` names.
+`Peripheral::c_struct` lays a peripheral out as a C structure, dropping a
+register that overlaps an earlier one and padding gaps; a register whose width
+is not 1, 2, 4 or 8 bytes, or whose offset is not a multiple of its width, is
+a byte array of its width, so no implicit padding moves a member. The CLI asserts the structure (`typedef`), the
 peripheral as a typed global at its base (`data`) and its register range as
 volatile, for an object file (an ELF, an ESP image, the ELF a container
 wraps) as for a raw image, and names the IRQ handlers a raw image's vector
@@ -16003,8 +16029,11 @@ The `btftypes` pass (`crates/unlace-analysis/src/analyzers/btftypes/`) reads the
 `.BTF` section (`loader/btf.rs`) of an eBPF object and types each `.maps` datasec
 var as a typed data fact at its section offset, so a map definition carries the
 struct it was declared with. The pass is default-OFF (`--option btf_types on`)
-because it changes the output. Without the option nothing is read. The
-`.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
+because it changes the output. Without the option nothing is read and no type
+is built. The `.BTF` and `.BTF.ext` blobs are read in either byte order: a
+big-endian eBPF object's are swapped word by word to little-endian first (every
+field past the magic, version and flags is a 32-bit word; the strings are left
+alone). The `.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
 
 ## PE forwarder names (`peforwardnames`, default off)
 

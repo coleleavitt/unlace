@@ -4808,10 +4808,12 @@ index's signedness is not recovered. Whether this beats the vote is the open mea
 ## PDB cross-module struct names (`pdbunify`, default off)
 
 With `pdbtypes` on and `pdbunify` on, the `pdbtypes` pass also reads the PE siblings beside the image
-(the other `.dll` and `.exe` files in its directory: at most 64, each at most 256 MiB, in file-name order).
-Each sibling whose own `.pdb` passes the fingerprint gate contributes its complete struct types. The first
-name a structural shape hash gets is the canonical name for that shape (`shape_hash` in
-`analyzers/pdb/pdbshape.rs`: field names, offsets and nested shapes count, the struct's own name does not).
+(the other `.dll` and `.exe` files in its directory, the current directory for an image named by a bare
+file name: at most 64, each at most 256 MiB read through a bounded read, in file-name order). Each sibling
+whose own `.pdb` passes the fingerprint gate contributes its complete struct types; a sibling whose PDB
+panics the parser is skipped on its own, keeping the image's facts. The first name a structural shape hash
+gets is the canonical name for that shape (`shape_hash` in `analyzers/pdb/pdbshape.rs`: field names,
+offsets, struct and union sizes, pointer widths and nested shapes count, the struct's own name does not).
 The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
 name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
 judgement call and ships default off. Without `pdbtypes` it does nothing.

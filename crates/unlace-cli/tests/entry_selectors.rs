@@ -82,7 +82,7 @@ fn decompile_all_rejects_ambiguous_names_and_offsets_but_accepts_a_section_selec
 
     for (flag, selector) in [("--functions", "duplicate_local"), ("--addr", "0x0")] {
         let (stdout, stderr, ok) = run(&[
-            "decompile-all",
+            "decomp_all",
             &binary,
             flag,
             selector,
@@ -102,7 +102,7 @@ fn decompile_all_rejects_ambiguous_names_and_offsets_but_accepts_a_section_selec
 
     for selector in [".text.selector_b+0x0", "6:0x0"] {
         let (stdout, stderr, ok) = run(&[
-            "decompile-all",
+            "decomp_all",
             &binary,
             "--addr",
             selector,
@@ -233,7 +233,7 @@ fn invalid_object_coordinates_fail_with_actionable_diagnostics() {
     let sleigh = specs();
 
     let (_stdout, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--addr",
         "6:0x6",
@@ -247,7 +247,7 @@ fn invalid_object_coordinates_fail_with_actionable_diagnostics() {
     assert!(stderr.contains("no function matches \"6:0x6\""), "{stderr}");
 
     let (_stdout, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--addr",
         "0x12345",
@@ -264,7 +264,7 @@ fn invalid_object_coordinates_fail_with_actionable_diagnostics() {
     assert!(!stderr.contains("external symbol"), "{stderr}");
 
     let (_stdout, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--addr",
         "6:not-hex",
@@ -282,7 +282,7 @@ fn decompile_all_accepts_a_section_index_selector_for_plain_c_output() {
     let sleigh = specs();
 
     let (stdout, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &binary,
         "--addr",
         "6:0x0",

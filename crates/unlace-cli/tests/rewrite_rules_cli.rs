@@ -44,9 +44,9 @@ fn functions(stdout: &str) -> Vec<(&str, &str)> {
 fn a_rule_file_rewrites_the_function_it_matches_and_no_other() {
     let bin = common::fixture("array_index_x86_64");
     let rules = rule_file("shiftmask", SHIFT_MASK);
-    let (plain, _, code) = unlace(&["decompile-all", &bin]);
+    let (plain, _, code) = unlace(&["decomp_all", &bin]);
     assert_eq!(code, 0);
-    let (ruled, _, code) = unlace(&["decompile-all", &bin, "--rules", &rules]);
+    let (ruled, _, code) = unlace(&["decomp_all", &bin, "--rules", &rules]);
     assert_eq!(code, 0);
 
     let (plain, ruled) = (functions(&plain), functions(&ruled));
@@ -108,9 +108,9 @@ fn every_decompiling_surface_takes_the_rules() {
     assert!(raw.contains("& #0x3f:1"), "{raw}");
 
     // A worker process registers the file on its own load.
-    let (serial, _, code) = unlace(&["decompile-all", &bin, "--rules", &rules, "--jobs", "1"]);
+    let (serial, _, code) = unlace(&["decomp_all", &bin, "--rules", &rules, "--jobs", "1"]);
     assert_eq!(code, 0);
-    let (pooled, _, code) = unlace(&["decompile-all", &bin, "--rules", &rules, "--jobs", "2"]);
+    let (pooled, _, code) = unlace(&["decomp_all", &bin, "--rules", &rules, "--jobs", "2"]);
     assert_eq!(code, 0);
     assert_eq!(serial, pooled);
 }
@@ -118,15 +118,15 @@ fn every_decompiling_surface_takes_the_rules() {
 #[test]
 fn rules_that_match_nothing_change_nothing() {
     let bin = common::fixture("array_index_x86_64");
-    let (plain, _, code) = unlace(&["decompile-all", &bin, "--json"]);
+    let (plain, _, code) = unlace(&["decomp_all", &bin, "--json"]);
     assert_eq!(code, 0);
     let empty = rule_file("empty", "# no rule yet\n");
-    let (with_empty, _, code) = unlace(&["decompile-all", &bin, "--json", "--rules", &empty]);
+    let (with_empty, _, code) = unlace(&["decomp_all", &bin, "--json", "--rules", &empty]);
     assert_eq!(code, 0);
     assert_eq!(plain, with_empty);
     // A 16-byte shift is nowhere in the binary.
     let idle = rule_file("idle", &SHIFT_MASK.replace("x:8", "x:16"));
-    let (with_idle, _, code) = unlace(&["decompile-all", &bin, "--json", "--rules", &idle]);
+    let (with_idle, _, code) = unlace(&["decomp_all", &bin, "--json", "--rules", &idle]);
     assert_eq!(code, 0);
     assert_eq!(plain, with_idle);
 }
@@ -164,7 +164,7 @@ replace = "x"
     for command in [
         vec!["decompile", bin.as_str(), "right_context"],
         vec!["decompile", bin.as_str(), "right_context", "--json"],
-        vec!["decompile-all", bin.as_str()],
+        vec!["decomp_all", bin.as_str()],
     ] {
         let mut argv = command.clone();
         argv.extend_from_slice(&["--rules", &bad]);
@@ -188,7 +188,7 @@ replace = "x"
     let good = rule_file("twice", SHIFT_MASK);
     for command in [
         vec!["decompile", bin.as_str(), "right_context"],
-        vec!["decompile-all", bin.as_str(), "--json"],
+        vec!["decomp_all", bin.as_str(), "--json"],
     ] {
         let mut argv = command.clone();
         argv.extend_from_slice(&["--rules", &good, "--rules", &good]);
@@ -203,7 +203,7 @@ replace = "x"
         );
     }
 
-    let (_, stderr, code) = unlace(&["decompile-all", &bin, "--rules", "/nonexistent/rules.toml"]);
+    let (_, stderr, code) = unlace(&["decomp_all", &bin, "--rules", "/nonexistent/rules.toml"]);
     assert_eq!(code, 2);
     assert!(stderr.contains("cannot read the rule file"), "{stderr}");
     // The inventory decompiles nothing, so it takes no rules.

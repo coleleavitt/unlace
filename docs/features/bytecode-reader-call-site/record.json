@@ -4,8 +4,8 @@
   "scope": "small",
   "option": "calleearitycut",
   "default": "on",
-  "module": "decompiler/crates/unlace-decomp/src/p4_calls/calleearitycut.rs",
-  "witness": "crackme.x86_64.elf (ELF x86-64 `Layers`, challenge 673da52e9b533b4c22bd2eeb) sub_9d9c0 -> sub_875e0 @0x9d9d8, reduced and vendored as decompiler/crates/unlace-analysis/tests/fixtures/calleearitycut_x86_64",
+  "module": "crates/unlace-bandb-core/src/p4_calls/calleearitycut.rs",
+  "witness": "crackme.x86_64.elf (ELF x86-64 `Layers`, challenge 673da52e9b533b4c22bd2eeb) sub_9d9c0 -> sub_875e0 @0x9d9d8, reduced and vendored as crates/unlace-analysis/tests/fixtures/calleearitycut_x86_64",
   "decisions": [
     "The need filed no hypothesis. The measured cause has two halves, and neither is the one the title suggests (`calleearity`/`varargstackargs` being on is irrelevant -- both are default-on already and neither can reach this site).",
     "CALLER SIDE: rdi/rsi/rdx are the caller's OWN incoming parameters passed straight through, and `AncestorRealistic::execute` (funcdata_varnode.cc:2159) returns (false,false) for an input Varnode on principle -- upstream policy, `if the parameter itself is an input, we don't consider this realistic, we expect to see active movement into the parameter`. Instrumented: trial0 (rcx, written by `mov ecx,1`) scores realistic+solid+onlyOpUse and is ACTIVE; trials 1-4 (rdx/rsi/rdi/r8) all score realistic=false solid=false and fall to `mark_inactive` via the `vn_is_input` arm. `ParamListStandard::fillinMap` then reads the three-register hole in front of the one active register as the end of the list, so the site recovers NOTHING -- not even the rcx it accepted.",

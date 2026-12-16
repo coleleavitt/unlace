@@ -14,7 +14,7 @@ calls=['pieces_u32(x as u32)','pieces_i64(x as i64)','pieces_pair(x as i8,y)','p
 body=''.join(name+'();\n'for name in names[:4])+'let values:[u64;'+str(len(values))+']=['+','.join(hex(v)for v in values)+'];\nfor (i,x) in values.into_iter().enumerate(){let y=x.rotate_left(17)^0xa5a55a5a8000ffff;\n'
 for index,call in enumerate(calls):body+='println!("<'+str(index)+' {}>",i);eprintln!("<'+str(index)+' {}>",i);'+call+';println!("</'+str(index)+'>");eprintln!("</'+str(index)+'>");\n'
 body+='}\n'
-source=(r/'decompiler/crates/unlace-analysis/tests/fixtures/rust_fmt_pieces.rs').read_text().split('fn main()')[0]+'fn main(){'+body+'}\n'
+source=(r/'crates/unlace-analysis/tests/fixtures/rust_fmt_pieces.rs').read_text().split('fn main()')[0]+'fn main(){'+body+'}\n'
 (w/'native-oracle.rs').write_text(source)
 def compile(tc,source,destination):
  p=subprocess.run(['rustc','+'+tc,'--edition=2021','--crate-name','pieces_execution','-C','opt-level=2','-C','debuginfo=1','-C','strip=debuginfo',str(source),'-o',str(destination)],capture_output=True,text=True)
@@ -47,7 +47,7 @@ for producer in ['1.89.0','1.90.0','nightly-2025-05-22']:
  print('native matched',producer,flush=True)
 controls=[]
 for producer in ['nightly-2025-05-21','1.93.1','1.99.1']:
- binary=w/f'control-{producer}';compile(producer,r/'decompiler/crates/unlace-analysis/tests/fixtures/rust_fmt_pieces.rs',binary)
+ binary=w/f'control-{producer}';compile(producer,r/'crates/unlace-analysis/tests/fixtures/rust_fmt_pieces.rs',binary)
  for name in ['pieces_literal','pieces_u32','pieces_flags']:
   on,off=decompile(binary,name),decompile(binary,name,True);assert on==off,(producer,name)
   controls.append({'producer':producer,'function':name,'unchanged':True})

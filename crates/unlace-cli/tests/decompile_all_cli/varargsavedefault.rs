@@ -54,7 +54,7 @@ fn inlined_va_args_read_the_save_area_of_a_started_va_list() {
             String::from_utf8_lossy(&built.stderr)
         );
         let (stdout, stderr, ok) =
-            run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+            run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
         assert!(ok, "unlace decompile-all failed: {stderr}");
         let both = callrettype_functions(&stdout, &["sum3", "dsum2"]);
         assert!(

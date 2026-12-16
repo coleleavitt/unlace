@@ -70,7 +70,7 @@ happens once, on the first call that needs it; a builder method called after tha
 Differences from the command line:
 
 - `decompile_all()` decompiles one function at a time, as `decompile` does, not in
-  `unlace decompile-all`'s callee-first batch order, and runs no worker pool.
+  `unlace decomp_all`'s callee-first batch order, and runs no worker pool.
 - The load is the whole-program one even when you decompile a single address, so the
   `fast_funcdisc off` default an `--addr` run gets does not apply; pass
   `.with_option("fast_funcdisc", "off")` to match it.
@@ -233,7 +233,7 @@ println!("{}", print(&mut LetBindings, &tree));
 ```
 
 Runnable: `cargo run -p unlace --example let_flavour -- /usr/bin/true main` (prototype, `let`
-bindings and casts in another flavour) and `unlace decompile-all a.out --json --ctree | cargo run
+bindings and casts in another flavour) and `unlace decomp_all a.out --json --ctree | cargo run
 -p unlace --example ctree_roundtrip` (prints every exported tree back and compares it with the
 code). The node kinds and the layout rules are in `docs/architecture/ctree.md` section 11.
 

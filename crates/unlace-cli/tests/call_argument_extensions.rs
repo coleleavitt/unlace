@@ -39,7 +39,7 @@ fn recovered_integer_call_arguments_match_complete_callee_contracts() {
     let bodies = |language: &str| {
         let mut command = Command::new(&unlace);
         command.args([
-            "decompile-all",
+            "decomp_all",
             &common::fixture("call_argument_extensions_x86_64"),
             "--functions",
             &names,

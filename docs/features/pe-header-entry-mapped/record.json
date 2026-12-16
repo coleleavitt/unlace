@@ -17,14 +17,14 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-analysis/src/loader/pe_headers.rs",
-    "decompiler/crates/unlace-analysis/src/loader/pe_headers/tests.rs",
-    "decompiler/crates/unlace-analysis/src/loader/format/mod.rs",
-    "decompiler/crates/unlace-analysis/src/loader/format/pe.rs",
-    "decompiler/crates/unlace-analysis/src/loader/mod.rs",
-    "decompiler/crates/unlace-analysis/src/loadimage_object.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe",
-    "decompiler/crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.py",
+    "crates/unlace-analysis/src/loader/pe_headers.rs",
+    "crates/unlace-analysis/src/loader/pe_headers/tests.rs",
+    "crates/unlace-analysis/src/loader/format/mod.rs",
+    "crates/unlace-analysis/src/loader/format/pe.rs",
+    "crates/unlace-analysis/src/loader/mod.rs",
+    "crates/unlace-analysis/src/loadimage_object.rs",
+    "crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe",
+    "crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.py",
     "tests/cli/pe-header-entry-mapped.json",
     "docs/spec/01-program-prep.md",
     "docs/re-needs/pe-header-entry-mapped.md"
@@ -54,7 +54,7 @@
   "promoted_probe": {
     "path": "tests/cli/pe-header-entry-mapped.json",
     "retargeted_from": "dataset bin/BUG.cRYPTO.kEYGENME.zip.__x/BUG.exe (aPLib-packed PE32, AddressOfEntryPoint 0x154 inside a 0x200-byte header page)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe (1024-byte PE32 twin: e_lfanew 0x0c, 0xe0-byte optional header, two sections, section table 0x104..0x154, entry 0x154)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe (1024-byte PE32 twin: e_lfanew 0x0c, 0xe0-byte optional header, two sections, section table 0x104..0x154, entry 0x154)",
     "why": "CI has no dataset; the twin carries the identical defect at the identical address and exits 1 with the identical 'address 0x400154 is not mapped in this input' on the unpatched build",
     "verified_on_witness": "the acceptance passed on the dataset original first: `unlace decompile BUG.exe 0x400154 --addr --define-function 0x400154=entry` goes from exit 1 to exit 0 emitting C for entry(), and `disassemble --addr 0x400154 --as code` decodes the aPLib-style bit-reader stub the refuter predicted"
   },

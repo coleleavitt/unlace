@@ -28,7 +28,7 @@ are downloaded (~190 files); the dataset ships no build, so nothing is compiled.
 
 **Fidelity to the leaderboard.** `scripts/nightly/bench.py` scores unlace the way
 decbench's own benchmark driver does: unlace gets a `strip --strip-all` copy,
-`unlace decompile-all <stripped> --json --max-fn-seconds 600` in its default mode, and
+`unlace decomp_all <stripped> --json --max-fn-seconds 600` in its default mode, and
 the output goes through decbench's unlace backend, its `_relabel_to_dwarf`, and its GED
 and type_match metrics, loaded from a pinned decbench checkout rather than
 reimplemented. GED compares against the dataset's published source CFGs. byte_match

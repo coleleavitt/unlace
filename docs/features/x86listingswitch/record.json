@@ -2,7 +2,7 @@
   "slug": "x86listingswitch",
   "opportunity": "issue-299::i386-discovery-switch-coverage",
   "test_name": "x86listingswitch-four-cases-and-adjacent-callback",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/x86listingswitch_i386",
+  "binary": "crates/unlace-analysis/tests/fixtures/x86listingswitch_i386",
   "selector": "sub_100400",
   "func_addr": "0x100400",
   "option": "x86listingswitch",

@@ -621,7 +621,7 @@ fn every_surface_reports_the_same_load_failure() {
     let surfaces: [(&str, Vec<&str>); 3] = [
         ("decompile", vec!["decompile", bin.as_str(), "main"]),
         ("functions", vec!["functions", bin.as_str()]),
-        ("decompile-all", vec!["decompile-all", bin.as_str()]),
+        ("decomp_all", vec!["decomp_all", bin.as_str()]),
     ];
 
     let mut reports: Vec<(&str, String)> = Vec::new();
@@ -1196,7 +1196,7 @@ fn an_address_inside_a_function_is_decompiled_with_a_note_naming_it() {
     }
 
     let (doc, stderr) = run(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--addr",
         "0x400668",
@@ -1216,7 +1216,7 @@ fn an_address_inside_a_function_is_decompiled_with_a_note_naming_it() {
         "one note per record: {stderr}"
     );
 
-    let (_, stderr) = run(&["decompile-all", &bin, "--addr", "0x400668"]);
+    let (_, stderr) = run(&["decomp_all", &bin, "--addr", "0x400668"]);
     assert_eq!(stderr.matches(&fauxware_note).count(), 1, "{stderr}");
 
     let thumb = fixture("arm_thumb_linked_le32");
@@ -1227,7 +1227,7 @@ fn an_address_inside_a_function_is_decompiled_with_a_note_naming_it() {
         "{stderr}"
     );
     let (_, stderr) = run(&[
-        "decompile-all",
+        "decomp_all",
         &thumb,
         "--addr",
         "0x100bd",

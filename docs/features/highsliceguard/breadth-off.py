@@ -5,7 +5,7 @@ r=Path('/home/mahaloz/kwt/angr-narrow-table-guard');base=Path('/home/mahaloz/kwt
 sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();build=json.loads((w/'build.json').read_text());prior=json.loads(Path('/tmp/unlace-rust-empty-match-db2d/breadth/record.json').read_text())
 assert sha(base/'decompiler/target/release/unlace')==prior['new_cli_sha256']==build['parent_cli_sha256'];assert sha(r/'decompiler/target/release/unlace')==build['new_cli_sha256']
 inputs=[(row['fixture'],Path(row['fixture_path'].replace(str(base),str(r))),[item['language']for item in row['records']])for row in prior['records']]
-inputs.append(('highslice-native',r/'decompiler/crates/unlace-analysis/tests/fixtures/highslice_guard_x86_64',['c','rust','go']));previous={row['fixture']:row for row in prior['records']}
+inputs.append(('highslice-native',r/'crates/unlace-analysis/tests/fixtures/highslice_guard_x86_64',['c','rust','go']));previous={row['fixture']:row for row in prior['records']}
 (w/'breadth-off-inputs.json').write_text(json.dumps([(n,str(p),ls)for n,p,ls in inputs],indent=2)+'\n')
 def functions(path):
  d=json.loads(path.read_text());assert not d.get('error');fs=d['functions'];result={f['address']:f for f in fs};assert len(result)==len(fs)and result;return result

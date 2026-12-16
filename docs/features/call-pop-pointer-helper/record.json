@@ -1,7 +1,7 @@
 {
   "opportunity": "call-pop-pointer-helper",
   "test_name": "call-pop-pointer-helper",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/callpopret_i386",
+  "binary": "crates/unlace-analysis/tests/fixtures/callpopret_i386",
   "selector": "dllname",
   "func_addr": "0x8049007",
   "angr_version": null,

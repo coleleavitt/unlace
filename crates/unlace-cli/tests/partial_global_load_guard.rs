@@ -67,7 +67,7 @@ fn partial_global_writes_reach_aliasing_loads_before_whole_writes() {
             let expected = process::required_output(&mut Command::new(&binary)).stdout;
             let selectors = FUNCTIONS.join(",");
             let mut args = vec![
-                "decompile-all",
+                "decomp_all",
                 binary.to_str().unwrap(),
                 "--functions",
                 &selectors,

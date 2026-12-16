@@ -9,7 +9,7 @@
   "source_decompiler": "ghidra",
   "inspiration": "upstream Ghidra RuleSubRight (ruleaction.cc:7271-7340, GHIDRA_REV=cef869af); openssh-portable ssh sshbuf_put_u64 @ 0x4cd60; corpus-wide 5,919 nonzero-offset SUBPIECEs in 2,394 functions vs ghidra's 18 in 13",
   "phase": "P3 (simplification quiescence, cleanup pool)",
-  "module": "decompiler/crates/unlace-decomp/src/p3_dataflow/ruleaction_6.rs (RuleSubRight)",
+  "module": "crates/unlace-bandb/src/p3_dataflow/ruleaction_6.rs (RuleSubRight)",
   "change_kind": "correctness-fix",
   "option": null,
   "flag": null,
@@ -176,7 +176,7 @@
     }
   ],
   "rebased_onto": "main @d89a4d95 (after #248 cortexmvectors, #249 funcptralign and #250 paramcopyhoist). Breadth was re-measured from scratch against the #249 base with a fresh stubbed/ported build pair; #250 adds a default-OFF P6 pass that the interaction check below shows does not touch this rewrite, so those numbers carry forward.",
-  "corpus_file_count": "decompiler/crates/unlace-base/src/xml.rs: 186 -> 187 (base + #249 ghdec-funcptralign + #250 ghdec-paramcopyhoist + this PR's ghdec-subright; 83 datatests + 104 stages)",
+  "corpus_file_count": "crates/unlace-base/src/xml.rs: 186 -> 187 (base + #249 ghdec-funcptralign + #250 ghdec-paramcopyhoist + this PR's ghdec-subright; 83 datatests + 104 stages)",
   "speed_note": "measured against the pre-rebase base; #248/#249 touch ARM discovery and ARM indirect-call masking, and every speed target here is x86-64/i386, so the deltas are unaffected. The witness output and the stage test were re-verified byte-for-byte on the rebased base.",
   "interaction_check_250": {
     "question": "Does #250's ActionParamCopyHoist (P6, default-OFF) interact with this P3 cleanup rule?",

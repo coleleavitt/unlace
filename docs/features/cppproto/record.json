@@ -1,7 +1,7 @@
 {
   "opportunity": "unlace's DWARF pass applied parameter names/types only to functions whose name had no `::` or `<` \u2014 a perfect split measured on a purpose-built C++ probe binary",
   "test_name": "console verify_cppproto (7 two-pass e2e assertions) + whole-binary decompile-all sweeps",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/cppproto_x86_64",
+  "binary": "crates/unlace-analysis/tests/fixtures/cppproto_x86_64",
   "selector": "Account::deposit",
   "func_addr": "0x4011b2",
   "angr_version": null,
@@ -18,7 +18,7 @@
   "root_cause": "NOT name-vs-address binding as first hypothesized. An out-of-line C++ member or namespace DEFINITION carries no DW_AT_name of its own \u2014 the name lives on the DW_AT_specification declaration \u2014 so `snap.name.is_empty()` dropped the DIE whole (name, prototype AND stack locals) before any binding was attempted. Name-keyed prototype binding is a SECOND, independent defect that the template cases expose: unlace files the demangled `maxof<int>` as `maxof`, and a qualified name lives in a nested scope the global by-name query never reaches.",
   "speed": {
     "witness": {
-      "binary": "decompiler/crates/unlace-analysis/tests/fixtures/cppproto_x86_64",
+      "binary": "crates/unlace-analysis/tests/fixtures/cppproto_x86_64",
       "selector": "Account::deposit",
       "speed_off_ms": 147.43,
       "speed_on_ms": 149.78,
@@ -32,7 +32,7 @@
       "measured_on": "rebased onto main @1cff8ecb (PR #262)"
     },
     "c_regression_guard": {
-      "binary": "decompiler/crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64",
+      "binary": "crates/unlace-analysis/tests/fixtures/regglobal_fmt_x86_64",
       "selector": "fmt",
       "speed_off_ms": 472.91,
       "speed_on_ms": 414.47,
@@ -88,18 +88,18 @@
     "Anonymous-aggregate name collision: naming every unnamed struct `anon_struct` fuses unrelated types under one interned name, which the qualifier-strip made reachable in many more places. Fixed by naming an anonymous aggregate after the typedef it was reached through (`__mbstate_t`, not `anon_struct`)."
   ],
   "files": [
-    "decompiler/crates/unlace-analysis/src/analyzers/dwarf/cppproto.rs",
-    "decompiler/crates/unlace-analysis/src/analyzers/dwarf/mod.rs",
-    "decompiler/crates/unlace-analysis/src/pass.rs",
-    "decompiler/crates/console/src/engine.rs",
-    "decompiler/crates/console/tests/verify_cppproto.rs",
-    "decompiler/crates/unlace-decomp/phases.toml",
-    "decompiler/crates/unlace-decomp/src/infra/architecture.rs",
-    "decompiler/crates/unlace-decomp/src/infra/decompile_drive.rs",
-    "decompiler/crates/unlace-decomp/src/p0_knowledge/database.rs",
-    "decompiler/crates/unlace-decomp/src/p0_knowledge/options.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/cppproto_x86_64",
-    "decompiler/crates/unlace-analysis/tests/fixtures/cppproto_x86_64.cpp",
+    "crates/unlace-analysis/src/analyzers/dwarf/cppproto.rs",
+    "crates/unlace-analysis/src/analyzers/dwarf/mod.rs",
+    "crates/unlace-analysis/src/pass.rs",
+    "crates/unlace-console/src/engine.rs",
+    "crates/unlace-console/tests/verify_cppproto.rs",
+    "crates/unlace-decomp/phases.toml",
+    "crates/unlace-middle/src/infra/architecture.rs",
+    "crates/unlace-decomp/src/infra/decompile_drive.rs",
+    "crates/unlace-middle/src/p0_knowledge/database.rs",
+    "crates/unlace-middle/src/p0_knowledge/options.rs",
+    "crates/unlace-analysis/tests/fixtures/cppproto_x86_64",
+    "crates/unlace-analysis/tests/fixtures/cppproto_x86_64.cpp",
     "docs/spec/01-program-prep.md"
   ],
   "catalog_counts": {

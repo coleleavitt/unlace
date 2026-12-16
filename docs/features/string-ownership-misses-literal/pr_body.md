@@ -8,7 +8,7 @@ reduction — a `dispatch` whose four cases each push a literal — and on the
 unpatched tree four of its five literals belong to nobody:
 
 ```console
-$ unlace strings decompiler/crates/unlace-analysis/tests/fixtures/switchtable_i386 \
+$ unlace strings crates/unlace-analysis/tests/fixtures/switchtable_i386 \
       --filter 'switch case alpha reached' --json
       "address_hex": "0x101010",
       "text": "switch case alpha reached",

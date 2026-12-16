@@ -24,7 +24,7 @@
   "source_decompiler": "unlace",
   "div": null,
   "default_on": null,
-  "owning_file": "decompiler/crates/unlace-decomp/src/p4_calls/calleedeadarg.rs",
+  "owning_file": "crates/unlace-bandb-core/src/p4_calls/calleedeadarg.rs",
   "owning_function": "CalleeEntryDead::proves_dead",
   "upstream_anchor": null,
   "spec_chapter": "docs/spec/04-calls-and-prototypes.md",
@@ -49,10 +49,10 @@
   "speed_delta_pct": null,
   "parity": "make test PARITY OK 675/675; make test-stages PARITY OK 635/635; make test-cli 40/40; make check-spec OK; unlace catalog --check OK",
   "files": [
-    "decompiler/crates/unlace-decomp/src/p4_calls/calleedeadarg.rs",
-    "decompiler/crates/unlace-decomp/src/p4_calls/calleedeadarg/tests.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/calleedeadarg_noterm_x86_64.py",
-    "decompiler/crates/unlace-analysis/tests/fixtures/calleedeadarg_noterm_x86_64.exe",
+    "crates/unlace-bandb-core/src/p4_calls/calleedeadarg.rs",
+    "crates/unlace-bandb-core/src/p4_calls/calleedeadarg/tests.rs",
+    "crates/unlace-analysis/tests/fixtures/calleedeadarg_noterm_x86_64.py",
+    "crates/unlace-analysis/tests/fixtures/calleedeadarg_noterm_x86_64.exe",
     "tests/cli/win32-process-enumeration-loses.json",
     "docs/spec/04-calls-and-prototypes.md"
   ],

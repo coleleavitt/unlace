@@ -314,7 +314,7 @@ fn decompile_args(bytes: &[u8], args: &[&str], asserts: &[String]) -> String {
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into());
     let mut command = Command::new(unlace);
     command
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&path)
         .args(args)
         .args(["--assert-strict", "--sleighpath"])

@@ -3,10 +3,11 @@
 //! `init` binds a new file to a binary by its SHA-256; `set`/`unset` store and remove
 //! `--assert` directives (plus `bookmark`); `get`/`list`/`query` read it back (`query` takes
 //! any read-only SQL); `export`/`import` move it through canonical JSON for review in git.
-//! `--project FILE` on `decompile` and `decompile-all` applies it ([`directives_for`]): its
+//! `--project FILE` on `decompile` (and `project analyze`) applies it ([`directives_for`]): its
 //! rows become `--assert` directives ahead of the command line's own, so an explicit `--assert`
 //! still wins. The store itself is the `unlace-project` crate; `docs/project.md` is the design.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -14,10 +15,13 @@ use unlace_project::{BinaryIdentity, Project, ProjectJson};
 
 use crate::args::take_value;
 
-const USAGE: &str = "usage: unlace project <init|schema|set|unset|get|list|query|export|import> ...\n\
+const USAGE: &str = "usage: unlace project <init|analyze|schema|set|unset|get|list|query|export|import> ...\n\
 \n\
   unlace project init <binary> [-o FILE] [--force] [--json]\n\
       create FILE (default <binary>.unlace) bound to the binary's SHA-256\n\
+  unlace project analyze <binary> [-o FILE] [--refresh] [engine options: --mode, --option N V, --functions, --addr, --isa, ...]\n\
+      decompile every function into FILE (default <binary>.unlace, created when missing);\n\
+      functions already stored under the same options are skipped unless --refresh\n\
   unlace project schema [--json]\n\
       every table and column, with what it holds\n\
   unlace project set FILE <directive|@file>... [--json]\n\
@@ -31,9 +35,11 @@ const USAGE: &str = "usage: unlace project <init|schema|set|unset|get|list|query
       any read-only SQL (a statement that could write is refused)\n\
   unlace project export FILE [-o OUT]\n\
       canonical JSON (sorted, hex addresses) for review in git\n\
+  unlace project export FILE --c [--function NAME|0xADDR] [-o OUT.c]\n\
+      the functions stored by project analyze, as C; no --function means all of them\n\
   unlace project import FILE <JSON> [--replace] [--json]\n\
 \n\
-  decompile and decompile-all take --project FILE to apply it.\n\
+  decompile and project analyze take --project FILE / FILE to apply it.\n\
   tables: types functions data prototypes patches assertions callsites locals comments bookmarks\n\
 \n\
   --json roots: init {project,binary,schema_version}; schema {schema_version,tables:[{name,key,description,columns}]};\n\
@@ -58,6 +64,8 @@ fn main(argv: &[String]) -> Result<i32, String> {
     let mut jsonl = false;
     let mut force = false;
     let mut replace = false;
+    let mut c = false;
+    let mut select: Option<String> = None;
     let mut out: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
     let mut i = 1;
@@ -68,6 +76,8 @@ fn main(argv: &[String]) -> Result<i32, String> {
             "--jsonl" => jsonl = true,
             "--force" => force = true,
             "--replace" => replace = true,
+            "--c" => c = true,
+            "--function" => select = Some(take_value(argv, &mut i, a)?),
             "-o" | "--output" => out = Some(take_value(argv, &mut i, a)?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => positional.push(a.to_string()),
@@ -83,6 +93,9 @@ fn main(argv: &[String]) -> Result<i32, String> {
     };
     if json && jsonl {
         return Err("--json and --jsonl are exclusive".into());
+    }
+    if select.is_some() && !c {
+        return Err("--function selects a stored function for --c; add --c".into());
     }
     let rows_form = if jsonl {
         RowsForm::Lines
@@ -206,9 +219,41 @@ fn main(argv: &[String]) -> Result<i32, String> {
         "export" => {
             need(1, "FILE")?;
             let project = open(&positional[0])?;
-            let text = ProjectJson::export(&project)
-                .and_then(|j| j.to_canonical_string())
-                .map_err(err)?;
+            let text = if c {
+                let Some(latest) = project.functions_latest().map_err(err)? else {
+                    return Err("no decompiled functions stored; run project analyze first".into());
+                };
+                if latest.language != "c-language" {
+                    return Err(format!(
+                        "the latest project analyze run rendered {}, not C; rerun it with \
+                         --language c to export C",
+                        latest.language
+                    ));
+                }
+                let stored = latest.functions;
+                let selected = match &select {
+                    None => stored,
+                    Some(want) => {
+                        let hits: Vec<_> = stored
+                            .into_iter()
+                            .filter(|f| matches_selector(f, want))
+                            .collect();
+                        if hits.is_empty() {
+                            return Err(format!(
+                                "no function in the latest project analyze run matches {want:?}; \
+                                 `unlace project export {} --c` prints that run",
+                                positional[0]
+                            ));
+                        }
+                        hits
+                    }
+                };
+                render_stored_c(&selected)
+            } else {
+                ProjectJson::export(&project)
+                    .and_then(|j| j.to_canonical_string())
+                    .map_err(err)?
+            };
             match out {
                 Some(path) => {
                     std::fs::write(&path, &text).map_err(|e| format!("{path}: {e}"))?;
@@ -234,7 +279,115 @@ fn main(argv: &[String]) -> Result<i32, String> {
     }
 }
 
-/// `--project FILE` on decompile/decompile-all: the project's overrides as directives, after
+/// Stored rows as one C file, in the `// Function:` layout the batch engine prints.
+fn render_stored_c(rows: &[unlace_project::DecompiledFunction]) -> String {
+    let mut text = String::new();
+    for f in rows {
+        let name = comment_safe(&f.name);
+        match (&f.text, &f.failure) {
+            (Some(code), _) => {
+                let _ = write!(text, "// Function: {name} @ 0x{:x}\n{code}\n\n", f.address);
+            }
+            (None, failure) => {
+                let _ = write!(
+                    text,
+                    "// Function: {name} @ 0x{:x} (error: {})\n\n",
+                    f.address,
+                    comment_safe(failure.as_deref().unwrap_or("no output"))
+                );
+            }
+        }
+    }
+    text
+}
+
+/// `s` with every control character escaped, so a binary-supplied name cannot end a `//`
+/// comment and inject source.
+fn comment_safe(s: &str) -> String {
+    s.chars()
+        .flat_map(|c| {
+            if c.is_control() {
+                c.escape_default().collect::<Vec<_>>()
+            } else {
+                vec![c]
+            }
+        })
+        .collect()
+}
+
+/// Does a stored row answer to `want`: its name, one of its aliases, or either of its
+/// addresses written as `0x…`?
+fn matches_selector(f: &unlace_project::DecompiledFunction, want: &str) -> bool {
+    if f.name == want || f.aliases.iter().any(|a| a == want) {
+        return true;
+    }
+    want.strip_prefix("0x")
+        .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+        .is_some_and(|addr| addr == f.address || addr == f.byte_address)
+}
+
+/// `unlace project analyze <binary> [-o FILE] [engine options]`: decompile every function
+/// into FILE (default `<binary>.unlace`, created when missing). The C text comes back out
+/// through `project export FILE --c`.
+///
+/// `input` is the binary as the user named it. `argv` has been through the image front end,
+/// so for a firmware image, container or archive member its binary is a prepared temporary
+/// file; the project is created beside, bound to and checked against `input` instead.
+pub(crate) fn analyze(argv: &[String], input: Option<&str>) -> i32 {
+    if argv.iter().any(|a| a == "-h" || a == "--help") {
+        eprint!("{USAGE}");
+        return 0;
+    }
+    crate::args::report(analyze_into_project(argv, input))
+}
+
+fn analyze_into_project(argv: &[String], input: Option<&str>) -> Result<i32, String> {
+    let Some(prepared) = argv.first().filter(|a| !a.starts_with('-')) else {
+        return Err("project analyze needs <binary>".into());
+    };
+    let binary = input.unwrap_or(prepared);
+    let mut engine_args = Vec::with_capacity(argv.len() + 2);
+    let mut file: Option<String> = None;
+    let mut i = 0;
+    while i < argv.len() {
+        match argv[i].as_str() {
+            "-o" | "--output" if i > 0 => {
+                let flag = argv[i].clone();
+                file = Some(take_value(argv, &mut i, &flag)?);
+            }
+            _ => engine_args.push(argv[i].clone()),
+        }
+        i += 1;
+    }
+    let path = file.unwrap_or_else(|| default_project_path(binary).to_string_lossy().into_owned());
+    if !Path::new(&path).exists() {
+        let identity = binary_identity(binary)?;
+        Project::create(Path::new(&path), &identity, false).map_err(|e| format!("{path}: {e}"))?;
+    }
+    engine_args.push("--project".into());
+    engine_args.push(path.clone());
+    engine_args.push("--project-binary".into());
+    engine_args.push(binary.to_string());
+    let status = crate::decompile_all::run(&engine_args);
+    if status == 0 {
+        let project = open(&path)?;
+        if let Some(options) = project
+            .functions_latest_options()
+            .map_err(|e| e.to_string())?
+        {
+            let stored = project
+                .functions_list(&options)
+                .map_err(|e| e.to_string())?
+                .len();
+            eprintln!(
+                "stored {stored} functions in {path}; `unlace project export {path} --c` prints them"
+            );
+        }
+    }
+    Ok(status)
+}
+
+/// `--project FILE` on decompile and project analyze: the project's overrides as directives, after
 /// checking that the project was made for `binary`.
 pub(crate) fn directives_for(project: &str, binary: &str) -> Result<Vec<String>, String> {
     let p = open(project)?;
@@ -243,6 +396,40 @@ pub(crate) fn directives_for(project: &str, binary: &str) -> Result<Vec<String>,
         .map_err(|e| format!("--project {project}: {e}"))?;
     p.directives()
         .map_err(|e| format!("--project {project}: {e}"))
+}
+
+/// This build's identity for cached and stored results: the release version plus the
+/// executable's size and modification time, so a rebuild with unchanged version text still
+/// invalidates what an older build stored.
+pub(crate) fn build_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        let version = option_env!("UNLACE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+        let stamp = std::env::current_exe()
+            .and_then(|exe| exe.metadata())
+            .map(|meta| {
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                format!("{:x}.{modified:x}", meta.len())
+            })
+            .unwrap_or_default();
+        format!("{version}+{stamp}")
+    })
+}
+
+/// Feed `hasher` the contents of every `@FILE` a directive names: an `--assert @FILE` and a
+/// `bytes <addr> @FILE` overlay are read when parsed, so their paths alone would hide an edit.
+pub(crate) fn hash_named_files(hasher: &mut sha2::Sha256, directive: &str) {
+    use sha2::Digest;
+    for token in directive.split_whitespace() {
+        if let Some(path) = token.strip_prefix('@').filter(|p| !p.is_empty()) {
+            hasher.update(std::fs::read(path).unwrap_or_default());
+            hasher.update([0]);
+        }
+    }
 }
 
 /// The default project file of a binary: `<binary>.unlace` beside it.

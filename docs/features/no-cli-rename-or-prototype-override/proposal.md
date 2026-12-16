@@ -307,7 +307,7 @@ Filed on the need at `a-a58fc408288b`, and runnable: `verify --acceptance-suite`
 (`exit_code` 2, `error: unknown option --assert`).
 
 ```
-unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/fauxware authenticate --json \
+unlace decompile crates/unlace-analysis/tests/fixtures/fauxware authenticate --json \
   --assert 'prototype authenticate int4 authenticate(char *user,char *pass)' \
   --assert 'type v2 char[16]' \
   --assert 'name v2 credbuf'

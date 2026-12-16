@@ -317,7 +317,7 @@ return a + 1;` rendered `return 6;` with the prototype closed (clang `-O1` and
 up), and a `"%c %c"` pair `return 0;`.
 
 So the override is no longer installed closed
-(`decompiler/crates/unlace-decomp/src/p4_calls/formattail.rs`, spec
+(`crates/unlace-bandb-base/src/p4_calls/formattail.rs`, spec
 chapter 04). The call gets its declared arguments followed by `...`
 (`first_var_arg_slot` = the declared count), is offered and scores the trials
 past them exactly as under `off`, and sheds whatever it took there, and the

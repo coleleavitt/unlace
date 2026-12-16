@@ -281,7 +281,7 @@ def verify_bundle(d: Path, timeout: int = 900) -> dict:
     if not stripped or addr is None or not Path(stripped).is_file():
         return out | {"status": "no-binary", "identical": False}
 
-    cmd = [config.unlace_bin(), "decompile-all", stripped,
+    cmd = [config.unlace_bin(), "decomp_all", stripped,
            "--addr", config.unlace_addr(stripped, addr)]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)

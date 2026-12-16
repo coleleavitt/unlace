@@ -39,7 +39,7 @@ The other twelve subcommands each print a usage block and exit 0.
 ## Tests
 
 `tests/cli/decompile-rejects-subcommand-help.json` is the promoted acceptance
-probe. `decompiler/crates/unlace-cli/tests/subcommand_help.rs` (5 tests) asserts the
+probe. `crates/unlace-cli/tests/subcommand_help.rs` (5 tests) asserts the
 contract over the **whole** dispatch table rather than the reported case — exit 0,
 its own usage block, no binary and no `.sla` required, the repaired blocks naming
 the flags that were being looked for, and an unknown option still exiting 2. Four

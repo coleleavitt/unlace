@@ -6,7 +6,7 @@ fixture this PR adds and see it (an ELF crackme's XOR string decoder, reduced to
 a single XOR):
 
 ```
-$ as -o f.o decompiler/crates/unlace-analysis/tests/fixtures/calleearityscratch_x86_64.s
+$ as -o f.o crates/unlace-analysis/tests/fixtures/calleearityscratch_x86_64.s
 $ ld -o f f.o
 $ unlace decompile ./f scratch_byte
 int scratch_byte(unsigned char *a0)

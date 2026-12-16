@@ -117,7 +117,7 @@ fn unlace(args: &[&std::ffi::OsStr]) -> (String, String) {
 /// Function name by entry address, and the C of each, for one option value.
 fn functions(binary: &Path, mode: &str) -> BTreeMap<u32, (String, String)> {
     let (json, _) = unlace(&[
-        "decompile-all".as_ref(),
+        "decomp_all".as_ref(),
         binary.as_os_str(),
         "--json".as_ref(),
         "--option".as_ref(),
@@ -249,11 +249,7 @@ fn pe_trace_names_only_free_placeholders() {
     let mut capped = record(low, &vec![""; 65537], &[(image.sample, "LOST")]);
     capped.extend(record(low, &["a.for"], &[(image.helper, "KEPT")]));
     let binary = traced(&root, &image, &image.stripped, "capped.dll", &capped);
-    let (json, stderr) = unlace(&[
-        "decompile-all".as_ref(),
-        binary.as_os_str(),
-        "--json".as_ref(),
-    ]);
+    let (json, stderr) = unlace(&["decomp_all".as_ref(), binary.as_os_str(), "--json".as_ref()]);
     assert!(stderr.contains("[unlace cvftrace]"), "{stderr}");
     assert!(
         json.contains("\"KEPT\"") && !json.contains("LOST"),
@@ -264,7 +260,7 @@ fn pe_trace_names_only_free_placeholders() {
     let entry = format!("0x{:x}", image.sample);
     for mode in ["on", "lines"] {
         let (code, _) = unlace(&[
-            "decompile-all".as_ref(),
+            "decomp_all".as_ref(),
             binary.as_os_str(),
             "--addr".as_ref(),
             entry.as_ref(),

@@ -57,7 +57,7 @@ Upstream Ghidra erases that AND in `RuleFuncPtrEncoding`
 line-for-line transcription and is registered in the pool
 (`infra/universalaction.rs:515`, `funcptrencoding`) - but its **only** input was
 a hard-coded stub, in
-`decompiler/crates/unlace-decomp/src/p3_dataflow/ruleaction_8.rs`:
+`crates/unlace-bandb/src/p3_dataflow/ruleaction_8.rs`:
 
 ```rust
 /// `data.getArch()->funcptr_align` (C++).  // STUB(W4)
@@ -140,7 +140,7 @@ datatests are unchanged (675/675).
 
 **P3 - definition web**, the rule pool (`docs/spec/03-ssa-and-simplification.md`
 section 3.2). One module, one function body:
-`decompiler/crates/unlace-decomp/src/p3_dataflow/ruleaction_8.rs`.
+`crates/unlace-bandb/src/p3_dataflow/ruleaction_8.rs`.
 
 ## Why no option
 

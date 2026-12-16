@@ -93,7 +93,7 @@ def stored_block(case: dict, dec: str) -> str:
 def fresh_unlace(case: dict, options: list[list[str]]) -> tuple[str, str | None]:
     """Fresh decompile of the case function; returns (relabeled block, error)."""
     addr = case_addr(case)
-    cmd = [config.unlace_bin(), "decompile-all", case["stripped_path"], "--json",
+    cmd = [config.unlace_bin(), "decomp_all", case["stripped_path"], "--json",
            "--addr", addr]
     for name, value in options:
         cmd += ["--option", name, value]

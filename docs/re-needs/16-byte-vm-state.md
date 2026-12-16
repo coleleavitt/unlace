@@ -14,7 +14,7 @@ rounds: [4]
 first_seen_round: 4
 attempts: 0
 covered_by_option: null
-touches: [crates/unlace-decomp/src/p9_emit/printc.rs, crates/unlace-decomp/src/p6_variables]
+touches: [crates/unlace-emit/src/p9_emit/printc/mod.rs, crates/unlace-bandb-base/src/p6_variables, crates/unlace-bandb-core/src/p6_variables, crates/unlace-bandb/src/p6_variables, crates/unlace-middle/src/p6_variables]
 scope: small
 regression_of: null
 pr: null

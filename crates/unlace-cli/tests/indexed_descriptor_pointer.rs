@@ -40,7 +40,7 @@ fn pe64_heap_offset_control() {
 
 fn decompile(binary: &std::path::Path, entry: u64, facts: &[String]) -> String {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_unlace"));
-    cmd.arg("decompile-all")
+    cmd.arg("decomp_all")
         .arg(binary)
         .args(["--addr", &format!("0x{entry:x}")])
         .arg("--sleighpath")

@@ -135,10 +135,10 @@
   "make rust-test": "RUST_TEST_RC=0 (416 test-result lines ok, via /home/mahaloz/kwt/rust-test-lane.sh)"
  },
  "files": [
-  "decompiler/crates/unlace-decomp/src/p5_types/inferfuncentry.rs",
-  "decompiler/crates/unlace-decomp/src/p5_types/inferfuncentry/tests.rs",
-  "decompiler/crates/unlace-decomp/src/p9_emit/coreaction_render.rs",
-  "decompiler/crates/unlace-base/src/xml.rs",
+  "crates/unlace-bandb-base/src/p5_types/inferfuncentry.rs",
+  "crates/unlace-bandb-base/src/p5_types/inferfuncentry/tests.rs",
+  "crates/unlace-emit/src/p9_emit/coreaction_render.rs",
+  "crates/unlace-base/src/xml.rs",
   "tests/stages/inferfuncentry-intbound.xml",
   "docs/baseline-stages.json",
   "docs/spec/05-types.md"

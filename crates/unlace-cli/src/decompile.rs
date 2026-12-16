@@ -1119,6 +1119,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
     let mut target: Option<String> = None;
     let mut addr = false;
     let mut json = false;
+    let mut no_cache = false;
     let mut apply_rust_signatures: Option<String> = None;
     let mut bfd_target: Option<String> = None;
     let mut raw = false;
@@ -1160,6 +1161,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         match a {
             "--addr" => addr = true,
             "--json" => json = true,
+            "--no-cache" => no_cache = true,
             "--apply-rust-signatures" => {
                 let value = take_value(argv, &mut i, "--apply-rust-signatures")?;
                 if apply_rust_signatures.replace(value).is_some() {
@@ -1355,7 +1357,9 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         && rules.is_empty()
         && language_file.is_none()
         && func_decls.is_empty()
-        && std::env::var_os("UNLACE_NO_CACHE").is_none()
+        && slice_queries.is_empty()
+        && engine.is_none()
+        && !no_cache
         && project_file
             .as_ref()
             .map(std::path::PathBuf::from)
@@ -1400,6 +1404,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
             sleighpath: sleighpath.as_deref(),
             raw_image,
             base,
+            cache: cached_text,
         }));
     }
 
@@ -1481,7 +1486,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
 fn usage() {
     eprintln!(
         "usage: unlace decompile <binary> <name|0xaddr> [--addr] [--json] [--ctree] [--raw] [--regions] [--trace] [--cfg-dot] \\\n\
-         \x20                     [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
+         \x20                     [--no-cache] [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
          \x20                     [--tokens] [--storage] \\\n\
          \x20                     [--language auto|c|rust|java|go | --language-file FILE] \\\n\
          \x20                     [--mode auto|reliable|aggressive|fast] \\\n\
@@ -1573,7 +1578,7 @@ fn usage() {
          SLEIGH tree and which engine binary it drives; without them both are found\n\
          beside this executable (see `unlace docs cli`, and UNLACE_SPECS/UNLACE_DECOMP_DBG).\n\
          \n\
-         Whole-binary runs are `unlace decompile-all` / `unlace functions`."
+         Whole-binary runs are `unlace project analyze` / `unlace functions`."
     );
 }
 
@@ -1595,6 +1600,9 @@ pub(crate) struct SingleRequest<'a> {
     pub(crate) sleighpath: Option<&'a str>,
     pub(crate) raw_image: bool,
     pub(crate) base: Option<u64>,
+    /// Whether this request may read and write the project file's decompile cache: a
+    /// text request with no input the key cannot see, and no `--no-cache`.
+    pub(crate) cache: bool,
 }
 
 impl SingleRequest<'_> {
@@ -1660,8 +1668,10 @@ impl SingleRequest<'_> {
         argv
     }
 
-    /// Cache key for this request, or `None` when no project file is available. Perf-only
-    /// budget flags are left out so a retry with a larger budget can hit.
+    /// Cache key for this request. The budget flags are left out: only a result with no
+    /// failure is stored, and a run that finished gives the same text under any budget.
+    /// A file an `--assert` names (`@FILE`, `bytes <addr> @FILE`) is hashed by its contents, and the effective project's
+    /// directives are hashed whether it was named or is the default one beside the binary.
     fn cache_key(&self, sha256: &str) -> Option<String> {
         use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
@@ -1673,20 +1683,27 @@ impl SingleRequest<'_> {
                 other => {
                     hasher.update(other.as_bytes());
                     hasher.update([0]);
+                    if other == "--assert"
+                        && let Some(value) = argv.get(i + 1)
+                    {
+                        crate::project::hash_named_files(&mut hasher, value);
+                    }
                     i += 1;
                 }
             }
         }
-        if let Some(pos) = argv.iter().position(|a| a == "--project") {
-            let project = argv.get(pos + 1)?;
-            for directive in crate::project::directives_for(project, self.binary).ok()? {
+        let project = self.cache_project_path();
+        if project.is_file() {
+            for directive in
+                crate::project::directives_for(&project.to_string_lossy(), self.binary).ok()?
+            {
                 hasher.update(directive.as_bytes());
                 hasher.update([1]);
             }
         }
         hasher.update(self.command().as_bytes());
         hasher.update(sha256.as_bytes());
-        hasher.update(env!("CARGO_PKG_VERSION").as_bytes());
+        hasher.update(crate::project::build_id().as_bytes());
         Some(
             hasher
                 .finalize()
@@ -1698,7 +1715,7 @@ impl SingleRequest<'_> {
 
     fn cache_project_path(&self) -> std::path::PathBuf {
         let argv = self.forwarded;
-        match argv.iter().position(|a| a == "--project") {
+        match argv.iter().rposition(|a| a == "--project") {
             Some(pos) if pos + 1 < argv.len() => std::path::PathBuf::from(&argv[pos + 1]),
             _ => crate::project::default_project_path(self.binary),
         }
@@ -1742,11 +1759,7 @@ fn run_in_process(req: &SingleRequest) -> i32 {
     // it has to reconcile against a prose stderr line — the missing error channel
     // is half of why this flag exists. The verdict follows the document, matching
     // `run`'s stdout-then-stderr ordering.
-    let mut cache = if std::env::var_os("UNLACE_NO_CACHE").is_some() {
-        None
-    } else {
-        open_cache(req)
-    };
+    let mut cache = if req.cache { open_cache(req) } else { None };
     let cached = cache
         .as_ref()
         .and_then(|slot| slot.project.cache_get(&slot.key).ok().flatten());
@@ -1754,14 +1767,17 @@ fn run_in_process(req: &SingleRequest) -> i32 {
         Some(hit) => hit,
         None => match decompile_one(&args, req.target) {
             Ok(answered) => {
-                if let Some(slot) = cache.as_mut() {
-                    let _ = slot.project.cache_put(
+                if answered.1.is_none()
+                    && let Some(slot) = cache.as_mut()
+                    && let Err(e) = slot.project.cache_put(
                         &slot.key,
                         &slot.sha256,
-                        env!("CARGO_PKG_VERSION"),
+                        crate::project::build_id(),
                         &answered.0,
-                        answered.1.as_deref(),
-                    );
+                        None,
+                    )
+                {
+                    eprintln!("note: the project's decompile cache was not updated: {e}");
                 }
                 answered
             }

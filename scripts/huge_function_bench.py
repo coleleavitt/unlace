@@ -112,7 +112,7 @@ def main() -> None:
                   "binary": str(stem), "build_command": build_cmd,
                   "binary_sha256": hashlib.sha256(stem.read_bytes()).hexdigest()}
         if unlace:
-            cmd = [unlace, "decompile-all", str(stem), "--functions", "stress", "--json", "--jobs", "1",
+            cmd = [unlace, "decomp_all", str(stem), "--functions", "stress", "--json", "--jobs", "1",
                    "--max-fn-seconds", str(args.seconds),
                    "--max-fn-memory", str(args.memory_mib)]
             for name, value in args.option:

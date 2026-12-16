@@ -65,7 +65,7 @@ parameters as a matter of course.
 ## The mechanism
 
 New option **`inputparamgap`** (`on|off`, default **on**, DIV-114,
-`decompiler/crates/unlace-decomp/src/p4_calls/inputparamgap.rs`): during the function's own
+`crates/unlace-bandb-base/src/p4_calls/inputparamgap.rs`): during the function's own
 input recovery, an **ACTIVE trial whose `ParamEntry` is an exclusion (register) entry is never
 demoted by `forceInactiveChain`**. The active trials past the hole survive and the rule's
 existing tail loop promotes the filler trials `buildTrialMap` had already built:
@@ -126,7 +126,7 @@ All three previously-failing clauses flipped: `stdout_matches[1]`
 `; // r9d`) are absent.
 
 `binary_source: dataset`, so `verify --promote` refuses it (CI has no dataset). Following
-#395's precedent, a new fixture `decompiler/crates/unlace-analysis/tests/fixtures/inputparamgap_x86_64`
+#395's precedent, a new fixture `crates/unlace-analysis/tests/fixtures/inputparamgap_x86_64`
 carries **both arms** — `on_key` (three-register hole, the bug) and `on_two` (two-register
 hole, the control, identical under both settings) — with
 `tests/cli/keyboard-callback-uses-undefined.json` pinned to it and

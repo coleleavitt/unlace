@@ -54,7 +54,7 @@ fn patched(image: &[u8]) -> Vec<u8> {
 
 fn decompile(binary: &std::path::Path, mode: &str) -> String {
     let (body, err, status) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         binary.to_str().unwrap(),
         "--option",
         "symbolnamechars",

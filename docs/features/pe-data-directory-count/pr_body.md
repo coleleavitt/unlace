@@ -7,10 +7,10 @@ unlace rejected the whole image, so `functions`, `decompile-all`, `strings`,
 `xrefs` and `disassemble` all exited `1` before a byte of code was mapped.
 
 ```
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/pe_datadircount_i386.py
+$ python3 crates/unlace-analysis/tests/fixtures/pe_datadircount_i386.py
 wrote .../pe_datadircount_i386.exe (1024 bytes)
 
-$ unlace functions decompiler/crates/unlace-analysis/tests/fixtures/pe_datadircount_i386.exe --json
+$ unlace functions crates/unlace-analysis/tests/fixtures/pe_datadircount_i386.exe --json
 error: could not build an architecture for .../pe_datadircount_i386.exe:
 not in recognized object file format: Invalid PE number of RVA and sizes
 $ echo $?

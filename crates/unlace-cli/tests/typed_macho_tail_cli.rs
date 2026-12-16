@@ -118,7 +118,7 @@ fn default_single_and_batch_surfaces_keep_the_import_argument() {
     );
 
     let (batch, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--filter",
         "^printf$",
@@ -129,7 +129,7 @@ fn default_single_and_batch_surfaces_keep_the_import_argument() {
     assert!(batch.contains("printf(a0)"), "batch call lost a0:\n{batch}");
 
     let (listed, stderr, ok) = run(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "printf",

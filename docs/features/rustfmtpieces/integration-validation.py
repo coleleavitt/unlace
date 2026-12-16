@@ -11,12 +11,12 @@ for index,(r,old,w)in enumerate(zip(roots,oldwork,work)):
  w.mkdir(exist_ok=True)
  backup=old.with_name(old.name+'-pre69fa');assert not backup.exists();subprocess.run(['cp','--reflink=auto','-a',str(old),str(backup)],check=True)
  for name in files:
-  if name in ['decompiler/crates/unlace-base/src/xml.rs','docs/baseline-stages.json']:continue
+  if name in ['crates/unlace-base/src/xml.rs','docs/baseline-stages.json']:continue
   previous=subprocess.run(['git','show',prior+':'+name],cwd=main,capture_output=True)
   if previous.returncode==0:assert (r/name).read_bytes()==previous.stdout,('unexpected local edit',str(r),name)
   else:assert not(r/name).exists(),('unexpected local file',str(r),name)
   (r/name).parent.mkdir(parents=True,exist_ok=True);(r/name).write_bytes(subprocess.check_output(['git','show',rev+':'+name],cwd=main))
- p=r/'decompiler/crates/unlace-base/src/xml.rs';s=p.read_text();count=644+index
+ p=r/'crates/unlace-base/src/xml.rs';s=p.read_text();count=644+index
  s,n=re.subn(r'        assert_eq!\(count, \d+, "corpus file count drifted"\);','        // and wrapsplit + wrapsplit-be / accesses that run past the top of their space\n        assert_eq!(count, '+str(count)+', "corpus file count drifted");',s);assert n==1;p.write_text(s)
  (w/'integration-source.json').write_text(json.dumps({'main_commit':rev,'previous_main':prior,'changed_main_paths':files,'corpus_files':count,'previous_evidence':str(backup)},indent=2)+'\n')
  print(r.name,'main source integrated',flush=True)

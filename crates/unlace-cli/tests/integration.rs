@@ -284,6 +284,8 @@ mod coldentry_source_boundary;
 mod compact_switch_cli;
 #[path = "indirect_dispatch.rs"]
 mod indirect_dispatch;
+#[path = "project_export_c.rs"]
+mod project_export_c;
 #[path = "switch_self_loop_cli.rs"]
 mod switch_self_loop_cli;
 

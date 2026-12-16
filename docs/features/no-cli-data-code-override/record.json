@@ -18,7 +18,7 @@
   "tier": "driver",
   "change_kind": "capability-add",
   "default_on": null,
-  "owning_file": "decompiler/crates/console/src/assertions.rs",
+  "owning_file": "crates/unlace-console/src/assertions.rs",
   "spec_chapter": "docs/spec/00-overview.md",
   "parity": "make test PARITY OK 675/675; make test-stages PARITY OK 603/603; make check-spec OK; unlace catalog --check OK. Structurally unaffected: both parity corpora are symbol-less bytechunks driven by XML with no CLI in the loop, and nothing here runs unless a --assert directive is passed. The one console-command change (an optional explicit size after the address on `readonly`/`volatile`) is additive: the corpus's only two uses are the bracketed `volatile [ram,0x1000,16]` / `volatile [ram,0x210000,64]`, which carry no trailing token.",
   "root_cause_class": "absent-capability",
@@ -39,7 +39,7 @@
   "mechanism": "Two directives on the Stage-A `--assert` plane -- `readonly <addr>+<size>` and `volatile <addr>+<size>` -- plus a fourth script slot for them and the wiring of the `global add`/`global remove` stubs. console/src/assertions.rs gains Body::Readonly/Body::Volatile at P1 code-data-partition and `paint_property`, which ORs the Varnode property over [addr, addr+size) via Database::set_property_range and then re-applies it to every global symbol the range covers (find_overlap + set_attribute), because Scope::addMap absorbed the old value at map time. unlace-cli/src/assertdecl.rs parses `<addr>+<size>` (and `<addr> <size>`, decimal or hex) and lowers each to `Slot::Image`, emitted between the `option` lines and `read symbols`. A `readonly` directive also turns read-only propagation on ahead of the caller's own options (unlace_console::assertions::implies_readonly_propagation, consulted by both surfaces), since fillin_read_only is gated on it. console/src/ifacedecomp.rs: `readonly`/`volatile` accept an explicit size after the address, and IfcGlobalAdd/IfcGlobalRemove call Database::add_range/remove_range on the global scope instead of returning engine_unavailable.",
   "measurements": {
     "method": "drove decompiler/target/release/decomp_dbg and the built `unlace` binary directly, one command per line on stdin, on a purpose-built in-repo fixture; every verdict is a diff of the printed C, never a return code. Both CLI surfaces measured separately: `unlace decompile` forks decomp_dbg through the generated script, `unlace decompile --json` loads in-process.",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/assertranges_x86_64 (15800 bytes, source vendored beside it): `sample` reads two .data globals nothing writes and reads 0x50000000 twice; `latch` stores 0x50000004, calls, reads it back",
+    "fixture": "crates/unlace-analysis/tests/fixtures/assertranges_x86_64 (15800 bytes, source vendored beside it): `sample` reads two .data globals nothing writes and reads 0x50000000 twice; `latch` stores 0x50000004, calls, reads it back",
     "baseline_sample": "int sample(int a0) { return scale * a0 + bias + dat_50000000 * 2; }",
     "readonly_only": "return a0 * 7 + 100 + dat_50000000 * 2;",
     "volatile_only": "v1 = dat_50000000; return scale * a0 + bias + v1 + dat_50000000;",

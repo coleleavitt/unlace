@@ -114,9 +114,12 @@ class DiffLintTests(unittest.TestCase):
         self.assertEqual(self.checks(), [])
 
     def test_a_new_module_without_an_option_row_is_a_warning(self):
-        self.write("crates/unlace-decomp/src/p4_calls/unlace_thing.rs", "fn f() {}\n")
+        self.write("crates/unlace-bandb-core/src/p4_calls/thing.rs", "fn f() {}\n")
+        self.write("crates/unlace-bandb-core/src/p4_calls/thing/tests.rs", "fn t() {}\n")
+        self.write("crates/unlace-bandb-core/src/p4_calls/thing_tests.rs", "fn t() {}\n")
+        self.write("crates/unlace-cli/src/thing.rs", "fn f() {}\n")
         self.commit("module")
-        self.assertEqual(self.checks(), [("warning", "option-policy", "unlace_thing.rs")])
+        self.assertEqual(self.checks(), [("warning", "option-policy", "thing.rs")])
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(difflint.main(["main", "--root", str(self.root)]), 0)
 

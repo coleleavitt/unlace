@@ -1,7 +1,7 @@
 {
  "opportunity": "unlace emitted `goto label_X;` statements whose `label_X:` is absent from the same function -- output that does not compile (`gcc -fsyntax-only`: error: label 'label_X' used but not defined). Over 20 stripped binaries (O0/O2/O2-noinline; coreutils grep gzip bzip2 diffutils findutils tar shadow + an ARM32 betaflight image), 16,080 functions: 23 functions emitted 27 such gotos; over the 149 in-repo ELF fixtures (2,710 functions): 10 functions, 10 gotos.",
  "test_name": "tests/cli/emitted-goto-keeps-its-label.json (in-repo fixture datasyms_faillog_x86_64 @0x2620) + 4 unit tests in substrate/block/tests.rs",
- "binary": "decompiler/crates/unlace-analysis/tests/fixtures/datasyms_faillog_x86_64",
+ "binary": "crates/unlace-analysis/tests/fixtures/datasyms_faillog_x86_64",
  "selector": "0x2620",
  "func_addr": "0x2620",
  "option": null,
@@ -73,14 +73,14 @@
   "counters --check": "no drift"
  },
  "files": [
-  "decompiler/crates/unlace-decomp/src/p8_structure/gotolabel.rs",
-  "decompiler/crates/unlace-decomp/src/p8_structure/mod.rs",
-  "decompiler/crates/unlace-decomp/src/p8_structure/gotoreduce.rs",
-  "decompiler/crates/unlace-decomp/src/p8_structure/taildup.rs",
-  "decompiler/crates/unlace-decomp/src/p8_structure/crossjumpreverter.rs",
-  "decompiler/crates/unlace-decomp/src/substrate/block.rs",
-  "decompiler/crates/unlace-decomp/src/substrate/block/tests.rs",
-  "decompiler/crates/unlace-ghidra/tests/ghidra_sim_e2e.rs",
+  "crates/unlace-structure/src/p8_structure/gotolabel.rs",
+  "crates/unlace-structure/src/p8_structure/mod.rs",
+  "crates/unlace-structure/src/p8_structure/gotoreduce.rs",
+  "crates/unlace-structure/src/p8_structure/taildup.rs",
+  "crates/unlace-structure/src/p8_structure/crossjumpreverter.rs",
+  "crates/unlace-middle/src/substrate/block.rs",
+  "crates/unlace-middle/src/substrate/block/tests.rs",
+  "crates/unlace-ghidra/tests/ghidra_sim_e2e.rs",
   "docs/spec/08-structuring.md",
   "tests/cli/emitted-goto-keeps-its-label.json"
  ],

@@ -9,9 +9,9 @@
   "default": "on",
   "div": "DIV-111",
   "touches": [
-    "decompiler/crates/unlace-analysis",
-    "decompiler/crates/console",
-    "decompiler/crates/unlace-decomp"
+    "crates/unlace-analysis",
+    "crates/unlace-console",
+    "crates/unlace-decomp"
   ],
   "summary": "The Mach-O LC_MAIN entry routine is named `main` through the existing entry_names overlay and declared `int main(int argc, char **argv)`, so a stripped macOS binary stops reporting the one function an agent needs first as one more sub_<addr> in an inventory of them.",
   "decisions": [
@@ -33,7 +33,7 @@
     },
     {
       "what": "no tests/stages XML",
-      "detail": "Same reason as the sibling analysis-tier options (widestrings, noreturn_propagate, relocobjects): the stages corpus is symbol-less bytechunks that carry no load commands at all, so a Mach-O container fact cannot be expressed there. Coverage is decompiler/crates/console/tests/verify_machomain.rs (the two-pass gate, plus the named-twin guard), four unit tests over entry_main_vma / macho_main_entry_vma, and the promoted CLI probe."
+      "detail": "Same reason as the sibling analysis-tier options (widestrings, noreturn_propagate, relocobjects): the stages corpus is symbol-less bytechunks that carry no load commands at all, so a Mach-O container fact cannot be expressed there. Coverage is crates/unlace-console/tests/verify_machomain.rs (the two-pass gate, plus the named-twin guard), four unit tests over entry_main_vma / macho_main_entry_vma, and the promoted CLI probe."
     },
     {
       "what": "the acceptance target is dataset-only, so a stripped Mach-O fixture was vendored",

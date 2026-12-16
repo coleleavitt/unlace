@@ -17,11 +17,11 @@
   "div": null,
   "scope": "medium",
   "files": [
-    "decompiler/crates/unlace-analysis/src/upx/lzma.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/rawlzma_headerless_pe_x86_64.exe",
-    "decompiler/crates/unlace-analysis/tests/fixtures/rawlzma_headerless_pe_x86_64.py",
-    "decompiler/crates/unlace-cli/src/unpack.rs",
-    "decompiler/crates/unlace-cli/tests/unpack_cli.rs",
+    "crates/unlace-analysis/src/upx/lzma.rs",
+    "crates/unlace-analysis/tests/fixtures/rawlzma_headerless_pe_x86_64.exe",
+    "crates/unlace-analysis/tests/fixtures/rawlzma_headerless_pe_x86_64.py",
+    "crates/unlace-cli/src/unpack.rs",
+    "crates/unlace-cli/tests/unpack_cli.rs",
     "tests/cli/headerless-lzma-payload-unpacked.json",
     "docs/cli.md",
     "docs/spec/01-program-prep.md",
@@ -60,7 +60,7 @@
   "promoted_probe": {
     "path": "tests/cli/headerless-lzma-payload-unpacked.json",
     "retargeted_from": "dataset bin/keygenme.exe (1,400,832 B, PE32+ UPX0/UPX1/.rsrc, no PackHeader; --raw-lzma 0x1403ea000:0x14053e47c -> 5,489,913 bytes)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/rawlzma_headerless_pe_x86_64.exe (1,024 B PE64 twin: block 0 of the vendored upx_packed_lzma_x86_64 witness, prefix and all, in a UPX1 section at VA 0x140002000 with no PackHeader anywhere; --raw-lzma 0x140002000:0x1400020ab -> 792 bytes)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/rawlzma_headerless_pe_x86_64.exe (1,024 B PE64 twin: block 0 of the vendored upx_packed_lzma_x86_64 witness, prefix and all, in a UPX1 section at VA 0x140002000 with no PackHeader anywhere; --raw-lzma 0x140002000:0x1400020ab -> 792 bytes)",
     "why": "CI has no dataset. The twin is a real UPX encoder's stream -- including no end-of-stream marker, which is what makes the length-less decode necessary -- so it exercises the same VA mapping, the same exhaustion ending and the same size-as-result clause; it exits 1 with 'unknown option --raw-lzma' on the unpatched build",
     "verified_on_witness": "the acceptance passed on the dataset original first: exit 0, unpacked_size 5489913, and the 5,489,913-byte artifact is byte-identical (cmp) to the reader's own Python recovery in the arena notes"
   },

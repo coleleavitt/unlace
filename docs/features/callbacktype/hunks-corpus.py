@@ -96,7 +96,7 @@ BINS = [
     f'{R}/O2/shadow/stripped/userdel',
     f'{R}/O0/shadow/stripped/chfn',
 ] + [os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..',
-                      'decompiler/crates/unlace-analysis/tests/fixtures', f))
+                      'crates/unlace-analysis/tests/fixtures', f))
      for f in ('callbacktype_x86_64', 'callbacktype_refused_x86_64', 'callbacktype_width_x86_64',
                'callbacktype_narrow_x86_64', 'callbacktype_forward_x86_64')
 ] + [b for b in os.environ.get('HUNKS_EXTRA', '').split(':') if b]

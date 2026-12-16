@@ -1,7 +1,7 @@
 {
   "opportunity": "unlace decompile accepted a --option NAME VALUE pair whose VALUE the engine refuses, exited 0, and printed the default C byte-identically to a run with no --option at all, while decompile-all/functions/xrefs on the same pair exited 1 with `option <name>: <reason>`. Every ablation run through `unlace decompile` was therefore unfalsifiable: a mistyped value reads as `flipping this decision changed nothing`.",
   "test_name": "tests/cli/option-value-silently-ignored.json + tests/cli/option-value-accepted-still.json (make test-cli), plus 5 unlace-cli transcript unit tests",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/fauxware",
+  "binary": "crates/unlace-analysis/tests/fixtures/fauxware",
   "selector": "main",
   "func_addr": null,
   "angr_version": null,

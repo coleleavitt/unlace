@@ -6,7 +6,7 @@ not decode, and the walk recovers from that by advancing **one byte** — so eve
 row after it starts at an address no ARM instruction can begin at:
 
 ```
-$ unlace disassemble decompiler/crates/unlace-analysis/tests/fixtures/armpoolgrid_le32 0x10000 --addr
+$ unlace disassemble crates/unlace-analysis/tests/fixtures/armpoolgrid_le32 0x10000 --addr
 # 13 instructions at sub_10000 @ 0x10000 (0x10000..0x10031, 49 bytes)
 ...
 0x10008       10009fe5              ldr r0,[0x10020]

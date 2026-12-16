@@ -4,7 +4,7 @@
   "change_kind": "correctness-fix",
   "phase": "P2",
   "subphase": "pre-SSA lift repair",
-  "module": "decompiler/crates/unlace-decomp/src/p2_lift/linuxsyscall.rs",
+  "module": "crates/unlace-lift/src/p2_lift/linuxsyscall.rs",
   "option": "linuxsyscall",
   "default_on": false,
   "div": "DIV-165",
@@ -18,8 +18,8 @@
     "The `unlace-base/src/xml.rs` delta is only the generated corpus guard changing from 274 to 275 because one stage file was added; it contains no production or register-resolution logic."
   ],
   "fixture": {
-    "path": "decompiler/crates/unlace-analysis/tests/fixtures/raw_compat_int80_x86_64",
-    "generator": "decompiler/crates/unlace-analysis/tests/fixtures/raw_compat_int80_x86_64.py",
+    "path": "crates/unlace-analysis/tests/fixtures/raw_compat_int80_x86_64",
+    "generator": "crates/unlace-analysis/tests/fixtures/raw_compat_int80_x86_64.py",
     "size": 17,
     "sha256": "2724e20a8bd5db91b218fc4e67b622d010749ba749ac7253b92c7e44ad74348f"
   },

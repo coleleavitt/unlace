@@ -176,9 +176,22 @@ pub(crate) struct Args {
     /// types globals and tables as a serial batch of one does
     /// (`--jobs-objects`); a worker of a larger pool types neither.
     pub(crate) jobs_objects: bool,
+    /// `--project FILE`: the project file `decompile-all` stores its results in.
+    pub(crate) project: Option<String>,
+    /// `--refresh`: decompile every selected function even when the project already
+    /// holds a row for it under this run's options key.
+    pub(crate) refresh: bool,
+    /// `--project-binary PATH` (set by `project analyze`): the input the project is bound
+    /// to when `binary` is a prepared image extracted from it.
+    pub(crate) project_binary: Option<String>,
 }
 
 impl Args {
+    /// The file the project is bound to: `--project-binary`, else the binary itself.
+    pub(crate) fn project_binary(&self) -> &str {
+        self.project_binary.as_deref().unwrap_or(&self.binary)
+    }
+
     /// A serial run in no worker role: what every surface but the three
     /// whole-binary ones takes, and what `--jobs 1` (the default) is.  It exists
     /// so a loader surface that never decompiles (`disassemble`, `strings`,
@@ -224,6 +237,9 @@ impl Args {
             jobs_pointerargs: false,
             jobs_synth: None,
             jobs_objects: false,
+            project: None,
+            refresh: false,
+            project_binary: None,
         }
     }
 
@@ -726,13 +742,27 @@ pub fn run(argv: &[String]) -> i32 {
                 .flatten();
             let run_error = discovery_error
                 .or_else(|| BatchOutcome::of(&run.funcs).all_failed_error(&args.binary));
-            let text = (!args.json).then(|| render_c(&run.funcs));
+            let stored = match store_in_project(&args, &run) {
+                Ok(stored) => stored,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return 1;
+                }
+            };
             report_unstructured_gotos(&run.funcs);
             // A rejected assertion is reported and the run continues (an agent
             // batching forty renames against a re-decompiled binary must not lose
             // all forty to one stale name); `--assert-strict` makes it fatal.
             let rejected = report_rejected_assertions(&run.assertions);
             let refused = any_refused_assertion(&run.assertions);
+            if stored && !args.json {
+                let status = finish_with_run_error(Ok(()), run_error.as_deref());
+                if status == 0 && (refused || (args.assert_strict && rejected)) {
+                    return 1;
+                }
+                return status;
+            }
+            let text = (!args.json).then(|| render_c(&run.funcs));
             let written = match &text {
                 Some(text) => crate::output::emit(text),
                 None => crate::output::emit_streamed(|out| {
@@ -1283,6 +1313,133 @@ fn finish_with_run_error(written: std::io::Result<()>, run_error: Option<&str>) 
     status
 }
 
+/// The `decompiled` table's options key: what the run was asked to do, bound to the binary.
+/// The assertions are the ones the run applied (the project's directives, then the command
+/// line's, `@FILE`s expanded), and a rules or language file is hashed by its contents.
+fn options_key(args: &Args, identity: &unlace_project::BinaryIdentity) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    for (k, v) in &args.options {
+        hasher.update(k.as_bytes());
+        hasher.update([0]);
+        hasher.update(v.as_bytes());
+        hasher.update([0]);
+    }
+    for d in &args.assertions {
+        hasher.update(d.raw.as_bytes());
+        hasher.update([1]);
+        crate::project::hash_named_files(&mut hasher, &d.raw);
+    }
+    for d in &args.func_decls {
+        hasher.update(format!("{:x}-{:?}={:?}", d.start, d.end, d.name).as_bytes());
+        hasher.update([1]);
+    }
+    for file in args
+        .rules
+        .iter()
+        .chain(args.language_file.as_ref().map(|f| &f.path))
+    {
+        hasher.update(std::fs::read(file).unwrap_or_default());
+        hasher.update([4]);
+    }
+    // Everything else that decides the text. The selection (`--functions`, `--addr`,
+    // `--jobs`) is deliberately absent: two runs that select different functions the
+    // same way share a key, which is what makes an incremental rerun and a
+    // single-function lookup land on the rows a whole-binary run wrote.
+    for part in [
+        args.mode,
+        if args.no_vars { "no-vars" } else { "vars" },
+        args.language_file.as_ref().map_or("", |f| f.name.as_str()),
+        args.slice.as_deref().unwrap_or(""),
+        args.target.as_deref().unwrap_or(""),
+        if args.raw_image { "raw" } else { "" },
+    ] {
+        hasher.update(part.as_bytes());
+        hasher.update([2]);
+    }
+    for rule in &args.rules {
+        hasher.update(rule.as_bytes());
+        hasher.update([3]);
+    }
+    if let Some(base) = args.base {
+        hasher.update(base.to_le_bytes());
+    }
+    hasher.update(identity.sha256.as_bytes());
+    hasher.finalize().iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+/// The project a `--project` run reads and writes, with the options key its rows
+/// live under; `Ok(None)` when no `--project` was given.
+pub(crate) fn project_slot(
+    args: &Args,
+) -> Result<Option<(unlace_project::Project, String)>, String> {
+    let Some(path) = args.project.as_deref() else {
+        return Ok(None);
+    };
+    let identity = crate::project::binary_identity(args.project_binary())?;
+    let project = unlace_project::Project::open(std::path::Path::new(path))
+        .map_err(|e| format!("{path}: {e}"))?;
+    project
+        .check_binary(&identity)
+        .map_err(|e| format!("{path}: {e}"))?;
+    let key = options_key(args, &identity);
+    Ok(Some((project, key)))
+}
+
+/// The addresses this run need not decompile again: already stored under the same
+/// options key, so a rerun over a binary whose project is warm only pays for what
+/// is missing. `--refresh` decompiles everything regardless, and so does `--json`, whose
+/// document must cover every selected function, not just the ones not yet stored.
+fn already_stored(args: &Args) -> Result<Vec<u64>, String> {
+    if args.refresh || args.json || args.project.is_none() {
+        return Ok(Vec::new());
+    }
+    let Some((project, key)) = project_slot(args)? else {
+        return Ok(Vec::new());
+    };
+    project
+        .functions_done(&key, crate::project::build_id())
+        .map_err(|e| format!("{}: {e}", args.project.as_deref().unwrap_or_default()))
+}
+
+/// Writes the run into the project's `decompiled` table; `Ok(false)` when no
+/// `--project` was given. A whole-binary run replaces the rows its selection no longer
+/// covers; a narrowed run only adds.
+fn store_in_project(args: &Args, run: &AllRun) -> Result<bool, String> {
+    let funcs = &run.funcs;
+    let Some((mut project, key)) = project_slot(args)? else {
+        return Ok(false);
+    };
+    let path = args.project.as_deref().unwrap_or_default();
+    let rows: Vec<unlace_project::DecompiledFunction> = funcs
+        .iter()
+        .map(|f| unlace_project::DecompiledFunction {
+            address: f.address,
+            byte_address: f.byte_address,
+            name: f.name.clone(),
+            aliases: f.aliases.clone(),
+            size: f.size,
+            text: f.code.clone(),
+            failure: f.error.clone(),
+        })
+        .collect();
+    let language = crate::loadtime::explicit_output_language(&args.options)
+        .and_then(unlace_decomp::lang::OutLang::from_print_name)
+        .map_or("c-language", |lang| lang.print_name());
+    let scope = if run.whole {
+        unlace_project::RunScope::Whole(&run.selected)
+    } else {
+        unlace_project::RunScope::TopUp
+    };
+    project
+        .functions_put(&key, crate::project::build_id(), language, &rows, scope)
+        .map_err(|e| format!("{path}: {e}"))?;
+    Ok(true)
+}
+
 /// `unlace functions` entry point (enumeration only — no decompile).
 pub fn run_functions(argv: &[String]) -> i32 {
     let (args, filters) = match parse_args_with_filters(argv, "functions") {
@@ -1470,6 +1627,10 @@ struct AllRun {
     interior: crate::interior::Interiors,
     /// The caller's declarations, as the document reports them.
     declared: crate::funcdecl::Declared,
+    /// The byte address of every function selected, before the incremental skip.
+    selected: Vec<u64>,
+    /// Whether the selection was the whole binary (no `--functions`, `--addr` or filter).
+    whole: bool,
 }
 
 /// Load + analyze the binary once, narrow the target list, then decompile what
@@ -1492,8 +1653,32 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
     };
     let interior = crate::interior::selections(&prog, args, &targets);
     let declared = crate::funcdecl::Declared::of(&prog);
+    // `whole` is read off the SELECTED set, not what survives the incremental skip:
+    // the callee-first decision must not flip just because a previous run already
+    // filled part of the table.
     let whole = targets.len() == discovered && args.addrs.is_empty() && args.names.is_none();
-    let (callee_first, explicit) = callee_first_decision(&prog, args, targets.len(), whole);
+    let selected_count = targets.len();
+    let selected: Vec<u64> = targets.iter().map(|t| t.addr.get_offset()).collect();
+    let stored = already_stored(args)?;
+    let targets = if stored.is_empty() {
+        targets
+    } else {
+        let before = targets.len();
+        let kept: Vec<_> = targets
+            .into_iter()
+            .filter(|t| stored.binary_search(&t.addr.get_offset()).is_err())
+            .collect();
+        if kept.len() < before {
+            eprintln!(
+                "note: {} of {before} functions are already stored; decompiling {} (--refresh \
+                 redoes every one)",
+                before - kept.len(),
+                kept.len()
+            );
+        }
+        kept
+    };
+    let (callee_first, explicit) = callee_first_decision(&prog, args, selected_count, whole);
     // `--jobs N`: hand the targets to the worker pool and release the parent's
     // program (2.0 GB on an 18 MB PE) before the workers start — nothing below
     // needs it on this surface, and it is the parent's RSS that decides how many
@@ -1530,6 +1715,8 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
             assertions,
             interior,
             declared,
+            selected,
+            whole,
         });
     }
     if explicit
@@ -1560,6 +1747,8 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
         assertions: prog.assertion_outcomes(),
         interior,
         declared,
+        selected,
+        whole,
     })
 }
 
@@ -3314,6 +3503,8 @@ pub(crate) fn parse_args_with_filters(
     let mut assertions: Vec<unlace_console::assertions::Directive> = Vec::new();
     let mut assert_strict = false;
     let mut project_file: Option<String> = None;
+    let mut refresh = false;
+    let mut project_binary: Option<String> = None;
     let mut types: Vec<String> = Vec::new();
     let mut types_cpp: Option<String> = None;
     let mut mode: Option<String> = None;
@@ -3396,6 +3587,10 @@ pub(crate) fn parse_args_with_filters(
             }
             "--assert-strict" => assert_strict = true,
             "--project" => project_file = Some(take(argv, &mut i, "--project")?),
+            "--refresh" if cmd == "decompile-all" => refresh = true,
+            "--project-binary" if cmd == "decompile-all" => {
+                project_binary = Some(take(argv, &mut i, "--project-binary")?);
+            }
             "--types" => types.push(take(argv, &mut i, "--types")?),
             "--types-cpp" => types_cpp = Some(take(argv, &mut i, "--types-cpp")?),
             "--jobs" if jobs_flag => {
@@ -3509,7 +3704,7 @@ pub(crate) fn parse_args_with_filters(
             }
             "--language-file" => {
                 return Err(format!(
-                    "--language-file does not apply to {cmd}; use it with decompile or decompile-all"
+                    "--language-file does not apply to {cmd}; use it with decompile or project analyze"
                 ));
             }
             "--mode" => mode = Some(take(argv, &mut i, "--mode")?),
@@ -3544,7 +3739,9 @@ pub(crate) fn parse_args_with_filters(
     // `--project`: its overrides come first, so a command-line --assert still wins.
     if let Some(project) = &project_file {
         let mut stored = Vec::new();
-        for directive in crate::project::directives_for(project, &binary)? {
+        for directive in
+            crate::project::directives_for(project, project_binary.as_deref().unwrap_or(&binary))?
+        {
             stored.extend(crate::assertdecl::parse_flag(&directive)?);
         }
         stored.append(&mut assertions);
@@ -3790,6 +3987,9 @@ pub(crate) fn parse_args_with_filters(
         jobs_pointerargs,
         jobs_synth,
         jobs_objects,
+        project: project_file.clone(),
+        refresh,
+        project_binary,
     };
     if args.apply_rust_signatures.is_some() {
         crate::rust_signatures::validate_application(&args)?;
@@ -3841,7 +4041,7 @@ fn parse_entry_selector(s: &str) -> Result<EntrySelector, String> {
 
 fn usage_decompile_all() {
     eprintln!(
-        "usage: unlace decompile-all <binary> [--json] [--ctree] [--project FILE] [--functions a,b,..] [--addr 0xVMA].. \\\n\
+        "usage: unlace project analyze <binary> [--json] [--ctree] [--project FILE] [--functions a,b,..] [--addr 0xVMA].. \\\n\
          \x20                   [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
          \x20                   [--tokens] [--storage] \\\n\
          \x20                   [--max-fn-seconds N] [--max-fn-memory MiB] \\\n\

@@ -207,7 +207,7 @@ fn decompile_json_is_byte_identical_to_decompile_all_for_one_function() {
             panic!("unlace decompile --json failed: {stderr}");
         }
         let mut all_args = vec![
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--functions",
             "_DT_INIT",
@@ -324,8 +324,8 @@ fn a_total_discovery_failure_is_reported_as_a_failure() {
     for surface in [
         vec!["functions", path.as_str(), "--json"],
         vec!["functions", path.as_str()],
-        vec!["decompile-all", path.as_str(), "--json"],
-        vec!["decompile-all", path.as_str()],
+        vec!["decomp_all", path.as_str(), "--json"],
+        vec!["decomp_all", path.as_str()],
     ] {
         let mut argv = surface.clone();
         argv.extend_from_slice(&["--sleighpath", sp.as_str()]);

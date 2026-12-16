@@ -171,11 +171,11 @@ project-export policy decision, not a printer fix. Recorded as a follow-up.
 
 1. **Project-export identifier sanitization** — a `::`/`~`/`{}`-free spelling for the
    `decompile-project` `.c`/`.h` pair, with the readable form kept in the pseudocode
-   surfaces. Owner: `decompiler/crates/console/src/project.rs`
+   surfaces. Owner: `crates/unlace-console/src/project.rs`
    (`build_header` / `build_c`).
 2. **Address-taken function names are unqualified** —
    `Funcdata::link_spacebase_symbol`
-   (`decompiler/crates/unlace-decomp/src/substrate/funcdata_varnode.rs`) binds
+   (`crates/unlace-middle/src/substrate/funcdata_varnode.rs`) binds
    `Architecture::name_for_global_varnode`'s *base* name onto the high, where the
    `ActionNameVars` path next to it uses `name_for_global_varnode_scoped` +
    `unlace_qualify_global_name`. Threading the scope path through would render

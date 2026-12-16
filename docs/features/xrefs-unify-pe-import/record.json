@@ -17,9 +17,9 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-analysis/src/listing/xrefs.rs",
-    "decompiler/crates/unlace-cli/src/xrefs.rs",
-    "decompiler/crates/unlace-cli/tests/xrefs_cli.rs",
+    "crates/unlace-analysis/src/listing/xrefs.rs",
+    "crates/unlace-cli/src/xrefs.rs",
+    "crates/unlace-cli/tests/xrefs_cli.rs",
     "tests/cli/xrefs-unify-pe-import.json",
     "docs/cli.md",
     "docs/spec/01-program-prep.md"
@@ -42,7 +42,7 @@
   "promoted_probe": {
     "path": "tests/cli/xrefs-unify-pe-import.json",
     "retargeted_from": "dataset bin/crackme.rar.__x/system.exe (veneer 0x140019980 / IAT slot 0x1400f4690)",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/pe_imports.exe (veneer 0x1400079b0 / IAT slot 0x14000d234)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/pe_imports.exe (veneer 0x1400079b0 / IAT slot 0x14000d234)",
     "why": "CI has no dataset; the vendored MinGW PE carries the identical defect under the identical import name, count 0 before the fix",
     "strengthened": "count>0 is satisfiable by wrong output, so the promoted clauses pin the two rows to the real call sites (0x140001a9e, 0x140001cce), pin target.name and the disclosed alias, and forbid the veneer's own jmp [slot] from padding the count"
   },

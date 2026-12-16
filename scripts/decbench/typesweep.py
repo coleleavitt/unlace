@@ -84,7 +84,7 @@ def stripped_of(unstripped: Path) -> Path:
 
 
 def run_unlace(stripped: Path, options: list[tuple[str, str]], timeout: int) -> dict:
-    cmd = [config.unlace_bin(), "decompile-all", str(stripped), "--json",
+    cmd = [config.unlace_bin(), "decomp_all", str(stripped), "--json",
            "--max-fn-seconds", "120"]
     for k, v in options:
         cmd += ["--option", k, v]

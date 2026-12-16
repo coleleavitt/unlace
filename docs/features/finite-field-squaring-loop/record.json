@@ -17,9 +17,9 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-decomp/src/substrate/funcdata.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/covertrim_x86_64",
-    "decompiler/crates/unlace-analysis/tests/fixtures/covertrim_x86_64.s",
+    "crates/unlace-middle/src/substrate/funcdata.rs",
+    "crates/unlace-analysis/tests/fixtures/covertrim_x86_64",
+    "crates/unlace-analysis/tests/fixtures/covertrim_x86_64.s",
     "tests/cli/finite-field-squaring-loop.json",
     "docs/spec/06-variables-and-merge.md"
   ],
@@ -42,7 +42,7 @@
   "promoted_probe": {
     "path": "tests/cli/finite-field-squaring-loop.json",
     "retargeted_from": "dataset p0tp.exe sub_140006a50",
-    "retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/covertrim_x86_64 (function `gfinv`)",
+    "retargeted_to": "crates/unlace-analysis/tests/fixtures/covertrim_x86_64 (function `gfinv`)",
     "why": "CI has no dataset. covertrim_x86_64 is a 4944-byte project-authored ELF carrying the same instruction shape (GF(2^8) inverse, two inlined multiplies, the R9B -> CL -> R11B copy cycle across the outer back edge). Measured: the unpatched tree emits the identical `v6 = 0; v3 = a0; while (a0 = v6, v7 = a0 != 0, v7)` on it. A gcc -O2 build of the same C source does NOT reproduce it -- gcc allocates around the cycle -- so the fixture is hand-written assembly.",
     "strengthened": "the filed acceptance is absence-only and is satisfiable by reordering two lines, so the promoted probe also pins the positive witness the round-9 refuter asked for: TWO distinct iterators, each initialised from the input and each shifted (`(v[0-9]+) = a0; ... \\1 >>= 1; ... (v[0-9]+) = a0; ... \\2 >>= 1;`). Measured on the fixture: unpatched fails BOTH clauses, patched passes both."
   },

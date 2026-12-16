@@ -98,7 +98,7 @@ fn switch_return_paths_preserve_native_writes() {
         for region in ["off", "on"] {
             for duplicate in ["off", "on"] {
                 let (stdout, stderr, rc) = common::run_unlace(&[
-                    "decompile-all",
+                    "decomp_all",
                     elf.to_str().unwrap(),
                     "--functions",
                     "toggle_dispatch",

@@ -15,7 +15,7 @@
   "tier": "driver",
   "change_kind": "capability-add",
   "default_on": true,
-  "owning_file": "decompiler/crates/console/src/funcextent.rs",
+  "owning_file": "crates/unlace-console/src/funcextent.rs",
   "owning_function": "clip / assign_extents / extent_at",
   "spec_chapter": "docs/spec/01-program-prep.md",
   "upstream_anchor": null,
@@ -39,7 +39,7 @@
   "mechanism": "New module `console/src/funcextent.rs`: `clip(entry, next, code_spans)` returns the address-contiguous extent, `code_spans` filters the loader section table to sized CODE spans, `assign_extents` fills a whole ascending entry list in one pass and `extent_at` serves the single-address paths. `FunctionEntry` gains `size: u64`, filled by `ConsoleProgram::function_entries_canonical` (already ascending, from its BTreeMap) and by the new `ConsoleProgram::function_extent_at` for synthesized `--addr` entries. `FuncResult.size` now carries that number through instead of the dead `fd.get_size()`. `unlace functions --json` emits `size` after `aliases`; `decompile-all`/`decompile-project`/wasm-list report the same number.",
 
   "accuracy": {
-    "method": "clip vs ELF st_size over every symbolized fixture in decompiler/crates/unlace-analysis/tests/fixtures (STT_FUNC, defined, nonzero st_size, entry present in unlace's inventory)",
+    "method": "clip vs ELF st_size over every symbolized fixture in crates/unlace-analysis/tests/fixtures (STT_FUNC, defined, nonzero st_size, entry present in unlace's inventory)",
     "fixtures": 41,
     "functions_with_ground_truth": 1428,
     "exact": 231,
@@ -85,9 +85,9 @@
   },
 
   "tests_added": [
-    "decompiler/crates/console/src/funcextent.rs (8 unit tests: the clip rule, section selection, out-of-section entries, duplicate/backward neighbours, code_spans filtering, extent_at)",
-    "decompiler/crates/unlace-cli/tests/decompile_all_cli.rs::functions_json_carries_a_ranking_extent (the field must exist on every record AND discriminate -- an all-zero or all-equal column fails, which is what would have shipped had the filed hypothesis been followed)",
-    "decompiler/crates/unlace-cli/tests/decompile_all_cli.rs::functions_and_decompile_all_agree_on_size (one field name, one meaning across the two surfaces)"
+    "crates/unlace-console/src/funcextent.rs (8 unit tests: the clip rule, section selection, out-of-section entries, duplicate/backward neighbours, code_spans filtering, extent_at)",
+    "crates/unlace-cli/tests/decompile_all_cli/::functions_json_carries_a_ranking_extent (the field must exist on every record AND discriminate -- an all-zero or all-equal column fails, which is what would have shipped had the filed hypothesis been followed)",
+    "crates/unlace-cli/tests/decompile_all_cli/::functions_and_decompile_all_agree_on_size (one field name, one meaning across the two surfaces)"
   ],
 
   "follow_ups": [

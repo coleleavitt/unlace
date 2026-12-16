@@ -20,7 +20,7 @@ fn decompile_all_listing_default_collapses_noreturn_wrapper() {
     // `noreturnfde` concludes `my_die` from its unwind extent with or without the
     // Listing, so it is off in every pass: they compare the Listing's consumers.
     let base = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--functions",
         "compute",
@@ -123,7 +123,7 @@ fn decompile_all_error_nonzero_does_not_absorb_next_function() {
     let sp = specs();
     let code = |extra: &[&str]| -> String {
         let mut a: Vec<&str> = vec![
-            "decompile-all",
+            "decomp_all",
             &bin,
             "--addr",
             "0x4011c0",

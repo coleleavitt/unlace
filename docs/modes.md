@@ -7,7 +7,7 @@ they reference existing option names and live in one table,
 `crates/unlace-middle/src/p0_knowledge/modes.rs` (`MODE_TABLE`), applied
 by `Architecture::apply_mode` (a fan-out over `set_unlace_option`).
 
-Select a mode with `--mode <name>` on `unlace decompile`, `unlace decompile-all`,
+Select a mode with `--mode <name>` on `unlace decompile`, `unlace project analyze`,
 or `unlace functions`. If the flag is omitted, these
 file-based front-ends use `auto`. The console `mode <name>` command accepts the
 three concrete presets; `auto` must be resolved by a front-end that knows the
@@ -78,7 +78,7 @@ The current defaults are already a well-tuned, net-positive-on-benchmark set
 deliberately empty. `auto`'s 500 KiB–2 MiB tier selects it with `auto`'s own
 `ctypes=on` in front; an explicit `--mode reliable` is the catalog defaults
 exactly, Ghidra's `int4`/`float8` spellings included. Pinning options here (e.g. `listing off`) would *change*
-behaviour versus the surface defaults (`decompile` and `decompile-all`
+behaviour versus the surface defaults (`decompile` and `decomp_all`
 auto-enable the Listing), so the empty list is the faithful implementation. It
 future-proofs the preset: if the defaults later drift more aggressive,
 `reliable` can pin them back.
@@ -171,11 +171,11 @@ are inert off their target). These are not, and the invariant test's
   literal-pool pointer on ARM), but it buys that with a **second full decompile**
   of any caller whose call sites yield an override. Only ~5-15% of a binary's
   functions re-decompile, but they are the expensive ones, so whole-binary
-  `decompile-all` measured **+77.5%** (cronie `crontab`), **+55.1%** (gnutls
+  `decomp_all` measured **+77.5%** (cronie `crontab`), **+55.1%** (gnutls
   `psktool`) and **+43.7%** (`gzip`) — an order of magnitude over the 5% speed
   budget, which standing requirement 4 answers with a per-run opt-in. Until DIV-66
   the preset entry was *also* inert on every whole-binary surface, so it was
-  charging `unlace decompile` for a feature `decompile-all` never delivered; now
+  charging `unlace decompile` for a feature `decomp_all` never delivered; now
   both surfaces honour `--option formatstring on` identically, and neither pays
   for it unless asked (DIV-66).
 
@@ -266,7 +266,7 @@ refold arithmetic the compiler already chose (0 of 332 functions in
 turn both on, over any mode:
 
 ```sh
-unlace decompile-all <binary> --option mba on --option egraph on
+unlace decomp_all <binary> --option mba on --option egraph on
 ```
 
 `mba` solves the closed-form classes (linear, polynomial, small nonlinear),
@@ -294,7 +294,7 @@ The first three disable the exhaustive program-wide decode and speculative
 discovery paths that dominate large-binary latency. Naming `listing` suppresses
 its default injection on all three decompile surfaces; naming
 `funcstart_patterns` and `aif` suppresses their non-x86-64 injections on
-`decompile-all`. `funcstart_patterns` is independently
+`decomp_all`. `funcstart_patterns` is independently
 important: on private PE
 `bc4c15d826aaebeace3fec6360eb687e5662cba8745605093254931dcdb3ae1b`,
 enabling it with the other two disabled expands the inventory from 693 to 4,452
@@ -360,8 +360,8 @@ An explicit option selectively restores analysis while keeping the rest of the
 preset:
 
 ```bash
-unlace decompile-all ./a.out --mode fast --option listing on
-unlace decompile-all ./a.out --mode fast --option fast_funcdisc off
+unlace decomp_all ./a.out --mode fast --option listing on
+unlace decomp_all ./a.out --mode fast --option fast_funcdisc off
 ```
 
 Because explicit options are applied after the mode, the first command restores
@@ -372,7 +372,7 @@ especially tight latency budget.
 ## Measuring with modes
 
 `aggressive` and `fast` are first-class measurement levers. Run the decbench GED
-benchmark with a `unlace-aggressive` backend (or `unlace decompile-all --mode
+benchmark with a `unlace-aggressive` backend (or `unlace decomp_all --mode
 aggressive`) and compare against an explicit `--mode reliable` baseline to find
 options that net-help, which then become candidate default-on flips. The omitted-mode
 `auto` policy intentionally changes

@@ -43,7 +43,7 @@ fn a_float_literal_stored_as_an_integer_keeps_the_parameters_floats() {
     );
     let sp = specs();
     let (stdout, stderr, ok) =
-        run_unlace(&["decompile-all", exe.to_str().unwrap(), "--sleighpath", &sp]);
+        run_unlace(&["decomp_all", exe.to_str().unwrap(), "--sleighpath", &sp]);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(ok, "unlace decompile-all failed: {stderr}");
     let f = callrettype_functions(&stdout, &["store3"]);

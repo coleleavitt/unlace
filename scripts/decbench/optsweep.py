@@ -133,7 +133,7 @@ def _decompile(job) -> dict:
     if meta.exists():
         return json.loads(meta.read_text())
     out.mkdir(parents=True, exist_ok=True)
-    cmd = [unlace_bin, "decompile-all", slice_["binary"], "--json",
+    cmd = [unlace_bin, "decomp_all", slice_["binary"], "--json",
            "--max-fn-seconds", str(max_fn)]
     if arm == "var":
         for name, value in options:

@@ -6,7 +6,7 @@ and the return becomes an undefined `CONCAT44`:
 
 ```bash
 decompiler/target/release/unlace decompile \
-  decompiler/crates/unlace-analysis/tests/fixtures/pe_explicit_double_score_return_x86_64.exe \
+  crates/unlace-analysis/tests/fixtures/pe_explicit_double_score_return_x86_64.exe \
   score \
   --assert "prototype 0x14000904f double log(double x)" \
   --assert "prototype 0x140008140 void cookie(unsigned long long value)" \

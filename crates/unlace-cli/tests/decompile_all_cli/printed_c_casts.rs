@@ -17,7 +17,7 @@ fn a_sign_contested_synthesized_field_round_trips_through_the_printed_c() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "f",
@@ -91,7 +91,7 @@ fn a_float_and_integer_union_field_round_trips_through_the_printed_c() {
         .to_string();
     let sp = specs();
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--functions",
         "vread",
@@ -184,7 +184,7 @@ fn a_zero_extended_narrow_load_round_trips_through_the_printed_c() {
     ];
     for (extra, call) in arms {
         let mut args = vec![
-            "decompile-all",
+            "decomp_all",
             bin.as_str(),
             "--functions",
             "f",
@@ -321,7 +321,7 @@ int main(void) {
             .to_string();
         for opt in ["off", "on"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--functions",
                 FUNCS,
@@ -523,7 +523,7 @@ int main(void) {
         };
         for opt in ["off", "on"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--functions",
                 funcs,
@@ -543,7 +543,7 @@ int main(void) {
             assert!(ok, "unlace decompile-all failed: {stderr}");
             if fixture == "fieldtype_gcc_O0_x86_64" {
                 let args = [
-                    "decompile-all",
+                    "decomp_all",
                     bin.as_str(),
                     "--functions",
                     "buf_shift,ent_release,ops_run,range_walk",
@@ -769,7 +769,7 @@ int main(void) {
         // declared pointers, and the printed C must still compute the same values.
         for (elem, opt) in [("off", "off"), ("off", "on"), ("on", "off"), ("on", "on")] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--functions",
                 FUNCS,
@@ -1207,7 +1207,7 @@ int main(void) {
             .to_string();
         for (arm, opt) in ["off", "on", "literal"].into_iter().enumerate() {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--functions",
                 FUNCS,
@@ -1612,7 +1612,7 @@ int main(void) {
         let mut printed: Vec<String> = Vec::new();
         for opt in ["off", "on"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--functions",
                 funcs,
@@ -1694,7 +1694,7 @@ int main(void) {
         .iter()
         .map(|opt| {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--functions",
                 WRAP_FUNCS,
@@ -1906,7 +1906,7 @@ int main(void) {
         let mut printed: Vec<String> = Vec::new();
         for opt in ["off", "on"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin.as_str(),
                 "--functions",
                 funcs,
@@ -2084,7 +2084,7 @@ fn castsign_leaves_a_locked_declaration_alone() {
     ];
     for opt in ["on", "off"] {
         let args = [
-            "decompile-all",
+            "decomp_all",
             dwarf.as_str(),
             "--functions",
             "sign_of",
@@ -2117,7 +2117,7 @@ fn castsign_leaves_a_locked_declaration_alone() {
     ]));
     if strip.is_some() {
         let args = [
-            "decompile-all",
+            "decomp_all",
             stripped.to_str().unwrap(),
             "--functions",
             "sign_of",
@@ -2193,7 +2193,7 @@ fn a_pointer_plus_whole_elements_round_trips_through_the_printed_c() {
         let bin = bin.to_str().unwrap();
         for arm in ["on", "off"] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin,
                 "--sleighpath",
                 sp.as_str(),
@@ -2353,7 +2353,7 @@ fn a_variable_index_and_a_byte_pointer_difference_round_trip_through_the_printed
         // them first, and the printed C must still compute the same values.
         for (elem, arm) in [("off", "on"), ("off", "off"), ("on", "on"), ("on", "off")] {
             let args = [
-                "decompile-all",
+                "decomp_all",
                 bin,
                 "--sleighpath",
                 sp.as_str(),
@@ -2496,7 +2496,7 @@ fn an_enum_element_keeps_the_integer_form_and_round_trips() {
     let have_cc = process::optional_output(Command::new("cc").arg("--version")).is_some();
     let decompile = |bin: &str, arm: &str| -> String {
         let args = [
-            "decompile-all",
+            "decomp_all",
             bin,
             "--sleighpath",
             sp.as_str(),

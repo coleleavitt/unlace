@@ -9,9 +9,9 @@
   "default": "on",
   "div": "DIV-110",
   "touches": [
-    "decompiler/crates/unlace-analysis",
-    "decompiler/crates/console",
-    "decompiler/crates/unlace-decomp"
+    "crates/unlace-analysis",
+    "crates/unlace-console",
+    "crates/unlace-decomp"
   ],
   "summary": "The string-literal analysis pass gains its 2-byte (UTF-16LE) width -- Ghidra StringsAnalyzer's allCharWidths arm, which unlace's 1-byte port left as a documented seam -- and plants a typelocked wchar2[N] at each wide literal, so a wide Windows-API argument renders whole (L\"ntdll.dll\") instead of as its own first character (\"n\").",
   "decisions": [

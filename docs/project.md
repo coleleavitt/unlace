@@ -19,7 +19,7 @@ The code is in `crates/unlace-project` (the store) and `crates/unlace-cli/src/pr
 `<binary>.unlace` by default, beside the binary. It is an ordinary SQLite 3 database:
 
 - `PRAGMA application_id` is `0x554e4c43` ("UNLC"), which marks the file as a project.
-- `PRAGMA user_version` is the schema version (1).
+- `PRAGMA user_version` is the schema version (3).
 - `schema_migrations(version, applied_at)` records each migration.
 
 Opening a file runs any pending migrations, in order, inside one `BEGIN IMMEDIATE` transaction. A file
@@ -32,7 +32,7 @@ identity; the path and size are only informational. `decompile --project` hashes
 given and refuses a project made for other bytes. For an `archive:member` or a dyld-cache image, the
 hash is of the file on disk. To bind a project to one member, extract it and `init` the extracted file.
 
-### Tables (schema v1; v2 adds `decompile_cache`)
+### Tables (schema v1; v2 adds `decompile_cache`, v3 `decompiled` and `decompiled_runs`)
 
 `unlace project schema --json` prints every table and column with a one-line description; the
 descriptions live in `crates/unlace-project/src/schema.rs` (`DESCRIPTION`), and a unit test keeps them
@@ -60,8 +60,10 @@ such as a kernel address, reads as a negative number, so print one with `printf(
 
 ## How the decompiler uses it
 
-`unlace decompile` and `unlace decompile-all` (and `functions`, the whole-binary export and
-`decompile-graph`, which share that parser) take `--project FILE`. The project's rows are rendered
+`unlace decompile` and `unlace project analyze` (and `functions`, the whole-binary export and
+`decompile-graph`, which share that parser) take the project: `decompile` with `--project FILE`
+(else the `<binary>.unlace` beside it, for its cache), `project analyze` with `-o FILE`, which both
+applies the project's directives and receives the stored functions. The project's rows are rendered
 back into `--assert` directives in the table order above:
 1. types first, so later directives can name them;
 2. function entries before anything keyed by a function name;
@@ -86,14 +88,64 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 0.01s warm).
 
 - The key hashes the full argument vector (minus `--max-fn-seconds` and `--max-fn-memory`), the
-  project's directives, the command, the binary's SHA-256 and the unlace version.
-- A write drops every row from another unlace version, so the cache never serves stale output.
-- Errors are not cached. The table is not part of `unlace project schema`'s directive tables and is
-  not exported.
+  contents of an `--assert @FILE`, the directives of the project in effect (the last `--project`,
+  else `<binary>.unlace`), the command, the binary's SHA-256 and the build identity: the release
+  version plus the executable's size and modification time, so any rebuild starts fresh.
+- A write drops every row from another build.
+- Only a run with no failure is stored, so a function that hit `--max-fn-seconds` is decompiled
+  again on the next run; that is why the budget flags can stay out of the key.
+- A hit replays the output and the exit status only. Notes the analysis prints on stderr (a
+  rejected `--assert`, an unstructured goto) appear on the cold run; `--no-cache` shows them again.
+- `unlace project schema` lists the table; `unlace project export` leaves it out.
 - Requests that change the engine's inputs or output shape bypass the cache: `--json`, `--idb`,
   `--raw`, `--regions`, `--trace`, `--cfg-dot`, `--types`, `--types-cpp`, `--rules`,
-  `--language-file`, `--define-function`, `--kassert`, `--decomp-dbg`, and Rust signature application.
-- `UNLACE_NO_CACHE=1` disables it.
+  `--language-file`, `--define-function`, `--kassert`, `--decomp-dbg`, `--slice-query`, `--engine`,
+  and Rust signature application.
+- `--no-cache` on `unlace decompile` neither reads nor writes it.
+- The SLEIGH specs ship with the build, so the build identity covers them; while editing a
+  `.slaspec` in place, pass `--no-cache`.
+
+## The decompiled functions table
+
+Schema v3 adds `decompiled(address, options, byte_address, name, aliases, size, text, failure,
+tool_version, created_at)`, one row per function and options key, and `decompiled_runs(options,
+tool_version, language, seq, stored_at)`, one row per stored run. `unlace project analyze <binary>
+[-o FILE]` stores its results there (FILE defaults to `<binary>.unlace` and is created when missing);
+with `--json` it also prints the whole-binary document. For a firmware image, container or archive
+member, the project is created beside, and bound to, the file named on the command line, not the
+image extracted from it. `decompile-all` is no longer a command; `unlace decomp_all` is the same
+engine as a one-shot that prints instead of storing. `aliases` is a JSON array. A write drops rows
+and runs from another build. Like the cache table, these are not directive tables and are not
+exported as JSON.
+
+Each stored run becomes the latest result set, even one that decompiled nothing. A whole-binary run
+removes the rows under its key for functions it no longer selects; a narrowed run (`--functions`,
+`--addr`, a triage filter) only adds. Assertion outcomes are reported and `--assert-strict` applies
+exactly as when nothing is stored.
+
+`unlace project export FILE --c [--function NAME|0xADDR] [-o OUT.c]` writes the latest run as C, in
+unsigned address order, with a `// Function: NAME @ 0xADDR` header per function (a failed one as
+`// Function: NAME @ 0xADDR (error: ...)`, control characters escaped); `--function` narrows it to
+one row of that run, by name, alias or either address, and needs `--c`. The run and its rows are
+read from one snapshot. It fails if nothing is stored, and refuses a run rendered in another
+language (`--language rust`, or a Rust binary's auto choice): rerun with `--language c`.
+
+A rerun of `project analyze` skips every function this build already stored without a failure under
+the same options key, so the second run over a warm file costs a load rather than a decompile
+(`/usr/bin/ls`, debug build: 17.7 s cold, 0.57 s warm). A failed function is retried. `--refresh`,
+and `--json` (whose document covers every selected function), decompile the selection again. The
+key covers the `--option` pairs (output language included), the mode, `--no-vars`, the language
+flavour and the contents of its file, the slice, the SLEIGH target, the raw-image base, the contents
+of the rule files, `--define-function`, the assertions the run applied (the project's directives
+and the command line's, `@FILE`s expanded) and the binary's SHA-256 -- but NOT which functions were
+selected, which is what lets a narrowed run top up the same set of rows.
+
+`unlace decompile` does NOT read this table. A function decompiled inside a whole-binary run and the
+same function decompiled alone are not the same text: the whole-binary run recovers callee
+prototypes first, so it names and types more variables (`main` of `/usr/bin/ls` differs on roughly
+half its declaration lines). Serving one from the other would make `decompile` answer differently
+depending on whether the project file happened to be warm. `project export --c --function NAME` is
+the way to read the stored text; `decompile` keeps its own exact-match cache for its own output.
 
 ## Reading it
 
@@ -104,8 +156,9 @@ back as objects keyed by column name: one document with `--json`, one object per
 
 ## Concurrent writers
 
-The database runs in WAL mode with a 5-second busy timeout, and every write (one `set`, `unset` or
-`import`) is a single `BEGIN IMMEDIATE` transaction. Writers take turns. A writer that waits longer
+The database runs in WAL mode with a 5-second busy timeout, and every write (one `set`, `unset`,
+`import`, a decompile cache store or a `project analyze` store) is a single `BEGIN IMMEDIATE`
+transaction. Writers take turns. A writer that waits longer
 than the timeout fails with "database is locked" and changes nothing. Readers, including a
 `decompile --project` that is running, see a consistent snapshot and never block a writer. Two writers
 setting the same key: the later commit wins. A `set` of several directives is all or nothing.

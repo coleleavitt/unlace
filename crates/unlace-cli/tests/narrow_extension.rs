@@ -184,7 +184,7 @@ fn decompile(image: &Image, mode: &str) -> String {
     std::fs::write(&path, bytes(image.code)).unwrap();
     let base = format!("{BASE:#x}");
     let mut args: Vec<String> = [
-        "decompile-all",
+        "decomp_all",
         path.to_str().unwrap(),
         "--raw-image",
         "--target",
@@ -405,7 +405,7 @@ fn a_char16_t_or_short_enum_extends_by_the_sign_of_its_source_type() {
         ("narrowext_rv64_nodebug.o", vec!["widen16", "hi_sur"]),
     ] {
         let path = common::fixture(fixture);
-        let (text, err, rc) = common::run_unlace(&["decompile-all", &path]);
+        let (text, err, rc) = common::run_unlace(&["decomp_all", &path]);
         assert_eq!(rc, 0, "{fixture}: {err}");
         let mut printed = String::new();
         let mut checks = String::new();
@@ -513,7 +513,7 @@ fn decompile_unprototyped(image: &ZextImage, mode: &str) -> String {
     let path = common::scratch_file(&format!("zextword-{}", image.name), "bin");
     std::fs::write(&path, bytes(image.code)).unwrap();
     let mut args: Vec<String> = [
-        "decompile-all",
+        "decomp_all",
         path.to_str().unwrap(),
         "--raw-image",
         "--target",
@@ -685,7 +685,7 @@ fn a_dwarf_char_parameter_keeps_its_declared_sign() {
     let widened = ["wid", "wids", "wus", "wss", "wb"];
     let run = |fixture: &str, extra: &[&str]| {
         let path = common::fixture(fixture);
-        let mut args = vec!["decompile-all", path.as_str()];
+        let mut args = vec!["decomp_all", path.as_str()];
         args.extend_from_slice(extra);
         let (text, err, rc) = common::run_unlace(&args);
         assert_eq!(rc, 0, "{fixture}: {err}");

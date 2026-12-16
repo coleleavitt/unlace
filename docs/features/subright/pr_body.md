@@ -196,12 +196,12 @@ make check-spec  check-spec OK (lenient mode) / check-spec OK (strict mode)
 unlace catalog --check   catalog OK: documents exactly the registered unlace options
 ```
 
-Corpus file count in `decompiler/crates/unlace-base/src/xml.rs`: **186 -> 187** (base + #249's
+Corpus file count in `crates/unlace-base/src/xml.rs`: **186 -> 187** (base + #249's
 `ghdec-funcptralign` + #250's `ghdec-paramcopyhoist` + this PR's `ghdec-subright`; 83 datatests
 + 104 stages).
 
 **No catalog surface is touched** — the diff against `main` for `phases.toml`,
-`src/p0_knowledge/`, `decompiler/crates/unlace-decomp/tests/` and `docs/options.md` is empty, and
+`src/p0_knowledge/`, `crates/unlace-decomp/tests/` and `docs/options.md` is empty, and
 the settable-row count stays at #250's 85.
 
 ### Interaction with #250

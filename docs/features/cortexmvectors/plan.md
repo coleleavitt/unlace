@@ -82,7 +82,7 @@ on that path. Every sibling analysis-tier discovery flag (`funcstart_patterns`, 
 
 ## 6. Fixture
 
-`decompiler/crates/unlace-analysis/tests/fixtures/cortexm_ccm_vectors_le32` (357 bytes) plus
+`crates/unlace-analysis/tests/fixtures/cortexm_ccm_vectors_le32` (357 bytes) plus
 its generator `cortexm_ccm_vectors_le32.py` and a fixtures-README row. Hand-assembled
 because no cross toolchain on this host emits a bare-metal STM32 link layout; it fails all
 three shipped predicates at once, so one fixture covers all four affected projects' shapes.

@@ -8,7 +8,7 @@ ns={'root':r,'refs':Path('/tmp/unlace-angr-reference/binaries'),'Path':Path}
 for node in ast.parse(Path('/tmp/unlace-rust-fmt-write/breadth.py').read_text()).body:
  target=node.targets[0]if isinstance(node,ast.Assign)and len(node.targets)==1 else node.target if isinstance(node,ast.AugAssign)else None
  if isinstance(target,ast.Name)and target.id=='inputs':exec(compile(ast.Module(body=[node],type_ignores=[]),'<fixtures>','exec'),ns)
-f=r/'decompiler/crates/unlace-analysis/tests/fixtures'
+f=r/'crates/unlace-analysis/tests/fixtures'
 inputs=ns['inputs']+[(name,path,languages)for name,path,languages in [
  ('io-native',f/'rust_fmt_io_x86_64',['c','rust','go']),('io-promoted',f/'rust_fmt_io_promoted_x86_64',['c','rust','go']),
  ('fnptr-native',f/'function_pointer_namespaces_x86_64',['c','rust','go']),

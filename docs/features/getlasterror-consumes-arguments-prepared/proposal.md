@@ -17,7 +17,7 @@ workspace suite and fixing exactly the three failures below.
 - new module `p4_calls/calleeprotostack.rs`
 - DIV-142 registry row, spec prose, `docs/options.md` regenerated
 - promoted acceptance probe; fixture
-  `decompiler/crates/unlace-analysis/tests/fixtures/calleeprotostack_pe_i386.exe` + its generator
+  `crates/unlace-analysis/tests/fixtures/calleeprotostack_pe_i386.exe` + its generator
 
 **`parity gates` is GREEN in CI on this branch** (run 34267248765): `make test`,
 `make test-stages`, `make check-spec`, `make test-cli`, `unlace catalog --check` all pass. All 6

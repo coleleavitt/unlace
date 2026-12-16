@@ -105,7 +105,7 @@ therefore untouched.
 
 ## 5. Fixture
 
-`decompiler/crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32` (437
+`crates/unlace-analysis/tests/fixtures/cortexm_tailcall_le32` (437
 bytes) plus its generator `cortexm_tailcall_le32.py` and a fixtures-README row.
 Hand-assembled because no cross toolchain on this host emits a bare-metal STM32
 link layout. Its vector table is deliberately the *shipped*-signature shape, so

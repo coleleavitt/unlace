@@ -338,7 +338,7 @@ TIMEOUT = 600
 
 
 def decompile(unlace: str, binary: Path, extra: list[str]) -> bytes:
-    cmd = [unlace, "decompile-all", str(binary), "--json", *extra]
+    cmd = [unlace, "decomp_all", str(binary), "--json", *extra]
     out = subprocess.run(cmd, capture_output=True, timeout=TIMEOUT)
     if out.returncode != 0:
         raise RuntimeError(f"{' '.join(cmd)} exited {out.returncode}:\n{out.stderr.decode(errors='replace')[-2000:]}")

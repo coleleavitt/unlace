@@ -97,7 +97,7 @@ fn decompile(image: &[u8], end: usize) -> String {
             .unwrap_or_else(|| env!("CARGO_BIN_EXE_unlace").into()),
     );
     command
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&binary)
         .args([
             "--addr",

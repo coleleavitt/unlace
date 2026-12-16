@@ -192,7 +192,7 @@ export UNLACE_SPECS="$WT/specs"
 export SLEIGHHOME="$WT/specs"
 export UNLACE_PIPELINE_ANGR_PYTHON="${UNLACE_PIPELINE_ANGR_PYTHON:-$HOME/.virtualenvs/decbench/bin/python}"
 
-# docs/agents.md's worktree hygiene, enforced here rather than left to the prompt -- the
+# docs/dev-setup.md's worktree hygiene, enforced here rather than left to the prompt -- the
 # prompt did not carry it, and both failures below have actually happened on this machine.
 #
 # 1. The default debug profile costs 20-30 GB per worktree and has filled the disk mid-run,

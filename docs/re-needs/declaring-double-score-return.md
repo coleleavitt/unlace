@@ -14,7 +14,7 @@ rounds: [5, 12]
 first_seen_round: 5
 attempts: 1
 covered_by_option: calleeretpreserves
-touches: [crates/unlace-decomp/src/p4_calls]
+touches: [crates/unlace-bandb-base/src/p4_calls, crates/unlace-bandb-core/src/p4_calls, crates/unlace-bandb/src/p4_calls, crates/unlace-middle/src/p4_calls]
 scope: small
 regression_of: null
 pr: 599

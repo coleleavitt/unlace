@@ -40,12 +40,7 @@ fn image() -> Vec<u8> {
 fn decompile(options: &[&str]) -> String {
     let path = common::scratch_file("narrow-args", "o");
     std::fs::write(&path, image()).unwrap();
-    let mut args = vec![
-        "decompile-all",
-        path.to_str().unwrap(),
-        "--mode",
-        "aggressive",
-    ];
+    let mut args = vec!["decomp_all", path.to_str().unwrap(), "--mode", "aggressive"];
     for pair in options.chunks(2) {
         args.extend(["--option", pair[0], pair[1]]);
     }

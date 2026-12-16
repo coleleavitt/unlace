@@ -47,7 +47,7 @@ fn a_store_before_a_pointer_load_is_kept_when_the_global_is_stored_again() {
         .collect();
     for (fixture, funcs) in BUILDS {
         let (printed, stderr, code) = common::run_unlace(&[
-            "decompile-all",
+            "decomp_all",
             &common::fixture(fixture),
             "--functions",
             &funcs.join(","),

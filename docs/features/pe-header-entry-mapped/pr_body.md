@@ -6,10 +6,10 @@ header page — a packer stub, a hand-built keygenme — had an entry no surface
 could reach, not even an explicit `--define-function`.
 
 ```
-$ python3 decompiler/crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.py
+$ python3 crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.py
 wrote .../pe_headerentry_i386.exe (1024 bytes)
 
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe \
+$ unlace decompile crates/unlace-analysis/tests/fixtures/pe_headerentry_i386.exe \
       0x400154 --addr --define-function 0x400154=entry
 error: address 0x400154 is not mapped in this input
 $ echo $?

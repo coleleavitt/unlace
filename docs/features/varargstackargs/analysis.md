@@ -108,7 +108,7 @@ stack argument have to stop being in the same section at all.
 
 P4 (calls & prototypes), sub-stage **active-input-trial-scoring**, in
 `ParamListStandard::fillin_map_standard`
-(`decompiler/crates/unlace-decomp/src/p4_calls/fspec.rs`), between
+(`crates/unlace-middle/src/p4_calls/fspec.rs`), between
 `separate_sections` and the `force_no_use` / `force_inactive_chain` loops. Spec
 chapter: `docs/spec/04-calls-and-prototypes.md` 4.2.
 

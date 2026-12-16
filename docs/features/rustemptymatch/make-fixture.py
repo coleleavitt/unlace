@@ -1,6 +1,6 @@
 from pathlib import Path
 import json,subprocess,hashlib
-r=Path('/home/mahaloz/kwt/angr-rust-empty-match');w=Path('/tmp/unlace-rust-empty-match');f=r/'decompiler/crates/unlace-analysis/tests/fixtures';parts=['.text\n'];names=['empty_case','empty_default','empty_shared','empty_loop','loop_break_control']
+r=Path('/home/mahaloz/kwt/angr-rust-empty-match');w=Path('/tmp/unlace-rust-empty-match');f=r/'crates/unlace-analysis/tests/fixtures';parts=['.text\n'];names=['empty_case','empty_default','empty_shared','empty_loop','loop_break_control']
 for name in names[:4]:
  loop=name=='empty_loop';s=f'.globl {name}\n.type {name},@function\n{name}:\n'
  if loop:s+='xor %edx,%edx\ntest %esi,%esi\njle .Lempty_loop_done\n'

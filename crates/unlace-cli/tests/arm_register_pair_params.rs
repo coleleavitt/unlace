@@ -55,7 +55,7 @@ fn decompile(stem: &str, options: &[&str]) -> String {
     let path = common::scratch_file(stem, "o");
     std::fs::write(&path, image()).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_unlace"))
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(&path)
         .args(options)
         .output()

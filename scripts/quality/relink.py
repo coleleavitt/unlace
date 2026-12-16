@@ -138,7 +138,7 @@ def relink_unit(doc, unit, compiler, opt, unlace, sleighpath, work, timeout=60, 
     funcs = sorted(names)
     proj = work / "proj"
     shutil.rmtree(proj, ignore_errors=True)
-    rc, out, err = _run([unlace, "decompile-all", str(img), "--functions",
+    rc, out, err = _run([unlace, "decomp_all", str(img), "--functions",
                          ",".join(funcs + ["main"]), "--sleighpath", sleighpath], timeout=decomp_timeout)
     proj.mkdir(parents=True, exist_ok=True)
     c_file = proj / "img.c"

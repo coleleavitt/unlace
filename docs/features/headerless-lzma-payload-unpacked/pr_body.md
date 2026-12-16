@@ -7,7 +7,7 @@ unlace where the stream is. Clobber the `UPX!` magic in the vendored witness and
 whole command is a wall:
 
 ```console
-$ python3 -c "b=bytearray(open('decompiler/crates/unlace-analysis/tests/fixtures/upx_packed_lzma_x86_64','rb').read()); b[0x3194:0x3198]=b'\0'*4; open('/tmp/stripped','wb').write(bytes(b))"
+$ python3 -c "b=bytearray(open('crates/unlace-analysis/tests/fixtures/upx_packed_lzma_x86_64','rb').read()); b[0x3194:0x3198]=b'\0'*4; open('/tmp/stripped','wb').write(bytes(b))"
 $ unlace unpack /tmp/stripped
 error: /tmp/stripped: no UPX PackHeader found
 note: unlace unpack handles UPX-packed executables; this file is not one

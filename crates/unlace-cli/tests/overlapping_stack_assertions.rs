@@ -62,7 +62,7 @@ API unsigned run_span(const unsigned char *input,unsigned n) {
     let build_command = |assertions: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_unlace"));
         command
-            .arg("decompile-all")
+            .arg("decomp_all")
             .arg(&binary)
             .args([
                 "--addr",

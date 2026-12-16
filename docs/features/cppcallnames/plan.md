@@ -7,10 +7,10 @@ plus the numbers behind it.
 
 | file | change |
 |---|---|
-| `decompiler/crates/console/src/engine.rs` | discovered-entry commit arm: the idempotence probe resolves **across scopes** (`find_function_across_scopes`) instead of global-only, so no generic placeholder is installed over a namespaced C++ funcsym; scope creation moves inside the branch |
-| `decompiler/crates/console/src/ifacedecomp.rs` | `IfcAddrrangeLoad`: with no explicit name token, prefer the qualified `function_display_name_across_scopes(offset)`; `name_function` stays the fallback for an unknown address |
-| `decompiler/crates/console/tests/verify_cppcallnames.rs` | **new** — 3 tests: the call-site render, the `load addr` header, and the control that discovery still names its genuinely-unknown finds `sub_<addr>` |
-| `decompiler/crates/console/tests/verify_multiformat_dwarf.rs` | baseline arm switched from "`load addr` with the pass on" to `option dwarf off` — the existing test was pinning the `--addr` bug (see Decision 5) |
+| `crates/unlace-console/src/engine.rs` | discovered-entry commit arm: the idempotence probe resolves **across scopes** (`find_function_across_scopes`) instead of global-only, so no generic placeholder is installed over a namespaced C++ funcsym; scope creation moves inside the branch |
+| `crates/unlace-console/src/ifacedecomp.rs` | `IfcAddrrangeLoad`: with no explicit name token, prefer the qualified `function_display_name_across_scopes(offset)`; `name_function` stays the fallback for an unknown address |
+| `crates/unlace-console/tests/verify_cppcallnames.rs` | **new** — 3 tests: the call-site render, the `load addr` header, and the control that discovery still names its genuinely-unknown finds `sub_<addr>` |
+| `crates/unlace-console/tests/verify_multiformat_dwarf.rs` | baseline arm switched from "`load addr` with the pass on" to `option dwarf off` — the existing test was pinning the `--addr` bug (see Decision 5) |
 | `docs/spec/00-overview.md` | 0.1 (the gated-commit idempotence contract is cross-scope) and 0.2 (`unlace decompile`'s two selection forms name identically) |
 | `docs/history.md` | DIV-59 row |
 | `docs/features/cppcallnames/` | this bundle |
@@ -61,7 +61,7 @@ Not a preference — a structural fact, verified before choosing. Every file in
 `tests/datatests/` and `tests/stages/` is an XML `<binaryimage>` document, and that
 bootstrap never produces an `AnalysisOutput`, so `commit_analysis_output` is a no-op
 there and the primary defect is **unreachable** from either corpus. The gate is
-`decompiler/crates/console/tests/verify_cppcallnames.rs`, which drives the real
+`crates/unlace-console/tests/verify_cppcallnames.rs`, which drives the real
 engine over the already-vendored `cpp_noreturn_x86_64` with the discovery passes
 enabled in the live-CLI order (`option` before `read symbols`) — the exact
 configuration `--mode aggressive` produces.
@@ -121,7 +121,7 @@ signature change anywhere.
 ### Repo fixture, before vs after
 
 ```
-$ unlace decompile decompiler/crates/unlace-analysis/tests/fixtures/cpp_noreturn_x86_64 fail
+$ unlace decompile crates/unlace-analysis/tests/fixtures/cpp_noreturn_x86_64 fail
 - void fail(void) {  sub_401070();      // no-return }
 + void fail(void) {  std::terminate();  // no-return }
 

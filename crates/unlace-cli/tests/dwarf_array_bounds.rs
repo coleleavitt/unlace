@@ -100,7 +100,7 @@ end subroutine
             .arg(&library),
     );
     let (printed, stderr, rc) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         library.to_str().unwrap(),
         "--functions",
         "fill_grid,fill_cube",

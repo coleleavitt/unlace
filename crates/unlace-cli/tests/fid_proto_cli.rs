@@ -37,7 +37,7 @@ fn build(object: &Path, out: &Path, extra: &[&str]) -> String {
 
 fn decompile(db: &Path, extra: &[&str]) -> String {
     let result = unlace()
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(common::repo_root().join("tests/fixtures/fid/protos/prog"))
         .args(["--option", "fid", "on"])
         .args(extra)
@@ -166,7 +166,7 @@ fn build_all(objects: &[&str], out: &Path) -> String {
 /// `decompile-all` of the stripped layouts `prog` against `db`: (stdout, stderr).
 fn decompile_layouts(db: &Path) -> (String, String) {
     let result = unlace()
-        .arg("decompile-all")
+        .arg("decomp_all")
         .arg(layouts().join("prog"))
         .args(["--option", "fid", "on"])
         .env("unlace_fid_db", db)

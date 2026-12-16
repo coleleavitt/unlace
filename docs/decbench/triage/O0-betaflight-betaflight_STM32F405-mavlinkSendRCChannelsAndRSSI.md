@@ -205,7 +205,7 @@ spirit (`cond_terminal_cbranch` descends a `BlockType::Condition` tree to its te
 `CBRANCH`) — it just never learned about `Ls`.
 
 Owning phase: **P8** (structured AST & goto quality), module
-`decompiler/crates/unlace-decomp/src/p8_structure/iteregion.rs`.
+`crates/unlace-structure/src/p8_structure/iteregion.rs`.
 
 **Instrumentation gap found on the way**: unlace cannot dump its own P8 structured tree —
 `print tree block`, `print C xml` and `structure blocks` are all

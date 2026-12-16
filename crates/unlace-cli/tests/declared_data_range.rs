@@ -56,7 +56,7 @@ fn check_table(assembly: &str) {
     );
     let specs = common::repo_root().join("specs");
     let (code, stderr, status) = common::run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         image.to_str().unwrap(),
         "--functions",
         "sample",

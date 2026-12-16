@@ -1,7 +1,7 @@
 {
   "opportunity": "user-report::fast-project-missing-bodies",
   "test_name": "ghdec-fast-funcdisc",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/pdb_prog.exe",
+  "binary": "crates/unlace-analysis/tests/fixtures/pdb_prog.exe",
   "selector": "sub_140001000",
   "func_addr": null,
   "angr_version": null,

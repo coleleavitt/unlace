@@ -1,7 +1,7 @@
 {
   "need_id": "void-cookie-check-prototype",
   "opportunity": "void-cookie-check-prototype",
-  "binary": "decompiler/crates/unlace-analysis/tests/fixtures/pe_void_cookie_multi_exit_x86_64.exe",
+  "binary": "crates/unlace-analysis/tests/fixtures/pe_void_cookie_multi_exit_x86_64.exe",
   "binary_sha256": "16512154b0c419b2e4b064dbabd4932251ec5e0e11e14302d86821dca1ade1f0",
   "selector": "sub_1400012f0",
   "func_addr": "0x1400012f0",
@@ -25,7 +25,7 @@
     "unit": "unlace_msvcstackguard nested multi-phi positive plus seedless/unknown/conflicting negatives; exact_cookie_literal_return_rewrite positive, same-name marked/unmarked occurrence isolation, full-statement refusals, and resolved provenance assertions",
     "promoted_probe": "tests/cli/void-cookie-check-prototype.json",
     "ablation_probe": "tests/cli/void-cookie-check-prototype-option-off.json",
-    "fixture": "decompiler/crates/unlace-analysis/tests/fixtures/pe_void_cookie_multi_exit_x86_64.exe"
+    "fixture": "crates/unlace-analysis/tests/fixtures/pe_void_cookie_multi_exit_x86_64.exe"
   },
   "gates": {
     "make test": "675/675 PARITY OK",

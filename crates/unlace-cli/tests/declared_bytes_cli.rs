@@ -191,7 +191,7 @@ fn every_surface_that_takes_the_flag_warns_once() {
     assert_eq!(warnings(&stderr), 1, "{stderr}");
     assert_eq!(json(&stdout)["notes"].as_array().map(Vec::len), Some(1));
 
-    let (stdout, stderr, code) = run(&["decompile-all", &bin, "--json", "--jobs", "2"]);
+    let (stdout, stderr, code) = run(&["decomp_all", &bin, "--json", "--jobs", "2"]);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(
         warnings(&stderr),

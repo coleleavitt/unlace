@@ -223,6 +223,11 @@ pub const DECOMP_DBG_SUBCOMMAND: &str = "decomp_dbg";
 /// The hidden subcommand that makes `unlace` the SLEIGH compiler.
 pub const SLACOMP_SUBCOMMAND: &str = "slacomp";
 
+/// The hidden subcommand that runs the batch decompile engine. The public way to
+/// decompile every function is `unlace project analyze`, which stores the results
+/// in the project file; this entry exists for the `--jobs` workers and the tests.
+pub const DECOMPILE_ENGINE_SUBCOMMAND: &str = "decomp_all";
+
 /// `env_var`'s binary when it is set, otherwise this `unlace` running `subcommand`.
 fn builtin(env_var: &str, subcommand: &'static str) -> Result<Program, String> {
     builtin_at(env_path(env_var), env_var, subcommand)

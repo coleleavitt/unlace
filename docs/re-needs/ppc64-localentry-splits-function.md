@@ -14,7 +14,7 @@ rounds: [2]
 first_seen_round: 2
 attempts: 1
 covered_by_option: ppclocalentry
-touches: [crates/unlace-analysis/src, crates/unlace-decomp/src/p2_lift/funcboundflow.rs]
+touches: [crates/unlace-analysis/src, crates/unlace-lift/src/p2_lift/funcboundflow.rs]
 scope: small
 regression_of: null
 pr: "390"

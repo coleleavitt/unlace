@@ -17,14 +17,14 @@
   "div": null,
   "scope": "small",
   "files": [
-    "decompiler/crates/unlace-analysis/src/loader/elf_dynseg.rs",
-    "decompiler/crates/unlace-analysis/src/loader/elf_dynseg/tests.rs",
-    "decompiler/crates/unlace-analysis/src/loader/elf_plt.rs",
-    "decompiler/crates/unlace-analysis/src/loader/mod.rs",
-    "decompiler/crates/unlace-analysis/src/loader/format/elf.rs",
-    "decompiler/crates/unlace-analysis/src/analyzers/entry/armlibcmain.rs",
-    "decompiler/crates/unlace-analysis/tests/fixtures/dynseg_plt_x86_64",
-    "decompiler/crates/unlace-analysis/tests/fixtures/dynseg_plt_x86_64.py",
+    "crates/unlace-analysis/src/loader/elf_dynseg.rs",
+    "crates/unlace-analysis/src/loader/elf_dynseg/tests.rs",
+    "crates/unlace-analysis/src/loader/elf_plt.rs",
+    "crates/unlace-analysis/src/loader/mod.rs",
+    "crates/unlace-analysis/src/loader/format/elf.rs",
+    "crates/unlace-analysis/src/analyzers/entry/armlibcmain.rs",
+    "crates/unlace-analysis/tests/fixtures/dynseg_plt_x86_64",
+    "crates/unlace-analysis/tests/fixtures/dynseg_plt_x86_64.py",
     "tests/cli/sectionless-elf-import-relocations.json",
     "docs/spec/01-program-prep.md",
     "docs/re-needs/sectionless-elf-import-relocations.md"
@@ -55,7 +55,7 @@
     "witness_before": "void sub_10c0(void) { (*dat_7f98)(); // jump-as-call }",
     "witness_after": "int puts(char *a0) { int v1; v1 = (*dat_7f98)(); return v1; }",
     "witness_names_recovered": 9,
-    "acceptance_retargeted_to": "decompiler/crates/unlace-analysis/tests/fixtures/dynseg_plt_x86_64",
+    "acceptance_retargeted_to": "crates/unlace-analysis/tests/fixtures/dynseg_plt_x86_64",
     "retarget_reason": "the acceptance's target is a dataset binary, which `verify --promote` refuses because CI has no dataset; the promoted probe is the same command shape against the vendored reduction"
   },
   "sweep": {

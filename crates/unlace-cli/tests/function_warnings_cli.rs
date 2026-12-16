@@ -109,7 +109,7 @@ fn a_bad_instruction_is_a_warning_of_a_record_that_did_not_fail() {
     );
     assert_eq!(placed(record), bad.as_array().unwrap().clone());
 
-    let mut all = vec!["decompile-all", image];
+    let mut all = vec!["decomp_all", image];
     all.extend(RAW);
     all.extend([
         "--entry", "0x10000", "--entry", "0x10004", "--entry", "0x1000c",
@@ -366,7 +366,7 @@ fn a_function_s_original_name_comment_is_not_a_warning() {
 fn both_warning_styles_report_the_same_warnings() {
     let pe = common::fixture("explicit_branch_assertion_pe_i386.exe");
     let mut args = vec![
-        "decompile-all",
+        "decomp_all",
         &pe,
         "--json",
         "--omit",
@@ -445,7 +445,7 @@ fn both_warning_styles_report_the_same_warnings() {
 fn a_line_width_leaves_json_records_on_their_lines() {
     let pe = common::fixture("explicit_branch_assertion_pe_i386.exe");
     let args = [
-        "decompile-all",
+        "decomp_all",
         &pe,
         "--json",
         "--addr",

@@ -195,7 +195,7 @@ fn jobs_decode_lanes_agree_with_serial_on_decompile_all() {
     let bin = fauxware();
     let sp = specs();
     let base: Vec<&str> = [
-        "decompile-all",
+        "decomp_all",
         bin.as_str(),
         "--json",
         "--max-fn-seconds",
@@ -322,7 +322,7 @@ fn functions_takes_jobs_with_a_raw_image() {
     // The pool surface keeps the refusal: there a raw image really is a policy
     // the workers cannot carry.
     let (_, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         &bin,
         "--json",
         "--sleighpath",

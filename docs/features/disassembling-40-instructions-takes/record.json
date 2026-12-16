@@ -77,11 +77,11 @@
   "acceptance": "scripts.repipe.verify --need disassembling-40-instructions-takes --json -- PASS on the rebased tree (wall_ms median 1873.9 < 10000; 1 closed, 0 regressed)",
   "tests": [
     "tests/cli/disassembling-40-instructions-takes.json (repointed to the in-repo ssh-sk-helper fixture, min of 5 < 600 ms -- 833 ms on base; CI has no dataset)",
-    "decompiler/crates/unlace-cli/tests/disassemble_cli.rs::a_name_only_the_discovery_walk_invents_still_resolves",
-    "decompiler/crates/unlace-cli/tests/disassemble_cli.rs::a_bounded_listing_agrees_with_the_walk_it_skipped",
-    "decompiler/crates/unlace-cli/src/disassemble.rs::tests::a_window_is_the_callers_when_count_bytes_or_a_range_bounds_it",
-    "decompiler/crates/unlace-cli/src/disassemble.rs::tests::the_windowed_load_turns_the_discovery_walk_off_unless_the_caller_named_it",
-    "decompiler/crates/unlace-cli/src/disassemble.rs::tests::the_windowed_answer_stands_only_when_the_walk_could_not_have_changed_it"
+    "crates/unlace-cli/tests/disassemble_cli.rs::a_name_only_the_discovery_walk_invents_still_resolves",
+    "crates/unlace-cli/tests/disassemble_cli.rs::a_bounded_listing_agrees_with_the_walk_it_skipped",
+    "crates/unlace-cli/src/disassemble.rs::tests::a_window_is_the_callers_when_count_bytes_or_a_range_bounds_it",
+    "crates/unlace-cli/src/disassemble.rs::tests::the_windowed_load_turns_the_discovery_walk_off_unless_the_caller_named_it",
+    "crates/unlace-cli/src/disassemble.rs::tests::the_windowed_answer_stands_only_when_the_walk_could_not_have_changed_it"
   ],
   "sweep": "3,838 `unlace disassemble` / `unlace read` invocations over 139 in-repo binaries (ELF/PE/Mach-O/COFF, x86-64/i386/ARM/AArch64/Thumb/MIPS/PPC/RISC-V/SPARC, executables, shared objects and relocatable objects), base vs new, comparing stdout, stderr and exit code. Targets per binary: `main` bounded and unbounded, and for five entries each (first, a generated `sub_*`, a symbol-named one, the last) the address form bounded by --count/--bytes/range/unbounded, the address+1 mid-function form, the `--as data` form, `unlace read`, and the name form. Result: 0 stdout differences, 0 exit-code differences, 0 stderr differences.",
   "no_div_row": "No DIV row: the registry records why a unlace DEFAULT differs from upstream, and this changes no default and no output -- `unlace disassemble` has no upstream counterpart at all, and the DIV-15/DIV-20/DIV-68 driver bundles are untouched for every surface. The behaviour is described in docs/spec/00-overview.md and docs/cli.md instead. (`counter:div` was also held by a live builder this round.)",

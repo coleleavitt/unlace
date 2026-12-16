@@ -10,7 +10,7 @@ pool. The whole change is the ~45-line tail of one `apply_op`.
 ## The change
 
 Complete the port of
-`decompiler/crates/unlace-decomp/src/p3_dataflow/ruleaction_6.rs
+`crates/unlace-bandb/src/p3_dataflow/ruleaction_6.rs
 (RuleSubRight::apply_op)` from upstream `ruleaction.cc:7291-7340`
 (`GHIDRA_REV=cef869af`), faithfully and completely — including every guard
 upstream applies, because each one exists to protect a rendering unlace already

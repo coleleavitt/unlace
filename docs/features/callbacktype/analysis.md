@@ -69,7 +69,7 @@ the value: a handler registered and then called through a phi that may also hold
 function, or whose register is also written into a global the body never reads back, is the
 same second use one carrier further on. None of these shapes occurs anywhere in the 444-slice
 corpus — all are pinned by `tests/cli` probes over
-`decompiler/crates/unlace-analysis/tests/fixtures/callbacktype_refused_x86_64`.
+`crates/unlace-analysis/tests/fixtures/callbacktype_refused_x86_64`.
 
 Two names are deliberately out of the table. `__cxa_atexit` is how glibc's `<stdlib.h>`
 compiles `atexit(f)` — `f` is cast from `void (*)(void)` — so its declared

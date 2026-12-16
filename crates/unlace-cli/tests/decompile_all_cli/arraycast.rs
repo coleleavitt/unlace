@@ -42,7 +42,7 @@ fn no_cast_names_an_array_type() {
         String::from_utf8_lossy(&built.stderr)
     );
     let (stdout, stderr, ok) = run_unlace(&[
-        "decompile-all",
+        "decomp_all",
         exe.to_str().unwrap(),
         "--sleighpath",
         &specs(),

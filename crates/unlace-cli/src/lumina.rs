@@ -61,7 +61,7 @@ fn usage() {
          hash computes the keys offline. pull asks a server for them and reports names, prototypes and\n\
          comments; --define-out writes the names as a --define-function file (only for functions the\n\
          binary leaves unnamed, unless --rename-named) and --assert-out the prototypes as --assert\n\
-         'prototype NAME DECL' lines; pass those files to decompile/decompile-all to apply them, or\n\
+         'prototype NAME DECL' lines; pass those files to decompile/project analyze to apply them, or\n\
          --project FILE stores the same directives in an 'unlace project' file bound to the binary.\n\
          push sends the binary's named functions; serve runs a server over a sqlite database (open to\n\
          anyone until --add-user provisions a login; then every client must log in).\n\

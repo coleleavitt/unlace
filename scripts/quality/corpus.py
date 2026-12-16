@@ -368,7 +368,22 @@ def build_cell(cell: Cell, manifest: dict, out: Path, clang_ast: bool, sysroot: 
             "path": str(binary), "stripped": str(stripped), "gt": str(gt_path), "mode": mode,
             "sha256": _sha256(stripped), "functions": len(doc["functions"]),
         })
+    if not record["binaries"]:
+        record["skipped"] = "strip failed"
     return record
+
+
+def merge_cells(previous: list[dict], results: list[dict]) -> list[dict]:
+    """The index's cells after a build: each rebuilt cell replaces its old record, except that
+    a retry that was skipped keeps the cell's earlier successful build."""
+    key = lambda r: (r["unit"], r["compiler"], r["opt"], r["arch"])
+    cells = {key(r): r for r in previous}
+    for r in results:
+        old = cells.get(key(r))
+        if r.get("skipped") and old is not None and not old.get("skipped"):
+            continue
+        cells[key(r)] = r
+    return sorted(cells.values(), key=key)
 
 
 def build(manifest_path: Path, out: Path, names=None, compilers=None, opts=None, arches=None,
@@ -383,13 +398,10 @@ def build(manifest_path: Path, out: Path, names=None, compilers=None, opts=None,
         results = list(pool.map(lambda c: build_cell(c, manifest, out, clang_ast, sysroot), todo))
     index_path = out / "corpus.json"
     previous = json.loads(index_path.read_text()) if index_path.exists() else {"cells": []}
-    fresh = {(r["unit"], r["compiler"], r["opt"], r["arch"]) for r in results}
-    kept = [r for r in previous.get("cells", [])
-            if (r["unit"], r["compiler"], r["opt"], r["arch"]) not in fresh]
     index = {"schema": 1, "manifest": str(Path(manifest_path).resolve()),
              "built_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "seconds": round(time.time() - started, 1),
-             "cells": sorted(kept + results, key=lambda r: (r["unit"], r["compiler"], r["opt"], r["arch"]))}
+             "cells": merge_cells(previous.get("cells", []), results)}
     index_path.write_text(json.dumps(index, indent=1))
     return {**index, "cells": results}
 

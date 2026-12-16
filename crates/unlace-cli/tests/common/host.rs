@@ -16,7 +16,7 @@ pub fn has(what: &str, command: &mut Command) -> bool {
         Err(error) => error.to_string(),
     };
     assert!(
-        std::env::var_os("CI").is_none(),
+        !std::env::var("CI").is_ok_and(|v| v == "true" || v == "1"),
         "CI must provide {what}: {command:?}: {reason}"
     );
     eprintln!("skipped: this host lacks {what} ({reason})");

@@ -8,6 +8,9 @@
 #   long pop_long(va_list *ap) { return va_arg(*ap, long); }
 #   int pop_int(va_list *ap) { return va_arg(*ap, int); }
 #   double pop_dbl(va_list *ap) { return va_arg(*ap, double); }
+#
+# The bytes also hold an unnamed fourth function at 0x1000a0 (it returns the
+# sum of two va_arg(*ap, long) reads); the script does not decompile it.
 
 [image]
 arch = 'x86:LE:64:default:gcc'

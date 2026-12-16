@@ -6,9 +6,12 @@
 //! bind, advance. The slot itself holds zero (or an addend) in the file, so a
 //! reader that wants to know what `__objc_classrefs[3]` refers to has to replay
 //! the program — the twin of the chained resolver's imports table
-//! ([`super::chained`]). Only the names are wanted: ordinals, addends, weak
-//! and lazy binds are decoded far enough to stay in step and otherwise ignored.
-//! The run-time address of a bind is unknown statically, so nothing is written.
+//! ([`super::chained`]). Names and addends are kept: [`resolve_dyld_info_bind_slots`]
+//! returns each slot's addend and [`resolve_dyld_info_binds`] drops it. Ordinals
+//! are decoded far enough to stay in step and otherwise ignored, and only pointer
+//! binds are recorded: a text bind (`BIND_TYPE_TEXT_*`, i386) patches an
+//! instruction operand, not a pointer slot. The run-time address of a bind is
+//! unknown statically, so nothing is written.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -32,6 +35,7 @@ const BIND_OPCODE_DO_BIND_ADD_ADDR_ULEB: u8 = 0xA0;
 const BIND_OPCODE_DO_BIND_ADD_ADDR_IMM_SCALED: u8 = 0xB0;
 const BIND_OPCODE_DO_BIND_ULEB_TIMES_SKIPPING_ULEB: u8 = 0xC0;
 const BIND_OPCODE_THREADED: u8 = 0xD0;
+const BIND_TYPE_POINTER: u8 = 1;
 
 /// The most bind operations one image is followed for, across its programs:
 /// a real image binds some tens of thousands of slots; a program that repeats
@@ -121,15 +125,17 @@ fn replay(
     let mut addr: Option<u64> = None;
     let mut symbol: Rc<str> = Rc::from("");
     let mut addend = 0i64;
+    let mut pointer = true;
     let bind = |addr: &mut Option<u64>,
                 symbol: &Rc<str>,
                 addend: i64,
+                pointer: bool,
                 out: &mut HashMap<u64, (Rc<str>, i64)>,
                 left: &mut usize|
      -> Option<()> {
         *left = left.checked_sub(1)?;
         if let Some(a) = *addr {
-            if !symbol.is_empty() {
+            if pointer && !symbol.is_empty() {
                 out.insert(a, (Rc::clone(symbol), addend));
             }
             *addr = Some(a.wrapping_add(ptr_size));
@@ -141,9 +147,8 @@ fn replay(
         let imm = byte & IMMEDIATE_MASK;
         match byte & OPCODE_MASK {
             BIND_OPCODE_DONE => {}
-            BIND_OPCODE_SET_DYLIB_ORDINAL_IMM
-            | BIND_OPCODE_SET_DYLIB_SPECIAL_IMM
-            | BIND_OPCODE_SET_TYPE_IMM => {}
+            BIND_OPCODE_SET_DYLIB_ORDINAL_IMM | BIND_OPCODE_SET_DYLIB_SPECIAL_IMM => {}
+            BIND_OPCODE_SET_TYPE_IMM => pointer = imm == BIND_TYPE_POINTER,
             BIND_OPCODE_SET_DYLIB_ORDINAL_ULEB => {
                 uleb(program, &mut p)?;
             }
@@ -164,21 +169,21 @@ fn replay(
                 let delta = uleb(program, &mut p)?;
                 addr = addr.map(|a| a.wrapping_add(delta));
             }
-            BIND_OPCODE_DO_BIND => bind(&mut addr, &symbol, addend, out, left)?,
+            BIND_OPCODE_DO_BIND => bind(&mut addr, &symbol, addend, pointer, out, left)?,
             BIND_OPCODE_DO_BIND_ADD_ADDR_ULEB => {
-                bind(&mut addr, &symbol, addend, out, left)?;
+                bind(&mut addr, &symbol, addend, pointer, out, left)?;
                 let delta = uleb(program, &mut p)?;
                 addr = addr.map(|a| a.wrapping_add(delta));
             }
             BIND_OPCODE_DO_BIND_ADD_ADDR_IMM_SCALED => {
-                bind(&mut addr, &symbol, addend, out, left)?;
+                bind(&mut addr, &symbol, addend, pointer, out, left)?;
                 addr = addr.map(|a| a.wrapping_add(imm as u64 * ptr_size));
             }
             BIND_OPCODE_DO_BIND_ULEB_TIMES_SKIPPING_ULEB => {
                 let count = uleb(program, &mut p)?;
                 let skip = uleb(program, &mut p)?;
                 for _ in 0..count {
-                    bind(&mut addr, &symbol, addend, out, left)?;
+                    bind(&mut addr, &symbol, addend, pointer, out, left)?;
                     addr = addr.map(|a| a.wrapping_add(skip));
                 }
             }

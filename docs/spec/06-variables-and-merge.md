@@ -4739,7 +4739,7 @@ Option `straightenpairs` (default **off**, issue #1170). The stack-layout merge
 (`crates/unlace-middle/src/p6_variables/varmap.rs`, `ScopeLocal::restructure`)
 keeps one `RangeHint` per stack word. With the option on, two adjacent 4-byte
 hints at `sstart` and `sstart + 4`, with `sstart` on an 8-byte boundary, both
-fixed, unlocked, and of unknown or integer metatype, join into one 8-byte hint
+fixed, unlocked, and of unknown or (signed or unsigned) integer metatype, join into one 8-byte hint
 of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
 `join`). The join runs only in the non-overlapping branch, before
 `attempt_join`.

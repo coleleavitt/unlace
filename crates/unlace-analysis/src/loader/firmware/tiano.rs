@@ -38,6 +38,8 @@ struct Sd<'a> {
     block_size: u16,
     comp_size: u32,
     orig_size: usize,
+    /// Bits shifted out of `bit_buf`, the initial 32-bit fill included.
+    consumed: u64,
     bad: bool,
     pbit: u16,
     left: Vec<u16>,
@@ -50,6 +52,7 @@ struct Sd<'a> {
 
 impl Sd<'_> {
     fn fill_buf(&mut self, mut n: u16) {
+        self.consumed += u64::from(n);
         self.bit_buf = ((u64::from(self.bit_buf)) << n) as u32;
         while n > self.bit_count {
             n -= self.bit_count;
@@ -222,6 +225,9 @@ impl Sd<'_> {
         let number = self.get_bits(nbit) as usize;
         if number == 0 {
             let c = self.get_bits(nbit) as u16;
+            if c as usize >= nn {
+                return false;
+            }
             self.pt_table = [c; 256];
             self.pt_len[..nn].fill(0);
             return true;
@@ -260,6 +266,10 @@ impl Sd<'_> {
         let number = self.get_bits(CBIT) as usize;
         if number == 0 {
             let c = self.get_bits(CBIT) as u16;
+            if c as usize >= NC {
+                self.bad = true;
+                return;
+            }
             self.c_len = [0; NC];
             self.c_table.fill(c);
             return;
@@ -394,6 +404,7 @@ pub fn decompress(data: &[u8], variant: Variant) -> Result<Vec<u8>, String> {
         block_size: 0,
         comp_size: comp,
         orig_size: orig as usize,
+        consumed: 0,
         bad: false,
         pbit: if variant == Variant::Efi { 4 } else { MAXPBIT },
         left: vec![0; 2 * NC - 1],
@@ -410,6 +421,12 @@ pub fn decompress(data: &[u8], variant: Variant) -> Result<Vec<u8>, String> {
     sd.decode();
     if sd.bad || sd.dst.len() != sd.orig_size {
         return Err(format!("{variant:?} stream is corrupt"));
+    }
+    // The stream ran past its compressed size into zero fill.
+    if sd.consumed - u64::from(BITBUFSIZ) > u64::from(comp) * 8 {
+        return Err(format!(
+            "{variant:?} stream needs more than its {comp} compressed bytes"
+        ));
     }
     Ok(sd.dst)
 }

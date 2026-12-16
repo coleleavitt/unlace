@@ -23,6 +23,7 @@ fn address_operands_are_masked() {
     assert_eq!(calcrel_mask(&m, &[], false, false), value_bits());
     assert_eq!(calcrel_mask(&m, &[], true, false), value_bits());
     assert_eq!(calcrel_mask(&m, &[], true, true), vec![0; 5]);
+    assert_eq!(calcrel_mask(&m, &[], false, true), value_bits());
 }
 
 #[test]
@@ -107,4 +108,7 @@ fn placeholder_names_are_not_real() {
     assert!(!is_real_name("sub_401000"));
     assert!(!is_real_name("FUN_00401000"));
     assert!(!is_real_name(""));
+    assert!(is_real_name("sub_parse_header"));
+    assert!(is_real_name("FUN_helper"));
+    assert!(is_real_name("sub_"));
 }

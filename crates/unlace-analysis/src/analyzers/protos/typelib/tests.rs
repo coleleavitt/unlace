@@ -1,4 +1,4 @@
-use super::{any_target, target, til_slots};
+use super::{any_target, dynamic_c_library, target, til_slots};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -19,6 +19,26 @@ fn only_an_x86_64_elf_naming_its_c_library_is_a_target() {
     let file = object::File::parse(&*mips).unwrap();
     assert_eq!(target(&file, &mips), None);
     assert_eq!(any_target(&file), "elf mips");
+}
+
+/// The same images with the section table stripped (`e_shoff`, `e_shnum` and
+/// `e_shstrndx` zeroed) name their C library through the program headers.
+#[test]
+fn a_dynamic_image_without_sections_is_a_target_by_its_dynamic_segment() {
+    for (name, glibc) in [
+        ("libctypes_glibc_x86_64", true),
+        ("typelib_musl_x86_64", false),
+    ] {
+        let mut bytes = fixture(name);
+        bytes[0x28..0x30].fill(0);
+        bytes[0x3c..0x40].fill(0);
+        let file = object::File::parse(&*bytes).unwrap();
+        assert_eq!(
+            target(&file, &bytes),
+            Some(("linux x86_64", glibc)),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -89,4 +109,20 @@ fn a_pe_is_named_for_the_built_in_windows_library() {
         assert_eq!(any_target(&file), expected, "{name}");
         assert_eq!(crate::uefi::pe_subsystem(&pe), Some(subsystem), "{name}");
     }
+}
+
+#[test]
+fn glibcs_loader_names_glibc_when_no_library_does() {
+    let glibc_loader: &[u8] = b"/lib64/ld-linux-x86-64.so.2";
+    let musl_loader: &[u8] = b"/lib/ld-musl-x86_64.so.1";
+    assert_eq!(
+        dynamic_c_library(&[b"libfoo.so"], Some(glibc_loader)),
+        Some(true)
+    );
+    assert_eq!(
+        dynamic_c_library(&[b"libfoo.so"], Some(musl_loader)),
+        Some(false)
+    );
+    assert_eq!(dynamic_c_library(&[b"libc.so.6"], None), Some(true));
+    assert_eq!(dynamic_c_library(&[b"libfoo.so"], None), None);
 }

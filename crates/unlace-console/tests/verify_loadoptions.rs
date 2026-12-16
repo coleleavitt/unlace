@@ -399,6 +399,22 @@ fn an_explicit_program_ignores_a_later_environment_change() {
     );
 }
 
+/// `callresultuse` is three-valued and reports its own token.
+#[test]
+fn callresultuse_reports_its_live_mode() {
+    use unlace_console::console::unlace_live_value;
+    let _env = ENVIRONMENT.lock().unwrap_or_else(|e| e.into_inner());
+    let mut prog = load(&fauxware(), &LoadOptions::default());
+    let live = |prog: &ConsoleProgram| {
+        unlace_live_value(prog.arch(), "callresultuse").map(|v| v.into_owned())
+    };
+    assert_eq!(live(&prog).as_deref(), Some("off"));
+    prog.arch_mut()
+        .set_unlace_option("callresultuse", "all")
+        .unwrap();
+    assert_eq!(live(&prog).as_deref(), Some("all"));
+}
+
 /// Two loads in one process with different options: the second sees only the
 /// options it was given. The first load changes `goabi` and `sourcelang`; an
 /// explicit load with defaults and an environment load with the variables unset

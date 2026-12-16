@@ -1597,17 +1597,21 @@ fn apply_info(
         Specific::RiscvRvcBranch => riscv_rvc_branch(field, reloc, symbol, place),
         Specific::RiscvRvcJump => riscv_rvc_jump(field, reloc, symbol, place),
         Specific::RiscvAddSub { sub } => {
-            let old = read_integer(field, true) as i128;
+            let old = read_integer(field, little_endian) as i128;
             let delta = symbol as i128 + reloc.addend as i128;
             write_integer(
                 field,
-                true,
+                little_endian,
                 (if sub { old - delta } else { old + delta }) as u64,
             );
             Ok(())
         }
         Specific::RiscvSet => {
-            write_integer(field, true, (symbol as i128 + reloc.addend as i128) as u64);
+            write_integer(
+                field,
+                little_endian,
+                (symbol as i128 + reloc.addend as i128) as u64,
+            );
             Ok(())
         }
         Specific::Riscv6 { sub } => {
@@ -1741,7 +1745,7 @@ fn aarch64_movw(
     }
     let implicit = (((insn >> 5) & 0xffff) as i128) << shift;
     let value = symbol as i128 + explicit_plus_implicit(reloc, implicit);
-    if checked && (value < 0 || (shift < 48 && value >= 1i128 << (shift + 16))) {
+    if checked && (value < 0 || value >= 1i128 << (shift + 16)) {
         return Err(RelocationFailure::OutOfRange);
     }
     insn = (insn & !(0xffff << 5)) | ((((value >> shift) as u32) & 0xffff) << 5);

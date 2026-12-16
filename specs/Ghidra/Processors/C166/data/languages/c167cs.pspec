@@ -42,6 +42,7 @@
     </register_data>
 	
     <default_symbols>
+        <symbol name="RESET_VECTOR" address="ram:0000" entry="true" type="code"/>
         <!-- CAN2 Region -->
         <symbol name="C2CSR" address="ram:0xEE00" size="2"/>
         <symbol name="C2IR" address="ram:0xEE02" size="2"/>

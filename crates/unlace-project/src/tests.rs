@@ -424,3 +424,24 @@ fn cache_clear_reports_the_rows_removed() {
     assert_eq!(p.cache_clear().unwrap(), 2);
     assert_eq!(p.cache_get("a").unwrap(), None);
 }
+
+#[test]
+fn a_query_cannot_leave_a_transaction_open() {
+    let mut p = project();
+    assert!(p.query("BEGIN").is_err());
+    p.set("bytes 0x10 cc").unwrap();
+    assert_eq!(p.directives().unwrap().len(), 1);
+}
+
+#[test]
+fn create_claims_its_path_exclusively() {
+    let dir = std::env::temp_dir().join(format!("unlace-project-create-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("p.unlace");
+    Project::create(&path, &identity(), false).unwrap();
+    let again = Project::create(&path, &identity(), false);
+    assert!(again.err().unwrap().to_string().contains("exists"));
+    Project::create(&path, &identity(), true).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -231,6 +231,60 @@ fn malformed_tar_is_refused() {
 }
 
 #[test]
+fn truncated_tar_is_refused() {
+    let tar = sample_tar();
+    let unterminated = &tar[..tar.len() - 1024];
+    assert!(refusal(unterminated).contains("end-of-archive"));
+    let mut partial = unterminated.to_vec();
+    partial.extend([b'x'; 100]);
+    assert!(refusal(&partial).contains("end-of-archive"));
+    let member = tar_member("a.o", b'0', b"abc");
+    assert!(refusal(&member[..515]).contains("padding"));
+}
+
+#[test]
+fn a_zip_comment_holding_the_record_signature_does_not_hide_the_directory() {
+    let mut zip = zip_of(&[("b.txt", 0, 0, b"stored")]);
+    let fake: Vec<u8> = [
+        &b"PK\x05\x06\0\0\0\0"[..],
+        &900u16.to_le_bytes(),
+        &[0u8; 12],
+    ]
+    .concat();
+    let len = zip.len();
+    zip[len - 2..].copy_from_slice(&(fake.len() as u16 + 2).to_le_bytes());
+    zip.extend(&fake);
+    zip.extend(b"xx");
+    let bundle = Bundle::parse(&zip).unwrap().unwrap();
+    assert_eq!(names(&bundle), ["b.txt"]);
+}
+
+#[test]
+fn a_stored_zip_member_is_checked_against_its_crc() {
+    let mut zip = zip_of(&[("b.txt", 0, 0, b"stored")]);
+    let local_data = 30 + "b.txt".len();
+    zip[local_data] ^= 1;
+    let bundle = Bundle::parse(&zip).unwrap().unwrap();
+    assert!(
+        bundle
+            .unpack(&bundle.entries[0])
+            .unwrap_err()
+            .contains("CRC-32")
+    );
+}
+
+#[test]
+fn fit_blocks_are_bounded_by_the_tree_header() {
+    let fit = sample_fit();
+    let mut short_total = fit.clone();
+    short_total[4..8].copy_from_slice(&48u32.to_be_bytes());
+    assert!(refusal(&short_total).contains("runs past"));
+    let mut no_strings = fit.clone();
+    no_strings[32..36].copy_from_slice(&0u32.to_be_bytes());
+    assert!(refusal(&no_strings).contains("runs past"));
+}
+
+#[test]
 fn zip_lists_files_and_inflates_checked_members() {
     let zip = zip_of(&[
         ("dir/", 0, 0, b""),

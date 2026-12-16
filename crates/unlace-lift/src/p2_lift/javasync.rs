@@ -180,14 +180,17 @@ fn synchronized(
         return None;
     }
     let mut exits = Vec::new();
-    for at in starts(code, start, end)? {
-        if (handler..stub_end).contains(&at) {
-            continue;
-        }
-        match op_at(code, at)? {
-            (MONITOR_EXIT, r) if r == lock => exits.push(at),
-            (MONITOR_ENTER, r) if r == lock => return None,
-            _ => {}
+    // Only the protected ranges: an exit in a gap between disjoint ranges is not this lock's.
+    for &(range_start, range_end) in &ranges {
+        for at in starts(code, range_start, range_end)? {
+            if (handler..stub_end).contains(&at) {
+                continue;
+            }
+            match op_at(code, at)? {
+                (MONITOR_EXIT, r) if r == lock => exits.push(at),
+                (MONITOR_ENTER, r) if r == lock => return None,
+                _ => {}
+            }
         }
     }
     if !(handler..stub_end).contains(&end) && op_at(code, end) == Some((MONITOR_EXIT, lock)) {

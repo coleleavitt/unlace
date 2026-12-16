@@ -1404,13 +1404,25 @@ impl PrintC {
                     self.push_op(&tokens::COMMA, Some(op_key(op)));
                 }
                 for &i in &order {
-                    if let Some(vn) = fd.obank().get(op).and_then(|o| o.get_in(i)).map(|vn| {
-                        if csr_clear && i == nin - 1 {
-                            crate::riscvcsrmask::csr_clear_mask(fd, vn)
-                        } else {
-                            vn
+                    let input = fd.obank().get(op).and_then(|o| o.get_in(i));
+                    if csr_clear
+                        && i == nin - 1
+                        && let Some(mask) = input
+                    {
+                        use crate::riscvcsrmask::ClearMask;
+                        match crate::riscvcsrmask::csr_clear_mask(fd, mask) {
+                            ClearMask::Value(x) => self.push_vn_ir(fd, arch, x, op),
+                            ClearMask::Complement(t) => {
+                                self.push_op(&tokens::BITWISE_NOT, Some(op_key(op)));
+                                self.push_vn_ir(fd, arch, t, op);
+                            }
+                            ClearMask::Constant { value, size } => {
+                                self.push_constant_ir(value, size, op);
+                            }
                         }
-                    }) {
+                        continue;
+                    }
+                    if let Some(vn) = input {
                         // (unlace kernelbug) a `__WARN(file,line)` line is a decimal.
                         let line = in0_off == crate::userop::BUILTIN_KERNEL_WARN as u64
                             && i == nin - 1

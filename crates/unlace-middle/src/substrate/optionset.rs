@@ -75,7 +75,7 @@ macro_rules! unlace_flag {
                 $ty($shipped)
             }
 
-            fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
+            fn parse(value: &str) -> $crate::__unlace_base::error::UnlaceResult<(Self, String)> {
                 let on = $crate::options::on_or_off(value)?;
                 let state = if on { "on" } else { "off" };
                 Ok(($ty(on), format!(concat!($label, " turned {}"), state)))

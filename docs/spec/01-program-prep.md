@@ -358,7 +358,7 @@ image that uses them stops at the first such instruction. No option controls
 any of this, and an image for any other machine is unaffected.
 (unlace, GH-1632) A Synopsys ARC ELF has no architecture in the object reader, so
 its machine is read from the ELF header
-(`crates/unlace-analysis/src/loader/arctarget.rs`).
+(`crates/unlace-analysis/src/loader/arctarget.rs (language_id)`).
 `EM_ARC_COMPACT2` (195, ARC EM and HS) selects `ARC:LE:32:ARCv2` or
 `ARC:BE:32:ARCv2` by the image's byte order (§2). `EM_ARC_COMPACT` (93,
 ARC600/ARC700) is not mapped: its 16-bit encodings differ, so it still
@@ -445,7 +445,7 @@ Q10 has the classic core and runs on `pic18.sla`. The other families have the K4
 0xf80-0xfff. Q71 has no language: its PPS registers differ between pin counts. The three-word
 `MOVFFL` is not decoded.
 
-Five further machines are routed the same way:
+Further machines are routed the same way:
 - `EM_68K` (4) selects `68000:BE:32:Coldfire` when `e_flags` names a ColdFire ISA
   (`EF_M68K_CF_MASK`), `68000:BE:32:default` for `EF_M68K_M68000`, and `68000:BE:32:MC68020`
   otherwise (gcc's default `-m68020` has no flag).
@@ -456,6 +456,15 @@ Five further machines are routed the same way:
 - `EM_CUDA` (190) selects the SASS language of the `sm_NN` in `e_flags`. The SM number is in
   bits 8-15 from ELF ABI version 8 (CUDA 12.8 ptxas), and in bits 0-7 before that. An
   architecture with no SASS language (sm_30, sm_32) still needs `--target`.
+- Machines whose only selection was a Ghidra `.opinion` file: `EM_MCORE` (39, the header's byte
+  order), `EM_860` (7, `i860:LE:32:XP`), `EM_F2MC16` (104, the near-call `F2MC:LE:24:default`),
+  `EM_VIDEOCORE3` (137, `vc4:LE:32:default`), `EM_TI_PRU` (144, `PRU:LE:32:v4`), the JieLi
+  machines 240-242 (`pi32`, `pi32v2`, `q32s`), Telink's 0x8800 (`TC32:LE:32:default`) and
+  `EM_MICROBLAZE` (189, and the old 0xbaab) in the header's byte order and ELF class.
+
+A PE with machine `0x0EBC` (EFI Byte Code), which `object` has no architecture for, loads as
+`EBC:LE:64:default` when it is PE32+ and `EBC:LE:32:default` when it is PE32
+(`loadimage_object.rs (language_id_for)`).
 
 (unlace) TI compilers (cl2000 and its siblings) emit every branch target inside a function as a
 `$C$L<n>` symbol typed `STT_FUNC`, local, size 0. The ELF symbol-table inventory skips these
@@ -1837,7 +1846,9 @@ truncated or hand-edited Mach-O used to fail the whole load: `object` checks the
 symbol table eagerly in `File::parse`, and the loader reads each segment's file
 range when it maps it. `clamp_out_of_file_ranges` clamps each such range to the
 bytes the file holds (segment `filesize`, section `size`, `nsyms`, `strsize`) in
-a copy of the image, applied at the same two points as the ELF and PE header
+a copy of the image, reading and writing the header in its own byte order (a
+big-endian PowerPC image included) and leaving alone a command too short for
+its header or its section records, applied at the same two points as the ELF and PE header
 repairs, and says so once on stderr. Virtual sizes are untouched, so the rest of
 each data segment still reads as zero-filled memory and nothing is invented. A
 Mach-O with `LC_ENCRYPTION_INFO[_64]` `cryptid != 0` still loads, but its
@@ -2205,14 +2216,14 @@ offset is untrusted: arithmetic is checked, a module may not exceed 256 MiB,
 and what a parser cannot honor (a relocation outside its segment, a malformed
 relocation program) is skipped and reported on stderr rather than guessed.
 
-- **PS-X EXE** (`psx.rs`): the magic `PS-X EXE`, then little-endian `pc0`,
+- **PS-X EXE** (`crates/unlace-analysis/src/loader/retroimage/psx.rs (parse)`): the magic `PS-X EXE`, then little-endian `pc0`,
   `gp0`, `t_addr`, `t_size` and the bss range in a 0x800-byte header. The text
   that follows the header is mapped at `t_addr` (clamped to the bytes the file
   holds), the bss range after it as zero fill, `pc0` is the entry and must lie
   in the stored text, and a nonzero `gp0` is `gp`'s tracked value over the
   image, so a `gp`-relative access folds to its address. The language is
   `MIPS:LE:32:default`.
-- **N64 ROM** (`n64.rs`): the first word is the PI configuration word
+- **N64 ROM** (`crates/unlace-analysis/src/loader/retroimage/n64.rs (parse)`): the first word is the PI configuration word
   `0x80371240`, whose stored byte order tells a big-endian (`.z64`),
   byte-swapped (`.v64`) or little-endian (`.n64`) dump; the latter two are
   converted. The boot code at ROM offset 0x40 copies up to one megabyte from
@@ -2222,7 +2233,7 @@ relocation program) is skipped and reported on stderr rather than guessed.
   word first; they are told apart by the CRC-32 of the boot code. Code the
   boot segment later copies from elsewhere in the ROM is not mapped. The
   language is `MIPS:BE:64:64-32addr`.
-- **a.out** (`aout.rs`): a 32-byte header whose first word is the magic
+- **a.out** (`crates/unlace-analysis/src/loader/retroimage/aout.rs (parse)`): a 32-byte header whose first word is the magic
   (OMAGIC 0407, NMAGIC 0410, ZMAGIC 0413, QMAGIC 0314) and a machine id, in
   one of three dialects: NetBSD's network-order `flags, mid, magic`; SunOS's
   big-endian word with its machine type (1 to 3) below a toolchain version;
@@ -2242,7 +2253,7 @@ relocation program) is skipped and reported on stderr rather than guessed.
   to the field it names, so a call to an undefined function is a call to a
   named address. Section-relative records need nothing at base 0. SPARC and
   ARM relocation records are not applied, and the load says so.
-- **Amiga hunk** (`hunk.rs`): `HUNK_HEADER` (0x3f3) with no resident library
+- **Amiga hunk** (`crates/unlace-analysis/src/loader/retroimage/hunk.rs (parse)`): `HUNK_HEADER` (0x3f3) with no resident library
   names and the memory size of each hunk, then each hunk's blocks to its
   `HUNK_END`. AmigaDOS allocates the hunks separately; here they are placed
   one after another from 0x10000. `HUNK_CODE` and `HUNK_DATA` contents are
@@ -2253,7 +2264,7 @@ relocation program) is skipped and reported on stderr rather than guessed.
   of the first hunk, which must be code. An overlay tree ends the load with a
   note; a library or object unit (`HUNK_UNIT`) is not claimed. The language is
   `68000:BE:32:default`.
-- **Android boot image** (`androidboot.rs`): the `ANDROID!` magic, AOSP header
+- **Android boot image** (`crates/unlace-analysis/src/loader/retroimage/androidboot.rs (parse)`): the `ANDROID!` magic, AOSP header
   versions 0 to 2. The kernel is the module, based at `kernel_addr` and entered
   at its first byte; its size is bounded by the module limit and it must fit the
   32-bit address space. The language comes from the kernel's own header: an
@@ -2265,7 +2276,7 @@ relocation program) is skipped and reported on stderr rather than guessed.
   is kept as the program's command line when it is printable text, and the
   console reports it on load. A page size that is not a power of two, or a
   kernel or ramdisk that runs past the file, is refused.
-- **PEF** (`pef.rs`): the tag `Joy!peff` with architecture `pwpc`; a CFM-68K
+- **PEF** (`crates/unlace-analysis/src/loader/retroimage/pef.rs (parse)`): the tag `Joy!peff` with architecture `pwpc`; a CFM-68K
   fragment is refused. Each instantiated section (code, data,
   pattern-initialized data, constant) is placed in header order from
   0x10000000 at its alignment, pattern-initialized data is expanded by
@@ -2309,7 +2320,7 @@ relocation program) is skipped and reported on stderr rather than guessed.
   segment's selector is the tracked value of DS and SS over the image.
   Operating-system fixups (the floating-point emulator's) are counted in a
   note and not applied; resources are not mapped.
-- **OMF** (`omf.rs`): a THEADR or LHEADR record whose name fills it opens an
+- **OMF** (`crates/unlace-analysis/src/loader/retroimage/omf.rs (parse)`): a THEADR or LHEADR record whose name fills it opens an
   object, a library header record (page size a power of two from 16 to 32768,
   flags 0 or 1, zero padding, THEADR at the next page) a library, whose modules
   are read in order from page boundaries (the dictionary is not used). The
@@ -4091,7 +4102,7 @@ commit and `ActionDeindirect` then treat the slot exactly like a `__got` slot.
 A bind with a nonzero addend points inside the import rather than at it, so it
 is skipped.
 
-arm64e virtual calls are resolved by their signing context
+(unlace) arm64e virtual calls are resolved by their signing context
 (`crates/unlace-analysis/src/analyzers/rtti/arm64evcall.rs (resolve_signed)`,
 `arm64evcall`, Mach-O only, default on). arm64e signs every C++ vtable slot
 and every Swift class vtable entry with key IA, address diversity and a 16-bit
@@ -4792,7 +4803,10 @@ moves.
   *Reading.* `TypeLibPass` runs at load and records only what needs the object
   file: the image's target, whether it names glibc (`libc.so.6` or a `GLIBC_`
   version in `.dynstr`) or musl (an `ld-musl` interpreter or a `libc.musl-`
-  dependency), and the imported functions with their addresses. Any other image
+  dependency), and otherwise glibc when glibc's `ld-linux` interpreter runs it.
+  An image without a section table is read the same way from its `DT_NEEDED`
+  libraries and `PT_INTERP`. The pass also records the imported functions with
+  their addresses. Any other image
   is named by its format and machine (a PE is `windows x86` or
   `windows x86_64`), which only the Windows libraries, a library file of that
   target or an IDA type library serve. The library is consulted at the
@@ -5505,8 +5519,9 @@ moves.
   `EFI_DXE_SERVICES`, `EFI_PEI_SERVICES`, the console text protocols and
   `EFI_CONFIGURATION_TABLE`, laid out with natural alignment at the image's
   pointer width, with `EFI_STATUS`/`EFI_TPL`/`EFI_HANDLE`/`EFI_EVENT`/
-  `EFI_PHYSICAL_ADDRESS` as typedefs and every service member a function pointer
-  with its specification prototype, so a boot-services call renders as
+  `EFI_PHYSICAL_ADDRESS` as typedefs and every service function a function-pointer
+  member with its specification prototype (event, reserved and opaque fields keep
+  their specification types), so a boot-services call renders as
   `(*v1->LocateProtocol)(&guid,NULL,&iface)`. A `This` parameter is `VOID *`,
   because a completed structure cannot hold a pointer to itself. Three data
   facts follow. Every 16-byte value at 4-byte alignment in a data section that
@@ -5518,7 +5533,9 @@ moves.
   `PEI SERV`) types the table a core module defines statically (`mBootServices`,
   ...). Every ARM PEI-services getter (Thumb `mrc p15,0,r0,c13,c0,2; bx lr`, the
   A32 form, AArch64 `mrs x0, tpidr_el0; ret`) in a code section becomes
-  `ArmReadTpidrurw` returning `EFI_PEI_SERVICES **`. A typed data fact outranks a
+  `ArmReadTpidrurw` returning `EFI_PEI_SERVICES **` (`crates/unlace-analysis/src/analyzers/uefi/mod.rs
+  (pei_getters)`); the byte patterns are matched on an EFI image of any
+  architecture, as the scan does not check it. A typed data fact outranks a
   string literal the string scan found at the same address (a table's
   signature reads as text), so the commit skips such a string. The model is IDA
   9.5's `uefi.so` load-time half.
@@ -6086,7 +6103,8 @@ moves.
   expressions remain outside this fixed-local path. The offset is relative to
   the subprogram's `DW_AT_frame_base`
   (`crates/unlace-analysis/src/analyzers/dwarf/dwarfscopes.rs (frame_base_offset)`):
-  gcc's `DW_OP_call_frame_cfa` is `call_frame_cfa`; clang's frame-pointer
+  gcc's `DW_OP_call_frame_cfa` is `call_frame_cfa` (per architecture, and for MicroBlaze,
+  which `object` has no architecture for, keyed on the language id); clang's frame-pointer
   bases are where the standard prologue leaves them, RBP on x86-64 16 bytes
   below the CFA, EBP on i386 8 below, x29 on AArch64 16 below, s0 on RISC-V at
   the CFA; any other register base (an `-fomit-frame-pointer` RSP) moves with
@@ -8048,8 +8066,10 @@ every other binary's pass list is byte-identical to before the pass existed):
     register trials in the model's entry order, which on AArch64 lists `d0..d7`
     before `x0`, so `[super initWithFrame:r]` printed
     `objc_msgSendSuper2(r.x,r.y,r.width,r.height,&sup,sel_initWithFrame_)`; and
-    Apple's AArch64 convention puts every variadic value on the stack, past the
-    seven `x` registers left unused, where the unprototyped trials stop, so
+    Apple's AArch64 convention puts every variadic value of a C variadic
+    function such as `NSLog` on the stack, past the seven `x` registers left
+    unused, where the unprototyped trials stop (a message send's tail is the
+    method's own arguments and stays in registers), so
     `NSLog(fmt, err, payload)` printed with its format alone. With `...` the open
     tail is taken from the same trials after the fixed parameters:
     `objc_msgSendSuper2(&sup,sel_initWithFrame_,r.x,r.y,r.width,r.height)`,
@@ -8064,7 +8084,8 @@ every other binary's pass list is byte-identical to before the pass existed):
     `swift_getInitializedObjCClass`) or of a nested send, is cast to it. An
     int-sized method argument in the tail is the whole register the call passes,
     `(uint8)(uint4)arg1`, as a declared variadic tail is everywhere
-    (`ActionDeadCode` consumes a locked prototype's inputs in full). In `-O0`
+    (`crates/unlace-emit/src/p9_emit/coreaction_render.rs (ActionDeadCode)`
+    consumes a locked prototype's inputs in full). In `-O0`
     code a dead local spilled just past the outgoing argument area cannot be
     told from one more stack argument, so an `NSLog` there can read a trailing
     argument its format does not have. An import-less definition of the same
@@ -8088,7 +8109,7 @@ every other binary's pass list is byte-identical to before the pass existed):
     that is the return that hides `x0` from a framework class answering the
     same selector there. A protocol-only `x` or `void` return keeps typing the
     stub. Headers that cannot spell a selector neither confirm nor refute it.
-    One the image declares nowhere still takes the headers' spelling. Anything
+    A selector the image declares nowhere still takes the headers' spelling. Anything
     else keeps the untyped call-site inference, which recovers the return from
     its use: `v4 = objc_msgSend$length(arg1); if (sub_103434eb4(v4,arg6,1,…))`.
     Without headers an implemented declaration is the only evidence and still
@@ -8356,7 +8377,7 @@ every other binary's pass list is byte-identical to before the pass existed):
     `objc_msgSend$inner` stub (`objcresolve`). The resolution is not a
     rendering: once the first decompile has resolved the sends of a function,
     each site's IMP is recorded on the architecture
-    (`decompile_step.rs (objc_retargets)`) and the function is decompiled
+    (`crates/unlace-console/src/decompile_step.rs (objc_retargets)`) and the function is decompiled
     again with every such CALL sent to the IMP — `FlowInfo::setup_call_specs`
     asks `query_call_retarget` before the callee is looked up, so the call
     carries the method's own prototype (`-[Base setInner:](self, SEL, id)`) and
@@ -8413,7 +8434,7 @@ every other binary's pass list is byte-identical to before the pass existed):
     `objcrettype` off and on.
 
   - **By-value aggregates and global blocks**
-    (`crates/unlace-analysis/src/analyzers/objc/encoding.rs (struct_leaves)`,
+    (`crates/unlace-analysis/src/analyzers/objc/encoding.rs (struct_type)`,
     `crates/unlace-analysis/src/analyzers/objc/objcblocks.rs (emit)`,
     unlace, no option — a strict fix): a struct by value in an encoding
     (`{CGRect={CGPoint=dd}{CGSize=dd}}`) used to decode to a void placeholder,
@@ -8790,9 +8811,12 @@ both
   with a static layout is a C enum of its cases in declaration order (the
   values the runtime gives them, 0, 1, …) at the width its value witness
   table states, so a field or a return of that type prints its case by name;
-  an optional of an integer, a float or a struct (a payload with no spare
-  bit) is a two-field struct named after the instantiation, the payload then
-  a one-byte `is_nil` tag; a Clang-imported type (`__C.CGSize`, `__C.NSString`)
+  an optional whose payload has a spare bit pattern for nil (a pointer, a
+  `Bool`, or a struct holding one anywhere inside) is the payload itself; an
+  optional of an integer, a float or a struct with no spare bit is a
+  two-field struct named after the instantiation at the payload's alignment,
+  the payload then a one-byte `is_nil` tag; a tuple lays each element at its
+  type's alignment (a struct's from its value witness table); a Clang-imported type (`__C.CGSize`, `__C.NSString`)
   is the C type of that name when the image has one (DWARF, the Objective-C
   pass), inline for a struct and through a pointer for a class; in an image
   that kept its symbols, a global variable's storage symbol (`$s…vp`) types
@@ -8920,13 +8944,20 @@ both
   function type, or an await/suspend resume partial of one) to
   `__swiftasynccall` / `__swiftasynccall_throws`, which also take the task's
   context in the `swiftasync` register (x22 / r14; hinted as
-  `swift.AsyncContext *async_context`). A payload-less enum
+  `swift.AsyncContext *async_context`). A function no symbol names is classified
+  from its own body in the decompile drive instead (chapter 04, `swiftcall`):
+  it is `async` when it calls the task runtime's suspension entry points within
+  its own extent or reads the `swiftasync` register on entry, and throwing when
+  it calls `swift_willThrow` or `swift_willThrowTypedImpl`. A payload-less enum
   with a static layout is a C enum of its cases in declaration order (the
   values the runtime gives them, 0, 1, …) at the width its value witness
   table states, so a field or a return of that type prints its case by name;
-  an optional of an integer, a float or a struct (a payload with no spare
-  bit) is a two-field struct named after the instantiation, the payload then
-  a one-byte `is_nil` tag; a Clang-imported type (`__C.CGSize`, `__C.NSString`)
+  an optional whose payload has a spare bit pattern for nil (a pointer, a
+  `Bool`, or a struct holding one anywhere inside) is the payload itself; an
+  optional of an integer, a float or a struct with no spare bit is a
+  two-field struct named after the instantiation at the payload's alignment,
+  the payload then a one-byte `is_nil` tag; a tuple lays each element at its
+  type's alignment (a struct's from its value witness table); a Clang-imported type (`__C.CGSize`, `__C.NSString`)
   is the C type of that name when the image has one (DWARF, the Objective-C
   pass), inline for a struct and through a pointer for a class. Any other type
   — an enum with payloads, an imported value type (`Foundation.Date`), a
@@ -10813,8 +10844,9 @@ paints nothing then. Before any
 pattern is tried at an offset, its byte must be one some post pattern (or a bare
 pattern's marked byte) accepts; the skip is exact and makes the scan about 4x
 faster (52 ms vs 216 ms over git's 3.1 MB `.text`, identical hits). On a
-headerless image (`--raw-image`), where the object-file passes cannot run, the
-same option sweeps the image's executable bytes with the pattern set of the
+headerless image (`--raw-image`), which has no sections of its own (a
+byte-addressed one runs the object-file passes only through its `objectview`
+ELF view, below), the same option sweeps the image's executable bytes with the pattern set of the
 target's language id (`patterns/mod.rs (for_language)`) and seeds `rawdiscover`'s
 call-target walk with the starts it finds, so a function reached only through a
 pointer table is in the inventory too. A raw image needs no `--entry` at all
@@ -13033,9 +13065,9 @@ no frame at all the Thumb scan runs exactly as with the option off.
 
 A start that only the raw Thumb scan found is withdrawn after the
 code-pointer-table scan when the Listing enters it by straight-line flow
-(`crates/unlace-analysis/src/passes.rs`, the rule of
-`crates/unlace-analysis/src/analyzers/aif/frameflow.rs` that frame
-recovery already applies to its roots). The instruction just before the start must
+(`crates/unlace-analysis/src/passes.rs (run_listing_consumers_replaying_observed)`,
+the rule of `crates/unlace-analysis/src/analyzers/aif/frameflow.rs (entered)` that
+frame recovery already applies to its roots). The instruction just before the start must
 be a non-call that falls through or conditionally branches into it, on a run that
 begins at a function entry or a branch target, and no call may target the start.
 GCC shrink-wraps Thumb code: the routine tests its argument, returns with `bx lr`,
@@ -14991,7 +15023,8 @@ are 407, the 35 case bodies gone; the Swift `AssetItem` copy helper of a
 13 KB iOS app function keeps its 27-case enum dispatch. The `compacttable_aarch64`
 fixture pins clang's byte table (`ldrb; adr; add x10,x10,x11,lsl #2; br x10`):
 every case callee has `dispatch` as caller in `unlace xrefs`
-(`crates/unlace-cli/tests/xrefs_switch_case_calls.rs`).
+(`crates/unlace-analysis/src/listing/a64switch.rs (A64Tables::targets)`, pinned by
+`crates/unlace-cli/tests/xrefs_switch_case_calls.rs`).
 
 (unlace, GH-299) **Bounded i386 switch coverage** (`x86listingswitch`, default-off;
 `crates/unlace-analysis/src/listing/x86listingswitch.rs`) extends
@@ -15568,8 +15601,9 @@ A seed need not be a function: an import a `-fno-plt` build reaches only through
 its `.got` slot is flagged at the slot's address (§1.3), and the call through it
 names no target the Listing can see. `terminal_slot_calls` therefore decodes each
 x86 `call [rip+disp32]` (x86-64) or `call [abs32]` (i386), `notrack` allowed, and
-each AArch64 `blr xN` whose register an `adrp`/`ldr` pair at most four instructions
-earlier loaded from the slot, whose static target is unknown, and a call whose slot
+each AArch64 `blr xN` whose register an `ldr` at most four instructions earlier
+loaded from the slot, its base set by an `adrp` at most four instructions before
+that `ldr` (`crates/unlace-analysis/src/analyzers/noreturn_propagate/mod.rs (aarch64_call_slot)`), whose static target is unknown, and a call whose slot
 is a no-return seed ends its
 path in both rules exactly as a call to a terminal function does, so a `die()`
 ending in `exit()` through the GOT is concluded no-return as its PLT twin is.
@@ -15742,37 +15776,58 @@ and `IRQ<n>_Handler`, a target several IRQs share is `Default_Handler`. The CLI
 (`unlace-cli/src/rawfront.rs (prepare)`) turns the table into `--raw-image`
 arguments before a subcommand parses its own, so the engine sees an ordinary
 raw load. `uefifv.rs (walk)` walks UEFI PI firmware volumes for `unlace unpack`:
-FV header (`_FVH`, extended header), FFS files (24- or 32-byte headers, 8-byte
-alignment, erase polarity from the volume attributes), sections (4-byte
-alignment, extended sizes), nested volumes in `FIRMWARE_VOLUME_IMAGE` sections
-and RAW files, compression sections stored uncompressed, and GUID-defined
-sections for EDK2 LZMA (`lzma-rs`, the 13-byte LZMA-alone header), LZMA with
+FV header (`_FVH`, extended header; volumes found at every 8-byte-aligned
+offset, the last possible one included, realigned after a volume of odd length),
+FFS files (24- or 32-byte headers, 8-byte alignment, erase polarity from the
+volume attributes, a large-file size that would overflow ending the volume),
+sections (4-byte alignment, extended sizes), nested volumes in
+`FIRMWARE_VOLUME_IMAGE` sections and RAW files, DISPOSABLE sections walked as
+encapsulation, compression sections stored uncompressed (cut to their stated
+`UncompressedLength`, which a decoded one must match), and GUID-defined
+sections (their data at `DataOffset` from the start of the 4- or 8-byte common
+header) for EDK2 LZMA (`lzma-rs`, the 13-byte LZMA-alone header), LZMA with
 the x86 BCJ filter (decoded as the LZMA SDK `x86_Convert`), Tiano
 (`tiano.rs (decompress)`, a port of EDK2 `BaseTools/Source/C/Common/Decompress.c`
-with the 5-bit position set), Brotli (`brotli-decompressor`, after EDK2's
-16-byte size header) and CRC32; a standard compression section of type 1 is
+with the 5-bit position set, refusing a stream that reads past its compressed
+size or a single-symbol table out of range), Brotli (`brotli-decompressor`, after EDK2's
+16-byte size header) and CRC32; an unrecognized GUID whose attributes lack
+`PROCESSING_REQUIRED` is walked as plain sections; a standard compression section of type 1 is
 decoded as EFI 1.1 (4-bit position set) and retried as Tiano. Every
 PE32/TE section is a module named by the file's UI section. `containers.rs (detect)` reads U-Boot
-legacy images, Intel HEX, Motorola S-records,
-uClinux bFLT v4 (rebasing GOT entries and relocations past the 64-byte header,
-as `binfmt_flat` does), Qualcomm MBN/SBL wrappers, MediaTek `md1img` (the
+legacy images (a header shorter than its fields is an error; a stored or
+gzip payload past 256 MiB is refused, not truncated; RISC-V is RV32 only when
+at least 256 instruction-shaped words hold fewer than 1 in 200 RV64-only
+encodings, RV64 otherwise, and MIPS with no byte
+order evident is left to `--target`), Intel HEX and Motorola S-records (ASCII
+records only; an S-record shorter than its address is not a record),
+uClinux bFLT v4 (no processor stated, a `bss_end` past 256 MiB refused;
+rebasing GOT entries and relocations past the 64-byte header,
+as `binfmt_flat` does), Qualcomm MBN/SBL wrappers (ELF32 for ARM and Hexagon,
+ELF64 for AArch64), MediaTek `md1img` (the
 `md1rom` section at 0x90000000 as MIPS32 LE, the LZMA `md1_dbginfo` symbol
 records as function names, a nanoMIPS ROM reported because no SLEIGH spec
 decodes it) and PC BIOS images (the reset-vector test of IDA's
 `bios_image.py`; the last 128 KiB mapped below 1 MiB with `register CS`
 assertions for segments E000 and F000, or with a 32-bit target the whole flash
-ending at 4 GiB), and returns either one
+ending at 4 GiB, entered at 0xFFFFFFF0), and returns either one
 flat image (lowest to highest loaded address, gaps filled, at most 256 MiB)
 with the processor, base and entries its header states, or the ELF it wraps. `svd.rs (parse)` reads a CMSIS-SVD device with the unlace XML
-reader: peripherals (`derivedFrom` reusing the base's registers and type),
-clusters, `dim`/`dimIncrement`/`dimIndex` expansion, register sizes inherited
-from the peripheral or device, and `<interrupt>` names. `Peripheral::c_struct`
-lays a peripheral out as a C structure, dropping a register that overlaps an
-earlier one and padding gaps. The CLI asserts the structure (`typedef`), the
+reader: peripherals (`derivedFrom` resolved in any declaration order: a
+derived peripheral with no registers of its own reuses its base's type, one
+with registers gets its own type holding the base's registers with its own
+added or overriding same-named ones), clusters, `dim`/`dimIncrement`/`dimIndex`
+expansion (numeric or single-letter ranges), register sizes inherited from a
+`derivedFrom` register, the peripheral or the device, and `<interrupt>` names.
+`Peripheral::c_struct` lays a peripheral out as a C structure, dropping a
+register that overlaps an earlier one and padding gaps; a register whose width
+is not 1, 2, 4 or 8 bytes, or whose offset is not a multiple of its width, is
+a byte array of its width, so no implicit padding moves a member. The CLI asserts the structure (`typedef`), the
 peripheral as a typed global at its base (`data`) and its register range as
 volatile, for an object file (an ELF, an ESP image, the ELF a container
 wraps) as for a raw image, and names the IRQ handlers a raw image's vector
-table found from the interrupts. A leading XML declaration is dropped before
+table found from the interrupts (`crates/unlace-cli/src/rawfront.rs (prepare)`):
+an `IRQ<n>_Handler` takes its interrupt's name, while a `Default_Handler` several
+IRQs share keeps that name, since it carries no IRQ number. A leading XML declaration is dropped before
 the reader sees it (the vendors' files declare `standalone="no"`, which the
 unlace XML grammar does not take). `svd.rs (bundled)` reads a device from
 `svd_devices.br`, the descriptions `gen_svd_bundle.py` (removed; see git history) cuts from the
@@ -15818,9 +15873,11 @@ loads it instead as a raw image over separate runs
 (`crates/unlace-sleigh/src/loadimage.rs (RawLoadImage::from_segments)`):
 each segment is one section, an address between two segments is not mapped,
 and the header's entry is the seed raw-image discovery widens from. The parse
-refuses a segment that runs past the file, a segment outside
-`0x20000000..0x70000000`, overlapping segments and an entry no segment holds;
-the header allows at most 16 segments. A segment takes the properties of the
+(`crates/unlace-analysis/src/loader/firmware/esp.rs (parse_with)`) refuses a
+segment that runs past the file, a segment outside `0x20000000..0x70000000` and
+an entry no segment holds; the header allows at most 16 segments. Overlapping
+segments pass the parse and are refused when `RawLoadImage::from_segments` lays
+the runs out. A segment takes the properties of the
 region of the chip's memory map it loads into (`esprom.rs (regions,
 load_flags)`): DROM is read-only data, so its strings and tables fold as
 constants; IROM and IRAM are read-only code, so the literal pool an Xtensa
@@ -16003,8 +16060,11 @@ The `btftypes` pass (`crates/unlace-analysis/src/analyzers/btftypes/`) reads the
 `.BTF` section (`loader/btf.rs`) of an eBPF object and types each `.maps` datasec
 var as a typed data fact at its section offset, so a map definition carries the
 struct it was declared with. The pass is default-OFF (`--option btf_types on`)
-because it changes the output. Without the option nothing is read. The
-`.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
+because it changes the output. Without the option nothing is read and no type
+is built. The `.BTF` and `.BTF.ext` blobs are read in either byte order: a
+big-endian eBPF object's are swapped word by word to little-endian first (every
+field past the magic, version and flags is a 32-bit word; the strings are left
+alone). The `.BTF.ext` tables (`loader/btf/ext.rs`) are parsed but not consumed yet.
 
 ## PE forwarder names (`peforwardnames`, default off)
 

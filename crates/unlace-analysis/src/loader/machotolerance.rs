@@ -24,20 +24,38 @@ const LC_ENCRYPTION_INFO: u32 = 0x21;
 const LC_ENCRYPTION_INFO_64: u32 = 0x2c;
 const ZEROFILL_TYPES: [u32; 3] = [0x1, 0xc, 0x12];
 
+/// Whether a thin Mach-O's header is big-endian (a PowerPC image): its magic
+/// is stored most significant byte first.
+fn big_endian(b: &[u8]) -> bool {
+    b.get(..4)
+        .is_some_and(|m| m == MH_MAGIC.to_be_bytes() || m == MH_MAGIC_64.to_be_bytes())
+}
+
 fn u32_at(b: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
+    let raw = b.get(at..at + 4)?.try_into().ok()?;
+    Some(if big_endian(b) {
+        u32::from_be_bytes(raw)
+    } else {
+        u32::from_le_bytes(raw)
+    })
 }
 
 fn u64_at(b: &[u8], at: usize) -> Option<u64> {
-    Some(u64::from_le_bytes(b.get(at..at + 8)?.try_into().ok()?))
+    let raw = b.get(at..at + 8)?.try_into().ok()?;
+    Some(if big_endian(b) {
+        u64::from_be_bytes(raw)
+    } else {
+        u64::from_le_bytes(raw)
+    })
 }
 
 fn is_64(bytes: &[u8]) -> bool {
     u32_at(bytes, 0) == Some(MH_MAGIC_64)
 }
 
-/// The load commands of a little-endian thin Mach-O, as `(cmd, offset)`.
-fn commands(bytes: &[u8]) -> Vec<(u32, usize)> {
+/// The load commands of a thin Mach-O in either byte order, as
+/// `(cmd, offset, cmdsize)`.
+fn commands(bytes: &[u8]) -> Vec<(u32, usize, usize)> {
     let wide = match u32_at(bytes, 0) {
         Some(MH_MAGIC_64) => true,
         Some(MH_MAGIC) => false,
@@ -57,7 +75,7 @@ fn commands(bytes: &[u8]) -> Vec<(u32, usize)> {
         if size < 8 || at + size as usize > end {
             break;
         }
-        out.push((cmd, at));
+        out.push((cmd, at, size as usize));
         at += size as usize;
     }
     out
@@ -78,12 +96,14 @@ pub fn clamp_out_of_file_ranges(bytes: Vec<u8>) -> (Vec<u8>, Option<String>) {
     if edits.is_empty() {
         return (bytes, None);
     }
+    let big = big_endian(&bytes);
     let mut bytes = bytes;
     for (at, value, wide) in edits {
-        if wide {
-            bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
-        } else {
-            bytes[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes());
+        match (wide, big) {
+            (true, false) => bytes[at..at + 8].copy_from_slice(&value.to_le_bytes()),
+            (true, true) => bytes[at..at + 8].copy_from_slice(&value.to_be_bytes()),
+            (false, false) => bytes[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes()),
+            (false, true) => bytes[at..at + 4].copy_from_slice(&(value as u32).to_be_bytes()),
         }
     }
     let note = if clamped.is_empty() {
@@ -106,8 +126,11 @@ fn out_of_file_edits(bytes: &[u8]) -> (Vec<(usize, u64, bool)>, Vec<String>) {
     let len = bytes.len() as u64;
     let mut edits: Vec<(usize, u64, bool)> = Vec::new();
     let mut clamped = Vec::new();
-    for (cmd, at) in commands(bytes) {
+    for (cmd, at, cmdsize) in commands(bytes) {
         if cmd == LC_SYMTAB {
+            if cmdsize < 24 {
+                continue;
+            }
             let entry = if is_64(bytes) { 16 } else { 12 };
             let (Some(symoff), Some(nsyms), Some(stroff), Some(strsize)) = (
                 u32_at(bytes, at + 8),
@@ -154,6 +177,15 @@ fn out_of_file_edits(bytes: &[u8]) -> (Vec<(usize, u64, bool)>, Vec<String>) {
         ) else {
             continue;
         };
+        // A command too short for its own header or its section records is
+        // left alone: its fields would be read from, and written into, the
+        // commands after it.
+        let records = (nsects as usize)
+            .checked_mul(sect_size)
+            .and_then(|n| n.checked_add(sect0));
+        if cmdsize < sect0 || records.is_none_or(|end| end > cmdsize) {
+            continue;
+        }
         if fileoff.saturating_add(filesize) > len {
             edits.push((at + fileoff_at, fileoff.min(len), wide));
             edits.push((at + filesize_at, len.saturating_sub(fileoff), wide));
@@ -193,7 +225,7 @@ fn out_of_file_edits(bytes: &[u8]) -> (Vec<(usize, u64, bool)>, Vec<String>) {
 /// A one-line warning when the image's code is still encrypted
 /// (`LC_ENCRYPTION_INFO[_64]` with a non-zero `cryptid`).
 pub fn encryption_note(bytes: &[u8]) -> Option<String> {
-    commands(bytes).into_iter().find_map(|(cmd, at)| {
+    commands(bytes).into_iter().find_map(|(cmd, at, _)| {
         if cmd != LC_ENCRYPTION_INFO && cmd != LC_ENCRYPTION_INFO_64 {
             return None;
         }

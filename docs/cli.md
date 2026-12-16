@@ -1210,7 +1210,9 @@ header defined keeps that definition, and the header's is reported as rejected.
 **The built-in type library.** An x86-64 Linux ELF linked against glibc or musl
 needs no header for libc itself: unlace carries the declarations of the C library
 (1,447 functions, 347 records, 190 typedefs, generated from the musl 1.2.6
-headers) and reads the ones the image imports. `--option typelib off` turns that
+headers) and reads the ones the image imports; a glibc image is offered only the
+entries glibc declares the same way (1,374 of the functions), and a static image,
+which has no imports, only the functions FLIRT, FID or syscallwrappers named. `--option typelib off` turns that
 off, and `--option typelib <file>` reads a library file of your own instead (the
 format is described in `docs/spec/01-program-prep.md`; `scripts/typelib/gen_musl.py`
 writes one). A function the library declared is still overridden by a header's
@@ -1690,7 +1692,7 @@ unlace decompile app.pef main                # PEF (classic Mac OS, PowerPC): TO
 | Format | Language | Mapped | Names |
 |---|---|---|---|
 | PS-X EXE | `MIPS:LE:32:default` | text at `t_addr`, bss | none |
-| N64 ROM | `MIPS:BE:64:64-32addr` | up to 1 MiB from ROM 0x1000 at the header entry | none |
+| N64 ROM | `MIPS:BE:64:64-32addr` | up to 1 MiB from ROM 0x1000 at the header entry, less 1 or 2 MiB for the two IPL3 revisions that move it | none |
 | a.out | by machine id | text, data, bss; undefined symbols of an object | `nlist` symbols |
 | Amiga hunk | `68000:BE:32:default` | every hunk, one after another from 0x10000 | `HUNK_SYMBOL` |
 | PEF | `PowerPC:BE:32:default` | code and data sections from 0x10000000, one slot per import | exports, imports, traceback tables |
@@ -1766,7 +1768,10 @@ and `--slice` are rejected. Support covers `decompile` (text and JSON),
 `decompile-graph`, `xrefs`, `strings` and `crypto` (the
 last three take `--raw-image --target T --base VMA --entry VMA` too). For a
 byte-addressed target the call graph, the analysis passes and the scanners
-read an ELF view of the image (`objectview`). `disassemble`/`read` take no
+read an ELF view of the image (`objectview`); a word-addressed target (AVR,
+PIC) gets no such view, so `--summary` and `--reachable-from` stop there with
+an object-parse error, and `decompile-graph` with `decompile-graph needs a
+byte-addressed --raw-image target`. `disassemble`/`read` take no
 raw-image flags. A headerless file used without `--raw-image`
 reports the required raw-image command shape, including when its first byte is
 `<`; only a parsed document containing `<binaryimage>` is treated as XML. Quoted
@@ -1830,16 +1835,19 @@ for a Cortex-M vector table (`unlace_analysis::loader::firmware::cortexm`): an
 initial stack pointer in SRAM, Thumb handler pointers into the Code region, and
 IRQ vectors up to the first word that is neither zero nor such a pointer. The
 base is the 0x1000-aligned address the most (handler, dummy-handler instruction)
-pairs vote for, else the first common flash base that holds every handler. The
+pairs vote for, else the first common flash base that holds every handler,
+else the 0x1000-aligned page below the lowest handler. The
 run then gets `--raw-image --target ARM:LE:32:Cortex --base <base> --isa
-thumb`, every handler as an `--entry` (unless an `--entry`/`--addr` was given),
+thumb`, for `decomp_all` and `functions` every handler as an `--entry` (unless an
+`--entry`/`--addr` was given; `decompile` still takes its function argument),
 a `--define-function <addr>=<Name>_Handler` per handler (`IRQ<n>_Handler`,
 `Default_Handler` for a target several IRQs share), and the two Device memory
 regions of the ARMv7-M/ARMv8-M map (`0x40000000+0x20000000`,
 `0xe0000000+0x20000000`) as `--assert volatile`, so a peripheral
 read-modify-write survives. A line on stderr reports what was found. An
-explicit `--base` turns the probe off; an explicit `--target` other than a
-32-bit little-endian ARM one does too. Object files (ELF, PE, TE, Mach-O,
+explicit `--base` turns the probe off; an explicit `--target` does too, unless
+it is a 32-bit little-endian ARM one and `--raw-image` is given as well, in which
+case the probe keeps that target instead of adding `--target ARM:LE:32:Cortex`. Object files (ELF, PE, TE, Mach-O,
 archives) are never probed.
 
 ```sh
@@ -1850,19 +1858,20 @@ $ unlace decomp_all stm32.bin
 ```
 
 **Containers.** A file that is not an object file is also tried as a firmware
-container (`unlace_analysis::loader::firmware::containers`). Each is flattened
-into a temporary raw image (removed when the run ends) and given the
-arguments its header states:
+container (`unlace_analysis::loader::firmware::containers`). A flat one is
+flattened into a temporary raw image (removed when the run ends) and given the
+arguments its header states; one that wraps an object file (the Qualcomm row)
+hands that file on to load as an ordinary object:
 
 | container | recognized by | processor | base / entries |
 |---|---|---|---|
-| U-Boot legacy uImage | magic `27 05 19 56` | `ih_arch` (ARM, AArch64, x86, MIPS with the byte order that finds more `jr ra`, PowerPC, SH, SPARC, m68k, Xtensa, RISC-V) | `ih_load`, `ih_ep` (odd ARM entry: Thumb); gzip payloads inflated |
+| U-Boot legacy uImage | magic `27 05 19 56` | `ih_arch` (ARM, AArch64, x86, MIPS with the byte order that finds more `jr ra` (`--target` on a tie), PowerPC, SH, SPARC, m68k, Xtensa, RISC-V RV64 unless the payload's code clearly lacks RV64-only encodings) | `ih_load`, `ih_ep` (odd ARM entry: Thumb); gzip payloads inflated, at most 256 MiB |
 | Intel HEX | every line a checksummed `:` record | `--target` or the Cortex-M probe | lowest address; type 03/05 records |
 | Motorola S-record | every line a checksummed `S0`-`S9` record | `--target` or the Cortex-M probe | lowest address; S7/S8/S9 |
-| uClinux bFLT v4 | `bFLT` | ColdFire unless `--target` | 0; header entry; GOT and relocations rebased past the 64-byte header |
+| uClinux bFLT v4 | `bFLT` | `--target` (the header states none) | 0; header entry; GOT and relocations rebased past the 64-byte header |
 | Qualcomm MBN / SBL / GPT image | SBL codeword, MBN header, `EFI PART` | the wrapped ELF's | the ELF is loaded as is |
 | MediaTek `md1img` | chained `0x58881688` section headers | MIPS32 LE (a nanoMIPS `md1rom` is reported: no SLEIGH spec decodes it) | `md1rom` at 0x90000000; `md1_dbginfo` (LZMA) symbols name functions |
-| PC BIOS / flash image | the last 16 bytes are a far jump to segment F000+, a near jump or a backward short jump (after `nop`/`wbinvd`) | `x86:LE:16:Real Mode` | the last 128 KiB below 1 MiB, entry F000:FFF0, `CS` tracked per 64 KiB segment; with `--target x86:LE:32:...` the whole flash ending at 4 GiB |
+| PC BIOS / flash image | the last 16 bytes are a far jump to segment F000+, a near jump or a backward short jump (after `nop`/`wbinvd`) | `x86:LE:16:Real Mode` | the last 128 KiB below 1 MiB, entry F000:FFF0, `CS` tracked per 64 KiB segment; with `--target x86:LE:32:...` the whole flash ending at 4 GiB, entry 0xFFFFFFF0 |
 
 A flat image whose processor the container does not state is probed for a
 Cortex-M vector table like a raw dump. With an `avr8:` `--target` and no
@@ -1871,10 +1880,12 @@ word 0, `unlace_analysis::loader::firmware::avrvectors`) gives the entries: the 
 interrupt handlers.
 
 **`--svd FILE|DEVICE`** imports a CMSIS-SVD device description
-(`unlace_analysis::loader::firmware::svd`): each peripheral becomes a structure
+(`unlace_analysis::loader::firmware::svd`): each peripheral with registers becomes a structure
 `<NAME>_Type` (registers as members, clusters flattened into
 `<cluster>_<register>`, `dim` arrays expanded, overlapping alternates dropped,
-gaps as reserved bytes; a `derivedFrom` peripheral reuses its base's type),
+gaps as reserved bytes, odd-width or misaligned registers as byte arrays; a
+`derivedFrom` peripheral reuses its base's type, or with registers of its own
+gets a type merging them over the base's),
 declared at its base address as a typed global with a volatile range over its
 registers, and each `<interrupt>` names the Cortex-M handler of that IRQ
 `<NAME>_IRQHandler`. The access then reads `USART1.DR = 0x78;` instead of
@@ -5430,8 +5441,10 @@ external (`data-offset`, `data-position`).
 
 A tar or zip archive that holds no object file is left to the loader unless a
 member is named, so it fails as it did before. A gzip stream that is not a
-tar, and a device tree with no `/images` node, are not archives. A decoded member is
-limited to 1 GiB.
+tar, and a device tree with no `/images` node, are not archives. An inflated member is
+limited to 1 GiB; a stored one is read in place, as large as the input. A
+`.tar.gz` is inflated whole before a member is chosen, so the 1 GiB limit is on
+the whole decompressed tar: two 600 MiB members fail together.
 
 ## `--rules FILE` — p-code rewrite rules from a file
 

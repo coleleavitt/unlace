@@ -1,5 +1,5 @@
 //! A function reached only through a pointer table is referenced by its slot.
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", target_pointer_width = "64"))]
 
 use crate::common;
 use common::process;
@@ -15,7 +15,9 @@ void _start(void) { for (;;) run_all(5); }\n";
 
 #[test]
 fn table_slots_are_data_references_under_addrtable() {
-    if process::optional_output(Command::new("clang").arg("--version")).is_none() {
+    if process::optional_output(Command::new("clang").arg("--version")).is_none()
+        || process::optional_output(Command::new("ld.lld").arg("--version")).is_none()
+    {
         return;
     }
     let root = common::scratch_file("addrtable-xrefs", "dir");

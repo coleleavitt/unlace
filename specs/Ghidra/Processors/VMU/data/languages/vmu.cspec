@@ -13,12 +13,14 @@
   <stackpointer register="sp" space="ram" growth="positive"/>
 
 
+  <!-- CALL writes the return address at sp+1 (low) and sp+2 (high) and leaves sp on its high byte;
+       RET takes sp back down by 2 (the stack grows upward, so the callee pops a negative amount). -->
   <returnaddress>
-    <varnode space="stack" offset="0" size="2"/>
+    <varnode space="stack" offset="-1" size="2"/>
   </returnaddress>
 
   <default_proto>
-    <prototype name="__stdcall" extrapop="2" stackshift="2" strategy="register">
+    <prototype name="__stdcall" extrapop="-2" stackshift="-2" strategy="register">
       <input>
       </input>
       <output>

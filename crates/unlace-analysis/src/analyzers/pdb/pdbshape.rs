@@ -4,11 +4,11 @@
 //! TPI indexes and unique names are module-local, so two DLL PDBs that declare the same
 //! structure can name it differently. The shape hash serializes a lowered [`Datatype`]
 //! instead: the struct's own name is left out, field names, offsets, bitfield bit
-//! positions and nested field shapes are kept, and recursion is depth-bounded. Equal
-//! hashes mean the same layout.
+//! positions, aggregate and pointer sizes and nested field shapes are kept, and
+//! recursion is depth-bounded. Equal hashes mean the same layout.
 //!
-//! This module is the pure half of the cross-module unification. Nothing calls it yet
-//! (a single [`super::pdbtypes`] load reads one PDB), so it changes no output.
+//! This module is the pure half of the cross-module unification; [`super::pdbtypes`]
+//! applies it to sibling modules under the default-off `pdbunify` option.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -72,6 +72,7 @@ fn hash_datatype(ty: &Datatype, h: &mut StableHasher, depth: u8) {
     match &ty.kind {
         DatatypeKind::Struct { field, bitfield } => {
             h.u8(0x04);
+            h.u32(ty.get_size() as u32);
             h.u64(field.len() as u64);
             for f in field {
                 h.str(&f.name);
@@ -89,6 +90,7 @@ fn hash_datatype(ty: &Datatype, h: &mut StableHasher, depth: u8) {
         }
         DatatypeKind::Union { field } => {
             h.u8(0x0b);
+            h.u32(ty.get_size() as u32);
             h.u64(field.len() as u64);
             for f in field {
                 h.str(&f.name);
@@ -98,6 +100,7 @@ fn hash_datatype(ty: &Datatype, h: &mut StableHasher, depth: u8) {
         }
         DatatypeKind::Pointer { .. } => {
             h.u8(0x02);
+            h.u32(ty.get_size() as u32);
             match ty.get_depend(0) {
                 Some(target) => hash_datatype(&target, h, depth - 1),
                 None => h.u8(0xfd),
@@ -309,6 +312,27 @@ mod tests {
         assert_ne!(h, shape_hash(&renamed));
         assert_ne!(h, shape_hash(&moved));
         assert_ne!(h, shape_hash(&retyped));
+    }
+
+    #[test]
+    fn aggregate_size_and_pointer_width_are_part_of_the_shape() {
+        let sized = |size: i32| {
+            let mut ty = strct("S", &[("x", 0, int4())]);
+            ty.size = size;
+            ty
+        };
+        assert_ne!(shape_hash(&sized(4)), shape_hash(&sized(8)));
+        let pointer = |width: i32| {
+            let mut p = Datatype::new_with_align(width, width, type_metatype::TYPE_PTR);
+            p.kind = DatatypeKind::Pointer {
+                ptrto: int4(),
+                spaceid: None,
+                truncate: None,
+                wordsize: 1,
+            };
+            strct("P", &[("p", 0, Rc::new(p))])
+        };
+        assert_ne!(shape_hash(&pointer(4)), shape_hash(&pointer(8)));
     }
 
     #[test]

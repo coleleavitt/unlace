@@ -5623,6 +5623,9 @@ pub(crate) fn bootstrap_raw_image(
         RawBytes::Module(module) => Some(module.bytes.clone()),
         RawBytes::File | RawBytes::Segmented(_) => None,
     };
+    // A segmented image's runs load apart from their file offsets, so its file
+    // bytes are not what is mapped at the base: it gets no object view.
+    let file_is_mapped = matches!(bytes, RawBytes::File);
     match bytes {
         RawBytes::Whole(bytes) => {
             raw.build_loader_from_bytes(Rc::clone(&code_space), base, bytes, Vec::new())
@@ -5742,7 +5745,7 @@ pub(crate) fn bootstrap_raw_image(
             .map_or(image_base, Address::get_offset);
         let language = prog.arch.arch_id().to_string();
         let view = mapped_bytes
-            .or_else(|| std::fs::read(path).ok())
+            .or_else(|| file_is_mapped.then(|| std::fs::read(path).ok()).flatten())
             .and_then(|bytes| {
                 unlace_analysis::loader::objectview::raw_as_elf(
                     &bytes, image_base, entry, &language,

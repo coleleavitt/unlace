@@ -102,9 +102,10 @@ fn u64_at(b: &[u8], at: usize) -> Option<u64> {
 
 /// Does `bytes` hold a firmware volume header anywhere?
 pub fn has_volume(bytes: &[u8]) -> bool {
-    (0..bytes.len().saturating_sub(0x38))
-        .step_by(8)
-        .any(|off| volume_len(bytes, off).is_some())
+    bytes.len() >= 0x38
+        && (0..=bytes.len() - 0x38)
+            .step_by(8)
+            .any(|off| volume_len(bytes, off).is_some())
 }
 
 fn volume_len(bytes: &[u8], off: usize) -> Option<usize> {
@@ -129,7 +130,7 @@ fn scan_volumes(bytes: &[u8], depth: usize, w: &mut Walk) {
         match volume_len(bytes, off) {
             Some(len) => {
                 volume(&bytes[off..off + len], depth, w);
-                off += len.max(8);
+                off = (off + len.max(8)).next_multiple_of(8);
             }
             None => off += 8,
         }
@@ -170,7 +171,7 @@ fn volume(fv: &[u8], depth: usize, w: &mut Walk) {
         } else {
             (u24_at(head, 0x14).unwrap_or(0), 24)
         };
-        if size < hsize || off + size > fv.len() {
+        if size < hsize || off.checked_add(size).is_none_or(|end| end > fv.len()) {
             break;
         }
         let file = File {
@@ -225,10 +226,23 @@ fn sections(mut data: &[u8], file: &File, depth: usize, w: &mut Walk, found: &mu
         let body = &data[hsize..size];
         match kind {
             0x01 if depth < MAX_DEPTH => match (u32_at(body, 0), body.get(4)) {
-                (Some(_), Some(0)) => sections(&body[5..], file, depth + 1, w, found),
-                (Some(_), Some(1)) => {
+                (Some(declared), Some(0)) => match body[5..].get(..declared as usize) {
+                    Some(stored) => sections(stored, file, depth + 1, w, found),
+                    None => w.undecoded.push(format!(
+                        "{}: stored compression section is shorter than its stated {declared} bytes",
+                        file.guid
+                    )),
+                },
+                (Some(declared), Some(1)) => {
                     match super::tiano::decompress_either(&body[5..], super::tiano::Variant::Efi) {
-                        Ok(out) => sections(&out, file, depth + 1, w, found),
+                        Ok(out) if out.len() == declared as usize => {
+                            sections(&out, file, depth + 1, w, found)
+                        }
+                        Ok(out) => w.undecoded.push(format!(
+                            "{}: compression section decodes to {} bytes, not its stated {declared}",
+                            file.guid,
+                            out.len()
+                        )),
                         Err(reason) => w.undecoded.push(format!("{}: {reason}", file.guid)),
                     }
                 }
@@ -236,7 +250,8 @@ fn sections(mut data: &[u8], file: &File, depth: usize, w: &mut Walk, found: &mu
                     .undecoded
                     .push(format!("{}: unknown compression type", file.guid)),
             },
-            0x02 if depth < MAX_DEPTH => guided(body, file, depth, w, found),
+            0x02 if depth < MAX_DEPTH => guided(body, hsize, file, depth, w, found),
+            0x03 if depth < MAX_DEPTH => sections(body, file, depth + 1, w, found),
             0x10 => found.images.push((false, body.to_vec())),
             0x12 => found.images.push((true, body.to_vec())),
             0x15 => {
@@ -260,16 +275,21 @@ fn sections(mut data: &[u8], file: &File, depth: usize, w: &mut Walk, found: &mu
     }
 }
 
-fn guided(body: &[u8], file: &File, depth: usize, w: &mut Walk, found: &mut Found) {
-    let (Some(g), Some(data_off)) = (body.get(..16), u16_at(body, 16)) else {
+/// A GUID-defined section's body after its `hsize`-byte common header. Its
+/// `DataOffset` counts from the start of the section, common header included.
+fn guided(body: &[u8], hsize: usize, file: &File, depth: usize, w: &mut Walk, found: &mut Found) {
+    let (Some(g), Some(data_off), Some(attributes)) =
+        (body.get(..16), u16_at(body, 16), u16_at(body, 18))
+    else {
         return;
     };
     let Some(payload) = (data_off as usize)
-        .checked_sub(4)
+        .checked_sub(hsize)
         .and_then(|o| body.get(o..))
     else {
         return;
     };
+    const PROCESSING_REQUIRED: u16 = 0x01;
     let decoded = match <[u8; 16]>::try_from(g).ok() {
         Some(LZMA) => lzma(payload),
         Some(LZMA_F86) => lzma(payload).map(|mut out| {
@@ -279,6 +299,7 @@ fn guided(body: &[u8], file: &File, depth: usize, w: &mut Walk, found: &mut Foun
         Some(BROTLI) => brotli(payload),
         Some(TIANO) => super::tiano::decompress_either(payload, super::tiano::Variant::Tiano),
         Some(CRC32) => Ok(payload.to_vec()),
+        _ if attributes & PROCESSING_REQUIRED == 0 => Ok(payload.to_vec()),
         _ => Err(format!("GUID-defined section {}", guid_string(g))),
     };
     match decoded {
@@ -388,6 +409,7 @@ pub fn file_type_name(t: u8) -> &'static str {
         0x08 => "COMBINED_PEIM_DRIVER",
         0x09 => "APPLICATION",
         0x0a => "MM",
+        0x0b => "FIRMWARE_VOLUME_IMAGE",
         0x0c => "COMBINED_MM_DXE",
         0x0d => "MM_CORE",
         0x0e => "MM_STANDALONE",

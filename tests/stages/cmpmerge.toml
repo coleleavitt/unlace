@@ -12,7 +12,9 @@
 #
 # The bytes are crates/unlace-analysis/tests/fixtures/cmpmerge.c
 # built by gcc 15.3 at -O0 -fno-pie -no-pie -nostartfiles (x86-64).
-# Pass 1 is the default (off), pass 2 `option cmpmerge on`.
+# Pass 1 is the default (off), pass 2 `option cmpmerge on`.  Both decompile
+# le, fge and fnle; ge3 (a neighbouring-constant compare) and ule (unsigned)
+# are in the image but no pass loads them.
 
 [image]
 arch = 'x86:LE:64:default:gcc'

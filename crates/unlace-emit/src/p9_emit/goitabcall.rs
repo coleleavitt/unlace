@@ -33,6 +33,10 @@ const MAX_DEPTH: u32 = 8;
 /// How many inputs of one join [`table_interface`] looks at.
 const MAX_JOIN_INPUTS: i32 = 8;
 
+/// How many values one [`table_interface`] query visits in all: joins of joins
+/// would otherwise multiply to `MAX_JOIN_INPUTS ^ MAX_DEPTH` visits.
+const MAX_VISITS: u32 = 256;
+
 /// How many struct levels a field address may nest through.
 const MAX_NESTING: u32 = 8;
 
@@ -55,7 +59,8 @@ pub(crate) fn interface_method(fd: &Funcdata, arch: &Architecture, id: OpId) -> 
     if offset < i64::from(ITAB_FUN_OFFSET_64) {
         return None;
     }
-    let interface = table_interface(fd, arch, table, MAX_DEPTH)?;
+    let mut visits = MAX_VISITS;
+    let interface = table_interface(fd, arch, table, MAX_DEPTH, &mut visits)?;
     let types = arch.types();
     let name = itab_record_name(&interface);
     if types.unlace_lang_facet(&name)
@@ -113,7 +118,9 @@ fn table_interface(
     arch: &Architecture,
     vn: VarnodeId,
     depth: u32,
+    visits: &mut u32,
 ) -> Option<String> {
+    *visits = visits.checked_sub(1)?;
     let v = fd.vbank().get(vn)?;
     if let Some(interface) = typed_table(arch, v.get_type()) {
         return Some(interface);
@@ -139,7 +146,7 @@ fn table_interface(
         | OpCode::CPUI_CAST
         | OpCode::CPUI_INT_ZEXT
         | OpCode::CPUI_SUBPIECE
-        | OpCode::CPUI_INDIRECT => table_interface(fd, arch, def.get_in(0)?, depth - 1),
+        | OpCode::CPUI_INDIRECT => table_interface(fd, arch, def.get_in(0)?, depth - 1, visits),
         OpCode::CPUI_MULTIEQUAL => {
             let n = def.num_input();
             if n == 0 || n > MAX_JOIN_INPUTS {
@@ -163,7 +170,7 @@ fn table_interface(
                     found = Some(interface);
                     continue;
                 }
-                match table_interface(fd, arch, input, depth - 1) {
+                match table_interface(fd, arch, input, depth - 1, visits) {
                     Some(interface) => {
                         if found.as_ref().is_some_and(|held| *held != interface) {
                             return None;

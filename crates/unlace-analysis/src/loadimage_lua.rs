@@ -51,7 +51,10 @@ pub struct LuaLoadImage {
     layout: LuaLayout,
     regions: Vec<Region>,
     space: Option<Rc<AddrSpace>>,
-    cursor: Cell<usize>,
+    /// The symbol and section walks each keep their own position, so reading
+    /// sections between two symbols does not skip any.
+    symbol_cursor: Cell<usize>,
+    section_cursor: Cell<usize>,
 }
 
 impl LuaLoadImage {
@@ -79,7 +82,8 @@ impl LuaLoadImage {
             ],
             layout,
             space: None,
-            cursor: Cell::new(0),
+            symbol_cursor: Cell::new(0),
+            section_cursor: Cell::new(0),
         })
     }
 
@@ -185,7 +189,7 @@ impl LoadImage for LuaLoadImage {
     }
 
     fn open_symbols(&self) {
-        self.cursor.set(0);
+        self.symbol_cursor.set(0);
     }
 
     fn get_next_symbol(&self, record: &mut LoadImageFunc) -> bool {
@@ -193,22 +197,22 @@ impl LoadImage for LuaLoadImage {
             .space
             .as_ref()
             .expect("LuaLoadImage::getNextSymbol before attachToSpace");
-        let index = self.cursor.get();
+        let index = self.symbol_cursor.get();
         let Some(function) = self.layout.functions.get(index) else {
             return false;
         };
         record.address = Address::new(Rc::clone(space), function.addr);
         record.name = function.name.clone().into_bytes();
-        self.cursor.set(index + 1);
+        self.symbol_cursor.set(index + 1);
         true
     }
 
     fn open_section_info(&self) {
-        self.cursor.set(0);
+        self.section_cursor.set(0);
     }
 
     fn get_next_section(&self, record: &mut LoadImageSection) -> bool {
-        let index = self.cursor.get();
+        let index = self.section_cursor.get();
         let Some(region) = self.regions.get(index) else {
             return false;
         };
@@ -219,7 +223,7 @@ impl LoadImage for LuaLoadImage {
         record.address = Address::new(Rc::clone(space), region.base);
         record.size = region.bytes.len() as u64;
         record.flags = region.flags;
-        self.cursor.set(index + 1);
+        self.section_cursor.set(index + 1);
         index + 1 < self.regions.len()
     }
 
@@ -340,6 +344,29 @@ mod tests {
             read(&mut image, &ram, LUA_STRING_BASE, 8),
             vec![b'h', b'i', 0, 0, 0, 0, 0, 0]
         );
+    }
+
+    #[test]
+    fn reading_sections_between_symbols_skips_no_function() {
+        let mut main = main_proto(vec![0], Vec::new());
+        main.protos = vec![
+            main_proto(vec![0], Vec::new()),
+            main_proto(vec![0], Vec::new()),
+        ];
+        let chunk = LuaChunk {
+            header: header(LuaVersion::V54),
+            main_upvalues: 0,
+            main,
+        };
+        let (image, _ram) = loaded(&chunk);
+        let mut symbol = LoadImageFunc::default();
+        let mut section = LoadImageSection::default();
+        image.open_symbols();
+        assert!(image.get_next_symbol(&mut symbol));
+        image.open_section_info();
+        while image.get_next_section(&mut section) {}
+        assert!(image.get_next_symbol(&mut symbol));
+        assert_eq!(symbol.address.get_offset(), image.layout.functions[1].addr);
     }
 
     #[test]

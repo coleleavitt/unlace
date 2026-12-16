@@ -143,18 +143,23 @@ pub fn recognize(fd: &Funcdata, op: OpId) -> Option<(VarnodeId, String)> {
     }
     let root_size = root_value.get_size();
     let name = macro_name(root_size, offset, width)?;
-    let scalar = |metatype| {
-        matches!(
-            metatype,
-            type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
-        )
-    };
-    if !scalar(fd.vn_type_def_facing(root).get_metatype())
-        || !scalar(fd.vn_type_def_facing(operation.get_out()?).get_metatype())
-    {
+    if !reads_as_part(
+        fd.vn_type_def_facing(root).get_metatype(),
+        fd.vn_type_def_facing(operation.get_out()?).get_metatype(),
+    ) {
         return None;
     }
     Some((root, name))
+}
+
+/// Whether a part of a `source`-typed value with a `part`-typed result prints as a part
+/// macro. The macros give an unsigned part, so a signed result, which a later extension
+/// would sign-fill, keeps its cast.
+fn reads_as_part(source: type_metatype, part: type_metatype) -> bool {
+    matches!(
+        source,
+        type_metatype::TYPE_INT | type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN
+    ) && matches!(part, type_metatype::TYPE_UINT | type_metatype::TYPE_UNKNOWN)
 }
 
 impl PrintC {

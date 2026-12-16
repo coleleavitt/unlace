@@ -3943,7 +3943,10 @@ parameter (the `__thiscall` resolution of chapter 04); a COM method, `__stdcall`
 with `this` on the stack, reads no ECX and takes no hint. Each reported vftable
 whose slot count is its class's becomes a data object of type `C_vtbl`: the
 `rtti` label at its address (`Square::vftable`) is retyped and type-locked,
-else an object `C_vftable` is added.
+else an object `C_vftable` is added
+(`crates/unlace-console/src/msvcclasses.rs (commit_table)`). A table is left
+untyped when a symbol that starts before it covers its address, or when the
+`C_vftable` name is already taken.
 
 A vptr store or load types the object it goes through
 (`crates/unlace-bandb-core/src/p5_types/vtblbase.rs (class_pointer)`).
@@ -4332,8 +4335,8 @@ wholes when the leaves are exactly one of these shapes, with `d = ahi - bhi`:
 - unsigned: `ahi < bhi || d < c` (borrow out), which is `a < b`, or
   `bhi < ahi || d < 1 - c` (carry out), which is `a >= b`.
 
-A negated tree gives the complementary compare with its operands swapped
-(`b s<= a`). A high word of `b` that is the constant 0 lets the terms that
+A negated tree gives the complementary compare with its operands swapped:
+`b s<= a` for a signed tree, `b <= a` for an unsigned one. A high word of `b` that is the constant 0 lets the terms that
 vanish with it be absent (`ahi s< c` is `a s< b`, `ahi < c` is `a < b`). The
 high word of `b` is read off the leaves, so `b` may be a constant, a split
 value or two unrelated words, which `find_create_whole` joins. Every leaf must
@@ -4583,21 +4586,33 @@ partner back along the same `MULTIEQUAL` arms the word came through. A
 partner `MULTIEQUAL` of the same block takes the same input slot; one of
 another block takes the arm its branch selects when both branches test the
 same condition (one varnode, or the same pure operation on the same inputs,
-under any number of `BOOL_NEGATE`s) on the same side, which is how a run of
-`csel`s, one per register of the string, stays paired. An object word an
+under `BOOL_NEGATE`s: up to four are peeled from each condition and the rest
+is compared as one pure operation, so five still match and a deeper chain
+leaves the word unpaired) on the same side, which is how a run of
+`csel`s, one per register of the string, stays paired (`swiftstr.rs (same_arm)`). An object word an
 `INT_EQUAL` / `INT_NOTEQUAL` compares (a string's equality fast path,
 `x0 == count && x1 == object` before the runtime compare) is paired with the
 count word compared earlier in the same block or by the branch ending the one
 block that leads to it, and only when the two compared values are one
 string's two words: some call or return takes them as consecutive inputs, or a
-`PIECE` joins them, past the copies between registers. Every consumer must
-agree on one constant count word, or the word is left alone (a
-small literal is never decoded unpaired), so the halves of two arms are never
-joined into a string neither arm holds. The decoded literal must then have
+`PIECE` joins them, past the copies between registers. Every consumer the walk
+recognizes must agree on one constant count word, or the word is left alone
+(a small literal is never decoded unpaired), so the halves of two arms are
+never joined into a string neither arm holds; a consumer of another kind is
+not a partner and is passed over. A store's partner comes from the first store to the slot eight bytes below
+found searching forward in the block, then the first found searching back;
+each direction stops at the first store to that slot, and the first one
+writing a constant other than the object word wins, so a later store can win
+over a closer earlier one and not every candidate is checked. The
+searches are bounded and give up silently past their bounds: a store's
+partner is looked for within 24 ops of it in its block (`MAX_SCAN`), and the
+flow walk passes at most 8 `MULTIEQUAL`s on one way and visits at most 64
+values (`MAX_FLOW_DEPTH`, `MAX_FLOW_VISITS`), so a literal built further apart
+or through more joins stays a constant. The decoded literal must then have
 every byte past the count zero, the
 ASCII flag true to the bytes, UTF-8; an immortal payload read-only in the
-image, text, and of the count the partner states (without a partner, at
-least three bytes). The object word's constant is then replaced, where it
+image, text, and of the count the partner states (without a partner, or with
+one that is not an immortal count word, at least three bytes). The object word's constant is then replaced, where it
 is written, by the bounded literal (`get_internal_string`, as `fatstr`), so
 `*(ulong *)&v1[8] = 0xe500000000000000` prints as `"shape"` and a struct
 store of `0x80000001038e4750` as its forty-byte text, and the empty literal
@@ -4810,10 +4825,12 @@ index's signedness is not recovered. Whether this beats the vote is the open mea
 ## PDB cross-module struct names (`pdbunify`, default off)
 
 With `pdbtypes` on and `pdbunify` on, the `pdbtypes` pass also reads the PE siblings beside the image
-(the other `.dll` and `.exe` files in its directory: at most 64, each at most 256 MiB, in file-name order).
-Each sibling whose own `.pdb` passes the fingerprint gate contributes its complete struct types. The first
-name a structural shape hash gets is the canonical name for that shape (`shape_hash` in
-`analyzers/pdb/pdbshape.rs`: field names, offsets and nested shapes count, the struct's own name does not).
+(the other `.dll` and `.exe` files in its directory, the current directory for an image named by a bare
+file name: at most 64, each at most 256 MiB read through a bounded read, in file-name order). Each sibling
+whose own `.pdb` passes the fingerprint gate contributes its complete struct types; a sibling whose PDB
+panics the parser is skipped on its own, keeping the image's facts. The first name a structural shape hash
+gets is the canonical name for that shape (`shape_hash` in `analyzers/pdb/pdbshape.rs`: field names,
+offsets, struct and union sizes, pointer widths and nested shapes count, the struct's own name does not).
 The image's typed globals, stack locals, register locals and prototypes are then renamed to the canonical
 name wherever the shape matches. Layouts are unchanged. The image adopts a sibling's name, so the option is a
 judgement call and ships default off. Without `pdbtypes` it does nothing.

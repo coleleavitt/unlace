@@ -231,7 +231,19 @@ impl PrintC {
                 if fold.at > 0 {
                     self.push_op(&tokens::BINARY_PLUS, Some(key));
                 }
-                self.push_vn_ir(fd, arch, *root, *reader);
+                let cast = fd
+                    .vbank()
+                    .get(*root)
+                    .filter(|v| !crate::strcmpfold::is_char_pointer(v.get_type()))
+                    .and_then(|v| char_pointer(arch, v.get_size()));
+                match cast {
+                    Some(ct) => {
+                        self.push_cast_open(&ct, op);
+                        self.push_vn_ir(fd, arch, *root, *reader);
+                        self.push_cast_close(&ct);
+                    }
+                    None => self.push_vn_ir(fd, arch, *root, *reader),
+                }
             }
         }
         if fold.at > 0 {
@@ -248,4 +260,15 @@ impl PrintC {
         }
         self.push_atom(&constant("0".to_string()));
     }
+}
+
+/// `char *` at the pointer width `size`.
+fn char_pointer(arch: &Architecture, size: i32) -> Option<std::rc::Rc<crate::dtype::Datatype>> {
+    let types = arch.types();
+    let char_type = types.get_type_char(1).ok()?;
+    let word = arch
+        .manage()
+        .get_default_data_space()
+        .map_or(1, |space| space.get_word_size());
+    types.get_type_pointer(size, char_type, word).ok()
 }

@@ -1740,7 +1740,9 @@ comparison and ASR consumers are in
 The guard is omitted when the count's non-zero mask is below 32, since the
 count then cannot reach 32: a count masked by `0x1f` or less, or a right shift
 that leaves at most five bits (`word >> 0x1b`). The shift still prints through
-the unsigned conversion and the signed result cast, with each operand once, so
+the unsigned conversion, and through the result cast when the output is signed
+(an unsigned result takes none; `printc/expr.rs (emit_constant_lsl)`), with
+each operand once, so
 the repeatability proof is not required. Option `armshiftguard` (P9,
 cast-policy, default `on`) controls the unproven counts: `off` prints them the
 same plain way, `(uint4)x << (count & 0xff)`, which matches ARM only for counts
@@ -3894,7 +3896,8 @@ outside comments and constants. A key that leaves one behind is not offered for 
   `(*p).f` at every member access, the constant-pool reference of `printc/cpoolprint.rs`
   included. Rust takes `goto = "c-goto"` (with `keywords.goto`, which Rust lacks) and
   `label = "c-colon"`: the jump Rust renders as a diverging marker prints as a `goto`
-  statement and its target as a label line, so no marker is counted.
+  statement and its target as a label line, so no marker is counted. The goto form without
+  the label form is refused: its targets would print only as comments.
 - **Capabilities.** C takes `implicit_bool_conditions = false`, which is `truthycond off`:
   the capability is read at the one site that option acts on. No other capability is
   overridable. Ten are read by nothing. `c_for`, `integer_promotion` and
@@ -6592,7 +6595,7 @@ where `p` is the object the first argument points to, read the way a load
 through that pointer is printed (`printc/ (push_throw_call)`). A call of
 `__cxa_rethrow` with no argument prints as a bare `throw`. The module is
 `crates/unlace-emit/src/p9_emit/itaniumthrow.rs` and reuses the `msvceh`
-throw token and argument printing. The allocate and construct calls that precede the throw print as calls by default. With `itaniumthrowfold` on (default off), `printc/ (push_itanium_throw_fold)` prints the throw as `throw T(args)` and drops the `__cxa_allocate_exception` and constructor statements, when the object is a fresh allocation whose constructor call sits in the same basic block with nothing else reading the object in between, and the constructor's name spells its class (`T::T` or `ns::T::T`). The pairing is `crates/unlace-emit/src/p9_emit/itaniumthrowfold.rs`; a stripped or mangled constructor name folds nothing.
+throw token and argument printing. The allocate and construct calls that precede the throw print as calls by default. With `itaniumthrowfold` on (default off), `printc/ (push_itanium_throw_fold)` prints the throw as `throw T(args)` and drops the `__cxa_allocate_exception` and constructor statements, when the object is a fresh allocation whose constructor call sits in the same basic block, nothing but the constructor and the throw reads the object, no op between the constructor and the throw calls, stores or writes the storage of a constructor argument (the arguments print at the throw), and the constructor's name spells its class (`T::T` or `ns::T::T`). The pairing is `crates/unlace-emit/src/p9_emit/itaniumthrowfold.rs`; a stripped or mangled constructor name folds nothing.
 With `itaniumeh` off the calls print as calls.
 
 ### Apple unified-logging calls (`oslog`)
@@ -6613,7 +6616,7 @@ The callee is identified by its name with leading underscores removed:
 the fifth and sixth argument), `os_signpost_emit_with_name_impl` (seventh and
 eighth), and the kernel's variadic `os_log_internal`, which takes no buffer.
 The buffer must resolve to a constant stack offset and the size to a constant of
-at most 1024 bytes. The bytes are read only from the pre-call inputs of the
+2 to 1024 bytes. The bytes are read only from the pre-call inputs of the
 stack INDIRECT effects of that exact call, the same evidence the Rust print-argument recovery (`rustfmtargs.rs`) uses
 for its descriptor cells. An input's constant bytes are read through copies,
 zero extensions, PIECE and AND/OR with a constant mask, so a header written as
@@ -6626,12 +6629,15 @@ An item whose bytes are all constant prints as that constant. Otherwise the
 cells inside its slot must hold one value: a single cell of exactly the slot,
 or cells that are byte pieces (SUBPIECE, also through a whole-byte logical
 right shift) of one variable of the slot's width at the matching offsets, the
-form an unaligned or split frame store takes. That variable prints in the
+form an unaligned or split frame store takes; the split form is joined only on a
+little-endian stack, and on a big-endian one a value spread over several cells
+is not. That variable prints in the
 buffer's place when it still holds the value at the call: it is a constant, it
 is a variable no other instance of its high-level variable assigns, or no
 statement between the store and the call in their block assigns it (the call's
 own INDIRECT effects excepted). Otherwise a single exact cell prints as the
-frame variable it is, and a multi-cell value refuses the decode.
+value the call's effect reads from it, a variable or an expression
+(`oslog.rs (value_item)`), and a multi-cell value refuses the decode.
 
 A store into the buffer is not printed when it only fills it: it is the COPY or
 SUBPIECE that defines the cell, its output has no reader but the call's effect,
@@ -6824,8 +6830,10 @@ above leave, whose arms are such leaves each printing one `RETURN` of a constant
 or an explicit variable, becomes one return (`return_ternary_shape`): a `1` or
 `0` arm against a `bool`-typed variable `x` gives `Or`/`And` of the condition (or
 its negation) and `x` (`c ? 1 : x` is `c || x`, `c ? x : 1` is `!c || x`,
-`c ? x : 0` is `c && x`, `c ? 0 : x` is `!c && x`); any other pair gives
-`Ternary(cond, A, B)`. `emit_return_value` prints the value: a condition through
+`c ? x : 0` is `c && x`, `c ? 0 : x` is `!c && x`); any other pair whose two
+values have one size and type class (and, for pointers, one type) gives `Ternary(cond, A, B)`, and a pair that
+differs (an `int` arm beside an `unsigned int` one, which `?:` would convert to
+`unsigned`) keeps its two returns. `emit_return_value` prints the value: a condition through
 its `ONLY_BRANCH` render, an arm as its `RETURN`'s value, and `?`/`:`/`&&`/`||`
 between operands.
 
@@ -6834,7 +6842,9 @@ P8's terminal-arm tie toward the no-return arm, `docs/spec/08-structuring.md`),
 the pass then takes an
 `if`/`else` without a goto, neither rewritten above, whose structured arms
 differ in whether they have an out edge (one returns or ends in a no-return call,
-the other falls through). The arm without an out edge becomes the `if`'s only
+the other falls through), unless the arm without an out edge ends in a goto block, which
+keeps its target and can fall through when the jump is to the next statement. The arm
+without an out edge becomes the `if`'s only
 body and the other arm follows the `if` (`Seq[if, arm]`, `hoisted_after`). When
 that arm was the else, the condition's `CBRANCH` goes into `flipped_branches` and
 the `CBRANCH` render flips it, so it prints as any negated branch does; the
@@ -7137,7 +7147,8 @@ integer prints as the IDA part macro that names it (`partmacro.rs`, `macro_name`
 `HIWORD` for a two-byte part at offset 2 of a four-byte value, `LODWORD` and
 `HIDWORD` for four bytes at offset 0 or 4 of an eight-byte value. A part is named only when
 its offset is a multiple of its width and it lies inside the value (2, 4 or 8 bytes, a
-scalar integer or unknown type, not a float, pointer, bool or aggregate).
+scalar integer or unknown type, not a float, pointer, bool or aggregate). The part itself must
+be unsigned or unknown: the macros give an unsigned part, so a signed one keeps its cast.
 
 Nested parts fold before naming. A SUBPIECE whose input is a SUBPIECE, or a whole-byte
 `INT_RIGHT`/`INT_SRIGHT` by a constant, is read from its source with the byte offsets

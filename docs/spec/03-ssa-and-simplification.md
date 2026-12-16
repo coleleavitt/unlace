@@ -4493,16 +4493,19 @@ if it is narrow enough, and ends the proof otherwise. This is what decides
 `(x * x * x - x) % 3 == 0` and `x * x >= 0` for a zero- or sign-extended byte
 `x`: both are false for some 32-bit `x`, because the product wraps, so no
 proof over a wide input exists. A division or remainder whose divisor is zero
-for some input proves nothing. The tree holds at most 64 operations.
+for some input proves nothing. This evaluated tree holds at most 64 nodes
+(operations, constants and input leaves alike); the 48-node bound below is for
+the three algebraic proofs above (`opaquepredicate.rs`).
 
 *Implied by a dominating branch* (`opaqueimplied.rs`). Control that
 reaches a block through one out-edge of a conditional branch knows the result
 of that branch's comparison. The rule walks the immediate dominators of the
 comparison's block (at most 64); each one that ends in a conditional branch
 and whose successor on the dominator chain has no other predecessor
-contributes its comparison and the result along that edge. The Varnodes are SSA values, and a comparison is evaluated again after
-any redefinition of its operands before control returns to the edge, so the
-fact still holds where the later comparison runs. Two kinds of fact are
+contributes its comparison and the result along that edge. The Varnodes are SSA values, so a fact
+applies only to a later comparison over the same non-constant Varnodes (an
+operand redefined in between is a different Varnode, and the fact does not
+reach it); constant bounds compare by value, so `x > 5` decides `x < 2`. Two kinds of fact are
 combined: the possible orderings (less, equal, greater) of the same two
 Varnodes, and an interval with up to eight excluded points for one Varnode
 against constants. Signed and unsigned orderings are kept apart; only
@@ -4515,8 +4518,8 @@ becomes `a <= -1`.
 *Identical arms* (`opaquearms.rs`). A CBRANCH whose two out-edges lead to
 two different blocks, each entered only from the branch and each continuing
 to the same join block, has its condition replaced by a constant when the two
-blocks hold the same operations in the same order (at most 256, a closing
-`BRANCH` aside) and every MULTIEQUAL of the join takes the same value from
+blocks hold the same operations in the same order (at most 256, or 255 and a
+closing `BRANCH`: `block_ops` counts before it skips the branch) and every MULTIEQUAL of the join takes the same value from
 both. Operations are paired by position: opcodes must agree, inputs must be
 the same Varnode, equal constants, the same callee, or outputs of an earlier
 pair, and outputs must have the same storage unless both are temporaries.
@@ -4530,7 +4533,8 @@ scan is the whole-program walk `floatglobals` takes: every function from its
 entry, registers and stack slots followed as constants. It marks as written
 every byte a store with a known address covers; every slot the image's loader
 reports as filled at run time (`LoadImage::unlace_runtime_written`: an import's
-bind, a `COPY` relocation's object, any relocation unlace does not apply); and
+bind word, a `COPY` relocation's whole object, a TLS descriptor's two words, one
+word for any other relocation unlace does not apply); and
 the surroundings of every data address the program *holds* instead of
 dereferencing on the spot (moved to a register or stack slot, stored, used in
 arithmetic with an unknown result, or found in a pointer-sized word of loaded
@@ -4552,7 +4556,8 @@ global, code it did not reach, or another module writing the global by name;
 a fold made on it is a statement about the code the scan saw.
 
 *Bounds.* A free Varnode, a value wider than 8 bytes, a third input, or a
-tree of more than 48 operations proves nothing, and the comparison is left as
+tree of more than 48 nodes in the algebraic proofs (64 for the narrow-input
+evaluation) proves nothing, and the comparison is left as
 it is. The rule does not fire inside jump-table recovery: the recovery copy of
 the function has no edges back from the table's targets yet, so an index
 initialized by `xor ebx,ebx` and counted up by the cases reads as the constant

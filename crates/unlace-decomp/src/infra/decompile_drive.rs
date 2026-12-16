@@ -225,6 +225,15 @@ impl FlowEnvironment for ArchFlowEnv {
             || crate::spsolve::callee_never_returns(self.arch(), entry)
     }
     fn query_call_retarget(&self, callsite: &Address) -> Option<Address> {
+        // Retargets an earlier decompile installed are only followed while the option is on.
+        if !self
+            .arch()
+            .unlace_options
+            .get::<crate::objcrettype::ObjcResolve>()
+            .0
+        {
+            return None;
+        }
         let imp = *self
             .arch()
             .unlace_objc_retargets
@@ -232,6 +241,14 @@ impl FlowEnvironment for ArchFlowEnv {
         Some(Address::new(Rc::clone(callsite.get_space()?), imp))
     }
     fn query_call_site_pieces(&self, callsite: &Address) -> Option<crate::fspec::PrototypePieces> {
+        if !self
+            .arch()
+            .unlace_options
+            .get::<crate::objcrettype::ObjcResolve>()
+            .0
+        {
+            return None;
+        }
         self.arch()
             .unlace_objc_site_pieces
             .get(&callsite.get_offset())
@@ -1740,6 +1757,9 @@ fn run_pipeline(arch: &mut Architecture, fd: &mut Funcdata) -> UnlaceResult<int4
         crate::calleedeadarg::seed_callee_entry_dead(arch, fd);
         crate::darwinvarargs::seed(arch, fd);
         crate::swiftcall::seed_self_readers(arch, fd);
+        // (unlace `swiftcall`) The re-flow can materialize direct calls the first seed
+        // never saw, so which callees read `swiftself`/`swiftasync` is taken again.
+        crate::swiftinfer::seed(arch, fd);
         // (unlace `zerofillreturn`) And the zero fills, read off the fresh p-code.
         crate::zerofillreturn::seed(fd);
         crate::importvote::seed(arch, fd);
@@ -2700,7 +2720,7 @@ fn decompile_func_full_with_objects_inner(
             fd.get_func_proto_mut().set_input_lock(false);
             fd.unlace_set_elfmain(Some(rt.fresh()));
         } else {
-            match fd
+            let swift = match fd
                 .get_arch()
                 .unlace_states
                 .get_rc::<crate::swiftcall::SwiftAbi>()
@@ -2731,7 +2751,8 @@ fn decompile_func_full_with_objects_inner(
                         is_async |= n.starts_with(crate::swiftcall::SWIFTASYNCCALL);
                     }
                     is_async |= reads_swiftasync;
-                    if bound.is_some() || is_async || throws || reads_swiftself {
+                    let swift = bound.is_some() || is_async || throws || reads_swiftself;
+                    if swift {
                         let proto = fd.get_func_proto_mut();
                         proto.set_model(Some(abi.model(is_async, throws)));
                         proto.set_model_lock(true);
@@ -2752,30 +2773,34 @@ fn decompile_func_full_with_objects_inner(
                             (!hints.is_empty()).then(|| std::rc::Rc::new(hints)),
                         );
                     }
+                    swift
                 }
-                _ => {
-                    if let Some(model) = fd.get_arch().bound_proto_model(&entry_addr) {
-                        // (unlace) A convention bound without a signature: the parameters
-                        // are recovered under it, and the hinted ones named and typed.
-                        let proto = fd.get_func_proto_mut();
-                        proto.set_model(Some(model));
-                        proto.set_model_lock(true);
-                        fd.unlace_set_input_hints(input_hints.clone());
-                    } else if input_hints.is_some() {
-                        // (unlace) Hints under the default convention: an Objective-C
-                        // direct method's `self`.
-                        fd.unlace_set_input_hints(input_hints.clone());
-                    } else if mapped_params.is_empty() {
-                        // (unlace `iokitclasses on`) A class member's `this`, typed without
-                        // locking the signature it is the only known part of.
-                        fd.unlace_set_input_hints(
-                            arch.unlace_tables
-                                .get::<crate::inputhints::ThisHints>()
-                                .0
-                                .get(&entry_addr)
-                                .cloned(),
-                        );
-                    }
+                None => false,
+            };
+            // A Swift image's function with no Swift evidence (an Objective-C
+            // direct method beside Swift code) keeps the generic seeding.
+            if !swift {
+                if let Some(model) = fd.get_arch().bound_proto_model(&entry_addr) {
+                    // (unlace) A convention bound without a signature: the parameters
+                    // are recovered under it, and the hinted ones named and typed.
+                    let proto = fd.get_func_proto_mut();
+                    proto.set_model(Some(model));
+                    proto.set_model_lock(true);
+                    fd.unlace_set_input_hints(input_hints.clone());
+                } else if input_hints.is_some() {
+                    // (unlace) Hints under the default convention: an Objective-C
+                    // direct method's `self`.
+                    fd.unlace_set_input_hints(input_hints.clone());
+                } else if mapped_params.is_empty() {
+                    // (unlace `iokitclasses on`) A class member's `this`, typed without
+                    // locking the signature it is the only known part of.
+                    fd.unlace_set_input_hints(
+                        arch.unlace_tables
+                            .get::<crate::inputhints::ThisHints>()
+                            .0
+                            .get(&entry_addr)
+                            .cloned(),
+                    );
                 }
             }
         }

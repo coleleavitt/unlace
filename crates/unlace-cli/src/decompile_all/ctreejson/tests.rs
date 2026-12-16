@@ -185,7 +185,15 @@ fn a_document_that_is_not_a_tree_is_refused_with_the_member_at_fault() {
         let error = parse(&text.replace(from, to)).unwrap_err();
         assert!(error.contains(fault), "{error}");
     }
-    assert!(parse("{}").unwrap_err().contains("language"));
+    assert!(
+        parse("{\"language\": \"cobol\"}")
+            .unwrap_err()
+            .contains("language")
+    );
+    assert!(
+        parse("{}").unwrap_err().contains("style"),
+        "no language reads as C"
+    );
     assert!(
         parse("{\"language\": \"c-language\"}")
             .unwrap_err()
@@ -210,4 +218,15 @@ fn a_document_nested_deeper_than_a_tree_can_be_is_refused() {
     assert!(parse(&nested(ExportTree::MAX_LEVELS)).is_ok());
     let error = parse(&nested(ExportTree::MAX_LEVELS + 1)).unwrap_err();
     assert!(error.contains("deeper than 61 levels"), "{error}");
+}
+
+#[test]
+fn a_tree_without_language_is_c_and_a_non_array_child_list_is_refused() {
+    let parse = |text: &str| from_json(&jsonfmt::parse(text).expect("JSON"));
+    let text = jsonfmt::dumps_indent2(&to_json(&tree()));
+    let without = text.replace("\"language\": \"c-language\",", "");
+    assert_ne!(without, text);
+    assert_eq!(parse(&without).expect("a tree").lang, OutLang::C);
+    let broken = text.replacen("\"children\": [", "\"children\": 5, \"was\": [", 1);
+    assert!(parse(&broken).unwrap_err().contains("children"));
 }

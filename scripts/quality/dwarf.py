@@ -124,7 +124,7 @@ def _resolved_spelling(die) -> str:
     elif base.tag == "DW_TAG_array_type":
         return _resolved_spelling(ss._type_die(base)) + "[]"
     elif base.tag == "DW_TAG_subroutine_type":
-        return "void (*)(void)" if ptr else "FUNCTION"
+        return f"void ({'*' * ptr})(void)" if ptr else "FUNCTION"
     else:
         core = ss._name(base) or "?"
     return core + (" " + "*" * ptr if ptr else "")

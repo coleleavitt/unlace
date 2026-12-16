@@ -76,6 +76,18 @@ fn empty_tables() {
 }
 
 #[test]
+fn a_big_endian_ext_parses_like_its_little_endian_twin() {
+    let f = info(8, &[(5, vec![vec![0, 1], vec![3, 2]])]);
+    let le = blob(&f, &[], None);
+    let mut be = le.clone();
+    be[..2].reverse();
+    for word in be[4..].as_chunks_mut::<4>().0 {
+        word.reverse();
+    }
+    assert_eq!(BtfExt::parse(&be).unwrap(), BtfExt::parse(&le).unwrap());
+}
+
+#[test]
 fn func_info_groups_and_records() {
     let f = info(8, &[(5, vec![vec![0, 1], vec![3, 2]]), (9, vec![])]);
     let ext = BtfExt::parse(&blob(&f, &[], None)).unwrap();

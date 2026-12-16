@@ -194,17 +194,20 @@ pub(crate) fn dwarf_section_data(file: &object::File, id: gimli::SectionId) -> O
 /// - x86 32-bit (`x86.dwarf`): 4.
 /// - AArch64/ARM/SPARC/PowerPC: 0 — frame-base already at the CFA, no SP-adjust.
 /// - RISC-V 64 (`riscv64.dwarf`): 8.
+/// - MicroBlaze (`microblaze.dwarf`, a machine `object` has no architecture for, so it is
+///   matched on the language id): 0.
 ///
 /// `None` for any architecture whose constant unlace does not vend; the DWARF
 /// stack-local recovery then SKIPS `DW_OP_fbreg` locals for that target (additive,
 /// faithful — we never guess a frame offset we can't ground in upstream's table).
-fn call_frame_cfa(arch: object::Architecture) -> Option<i64> {
+fn call_frame_cfa(arch: object::Architecture, archid: &str) -> Option<i64> {
     use object::Architecture as A;
     match arch {
         A::X86_64 | A::X86_64_X32 => Some(8),
         A::I386 => Some(4),
         A::Aarch64 | A::Arm | A::Sparc64 | A::PowerPc | A::PowerPc64 => Some(0),
         A::Riscv64 => Some(8),
+        _ if archid.starts_with("MicroBlaze:") => Some(0),
         _ => None,
     }
 }
@@ -1862,7 +1865,7 @@ impl DwarfPass {
         // frame-base offset into a unlace stack-space offset (`stack = cfa + fbreg`).
         // `None` => this target's CFA is not in unlace's table; skip fbreg locals
         // (additive — the names+types from subtasks 1+2 still apply).
-        let cfa = call_frame_cfa(ctx.file.architecture());
+        let cfa = call_frame_cfa(ctx.file.architecture(), &ctx.arch.archid);
         let complex_max =
             dwarfcomplex::max_size(ctx.file.format(), ctx.file.architecture(), &ctx.arch.archid);
 

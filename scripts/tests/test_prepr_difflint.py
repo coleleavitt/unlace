@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts.prepr import difflint
 
@@ -45,12 +46,23 @@ class DiffLintTests(unittest.TestCase):
         self.git("commit", "-q", "-m", message)
 
     def checks(self):
-        return sorted((f.level, f.check, Path(f.path).name) for f in difflint.lint(self.root, "main"))
+        # lint() runs git itself, so it needs the same isolation as the fixture repo.
+        with mock.patch.dict(os.environ, {k: GIT_ENV[k] for k in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}):
+            return sorted((f.level, f.check, Path(f.path).name) for f in difflint.lint(self.root, "main"))
 
     def test_a_clean_change_passes(self):
         self.write("scripts/tool.py", "print('hi')\n")
         self.commit("tool")
         self.assertEqual(self.checks(), [])
+
+    def test_the_users_global_diff_settings_are_ignored(self):
+        self.write("tests/stages/unlace-old.xml", STAGE.replace("(2,1\\)", "(2\\)"))
+        self.commit("re-pin")
+        hostile = self.root.parent / f"{self.root.name}.gitconfig"
+        hostile.write_text("[diff]\n\texternal = false\n")
+        self.addCleanup(hostile.unlink)
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(hostile)}):
+            self.assertEqual(self.checks(), [("error", "assertion-edit", "unlace-old.xml")])
 
     def test_an_unlisted_fixture_binary_is_an_error(self):
         self.write(FIXTURES / "new.exe", b"MZ\0\0binary")

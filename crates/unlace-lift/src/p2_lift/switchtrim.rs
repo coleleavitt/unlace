@@ -27,6 +27,13 @@ use unlace_base::types::int4;
 use crate::funcdata::Funcdata;
 use crate::jumptable::LoadTable;
 
+fn same_space(a: &Address, b: &Address) -> bool {
+    match (a.get_space(), b.get_space()) {
+        (Some(x), Some(y)) => x.get_index() == y.get_index(),
+        _ => true,
+    }
+}
+
 /// How many leading rows of `addresstable` survive the layout rules above.
 /// `loadcounts[i]` is the number of loads read through row `i`, so row `i`'s
 /// table entry is `loadpoints[loadcounts[i] - 1]`.
@@ -54,14 +61,17 @@ pub fn trimmed_rows(
         let Some(e) = entry(i) else { return i };
         let at = e.addr.get_offset();
         let end = at.saturating_add(e.size.max(0) as u64);
+        // Table bytes and code targets only overlap when they share a space (not on a
+        // Harvard target, whose table lives in data memory).
+        let same_space = same_space(t, &e.addr);
         if prev.is_some_and(|p| at <= p)
-            || (lo..end).contains(&off)
-            || lowest_target_above.is_some_and(|m| at >= m)
+            || (same_space && (lo..end).contains(&off))
+            || (same_space && lowest_target_above.is_some_and(|m| at >= m))
         {
             return i;
         }
         prev = Some(at);
-        if off >= end {
+        if same_space && off >= end {
             lowest_target_above = Some(lowest_target_above.map_or(off, |m| m.min(off)));
         }
     }
@@ -72,3 +82,6 @@ pub fn trimmed_rows(
 pub fn provide(hooks: &mut crate::passhooks::UnlaceHookSlots) {
     hooks.switchtrim_trimmed_rows = Some(trimmed_rows);
 }
+
+#[cfg(test)]
+mod tests;

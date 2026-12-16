@@ -52,6 +52,20 @@ fn header_and_names() {
 }
 
 #[test]
+fn a_big_endian_blob_parses_like_its_little_endian_twin() {
+    let mut t = rec(1, 1, 0, false, 4);
+    push_u32(&mut t, (1 << 24) | 32);
+    t.extend(rec(0, 2, 0, false, 1));
+    let le = blob(&t, b"\0int\0");
+    let mut be = le.clone();
+    be[..2].reverse();
+    for word in be[4..24 + t.len()].as_chunks_mut::<4>().0 {
+        word.reverse();
+    }
+    assert_eq!(Btf::parse(&be).unwrap(), Btf::parse(&le).unwrap());
+}
+
+#[test]
 fn read_string_bounds() {
     assert_eq!(read_string(b"hello\0world\0", 6), Some("world"));
     assert_eq!(read_string(b"abc\0", 99), None);

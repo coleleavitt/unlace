@@ -1758,3 +1758,23 @@ fn superh_composes_the_vendored_superh4_language() {
         Some("SuperH4:BE:32:default:default")
     );
 }
+
+/// An EFI Byte Code PE (machine 0x0EBC, no `object` architecture) takes the EBC language of
+/// its container width: this PE32 image is 32-bit.
+#[test]
+fn ebc_pe_selects_the_ebc_language_of_its_width() {
+    let path = format!(
+        "{}/tests/fixtures/byval_pe_i386.exe",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut bytes = std::fs::read(&path).expect("read PE32 fixture");
+    let pe = u32::from_le_bytes(bytes[0x3c..0x40].try_into().unwrap()) as usize;
+    bytes[pe + 4..pe + 6].copy_from_slice(&IMAGE_FILE_MACHINE_EBC.to_le_bytes());
+    let image = ObjectLoadImage::from_bytes("ebc.efi", &bytes).expect("loads without a target");
+    assert_eq!(image.arch_id(), b"EBC:LE:32:default:default");
+    assert_eq!(ebc_language_id(true), "EBC:LE:64:default:default");
+    let ids = elf_language_ids();
+    for wide in [true, false] {
+        assert!(ids.iter().any(|id| id == ebc_language_id(wide)));
+    }
+}

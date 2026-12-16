@@ -107,7 +107,8 @@ pub(super) fn unpack_pattern(packed: &[u8], out: &mut [u8]) -> Option<()> {
             _ => return None,
         }
     }
-    Some(())
+    // The pattern must initialize the whole section, not leave a zero tail.
+    (at == limit).then_some(())
 }
 
 #[derive(Default)]

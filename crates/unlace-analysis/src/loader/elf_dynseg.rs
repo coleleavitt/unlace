@@ -39,18 +39,22 @@ use std::collections::HashMap;
 
 const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
+const PT_INTERP: u32 = 3;
 const PF_X: u32 = 1;
 
 const DT_NULL: u64 = 0;
+const DT_NEEDED: u64 = 1;
 const DT_PLTRELSZ: u64 = 2;
 const DT_PLTGOT: u64 = 3;
 const DT_STRTAB: u64 = 5;
 const DT_SYMTAB: u64 = 6;
 const DT_RELA: u64 = 7;
 const DT_RELASZ: u64 = 8;
+const DT_RELAENT: u64 = 9;
 const DT_SYMENT: u64 = 11;
 const DT_REL: u64 = 17;
 const DT_RELSZ: u64 = 18;
+const DT_RELENT: u64 = 19;
 const DT_PLTREL: u64 = 20;
 const DT_JMPREL: u64 = 23;
 
@@ -247,6 +251,23 @@ pub(crate) fn dynamic_imports(bytes: &[u8]) -> Option<DynImports> {
         .filter(|&s| s >= abi_syment)
         .unwrap_or(abi_syment);
 
+    // The entry stride of each layout: `DT_RELAENT`/`DT_RELENT` when the image
+    // states one at least the ABI size (a longer entry has its known fields
+    // first), the ABI size when it states none, and no table at all when it
+    // states a shorter one.
+    let stride = |rela: bool| {
+        let abi: u64 = match (img.is64, rela) {
+            (true, true) => 24,
+            (true, false) => 16,
+            (false, true) => 12,
+            (false, false) => 8,
+        };
+        match get(if rela { DT_RELAENT } else { DT_RELENT }) {
+            Some(ent) if ent >= abi => Some(ent),
+            Some(_) => None,
+            None => Some(abi),
+        }
+    };
     let mut got_to_name: HashMap<u64, Vec<u8>> = HashMap::new();
     // `DT_JMPREL` is read first because its `JUMP_SLOT` entries are the stub
     // targets and `DT_RELA`/`DT_REL` may cover the same slots in a `-z now` image
@@ -263,14 +284,14 @@ pub(crate) fn dynamic_imports(bytes: &[u8]) -> Option<DynImports> {
         (get(DT_RELA), get(DT_RELASZ), true),
         (get(DT_REL), get(DT_RELSZ), false),
     ] {
-        let (Some(base), Some(size)) = (base, size) else {
+        let (Some(base), Some(size), Some(entsz)) = (base, size, stride(rela)) else {
             continue;
         };
         read_reloc_table(
             &img,
             base,
             size,
-            rela,
+            entsz,
             symtab,
             syment,
             strtab,
@@ -282,6 +303,41 @@ pub(crate) fn dynamic_imports(bytes: &[u8]) -> Option<DynImports> {
         got_to_name,
         pltgot,
     })
+}
+
+/// What a dynamically linked image links against: the libraries it names
+/// (`DT_NEEDED`) and its program interpreter (`PT_INTERP`).
+pub(crate) struct Linkage {
+    pub needed: Vec<Vec<u8>>,
+    pub interp: Option<Vec<u8>>,
+}
+
+/// The [`Linkage`] read from the program headers alone. `None` when the file
+/// is not an ELF or has no `PT_DYNAMIC`.
+pub(crate) fn needed_and_interp(bytes: &[u8]) -> Option<Linkage> {
+    let img = Image::parse(bytes)?;
+    let tags = dynamic_tags(&img)?;
+    let strtab = tags
+        .iter()
+        .rev()
+        .find(|&&(tag, _)| tag == DT_STRTAB)
+        .map(|&(_, v)| v);
+    let needed = tags
+        .iter()
+        .filter(|&&(tag, _)| tag == DT_NEEDED)
+        .filter_map(|&(_, name)| img.cstr_at(strtab?.checked_add(name)?))
+        .map(<[u8]>::to_vec)
+        .collect();
+    let interp =
+        img.phdrs
+            .iter()
+            .find(|&&(t, ..)| t == PT_INTERP)
+            .and_then(|&(_, _, off, _, filesz)| {
+                let off = usize::try_from(off).ok()?;
+                let data = bytes.get(off..off.checked_add(usize::try_from(filesz).ok()?)?)?;
+                Some(data.split(|&b| b == 0).next().unwrap_or_default().to_vec())
+            });
+    Some(Linkage { needed, interp })
 }
 
 /// The `(d_tag, d_un)` pairs of the `PT_DYNAMIC` segment, up to `DT_NULL`.
@@ -312,18 +368,12 @@ fn read_reloc_table(
     img: &Image,
     base: u64,
     size: u64,
-    rela: bool,
+    entsz: u64,
     symtab: u64,
     syment: u64,
     strtab: u64,
     out: &mut HashMap<u64, Vec<u8>>,
 ) {
-    let entsz: u64 = match (img.is64, rela) {
-        (true, true) => 24,
-        (true, false) => 16,
-        (false, true) => 12,
-        (false, false) => 8,
-    };
     let n = size / entsz;
     // A corrupt `DT_*SZ` must not turn into an unbounded walk; no real table has
     // more entries than the file has bytes to hold them.

@@ -274,14 +274,14 @@ cc: "PE"            is bits3_3=0x7                              { export P_flag;
 }
 
 :CALL Addr14  is op6_2=0x1 & bits0_3=0x6; Addr14 {
-	local tmp:2 = inst_next;
+	local tmp:2 = inst_next & 0x3fff;
 	pushRet(tmp);
 	call Addr14;
 }
 
 :C^cc Addr14  is op6_2=0x1 & cc & bits0_3=0x2; Addr14 {
 	if (!cc) goto inst_next;
-	local tmp:2 = inst_next;
+	local tmp:2 = inst_next & 0x3fff;
 	pushRet(tmp);
 	call Addr14;
 }
@@ -300,7 +300,7 @@ cc: "PE"            is bits3_3=0x7                              { export P_flag;
 }
 
 :RST RstAddr  is op6_2=0x0 & RstAddr & bits0_3=0x5 {
-	local tmp:2 = inst_next;
+	local tmp:2 = inst_next & 0x3fff;
 	pushRet(tmp);
 	call RstAddr;
 }

@@ -173,3 +173,40 @@ fn undefined_names_copy_at_most_the_file() {
         "undefined-name bomb took {elapsed:?}"
     );
 }
+
+/// The merged image's rebuilt symbol, indirect-symbol and function-start
+/// tables lie inside its `__LINKEDIT` segment, and every symbol name reads.
+#[test]
+fn merged_tables_lie_in_linkedit_and_names_resolve() {
+    use object::read::{Object, ObjectSegment, ObjectSymbol};
+    let image = fixture();
+    let all = entries(&image).unwrap();
+    let chosen: Vec<usize> = (0..all.len()).collect();
+    let merged = merge::merge(image, &all, &chosen).unwrap();
+    let file = object::File::parse(&*merged).unwrap();
+    let linkedit = file
+        .segments()
+        .find(|s| s.name() == Ok(Some("__LINKEDIT")))
+        .expect("a __LINKEDIT segment");
+    let (lo, size) = linkedit.file_range();
+    assert_eq!(lo + size, merged.len() as u64);
+    let symtab = load_commands(&merged, 0)
+        .unwrap()
+        .into_iter()
+        .find(|&(c, _)| c == LC_SYMTAB)
+        .unwrap()
+        .1;
+    let symoff = u64::from(rd_u32(&merged, symtab + 8).unwrap());
+    assert!(symoff >= lo);
+    let names: Vec<String> = file
+        .symbols()
+        .filter_map(|s| s.name().ok().map(str::to_string))
+        .collect();
+    assert!(!names.is_empty());
+    assert!(
+        names
+            .iter()
+            .all(|n| n.is_empty() || n.starts_with('_') || n.contains('.')),
+        "{names:?}"
+    );
+}

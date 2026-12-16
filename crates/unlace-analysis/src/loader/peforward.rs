@@ -86,10 +86,19 @@ fn forwarders_of<Pe: ImageNtHeaders>(pe: &PeFile<Pe>) -> Vec<Forwarder> {
         else {
             continue;
         };
+        // Names are matched exactly; a lossy decode would let two distinct
+        // non-UTF-8 names compare equal.
+        let (Ok(name), Ok(dll), Ok(symbol)) = (
+            std::str::from_utf8(name),
+            std::str::from_utf8(dll),
+            std::str::from_utf8(symbol),
+        ) else {
+            continue;
+        };
         out.push(Forwarder {
-            name: String::from_utf8_lossy(name).into_owned(),
-            dll: String::from_utf8_lossy(dll).into_owned(),
-            symbol: String::from_utf8_lossy(symbol).into_owned(),
+            name: name.to_string(),
+            dll: dll.to_string(),
+            symbol: symbol.to_string(),
         });
     }
     out

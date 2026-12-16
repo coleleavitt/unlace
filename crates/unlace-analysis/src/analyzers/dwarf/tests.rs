@@ -502,9 +502,17 @@ fn cet_pie_fbreg_locals_and_cfa_offsets() {
     let file = object::File::parse(bytes.as_slice()).unwrap();
     // The fixture is x86-64 ⇒ static CFA = 8 (x86-64.dwarf `<call_frame_cfa>`).
     assert_eq!(
-        call_frame_cfa(file.architecture()),
+        call_frame_cfa(file.architecture(), "x86:LE:64:default:gcc"),
         Some(8),
         "x86-64 CFA == 8"
+    );
+    assert_eq!(
+        call_frame_cfa(
+            object::Architecture::Unknown,
+            "MicroBlaze:BE:32:default:default"
+        ),
+        Some(0),
+        "microblaze.dwarf CFA == 0"
     );
     let cfa = 8i64;
 

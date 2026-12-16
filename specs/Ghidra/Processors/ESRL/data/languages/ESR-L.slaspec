@@ -144,7 +144,7 @@ IntBPPXAddr: (BP+PX) is BP & PX & op0_8 { tmp:3 = zext(BP + PX) & 0xFF; export t
 IntBPPYAddr: (BP+PY) is BP & PY & op0_8 { tmp:3 = zext(BP + PY) & 0xFF; export tmp; }
 IntPXAddr: (PX+simm8) is PX & simm8 { tmp:3 = zext(PX + simm8) & 0xFF; export tmp; }
 IntPXAddr: (PX-val) is PX & simm8 & sign8=1 [ val = -simm8; ] { tmp:3 = zext(PX + simm8) & 0xFF; export tmp; }
-IntPYAddr: (PY+simm8) is PY & simm8 { tmp:3 = zext(PY + simm8) * 0xFF; export tmp; }
+IntPYAddr: (PY+simm8) is PY & simm8 { tmp:3 = zext(PY + simm8) & 0xFF; export tmp; }
 IntPYAddr: (PY-val) is PY & simm8 & sign8=1 [ val = -simm8; ] { tmp:3 = zext(PY + simm8) & 0xFF; export tmp; }
 
 MemRegIncDec8: [reg0_3_r20++] is reg0_3_r20 & op3_5=0b00100 { tmp = reg0_3_r20; reg0_3_r20 = reg0_3_r20 + 1; export *:1 tmp; }
@@ -1463,9 +1463,9 @@ macro sbc16_16(a, b) {
 	Z = a == 0;
 }
 macro add16_8(a, b) { add16_16(a, zext(b)); }
-macro sub16_8(a, b) { add16_16(a, zext(b)); }
+macro sub16_8(a, b) { sub16_16(a, zext(b)); }
 macro add16_20(a, b) { add16_16(a, b:2); }
-macro sub16_20(a, b) { add16_16(a, b:2); }
+macro sub16_20(a, b) { sub16_16(a, b:2); }
 
 macro add20_20(a, b) {
 	a = a & 0xFFFFF;
@@ -1502,9 +1502,9 @@ macro sbc20_20(a, b) {
 	Z = a == 0;
 }
 macro add20_8(a, b) { add20_20(a, zext(b)); }
-macro sub20_8(a, b) { add20_20(a, zext(b)); }
+macro sub20_8(a, b) { sub20_20(a, zext(b)); }
 macro add20_16(a, b) { add20_20(a, zext(b)); }
-macro sub20_16(a, b) { add20_20(a, zext(b)); }
+macro sub20_16(a, b) { sub20_20(a, zext(b)); }
 
 :ADD A,imm8 is op0_8=0x40 & A; imm8 { add8_8(A, imm8); }
 :SUB A,imm8 is op0_8=0x48 & A; imm8 { sub8_8(A, imm8); }
@@ -1841,7 +1841,7 @@ macro cmpp24(dst, src) {
 	Z = dst == src;
 }
 
-:CMP A,imm8 is op0_8=0x60 & A; imm8 { }
+:CMP A,imm8 is op0_8=0x60 & A; imm8 { cmp(A, imm8); }
 
 :CMP IntN8,imm8    is op0_8=0x30; op0_8=0x61; IntN8;    imm8 { cmp(IntN8, imm8);    }
 :CMP IntBP8,imm8   is             op0_8=0x61; IntBP8;   imm8 { cmp(IntBP8, imm8);   }

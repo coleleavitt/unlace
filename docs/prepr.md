@@ -56,9 +56,9 @@ use and pinned by SHA-256 (`scripts/prepr/corpus.py`): setuptools 59.6.0
 Ghidra's `WinHelloCPP.exe`. They carry the MSVC CRT shapes the repo's fixtures
 lack: `/GS` checks, SEH prologs, `_chkstk`. About 30 seconds per pair of
 builds. Nothing is committed; the cache is `$UNLACE_PREPR_CACHE` (default
-`~/.cache/unlace-prepr`). Pass other binaries as arguments: decbench's i386
-PEs are MinGW only (`docs/decbench-loop.md`), so they complement the corpus
-rather than replace it, and its ELF slices are the off-target check.
+`~/.cache/unlace-prepr`). Pass other binaries as arguments: MinGW-built PEs
+complement the corpus rather than replace it, and ELF binaries are the
+off-target check.
 
 Binaries that cannot be shared (a game you are reconstructing, a customer
 image) go in `--corpus local`: one path per line in `$UNLACE_PREPR_LOCAL`

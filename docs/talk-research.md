@@ -91,7 +91,7 @@ This is also a useful bounded comparison with another decompiler: the contributo
 
 ## The type campaign offers the strongest aggregate result
 
-The [campaign results](decbench/typecampaign/results.md), [raw summary](decbench/typecampaign/final-l/analysis.json), and [#771](upstream PR #771) support a useful same-tool result. Between baseline `809712e9` and measured build `632437155`, the pinned 444-slice instrument covered the same 10,748 functions:
+The campaign results, raw summary, and [#771](upstream PR #771) support a useful same-tool result. Between baseline `809712e9` and measured build `632437155`, the pinned 444-slice instrument covered the same 10,748 functions:
 
 | Measurement | Baseline | Campaign final |
 |---|---:|---:|
@@ -105,7 +105,7 @@ The perfect-function count nearly doubled, and mean score rose 41.9%; 3,539 func
 
 The feature-level example is [#655](upstream PR #655): constant-offset dereferences of a pointer become members of a synthesized structure. Its `ls -O2` witness recovered nine of the ten members of gnulib's `hash_table` at their real offsets. [#682](upstream PR #682) subsequently enabled parameter synthesis by default, and later changes added shared layouts and local objects. These initial PRs illustrate why the dataflow/type fixed point matters: synthesizing too early, or failing to notify the high-variable type cache, leaves the output unchanged or commits the wrong shape.
 
-For the cast portion, the public base64-decoder fixture is a clear slide: [the recorded witness](decbench/typecampaign/final-l/b64-witness.md) falls from 33 casts to 7 and changes raw pointer arithmetic into `a0[a1 - 1]` and `table[(unsigned char)a0[v7]]`. The fresh local run still shows those subscripts. Ghidra already documents [creating structures from decompiler uses](https://ghidra.re/ghidra_docs/GhidraClass/Advanced/improvingDisassemblyAndDecompilation.pdf); the interesting Unlace result is automatic integration, explicit policies, and measured corpus effects.
+For the cast portion, the public base64-decoder fixture is a clear slide: the recorded witness falls from 33 casts to 7 and changes raw pointer arithmetic into `a0[a1 - 1]` and `table[(unsigned char)a0[v7]]`. The fresh local run still shows those subscripts. Ghidra already documents [creating structures from decompiler uses](https://ghidra.re/ghidra_docs/GhidraClass/Advanced/improvingDisassemblyAndDecompilation.pdf); the interesting Unlace result is automatic integration, explicit policies, and measured corpus effects.
 
 The limitations are part of the result. Claimed field precision is high, but recall is only 9.32% and nesting F1 is 0.0036. The final measurement also exceeded the campaign's original +5% speed budget on four measured binaries, reaching +16.3% on `dpkg-divert -O2-noinline`. Small acceptable costs accumulated across rounds. Rival columns were replayed from stored outputs, rather than produced by a fresh simultaneous run of all tools. Present the fixed Unlace baseline-to-final delta as the main aggregate claim.
 
@@ -129,7 +129,7 @@ Built-in unpacking, overlays, strings, and cross-references are familiar capabil
 
 [#257](upstream PR #257) is the counterexample to optimizing only structure. One stack symbol acquired two cached names: assignments wrote `v12`, while a branch read an unwritten `$$undef...` alias. Restoring the catch-all naming path and repairing the cache removed 2,142 placeholder occurrences, with the measured function count unchanged. Its witness's GED was 8.0 in both arms. The [record](features/undefname/record.json) distinguishes corpus breadth from the smaller full-diff audit.
 
-The round-2 [feature ledger](decbench/features.md) records nine merged items: three moved the mined-case GED, four corrected problems GED could not see, and two improved recall. That is a stronger methodological finding than another small leaderboard gain.
+The round-2 feature ledger records nine merged items: three moved the mined-case GED, four corrected problems GED could not see, and two improved recall. That is a stronger methodological finding than another small leaderboard gain.
 
 ## Failures that deserve a slide
 
@@ -137,11 +137,11 @@ These are documented failure modes with technical consequences, rather than a cl
 
 | Failure | Concrete evidence | What it means for the development approach |
 |---|---|---|
-| A proposed mechanism can fire and still be wrong | During [#250](upstream PR #250), three designs lost an assignment, an early return, or the correct return value; the witness alone did not expose them. [Campaign account](decbench-loop.md). | Refutation must test semantics and every changed function, not just prove that the proposed hook affects output. |
+| A proposed mechanism can fire and still be wrong | During [#250](upstream PR #250), three designs lost an assignment, an early return, or the correct return value; the witness alone did not expose them. Campaign account. | Refutation must test semantics and every changed function, not just prove that the proposed hook affects output. |
 | A new simplification can erase effects | The correction merged in [#1010](upstream PR #1010) guards reductions whose exits write global storage. | Pretty scalar C is insufficient evidence; preserve observable stores before removing a vector path. |
 | A useful-looking structural change can hurt the aggregate metric | [#136](upstream PR #136) reverted return duplication to default-off after about 976 fewer GED-perfect results. | Source structure and a preferred early-return style disagree. A per-function choice is valuable even when a global default loses. GED loss alone does not establish semantic wrongness. |
 | An executable probe can report a false fix | Round 1's exact `_secret_function(v2)` probe stopped matching when the local became `v3`, while the defect remained. [Recorded account](re-pipeline.md#round-1--what-actually-happened-measured-against-those-criteria). | Stable identities and semantic properties belong in probes; variable numbering should not decide closure. |
-| Correctness costs accumulate | The type campaign's final speed was +8.9% to +16.3% on four measured inputs despite acceptable individual rounds. [Final result](decbench/typecampaign/results.md). | Budget against the original campaign baseline as well as the previous PR. |
+| Correctness costs accumulate | The type campaign's final speed was +8.9% to +16.3% on four measured inputs despite acceptable individual rounds. Final result. | Budget against the original campaign baseline as well as the previous PR. |
 | Structural recovery remains incomplete | Final type-campaign field recall 0.0932; nesting F1 0.0036. | A strong demonstration on one record is not comprehensive recovery of program data structures. |
 | A usable intervention is not automatic recovery | Byte overlays accept supplied plaintext; [runtime-decrypted stack code](re-needs/runtime-decrypted-code-opaque.md) remains a separate open ledger item. | Distinguish exposing a way for an agent to state a fact from the engine inferring that fact. |
 

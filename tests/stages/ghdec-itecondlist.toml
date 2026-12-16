@@ -1,6 +1,6 @@
 # decbench: in a RUN of structurally identical assignment diamonds, unlace
 # re-rolls only every other one.
-#   Case: O0-bash-bash-shell_initialize  (docs/decbench/triage/)
+#   Case: O0-bash-bash-shell_initialize
 #
 # On that case three source-identical call arguments
 # (`privileged_mode||restricted||should_be_restricted||running_setuid`) come

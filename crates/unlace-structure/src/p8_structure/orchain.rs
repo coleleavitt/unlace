@@ -18,7 +18,7 @@
 //! constant-return guards.
 //!
 //! Measured over the whole decbench corpus (85,195 functions, three optimisation
-//! levels; `docs/decbench/returndup-o0-measurement.md`), this sub-shape carries
+//! levels), this sub-shape carries
 //! essentially all of `returndup`'s harm at `-O0` (-665 GED-perfect) and almost none
 //! of its benefit at the optimized levels (+15 / +20 of +832).
 //!

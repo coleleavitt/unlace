@@ -1,5 +1,4 @@
-# decbench NOVEL pool, `(code *)` cluster (cluster record
-# docs/decbench/triage/novel-code-ptr-cluster.md; witness
+# decbench NOVEL pool, `(code *)` cluster (witness
 # O2-noinline-crazyflie-cf2-dwHandleInterrupt @ 0x804001c).
 #
 # Every ARM/Thumb indirect call was emitted with an ISA-mode bit-clear the

@@ -1,7 +1,7 @@
 # The unlace improvement pipeline
 
-**The task**: find a case where unlace's decompilation is worse than a reference (angr, the
-decbench corpus, or a report), root-cause it to one phase decision, and ship ONE
+**The task**: find a case where unlace's decompilation is worse than a reference (angr, or a
+report), root-cause it to one phase decision, and ship ONE
 option-gated feature that closes it — verified, measured, and reviewable. This file is the
 runbook: an agent (interactive session or headless worker) should be able to execute the
 whole loop from what's written here. **In this lane, nothing ever lands on `main` without a
@@ -42,7 +42,7 @@ export the overrides**):
 
 | Env var | Meaning (default) |
 |---|---|
-| `UNLACE_PIPELINE_ANGR_PYTHON` | interpreter that can `import angr` (`~/.virtualenvs/decbench/bin/python`) |
+| `UNLACE_PIPELINE_ANGR_PYTHON` | interpreter that can `import angr` (default `~/.virtualenvs/decbench/bin/python`, a local venv name) |
 | `UNLACE_PIPELINE_ANGR_REPO` | angr checkout for worklist/units parsing (`/home/mahaloz/github/angr-dev/angr`) |
 | `UNLACE_PIPELINE_BIN_ROOT` | angr `binaries` checkout (`/home/mahaloz/github/angr-dev/binaries`) |
 | `UNLACE_PY` | interpreter for the shell drivers (`~/.virtualenvs/unlace/bin/python`) |
@@ -87,26 +87,7 @@ confirm in §2. `sweep` rebuilds the worklist in-memory each run (it does not re
 peephole/optimization class) are the best first pick: self-contained, one PR, known
 provenance.
 
-### Route B — decbench: real binaries scored against real source
-
-The decbench campaign (`docs/decbench-loop.md` — read it before using this route) scores
-decompilers per-function on a compiled-project corpus with a graph-edit-distance metric
-vs the original source. `scripts.decbench.mine` mines the angr-perfect pool (`angr GED = 0, unlace GED > 0`) —
-real-world cases the testcase sweep can't see (ghidra-perfect analogs need an ad-hoc
-`decbench improvements -b ghidra` run):
-
-```bash
-python3 -m scripts.decbench.status                        # campaign tracker
-python3 -m scripts.decbench.mine --select 28              # needs a results tree (UNLACE_DECBENCH_RESULTS)
-python3 -m scripts.decbench.triage --case <id>            # stored angr + stored unlace + FRESH unlace, side by side
-```
-
-GED interpretation: 0 = perfect structural recovery; `inf` = missing/unparseable, not
-"bad"; large CFGs are approximated; a degenerate source CFG makes the score meaningless.
-Historically **~half of cross-decompiler GED gaps are scoring artifacts** — always run the
-triage checklist in `docs/decbench-loop.md` before turning a case into a feature.
-
-### Route C — direct comparison (a report, a hunch, any binary)
+### Route B — direct comparison (a report, a hunch, any binary)
 
 ```bash
 python3 -m scripts.pipeline.compare /path/to/bin <func> --reference angr   # side-by-side + metrics + signals
@@ -138,8 +119,8 @@ investigating.
    ```bash
    python3 -m scripts.pipeline.compare --entry <test_name> > docs/features/<slug>/angr-vs-unlace.txt
    ```
-   (`--entry` resolves Route-A worklist test names; for Route B/C use the positional form
-   `compare <binary> <selector> --reference angr`, or `scripts.decbench.triage --case <id>`.)
+   (`--entry` resolves Route-A worklist test names; for Route B use the positional form
+   `compare <binary> <selector> --reference angr`.)
 2. **Confirm the reference is genuinely better.** Read both outputs. Better = structurally
    closer to plausible source (a `switch` instead of an if-cascade, a loop instead of
    gotos, fewer labels) — not just shorter. If unlace is actually right or the difference
@@ -210,9 +191,9 @@ The artifact checklist (every item, or the gates fail opaquely):
    arithmetic.** Two of them auto-merge *without a conflict* and are still wrong: an
    identical `N → N+1` edit on both sides merges to `N+1` when the answer is `N+2`, and a
    keep-both merge of the (since removed) stage baseline left a stale `data_footer`. Both
-   were hit for real; see `docs/decbench-loop.md` → *Shared counters in a busy queue*.
+   were hit for real.
 5. **Two-pass stage test** `tests/stages/ghangr-<slug>.xml` (`ghdec-<slug>.xml` for
-   decbench-derived fixes with no angr analog): pass 1 `option <slug> off` asserts the
+   fixes with no angr analog): pass 1 `option <slug> off` asserts the
    BUG, pass 2 `option <slug> on` asserts the FIX (as `ghangr-loweredswitch.xml` does —
    the explicit `on` stays correct whatever §4 decides the default is), over a real
    `binary → decompile` path
@@ -261,8 +242,7 @@ python3 -m scripts.pipeline.timeit --record docs/features/<slug>/record.json \
 - `plan.md` — the design (and `proposal.md` on the large route).
 - `record.json` — the machine record. The tooling reads these exact keys (`timeit`
   writes the `speed_*` block; `prdemo` reads `option/binary/selector/func_addr/
-  test_name/default_on/demo_extra_options`; decbench's `rescore --record` splices
-  `ged_before/ged_after`):
+  test_name/default_on/demo_extra_options`):
   ```json
   { "opportunity": "<test_name>::<selector>", "test_name": "...", "binary": "...",
     "selector": "...", "func_addr": "0x...", "angr_version": "...", "option": "<slug>",
@@ -276,8 +256,7 @@ Do **not** hand-write before/after decompilation into the PR body —
 captured off/on demo (`scripts.pipeline.prdemo`) from `record.json`, so the record's
 `option/binary/selector/func_addr` must be correct — and verify the demo actually landed
 in the PR body (`open_pr.sh` degrades to a WARN and opens the PR without it if `prdemo`
-fails, e.g. on a bad `UNLACE_PY`). Branch names: `feat/angr-<slug>`
-(`feat/decbench-<slug>` for route B).
+fails, e.g. on a bad `UNLACE_PY`). Branch names: `feat/angr-<slug>`.
 
 **Large features** ([PROPOSAL] route): commit only `analysis.md` + `proposal.md` +
 partial `record.json`, open a **draft** PR titled `[PROPOSAL] <slug>: …`
@@ -325,8 +304,7 @@ re-queues violations.
    **all** functions the option changes, with each hunk classified. A design that is right
    on its witness and wrong three functions later is the normal failure mode, not the
    exotic one — measured, it costs one `decompile-all` pair per binary; unmeasured, it
-   ships deleted assignments. See `docs/decbench-loop.md` → *A symptom is evidence; a
-   diagnosis is a hypothesis* for the cases that established this.
+   ships deleted assignments.
    For a change to call recovery, `python -m scripts.prepr.aritydiff` runs that pair over
    pinned public MSVC binaries and reports every call whose argument count moved, and
    `python -m scripts.prepr.difflint` checks the diff itself (`docs/prepr.md`).
@@ -400,7 +378,6 @@ Callers retain their existing encoding, JSON layout, and permission choices.
 | `scripts/pipeline/timeit.py` | the speed gate: off/on medians + delta into `record.json`. |
 | `scripts/pipeline/prdemo.py` | real captured before/after markdown for the PR body. |
 | `scripts/pipeline/state.py` / `status.py` | flock-guarded claims/heartbeats/proposals; live observability. |
-| `scripts/decbench/` | the real-binary route: mine/triage/rescore/status/showcase (`docs/decbench-loop.md`). |
 | `scripts/port_status.py` | angr→unlace port coverage report (from `phases.toml` provenance + the sweep). |
 | `tools/pipeline/` | headless drivers: `run.sh`, `worker.sh`, `worker_prompt.md`, `open_pr.sh`, `install_gh.sh`. |
 
@@ -412,8 +389,7 @@ from `unlace catalog --json` alone: `summary` (WHAT), `use_when` (WHEN — the s
 `analysis`), `symptoms` (2–5 output-shaped greppable phrases), plus provenance:
 
 - `source_decompiler` — where the behavior came from (`"angr"`, `"ghidra-upstream"`, …).
-- `inspiration` — the concrete origin (test/case id + pass/class + function; decbench
-  cases use the `decbench:<case-id>` prefix — tooling keys on it).
+- `inspiration` — the concrete origin (test/case id + pass/class + function).
 - `change_kind` — `correctness-fix` | `presentation-default` | `structure-recovery` |
   `analysis-enablement` | `opt-in-tool`; the field an agent reads to judge whether
   flipping is cosmetic, structural, or semantic.
@@ -428,7 +404,7 @@ from `unlace catalog --json` alone: `summary` (WHAT), `use_when` (WHEN — the s
   a wrong binaries root silently empties it.
 - **angr version skew**: results pin the installed venv's version (`ref_version`);
   root-cause against that version, use the checkout only for readability.
-- **Prefilter ≠ verdict**: sweep signals and decbench GED both misfire (unlace-failure
+- **Prefilter ≠ verdict**: sweep signals misfire (unlace-failure
   rows, scoring artifacts) — §2's confirm step is mandatory before any implementation.
 - **Sweep scope**: run with `--arch x86` (best spec overlap, fastest) — an unfiltered
   sweep covers every arch in the worklist; other arches work but expect more unlace-side

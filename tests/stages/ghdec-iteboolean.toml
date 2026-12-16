@@ -1,5 +1,5 @@
 # decbench: a short-circuit boolean assignment stays an explicit 0/1 diamond.
-#   Case: O0-bash-bash-time_command  (docs/decbench/triage/)
+#   Case: O0-bash-bash-time_command
 #
 # Source (gcc -O0 -fno-pie -c), the exact idiom the triage case reduces to:
 #

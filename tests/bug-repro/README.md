@@ -28,8 +28,8 @@ revision and compiler flags for each. Nothing here is unlace-authored.
 ## What reproduces what
 
 Every command is a single function out of a whole-binary load. Use
-`decompile-all --addr`, not `decompile <addr> --addr`: it is the surface DecBench
-drives. Pin `--mode reliable` so the Listing analysis tier is on independently
+`decompile-all --addr`, not `decompile <addr> --addr`: it is the whole-binary
+surface. Pin `--mode reliable` so the Listing analysis tier is on independently
 of the fixture's file size; stripped ARM firmware needs that tier to find the
 function at all.
 
@@ -70,6 +70,6 @@ $K decompile-all tests/bug-repro/faillog --mode reliable --addr 0x3320          
 
 Keep it small and evidential: one binary per distinct bug, preferring the
 smallest binary that shows it, and only when the address alone would not let a
-maintainer reproduce. Record the sha256 and the DecBench path in the table above
-so the copy is traceable, and delete the entry when the bug is fixed and pinned
+maintainer reproduce. Record the sha256 and where the binary came from in the table
+above so the copy is traceable, and delete the entry when the bug is fixed and pinned
 by a real regression test.

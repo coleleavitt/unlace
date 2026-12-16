@@ -13,7 +13,7 @@
 //!
 //! This gate re-parses the emitted C and asserts every referenced `vN` local appears
 //! in the declaration block. Regression for the ghidra-beats-unlace merge/copy cluster's
-//! invalid-C sub-bug (`docs/decbench/ghidra-gap-analysis.md` §3).
+//! invalid-C sub-bug.
 //!
 //! It also asserts the mirror image: no name is declared **twice**. The printer walks
 //! HighVariables where upstream walks ScopeLocal Symbols, so both directions are

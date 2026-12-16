@@ -48,7 +48,7 @@ modules (bochs_user, dbg, gdb_user, *_stub, *_user, dalvik_user) were not survey
 | 15 | Go interface dispatch: itabs named but not typed, so `tab->fun[i]` calls show no method | Go binaries (interface calls everywhere) | golang.so sub_17960 builds an `iface.I.T` struct with typed method pointers; unlace `gotypes/itabs.rs` defers method resolution | unlace-analysis `gotypes/` + P5 (extend `gotypeglobals`) | option | M |
 
 Note on DecBench and named struct pointers: on the decbench Linux corpus unlace already leads on `ptr_struct`
-(4.1% vs IDA 2.4%, `docs/decbench/typecampaign/results.md`); 10,559 of the 14,252 ground-truth struct pointers
+(4.1% vs IDA 2.4%, the 2026-08 type campaign, #771); 10,559 of the 14,252 ground-truth struct pointers
 carry program-defined names that no stripped decompiler recovers. A type-library input (gap 2) therefore moves
 the libc/POSIX slice of DecBench a little, but its main payoff is Windows/PE (where IDA applies mssdk/ntddk to
 every import), Android and UEFI. The DecBench-facing type levers in this list are 4 (pairs), 11 (DWARF loclists,
@@ -331,7 +331,7 @@ Read from `core__libida.sqlite` strings, `cfg/ida.cfg`, `cfg/noret.cfg`, `cfg/go
 - Cortex-M vector-table probe and base-address vote for raw images (ported from cortex_m.py), SVD on raw images incl. `derivedFrom`/`dim`/`cluster`.
 - MBA: unlace's boolean synthesis for 4-6 variables and its opaque-predicate folds are stronger than goomba's 3-variable table; unlace's classes are exact where goomba accepts on a z3 timeout.
 - No-return name coverage overall (~511 names vs IDA's ~198), embedded image/archive detection (`blobs`, vs IDA's GUI-only picture_search).
-- DecBench type match: unlace leads all five decompilers on perfect functions and on `ptr_struct` (4.1% vs IDA ~2.4%, `docs/decbench/typecampaign/results.md`).
+- DecBench type match: unlace leads all five decompilers on perfect functions and on `ptr_struct` (4.1% vs IDA ~2.4%, the 2026-08 type campaign, #771).
 
 ## 7. Per-area ranked lists (as returned by each area's survey)
 

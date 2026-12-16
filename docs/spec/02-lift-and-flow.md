@@ -614,7 +614,7 @@ has whole-access forms for both halves, selected by the context bit
 (the higher on a little-endian one) loads or stores the whole word, and the
 other does nothing. Ghidra's `MipsPreAnalyzer` sets the bit;
 `crates/unlace-lift/src/p2_lift/mipsunaligned.rs (paint)`
-does the same once per image, at the first flow (and before `callwide`'s
+does the same once per image, on MIPS and on the MIPS-encoded Allegrex, at the first flow (and before `callwide`'s
 whole-image proof); the painting is always on.
 It reads the image's executable ranges, collects the target of every direct
 branch and jump, and pairs a half with the other half of the same width, base

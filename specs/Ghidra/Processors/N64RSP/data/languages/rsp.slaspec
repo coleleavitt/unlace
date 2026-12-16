@@ -107,9 +107,8 @@ wrd: "zero" is rd_f=0 { local t:4; export t; }
 wrt: rt_f is rt_f { export rt_f; }
 wrt: "zero" is rt_f=0 { local t:4; export t; }
 
-# Branch and jump targets, folded into IMEM. A relative branch is based on the delay-slot address
-# (PC + 4); p-code's inst_next is past the delay slot, so it cannot be used here.
-reloc: addr is simm16 [ addr = (((inst_start + 4 + (simm16 << 2)) & 0xFFF) | 0x1000); ] { export *[ram]:4 addr; }
+# Branch and jump targets, folded into IMEM
+reloc: addr is simm16 [ addr = (((inst_next + (simm16 << 2)) & 0xFFF) | 0x1000); ] { export *[ram]:4 addr; }
 jtarget: addr is target [ addr = (((target << 2) & 0xFFF) | 0x1000); ] { export *[ram]:4 addr; }
 
 # Data address: base register + displacement, wrapped into DMEM

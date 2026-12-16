@@ -87,13 +87,19 @@ fn allocates(sel: &str) -> bool {
     matches!(sel, "alloc" | "allocWithZone:" | "new")
 }
 
-/// Selectors that return their receiver (`instancetype` on an instance).
+/// Selectors that return their receiver (`instancetype` on an instance): the
+/// `init` method family, whose selector is `init` followed by its end, a colon
+/// or an uppercase letter (clang's ARC method-family rule, so `initialize` is
+/// not one), and the retain-style ones.
 fn returns_receiver(sel: &str) -> bool {
-    sel.starts_with("init")
-        || matches!(
-            sel,
-            "self" | "retain" | "autorelease" | "copy" | "mutableCopy"
-        )
+    sel.strip_prefix("init").is_some_and(|rest| {
+        rest.chars()
+            .next()
+            .is_none_or(|c| c == ':' || c.is_ascii_uppercase())
+    }) || matches!(
+        sel,
+        "self" | "retain" | "autorelease" | "copy" | "mutableCopy"
+    )
 }
 
 impl ObjcClassTable {

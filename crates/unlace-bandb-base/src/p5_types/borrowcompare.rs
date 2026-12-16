@@ -32,7 +32,7 @@
 
 use std::collections::BTreeMap;
 
-use unlace_base::address::calc_mask;
+use unlace_base::address::{Address, calc_mask};
 use unlace_base::types::{int4, uintb};
 use unlace_num::opcodes::OpCode;
 
@@ -790,14 +790,31 @@ fn input_above(data: &Funcdata, lo: VarnodeId) -> Option<VarnodeId> {
     let hi = data.find_varnode_input(size, &hiaddr)?;
     let h = data.vbank().get(hi)?;
     let base = if addr.is_big_endian() { hiaddr } else { addr };
-    let end = &base + 2 * size as i64;
-    let written = data.vbank().iter_loc_addr_range(&base, &end).any(|id| {
-        data.vbank().get(id).is_some_and(|v| v.is_written()) && !call_effect_only(data, id)
-    });
+    let written = written_over(data, &base, 2 * size);
     let pair = crate::armpairparam::joined_pair(data, &base, 2 * size);
     (!h.is_type_lock()
         && (pair || (!written && data.get_func_proto().possible_input_param(&base, 2 * size))))
     .then_some(hi)
+}
+
+/// The widest write [`written_over`] looks back for: one starting this far
+/// below a range can still cover it.
+const MAX_WRITE: i64 = 16;
+
+/// Does the function write some byte of `[base, +len)` (a call's possible
+/// effect that nothing reads aside), including through a wider varnode that
+/// starts below `base`?
+fn written_over(data: &Funcdata, base: &Address, len: int4) -> bool {
+    let from = base + -MAX_WRITE;
+    let end = base + len as i64;
+    data.vbank().iter_loc_addr_range(&from, &end).any(|id| {
+        data.vbank().get(id).is_some_and(|v| {
+            v.is_written()
+                && v.get_addr().get_space().map(|s| s.get_index())
+                    == base.get_space().map(|s| s.get_index())
+                && v.get_offset().wrapping_add(v.get_size() as u64) > base.get_offset()
+        }) && !call_effect_only(data, id)
+    })
 }
 
 /// Whether `vn` is the output of an INDIRECT (a call's possible effect on the
@@ -873,6 +890,21 @@ fn is_pair(data: &Funcdata, l: VarnodeId, h: VarnodeId) -> bool {
     )
 }
 
+/// Is the output of `op` compared with zero (`INT_EQUAL`/`INT_NOTEQUAL`)?
+fn compared_with_zero(data: &Funcdata, op: OpId) -> bool {
+    let Some(out) = data.obank().get(op).and_then(|o| o.get_out()) else {
+        return false;
+    };
+    ops_reading(data, out, OpCode::CPUI_INT_EQUAL)
+        .into_iter()
+        .chain(ops_reading(data, out, OpCode::CPUI_INT_NOTEQUAL))
+        .any(|c| {
+            data.obank().get(c).is_some_and(|o| {
+                (0..2).any(|i| o.get_in(i).and_then(|v| vn_const(data, v)) == Some(0))
+            })
+        })
+}
+
 /// The equality trigger of [`RuleDoubleInputPair`]: join an input word read by
 /// the INT_XOR `op` with the word above it when an INT_OR combines `op` with
 /// that word's XOR, and the other operand's words are a pair too.
@@ -888,7 +920,11 @@ fn xor_input_pair(data: &mut Funcdata, op: OpId) -> int4 {
     if size <= 0 || size > 4 || size_of(data, b) != size {
         return 0;
     }
-    let ors = ops_reading(data, out, OpCode::CPUI_INT_OR);
+    // Only the two-word equality: the OR tested against zero.
+    let ors: Vec<OpId> = ops_reading(data, out, OpCode::CPUI_INT_OR)
+        .into_iter()
+        .filter(|&or| compared_with_zero(data, or))
+        .collect();
     let mut joined = false;
     for lo in [a, b] {
         if !data.vbank().get(lo).is_some_and(|v| v.is_input()) {
@@ -966,6 +1002,11 @@ fn carried_into(sums: &[Lin], hi: VarnodeId, mask: uintb) -> bool {
 }
 
 fn join(data: &mut Funcdata, lo: VarnodeId, hi: VarnodeId) -> bool {
+    // An earlier join of an overlapping pair can have consumed either word.
+    let live = |v: VarnodeId| data.vbank().get(v).is_some_and(|v| v.is_input());
+    if !live(lo) || !live(hi) {
+        return false;
+    }
     let size = size_of(data, lo);
     let Some(addr) = data.vbank().get(lo).map(|v| v.get_addr().clone()) else {
         return false;

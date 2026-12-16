@@ -2614,7 +2614,7 @@ stores into it rather than by the declared parameter: a program that really
 declares `struct sockaddr` and fills `sa_data` itself prints as the family
 record (`option sockfamily off`). A value stored whole into `sin_addr` takes
 `struct in_addr` from the field, so the parameter it comes from can be
-declared `in_addr`.
+declared `in_addr`. A one-byte write into either byte of the family field refuses the retype.
 
 **A raw socket's packet buffer by its headers (unlace `pkthdr`, default `off`).** A
 buffer a program builds a packet in and sends on a raw socket is the packet's
@@ -2625,7 +2625,9 @@ names. Two triggers mark a buffer: every store to its first byte is the constant
 `0x45` (version 4, IHL 5), or it is the buffer of a `sendto` on a
 `socket(AF_INET, SOCK_RAW, protocol)` the same function created, when the program
 supplies the IP header (`IPPROTO_RAW`, or `setsockopt(fd, IPPROTO_IP,
-IP_HDRINCL, ...)`). A raw socket of a transport protocol without `IP_HDRINCL`
+IP_HDRINCL, ...)`); there the transport record starts `IHL * 4` bytes on when the
+header's first byte is a constant version-4 byte with options (IHL above 5), and
+20 bytes on otherwise. A raw socket of a transport protocol without `IP_HDRINCL`
 carries the transport header at the buffer's start, and the kernel builds the IP
 header itself, so only the transport record is declared. The records are the
 layouts `crates/unlace-analysis/src/analyzers/protos/libctypes/glibc.rs` publishes,
@@ -4742,7 +4744,7 @@ hints at `sstart` and `sstart + 4`, with `sstart` on an 8-byte boundary, both
 fixed, unlocked, and of unknown or (signed or unsigned) integer metatype, join into one 8-byte hint
 of unknown type (`crates/unlace-middle/src/p6_variables/straightenpairs.rs`,
 `join`). The join runs only in the non-overlapping branch, before
-`attempt_join`.
+`attempt_join`. An 8-byte access counts only when its LOAD or STORE addresses the frame's containing space.
 
 The join is taken only where an 8-byte LOAD or STORE of a direct frame address
 starts at the lower word, so one access covers both halves. The offsets are
@@ -4756,7 +4758,7 @@ before flipping the option on by default.
 Two `--assert` directives override the merge decision for one named variable. Both key the instance, not the printed name, so they survive the rebuild that a second decompile makes.
 
 - `split <addr> <storage>` (console `split local`) names the instance of `<storage>` defined or used at `<addr>`. The merge refuses to join that instance with another variable through the same isolated-variable test an isolated local uses (`isolated::split_holds`). Nothing else about the variable changes.
-- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction. The next decompile forces the first onto the second before the adjacent merge (`mapmerge::apply`). `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
+- `map <symbol> <symbol>` (console `map local`) names two printed locals. Each resolves to its key, the storage and defining instruction (a parameter's input by the use point before the entry; a local only its dynamic hash tells apart is refused). The next decompile forces the first onto the second, which stays, before the adjacent merge (`mapmerge::apply`), in the order the directives were given. `Merge::merge` still refuses a pair whose live ranges intersect, so a `map` never fuses two variables that are live at once.
 
 A `split` or `map` that matches no instance is reported as a console warning (`stablenames::directive_report`) after the decompile, since it changed nothing. A run shows whether each one fires on a real binary.
 

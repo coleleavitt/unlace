@@ -198,8 +198,9 @@ fn rotate_source(
 /// rotate-and-mask), and the AND-of-shift rules fold it further than `rotl`.
 /// The AND may sit past a zero extension or a `PIECE` (the mask pushed onto a
 /// joined pair), whose bits are read at the rotate's position. A mask not yet
-/// folded to a constant waits for the next pass.
-fn masked_to_one_half(data: &Funcdata, out: VarnodeId, n: u64, size: int4) -> bool {
+/// folded to a constant counts when `pending` (a rotate not yet formed waits
+/// for the next pass) and not otherwise (a formed one stays a rotate).
+fn masked_to_one_half(data: &Funcdata, out: VarnodeId, n: u64, size: int4, pending: bool) -> bool {
     let full = if size >= 8 {
         u64::MAX
     } else {
@@ -217,7 +218,10 @@ fn masked_to_one_half(data: &Funcdata, out: VarnodeId, n: u64, size: int4) -> bo
             match o.code() {
                 OpCode::CPUI_INT_AND => {
                     let Some((_, m)) = const_operand(data, d) else {
-                        return true;
+                        if pending {
+                            return true;
+                        }
+                        continue;
                     };
                     let m = m.checked_shr(at).unwrap_or(0) & full;
                     if m & low == 0 || m & high == 0 {
@@ -349,7 +353,10 @@ impl RuleBitIdioms {
         let Some(n) = constant(n) else { return 0 };
         if let Some(out) = o.get_out() {
             let size = data.vbank().get(out).map_or(0, |w| w.get_size());
-            if masked_to_one_half(data, out, n, size) {
+            if n == 0 || n >= 8 * size as u64 {
+                return 0;
+            }
+            if masked_to_one_half(data, out, n, size, false) {
                 return unrotate(op, v, n, size, data).map_or(0, |()| 1);
             }
         }
@@ -412,7 +419,7 @@ impl Rule for RuleBitIdioms {
             return 1;
         }
         if let Some((x, n)) = rotate_source(data, a, b, size)
-            .filter(|&(_, n)| !masked_to_one_half(data, out, n, size))
+            .filter(|&(_, n)| !masked_to_one_half(data, out, n, size, true))
         {
             let id = data.new_constant(4, BUILTIN_ROTL as uintb);
             let count = data.new_constant(4, n as uintb);
@@ -674,10 +681,14 @@ impl Rule for RuleIntAbs {
         if o0 == o1 {
             return 0;
         }
-        let (Some(neg_case), Some(pos_case)) = (
-            sign_test(data, cond, x, negx, -5),
-            sign_test(data, cond, x, negx, 5),
-        ) else {
+        // The sign test must split at zero: one outcome for every negative
+        // `x` and the other for every positive one. Its operands are `x`, `-x`
+        // and constants, so -1 and 1 pin a threshold to `x < 0` / `x <= 0`.
+        let outcome = |vs: [i64; 2]| -> Option<bool> {
+            let [a, b] = vs.map(|v| sign_test(data, cond, x, negx, v));
+            (a? == b?).then_some(a?)
+        };
+        let (Some(neg_case), Some(pos_case)) = (outcome([-5, -1]), outcome([1, 5])) else {
             return 0;
         };
         if neg_case == pos_case {
@@ -734,6 +745,16 @@ struct BitScan {
     source: VarnodeId,
     counter: VarnodeId,
     kind: ScanKind,
+}
+
+/// What the replacement computes for a zero source: `ctz(0)` is the width (as
+/// `tzcnt` and `LZCOUNT` define it), and `LZCOUNT(0) ^ (W - 1)` is `2W - 1`.
+fn zero_result(kind: ScanKind, width: i32) -> u64 {
+    let w = 8 * width as u64;
+    match kind {
+        ScanKind::Trailing => w,
+        ScanKind::Highest => w ^ (w - 1),
+    }
 }
 
 /// Values a scan's source is checked with: every single bit, and mixtures.
@@ -827,16 +848,18 @@ fn match_bitscan(data: &Funcdata, head: BlockId) -> Option<BitScan> {
         return None;
     }
     let cond = op(data, data.bb_op_tail(head)?)?.get_in(1)?;
-    let mut exits: Vec<Vec<u64>> = vec![Vec::new(); phis.len()];
-    let samples = scan_samples(width);
-    for &x in &samples {
+    // The phis' values where the loop leaves for `exit` from source `x`;
+    // `Some(None)` when it does not leave within the bound.
+    let run = |x: u64| -> Option<Option<Vec<u64>>> {
         let mut state: Vec<u64> = phis
             .iter()
             .map(|p| {
                 if p.1 == source {
                     Some(x)
                 } else {
+                    let w = size(data, p.0)?;
                     crate::regioneval::copied_constant(data, p.1)
+                        .map(|k| k & crate::regioneval::mask(w))
                 }
             })
             .collect::<Option<Vec<_>>>()?;
@@ -859,10 +882,12 @@ fn match_bitscan(data: &Funcdata, head: BlockId) -> Option<BitScan> {
                 .map(|p| eval(data, p.2, &env, &region, 0))
                 .collect::<Option<Vec<_>>>()?;
         }
-        if !done {
-            return None;
-        }
-        for (i, v) in state.into_iter().enumerate() {
+        Some(done.then_some(state))
+    };
+    let mut exits: Vec<Vec<u64>> = vec![Vec::new(); phis.len()];
+    let samples = scan_samples(width);
+    for &x in &samples {
+        for (i, v) in run(x)??.into_iter().enumerate() {
             exits[i].push(v);
         }
     }
@@ -871,15 +896,26 @@ fn match_bitscan(data: &Funcdata, head: BlockId) -> Option<BitScan> {
         .iter()
         .map(|x| 63 - x.leading_zeros() as u64)
         .collect();
-    let (counter, kind) = phis.iter().zip(&exits).find_map(|(p, e)| {
-        if *e == lowest {
-            Some((p.0, ScanKind::Trailing))
-        } else if *e == highest {
-            Some((p.0, ScanKind::Highest))
-        } else {
-            None
-        }
-    })?;
+    let (index, counter, kind) = phis
+        .iter()
+        .zip(&exits)
+        .enumerate()
+        .find_map(|(i, (p, e))| {
+            if *e == lowest {
+                Some((i, p.0, ScanKind::Trailing))
+            } else if *e == highest {
+                Some((i, p.0, ScanKind::Highest))
+            } else {
+                None
+            }
+        })?;
+    // A loop that leaves on a zero source must leave the builtin's value for
+    // zero; one that never leaves is guarded by a zero test before it (`bsf`).
+    if let Some(Some(state)) = run(0)
+        && state[index] != zero_result(kind, width)
+    {
+        return None;
+    }
     // Nothing but the counter may leave the loop.
     for &o in &ops {
         let Some(out) = op(data, o)?.get_out() else {
@@ -1041,3 +1077,7 @@ crate::unlace_flag!(
     unset: false,
     shipped: true
 );
+
+#[cfg(test)]
+#[path = "bitidioms/tests.rs"]
+mod tests;

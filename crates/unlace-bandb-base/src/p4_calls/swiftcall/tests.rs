@@ -224,3 +224,50 @@ fn x86_64_takes_rax_as_the_indirect_result() {
         b"32"
     );
 }
+
+#[test]
+fn async_models_count_as_swift() {
+    let manager = unlace_base::space::AddrSpaceManager::new();
+    for name in [
+        SWIFTCALL,
+        SWIFTCALL_THROWS,
+        SWIFTASYNCCALL,
+        SWIFTASYNCCALL_THROWS,
+    ] {
+        let mut model = ProtoModel::new(&manager);
+        model.set_name(name);
+        assert!(is_swift(&model), "{name}");
+    }
+    let mut c = ProtoModel::new(&manager);
+    c.set_name("__cdecl");
+    assert!(!is_swift(&c));
+}
+
+#[test]
+fn extra_return_registers_keep_the_second_entrys_attributes() {
+    let output = el(
+        "output",
+        &[],
+        vec![
+            reg_entry("x0", &[("extension", "zero")]),
+            reg_entry("x1", &[("extension", "zero")]),
+        ],
+    );
+    let out = swift_section(&output, true);
+    assert_eq!(names(&out, "pentry"), ["x0", "x1", "x2", "x3"]);
+    for entry in out.get_children() {
+        assert_eq!(entry.get_attribute_value("extension").unwrap(), b"zero");
+    }
+}
+
+#[test]
+fn async_let_wait_and_consume_are_async_evidence() {
+    for name in [
+        "swift_asyncLet_wait",
+        "swift_asyncLet_wait_throwing",
+        "swift_asyncLet_consume",
+        "swift_asyncLet_consume_throwing",
+    ] {
+        assert!(ASYNC_CALLEES.contains(&name), "{name}");
+    }
+}

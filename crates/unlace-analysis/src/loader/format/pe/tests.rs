@@ -97,3 +97,19 @@ fn pe_section_bits_text_is_code_readonly() {
         "writable section is not READONLY"
     );
 }
+
+#[test]
+fn a_pe_image_is_known_by_its_signature() {
+    let mut pe = vec![0u8; 0x100];
+    pe[0..2].copy_from_slice(b"MZ");
+    pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    assert!(super::is_pe_image(&pe));
+    pe[0x80] = b'X';
+    assert!(!super::is_pe_image(&pe), "a bare MZ (DOS) image");
+    assert!(!super::is_pe_image(b"\x7fELF"));
+    let mut far = vec![0u8; 0x40];
+    far[0..2].copy_from_slice(b"MZ");
+    far[0x3c..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(!super::is_pe_image(&far));
+}

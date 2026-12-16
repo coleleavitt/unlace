@@ -517,32 +517,106 @@ pub fn error_passing_call(data: &Funcdata, call: OpId) -> Option<Rc<ProtoModel>>
         .unlace_states
         .get::<crate::swiftcall::SwiftAbi>()?;
     let (reg, size) = (&abi.error_reg.0, abi.error_reg.1);
+    let parent = data.obank().get(call)?.get_parent();
     let mut cur = data.op_next_op(call);
     let mut tested = false;
     for _ in 0..MAX_SCAN {
         let Some(id) = cur else { break };
         let op = data.obank().get(id)?;
-        if matches!(
-            op.code(),
-            OpCode::CPUI_CALL | OpCode::CPUI_CALLIND | OpCode::CPUI_CALLOTHER | OpCode::CPUI_RETURN
-        ) {
+        if op.get_parent() != parent
+            || matches!(
+                op.code(),
+                OpCode::CPUI_CALL
+                    | OpCode::CPUI_CALLIND
+                    | OpCode::CPUI_CALLOTHER
+                    | OpCode::CPUI_RETURN
+            )
+        {
             break;
         }
         if reads(data, id, reg, size) {
-            tested = op.code() != OpCode::CPUI_STORE;
+            tested = is_test(data, id, true);
             break;
         }
         if writes(data, id, reg, size) {
             break;
         }
-        if data.obank().get(id).and_then(|o| o.get_parent())
-            != data.obank().get(call).and_then(|o| o.get_parent())
-        {
-            break;
-        }
         cur = data.op_next_op(id);
     }
     (tested && entry_value_at(data, call, reg, size)).then(|| Rc::clone(&abi.throws))
+}
+
+/// Does `op`, the first reader of the error register after a call, test it: a
+/// comparison, a branch on it, or the AND of x86's `test` when its result is
+/// compared in turn? A copy counts when
+/// its value is tested (`copy` allows one); a copy into a temporary that is
+/// only stored is a save, and arithmetic or a store is no test at all.
+fn is_test(data: &Funcdata, op: OpId, copy: bool) -> bool {
+    let Some(o) = data.obank().get(op) else {
+        return false;
+    };
+    match o.code() {
+        OpCode::CPUI_INT_EQUAL
+        | OpCode::CPUI_INT_NOTEQUAL
+        | OpCode::CPUI_INT_LESS
+        | OpCode::CPUI_INT_LESSEQUAL
+        | OpCode::CPUI_INT_SLESS
+        | OpCode::CPUI_INT_SLESSEQUAL
+        | OpCode::CPUI_CBRANCH => true,
+        // x86's `test`: the AND only counts when its result is tested in turn.
+        OpCode::CPUI_INT_AND => o
+            .get_out()
+            .and_then(|v| data.vbank().get(v))
+            .is_some_and(|v| {
+                v.descend_iter().any(|d| {
+                    data.obank().get(d).is_some_and(|u| {
+                        matches!(
+                            u.code(),
+                            OpCode::CPUI_INT_EQUAL
+                                | OpCode::CPUI_INT_NOTEQUAL
+                                | OpCode::CPUI_INT_SLESS
+                                | OpCode::CPUI_INT_SLESSEQUAL
+                                | OpCode::CPUI_CBRANCH
+                        )
+                    })
+                })
+            }),
+        OpCode::CPUI_COPY if copy => o
+            .get_out()
+            .and_then(|v| data.vbank().get(v))
+            .is_some_and(|v| v.descend_iter().any(|d| is_test(data, d, false))),
+        _ => false,
+    }
+}
+
+/// The model of the call `idx` that the error-register evidence `throws`
+/// ([`crate::swiftcall::throwing_call`], [`error_passing_call`]) says throws,
+/// or `None` when that evidence does not apply: the callee is named as a C or
+/// Objective-C function, or bound to a model that is not Swift's. An `async`
+/// callee (by its bound model or [`async_callee_model`]) throws under
+/// `__swiftasynccall_throws`, keeping its context.
+pub fn throwing_model(
+    data: &Funcdata,
+    idx: int4,
+    bound: Option<&Rc<ProtoModel>>,
+    throws: Rc<ProtoModel>,
+) -> Option<Rc<ProtoModel>> {
+    let abi = data
+        .get_arch()
+        .unlace_states
+        .get::<crate::swiftcall::SwiftAbi>()?;
+    if !may_be_swift(data, data.get_call_specs(idx).get_op())
+        || bound.is_some_and(|m| !m.get_name().starts_with("__swift"))
+    {
+        return None;
+    }
+    let is_async =
+        bound.is_some_and(|m| is_async_model(m)) || async_callee_model(data, idx, bound).is_some();
+    Some(if is_async {
+        abi.model(true, true)
+    } else {
+        throws
+    })
 }
 
 /// Is `vn` a two-word call result in a join of whole registers whose every
@@ -597,10 +671,17 @@ fn may_be_swift(data: &Funcdata, op: OpId) -> bool {
     may_be_swift_name(data.get_call_specs(i).get_name())
 }
 
-/// Can a function of this name be a Swift function: not named as a C or
-/// Objective-C function?
+/// Can a function of this name be a Swift function: not named as a C, C++
+/// or Objective-C function? Swift's demangled names never use `::`, which
+/// C++'s always do, and C++'s mangled ones start `_Z`.
 fn may_be_swift_name(name: &str) -> bool {
-    if name.starts_with("objc_msgSend") || name.starts_with("-[") || name.starts_with("+[") {
+    if name.starts_with("objc_msgSend")
+        || name.starts_with("-[")
+        || name.starts_with("+[")
+        || name.contains("::")
+        || name.starts_with("_Z")
+        || name.starts_with("__Z")
+    {
         return false;
     }
     let c_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
@@ -671,3 +752,7 @@ fn pair_type(data: &Funcdata) -> Option<Rc<Datatype>> {
         .set_fields_struct_raw(&shell, fields, Vec::new(), 16, 8, 0)
         .ok()
 }
+
+#[cfg(test)]
+#[path = "swiftinfer/tests.rs"]
+mod tests;

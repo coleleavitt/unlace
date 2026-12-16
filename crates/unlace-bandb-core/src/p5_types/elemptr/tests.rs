@@ -352,3 +352,15 @@ fn a_claim_is_evidence_and_never_redone() {
         vec![0x100, 0x200]
     );
 }
+
+/// A function's redo that no longer speaks of an object takes its evidence back:
+/// the sign it alone settled is settled no more.
+#[test]
+fn a_redo_that_drops_its_verdict_unsettles_the_sign() {
+    let t = Obj::Table(0x5000);
+    let mut l = Ledger::default();
+    l.file(0x100, said(&[(t, typed("4:int", Some(true), true))]));
+    assert_eq!(l.settled(t), Some(true));
+    l.file(0x100, said(&[]));
+    assert_eq!(l.settled(t), None);
+}

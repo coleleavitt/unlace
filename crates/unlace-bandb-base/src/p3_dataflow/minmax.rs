@@ -67,16 +67,19 @@ fn is_all_ones(data: &Funcdata, v: VarnodeId) -> bool {
     let Some(c) = data.vbank().get(v) else {
         return false;
     };
-    if !c.is_constant() {
-        return false;
-    }
-    let bits = 8 * c.get_size() as u64;
-    let mask = if bits >= 64 {
-        u64::MAX
-    } else {
-        (1u64 << bits) - 1
+    c.is_constant() && all_ones(c.get_offset(), c.get_size())
+}
+
+/// Is a `size`-byte constant of offset `value` -1? A constant's offset holds 64
+/// bits, so one wider than that is never all ones.
+fn all_ones(value: u64, size: int4) -> bool {
+    let bits = 8 * size as u64;
+    let mask = match bits {
+        64 => u64::MAX,
+        1..64 => (1u64 << bits) - 1,
+        _ => return false,
     };
-    c.get_offset() & mask == mask
+    value & mask == mask
 }
 
 /// Is `s` the sign of `a - b` smeared over the word, `INT_SRIGHT(d, W - 1)` with
@@ -182,5 +185,18 @@ impl Rule for RuleMinMax {
         }
         data.op_set_opcode(op, crate::typeop::type_op_for(OpCode::CPUI_CALLOTHER));
         1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::all_ones;
+
+    #[test]
+    fn only_a_constant_of_at_most_eight_bytes_is_minus_one() {
+        assert!(all_ones(u64::MAX, 8));
+        assert!(all_ones(0xffff_ffff, 4));
+        assert!(!all_ones(0xffff, 4));
+        assert!(!all_ones(u64::MAX, 16), "2^64 - 1 at 128 bits");
     }
 }

@@ -29,8 +29,10 @@
 //! ([`Funcdata::get_internal_string`], the `fatstr` mechanism), so the text
 //! prints where the constant did. The count word is left as it is: the code
 //! really stores it. An immortal literal needs no partner (the payload is
-//! NUL-terminated; a partner found must agree on the count); a small one is
-//! decoded only with both words.
+//! NUL-terminated; a partner found must be a count word that agrees, and with
+//! one any UTF-8 payload is text); a small one is decoded only with both
+//! words. A word copied into a register is rewritten only when every consumer
+//! takes it as a string's word.
 //!
 //! `option swiftstr off|auto|always`, default **auto** — act when the image's
 //! source language is Swift; `always` drops the language test; `off` keeps the
@@ -185,13 +187,24 @@ fn read_immortal(
     {
         return None;
     }
-    if !bytes_are_text(&buf) {
+    if !payload_is_text(&buf, count.is_some()) {
         return None;
     }
     Some(Literal {
         bytes: buf,
         payload: Some(payload),
     })
+}
+
+/// Is an immortal payload text? With its count word confirming it any UTF-8
+/// is, as a small string's bytes are; alone, it has to look like text
+/// ([`bytes_are_text`]).
+fn payload_is_text(bytes: &[u8], confirmed: bool) -> bool {
+    if confirmed {
+        core::str::from_utf8(bytes).is_ok()
+    } else {
+        bytes_are_text(bytes)
+    }
 }
 
 /// Where a constant word sits, for pairing: `(base varnode, byte offset)` of
@@ -466,12 +479,11 @@ fn compared_constant(data: &Funcdata, mut vn: VarnodeId) -> Option<(VarnodeId, u
             OpCode::CPUI_BOOL_NEGATE => vn = def.get_in(0)?,
             OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL => {
                 let (a, b) = (def.get_in(0)?, def.get_in(1)?);
-                let (value, c) = if data.vbank().get(b)?.is_constant() {
-                    (a, b)
-                } else {
-                    (b, a)
+                return match (constant_of(data, a), constant_of(data, b)) {
+                    (_, Some(c)) => Some((a, c)),
+                    (Some(c), None) => Some((b, c)),
+                    (None, None) => None,
                 };
-                return Some((value, constant_of(data, c)?));
             }
             _ => return None,
         }
@@ -600,7 +612,11 @@ fn flow_partner(data: &Funcdata, out: VarnodeId, object: u64) -> Option<u64> {
                     }
                     partner
                 }
-                _ => None,
+                OpCode::CPUI_INT_EQUAL | OpCode::CPUI_INT_NOTEQUAL => None,
+                // The rewrite replaces the word where it is copied, for every
+                // consumer: one that does not take it as a string's word
+                // (bit logic, an address, a piece's low half) must keep it.
+                _ => return None,
             };
             let Some(partner_vn) = partner_vn else {
                 continue;
@@ -765,6 +781,16 @@ fn arm_condition(data: &Funcdata, phi: OpId, slot: int4) -> Option<(VarnodeId, b
     Some((branch.get_in(1)?, (out == 1) != branch.is_boolean_flip()))
 }
 
+/// The count an immortal object word's partner states: `Some(None)` when it
+/// has no partner, `None` when the partner is not a count word, which says
+/// the object word is no string's.
+fn partner_count(partner: Option<u64>) -> Option<Option<(u64, bool)>> {
+    match partner {
+        Some(word) => immortal_count(word).map(Some),
+        None => Some(None),
+    }
+}
+
 /// The literal the constant at input `index` of `op` is the object word of.
 fn literal_at(data: &Funcdata, op: OpId, index: int4) -> Option<Literal> {
     let o = data.obank().get(op)?;
@@ -772,9 +798,7 @@ fn literal_at(data: &Funcdata, op: OpId, index: int4) -> Option<Literal> {
     let at = o.get_addr().clone();
     if let Some(payload) = immortal_payload(object) {
         let slot = slot_of(data, op, index);
-        let count = slot
-            .and_then(|s| partner(data, op, s, object))
-            .and_then(immortal_count);
+        let count = partner_count(slot.and_then(|s| partner(data, op, s, object)))?;
         return read_immortal(data, payload, count, &at);
     }
     if small_count(object).is_some() {

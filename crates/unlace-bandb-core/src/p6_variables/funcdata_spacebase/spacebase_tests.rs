@@ -338,3 +338,60 @@ fn adv_l5_alias_overlap_size_minus_one_is_inclusive() {
         "alias == off+1 is past a 1-byte slot"
     );
 }
+
+#[test]
+fn a_stack_pointer_cast_before_a_call_reaches_it() {
+    use unlace_num::opcodes::OpCode;
+    let mut fd = build_fd();
+    let sp = make_sp_in(&mut fd);
+    let pc = reg_addr(&fd, 0x1004);
+    let cast = fd.new_op(1, pc.clone());
+    fd.op_set_opcode_code(cast, OpCode::CPUI_CAST);
+    fd.op_set_input(cast, sp, 0).unwrap();
+    let ptr = fd.new_unique_out(SP_SIZE, cast).unwrap();
+    let call = fd.new_op(2, pc);
+    fd.op_set_opcode_code(call, OpCode::CPUI_CALL);
+    let target = fd.new_constant(8, 0x2000);
+    fd.op_set_input(call, target, 0).unwrap();
+    fd.op_set_input(call, ptr, 1).unwrap();
+    assert!(super::reaches_call_argument(&fd, sp));
+}
+
+#[test]
+fn a_wide_access_in_another_space_is_not_to_the_frame() {
+    use unlace_num::opcodes::OpCode;
+    let load_in = |space: &str| {
+        let mut fd = build_fd();
+        let sp = make_sp_in(&mut fd);
+        fd.vbank_mut().get_mut(sp).unwrap().set_spacebase();
+        let pc = reg_addr(&fd, 0x1004);
+        let add = fd.new_op(2, pc.clone());
+        fd.op_set_opcode_code(add, OpCode::CPUI_INT_ADD);
+        fd.op_set_input(add, sp, 0).unwrap();
+        let off = fd.new_constant(SP_SIZE, 0u64.wrapping_sub(16));
+        fd.op_set_input(add, off, 1).unwrap();
+        let ptr = fd.new_unique_out(SP_SIZE, add).unwrap();
+        let index = fd
+            .get_arch()
+            .manage()
+            .get_space_by_name(space)
+            .unwrap()
+            .get_index();
+        let load = fd.new_op(2, pc);
+        fd.op_set_opcode_code(load, OpCode::CPUI_LOAD);
+        let id = fd.new_constant(4, index as u64);
+        fd.op_set_input(load, id, 0).unwrap();
+        fd.op_set_input(load, ptr, 1).unwrap();
+        fd.new_unique_out(8, load).unwrap();
+        let root = fd.bblocks_root_pub();
+        let bl = fd.bblocks_mut().new_block_basic(root);
+        fd.op_insert(add, bl, None);
+        fd.op_insert(load, bl, None);
+        super::wide_stack_accesses(&fd)
+    };
+    assert_eq!(
+        load_in("register").into_iter().collect::<Vec<_>>(),
+        vec![-16]
+    );
+    assert!(load_in("unique").is_empty());
+}

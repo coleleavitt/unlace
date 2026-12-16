@@ -296,3 +296,62 @@ fn a_pair_in_the_call_s_list_holds_two_places_of_the_stated_list() {
     assert_eq!(pair_size(&pairs, &r(0x20)), Some(8));
     assert_eq!(pair_size(&pairs, &r(0x24)), None);
 }
+
+#[test]
+fn a_declared_input_in_a_return_register_is_no_return_only_register() {
+    use unlace_base::space::{AddrSpace, spacetype};
+    let reg = std::rc::Rc::new(AddrSpace::new(
+        spacetype::IPTR_PROCESSOR,
+        "register",
+        false,
+        8,
+        1,
+        1,
+        0,
+        0,
+        0,
+    ));
+    let rax = Address::new(std::rc::Rc::clone(&reg), 0);
+    let eax_param = [(rax.clone(), 4)];
+    let rdi_param = [(Address::new(reg, 0x38), 8)];
+    assert!(super::declares_input(&eax_param, &rax, 8));
+    assert!(!super::declares_input(&rdi_param, &rax, 8));
+}
+
+/// `if (c) { v = 5; g(); f(v); } else { h(); }`: the call in the block between
+/// the branch and `f` is on `f`'s own path, so `v` is not set for another one.
+#[test]
+fn a_call_on_the_calls_own_path_does_not_make_the_value_caller_state() {
+    use crate::funcdata_spacebase::spacebase_fixtures::{build_fd, reg_addr};
+    let mut fd = build_fd();
+    let root = fd.bblocks_root_pub();
+    let [db, mid, cb, alt] = [0; 4].map(|_| fd.bblocks_mut().new_block_basic(root));
+    fd.bblocks_mut().add_edge(db, mid);
+    fd.bblocks_mut().add_edge(db, alt);
+    fd.bblocks_mut().add_edge(mid, cb);
+    let mut pc = 0x1100;
+    let mut emit = |fd: &mut Funcdata, bl, code, inputs: &[VarnodeId], out: bool| {
+        pc += 4;
+        let op = fd.new_op(inputs.len() as int4, reg_addr(fd, pc));
+        fd.op_set_opcode_code(op, code);
+        for (slot, &vn) in inputs.iter().enumerate() {
+            fd.op_set_input(op, vn, slot as int4).unwrap();
+        }
+        let out = out.then(|| fd.new_unique_out(8, op).unwrap());
+        fd.op_insert(op, bl, None);
+        (op, out)
+    };
+    let five = fd.new_constant(8, 5);
+    let (_, v) = emit(&mut fd, db, OpCode::CPUI_COPY, &[five], true);
+    let v = v.unwrap();
+    let (dest, cond) = (fd.new_constant(8, 0), fd.new_constant(1, 1));
+    emit(&mut fd, db, OpCode::CPUI_CBRANCH, &[dest, cond], false);
+    let g = fd.new_constant(8, 0x2000);
+    emit(&mut fd, mid, OpCode::CPUI_CALL, &[g], false);
+    let f = fd.new_constant(8, 0x3000);
+    let (call, _) = emit(&mut fd, cb, OpCode::CPUI_CALL, &[f, v], false);
+    assert!(!set_before_branch(&fd, call, v));
+    let h = fd.new_constant(8, 0x4000);
+    emit(&mut fd, alt, OpCode::CPUI_CALL, &[h], false);
+    assert!(set_before_branch(&fd, call, v));
+}

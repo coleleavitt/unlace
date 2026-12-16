@@ -271,6 +271,31 @@ fn callee_body_agrees(
         .all(|(a, sz)| !live.proves_read(a, *sz))
 }
 
+/// The recovered storage of a site as a witness is compared with it: without
+/// `swiftself`, which [`crate::calleearity::witness_storage`] leaves out of
+/// every witness since it is decided per call.
+fn comparable(data: &Funcdata, recovered: &[(Address, int4)]) -> Vec<(Address, int4)> {
+    recovered
+        .iter()
+        .filter(|(a, s)| !crate::swiftcall::is_self_storage(data, a, *s))
+        .cloned()
+        .collect()
+}
+
+/// The part of `witness` a site with `own` arguments is missing, when `own` is
+/// the witness's leading run and shorter than it (positional, prototype order).
+fn missing_tail<'a>(
+    witness: &'a [(Address, int4)],
+    own: &[(Address, int4)],
+) -> Option<&'a [(Address, int4)]> {
+    let prefix = witness.len() > own.len()
+        && witness
+            .iter()
+            .zip(own)
+            .all(|((wa, wsz), (ra, rsz))| wa == ra && wsz == rsz);
+    prefix.then(|| &witness[own.len()..])
+}
+
 /// Extend one captured call's input list from a now-final sibling, or leave it
 /// alone. Returns whether the call gained arguments.
 fn extend_one(data: &mut Funcdata, p: &PendingExtend) -> bool {
@@ -287,18 +312,10 @@ fn extend_one(data: &mut Funcdata, p: &PendingExtend) -> bool {
     } else {
         best_witness_for(&p.entry, p.op, data)
     };
-    if witness.len() <= p.recovered.len() {
+    let own = comparable(data, &p.recovered);
+    let Some(tail) = missing_tail(&witness, &own) else {
         return false;
-    }
-    // Positional: this site's own list has to be the witness's leading run.
-    if !witness
-        .iter()
-        .zip(p.recovered.iter())
-        .all(|((wa, wsz), (ra, rsz))| wa == ra && wsz == rsz)
-    {
-        return false;
-    }
-    let tail = &witness[p.recovered.len()..];
+    };
     // All or nothing: every missing location needs a live, right-width Varnode
     // still standing at this site, in prototype order.
     let locs: Vec<(Address, int4)> = p

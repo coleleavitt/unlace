@@ -441,3 +441,10 @@ fn make_input(fd: &mut Funcdata, off: u64, size: int4) -> VarnodeId {
     let vn = fd.new_varnode(size, &Address::new(r, off), None);
     fd.set_input_varnode(vn).unwrap()
 }
+
+#[test]
+fn a_copy_from_below_that_reaches_the_string_overlaps_it() {
+    assert!(super::reaches_into(0x3c, 8, 0x40));
+    assert!(!super::reaches_into(0x38, 8, 0x40));
+    assert!(!super::reaches_into(0x3c, 4, 0x40));
+}

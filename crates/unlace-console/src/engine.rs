@@ -1218,6 +1218,11 @@ impl ConsoleProgram {
         if declared > 0 {
             return declared as u64;
         }
+        // (unlace `funcchunks`) As in the inventory, the chunk model's flow body
+        // replaces the clip.
+        if let Some(&body) = self.function_bodies.get(&entry) {
+            return body;
+        }
         if !self.anonymous_entries.is_empty() {
             return self.bound_by_flow(entry, self.compact_extent_at(entry));
         }
@@ -3853,7 +3858,7 @@ impl ConsoleProgram {
         let owned_tails = std::mem::take(&mut merged.owned_tails);
         // A PE function's `.pdata` record can be one chunk of a chained function,
         // so only the other images' extents bound flow.
-        if !self.arch().get_description().contains("windows") {
+        if !self.arch().image_pe {
             self.arch_mut().unlace_fde_extents = Rc::new(flow_extents(&fde_bodies, &owned_tails));
         }
         unlace_analysis::entry::fdeinterior::suppress_interior_entries(
@@ -4044,7 +4049,18 @@ fn install_named_call_fixup(
     name: &str,
 ) {
     let map = unlace_analysis::callfixup::target_fixup_map(arch);
-    let Some(fixup_name) = unlace_analysis::callfixup::call_fixup_name_for_function(name, &map)
+    install_call_fixup_from(arch, &map, sid, name);
+}
+
+/// [`install_named_call_fixup`] against a `map` (`target_fixup_map`) the
+/// caller built once for many functions.
+fn install_call_fixup_from(
+    arch: &mut Architecture,
+    map: &[(String, String)],
+    sid: unlace_decomp::database::SymbolId,
+    name: &str,
+) {
+    let Some(fixup_name) = unlace_analysis::callfixup::call_fixup_name_for_function(name, map)
     else {
         return;
     };
@@ -4910,6 +4926,8 @@ pub(crate) fn build_registry() -> IdRegistry {
     register_sleigh_arch_ids(&mut registry);
     register_loadimage_xml_ids(&mut registry);
     register_option_elements(&mut registry);
+    unlace_decomp::dtype::register_type_wire_ids(&mut registry);
+    unlace_decomp::unlace_savedb::register_ids(&mut registry);
     registry
 }
 
@@ -7132,6 +7150,7 @@ pub(crate) fn bootstrap_object(
     // auto` acts only when it is.
     sleigh.base_mut().unwrap().image_windows_user =
         unlace_analysis::loader::format::pe::is_windows_user_mode_image(&bytes);
+    sleigh.base_mut().unwrap().image_pe = unlace_analysis::loader::format::pe::is_pe_image(&bytes);
     // (unlace `syscallregs`) And whether this is a program for an operating
     // system's user space, whose system calls return a result: `option
     // syscallregs auto` acts only when it is.
@@ -7273,7 +7292,10 @@ pub(crate) fn bootstrap_object(
     }
     prog.pending_entry_thumb = entry_thumb_walk;
     if m_profile {
-        let mapped = prog.sections();
+        // The loadable segments too: a sectionless image, or a PT_LOAD range
+        // the section table leaves out, is still the image's own memory.
+        let mut mapped = prog.sections();
+        mapped.extend(prog.segments());
         unlace_analysis::loader::cortexmdevice::paint_volatile(
             prog.arch_mut(),
             &code_space,
@@ -7405,6 +7427,59 @@ fn commit_input_hints(
     }
 }
 
+/// Is the address of a typed data fact already taken (a function, a lazy entry
+/// or a data symbol), so its commit drops it? A function symbol on an import
+/// slot only carries the import's name; the slot is still a pointer word whose
+/// type the stream declares.
+fn typed_fact_occupied(prog: &ConsoleProgram, code_space: &Rc<AddrSpace>, at: u64) -> bool {
+    let addr = Address::new(Rc::clone(code_space), at);
+    let import_slot = prog.is_import_slot(at);
+    let arch = prog.arch();
+    let Some(global) = arch.symboltab.get_global_scope() else {
+        return false;
+    };
+    let names_import = |s: &unlace_decomp::database::Symbol| {
+        import_slot && matches!(s.kind, unlace_decomp::database::SymbolKind::Function { .. })
+    };
+    (arch.symboltab.find_function(global, &addr).is_some() && !import_slot)
+        || arch.is_lazy_entry(at)
+        || arch
+            .symboltab
+            .find_container_matching(global, &addr, 1, &Address::new_invalid(), |s| {
+                !names_import(s)
+            })
+            .is_some()
+}
+
+/// Drop the untyped data symbols at the addresses a typed global (`typed`)
+/// claims: installed first, they would leave the typed one's address taken.
+fn drop_untyped_data_symbols(
+    symbols: &mut Vec<unlace_analysis::pass::SymFact>,
+    typed: &std::collections::BTreeSet<u64>,
+) {
+    symbols.retain(|s| s.kind != unlace_analysis::pass::SymKind::Data || !typed.contains(&s.addr));
+}
+
+/// `[lo, hi)` spans sorted and merged where they touch.
+fn merge_spans(spans: impl Iterator<Item = (u64, u64)>) -> Vec<(u64, u64)> {
+    let mut spans: Vec<(u64, u64)> = spans.collect();
+    spans.sort_unstable();
+    let mut merged: Vec<(u64, u64)> = Vec::with_capacity(spans.len());
+    for (lo, hi) in spans {
+        match merged.last_mut() {
+            Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
+            _ => merged.push((lo, hi)),
+        }
+    }
+    merged
+}
+
+/// Does `[lo, hi)` share a byte with one of the merged `spans`?
+fn overlaps_span(spans: &[(u64, u64)], lo: u64, hi: u64) -> bool {
+    let i = spans.partition_point(|&(s, _)| s < hi);
+    i > 0 && spans[i - 1].1 > lo
+}
+
 fn commit_analysis_output(
     prog: &mut ConsoleProgram,
     code_space: &Rc<AddrSpace>,
@@ -7461,6 +7536,7 @@ fn commit_analysis_output(
     {
         let typed: std::collections::BTreeSet<u64> = dwarf_globals.iter().map(|g| g.addr).collect();
         out.data_objects.retain(|d| !typed.contains(&d.addr));
+        drop_untyped_data_symbols(&mut out.symbols, &typed);
         out.typed_data.splice(0..0, dwarf_globals);
     }
     // 0e. (unlace `dwarfdecls`) An import's DWARF declaration types its calls where
@@ -8587,26 +8663,19 @@ fn commit_analysis_output(
     //    The shared `len / char_size` element count stays exact for both: a
     //    terminated fact's len includes its NUL slot, a bounded fact's len IS
     //    the element count (char_size 1, no terminator byte to add).
-    let typed_spans: Vec<(u64, u64)> = {
-        let mut spans: Vec<(u64, u64)> = out
-            .typed_data
+    //    Only the typed facts arm 4b will install count: one whose address is
+    //    already taken is dropped there, and must not drop a string here too.
+    let typed_spans = merge_spans(
+        out.typed_data
             .iter()
-            .map(|d| (d.addr, d.addr + d.type_.get_size().max(1) as u64))
-            .collect();
-        spans.sort_unstable();
-        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(spans.len());
-        for (lo, hi) in spans {
-            match merged.last_mut() {
-                Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
-                _ => merged.push((lo, hi)),
-            }
-        }
-        merged
-    };
-    let in_typed_span = |addr: u64| {
-        let i = typed_spans.partition_point(|&(lo, _)| lo <= addr);
-        i > 0 && addr < typed_spans[i - 1].1
-    };
+            .filter(|d| !typed_fact_occupied(prog, code_space, d.addr))
+            .map(|d| {
+                (
+                    d.addr,
+                    d.addr.saturating_add(d.type_.get_size().max(1) as u64),
+                )
+            }),
+    );
     //    A bounded literal that starts inside a NUL-scan row ends the row there:
     //    rustc packs literals back to back, so the row glues the literal before
     //    it to this one (IDA 9.5 rust.so splits at every referenced byte the
@@ -8667,7 +8736,8 @@ fn commit_analysis_output(
                 None => false,
             }
         };
-        if occupied || in_typed_span(fact.addr) {
+        let end = fact.addr.saturating_add(u64::from(fact.len).max(1));
+        if occupied || overlaps_span(&typed_spans, fact.addr, end) {
             continue;
         }
 
@@ -8824,37 +8894,7 @@ fn commit_analysis_output(
     let stream_syms = out.typed_data.as_slice();
     for fact in stream_syms {
         let addr = Address::new(Rc::clone(code_space), fact.addr);
-        // A function symbol on an import slot only carries the import's name; the
-        // slot is still a pointer word whose type the stream declares.
-        let import_slot = prog.is_import_slot(fact.addr);
-        let occupied = {
-            let arch = prog.arch();
-            match arch.symboltab.get_global_scope() {
-                Some(global) => {
-                    let names_import = |s: &unlace_decomp::database::Symbol| {
-                        import_slot
-                            && matches!(
-                                s.kind,
-                                unlace_decomp::database::SymbolKind::Function { .. }
-                            )
-                    };
-                    (arch.symboltab.find_function(global, &addr).is_some() && !import_slot)
-                        || arch.is_lazy_entry(addr.get_offset())
-                        || arch
-                            .symboltab
-                            .find_container_matching(
-                                global,
-                                &addr,
-                                1,
-                                &Address::new_invalid(),
-                                |s| !names_import(s),
-                            )
-                            .is_some()
-                }
-                None => false,
-            }
-        };
-        if occupied {
+        if typed_fact_occupied(prog, code_space, fact.addr) {
             continue;
         }
         let name = data_names.name(&fact.name, fact.addr);
@@ -9551,7 +9591,7 @@ fn commit_analysis_output(
                 continue;
             };
             for sid in prog.arch().symboltab.query_by_name(scope, func_name) {
-                install_named_call_fixup(prog.arch_mut(), sid, func_name);
+                install_call_fixup_from(prog.arch_mut(), &map, sid, func_name);
             }
         }
         // A fact with an address names the FunctionSymbol there too: a Mach-O
@@ -9566,7 +9606,7 @@ fn commit_analysis_output(
             let Some(sid) = arch.symboltab.find_function(scope, &a) else {
                 continue;
             };
-            install_named_call_fixup(prog.arch_mut(), sid, &fact.func_name);
+            install_call_fixup_from(prog.arch_mut(), &map, sid, &fact.func_name);
         }
     }
 

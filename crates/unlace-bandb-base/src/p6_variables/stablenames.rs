@@ -123,7 +123,7 @@ pub struct PriorNames {
     pub splits: BTreeSet<(Address, Address)>,
     /// (unlace `--assert map`) Each forced merge: two instance keys (storage, defining
     /// instruction), merged in the order given (see `mapmerge`).
-    pub maps: BTreeSet<((Address, Address), (Address, Address))>,
+    pub maps: Vec<((Address, Address), (Address, Address))>,
 }
 
 /// Each varnode's matched local, by an index into the names seen so far.

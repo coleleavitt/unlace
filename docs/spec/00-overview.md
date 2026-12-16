@@ -2772,7 +2772,7 @@ preserves why that address exists — an import's synthetic address stays an
 `UndefinedExternal`, so an addressed import keeps answering with its
 external-symbol note rather than `not mapped in this input` — and folds the
 ARM/Thumb mode bit out of the address, so the declaration lands where every later
-resolution of it looks.
+resolution of it looks. The program-scoped directives apply the `function` declarations first, so a directive may name a function a later declaration introduces.
 
 (unlace) **A by-address selection inside another function is said to be one.**
 Pointing `--addr` at an address is how an entry discovery missed gets

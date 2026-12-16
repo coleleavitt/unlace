@@ -406,9 +406,34 @@ fn is_scaled_index(data: &Funcdata, vn: VarnodeId) -> bool {
     scaled_index_at(data, vn, true)
 }
 
+/// The element size of a scaled index `INT_MULT(x, #k)` / `INT_LEFT(x, #c)`. A
+/// multiplier is read at its own width as signed: `x * -8` steps backwards and
+/// has no element size.
+fn scale_of(data: &Funcdata, vn: VarnodeId) -> Option<u64> {
+    let def = data.obank().get(data.vbank().get(vn)?.get_def()?)?;
+    let signed_at = |slot: int4| {
+        def.get_in(slot)
+            .and_then(|c| data.vbank().get(c))
+            .filter(|c| c.is_constant())
+            .map(|c| {
+                let bits = 64 - 8 * c.get_size().clamp(1, 8) as u32;
+                ((c.get_offset() << bits) as i64) >> bits
+            })
+    };
+    match def.code() {
+        OpCode::CPUI_INT_MULT => signed_at(1)
+            .or_else(|| signed_at(0))
+            .filter(|&k| k > 1)
+            .map(|k| k as u64),
+        OpCode::CPUI_INT_LEFT => signed_at(1).filter(|&c| c > 0 && c < 64).map(|c| 1u64 << c),
+        _ => None,
+    }
+}
+
 /// The scaled-index test.  With `allow_offset`, one constant-offset `INT_ADD` is looked
 /// through, so `base + (i * 24 + 8)` (`a[i].b` at +8: the constant is added before the
-/// base) still reads as a subscript of `base`.
+/// base) still reads as a subscript of `base`. The constant must be a field offset inside
+/// one element: `p + (i * 8 + &table)` subscripts the global, not `p`.
 fn scaled_index_at(data: &Funcdata, vn: VarnodeId, allow_offset: bool) -> bool {
     let Some(def) = data
         .vbank()
@@ -430,12 +455,13 @@ fn scaled_index_at(data: &Funcdata, vn: VarnodeId, allow_offset: bool) -> bool {
         OpCode::CPUI_INT_ADD if allow_offset => {
             let a = def.get_in(0);
             let b = def.get_in(1);
-            let is_const = |v: Option<VarnodeId>| {
-                v.and_then(|c| data.vbank().get(c))
-                    .is_some_and(|c| c.is_constant())
+            let field_of = |c: Option<VarnodeId>, x: Option<VarnodeId>| {
+                let (Some(c), Some(x)) = (c.and_then(|c| data.vbank().get(c)), x) else {
+                    return false;
+                };
+                c.is_constant() && scale_of(data, x).is_some_and(|k| c.get_offset() < k)
             };
-            (is_const(a) && b.is_some_and(|x| scaled_index_at(data, x, false)))
-                || (is_const(b) && a.is_some_and(|x| scaled_index_at(data, x, false)))
+            field_of(a, b) || field_of(b, a)
         }
         _ => false,
     }

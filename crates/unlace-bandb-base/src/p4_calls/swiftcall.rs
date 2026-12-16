@@ -95,7 +95,7 @@ impl SwiftAbi {
 }
 
 /// Runtime entry points only an `async` function's frames call.
-const ASYNC_CALLEES: [&str; 12] = [
+const ASYNC_CALLEES: [&str; 16] = [
     "swift_task_switch",
     "swift_task_alloc",
     "swift_task_dealloc",
@@ -105,6 +105,10 @@ const ASYNC_CALLEES: [&str; 12] = [
     "swift_asyncLet_get",
     "swift_asyncLet_get_throwing",
     "swift_asyncLet_finish",
+    "swift_asyncLet_wait",
+    "swift_asyncLet_wait_throwing",
+    "swift_asyncLet_consume",
+    "swift_asyncLet_consume_throwing",
     "swift_taskGroup_wait_next_throwing",
     "swift_task_future_wait",
     "swift_task_future_wait_throwing",
@@ -439,9 +443,12 @@ pub fn is_self_storage(data: &Funcdata, addr: &Address, size: int4) -> bool {
         .is_some_and(|abi| &abi.self_reg.0 == addr && abi.self_reg.1 == size)
 }
 
-/// Is the model one of the two Swift models?
+/// Is the model one of the four Swift models? All of them take `swiftself`.
 fn is_swift(model: &ProtoModel) -> bool {
-    matches!(model.get_name(), SWIFTCALL | SWIFTCALL_THROWS)
+    matches!(
+        model.get_name(),
+        SWIFTCALL | SWIFTCALL_THROWS | SWIFTASYNCCALL | SWIFTASYNCCALL_THROWS
+    )
 }
 
 /// Is the `swiftself` trial of call `idx` (input `slot`, in `addr`/`size`) the
@@ -1014,7 +1021,15 @@ fn swift_section(output: &Element, extra_regs: bool) -> Element {
                     .find(|(second, _)| second.eq_ignore_ascii_case(&name))
                 {
                     for r in extra {
-                        out.add_child(pentry(None, r));
+                        let mut entry = shell(c);
+                        for cc in c.get_children() {
+                            if cc.get_name() == "register" {
+                                entry.add_child(register(r));
+                            } else {
+                                entry.add_child(Rc::clone(cc));
+                            }
+                        }
+                        out.add_child(Rc::new(entry));
                     }
                 }
             }

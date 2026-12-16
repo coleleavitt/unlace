@@ -47,8 +47,10 @@ fn peripheral_stores_and_polls_are_kept() {
         "both stores to RCC_CR:\n{clock}"
     );
     assert!(
-        clock.contains("while"),
-        "the ready poll stays a loop:\n{clock}"
+        clock
+            .lines()
+            .any(|l| l.contains("while (") && l.contains("40021000")),
+        "the ready poll stays a loop that reads RCC_CR:\n{clock}"
     );
     let send = decompile("uart_send2");
     assert_eq!(

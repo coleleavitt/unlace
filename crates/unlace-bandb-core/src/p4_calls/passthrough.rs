@@ -447,10 +447,28 @@ fn stated_registers(data: &Funcdata, fc: &FuncCallSpecs) -> Option<Vec<Address>>
 /// A range that only overlaps an argument register is not one: AArch64's `q0`,
 /// zeroed by `movi v0.16b,#0` to clear a local struct, holds `d0`.
 fn return_only(proto: &crate::fspec::FuncProto, addr: &Address, size: int4) -> bool {
+    let params = proto.has_store().then(|| {
+        (0..proto.num_params())
+            .filter_map(|i| proto.get_param(i))
+            .map(|p| (p.get_address(), p.get_size()))
+            .collect::<Vec<_>>()
+    });
     is_register(addr)
         && proto.characterize_as_output(addr, size) != crate::fspec::Containment::NoContainment
         && proto.model().characterize_as_input_param(addr, size)
             == crate::fspec::Containment::NoContainment
+        && !declares_input(params.as_deref().unwrap_or_default(), addr, size)
+}
+
+/// Does a declared parameter (`(storage, size)`) share a byte with
+/// `[addr, +size)`? A locked prototype with custom storage can take an input
+/// in a register its model only returns in.
+fn declares_input(params: &[(Address, int4)], addr: &Address, size: int4) -> bool {
+    params.iter().any(|(a, sz)| {
+        a.get_space().map(|s| s.get_index()) == addr.get_space().map(|s| s.get_index())
+            && a.get_offset() < addr.get_offset().wrapping_add(size as u64)
+            && addr.get_offset() < a.get_offset().wrapping_add(*sz as u64)
+    })
 }
 
 /// Did the caller set call spec `idx` up as a variadic call?
@@ -1913,10 +1931,29 @@ pub fn set_before_branch(data: &Funcdata, op: OpId, vn: VarnodeId) -> bool {
         return false;
     }
     let blocks = data.bblocks_ref();
+    // The successor whose straight run of blocks leads to the call is the
+    // call's own path, not the other one.
+    let leads_to_call = |mut s| {
+        for _ in 0..8 {
+            if s == cb {
+                return true;
+            }
+            let bs = blocks.block(s);
+            if bs.size_out() != 1 {
+                return false;
+            }
+            s = bs.get_out(0);
+        }
+        false
+    };
     let b = blocks.block(db);
     (0..b.size_out()).any(|k| {
         let s = b.get_out(k);
-        let mut cur = if s == cb { None } else { data.bb_op_head(s) };
+        let mut cur = if leads_to_call(s) {
+            None
+        } else {
+            data.bb_op_head(s)
+        };
         while let Some(o) = cur.and_then(|c| data.obank().get(c)) {
             if matches!(o.code(), OpCode::CPUI_CALL | OpCode::CPUI_CALLIND) {
                 return true;

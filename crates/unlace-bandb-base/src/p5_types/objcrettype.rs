@@ -56,6 +56,8 @@ pub enum ObjcReturn {
     Instancetype,
     /// A pointer to the named class.
     Class(String),
+    /// A result that is no object (`int`, `void`, a struct): nothing to infer.
+    NotObject,
 }
 
 /// The image's Objective-C classes, keyed by shown name.
@@ -87,19 +89,40 @@ fn allocates(sel: &str) -> bool {
     matches!(sel, "alloc" | "allocWithZone:" | "new")
 }
 
+/// Clang's ARC method-family rule: past any leading underscores, the selector
+/// is `family` followed by its end or a character that is not a lowercase
+/// letter (`newWithOptions:`, `new2`, `_newObject`, not `newer`).
+fn in_family(sel: &str, family: &str) -> bool {
+    sel.trim_start_matches('_')
+        .strip_prefix(family)
+        .is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_ascii_lowercase()))
+}
+
+/// The `new` method family. Clang gives an undeclared one, or one declared to
+/// return `id`, the receiver class's instance as its related result type.
+fn new_family(sel: &str) -> bool {
+    in_family(sel, "new")
+}
+
+/// Whether an undeclared `[super sel]` returns the sending method's own class:
+/// an instance method's receiver-returning send, a class method's allocation.
+fn super_returns_own(sel: &str, class_method: bool) -> bool {
+    if class_method {
+        allocates(sel) || new_family(sel)
+    } else {
+        returns_receiver(sel)
+    }
+}
+
 /// Selectors that return their receiver (`instancetype` on an instance): the
-/// `init` method family, whose selector is `init` followed by its end, a colon
-/// or an uppercase letter (clang's ARC method-family rule, so `initialize` is
-/// not one), and the retain-style ones.
+/// `init` method family ([`in_family`], so `initialize` is not one) and the
+/// retain-style ones.
 fn returns_receiver(sel: &str) -> bool {
-    sel.strip_prefix("init").is_some_and(|rest| {
-        rest.chars()
-            .next()
-            .is_none_or(|c| c == ':' || c.is_ascii_uppercase())
-    }) || matches!(
-        sel,
-        "self" | "retain" | "autorelease" | "copy" | "mutableCopy"
-    )
+    in_family(sel, "init")
+        || matches!(
+            sel,
+            "self" | "retain" | "autorelease" | "copy" | "mutableCopy"
+        )
 }
 
 impl ObjcClassTable {
@@ -398,7 +421,8 @@ fn instancetype_at(
                 _ if allocates(&sel) => class,
                 Some(ObjcReturn::Class(c)) => c.clone(),
                 Some(ObjcReturn::Instancetype) => class,
-                None if factory_of(&class, &sel) => class,
+                Some(ObjcReturn::NotObject) => return None,
+                None if factory_of(&class, &sel) || new_family(&sel) => class,
                 None => return None,
             };
             struct_pointer(data, &result)
@@ -416,7 +440,8 @@ fn instancetype_at(
             let result = match returns {
                 Some(ObjcReturn::Class(c)) => c.as_str(),
                 Some(ObjcReturn::Instancetype) => own,
-                None if returns_receiver(&sel) || class_method && allocates(&sel) => own,
+                Some(ObjcReturn::NotObject) => return None,
+                None if super_returns_own(&sel, class_method) => own,
                 None => return None,
             };
             struct_pointer(data, result)
@@ -432,6 +457,7 @@ fn instancetype_at(
             {
                 ObjcReturn::Instancetype => Some(t),
                 ObjcReturn::Class(c) => struct_pointer(data, c),
+                ObjcReturn::NotObject => None,
             }
         }
         None => None,

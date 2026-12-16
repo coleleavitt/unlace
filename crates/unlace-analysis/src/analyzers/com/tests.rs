@@ -106,3 +106,26 @@ fn ole_create_takes_seven_parameters() {
     let (_, kinds) = REQUESTS.iter().find(|(n, _)| *n == "OleCreate").unwrap();
     assert_eq!(kinds.len() - 1, 7);
 }
+
+/// A signed Rust integer is a signed type: `GetClusterHandle` returns an
+/// `isize` handle, `VARIANT_BOOL` is a signed `short`.
+#[test]
+fn signed_integers_keep_their_sign() {
+    use unlace_decomp::dtype::type_metatype::{TYPE_INT, TYPE_UINT};
+    let factory = make_factory(8);
+    let com = ComTypes::new(&factory, 8);
+    for (letter, size, meta) in [
+        ('c', 1, TYPE_INT),
+        ('n', 2, TYPE_INT),
+        ('l', 8, TYPE_INT),
+        ('x', 8, TYPE_INT),
+        ('2', 2, TYPE_UINT),
+        ('z', 8, TYPE_UINT),
+    ] {
+        let t = com.kind(letter).unwrap();
+        assert_eq!((t.get_size(), t.get_metatype()), (size, meta), "{letter}");
+    }
+    let m = methods_of("IGetClusterDataInfo").unwrap();
+    let (_, kinds) = m.iter().find(|(n, _)| *n == "GetClusterHandle").unwrap();
+    assert_eq!(*kinds, "x");
+}

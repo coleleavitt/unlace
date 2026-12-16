@@ -47,7 +47,7 @@ use std::rc::Rc;
 use unlace_analysis::pass::{AnalysisOutput, FidMatch, TypeLibFacts};
 use unlace_base::types::int4;
 use unlace_decomp::architecture::Architecture;
-use unlace_decomp::dtype::{Datatype, TypeFactory, TypeField, flags, type_metatype};
+use unlace_decomp::dtype::{Datatype, DatatypeKind, TypeFactory, TypeField, flags, type_metatype};
 use unlace_decomp::fspec::PrototypePieces;
 use unlace_decomp::libcnames::LibraryNames;
 use unlace_decomp::typelib::TypeLib;
@@ -256,6 +256,21 @@ pub struct Reader<'l, 'a> {
     asked: BTreeMap<&'a str, bool>,
 }
 
+/// A record whose members are unknown, through typedefs: a struct shell is
+/// incomplete and a union shell has no member. Its width and the registers it
+/// travels in are guesses, so it cannot be passed or returned by value.
+fn opaque_record(ty: &Rc<Datatype>) -> bool {
+    let mut t = Rc::clone(ty);
+    while let Some(base) = t.get_typedef().cloned() {
+        t = base;
+    }
+    match &t.kind {
+        DatatypeKind::Struct { .. } => t.is_incomplete(),
+        DatatypeKind::Union { field } => t.is_incomplete() || field.is_empty(),
+        _ => false,
+    }
+}
+
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|w| w.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_'))
@@ -279,7 +294,8 @@ impl<'l, 'a> Reader<'l, 'a> {
 
     /// The prototype the library declares for `name`, with every type it
     /// names interned. `None` when the library has none for this C library, a
-    /// type it names cannot be read, or it passes a `long double` by value.
+    /// type it names cannot be read, or it passes a `long double` or a record
+    /// of unknown members by value.
     pub fn prototype(&mut self, name: &str) -> Option<PrototypePieces> {
         let (held, text) = *self.lib.functions.get(name)?;
         if (self.other && held != Other::Same) || !self.ready(text, Some(name), 0) {
@@ -288,6 +304,7 @@ impl<'l, 'a> Reader<'l, 'a> {
         let pieces = parse_protopieces(&format!("{text};"), self.types, self.org).ok()?;
         let unmodeled = pieces.outtype.iter().chain(&pieces.intypes).any(|ty| {
             ty.get_metatype() == type_metatype::TYPE_FLOAT && ty.get_size() > MAX_FLOAT_BYTES
+                || opaque_record(ty)
         });
         (pieces.name == name && !unmodeled).then_some(pieces)
     }
@@ -297,17 +314,23 @@ impl<'l, 'a> Reader<'l, 'a> {
     /// function `text` declares, whose own name is not a type even when a
     /// record shares it (`stat`, `sigaction`).
     fn ready(&mut self, text: &'a str, declared: Option<&str>, depth: usize) -> bool {
-        let mut tagged = false;
+        let mut tagged = None;
         for word in words(text) {
-            let tag = std::mem::replace(&mut tagged, matches!(word, "struct" | "union"));
-            if !tag && declared == Some(word) {
+            let tag = std::mem::replace(
+                &mut tagged,
+                matches!(word, "struct" | "union").then_some(word == "union"),
+            );
+            if tag.is_none() && declared == Some(word) {
                 continue;
             }
             if let Some((&name, _)) = self.lib.types.get_key_value(word) {
                 if !self.define(name, depth) {
                     return false;
                 }
-            } else if tag && !self.held(word) && !self.shell(word, false, 1, 1) {
+            } else if let Some(union) = tag
+                && !self.held(word)
+                && !self.opaque(word, union)
+            {
                 return false;
             }
         }
@@ -323,6 +346,16 @@ impl<'l, 'a> Reader<'l, 'a> {
         match self.lib.types.get_key_value(name) {
             Some((&name, _)) => self.define(name, 0),
             None => false,
+        }
+    }
+
+    /// A record a tag names and no entry defines: a struct shell of one byte,
+    /// or a union declared and left incomplete (its width unknown too).
+    fn opaque(&self, name: &str, union: bool) -> bool {
+        if union {
+            self.types.unlace_declare_record(name, true).is_ok()
+        } else {
+            self.shell(name, false, 1, 1)
         }
     }
 
@@ -542,25 +575,32 @@ fn til_choice(
 /// bytes wide when its memory model states no width.
 fn file_text(path: &Path, target: &str, addr_size: u8) -> Result<String, String> {
     let shown = path.display();
-    let meta = std::fs::metadata(path).map_err(|e| format!("typelib {shown}: {e}"))?;
-    if is_til_file(path) {
-        if meta.len() > MAX_TIL_BYTES {
-            return Err(format!(
-                "typelib {shown}: larger than {} MiB",
-                MAX_TIL_BYTES >> 20
-            ));
-        }
-        let bytes = std::fs::read(path).map_err(|e| format!("typelib {shown}: {e}"))?;
+    let til = is_til_file(path);
+    let limit = if til {
+        MAX_TIL_BYTES
+    } else {
+        MAX_LIBRARY_BYTES
+    };
+    let bytes = read_capped(path, limit)
+        .map_err(|e| format!("typelib {shown}: {e}"))?
+        .ok_or_else(|| format!("typelib {shown}: larger than {} MiB", limit >> 20))?;
+    if til {
         return unlace_analysis::protos::til::to_typelib(&bytes, target, addr_size)
             .map_err(|e| format!("typelib {shown}: {e}"));
     }
-    if meta.len() > MAX_LIBRARY_BYTES {
-        return Err(format!(
-            "typelib {shown}: larger than {} MiB",
-            MAX_LIBRARY_BYTES >> 20
-        ));
-    }
-    std::fs::read_to_string(path).map_err(|e| format!("typelib {shown}: {e}"))
+    String::from_utf8(bytes).map_err(|e| format!("typelib {shown}: {e}"))
+}
+
+/// The bytes of the file at `path`, `None` when it holds more than `limit`.
+/// The bound is on the read itself: a stated length can change before the
+/// read, and a device or pipe states none.
+pub(crate) fn read_capped(path: &Path, limit: u64) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    Ok((bytes.len() as u64 <= limit).then_some(bytes))
 }
 
 /// One library a load reads: what to call it in a message, and its text.
@@ -675,8 +715,12 @@ fn is_til_file(path: &Path) -> bool {
 
 /// The function names FLIRT, FID or a PDB gave, one per address: a name the
 /// image's own metadata states (`by_signature` false) when every such name at
-/// the address agrees, else a signature name when every signature name agrees.
-fn names_beyond_imports(matches: &[FidMatch]) -> Vec<(u64, String)> {
+/// the address agrees, else, when the image's metadata names none, a signature
+/// name when every signature name agrees. The engine never applies a
+/// signature name over a metadata one, so disagreeing metadata names give
+/// none. A held name (`vetoes`) joins the signature names' agreement, as in
+/// the engine's rename.
+fn names_beyond_imports(matches: &[FidMatch], vetoes: &[FidMatch]) -> Vec<(u64, String)> {
     let mut by_addr: BTreeMap<u64, (Vec<&str>, Vec<&str>)> = BTreeMap::new();
     for m in matches {
         let (metadata, signature) = by_addr.entry(m.addr).or_default();
@@ -684,6 +728,13 @@ fn names_beyond_imports(matches: &[FidMatch]) -> Vec<(u64, String)> {
             signature.push(&m.name);
         } else {
             metadata.push(&m.name);
+        }
+    }
+    for v in vetoes {
+        if let Some((_, signature)) = by_addr.get_mut(&v.addr)
+            && !signature.is_empty()
+        {
+            signature.push(&v.name);
         }
     }
     by_addr
@@ -767,7 +818,7 @@ pub fn seed(
         facts.target.starts_with("windows ") && sources.iter().any(|s| s.label != "auto");
     let replaceable =
         |name: &str| chosen_windows && unlace_analysis::protos::win32sigs::declares(name);
-    let beyond = names_beyond_imports(&merged.fid_names);
+    let beyond = names_beyond_imports(&merged.fid_names, &merged.signature_vetoes);
     let declared: BTreeSet<&str> = merged
         .prototypes
         .iter()

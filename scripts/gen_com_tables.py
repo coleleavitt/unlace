@@ -7,7 +7,7 @@ Apache-2.0), whose bindings are generated from the Windows metadata, and writes:
   crates/unlace-analysis/src/analyzers/com/interfaces.txt
       '= IName Base iid' opens an interface, then one 'Method KINDS' line per
       method it adds to its base. KINDS is the return kind and then one kind
-      per parameter after This (see KIND below); '?' marks a method with a
+      per parameter after This (see PRIM below); '?' marks a method with a
       by-value aggregate, which gets an untyped slot.
   crates/unlace-analysis/src/analyzers/com/guids.txt
       '<32 hex digits in memory order> <name>' for every interface IID
@@ -19,9 +19,12 @@ import os
 import re
 import sys
 
+# The kind letters: an unsigned integer by width ('1', '2', 'u', '8', 'z' for
+# pointer width), a signed one ('c', 'n', 'i', 'l', 'x'), 'f'/'d' floats, 'h'
+# HRESULT, 'w'/'s' wide and narrow strings, 'p' a pointer, 'v' void.
 PRIM = {
-    "i8": "1", "u8": "1", "i16": "2", "u16": "2", "i32": "i", "u32": "u",
-    "i64": "8", "u64": "8", "f32": "f", "f64": "d", "usize": "z", "isize": "z",
+    "i8": "c", "u8": "1", "i16": "n", "u16": "2", "i32": "i", "u32": "u",
+    "i64": "l", "u64": "8", "f32": "f", "f64": "d", "usize": "z", "isize": "x",
     "bool": "1",
     "windows_core::BOOL": "i", "windows_core::HRESULT": "h",
     "windows_core::PWSTR": "w", "windows_core::PCWSTR": "w",

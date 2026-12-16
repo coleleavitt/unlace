@@ -1,0 +1,15 @@
+use super::unmapped_pieces;
+
+#[test]
+fn a_mapped_segment_splits_a_peripheral_range() {
+    assert_eq!(unmapped_pieces(0x100, 0x200, &[]), [(0x100, 0x200)]);
+    assert_eq!(
+        unmapped_pieces(0x100, 0x200, &[(0x180, 0x190), (0x40, 0x110)]),
+        [(0x110, 0x180), (0x190, 0x200)]
+    );
+    assert_eq!(
+        unmapped_pieces(0x100, 0x200, &[(0x180, 0x300), (0x300, 0x400)]),
+        [(0x100, 0x180)]
+    );
+    assert!(unmapped_pieces(0x100, 0x200, &[(0, 0x1000)]).is_empty());
+}

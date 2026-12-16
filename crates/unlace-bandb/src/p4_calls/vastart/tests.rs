@@ -110,3 +110,17 @@ fn a_save_area_that_wraps_past_zero_still_holds_its_spills() {
     assert!(in_save_area(0x20, start, 176));
     assert!(!in_save_area(0xa0, start, 176));
 }
+
+#[test]
+fn the_overflow_area_counts_the_named_stack_arguments() {
+    // SysV: the first stack argument sits above the return address.
+    assert_eq!(last_stack_slot(8, 8), None);
+    assert_eq!(last_stack_slot(16, 8), Some(8));
+    assert_eq!(last_stack_slot(32, 8), Some(24));
+    // AAPCS64: no return address on the stack.
+    assert_eq!(last_stack_slot(0, 0), None);
+    assert_eq!(last_stack_slot(8, 0), Some(0));
+    // A negative or misaligned offset is no overflow area.
+    assert_eq!(last_stack_slot(0u64.wrapping_sub(8), 8), None);
+    assert_eq!(last_stack_slot(20, 8), None);
+}

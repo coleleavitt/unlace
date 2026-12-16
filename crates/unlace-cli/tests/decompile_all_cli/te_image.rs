@@ -80,7 +80,16 @@ fn te_image_auto_detects_entry_mapping_and_thumb_context() {
     ]);
     assert!(ok, "TE functions with ghidra names failed: {stderr}");
     assert!(stdout.contains("\"count\": 1"), "{stdout}");
-    assert!(stdout.contains("\"func_0x00401000\""), "{stdout}");
+    // The entry keeps its own name; the ghidra-style placeholder the filter
+    // matched is its alias.
+    let doc: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let function = &doc["functions"][0];
+    assert_eq!(function["name"], "_ModuleEntryPoint", "{stdout}");
+    assert_eq!(
+        function["aliases"],
+        serde_json::json!(["func_0x00401000"]),
+        "{stdout}"
+    );
 
     let (stdout, stderr, ok) = run_unlace(&[
         "read",

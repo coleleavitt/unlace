@@ -1063,13 +1063,18 @@ enterSize: v is su4 & sfp & slink [ v = (su4 + sfp + slink) << 2; ] { export *[c
 } # with : phase=1
 
 # ---- zero-overhead loop end ----
+# The hardware loops back only when the PC reaches LP_END: a false LPcc
+# branches to the end without setting it, so its arrival does not loop.
 
 lpBack: addr is lpstart [ addr = lpstart + 0; ] { export *[ram]:4 addr; }
 
 :^instruction  is phase=0 & lpend=0 & instruction [ phase = 1; ] { build instruction; }
 :^instruction  is phase=0 & lpend=1 & lpBack & instruction [ phase = 1; ]
 {
+  local here:4 = inst_start;
+  if (lp_end != here) goto <body>;
   lp_count = lp_count - 1;
   if (lp_count != 0) goto lpBack;
+<body>
   build instruction;
 }

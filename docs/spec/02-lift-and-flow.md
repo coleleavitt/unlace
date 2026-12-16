@@ -2099,7 +2099,7 @@ naming the pad does not depend on asserting that the process dies there. `option
 int3pad off` restores the unannotated rendering. Exercised by
 `tests/stages/int3pad.toml`.
 
-**(unlace) A `ud2` after a call is a no-return call site — `option trapaftercall`, default on, `crates/unlace-lift/src/p2_lift/flow.rs (trap_follows_call)`.** clang with trap-unreachable (the Darwin and rustc default) emits `ud2` after every call it knows cannot return. A stripped image gives such a callee no name, so no name list marks it no-return, and flow walks into the trap. `FlowInfo::check_for_flow_modification` checks that the instruction is a machine `call` (E8, or FF /2, after at most four REX, `66`, `2E`, `3E` or `F2` prefixes, so an `FS`/`GS`-prefixed call is not seen; a tail `jmp` turned into a call does not count) and reads the two bytes after it (its size is the visited record's); `0F 0B` plants the artificial halt, the same path a named no-return callee takes, and marks a direct call's spec no-return. An indirect call (rustc calls through GOT slots) gets the halt only: `ActionDeindirect` would find a no-return mark disagreeing with the resolved callee's prototype and restart the function, doubling its cost. IDA also reads two `int3` bytes (MSVC) this way; unlace does not, because anti-debug code returns into an `int3` pad on purpose (`int3pad` above). The evidence is per call site and x86 language ids only (`ctx.trap_after_call`). Exercised by `tests/stages/trapaftercall.toml`.
+**(unlace) A `ud2` after a call is a no-return call site — `option trapaftercall`, default on, `crates/unlace-lift/src/p2_lift/flow.rs (trap_follows_call)`.** clang with trap-unreachable (the Darwin and rustc default) emits `ud2` after every call it knows cannot return. A stripped image gives such a callee no name, so no name list marks it no-return, and flow walks into the trap. `FlowInfo::check_for_flow_modification` checks that the instruction is a machine `call` (E8, or FF /2, after any run of REX and legacy prefixes up to the 15-byte limit: the segment overrides `26`, `2E`, `36`, `3E` and `FS`/`GS` `64`/`65`, `66`, `67`, `F0`, `F2`, `F3`, so a kernel's `call qword ptr fs:[…]` before `ud2` is seen too; a tail `jmp` turned into a call does not count) and reads the two bytes after it (its size is the visited record's); `0F 0B` plants the artificial halt, the same path a named no-return callee takes, and marks a direct call's spec no-return. An indirect call (rustc calls through GOT slots) gets the halt only: `ActionDeindirect` would find a no-return mark disagreeing with the resolved callee's prototype and restart the function, doubling its cost. IDA also reads two `int3` bytes (MSVC) this way; unlace does not, because anti-debug code returns into an `int3` pad on purpose (`int3pad` above). The evidence is per call site and x86 language ids only (`ctx.trap_after_call`). Exercised by `tests/stages/trapaftercall.toml` (a direct call, and an `FS`-prefixed indirect one).
 
 **(unlace) A retpoline thunk is an indirect call — `option retpolinethunk`, default on, `crates/unlace-lift/src/p2_lift/retpolinethunk.rs (thunk_register)`.** `-mretpoline` (clang) and `-mindirect-branch=thunk` (gcc) compile each indirect call into a direct call to a per-register thunk, `call 1f; 2: pause; lfence; jmp 2b; 1: mov %reg,(%rsp); ret`, which returns into the target the register holds. The cspecs model it as the `x86_indirect_thunk_<reg>` call-fixups, which the call-fixup installer tags onto functions by gcc's thunk name only; clang names its thunks `__llvm_retpoline_<reg>`, and a stripped image names neither. When the flow builder asks for a direct callee's inject id and the callee has none, the decompile driver (`decompile_drive.rs (query_call_inject_id)`) reads the callee's first bytes: an `E8` call over the `F3 90 0F AE E8 EB F9` spin to a `[REX] 89 /r 24` store of a register over the return address followed by `C3`. The register picks the `x86_indirect_thunk_<reg>` fixup, which is then injected like any other call-fixup. x86 language ids only; a register the cspec has no fixup for keeps the plain call. Exercised by `tests/stages/retpolinethunk.toml`.
 
@@ -4567,12 +4567,17 @@ The zero-overhead loop is carried in the decode context. `lp end` records the
 address after itself in `lpstart` at address `end` and sets `lpend` there
 (`globalset`); it writes `lp_start` and `lp_end` and, in its conditional form,
 branches to `end` when the condition fails. The instruction decoded at `end`
-is prefixed with the hardware's test: `lp_count` is decremented and, while it
-is not zero, control branches directly to the loop start. The test is on the
-instruction at the loop end, not on the last body instruction, because the
-core compares the next program counter with `LP_END` however that address is
-reached. A counted loop therefore structures as a `do .. while` over
-`lp_count`. Languages without `lp` are unaffected.
+is prefixed with the hardware's test: when `lp_end` is that instruction's
+address, `lp_count` is decremented and, while it is not zero, control
+branches directly to the loop start. The test is on the instruction at the
+loop end, not on the last body instruction, because the core compares the
+next program counter with `LP_END` however that address is reached; and it
+reads `lp_end`, because a false `lpcc` branches to `end` without setting
+`LP_END`, so that arrival does not loop. A plain `lp` sets `lp_end` to the
+constant on every path to `end`, so the test folds and a counted loop
+structures as a `do .. while` over `lp_count`; after an `lpcc` the test stays
+on the skip path's incoming `lp_end`. Processor tests `arcv2_lp` and
+`arcv2_lpnz`. Languages without `lp` are unaffected.
 
 The compiler spec is the ARC ELF ABI: `r0`-`r7` carry arguments, `r0` (and
 `r1:r0`, `r0:r1` big-endian, for 64 bits) the result, `blink` the return

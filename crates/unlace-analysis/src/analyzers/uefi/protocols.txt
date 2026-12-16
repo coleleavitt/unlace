@@ -48,7 +48,7 @@ Reserved UINT8
 SetBootLogo fn EFI_STATUS(EDKII_BOOT_LOGO2_PROTOCOL* This, VOID* BltBuffer, UINTN DestinationX, UINTN DestinationY, UINTN Width, UINTN Height)
 GetBootLogo fn EFI_STATUS(EDKII_BOOT_LOGO2_PROTOCOL* This, VOID** BltBuffer, UINTN* DestinationX, UINTN* DestinationY, UINTN* Width, UINTN* Height)
 = EDKII_DEBUG_PPI gEdkiiDebugPpiGuid
-DebugBPrint fn VOID(UINTN ErrorLevel, CHAR8* Format, VOID* Marker)
+DebugBPrint fn VOID(UINTN ErrorLevel, CHAR8* Format, UINTN* Marker)
 DebugAssert fn VOID(CHAR8* FileName, UINTN LineNumber, CHAR8* Description)
 = EDKII_DEVICE_SECURITY_PROTOCOL gEdkiiDeviceSecurityProtocolGuid
 Revision UINT64
@@ -61,7 +61,7 @@ BackLink VOID*
 = EDKII_FORM_BROWSER_EXTENSION2_PROTOCOL gEdkiiFormBrowserEx2ProtocolGuid
 Version UINT32
 SetScope fn EFI_STATUS(UINT32 Scope)
-RegisterHotKey fn EFI_STATUS(VOID* KeyData, UINT32 Action, UINT16 DefaultId, VOID* HelpString)
+RegisterHotKey fn EFI_STATUS(VOID* KeyData, UINT32 Action, UINT16 DefaultId, CHAR16* HelpString)
 RegiserExitHandler fn VOID(VOID* Handler)
 IsBrowserDataModified fn BOOLEAN()
 ExecuteAction fn EFI_STATUS(UINT32 Action, UINT16 DefaultId)
@@ -70,7 +70,7 @@ OverrideQestListHead LIST_ENTRY
 IsResetRequired fn BOOLEAN()
 = EDKII_FORM_BROWSER_EXTENSION_PROTOCOL gEdkiiFormBrowserExProtocolGuid
 SetScope fn EFI_STATUS(UINT32 Scope)
-RegisterHotKey fn EFI_STATUS(VOID* KeyData, UINT32 Action, UINT16 DefaultId, VOID* HelpString)
+RegisterHotKey fn EFI_STATUS(VOID* KeyData, UINT32 Action, UINT16 DefaultId, CHAR16* HelpString)
 RegiserExitHandler fn VOID(VOID* Handler)
 SaveReminder fn UINT32()
 = EDKII_FORM_DISPLAY_ENGINE_PROTOCOL gEdkiiFormDisplayEngineProtocolGuid
@@ -357,8 +357,8 @@ GetDriverName fn EFI_STATUS(EFI_COMPONENT_NAME_PROTOCOL* This, CHAR8* Language, 
 GetControllerName fn EFI_STATUS(EFI_COMPONENT_NAME_PROTOCOL* This, EFI_HANDLE ControllerHandle, EFI_HANDLE ChildHandle, CHAR8* Language, CHAR16** ControllerName)
 SupportedLanguages CHAR8*
 = EFI_CONFIG_KEYWORD_HANDLER_PROTOCOL gEfiConfigKeywordHandlerProtocolGuid
-SetData fn EFI_STATUS(EFI_CONFIG_KEYWORD_HANDLER_PROTOCOL* This, VOID* KeywordString, VOID** Progress, UINT32* ProgressErr)
-GetData fn EFI_STATUS(EFI_CONFIG_KEYWORD_HANDLER_PROTOCOL* This, VOID* NameSpaceId, VOID* KeywordString, VOID** Progress, UINT32* ProgressErr, VOID** Results)
+SetData fn EFI_STATUS(EFI_CONFIG_KEYWORD_HANDLER_PROTOCOL* This, CHAR16* KeywordString, CHAR16** Progress, UINT32* ProgressErr)
+GetData fn EFI_STATUS(EFI_CONFIG_KEYWORD_HANDLER_PROTOCOL* This, CHAR16* NameSpaceId, CHAR16* KeywordString, CHAR16** Progress, UINT32* ProgressErr, CHAR16** Results)
 = EFI_CPU_ARCH_PROTOCOL gEfiCpuArchProtocolGuid
 FlushDataCache fn EFI_STATUS(EFI_CPU_ARCH_PROTOCOL* This, EFI_PHYSICAL_ADDRESS Start, UINT64 Length, UINT32 FlushType)
 EnableInterrupt fn EFI_STATUS(EFI_CPU_ARCH_PROTOCOL* This)
@@ -608,7 +608,7 @@ EraseBlocks fn EFI_STATUS(EFI_FIRMWARE_VOLUME_BLOCK_PROTOCOL* This, ...)
 ParentHandle EFI_HANDLE
 = EFI_FORM_BROWSER2_PROTOCOL gEfiFormBrowser2ProtocolGuid
 SendForm fn EFI_STATUS(EFI_FORM_BROWSER2_PROTOCOL* This, VOID** Handle, UINTN HandleCount, EFI_GUID* FormSetGuid, UINT16 FormId, VOID* ScreenDimensions, UINTN* ActionRequest)
-BrowserCallback fn EFI_STATUS(EFI_FORM_BROWSER2_PROTOCOL* This, UINTN* ResultsDataSize, VOID* ResultsData, BOOLEAN RetrieveData, EFI_GUID* VariableGuid, CHAR16* VariableName)
+BrowserCallback fn EFI_STATUS(EFI_FORM_BROWSER2_PROTOCOL* This, UINTN* ResultsDataSize, CHAR16* ResultsData, BOOLEAN RetrieveData, EFI_GUID* VariableGuid, CHAR16* VariableName)
 = EFI_FTP4_PROTOCOL gEfiFtp4ProtocolGuid
 GetModeData fn EFI_STATUS(EFI_FTP4_PROTOCOL* This, VOID* ModeData)
 Connect fn EFI_STATUS(EFI_FTP4_PROTOCOL* This, VOID* Token)
@@ -644,16 +644,16 @@ HashFinal fn EFI_STATUS(EFI_HASH2_PROTOCOL* This, VOID* Hash)
 GetHashSize fn EFI_STATUS(EFI_HASH_PROTOCOL* This, EFI_GUID* HashAlgorithm, UINTN* HashSize)
 Hash fn EFI_STATUS(EFI_HASH_PROTOCOL* This, EFI_GUID* HashAlgorithm, BOOLEAN Extend, UINT8* Message, UINT64 MessageSize, VOID* Hash)
 = EFI_HII_CONFIG_ACCESS_PROTOCOL gEfiHiiConfigAccessProtocolGuid
-ExtractConfig fn EFI_STATUS(EFI_HII_CONFIG_ACCESS_PROTOCOL* This, VOID* Request, VOID** Progress, VOID** Results)
-RouteConfig fn EFI_STATUS(EFI_HII_CONFIG_ACCESS_PROTOCOL* This, VOID* Configuration, VOID** Progress)
+ExtractConfig fn EFI_STATUS(EFI_HII_CONFIG_ACCESS_PROTOCOL* This, CHAR16* Request, CHAR16** Progress, CHAR16** Results)
+RouteConfig fn EFI_STATUS(EFI_HII_CONFIG_ACCESS_PROTOCOL* This, CHAR16* Configuration, CHAR16** Progress)
 Callback fn EFI_STATUS(EFI_HII_CONFIG_ACCESS_PROTOCOL* This, UINTN Action, UINT16 QuestionId, UINT8 Type, VOID* Value, UINTN* ActionRequest)
 = EFI_HII_CONFIG_ROUTING_PROTOCOL gEfiHiiConfigRoutingProtocolGuid
-ExtractConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, VOID* Request, VOID** Progress, VOID** Results)
-ExportConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, VOID** Results)
-RouteConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, VOID* Configuration, VOID** Progress)
-BlockToConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, VOID* ConfigRequest, UINT8* Block, UINTN BlockSize, VOID** Config, VOID** Progress)
-ConfigToBlock fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, VOID* ConfigResp, UINT8* Block, UINTN* BlockSize, VOID** Progress)
-GetAltConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, VOID* ConfigResp, EFI_GUID* Guid, VOID* Name, VOID* DevicePath, UINT16* AltCfgId, VOID** AltCfgResp)
+ExtractConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, CHAR16* Request, CHAR16** Progress, CHAR16** Results)
+ExportConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, CHAR16** Results)
+RouteConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, CHAR16* Configuration, CHAR16** Progress)
+BlockToConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, CHAR16* ConfigRequest, UINT8* Block, UINTN BlockSize, CHAR16** Config, CHAR16** Progress)
+ConfigToBlock fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, CHAR16* ConfigResp, UINT8* Block, UINTN* BlockSize, CHAR16** Progress)
+GetAltConfig fn EFI_STATUS(EFI_HII_CONFIG_ROUTING_PROTOCOL* This, CHAR16* ConfigResp, EFI_GUID* Guid, CHAR16* Name, VOID* DevicePath, UINT16* AltCfgId, CHAR16** AltCfgResp)
 = EFI_HII_DATABASE_PROTOCOL gEfiHiiDatabaseProtocolGuid
 NewPackageList fn EFI_STATUS(EFI_HII_DATABASE_PROTOCOL* This, VOID* PackageList, EFI_HANDLE DriverHandle, VOID** Handle)
 RemovePackageList fn EFI_STATUS(EFI_HII_DATABASE_PROTOCOL* This, VOID* Handle)
@@ -667,10 +667,10 @@ GetKeyboardLayout fn EFI_STATUS(EFI_HII_DATABASE_PROTOCOL* This, EFI_GUID* KeyGu
 SetKeyboardLayout fn EFI_STATUS(EFI_HII_DATABASE_PROTOCOL* This, EFI_GUID* KeyGuid)
 GetPackageListHandle fn EFI_STATUS(EFI_HII_DATABASE_PROTOCOL* This, VOID* PackageListHandle, EFI_HANDLE* DriverHandle)
 = EFI_HII_FONT_PROTOCOL gEfiHiiFontProtocolGuid
-StringToImage fn EFI_STATUS(EFI_HII_FONT_PROTOCOL* This, UINT32 Flags, VOID* String, VOID* StringInfo, VOID** Blt, UINTN BltX, UINTN BltY, VOID** RowInfoArray, UINTN* RowInfoArraySize, UINTN* ColumnInfoArray)
+StringToImage fn EFI_STATUS(EFI_HII_FONT_PROTOCOL* This, UINT32 Flags, CHAR16* String, VOID* StringInfo, VOID** Blt, UINTN BltX, UINTN BltY, VOID** RowInfoArray, UINTN* RowInfoArraySize, UINTN* ColumnInfoArray)
 StringIdToImage fn EFI_STATUS(EFI_HII_FONT_PROTOCOL* This, UINT32 Flags, VOID* PackageList, UINT16 StringId, CHAR8* Language, VOID* StringInfo, VOID** Blt, UINTN BltX, UINTN BltY, VOID** RowInfoArray, UINTN* RowInfoArraySize, UINTN* ColumnInfoArray)
 GetGlyph fn EFI_STATUS(EFI_HII_FONT_PROTOCOL* This, CHAR16 Char, VOID* StringInfo, VOID** Blt, UINTN* Baseline)
-GetFontInfo fn EFI_STATUS(EFI_HII_FONT_PROTOCOL* This, VOID** FontHandle, VOID* StringInfoIn, VOID** StringInfoOut, VOID* String)
+GetFontInfo fn EFI_STATUS(EFI_HII_FONT_PROTOCOL* This, VOID** FontHandle, VOID* StringInfoIn, VOID** StringInfoOut, CHAR16* String)
 = EFI_HII_IMAGE_DECODER_PROTOCOL gEfiHiiImageDecoderProtocolGuid
 GetImageDecoderName fn EFI_STATUS(EFI_HII_IMAGE_DECODER_PROTOCOL* This, EFI_GUID** DecoderName, UINT16* NumberOfDecoderName)
 GetImageInfo fn EFI_STATUS(EFI_HII_IMAGE_DECODER_PROTOCOL* This, VOID* Image, UINTN SizeOfImage, VOID** ImageInfo)
@@ -692,9 +692,9 @@ DrawImageId fn EFI_STATUS(EFI_HII_IMAGE_PROTOCOL* This, UINT32 Flags, VOID* Pack
 Revision UINT64
 CreatePopup fn EFI_STATUS(EFI_HII_POPUP_PROTOCOL* This, UINT32 PopupStyle, UINT32 PopupType, VOID* HiiHandle, UINT16 Message, UINT32* UserSelection)
 = EFI_HII_STRING_PROTOCOL gEfiHiiStringProtocolGuid
-NewString fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, VOID* PackageList, UINT16* StringId, CHAR8* Language, CHAR16* LanguageName, VOID* String, VOID* StringFontInfo)
-GetString fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, CHAR8* Language, VOID* PackageList, UINT16 StringId, VOID* String, UINTN* StringSize, VOID** StringFontInfo)
-SetString fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, VOID* PackageList, UINT16 StringId, CHAR8* Language, VOID* String, VOID* StringFontInfo)
+NewString fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, VOID* PackageList, UINT16* StringId, CHAR8* Language, CHAR16* LanguageName, CHAR16* String, VOID* StringFontInfo)
+GetString fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, CHAR8* Language, VOID* PackageList, UINT16 StringId, CHAR16* String, UINTN* StringSize, VOID** StringFontInfo)
+SetString fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, VOID* PackageList, UINT16 StringId, CHAR8* Language, CHAR16* String, VOID* StringFontInfo)
 GetLanguages fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, VOID* PackageList, CHAR8* Languages, UINTN* LanguagesSize)
 GetSecondaryLanguages fn EFI_STATUS(EFI_HII_STRING_PROTOCOL* This, VOID* PackageList, CHAR8* PrimaryLanguage, CHAR8* SecondaryLanguages, UINTN* SecondaryLanguagesSize)
 = EFI_HTTP_BOOT_CALLBACK_PROTOCOL gEfiHttpBootCallbackProtocolGuid
@@ -1311,25 +1311,25 @@ DriverLoaded fn EFI_STATUS(EFI_PLATFORM_DRIVER_OVERRIDE_PROTOCOL* This, EFI_HAND
 Query fn EFI_STATUS(EFI_PLATFORM_TO_DRIVER_CONFIGURATION_PROTOCOL* This, EFI_HANDLE ControllerHandle, EFI_HANDLE ChildHandle, UINTN* Instance, EFI_GUID** ParameterTypeGuid, VOID** ParameterBlock, UINTN* ParameterBlockSize)
 Response fn EFI_STATUS(EFI_PLATFORM_TO_DRIVER_CONFIGURATION_PROTOCOL* This, EFI_HANDLE ControllerHandle, EFI_HANDLE ChildHandle, UINTN* Instance, EFI_GUID* ParameterTypeGuid, VOID* ParameterBlock, UINTN ParameterBlockSize, UINT32 ConfigurationAction)
 = EFI_PRINT2_PROTOCOL gEfiPrint2ProtocolGuid
-UnicodeBSPrint fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, VOID* Marker)
+UnicodeBSPrint fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, UINTN* Marker)
 UnicodeSPrint fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, ...)
-UnicodeBSPrintAsciiFormat fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, VOID* Marker)
+UnicodeBSPrintAsciiFormat fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, UINTN* Marker)
 UnicodeSPrintAsciiFormat fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, ...)
 UnicodeValueToString fn UINTN(CHAR16* Buffer, UINTN Flags, INT64 Value, UINTN Width)
-AsciiBSPrint fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, VOID* Marker)
+AsciiBSPrint fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, UINTN* Marker)
 AsciiSPrint fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, ...)
-AsciiBSPrintUnicodeFormat fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, VOID* Marker)
+AsciiBSPrintUnicodeFormat fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, UINTN* Marker)
 AsciiSPrintUnicodeFormat fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, ...)
 AsciiValueToString fn UINTN(CHAR8* Buffer, UINTN Flags, INT64 Value, UINTN Width)
 = EFI_PRINT2S_PROTOCOL gEfiPrint2SProtocolGuid
-UnicodeBSPrint fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, VOID* Marker)
+UnicodeBSPrint fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, UINTN* Marker)
 UnicodeSPrint fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, ...)
-UnicodeBSPrintAsciiFormat fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, VOID* Marker)
+UnicodeBSPrintAsciiFormat fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, UINTN* Marker)
 UnicodeSPrintAsciiFormat fn UINTN(CHAR16* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, ...)
 UnicodeValueToStringS fn EFI_STATUS(CHAR16* Buffer, UINTN BufferSize, UINTN Flags, INT64 Value, UINTN Width)
-AsciiBSPrint fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, VOID* Marker)
+AsciiBSPrint fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, UINTN* Marker)
 AsciiSPrint fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR8* FormatString, ...)
-AsciiBSPrintUnicodeFormat fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, VOID* Marker)
+AsciiBSPrintUnicodeFormat fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, UINTN* Marker)
 AsciiSPrintUnicodeFormat fn UINTN(CHAR8* StartOfBuffer, UINTN BufferSize, CHAR16* FormatString, ...)
 AsciiValueToStringS fn EFI_STATUS(CHAR8* Buffer, UINTN BufferSize, UINTN Flags, INT64 Value, UINTN Width)
 = EFI_PS2_POLICY_PROTOCOL gEfiPs2PolicyProtocolGuid
@@ -1371,8 +1371,8 @@ GetServiceTime fn EFI_STATUS(EFI_REST_PROTOCOL* This, VOID* Time)
 SendReceive fn EFI_STATUS(EFI_REST_PROTOCOL* This, VOID* RequestMessage, VOID* ResponseMessage)
 GetServiceTime fn EFI_STATUS(EFI_REST_PROTOCOL* This, VOID* Time)
 GetService fn EFI_STATUS(EFI_REST_EX_PROTOCOL* This, VOID** RestExServiceInfo)
-GetModeData fn EFI_STATUS(EFI_REST_EX_PROTOCOL* This, VOID** RestExConfigData)
-Configure fn EFI_STATUS(EFI_REST_EX_PROTOCOL* This, VOID* RestExConfigData)
+GetModeData fn EFI_STATUS(EFI_REST_EX_PROTOCOL* This, UINT8** RestExConfigData)
+Configure fn EFI_STATUS(EFI_REST_EX_PROTOCOL* This, UINT8* RestExConfigData)
 AyncSendReceive fn EFI_STATUS(EFI_REST_EX_PROTOCOL* This, VOID* RequestMessage, VOID* RestExToken, UINTN* TimeOutInMilliSeconds)
 EventService fn EFI_STATUS(EFI_REST_EX_PROTOCOL* This, VOID* RequestMessage, VOID* RestExToken)
 = EFI_RNG_INTERFACE gEfiRngProtocolGuid

@@ -50,7 +50,7 @@ use crate::objc::sections::MachoImage;
 use crate::pass::{AnalysisOutput, ParamLockFact, TypedDataFact};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// The `swiftself` register and the first two argument registers.
 pub struct Registers {

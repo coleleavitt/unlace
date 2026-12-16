@@ -4119,11 +4119,26 @@ truncating the fall-through here"
         let next = &addr + i64::from(size);
         let byte =
             |at: &Address, k: i64| self.data.get_arch().get_load_image_value(&(at + k), 1).ok();
+        // Every legacy prefix (segment overrides FS/GS included, operand and
+        // address size, LOCK, REP, BND) and REX, up to the 15-byte limit.
         let mut first = 0;
         while matches!(
             byte(&addr, first),
-            Some(0x40..=0x4f | 0x66 | 0x2e | 0x3e | 0xf2)
-        ) && first < 4
+            Some(
+                0x40..=0x4f
+                    | 0x26
+                    | 0x2e
+                    | 0x36
+                    | 0x3e
+                    | 0x64
+                    | 0x65
+                    | 0x66
+                    | 0x67
+                    | 0xf0
+                    | 0xf2
+                    | 0xf3
+            )
+        ) && first < 14
         {
             first += 1;
         }

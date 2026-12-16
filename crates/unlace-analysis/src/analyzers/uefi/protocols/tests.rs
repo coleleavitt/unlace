@@ -33,3 +33,11 @@ fn names_follow_edk2() {
         "EDKII_FOO_BAR2_PROTOCOL"
     );
 }
+
+/// A pointer typedef keeps its pointee: `EFI_STRING` is `CHAR16 *`.
+#[test]
+fn a_pointer_typedef_keeps_its_pointee() {
+    let members = &super::table().structs["EFI_HII_STRING_PROTOCOL"];
+    let (_, get) = members.iter().find(|(n, _)| *n == "GetString").unwrap();
+    assert!(get.contains("UINT16 StringId, CHAR16* String,"), "{get}");
+}

@@ -16,6 +16,15 @@
 #     401012  ret
 #     401100  hlt; jmp 401100
 #
+# `h` is the same shape through a segment-prefixed indirect call, the form
+# of a kernel's per-CPU dispatch:
+#
+#     401020  test edi,edi
+#     401022  je   40102e
+#     401024  call qword ptr fs:[0x10]   ; 64 ff 14 25 10 00 00 00
+#     40102c  ud2
+#     40102e  xor eax,eax; ret
+#
 # Stage: P2 flow (FlowInfo::checkForFlowModification), option
 # trapaftercall off|on.  Pass 1 (off) pins the bug, pass 2 (on, the default)
 # the fix.
@@ -24,12 +33,18 @@
 arch = 'x86:LE:64:default:gcc'
 symbols = [
     { space = 'ram', offset = '0x401000', name = 'f' },
+    { space = 'ram', offset = '0x401020', name = 'h' },
 ]
 
 [[image.bytes]]
 space = 'ram'
 offset = '0x401000'
 hex = '85ff740cbf01000000e8f20000000f0b31c0c3'
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401020'
+hex = '85ff740a64ff1425100000000f0b31c0c3'
 
 [[image.bytes]]
 space = 'ram'
@@ -45,12 +60,19 @@ commands = [
     'option trapaftercall on',
     'decompile',
     'print C',
+    'option trapaftercall off',
+    'lo fu h',
+    'decompile',
+    'print C',
+    'option trapaftercall on',
+    'decompile',
+    'print C',
     'quit',
 ]
 
 [[match]]
-name = 'TRAPAFTERCALL #1: off, flow runs into the ud2 after the call'
-count = 1
+name = 'TRAPAFTERCALL #1: off, flow runs into the ud2 after the call (f and h)'
+count = 2
 literal = 'invalidInstructionException'
 
 [[match]]

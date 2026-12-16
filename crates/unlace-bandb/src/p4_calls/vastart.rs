@@ -17,7 +17,10 @@
 //! keeps its later readers. `last` is the input that carries the last named
 //! argument: the parameter at index `gp_offset/8 + (fp_offset-48)/16 - 1`,
 //! or with no prototype yet and no named float argument, the integer argument
-//! register `gp_offset/8 - 1`. With `vaargconst` on, a lone 4-byte `gp_offset` write (gcc's
+//! register `gp_offset/8 - 1`. Offsets that name every register of a file
+//! (`gp_offset` 48, `fp_offset` 176) undercount named arguments passed on the
+//! stack, so `last` is then the declared prototype's final fixed parameter or
+//! nothing. With `vaargconst` on, a lone 4-byte `gp_offset` write (gcc's
 //! prologue when no `va_arg` reads a double) counts, with `fp_offset` 48.
 //! The register save area loses its address-forced liveness and its local
 //! mapping (as the stack-guard strip does for the canary slot), so dead-code
@@ -33,7 +36,7 @@ use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 
 /// Bytes of the x86-64 SysV register save area (6 GPRs, 8 XMM registers).
-const SAVE_AREA: u64 = 176;
+pub(crate) const SAVE_AREA: u64 = 176;
 
 /// A stack write `(offset, size, op)`.
 type Write = (u64, int4, OpId);
@@ -122,6 +125,19 @@ struct VaStart {
     save_len: u64,
     named: int4,
     gp: int4,
+    /// The offsets say every argument register of one file is named, so
+    /// more named arguments may follow on the stack and `named` is a floor.
+    saturated: bool,
+    /// The entry stack offset of the last named stack argument, from where
+    /// the overflow area starts (`None` with none named, or not known).
+    stack_last: Option<u64>,
+}
+
+/// The entry stack offset of the last named stack argument when the first
+/// variadic one is at `overflow` and the first stack argument at `first`.
+fn last_stack_slot(overflow: u64, first: u64) -> Option<u64> {
+    let named = overflow.checked_sub(first)? / 8;
+    (overflow % 8 == 0 && (1..=64).contains(&named)).then(|| first + 8 * (named - 1))
 }
 
 /// The block of the op that defines `vn`.
@@ -193,6 +209,12 @@ fn find(data: &Funcdata) -> Option<VaStart> {
             .collect();
         pointers.extend(at(x.wrapping_add(16), 8).filter(|&o| written(data, o) == Some(save)));
         let named = (gp / 8 + (fp - 48) / 16) as int4;
+        // The return address sits at the entry stack pointer, the first stack
+        // argument above it. A named vector-register argument may come after
+        // the stacked ones, so with one the last named argument is not known.
+        let stack_last = stack_address(data, overflow)
+            .and_then(|(_, off, _)| last_stack_slot(off, 8))
+            .filter(|_| fp == 48);
         let m = VaStart {
             list: x,
             offsets,
@@ -203,6 +225,8 @@ fn find(data: &Funcdata) -> Option<VaStart> {
             save_len: SAVE_AREA,
             named,
             gp: (gp / 8) as int4,
+            saturated: gp == 48 || fp == SAVE_AREA,
+            stack_last,
         };
         // a gp_offset store that only steps the offset (a va_arg gcc folded) sits in a block
         // that carries the pointer fields without computing them; prefer the real va_start
@@ -282,7 +306,7 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
         let Some(list) = x.checked_sub(24) else {
             continue;
         };
-        let Some((stack_op, _)) = stack_ptr(list) else {
+        let Some((stack_op, (_, stack_off, _))) = stack_ptr(list) else {
             continue;
         };
         let Some((gr_op, (_, gr_off, _))) = stack_ptr(list + 8) else {
@@ -319,6 +343,8 @@ fn find_aapcs(data: &Funcdata) -> Option<VaStart> {
             save_len: save_len as u64,
             named,
             gp: named + 1,
+            saturated: gr == 0 || vr == 0,
+            stack_last: last_stack_slot(stack_off, 0).filter(|_| vr == -128),
         });
     }
     None
@@ -335,6 +361,23 @@ fn aapcs_named(gr: i64, vr: i64) -> int4 {
 /// possibly wrapping past zero?
 fn in_save_area(off: u64, start: u64, len: u64) -> bool {
     off.wrapping_sub(start) < len
+}
+
+/// `va_start`'s `last` operand: a declared variadic prototype's final fixed
+/// parameter, else, unless the counts are `saturated` (every register of a
+/// file named, so named arguments may also sit on the stack, which the
+/// offsets do not count), [`last_named`].
+#[doc(hidden)]
+pub fn va_start_last(data: &Funcdata, named: int4, gp: int4, saturated: bool) -> Option<VarnodeId> {
+    let proto = data.get_func_proto();
+    if proto.is_input_locked() && proto.is_dotdotdot() && proto.num_params() > 0 {
+        let p = proto.get_param(proto.num_params() - 1)?;
+        return data.vbank().find_input(p.get_size(), &p.get_address());
+    }
+    if saturated {
+        return None;
+    }
+    last_named(data, named, gp)
 }
 
 /// The input that carries the last named argument: the prototype's parameter
@@ -397,6 +440,25 @@ fn unread_last_named(data: &mut Funcdata, named: int4, gp: int4) -> Option<Varno
     data.set_input_varnode(vn).ok()
 }
 
+/// The 8-byte stack input at entry offset `slot` (a 4-byte one when that is
+/// what the body reads), created when the body never reads it: the last named
+/// argument passed on the stack, which `va_start` names.
+fn stack_input(data: &mut Funcdata, slot: u64) -> Option<VarnodeId> {
+    let stack = std::rc::Rc::clone(data.get_arch().manage().get_stack_space()?);
+    let addr = Address::new(stack, slot);
+    if let Some(vn) = [8, 4]
+        .into_iter()
+        .find_map(|size| data.vbank().find_input(size, &addr))
+    {
+        return Some(vn);
+    }
+    if data.has_input_intersection(8, &addr).unwrap_or(true) {
+        return None;
+    }
+    let vn = data.new_varnode(8, &addr, None);
+    data.set_input_varnode(vn).ok()
+}
+
 fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult<()> {
     use unlace_base::error::UnlaceError;
     let block = data
@@ -422,7 +484,14 @@ fn rewrite(data: &mut Funcdata, m: &VaStart) -> unlace_base::error::UnlaceResult
     data.op_set_input(ptr, off, 1)?;
     let ap = data.new_unique_out(sb_size, ptr)?;
     data.op_insert_before(ptr, first);
-    let last = last_named(data, m.named, m.gp).or_else(|| unread_last_named(data, m.named, m.gp));
+    let last = match m.stack_last {
+        Some(slot) if !data.get_func_proto().is_input_locked() => {
+            unread_last_named(data, m.named, m.gp);
+            stack_input(data, slot)
+        }
+        _ => va_start_last(data, m.named, m.gp, m.saturated)
+            .or_else(|| unread_last_named(data, m.named, m.gp).filter(|_| !m.saturated)),
+    };
     let call = data.new_op(if last.is_some() { 3 } else { 2 }, at);
     data.op_set_opcode_code(call, OpCode::CPUI_CALLOTHER);
     let id = data.new_constant(4, crate::userop::BUILTIN_VA_START as uintb);

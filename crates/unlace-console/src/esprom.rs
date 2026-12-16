@@ -98,36 +98,52 @@ fn chip_in_force(prog: &ConsoleProgram) -> Option<EspChip> {
 }
 
 /// Apply the chip's ROM names and memory map once, before the commit maps
-/// any symbol over the ranges it paints.
+/// any symbol over the ranges it paints. The names and ranges stay for the
+/// loaded file, so a later commit under another chip (or none) is refused
+/// rather than mixing two chips' maps; reloading the file applies the new one.
 pub(crate) fn apply(prog: &mut ConsoleProgram) -> UnlaceResult<()> {
-    let Some(chip) = chip_in_force(prog) else {
+    let chip = chip_in_force(prog);
+    match (prog.esprom_applied, chip) {
+        (Some(applied), _) if chip == Some(applied) => return Ok(()),
+        (Some(applied), _) => {
+            return Err(UnlaceError::lowlevel(format!(
+                "esprom: {} was applied to this file; load the file again to apply {}",
+                applied.as_str(),
+                chip.map_or("no chip", EspChip::as_str),
+            )));
+        }
+        (None, None) => return Ok(()),
+        (None, Some(_)) => {}
+    }
+    let Some(chip) = chip else {
         return Ok(());
     };
-    if prog.esprom_applied.replace(chip) == Some(chip) {
-        return Ok(());
-    }
+    prog.esprom_applied = Some(chip);
     let Some(space) = prog.arch().manage().get_default_code_space().cloned() else {
         return Ok(());
     };
     let highest = space.get_highest();
-    let mapped = prog.sections();
-    let is_mapped = |start: u64, end: u64| {
-        mapped
-            .iter()
-            .any(|&(vma, size, _)| vma < end && start < vma.saturating_add(size))
-    };
+    let mapped: Vec<(u64, u64)> = prog
+        .sections()
+        .iter()
+        .map(|&(vma, size, _)| (vma, vma.saturating_add(size)))
+        .collect();
     for region in esprom::regions(chip)
         .iter()
         .filter(|r| r.kind == RegionKind::Peripheral)
     {
-        if region.end - 1 > highest || is_mapped(region.start, region.end) {
+        if region.end - 1 > highest {
             continue;
         }
-        let first = Address::new(Rc::clone(&space), region.start);
-        let last_open = Address::new(Rc::clone(&space), region.end);
-        prog.arch_mut()
-            .symboltab
-            .set_property_range(varnode_flags::volatil, &first, &last_open);
+        for (start, end) in unmapped_pieces(region.start, region.end, &mapped) {
+            let first = Address::new(Rc::clone(&space), start);
+            let last_open = Address::new(Rc::clone(&space), end);
+            prog.arch_mut().symboltab.set_property_range(
+                varnode_flags::volatil,
+                &first,
+                &last_open,
+            );
+        }
     }
     let symbols: Vec<esprom::RomSymbol> = esprom::symbols(chip)
         .filter(|s| s.addr <= highest)
@@ -144,6 +160,33 @@ pub(crate) fn apply(prog: &mut ConsoleProgram) -> UnlaceResult<()> {
     }
     Ok(())
 }
+
+/// The pieces of `[start, end)` no `[lo, hi)` of `mapped` covers: a segment the
+/// image loads into a peripheral span (RTC memory on the ESP32) is memory, the
+/// registers around it stay volatile.
+fn unmapped_pieces(start: u64, end: u64, mapped: &[(u64, u64)]) -> Vec<(u64, u64)> {
+    let mut cover: Vec<(u64, u64)> = mapped
+        .iter()
+        .filter(|&&(lo, hi)| lo < end && start < hi)
+        .map(|&(lo, hi)| (lo.max(start), hi.min(end)))
+        .collect();
+    cover.sort_unstable();
+    let mut out = Vec::new();
+    let mut at = start;
+    for (lo, hi) in cover {
+        if lo > at {
+            out.push((at, lo));
+        }
+        at = at.max(hi);
+    }
+    if at < end {
+        out.push((at, end));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;
 
 /// A named, untyped global of `size` bytes at `addr`, unless a symbol already
 /// covers the address.

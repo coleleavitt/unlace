@@ -243,9 +243,13 @@ fn interfaces_give_classes_their_superclass_and_results() {
         method("KObject", true, "alloc").and_then(|m| m.1),
         Some(ObjcReturn::Instancetype)
     );
+    // A scalar result is declared as no object, so nothing infers one.
     assert_eq!(
         method("KNumber", false, "longLongValue"),
-        Some(("-[KNumber longLongValue]".to_string(), None))
+        Some((
+            "-[KNumber longLongValue]".to_string(),
+            Some(ObjcReturn::NotObject)
+        ))
     );
 }
 
@@ -256,4 +260,25 @@ fn comments_and_preprocessor_lines_are_dropped() {
     );
     assert!(!t.contains("import") && !t.contains("multi") && !t.contains("define"));
     assert!(t.contains("- (void)a;") && t.contains("- (void)b;") && t.contains("NSString *s;"));
+}
+
+/// A comment opener inside a directive's string literal opens no comment, so
+/// the `#endif` after it survives.
+#[test]
+fn a_directive_string_holds_no_comment() {
+    let text = "#define TYPES \"image/*\" '/'\n#endif\n@interface A\n@end /* c */\n";
+    let out = super::strip(text, true);
+    assert!(out.contains("#define TYPES \"image/*\" '/'"), "{out}");
+    assert!(out.contains("#endif"), "{out}");
+    assert!(out.contains("@interface A"), "{out}");
+    assert!(!out.contains("/* c */"), "{out}");
+}
+
+/// A backslash-newline inside a directive's literal continues the directive.
+#[test]
+fn a_continued_literal_stays_in_its_directive() {
+    let text = "#if defined(X) && \"a\\\nb\"\n#endif\n@interface A\n@end\n";
+    let out = super::strip(text, true);
+    assert!(out.contains("#if defined(X) && \"a b\""), "{out}");
+    assert!(out.contains("#endif"), "{out}");
 }

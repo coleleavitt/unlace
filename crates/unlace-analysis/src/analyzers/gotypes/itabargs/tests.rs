@@ -31,3 +31,14 @@ fn lea_targets_read_the_resolved_address() {
     assert_eq!(lea_target("RAX,[RSP + 0x78]"), None);
     assert_eq!(lea_target("RAX"), None);
 }
+
+/// A string instruction writes `RAX`, `RSI` or `RDI` without naming them.
+#[test]
+fn string_instructions_write_their_implicit_registers() {
+    assert!(may_write("LODSQ", "RAX,qword ptr [RSI]", "RAX"));
+    assert!(may_write("LODSQ", "", "RSI"));
+    assert!(may_write("STOSQ.REP", "qword ptr [RDI],RAX", "RDI"));
+    assert!(may_write("REP MOVSB", "", "RDI"));
+    assert!(may_write("MOVSD", "dword ptr [RDI],dword ptr [RSI]", "RSI"));
+    assert!(!may_write("MOVSD", "XMM0,qword ptr [RAX]", "RAX"));
+}

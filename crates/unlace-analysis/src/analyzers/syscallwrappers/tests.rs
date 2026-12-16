@@ -27,6 +27,10 @@ fn a_call_taking_the_functions_own_parameters_is_named_by_the_table() {
         site(45, [p(0), p(1), p(2), p(3), p(4), p(5)]),
     ];
     assert_eq!(name_of(&both_paths), Some("recvfrom"));
+    assert_eq!(
+        name_of(&[site(9, [p(0), p(1), p(2), p(3), p(4), p(5)])]),
+        Some("mmap")
+    );
 }
 
 #[test]
@@ -76,8 +80,9 @@ fn sites_that_disagree_or_have_no_constant_number_name_nothing() {
         via: None,
     };
     assert_eq!(name_of(&[from_an_argument]), None);
+    // `tuxcall` is a number the kernel never implemented: no arity.
     assert_eq!(
-        name_of(&[site(9, [p(0), p(1), p(2), p(3), p(4), p(5)])]),
+        name_of(&[site(184, [p(0), p(1), p(2), p(3), p(4), p(5)])]),
         None
     );
     assert_eq!(name_of(&[]), None);

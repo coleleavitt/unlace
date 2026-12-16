@@ -191,6 +191,30 @@ pub(crate) fn strip(text: &str, directives: bool) -> String {
                         i += 1;
                     }
                     i = (i + 2).min(b.len());
+                } else if b[i] == b'"' || b[i] == b'\'' {
+                    // A literal (`"image/*"`) is copied whole: no comment
+                    // starts inside it. A backslash-newline in it continues
+                    // the directive, joined as elsewhere.
+                    let quote = b[i];
+                    out.push(quote);
+                    i += 1;
+                    while i < b.len() && b[i] != quote && b[i] != b'\n' {
+                        if b[i] == b'\\' && b.get(i + 1) == Some(&b'\n') {
+                            out.push(b' ');
+                            i += 2;
+                            continue;
+                        }
+                        if b[i] == b'\\' && i + 1 < b.len() {
+                            out.push(b[i]);
+                            i += 1;
+                        }
+                        out.push(b[i]);
+                        i += 1;
+                    }
+                    if b.get(i) == Some(&quote) {
+                        out.push(quote);
+                        i += 1;
+                    }
                 } else {
                     out.push(b[i]);
                     i += 1;
@@ -613,13 +637,17 @@ fn interface(rest: &str, classes: &mut HashMap<String, ObjcClass>) -> Option<Str
     Some(name.to_string())
 }
 
-/// The result a declared return type names: `instancetype`, or a pointer to a
-/// class (`NSNumber *`, a typedef of one).
+/// The result a declared return type names: `instancetype`, a pointer to a
+/// class (`NSNumber *`, a typedef of one), or no object at all (`int`,
+/// `void`); `None` for `id` and what the encoder cannot spell.
 fn returns(ret: &str, types: &Types) -> Option<ObjcReturn> {
     if tokens(ret).contains(&"instancetype") {
         return Some(ObjcReturn::Instancetype);
     }
     let enc = types.encode(ret, 0)?;
+    if !enc.starts_with('@') {
+        return Some(ObjcReturn::NotObject);
+    }
     let class = enc.strip_prefix("@\"")?.strip_suffix('"')?;
     Some(ObjcReturn::Class(class.to_string()))
 }

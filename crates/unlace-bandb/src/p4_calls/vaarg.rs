@@ -1633,10 +1633,11 @@ fn rewrite(data: &mut Funcdata, plan: &Plan) -> unlace_base::error::UnlaceResult
                 .ok_or_else(|| UnlaceError::lowlevel("vaarg: empty entry"))?;
             let fp = fp.unwrap_or(48);
             let gp = gp.unwrap_or_else(|| 8 * named_registers(data));
-            let last = crate::vastart::last_named(
+            let last = crate::vastart::va_start_last(
                 data,
                 (gp / 8 + (fp - 48) / 16) as int4,
                 (gp / 8) as int4,
+                gp == 48 || fp == crate::vastart::SAVE_AREA,
             );
             let call = data.new_op(if last.is_some() { 3 } else { 2 }, at);
             data.op_set_opcode_code(call, OpCode::CPUI_CALLOTHER);

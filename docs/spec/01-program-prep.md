@@ -4817,10 +4817,13 @@ moves.
   else in the library is interned, so an image that imports `poll` gains
   `pollfd` and `nfds_t` and not the other 345 records. A type name the factory
   already holds is used as it is and never redefined, which is how a record from
-  debug information or a `libctypes` shell wins. A `struct` tag no entry defines
-  becomes a record of unknown members. A prototype that passes or returns a
+  debug information or a `libctypes` shell wins. A `struct` tag no entry
+  defines becomes a one-byte record of unknown members, and a `union` tag a
+  union declared and left incomplete. A prototype that passes or returns a
   `long double` by value is not offered, because the compiler models do not
-  place one. A malformed library is refused with its line number, an entry
+  place one, nor is one that passes or returns such a record of unknown members
+  by value (an incomplete struct shell, a union shell with no member): its
+  width and registers would be guesses. A malformed library is refused with its line number, an entry
   that does not parse is skipped alone, and a member that does not fit where
   the file puts it is left a hole; sizes, offsets, line lengths, the file size
   and the depth of one type's references are all bounded.
@@ -4893,9 +4896,15 @@ moves.
   database, every library also declares a function the image defines when
   FLIRT, FID, `syscallwrappers` or a PDB named it and nothing declared it
   (`names_beyond_imports`): per address, the name the image's own metadata
-  states (a PDB) when every such name there agrees, else a signature name
-  (FLIRT, FID, `syscallwrappers`) when every signature name there agrees. An address that already
-  has a prototype, or is an import, is left alone.
+  states (a PDB) when every such name there agrees, else, when the metadata
+  names none there, a signature name (FLIRT, FID, `syscallwrappers`) when
+  every signature name there agrees, a name `fid strict` holds back
+  (`signature_vetoes`) taking part in that agreement as it does in the
+  engine's rename. Metadata names that disagree give none: the engine never
+  renames over a metadata name with a signature one. An address that already
+  has a prototype, or is an import, is left alone. Every library file (and a
+  `--types` header) is read through a bounded read, so a file that grows after
+  its size was checked, or a device that states no size, stops at the limit.
 
   *After load.* A `--types` header or an `--assert prototype` for the same
   function replaces the library's declaration. A header's definition of a
@@ -5636,7 +5645,11 @@ moves.
   with the layout of their interface, plus `EFI_MM_SYSTEM_TABLE` and
   `EFI_SMM_SYSTEM_TABLE2`. A member the generator cannot lay out exactly (a
   union, a bit-field, a packed or unknown by-value type) ends its struct, so
-  every offset in the table is the header's. A struct is built in the type
+  every offset in the table is the header's. A pointer typedef, a `struct` tag's
+  included, stands for its pointee one level deeper (`EFI_STRING` is
+  `CHAR16 *`, `BASE_LIST` `UINTN *`),
+  so it keeps a type the table can write; a pointer to a struct that is not an
+  interface is `VOID *`. A struct is built in the type
   factory the first time something names it
   (`crates/unlace-analysis/src/analyzers/uefi/types.rs (EfiTypes)`),
   so an image pays for the interfaces it uses; a `This` parameter is a pointer
@@ -5763,7 +5776,9 @@ moves.
   Windows metadata: `analyzers/com/interfaces.txt` holds 4401 interfaces, each
   with its base and the methods it adds, a letter per return and parameter
   type (`h` HRESULT, `u`/`i` 4-byte integers, `p` a pointer, `w` a wide
-  string, `8` a by-value 64-bit integer, ...), and `analyzers/com/guids.txt`
+  string, `8` an unsigned 64-bit integer, ...; a signed integer keeps its sign,
+  `c`/`n`/`i`/`l` by width and `x` pointer-wide, so `LRESULT` and
+  `VARIANT_BOOL` are signed), and `analyzers/com/guids.txt`
   5239 ids, the interfaces' ids as `IID_<Interface>` and the coclasses'
   as `CLSID_<Class>`. The media, device and printing namespaces are left
   out. The model is IDA 9.5's `comhelper` plugin, which names a GUID from
@@ -7564,7 +7579,10 @@ every other binary's pass list is byte-identical to before the pass existed):
   `MOV dst,src` copies it to (the compiler often loads it into `RCX` and moves
   it to `RAX` just before the call), each dropped at an instruction that names
   it or one of its parts as its first operand (except `CMP`, `TEST`, `PUSH`,
-  `NOP`, `BT`) or writes registers it does not name. At the call it votes
+  `NOP`, `BT`) or writes registers it does not name (the multiply, divide and
+  sign-extend forms, `CPUID`, `SYSCALL`, `XCHG`, and the string instructions
+  `LODS`, `STOS`, `MOVS`, `SCAS`, `CMPS`, `INS`, `OUTS` with or without a
+  `REP` prefix, `XLAT`, `LEAVE`). At the call it votes
   `(callee, register) -> interface` for every register still in the set. A Go value of interface type has one
   static type, so a pair with two interfaces is dropped; a pair every vote
   agrees on, whose interface has a record, becomes an unlocked input hint:
@@ -8296,7 +8314,8 @@ every other binary's pass list is byte-identical to before the pass existed):
     it is written anywhere): an SDK root contributes the `Headers/` of every
     framework the image links (`LC_LOAD_DYLIB`, 73 on Toyota; ~0.1 s), any
     other directory every `.h` up to eight directories below it. The reader takes the declaration
-    subset of the grammar — comments and preprocessor lines stripped,
+    subset of the grammar — comments and preprocessor lines stripped (a
+    string or character literal, in a directive too, opens no comment),
     `@interface` / `@protocol` / category bodies with their ivar block skipped,
     `- (ret)sel:(T)a …;` methods, `@property (attrs) T name;` as a getter and
     (unless `readonly`) a `setName:` setter with `getter=`/`setter=` honoured,
@@ -8433,8 +8452,17 @@ every other binary's pass list is byte-identical to before the pass existed):
     locals as class pointers (108 to 121); `tests/stages/objcsdksend.toml`
     runs a fixture that sends to an imported class with `objcresolve` and
     `objcrettype` off and on. The init family follows clang's method-family
-    rule: `init` followed by its end, a colon or an uppercase letter, so
-    `initialize` is not one.
+    rule: past leading underscores, `init` followed by its end or anything but a
+    lowercase letter, so `initialize` is not one. The `new` family past `new`
+    itself (`newWithOptions:`, `new2`, `_newObject`, the same rule) returns the
+    receiver class when no class of the chain declares its result, clang's
+    related result type; an SDK declaration of a result that is no object
+    (`int`, `void`) is recorded as such and types nothing. An undeclared
+    `[super …]` in a class method returns its own class only for an
+    allocation (`alloc`, `new…`); the receiver-returning selectors (`self`,
+    `copy`, `init…`) keep that rule for instance methods, since a class
+    method's receiver is the class object. With `objcivars` off a class has no
+    record, so a send that would return it stays `id`.
 
   - **By-value aggregates and global blocks**
     (`crates/unlace-analysis/src/analyzers/objc/encoding.rs (struct_type)`,
@@ -9718,7 +9746,10 @@ both
   (`crates/unlace-console/src/fidproto.rs (apply)`): only to a
   function that carries the record's name, whether FID renamed it or the symbol
   table already said so, and only when nothing else parked a prototype there, so
-  DWARF and every library table win and a later `--assert` replaces it. The
+  DWARF and every library table win and a later `--assert` replaces it. A
+  calling convention the declaration names (`__stdcall`, a model the compiler
+  spec registers) is declared at the function with it, so its own decompile
+  and its callers use that model rather than the default. The
   type declarations are parsed first; one that redefines a type the program
   already has is rejected by the parser and the program's definition stands. A
   prototype that does not parse is dropped with a header warning on the
@@ -10030,7 +10061,11 @@ both
   generated by `gen_syscall_tables.py` (removed; see git history) from the kernel's
   `arch/x86/entry/syscalls/syscall_64.tbl`, its argument counts from the i386
   table by name and else from the entry point's declaration in
-  `include/linux/syscalls.h`.
+  `include/linux/syscalls.h`. `mmap` had none from either (the i386 row is
+  removed by hand and the 64-bit entry is defined in arch code, not
+  `syscalls.h`), so it is set by
+  hand to its six arguments in the x86-64, AArch64 and Darwin tables; only the
+  numbers the kernel never implemented (`tuxcall`, `getpmsg`, …) have none.
 
   LOSS: a function whose sites disagree is not named, which leaves musl's
   `socket` (it retries without `SOCK_CLOEXEC` and then calls `fcntl`) and
@@ -13265,7 +13300,11 @@ gives **the AIF data veto** (`aifdataveto`, default-on;
 a discovered entry (not a symbol, and not the target of a decoded call or
 branch) whose first instruction the code reads or writes as data is dropped from
 the entry stream, and an AIF gap entry likewise, IDA's roll-back of a
-speculative run with a `dr_R`/`dr_W` xref. A register a constant was put in
+speculative run with a `dr_R`/`dr_W` xref. The first instruction is the
+listing's, or for a gap entry the listing never decoded the length the
+decoder gives it, so a read of its second byte counts. A `LOAD` or `STORE`
+counts only through the default data space (its space-id input), so an access
+in another space names no code address. A register a constant was put in
 stays known for the next eight straight-line instructions, until something else
 writes it or a branch, call or user op ends the run, and two known addends sum,
 so an AArch64 `adrp x17, P; add x17, x17, #o; ldrsw x16, [x17, x16, lsl #2]`
@@ -15900,8 +15939,13 @@ every ROM function of the chip is a function symbol at its address, with the
 call fixup and the libc prototype its name selects, so the call renders as
 `memcpy(dst,src,n)`; every ROM data symbol is a named untyped global unless a
 symbol already covers the address; and every peripheral register range of the
-chip's map that the image does not load into is volatile, so a register poll
-keeps its read. A ROM function is a symbol only: it has no bytes in the input,
+chip's map is volatile except the parts a loaded segment covers (on the ESP32
+the RTC fast memory lies inside the peripheral span, and an RTC segment is
+memory while the UART and GPIO registers around it stay volatile), so a
+register poll keeps its read. The chip is applied once per loaded file: a
+later analysis commit (`read symbols`) under another chip, or `off`, is
+refused with a message to load the file again, rather than leaving the first
+chip's names and ranges beside the second's. A ROM function is a symbol only: it has no bytes in the input,
 so it is not in the function inventory and nothing decompiles it. `auto` uses
 the chip the image header names (an image without the extended header is an
 ESP8266) and names no chip on any other input, which is what keeps the option

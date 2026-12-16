@@ -5399,7 +5399,22 @@ under the model, so the function takes no model-only binding beside it).
 Parameters take their argument labels as names; `self` comes last and is
 pinned to `swiftself` as explicit input storage (a class member's
 `Class *`, a witness's `T *` with the `Self` metadata and the witness table
-after it); a free function has none. A by-value aggregate argument follows
+after it); a free function has none. A static member and a protocol witness
+are declared through their wrapper: the static's `self` is its metadata, and a
+witness of any requirement (an instance one of a class-bound protocol, a
+static one) takes the `Self` metadata and the witness table last. A
+subscript's getter takes the indices and returns the element; its setter
+takes the new element first, then the indices. Two symbols of different
+signatures at one address (identical code folding) declare neither, types
+compared by what a pointer points to. `async` and `throws` are read through
+the `static` and witness wrappers, so an async static member takes the async
+model and no declaration. A free
+function's `async` model (its resume partials' too, whose demangled marker
+stands beside the function it splits) or throwing model is bound even when the
+signature cannot be declared; it takes the `async_context` hint and no `self`
+hint. Any Swift function the image names, a free one included, sets the Swift
+registers, so the engine's ABI (and its `no_self` set) is built. A
+by-value aggregate argument follows
 Swift's rule: a struct of up to four eight-byte integer or pointer words
 (each leaf a whole word, no padding) stays by value, and the models join it
 from the argument registers (the C join rule's bound of 16 bytes is 32 in
@@ -5411,7 +5426,11 @@ after the tuple (`(Swift.Int,Swift.Int)`) with fields `_0`, `_1`, …; it
 travels as any struct of that size. A generic function's arguments carry
 on after the declared ones: the metadata of each type parameter
 (`swift.type_metadata *metadata_A`) and the witness table of each
-conformance requirement (`void *witness_A_Hashable`); a value of a type
+conformance requirement to a Swift protocol (`void *witness_A_Hashable`); a
+superclass constraint (`A: Base`, mangled `Rb` under the same node kind) and
+an Objective-C protocol (module `__C`) pass no table. An accessor's mangled
+name carries no `throws` (Swift does not mangle an accessor's effects), so
+a throwing getter is bound as not throwing. A value of a type
 parameter's type is passed by address, and a function whose return is
 generic (written through the caller's indirect result) stays undeclared.
 `throws` and typed `throws` alike select the throwing model. A struct's
@@ -11605,9 +11624,21 @@ feeds every write of each pointer value to its field from one new indirect
 creation of it per field, so the `va_list` keeps every later reader. `last` is the prototype's parameter
 `gp_offset/8 + (fp_offset-48)/16 - 1`, or, before a prototype exists and with
 no named float argument, the integer argument register `gp_offset/8 - 1`. The
-offsets count register-passed named arguments only: with more named
-arguments than argument registers, the ones on the stack are not counted and
-`last` names an earlier parameter. The AAPCS64 `va_list` (option `vaargaapcs`:
+offsets count register-passed named arguments only, so the overflow area
+`va_start` stores decides the rest: it starts past the named stack arguments
+(entry stack pointer plus 8 for the return address plus 8 per argument on
+SysV, plus 8 per argument on AAPCS64), and when it counts one or more `last` is
+the last of them, its stack input created when the body never reads it (with
+the sixth integer register's, so the named registers stay parameters):
+`seven(a0, ..., a6, ...)` with `va_start(v1, a6)`. With a named argument in a
+vector register as well the last one is not known (a named `double` after the
+stacked integers arrives in `xmm0`), so `last` is left out. A declared
+variadic prototype names its final fixed parameter instead. A named
+aggregate wider than eight bytes ending at the overflow area reads as its
+last eight bytes; the `va_list` cannot tell it from two scalars. Offsets that fill a
+register file (`gp_offset` 48, `fp_offset` 176, an AAPCS64 offset 0) with no
+overflow area read leave `last` out rather than name an earlier parameter. The
+AAPCS64 `va_list` (option `vaargaapcs`:
 `__stack`, `__gr_top`, `__vr_top` and the two offsets at `X+24`) counts the
 general registers `__gr_offs` leaves named (`8 + __gr_offs/8`) plus the vector
 registers `__vr_offs` does (`8 + __vr_offs/16`), and a stack word that is not its

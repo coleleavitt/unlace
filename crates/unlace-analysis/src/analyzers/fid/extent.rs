@@ -59,11 +59,11 @@ pub fn calculate_extent(listing: &Listing, entry: u64) -> Vec<&Insn> {
 /// Ghidra's `func.getBody()` iteration, which the `[entry, next)` clip only
 /// approximates.
 pub fn chunk_extent<'a>(listing: &'a Listing, model: &ChunkModel, entry: u64) -> Vec<&'a Insn> {
-    let mut chunks = model.chunks(entry).unwrap_or_default().to_vec();
-    chunks.sort_unstable();
-    chunks
+    model
+        .body(entry)
+        .unwrap_or_default()
         .iter()
-        .flat_map(|&(s, e)| listing.instructions_in_range(s, Some(e)).map(|(_, i)| i))
+        .filter_map(|&a| listing.instruction_at(a))
         .collect()
 }
 

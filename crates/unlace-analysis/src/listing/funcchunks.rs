@@ -29,6 +29,7 @@ const MAX_PAD_GAP: u64 = 16;
 #[derive(Debug, Default, Clone)]
 pub struct ChunkModel {
     chunks: BTreeMap<u64, Vec<(u64, u64)>>,
+    bodies: BTreeMap<u64, Vec<u64>>,
     shared: BTreeMap<u64, Vec<u64>>,
 }
 
@@ -44,6 +45,7 @@ impl ChunkModel {
                 owners.entry(a).or_default().push(entry);
             }
             model.chunks.insert(entry, runs(listing, entry, &body));
+            model.bodies.insert(entry, body.into_iter().collect());
         }
         model.shared = owners.into_iter().filter(|(_, o)| o.len() > 1).collect();
         model
@@ -55,14 +57,21 @@ impl ChunkModel {
         self.chunks.get(&entry).map(Vec::as_slice)
     }
 
-    /// The functions whose body holds the instruction at `vma`.
+    /// The instruction starts of the function at `entry`'s body, ascending:
+    /// exactly the closure, without the padding or overlapping foreign starts
+    /// its chunks' ranges may span.
+    pub fn body(&self, entry: u64) -> Option<&[u64]> {
+        self.bodies.get(&entry).map(Vec::as_slice)
+    }
+
+    /// The functions whose body holds the instruction starting at `vma`.
     pub fn owners(&self, vma: u64) -> Vec<u64> {
         if let Some(o) = self.shared.get(&vma) {
             return o.clone();
         }
-        self.chunks
+        self.bodies
             .iter()
-            .filter(|(_, cs)| cs.iter().any(|&(s, e)| s <= vma && vma < e))
+            .filter(|(_, b)| b.binary_search(&vma).is_ok())
             .map(|(&f, _)| f)
             .collect()
     }
@@ -105,17 +114,20 @@ fn closure(listing: &Listing, entries: &BTreeSet<u64>, entry: u64) -> BTreeSet<u
 }
 
 /// Cut a body into address runs, main chunk (the one holding `entry`) first.
+/// Overlapping instructions (a start inside another body instruction) share
+/// one run; an instruction ending past the address space ends at its top.
 fn runs(listing: &Listing, entry: u64, body: &BTreeSet<u64>) -> Vec<(u64, u64)> {
     let mut out: Vec<(u64, u64)> = Vec::new();
     for &a in body {
-        let end = a + listing
-            .instruction_at(a)
-            .map_or(1, |i| u64::from(i.len.max(1)));
+        let end = a.saturating_add(
+            listing
+                .instruction_at(a)
+                .map_or(1, |i| u64::from(i.len.max(1))),
+        );
         match out.last_mut() {
             Some(last)
-                if a >= last.1
-                    && a - last.1 <= MAX_PAD_GAP
-                    && !decoded_between(listing, last.1, a) =>
+                if a < last.1
+                    || (a - last.1 <= MAX_PAD_GAP && !decoded_between(listing, last.1, a)) =>
             {
                 last.1 = last.1.max(end);
             }

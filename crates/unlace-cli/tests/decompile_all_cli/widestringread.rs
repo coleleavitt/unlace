@@ -17,6 +17,8 @@ int main(void) { printf("%zu\n", len(0)); return 0; }
 /// where the string probe named the 6-byte "12345" `s_2010`. The 8-byte read
 /// printed `_s_2010` (C++ `pushMismatchSymbol`'s spelling), an identifier the
 /// export's header never declares (gcc torture strlen-5, 9 functions).
+/// `-march=x86-64` keeps that copy: at x86-64-v3 (Ubuntu's amd64v3 gcc
+/// default) the table is folded into constant stores and no symbol is read.
 #[test]
 fn a_read_wider_than_its_string_symbol_reads_the_symbols_storage() {
     if !cfg!(target_arch = "x86_64")
@@ -30,7 +32,7 @@ fn a_read_wider_than_its_string_symbol_reads_the_symbols_storage() {
     std::fs::write(&src, SOURCE).unwrap();
     let exe = dir.join("w");
     let built = Command::new("gcc")
-        .args(["-O2", "-o"])
+        .args(["-march=x86-64", "-O2", "-o"])
         .arg(&exe)
         .arg(&src)
         .output()

@@ -179,10 +179,14 @@ fn loop_end_instruction_branches_back_to_the_loop_start() {
             .unwrap(),
         2
     );
+    // The loop test runs only while `lp_end` names this instruction (a false
+    // `lpcc` reaches it without setting `lp_end`), then decrements and loops.
     let opcodes: Vec<OpCode> = end.0.iter().map(|(opc, _)| *opc).collect();
     assert_eq!(
         opcodes,
         [
+            OpCode::CPUI_INT_NOTEQUAL,
+            OpCode::CPUI_CBRANCH,
             OpCode::CPUI_INT_SUB,
             OpCode::CPUI_INT_NOTEQUAL,
             OpCode::CPUI_CBRANCH,
@@ -190,7 +194,11 @@ fn loop_end_instruction_branches_back_to_the_loop_start() {
         ]
     );
     assert_eq!(
-        end.0[2].1[0].offset, 0x1024,
+        end.0[0].1[1].offset, 0x102a,
+        "the test compares lp_end with the loop end"
+    );
+    assert_eq!(
+        end.0[4].1[0].offset, 0x1024,
         "the back-edge targets the first body instruction"
     );
 

@@ -1,5 +1,11 @@
-//! The parity gates: the datatest corpus (`tests/datatests`) against `docs/baseline.json`, and
-//! the stage corpus (`tests/stages`) against its own assertions.
+//! The datatest corpus (`tests/datatests`) and the stage corpus (`tests/stages`).
+//!
+//! The gate is `corpora_run_without_errors`: every file of both corpora loads and runs with no
+//! parse error, execution error or engine panic. It does not check what the output says; what
+//! unlace prints is judged by compile-and-run (tools/semantic) and the oracle (docs/oracle.md).
+//!
+//! The assertion checks below are a Ghidra-fidelity report, not a gate: they are `#[ignore]`d
+//! and run with `cargo test -p unlace-harness --test parity -- --ignored`.
 //!
 //! A stage test (`tests/stages/*.toml`) owns its assertions. `stage_tests_pass` runs every file
 //! and requires every assertion to pass and every file to load; no baseline file records the stage
@@ -772,11 +778,46 @@ fn parity(corpus: &str, baseline: &str) {
 }
 
 #[test]
+fn corpora_run_without_errors() {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let root = repo_root();
+    // Test scripts load their fixtures by repository-relative path.
+    std::env::set_current_dir(&root).expect("enter the repository root");
+    let select = parity_selection();
+    let mut report = String::new();
+    let mut broken = 0;
+    for corpus in ["tests/datatests", "tests/stages"] {
+        let Some(r) = run_corpus(&root, &root.join(corpus), select.as_deref()) else {
+            continue;
+        };
+        report += &format!(
+            "{corpus}: {} files ran ({} of {} assertions pass; not checked)\n",
+            r.times.len(),
+            r.succeeded,
+            r.applied
+        );
+        for f in &r.errors {
+            report += &format!("  ERROR in {f}\n");
+            broken += 1;
+        }
+    }
+    report += if broken == 0 {
+        "SMOKE OK"
+    } else {
+        "SMOKE FAIL"
+    };
+    assert!(broken == 0, "{report}");
+    println!("{report}");
+}
+
+#[test]
+#[ignore = "Ghidra-fidelity report, not a gate; run with -- --ignored"]
 fn datatests_match_the_baseline() {
     parity("tests/datatests", "docs/baseline.json");
 }
 
 #[test]
+#[ignore = "assertion report, not a gate; run with -- --ignored"]
 fn stage_tests_pass() {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let root = repo_root();

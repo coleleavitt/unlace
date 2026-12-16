@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # unlace CI gates, run locally on dev binaries. Mirrors .github/workflows/tests.yml
-# (the "parity gates" job; LEVEL=full adds the "cargo workspace suite").
+# (the "smoke and integration gates" job; LEVEL=full adds the "cargo workspace suite").
+# The oracle gate (docs/oracle.md) needs a base build, so it runs on its own: scripts.oracle diff.
 #   tools/hooks/unlace-ci-gates.sh [fast|parity|full]        (default: parity)
 # Env: CARGO_TARGET_DIR (default: where target points when it is a symlink, else
 #      ../unlace-target/<checkout name minus unlace-wt->),
@@ -93,7 +94,7 @@ if [ "$LEVEL" != fast ]; then
   step test-tools env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.excludesFile GIT_CONFIG_VALUE_0=/dev/null PYTHONPATH="$ROOT" python3 -m unittest discover -s scripts/tests -p 'test_*.py'
   step build build
   step lint lint
-  # tests/datatests and tests/stages vs their baselines (PARITY OK), run in-process.
+  # tests/datatests and tests/stages run without errors (SMOKE OK), in-process.
   step parity "${SLOT[@]}" cargo test -p unlace-harness --test parity
   step check-spec python3 tools/check_spec.py
   step test-cli "${SLOT[@]}" env PYTHONPATH="$ROOT" python3 -m scripts.repipe.clitests

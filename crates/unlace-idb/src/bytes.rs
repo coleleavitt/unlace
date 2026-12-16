@@ -248,7 +248,9 @@ impl Bytes {
                 let Some(flags) = self.sparse.flags(address).map(Flags) else {
                     continue;
                 };
-                if !(flags.is_code() || flags.is_data()) || (k > 0 && records[k - 1].0 == address) {
+                if !(flags.is_code() || flags.is_data())
+                    || records.get(k + 1).is_some_and(|r| r.0 == address)
+                {
                     continue;
                 }
                 let mut pos = address + 1;
@@ -256,6 +258,9 @@ impl Bytes {
                 let mut item_end = records[k].2;
                 while pos < end {
                     while records.get(next).is_some_and(|r| r.0 < pos) {
+                        next += 1;
+                    }
+                    while records.get(next + 1).is_some_and(|r| r.0 == pos) {
                         next += 1;
                     }
                     match records.get(next) {

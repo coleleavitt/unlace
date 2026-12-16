@@ -1973,6 +1973,16 @@ The whole-binary surface (the benchmark + LLM path). Runs **in-process**
 `--rules FILE` (repeatable) adds the p-code rewrite rules of a TOML rule file to every function's
 run, in every `--jobs` worker too; see *`--rules FILE`* below.
 
+`decomp_all --header FILE` also writes the recompile header the printed bodies compile against:
+the recompile prelude (scalar and `undefinedN` typedefs, p-code helpers), the type definitions
+the bodies name, an `extern` declaration for every global they name by address, and a prototype
+for every decompiled function and every callee they call. The bodies then leave their type
+definitions out, since the header has them, so `#include "FILE"` followed by the C on stdout is a
+translation unit. It is C-only, needs a serial run (`--jobs 1`, because the type block is built by
+the decompiling process), and is refused with `--project` (and so on `project analyze`), whose
+stored bodies have no header beside them. The semantic suite (`tools/semantic`) compiles each
+function under test this way.
+
 ### Triage — narrowing the run
 
 An unfiltered whole-binary answer is only usable if the caller can narrow it

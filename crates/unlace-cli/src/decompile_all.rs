@@ -50,9 +50,12 @@ use unlace_console::project::{
 // section/segment walks the zero-discovery diagnosis reads.
 use object::{Object, ObjectSection, ObjectSegment};
 use unlace_decomp::architecture::Architecture;
-use unlace_decomp::decompile_drive::{LineMapping, TypeInfo, VarInfo};
+use unlace_decomp::decompile_drive::{
+    LineMapping, TypeInfo, VarInfo, print_c_recompile_prelude, print_c_types,
+};
 use unlace_decomp::option_dispatch::UNLACE_OPTION_NAMES;
 use unlace_decomp::options::OptionDatabase;
+use unlace_decomp::printc::ArchPrintExt;
 use unlace_decomp::structsynth::shard::{self, ShardHook};
 
 use regex::Regex;
@@ -184,6 +187,10 @@ pub(crate) struct Args {
     /// `--project-binary PATH` (set by `project analyze`): the input the project is bound
     /// to when `binary` is a prepared image extracted from it.
     pub(crate) project_binary: Option<String>,
+    /// `--header FILE` (`decomp_all`, serial C runs): write the recompile header the
+    /// bodies compile against (prelude, type definitions, globals, prototypes), and
+    /// leave the type definitions out of the bodies because the header has them.
+    pub(crate) header: Option<String>,
 }
 
 impl Args {
@@ -240,6 +247,7 @@ impl Args {
             project: None,
             refresh: false,
             project_binary: None,
+            header: None,
         }
     }
 
@@ -1642,6 +1650,12 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
     let load_started = std::time::Instant::now();
     let mut prog = load_program(args, DriverDefaults::Decompile)?;
     let load_seconds = load_started.elapsed().as_secs_f64();
+    if args.header.is_some() && prog.arch().print().get_name() != "c-language" {
+        return Err(format!(
+            "--header is C-only (got {})",
+            prog.arch().print().get_name()
+        ));
+    }
     let targets = resolve_targets(&prog, args)?;
     let discovered = targets.len();
     let targets = if filters.narrows() {
@@ -1741,6 +1755,9 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
             &mut prog, args, targets, /* pointer_arguments= */ true, !whole,
         )
     };
+    if let Some(path) = &args.header {
+        write_header(&mut prog, args, path, &funcs)?;
+    }
     Ok(AllRun {
         funcs,
         discovered,
@@ -1750,6 +1767,26 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
         selected,
         whole,
     })
+}
+
+/// `--header FILE`: the recompile header the bodies of this run compile against.
+/// Built after the decompile loop, because the type definitions are interned into
+/// the factory as functions decompile.
+fn write_header(
+    prog: &mut ConsoleProgram,
+    args: &Args,
+    path: &str,
+    funcs: &[FuncResult],
+) -> Result<(), String> {
+    let file_name = std::path::Path::new(&args.binary)
+        .file_name()
+        .map_or_else(|| args.binary.clone(), |n| n.to_string_lossy().into_owned());
+    let prelude = print_c_recompile_prelude(prog.arch());
+    let types = print_c_types(prog.arch_mut());
+    let mut ordered = funcs.to_vec();
+    ordered.sort_by(|a, b| a.address.cmp(&b.address).then_with(|| a.name.cmp(&b.name)));
+    let header = unlace_console::project::build_header(&file_name, &prelude, &types, &ordered)?;
+    std::fs::write(path, header).map_err(|e| format!("cannot write {path}: {e}"))
 }
 
 /// Arm the per-function budgets `args` asks for: the wall-clock watchdog on the
@@ -1822,7 +1859,8 @@ pub(crate) fn decompile_entries_with(
     arm_fn_budgets(prog, args);
     let opts = DecompileOptions {
         no_vars: args.no_vars,
-        want_proto,
+        want_proto: want_proto || args.header.is_some(),
+        header_carries_types: args.header.is_some(),
         want_provenance: args.wants_provenance(),
         single_target: targets.len() == 1,
         want_tokens: args.extra.tokens,
@@ -3505,6 +3543,7 @@ pub(crate) fn parse_args_with_filters(
     let mut project_file: Option<String> = None;
     let mut refresh = false;
     let mut project_binary: Option<String> = None;
+    let mut header: Option<String> = None;
     let mut types: Vec<String> = Vec::new();
     let mut types_cpp: Option<String> = None;
     let mut mode: Option<String> = None;
@@ -3588,6 +3627,7 @@ pub(crate) fn parse_args_with_filters(
             "--assert-strict" => assert_strict = true,
             "--project" => project_file = Some(take(argv, &mut i, "--project")?),
             "--refresh" if cmd == "decompile-all" => refresh = true,
+            "--header" if cmd == "decompile-all" => header = Some(take(argv, &mut i, "--header")?),
             "--project-binary" if cmd == "decompile-all" => {
                 project_binary = Some(take(argv, &mut i, "--project-binary")?);
             }
@@ -3888,6 +3928,20 @@ pub(crate) fn parse_args_with_filters(
     // image (which the lane gate declines on its own) and an `--assert` overlay
     // (which the lanes read through the parent's own patched bytes) are both
     // fine there.
+    if header.is_some() && jobs > 1 {
+        return Err(
+            "--header needs a serial run: the type definitions it carries are interned by \
+                    the decompile, which a --jobs worker does not hand back. Re-run with --jobs 1."
+                .into(),
+        );
+    }
+    if header.is_some() && project_file.is_some() {
+        return Err(
+            "--header belongs to a one-shot decomp_all run: its bodies leave their type \
+             definitions to the header, and a project file stores bodies without one"
+                .into(),
+        );
+    }
     if batch && jobs > 1 {
         if raw_image {
             return Err(
@@ -3990,6 +4044,7 @@ pub(crate) fn parse_args_with_filters(
         project: project_file.clone(),
         refresh,
         project_binary,
+        header,
     };
     if args.apply_rust_signatures.is_some() {
         crate::rust_signatures::validate_application(&args)?;
@@ -4052,7 +4107,7 @@ fn usage_decompile_all() {
          \x20                   [--summary] [--define-function S[-E][=N]|@FILE].. \\\n\
          \x20                   [--language auto|c|rust|java|go | --language-file FILE] \\\n\
          \x20                   [--option N V].. [--rules FILE].. [--isa auto|arm|thumb] [--slice ARCH] \\\n\
-         \x20                   [--target T] [--sleighpath D]\n\
+         \x20                   [--target T] [--sleighpath D] [--header FILE]\n\
          \x20                   [--raw-image --target T --base VMA (--entry|--addr VMA)..]\n\
          \n\
          Decompile every CODE-backed function in one in-process load (load-once,\n\
@@ -4071,6 +4126,8 @@ fn usage_decompile_all() {
          types -- and lists them in a top-level `omitted` array, so an omitted\n\
          collection is never mistaken for an empty one.\n\
          --no-vars skips the variable extraction and leaves `variables` empty.\n\
+         --header FILE (C, serial, not with --project) writes the recompile header the\n\
+         bodies compile against: prelude, type definitions, globals, prototypes.\n\
          --tokens (with --json) adds the token source map\n\
          to every record: `tokens`, each token of `code` with its line, column,\n\
          kind and the instruction, callee or variable it stands for, and\n\

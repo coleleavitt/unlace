@@ -12,7 +12,7 @@ program is run with the original and with the decompiled function on the same fi
 | `cases/*.c` | One small program per construct: loops, calls and arguments, globals and aliasing, structs, arrays, switches, signed/unsigned and width conversions, floats, tail calls, noreturn, varargs. Each `main` calls the functions under test on fixed inputs and prints every result and side effect. |
 | `cases/case.h` | `T` marks a function under test (`weak, noinline`), `P` prints one value. |
 | `vector.h` | The Intel vector types the emitted C names (`__m128i`, `__m256d`, ...) and the `ZEXT1632`, `ZEXT1664`, `ZEXT3264` widths. Included first, ahead of `orig.h` and `shim.h`. |
-| `shim.h` | The p-code helper spellings unlace prints (`CONCATxy`, `SUBxy`, `ZEXTxy`, `SEXTxy`, `CARRYn`, `SCARRYn`, `SBORROWn`, `NAN`, `POPCOUNT`, `builtin_memcpy`, ...). |
+| `shim.h` | The p-code helper spellings unlace prints (`CONCATxy`, `SUBxy`, `ZEXTxy`, `SEXTxy`, `CARRYn`, `SCARRYn`, `SBORROWn`, `NAN`, `POPCOUNT`, `builtin_memcpy`, ...). Everything else comes from the header unlace writes for the run. |
 | `run.py` | The driver (Python 3, stdlib only). |
 | `baseline.toml` | Outcome of every row on the host named in `notes/semantic-results.md`. |
 
@@ -24,12 +24,16 @@ For each configuration (compiler + target), optimisation level and case:
    reference executable. Its weak `T` symbols are the functions under test. Local data symbols
    are made global in a copy of the object so emitted C can name them. DWARF is stripped from
    the reference (zig's static compiler_rt brings its own; `--keep-debug` keeps it).
-2. `unlace decompile-all <ref> --functions <T list>,main --option protoorder cycles` writes
-   `orig.c` (its stdout; `orig.h` is an empty placeholder). `main` is decompiled but not checked: it is the caller of every function
-   under test, and a decompile-all run settles some return types by what the callers read. The
-   option is the default named explicitly: a run narrowed by `--functions` otherwise skips the
-   callee-first order (`docs/cli.md`), and `main` would never see the parameter types the functions
-   under test recovered.
+2. `unlace decomp_all <ref> --functions <T list>,main --option protoorder cycles --header orig.h`
+   writes `orig.c` (its stdout) and `orig.h`, the recompile header: prelude, type definitions,
+   `extern` declarations of the globals, and the prototypes of the decompiled functions and their
+   callees. `main` is decompiled but not checked: it is the caller of every function under test,
+   and a whole-program run settles some return types by what the callers read. The option is the
+   default named explicitly: a run narrowed by `--functions` otherwise skips the callee-first
+   order (`docs/cli.md`), and `main` would never see the parameter types the functions under test
+   recovered. `main`'s own prototype is then removed from `orig.h`: no tested function calls it,
+   and a recovered `unsigned long main(unsigned long a0,char *a1)` is a declaration of `main` that
+   clang and zig cc reject, which would fail every function of the case.
 3. For each function the driver builds a translation unit: `#include "vector.h"`,
    `#include "orig.h"`, `#include "shim.h"` and that function's body from `orig.c`, compiled `-std=c11 -O0 -fwrapv
    -fno-strict-aliasing` (`--emit-opt` changes the level). Because the original is weak, linking

@@ -398,13 +398,16 @@ pub(crate) fn build_id() -> &'static str {
     })
 }
 
-/// Feed `hasher` the contents of every `@FILE` a directive names: an `--assert @FILE` and a
-/// `bytes <addr> @FILE` overlay are read when parsed, so their paths alone would hide an edit.
+/// Feed `hasher` the overlay a `bytes <addr> @FILE` directive reads when it is parsed, so
+/// an edit to the file changes the key. No other directive reads a file, and a `#` comment
+/// line that mentions one is not a `bytes` directive.
 pub(crate) fn hash_named_files(hasher: &mut sha2::Sha256, directive: &str) {
-    for token in directive.split_whitespace() {
-        if let Some(path) = token.strip_prefix('@').filter(|p| !p.is_empty()) {
-            hash_framed(hasher, &std::fs::read(path).unwrap_or_default());
-        }
+    let mut tokens = directive.split_whitespace();
+    if tokens.next() == Some("bytes")
+        && let Some(path) = tokens.nth(1).and_then(|t| t.strip_prefix('@'))
+        && !path.is_empty()
+    {
+        hash_framed(hasher, &std::fs::read(path).unwrap_or_default());
     }
 }
 

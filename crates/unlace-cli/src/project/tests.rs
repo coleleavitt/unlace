@@ -123,18 +123,46 @@ fn two_overlays_hash_apart_when_bytes_move_between_them() {
     let dir = std::env::temp_dir().join(format!("unlace-hash-framed-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (a, b) = (dir.join("a.bin"), dir.join("b.bin"));
-    let directive = format!("comment main::0x10 @{} @{}", a.display(), b.display());
+    let directives = dir.join("dirs.txt");
+    std::fs::write(
+        &directives,
+        format!("bytes 0x10 @{}\nbytes 0x20 @{}\n", a.display(), b.display()),
+    )
+    .unwrap();
+    let value = format!("@{}", directives.display());
     let digest = |first: &[u8], second: &[u8]| {
         std::fs::write(&a, first).unwrap();
         std::fs::write(&b, second).unwrap();
         let mut h = Sha256::new();
-        hash_named_files(&mut h, &directive);
+        hash_assert_files(&mut h, &value);
         h.finalize()
     };
     let split_late = digest(b"x\0y", b"z");
     let split_early = digest(b"x", b"y\0z");
     std::fs::remove_dir_all(&dir).unwrap();
     assert_ne!(split_late, split_early);
+}
+
+/// Only a `bytes` directive reads a file: a comment naming one costs the key nothing.
+#[test]
+fn a_comment_naming_a_file_is_not_read() {
+    use sha2::{Digest, Sha256};
+    let dir = std::env::temp_dir().join(format!("unlace-hash-comment-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let image = dir.join("firmware.bin");
+    let directives = dir.join("dirs.txt");
+    std::fs::write(&directives, format!("# source @{}\n", image.display())).unwrap();
+    let value = format!("@{}", directives.display());
+    let digest = |bytes: &[u8]| {
+        std::fs::write(&image, bytes).unwrap();
+        let mut h = Sha256::new();
+        hash_assert_files(&mut h, &value);
+        h.finalize()
+    };
+    let before = digest(b"one");
+    let after = digest(b"two");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(before, after);
 }
 
 /// `--assert @FILE` reads the whole rest of the value as the path, spaces included, and

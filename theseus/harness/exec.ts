@@ -152,7 +152,8 @@ export function declarations(code: string): string {
   const defined = new Set<string>();
   for (const m of code.matchAll(/^\/\/ Function: (\S+) @ \S+\n([^\n{]+)\n\{/gm)) {
     defined.add(m[1]);
-    out.push(`${m[2].trim()};`);
+    // The printer may end a signature with a `// warning` comment; the `;` goes before it.
+    out.push(`${m[2].replace(/\s*\/\/.*$/, "").trim()};`);
   }
   for (const f of new Set(code.match(/\b(?:null)?sub_[0-9a-f]+\b/g) ?? [])) if (!defined.has(f)) out.push(`extern long ${f}();`);
   for (const g of new Set(code.match(/\b(?:dat|s)_[0-9a-f]{4,}\b/g) ?? [])) out.push(`extern unsigned char ${g}[];`);

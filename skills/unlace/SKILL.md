@@ -19,13 +19,13 @@ byte offsets. These examples focus on CTF reversing.
 Default to decompiling the entire binary:
 
 ```bash
-unlace project analyze ./challenge --jobs auto --option warnlevel caveats
+unlace project analyze ./challenge --language c --jobs auto --option warnlevel caveats
 unlace project export ./challenge.unlace --c -o challenge.c
 ```
 
 `project analyze` stores every function in `./challenge.unlace` (created beside the
 binary); a rerun decompiles only what is not stored yet, and `project export --c` writes
-the stored C.
+the stored C. `--language c` keeps a Rust binary, whose default output is Rust, exportable as C.
 
 
 `--jobs auto` sizes parallel processing using CPU and memory availability. Use an

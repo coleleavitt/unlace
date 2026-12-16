@@ -43,7 +43,7 @@
 //! Only `self` is typed, and only when the body reads the register at its
 //! full width; a struct method whose `self` is exploded declares no `self`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
 use unlace_decomp::dtype::Datatype;
@@ -112,6 +112,9 @@ pub struct Declared {
     pub exploded_self: Option<Rc<Datatype>>,
 }
 
+/// Named parameter types, in order.
+type Params = Vec<(String, Rc<Datatype>)>;
+
 impl Declared {
     /// The type names of every part, to tell two declarations apart.
     fn signature(&self) -> Vec<String> {
@@ -134,7 +137,7 @@ struct Binder<'t, 'a> {
     bound: BTreeMap<u64, Binding>,
     declared: BTreeMap<u64, (Declared, &'static str)>,
     /// Functions symbols of different signatures share.
-    undeclared: HashSet<u64>,
+    undeclared: BTreeSet<u64>,
     /// Dotted paths of the local class-bound protocols.
     class_bound: HashSet<String>,
     /// Functions a symbol names as Swift functions of a module, no type's
@@ -520,7 +523,7 @@ impl Binder<'_, '_> {
     /// The labeled parameters and the return type of a function-typed
     /// entity (a function, initializer or subscript), the generic
     /// arguments last.
-    fn callable(&self, entity: &NodeRef) -> Option<(Vec<(String, Rc<Datatype>)>, Rc<Datatype>)> {
+    fn callable(&self, entity: &NodeRef) -> Option<(Params, Rc<Datatype>)> {
         let types = self.types;
         let any = |node: &NodeRef| types.unlace_type(node, u32::MAX, 0);
         let (params, ret, trailing) = function_signature(entity)?;
@@ -585,7 +588,7 @@ impl Binder<'_, '_> {
         is: SelfIs,
         value_type: bool,
         self_t: Option<Rc<Datatype>>,
-        mut params: Vec<(String, Rc<Datatype>)>,
+        mut params: Params,
         ret: Rc<Datatype>,
     ) -> Option<Declared> {
         let types = self.types;
@@ -1054,7 +1057,7 @@ pub fn bind(
         types,
         bound: BTreeMap::new(),
         declared: BTreeMap::new(),
-        undeclared: HashSet::new(),
+        undeclared: BTreeSet::new(),
         class_bound,
         free: Vec::new(),
         stubs: import_calls.iter().map(|&(a, _)| a).collect(),
@@ -1075,7 +1078,7 @@ pub fn bind(
         });
     }
     let mut stats = Stats::default();
-    let free: HashSet<u64> = b.free.iter().copied().collect();
+    let free: BTreeSet<u64> = b.free.iter().copied().collect();
     out.swift_types.no_self = std::mem::take(&mut b.free);
     // Any Swift function the image names builds the engine's Swift ABI, a
     // free one included: its `no_self` mark is read there.

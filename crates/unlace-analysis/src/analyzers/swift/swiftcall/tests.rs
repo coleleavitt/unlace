@@ -69,7 +69,7 @@ fn binder<'t, 'a>(types: &'t Types<'a>) -> Binder<'t, 'a> {
         types,
         bound: BTreeMap::new(),
         declared: BTreeMap::new(),
-        undeclared: HashSet::new(),
+        undeclared: BTreeSet::new(),
         class_bound: HashSet::new(),
         free: Vec::new(),
         stubs: HashSet::new(),

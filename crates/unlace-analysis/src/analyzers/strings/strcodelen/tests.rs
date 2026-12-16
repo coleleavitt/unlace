@@ -13,10 +13,34 @@ fn x86_lea_then_mov_esi() {
     code.extend_from_slice(&disp.to_le_bytes());
     code.extend_from_slice(&[0xbe, 5, 0, 0, 0]);
     let mut out = Vec::new();
-    x86_hits(0x1000, &code, &regions, &mut out);
+    x86_hits(SYSV_ARGS, 0x1000, &code, &regions, &mut out);
     assert!(out.is_empty(), "no call consumes the pair");
     code.extend_from_slice(&[0xe8, 0, 0, 0, 0]);
-    x86_hits(0x1000, &code, &regions, &mut out);
+    x86_hits(SYSV_ARGS, 0x1000, &code, &regions, &mut out);
+    assert_eq!(
+        out,
+        vec![StringFact {
+            addr: 0x2000,
+            len: 5
+        }]
+    );
+}
+
+/// Under the Microsoft x64 convention a `&str` rides in `rcx:rdx`.
+#[test]
+fn x86_win64_lea_rcx_then_mov_edx() {
+    let text = b"hello world!\0";
+    let regions = vec![RoRegion {
+        vma: 0x2000,
+        data: text,
+    }];
+    // lea rcx,[rip+X] at 0x1000 -> 0x2000 ; mov edx, 5 ; call
+    let disp = (0x2000i64 - 0x1007) as i32;
+    let mut code = vec![0x48, 0x8d, 0x0d];
+    code.extend_from_slice(&disp.to_le_bytes());
+    code.extend_from_slice(&[0xba, 5, 0, 0, 0, 0xe8, 0, 0, 0, 0]);
+    let mut out = Vec::new();
+    x86_hits(WIN64_ARGS, 0x1000, &code, &regions, &mut out);
     assert_eq!(
         out,
         vec![StringFact {

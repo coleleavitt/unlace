@@ -9,7 +9,8 @@
 //! makes. A context-free decode commits no context, so a reused one reports no
 //! commits either. Records are fixed-size slots, one per halfword of executable
 //! code, with their text and flow targets in shared arenas, because a whole
-//! image's worth of them is alive at once.
+//! image's worth of them is alive at once; past [`MAX_SLOTS`] a range is not
+//! remembered at all.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -34,7 +35,13 @@ pub(crate) struct DecodeMemo {
     flows: RefCell<Vec<u64>>,
     contexts: RefCell<Contexts>,
     reused: Cell<bool>,
+    /// Slots allocated across every range.
+    allocated: Cell<usize>,
 }
+
+/// The most slots one memo allocates (256 MiB of records): a range that would
+/// pass it is decoded afresh each time instead of remembered.
+const MAX_SLOTS: usize = 1 << 24;
 
 /// The distinct decode contexts, which a whole image shares a handful of.
 #[derive(Default)]
@@ -126,6 +133,7 @@ impl DecodeMemo {
             flows: RefCell::default(),
             contexts: RefCell::default(),
             reused: Cell::new(false),
+            allocated: Cell::new(0),
         }
     }
 
@@ -206,6 +214,18 @@ impl DecodeMemo {
         if len8 == 0 || fall_through.is_some_and(|next| next != vma.wrapping_add(u64::from(len))) {
             return None;
         }
+        let mut slots = self.slots.borrow_mut();
+        let slots = &mut slots[range];
+        if slots.is_empty() {
+            let (lo, hi) = self.ranges[range];
+            let n = usize::try_from(hi.saturating_sub(lo).div_ceil(2)).ok()?;
+            let total = self.allocated.get().checked_add(n)?;
+            if total > MAX_SLOTS {
+                return None;
+            }
+            self.allocated.set(total);
+            slots.resize(n, Memo::default());
+        }
         let context = self.context_id(context)?;
         let mut text = self.text.borrow_mut();
         let mut targets = self.flows.borrow_mut();
@@ -222,12 +242,6 @@ impl DecodeMemo {
         text.push_str(mnemonic);
         text.push_str(operands);
         targets.extend_from_slice(flows);
-        let mut slots = self.slots.borrow_mut();
-        let (lo, hi) = self.ranges[range];
-        let slots = &mut slots[range];
-        if slots.is_empty() {
-            slots.resize(hi.saturating_sub(lo).div_ceil(2) as usize, Memo::default());
-        }
         slots[at] = memo;
         Some(Rc::clone(
             &self.contexts.borrow().reuse[usize::from(context)],
@@ -322,3 +336,6 @@ pub(super) fn decode(
     }
     Some((decoded, c))
 }
+
+#[cfg(test)]
+mod tests;

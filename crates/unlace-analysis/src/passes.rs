@@ -1903,20 +1903,17 @@ pub fn run_listing_consumers_replaying_observed(
             };
             let mut veto_out = AnalysisOutput::default();
             let string_at = |e: u64| crate::aif::aifstringveto::string_at(&file, e);
+            let read_as_data = |e: u64| first_insn_read_as_data(&listing, &targets, e);
             veto_out.data_vetoed = listing
                 .functions()
                 .filter(|(_, f)| !f.from_symbol)
                 .map(|(&e, _)| e)
-                .filter(|&e| (targets.contains(&e) || string_at(e)) && !flow_target(e))
+                .filter(|&e| (read_as_data(e) || string_at(e)) && !flow_target(e))
                 .collect();
             out.push(("aifdataveto", veto_out));
-            aif_out.entries.retain(|&e| {
-                let span = listing
-                    .instruction_at(e)
-                    .map_or(1, |i| u64::from(i.len).max(1));
-                flow_target(e)
-                    || (targets.range(e..e.saturating_add(span)).next().is_none() && !string_at(e))
-            });
+            aif_out
+                .entries
+                .retain(|&e| flow_target(e) || (!read_as_data(e) && !string_at(e)));
         }
         aif_out
             .entries
@@ -2023,12 +2020,16 @@ pub fn run_listing_consumers_replaying_observed(
         )
     {
         use object::read::{Object, ObjectSymbol};
-        let objects: Vec<(u64, u64)> = file
+        // The first table that sizes an address wins, as in the loader.
+        let mut sized: std::collections::BTreeMap<u64, u64> = std::collections::BTreeMap::new();
+        for s in file
             .symbols()
             .chain(file.dynamic_symbols())
-            .filter(|s| s.kind() == object::SymbolKind::Data && s.address() != 0 && s.size() > 0)
-            .map(|s| (s.address(), s.size()))
-            .collect();
+            .filter(|s| s.kind() == object::SymbolKind::Data && s.is_definition() && s.size() > 0)
+        {
+            sized.entry(s.address()).or_insert(s.size());
+        }
+        let objects: Vec<(u64, u64)> = sized.into_iter().collect();
         let gw_out = AnalysisOutput {
             global_widths: crate::listing::accesswidth::access_widths(
                 &listing, translate, code, data, &objects,
@@ -2603,6 +2604,22 @@ fn sanitize_all_names(split: &mut [(&'static str, AnalysisOutput)]) {
     for (_, out) in split.iter_mut() {
         out.sanitize_names(mode);
     }
+}
+
+/// (unlace `aifdataveto`) Some code reads data anywhere in the bytes of the
+/// first instruction at `entry`.
+fn first_insn_read_as_data(
+    listing: &crate::listing::Listing,
+    targets: &std::collections::BTreeSet<u64>,
+    entry: u64,
+) -> bool {
+    let span = listing
+        .instruction_at(entry)
+        .map_or(1, |i| u64::from(i.len).max(1));
+    targets
+        .range(entry..entry.saturating_add(span))
+        .next()
+        .is_some()
 }
 
 #[cfg(test)]

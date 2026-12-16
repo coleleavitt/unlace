@@ -246,7 +246,7 @@ pub(crate) fn directives_for(project: &str, binary: &str) -> Result<Vec<String>,
 }
 
 /// The default project file of a binary: `<binary>.unlace` beside it.
-fn default_project_path(binary: &str) -> PathBuf {
+pub(crate) fn default_project_path(binary: &str) -> PathBuf {
     let path = Path::new(binary);
     let mut name = path
         .file_name()
@@ -258,7 +258,7 @@ fn default_project_path(binary: &str) -> PathBuf {
 
 /// The identity of the file a command reads: the path itself, or for an `archive:member`
 /// spelling the archive (bind the extracted member file to get the member's own identity).
-fn binary_identity(binary: &str) -> Result<BinaryIdentity, String> {
+pub(crate) fn binary_identity(binary: &str) -> Result<BinaryIdentity, String> {
     let path = Path::new(binary);
     if path.is_file() {
         return BinaryIdentity::of_file(path).map_err(|e| format!("{binary}: {e}"));

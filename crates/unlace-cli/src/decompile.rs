@@ -1340,7 +1340,28 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
         return Err("--base requires --raw-image".into());
     }
 
-    if json || idb || apply_rust_signatures.is_some() {
+    let cached_text = !json
+        && !idb
+        && apply_rust_signatures.is_none()
+        && record_flag.is_none()
+        && !raw
+        && !regions
+        && !trace
+        && !cfg_dot
+        && kasserts.is_empty()
+        && decomp_dbg.is_none()
+        && types.is_empty()
+        && types_cpp.is_none()
+        && rules.is_empty()
+        && language_file.is_none()
+        && func_decls.is_empty()
+        && std::env::var_os("UNLACE_NO_CACHE").is_none()
+        && project_file
+            .as_ref()
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| crate::project::default_project_path(&binary))
+            .is_file();
+    if json || idb || apply_rust_signatures.is_some() || cached_text {
         if !json && record_flag.is_some() {
             return Err("--omit, --no-vars, --ctree, --tokens and --storage require --json".into());
         }
@@ -1586,6 +1607,18 @@ impl SingleRequest<'_> {
     /// parser that owns them, instead of being re-derived here where they would
     /// drift.
     pub(crate) fn args(&self) -> Result<AllArgs, String> {
+        decompile_all::parse_args(&self.argv(), self.command())
+    }
+
+    fn command(&self) -> &'static str {
+        if self.apply_rust_signatures.is_some() {
+            "decompile"
+        } else {
+            "decompile-all"
+        }
+    }
+
+    fn argv(&self) -> Vec<String> {
         let mut argv: Vec<String> = vec![self.binary.to_string()];
         if self.json {
             argv.push("--json".into());
@@ -1624,13 +1657,74 @@ impl SingleRequest<'_> {
                 argv.push(value.to_string());
             }
         }
-        let command = if self.apply_rust_signatures.is_some() {
-            "decompile"
-        } else {
-            "decompile-all"
-        };
-        decompile_all::parse_args(&argv, command)
+        argv
     }
+
+    /// Cache key for this request, or `None` when no project file is available. Perf-only
+    /// budget flags are left out so a retry with a larger budget can hit.
+    fn cache_key(&self, sha256: &str) -> Option<String> {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        let argv = self.argv();
+        let mut i = 0;
+        while i < argv.len() {
+            match argv[i].as_str() {
+                "--max-fn-seconds" | "--max-fn-memory" => i += 2,
+                other => {
+                    hasher.update(other.as_bytes());
+                    hasher.update([0]);
+                    i += 1;
+                }
+            }
+        }
+        if let Some(pos) = argv.iter().position(|a| a == "--project") {
+            let project = argv.get(pos + 1)?;
+            for directive in crate::project::directives_for(project, self.binary).ok()? {
+                hasher.update(directive.as_bytes());
+                hasher.update([1]);
+            }
+        }
+        hasher.update(self.command().as_bytes());
+        hasher.update(sha256.as_bytes());
+        hasher.update(env!("CARGO_PKG_VERSION").as_bytes());
+        Some(
+            hasher
+                .finalize()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+        )
+    }
+
+    fn cache_project_path(&self) -> std::path::PathBuf {
+        let argv = self.forwarded;
+        match argv.iter().position(|a| a == "--project") {
+            Some(pos) if pos + 1 < argv.len() => std::path::PathBuf::from(&argv[pos + 1]),
+            _ => crate::project::default_project_path(self.binary),
+        }
+    }
+}
+
+struct CacheSlot {
+    project: unlace_project::Project,
+    key: String,
+    sha256: String,
+}
+
+fn open_cache(req: &SingleRequest) -> Option<CacheSlot> {
+    let path = req.cache_project_path();
+    if !path.is_file() {
+        return None;
+    }
+    let identity = crate::project::binary_identity(req.binary).ok()?;
+    let project = unlace_project::Project::open(&path).ok()?;
+    project.check_binary(&identity).ok()?;
+    let key = req.cache_key(&identity.sha256)?;
+    Some(CacheSlot {
+        project,
+        key,
+        sha256: identity.sha256,
+    })
 }
 
 /// `unlace decompile --json`: `decompile-all`'s in-process load narrowed to the one
@@ -1648,27 +1742,49 @@ fn run_in_process(req: &SingleRequest) -> i32 {
     // it has to reconcile against a prose stderr line — the missing error channel
     // is half of why this flag exists. The verdict follows the document, matching
     // `run`'s stdout-then-stderr ordering.
-    let (text, failure) = match decompile_one(&args, req.target) {
-        Ok(answered) => answered,
-        Err((message, declared)) => (
-            if req.json {
-                decompile_all::render_result_json(
-                    &args.binary,
-                    &[],
-                    &args.options,
-                    Some(&message),
-                    &[],
-                    &Default::default(),
-                    &declared,
-                    args.omit,
-                    args.extra,
-                    args.language_file.as_ref().map(|file| file.name.as_str()),
-                )
-            } else {
-                String::new()
-            },
-            Some(message),
-        ),
+    let mut cache = if std::env::var_os("UNLACE_NO_CACHE").is_some() {
+        None
+    } else {
+        open_cache(req)
+    };
+    let cached = cache
+        .as_ref()
+        .and_then(|slot| slot.project.cache_get(&slot.key).ok().flatten());
+    let (text, failure) = match cached {
+        Some(hit) => hit,
+        None => match decompile_one(&args, req.target) {
+            Ok(answered) => {
+                if let Some(slot) = cache.as_mut() {
+                    let _ = slot.project.cache_put(
+                        &slot.key,
+                        &slot.sha256,
+                        env!("CARGO_PKG_VERSION"),
+                        &answered.0,
+                        answered.1.as_deref(),
+                    );
+                }
+                answered
+            }
+            Err((message, declared)) => (
+                if req.json {
+                    decompile_all::render_result_json(
+                        &args.binary,
+                        &[],
+                        &args.options,
+                        Some(&message),
+                        &[],
+                        &Default::default(),
+                        &declared,
+                        args.omit,
+                        args.extra,
+                        args.language_file.as_ref().map(|file| file.name.as_str()),
+                    )
+                } else {
+                    String::new()
+                },
+                Some(message),
+            ),
+        },
     };
     let status = crate::output::emit_with_status(&text, i32::from(failure.is_some()));
     if let Some(message) = failure {

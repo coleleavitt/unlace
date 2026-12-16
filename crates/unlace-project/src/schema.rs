@@ -10,7 +10,7 @@
 pub const APPLICATION_ID: i64 = 0x554e_4c43;
 
 /// The schema version this build writes.
-pub const CURRENT_VERSION: i64 = 1;
+pub const CURRENT_VERSION: i64 = 2;
 
 /// Each migration takes the schema from version `n - 1` to `n` (index `n - 1`).
 pub const MIGRATIONS: &[&str] = &[
@@ -70,8 +70,17 @@ pub const MIGRATIONS: &[&str] = &[
          kind TEXT NOT NULL,
          target TEXT NOT NULL,
          directive TEXT NOT NULL,
-         PRIMARY KEY (kind, target)
-     );",
+        PRIMARY KEY (kind, target)
+    );",
+    // v2: the analysis cache (decompile results keyed by binary hash, request and tool version).
+    "CREATE TABLE decompile_cache (
+        key TEXT PRIMARY KEY,
+        sha256 TEXT NOT NULL,
+        tool_version TEXT NOT NULL,
+        text TEXT NOT NULL,
+        failure TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );",
 ];
 
 /// One column of a user table: name, SQLite type, description.
@@ -240,6 +249,31 @@ pub const DESCRIPTION: &[(&str, &[&str], &str, &[Column])] = &[
             ("address", "INTEGER", "The address."),
             ("title", "TEXT", "A short title."),
             ("description", "TEXT", "Longer notes (empty by default)."),
+        ],
+    ),
+    (
+        "decompile_cache",
+        &["key"],
+        "Cached decompile results; never read as overrides. Safe to delete.",
+        &[
+            (
+                "key",
+                "TEXT",
+                "Hash of the binary SHA-256, the canonical request and the tool version.",
+            ),
+            ("sha256", "TEXT", "SHA-256 of the binary the result is for."),
+            (
+                "tool_version",
+                "TEXT",
+                "The unlace build that produced it; other builds' rows are purged.",
+            ),
+            ("text", "TEXT", "The rendered output (text or JSON)."),
+            (
+                "failure",
+                "TEXT",
+                "The failure message, if the run reported one.",
+            ),
+            ("created_at", "TEXT", "UTC time stored (ISO 8601)."),
         ],
     ),
     (

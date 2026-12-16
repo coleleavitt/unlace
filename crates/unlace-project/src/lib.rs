@@ -243,6 +243,48 @@ impl Project {
         Ok(())
     }
 
+    /// A cached decompile result for `key`, as `(text, failure)`.
+    pub fn cache_get(&self, key: &str) -> Result<Option<(String, Option<String>)>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT text, failure FROM decompile_cache WHERE key = ?1",
+                params![key],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    /// Store a decompile result, dropping rows left by other tool builds.
+    pub fn cache_put(
+        &mut self,
+        key: &str,
+        sha256: &str,
+        tool_version: &str,
+        text: &str,
+        failure: Option<&str>,
+    ) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "DELETE FROM decompile_cache WHERE tool_version <> ?1",
+            params![tool_version],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO decompile_cache (key, sha256, tool_version, text, failure)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![key, sha256, tool_version, text, failure],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Remove every cached result; returns how many rows went.
+    pub fn cache_clear(&mut self) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM decompile_cache", [])?)
+    }
+
     /// Store one directive (one `BEGIN IMMEDIATE` transaction).
     pub fn set(&mut self, directive: &str) -> Result<Change> {
         let change = directive::parse(directive)?;

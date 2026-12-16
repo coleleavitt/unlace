@@ -32,7 +32,7 @@ identity; the path and size are only informational. `decompile --project` hashes
 given and refuses a project made for other bytes. For an `archive:member` or a dyld-cache image, the
 hash is of the file on disk. To bind a project to one member, extract it and `init` the extracted file.
 
-### Tables (schema v1)
+### Tables (schema v1; v2 adds `decompile_cache`)
 
 `unlace project schema --json` prints every table and column with a one-line description; the
 descriptions live in `crates/unlace-project/src/schema.rs` (`DESCRIPTION`), and a unit test keeps them
@@ -76,6 +76,24 @@ refused, for the same reason it is refused with `--assert`.
 `unlace project set` checks every directive against the engine's grammar before storing it, so a
 stored directive always parses. Whether the engine *applies* it is still decided per run, as for
 `--assert`. A `bytes <addr> @FILE` is read when it is set and stored as bytes.
+
+## The decompile cache
+
+Schema v2 adds `decompile_cache(key, sha256, tool_version, text, failure, created_at)`. When a project
+file already exists (`--project FILE`, or `<binary>.unlace` next to the binary), a text `decompile` of
+one function is looked up there before any analysis runs, and stored after a successful run. A warm hit
+skips loading and analysis entirely and prints byte-identical output (`/usr/bin/ls main`: 2.44s cold,
+0.01s warm).
+
+- The key hashes the full argument vector (minus `--max-fn-seconds` and `--max-fn-memory`), the
+  project's directives, the command, the binary's SHA-256 and the unlace version.
+- A write drops every row from another unlace version, so the cache never serves stale output.
+- Errors are not cached. The table is not part of `unlace project schema`'s directive tables and is
+  not exported.
+- Requests that change the engine's inputs or output shape bypass the cache: `--json`, `--idb`,
+  `--raw`, `--regions`, `--trace`, `--cfg-dot`, `--types`, `--types-cpp`, `--rules`,
+  `--language-file`, `--define-function`, `--kassert`, `--decomp-dbg`, and Rust signature application.
+- `UNLACE_NO_CACHE=1` disables it.
 
 ## Reading it
 

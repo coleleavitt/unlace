@@ -228,3 +228,38 @@ fn the_schema_description_names_every_real_column() {
         );
     }
 }
+
+#[test]
+fn the_decompile_cache_round_trips_text_and_failures() {
+    let mut p = project();
+    assert_eq!(p.cache_get("k1").unwrap(), None);
+    p.cache_put("k1", "sha", "1.0", "int main(){}", None)
+        .unwrap();
+    p.cache_put("k2", "sha", "1.0", "", Some("boom")).unwrap();
+    assert_eq!(
+        p.cache_get("k1").unwrap(),
+        Some(("int main(){}".to_string(), None))
+    );
+    assert_eq!(
+        p.cache_get("k2").unwrap(),
+        Some((String::new(), Some("boom".to_string())))
+    );
+}
+
+#[test]
+fn a_new_tool_version_purges_stale_cache_rows() {
+    let mut p = project();
+    p.cache_put("old", "sha", "1.0", "a", None).unwrap();
+    p.cache_put("new", "sha", "2.0", "b", None).unwrap();
+    assert_eq!(p.cache_get("old").unwrap(), None);
+    assert!(p.cache_get("new").unwrap().is_some());
+}
+
+#[test]
+fn cache_clear_reports_the_rows_removed() {
+    let mut p = project();
+    p.cache_put("a", "sha", "1.0", "x", None).unwrap();
+    p.cache_put("b", "sha", "1.0", "y", None).unwrap();
+    assert_eq!(p.cache_clear().unwrap(), 2);
+    assert_eq!(p.cache_get("a").unwrap(), None);
+}

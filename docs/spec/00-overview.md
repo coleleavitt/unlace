@@ -2747,6 +2747,27 @@ definition that does not parse fails the declaration. `map prototype`
 `__noreturn` on the function itself (not on a callback parameter) applies
 `noreturn` to the target.
 
+(unlace) **An IDA location is placed where the engine can hold it.** A
+location other than one register keeps IDA's spelling (`@<edx:eax>`) through
+the rewrite and is dropped from a `typedef` like a register; `callproto.rs
+(storage_address)` hands it to `idaproto.rs (location)`, which places it
+against the target following libida's `print_argloc` syntax: `^off[.width]`
+is the stack argument `off` bytes above the stack pointer at the call (the
+cspec's `<returnaddress>` size above the entry stack pointer when the return
+address is on the stack, else the entry stack pointer); `reg^off.width` is
+that many bytes above the register's least significant byte; `hi:lo` and a
+scattered `off:piece,...` whose pieces tile the value are a join
+(`AddrSpaceManager::find_add_join`), most significant piece first, register
+and stack pieces alike. A register is found as written, in upper or in lower
+case (`idaproto.rs (find_register)`), and a bare register name in `callproto`
+storage the target lacks is an error rather than a register-space offset. A
+location whose width is not the type's, a gap or overlap, a register-relative
+`[reg+off]` and a fixed address are rejected with the reason. IDA's shifted
+pointer `X *__shifted(T, delta)` becomes the name `idaproto.rs (shift)` gives
+it, which `(prepare)` defines as a formal relative pointer
+(`TypeFactory::get_type_pointer_rel_full`, parent `T`, offset `delta`), so its
+accesses resolve through `T` and print as `ADJ(p)->field`.
+
 (unlace) **`<func>` is a name first and an ENTRY ADDRESS second.** Both surfaces
 resolve the operand through
 `crates/unlace-console/src/assertions.rs (resolve_proto_target)`. An

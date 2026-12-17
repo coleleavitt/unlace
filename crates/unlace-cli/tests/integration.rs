@@ -1076,6 +1076,8 @@ mod typelib;
 mod calleeargsmsvc_cli;
 #[path = "ida_prototype_dialect.rs"]
 mod ida_prototype_dialect;
+#[path = "ida_usercall_locations.rs"]
+mod ida_usercall_locations;
 #[path = "idb_export_sqlite_cli.rs"]
 mod idb_export_sqlite_cli;
 #[path = "importcache_cli.rs"]

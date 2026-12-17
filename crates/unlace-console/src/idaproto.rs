@@ -8,12 +8,16 @@
 //! `__noreturn`, C++ references and qualified names (`std::string *this`), and
 //! `()` for a function that takes nothing. [`rewrite`] turns that into the C the
 //! declaration grammar reads, keeping a convention only when the target's
-//! compiler spec registers it, moving register locations into the `@REG`
-//! storage the call-site prototype syntax places, and reporting `__noreturn`.
-//! [`intern_types`] defines the IDA types C has no spelling for (`__int128`,
-//! `_OWORD`, the `__m128` vector types).
+//! compiler spec registers it, moving `__usercall` locations into the `@`
+//! storage the call-site prototype syntax places ([`location`] reads the ones
+//! that are not one register), naming each `__shifted` pointer for [`prepare`]
+//! to define as a relative pointer, and reporting `__noreturn`. [`prepare`]
+//! defines the IDA types C has no spelling for (`__int128`, `_OWORD`, the
+//! `__m128` vector types).
 
 use std::rc::Rc;
+use unlace_base::address::Address;
+use unlace_base::space::{AddrSpace, VarnodeStorage};
 use unlace_base::types::int4;
 
 use unlace_decomp::dtype::{DatatypeKind, TypeFactory, type_metatype};
@@ -32,6 +36,23 @@ pub(crate) struct Rewritten {
     /// (`Foo` of `Foo::bar`): the names a record of unknown members may stand
     /// for when nothing defines them.
     pub(crate) classes: Vec<String>,
+    /// The shifted pointers the declaration spells, each replaced in `text` by
+    /// the name [`prepare`] defines it under.
+    pub(crate) shifted: Vec<Shifted>,
+}
+
+/// IDA's shifted pointer `X *__shifted(T, delta)`: a pointer to the `X` that
+/// sits `delta` bytes into a `T`, which is the engine's relative pointer
+/// (`TypePointerRel`, printed through `ADJ(p)`).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Shifted {
+    /// The identifier the declaration names the pointer type by.
+    pub(crate) name: String,
+    /// `X`, in the grammar's C.
+    pub(crate) pointee: String,
+    /// `T`, in the grammar's C.
+    pub(crate) parent: String,
+    pub(crate) delta: i64,
 }
 
 /// Calling conventions IDA prints. One the compiler spec registers stays; the
@@ -89,7 +110,7 @@ const DROPPED: &[&str] = &[
 ];
 
 /// Marks followed by one parenthesized group, dropped with it.
-const DROPPED_CALLS: &[&str] = &["__attribute__", "__declspec", "__shifted", "__alignof"];
+const DROPPED_CALLS: &[&str] = &["__attribute__", "__declspec", "__alignof"];
 
 /// IDA's integer and register-sized names spelled in C.
 fn spelled(word: &str) -> Option<&'static str> {
@@ -141,7 +162,9 @@ const DEFINED: &[(&str, int4, Option<bool>)] = &[
 /// pointed to (`std__string *this`), a record of unknown members. Any other
 /// unknown name stays an error. A `struct`, `union` or `enum` tag on a name
 /// the factory holds as a typedef (`union pthread_attr_t`) is dropped. A
-/// nested record definition that does not parse fails the declaration.
+/// nested record definition that does not parse fails the declaration, as does
+/// a shifted pointer whose types are unknown; each other is defined under its
+/// name.
 pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> Result<String, String> {
     let text = ida.text.as_str();
     let types = prog.arch().types();
@@ -149,6 +172,9 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> Result<String, 
     let typed = type_words(text);
     crate::typelib::intern_named(prog, &typed);
     intern_aliases(prog, &typed);
+    for shifted in &ida.shifted {
+        define_shifted(prog, shifted)?;
+    }
     for name in pointed_names(text) {
         if ida.classes.contains(&name) && !matches!(types.find_by_name(&name), Ok(Some(_))) {
             let _ = types.unlace_declare_record(&name, false);
@@ -172,16 +198,61 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> Result<String, 
     Ok(untag(types, &outer))
 }
 
-/// `text` without the `@REG` storage [`rewrite`] placed: a type carries no
-/// register locations, so a `__usercall` typedef names the type without them.
+/// Define `shifted` as a named relative pointer, once.
+fn define_shifted(prog: &ConsoleProgram, shifted: &Shifted) -> Result<(), String> {
+    let types = prog.arch().types();
+    if matches!(types.find_by_name(&shifted.name), Ok(Some(_))) {
+        return Ok(());
+    }
+    let (addr_size, word_size) = prog.arch().data_org();
+    let org = crate::grammar::DataOrg {
+        addr_size,
+        word_size,
+    };
+    let read = |text: &str| {
+        intern_ida_bases(types, text);
+        let typed = type_words(text);
+        crate::typelib::intern_named(prog, &typed);
+        intern_aliases(prog, &typed);
+        crate::grammar::parse_type(&untag(types, text), types, org)
+            .map(|(t, _)| t)
+            .map_err(|e| format!("__shifted({}, {}): {e}", shifted.parent, shifted.delta))
+    };
+    let pointee = read(&shifted.pointee)?;
+    let parent = read(&shifted.parent)?;
+    let delta = int4::try_from(shifted.delta)
+        .map_err(|_| format!("__shifted delta {} is out of range", shifted.delta))?;
+    types
+        .get_type_pointer_rel_full(
+            addr_size,
+            parent,
+            pointee,
+            word_size as int4,
+            delta,
+            &shifted.name,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("__shifted({}, {}): {e}", shifted.parent, shifted.delta))
+}
+
+/// `text` without the `@REG` and `@<...>` storage [`rewrite`] placed: a type
+/// carries no register locations, so a `__usercall` typedef names the type
+/// without them.
 pub(crate) fn without_storage(text: &str) -> String {
     let toks = lex(text);
-    if !toks.iter().any(|t| punct(Some(t), "@")) {
+    if !toks
+        .iter()
+        .any(|t| punct(Some(t), "@") || matches!(t, Tok::At(_)))
+    {
         return text.to_string();
     }
     let mut out = Vec::with_capacity(toks.len());
     let mut i = 0;
     while i < toks.len() {
+        if matches!(toks.get(i), Some(Tok::At(_))) {
+            i += 1;
+            continue;
+        }
         if punct(toks.get(i), "@") {
             i += 1 + usize::from(is_word(toks.get(i + 1)));
             continue;
@@ -682,16 +753,201 @@ fn identifier(name: &str) -> String {
 }
 
 /// IDA's `@<...>` location as the storage the grammar's `@` syntax reads: one
-/// register, named as `register` spells it for the target. A register pair or
-/// a scattered location has no single storage spelling.
+/// register, named as `register` spells it for the target, and any other
+/// location in IDA's own spelling, `<...>`, for [`location`] to place.
 fn storage(loc: &str, register: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
-    let loc = loc.trim();
-    if loc.is_empty() || !loc.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return Err(format!(
-            "the IDA location @<{loc}> is not one register; only single-register __usercall locations are read"
+    let loc: String = loc.chars().filter(|c| !c.is_whitespace()).collect();
+    if !loc.is_empty() && loc.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        register(&loc)
+    } else {
+        Ok(format!("<{loc}>"))
+    }
+}
+
+/// The target's register IDA names `name`: IDA spells x86 registers in lower
+/// case where the SLEIGH specs use upper case, and AArch64's in the case the
+/// spec does, so the name is tried as written, then in upper and lower case.
+pub(crate) fn find_register(prog: &ConsoleProgram, name: &str) -> Option<VarnodeStorage> {
+    let translate = prog.arch().translate();
+    [
+        name.to_string(),
+        name.to_ascii_uppercase(),
+        name.to_ascii_lowercase(),
+    ]
+    .iter()
+    .find_map(|n| translate.probe_register_varnode(n.as_bytes()))
+    .map(|r| VarnodeStorage {
+        space: r.space,
+        offset: r.offset,
+        size: r.size,
+    })
+}
+
+/// Where a value of `size` bytes is that IDA places at `@<loc>` (the location
+/// syntax libida's `print_argloc` writes, `loc` without blanks):
+///
+/// - `ecx`, `ecx^1.1`: a register, or the `1` byte `1` byte above its least
+///   significant byte;
+/// - `^8`, `^8.4`: the stack argument `8` bytes above the stack pointer at the
+///   call (above the return address a call pushes), of `4` bytes;
+/// - `edx:eax`, a register pair, most significant first: a join of the two;
+/// - `0:ecx,4:^0.4`, a scattered value: the bytes at each offset of the value
+///   in a register or stack piece, joined when the pieces tile it.
+///
+/// A register-relative location (`[esi+8]`), a fixed address, and a location
+/// whose size is not the type's are errors.
+pub(crate) fn location(prog: &ConsoleProgram, loc: &str, size: int4) -> Result<Address, String> {
+    let unplaced = |why: &str| format!("the IDA location @<{loc}> {why}");
+    let parts: Vec<&str> = loc.split(',').collect();
+    let scattered = parts.len() > 1
+        || loc
+            .split_once(':')
+            .is_some_and(|(off, _)| off.starts_with(|c: char| c.is_ascii_digit()));
+    if loc.starts_with('[') {
+        return Err(unplaced(
+            "is memory a register points at; a parameter is placed in registers or on the stack only",
         ));
     }
-    register(loc)
+    if !scattered && loc.starts_with(|c: char| c == '@' || c.is_ascii_digit()) {
+        return Err(unplaced(
+            "is a fixed memory address; a parameter is placed in registers or on the stack only",
+        ));
+    }
+    let pieces = if scattered {
+        let mut placed = Vec::with_capacity(parts.len());
+        for part in &parts {
+            let (off, text) = part
+                .split_once(':')
+                .ok_or_else(|| unplaced("has a piece without an offset"))?;
+            let off = number(off).ok_or_else(|| unplaced("has a piece without an offset"))?;
+            placed.push((off, piece(prog, text, None).map_err(|e| unplaced(&e))?));
+        }
+        placed.sort_by_key(|(off, _)| *off);
+        let mut next = 0i64;
+        for (off, piece) in &placed {
+            if *off != next {
+                return Err(unplaced("leaves a gap or an overlap between its pieces"));
+            }
+            next += i64::from(piece.size);
+        }
+        let big_endian = prog
+            .arch()
+            .manage()
+            .get_default_data_space()
+            .is_some_and(|s| s.is_big_endian());
+        if !big_endian {
+            placed.reverse();
+        }
+        placed.into_iter().map(|(_, piece)| piece).collect()
+    } else if let Some((hi, lo)) = loc.split_once(':') {
+        vec![
+            piece(prog, hi, None).map_err(|e| unplaced(&e))?,
+            piece(prog, lo, None).map_err(|e| unplaced(&e))?,
+        ]
+    } else {
+        let whole = u32::try_from(size).ok();
+        vec![piece(prog, loc, whole).map_err(|e| unplaced(&e))?]
+    };
+    let total: u32 = pieces.iter().map(|p| p.size).sum();
+    if i64::from(total) != i64::from(size) {
+        return Err(unplaced(&format!(
+            "holds {total} bytes, but the type is {size}"
+        )));
+    }
+    let piece = match pieces.as_slice() {
+        [one] => one.clone(),
+        _ => prog
+            .arch()
+            .manage()
+            .find_add_join(&pieces, 0)
+            .map_err(|e| unplaced(&e.to_string()))?
+            .get_unified()
+            .clone(),
+    };
+    let space = piece
+        .space
+        .ok_or_else(|| unplaced("has no address space"))?;
+    Ok(Address::new(space, piece.offset))
+}
+
+/// One piece of an IDA location: `^off[.width]` on the stack, or
+/// `reg[^off][.width]`, `width` bytes `off` bytes above the register's least
+/// significant byte. A stack piece without a width is `whole` bytes.
+fn piece(prog: &ConsoleProgram, text: &str, whole: Option<u32>) -> Result<VarnodeStorage, String> {
+    let (body, width) = match text.split_once('.') {
+        Some((body, w)) => {
+            let w = number(w)
+                .and_then(|w| u32::try_from(w).ok())
+                .filter(|w| *w > 0)
+                .ok_or_else(|| format!("has a bad width in {text}"))?;
+            (body, Some(w))
+        }
+        None => (text, None),
+    };
+    if let Some(off) = body.strip_prefix('^') {
+        let off = number(off).ok_or_else(|| format!("has a bad stack offset in {text}"))?;
+        let size = width
+            .or(whole)
+            .ok_or_else(|| format!("does not say how many bytes {text} holds"))?;
+        let (stack, base) = stack_arguments(prog)
+            .ok_or("is on the stack, which this target does not pass arguments on")?;
+        return Ok(VarnodeStorage {
+            space: Some(stack),
+            offset: base.wrapping_add(off as u64),
+            size,
+        });
+    }
+    let (name, off) = match body.split_once('^') {
+        Some((name, off)) => (
+            name,
+            number(off)
+                .and_then(|o| u32::try_from(o).ok())
+                .ok_or_else(|| format!("has a bad register offset in {text}"))?,
+        ),
+        None => (body, 0),
+    };
+    let mut reg = find_register(prog, name)
+        .ok_or_else(|| format!("names {name}, which is not a register here"))?;
+    let size = width.unwrap_or(reg.size.saturating_sub(off));
+    if size == 0 || off + size > reg.size {
+        return Err(format!("does not fit {text} inside {name}"));
+    }
+    reg.offset += u64::from(if reg.space.as_ref().is_some_and(|s| s.is_big_endian()) {
+        reg.size - off - size
+    } else {
+        off
+    });
+    reg.size = size;
+    Ok(reg)
+}
+/// A non-negative number in decimal, `0x` hex or IDA's `h`-suffixed hex.
+fn number(text: &str) -> Option<i64> {
+    let n = if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        i64::from_str_radix(hex, 16).ok()?
+    } else if let Some(hex) = text.strip_suffix('h').or_else(|| text.strip_suffix('H')) {
+        i64::from_str_radix(hex, 16).ok()?
+    } else {
+        text.parse().ok()?
+    };
+    (n >= 0).then_some(n)
+}
+
+/// The stack space and the offset in it of IDA's `^0`: the stack pointer at
+/// the call, which is the entry stack pointer plus the return address a call
+/// pushes onto the stack (none where it goes to a register).
+fn stack_arguments(prog: &ConsoleProgram) -> Option<(Rc<AddrSpace>, u64)> {
+    let arch = prog.arch();
+    let stack = arch.manage().get_stack_space()?;
+    if !stack.stack_grows_negative() {
+        return None;
+    }
+    let base = match arch.default_return_addr() {
+        Some(ret) if ret.space.as_ref().is_some_and(|s| Rc::ptr_eq(s, stack)) => {
+            ret.offset.wrapping_add(u64::from(ret.size))
+        }
+        _ => 0,
+    };
+    Some((Rc::clone(stack), base))
 }
 
 /// IDA's register name in upper case, the spelling x86's SLEIGH uses.
@@ -747,6 +1003,7 @@ fn rewrite_with(
     let toks = fold_names(lex(decl), &mut classes);
     let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
     let mut noreturn = false;
+    let mut shifted = Vec::new();
     // Parentheses open around the current token: a `__noreturn` inside one
     // marks a declarator nested in the declaration (a callback parameter).
     let mut depth = 0usize;
@@ -759,6 +1016,12 @@ fn rewrite_with(
             Tok::Word(w) if w == "__noreturn" || w == "_Noreturn" => noreturn |= depth == 0,
             Tok::Word(w) if w == "__spoils" && punct(toks.get(i + 1), "<") => {
                 i = close_of(&toks, i + 1, "<", ">");
+                continue;
+            }
+            Tok::Word(w) if w == "__shifted" && punct(toks.get(i + 1), "(") => {
+                let end = close_of(&toks, i + 1, "(", ")");
+                shift(&mut out, &toks[i + 2..end.saturating_sub(1)], &mut shifted)?;
+                i = end;
                 continue;
             }
             Tok::Word(w) if DROPPED_CALLS.contains(&w.as_str()) && punct(toks.get(i + 1), "(") => {
@@ -844,7 +1107,73 @@ fn rewrite_with(
         text,
         noreturn,
         classes,
+        shifted,
     })
+}
+
+/// Replace the `X *` before `__shifted(args)` in `out` with the name of the
+/// relative pointer it spells. `X` runs back to the start of the declaration
+/// or parameter (`(`, `,`, `;`, a brace, `typedef`).
+fn shift(out: &mut Vec<Tok>, args: &[Tok], shifted: &mut Vec<Shifted>) -> Result<(), String> {
+    let comma = args
+        .iter()
+        .rposition(|t| punct(Some(t), ","))
+        .ok_or("__shifted needs a parent type and a delta: __shifted(T, delta)")?;
+    let parent: Vec<Tok> = args[..comma]
+        .iter()
+        .flat_map(|t| match t {
+            Tok::Word(w) => match spelled(w) {
+                Some(c) => c.split(' ').map(|p| Tok::Word(p.to_string())).collect(),
+                None if w.contains('$') => vec![Tok::Word(identifier(w))],
+                None => vec![t.clone()],
+            },
+            _ => vec![t.clone()],
+        })
+        .collect();
+    let parent = render(&parent);
+    let negative = punct(args.get(comma + 1), "-");
+    let delta = match &args[comma + 1 + usize::from(negative)..] {
+        [Tok::Word(d)] => number(d),
+        _ => None,
+    }
+    .ok_or_else(|| format!("__shifted({}): the delta is not a number", render(args)))?;
+    let delta = if negative { -delta } else { delta };
+    if !punct(out.last(), "*") {
+        return Err(format!(
+            "__shifted({}) must follow the `*` of the pointer it shifts",
+            render(args)
+        ));
+    }
+    out.pop();
+    let start = out
+        .iter()
+        .rposition(|t| match t {
+            Tok::Punct(p) => matches!(p.as_str(), "(" | "," | ";" | "{" | "}"),
+            Tok::Word(w) => matches!(w.as_str(), "typedef" | "extern" | "static"),
+            Tok::At(_) | Tok::Lit(_) => false,
+        })
+        .map_or(0, |p| p + 1);
+    let pointee = render(&out[start..]);
+    if pointee.is_empty() || parent.is_empty() {
+        return Err(format!("__shifted({}) has no type", render(args)));
+    }
+    out.truncate(start);
+    let offset = if delta < 0 {
+        format!("m{:#x}", -delta)
+    } else {
+        format!("{delta:#x}")
+    };
+    let name = identifier(&format!("{pointee}_shifted_{parent}_{offset}"));
+    out.push(Tok::Word(name.clone()));
+    if !shifted.iter().any(|s: &Shifted| s.name == name) {
+        shifted.push(Shifted {
+            name,
+            pointee,
+            parent,
+            delta,
+        });
+    }
+    Ok(())
 }
 
 fn render(toks: &[Tok]) -> String {
@@ -874,7 +1203,12 @@ fn render(toks: &[Tok]) -> String {
                 }
                 prev_word = false;
             }
-            Tok::At(a) => s.push_str(a),
+            Tok::At(a) => {
+                s.push_str(" @<");
+                s.push_str(a);
+                s.push('>');
+                prev_word = true;
+            }
             Tok::Lit(l) => {
                 s.push_str(l);
                 prev_word = true;

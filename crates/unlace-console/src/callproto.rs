@@ -6,9 +6,10 @@
 //! convention but the default one (under any name the compiler spec gives it),
 //! which the call is laid out under. Each parameter may be followed by
 //! `@<storage>` in the spelling `param` takes (`RDI`, `%RDI`,
-//! `[stack,-0x18,8]`); a `@<storage>` after the parameter list places the
-//! return value. A parameter without one is placed by the default convention
-//! around those that have one.
+//! `[stack,-0x18,8]`), a register name in any case, or IDA's location syntax
+//! in angle brackets (`<edx:eax>`, `<^8>`, `idaproto::location`); a
+//! `@<storage>` after the parameter list places the return value. A parameter
+//! without one is placed by the default convention around those that have one.
 
 use unlace_base::address::Address;
 use unlace_decomp::fspec::{ParameterPieces, PrototypePieces, parameter_pieces_flags};
@@ -74,16 +75,21 @@ pub(crate) fn place_storage(
     storage: Vec<(Place, String)>,
 ) -> Result<(), String> {
     for (place, token) in storage {
-        let token = crate::assertsyntax::normalize_storage(&token);
-        let mut stream = crate::interface::CommandStream::new(&token);
-        let (addr, _) = crate::ifacedecomp::parse_machaddr(prog, &mut stream, false)?;
+        let type_ = match place {
+            Place::Param(slot) => pieces
+                .intypes
+                .get(slot)
+                .cloned()
+                .ok_or_else(|| format!("@{token} follows no parameter"))?,
+            Place::Return => pieces
+                .outtype
+                .clone()
+                .filter(|t| t.get_size() > 0)
+                .ok_or_else(|| format!("@{token} places a void return"))?,
+        };
+        let addr = storage_address(prog, &token, type_.get_size())?;
         match place {
             Place::Param(slot) => {
-                let type_ = pieces
-                    .intypes
-                    .get(slot)
-                    .cloned()
-                    .ok_or_else(|| format!("@{token} follows no parameter"))?;
                 pieces.input_storage.push((
                     slot as i32,
                     ParameterPieces {
@@ -94,11 +100,6 @@ pub(crate) fn place_storage(
                 ));
             }
             Place::Return => {
-                let type_ = pieces
-                    .outtype
-                    .clone()
-                    .filter(|t| t.get_size() > 0)
-                    .ok_or_else(|| format!("@{token} places a void return"))?;
                 pieces.output_storage = Some(ParameterPieces {
                     addr,
                     type_: Some(type_),
@@ -108,6 +109,28 @@ pub(crate) fn place_storage(
         }
     }
     Ok(())
+}
+
+/// The address one `@` storage token names for a value of `size` bytes. A bare
+/// name is a register of the target, found whatever its case; one the target
+/// lacks is an error rather than a register-space offset.
+fn storage_address(prog: &ConsoleProgram, token: &str, size: i32) -> Result<Address, String> {
+    if let Some(loc) = token.strip_prefix('<').and_then(|t| t.strip_suffix('>')) {
+        return crate::idaproto::location(prog, loc, size);
+    }
+    let name = token.strip_prefix('%').unwrap_or(token);
+    if crate::assertsyntax::normalize_storage(name) != name {
+        let reg = crate::idaproto::find_register(prog, name)
+            .ok_or_else(|| format!("@{token}: no register of that name on this target"))?;
+        let space = reg
+            .space
+            .ok_or_else(|| format!("@{token}: no register of that name on this target"))?;
+        return Ok(Address::new(space, reg.offset));
+    }
+    let token = crate::assertsyntax::normalize_storage(token);
+    let mut stream = crate::interface::CommandStream::new(&token);
+    let (addr, _) = crate::ifacedecomp::parse_machaddr(prog, &mut stream, false)?;
+    Ok(addr)
 }
 
 /// Is a call made by the instruction at `callpoint`?
@@ -171,8 +194,12 @@ pub(crate) fn split_storage(decl: &str) -> Result<(String, Vec<(Place, String)>)
             i += 1;
         }
         let start = i;
-        if bytes.get(i) == Some(&b'[') {
-            while i < bytes.len() && bytes[i] != b']' {
+        if let Some(close) = match bytes.get(i) {
+            Some(b'[') => Some(b']'),
+            Some(b'<') => Some(b'>'),
+            _ => None,
+        } {
+            while i < bytes.len() && bytes[i] != close {
                 i += 1;
             }
             i = (i + 1).min(bytes.len());

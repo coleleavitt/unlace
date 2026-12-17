@@ -826,8 +826,13 @@ unlace decompile ./a.out walk \
   --assert 'typedef struct Node { struct Node *next; int val; void (*visit)(struct Node *n); };'
 ```
 
-A record cannot hold itself, or a tag that has no body yet, by value, and a
-record that already has a body cannot be given another.
+A record cannot hold itself, or a tag that has no body yet, by value. A record
+that already has a body, or a name the type library already holds (`struct
+stat`, `socklen_t` from an IDA database's local types), may be stated again with
+the same layout, which changes nothing; a different layout is rejected with the
+first difference (`Cannot redefine a completed record: struct
+_SECURITY_ATTRIBUTES: member 2 (bInheritHandle) type: int8 here, int4 in the
+existing type`). Member names are not compared, and the existing ones stay.
 
 **`<func>` is what the prototype binds to, not the name inside the
 declaration.** The reason to state a signature at all is usually that the

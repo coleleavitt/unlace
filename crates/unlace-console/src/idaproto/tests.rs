@@ -65,7 +65,75 @@ fn usercall_locations_become_storage() {
         read("void __usercall __spoils<rax,rcx> g(int a@<rdi>)"),
         "void g(int a @RDI)"
     );
-    assert!(rewrite("__int64 __usercall f@<edx:eax>(int a)", &[]).is_err());
+}
+
+#[test]
+fn other_usercall_locations_stay_in_ida_spelling() {
+    assert_eq!(
+        read("unsigned __int64 __usercall f@<edx:eax>(__int64 a@<0:ecx, 4:^0.4>, int b@<^8>)"),
+        "unsigned long long f(long long a @<0:ecx,4:^0.4>, int b @<^8>) @<edx:eax>"
+    );
+    let (text, storage) = crate::callproto::split_storage(&read(
+        "__int64 __usercall f@<edx:eax>(__int64 a@<0:ecx, 4:edx>, int b@<ecx^1.1>)",
+    ))
+    .unwrap();
+    assert_eq!(text, "long long f(long long a , int b ) ");
+    assert_eq!(
+        storage,
+        vec![
+            (
+                crate::callproto::Place::Param(0),
+                "<0:ecx,4:edx>".to_string()
+            ),
+            (crate::callproto::Place::Param(1), "<ecx^1.1>".to_string()),
+            (crate::callproto::Place::Return, "<edx:eax>".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn ida_numbers_are_read() {
+    assert_eq!(number("8"), Some(8));
+    assert_eq!(number("0x10"), Some(16));
+    assert_eq!(number("10h"), Some(16));
+    assert_eq!(number("-4"), None);
+    assert_eq!(number("eax"), None);
+}
+
+#[test]
+fn a_shifted_pointer_is_named_for_its_relative_type() {
+    let r = rewrite(
+        "int __fastcall get(_DWORD *__shifted(S,8) p, char *__shifted(S, 0x10) q)",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        r.text,
+        "int get(unsigned_int_shifted_S_0x8 p, char_shifted_S_0x10 q)"
+    );
+    assert_eq!(
+        r.shifted,
+        vec![
+            Shifted {
+                name: "unsigned_int_shifted_S_0x8".into(),
+                pointee: "unsigned int".into(),
+                parent: "S".into(),
+                delta: 8,
+            },
+            Shifted {
+                name: "char_shifted_S_0x10".into(),
+                pointee: "char".into(),
+                parent: "S".into(),
+                delta: 16,
+            },
+        ]
+    );
+    let r = rewrite("typedef struct S *__shifted(S,-4) PS;", &[]).unwrap();
+    assert_eq!(r.text, "typedef struct_S_shifted_S_m0x4 PS;");
+    assert_eq!(r.shifted[0].pointee, "struct S");
+    assert_eq!(r.shifted[0].delta, -4);
+    assert!(rewrite("int f(int __shifted(S,8) p)", &[]).is_err());
+    assert!(rewrite("int f(int *__shifted(S) p)", &[]).is_err());
 }
 
 #[test]
@@ -201,6 +269,13 @@ fn a_type_drops_register_storage() {
     let text = read("typedef int (__usercall *cb_t)@<eax>(int a@<ecx>)");
     assert_eq!(without_storage(&text), "typedef int(*cb_t)(int a)");
     assert_eq!(without_storage("enum E{AT='@'}"), "enum E{AT='@'}");
+    let text = read(
+        "typedef __int64 (__usercall *pair_t)@<edx:eax>(__int64 a@<0:ecx, 4:^0.4>, int b@<^8>)",
+    );
+    assert_eq!(
+        without_storage(&text),
+        "typedef long long(*pair_t)(long long a, int b)"
+    );
 }
 
 #[test]

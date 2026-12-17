@@ -913,10 +913,31 @@ IDA, a Hex-Rays listing or an IDA type library works as it is:
 
 - the convention IDA prints on every function (`__fastcall` on any x86-64
   target, `__cdecl`) where the spec does not declare it, as the default;
-- `__usercall`/`__userpurge` register locations as `@` storage:
-  `int __usercall f@<eax>(int a@<ecx>)` places `a` in ECX and the return in EAX
-  (one register each; a pair such as `@<edx:eax>` is rejected), and
-  `__spoils<...>` is dropped;
+- `__usercall`/`__userpurge` locations as `@` storage, in the syntax IDA
+  prints them (`__spoils<...>` is dropped):
+  - one register, named in IDA's case or the target's (`@<eax>` is EAX,
+    `@<x1>` is AArch64's `x1`): `int __usercall f@<eax>(int a@<ecx>)` places
+    `a` in ECX and the return in EAX;
+  - a register pair, most significant first, as one value joined from both:
+    `unsigned __int64 __usercall f@<edx:eax>(unsigned __int64 x@<edx:eax>)`;
+  - a stack offset, counted from the stack pointer at the call (above the
+    return address an x86 call pushes), with an optional width: `int b@<^4>`
+    is `[stack,0x8,4]` on 32-bit x86, `@<^8.4>` four bytes at `^8`;
+  - bytes inside a register, `reg^off.width`: `char c@<ecx^1.1>` is CH;
+  - a scattered value, each piece at its byte offset in the value, joined
+    when the pieces tile it: `__int64 x@<0:ecx, 4:^0.4>` is the low half in
+    ECX and the high half in the first stack argument.
+
+  A location whose width is not the type's, a piece the target has no
+  register for, a scattered value with a gap or overlap, a register-relative
+  location (`@<[esi+8]>`, memory a register points at) and a fixed address
+  have no storage a parameter can take and are **rejected** with that reason;
+- `X *__shifted(T, delta) p`, IDA's shifted pointer to the `X` that sits
+  `delta` bytes into a `T`, as a relative pointer: its accesses print through
+  its parent (`ADJ(p)->b` for `int *__shifted(S,8) p` reading `p[-1]` in
+  `struct S {int a; int b; int c;}`). The type is named
+  `<X>_shifted_<T>_<delta>` (`int_shifted_S_0x8`, `m0x4` for `-4`), and
+  `T` must be a type the declaration or an earlier `typedef` defines;
 - `__int8` to `__int64`, `_BYTE`/`_WORD`/`_DWORD`/`_QWORD`, `_BOOL1` to
   `_BOOL8` and `_UNKNOWN` as their C types; `__int128`, `_OWORD` and the
   `__m64`/`__m128*`/`__m256*`/`__m512*` vector types as types of their width;
@@ -1177,7 +1198,9 @@ The call is laid out under the default calling convention, so a declaration
 naming any other (`__thiscall` on x86) is **rejected**; a name the compiler
 spec gives the default one (`__cdecl` on x86-64 Windows) is accepted. A
 parameter followed by `@<storage>` is read from that storage instead of the
-place the convention gives it (`int a @R8D`, `char *s @[stack,0x8,8]`), and a
+place the convention gives it (`int a @R8D`, `char *s @[stack,0x8,8]`, or an
+IDA location such as `long long x @<edx:eax>`; a register name is found in any
+case, and one the target lacks is rejected), and a
 `@<storage>` after the parameter list places the return value; the parameters
 without one are placed by the convention around those that have one. An address where the function
 makes no call is **rejected** with `No call is made at this address`, and of

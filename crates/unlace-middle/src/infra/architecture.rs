@@ -3887,6 +3887,12 @@ impl Architecture {
         self.defaultfp.as_ref()
     }
 
+    /// Where a call leaves its return address (the cspec's `<returnaddress>`,
+    /// C++ `glb->defaultReturnAddr`), when the spec says.
+    pub fn default_return_addr(&self) -> Option<&unlace_num::pcoderaw::VarnodeData> {
+        self.default_return_addr.as_ref()
+    }
+
     /// The current-evaluation model (C++ `glb->evalfp_current`), falling back
     /// to `defaultfp` when unset (C++ `evalfp_current==0 ? defaultfp : …`).
     pub fn eval_fp_current(&self) -> Option<&Rc<ProtoModel>> {

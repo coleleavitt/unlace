@@ -2730,7 +2730,11 @@ the C library types of the type library the image matched
 (`typelib.rs (intern_named)`, the libraries `typelib::seed` reads for the
 imports, recorded per program as a `typelib::Choice`), the glibc and kernel
 integer typedefs IDA's Linux libraries spell, and a record of unknown members
-for a folded C++ class that is only pointed to. `map prototype`
+for a folded C++ class that is only pointed to. Only words in a type's position
+are looked up (`idaproto.rs (type_words)`), never a declared member,
+parameter or enumerator name or the tag a definition declares. A record
+defined inside another is defined first as its own record
+(`idaproto.rs (hoist)`), since the grammar reads no nested definition. `map prototype`
 (`ifacedecomp.rs (bind_prototype)`) parses through the same
 `assertions.rs (parse_prototype)` as the in-process surface, and a declared
 `__noreturn` applies `noreturn` to the target.

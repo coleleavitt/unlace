@@ -419,6 +419,12 @@ impl<'l, 'a> Reader<'l, 'a> {
     }
 
     fn typedef(&mut self, name: &'a str, text: &'a str, depth: usize) -> bool {
+        // A forward declaration (`T sqlite3 * struct sqlite3`): the record itself, members unknown.
+        for (tag, union) in [("struct ", false), ("union ", true)] {
+            if text.strip_prefix(tag).map(str::trim) == Some(name) {
+                return self.held(name) || self.opaque(name, union);
+            }
+        }
         self.asked.insert(name, false);
         if !self.ready(text, None, depth + 1) {
             return false;

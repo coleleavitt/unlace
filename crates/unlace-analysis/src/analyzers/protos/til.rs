@@ -1054,8 +1054,17 @@ impl<'t> Renderer<'t> {
                     (None, Some(i)) => self.til.types[i].name.clone(),
                     (None, None) => return None,
                 };
-                let name = c_name(&raw)?;
                 let named = idx.map(|i| self.named(i));
+                // A C type the compiler defines, under whatever a library says of it.
+                if r.kind.is_none() {
+                    match raw.as_str() {
+                        "wchar_t" => return Some("wchar_t".into()),
+                        "char16_t" => return Some("unsigned short".into()),
+                        "char32_t" => return Some("unsigned int".into()),
+                        _ => {}
+                    }
+                }
+                let name = c_name(&raw)?;
                 match (&r.kind, named) {
                     (_, Some(Named::Struct)) | (Some(RefKind::Struct), None) => {
                         format!("struct {name}")
@@ -1365,7 +1374,17 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
             Kind::Func(_) => {
                 seen.insert(name);
             }
-            Kind::Ref(rf) if rf.name.as_deref() == Some(e.name.as_str()) => {
+            // A forward declaration (`struct sqlite3;`, a reference to itself or to
+            // no name): a record of unknown members, which a pointer to it still names.
+            Kind::Ref(rf) if forward_declaration(rf, &e.name) => {
+                let tag = if matches!(rf.kind, Some(RefKind::Union)) {
+                    "union"
+                } else {
+                    "struct"
+                };
+                if rf.kind != Some(RefKind::Enum) {
+                    lines.push(format!("T {name} *\t{tag} {name}"));
+                }
                 seen.insert(name);
             }
             _ => {
@@ -1508,7 +1527,11 @@ pub fn c_declarations(til: &Til, ptr_size: u8) -> Vec<(u64, String, String)> {
                 }
                 format!("{keyword} {name} {{ {members}}};")
             }
-            Kind::Ref(rf) if rf.name.as_deref() == Some(e.name.as_str()) => continue,
+            Kind::Ref(rf) if forward_declaration(rf, &e.name) => match rf.kind {
+                Some(RefKind::Union) => format!("union {name};"),
+                Some(RefKind::Enum) => continue,
+                _ => format!("struct {name};"),
+            },
             _ => match r.declare(ty, &name, &name, "type", 0) {
                 Some(text) => format!("typedef {text};"),
                 None => continue,
@@ -1519,6 +1542,13 @@ pub fn c_declarations(til: &Til, ptr_size: u8) -> Vec<(u64, String, String)> {
         }
     }
     out
+}
+
+/// A library entry that only declares its own record: a reference to its own name,
+/// or a tagged reference to no name at all.
+fn forward_declaration(rf: &Ref, name: &str) -> bool {
+    rf.name.as_deref() == Some(name)
+        || (rf.name.is_none() && rf.ordinal.is_none() && rf.kind.is_some())
 }
 
 /// The first line of every type-library text (`typelib 1`).

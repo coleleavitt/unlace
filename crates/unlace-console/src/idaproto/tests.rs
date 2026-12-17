@@ -146,3 +146,50 @@ fn on_32_bit_x86_a_convention_the_spec_lacks_is_left_for_the_grammar() {
         "int f(int a @ECX) @EAX"
     );
 }
+
+#[test]
+fn declared_names_are_not_type_words() {
+    assert_eq!(
+        type_words("struct S {DWORD Version;BYTE Reserved[3];unsigned int f : 3;}"),
+        "DWORD BYTE"
+    );
+    assert_eq!(type_words("int f(HANDLE Event, size_t)"), "f HANDLE size_t");
+    assert_eq!(type_words("struct S1 {int a;struct T *t;}"), "struct T");
+}
+
+#[test]
+fn enum_formats_and_anonymous_names_are_read() {
+    assert_eq!(read("enum __dec E {A = 8}"), "enum E{A=8}");
+    assert_eq!(
+        read("typedef struct $A5A2C297 *LPNT_CONSOLE_PROPS"),
+        "typedef struct _A5A2C297 *LPNT_CONSOLE_PROPS"
+    );
+}
+
+#[test]
+fn nested_records_are_defined_first() {
+    let (outer, defs) = hoist(
+        "union U {DWORD Flags;struct {unsigned int a : 1;unsigned int b : 31;};struct S2 {int c;} named;}",
+    );
+    assert_eq!(
+        defs,
+        vec![
+            "struct U__1{unsigned int a:1;unsigned int b:31;};".to_string(),
+            "struct S2{int c;};".to_string(),
+        ]
+    );
+    assert_eq!(
+        outer,
+        "union U{DWORD Flags;struct U__1 anon1;struct S2 named;}"
+    );
+    let (outer, defs) = hoist("struct P {union {int x;struct {int y;};};}");
+    assert_eq!(
+        defs,
+        vec![
+            "struct P__1__2{int y;};".to_string(),
+            "union P__1{int x;struct P__1__2 anon2;};".to_string(),
+        ]
+    );
+    assert_eq!(outer, "struct P{union P__1 anon1;}");
+    assert_eq!(hoist("struct Q {int a;}").1, Vec::<String>::new());
+}

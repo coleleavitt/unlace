@@ -75,6 +75,14 @@ const DROPPED: &[&str] = &[
     "__inline",
     "__extension__",
     "__fastfail",
+    // Display formats IDA writes on an enum (`enum __dec E {...}`).
+    "__dec",
+    "__hex",
+    "__oct",
+    "__bin",
+    "__char",
+    "__segm",
+    "__bitmask",
 ];
 
 /// Marks followed by one parenthesized group, dropped with it.
@@ -134,14 +142,103 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> String {
     let text = ida.text.as_str();
     let types = prog.arch().types();
     intern_ida_bases(types, text);
-    crate::typelib::intern_named(prog, text);
-    intern_aliases(prog, text);
+    let typed = type_words(text);
+    crate::typelib::intern_named(prog, &typed);
+    intern_aliases(prog, &typed);
     for name in pointed_names(text) {
         if ida.classes.contains(&name) && !matches!(types.find_by_name(&name), Ok(Some(_))) {
             let _ = types.unlace_declare_record(&name, false);
         }
     }
-    untag(types, text)
+    let (outer, nested) = hoist(text);
+    if !nested.is_empty() {
+        let (addr_size, word_size) = prog.arch().data_org();
+        let org = crate::grammar::DataOrg {
+            addr_size,
+            word_size,
+        };
+        let models = crate::assertions::model_names(prog);
+        for def in &nested {
+            let def = untag(types, def);
+            let _ = crate::grammar::parse_c(&def, types, org, &models, |_, _| Ok(()));
+        }
+    }
+    untag(types, &outer)
+}
+
+/// A record definition with the records defined inside it (IDA's unions of
+/// anonymous bitfield structs, `struct {...} u;` members) moved out, which the
+/// grammar cannot read in place: each nested body becomes its own definition,
+/// named by its tag or `<parent>__<n>`, returned innermost first, and the member
+/// names it by that tag; an anonymous member is named `anon<n>`.
+pub(crate) fn hoist(text: &str) -> (String, Vec<String>) {
+    let toks = lex(text);
+    let Some(open) = toks.iter().position(|t| punct(Some(t), "{")) else {
+        return (text.to_string(), Vec::new());
+    };
+    let parent = match open.checked_sub(1).and_then(|i| toks.get(i)) {
+        Some(Tok::Word(w)) if !matches!(w.as_str(), "struct" | "union") => w.clone(),
+        _ => "anon".to_string(),
+    };
+    let close = close_of(&toks, open, "{", "}");
+    let mut defs = Vec::new();
+    let mut count = 0usize;
+    let body = hoist_body(
+        &toks[open + 1..close.saturating_sub(1)],
+        &parent,
+        &mut count,
+        &mut defs,
+    );
+    if defs.is_empty() {
+        return (text.to_string(), Vec::new());
+    }
+    let mut out: Vec<Tok> = toks[..=open].to_vec();
+    out.extend(body);
+    out.extend(toks[close.saturating_sub(1)..].iter().cloned());
+    (render(&out), defs)
+}
+
+fn hoist_body(body: &[Tok], parent: &str, count: &mut usize, defs: &mut Vec<String>) -> Vec<Tok> {
+    let mut out = Vec::with_capacity(body.len());
+    let mut i = 0;
+    while i < body.len() {
+        let kind = match body.get(i) {
+            Some(Tok::Word(w)) if w == "struct" || w == "union" => w.clone(),
+            _ => {
+                out.push(body[i].clone());
+                i += 1;
+                continue;
+            }
+        };
+        let (tag, open) = match (body.get(i + 1), body.get(i + 2)) {
+            (Some(Tok::Word(t)), Some(b)) if punct(Some(b), "{") => (Some(t.clone()), i + 2),
+            (Some(b), _) if punct(Some(b), "{") => (None, i + 1),
+            _ => {
+                out.push(body[i].clone());
+                i += 1;
+                continue;
+            }
+        };
+        *count += 1;
+        let n = *count;
+        let tag = tag.unwrap_or_else(|| format!("{parent}__{n}"));
+        let close = close_of(body, open, "{", "}");
+        let inner = hoist_body(&body[open + 1..close.saturating_sub(1)], &tag, count, defs);
+        let mut def = vec![
+            Tok::Word(kind.clone()),
+            Tok::Word(tag.clone()),
+            Tok::Punct("{".into()),
+        ];
+        def.extend(inner);
+        def.extend([Tok::Punct("}".into()), Tok::Punct(";".into())]);
+        defs.push(render(&def));
+        out.extend([Tok::Word(kind), Tok::Word(tag)]);
+        i = close;
+        if punct(body.get(i), ";") {
+            out.push(Tok::Word(format!("anon{n}")));
+        }
+    }
+    out
 }
 
 /// Integer and pointer typedefs of glibc and the Linux kernel headers that
@@ -151,6 +248,8 @@ const ALIASES: &[(&str, &str)] = &[
     ("__off_t", "typedef long __off_t;"),
     ("__off64_t", "typedef long long __off64_t;"),
     ("__loff_t", "typedef long long __loff_t;"),
+    ("loff_t", "typedef long long loff_t;"),
+    ("old_sigset_t", "typedef unsigned long old_sigset_t;"),
     ("__pid_t", "typedef int __pid_t;"),
     ("__uid_t", "typedef unsigned int __uid_t;"),
     ("__gid_t", "typedef unsigned int __gid_t;"),
@@ -248,6 +347,9 @@ fn untag(types: &dyn TypeFactory, text: &str) -> String {
         let Some(Tok::Word(name)) = toks.get(i + 1) else {
             return false;
         };
+        if punct(toks.get(i + 2), "{") {
+            return false;
+        }
         match types.find_by_name(name) {
             Ok(Some(t)) => t.get_typedef().is_some() || (tag != "enum" && t.get_metatype() != want),
             _ => false,
@@ -544,6 +646,8 @@ fn rewrite_with(decl: &str, models: &[String], strict: bool) -> Result<Rewritten
             }
             Tok::Word(w) => match spelled(w) {
                 Some(c) => out.extend(c.split(' ').map(|p| Tok::Word(p.to_string()))),
+                // IDA's name for an anonymous type (`$8CE80F6F...`).
+                None if w.contains('$') => out.push(Tok::Word(identifier(w))),
                 None => out.push(t.clone()),
             },
             Tok::Punct(p) if p == "&" || p == "&&" => out.push(Tok::Punct("*".into())),
@@ -621,6 +725,56 @@ fn render(toks: &[Tok]) -> String {
         }
     }
     s
+}
+
+/// The words of `text` that may name a type, with the `struct`/`union` tags
+/// before them: a word after a type and before `;`, `,`, `)`, `[`, `:` or `}`,
+/// or before `=`, is the name a member, parameter or enumerator declares, and
+/// looking it up as a type would turn a member called `Version` into the
+/// library's type `Version`; the tag a definition declares (`struct S {`) is
+/// this declaration's own.
+pub(crate) fn type_words(text: &str) -> String {
+    let toks = lex(text);
+    let mut out = Vec::new();
+    for (i, t) in toks.iter().enumerate() {
+        let Tok::Word(w) = t else { continue };
+        if w.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let after_type = i
+            .checked_sub(1)
+            .and_then(|p| toks.get(p))
+            .is_some_and(|p| matches!(p, Tok::Word(_)) || punct(Some(p), "*"));
+        let defined = punct(toks.get(i + 1), "{")
+            && matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Word(t)) if matches!(t.as_str(), "struct" | "union" | "enum"));
+        let declared = match toks.get(i + 1) {
+            _ if defined => true,
+            Some(Tok::Punct(p)) if p == "=" => true,
+            Some(Tok::Punct(p)) => {
+                after_type && matches!(p.as_str(), ";" | "," | ")" | "[" | ":" | "}")
+            }
+            _ => false,
+        };
+        let tag = matches!(w.as_str(), "struct" | "union" | "enum");
+        if defined && matches!(out.last(), Some(t) if matches!(*t, "struct" | "union" | "enum")) {
+            out.pop();
+        } else if tag || (!declared && !C_WORDS.contains(&w.as_str())) {
+            out.push(w.as_str());
+        }
+    }
+    // A tag with no name after it would make the reader take the next word as one.
+    let mut words: Vec<&str> = Vec::with_capacity(out.len());
+    for (i, w) in out.iter().enumerate() {
+        let tag = matches!(*w, "struct" | "union" | "enum");
+        if !tag
+            || out
+                .get(i + 1)
+                .is_some_and(|n| !matches!(*n, "struct" | "union" | "enum"))
+        {
+            words.push(w);
+        }
+    }
+    words.join(" ")
 }
 
 /// C words that are never a type name the factory could be missing.

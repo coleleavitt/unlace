@@ -935,7 +935,14 @@ IDA, a Hex-Rays listing or an IDA type library works as it is:
   IDA's own `.til` files from `UNLACE_TIL_DIR`), and the glibc and kernel
   integer names IDA's Linux libraries use (`__pid_t`, `__off_t`, `u64`,
   `umode_t`); a `struct`/`union` tag on a name the library holds as another
-  kind (`union pthread_attr_t`) is dropped.
+  kind (`union pthread_attr_t`) is dropped. Only words in a type's position are
+  looked up, so a member or parameter named like a library type (`Version`)
+  stays a name;
+- a record defined inside another (`union {DWORD Flags; struct {...};}`, IDA's
+  anonymous bit-field structs) is defined first as its own record, named by its
+  tag or `<parent>__<n>`, and an anonymous member is named `anon<n>`;
+  `enum __dec`/`__hex`/`__bitmask` display formats are dropped, and IDA's
+  anonymous type names (`$8CE80F6F...`) become identifiers.
 
 ```bash
 unlace decompile ./fauxware authenticate \
@@ -948,8 +955,12 @@ unlace decompile ./fauxware authenticate \
 ```
 
 On IDA 9.5's own type libraries, 348 of 348 sampled Linux x86-64 prototypes,
-and 196 of 200 Windows x64 ones with `UNLACE_TIL_DIR` set, parse this way; of
-18,919 Hex-Rays function headers, 99% do.
+and 200 of 200 Windows x64 ones with `UNLACE_TIL_DIR` set, parse this way; of
+18,919 Hex-Rays function headers, 99% do. Of sampled Windows SDK type
+definitions, every typedef and enum, 59 of 60 structs, 54 of 60 unions and 55
+of 60 function types do. Reading a `.til`, a forward declaration (`struct
+sqlite3;`) becomes a record of unknown members and a `wchar_t` typedef keeps
+its type, so a prototype pointing to either parses.
 
 Widths come from the target's own compiler spec, so `long` is eight bytes on LP64
 and four on LLP64. Ghidra's sized spellings (`int4`, `uint8`, `float8`,

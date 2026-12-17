@@ -2740,7 +2740,8 @@ never a declared member, parameter, enumerator or typedef name or the tag a
 definition declares. Character and string literals pass through unchanged. A
 record defined inside another is defined first as its own record
 (`idaproto.rs (hoist)`), since the grammar reads no nested definition; a tag it
-makes up skips any the declaration spells. `map prototype`
+makes up skips any the declaration spells or the program has, and a nested
+definition that does not parse fails the declaration. `map prototype`
 (`ifacedecomp.rs (bind_prototype)`) parses through the same
 `assertions.rs (parse_prototype)` as the in-process surface, and a declared
 `__noreturn` on the function itself (not on a callback parameter) applies

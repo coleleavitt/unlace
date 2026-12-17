@@ -1056,24 +1056,27 @@ impl<'t> Renderer<'t> {
                 };
                 let named = idx.map(|i| self.named(i));
                 // A C type the compiler defines, under whatever a library says of it.
-                if r.kind.is_none() {
-                    match raw.as_str() {
-                        "wchar_t" => return Some("wchar_t".into()),
-                        "char16_t" => return Some("unsigned short".into()),
-                        "char32_t" => return Some("unsigned int".into()),
-                        _ => {}
-                    }
+                let builtin = match raw.as_str() {
+                    "wchar_t" => Some("wchar_t"),
+                    "char16_t" => Some("unsigned short"),
+                    "char32_t" => Some("unsigned int"),
+                    _ => None,
                 }
-                let name = c_name(&raw)?;
-                match (&r.kind, named) {
-                    (_, Some(Named::Struct)) | (Some(RefKind::Struct), None) => {
-                        format!("struct {name}")
+                .filter(|_| r.kind.is_none());
+                if let Some(builtin) = builtin {
+                    builtin.into()
+                } else {
+                    let name = c_name(&raw)?;
+                    match (&r.kind, named) {
+                        (_, Some(Named::Struct)) | (Some(RefKind::Struct), None) => {
+                            format!("struct {name}")
+                        }
+                        (_, Some(Named::Union)) | (Some(RefKind::Union), None) => {
+                            format!("union {name}")
+                        }
+                        (_, Some(Named::Enum | Named::Typedef)) => name,
+                        _ => return None,
                     }
-                    (_, Some(Named::Union)) | (Some(RefKind::Union), None) => {
-                        format!("union {name}")
-                    }
-                    (_, Some(Named::Enum | Named::Typedef)) => name,
-                    _ => return None,
                 }
             }
             Kind::Struct(udt) | Kind::Union(udt) => {

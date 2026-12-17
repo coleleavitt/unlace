@@ -75,6 +75,18 @@ fn aarch64_usercall_locations_keep_the_targets_spelling() {
 }
 
 #[test]
+fn a_nested_definition_that_does_not_parse_fails_the_declaration() {
+    let (_, stderr, _) = run_unlace(&[
+        "decompile",
+        &fixture("fauxware"),
+        "authenticate",
+        "--assert",
+        "typedef struct S9 { struct { NoSuchType x; } *child; };",
+    ]);
+    assert!(stderr.contains("rejected"), "{stderr}");
+}
+
+#[test]
 fn a_class_only_declared_is_not_passed_by_value() {
     let (_, stderr, _) = run_unlace(&[
         "decompile",

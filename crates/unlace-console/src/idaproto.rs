@@ -140,8 +140,9 @@ const DEFINED: &[(&str, int4, Option<bool>)] = &[
 /// (`__pid_t`, `u64`), and, for a C++ class nothing defines that is only
 /// pointed to (`std__string *this`), a record of unknown members. Any other
 /// unknown name stays an error. A `struct`, `union` or `enum` tag on a name
-/// the factory holds as a typedef (`union pthread_attr_t`) is dropped.
-pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> String {
+/// the factory holds as a typedef (`union pthread_attr_t`) is dropped. A
+/// nested record definition that does not parse fails the declaration.
+pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> Result<String, String> {
     let text = ida.text.as_str();
     let types = prog.arch().types();
     intern_ida_bases(types, text);
@@ -153,7 +154,8 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> String {
             let _ = types.unlace_declare_record(&name, false);
         }
     }
-    let (outer, nested) = hoist(text);
+    let exists = |name: &str| matches!(types.find_by_name(name), Ok(Some(_)));
+    let (outer, nested) = hoist(text, &exists);
     if !nested.is_empty() {
         let (addr_size, word_size) = prog.arch().data_org();
         let org = crate::grammar::DataOrg {
@@ -163,10 +165,11 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> String {
         let models = crate::assertions::model_names(prog);
         for def in &nested {
             let def = untag(types, def);
-            let _ = crate::grammar::parse_c(&def, types, org, &models, |_, _| Ok(()));
+            crate::grammar::parse_c(&def, types, org, &models, |_, _| Ok(()))
+                .map_err(|e| format!("{def}: {}", e.explain()))?;
         }
     }
-    untag(types, &outer)
+    Ok(untag(types, &outer))
 }
 
 /// `text` without the `@REG` storage [`rewrite`] placed: a type carries no
@@ -215,9 +218,11 @@ pub(crate) fn check_by_value(pieces: &PrototypePieces) -> Result<(), String> {
 /// A record definition with the records defined inside it (IDA's unions of
 /// anonymous bitfield structs, `struct {...} u;` members) moved out, which the
 /// grammar cannot read in place: each nested body becomes its own definition,
-/// named by its tag or `<parent>__<n>`, returned innermost first, and the member
-/// names it by that tag; an anonymous member is named `anon<n>`.
-pub(crate) fn hoist(text: &str) -> (String, Vec<String>) {
+/// named by its tag or `<parent>__<n>` (a name neither the declaration nor
+/// `exists` holds), returned innermost first, and the member names it by that
+/// tag; an anonymous member is named `anon<n>`. An unclosed body is left as it
+/// is, for the grammar to reject.
+pub(crate) fn hoist(text: &str, exists: &dyn Fn(&str) -> bool) -> (String, Vec<String>) {
     let toks = lex(text);
     let Some(open) = toks.iter().position(|t| punct(Some(t), "{")) else {
         return (text.to_string(), Vec::new());
@@ -227,6 +232,9 @@ pub(crate) fn hoist(text: &str) -> (String, Vec<String>) {
         _ => "anon".to_string(),
     };
     let close = close_of(&toks, open, "{", "}");
+    if !closes(&toks, open, close) {
+        return (text.to_string(), Vec::new());
+    }
     let taken: Vec<&str> = toks
         .windows(2)
         .filter_map(|w| match w {
@@ -237,7 +245,11 @@ pub(crate) fn hoist(text: &str) -> (String, Vec<String>) {
         })
         .collect();
     let mut defs = Vec::new();
-    let mut names = Names { count: 0, taken };
+    let mut names = Names {
+        count: 0,
+        taken,
+        exists,
+    };
     let body = hoist_body(
         &toks[open + 1..close.saturating_sub(1)],
         &parent,
@@ -253,11 +265,20 @@ pub(crate) fn hoist(text: &str) -> (String, Vec<String>) {
     (render(&out), defs)
 }
 
+/// Does the group `toks[open]` opens end at `close` ([`close_of`]'s answer)?
+fn closes(toks: &[Tok], open: usize, close: usize) -> bool {
+    let depth = toks[open..close].iter().fold(0isize, |d, t| {
+        d + isize::from(punct(Some(t), "{")) - isize::from(punct(Some(t), "}"))
+    });
+    close > open + 1 && depth == 0
+}
+
 /// The tags [`hoist`] makes up: `<parent>__<n>` by a running count, past any
-/// tag the declaration spells itself.
+/// tag the declaration spells itself or the program already has.
 struct Names<'a> {
     count: usize,
     taken: Vec<&'a str>,
+    exists: &'a dyn Fn(&str) -> bool,
 }
 
 impl Names<'_> {
@@ -265,7 +286,7 @@ impl Names<'_> {
         loop {
             self.count += 1;
             let tag = format!("{parent}__{}", self.count);
-            if !self.taken.contains(&tag.as_str()) {
+            if !self.taken.contains(&tag.as_str()) && !(self.exists)(&tag) {
                 return (self.count, tag);
             }
         }
@@ -293,6 +314,11 @@ fn hoist_body(body: &[Tok], parent: &str, names: &mut Names, defs: &mut Vec<Stri
                 continue;
             }
         };
+        let close = close_of(body, open, "{", "}");
+        if !closes(body, open, close) {
+            out.extend(body[i..].iter().cloned());
+            break;
+        }
         let (n, tag) = match tag {
             Some(tag) => {
                 names.count += 1;
@@ -300,7 +326,6 @@ fn hoist_body(body: &[Tok], parent: &str, names: &mut Names, defs: &mut Vec<Stri
             }
             None => names.next(parent),
         };
-        let close = close_of(body, open, "{", "}");
         let inner = hoist_body(&body[open + 1..close.saturating_sub(1)], &tag, names, defs);
         let mut def = vec![
             Tok::Word(kind.clone()),
@@ -874,9 +899,16 @@ pub(crate) fn type_words(text: &str) -> String {
         if w.starts_with(|c: char| c.is_ascii_digit()) {
             continue;
         }
-        let after_type = i.checked_sub(1).and_then(|p| toks.get(p)).is_some_and(|p| {
-            matches!(p, Tok::Word(_)) || punct(Some(p), "*") || punct(Some(p), "}")
-        });
+        let after_type = i
+            .checked_sub(1)
+            .and_then(|p| toks.get(p))
+            .is_some_and(|p| match p {
+                Tok::Word(q) => !matches!(
+                    q.as_str(),
+                    "const" | "volatile" | "restrict" | "struct" | "union" | "enum"
+                ),
+                _ => punct(Some(p), "*") || punct(Some(p), "}"),
+            });
         let defined = punct(toks.get(i + 1), "{")
             && matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Word(t)) if matches!(t.as_str(), "struct" | "union" | "enum"));
         let declared = match toks.get(i + 1) {

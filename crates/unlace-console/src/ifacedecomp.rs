@@ -1279,16 +1279,26 @@ decomp_command!(
         // The remainder of the command line is the C declaration to parse, read
         // in IDA's dialect too (`crate::idaproto`).
         let mut line = s.rest();
-        {
+        let prepared = {
             let dcp = dcp_mut(status)?;
-            if let Some(prog) = dcp.conf.as_ref()
-                && let Ok(ida) = crate::idaproto::read(prog, &line)
-            {
-                line = crate::idaproto::prepare(prog, &ida);
-                if line.trim_start().starts_with("typedef") {
-                    line = crate::idaproto::without_storage(&line);
-                }
+            match dcp.conf.as_ref() {
+                Some(prog) => match crate::idaproto::read(prog, &line) {
+                    Ok(ida) => Some(crate::idaproto::prepare(prog, &ida)),
+                    Err(_) => None,
+                },
+                None => None,
             }
+        };
+        match prepared {
+            Some(Ok(text)) if text.trim_start().starts_with("typedef") => {
+                line = crate::idaproto::without_storage(&text);
+            }
+            Some(Ok(text)) => line = text,
+            Some(Err(e)) => {
+                status.out(&format!("Error in C syntax: {e}\n"));
+                return Err(IfaceError::execution("Bad C syntax"));
+            }
+            None => {}
         }
         run_parse_c(status, &line)
     }

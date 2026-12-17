@@ -4,6 +4,10 @@ fn read(decl: &str) -> String {
     rewrite(decl, &["__stdcall".to_string()]).unwrap().text
 }
 
+fn none(_: &str) -> bool {
+    false
+}
+
 #[test]
 fn a_convention_the_spec_lacks_is_dropped_and_one_it_has_stays() {
     assert_eq!(
@@ -208,7 +212,7 @@ fn a_typedef_does_not_name_its_own_type() {
 
 #[test]
 fn a_made_up_tag_skips_one_the_declaration_spells() {
-    let (outer, defs) = hoist("union U {struct {int a;};struct U__1 {int b;} x;}");
+    let (outer, defs) = hoist("union U {struct {int a;};struct U__1 {int b;} x;}", &none);
     assert_eq!(
         defs,
         vec![
@@ -242,6 +246,7 @@ fn enum_formats_and_anonymous_names_are_read() {
 fn nested_records_are_defined_first() {
     let (outer, defs) = hoist(
         "union U {DWORD Flags;struct {unsigned int a : 1;unsigned int b : 31;};struct S2 {int c;} named;}",
+        &none,
     );
     assert_eq!(
         defs,
@@ -254,7 +259,7 @@ fn nested_records_are_defined_first() {
         outer,
         "union U{DWORD Flags;struct U__1 anon1;struct S2 named;}"
     );
-    let (outer, defs) = hoist("struct P {union {int x;struct {int y;};};}");
+    let (outer, defs) = hoist("struct P {union {int x;struct {int y;};};}", &none);
     assert_eq!(
         defs,
         vec![
@@ -263,5 +268,31 @@ fn nested_records_are_defined_first() {
         ]
     );
     assert_eq!(outer, "struct P{union P__1 anon1;}");
-    assert_eq!(hoist("struct Q {int a;}").1, Vec::<String>::new());
+    assert_eq!(hoist("struct Q {int a;}", &none).1, Vec::<String>::new());
+}
+
+#[test]
+fn a_made_up_tag_skips_one_the_program_has() {
+    let (outer, defs) = hoist("struct {struct {double y;} child;}", &|n| n == "anon__1");
+    assert_eq!(defs, vec!["struct anon__2{double y;};".to_string()]);
+    assert_eq!(outer, "struct{struct anon__2 child;}");
+}
+
+#[test]
+fn an_unclosed_body_is_left_for_the_grammar() {
+    for text in [
+        "struct S {",
+        "union U { struct {",
+        "struct S { struct { int a; }",
+    ] {
+        let (outer, defs) = hoist(text, &none);
+        assert!(defs.is_empty(), "{text}: {defs:?}");
+        assert!(!outer.is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_qualified_unnamed_parameter_keeps_its_type() {
+    assert_eq!(type_words("int f(const u64)"), "f u64");
+    assert_eq!(type_words("int f(const u64 x, struct T)"), "f u64 struct T");
 }

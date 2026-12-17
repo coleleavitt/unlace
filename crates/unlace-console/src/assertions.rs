@@ -896,7 +896,7 @@ pub(crate) fn parse_declaration(prog: &ConsoleProgram, decl: &str) -> Result<(),
     let org = data_org(prog);
     let models = model_names(prog);
     let ida = crate::idaproto::read(prog, decl)?;
-    let prepared = crate::idaproto::prepare(prog, &ida);
+    let prepared = crate::idaproto::prepare(prog, &ida)?;
     let text = with_semicolon(&crate::idaproto::without_storage(&prepared));
     crate::grammar::parse_c(&text, prog.arch().types(), org, &models, |_, _| Ok(()))
         .map_err(|e| e.explain().to_string())
@@ -911,7 +911,7 @@ pub(crate) fn parse_prototype(
     let org = data_org(prog);
     let models = model_names(prog);
     let ida = crate::idaproto::read(prog, decl)?;
-    let prepared = crate::idaproto::prepare(prog, &ida);
+    let prepared = crate::idaproto::prepare(prog, &ida)?;
     let (text, storage) = crate::callproto::split_storage(&prepared)?;
     let text = format!("extern {}", with_semicolon(&text));
     let captured: RefCell<Option<(PrototypePieces, String)>> = RefCell::new(None);

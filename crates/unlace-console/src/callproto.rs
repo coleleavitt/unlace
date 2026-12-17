@@ -31,7 +31,7 @@ pub(crate) enum Place {
 pub(crate) fn parse(prog: &ConsoleProgram, decl: &str) -> Result<PrototypePieces, String> {
     let models = crate::assertions::model_names(prog);
     let ida = crate::idaproto::read(prog, decl)?;
-    let prepared = crate::idaproto::prepare(prog, &ida);
+    let prepared = crate::idaproto::prepare(prog, &ida)?;
     let (text, storage) = split_storage(&prepared)?;
     let (addr_size, word_size) = prog.arch().data_org();
     let org = DataOrg {

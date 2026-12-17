@@ -47,6 +47,7 @@ pub mod framebase;
 pub mod funcextent;
 pub mod grammar;
 pub mod hightarget;
+mod idaproto;
 pub mod ifacedecomp;
 pub mod ifaceterm;
 mod importslots;

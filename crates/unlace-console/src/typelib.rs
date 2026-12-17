@@ -419,6 +419,12 @@ impl<'l, 'a> Reader<'l, 'a> {
     }
 
     fn typedef(&mut self, name: &'a str, text: &'a str, depth: usize) -> bool {
+        // A forward declaration (`T sqlite3 * struct sqlite3`): the record itself, members unknown.
+        for (tag, union) in [("struct ", false), ("union ", true)] {
+            if text.strip_prefix(tag).map(str::trim) == Some(name) {
+                return self.held(name) || self.opaque(name, union);
+            }
+        }
         self.asked.insert(name, false);
         if !self.ready(text, None, depth + 1) {
             return false;
@@ -909,6 +915,92 @@ pub fn seed(
     }
     merged.prototypes_at.extend(by_address);
     Ok((seeded, note))
+}
+
+/// Which type libraries an image reads (`TypeLibFacts` of its load): the
+/// target, whether it links glibc, its PE subsystem and its IDA library slots.
+#[derive(Clone, Debug)]
+pub(crate) struct Choice {
+    pub(crate) target: &'static str,
+    pub(crate) glibc: bool,
+    pub(crate) subsystem: Option<u16>,
+    pub(crate) til_slots: Vec<Vec<String>>,
+}
+
+impl Choice {
+    pub(crate) fn of(facts: &TypeLibFacts) -> Self {
+        Choice {
+            target: facts.target,
+            glibc: facts.glibc,
+            subsystem: facts.subsystem,
+            til_slots: facts.til_slots.clone(),
+        }
+    }
+}
+
+/// Intern the library types `text` names (`size_t`, `HWND`, `JET_ERR`) for the
+/// program's image, from the libraries its imports are typed from (the IDA type
+/// libraries `auto` picks from `UNLACE_TIL_DIR`, then the built-in one), so a
+/// declaration an `--assert` spells with them parses. Nothing when the image
+/// matched no library or under `typelib off`.
+pub(crate) fn intern_named(prog: &crate::engine::ConsoleProgram, text: &str) {
+    let Some(choice) = prog.typelib_choice() else {
+        return;
+    };
+    let arch = prog.arch();
+    let typelib = arch.unlace_options.get::<unlace_decomp::typelib::TypeLib>();
+    if matches!(typelib, TypeLib::Off) {
+        return;
+    }
+    let (addr_size, word_size) = arch.data_org();
+    let org = DataOrg {
+        addr_size,
+        word_size,
+    };
+    for lib in libraries(&typelib, choice, u8::try_from(addr_size).unwrap_or(8)) {
+        Reader::new(lib, choice.glibc, arch.types(), org).ready(text, None, 0);
+    }
+}
+
+/// The libraries `typelib` selects for `choice`, read and parsed once per
+/// process.
+fn libraries(typelib: &TypeLib, choice: &Choice, addr_size: u8) -> Vec<&'static Library<'static>> {
+    use std::sync::{Mutex, OnceLock};
+    type Cache = Mutex<BTreeMap<String, Vec<&'static Library<'static>>>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
+    let til_dir = std::env::var_os(TIL_DIR_ENV)
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from);
+    let key = format!("{typelib:?}|{choice:?}|{addr_size}|{til_dir:?}");
+    let cache = CACHE.get_or_init(|| Mutex::new(BTreeMap::new()));
+    if let Some(libs) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
+        return libs;
+    }
+    let sources = library_sources(
+        typelib,
+        choice.target,
+        choice.subsystem,
+        &choice.til_slots,
+        addr_size,
+        til_dir.as_deref(),
+    )
+    .map(|(sources, _)| sources)
+    .unwrap_or_default();
+    let libs: Vec<&'static Library<'static>> = sources
+        .into_iter()
+        .filter_map(|source| {
+            let text: &'static str = match source.text {
+                Cow::Borrowed(text) => text,
+                Cow::Owned(text) => Box::leak(text.into_boxed_str()),
+            };
+            let lib = Library::parse(text).ok()?;
+            (lib.target == choice.target).then(|| &*Box::leak(Box::new(lib)))
+        })
+        .collect();
+    if let Ok(mut c) = cache.lock() {
+        c.insert(key, libs.clone());
+    }
+    libs
 }
 
 #[cfg(test)]

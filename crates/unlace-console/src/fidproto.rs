@@ -20,8 +20,6 @@ use unlace_analysis::pass::FidProtoFact;
 use unlace_base::address::Address;
 use unlace_base::space::AddrSpace;
 use unlace_decomp::comment::comment_type;
-use unlace_decomp::dtype::DatatypeKind;
-use unlace_decomp::fspec::PrototypePieces;
 
 use crate::engine::ConsoleProgram;
 
@@ -52,12 +50,7 @@ pub(crate) fn apply(
         let prototype = if nesting(&fact.prototype) > MAX_NESTING {
             Err(format!("brackets nested deeper than {MAX_NESTING}"))
         } else {
-            crate::assertions::parse_prototype(prog, &fact.prototype).and_then(|parsed| {
-                match opaque_by_value(&parsed.0) {
-                    Some(name) => Err(format!("{name} is passed by value but has no definition")),
-                    None => Ok(parsed),
-                }
-            })
+            crate::assertions::parse_prototype(prog, &fact.prototype)
         };
         match prototype {
             Ok((mut pieces, model)) => {
@@ -85,22 +78,6 @@ pub(crate) fn apply(
             }
         }
     }
-}
-
-/// A record type the prototype passes or returns by value without a
-/// definition: an opaque size cannot be assigned storage.
-fn opaque_by_value(pieces: &PrototypePieces) -> Option<String> {
-    pieces.outtype.iter().chain(&pieces.intypes).find_map(|ct| {
-        let mut t = Rc::clone(ct);
-        while let Some(base) = t.get_typedef().cloned() {
-            t = base;
-        }
-        let record = matches!(
-            t.kind,
-            DatatypeKind::Struct { .. } | DatatypeKind::Union { .. }
-        );
-        (record && t.is_incomplete()).then(|| ct.get_name().to_string())
-    })
 }
 
 fn nesting(text: &str) -> usize {

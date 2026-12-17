@@ -571,3 +571,13 @@ fn auto_without_a_directory_reads_the_built_in_library() {
     let (none, _) = super::library_sources(&TypeLib::Auto, "elf mips", None, &[], 4, None).unwrap();
     assert!(none.is_empty());
 }
+
+#[test]
+fn a_forward_declared_record_is_interned_without_members() {
+    let text = "typelib 1\ntarget windows x86_64\nsource test\nT sqlite3 *\tstruct sqlite3\n";
+    let lib = Library::parse(text).unwrap();
+    let f = factory();
+    assert!(Reader::new(&lib, false, &f, ORG).ready("sqlite3", None, 0));
+    let ty = f.find_by_name("sqlite3").unwrap().expect("interned");
+    assert_eq!(ty.get_metatype(), meta::TYPE_STRUCT);
+}

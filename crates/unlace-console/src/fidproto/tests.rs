@@ -32,12 +32,15 @@ fn a_record_without_its_definition_is_not_passed_by_value() {
         intypes: vec![Rc::new(ptr)],
         ..Default::default()
     };
-    assert_eq!(super::opaque_by_value(&by_pointer), None);
+    assert_eq!(crate::idaproto::check_by_value(&by_pointer), Ok(()));
     let returned = PrototypePieces {
         outtype: Some(Rc::clone(&shell)),
         ..Default::default()
     };
-    assert_eq!(super::opaque_by_value(&returned).as_deref(), Some("bits"));
+    assert_eq!(
+        crate::idaproto::check_by_value(&returned),
+        Err("bits is passed by value but has no definition".to_string())
+    );
 }
 
 /// A `.fid` declaration's calling convention travels with its prototype.

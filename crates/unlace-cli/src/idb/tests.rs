@@ -399,3 +399,197 @@ fn an_unreadable_type_library_is_reported() {
         db.errors
     );
 }
+
+fn input_of(bytes: &[u8], name: &str) -> unlace_idb::Info {
+    let id = BinaryIdentity::of_bytes(bytes, None);
+    unlace_idb::Info {
+        input_file: Some(format!("C:\\work\\{name}")),
+        input_size: Some(bytes.len() as u64),
+        input_sha256: Some(id.sha256),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_input_beside_the_database_is_found_by_its_hash() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let bytes = b"\x7fELF the input".to_vec();
+    let db = Database {
+        info: input_of(&bytes, "tool"),
+        ..Default::default()
+    };
+    let db_path = dir.join("tool.i64").to_string_lossy().into_owned();
+    assert_eq!(beside_binary(&db, &db_path), None, "nothing beside yet");
+    std::fs::write(dir.join("tool"), b"\x7fELF another file").unwrap();
+    assert_eq!(
+        beside_binary(&db, &db_path),
+        None,
+        "a different file is not the input"
+    );
+    std::fs::write(dir.join("tool"), &bytes).unwrap();
+    assert_eq!(beside_binary(&db, &db_path), Some(dir.join("tool")));
+    std::fs::remove_file(dir.join("tool")).unwrap();
+    let renamed = dir.join("renamed.i64").to_string_lossy().into_owned();
+    std::fs::write(dir.join("tool"), &bytes).unwrap();
+    assert_eq!(
+        beside_binary(&db, &renamed),
+        Some(dir.join("tool")),
+        "the name IDA recorded for the input also counts"
+    );
+}
+
+#[test]
+fn extern_functions_bind_to_the_binary_by_name() {
+    let mut getpid = function(0x9000, "getpid", Some("__pid_t getpid(void)"));
+    getpid.no_return = true;
+    let db = Database {
+        segments: vec![unlace_idb::Segment {
+            start: 0x9000,
+            end: 0x9100,
+            name: Some("extern".to_string()),
+            class: None,
+            perms: None,
+            bitness: 64,
+            kind: "xtrn".to_string(),
+        }],
+        functions: vec![function(0x1000, "main", Some("int main(void)")), getpid],
+        ..Default::default()
+    };
+    let k = for_binary(&db, knowledge(&db, ALL));
+    assert!(
+        k.directives
+            .contains(&"function 0x1000-0x1010=main".to_string()),
+        "{:?}",
+        k.directives
+    );
+    assert!(
+        k.directives
+            .contains(&"prototype getpid __pid_t getpid(void)".to_string()),
+        "{:?}",
+        k.directives
+    );
+    assert!(
+        !k.directives.iter().any(|d| d.contains("0x9000")),
+        "no directive names the extern segment: {:?}",
+        k.directives
+    );
+    assert!(
+        k.directives.contains(&"noreturn getpid".to_string()),
+        "the no-return flag follows the import: {:?}",
+        k.directives
+    );
+}
+
+#[test]
+fn a_tail_below_the_entry_is_noted_from_its_chunk() {
+    let mut f = function(0x2000, "split", None);
+    f.tails.push((0x1000, 0x1010));
+    let db = Database {
+        functions: vec![f],
+        ..Default::default()
+    };
+    let note = interior_note(&db, "0x1008").expect("interior");
+    assert!(note.contains("interior to split (0x1000+0x8)"), "{note}");
+}
+
+fn segment_at(start: u64, end: u64, kind: &str) -> unlace_idb::Segment {
+    unlace_idb::Segment {
+        start,
+        end,
+        name: None,
+        class: None,
+        perms: None,
+        bitness: 64,
+        kind: kind.to_string(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_an_object_at_the_databases_addresses_replaces_it() {
+    use object::{Object, ObjectSection};
+    let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    let text = object::File::parse(&*bytes)
+        .unwrap()
+        .section_by_name(".text")
+        .map(|s| (s.address(), s.address() + s.size()))
+        .unwrap();
+    let db = |delta: u64| Database {
+        segments: vec![
+            segment_at(text.0 + delta, text.1 + delta, "code"),
+            segment_at(0x7fff_0000_0000, 0x7fff_0000_0100, "xtrn"),
+        ],
+        ..Default::default()
+    };
+    assert!(loads_alike(&db(0), &bytes));
+    assert!(
+        !loads_alike(&db(0x10_0000_0000), &bytes),
+        "a database IDA rebased keeps its own segments"
+    );
+    assert!(
+        !loads_alike(&db(0), &[0x90, 0x90, 0xc3]),
+        "headerless bytes keep the database's segments"
+    );
+}
+
+#[test]
+fn c_spelled_selectors_name_the_entry_on_the_binary() {
+    let db = Database {
+        functions: vec![
+            function(0x1000, "foo.bar", None),
+            function(0x2000, "main", None),
+        ],
+        ..Default::default()
+    };
+    let mut args = strings(&["bin", "--functions", "foo_bar,main,other"]);
+    respell_selectors(&db, "decompile-all", &mut args);
+    assert_eq!(after(&args, "--functions"), ["main,other"]);
+    assert_eq!(after(&args, "--addr"), ["0x1000"]);
+    let mut args = strings(&["bin", "--functions", "foo_bar"]);
+    respell_selectors(&db, "decompile-all", &mut args);
+    assert!(after(&args, "--functions").is_empty(), "{args:?}");
+    assert_eq!(after(&args, "--addr"), ["0x1000"]);
+    let mut args = strings(&["bin", "foo_bar"]);
+    respell_selectors(&db, "decompile", &mut args);
+    assert_eq!(args, ["bin", "0x1000"]);
+    let mut args = strings(&["bin", "main"]);
+    respell_selectors(&db, "decompile", &mut args);
+    assert_eq!(args, ["bin", "main"]);
+}
+
+#[test]
+fn a_project_bound_to_the_database_keeps_its_load() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db_path = tmp.path().join("target.i64");
+    std::fs::write(&db_path, b"IDA1 the database").unwrap();
+    let bound = tmp.path().join("target.i64.unlace");
+    let identity = BinaryIdentity::of_file(&db_path).unwrap();
+    Project::create(&bound, &identity, false).unwrap();
+    let other = tmp.path().join("target.unlace");
+    Project::create(
+        &other,
+        &BinaryIdentity::of_bytes(b"the binary", None),
+        false,
+    )
+    .unwrap();
+    let db_str = db_path.to_string_lossy().into_owned();
+    let with =
+        |project: &Path| strings(&[&db_str, "main", "--project", &project.to_string_lossy()]);
+    assert!(project_bound_to(&with(&bound), &db_str));
+    assert!(!project_bound_to(&with(&other), &db_str));
+    assert!(!project_bound_to(&strings(&[&db_str, "main"]), &db_str));
+}
+
+#[test]
+fn an_address_inside_a_function_is_noted() {
+    let db = Database {
+        functions: vec![function(0x1000, "main", None)],
+        ..Default::default()
+    };
+    let note = interior_note(&db, "0x1008").expect("interior");
+    assert!(note.contains("interior to main (0x1000+0x8)"), "{note}");
+    assert_eq!(interior_note(&db, "0x1000"), None, "an entry");
+    assert_eq!(interior_note(&db, "0x2000"), None, "outside every function");
+    assert_eq!(interior_note(&db, "main"), None, "a name");
+}

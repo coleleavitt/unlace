@@ -902,9 +902,65 @@ The conventions you may name are the ones the target's compiler spec declares �
 `__stdcall`, `__cdecl`, `__fastcall` and `__thiscall` on x86 Windows,
 `__stdcall`, `MSABI` and `syscall` on x86-64 gcc. The convention decides where
 each argument lives, so declaring one on a callee changes what the caller's
-arguments resolve to. A spelling the spec does not declare is **rejected**
-rather than ignored, so a misremembered convention name cannot silently leave
-the default in place.
+arguments resolve to. On 32-bit x86 a spelling the spec does not declare is
+**rejected** rather than ignored, so a misremembered convention name cannot
+silently leave the default in place. Elsewhere IDA's convention names (below)
+name the target's one convention and are read as the default.
+
+**IDA's declaration dialect is read**, in `prototype`, `callproto` and `typedef`
+alike (`crates/unlace-console/src/idaproto.rs`), so a signature copied out of
+IDA, a Hex-Rays listing or an IDA type library works as it is:
+
+- the convention IDA prints on every function (`__fastcall` on any x86-64
+  target, `__cdecl`) where the spec does not declare it, as the default;
+- `__usercall`/`__userpurge` register locations as `@` storage:
+  `int __usercall f@<eax>(int a@<ecx>)` places `a` in ECX and the return in EAX
+  (one register each; a pair such as `@<edx:eax>` is rejected), and
+  `__spoils<...>` is dropped;
+- `__int8` to `__int64`, `_BYTE`/`_WORD`/`_DWORD`/`_QWORD`, `_BOOL1` to
+  `_BOOL8` and `_UNKNOWN` as their C types; `__int128`, `_OWORD` and the
+  `__m64`/`__m128*`/`__m256*`/`__m512*` vector types as types of their width;
+- `__noreturn` as a `noreturn` directive on the same function, and the marks
+  `__hidden`, `__return_ptr`, `__struct_ptr`, `__ptr32`, `__ptr64`,
+  `__unaligned`, `__cppobj`, `__attribute__((...))` and `__declspec(...)`
+  dropped;
+- `()` as `(void)`, a C++ reference as a pointer, a trailing `const`
+  dropped, and a qualified or decorated C++ name (`std::vector<int>::push_back`,
+  `Foo::~Foo`, `operator new`) folded into one identifier
+  (`std__vector_int___push_back`). A folded class nothing defines that the
+  declaration only points to (`std__string *this`) becomes a record of unknown
+  members; any other unknown type name stays an error;
+- a type name of the image's C library (`size_t`, `pid_t`, `HWND`) from the
+  type library its imports are typed from (`--option typelib`, which reads
+  IDA's own `.til` files from `UNLACE_TIL_DIR`), and the glibc and kernel
+  integer names IDA's Linux libraries use (`__pid_t`, `__off_t`, `u64`,
+  `umode_t`); a `struct`/`union` tag on a name the library holds as another
+  kind (`union pthread_attr_t`) is dropped. Only words in a type's position are
+  looked up, so a member or parameter named like a library type (`Version`)
+  stays a name;
+- a record defined inside another (`union {DWORD Flags; struct {...};}`, IDA's
+  anonymous bit-field structs) is defined first as its own record, named by its
+  tag or `<parent>__<n>`, and an anonymous member is named `anon<n>`;
+  `enum __dec`/`__hex`/`__bitmask` display formats are dropped, and IDA's
+  anonymous type names (`$8CE80F6F...`) become identifiers.
+
+```bash
+unlace decompile ./fauxware authenticate \
+  --assert 'prototype authenticate int __usercall authenticate@<eax>(char *user@<rsi>, char *pass@<rdi>)'
+```
+
+```text
+- if (!strcmp(pass,sneaky))
++ if (!strcmp(user,sneaky))
+```
+
+On IDA 9.5's own type libraries, 348 of 348 sampled Linux x86-64 prototypes,
+and 200 of 200 Windows x64 ones with `UNLACE_TIL_DIR` set, parse this way; of
+18,919 Hex-Rays function headers, 99% do. Of sampled Windows SDK type
+definitions, every typedef and enum, 59 of 60 structs, 54 of 60 unions and 55
+of 60 function types do. Reading a `.til`, a forward declaration (`struct
+sqlite3;`) becomes a record of unknown members and a `wchar_t` typedef keeps
+its type, so a prototype pointing to either parses.
 
 Widths come from the target's own compiler spec, so `long` is eight bytes on LP64
 and four on LLP64. Ghidra's sized spellings (`int4`, `uint8`, `float8`,
@@ -6005,7 +6061,7 @@ unlace decomp_all ./target --project ./target.unlace --json
 | `info <db>` | the database-wide facts | `{path, processor, target, address_bits, bitness, big_endian, version, file_format, compiler, input:{file,size,crc32,md5,sha256}, image_base, segments:[{start,end,name,class,perms,bitness,kind}], counts:{functions,named,typed,noreturn,library,names,comments,types,entry_points}, errors}` |
 | `list <db> [<kind>]` | one kind of record, `functions` by default; `--jsonl` prints one per line | `{kind, records:[...]}`; a function is `{start,end,name,named,noreturn,library,thunk,prototype,comment,tails}` |
 | `import <db> [--project FILE \| --binary BIN] [--no-types] [--no-comments] [--force]` | store the knowledge in a project file (below) | `{project, binary, target, stored, counts, noreturn, skipped_count, skipped:[{record,reason}]}` |
-| `export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR] [--json\|--jsonl]` | write the database to SQLite in idb-rs's schema (below); prints rows per table | `{path, output, tables:{<table>:rows}, errors:[{table,count,example}]}` |
+| `export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR \| --pseudocode-project FILE] [--json\|--jsonl]` | write the database to SQLite in idb-rs's schema (below); prints rows per table | `{path, output, tables:{<table>:rows}, errors:[{table,count,example}]}` |
 
 `target` is the SLEIGH language id IDA's processor maps to (`metapc` → `x86:LE:{16,32,64}`, `ARM` →
 `ARM:LE:32:v8` or `AARCH64:LE:64:v8A`, `mipsl`/`mipsb`, `ppc`, `sparcb`, `riscv`, `68K`, `8051`, `avr`,
@@ -6064,7 +6120,7 @@ only when complete, so a failed export leaves the old file. The rows come from
 | `xrefs(frm, "to", type, type_name, is_code, user)` | the `x` (code) and `d` (data) netnode tags of mapped addresses |
 | `netnodes(key, value, node, tag, idx, subkey)` | every ID0 entry, its key split when it is a netnode key |
 | `tils`, `til_types`, `til_members`, `til_enum_values`, `til_symbols`, `til_macros`, view `types` | the database's local types |
-| `pseudocode(ea, name, text)` | empty unless `--pseudocode-dir DIR` names a Hex-Rays dump (one `.c` file per function whose first line is `// <name> @ 0x<ea>`) |
+| `pseudocode(ea, name, text)` | empty unless `--pseudocode-dir DIR` names a Hex-Rays dump (one `.c` file per function whose first line is `// <name> @ 0x<ea>`) or `--pseudocode-project FILE` names a project whose latest `unlace project analyze` run supplies unlace's own output, one row per function at its byte address |
 | `export_errors("table", count, example)` | items that did not decode, per table, with the first message |
 
 Indexes cover the address and name columns, and `pseudocode_fts`, `til_types_fts` and
@@ -6092,7 +6148,14 @@ idb-tools 3ccdf96 writes. Where they differ:
 - unlace's TIL reader keeps no enum members, macros, member offsets or sizes, or storage
   classes: `til_enum_values` and `til_macros` are empty, and `til_types.size`, the `til_members`
   layout columns and `til_symbols.sclass` are NULL.
-- `pseudocode` is filled only from `--pseudocode-dir`; unlace does not decompile during the export.
+- `pseudocode` is filled only from `--pseudocode-dir` or `--pseudocode-project`; unlace does not
+  decompile during the export. A project function stored as a failure, and a project bound to a
+  file other than the one the database was made from, are each counted in `export_errors`:
+
+  ```sh
+  unlace project analyze ./target            # target.unlace, every function
+  unlace idb export-sqlite target.i64 target.sqlite --pseudocode-project target.unlace
+  ```
 - `meta.input_file` stops at its NUL; idb-tools keeps the terminator.
 - A Pascal string's `text` leaves out its length prefix and stops at the stated length, and wide
   strings of a big-endian database are read big-endian; idb-tools decodes both as little-endian
@@ -6106,26 +6169,44 @@ idb-tools 3ccdf96 writes. Where they differ:
 
 ### Decompiling a database directly
 
-`decompile`, `decomp_all` and `functions` take a database in place of the
-binary; the original file is not needed:
+`decompile`, `functions` and `map` take a database in place of the binary:
 
 ```sh
 unlace decompile target.i64 main                   # text; by name, from the database's function list
-unlace decomp_all target.i64 --json --functions main,parse_args
 unlace functions target.i64 --json
 ```
 
-The front end (`crates/unlace-cli/src/rawfront.rs` → `crate::idb::prepare_args`) turns the database
-into a raw load: its segments' bytes (bytes IDA does not hold read as zero) mapped at their
-addresses with their rights (`--raw-image`, `--base` the lowest segment), `--target` from the
-processor (an explicit `--target` wins), an `--entry` per function (not for `decompile`, which
-selects one), `--functions` names rewritten as `--addr`es, and the database's local types,
-functions and prototypes as `--assert @FILE` in a temporary file (comments are left out of a
-direct load; import them into a project for that). IDA's no-return flags are applied to the
-loaded program after the analysis commit. One line on stderr says what was loaded:
+When the file the database was made from sits beside it, named as the database
+without its extension (`target` for `target.i64`) or as IDA recorded the input,
+and its size and SHA-256 are the ones the database recorded, that file is
+decompiled, with the database's local types, functions and prototypes as
+`--assert @FILE` in a temporary file. The binary's own symbols, relocations and
+unwind tables then take part, which a load of the database's bytes does not
+have. A function in IDA's synthesized `extern` segment has no bytes in the
+file; its prototype and no-return flag bind to the import of that name instead.
+A function named by the C spelling of its IDA name (`foo_bar` for `foo.bar`),
+in `--functions` or as the function `decompile` takes, selects by its entry.
+One line on stderr says so:
+`[unlace idb] target.i64: decompiling ./target (the file the database was made from, same SHA-256) with the database's 378 directives; --raw-database loads the database's segments instead`.
+The file is used only when it is an object the loader parses itself (ELF, PE,
+Mach-O and the like, not headerless firmware) and every segment of the database
+but `extern` lies in one of its segments or sections (IDA did not rebase the
+image), and not when `--project` names a project bound to the database itself.
+
+Otherwise, or with `--raw-database`, the front end (`crates/unlace-cli/src/rawfront.rs` →
+`crate::idb::prepare_args`) turns the database into a raw load: its segments' bytes (bytes IDA
+does not hold read as zero) mapped at their addresses with their rights (`--raw-image`, `--base`
+the lowest segment), `--target` from the processor (an explicit `--target` wins), an `--entry`
+per function (not for `decompile`, which selects one), `--functions` names rewritten as
+`--addr`es, and the same directives (comments are left out of a direct load; import them into a
+project for that). IDA's no-return flags are applied to the loaded program after the analysis
+commit. One line on stderr says what was loaded:
 `[unlace idb] target.i64: metapc 64-bit as x86:LE:64:default, 23 segments, 209 functions, 378 directives`.
-`decompile` of a database always runs in-process (text or `--json`), so `--raw`, `--regions`,
-`--trace`, `--kassert` and `--decomp-dbg` are refused. `--jobs` is refused, as for any raw image.
+An address inside a function the database knows, rather than its entry (an xref's source is an
+instruction), is decompiled from there as asked, with a note naming the function and its entry.
+`decompile` of a raw-loaded database always runs in-process (text or `--json`), so `--raw`,
+`--regions`, `--trace`, `--kassert` and `--decomp-dbg` are refused, and `--jobs` is refused, as
+for any raw image. Decompiling the file beside the database takes them as for that file.
 `unlace idb import` with neither `--project` nor `--binary` writes `<db>.unlace` bound to the database,
 which `--project` then applies to these commands.
 

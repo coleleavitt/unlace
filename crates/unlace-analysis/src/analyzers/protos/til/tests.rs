@@ -237,3 +237,41 @@ fn an_unrenderable_entry_does_not_take_its_c_name() {
     let text = to_typelib(&bytes, "elf x86_64", 8).unwrap();
     assert!(text.lines().any(|l| l.starts_with("S x__y *")), "{text}");
 }
+
+#[test]
+fn a_forward_declaration_and_wchar_t_render() {
+    let mut forward = vec![0x0d, 0x01];
+    forward.extend(dt(7));
+    forward.extend_from_slice(b"sqlite3");
+    let unnamed = vec![0x0d, 0x01, 0x01];
+    let mut uchar = vec![0x3d];
+    uchar.extend(dt(7));
+    uchar.extend_from_slice(b"wchar_t");
+    let mut const_uchar = vec![0x7d];
+    const_uchar.extend(dt(7));
+    const_uchar.extend_from_slice(b"wchar_t");
+    let bytes = library(
+        0x31,
+        false,
+        &[],
+        &[
+            entry("sqlite3", 1, &forward, &[]),
+            entry("UChar", 2, &uchar, &[]),
+            entry("UBiDi", 3, &unnamed, &[]),
+            entry("CUChar", 4, &const_uchar, &[]),
+        ],
+    );
+    let text = to_typelib(&bytes, "windows x86_64", 8).unwrap();
+    assert!(text.contains("T sqlite3 *\tstruct sqlite3"), "{text}");
+    assert!(text.contains("T UChar *\twchar_t"), "{text}");
+    assert!(text.contains("T CUChar *\tconst wchar_t"), "{text}");
+    assert!(text.contains("T UBiDi *\tstruct UBiDi"), "{text}");
+    let til = Til::parse(&bytes).unwrap();
+    let decls = super::c_declarations(&til, 8);
+    assert!(
+        decls
+            .iter()
+            .any(|(_, n, d)| n == "sqlite3" && d == "struct sqlite3;"),
+        "{decls:?}"
+    );
+}

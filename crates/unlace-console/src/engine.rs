@@ -658,6 +658,9 @@ pub struct ConsoleProgram {
     /// analysis commit (`AnalysisOutput::fid_databases`). Empty when the FID
     /// pass did not run or no database was configured.
     fid_databases: Vec<unlace_analysis::fid::fidapply::FidDbReport>,
+    /// (unlace `typelib`) The type libraries the image reads, from its load's
+    /// analysis.
+    typelib_choice: Option<crate::typelib::Choice>,
     rust_profile_request: Option<RustProfileRequest>,
     rust_profile_apply: bool,
     rust_profile_image_modified: bool,
@@ -885,6 +888,11 @@ impl ConsoleProgram {
     /// `unlace_analysis::fid::fidapply`).
     pub fn fid_databases(&self) -> &[unlace_analysis::fid::fidapply::FidDbReport] {
         &self.fid_databases
+    }
+
+    /// The type libraries the image reads.
+    pub(crate) fn typelib_choice(&self) -> Option<&crate::typelib::Choice> {
+        self.typelib_choice.as_ref()
     }
 
     /// Request one read-only observation of the next accepted image Listing.
@@ -3882,6 +3890,7 @@ impl ConsoleProgram {
         // spoken: the library declares only the imports, and the functions
         // FLIRT, FID or a PDB named, that nothing else did.
         if let Some(facts) = merged.typelib.take() {
+            self.typelib_choice = Some(crate::typelib::Choice::of(&facts));
             let said = match crate::typelib::seed(self.arch(), &facts, &mut merged) {
                 Ok((_, note)) => note,
                 Err(message) => Some(message),
@@ -5491,6 +5500,7 @@ fn empty_program(
         libctypes_refused: false,
         libctypes_streams: false,
         fid_databases: Vec::new(),
+        typelib_choice: None,
         rust_profile_request: None,
         rust_profile_apply: false,
         rust_profile_image_modified: false,

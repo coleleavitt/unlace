@@ -894,8 +894,10 @@ pub(crate) fn park_prototype(
 /// Parse one type declaration into the program's type factory.
 pub(crate) fn parse_declaration(prog: &ConsoleProgram, decl: &str) -> Result<(), String> {
     let org = data_org(prog);
-    let text = with_semicolon(decl);
     let models = model_names(prog);
+    let ida = crate::idaproto::read(prog, decl)?;
+    let prepared = crate::idaproto::prepare(prog, &ida)?;
+    let text = with_semicolon(&crate::idaproto::without_storage(&prepared));
     crate::grammar::parse_c(&text, prog.arch().types(), org, &models, |_, _| Ok(()))
         .map_err(|e| e.explain().to_string())
 }
@@ -907,17 +909,23 @@ pub(crate) fn parse_prototype(
 ) -> Result<(PrototypePieces, String), String> {
     use std::cell::RefCell;
     let org = data_org(prog);
-    let text = format!("extern {}", with_semicolon(decl));
-    let captured: RefCell<Option<(PrototypePieces, String)>> = RefCell::new(None);
     let models = model_names(prog);
+    let ida = crate::idaproto::read(prog, decl)?;
+    let prepared = crate::idaproto::prepare(prog, &ida)?;
+    let (text, storage) = crate::callproto::split_storage(&prepared)?;
+    let text = format!("extern {}", with_semicolon(&text));
+    let captured: RefCell<Option<(PrototypePieces, String)>> = RefCell::new(None);
     crate::grammar::parse_c(&text, prog.arch().types(), org, &models, |pieces, model| {
         *captured.borrow_mut() = Some((pieces, model.to_string()));
         Ok(())
     })
     .map_err(|e| e.explain().to_string())?;
-    captured
+    let (mut pieces, model) = captured
         .into_inner()
-        .ok_or_else(|| "not a function declaration".to_string())
+        .ok_or_else(|| "not a function declaration".to_string())?;
+    crate::idaproto::check_by_value(&pieces)?;
+    crate::callproto::place_storage(prog, &mut pieces, storage)?;
+    Ok((pieces, model))
 }
 
 /// `prototype <func> <C declaration>` — the in-process twin of `parse line
@@ -936,6 +944,7 @@ pub(crate) fn parse_prototype(
 /// address ([`resolve_proto_target`]).
 fn apply_prototype(prog: &mut ConsoleProgram, func: &str, decl: &str) -> Result<(), String> {
     let (mut pieces, model) = parse_prototype(prog, decl)?;
+    let noreturn = crate::idaproto::rewrite(decl, &[]).is_ok_and(|r| r.noreturn);
     let target = resolve_proto_target(prog, func)?;
     let model = declared_model(prog, &model);
     park_prototype(prog, &target, &mut pieces, model.as_ref());
@@ -947,6 +956,9 @@ fn apply_prototype(prog: &mut ConsoleProgram, func: &str, decl: &str) -> Result<
         unlace_decomp::callwide::DeclarationSource::Assertion,
     );
     prog.set_pending_prototype(target.name(), pieces);
+    if noreturn {
+        apply_noreturn(prog, func)?;
+    }
     Ok(())
 }
 

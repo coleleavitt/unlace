@@ -385,7 +385,7 @@ fn take_flag(args: &mut Vec<String>, flag: &str) -> Result<Option<String>, Strin
 }
 
 /// Formats the loader parses itself.
-fn is_object(bytes: &[u8]) -> bool {
+pub(crate) fn is_object(bytes: &[u8]) -> bool {
     let magic = bytes.get(..4).unwrap_or(&[]);
     magic == b"\x7fELF"
         || magic.starts_with(b"MZ")

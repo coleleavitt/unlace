@@ -32,13 +32,17 @@ const USAGE: &str = "usage: unlace idb <info|list|import|export-sqlite> <db.i64|
       store the database's functions, names, prototypes, local types and comments in a\n\
       project file: FILE (existing), else <BIN>.unlace bound to BIN, else <db>.unlace bound\n\
       to the database itself (for 'unlace decompile <db> --project <db>.unlace')\n\
-  unlace idb export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR] [--json|--jsonl]\n\
+  unlace idb export-sqlite <db> <out.sqlite> [--force] [--pseudocode-dir DIR | --pseudocode-project FILE]\n\
+      [--json|--jsonl]\n\
       write the database to SQLite in idb-rs's export-sqlite schema: meta, segments,\n\
       functions, function_chunks, function_regvars, names, comments, imports, exports,\n\
       heads, strings, xrefs, netnodes, the local types (tils, til_*), pseudocode (from a\n\
-      Hex-Rays dump DIR of '// name @ 0xEA' .c files) and export_errors; prints rows per table\n\
+      Hex-Rays dump DIR of '// name @ 0xEA' .c files, or unlace's own output from the latest\n\
+      'project analyze' run in FILE) and export_errors; prints rows per table\n\
 \n\
-  decompile, decompile-all and functions also take a database in place of a binary.\n\
+  decompile, functions and map also take a database in place of a binary: when the file the\n\
+  database was made from sits beside it (same SHA-256), that file is decompiled with the\n\
+  database's knowledge; --raw-database loads the database's own segments instead.\n\
 \n\
   --json roots: info {path,processor,target,address_bits,bitness,big_endian,version,file_format,\n\
   compiler,input,image_base,segments,counts,errors}; list {kind,records}; import {project,binary,\n\
@@ -58,15 +62,31 @@ pub(crate) fn is_database_file(path: &str) -> bool {
 /// The database at `path` with its bytes, read once per process: a direct load parses it
 /// for its arguments, its name lookups and its segments.
 fn cached(path: &str) -> Result<std::sync::Arc<Database>, String> {
+    cached_with(path, true)
+}
+
+/// [`cached`], with the segments' bytes only when `memory` is set (a database read
+/// with them also answers for one read without).
+fn cached_with(path: &str, memory: bool) -> Result<std::sync::Arc<Database>, String> {
     use std::sync::{Arc, Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<BTreeMap<String, Arc<Database>>>> = OnceLock::new();
+    type Read = BTreeMap<(String, bool), Arc<Database>>;
+    static CACHE: OnceLock<Mutex<Read>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(BTreeMap::new()));
-    if let Some(db) = cache.lock().ok().and_then(|c| c.get(path).cloned()) {
+    let hit = |c: &Read| {
+        c.get(&(path.to_string(), true))
+            .or_else(|| {
+                (!memory)
+                    .then(|| c.get(&(path.to_string(), false)))
+                    .flatten()
+            })
+            .cloned()
+    };
+    if let Some(db) = cache.lock().ok().and_then(|c| hit(&c)) {
         return Ok(db);
     }
-    let db = Arc::new(open(path, true)?);
+    let db = Arc::new(open(path, memory)?);
     if let Ok(mut c) = cache.lock() {
-        c.insert(path.to_string(), Arc::clone(&db));
+        c.insert((path.to_string(), memory), Arc::clone(&db));
     }
     Ok(db)
 }
@@ -120,7 +140,42 @@ pub(crate) fn prepare_args(
     if args.iter().any(|a| a == "--raw-image") {
         return Ok(());
     }
+    let raw_database = match args.iter().position(|a| a == "--raw-database") {
+        Some(i) => {
+            args.remove(i);
+            true
+        }
+        None => false,
+    };
+    let selection = Selection {
+        types: true,
+        comments: false,
+    };
+    let meta = cached_with(&path, false)?;
+    let binary = (!raw_database && !project_bound_to(args, &path))
+        .then(|| beside_binary(&meta, &path))
+        .flatten()
+        .filter(|b| std::fs::read(b).is_ok_and(|bytes| loads_alike(&meta, &bytes)));
+    if let Some(binary) = binary {
+        let k = for_binary(&meta, knowledge(&meta, selection));
+        args[0] = binary.display().to_string();
+        respell_selectors(&meta, sub, args);
+        push_knowledge(&path, &k, args, temp)?;
+        eprintln!(
+            "[unlace idb] {path}: decompiling {} (the file the database was made from, same \
+             SHA-256) with the database's {} directives; --raw-database loads the database's \
+             segments instead",
+            binary.display(),
+            k.directives.len()
+        );
+        return Ok(());
+    }
     let db = cached(&path)?;
+    if matches!(sub, "decompile" | "map")
+        && let Some(note) = args.get(1).and_then(|a| interior_note(&db, a))
+    {
+        eprintln!("{note}");
+    }
     let value = |args: &[String], flag: &str| {
         args.iter()
             .position(|a| a == flag)
@@ -172,18 +227,8 @@ pub(crate) fn prepare_args(
             args.extend(["--entry".to_string(), hex(f.start)]);
         }
     }
-    let selection = Selection {
-        types: true,
-        comments: false,
-    };
     let k = knowledge(&db, selection);
-    if !k.directives.is_empty() {
-        let mut text = k.directives.join("\n");
-        text.push('\n');
-        let file = crate::scratchfile::write("unlace-idb", &path, "assert", text.as_bytes())?;
-        args.extend(["--assert".to_string(), format!("@{}", file.display())]);
-        temp.push(file);
-    }
+    push_knowledge(&path, &k, args, temp)?;
     eprintln!(
         "[unlace idb] {path}: {} {}-bit as {target}, {} segments, {} functions, {} directives",
         db.info.processor,
@@ -193,6 +238,219 @@ pub(crate) fn prepare_args(
         k.directives.len()
     );
     Ok(())
+}
+
+/// Pass the knowledge's directives as one `--assert @FILE` (a temporary file
+/// pushed onto `temp`).
+fn push_knowledge(
+    path: &str,
+    k: &Knowledge,
+    args: &mut Vec<String>,
+    temp: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    if k.directives.is_empty() {
+        return Ok(());
+    }
+    let mut text = k.directives.join("\n");
+    text.push('\n');
+    let file = crate::scratchfile::write("unlace-idb", path, "assert", text.as_bytes())?;
+    args.extend(["--assert".to_string(), format!("@{}", file.display())]);
+    temp.push(file);
+    Ok(())
+}
+
+/// The knowledge as directives on the file the database was made from: a function
+/// IDA put in its synthesized extern segment has no bytes in that file, where the
+/// import of that name stands for it, so it is declared by name only (its
+/// prototype bound to the name, no `function` directive).
+fn for_binary(db: &Database, mut k: Knowledge) -> Knowledge {
+    let externs: BTreeMap<u64, &str> = db
+        .functions
+        .iter()
+        .filter(|f| {
+            db.segments
+                .iter()
+                .any(|s| s.kind == "xtrn" && s.start <= f.start && f.start < s.end)
+        })
+        .filter(|f| f.named && usable_name(&f.name))
+        .map(|f| (f.start, f.name.as_str()))
+        .collect();
+    if externs.is_empty() {
+        return k;
+    }
+    k.directives = k
+        .directives
+        .into_iter()
+        .filter_map(|d| {
+            let (kind, rest) = d.split_once(' ')?;
+            let (target, tail) = rest.split_once(' ').unwrap_or((rest, ""));
+            let start = target
+                .split(['-', '='])
+                .next()
+                .and_then(|a| a.strip_prefix("0x"))
+                .and_then(|a| u64::from_str_radix(a, 16).ok());
+            match (kind, start.and_then(|a| externs.get(&a))) {
+                ("function", Some(_)) => None,
+                ("noreturn", Some(name)) => Some(format!("noreturn {name}")),
+                ("prototype", Some(name)) => Some(format!("prototype {name} {tail}")),
+                _ => Some(d),
+            }
+        })
+        .collect();
+    k
+}
+
+/// On the binary the database was made from, a selector naming a function by
+/// the C spelling of its IDA name (`foo_bar` for `foo.bar`), which the binary's
+/// symbols do not carry, as that function's entry: `--functions` names as
+/// `--addr`es, and the function `decompile` and `map` take.
+fn respell_selectors(db: &Database, sub: &str, args: &mut Vec<String>) {
+    let respelled = |name: &str| {
+        (!db.functions.iter().any(|f| f.name == name))
+            .then(|| find_function(db, "", name).ok())
+            .flatten()
+    };
+    if matches!(sub, "decompile" | "map")
+        && let Some(name) = args.get(1).filter(|a| !a.starts_with('-'))
+        && let Some(address) = respelled(name)
+    {
+        args[1] = hex(address);
+    }
+    let Some(i) = args.iter().position(|a| a == "--functions") else {
+        return;
+    };
+    let Some(names) = args.get(i + 1).cloned() else {
+        return;
+    };
+    let mut kept = Vec::new();
+    let mut addrs = Vec::new();
+    for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        match respelled(name) {
+            Some(address) => addrs.push(hex(address)),
+            None => kept.push(name),
+        }
+    }
+    if addrs.is_empty() {
+        return;
+    }
+    if kept.is_empty() {
+        args.drain(i..i + 2);
+    } else {
+        args[i + 1] = kept.join(",");
+    }
+    for address in addrs {
+        args.extend(["--addr".to_string(), address]);
+    }
+}
+
+/// Does `--project` name a project bound to the database itself (`idb import`
+/// without `--binary`)? Its directives are for the database's own load.
+fn project_bound_to(args: &[String], db_path: &str) -> bool {
+    let Some(project) = args
+        .iter()
+        .rposition(|a| a == "--project")
+        .and_then(|i| args.get(i + 1))
+    else {
+        return false;
+    };
+    let Ok(bound) = Project::open(Path::new(project)).and_then(|p| p.binary()) else {
+        return false;
+    };
+    BinaryIdentity::of_file(Path::new(db_path)).is_ok_and(|id| id.sha256 == bound.sha256)
+}
+
+/// Does the normal loader map `bytes` (the file the database was made from) at
+/// the database's addresses? Only an object file it parses itself qualifies,
+/// and every segment of the database but its synthesized extern one must lie in
+/// one of the file's segments or sections: a database IDA rebased, or one of
+/// headerless bytes, keeps its own segments.
+fn loads_alike(db: &Database, bytes: &[u8]) -> bool {
+    use object::{Object, ObjectSection, ObjectSegment};
+    if !crate::rawfront::is_object(bytes) {
+        return false;
+    }
+    let Ok(file) = unlace_analysis::loadimage_object::parse_object(bytes) else {
+        return false;
+    };
+    let ranges: Vec<(u64, u64)> = file
+        .segments()
+        .map(|s| (s.address(), s.size()))
+        .chain(
+            file.sections()
+                .map(|s| (s.address(), s.size()))
+                .filter(|&(address, _)| address != 0),
+        )
+        .filter(|&(_, size)| size > 0)
+        .collect();
+    let mut mapped = db
+        .segments
+        .iter()
+        .filter(|s| s.kind != "xtrn" && s.end > s.start)
+        .peekable();
+    mapped.peek().is_some()
+        && mapped.all(|s| {
+            ranges
+                .iter()
+                .any(|&(address, size)| address <= s.start && s.start - address < size)
+        })
+}
+
+/// The file the database was made from, when it sits beside the database
+/// (named as the database without its extension, or as IDA recorded the input)
+/// and its size and SHA-256 are the ones the database recorded.
+fn beside_binary(db: &Database, path: &str) -> Option<PathBuf> {
+    let want = db.info.input_sha256.as_deref()?.to_ascii_lowercase();
+    let db_path = Path::new(path);
+    let dir = db_path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut candidates = Vec::new();
+    if let Some(stem) = db_path.file_stem() {
+        candidates.push(dir.join(stem));
+    }
+    if let Some(input) = &db.info.input_file
+        && let Some(name) = Path::new(&input.replace('\\', "/")).file_name()
+    {
+        candidates.push(dir.join(name));
+    }
+    candidates.into_iter().find(|c| {
+        c.is_file()
+            && db
+                .info
+                .input_size
+                .is_none_or(|size| std::fs::metadata(c).is_ok_and(|m| m.len() == size))
+            && BinaryIdentity::of_file(c).is_ok_and(|id| id.sha256.eq_ignore_ascii_case(&want))
+    })
+}
+
+/// A note when `selector` is an address inside a function the database knows
+/// but not its entry: a raw load decompiles from there as asked, which is
+/// rarely what was meant (an xref's source is an instruction, not a function).
+fn interior_note(db: &Database, selector: &str) -> Option<String> {
+    let hex = selector
+        .strip_prefix("0x")
+        .or_else(|| selector.strip_prefix("0X"))?;
+    let addr = u64::from_str_radix(hex, 16).ok()?;
+    if db.functions.iter().any(|f| f.start == addr) {
+        return None;
+    }
+    let (f, chunk) = db.functions.iter().find_map(|f| {
+        if f.start < addr && addr < f.end {
+            return Some((f, f.start));
+        }
+        f.tails
+            .iter()
+            .find(|&&(s, e)| s <= addr && addr < e)
+            .map(|&(s, _)| (f, s))
+    })?;
+    Some(format!(
+        "note: {addr:#x} is interior to {} ({chunk:#x}+{:#x}) in the database, not a function \
+         entry; decompiled from {addr:#x} as asked (decompile {:#x} for the whole function)",
+        f.name,
+        addr - chunk,
+        f.start
+    ))
 }
 
 /// What a raw load of a database maps and marks: its segments as `(address, bytes,
@@ -546,6 +804,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
     let mut project: Option<String> = None;
     let mut binary: Option<String> = None;
     let mut pseudocode_dir: Option<String> = None;
+    let mut pseudocode_project: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
     let mut i = 1;
     while i < argv.len() {
@@ -559,6 +818,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
             "--project" => project = Some(take_value(argv, &mut i, a)?),
             "--binary" => binary = Some(take_value(argv, &mut i, a)?),
             "--pseudocode-dir" => pseudocode_dir = Some(take_value(argv, &mut i, a)?),
+            "--pseudocode-project" => pseudocode_project = Some(take_value(argv, &mut i, a)?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => positional.push(a.to_string()),
         }
@@ -627,12 +887,15 @@ fn main(argv: &[String]) -> Result<i32, String> {
                 return Err(format!("unexpected argument {:?}", positional[2]));
             }
             let output = PathBuf::from(output);
-            let outcome = export_sqlite::export(
-                &path,
-                &output,
-                force,
-                pseudocode_dir.as_deref().map(Path::new),
-            )?;
+            let pseudocode = match (pseudocode_dir, pseudocode_project) {
+                (Some(_), Some(_)) => {
+                    return Err("--pseudocode-dir and --pseudocode-project are exclusive".into());
+                }
+                (Some(dir), None) => Some(export_sqlite::Pseudocode::Dir(dir.into())),
+                (None, Some(project)) => Some(export_sqlite::Pseudocode::Project(project.into())),
+                (None, None) => None,
+            };
+            let outcome = export_sqlite::export(&path, &output, force, pseudocode.as_ref())?;
             let text = export_sqlite::outcome_text(&output, &outcome);
             let value = export_sqlite::outcome_json(&path, &output, &outcome);
             if jsonl {

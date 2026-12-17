@@ -22,14 +22,17 @@ pub(crate) const NO_CALL: &str = "No call is made at this address";
 
 /// Where one `@<storage>` annotation was written.
 #[derive(Debug, PartialEq)]
-enum Place {
+pub(crate) enum Place {
     Param(usize),
     Return,
 }
 
 /// Parse a call-site declaration into the pieces a prototype override carries.
 pub(crate) fn parse(prog: &ConsoleProgram, decl: &str) -> Result<PrototypePieces, String> {
-    let (text, storage) = split_storage(decl)?;
+    let models = crate::assertions::model_names(prog);
+    let ida = crate::idaproto::read(prog, decl)?;
+    let prepared = crate::idaproto::prepare(prog, &ida);
+    let (text, storage) = split_storage(&prepared)?;
     let (addr_size, word_size) = prog.arch().data_org();
     let org = DataOrg {
         addr_size,
@@ -41,7 +44,6 @@ pub(crate) fn parse(prog: &ConsoleProgram, decl: &str) -> Result<PrototypePieces
     } else {
         format!("{text};")
     };
-    let models = crate::assertions::model_names(prog);
     let (mut pieces, model) =
         crate::grammar::parse_protopieces_with_model(&text, prog.arch().types(), org, &models)
             .map_err(|e| e.explain().to_string())?;
@@ -60,6 +62,16 @@ pub(crate) fn parse(prog: &ConsoleProgram, decl: &str) -> Result<PrototypePieces
              cannot name {model}; place its parameters with @<storage>"
         ));
     }
+    place_storage(prog, &mut pieces, storage)?;
+    Ok(pieces)
+}
+
+/// Lock each `@<storage>` annotation onto the parameter or return it follows.
+pub(crate) fn place_storage(
+    prog: &ConsoleProgram,
+    pieces: &mut PrototypePieces,
+    storage: Vec<(Place, String)>,
+) -> Result<(), String> {
     for (place, token) in storage {
         let token = crate::assertsyntax::normalize_storage(&token);
         let mut stream = crate::interface::CommandStream::new(&token);
@@ -94,7 +106,7 @@ pub(crate) fn parse(prog: &ConsoleProgram, decl: &str) -> Result<PrototypePieces
             }
         }
     }
-    Ok(pieces)
+    Ok(())
 }
 
 /// Is a call made by the instruction at `callpoint`?
@@ -107,7 +119,7 @@ pub(crate) fn has_call_at(fd: &Funcdata, callpoint: &Address) -> bool {
 }
 
 /// Separate the `@<storage>` annotations from the C declaration they sit in.
-fn split_storage(decl: &str) -> Result<(String, Vec<(Place, String)>), String> {
+pub(crate) fn split_storage(decl: &str) -> Result<(String, Vec<(Place, String)>), String> {
     let bytes = decl.as_bytes();
     let mut open = None;
     let mut depth = 0usize;

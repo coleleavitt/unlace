@@ -1,0 +1,656 @@
+//! (unlace `idaproto`) IDA's declaration dialect, read as C.
+//!
+//! A prototype an IDA database, a Hex-Rays listing or an IDA type library
+//! spells is C with IDA's own words in it: a calling convention on every
+//! function (`__fastcall` on any x86-64 target), `__usercall` register
+//! locations (`f@<eax>(int a@<ecx>)`), `__spoils<...>`, the `__int64` and
+//! `_DWORD` integer names, `__hidden`/`__return_ptr` argument marks, `__ptr32`,
+//! `__noreturn`, C++ references and qualified names (`std::string *this`), and
+//! `()` for a function that takes nothing. [`rewrite`] turns that into the C the
+//! declaration grammar reads, keeping a convention only when the target's
+//! compiler spec registers it, moving register locations into the `@REG`
+//! storage the call-site prototype syntax places, and reporting `__noreturn`.
+//! [`intern_types`] defines the IDA types C has no spelling for (`__int128`,
+//! `_OWORD`, the `__m128` vector types).
+
+use unlace_base::types::int4;
+use unlace_decomp::dtype::{TypeFactory, type_metatype};
+
+use crate::engine::ConsoleProgram;
+
+/// A declaration [`rewrite`] read.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Rewritten {
+    /// The declaration in the grammar's C, with `@REG` storage left in place.
+    pub(crate) text: String,
+    /// The declaration said `__noreturn`.
+    pub(crate) noreturn: bool,
+    /// The C++ names folded into identifiers, and the class qualifying each
+    /// (`Foo` of `Foo::bar`): the names a record of unknown members may stand
+    /// for when nothing defines them.
+    pub(crate) classes: Vec<String>,
+}
+
+/// Calling conventions IDA prints. One the compiler spec registers stays; the
+/// rest name the target's only convention, or one the engine cannot model
+/// (`__usercall`, whose register locations become storage).
+const CONVENTIONS: &[&str] = &[
+    "__cdecl",
+    "__stdcall",
+    "__fastcall",
+    "__thiscall",
+    "__pascal",
+    "__vectorcall",
+    "__usercall",
+    "__userpurge",
+    "__golang",
+    "__swiftcall",
+    "__rust",
+    "__regcall",
+    "__clrcall",
+    "__ccall",
+];
+
+/// Marks with no reading in the grammar's C, dropped where they stand.
+const DROPPED: &[&str] = &[
+    "__hidden",
+    "__return_ptr",
+    "__struct_ptr",
+    "__array_ptr",
+    "__ptr32",
+    "__ptr64",
+    "__unaligned",
+    "__near",
+    "__far",
+    "__huge",
+    "__cppobj",
+    "__restrict",
+    "__restrict__",
+    "__high",
+    "__sptr",
+    "__uptr",
+    "__pure",
+    "__noexcept",
+    "__forceinline",
+    "__inline",
+    "__extension__",
+    "__fastfail",
+];
+
+/// Marks followed by one parenthesized group, dropped with it.
+const DROPPED_CALLS: &[&str] = &["__attribute__", "__declspec", "__shifted", "__alignof"];
+
+/// IDA's integer and register-sized names spelled in C.
+fn spelled(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "__int8" => "char",
+        "__int16" => "short",
+        "__int32" => "int",
+        "__int64" => "long long",
+        "_BYTE" => "unsigned char",
+        "_WORD" => "unsigned short",
+        "_DWORD" => "unsigned int",
+        "_QWORD" => "unsigned long long",
+        "_OWORD" => "__uint128",
+        "_TBYTE" => "long double",
+        "_UNKNOWN" => "void",
+        "_BOOL1" => "bool",
+        "_BOOL2" => "short",
+        "_BOOL4" => "int",
+        "_BOOL8" => "long long",
+        "__mmask8" => "unsigned char",
+        "__mmask16" => "unsigned short",
+        "__mmask32" => "unsigned int",
+        "__mmask64" => "unsigned long long",
+        _ => return None,
+    })
+}
+
+/// The IDA types [`intern_types`] defines: name, size, and whether an integer.
+const DEFINED: &[(&str, int4, Option<bool>)] = &[
+    ("__int128", 16, Some(true)),
+    ("__uint128", 16, Some(false)),
+    ("__m64", 8, None),
+    ("__m128", 16, None),
+    ("__m128i", 16, None),
+    ("__m128d", 16, None),
+    ("__m256", 32, None),
+    ("__m256i", 32, None),
+    ("__m256d", 32, None),
+    ("__m512", 64, None),
+    ("__m512i", 64, None),
+    ("__m512d", 64, None),
+];
+
+/// Make every type a rewritten declaration names known before it is parsed,
+/// and return the declaration to parse: the IDA types C cannot spell, the
+/// platform C library's types (`size_t`, `HWND`) from the built-in type
+/// library, the glibc and kernel integer names IDA's Linux libraries use
+/// (`__pid_t`, `u64`), and, for a C++ class nothing defines that is only
+/// pointed to (`std__string *this`), a record of unknown members. Any other
+/// unknown name stays an error. A `struct`, `union` or `enum` tag on a name
+/// the factory holds as a typedef (`union pthread_attr_t`) is dropped.
+pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> String {
+    let text = ida.text.as_str();
+    let types = prog.arch().types();
+    intern_ida_bases(types, text);
+    crate::typelib::intern_named(prog, text);
+    intern_aliases(prog, text);
+    for name in pointed_names(text) {
+        if ida.classes.contains(&name) && !matches!(types.find_by_name(&name), Ok(Some(_))) {
+            let _ = types.unlace_declare_record(&name, false);
+        }
+    }
+    untag(types, text)
+}
+
+/// Integer and pointer typedefs of glibc and the Linux kernel headers that
+/// IDA's Linux type libraries spell prototypes with, defined when a
+/// declaration names one nothing else did.
+const ALIASES: &[(&str, &str)] = &[
+    ("__off_t", "typedef long __off_t;"),
+    ("__off64_t", "typedef long long __off64_t;"),
+    ("__loff_t", "typedef long long __loff_t;"),
+    ("__pid_t", "typedef int __pid_t;"),
+    ("__uid_t", "typedef unsigned int __uid_t;"),
+    ("__gid_t", "typedef unsigned int __gid_t;"),
+    ("__id_t", "typedef unsigned int __id_t;"),
+    ("__mode_t", "typedef unsigned int __mode_t;"),
+    ("__dev_t", "typedef unsigned long __dev_t;"),
+    ("__ino_t", "typedef unsigned long __ino_t;"),
+    ("__ino64_t", "typedef unsigned long long __ino64_t;"),
+    ("__nlink_t", "typedef unsigned long __nlink_t;"),
+    ("__time_t", "typedef long __time_t;"),
+    ("__suseconds_t", "typedef long __suseconds_t;"),
+    ("__useconds_t", "typedef unsigned int __useconds_t;"),
+    ("__clock_t", "typedef long __clock_t;"),
+    ("__clockid_t", "typedef int __clockid_t;"),
+    ("__timer_t", "typedef void *__timer_t;"),
+    ("__ssize_t", "typedef long __ssize_t;"),
+    ("__socklen_t", "typedef unsigned int __socklen_t;"),
+    ("__blksize_t", "typedef long __blksize_t;"),
+    ("__blkcnt_t", "typedef long __blkcnt_t;"),
+    ("__fsblkcnt_t", "typedef unsigned long __fsblkcnt_t;"),
+    ("__fsfilcnt_t", "typedef unsigned long __fsfilcnt_t;"),
+    ("__key_t", "typedef int __key_t;"),
+    ("__sighandler_t", "typedef void (*__sighandler_t)(int);"),
+    (
+        "__timezone_ptr_t",
+        "typedef struct timezone *__timezone_ptr_t;",
+    ),
+    ("__s8", "typedef signed char __s8;"),
+    ("__u8", "typedef unsigned char __u8;"),
+    ("__s16", "typedef short __s16;"),
+    ("__u16", "typedef unsigned short __u16;"),
+    ("__s32", "typedef int __s32;"),
+    ("__u32", "typedef unsigned int __u32;"),
+    ("__s64", "typedef long long __s64;"),
+    ("__u64", "typedef unsigned long long __u64;"),
+    ("s8", "typedef signed char s8;"),
+    ("u8", "typedef unsigned char u8;"),
+    ("s16", "typedef short s16;"),
+    ("u16", "typedef unsigned short u16;"),
+    ("s32", "typedef int s32;"),
+    ("u32", "typedef unsigned int u32;"),
+    ("s64", "typedef long long s64;"),
+    ("u64", "typedef unsigned long long u64;"),
+    ("umode_t", "typedef unsigned short umode_t;"),
+    ("qid_t", "typedef unsigned int qid_t;"),
+    ("key_serial_t", "typedef int key_serial_t;"),
+    ("aio_context_t", "typedef unsigned long aio_context_t;"),
+    ("cap_user_header_t", "typedef void *cap_user_header_t;"),
+    ("cap_user_data_t", "typedef void *cap_user_data_t;"),
+    ("__kernel_pid_t", "typedef int __kernel_pid_t;"),
+    ("__kernel_size_t", "typedef unsigned long __kernel_size_t;"),
+    ("__kernel_ssize_t", "typedef long __kernel_ssize_t;"),
+    ("__kernel_off_t", "typedef long __kernel_off_t;"),
+    ("__kernel_time_t", "typedef long __kernel_time_t;"),
+    ("__kernel_clockid_t", "typedef int __kernel_clockid_t;"),
+    ("__kernel_timer_t", "typedef int __kernel_timer_t;"),
+    ("__kernel_mqd_t", "typedef int __kernel_mqd_t;"),
+    ("__kernel_key_t", "typedef int __kernel_key_t;"),
+    ("__kernel_rwf_t", "typedef int __kernel_rwf_t;"),
+    ("pthread_t", "typedef unsigned long pthread_t;"),
+    ("pthread_key_t", "typedef unsigned int pthread_key_t;"),
+];
+
+fn intern_aliases(prog: &ConsoleProgram, text: &str) {
+    let toks = lex(text);
+    let types = prog.arch().types();
+    let (addr_size, word_size) = prog.arch().data_org();
+    let org = crate::grammar::DataOrg {
+        addr_size,
+        word_size,
+    };
+    for &(name, decl) in ALIASES {
+        let named = toks.iter().any(|t| matches!(t, Tok::Word(w) if w == name));
+        if named && !matches!(types.find_by_name(name), Ok(Some(_))) {
+            let _ = crate::grammar::parse_c(decl, types, org, &[], |_, _| Ok(()));
+        }
+    }
+}
+
+/// `text` with the tag dropped from every `struct`/`union`/`enum` naming a
+/// type the factory holds as a typedef or as another kind of type (IDA writes
+/// `union pthread_attr_t` where the C library declares a struct).
+fn untag(types: &dyn TypeFactory, text: &str) -> String {
+    let toks = lex(text);
+    let tagged_typedef = |i: usize| {
+        let Some(Tok::Word(tag)) = toks.get(i) else {
+            return false;
+        };
+        let want = match tag.as_str() {
+            "struct" => type_metatype::TYPE_STRUCT,
+            "union" => type_metatype::TYPE_UNION,
+            "enum" => type_metatype::TYPE_INT,
+            _ => return false,
+        };
+        let Some(Tok::Word(name)) = toks.get(i + 1) else {
+            return false;
+        };
+        match types.find_by_name(name) {
+            Ok(Some(t)) => t.get_typedef().is_some() || (tag != "enum" && t.get_metatype() != want),
+            _ => false,
+        }
+    };
+    if !(0..toks.len()).any(tagged_typedef) {
+        return text.to_string();
+    }
+    let kept: Vec<Tok> = toks
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !tagged_typedef(*i))
+        .map(|(_, t)| t.clone())
+        .collect();
+    render(&kept)
+}
+
+/// Define the IDA types C cannot spell that `text` names, each once: `__int128`
+/// and `__uint128` as 16-byte integers, the vector types as undefined bytes of
+/// their width.
+fn intern_ida_bases(types: &dyn TypeFactory, text: &str) {
+    for &(name, size, int) in DEFINED {
+        if !text.contains(name) || matches!(types.find_by_name(name), Ok(Some(_))) {
+            continue;
+        }
+        let meta = match int {
+            Some(true) => type_metatype::TYPE_INT,
+            Some(false) => type_metatype::TYPE_UINT,
+            None => type_metatype::TYPE_UNKNOWN,
+        };
+        if let Ok(base) = types.get_base(size, meta) {
+            let _ = types.get_typedef(&base, name, 0, 0);
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Tok {
+    Word(String),
+    Punct(String),
+    /// `@<...>`, its inside.
+    At(String),
+}
+
+fn lex(text: &str) -> Vec<Tok> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_whitespace() {
+            i += 1;
+        } else if text[i..].starts_with("/*") {
+            i = text[i + 2..].find("*/").map_or(b.len(), |e| i + 2 + e + 2);
+        } else if text[i..].starts_with("//") {
+            i = text[i..].find('\n').map_or(b.len(), |e| i + e);
+        } else if c.is_ascii_alphanumeric() || c == b'_' || c == b'$' {
+            let start = i;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'$') {
+                i += 1;
+            }
+            out.push(Tok::Word(text[start..i].to_string()));
+        } else if c == b'@' && b.get(i + 1) == Some(&b'<') {
+            let start = i + 2;
+            let end = text[start..].find('>').map_or(b.len(), |e| start + e);
+            out.push(Tok::At(text[start..end].to_string()));
+            i = (end + 1).min(b.len());
+        } else if text[i..].starts_with("::") || text[i..].starts_with("&&") {
+            out.push(Tok::Punct(text[i..i + 2].to_string()));
+            i += 2;
+        } else if text[i..].starts_with("...") {
+            out.push(Tok::Punct("...".into()));
+            i += 3;
+        } else {
+            let ch = text[i..].chars().next().unwrap_or(' ');
+            out.push(Tok::Punct(ch.to_string()));
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn is_word(t: Option<&Tok>) -> bool {
+    matches!(t, Some(Tok::Word(_)))
+}
+
+fn punct(t: Option<&Tok>, p: &str) -> bool {
+    matches!(t, Some(Tok::Punct(q)) if q == p)
+}
+
+/// Index just past the group `toks[open]` opens (`(`/`)` or `<`/`>`).
+fn close_of(toks: &[Tok], open: usize, left: &str, right: &str) -> usize {
+    let mut depth = 0usize;
+    for (i, t) in toks.iter().enumerate().skip(open) {
+        if punct(Some(t), left) {
+            depth += 1;
+        } else if punct(Some(t), right) {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return i + 1;
+            }
+        }
+    }
+    toks.len()
+}
+
+/// A qualified or decorated C++ name (`std::string`, `Foo<int>::~Foo`,
+/// `operator==`) folded into one identifier.
+fn fold_names(toks: Vec<Tok>, classes: &mut Vec<String>) -> Vec<Tok> {
+    let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
+    let mut i = 0;
+    while i < toks.len() {
+        let starts = is_word(toks.get(i))
+            || (punct(toks.get(i), "~") && is_word(toks.get(i + 1)))
+            || (punct(toks.get(i), "::") && is_word(toks.get(i + 1)));
+        if !starts {
+            out.push(toks[i].clone());
+            i += 1;
+            continue;
+        }
+        let mut name = String::new();
+        let mut j = i;
+        let mut folded = false;
+        loop {
+            if punct(toks.get(j), "::") {
+                name.push_str("::");
+                folded = true;
+                j += 1;
+                continue;
+            }
+            if punct(toks.get(j), "~") {
+                name.push('~');
+                folded = true;
+                j += 1;
+            }
+            let Some(Tok::Word(w)) = toks.get(j) else {
+                break;
+            };
+            name.push_str(w);
+            j += 1;
+            if w == "operator" {
+                folded = true;
+                if let Some(Tok::Word(op)) = toks.get(j) {
+                    name.push('_');
+                    name.push_str(op);
+                    j += 1;
+                    if punct(toks.get(j), "[") && punct(toks.get(j + 1), "]") {
+                        name.push_str("[]");
+                        j += 2;
+                    }
+                }
+                while let Some(Tok::Punct(p)) = toks.get(j) {
+                    if p == "(" && !punct(toks.get(j + 1), ")") {
+                        break;
+                    }
+                    name.push_str(p);
+                    j += 1;
+                    if p == "(" {
+                        name.push(')');
+                        j += 1;
+                        break;
+                    }
+                }
+            } else if w != "__spoils" && punct(toks.get(j), "<") {
+                let end = close_of(&toks, j, "<", ">");
+                for t in &toks[j..end] {
+                    match t {
+                        Tok::Word(w) | Tok::Punct(w) => name.push_str(w),
+                        Tok::At(a) => name.push_str(a),
+                    }
+                }
+                folded = true;
+                j = end;
+            }
+            if !punct(toks.get(j), "::") {
+                break;
+            }
+        }
+        if folded {
+            for name in [Some(name.as_str()), name.rsplit_once("::").map(|(q, _)| q)]
+                .into_iter()
+                .flatten()
+                .filter(|n| !n.is_empty())
+            {
+                let id = identifier(name);
+                if !classes.contains(&id) {
+                    classes.push(id);
+                }
+            }
+            out.push(Tok::Word(identifier(&name)));
+            i = j.max(i + 1);
+        } else {
+            out.push(toks[i].clone());
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `name` with every character C does not allow in an identifier made `_`.
+fn identifier(name: &str) -> String {
+    let mut out: String = name
+        .trim_start_matches("::")
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if out.is_empty() || out.starts_with(|c: char| c.is_ascii_digit()) {
+        out.insert(0, '_');
+    }
+    out
+}
+
+/// IDA's `@<...>` location as the storage the grammar's `@` syntax reads: a
+/// register by its compiler-spec name. A register pair or a scattered
+/// location has no single storage spelling.
+fn storage(loc: &str) -> Result<String, String> {
+    let loc = loc.trim();
+    if loc.is_empty() || !loc.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(format!(
+            "the IDA location @<{loc}> is not one register; only single-register __usercall locations are read"
+        ));
+    }
+    Ok(loc.to_ascii_uppercase())
+}
+
+/// [`rewrite`] for the program's target: on 32-bit x86, where `__stdcall`,
+/// `__fastcall` and `__thiscall` place arguments differently, a convention the
+/// compiler spec does not declare is kept, so the grammar rejects it rather
+/// than the default silently standing in; everywhere else IDA's label names the
+/// target's one convention.
+pub(crate) fn read(prog: &ConsoleProgram, decl: &str) -> Result<Rewritten, String> {
+    let archid = &prog.arch().archid;
+    let strict = archid.starts_with("x86:") && !archid.contains(":64:");
+    rewrite_with(decl, &crate::assertions::model_names(prog), strict)
+}
+
+/// Read IDA's declaration dialect as the grammar's C; see the module comment.
+/// `models` are the calling conventions the target's compiler spec registers.
+pub(crate) fn rewrite(decl: &str, models: &[String]) -> Result<Rewritten, String> {
+    rewrite_with(decl, models, false)
+}
+
+fn rewrite_with(decl: &str, models: &[String], strict: bool) -> Result<Rewritten, String> {
+    let mut classes = Vec::new();
+    let toks = fold_names(lex(decl), &mut classes);
+    let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
+    let mut noreturn = false;
+    // A return location written between the name and its parameter list.
+    let mut ret_at: Option<String> = None;
+    let mut i = 0;
+    while i < toks.len() {
+        let t = &toks[i];
+        match t {
+            Tok::Word(w) if w == "__noreturn" || w == "_Noreturn" => noreturn = true,
+            Tok::Word(w) if w == "__spoils" && punct(toks.get(i + 1), "<") => {
+                i = close_of(&toks, i + 1, "<", ">");
+                continue;
+            }
+            Tok::Word(w) if DROPPED_CALLS.contains(&w.as_str()) && punct(toks.get(i + 1), "(") => {
+                if w == "__attribute__"
+                    && toks[i..close_of(&toks, i + 1, "(", ")")].iter().any(
+                        |t| matches!(t, Tok::Word(w) if w == "noreturn" || w == "__noreturn__"),
+                    )
+                {
+                    noreturn = true;
+                }
+                i = close_of(&toks, i + 1, "(", ")");
+                continue;
+            }
+            Tok::Word(w) if DROPPED.contains(&w.as_str()) => {}
+            Tok::Word(w)
+                if CONVENTIONS.contains(&w.as_str())
+                    && (w.starts_with("__user")
+                        || w == "__cdecl" && !models.iter().any(|m| m == w)
+                        || !strict && !models.iter().any(|m| m == w)) => {}
+            Tok::Word(w)
+                if (w == "unsigned" || w == "signed")
+                    && matches!(toks.get(i + 1), Some(Tok::Word(n)) if n == "__int128") =>
+            {
+                let name = if w == "unsigned" {
+                    "__uint128"
+                } else {
+                    "__int128"
+                };
+                out.push(Tok::Word(name.into()));
+                i += 2;
+                continue;
+            }
+            Tok::Word(w) => match spelled(w) {
+                Some(c) => out.extend(c.split(' ').map(|p| Tok::Word(p.to_string()))),
+                None => out.push(t.clone()),
+            },
+            Tok::Punct(p) if p == "&" || p == "&&" => out.push(Tok::Punct("*".into())),
+            Tok::Punct(p) if p == "(" && punct(toks.get(i + 1), ")") => {
+                out.extend([
+                    Tok::Punct("(".into()),
+                    Tok::Word("void".into()),
+                    Tok::Punct(")".into()),
+                ]);
+                i += 2;
+                continue;
+            }
+            Tok::Punct(p) if p == ")" => {
+                out.push(t.clone());
+                // `) const`, `) noexcept` on a member function's parameter list.
+                while matches!(toks.get(i + 1), Some(Tok::Word(w)) if matches!(w.as_str(), "const" | "volatile" | "noexcept" | "override" | "final"))
+                {
+                    i += 1;
+                }
+            }
+            Tok::At(loc) => {
+                let reg = storage(loc)?;
+                // `name@<reg>(`: the return's location, which the storage
+                // syntax places after the parameter list.
+                if punct(toks.get(i + 1), "(") && is_word(out.last()) {
+                    ret_at = Some(reg);
+                } else {
+                    out.push(Tok::Punct(format!("@{reg}")));
+                }
+            }
+            Tok::Punct(_) => out.push(t.clone()),
+        }
+        i += 1;
+    }
+    let mut text = render(&out);
+    if let Some(reg) = ret_at {
+        let trimmed = text.trim_end().trim_end_matches(';').trim_end().to_string();
+        text = format!("{trimmed} @{reg}");
+    }
+    Ok(Rewritten {
+        text,
+        noreturn,
+        classes,
+    })
+}
+
+fn render(toks: &[Tok]) -> String {
+    let mut s = String::new();
+    let mut prev_word = false;
+    for t in toks {
+        match t {
+            Tok::Word(w) => {
+                if prev_word {
+                    s.push(' ');
+                }
+                s.push_str(w);
+                prev_word = true;
+            }
+            Tok::Punct(p) if p.starts_with('@') => {
+                s.push(' ');
+                s.push_str(p);
+                prev_word = true;
+            }
+            Tok::Punct(p) => {
+                if (p == "*" || p == "...") && prev_word {
+                    s.push(' ');
+                }
+                s.push_str(p);
+                if p == "," {
+                    s.push(' ');
+                }
+                prev_word = false;
+            }
+            Tok::At(a) => s.push_str(a),
+        }
+    }
+    s
+}
+
+/// C words that are never a type name the factory could be missing.
+const C_WORDS: &[&str] = &[
+    "void", "char", "short", "int", "long", "float", "double", "signed", "unsigned", "bool",
+    "_Bool", "const", "volatile", "struct", "union", "enum", "typedef", "extern", "static",
+    "register", "auto", "inline", "restrict", "wchar_t",
+];
+
+/// The identifiers `text` uses as a type behind a pointer (`Foo *`, `const Foo *`)
+/// that are not C words: the names an opaque record can stand for.
+pub(crate) fn pointed_names(text: &str) -> Vec<String> {
+    let toks = lex(text);
+    let mut out = Vec::new();
+    for (i, t) in toks.iter().enumerate() {
+        let Tok::Word(w) = t else { continue };
+        if C_WORDS.contains(&w.as_str()) || w.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let tagged = matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Word(p)) if matches!(p.as_str(), "struct" | "union" | "enum"));
+        let mut j = i + 1;
+        while matches!(toks.get(j), Some(Tok::Word(q)) if q == "const" || q == "volatile") {
+            j += 1;
+        }
+        if !tagged && punct(toks.get(j), "*") && !out.contains(w) {
+            out.push(w.clone());
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

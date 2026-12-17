@@ -2716,6 +2716,25 @@ had genuinely parsed. The console spelling of the directive is therefore
 `ifacedecomp.rs (bind_prototype)`), which takes the target as its first token and
 parks the pieces under it; `parse line extern` keeps its upstream meaning.
 
+(unlace) **A declaration in IDA's dialect is read as C first.** `prototype`,
+`callproto` and `parse line` (so `typedef` too) pass their declaration through
+`crates/unlace-console/src/idaproto.rs (read)` and `(prepare)` before the
+grammar: IDA's convention names become the default where the compiler spec does
+not declare them (kept, and so rejected, on 32-bit x86, where they move
+arguments), `__usercall` locations become the `@` storage `callproto` already
+places (`callproto.rs (split_storage)`, `(place_storage)`), IDA's integer and
+sized names become C types, its argument marks are dropped, `()` reads as
+`(void)`, and a qualified C++ name folds into one identifier. Before parsing,
+the types the declaration names are interned: IDA's 128-bit and vector types,
+the C library types of the type library the image matched
+(`typelib.rs (intern_named)`, the libraries `typelib::seed` reads for the
+imports, recorded per program as a `typelib::Choice`), the glibc and kernel
+integer typedefs IDA's Linux libraries spell, and a record of unknown members
+for a folded C++ class that is only pointed to. `map prototype`
+(`ifacedecomp.rs (bind_prototype)`) parses through the same
+`assertions.rs (parse_prototype)` as the in-process surface, and a declared
+`__noreturn` applies `noreturn` to the target.
+
 (unlace) **`<func>` is a name first and an ENTRY ADDRESS second.** Both surfaces
 resolve the operand through
 `crates/unlace-console/src/assertions.rs (resolve_proto_target)`. An

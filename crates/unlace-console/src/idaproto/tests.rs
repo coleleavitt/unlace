@@ -1,0 +1,148 @@
+use super::*;
+
+fn read(decl: &str) -> String {
+    rewrite(decl, &["__stdcall".to_string()]).unwrap().text
+}
+
+#[test]
+fn a_convention_the_spec_lacks_is_dropped_and_one_it_has_stays() {
+    assert_eq!(
+        read("long long __fastcall sub_1002E70(int fd)"),
+        "long long sub_1002E70(int fd)"
+    );
+    assert_eq!(read("int __stdcall f(int a)"), "int __stdcall f(int a)");
+}
+
+#[test]
+fn ida_integer_names_are_spelled_in_c() {
+    assert_eq!(
+        read("__int64 __fastcall sub_AE67F(__int64 a1, unsigned __int16 *a2)"),
+        "long long sub_AE67F(long long a1, unsigned short *a2)"
+    );
+    assert_eq!(
+        read("_QWORD *__fastcall f(_DWORD a, _BYTE *b, _BOOL8 c)"),
+        "unsigned long long *f(unsigned int a, unsigned char *b, long long c)"
+    );
+    assert_eq!(
+        read("unsigned __int128 f(__int128 a, _OWORD b)"),
+        "__uint128 f(__int128 a, __uint128 b)"
+    );
+}
+
+#[test]
+fn an_empty_parameter_list_takes_nothing() {
+    assert_eq!(read("void nullsub_296()"), "void nullsub_296(void)");
+    assert_eq!(read("int f(void (*cb)())"), "int f(void(*cb)(void))");
+}
+
+#[test]
+fn marks_are_dropped_and_noreturn_reported() {
+    let r = rewrite(
+        "void __fastcall __noreturn f(__int64 a1, char *__hidden this, int *__ptr32 p)",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(r.text, "void f(long long a1, char *this, int *p)");
+    assert!(r.noreturn);
+    assert!(!rewrite("void f(void)", &[]).unwrap().noreturn);
+    assert_eq!(
+        read("int f(int a) __attribute__((format(printf, 1, 2)))"),
+        "int f(int a)"
+    );
+}
+
+#[test]
+fn usercall_locations_become_storage() {
+    assert_eq!(
+        read("int __usercall f@<eax>(int a@<ecx>, char *b@<edx>, int c)"),
+        "int f(int a @ECX, char *b @EDX, int c) @EAX"
+    );
+    assert_eq!(
+        read("void __usercall __spoils<rax,rcx> g(int a@<rdi>)"),
+        "void g(int a @RDI)"
+    );
+    assert!(rewrite("__int64 __usercall f@<edx:eax>(int a)", &[]).is_err());
+}
+
+#[test]
+fn cpp_names_and_references_fold_into_c() {
+    assert_eq!(
+        read("void __fastcall std::vector<int>::push_back(std::vector<int> *this, const int &x)"),
+        "void std__vector_int___push_back(std__vector_int_ *this, const int *x)"
+    );
+    assert_eq!(
+        read("bool __fastcall Foo::operator==(Foo *this, Foo *o) const"),
+        "bool Foo__operator__(Foo *this, Foo *o)"
+    );
+    assert_eq!(
+        read("void Foo::~Foo(Foo *this)"),
+        "void Foo___Foo(Foo *this)"
+    );
+}
+
+#[test]
+fn pointed_names_are_the_types_behind_pointers() {
+    assert_eq!(
+        pointed_names("long long f(Foo *a, const Bar *b, struct baz *c, int *d, size_t n)"),
+        vec!["Foo".to_string(), "Bar".to_string()]
+    );
+}
+
+#[test]
+fn comments_and_operator_words_are_read() {
+    assert_eq!(
+        read("void sub_38B490(/* signature unknown */)"),
+        "void sub_38B490(void)"
+    );
+    assert_eq!(
+        read("void *__fastcall operator new(unsigned __int64 a1)"),
+        "void *operator_new(unsigned long long a1)"
+    );
+    assert_eq!(
+        read("void __cdecl operator delete[](void *Block)"),
+        "void operator_delete__(void *Block)"
+    );
+}
+
+#[test]
+fn folded_names_and_their_classes_are_the_opaque_candidates() {
+    let r = rewrite(
+        "void __thiscall ulp::Event::Get(ulp::Event *this, Foo *x)",
+        &[],
+    )
+    .unwrap();
+    assert!(
+        r.classes.contains(&"ulp__Event".to_string()),
+        "{:?}",
+        r.classes
+    );
+    assert!(
+        r.classes.contains(&"ulp__Event__Get".to_string()),
+        "{:?}",
+        r.classes
+    );
+    assert!(!r.classes.contains(&"Foo".to_string()), "{:?}", r.classes);
+}
+
+#[test]
+fn on_32_bit_x86_a_convention_the_spec_lacks_is_left_for_the_grammar() {
+    let models = ["__stdcall".to_string()];
+    assert_eq!(
+        rewrite_with("int __fastcall f(int a)", &models, true)
+            .unwrap()
+            .text,
+        "int __fastcall f(int a)"
+    );
+    assert_eq!(
+        rewrite_with("int __cdecl f(int a)", &models, true)
+            .unwrap()
+            .text,
+        "int f(int a)"
+    );
+    assert_eq!(
+        rewrite_with("int __usercall f@<eax>(int a@<ecx>)", &models, true)
+            .unwrap()
+            .text,
+        "int f(int a @ECX) @EAX"
+    );
+}

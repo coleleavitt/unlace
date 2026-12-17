@@ -1050,40 +1050,22 @@ fn parse_storage_and_type(
 /// the shared [`crate::assertions::park_prototype`] so both surfaces bind the
 /// same operand to the same function.
 pub(crate) fn bind_prototype(status: &mut IfaceStatus, func: &str, decl: &str) -> IfaceResult<()> {
-    use std::cell::RefCell;
-    let decl = decl.trim();
-    let text = if decl.ends_with(';') {
-        format!("extern {decl}")
-    } else {
-        format!("extern {decl};")
-    };
-    let (parsed, captured) = {
+    let parsed = {
         let dcp = dcp_mut(status)?;
         let prog = dcp
             .conf
             .as_ref()
             .ok_or_else(|| IfaceError::execution("No load image present"))?;
-        let arch = prog.arch();
-        let (addr_size, word_size) = arch.data_org();
-        let org = crate::grammar::DataOrg {
-            addr_size,
-            word_size,
-        };
-        let captured: RefCell<Option<(unlace_decomp::fspec::PrototypePieces, String)>> =
-            RefCell::new(None);
-        let models: Vec<String> = arch.proto_model_names().map(str::to_string).collect();
-        let parsed = crate::grammar::parse_c(&text, arch.types(), org, &models, |pieces, model| {
-            *captured.borrow_mut() = Some((pieces, model.to_string()));
-            Ok(())
-        });
-        (parsed, captured.into_inner())
+        crate::assertions::parse_prototype(prog, decl.trim().trim_end_matches(';'))
     };
-    if let Err(e) = parsed {
-        status.out(&format!("Error in C syntax: {}\n", e.explain()));
-        return Err(IfaceError::execution("Bad C syntax"));
-    }
-    let (mut pieces, model) =
-        captured.ok_or_else(|| IfaceError::execution("Not a function declaration"))?;
+    let (mut pieces, model) = match parsed {
+        Ok(parsed) => parsed,
+        Err(e) => {
+            status.out(&format!("Error in C syntax: {e}\n"));
+            return Err(IfaceError::execution(format!("Bad C syntax: {e}")));
+        }
+    };
+    let noreturn = crate::idaproto::rewrite(decl, &[]).is_ok_and(|r| r.noreturn);
     let dcp = dcp_mut(status)?;
     let prog = dcp
         .conf
@@ -1106,6 +1088,9 @@ pub(crate) fn bind_prototype(status: &mut IfaceStatus, func: &str, decl: &str) -
         &target,
         pieces,
     );
+    if noreturn {
+        crate::assertions::apply_noreturn(prog, func).map_err(IfaceError::execution)?;
+    }
     Ok(())
 }
 
@@ -1291,8 +1276,17 @@ decomp_command!(
         if s.eof() {
             return Err(IfaceError::parse("No input"));
         }
-        // The remainder of the command line is the C declaration to parse.
-        let line = s.rest();
+        // The remainder of the command line is the C declaration to parse, read
+        // in IDA's dialect too (`crate::idaproto`).
+        let mut line = s.rest();
+        {
+            let dcp = dcp_mut(status)?;
+            if let Some(prog) = dcp.conf.as_ref()
+                && let Ok(ida) = crate::idaproto::read(prog, &line)
+            {
+                line = crate::idaproto::prepare(prog, &ida);
+            }
+        }
         run_parse_c(status, &line)
     }
 );

@@ -145,3 +145,49 @@ fn export_sqlite_jsonl_is_one_line() {
     let doc: serde_json::Value = serde_json::from_str(&stdout).expect("JSON");
     assert_eq!(doc["tables"]["functions"], 209);
 }
+
+#[test]
+fn export_sqlite_fills_pseudocode_from_a_project_run() {
+    let project = scratch_file("fauxware-pseudocode", "unlace");
+    let project_str = project.to_string_lossy().into_owned();
+    let binary = crate::common::fixture("fauxware");
+    let (_, stderr, code) = run_unlace(&[
+        "project",
+        "analyze",
+        &binary,
+        "-o",
+        &project_str,
+        "--functions",
+        "authenticate,accepted",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    let out = scratch_file("cat-pseudocode", "sqlite");
+    let out_str = out.to_string_lossy().into_owned();
+    let (stdout, stderr, code) = run_unlace(&[
+        "idb",
+        "export-sqlite",
+        &database(),
+        &out_str,
+        "--pseudocode-project",
+        &project_str,
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stdout.contains("pseudocode\t2\n"), "{stdout}");
+    let conn = rusqlite::Connection::open(&out).expect("the export opens");
+    let text: String = conn
+        .query_row(
+            "SELECT text FROM pseudocode WHERE name = 'authenticate'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("authenticate is stored");
+    assert!(text.contains("strcmp"), "{text}");
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM export_errors WHERE \"table\" = 'pseudocode'"
+        ),
+        1,
+        "the project is bound to fauxware, not the database's input"
+    );
+}

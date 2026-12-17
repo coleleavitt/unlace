@@ -159,7 +159,7 @@ pub(crate) fn export(
     input: &str,
     output: &Path,
     force: bool,
-    pseudocode_dir: Option<&Path>,
+    pseudocode: Option<&Pseudocode>,
 ) -> Result<Outcome, String> {
     let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
     if same(Path::new(input), output) {
@@ -183,7 +183,7 @@ pub(crate) fn export(
     temp_name.push(format!(".{}.partial", std::process::id()));
     let temp = output.with_file_name(temp_name);
     let _ = std::fs::remove_file(&temp);
-    let written = write(&temp, &records, pseudocode_dir).and_then(|outcome| {
+    let written = write(&temp, &records, pseudocode).and_then(|outcome| {
         publish(&temp, output, force)
             .map(|()| outcome)
             .map_err(|e| format!("{}: {e}", output.display()))
@@ -211,7 +211,11 @@ pub(crate) fn publish(temp: &Path, output: &Path, force: bool) -> std::io::Resul
     }
 }
 
-fn write(path: &Path, records: &Records, pseudocode_dir: Option<&Path>) -> Result<Outcome, String> {
+fn write(
+    path: &Path,
+    records: &Records,
+    pseudocode: Option<&Pseudocode>,
+) -> Result<Outcome, String> {
     let mut conn = Connection::open(path).map_err(db_err)?;
     conn.execute_batch(
         "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
@@ -223,8 +227,17 @@ fn write(path: &Path, records: &Records, pseudocode_dir: Option<&Path>) -> Resul
     tx.execute_batch(TIL_SCHEMA).map_err(db_err)?;
     let mut errors = records.errors.clone();
     write_all(&tx, records).map_err(db_err)?;
-    if let Some(dir) = pseudocode_dir {
-        insert_pseudocode(&tx, dir, &mut errors)?;
+    match pseudocode {
+        Some(Pseudocode::Dir(dir)) => insert_pseudocode(&tx, dir, &mut errors)?,
+        Some(Pseudocode::Project(project)) => {
+            let input = records
+                .meta
+                .iter()
+                .find(|(key, _)| *key == "input_file_sha256")
+                .map(|(_, sha)| sha.as_str());
+            insert_project_code(&tx, project, input, &mut errors)?
+        }
+        None => {}
     }
     {
         let mut stmt = tx
@@ -549,6 +562,66 @@ fn insert_til(
         "UPDATE tils SET decl_errors = ?1 WHERE id = ?2",
         params![decl_errors, til_id],
     )?;
+    Ok(())
+}
+
+/// Where the `pseudocode` table's rows come from.
+pub(crate) enum Pseudocode {
+    /// A Hex-Rays dump directory ([`insert_pseudocode`]).
+    Dir(std::path::PathBuf),
+    /// A project file's latest `project analyze` run: unlace's own output.
+    Project(std::path::PathBuf),
+}
+
+/// The functions the latest `project analyze` run stored in `project`, one row
+/// each at its byte address; a function that failed to decompile is counted as
+/// an error.
+fn insert_project_code(
+    tx: &Transaction,
+    project: &Path,
+    input_sha256: Option<&str>,
+    errors: &mut RecordErrors,
+) -> Result<(), String> {
+    let shown = project.display();
+    let p = unlace_project::Project::open(project).map_err(|e| format!("{shown}: {e}"))?;
+    let bound = p.binary().map_err(|e| format!("{shown}: {e}"))?;
+    if let Some(sha) = input_sha256
+        && !bound.sha256.eq_ignore_ascii_case(sha)
+    {
+        add_error(
+            errors,
+            "pseudocode",
+            format!(
+                "{shown} is bound to a file with SHA-256 {}, the database was made from {sha}",
+                bound.sha256
+            ),
+        );
+    }
+    let run = p
+        .functions_latest()
+        .map_err(|e| format!("{shown}: {e}"))?
+        .ok_or_else(|| format!("{shown}: no stored functions; run unlace project analyze first"))?;
+    let mut stmt = tx
+        .prepare("INSERT OR IGNORE INTO pseudocode (ea, name, text) VALUES (?1, ?2, ?3)")
+        .map_err(db_err)?;
+    for f in run.functions {
+        match (f.text, f.failure) {
+            (Some(text), _) => {
+                stmt.execute(params![f.byte_address as i64, f.name, text])
+                    .map_err(db_err)?;
+            }
+            (None, failure) => add_error(
+                errors,
+                "pseudocode",
+                format!(
+                    "{} at {:#x}: {}",
+                    f.name,
+                    f.byte_address,
+                    failure.unwrap_or_else(|| "no text".into())
+                ),
+            ),
+        }
+    }
     Ok(())
 }
 

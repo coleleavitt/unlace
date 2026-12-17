@@ -399,3 +399,93 @@ fn an_unreadable_type_library_is_reported() {
         db.errors
     );
 }
+
+fn input_of(bytes: &[u8], name: &str) -> unlace_idb::Info {
+    let id = BinaryIdentity::of_bytes(bytes, None);
+    unlace_idb::Info {
+        input_file: Some(format!("C:\\work\\{name}")),
+        input_size: Some(bytes.len() as u64),
+        input_sha256: Some(id.sha256),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_input_beside_the_database_is_found_by_its_hash() {
+    let dir = std::env::temp_dir().join(format!("unlace-idb-beside-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bytes = b"\x7fELF the input".to_vec();
+    let db = Database {
+        info: input_of(&bytes, "tool"),
+        ..Default::default()
+    };
+    let db_path = dir.join("tool.i64").to_string_lossy().into_owned();
+    assert_eq!(beside_binary(&db, &db_path), None, "nothing beside yet");
+    std::fs::write(dir.join("tool"), b"\x7fELF another file").unwrap();
+    assert_eq!(
+        beside_binary(&db, &db_path),
+        None,
+        "a different file is not the input"
+    );
+    std::fs::write(dir.join("tool"), &bytes).unwrap();
+    assert_eq!(beside_binary(&db, &db_path), Some(dir.join("tool")));
+    std::fs::remove_file(dir.join("tool")).unwrap();
+    let renamed = dir.join("renamed.i64").to_string_lossy().into_owned();
+    std::fs::write(dir.join("tool"), &bytes).unwrap();
+    assert_eq!(
+        beside_binary(&db, &renamed),
+        Some(dir.join("tool")),
+        "the name IDA recorded for the input also counts"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn extern_functions_bind_to_the_binary_by_name() {
+    let mut getpid = function(0x9000, "getpid", Some("__pid_t getpid(void)"));
+    getpid.no_return = true;
+    let db = Database {
+        segments: vec![unlace_idb::Segment {
+            start: 0x9000,
+            end: 0x9100,
+            name: Some("extern".to_string()),
+            class: None,
+            perms: None,
+            bitness: 64,
+            kind: "xtrn".to_string(),
+        }],
+        functions: vec![function(0x1000, "main", Some("int main(void)")), getpid],
+        ..Default::default()
+    };
+    let k = for_binary(&db, knowledge(&db, ALL));
+    assert!(
+        k.directives
+            .contains(&"function 0x1000-0x1010=main".to_string()),
+        "{:?}",
+        k.directives
+    );
+    assert!(
+        k.directives
+            .contains(&"prototype getpid __pid_t getpid(void)".to_string()),
+        "{:?}",
+        k.directives
+    );
+    assert!(
+        !k.directives.iter().any(|d| d.contains("0x9000")),
+        "no directive names the extern segment: {:?}",
+        k.directives
+    );
+}
+
+#[test]
+fn an_address_inside_a_function_is_noted() {
+    let db = Database {
+        functions: vec![function(0x1000, "main", None)],
+        ..Default::default()
+    };
+    let note = interior_note(&db, "0x1008").expect("interior");
+    assert!(note.contains("interior to main (0x1000+0x8)"), "{note}");
+    assert_eq!(interior_note(&db, "0x1000"), None, "an entry");
+    assert_eq!(interior_note(&db, "0x2000"), None, "outside every function");
+    assert_eq!(interior_note(&db, "main"), None, "a name");
+}

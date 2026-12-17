@@ -47,6 +47,7 @@ pub(crate) fn parse(prog: &ConsoleProgram, decl: &str) -> Result<PrototypePieces
     let (mut pieces, model) =
         crate::grammar::parse_protopieces_with_model(&text, prog.arch().types(), org, &models)
             .map_err(|e| e.explain().to_string())?;
+    crate::idaproto::check_by_value(&pieces)?;
     let arch = prog.arch();
     let is_default = |name: &str| {
         arch.default_fp().is_some_and(|d| {

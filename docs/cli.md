@@ -6183,9 +6183,15 @@ decompiled, with the database's local types, functions and prototypes as
 `--assert @FILE` in a temporary file. The binary's own symbols, relocations and
 unwind tables then take part, which a load of the database's bytes does not
 have. A function in IDA's synthesized `extern` segment has no bytes in the
-file; its prototype binds to the import of that name instead. One line on
-stderr says so:
+file; its prototype and no-return flag bind to the import of that name instead.
+A function named by the C spelling of its IDA name (`foo_bar` for `foo.bar`),
+in `--functions` or as the function `decompile` takes, selects by its entry.
+One line on stderr says so:
 `[unlace idb] target.i64: decompiling ./target (the file the database was made from, same SHA-256) with the database's 378 directives; --raw-database loads the database's segments instead`.
+The file is used only when it is an object the loader parses itself (ELF, PE,
+Mach-O and the like, not headerless firmware) and every segment of the database
+but `extern` lies in one of its segments or sections (IDA did not rebase the
+image), and not when `--project` names a project bound to the database itself.
 
 Otherwise, or with `--raw-database`, the front end (`crates/unlace-cli/src/rawfront.rs` →
 `crate::idb::prepare_args`) turns the database into a raw load: its segments' bytes (bytes IDA
@@ -6198,8 +6204,9 @@ commit. One line on stderr says what was loaded:
 `[unlace idb] target.i64: metapc 64-bit as x86:LE:64:default, 23 segments, 209 functions, 378 directives`.
 An address inside a function the database knows, rather than its entry (an xref's source is an
 instruction), is decompiled from there as asked, with a note naming the function and its entry.
-`decompile` of a database always runs in-process (text or `--json`), so `--raw`, `--regions`,
-`--trace`, `--kassert` and `--decomp-dbg` are refused. `--jobs` is refused, as for any raw image.
+`decompile` of a raw-loaded database always runs in-process (text or `--json`), so `--raw`,
+`--regions`, `--trace`, `--kassert` and `--decomp-dbg` are refused, and `--jobs` is refused, as
+for any raw image. Decompiling the file beside the database takes them as for that file.
 `unlace idb import` with neither `--project` nor `--binary` writes `<db>.unlace` bound to the database,
 which `--project` then applies to these commands.
 

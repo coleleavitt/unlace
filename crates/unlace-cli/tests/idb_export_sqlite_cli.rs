@@ -190,4 +190,18 @@ fn export_sqlite_fills_pseudocode_from_a_project_run() {
         1,
         "the project is bound to fauxware, not the database's input"
     );
+
+    let before = std::fs::read(&project).unwrap();
+    let (_, stderr, code) = run_unlace(&[
+        "idb",
+        "export-sqlite",
+        &database(),
+        &project_str,
+        "--force",
+        "--pseudocode-project",
+        &project_str,
+    ]);
+    assert_ne!(code, 0, "the project is not exported over");
+    assert!(stderr.contains("--pseudocode-project"), "{stderr}");
+    assert_eq!(std::fs::read(&project).unwrap(), before);
 }

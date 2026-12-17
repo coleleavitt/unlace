@@ -1285,6 +1285,9 @@ decomp_command!(
                 && let Ok(ida) = crate::idaproto::read(prog, &line)
             {
                 line = crate::idaproto::prepare(prog, &ida);
+                if line.trim_start().starts_with("typedef") {
+                    line = crate::idaproto::without_storage(&line);
+                }
             }
         }
         run_parse_c(status, &line)

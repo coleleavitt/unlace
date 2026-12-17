@@ -897,7 +897,7 @@ pub(crate) fn parse_declaration(prog: &ConsoleProgram, decl: &str) -> Result<(),
     let models = model_names(prog);
     let ida = crate::idaproto::read(prog, decl)?;
     let prepared = crate::idaproto::prepare(prog, &ida);
-    let text = with_semicolon(&prepared);
+    let text = with_semicolon(&crate::idaproto::without_storage(&prepared));
     crate::grammar::parse_c(&text, prog.arch().types(), org, &models, |_, _| Ok(()))
         .map_err(|e| e.explain().to_string())
 }
@@ -923,6 +923,7 @@ pub(crate) fn parse_prototype(
     let (mut pieces, model) = captured
         .into_inner()
         .ok_or_else(|| "not a function declaration".to_string())?;
+    crate::idaproto::check_by_value(&pieces)?;
     crate::callproto::place_storage(prog, &mut pieces, storage)?;
     Ok((pieces, model))
 }

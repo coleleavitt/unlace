@@ -412,8 +412,8 @@ fn input_of(bytes: &[u8], name: &str) -> unlace_idb::Info {
 
 #[test]
 fn the_input_beside_the_database_is_found_by_its_hash() {
-    let dir = std::env::temp_dir().join(format!("unlace-idb-beside-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
     let bytes = b"\x7fELF the input".to_vec();
     let db = Database {
         info: input_of(&bytes, "tool"),
@@ -437,7 +437,6 @@ fn the_input_beside_the_database_is_found_by_its_hash() {
         Some(dir.join("tool")),
         "the name IDA recorded for the input also counts"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -475,6 +474,111 @@ fn extern_functions_bind_to_the_binary_by_name() {
         "no directive names the extern segment: {:?}",
         k.directives
     );
+    assert!(
+        k.directives.contains(&"noreturn getpid".to_string()),
+        "the no-return flag follows the import: {:?}",
+        k.directives
+    );
+}
+
+#[test]
+fn a_tail_below_the_entry_is_noted_from_its_chunk() {
+    let mut f = function(0x2000, "split", None);
+    f.tails.push((0x1000, 0x1010));
+    let db = Database {
+        functions: vec![f],
+        ..Default::default()
+    };
+    let note = interior_note(&db, "0x1008").expect("interior");
+    assert!(note.contains("interior to split (0x1000+0x8)"), "{note}");
+}
+
+fn segment_at(start: u64, end: u64, kind: &str) -> unlace_idb::Segment {
+    unlace_idb::Segment {
+        start,
+        end,
+        name: None,
+        class: None,
+        perms: None,
+        bitness: 64,
+        kind: kind.to_string(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_an_object_at_the_databases_addresses_replaces_it() {
+    use object::{Object, ObjectSection};
+    let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    let text = object::File::parse(&*bytes)
+        .unwrap()
+        .section_by_name(".text")
+        .map(|s| (s.address(), s.address() + s.size()))
+        .unwrap();
+    let db = |delta: u64| Database {
+        segments: vec![
+            segment_at(text.0 + delta, text.1 + delta, "code"),
+            segment_at(0x7fff_0000_0000, 0x7fff_0000_0100, "xtrn"),
+        ],
+        ..Default::default()
+    };
+    assert!(loads_alike(&db(0), &bytes));
+    assert!(
+        !loads_alike(&db(0x10_0000_0000), &bytes),
+        "a database IDA rebased keeps its own segments"
+    );
+    assert!(
+        !loads_alike(&db(0), &[0x90, 0x90, 0xc3]),
+        "headerless bytes keep the database's segments"
+    );
+}
+
+#[test]
+fn c_spelled_selectors_name_the_entry_on_the_binary() {
+    let db = Database {
+        functions: vec![
+            function(0x1000, "foo.bar", None),
+            function(0x2000, "main", None),
+        ],
+        ..Default::default()
+    };
+    let mut args = strings(&["bin", "--functions", "foo_bar,main,other"]);
+    respell_selectors(&db, "decompile-all", &mut args);
+    assert_eq!(after(&args, "--functions"), ["main,other"]);
+    assert_eq!(after(&args, "--addr"), ["0x1000"]);
+    let mut args = strings(&["bin", "--functions", "foo_bar"]);
+    respell_selectors(&db, "decompile-all", &mut args);
+    assert!(after(&args, "--functions").is_empty(), "{args:?}");
+    assert_eq!(after(&args, "--addr"), ["0x1000"]);
+    let mut args = strings(&["bin", "foo_bar"]);
+    respell_selectors(&db, "decompile", &mut args);
+    assert_eq!(args, ["bin", "0x1000"]);
+    let mut args = strings(&["bin", "main"]);
+    respell_selectors(&db, "decompile", &mut args);
+    assert_eq!(args, ["bin", "main"]);
+}
+
+#[test]
+fn a_project_bound_to_the_database_keeps_its_load() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db_path = tmp.path().join("target.i64");
+    std::fs::write(&db_path, b"IDA1 the database").unwrap();
+    let bound = tmp.path().join("target.i64.unlace");
+    let identity = BinaryIdentity::of_file(&db_path).unwrap();
+    Project::create(&bound, &identity, false).unwrap();
+    let other = tmp.path().join("target.unlace");
+    Project::create(
+        &other,
+        &BinaryIdentity::of_bytes(b"the binary", None),
+        false,
+    )
+    .unwrap();
+    let db_str = db_path.to_string_lossy().into_owned();
+    let with =
+        |project: &Path| strings(&[&db_str, "main", "--project", &project.to_string_lossy()]);
+    assert!(project_bound_to(&with(&bound), &db_str));
+    assert!(!project_bound_to(&with(&other), &db_str));
+    assert!(!project_bound_to(&strings(&[&db_str, "main"]), &db_str));
 }
 
 #[test]

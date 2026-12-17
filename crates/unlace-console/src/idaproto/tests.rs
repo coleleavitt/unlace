@@ -128,23 +128,95 @@ fn folded_names_and_their_classes_are_the_opaque_candidates() {
 fn on_32_bit_x86_a_convention_the_spec_lacks_is_left_for_the_grammar() {
     let models = ["__stdcall".to_string()];
     assert_eq!(
-        rewrite_with("int __fastcall f(int a)", &models, true)
+        rewrite_with("int __fastcall f(int a)", &models, true, &upper)
             .unwrap()
             .text,
         "int __fastcall f(int a)"
     );
     assert_eq!(
-        rewrite_with("int __cdecl f(int a)", &models, true)
+        rewrite_with("int __cdecl f(int a)", &models, true, &upper)
             .unwrap()
             .text,
         "int f(int a)"
     );
     assert_eq!(
-        rewrite_with("int __usercall f@<eax>(int a@<ecx>)", &models, true)
+        rewrite_with("int __usercall f@<eax>(int a@<ecx>)", &models, true, &upper)
             .unwrap()
             .text,
         "int f(int a @ECX) @EAX"
     );
+}
+
+#[test]
+fn register_locations_are_spelled_as_the_target_names_them() {
+    let lower = |name: &str| Ok(name.to_string());
+    assert_eq!(
+        rewrite_with("int __usercall f@<x0>(int a@<x1>)", &[], false, &lower)
+            .unwrap()
+            .text,
+        "int f(int a @x1) @x0"
+    );
+    let unknown = |name: &str| Err(format!("no register {name}"));
+    assert!(rewrite_with("int __usercall f(int a@<q9>)", &[], false, &unknown).is_err());
+}
+
+#[test]
+fn a_callbacks_noreturn_is_not_the_functions() {
+    assert!(
+        !rewrite("int f(int (__noreturn *cb)(int))", &[])
+            .unwrap()
+            .noreturn
+    );
+    assert!(
+        !rewrite("int f(void (*cb)(int) __attribute__((noreturn)))", &[])
+            .unwrap()
+            .noreturn
+    );
+    assert!(
+        rewrite("void __noreturn f(int (*cb)(int))", &[])
+            .unwrap()
+            .noreturn
+    );
+    assert!(
+        rewrite("void f(int a) __attribute__((noreturn))", &[])
+            .unwrap()
+            .noreturn
+    );
+}
+
+#[test]
+fn quoted_literals_are_kept_whole() {
+    assert_eq!(
+        read("enum E {SPACE = ' ', QUOTE = '\\'', AT = '@'}"),
+        "enum E{SPACE=' ', QUOTE='\\'', AT='@'}"
+    );
+}
+
+#[test]
+fn a_type_drops_register_storage() {
+    let text = read("typedef int (__usercall *cb_t)@<eax>(int a@<ecx>)");
+    assert_eq!(without_storage(&text), "typedef int(*cb_t)(int a)");
+    assert_eq!(without_storage("enum E{AT='@'}"), "enum E{AT='@'}");
+}
+
+#[test]
+fn a_typedef_does_not_name_its_own_type() {
+    assert_eq!(type_words("typedef unsigned long u64;"), "");
+    assert_eq!(type_words("typedef struct {int a;} Foo;"), "");
+    assert!(!type_words("typedef struct {Bar a;} *PFoo;").contains("PFoo"));
+}
+
+#[test]
+fn a_made_up_tag_skips_one_the_declaration_spells() {
+    let (outer, defs) = hoist("union U {struct {int a;};struct U__1 {int b;} x;}");
+    assert_eq!(
+        defs,
+        vec![
+            "struct U__2{int a;};".to_string(),
+            "struct U__1{int b;};".to_string(),
+        ]
+    );
+    assert_eq!(outer, "union U{struct U__2 anon2;struct U__1 x;}");
 }
 
 #[test]

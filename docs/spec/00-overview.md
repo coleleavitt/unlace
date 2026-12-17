@@ -2722,7 +2722,10 @@ parks the pieces under it; `parse line extern` keeps its upstream meaning.
 grammar: IDA's convention names become the default where the compiler spec does
 not declare them (kept, and so rejected, on 32-bit x86, where they move
 arguments), `__usercall` locations become the `@` storage `callproto` already
-places (`callproto.rs (split_storage)`, `(place_storage)`), IDA's integer and
+places (`callproto.rs (split_storage)`, `(place_storage)`), each the target's
+register of that name, else of that name in upper case (x86's `EAX` for IDA's
+`eax`; AArch64's `x0` as written), and dropped from a `typedef`
+(`idaproto.rs (without_storage)`), whose type carries no locations; IDA's integer and
 sized names become C types, its argument marks are dropped, `()` reads as
 `(void)`, and a qualified C++ name folds into one identifier. Before parsing,
 the types the declaration names are interned: IDA's 128-bit and vector types,
@@ -2730,14 +2733,18 @@ the C library types of the type library the image matched
 (`typelib.rs (intern_named)`, the libraries `typelib::seed` reads for the
 imports, recorded per program as a `typelib::Choice`), the glibc and kernel
 integer typedefs IDA's Linux libraries spell, and a record of unknown members
-for a folded C++ class that is only pointed to. Only words in a type's position
-are looked up (`idaproto.rs (type_words)`), never a declared member,
-parameter or enumerator name or the tag a definition declares. A record
-defined inside another is defined first as its own record
-(`idaproto.rs (hoist)`), since the grammar reads no nested definition. `map prototype`
+for a folded C++ class that is only pointed to; a prototype that passes or
+returns such a record by value is refused (`idaproto.rs (check_by_value)`).
+Only words in a type's position are looked up (`idaproto.rs (type_words)`),
+never a declared member, parameter, enumerator or typedef name or the tag a
+definition declares. Character and string literals pass through unchanged. A
+record defined inside another is defined first as its own record
+(`idaproto.rs (hoist)`), since the grammar reads no nested definition; a tag it
+makes up skips any the declaration spells. `map prototype`
 (`ifacedecomp.rs (bind_prototype)`) parses through the same
 `assertions.rs (parse_prototype)` as the in-process surface, and a declared
-`__noreturn` applies `noreturn` to the target.
+`__noreturn` on the function itself (not on a callback parameter) applies
+`noreturn` to the target.
 
 (unlace) **`<func>` is a name first and an ENTRY ADDRESS second.** Both surfaces
 resolve the operand through

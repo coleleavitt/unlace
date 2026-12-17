@@ -168,6 +168,14 @@ pub(crate) fn export(
             output.display()
         ));
     }
+    if let Some(Pseudocode::Project(project)) = pseudocode
+        && same(project, output)
+    {
+        return Err(format!(
+            "{} is the --pseudocode-project being read; name another output",
+            output.display()
+        ));
+    }
     if output.exists() && !force {
         return Err(format!(
             "{} exists; pass --force to replace it",

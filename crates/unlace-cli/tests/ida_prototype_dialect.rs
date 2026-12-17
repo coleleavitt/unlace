@@ -6,15 +6,22 @@
 use crate::common::{fixture, run_unlace};
 
 fn decompile_with(prototype: &str) -> String {
-    let directive = format!("prototype authenticate {prototype}");
-    let (stdout, stderr, code) = run_unlace(&[
-        "decompile",
-        &fixture("fauxware"),
-        "authenticate",
-        "--assert",
-        &directive,
-        "--assert-strict",
-    ]);
+    decompile_asserting("fauxware", "authenticate", &[], prototype)
+}
+
+fn decompile_asserting(binary: &str, function: &str, before: &[&str], prototype: &str) -> String {
+    let directive = format!("prototype {function} {prototype}");
+    let mut args = vec![
+        "decompile".to_string(),
+        fixture(binary),
+        function.to_string(),
+    ];
+    for d in before.iter().copied().chain([directive.as_str()]) {
+        args.extend(["--assert".to_string(), d.to_string()]);
+    }
+    args.push("--assert-strict".to_string());
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (stdout, stderr, code) = run_unlace(&args);
     assert_eq!(code, 0, "{stderr}");
     assert!(!stderr.contains("rejected"), "{stderr}");
     stdout
@@ -40,4 +47,46 @@ fn usercall_locations_place_the_parameters() {
     let out =
         decompile_with("int __usercall authenticate@<eax>(char *user@<rsi>, char *pass@<rdi>)");
     assert!(out.contains("strcmp(user,sneaky)"), "{out}");
+}
+
+#[test]
+fn a_usercall_typedef_names_the_type_without_its_locations() {
+    let out = decompile_asserting(
+        "fauxware",
+        "authenticate",
+        &["typedef typedef int (__usercall *cb_t)@<eax>(int a@<ecx>);"],
+        "int authenticate(cb_t cb, char *pass)",
+    );
+    assert!(out.contains("authenticate(cb_t cb,char *pass)"), "{out}");
+}
+
+/// `tailcallee_fwd_aarch64`'s `target` compares its second argument (`w1`) with 4
+/// and adds its first (`w0`) to a load; AArch64's registers are lower case.
+#[test]
+fn aarch64_usercall_locations_keep_the_targets_spelling() {
+    let out = decompile_asserting(
+        "tailcallee_fwd_aarch64",
+        "target",
+        &[],
+        "long __usercall target@<x0>(long a@<x1>, long b@<x0>)",
+    );
+    assert!(out.contains("4 <= (int)a"), "{out}");
+    assert!(out.contains("(int)b"), "{out}");
+}
+
+#[test]
+fn a_class_only_declared_is_not_passed_by_value() {
+    let (_, stderr, _) = run_unlace(&[
+        "decompile",
+        &fixture("fauxware"),
+        "authenticate",
+        "--assert",
+        "prototype authenticate int authenticate(ns::Foo *p, ns::Foo x)",
+    ]);
+    assert!(
+        stderr.contains("rejected") && stderr.contains("passed by value but has no definition"),
+        "{stderr}"
+    );
+    let out = decompile_with("int authenticate(ns::Foo *p, char *pass)");
+    assert!(out.contains("authenticate(ns__Foo *p,char *pass)"), "{out}");
 }

@@ -13,8 +13,11 @@
 //! [`intern_types`] defines the IDA types C has no spelling for (`__int128`,
 //! `_OWORD`, the `__m128` vector types).
 
+use std::rc::Rc;
 use unlace_base::types::int4;
-use unlace_decomp::dtype::{TypeFactory, type_metatype};
+
+use unlace_decomp::dtype::{DatatypeKind, TypeFactory, type_metatype};
+use unlace_decomp::fspec::PrototypePieces;
 
 use crate::engine::ConsoleProgram;
 
@@ -166,6 +169,49 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> String {
     untag(types, &outer)
 }
 
+/// `text` without the `@REG` storage [`rewrite`] placed: a type carries no
+/// register locations, so a `__usercall` typedef names the type without them.
+pub(crate) fn without_storage(text: &str) -> String {
+    let toks = lex(text);
+    if !toks.iter().any(|t| punct(Some(t), "@")) {
+        return text.to_string();
+    }
+    let mut out = Vec::with_capacity(toks.len());
+    let mut i = 0;
+    while i < toks.len() {
+        if punct(toks.get(i), "@") {
+            i += 1 + usize::from(is_word(toks.get(i + 1)));
+            continue;
+        }
+        out.push(toks[i].clone());
+        i += 1;
+    }
+    render(&out)
+}
+
+/// Refuse a prototype that passes or returns by value a record nothing
+/// defines (a C++ class [`prepare`] declared opaque for a pointer to it, a
+/// `.fid` record's undefined struct): an opaque size cannot be assigned storage.
+pub(crate) fn check_by_value(pieces: &PrototypePieces) -> Result<(), String> {
+    let opaque = pieces.outtype.iter().chain(&pieces.intypes).find(|ct| {
+        let mut t = Rc::clone(ct);
+        while let Some(base) = t.get_typedef().cloned() {
+            t = base;
+        }
+        matches!(
+            t.kind,
+            DatatypeKind::Struct { .. } | DatatypeKind::Union { .. }
+        ) && t.is_incomplete()
+    });
+    match opaque {
+        Some(t) => Err(format!(
+            "{} is passed by value but has no definition",
+            t.get_name()
+        )),
+        None => Ok(()),
+    }
+}
+
 /// A record definition with the records defined inside it (IDA's unions of
 /// anonymous bitfield structs, `struct {...} u;` members) moved out, which the
 /// grammar cannot read in place: each nested body becomes its own definition,
@@ -181,12 +227,21 @@ pub(crate) fn hoist(text: &str) -> (String, Vec<String>) {
         _ => "anon".to_string(),
     };
     let close = close_of(&toks, open, "{", "}");
+    let taken: Vec<&str> = toks
+        .windows(2)
+        .filter_map(|w| match w {
+            [Tok::Word(k), Tok::Word(tag)] if matches!(k.as_str(), "struct" | "union" | "enum") => {
+                Some(tag.as_str())
+            }
+            _ => None,
+        })
+        .collect();
     let mut defs = Vec::new();
-    let mut count = 0usize;
+    let mut names = Names { count: 0, taken };
     let body = hoist_body(
         &toks[open + 1..close.saturating_sub(1)],
         &parent,
-        &mut count,
+        &mut names,
         &mut defs,
     );
     if defs.is_empty() {
@@ -198,7 +253,26 @@ pub(crate) fn hoist(text: &str) -> (String, Vec<String>) {
     (render(&out), defs)
 }
 
-fn hoist_body(body: &[Tok], parent: &str, count: &mut usize, defs: &mut Vec<String>) -> Vec<Tok> {
+/// The tags [`hoist`] makes up: `<parent>__<n>` by a running count, past any
+/// tag the declaration spells itself.
+struct Names<'a> {
+    count: usize,
+    taken: Vec<&'a str>,
+}
+
+impl Names<'_> {
+    fn next(&mut self, parent: &str) -> (usize, String) {
+        loop {
+            self.count += 1;
+            let tag = format!("{parent}__{}", self.count);
+            if !self.taken.contains(&tag.as_str()) {
+                return (self.count, tag);
+            }
+        }
+    }
+}
+
+fn hoist_body(body: &[Tok], parent: &str, names: &mut Names, defs: &mut Vec<String>) -> Vec<Tok> {
     let mut out = Vec::with_capacity(body.len());
     let mut i = 0;
     while i < body.len() {
@@ -219,11 +293,15 @@ fn hoist_body(body: &[Tok], parent: &str, count: &mut usize, defs: &mut Vec<Stri
                 continue;
             }
         };
-        *count += 1;
-        let n = *count;
-        let tag = tag.unwrap_or_else(|| format!("{parent}__{n}"));
+        let (n, tag) = match tag {
+            Some(tag) => {
+                names.count += 1;
+                (names.count, tag)
+            }
+            None => names.next(parent),
+        };
         let close = close_of(body, open, "{", "}");
-        let inner = hoist_body(&body[open + 1..close.saturating_sub(1)], &tag, count, defs);
+        let inner = hoist_body(&body[open + 1..close.saturating_sub(1)], &tag, names, defs);
         let mut def = vec![
             Tok::Word(kind.clone()),
             Tok::Word(tag.clone()),
@@ -392,6 +470,8 @@ enum Tok {
     Punct(String),
     /// `@<...>`, its inside.
     At(String),
+    /// A character or string literal, quotes and escapes included.
+    Lit(String),
 }
 
 fn lex(text: &str) -> Vec<Tok> {
@@ -412,6 +492,14 @@ fn lex(text: &str) -> Vec<Tok> {
                 i += 1;
             }
             out.push(Tok::Word(text[start..i].to_string()));
+        } else if c == b'\'' || c == b'"' {
+            let start = i;
+            i += 1;
+            while i < b.len() && b[i] != c {
+                i += if b[i] == b'\\' { 2 } else { 1 };
+            }
+            i = (i + 1).min(b.len());
+            out.push(Tok::Lit(text[start..i].to_string()));
         } else if c == b'@' && b.get(i + 1) == Some(&b'<') {
             let start = i + 2;
             let end = text[start..].find('>').map_or(b.len(), |e| start + e);
@@ -517,7 +605,7 @@ fn fold_names(toks: Vec<Tok>, classes: &mut Vec<String>) -> Vec<Tok> {
                 let end = close_of(&toks, j, "<", ">");
                 for t in &toks[j..end] {
                     match t {
-                        Tok::Word(w) | Tok::Punct(w) => name.push_str(w),
+                        Tok::Word(w) | Tok::Punct(w) | Tok::Lit(w) => name.push_str(w),
                         Tok::At(a) => name.push_str(a),
                     }
                 }
@@ -568,54 +656,89 @@ fn identifier(name: &str) -> String {
     out
 }
 
-/// IDA's `@<...>` location as the storage the grammar's `@` syntax reads: a
-/// register by its compiler-spec name. A register pair or a scattered
-/// location has no single storage spelling.
-fn storage(loc: &str) -> Result<String, String> {
+/// IDA's `@<...>` location as the storage the grammar's `@` syntax reads: one
+/// register, named as `register` spells it for the target. A register pair or
+/// a scattered location has no single storage spelling.
+fn storage(loc: &str, register: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
     let loc = loc.trim();
     if loc.is_empty() || !loc.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err(format!(
             "the IDA location @<{loc}> is not one register; only single-register __usercall locations are read"
         ));
     }
-    Ok(loc.to_ascii_uppercase())
+    register(loc)
+}
+
+/// IDA's register name in upper case, the spelling x86's SLEIGH uses.
+fn upper(name: &str) -> Result<String, String> {
+    Ok(name.to_ascii_uppercase())
 }
 
 /// [`rewrite`] for the program's target: on 32-bit x86, where `__stdcall`,
 /// `__fastcall` and `__thiscall` place arguments differently, a convention the
 /// compiler spec does not declare is kept, so the grammar rejects it rather
 /// than the default silently standing in; everywhere else IDA's label names the
-/// target's one convention.
+/// target's one convention. A register location is the target's register of
+/// that name, else of that name in upper case (IDA writes x86's `eax` for `EAX`,
+/// AArch64's `x0` as the target does).
 pub(crate) fn read(prog: &ConsoleProgram, decl: &str) -> Result<Rewritten, String> {
     let archid = &prog.arch().archid;
     let strict = archid.starts_with("x86:") && !archid.contains(":64:");
-    rewrite_with(decl, &crate::assertions::model_names(prog), strict)
+    let known = |name: &str| prog.arch().get_register_varnode(name.as_bytes()).is_ok();
+    let register = |name: &str| {
+        if known(name) {
+            return Ok(name.to_string());
+        }
+        let upper = name.to_ascii_uppercase();
+        if known(&upper) {
+            Ok(upper)
+        } else {
+            Err(format!(
+                "the IDA location @<{name}> names no register of {archid}"
+            ))
+        }
+    };
+    rewrite_with(
+        decl,
+        &crate::assertions::model_names(prog),
+        strict,
+        &register,
+    )
 }
 
 /// Read IDA's declaration dialect as the grammar's C; see the module comment.
 /// `models` are the calling conventions the target's compiler spec registers.
 pub(crate) fn rewrite(decl: &str, models: &[String]) -> Result<Rewritten, String> {
-    rewrite_with(decl, models, false)
+    rewrite_with(decl, models, false, &upper)
 }
 
-fn rewrite_with(decl: &str, models: &[String], strict: bool) -> Result<Rewritten, String> {
+fn rewrite_with(
+    decl: &str,
+    models: &[String],
+    strict: bool,
+    register: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<Rewritten, String> {
     let mut classes = Vec::new();
     let toks = fold_names(lex(decl), &mut classes);
     let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
     let mut noreturn = false;
+    // Parentheses open around the current token: a `__noreturn` inside one
+    // marks a declarator nested in the declaration (a callback parameter).
+    let mut depth = 0usize;
     // A return location written between the name and its parameter list.
     let mut ret_at: Option<String> = None;
     let mut i = 0;
     while i < toks.len() {
         let t = &toks[i];
         match t {
-            Tok::Word(w) if w == "__noreturn" || w == "_Noreturn" => noreturn = true,
+            Tok::Word(w) if w == "__noreturn" || w == "_Noreturn" => noreturn |= depth == 0,
             Tok::Word(w) if w == "__spoils" && punct(toks.get(i + 1), "<") => {
                 i = close_of(&toks, i + 1, "<", ">");
                 continue;
             }
             Tok::Word(w) if DROPPED_CALLS.contains(&w.as_str()) && punct(toks.get(i + 1), "(") => {
                 if w == "__attribute__"
+                    && depth == 0
                     && toks[i..close_of(&toks, i + 1, "(", ")")].iter().any(
                         |t| matches!(t, Tok::Word(w) if w == "noreturn" || w == "__noreturn__"),
                     )
@@ -661,6 +784,7 @@ fn rewrite_with(decl: &str, models: &[String], strict: bool) -> Result<Rewritten
                 continue;
             }
             Tok::Punct(p) if p == ")" => {
+                depth = depth.saturating_sub(1);
                 out.push(t.clone());
                 // `) const`, `) noexcept` on a member function's parameter list.
                 while matches!(toks.get(i + 1), Some(Tok::Word(w)) if matches!(w.as_str(), "const" | "volatile" | "noexcept" | "override" | "final"))
@@ -669,7 +793,7 @@ fn rewrite_with(decl: &str, models: &[String], strict: bool) -> Result<Rewritten
                 }
             }
             Tok::At(loc) => {
-                let reg = storage(loc)?;
+                let reg = storage(loc, register)?;
                 // `name@<reg>(`: the return's location, which the storage
                 // syntax places after the parameter list.
                 if punct(toks.get(i + 1), "(") && is_word(out.last()) {
@@ -678,7 +802,11 @@ fn rewrite_with(decl: &str, models: &[String], strict: bool) -> Result<Rewritten
                     out.push(Tok::Punct(format!("@{reg}")));
                 }
             }
-            Tok::Punct(_) => out.push(t.clone()),
+            Tok::Punct(p) => {
+                depth += usize::from(p == "(");
+                out.push(t.clone());
+            }
+            Tok::Lit(_) => out.push(t.clone()),
         }
         i += 1;
     }
@@ -722,13 +850,18 @@ fn render(toks: &[Tok]) -> String {
                 prev_word = false;
             }
             Tok::At(a) => s.push_str(a),
+            Tok::Lit(l) => {
+                s.push_str(l);
+                prev_word = true;
+            }
         }
     }
     s
 }
 
 /// The words of `text` that may name a type, with the `struct`/`union` tags
-/// before them: a word after a type and before `;`, `,`, `)`, `[`, `:` or `}`,
+/// before them: a word after a type or a record's body and before `;`, `,`,
+/// `)`, `[`, `:` or `}`,
 /// or before `=`, is the name a member, parameter or enumerator declares, and
 /// looking it up as a type would turn a member called `Version` into the
 /// library's type `Version`; the tag a definition declares (`struct S {`) is
@@ -741,10 +874,9 @@ pub(crate) fn type_words(text: &str) -> String {
         if w.starts_with(|c: char| c.is_ascii_digit()) {
             continue;
         }
-        let after_type = i
-            .checked_sub(1)
-            .and_then(|p| toks.get(p))
-            .is_some_and(|p| matches!(p, Tok::Word(_)) || punct(Some(p), "*"));
+        let after_type = i.checked_sub(1).and_then(|p| toks.get(p)).is_some_and(|p| {
+            matches!(p, Tok::Word(_)) || punct(Some(p), "*") || punct(Some(p), "}")
+        });
         let defined = punct(toks.get(i + 1), "{")
             && matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Word(t)) if matches!(t.as_str(), "struct" | "union" | "enum"));
         let declared = match toks.get(i + 1) {

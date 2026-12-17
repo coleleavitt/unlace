@@ -152,9 +152,14 @@ pub(crate) fn prepare_args(
         comments: false,
     };
     let meta = cached_with(&path, false)?;
-    if !raw_database && let Some(binary) = beside_binary(&meta, &path) {
+    let binary = (!raw_database && !project_bound_to(args, &path))
+        .then(|| beside_binary(&meta, &path))
+        .flatten()
+        .filter(|b| std::fs::read(b).is_ok_and(|bytes| loads_alike(&meta, &bytes)));
+    if let Some(binary) = binary {
         let k = for_binary(&meta, knowledge(&meta, selection));
         args[0] = binary.display().to_string();
+        respell_selectors(&meta, sub, args);
         push_knowledge(&path, &k, args, temp)?;
         eprintln!(
             "[unlace idb] {path}: decompiling {} (the file the database was made from, same \
@@ -285,13 +290,109 @@ fn for_binary(db: &Database, mut k: Knowledge) -> Knowledge {
                 .and_then(|a| a.strip_prefix("0x"))
                 .and_then(|a| u64::from_str_radix(a, 16).ok());
             match (kind, start.and_then(|a| externs.get(&a))) {
-                ("function" | "noreturn", Some(_)) => None,
+                ("function", Some(_)) => None,
+                ("noreturn", Some(name)) => Some(format!("noreturn {name}")),
                 ("prototype", Some(name)) => Some(format!("prototype {name} {tail}")),
                 _ => Some(d),
             }
         })
         .collect();
     k
+}
+
+/// On the binary the database was made from, a selector naming a function by
+/// the C spelling of its IDA name (`foo_bar` for `foo.bar`), which the binary's
+/// symbols do not carry, as that function's entry: `--functions` names as
+/// `--addr`es, and the function `decompile` and `map` take.
+fn respell_selectors(db: &Database, sub: &str, args: &mut Vec<String>) {
+    let respelled = |name: &str| {
+        (!db.functions.iter().any(|f| f.name == name))
+            .then(|| find_function(db, "", name).ok())
+            .flatten()
+    };
+    if matches!(sub, "decompile" | "map")
+        && let Some(name) = args.get(1).filter(|a| !a.starts_with('-'))
+        && let Some(address) = respelled(name)
+    {
+        args[1] = hex(address);
+    }
+    let Some(i) = args.iter().position(|a| a == "--functions") else {
+        return;
+    };
+    let Some(names) = args.get(i + 1).cloned() else {
+        return;
+    };
+    let mut kept = Vec::new();
+    let mut addrs = Vec::new();
+    for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        match respelled(name) {
+            Some(address) => addrs.push(hex(address)),
+            None => kept.push(name),
+        }
+    }
+    if addrs.is_empty() {
+        return;
+    }
+    if kept.is_empty() {
+        args.drain(i..i + 2);
+    } else {
+        args[i + 1] = kept.join(",");
+    }
+    for address in addrs {
+        args.extend(["--addr".to_string(), address]);
+    }
+}
+
+/// Does `--project` name a project bound to the database itself (`idb import`
+/// without `--binary`)? Its directives are for the database's own load.
+fn project_bound_to(args: &[String], db_path: &str) -> bool {
+    let Some(project) = args
+        .iter()
+        .rposition(|a| a == "--project")
+        .and_then(|i| args.get(i + 1))
+    else {
+        return false;
+    };
+    let Ok(bound) = Project::open(Path::new(project)).and_then(|p| p.binary()) else {
+        return false;
+    };
+    BinaryIdentity::of_file(Path::new(db_path)).is_ok_and(|id| id.sha256 == bound.sha256)
+}
+
+/// Does the normal loader map `bytes` (the file the database was made from) at
+/// the database's addresses? Only an object file it parses itself qualifies,
+/// and every segment of the database but its synthesized extern one must lie in
+/// one of the file's segments or sections: a database IDA rebased, or one of
+/// headerless bytes, keeps its own segments.
+fn loads_alike(db: &Database, bytes: &[u8]) -> bool {
+    use object::{Object, ObjectSection, ObjectSegment};
+    if !crate::rawfront::is_object(bytes) {
+        return false;
+    }
+    let Ok(file) = unlace_analysis::loadimage_object::parse_object(bytes) else {
+        return false;
+    };
+    let ranges: Vec<(u64, u64)> = file
+        .segments()
+        .map(|s| (s.address(), s.size()))
+        .chain(
+            file.sections()
+                .map(|s| (s.address(), s.size()))
+                .filter(|&(address, _)| address != 0),
+        )
+        .filter(|&(_, size)| size > 0)
+        .collect();
+    let mut mapped = db
+        .segments
+        .iter()
+        .filter(|s| s.kind != "xtrn" && s.end > s.start)
+        .peekable();
+    mapped.peek().is_some()
+        && mapped.all(|s| {
+            ranges
+                .iter()
+                .any(|&(address, size)| address <= s.start && s.start - address < size)
+        })
 }
 
 /// The file the database was made from, when it sits beside the database
@@ -334,15 +435,20 @@ fn interior_note(db: &Database, selector: &str) -> Option<String> {
     if db.functions.iter().any(|f| f.start == addr) {
         return None;
     }
-    let f = db.functions.iter().find(|f| {
-        (f.start < addr && addr < f.end) || f.tails.iter().any(|&(s, e)| s <= addr && addr < e)
+    let (f, chunk) = db.functions.iter().find_map(|f| {
+        if f.start < addr && addr < f.end {
+            return Some((f, f.start));
+        }
+        f.tails
+            .iter()
+            .find(|&&(s, e)| s <= addr && addr < e)
+            .map(|&(s, _)| (f, s))
     })?;
     Some(format!(
-        "note: {addr:#x} is interior to {} ({:#x}+{:#x}) in the database, not a function entry; \
-         decompiled from {addr:#x} as asked (decompile {:#x} for the whole function)",
+        "note: {addr:#x} is interior to {} ({chunk:#x}+{:#x}) in the database, not a function \
+         entry; decompiled from {addr:#x} as asked (decompile {:#x} for the whole function)",
         f.name,
-        f.start,
-        addr - f.start,
+        addr - chunk,
         f.start
     ))
 }

@@ -15687,6 +15687,32 @@ which unconditionally cannot return. Without it, every caller grows a spurious
 fall-through edge into the cold path that structures into an invalid
 `while(true)`+`goto`.
 
+**(unlace) Library names fed back — `option noreturnfeedback`, default off,
+`crates/unlace-analysis/src/analyzers/noreturn_propagate/feedback.rs`.** The
+naming consumers of the same Listing (`syscallwrappers`, `flirt`, `fid`) run beside
+the propagation, and a name they give only flags its function no-return at the
+commit's rename arm (`engine.rs (apply_renamed_library_facts)`), after the fixpoint
+has closed, so a wrapper ending in a call to that function stayed returning. IDA
+re-plans every caller when a function is marked no-return (`reanalyze_callers`).
+Under the option the consumer run keeps its Listing when a consumer named an
+unflagged Listing function with a name on the no-return list
+(`passes.rs (run_listing_consumers_replaying_observed)`); after the commit the
+engine re-runs the propagation seeded with every Listing function the commit
+flagged, so only names the rename gate accepted count, and installs what it
+concludes through the commit's own no-return arm (`engine.rs
+(install_noreturn_facts)`). One run is the fixpoint: the propagation iterates on
+its own, and the naming consumers read bytes and call edges, never the no-return
+set. Entries found after the Listing (`aif`, `tailcallentry`, `calltable`) are not
+re-walked: measured over 908 analysis fixtures and 200 dynamic `/usr/bin` images,
+none of them is a call target, so no caller's flow depends on them. Measured
+before the change: on each of six stripped static glibc images (the gcc and clang
+`-O0`/`-O2` builds of a wrapper-chain fixture, `ldconfig`, `sln`; `aggressive`)
+`syscallwrappers` names `_exit` after the propagation, and the feedback concludes
+`__run_exit_handlers`, which IDA 9.5 marks no-return too; with `flirt` on it also
+concludes `__libc_message_impl` from a late `abort`, turning its four callers'
+`fdeflowbound` truncation warnings into `// no-return`. No dynamic image had a late
+name, and there the Listing is dropped as before.
+
 A call through an import slot counts as a no-return call when the load-time
 passes flagged the slot, and on x86 also when the slot is `TerminateProcess` and
 the process handle is the current one (`terminates_current`): reading the

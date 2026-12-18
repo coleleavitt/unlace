@@ -673,6 +673,17 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace `noreturnfeedback`) Re-run `noreturn_propagate` after the commit when a
+    /// library name it applied (`syscallwrappers`, `flirt`, `fid`) flagged a function
+    /// the propagation never saw; default **off**.
+    Noreturnfeedback,
+    "noreturnfeedback",
+    "No-return feedback from library names",
+    unset: false,
+    shipped: false
+);
+
+crate::unlace_flag!(
     /// (unlace `syscallwrappers`) Name the system-call wrappers of a stripped static
     /// x86-64 Linux image by the call they make (a Listing consumer); default **on**.
     SyscallWrappers,

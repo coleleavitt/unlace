@@ -731,6 +731,7 @@ unlace_options! { self, p1;
     "noreturn_reach" => {
         registered!(crate::analysisgates::NoreturnReach)
     },
+    "noreturnfeedback" => registered!(crate::analysisgates::Noreturnfeedback),
     "noreturntrap" => registered!(crate::analysisgates::Noreturntrap),
     "noreturnfde" => registered!(crate::analysisgates::Noreturnfde),
     "fid" => registered!(crate::analysisgates::Fid),

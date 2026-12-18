@@ -3614,6 +3614,7 @@ impl ConsoleProgram {
             .unlace_options
             .get::<unlace_decomp::analysisgates::Addrtable>()
             .0;
+        let mut noreturn_feedback = None;
         if self.analysis_image.is_some() {
             if let Some((path, bytes, import_proofs)) = self.analysis_image.take() {
                 let profile_request = if rust_profile_request.is_some() {
@@ -3632,8 +3633,9 @@ impl ConsoleProgram {
                 } else {
                     None
                 };
-                let _import_proofs =
+                let import_proofs =
                     unlace_analysis::loader::ImportProofScope::resume(&bytes, import_proofs);
+                let mut pending_feedback = None;
                 let image_path = std::path::Path::new(&path);
                 let image_path = image_path.exists().then_some(image_path);
                 // Deferred entry-discovery passes FIRST: their entries must be
@@ -3769,7 +3771,7 @@ impl ConsoleProgram {
                         &mut observe_rust
                             as &mut dyn FnMut(&object::File<'_>, &unlace_analysis::listing::Listing)
                     });
-                    let consumer_out =
+                    let (consumer_out, feedback) =
                         unlace_analysis::passes::run_listing_consumers_replaying_observed(
                             &bytes,
                             arch,
@@ -3782,6 +3784,7 @@ impl ConsoleProgram {
                             self.arm_frames.as_ref(),
                             observer,
                         );
+                    pending_feedback = feedback;
                     if profile_request.is_some() {
                         let report = rust_report
                             .unwrap_or_else(|| RustProfileReport::unavailable_for(&bytes));
@@ -3841,6 +3844,8 @@ impl ConsoleProgram {
                     zero_size_data_names =
                         unlace_analysis::flirt::elf_data_names::zero_size_data_names(&bytes);
                 }
+                drop(import_proofs);
+                noreturn_feedback = pending_feedback.map(|pending| (pending, bytes));
             }
         } else {
             // Both deferred passes off: drop the stash (no deferred build).
@@ -3917,6 +3922,24 @@ impl ConsoleProgram {
             }
         }
         let committed = commit_analysis_output(self, &code_space, merged, zero_size_data_names);
+        // (unlace) A library name the commit just applied can flag a function
+        // no-return that the propagation never saw; re-run it from the flags as
+        // they now stand. See `noreturn_propagate::feedback`.
+        if committed.is_ok()
+            && let Some((pending, bytes)) = noreturn_feedback
+        {
+            let facts = {
+                let arch = self.arch();
+                pending.conclude(&bytes, arch, &|entry| {
+                    arch.symboltab
+                        .function_is_no_return_across_scopes(&Address::new(
+                            Rc::clone(&code_space),
+                            entry,
+                        ))
+                })
+            };
+            install_noreturn_facts(self, &code_space, &facts);
+        }
         self.stash_float_scan();
         committed
     }
@@ -7488,6 +7511,60 @@ fn overlaps_span(spans: &[(u64, u64)], lo: u64, hi: u64) -> bool {
     i > 0 && spans[i - 1].1 > lo
 }
 
+/// Flag each fact's function no-return, giving a Listing function that is no
+/// commit entry its `Function` (step 3 of [`commit_analysis_output`]).
+fn install_noreturn_facts(
+    prog: &mut ConsoleProgram,
+    code_space: &Rc<AddrSpace>,
+    facts: &[unlace_analysis::pass::NoReturnFact],
+) {
+    let mut nr = facts.to_vec();
+    nr.sort_by(|a, b| (a.addr, &a.name).cmp(&(b.addr, &b.name)));
+    nr.dedup();
+    for fact in &nr {
+        // Address path (preferred): resolves a demangled/namespaced funcsym.
+        let by_addr = if fact.addr != 0 {
+            let addr = Address::new(Rc::clone(code_space), fact.addr);
+            prog.arch()
+                .symboltab
+                .find_function_across_scopes(&addr)
+                .map(|(sid, _)| sid)
+        } else {
+            None
+        };
+        let sid = match by_addr {
+            Some(sid) => Some(sid),
+            // Name fallback: an import with no function installed at `fact.addr`
+            // (e.g. an undefined-address `.dynsym` entry whose only installed
+            // FunctionSymbol is the PLT stub, resolved by its installed name).
+            None => prog.arch().query_global_function(&fact.name).ok(),
+        };
+        // Neither resolves: the fact names a listing function that is no commit entry,
+        // so give it its Function now, unless it is an entry's landing-pad successor
+        // (the address just past an entry's 4-byte endbr64 or bti), which is mid-body.
+        let inside_body = fact.addr >= 4
+            && prog
+                .arch()
+                .symboltab
+                .find_function_across_scopes(&Address::new(Rc::clone(code_space), fact.addr - 4))
+                .is_some();
+        let sid = match sid {
+            None if fact.addr != 0 && !inside_body => {
+                let addr = Address::new(Rc::clone(code_space), fact.addr);
+                let _ = prog.ensure_function_symbol(addr.clone());
+                prog.arch()
+                    .symboltab
+                    .find_function_across_scopes(&addr)
+                    .map(|(sid, _)| sid)
+            }
+            other => other,
+        };
+        if let Some(sid) = sid {
+            prog.arch_mut().symboltab.set_function_no_return(sid, true);
+        }
+    }
+}
+
 fn commit_analysis_output(
     prog: &mut ConsoleProgram,
     code_space: &Rc<AddrSpace>,
@@ -8257,51 +8334,7 @@ fn commit_analysis_output(
     //    is 0 / unmapped but the PLT-named FunctionSymbol resolves by name).
     //    NOTE: the public Database method, NOT the private
     //    Architecture::set_function_no_return.
-    let mut nr = out.noreturn.clone();
-    nr.sort_by(|a, b| (a.addr, &a.name).cmp(&(b.addr, &b.name)));
-    nr.dedup();
-    for fact in &nr {
-        // Address path (preferred): resolves a demangled/namespaced funcsym.
-        let by_addr = if fact.addr != 0 {
-            let addr = Address::new(Rc::clone(code_space), fact.addr);
-            prog.arch()
-                .symboltab
-                .find_function_across_scopes(&addr)
-                .map(|(sid, _)| sid)
-        } else {
-            None
-        };
-        let sid = match by_addr {
-            Some(sid) => Some(sid),
-            // Name fallback: an import with no function installed at `fact.addr`
-            // (e.g. an undefined-address `.dynsym` entry whose only installed
-            // FunctionSymbol is the PLT stub, resolved by its installed name).
-            None => prog.arch().query_global_function(&fact.name).ok(),
-        };
-        // Neither resolves: the fact names a listing function that is no commit entry,
-        // so give it its Function now, unless it is an entry's landing-pad successor
-        // (the address just past an entry's 4-byte endbr64 or bti), which is mid-body.
-        let inside_body = fact.addr >= 4
-            && prog
-                .arch()
-                .symboltab
-                .find_function_across_scopes(&Address::new(Rc::clone(code_space), fact.addr - 4))
-                .is_some();
-        let sid = match sid {
-            None if fact.addr != 0 && !inside_body => {
-                let addr = Address::new(Rc::clone(code_space), fact.addr);
-                let _ = prog.ensure_function_symbol(addr.clone());
-                prog.arch()
-                    .symboltab
-                    .find_function_across_scopes(&addr)
-                    .map(|(sid, _)| sid)
-            }
-            other => other,
-        };
-        if let Some(sid) = sid {
-            prog.arch_mut().symboltab.set_function_no_return(sid, true);
-        }
-    }
+    install_noreturn_facts(prog, code_space, &out.noreturn);
 
     // 3a'. (unlace, Ghidra-gap) Stash the `call error(nonzero,…)` prune list on the arch
     //      so `decompile-all` applies CALL_RETURN flow overrides per function (prunes the

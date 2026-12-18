@@ -9,6 +9,10 @@ use std::{
 };
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_array_pointer_slot() {
     check(true, false, false);
 }
@@ -25,6 +29,10 @@ fn elf64_array_pointer_slot_roundtrip() {
     check(false, false, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_array_pointer_slot_with_views() {
     check(true, true, false);
 }
@@ -34,6 +42,10 @@ fn elf64_array_pointer_slot_with_views_roundtrip() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_record_pointer_slot() {
     check(true, false, true);
 }

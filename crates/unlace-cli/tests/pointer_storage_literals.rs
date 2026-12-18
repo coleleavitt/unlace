@@ -9,6 +9,10 @@ use std::{
 };
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_pointer_initializer_roundtrip() {
     check(true);
 }

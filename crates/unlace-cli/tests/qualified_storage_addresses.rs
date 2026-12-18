@@ -4,6 +4,10 @@ use common::process;
 use std::process::Command;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn address_qualified_register_parameters_and_returns_reach_the_caller() {
     let compiler = "clang";
     if process::optional_output(Command::new(compiler).arg("--version")).is_none() {

@@ -9,6 +9,10 @@ use std::{
 };
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_pointer_constant() {
     check(true, false);
 }
@@ -17,6 +21,10 @@ fn elf64_pointer_constant_roundtrip() {
     check(false, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_pointer_constant_with_entry_prefix() {
     check(true, true);
 }
@@ -184,6 +192,10 @@ int main(int argc,char **argv) {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_dynamic_interior_pointer() {
     check_dynamic(true);
 }

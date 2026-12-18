@@ -4,6 +4,10 @@ use common::process;
 use std::process::Command;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn imported_register_storage_reaches_the_executable_thunk() {
     let compiler = "clang";
     if process::optional_output(Command::new(compiler).arg("--version")).is_none() {

@@ -7,11 +7,19 @@ use object::Object;
 use std::process::Command;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_declared_record_with_leading_byte_array_is_accepted() {
     check_target("i686-w64-windows-gnu");
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_declared_record_with_leading_byte_array_is_accepted() {
     check_target("x86_64-w64-windows-gnu");
 }

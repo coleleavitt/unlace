@@ -7,50 +7,98 @@ use object::Object;
 use std::process::Command;
 use unlace_decomp::printc::ArchPrintExt;
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_float_call_word_storage() {
     check("i686-w64-windows-gnu", true, false, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_float_call_word_storage() {
     check("x86_64-w64-windows-gnu", true, false, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_float_call_control() {
     check("i686-w64-windows-gnu", false, false, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_float_call_control() {
     check("x86_64-w64-windows-gnu", false, false, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_float_arith_word_storage() {
     check("i686-w64-windows-gnu", true, false, true);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_float_arith_word_storage() {
     check("x86_64-w64-windows-gnu", true, false, true);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_double_arith_word_storage() {
     check("i686-w64-windows-gnu", true, true, true);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_double_arith_word_storage() {
     check("x86_64-w64-windows-gnu", true, true, true);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_double_call_word_storage() {
     check("i686-w64-windows-gnu", true, true, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_double_call_word_storage() {
     check("x86_64-w64-windows-gnu", true, true, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_double_call_control() {
     check("i686-w64-windows-gnu", false, true, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_double_call_control() {
     check("x86_64-w64-windows-gnu", false, true, false);
 }

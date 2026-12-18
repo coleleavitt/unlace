@@ -6473,7 +6473,7 @@ analysis takes those names). On top of them, as temporary views:
 
 | view | rows |
 |---|---|
-| `calls(site, caller_ea, caller, callee_ea, callee)` | every call xref (`call_near`/`call_far`), with the function holding the site and the callee's function or symbol name |
+| `calls(site, caller_ea, caller, callee_ea, callee, thunk)` | every call xref (`call_near`/`call_far`), with the function holding the site and the callee's function or symbol name. A call to an IDA thunk (a PLT stub such as `.setlocale`, or a `j_` jump) is followed through its jumps and pointer slots: `callee` is the function or import it ends in (`setlocale`), `thunk` the thunk's own name; `thunk` is NULL for any other call. unlace's own analysis already names a PLT stub after its import |
 | `string_refs(string_ea, text, site, func_ea, func)` | every xref to a string's address, with the function holding the site (NULL for a reference from data) |
 
 and these SQL functions:
@@ -6525,7 +6525,7 @@ unlace sql ./fauxware "WITH RECURSIVE r(func, depth) AS (SELECT 'main', 0
 unlace sql /tmp/ls "SELECT decompile(caller_ea) FROM calls WHERE callee = 'strcoll' GROUP BY caller_ea"
 
 # the same questions of IDA's analysis: the .i64 is exported once, keyed by its hash
-unlace sql ./cat.i64 "SELECT caller, count(*) FROM calls WHERE callee = '.setlocale' GROUP BY caller"
+unlace sql ./cat.i64 "SELECT caller, count(*) FROM calls WHERE callee = 'setlocale' GROUP BY caller"
 unlace sql ./cat.i64 "SELECT func, count(*) n FROM string_refs WHERE func IS NOT NULL
   GROUP BY func ORDER BY n DESC LIMIT 5"
 

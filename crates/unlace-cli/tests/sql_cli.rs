@@ -178,14 +178,17 @@ fn an_ida_database_runs_the_same_queries_over_its_export() {
         &dir,
         &[
             "cat.i64",
-            "SELECT caller FROM calls WHERE callee = '.setlocale' GROUP BY caller ORDER BY caller",
+            "SELECT caller, thunk FROM calls WHERE callee = 'setlocale' GROUP BY caller ORDER BY caller",
         ],
     );
     assert!(!stderr(&warm).contains("exported"), "{warm:?}");
-    assert_eq!(ok(&warm), "main\nsub_402770\n");
+    assert_eq!(
+        ok(&warm),
+        "caller      thunk\nmain        .setlocale\nsub_402770  .setlocale\n"
+    );
     let schema = ok(&sql(&dir, &["cat.i64", "--schema"]));
     assert!(
-        schema.contains("calls(site, caller_ea, caller, callee_ea, callee)")
+        schema.contains("calls(site, caller_ea, caller, callee_ea, callee, thunk)")
             && schema.contains("decompile(func)"),
         "{schema}"
     );

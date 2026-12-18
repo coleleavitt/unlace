@@ -6351,7 +6351,8 @@ with another hash is refused unless `--force`.
   member's end, its size, flags and properties; a typed member whose size is a multiple of its
   type's is that many of it (`_BYTE[4]`). A member whose type only gives its width is left out
   under IDA's own name (`_QWORD var_178`) and stated at its width under a name the analyst gave
-  it (`unsigned char flag_b`). The offset is the member's frame offset − `frsize` − `frregs`.
+  it (`unsigned char flag_b`). A member named like a positional argument (`a5`, the argument
+  whose value the slot keeps) is left out: the prototype names it. The offset is the member's frame offset − `frsize` − `frregs`.
   Register variables (`regvar_t`)
   have no directive and are listed in `skipped`. `import` lists in `skipped` any directive the
   project file cannot store, which a direct decompile of the database still applies;

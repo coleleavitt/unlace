@@ -72,7 +72,26 @@ pub(crate) fn binding(fd: &Funcdata, offset: i64, name: &str) -> Binding {
     match chosen.as_slice() {
         [high] => match printed(fd, *high) {
             Some(printed) => Binding::Promoted(printed),
-            None => Binding::Unbound("the variable holding the slot has no printed name".into()),
+            // The slot's value is held by a variable that prints under no name (an
+            // expression the printer inlines): name the one it flows into, if one.
+            None => {
+                let entry = fd.get_address().clone();
+                match crate::storagekey::carrier(fd, Some(*high), &entry, &entry) {
+                    Ok(carrier) => match printed(fd, carrier) {
+                        Some(printed) if !name_locked(fd, carrier) => Binding::Promoted(printed),
+                        _ => Binding::Unbound(
+                            "the variable holding the slot has no printed name, and the one \
+                             its value reaches is named already"
+                                .into(),
+                        ),
+                    },
+                    Err(_) => Binding::Unbound(format!(
+                        "the value in the slot at stack {} is used in place: no variable \
+                         holds it",
+                        signed(offset)
+                    )),
+                }
+            }
         },
         _ => {
             let names: Vec<String> = holders

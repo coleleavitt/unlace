@@ -964,6 +964,11 @@ fn frames(db: &Database, til: &til::Til, standard: &mut standard::Standard, k: &
             let Some(raw) = m.name.as_deref() else {
                 continue;
             };
+            // `a5`: the name of the argument whose value the slot holds, which the
+            // prototype states; as a local it would shadow unlace's own parameters.
+            if positional_argument_name(raw) {
+                continue;
+            }
             let name = c_identifier(raw);
             let what = format!("stack {:#x}::{}", f.start, signed_hex(offset));
             let width = (!m.type_bytes.is_empty())
@@ -1042,6 +1047,12 @@ fn ida_frame_name(name: &str) -> bool {
         name.strip_prefix(prefix)
             .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_hexdigit()))
     })
+}
+
+/// A positional argument name, as IDA and Hex-Rays number arguments (`a1`, `a12`).
+fn positional_argument_name(name: &str) -> bool {
+    name.strip_prefix('a')
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// An unsigned integer of `width` bytes named `name`, or a byte array of it.

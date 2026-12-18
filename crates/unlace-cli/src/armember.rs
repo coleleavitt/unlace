@@ -59,6 +59,7 @@ const IMAGE_COMMANDS: &[&str] = &[
     "strings",
     "crypto",
     "blobs",
+    "proto",
 ];
 
 /// What `--member` asked for.

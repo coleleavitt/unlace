@@ -35,17 +35,71 @@ macro_rules! owner {
     };
 }
 
+/// `hop` and `thunk_target`: where each thunk (a function with IDA's FUNC_THUNK flag, 0x80)
+/// ends. A hop leaves a thunk by the first jump or read inside it that goes outside it (a thunk
+/// with no end reaches to the next function) and a pointer slot by its offset xref, so
+/// `.setlocale` reaches `setlocale` through its GOT slot and `j_.x` reaches `x` through `.x`.
+/// The target is the deepest hop that is a function or an import, else the address the chain
+/// ends at when a name covers it (a pointer slot's own name never wins over what it points to).
+macro_rules! thunk_targets {
+    () => {
+        "hop(thunk, ea, depth) AS (
+             SELECT start, start, 0 FROM functions WHERE flags & 128
+             UNION ALL
+             SELECT h.thunk,
+                    CASE WHEN t.start IS NOT NULL
+                         THEN (SELECT x.\"to\" FROM xrefs x
+                               WHERE x.frm >= t.start AND x.frm < t.stop
+                                 AND x.type_name IN ('jump_near', 'jump_far', 'read')
+                                 AND NOT (x.\"to\" >= t.start AND x.\"to\" < t.stop)
+                               ORDER BY x.frm LIMIT 1)
+                         ELSE (SELECT x.\"to\" FROM xrefs x
+                               WHERE x.frm = h.ea AND x.type_name = 'offset' LIMIT 1)
+                    END,
+                    h.depth + 1
+             FROM hop h
+             LEFT JOIN (SELECT start,
+                               COALESCE(end, (SELECT min(n.start) FROM functions n
+                                              WHERE n.start > f.start), start + 1) AS stop
+                        FROM functions f WHERE flags & 128) t ON t.start = h.ea
+             WHERE h.ea IS NOT NULL AND h.depth < 8
+               AND (t.start IS NOT NULL OR NOT EXISTS (SELECT 1 FROM functions WHERE start = h.ea))
+         ),
+         thunk_target(thunk, name, depth) AS (
+             SELECT thunk, name, max(depth) FROM (
+                 SELECT h.thunk, h.depth,
+                        COALESCE(g.name, (SELECT i.name FROM imports i WHERE i.ea = h.ea),
+                                 CASE WHEN h.depth = (SELECT max(e.depth) FROM hop e
+                                                      WHERE e.thunk = h.thunk AND e.ea IS NOT NULL)
+                                      THEN (SELECT n.name FROM names n WHERE n.ea = h.ea) END)
+                            AS name
+                 FROM hop h LEFT JOIN functions g ON g.start = h.ea
+                 WHERE h.depth > 0 AND (g.flags IS NULL OR NOT g.flags & 128)
+             )
+             WHERE name IS NOT NULL
+             GROUP BY thunk
+         )"
+    };
+}
+
 pub(crate) const VIEWS: &[View] = &[
     View {
         name: "calls",
         description: "Call edges: site, the calling function (caller_ea, caller) and the target \
-                      (callee_ea, callee: a function's or a name's).",
+                      (callee_ea, callee: a function's or a name's). A call to a thunk (an IDA \
+                      PLT stub or j_ jump) names the function or import it ends in as callee, \
+                      and the thunk's own name as thunk; thunk is NULL for any other call.",
         sql: concat!(
-            "SELECT x.frm AS site, f.start AS caller_ea, f.name AS caller, x.\"to\" AS callee_ea,
-                    COALESCE(g.name, (SELECT n.name FROM names n WHERE n.ea = x.\"to\")) AS callee
+            "WITH RECURSIVE ",
+            thunk_targets!(),
+            " SELECT x.frm AS site, f.start AS caller_ea, f.name AS caller, x.\"to\" AS callee_ea,
+                    COALESCE(tt.name, g.name, (SELECT n.name FROM names n WHERE n.ea = x.\"to\"))
+                        AS callee,
+                    CASE WHEN tt.name IS NOT NULL THEN g.name END AS thunk
              FROM xrefs x ",
             owner!("f", "x.frm"),
             " LEFT JOIN functions g ON g.start = x.\"to\"
+             LEFT JOIN thunk_target tt ON tt.thunk = x.\"to\"
              WHERE x.type_name IN ('call_near', 'call_far')"
         ),
     },

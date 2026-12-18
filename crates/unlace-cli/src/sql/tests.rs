@@ -8,8 +8,9 @@ use super::{Form, Rows, query, render};
 fn db() -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(
-        "CREATE TABLE functions (start INTEGER PRIMARY KEY, end INTEGER, name TEXT);
-         INSERT INTO functions VALUES (4096, 4112, 'main'), (4112, 4200, 'helper');
+        "CREATE TABLE functions (start INTEGER PRIMARY KEY, end INTEGER, name TEXT, flags INTEGER);
+         INSERT INTO functions (start, end, name) VALUES (4096, 4112, 'main'), (4112, 4200, 'helper');
+         CREATE TABLE imports (module TEXT, ea INTEGER, name TEXT, ordinal INTEGER);
          CREATE TABLE names (ea INTEGER PRIMARY KEY, name TEXT);
          CREATE TABLE strings (ea INTEGER PRIMARY KEY, text TEXT);
          INSERT INTO strings VALUES (8192, 'hello');
@@ -27,7 +28,7 @@ fn a_statement_that_could_write_is_refused() {
     let conn = db();
     for sql in [
         "DELETE FROM functions",
-        "INSERT INTO functions VALUES (1, 2, 'x')",
+        "INSERT INTO functions (start, end, name) VALUES (1, 2, 'x')",
         "CREATE TABLE t (a)",
         "DROP VIEW calls",
     ] {
@@ -97,6 +98,95 @@ fn the_views_join_calls_and_string_references_to_their_functions() {
         [
             [json!("hello"), json!(4120), json!("helper")],
             [json!("hello"), json!(12288), json!(null)]
+        ]
+    );
+}
+
+#[test]
+fn a_thunk_without_an_end_an_inner_jump_or_a_named_end_still_resolves() {
+    let conn = db();
+    // `.open` has no end, so it reaches to `.close`, and reads its slot at +4; `.close` jumps
+    // inside itself before it reads; `.tail` ends at an address only `names` covers.
+    conn.execute_batch(
+        "INSERT INTO functions VALUES (1344, NULL, '.open', 1216),
+                                      (1360, 1376, '.close', 1216),
+                                      (1392, 1400, '.tail', 1216);
+         INSERT INTO imports VALUES ('libc', 20496, 'open', NULL), ('libc', 20512, 'close', NULL);
+         INSERT INTO names VALUES (24576, 'tail_target');
+         INSERT INTO xrefs VALUES (1348, 20496, 3, 'read'),
+                                  (1360, 1368, 19, 'jump_near'), (1368, 20512, 3, 'read'),
+                                  (1392, 24576, 19, 'jump_near'),
+                                  (5000, 1344, 17, 'call_near'), (5002, 1360, 17, 'call_near'),
+                                  (5004, 1392, 17, 'call_near');",
+    )
+    .unwrap();
+    let calls = query(
+        &conn,
+        "SELECT site, callee, thunk FROM calls WHERE site >= 5000 ORDER BY site",
+        0,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        calls.rows,
+        [
+            [json!(5000), json!("open"), json!(".open")],
+            [json!(5002), json!("close"), json!(".close")],
+            [json!(5004), json!("tail_target"), json!(".tail")],
+        ]
+    );
+}
+
+#[test]
+fn a_call_to_a_thunk_names_the_function_or_import_it_ends_in() {
+    let conn = db();
+    // IDA's shape for an ELF import: `.setlocale` (FUNC_THUNK) reads its GOT slot, the slot
+    // holds an offset to the extern `setlocale`; `j_.setlocale` jumps to `.setlocale`. A PE
+    // thunk reads its IAT slot, which is the import itself.
+    conn.execute_batch(
+        "INSERT INTO functions VALUES (1280, 1296, '.setlocale', 1216),
+                                      (1296, 1301, 'j_.setlocale', 1216),
+                                      (1312, 1318, '.ExitProcess', 1216),
+                                      (1328, 1334, '.dangling', 1216),
+                                      (16384, 16392, 'setlocale', 1024);
+         INSERT INTO imports VALUES ('KERNEL32', 20480, 'ExitProcess', NULL);
+         INSERT INTO xrefs VALUES (1280, 12800, 3, 'read'), (12800, 16384, 1, 'offset'),
+                                  (1296, 1280, 19, 'jump_near'),
+                                  (1312, 20480, 3, 'read'),
+                                  (4102, 1280, 17, 'call_near'), (4104, 1296, 17, 'call_near'),
+                                  (4106, 1312, 17, 'call_near'), (4108, 1328, 17, 'call_near');",
+    )
+    .unwrap();
+    let calls = query(
+        &conn,
+        "SELECT site, callee_ea, callee, thunk FROM calls ORDER BY site",
+        0,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        calls.rows,
+        [
+            [json!(4100), json!(4112), json!("helper"), json!(null)],
+            [
+                json!(4102),
+                json!(1280),
+                json!("setlocale"),
+                json!(".setlocale")
+            ],
+            [
+                json!(4104),
+                json!(1296),
+                json!("setlocale"),
+                json!("j_.setlocale")
+            ],
+            [
+                json!(4106),
+                json!(1312),
+                json!("ExitProcess"),
+                json!(".ExitProcess")
+            ],
+            [json!(4108), json!(1328), json!(".dangling"), json!(null)],
         ]
     );
 }

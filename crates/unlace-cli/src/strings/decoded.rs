@@ -15,7 +15,7 @@ use unlace_analysis::strings::emustrings::{self, Found, Limits, Program, Report}
 use unlace_analysis::strings::pcodeemu::{CallConv, Image, Machine, Model, model_for};
 use unlace_decomp::fasthash::FxHashSet;
 
-use crate::decompile_all::{Args, DriverDefaults, load_program};
+use crate::decompile_all::{DriverDefaults, load_program};
 use crate::function_info::{function_json, function_name};
 use crate::jsonfmt::{Json, dumps_indent2};
 
@@ -165,27 +165,7 @@ pub(crate) fn answer(
     static_texts: FxHashSet<String>,
 ) -> Result<String, String> {
     let d = &args.decoded;
-    let mut load = Args {
-        binary: args.binary.clone(),
-        json: args.json,
-        names: None,
-        addrs: Vec::new(),
-        no_vars: true,
-        max_fn_seconds: 0,
-        options,
-        func_decls: Vec::new(),
-        assertions: Vec::new(),
-        assert_strict: false,
-        slice: args.slice.clone(),
-        target: args.target.clone(),
-        sleighpath: args.sleighpath.clone(),
-        isa: args.isa,
-        raw_image: false,
-        base: None,
-        ..Args::serial()
-    };
-    args.raw.apply(&mut load);
-    let prog = load_program(&load, DriverDefaults::Inventory)?;
+    let prog = load_program(&super::load_args(args, options), DriverDefaults::Inventory)?;
     let entries = prog.function_entries_canonical();
     let inventory: BTreeMap<u64, String> = entries
         .iter()

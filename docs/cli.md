@@ -4483,6 +4483,7 @@ unlace strings ./crackme.exe --encoding utf16           # wide Windows literals
 unlace strings ./crackme --encoding utf8                # literals opening with a non-ASCII character
 unlace strings ./a.out --section .rodata --min-length 8
 unlace strings ./bundle --termination nul               # only the char[N] literals
+unlace strings ./malware --stack                        # plus strings built on the stack
 ```
 
 The triage query: what text is in this binary, where does it live, and — the part
@@ -4585,6 +4586,24 @@ naming the ones it does.
 lifts the program. Rows still carry text, address, and section; `xrefs_count` is
 `0` and `functions` empty.
 
+`--stack` also reports the strings functions **build** with constant stores —
+FLOSS's stack strings, which no section holds. It decompiles every defined
+function with `--option stackstring on` (06-variables, "Strings built in the
+frame"; 03, "Strings stored through a pointer") and lists each string copy the
+decompile prints: the address of its first store, the text, and the function.
+Every row then carries a `kind` column after the address (`kind` in the JSON):
+`static` for a literal in the image, `stack` for a frame buffer, `stored` for
+memory through a pointer, `global` for a global character array. `--min-length`,
+`--filter` and `--encoding` select among them as among the literals (a UTF-16
+build is `utf16`, a UTF-32 one `utf32`, reported under `--encoding all`);
+`--section` leaves them out. The cost is a whole-binary decompile.
+
+```
+$ unlace strings ./test-decode-local-stackstrings --stack --no-xrefs | grep -v static
+0x40055a	stack	ascii	11	-	1	main	hello world
+0x400581	stack	ascii	13	-	1	main	goodbye world
+```
+
 Plus the shared `--json`, `--mode`, `--option N V`, `--slice`, `--target`,
 `--sleighpath`.
 
@@ -4603,7 +4622,7 @@ last because it is the only unbounded column.
 
 ```json
 {"binary": "...", "encoding": "ascii", "min_length": 5, "filter": null, "section": null,
- "termination": "any", "scanned": "sections", "xrefs": true, "count": N,
+ "termination": "any", "scanned": "sections", "xrefs": true, "stack": false, "count": N,
  "strings": [{"address","address_hex","text","length","byte_length","nul_terminated",
               "encoding","section","xrefs_count",
               "functions": [{"name","address","address_hex"}]}]}

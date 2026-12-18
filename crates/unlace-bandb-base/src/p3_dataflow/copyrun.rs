@@ -164,7 +164,7 @@ fn signed_constant(data: &Funcdata, v: VarnodeId) -> Option<i64> {
 }
 
 /// `v` as a base pointer plus a constant byte offset.
-fn base_offset(data: &Funcdata, mut v: VarnodeId) -> Option<(VarnodeId, i64)> {
+pub(crate) fn base_offset(data: &Funcdata, mut v: VarnodeId) -> Option<(VarnodeId, i64)> {
     let mut off = 0i64;
     for _ in 0..BASE_DEPTH {
         let Some(d) = data.vbank().get(v)?.get_def().and_then(|d| op(data, d)) else {
@@ -199,7 +199,7 @@ fn base_offset(data: &Funcdata, mut v: VarnodeId) -> Option<(VarnodeId, i64)> {
 }
 
 /// Does `v` point into the function's own frame?
-fn in_frame(data: &Funcdata, v: VarnodeId) -> bool {
+pub(crate) fn in_frame(data: &Funcdata, v: VarnodeId) -> bool {
     data.vbank().get(v).is_some_and(|n| n.is_spacebase())
 }
 
@@ -225,7 +225,7 @@ fn loaded(data: &Funcdata, mut v: VarnodeId) -> Option<(OpId, Vec<OpId>)> {
     None
 }
 
-fn touches_memory(code: OpCode) -> bool {
+pub(crate) fn touches_memory(code: OpCode) -> bool {
     matches!(
         code,
         CPUI_LOAD
@@ -239,7 +239,7 @@ fn touches_memory(code: OpCode) -> bool {
 }
 
 /// The INDIRECTs heritage hung on `store`.
-fn indirects_on(data: &Funcdata, ops: &[OpId], store: OpId) -> Vec<OpId> {
+pub(crate) fn indirects_on(data: &Funcdata, ops: &[OpId], store: OpId) -> Vec<OpId> {
     ops.iter()
         .copied()
         .filter(|&o| {
@@ -262,11 +262,21 @@ fn indirects_on(data: &Funcdata, ops: &[OpId], store: OpId) -> Vec<OpId> {
 /// intermediate value is read by anything but the next INDIRECT, so the chain
 /// cannot be folded onto the one builtin.
 fn indirect_chains(data: &Funcdata, ops: &[OpId], pairs: &[Pair]) -> Option<Vec<Vec<OpId>>> {
-    let mut stores: Vec<&Pair> = pairs.iter().collect();
-    stores.sort_by_key(|p| p.at);
+    let stores: Vec<(usize, OpId)> = pairs.iter().map(|p| (p.at, p.store)).collect();
+    store_indirect_chains(data, ops, &stores)
+}
+
+/// [`indirect_chains`] for stores given as `(block position, op)`.
+pub(crate) fn store_indirect_chains(
+    data: &Funcdata,
+    ops: &[OpId],
+    stores: &[(usize, OpId)],
+) -> Option<Vec<Vec<OpId>>> {
+    let mut stores = stores.to_vec();
+    stores.sort_by_key(|p| p.0);
     let mut chains: BTreeMap<(i32, u64, i32), Vec<OpId>> = BTreeMap::new();
-    for p in stores {
-        for ind in indirects_on(data, ops, p.store) {
+    for (_, store) in stores {
+        for ind in indirects_on(data, ops, store) {
             let out = data.vbank().get(op(data, ind)?.get_out()?)?;
             let key = (
                 out.get_space().get_index(),
@@ -388,7 +398,12 @@ fn runs(data: &Funcdata, block: BlockId) -> Vec<Run> {
 }
 
 /// `base + off` as a new op before `before`, or `base` itself when `off` is 0.
-fn offset(data: &mut Funcdata, base: VarnodeId, off: i64, before: OpId) -> UnlaceResult<VarnodeId> {
+pub(crate) fn offset(
+    data: &mut Funcdata,
+    base: VarnodeId,
+    off: i64,
+    before: OpId,
+) -> UnlaceResult<VarnodeId> {
     if off == 0 {
         return Ok(base);
     }
@@ -433,6 +448,26 @@ fn rewrite(data: &mut Funcdata, run: &Run) -> UnlaceResult<()> {
     let chains = indirect_chains(data, &ops, &run.pairs).ok_or_else(|| {
         unlace_base::error::UnlaceError::lowlevel("copyrun: broken INDIRECT chain")
     })?;
+    fold_chains(data, call, chains)?;
+    let mut pairs: Vec<&Pair> = run.pairs.iter().collect();
+    pairs.sort_by_key(|p| p.at);
+    for p in pairs {
+        data.op_destroy(p.store);
+        for &c in &p.copies {
+            data.op_destroy(c);
+        }
+        data.op_destroy(p.load);
+    }
+    Ok(())
+}
+
+/// Fold each INDIRECT chain onto `call`: one INDIRECT reading the chain's
+/// first input, moved before the call.
+pub(crate) fn fold_chains(
+    data: &mut Funcdata,
+    call: OpId,
+    chains: Vec<Vec<OpId>>,
+) -> UnlaceResult<()> {
     for chain in chains {
         let (Some(&first), Some(&ind)) = (chain.first(), chain.last()) else {
             continue;
@@ -450,15 +485,6 @@ fn rewrite(data: &mut Funcdata, run: &Run) -> UnlaceResult<()> {
         data.op_set_input(ind, iop, 1)?;
         data.op_uninsert(ind);
         data.op_insert_before(ind, call);
-    }
-    let mut pairs: Vec<&Pair> = run.pairs.iter().collect();
-    pairs.sort_by_key(|p| p.at);
-    for p in pairs {
-        data.op_destroy(p.store);
-        for &c in &p.copies {
-            data.op_destroy(c);
-        }
-        data.op_destroy(p.load);
     }
     Ok(())
 }

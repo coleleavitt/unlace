@@ -279,6 +279,8 @@ mod copyrun_round_trip;
 mod listidioms_patterns;
 #[path = "repstring_round_trip.rs"]
 mod repstring_round_trip;
+#[path = "stack_strings.rs"]
+mod stack_strings;
 #[path = "strlenscan_round_trip.rs"]
 mod strlenscan_round_trip;
 

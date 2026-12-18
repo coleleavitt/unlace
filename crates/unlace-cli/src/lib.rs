@@ -243,7 +243,8 @@ fn usage() {
          unlace proto <binary> [--isa auto|arm|thumb] [--json] [-o DIR] [--section NAME] [--no-xrefs]   # embedded Protocol Buffers schemas as .proto\n\
          unlace unpack <binary> [-o OUT] [--json]\n\
          unlace unpack <dyld_shared_cache> (--list | --image NAME [-o OUT]) [--json]\n\
-         unlace strings <binary> [--isa auto|arm|thumb] [--json] [--min-length N] [--filter REGEX] [--encoding ascii|utf16|all] [--section NAME] [--no-xrefs] [--decoded [--function NAME|0xADDR].. [--max-steps N]]\n\
+         unlace strings <binary> [--isa auto|arm|thumb] [--json] [--min-length N] [--filter REGEX] [--encoding ascii|utf16|all] [--section NAME] [--no-xrefs] [--stack] [--decoded [--function NAME|0xADDR].. [--max-steps N]]
+\
          unlace raw-pcode <binary> [--isa auto|arm|thumb] <name|0xaddr|0xstart-0xend> [--addr] [--count N] [--bytes N] [--follow] [--json] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--slice ARCH] [--target T] [--sleighpath D]\n\
          unlace disassemble <binary> [--isa auto|arm|thumb] <name|0xaddr|0xstart-0xend> [--addr] [--as code|data|auto] [--count N] [--bytes N] [--json] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--slice ARCH] [--target T] [--sleighpath D]\n\
          unlace read <binary> [--isa auto|arm|thumb] <name|0xaddr|0xstart-0xend> [--addr] [--bytes N] [--count N] [--json]   # the hexdump view of the same target\n\

@@ -1,8 +1,8 @@
 # The `unlace` CLI reference
 
 The user-facing commands are the single Rust binary `unlace`
-(`crates/unlace-cli`, built to `target/release/unlace` by
-`cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli`). This is the full reference; the one-screen version is in
+(`crates/unlace-cli`, built to `target/debug/unlace` by
+`cargo build -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli`; add `--release` for `target/release/unlace` when timing). This is the full reference; the one-screen version is in
 `CLAUDE.md`.
 
 **Every subcommand describes itself.** `unlace <subcommand> -h|--help` prints that

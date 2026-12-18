@@ -603,11 +603,10 @@ def _allowed_realpaths():
     and compared against the resolved allowlist.
     """
     allowed = set()
-    root = paths.repo_root()
     for cand in (paths.unlace(),
-                 root / "target" / "release" / "decomp_dbg",
-                 root / "target" / "release" / "decomp_test_dbg",
-                 root / "target" / "release" / "slacomp"):
+                 paths.decomp_dbg(),
+                 paths.binary("decomp_test_dbg"),
+                 paths.sleigh()):
         try:
             if os.path.exists(str(cand)):
                 allowed.add(os.path.realpath(str(cand)))

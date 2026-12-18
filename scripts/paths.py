@@ -37,8 +37,9 @@ def binary(name: str, env_var: str = None) -> Path:
     """Resolve a built engine binary, honoring a per-binary env override.
 
     An explicit ``$<env_var>`` override (e.g. ``UNLACE_DECOMP_DBG``) always wins;
-    otherwise the binary is the Rust build at
-    ``target/<UNLACE_RUST_PROFILE or release>/<name>``. The SLEIGH
+    otherwise the binary is the Rust build at ``target/$UNLACE_RUST_PROFILE/<name>``,
+    or with no profile set the dev build (``target/debug``), falling back to
+    ``target/release`` when only that one exists. The SLEIGH
     compiler binary is named ``slacomp`` (the decompiler binaries keep the
     upstream names ``decomp_dbg`` / ``decomp_test_dbg``).
     """
@@ -46,9 +47,14 @@ def binary(name: str, env_var: str = None) -> Path:
         override = os.environ.get(env_var)
         if override:
             return Path(override).resolve()
-    profile = os.environ.get("UNLACE_RUST_PROFILE") or "release"
     exe = "slacomp" if name == "sleigh_opt" else name
-    return repo_root() / "target" / profile / exe
+    target = repo_root() / "target"
+    profile = os.environ.get("UNLACE_RUST_PROFILE")
+    if profile:
+        return target / profile / exe
+    debug = target / "debug" / exe
+    release = target / "release" / exe
+    return release if not debug.exists() and release.exists() else debug
 
 
 def unlace() -> Path:

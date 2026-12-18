@@ -4,7 +4,7 @@
 //! change:
 //!
 //! ```sh
-//! target/release/unlace catalog --markdown > docs/options.md
+//! target/debug/unlace catalog --markdown > docs/options.md
 //! ```
 
 use unlace_decomp::phases::emit_catalog_markdown;
@@ -17,7 +17,7 @@ fn options_md_matches_the_generator_byte_for_byte() {
     assert!(
         generated == COMMITTED,
         "docs/options.md is stale -- regenerate with \
-         `target/release/unlace catalog --markdown > docs/options.md` \
+         `target/debug/unlace catalog --markdown > docs/options.md` \
          (generated {} bytes, committed {} bytes)",
         generated.len(),
         COMMITTED.len()

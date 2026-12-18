@@ -143,3 +143,19 @@ fn stack_keys_splits_and_type_order() {
     }
     assert!(code.contains("int mode_x;"), "{code}");
 }
+
+/// A retype to a type that is declared but not defined says so, rather than that
+/// the symbol runs past the end of the stack.
+#[test]
+fn a_retype_to_an_undefined_type_says_so() {
+    let (_, outcomes) = decompile_main(&[
+        "typedef struct opaque_t;",
+        "type 0x401a40::0x401e44@[stack,-0x164,4] struct opaque_t m",
+    ]);
+    let (status, detail) = outcome(
+        &outcomes,
+        "type 0x401a40::0x401e44@[stack,-0x164,4] struct opaque_t m",
+    );
+    assert_eq!(status, "rejected");
+    assert!(detail.contains("opaque_t has no size here"), "{detail}");
+}

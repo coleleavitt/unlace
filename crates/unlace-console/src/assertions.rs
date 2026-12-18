@@ -1805,6 +1805,12 @@ fn apply_one_symbol_scoped(
             let (ct, newname) =
                 crate::grammar::parse_type(decl, prog.arch().types(), data_org(prog))
                     .map_err(|e| e.explain().to_string())?;
+            if ct.get_size() <= 0 {
+                return Err(format!(
+                    "{} has no size here: it is declared but not defined",
+                    ct.get_name()
+                ));
+            }
             let applied = crate::hightarget::apply_local(
                 fd,
                 &symbol,

@@ -19,6 +19,7 @@ use unlace_project::{BinaryIdentity, Project};
 use crate::args::take_value;
 
 mod export_sqlite;
+mod standard;
 #[cfg(test)]
 mod tests;
 
@@ -602,6 +603,7 @@ fn render_types(db: &mut Database) {
             declaration,
         })
         .collect();
+    let (_, til) = standard::Standard::new(&db.info, &til);
     for f in &mut db.functions {
         if let Some(info) = &f.type_info {
             f.prototype = til::declare_type_string(
@@ -668,6 +670,8 @@ fn bump(counts: &mut BTreeMap<&'static str, usize>, what: &'static str) {
 /// names), prototypes and, when selected, comments.
 pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
     let mut k = Knowledge::default();
+    let (til, _) = local_til(db.til.as_deref(), &db.info);
+    let (mut standard, til) = standard::Standard::new(&db.info, &til);
     if selection.types {
         for ty in &db.types {
             let decl = ty.declaration.trim().trim_end_matches(';').trim();
@@ -678,6 +682,7 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
             bump(&mut k.counts, "types");
         }
     }
+    let types_end = k.directives.len();
     for f in &db.functions {
         let name = Some(f.name.as_str()).filter(|n| f.named && usable_name(n));
         let end = (f.tails.is_empty() && f.end > f.start).then_some(f.end);
@@ -696,6 +701,7 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
         match (&f.prototype, &f.type_info) {
             (Some(decl), _) => {
                 let decl = decl.trim().trim_end_matches(';').trim();
+                standard.require(decl);
                 k.directives.push(format!("prototype {:#x} {decl}", f.start));
                 bump(&mut k.counts, "prototypes");
             }
@@ -706,14 +712,89 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
             (None, None) => {}
         }
     }
-    exact_matches(db, &mut k);
+    exact_matches(db, &til, &mut standard, &mut k);
+    data(db, &til, &mut standard, &mut k);
     if selection.comments {
         for (address, text) in comments(db) {
             k.directives.push(format!("comment {address:#x} {text}"));
             bump(&mut k.counts, "comments");
         }
     }
+    if !standard.is_empty() {
+        k.counts.insert("standard_types", standard.len());
+        let declared: Vec<String> = standard.directives().collect();
+        k.directives.splice(types_end..types_end, declared);
+    }
     k
+}
+
+/// The declaration of a data item IDA gave no type, from its own kind and size
+/// (`unsigned int`, `unsigned char[16]`).
+fn sized_declaration(item: &unlace_idb::DataItem, name: &str) -> Option<String> {
+    let (ty, width) = match item.kind {
+        "Byte" | "Oword" | "Yword" | "Zword" => ("unsigned char", 1),
+        "Word" => ("unsigned short", 2),
+        "Dword" => ("unsigned int", 4),
+        "Qword" => ("unsigned long long", 8),
+        "Float" => ("float", 4),
+        "Double" => ("double", 8),
+        _ => return None,
+    };
+    match item.size / width {
+        0 => None,
+        _ if item.size % width != 0 => None,
+        1 => Some(format!("{ty} {name}")),
+        n => Some(format!("{ty} {name}[{n}]")),
+    }
+}
+
+/// `data <addr> <decl>` for each data item with a name that is not a dummy or a type
+/// of its own: the type IDA applied, else one of the item's kind and size. A string
+/// literal is left to unlace, which prints the literal, and so is an item of IDA's
+/// synthesized extern segment, which the file has no bytes for.
+fn data(db: &Database, til: &til::Til, standard: &mut standard::Standard, k: &mut Knowledge) {
+    let ptr_size = data_pointer_size(&db.info);
+    let xtrn = |a: u64| {
+        db.segments
+            .iter()
+            .any(|s| s.kind == "xtrn" && s.start <= a && a < s.end)
+    };
+    for item in &db.data {
+        if item.kind == "Strlit" || xtrn(item.address) {
+            continue;
+        }
+        let name = item
+            .name
+            .as_deref()
+            .map(c_identifier)
+            .unwrap_or_else(|| format!("unk_{:X}", item.address));
+        let what = || format!("data {:#x}", item.address);
+        let decl = match &item.type_info {
+            Some(t) if t.type_bytes.first().is_some_and(|b| b & 0x0f == 0x0c) => {
+                k.skipped
+                    .push((what(), "a function type on a data item".to_string()));
+                continue;
+            }
+            Some(t) => {
+                match til::declare_type_string(til, &t.type_bytes, &t.fields, &name, ptr_size) {
+                    Some(decl) => decl,
+                    None => {
+                        k.skipped
+                            .push((what(), "a type C cannot spell here".to_string()));
+                        continue;
+                    }
+                }
+            }
+            None => match sized_declaration(item, &name) {
+                Some(decl) => decl,
+                None => continue,
+            },
+        };
+        standard.require(&decl);
+        k.directives
+            .push(format!("data {:#x} {decl}", item.address));
+        bump(&mut k.counts, "data");
+    }
 }
 
 /// The function whose chunks hold `address`.
@@ -751,8 +832,12 @@ const MAX_PATCH_RUN: usize = 4096;
 /// (`format`; Hex-Rays' first, which its output follows, and of IDA's only the forms
 /// it does not choose itself, so no `hex`), the one target an analyst gave an
 /// indirect call (`callee`), and patched bytes in runs (`bytes`).
-fn exact_matches(db: &Database, k: &mut Knowledge) {
-    let (til, _) = local_til(db.til.as_deref(), &db.info);
+fn exact_matches(
+    db: &Database,
+    til: &til::Til,
+    standard: &mut standard::Standard,
+    k: &mut Knowledge,
+) {
     let ptr_size = data_pointer_size(&db.info);
     let owner = owner_of(db);
     let mut formatted = BTreeSet::new();
@@ -765,8 +850,9 @@ fn exact_matches(db: &Database, k: &mut Knowledge) {
                 c_identifier(&call.name)
             };
             let t = &call.type_info;
-            match til::declare_type_string(&til, &t.type_bytes, &t.fields, &name, ptr_size) {
+            match til::declare_type_string(til, &t.type_bytes, &t.fields, &name, ptr_size) {
                 Some(decl) => {
+                    standard.require(&decl);
                     k.directives.push(format!("{what} {decl}"));
                     bump(&mut k.counts, "callprotos");
                 }

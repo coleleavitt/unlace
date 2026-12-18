@@ -634,3 +634,32 @@ fn hexrays_edits_become_exact_directives() {
     assert!(!k.directives.iter().any(|d| d.starts_with("callee ")));
     assert!(!k.directives.iter().any(|d| d.starts_with("bytes ")));
 }
+
+/// A prototype naming a standard type the database does not define (`size_t`,
+/// `FILE`) is stated, after declarations of those types from unlace's type library;
+/// named and typed globals become `data`.
+#[test]
+fn standard_types_and_globals_are_declared() {
+    let db = open(FIXTURE, false).expect("the fixture opens");
+    let k = knowledge(&db, ALL);
+    let at = |prefix: &str| k.directives.iter().position(|d| d.starts_with(prefix));
+    let proto = at("prototype 0x401650 size_t ").expect("__fpending's prototype");
+    let size_t = at("typedef typedef unsigned long size_t;").expect("size_t declared");
+    assert!(size_t < proto);
+    assert!(at("typedef typedef struct _IO_FILE FILE;").is_some_and(|i| i < proto));
+    assert!(k.counts["prototypes"] > 100, "{:?}", k.counts);
+    for d in &k.directives {
+        unlace_console::assertsyntax::parse_directive(d).unwrap_or_else(|e| panic!("{d}: {e}"));
+    }
+
+    let db = open(ANNOTATED, false).expect("the fixture opens");
+    let k = knowledge(&db, ALL);
+    let has = |d: &str| k.directives.iter().any(|x| x == d);
+    assert!(
+        has("data 0x60b320 unsigned int g_counter"),
+        "{:?}",
+        k.directives
+    );
+    assert!(has("data 0x60b330 int g_table[4]"));
+    assert!(!k.directives.iter().any(|d| d.starts_with("data 0x4089a8 ")));
+}

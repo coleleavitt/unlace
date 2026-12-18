@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::candidates;
+use super::{candidates, swift_module};
 
 #[test]
 fn an_rpath_install_name_resolves_into_the_bundle() {
@@ -42,4 +42,14 @@ fn an_rpath_install_name_resolves_into_the_bundle() {
         .is_empty()
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_swift_symbol_names_its_module() {
+    assert_eq!(swift_module("_$s3Net6ClientC4sendyyF"), Some("Net"));
+    assert_eq!(
+        swift_module("$s29CourseSectionServiceInterface04PathB4RepoPAAE"),
+        Some("CourseSectionServiceInterface")
+    );
+    assert_eq!(swift_module("_objc_msgSend"), None);
 }

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use unlace_analysis::loader::bundlestub::follow;
+use unlace_analysis::loader::bundlestub::{Missed, follow};
 use unlace_analysis::loader::dyldcache::is_dyld_cache_file;
 
 fn address(token: &str) -> Option<u64> {
@@ -35,8 +35,25 @@ pub(crate) fn apply(sub: &str, argv: &mut [String], limit: usize) {
     let Some(addr) = argv.get(bi + 1).and_then(|a| address(a)) else {
         return;
     };
-    let Some(target) = follow(binary, addr) else {
-        return;
+    let target = match follow(binary, addr) {
+        Ok(t) => t,
+        Err(Missed::NotAStub) => return,
+        Err(Missed::NotBeside {
+            symbol,
+            install_name,
+        }) => {
+            let from = if install_name.is_empty() {
+                String::new()
+            } else {
+                format!(" from {install_name}")
+            };
+            eprintln!(
+                "[unlace] {addr:#x} is a stub for {symbol}{from}, which no image beside \
+                 {} exports; decompiling the stub",
+                binary.display()
+            );
+            return;
+        }
     };
     eprintln!(
         "[unlace] {addr:#x} is a stub for {} from {}; following it into {} at {:#x} \

@@ -663,3 +663,29 @@ fn standard_types_and_globals_are_declared() {
     assert!(has("data 0x60b330 int g_table[4]"));
     assert!(!k.directives.iter().any(|d| d.starts_with("data 0x4089a8 ")));
 }
+
+/// `__usercall` and `__userpurge` prototypes are spelled with their locations, as
+/// unlace's IDA dialect reads them.
+#[test]
+fn usercall_prototypes_keep_their_locations() {
+    let db = open(ANNOTATED, false).expect("the fixture opens");
+    let k = knowledge(&db, ALL);
+    let has = |d: &str| k.directives.iter().any(|x| x == d);
+    assert!(
+        has(
+            "prototype 0x402770 long long __usercall sub_402770@<rax>(long long a@<rcx>, int b@<^8>, char c@<ch>)"
+        ),
+        "{:?}",
+        k.directives
+            .iter()
+            .filter(|d| d.starts_with("prototype 0x402"))
+            .collect::<Vec<_>>()
+    );
+    assert!(has(
+        "prototype 0x402b10 int __userpurge sub_402B10@<eax>(int a@<edi>, int b)"
+    ));
+    assert_eq!(
+        split_parameters("int a, void (*f)(int, char), char b[2]"),
+        ["int a", "void (*f)(int, char)", "char b[2]"]
+    );
+}

@@ -604,16 +604,201 @@ fn render_types(db: &mut Database) {
         })
         .collect();
     let (_, til) = standard::Standard::new(&db.info, &til);
+    let info = db.info.clone();
     for f in &mut db.functions {
-        if let Some(info) = &f.type_info {
-            f.prototype = til::declare_type_string(
+        if let Some(t) = &f.type_info {
+            f.prototype = declare_function(
+                &info,
                 &til,
-                &info.type_bytes,
-                &info.fields,
+                &t.type_bytes,
+                &t.fields,
                 &c_identifier(&f.name),
-                ptr_size,
             );
         }
+    }
+}
+
+/// The C declaration of a function type string named `name`: a `__usercall` or
+/// `__userpurge` one in IDA's dialect, its plain form rendered by the TIL renderer
+/// with each value's location spliced in (`int __usercall f@<eax>(int a@<ecx>)`),
+/// which unlace's declaration grammar reads (`crates/unlace-console/src/idaproto.rs`).
+fn declare_function(
+    info: &unlace_idb::Info,
+    til: &til::Til,
+    type_bytes: &[u8],
+    fields: &[u8],
+    name: &str,
+) -> Option<String> {
+    let ptr_size = data_pointer_size(info);
+    let sizes = unlace_idb::Sizes {
+        int: info.size_int,
+        bool: info.size_bool,
+        enumeration: info.size_enum,
+        pointer: ptr_size,
+    };
+    match unlace_idb::usercall(type_bytes, sizes, info.address_bits == 64) {
+        Ok(Some(u)) => {
+            let plain = til::declare_type_string(til, &u.plain, fields, name, ptr_size)?;
+            locate(info, til, &u, &plain, name)
+        }
+        Ok(None) => til::declare_type_string(til, type_bytes, fields, name, ptr_size),
+        Err(_) => None,
+    }
+}
+
+/// `plain` (`int f(int a, int b)`) with `u`'s convention and locations put in.
+fn locate(
+    info: &unlace_idb::Info,
+    til: &til::Til,
+    u: &unlace_idb::UserCallType,
+    plain: &str,
+    name: &str,
+) -> Option<String> {
+    let open = plain.find(&format!("{name}("))?;
+    let first = open + name.len() + 1;
+    let mut depth = 1usize;
+    let mut close = None;
+    for (i, c) in plain[first..].char_indices() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(first + i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
+    let params = split_parameters(&plain[first..close]);
+    let ptr_size = u64::from(data_pointer_size(info));
+    let size = |w: &unlace_idb::Width| width_bytes(til, w, 0).unwrap_or(ptr_size);
+    let at = |(loc, w): &(unlace_idb::VarLocation, unlace_idb::Width)| -> Option<String> {
+        match loc {
+            unlace_idb::VarLocation::None => Some(String::new()),
+            _ => Some(format!(
+                "@<{}>",
+                place(&info.processor, loc, size(w), false)?
+            )),
+        }
+    };
+    let mut located = Vec::with_capacity(params.len());
+    if u.args.is_empty() {
+        located.extend(params.iter().map(|p| p.to_string()));
+    } else {
+        let variadic = params.last().is_some_and(|p| *p == "...");
+        if params.len() != u.args.len() + usize::from(variadic) {
+            return None;
+        }
+        for (i, p) in params.iter().enumerate() {
+            match u.args.get(i) {
+                Some(arg) => located.push(format!("{p}{}", at(arg)?)),
+                None => located.push(p.to_string()),
+            }
+        }
+    }
+    let ret = match &u.ret {
+        Some(r) => at(r)?,
+        None => String::new(),
+    };
+    Some(format!(
+        "{}{} {name}{ret}({}){}",
+        &plain[..open],
+        u.keyword,
+        located.join(", "),
+        &plain[close + 1..]
+    ))
+}
+
+/// The parameters of a C parameter list, split at its top-level commas.
+fn split_parameters(list: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0;
+    for (i, c) in list.char_indices() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                out.push(list[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    let last = list[start..].trim();
+    if !last.is_empty() {
+        out.push(last);
+    }
+    out
+}
+
+/// The width of a value whose type string says `w`, through the database's types.
+fn width_bytes(til: &til::Til, w: &unlace_idb::Width, depth: usize) -> Option<u64> {
+    match w {
+        unlace_idb::Width::Bytes(n) => (*n > 0).then_some(*n),
+        unlace_idb::Width::Named(name) => {
+            let entry = til.types.iter().find(|e| e.name == *name)?;
+            type_width(til, entry.ty.as_ref()?, depth + 1)
+        }
+        unlace_idb::Width::Unknown => None,
+    }
+}
+
+fn type_width(til: &til::Til, ty: &til::Type, depth: usize) -> Option<u64> {
+    if depth > 16 {
+        return None;
+    }
+    let ptr = u64::from(til.header.ptr_size);
+    Some(match &ty.kind {
+        til::Kind::Int(0, _) => u64::from(til.header.size_int),
+        til::Kind::Int(n, _) | til::Kind::Bool(n) | til::Kind::Float(n) | til::Kind::Unknown(n) => {
+            u64::from(*n)
+        }
+        til::Kind::Char => 1,
+        til::Kind::Ptr(_) if ptr > 0 => ptr,
+        til::Kind::Enum(0, _) => u64::from(til.header.size_enum).max(4),
+        til::Kind::Enum(n, _) => u64::from(*n),
+        til::Kind::Ref(r) => {
+            let name = r.name.as_deref()?;
+            return width_bytes(til, &unlace_idb::Width::Named(name.to_string()), depth);
+        }
+        _ => return None,
+    })
+    .filter(|n| *n > 0)
+}
+
+/// IDA's spelling of location `loc` of a `size`-byte value (`ecx`, `^8`, `edx:eax`,
+/// `0:ecx, 4:^0.4`); `piece` for one piece of a scattered value. `None` for a location
+/// in memory, which a parameter cannot have, or a register without a name.
+fn place(processor: &str, loc: &unlace_idb::VarLocation, size: u64, piece: bool) -> Option<String> {
+    use unlace_idb::VarLocation as L;
+    let reg = |r: u32, n: u64| unlace_idb::register_name(processor, r, n);
+    match loc {
+        L::Stack(off) if piece => Some(format!("^{off}.{size}")),
+        L::Stack(off) => Some(format!("^{off}")),
+        L::Reg { reg: r, off: 0 } => reg(*r, size),
+        L::Reg { reg: r, off } => {
+            let whole = (u64::from(*off) + size).next_power_of_two();
+            Some(format!("{}^{off}.{size}", reg(*r, whole)?))
+        }
+        L::Pair { lo, hi } => {
+            let half = size / 2;
+            Some(format!("{}:{}", reg(*hi, half)?, reg(*lo, half)?))
+        }
+        L::Scattered(parts) if !piece && !parts.is_empty() => {
+            let mut out = Vec::with_capacity(parts.len());
+            for (part, off, n) in parts {
+                out.push(format!(
+                    "{off}:{}",
+                    place(processor, part, u64::from(*n), true)?
+                ));
+            }
+            Some(out.join(", "))
+        }
+        _ => None,
     }
 }
 
@@ -707,7 +892,7 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
             }
             (None, Some(_)) => k.skipped.push((
                 format!("prototype {:#x}", f.start),
-                "a type C cannot spell here (register-located arguments, a type the database does not define)".to_string(),
+                "a type C cannot spell here (a 128-bit integer, a location in memory, a register without a name, a type neither type library defines)".to_string(),
             )),
             (None, None) => {}
         }
@@ -838,7 +1023,6 @@ fn exact_matches(
     standard: &mut standard::Standard,
     k: &mut Knowledge,
 ) {
-    let ptr_size = data_pointer_size(&db.info);
     let owner = owner_of(db);
     let mut formatted = BTreeSet::new();
     for f in &db.functions {
@@ -850,7 +1034,7 @@ fn exact_matches(
                 c_identifier(&call.name)
             };
             let t = &call.type_info;
-            match til::declare_type_string(til, &t.type_bytes, &t.fields, &name, ptr_size) {
+            match declare_function(&db.info, til, &t.type_bytes, &t.fields, &name) {
                 Some(decl) => {
                     standard.require(&decl);
                     k.directives.push(format!("{what} {decl}"));
@@ -858,7 +1042,7 @@ fn exact_matches(
                 }
                 None => k.skipped.push((
                     what,
-                    "a type C cannot spell here (register-located arguments, a type the database does not define)".to_string(),
+                    "a type C cannot spell here (a 128-bit integer, a location in memory, a register without a name, a type neither type library defines)".to_string(),
                 )),
             }
         }

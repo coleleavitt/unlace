@@ -56,6 +56,7 @@ mod skill;
 mod slicecmd;
 mod specs;
 mod strings;
+mod swift;
 mod unpack;
 mod xrefs;
 
@@ -90,6 +91,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("lumina", lumina::run),
     ("rust-signatures", rust_signatures::run),
     ("sbom", sbom::run),
+    ("swift", swift::run),
     ("project", project::run),
     ("idb", idb::run),
 ];
@@ -252,6 +254,7 @@ fn usage() {
          unlace flirt inspect <file.sig|file.til> [--limit N] [--json]\n\
          unlace rust-signatures check [--manifest PATH] [--json]\n\
          unlace lumina hash|pull|push <binary> [--server HOST:PORT] [--json] ...   unlace lumina serve --db FILE [--bind ADDR]\n\
+         unlace swift <binary> [--json] [--type REGEX] [--codable] [--summary] [--slice ARCH]   # Swift types, fields, enum cases, CodingKeys
          unlace sbom <binary> [--json] [--format cyclonedx|spdx] [-o FILE] [--slice ARCH]\n\
          unlace project <init|schema|set|unset|get|list|query|export|import> ... [--json|--jsonl]   # the SQLite project file of overrides\n\
          unlace idb <info|list|import> <db.i64|db.idb> [--json|--jsonl] ...   # an IDA database: its knowledge into a project\n\

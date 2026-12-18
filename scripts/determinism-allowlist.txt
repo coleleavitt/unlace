@@ -12,7 +12,6 @@ crates/unlace-analysis/src/analyzers/rtti/mod.rs counts 1
 crates/unlace-analysis/src/analyzers/swift/descriptors.rs contexts 1
 crates/unlace-analysis/src/analyzers/swift/swiftobjcthunk.rs slots 2
 crates/unlace-analysis/src/analyzers/swift/swifttypes.rs ambiguous 1
-crates/unlace-analysis/src/analyzers/swift/mod.rs imports 1
 crates/unlace-analysis/src/listing/xrefs.rs waiting 1
 crates/unlace-analysis/src/loader/elfv1.rs values 1
 crates/unlace-analysis/src/loader/format/macho/chained.rs rebases 1

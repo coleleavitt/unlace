@@ -31,7 +31,7 @@
 //! metadata and witness table in the first two argument registers).
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use unlace_decomp::dtype::{Datatype, TypeFactory, TypeField, type_metatype};
@@ -270,7 +270,7 @@ impl<'a> Types<'a> {
             by_path.remove(p);
         }
         let mut protocols_by_path: HashMap<String, u64> = HashMap::new();
-        let mut ambiguous_protocols = HashSet::new();
+        let mut ambiguous_protocols = BTreeSet::new();
         for ctx in md.contexts.values() {
             if ctx.kind == ContextKind::Protocol
                 && let Some(p) = namer.path(ctx.addr, 0)

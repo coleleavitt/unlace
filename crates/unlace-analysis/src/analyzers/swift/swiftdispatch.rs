@@ -33,7 +33,7 @@
 //! call through any of them then renders as `(*witness_A_Shape->area)(…)` or
 //! `(*self->isa->speak)(self)`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use unlace_decomp::dtype::{Datatype, TypeField};
@@ -54,7 +54,7 @@ use unlace_decomp::swiftslots::{SlotRow, SwiftSlots};
 pub struct Names {
     /// Protocol descriptor → the member each requirement row implements
     /// (`area()`, `sides.getter`), where a symbol names it.
-    pub requirements: HashMap<u64, Vec<Option<String>>>,
+    pub requirements: BTreeMap<u64, Vec<Option<String>>>,
     /// Vtable method descriptor row → its member.
     pub slots: HashMap<u64, String>,
 }

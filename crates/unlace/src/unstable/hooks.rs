@@ -34,9 +34,9 @@
 //!
 //! | Pool | When it runs | Groups |
 //! |---|---|---|
-//! | `oppool1` | Inside the main loop, after each round of SSA construction and type inference, repeated until no rule fires. Most simplification happens here. | `deadcode`, `analysis`, `nodejoin`, `canonicalcompare`, `subvar`, `conditionalexe`, `floatprecision`, `typerecovery`, `segment`, `protorecovery`, `doubleload`, `doubleprecis` |
+//! | `oppool1` | Inside the main loop, after each round of SSA construction and type inference, repeated until no rule fires. Most simplification happens here. | `deadcode`, `analysis`, `nodejoin`, `canonicalcompare`, `unreachable`, `subvar`, `conditionalexe`, `floatprecision`, `typerecovery`, `segment`, `protorecovery`, `doubleload`, `doubleprecis` |
 //! | `oppool2` | Later in the same loop, after block structuring: the pointer-arithmetic and stack-access forms. | `stackvars` |
-//! | `cleanup` | After the main loop has reached its fixed point and before variables are merged; it is not part of a loop. | `cleanup`, `splitcopy`, `splitpointer`, `constsequence`, `bitfields` |
+//! | `cleanup` | After the main loop has reached its fixed point and before variables are merged; it is not part of a loop. | `cleanup`, `constsequence`, `splitcopy`, `splitpointer`, `bitfields` |
 //!
 //! The group in the rule's [`RuleState`] is a separate choice: it decides
 //! which pipeline variants keep the rule. The full pipeline keeps every group

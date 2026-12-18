@@ -478,6 +478,7 @@ const DOCUMENTED_GROUPS: [(&str, &[&str]); 3] = [
             "analysis",
             "nodejoin",
             "canonicalcompare",
+            "unreachable",
             "subvar",
             "conditionalexe",
             "floatprecision",
@@ -493,9 +494,9 @@ const DOCUMENTED_GROUPS: [(&str, &[&str]); 3] = [
         "cleanup",
         &[
             "cleanup",
+            "constsequence",
             "splitcopy",
             "splitpointer",
-            "constsequence",
             "bitfields",
         ],
     ),

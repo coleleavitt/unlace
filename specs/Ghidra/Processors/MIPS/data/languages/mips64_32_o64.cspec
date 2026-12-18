@@ -25,6 +25,7 @@
 		<entry size="4" alignment="4" />
 		<entry size="8" alignment="8" />
 	</size_alignment_map>
+    <wchar_size value="4"/>
   </data_organization>
   <stackpointer register="sp" space="ram"/>
   <funcptr align="2"/>

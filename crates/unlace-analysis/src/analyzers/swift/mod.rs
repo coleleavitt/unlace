@@ -28,8 +28,10 @@
 //! produces nothing, so every other binary is byte-identical.
 
 pub mod descriptors;
+pub mod swiftasync;
 pub mod swiftcall;
 pub mod swiftconcurrency;
+pub mod swiftdispatch;
 pub mod swifthelpers;
 pub mod swiftobjcthunk;
 pub mod swiftoutlined;
@@ -119,7 +121,7 @@ impl AnalysisPass for SwiftMetadataPass {
             claims: Default::default(),
             budget: std::cell::Cell::new(NAME_BYTES.saturating_add(ctx.bytes.len())),
         };
-        let records = namer.claim_records();
+        let mut records = namer.claim_records();
         let witnesses = ctx
             .arch
             .unlace_options
@@ -179,8 +181,27 @@ impl AnalysisPass for SwiftMetadataPass {
                 .0
             {
                 types.locate_all();
+                if ctx
+                    .arch
+                    .unlace_options
+                    .get::<unlace_decomp::analysisgates::Swiftdispatch>()
+                    .0
+                {
+                    let shown = swiftdispatch::shown_symbols(
+                        ctx.file
+                            .symbols()
+                            .chain(ctx.file.dynamic_symbols())
+                            .filter_map(|s| Some((s.address(), s.name().ok()?))),
+                    );
+                    types.dispatch = Some(swiftdispatch::names(&md, &namer, &shown));
+                    swiftdispatch::type_witness_tables(&types, &namer, &mut records, &mut out);
+                }
                 let regs = swifttypes::Registers::for_arch(ctx.file.architecture());
                 types.emit(regs.as_ref(), &mut out);
+                if types.dispatch.is_some() {
+                    out.swift_types.dispatch =
+                        Some(swiftdispatch::slot_rows(&types, is_executable(ctx.file)));
+                }
                 // A global variable's storage symbol (`$s…vp`) names its type:
                 // a typed data object where the image kept its symbols.
                 for s in ctx
@@ -275,6 +296,18 @@ impl AnalysisPass for SwiftMetadataPass {
     }
 }
 
+/// Whether `file` is a program rather than a library: a Mach-O
+/// `MH_EXECUTE`, or an ELF that names a program interpreter.
+fn is_executable(file: &object::File) -> bool {
+    match file.format() {
+        object::BinaryFormat::Elf => {
+            file.kind() == object::ObjectKind::Executable
+                || file.section_by_name(".interp").is_some()
+        }
+        _ => file.kind() == object::ObjectKind::Executable,
+    }
+}
+
 /// What reading the metadata needs from the image beside its bytes: the
 /// pointer fixups, every import by the slot it binds, and which slots are
 /// binds to another image.
@@ -333,7 +366,7 @@ pub(crate) fn image_parts(file: &object::File, bytes: &[u8]) -> ImageParts {
 
 /// The imports a call enters through code of this image (a Mach-O stub, an
 /// ELF PLT entry), by that code's address, sorted.
-fn import_call_targets(
+pub(crate) fn import_call_targets(
     file: &object::File,
     bytes: &[u8],
     resolved: &[crate::loader::format::ImportSym],

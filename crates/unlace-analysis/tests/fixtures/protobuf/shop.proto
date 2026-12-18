@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package demo.shop;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "example.com/demo/shop";
+option java_package = "com.example.shop";
+
+message Item {
+  string sku = 1;
+  int64 price_cents = 2;
+  repeated string tags = 3;
+  map<string, int32> stock = 4;
+  optional string note = 5;
+  oneof discount {
+    int32 percent = 6;
+    int64 fixed_cents = 7;
+  }
+  Kind kind = 8;
+  google.protobuf.Timestamp added = 9;
+  message Dim {
+    double w = 1;
+    double h = 2;
+  }
+  Dim size = 10;
+  reserved 11, 15 to 20;
+  reserved "legacy";
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_BOOK = 1;
+    KIND_TOY = 2;
+  }
+}
+
+enum Status {
+  option allow_alias = true;
+  STATUS_UNKNOWN = 0;
+  STATUS_OK = 1;
+  STATUS_FINE = 1;
+}
+
+message Order {
+  string id = 1;
+  repeated Item items = 2;
+  Status status = 3;
+}
+
+service Shop {
+  rpc GetItem(Item) returns (Item);
+  rpc Watch(Order) returns (stream Order);
+  rpc Upload(stream Item) returns (Order);
+}

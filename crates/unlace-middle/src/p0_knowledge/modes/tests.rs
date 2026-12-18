@@ -215,6 +215,9 @@ fn aggressive_carries_every_default_off_option() {
         "highsliceguard",
         "rustarrayzero",
         "irverify",
+        // `asyncchain` widens a selection to every piece of a Swift async
+        // function: what to print, not how to read it.
+        "asyncchain",
         // `lazyfuncs` changes no output, but its saving is a single-function
         // property: the whole-binary surfaces the presets drive (decompile-all,
         // the web front-end, the benchmark) materialize every target they walk
@@ -326,6 +329,10 @@ fn aggressive_carries_every_default_off_option() {
         "pkthdr",
         // `phithread` (issue #20) landed without a corpus sweep.
         "phithread",
+        // `stackstring` reads a printable integer ending in a zero byte as text and moved
+        // local_type_f1/undefined_vars in the hash test harnesses; preset membership waits on
+        // a decbench sweep.
+        "stackstring",
         // The Hex-Rays block-rule counterparts (docs/spec/03 §3.4.1) landed
         // without an oracle run; each waits on its own before a preset decision.
         "flattenjns",

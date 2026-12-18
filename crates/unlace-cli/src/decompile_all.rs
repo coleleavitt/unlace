@@ -1451,13 +1451,32 @@ fn store_analysis(prog: &ConsoleProgram, args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{path}: {e}"))?;
     eprintln!(
         "note: stored the analysis in {path} ({} functions, {} xrefs, {} strings, {:.2} s); \
-         `unlace project query {path} --analysis` reads it with the idb export-sqlite schema",
+         `unlace sql {path} \"SELECT ...\"` reads it with the idb export-sqlite schema",
         analysis.functions.len(),
         analysis.xrefs.len(),
         analysis.strings.len(),
         started.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+/// The analysis tables `unlace sql` reads, for the `--project` in `args`, without
+/// decompiling anything. The program is loaded only when the stored tables do not come from
+/// this options key and build (or `args.refresh`); returns whether they were written.
+pub(crate) fn ensure_analysis_tables(args: &Args) -> Result<bool, String> {
+    let Some((project, key)) = project_slot(args)? else {
+        return Err("the analysis tables need a --project".into());
+    };
+    let current = project
+        .analysis_current(&key, crate::project::build_id())
+        .map_err(|e| e.to_string())?;
+    if current && !args.refresh {
+        return Ok(false);
+    }
+    drop(project);
+    let prog = load_program(args, DriverDefaults::Decompile)?;
+    store_analysis(&prog, args)?;
+    Ok(true)
 }
 
 /// Writes the run into the project's `decompiled` table; `Ok(false)` when no
@@ -2566,6 +2585,38 @@ fn resolve_targets_with_policy(
     // just wastes work + duplicates the JSON entry.
     let mut seen = std::collections::BTreeSet::new();
     targets.retain(|e| seen.insert(e.addr.get_offset()));
+
+    // (unlace `asyncchain`) A selected piece of a Swift `async` function stands
+    // for its whole chain: entry first, then each resume partial in order.
+    if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Asyncchain>()
+        .0
+    {
+        let chains = prog
+            .arch()
+            .unlace_tables
+            .get::<unlace_decomp::asyncchain::AsyncChains>();
+        let mut expanded = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for t in targets {
+            let Some(chain) = chains.chain_of(t.addr.get_offset()) else {
+                if seen.insert(t.addr.get_offset()) {
+                    expanded.push(t);
+                }
+                continue;
+            };
+            for &piece in chain {
+                if seen.insert(piece)
+                    && let Ok(entry) = prog.resolve_body_entry(&EntrySelector::Numeric(piece))
+                {
+                    expanded.push(entry);
+                }
+            }
+        }
+        targets = expanded;
+    }
 
     // No filter at all ⇒ every executable function, exactly once.
     if args.addrs.is_empty() && args.names.is_none() {

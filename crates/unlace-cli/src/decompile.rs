@@ -1388,7 +1388,14 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
                 .into(),
         );
     }
-    if json || idb || apply_rust_signatures.is_some() || cached_text {
+    // (unlace `asyncchain`) A whole Swift async chain is several functions of
+    // one load, which only the in-process path decompiles.
+    let async_chain = options
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "asyncchain")
+        .is_some_and(|(_, value)| value == "on");
+    if json || idb || apply_rust_signatures.is_some() || cached_text || async_chain {
         if !json && record_flag.is_some() {
             return Err("--omit, --no-vars, --ctree, --tokens and --storage require --json".into());
         }
@@ -1898,6 +1905,47 @@ fn run_in_process(req: &SingleRequest) -> i32 {
         eprintln!("error: {message}");
     }
     status
+}
+
+/// One function's text as `unlace decompile <binary> <target> [--addr] <forwarded>` prints
+/// it, read from and stored in the same project decompile cache (`unlace sql`'s
+/// `decompile()`). A failure is the error the command would report.
+pub(crate) fn decompile_text(
+    binary: &str,
+    target: &str,
+    by_address: bool,
+    forwarded: &[String],
+) -> Result<String, String> {
+    let req = SingleRequest {
+        binary,
+        json: false,
+        apply_rust_signatures: None,
+        target,
+        by_address,
+        forwarded,
+        mode: None,
+        bfd_target: None,
+        slice: None,
+        sleighpath: None,
+        raw_image: false,
+        base: None,
+        cache: CacheUse::On,
+    };
+    let args = req.args()?;
+    let mut cache = open_cache(&req);
+    if let Some((text, failure)) = cache.as_ref().and_then(CacheSlot::hit) {
+        return failure.map_or(Ok(text), Err);
+    }
+    match decompile_one(&args, target, cache.is_some()) {
+        Ok((text, None, record)) => {
+            if let (Some(slot), Some(record)) = (cache.as_mut(), record.as_ref()) {
+                slot.store(&text, record);
+            }
+            Ok(text)
+        }
+        Ok((_, Some(failure), _)) => Err(failure),
+        Err((message, _)) => Err(message),
+    }
 }
 
 /// `--verify-cache`: decompile afresh and hold a reusable cached result to it, failing

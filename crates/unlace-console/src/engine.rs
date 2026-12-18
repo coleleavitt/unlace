@@ -33,6 +33,7 @@
 mod lazy_inventory;
 mod retroimage;
 mod signature_names;
+mod swiftasync;
 mod thunknames;
 pub(crate) use retroimage::bootstrap_retro_bytes;
 
@@ -4614,6 +4615,12 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
                 .get::<unlace_decomp::analysisgates::Swiftmetadata>()
                 .0
         }
+        // (unlace) Swift async chains — default-ON.
+        "swiftasync" => {
+            arch.unlace_options
+                .get::<unlace_decomp::analysisgates::Swiftasync>()
+                .0
+        }
         // (unlace) The Swift runtime prototypes — default-ON (a Swift image's
         // runtime calls are the same functions everywhere).
         "swiftruntime" => {
@@ -7753,6 +7760,11 @@ fn commit_analysis_output(
             out.swift_types.runtime_context = swift.runtime_context;
             out.swift_types.async_imports = swift.async_imports;
         }
+        // (unlace `swiftdispatch`) The rows a call through a typed witness
+        // table or vtable is annotated, or made direct, from.
+        if let Some(slots) = swift.dispatch {
+            prog.arch_mut().unlace_states.set(Rc::new(slots));
+        }
     } else {
         out.swift_types = Default::default();
     }
@@ -9835,6 +9847,18 @@ fn commit_analysis_output(
             &ad,
             &fact.text,
         );
+    }
+
+    // 9b. (unlace `swiftasync`) The Swift async chains: after every name and
+    //     hint stream, so a partial is named after its entry's final name and
+    //     the frame hint joins the others.
+    if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Swiftasync>()
+        .0
+    {
+        swiftasync::commit(prog, code_space, &out.swift_async)?;
     }
 
     // 8c. (unlace `dwarfbreglocals`) DWARF stack locals named through a register-

@@ -324,6 +324,7 @@ unlace_options! { self, p1;
     "indexaliasguard" => registered!(crate::indexaliasguard::IndexAliasGuard),
     "callarrayextent" => registered!(crate::callarrayextent::CallArrayExtent),
     "stackstruct" => registered!(crate::stackstruct::StackStruct),
+    "stackstring" => registered!(crate::storestring::StackStringOpt),
     "arrayextent" => registered!(crate::arrayextent::ArrayExtent),
     "arraysize" => registered!(crate::arraysize::ArraySize),
     "devectorize" => registered!(crate::devectorize::DevectorizeReduction),
@@ -814,6 +815,10 @@ unlace_options! { self, p1;
         Ok(msg)
     },
     "swifthelpers" => registered!(crate::analysisgates::Swifthelpers),
+    "swiftdispatch" => registered!(crate::analysisgates::Swiftdispatch),
+    "swiftdevirt" => registered!(crate::swiftslots::Swiftdevirt),
+    "swiftasync" => registered!(crate::analysisgates::Swiftasync),
+    "asyncchain" => registered!(crate::analysisgates::Asyncchain),
     "objcivars" => {
         let (val, msg) = <crate::objcivars::ObjcIvars as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().objcivars = val.0;

@@ -4621,6 +4621,56 @@ from joining two neighbouring runs. The markup passes are untouched: they still
 scan at the ASCII and 2-byte widths only, so no `char[N]` fact and no emitted C
 moves.
 
+(unlace, after Mandiant FLOSS) The inventory reads strings the image *holds*;
+`unlace strings --decoded` reports the strings a program *computes*, by running
+its p-code. `crates/unlace-analysis/src/analyzers/strings/pcodeemu.rs (Machine)`
+is a bounded emulator over the loaded image: registers, `unique` temporaries and a
+copy-on-write memory overlay over the load image, byte by byte, each byte known or
+unknown (an argument, an uninitialised stack or heap byte, a value read through an
+unknown pointer). Operations over unknown bytes give unknown bytes; bitwise
+operations keep the bytes they can, and `x ^ x`, `x - x`, `x == x` are known for an
+unknown `x` that came from one place (a symbol names the place, so a
+stack-protector compare of the canary with its saved copy still decides). A
+conditional branch on an unknown value, an indirect jump to an unknown target, an
+undecodable instruction or the step budget ends a run; nothing reads the clock, so
+the same image gives the same answer. Calls into the image are followed to a depth
+limit; a call to an import (a function in `.plt`/`__stubs`, or one whose name has a
+model) is answered by `pcodeemu.rs (model_for)`: `memcpy`/`memmove`, `memset`,
+`strlen`, `strcpy`/`strcat`, `malloc`/`calloc`/`operator new`/`swift_allocObject`
+(a fresh heap buffer), retain/release/`free` (return the first argument), Swift
+`String.uppercased()`/`lowercased()` over the two-word `String` (a small string
+in its words, or a tail-allocated payload 32 bytes past the object pointer, the
+representation `swiftstr` documents in chapter 05), `__stack_chk_fail`/`abort`
+(end the run). An import with no model returns unknown values. The calling
+convention (argument, result, stack and link registers) is chosen per
+architecture: x86-64 SysV and Win64, i386 (stack arguments), AArch64, ARM and
+RISC-V.
+
+`crates/unlace-analysis/src/analyzers/strings/emustrings.rs (recover)` picks
+the candidates. A static scan decodes every function's body (not its callees),
+records its direct calls and marks it a **decoder** when a loop loads data (a load
+narrower or wider than a pointer, so a reloaded pointer is not data), transforms
+it (XOR, add, subtract, multiply, shift, negation, a vector user op, a table load
+indexed by it) and stores it (`decoding_loop`), or when its straight-line body
+XORs at least eight loaded bytes and stores them (a loop the compiler unrolled and
+vectorized, `unrolled_xor`). Data is tracked per byte of storage, so a vector
+register written one lane at a time stays data. Each decoder and each of its
+callers (up to 64) is run from its entry with unknown arguments, so the decoder
+sees the buffer, length and key its caller passes; each byte a run writes
+remembers the innermost decoder frame that wrote it and the root call it was
+under, and the printable runs a decoder wrote are reported as **decoded**,
+except a run equal to a string the inventory already holds (a copy loop, not a
+decoding). Then every function is run once with its first argument unknown and
+*tainted*: a result that decodes as a string (a Swift `String`, a C `char *`, a
+`(ptr, len)` pair) is **returned**; a run that ends on a branch or jump the
+tainted argument decides marks the argument a selector, and the function is run
+again with it `0, 1, 2, …` until a value yields no string or `--max-tag` is
+reached, so a Swift enum's `serialized()` answers per tag. Swift does not bound-check a tag before its jump table, so a tag past the last case reads the next table's bytes and jumps into the middle of a case, leaving half of one literal in a register and half of another; on an ISA of fixed instruction width a selector run whose computed jump lands right after straight-line code (no branch, call or return) stops there (`pcodeemu.rs (mid_block)`) and ends the enumeration. Rows are grouped by
+text, with the selector values that produce each. Every run is bounded by
+`--run-steps`, all runs of one function by 200,000 steps, the whole scan by
+`--max-steps`; a scan that ran out says so. The command commits nothing to the
+engine, so no emitted C changes.
+
 - **Strings in code** (`codestrings`, default-on; unlace;
   `crates/unlace-analysis/src/analyzers/strings/mod.rs (code_section_string)`):
   the ASCII pass scans every loaded section, code included, so four printable
@@ -7350,6 +7400,40 @@ moves.
   Each blob's first address is also recorded for constant-pointer recovery
   (chapter 05, `blobs`). `unlace blobs` runs the same scan as an inventory, with
   the functions that reference each file.
+- **Protocol Buffers schemas** (`unlace proto` only, not an analysis pass;
+  `crates/unlace-analysis/src/analyzers/protobuf/mod.rs`): a protobuf runtime
+  keeps each `.proto` file's `FileDescriptorProto` serialized in the image.
+  `scan_descriptors` looks for the file name (tag `0x0a`, a length, a path
+  ending in `.proto`) and decodes from there with a hand-written
+  `descriptor.proto` decoder (`protobuf/descriptor.rs`) that refuses a known
+  field of the wrong wire type, a name that is not an identifier, a string
+  that is not UTF-8, or a file with nothing but its name. No length is stored
+  beside a descriptor, so the blob ends at the first field that is malformed,
+  is not a `FileDescriptorProto` field, does not decode, or has a lower number
+  than the field before it (protoc serializes in number order; the next
+  blob's `name` is such a field). `scan_gzipped_descriptors` inflates gzip
+  members whose first inflated bytes are a `.proto` name, and keeps one whose
+  CRC-32 and length match and that decodes as exactly one descriptor (the
+  `fileDescriptor_*` form of golang/protobuf before 1.4 and gogo).
+  `protobuf/render.rs` prints a descriptor as `.proto` source that protoc
+  compiles back to the same bytes: map fields fold their `*Entry` types,
+  groups print inline, proto3 `optional` drops its synthetic oneof, type names
+  print relative to the package. Three partial forms are read where no
+  descriptor is kept: SwiftProtobuf 1.30+ `_NameMap(bytecode:)` programs
+  (`protobuf/swift.rs`: a format integer `0`, then opcodes 1–12 with
+  NUL-terminated names and six-bit varints, ending at the literal's own NUL),
+  read only from an image that names `_NameMap.init(bytecode:)` or
+  SwiftProtobuf's `BytecodeReader.swift` and only from `__const`/`.rodata`;
+  Objective-C `GPBMessageFieldDescription` tables (`protobuf/gpb.rs`: 32-byte
+  records, 40 with a default, at least two with ascending numbers, a name
+  pointer to an identifier, a zero pad byte, no unknown flag, `packed` only
+  with `repeated`, a zero class word for a scalar), read through the
+  chained-fixup overlay; and NUL-terminated `/package.Service/Method` gRPC
+  paths with UpperCamel service and method names (`protobuf/grpc.rs`). The
+  CLI names the referencing functions, a descriptor's holding data words
+  (`loader::dataptrs`) and the code referencing their symbols, a name map's
+  Swift type from the `_ProtoNameProviding` witness reached within three
+  references, and a GPB table's class from its `+descriptor`.
 - **ARM EHABI unwind index** (ARM32 ELF only;
   `crates/unlace-analysis/src/analyzers/entry/armexidx.rs (scan)`):
   an ARM32 ELF carries no `.eh_frame`. Its unwinder searches `.ARM.exidx`, a
@@ -9086,6 +9170,73 @@ both
   build. The stage test
   `tests/stages/swifthelpers.toml` runs the stripped
   `swift_helpers_arm64_elf` with both arms off and on.
+- **Swift dispatch tables** (`swiftdispatch`, the dispatch arm of the pass
+  above, default-on and inert unless `swiftmetadata` and `swifttypes` are on;
+  `crates/unlace-analysis/src/analyzers/swift/swiftdispatch.rs`): Swift calls a
+  protocol requirement through a witness table and an overridable class
+  method through its class's vtable, both arrays of function pointers at
+  offsets the ABI fixes. A witness table is the conformance descriptor, then
+  one word per row of the protocol descriptor's requirement list
+  (`WitnessTableFirstRequirementOffset` = 1); a class's own vtable starts at
+  the descriptor's `VTableOffset` words past the metadata address point (now
+  kept in `descriptors::Context::vtable_offset`), a subclass keeping its
+  superclass's slots in place. Neither names its rows, so the arm names them
+  from the image's symbols: a requirement by its method descriptor (`…Tq`) or
+  by the witness thunk (`…TW`) any local conformance's table holds in the row
+  (`<T:P>.member` after the conformance's own `<T:P>` prefix, every name at
+  the address agreeing); a vtable slot by its method descriptor, by the
+  symbol of the implementation the class itself puts there (under the
+  class's path), or by its `@objc` thunk's member. A member becomes a field
+  identifier (`scaled(by:)` → `scaled_by`, `sides.getter` → `sides_getter`,
+  `<=(_:_:)` → `op_lt_eq`); an unnamed function row is `requirement_<k>`, a
+  base-protocol, associated-type or associated-conformance row is named by its
+  kind, and an unnamed slot `slot_<word>_<kind>`. The layouts are
+  `Module.P.witness_table` (a `code *` per function row) for each local
+  protocol whose path is unique, and `Module.C.metadata` for each class
+  without a resilient superclass: the `swift.class_metadata` header, then
+  every slot of the class and of the local superclasses its static metadata
+  chain reaches, sized `classSize - classAddressPoint` when the metadata is
+  static. They type: the generic witness-table arguments `swiftcall`
+  declares (`witness_A_Shape`, by the conformance requirement's protocol), a
+  witness's trailing `witness_table` (by the requirement's protocol), a
+  protocol extension's instance member (newly declared: its own arguments,
+  then `Self` metadata and the `Self: P` table, `self` in `swiftself`; one
+  with a generic signature of its own is left undeclared), an `any P`
+  existential of one local protocol (`Module.P.existential`: three buffer
+  words, `type`, `witness_table`; `object` and `witness_table` when
+  class-bound), each `<T:P>.protocol_witness_table` record (a typed fact in
+  place of the record's plain data symbol), the `isa` word of a class layout
+  `swifttypes` builds without a local superclass, and the class's static
+  metadata record. A call through any of them renders
+  `(*witness_A_Shape->area)(…)`, `(*self->isa->speak)(self)`.
+  The arm also lists each row's implementations (`unlace_decomp::swiftslots::SwiftSlots`,
+  installed as an architecture state): per witness-table row, every local
+  conformance's witness (a resilient conformance's, or the protocol's default
+  where it leaves the row out); per slot of `C.metadata`, the function `C`
+  dispatches to and the one each subclass of `C` does, the hierarchy read
+  from each class descriptor's mangled superclass. `ActionDeindirect` (04)
+  matches a `CALLIND` whose target is a `LOAD` of a constant offset off a
+  pointer to one of the layouts, once type recovery has started, and leaves a
+  warning naming the member and its implementations (`virtual call to
+  fx.Animal.speak(), one of 2 implementations in this image: …`). Under
+  `swiftdevirt` (default-on), an executable — a Mach-O `MH_EXECUTE` or an ELF
+  with `.interp`, which no other image can add a conformance or subclass to,
+  and whose every local class's superclass resolved — makes a row with one
+  implementation a direct call to it. LOSS: another image's protocol or class
+  is not laid out; a generic class gets no `isa` layout; the rows reach no
+  `xrefs` edge, since only a decompile types the table.
+- **Bundle stubs** (`--follow-images`, `crates/unlace-analysis/src/loader/bundlestub.rs`,
+  `crates/unlace-cli/src/followframeworks.rs`): `decompile`, `disassemble`
+  and `map` of an import stub of a Mach-O (named by the indirect-symbol table
+  or, stripped, by its slot's chained bind) go to the function the stub
+  enters in the image beside the binary that exports the symbol: the
+  library the symbol table names for the import, else every dependency, the
+  framework named after a Swift symbol's module first; `@rpath` expanded
+  through the binary's `LC_RPATH`s (`@loader_path` the binary's directory,
+  `@executable_path` the binary's or, for a framework, its enclosing
+  `.app`'s) and the bundle's `Frameworks/`; the export read from the symbol
+  table or the export trie. A note on stderr says where, or that no image
+  beside the binary exports it; `--follow-images 0` keeps the stub.
 - **Swift calling convention** (`swiftcall`, the calling-convention arm of the
   pass above, default-on and inert unless `swiftmetadata` and `swifttypes` are
   on;

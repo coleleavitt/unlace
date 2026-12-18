@@ -29,6 +29,7 @@ Each format below is read by the loader tier and reaches the decompiler through 
 | Espressif ROM images, Cortex-M, SVD device files | `format/esprom/`, `format/cortexm.rs`, `format/svd.rs` | |
 | IDA databases (`.idb`, `.i64`) | `crates/unlace-idb` (`unlace idb`) | read-only reader, no C dependencies; `unlace idb export-sqlite` writes idb-rs's SQLite schema |
 | Raw images | `--raw-image --target <language> --base <addr>` | no symbols; the language is named by the user |
+| Protocol Buffers schemas inside any of the above | `analyzers/protobuf/` (`unlace proto`) | serialized `FileDescriptorProto`s (C++, Go, Python, raw or gzipped) decoded in full and printed as `.proto`; SwiftProtobuf 1.30+ bytecode name maps, Objective-C `GPBMessage` field tables and gRPC method paths as partial schemas. Not read: Java/Android `descriptorData` strings, the dictionary-literal name maps of older SwiftProtobuf, nanopb and prost (no names kept). [`crates/unlace-analysis/tests/fixtures/protobuf/`, `tests/cli/proto-recovers-embedded-schemas.json`] |
 
 Debug and symbol inputs that feed those loaders: DWARF, PDB, FLIRT and FID signatures, Rust/Go/Swift
 demangling, and separate debug files (`analyzers/`, `loader/elf_debuglink.rs`).
@@ -98,6 +99,10 @@ Opt-in or unfinished. Each is off by default or marked above:
   and phase callbacks added from Rust ([docs/api.md](api.md)), and p-code rewrites loaded from a
   TOML file ([docs/cli.md](cli.md)). Both are outside the library's stability promise, and the
   rule-file format can change.
+- **Computed strings** (`unlace strings --decoded`): strings recovered by emulating p-code
+  (returned string values per selector argument, bytes decoding loops write). x86, x86-64,
+  AArch64, ARM and RISC-V; reported only, never fed into decompiled output
+  ([docs/cli.md](cli.md)).
 - **Source-language plane for Rust, Go and Swift**: a [PROPOSAL] in `docs/multilang.md`, not built.
 - **Ghidra front end**: 5 unchecked items in `docs/ghidra-integration.md`.
 - **Known failures** listed under Architectures.

@@ -3823,3 +3823,46 @@ runtime: `thrower` throws an `Err`, a `Derived` and an `int` through `_CxxThrowE
 `catcher` has one try with `catch (Err &)`, `catch (Base &)` and `catch (...)` funclets under
 `__CxxFrameHandler3`, and `rethrower`'s catch funclet rethrows. Used by the
 `entry::unlace_msvceh` unit test.
+
+### `emustr_*` — strings computed at run time (`unlace strings --decoded`)
+
+`emustr_decode_x86_64` (x86-64 ELF, 16 KB) and `emustr_decode_aarch64.so` (AArch64
+ELF shared object, 4 KB, no libc) are built from `emustr_decode.c`: `xor_decode`
+XORs a buffer with a key, `sub_decode` subtracts 3 from each byte into a fresh
+buffer, `unscramble` XORs a global with `i*7+0x11` (unrolled and vectorized by both
+compilers: a 16-byte `pxor`/`eor` and two byte stores, no loop), `get_url` copies
+the XOR-encoded `http://c2.example.net/gate.php` into a static buffer and decodes
+it, `get_key` decodes `Software\Microsoft\Windows\Run` into a `malloc`ed buffer,
+`main` calls them. Built with GCC 15 and clang 22:
+
+```bash
+gcc -O2 -fno-stack-protector -o emustr_decode_x86_64 emustr_decode.c
+clang --target=aarch64-linux-gnu -O2 -fPIC -fvisibility=hidden -fno-stack-protector \
+      -nostdlib -shared -fuse-ld=lld -o emustr_decode_aarch64.so emustr_decode.c
+```
+
+`emustr_swift_arm64.dylib` (arm64 Mach-O dylib, 55 KB, unstripped) is built from
+`emustr_swift.swift` with the swiftly 6.4.2 `swiftc` against the Darwin Swift SDK
+(an SDK is only a build input; the dylib imports `libswiftCore`): `Mode.serialized()`
+returns `"chess_pvp_match"` and four more literals (small strings from
+`MOVZ`/`MOVK` immediates, one immortal literal) by `csel`, `Mode.wireName()` hands
+the result to the `String.uppercased()` import, and `Lesson.serialized()`/`key()`
+do the same through a twelve-case jump table:
+
+```bash
+swiftc -target arm64-apple-macosx13.0 -sdk "$SDK" -resource-dir "$RES" -O \
+       -module-name emustr -parse-as-library -c emustr_swift.swift -o m.o
+ld64.lld -arch arm64 -dylib -platform_version macos 13.0 13.3 -syslibroot "$SDK" \
+       -L "$SDK/usr/lib/swift" -lSystem -lswiftCore -o emustr_swift_arm64.dylib m.o
+```
+
+**Pinned VMAs**: x86-64 `xor_decode`@`0x11c0`, `sub_decode`@`0x1260`,
+`unscramble`@`0x12a0`, `get_url`@`0x12d0`, `get_key`@`0x1320`; AArch64
+`xor_decode`@`0x1043c`, `sub_decode`@`0x104ec`, `unscramble`@`0x105b4`,
+`get_url`@`0x105ec`, `get_key`@`0x10638`; Swift `Mode.serialized()`@`0x8a0`,
+`Mode.wireName()`@`0x954`, `Lesson.serialized()`@`0xa8c`, `Lesson.key()`@`0xc2c`.
+Used by `unlace-cli/tests/decoded_strings_cli.rs`.
+
+SHA-256: `emustr_decode_x86_64` `361aaf32360541ba129515b30600e01569dc275df9ca9f91822f16e530e11d6c`,
+`emustr_decode_aarch64.so` `c4a90588bb5edef742ba5a5753d00d96dc55902af09da70bfb222c9c686224b1`,
+`emustr_swift_arm64.dylib` `7b10fe257cf6e2ce679fc580c1b659acf041c810830eb5c4f90f775e9af8e995`.

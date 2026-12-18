@@ -302,7 +302,7 @@ fn chain_end(jumps: &BTreeMap<u64, u64>, thunk: u64, first: u64) -> Option<u64> 
     (target != thunk).then_some(target)
 }
 
-fn name_taken(prog: &ConsoleProgram, name: &str) -> bool {
+pub(super) fn name_taken(prog: &ConsoleProgram, name: &str) -> bool {
     prog.lookup_symbol(name).is_some()
         || prog.lookup_data_alias(name).is_some()
         || prog

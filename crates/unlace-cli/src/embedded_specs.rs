@@ -52,8 +52,7 @@ fn unpack_into_cache(id: &str, files: &[(&str, &[u8])]) -> Result<PathBuf, Strin
 
 /// Where unpacked trees live, most preferred first: the platform's per-user cache
 /// directory, then the system temp directory.
-#[cfg_attr(not(feature = "embed-specs"), allow(dead_code))]
-fn cache_bases() -> Vec<PathBuf> {
+pub(crate) fn cache_bases() -> Vec<PathBuf> {
     let var = |name: &str| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())

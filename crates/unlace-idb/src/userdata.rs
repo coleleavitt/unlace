@@ -148,6 +148,9 @@ pub struct UserCall {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HexRays {
     pub variables: Vec<UserVariable>,
+    /// Added to an IDA frame offset (from the frame's lowest local) to get the stack
+    /// offset of a variable's [`VarLocation::Stack`].
+    pub stack_delta: i64,
     /// Variables the analyst merged (`lvar_mapping_t`): `(location, definition)` of
     /// the one mapped, then of the one it was mapped onto.
     pub maps: Vec<((VarLocation, u64), (VarLocation, u64))>,
@@ -347,7 +350,7 @@ impl Walk<'_> {
             }
         };
         read(b'v', "variables", &mut |b| {
-            (hx.variables, hx.maps) = read_variables(b, start, wide)?;
+            (hx.variables, hx.maps, hx.stack_delta) = read_variables(b, start, wide)?;
             Ok(())
         });
         read(b'c', "comments", &mut |b| {
@@ -535,9 +538,9 @@ pub(crate) fn read_location(r: &mut Reader, wide: bool, depth: usize) -> Result<
     })
 }
 
-/// The variables, and the merges, of an `lvar_uservec_t` (versions 121 and 122, the same
-/// layout): a header, then per variable its location and definition address, name, type
-/// string, comment and flags, then the merged pairs of locations.
+/// The variables, the merges and the stack delta of an `lvar_uservec_t` (versions 121
+/// and 122, the same layout): a header, then per variable its location and definition
+/// address, name, type string, comment and flags, then the merged pairs of locations.
 #[allow(clippy::type_complexity)]
 fn read_variables(
     blob: &[u8],
@@ -546,6 +549,7 @@ fn read_variables(
 ) -> Result<(
     Vec<UserVariable>,
     Vec<((VarLocation, u64), (VarLocation, u64))>,
+    i64,
 )> {
     let mut r = Reader::new(blob);
     let version = r.unpack_dd()?;
@@ -555,7 +559,7 @@ fn read_variables(
     r.unpack_dd()?;
     r.unpack_dd()?;
     let count = r.unpack_dd()?;
-    r.unpack_dd()?;
+    let stack_delta = i64::from(r.unpack_dd()? as i32);
     let mut out = Vec::new();
     for _ in 0..count.min(1 << 16) {
         let location = read_location(&mut r, wide, 0)?;
@@ -584,7 +588,7 @@ fn read_variables(
             maps.push(((from, from_def), (to, to_def)));
         }
     }
-    Ok((out, maps))
+    Ok((out, maps, stack_delta))
 }
 
 /// `user_cmts_t`: a version byte, then per comment its address, position and text.

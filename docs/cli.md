@@ -608,7 +608,7 @@ One directive per `--assert`, keyed by intent rather than by phase:
 | `prototype <func> <C declaration>` | the signature of `<func>` — a name or an entry address (parameter names and calling convention included) |
 | `param [<func>::]<i> <storage> <C typedecl>` | the storage and type of one input |
 | `return [<func>::]<storage> <C typedecl>` | the storage and type of the return value |
-| `name [<func>::]<symbol> <newname>` | rename a local |
+| `name [<func>::]<symbol> <newname>` | rename a local. For `name`, `type` and `isolate`, `<symbol>` may also be `<addr>@<storage>`: the local with an instance in that storage written by the instruction at `<addr>` (the key `split` takes; in-process surfaces, not the console script) |
 | `type [<func>::]<symbol> <C type>` | retype a local |
 | `format [<func>::]<addr> hex\|dec\|oct\|bin\|char [<value>]` | the form the constant read by the instruction at `<addr>` is printed in |
 | `isolate [<func>::]<symbol>` | this local is its own variable: it is not merged with another |
@@ -6341,6 +6341,15 @@ with another hash is refused unless `--force`.
   target an analyst gave an indirect call (a user code xref, IDA's own finding none) as `callee
   <func>::<call> <target>` (several targets are listed in `skipped`), and patched bytes (`$
   patches`) as `bytes <addr> <hex>` runs of the database's current bytes.
+
+- the analyst's Hex-Rays variable edits on the local Hex-Rays keys them by, its storage and the
+  instruction that defines it (`<func>::<addr>@<storage>`, see `name` above): a retype (with
+  the new name) as `type`, a rename alone as `name`, Hex-Rays' split/no-merge/no-propagate marks
+  as `split`/`isolate`/`noprop`, and a variable comment as `comment <def> <name>: <text>`.
+  Registers are Hex-Rays micro-registers, mapped to processor registers on x86 and x86-64 only
+  (`unlace_idb::micro_register`); a stack slot is made relative to the stack pointer at entry
+  (Hex-Rays offset − its stack delta − `frsize` − `frregs`). An argument, a merge of two
+  variables, and a location on another processor are listed in `skipped`.
 
 Hex-Rays keeps each function's user data on a netnode of its own, named by altval 2 of the
 function's address netnode (`.research/ida-internals/idb-user-data.md`); `unlace-idb` reads its

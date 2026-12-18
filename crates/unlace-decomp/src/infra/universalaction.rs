@@ -703,6 +703,16 @@ pub fn universal_sched_hooked(
             crate::selectdiv::RuleSelectDiv::new("analysis")
         ),
         rrow!(
+            "flattenjns",
+            "analysis",
+            crate::flattenjns::RuleFlattenJns::new("analysis")
+        ),
+        rrow!(
+            "setnz",
+            "analysis",
+            crate::setnz::RuleSetNz::new("analysis")
+        ),
+        rrow!(
             "comparemerge",
             "analysis",
             crate::cmpmerge::RuleCompareMerge::new("analysis")
@@ -1548,6 +1558,9 @@ pub fn universal_sched_hooked(
             act!(ActionConditionalConst::boxed("analysis")),
             act!(crate::rangefold::ActionRangeFold::boxed("unreachable")),
             act!(crate::cmpmerge::ActionBranchMerge::boxed("unreachable")),
+            // (unlace) option `u2freturn` (default off): an unsigned-to-float
+            // conversion split on the sign into two returns becomes one return.
+            act!(crate::u2freturn::ActionU2fReturn::boxed("unreachable")),
             act!(crate::latecse::ActionLateCse::boxed("unreachable")),
         ],
     };

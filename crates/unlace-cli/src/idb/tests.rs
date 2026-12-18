@@ -16,6 +16,9 @@ fn function(start: u64, name: &str, prototype: Option<&str>) -> Function {
         comment: None,
         repeatable_comment: None,
         tails: Vec::new(),
+        frame: Default::default(),
+        regvars: Vec::new(),
+        hexrays: Default::default(),
     }
 }
 

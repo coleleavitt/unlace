@@ -20,6 +20,7 @@ pub mod stackobjectalias;
 pub mod stackobjectasserts;
 pub mod stackobjects;
 pub mod stackparamviews;
+pub mod stackstring;
 pub mod stackstruct;
 pub mod stackuses;
 pub mod stackvaluecopies;

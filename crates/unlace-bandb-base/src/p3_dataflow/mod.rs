@@ -74,6 +74,7 @@ pub mod spillstoreguard;
 pub mod splitstorekeep;
 pub mod stackreadscope;
 pub mod storecopyeffects;
+pub mod storestring;
 pub mod strlenscan;
 pub mod tiedstorekeep;
 pub mod u2freturn;

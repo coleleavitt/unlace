@@ -39,6 +39,8 @@ pub(crate) struct Rewritten {
     /// The shifted pointers the declaration spells, each replaced in `text` by
     /// the name [`prepare`] defines it under.
     pub(crate) shifted: Vec<Shifted>,
+    /// The record the declaration defines is `__attribute__((packed))`.
+    pub(crate) packed: bool,
 }
 
 /// IDA's shifted pointer `X *__shifted(T, delta)`: a pointer to the `X` that
@@ -164,7 +166,8 @@ const DEFINED: &[(&str, int4, Option<bool>)] = &[
 /// the factory holds as a typedef (`union pthread_attr_t`) is dropped. A
 /// nested record definition that does not parse fails the declaration, as does
 /// a shifted pointer whose types are unknown; each other is defined under its
-/// name.
+/// name. A packed record is defined here, at its packed layout
+/// ([`define_packed`]), and the declaration returned names it.
 pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> Result<String, String> {
     let text = ida.text.as_str();
     let types = prog.arch().types();
@@ -180,14 +183,14 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> Result<String, 
             let _ = types.unlace_declare_record(&name, false);
         }
     }
+    let (addr_size, word_size) = prog.arch().data_org();
+    let org = crate::grammar::DataOrg {
+        addr_size,
+        word_size,
+    };
     let exists = |name: &str| matches!(types.find_by_name(name), Ok(Some(_)));
     let (outer, nested) = hoist(text, &exists);
     if !nested.is_empty() {
-        let (addr_size, word_size) = prog.arch().data_org();
-        let org = crate::grammar::DataOrg {
-            addr_size,
-            word_size,
-        };
         let models = crate::assertions::model_names(prog);
         for def in &nested {
             let def = untag(types, def);
@@ -195,7 +198,76 @@ pub(crate) fn prepare(prog: &ConsoleProgram, ida: &Rewritten) -> Result<String, 
                 .map_err(|e| format!("{def}: {}", e.explain()))?;
         }
     }
-    Ok(untag(types, &outer))
+    let outer = untag(types, &outer);
+    if ida.packed {
+        return define_packed(types, org, &outer);
+    }
+    Ok(outer)
+}
+
+/// Define the packed record `text` declares (`struct __attribute__((packed))
+/// S {...}`, the attribute already dropped) at its packed layout, each member
+/// at the byte after the one before it (a union's at 0) and aligned to one
+/// byte, which the grammar cannot lay out itself; return `text` with the body
+/// gone, naming the record. A bit-field, or a member whose type does not
+/// parse, refuses the declaration rather than read it padded.
+fn define_packed(
+    types: &dyn TypeFactory,
+    org: crate::grammar::DataOrg,
+    text: &str,
+) -> Result<String, String> {
+    let toks = lex(text);
+    let Some(open) = toks.iter().position(|t| punct(Some(t), "{")) else {
+        return Ok(text.to_string());
+    };
+    let (kind, name) = match (open.checked_sub(2).map(|k| &toks[k]), toks.get(open - 1)) {
+        (Some(Tok::Word(k)), Some(Tok::Word(n))) if k == "struct" || k == "union" => (k, n),
+        _ => return Err("a packed record needs a tag".into()),
+    };
+    let union = kind == "union";
+    let close = close_of(&toks, open, "{", "}");
+    let mut members = Vec::new();
+    let mut from = open + 1;
+    for k in open + 1..close.saturating_sub(1) {
+        if punct(toks.get(k), ";") {
+            members.push(&toks[from..k]);
+            from = k + 1;
+        }
+    }
+    let mut fields = Vec::with_capacity(members.len());
+    let mut offset: int4 = 0;
+    let mut size: int4 = 0;
+    for member in members {
+        if member.iter().any(|t| punct(Some(t), ":")) {
+            return Err(format!(
+                "packed {kind} {name}: a bit-field's packed layout is not read"
+            ));
+        }
+        let (ty, field) = crate::grammar::parse_type(&render(member), types, org)
+            .map_err(|e| format!("packed {kind} {name}: {}", e.explain()))?;
+        let at = if union { 0 } else { offset };
+        let ident = int4::try_from(fields.len()).unwrap_or(int4::MAX);
+        offset = at.saturating_add(ty.get_size());
+        size = size.max(offset);
+        fields.push(unlace_decomp::dtype::TypeField::new(
+            if union { ident } else { at },
+            at,
+            &field,
+            ty,
+        ));
+    }
+    let shell = types
+        .unlace_declare_record(name, union)
+        .map_err(|e| e.explain().to_string())?;
+    let done = if union {
+        types.set_fields_union_raw(&shell, fields, size.max(1), 1)
+    } else {
+        types.set_fields_struct_raw(&shell, fields, Vec::new(), size.max(1), 1, 0)
+    };
+    done.map_err(|e| format!("packed {kind} {name}: {}", e.explain()))?;
+    let mut out = toks[..open].to_vec();
+    out.extend_from_slice(&toks[close..]);
+    Ok(render(&out))
 }
 
 /// Define `shifted` as a named relative pointer, once.
@@ -321,13 +393,9 @@ pub(crate) fn hoist(text: &str, exists: &dyn Fn(&str) -> bool) -> (String, Vec<S
         taken,
         exists,
     };
-    let body = hoist_body(
-        &toks[open + 1..close.saturating_sub(1)],
-        &parent,
-        &mut names,
-        &mut defs,
-    );
-    if defs.is_empty() {
+    let inside = &toks[open + 1..close.saturating_sub(1)];
+    let body = hoist_body(inside, &parent, &mut names, &mut defs);
+    if defs.is_empty() && body == inside {
         return (text.to_string(), Vec::new());
     }
     let mut out: Vec<Tok> = toks[..=open].to_vec();
@@ -370,6 +438,15 @@ fn hoist_body(body: &[Tok], parent: &str, names: &mut Names, defs: &mut Vec<Stri
     while i < body.len() {
         let kind = match body.get(i) {
             Some(Tok::Word(w)) if w == "struct" || w == "union" => w.clone(),
+            // `$C3CF...;`: an anonymous member of IDA's anonymous record type.
+            Some(Tok::Word(_))
+                if punct(body.get(i + 1), ";") && (i == 0 || punct(body.get(i - 1), ";")) =>
+            {
+                names.count += 1;
+                out.extend([body[i].clone(), Tok::Word(format!("anon{}", names.count))]);
+                i += 1;
+                continue;
+            }
             _ => {
                 out.push(body[i].clone());
                 i += 1;
@@ -379,6 +456,17 @@ fn hoist_body(body: &[Tok], parent: &str, names: &mut Names, defs: &mut Vec<Stri
         let (tag, open) = match (body.get(i + 1), body.get(i + 2)) {
             (Some(Tok::Word(t)), Some(b)) if punct(Some(b), "{") => (Some(t.clone()), i + 2),
             (Some(b), _) if punct(Some(b), "{") => (None, i + 1),
+            // `struct Outer::$::$A;`: an anonymous member of a named record type.
+            (Some(Tok::Word(t)), Some(b)) if punct(Some(b), ";") => {
+                names.count += 1;
+                out.extend([
+                    Tok::Word(kind),
+                    Tok::Word(t.clone()),
+                    Tok::Word(format!("anon{}", names.count)),
+                ]);
+                i += 2;
+                continue;
+            }
             _ => {
                 out.push(body[i].clone());
                 i += 1;
@@ -483,9 +571,42 @@ const ALIASES: &[(&str, &str)] = &[
     ("__kernel_mqd_t", "typedef int __kernel_mqd_t;"),
     ("__kernel_key_t", "typedef int __kernel_key_t;"),
     ("__kernel_rwf_t", "typedef int __kernel_rwf_t;"),
+    ("mqd_t", "typedef int mqd_t;"),
     ("pthread_t", "typedef unsigned long pthread_t;"),
     ("pthread_key_t", "typedef unsigned int pthread_key_t;"),
 ];
+
+/// The Objective-C runtime and Foundation names a Mach-O image's methods are
+/// spelled with, as IDA's macOS type libraries define them, for an image read
+/// without them (no `UNLACE_TIL_DIR`). `BOOL` is the target's own: `bool` on
+/// arm64, `signed char` on x86-64.
+fn apple_aliases(arm: bool, wide: bool) -> [(&'static str, &'static str); 9] {
+    [
+        ("id", "typedef void *id;"),
+        ("instancetype", "typedef void *instancetype;"),
+        ("SEL", "typedef const char *SEL;"),
+        ("Class", "typedef struct objc_class *Class;"),
+        ("IMP", "typedef void (*IMP)(void);"),
+        (
+            "BOOL",
+            if arm {
+                "typedef bool BOOL;"
+            } else {
+                "typedef signed char BOOL;"
+            },
+        ),
+        ("NSInteger", "typedef long NSInteger;"),
+        ("NSUInteger", "typedef unsigned long NSUInteger;"),
+        (
+            "CGFloat",
+            if wide {
+                "typedef double CGFloat;"
+            } else {
+                "typedef float CGFloat;"
+            },
+        ),
+    ]
+}
 
 fn intern_aliases(prog: &ConsoleProgram, text: &str) {
     let toks = lex(text);
@@ -495,7 +616,12 @@ fn intern_aliases(prog: &ConsoleProgram, text: &str) {
         addr_size,
         word_size,
     };
-    for &(name, decl) in ALIASES {
+    let macho = prog
+        .typelib_choice()
+        .is_some_and(|c| c.target.starts_with("macho "));
+    let apple =
+        macho.then(|| apple_aliases(prog.arch().archid.starts_with("AARCH64"), addr_size == 8));
+    for &(name, decl) in ALIASES.iter().chain(apple.iter().flatten()) {
         let named = toks.iter().any(|t| matches!(t, Tok::Word(w) if w == name));
         if named && !matches!(types.find_by_name(name), Ok(Some(_))) {
             let _ = crate::grammar::parse_c(decl, types, org, &[], |_, _| Ok(()));
@@ -1000,9 +1126,11 @@ fn rewrite_with(
     register: &dyn Fn(&str) -> Result<String, String>,
 ) -> Result<Rewritten, String> {
     let mut classes = Vec::new();
-    let toks = fold_names(lex(decl), &mut classes);
+    let decl = objc_methods(decl, &mut classes);
+    let toks = fold_names(unglue(lex(&decl)), &mut classes);
     let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
     let mut noreturn = false;
+    let mut packed = false;
     let mut shifted = Vec::new();
     // Parentheses open around the current token: a `__noreturn` inside one
     // marks a declarator nested in the declaration (a callback parameter).
@@ -1025,15 +1153,18 @@ fn rewrite_with(
                 continue;
             }
             Tok::Word(w) if DROPPED_CALLS.contains(&w.as_str()) && punct(toks.get(i + 1), "(") => {
-                if w == "__attribute__"
-                    && depth == 0
-                    && toks[i..close_of(&toks, i + 1, "(", ")")].iter().any(
-                        |t| matches!(t, Tok::Word(w) if w == "noreturn" || w == "__noreturn__"),
-                    )
-                {
-                    noreturn = true;
-                }
-                i = close_of(&toks, i + 1, "(", ")");
+                let end = close_of(&toks, i + 1, "(", ")");
+                let says = |words: &[&str]| {
+                    w == "__attribute__"
+                        && toks[i..end]
+                            .iter()
+                            .any(|t| matches!(t, Tok::Word(a) if words.contains(&a.as_str())))
+                };
+                noreturn |= depth == 0 && says(&["noreturn", "__noreturn__"]);
+                // Only a record's own attribute packs it, not one inside its body.
+                packed |=
+                    says(&["packed", "__packed__"]) && !out.iter().any(|t| punct(Some(t), "{"));
+                i = end;
                 continue;
             }
             Tok::Word(w) if DROPPED.contains(&w.as_str()) => {}
@@ -1098,6 +1229,7 @@ fn rewrite_with(
         }
         i += 1;
     }
+    let out = unsized_arrays(name_bitfields(signed_enums(out)));
     let mut text = render(&out);
     if let Some(reg) = ret_at {
         let trimmed = text.trim_end().trim_end_matches(';').trim_end().to_string();
@@ -1108,7 +1240,238 @@ fn rewrite_with(
         noreturn,
         classes,
         shifted,
+        packed,
     })
+}
+
+/// Objective-C method names (`-[NSString initWithFormat:]`, `+[C new]`) folded
+/// into identifiers, each method's class recorded as one a pointer may stand
+/// for (`NSString *self`).
+fn objc_methods<'a>(decl: &'a str, classes: &mut Vec<String>) -> std::borrow::Cow<'a, str> {
+    let b = decl.as_bytes();
+    let mut out = String::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i + 1 < b.len() {
+        let opens = matches!(b[i], b'-' | b'+') && b[i + 1] == b'[';
+        let after_type = decl[..i]
+            .trim_end()
+            .ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '*');
+        if let (true, true, Some(end)) = (opens, after_type, decl[i..].find(']')) {
+            let name = &decl[i..=i + end];
+            let class = name[2..].split([' ', '(', ']']).next().unwrap_or("");
+            if !class.is_empty() && !classes.iter().any(|c| c == class) {
+                classes.push(class.to_string());
+            }
+            out.push_str(&decl[last..i]);
+            out.push_str(&identifier(name));
+            last = i + end + 1;
+            i = last;
+            continue;
+        }
+        i += 1;
+    }
+    if last == 0 {
+        return std::borrow::Cow::Borrowed(decl);
+    }
+    out.push_str(&decl[last..]);
+    std::borrow::Cow::Owned(out)
+}
+
+/// IDA's `unsigned__int8` (an enum's underlying type, printed without its
+/// space) as the two words it is.
+fn unglue(toks: Vec<Tok>) -> Vec<Tok> {
+    let mut out = Vec::with_capacity(toks.len());
+    for t in toks {
+        let split = match &t {
+            Tok::Word(w) => ["unsigned", "signed"].into_iter().find_map(|sign| {
+                let rest = w.strip_prefix(sign)?;
+                rest.starts_with("__int").then(|| (sign, rest.to_string()))
+            }),
+            _ => None,
+        };
+        match split {
+            Some((sign, rest)) => out.extend([Tok::Word(sign.into()), Tok::Word(rest)]),
+            None => out.push(t),
+        }
+    }
+    out
+}
+
+/// A C integer literal's value (`0xFFFFEB88`, `12`).
+fn literal(word: &str) -> Option<u64> {
+    let word = word.trim_end_matches(['u', 'U', 'l', 'L']);
+    match word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")) {
+        Some(hex) => u64::from_str_radix(hex, 16).ok(),
+        None => word.parse().ok(),
+    }
+}
+
+/// An enum of a signed underlying type with its negative enumerators written
+/// as negative decimals: IDA writes one as its unsigned bits (`enum E :
+/// __int32 {A = 0xFFFFEB88}`), which does not fit the type the grammar reads
+/// it as. A plain `char` base is `signed char`, IDA's `__int8`.
+fn signed_enums(toks: Vec<Tok>) -> Vec<Tok> {
+    let mut out = Vec::with_capacity(toks.len());
+    let mut i = 0;
+    while i < toks.len() {
+        let colon = i + 1 + usize::from(is_word(toks.get(i + 1)));
+        let open = toks
+            .iter()
+            .skip(colon + 1)
+            .position(|t| !is_word(Some(t)))
+            .map(|p| colon + 1 + p);
+        let based = matches!(&toks[i], Tok::Word(w) if w == "enum")
+            && punct(toks.get(colon), ":")
+            && open.is_some_and(|o| punct(toks.get(o), "{"));
+        let Some(open) = open.filter(|_| based) else {
+            out.push(toks[i].clone());
+            i += 1;
+            continue;
+        };
+        let base: Vec<&str> = toks[colon + 1..open]
+            .iter()
+            .filter_map(|t| match t {
+                Tok::Word(w) => Some(w.as_str()),
+                _ => None,
+            })
+            .collect();
+        let signed = !base.contains(&"unsigned");
+        let width: Vec<&str> = base
+            .iter()
+            .copied()
+            .filter(|w| !matches!(*w, "signed" | "unsigned"))
+            .collect();
+        let bits: u32 = match width[..] {
+            ["char"] => 8,
+            ["short"] | ["short", "int"] => 16,
+            [] | ["int"] => 32,
+            _ => 0,
+        };
+        out.extend_from_slice(&toks[i..=colon]);
+        if base == ["char"] {
+            out.extend([Tok::Word("signed".into()), Tok::Word("char".into())]);
+        } else {
+            out.extend_from_slice(&toks[colon + 1..open]);
+        }
+        let close = close_of(&toks, open, "{", "}");
+        for k in open..close {
+            let negative = match &toks[k] {
+                Tok::Word(w) if signed && bits > 0 && punct(toks.get(k - 1), "=") => literal(w)
+                    .filter(|v| v >> (bits - 1) == 1)
+                    .map(|v| (v | (!0u64 << bits)).cast_signed()),
+                _ => None,
+            };
+            match negative {
+                Some(v) => out.push(Tok::Word(v.to_string())),
+                None => out.push(toks[k].clone()),
+            }
+        }
+        i = close;
+    }
+    out
+}
+
+/// C's basic type words, the last word of a bit-field's type.
+const BASIC: &[&str] = &[
+    "char", "short", "int", "long", "signed", "unsigned", "bool", "_Bool",
+];
+
+/// Every unnamed bit-field of a record (`unsigned short : 2;`, padding) named
+/// `pad<n>`, which the grammar requires; its bits stay where they are.
+fn name_bitfields(toks: Vec<Tok>) -> Vec<Tok> {
+    let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
+    let mut depth = 0usize;
+    let mut start = 0;
+    let mut n = 0;
+    for t in toks {
+        if punct(Some(&t), ":") && depth > 0 {
+            let member = &out[start..];
+            let words: Vec<&str> = member
+                .iter()
+                .filter_map(|t| match t {
+                    Tok::Word(w) => Some(w.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let unnamed = words.len() == member.len()
+                && !words
+                    .iter()
+                    .any(|w| matches!(*w, "enum" | "struct" | "union"))
+                && match words[..] {
+                    [_] => true,
+                    [.., last] => BASIC.contains(&last),
+                    [] => false,
+                };
+            if unnamed {
+                n += 1;
+                out.push(Tok::Word(format!("pad{n}")));
+            }
+        }
+        let resets = punct(Some(&t), "{") || punct(Some(&t), "}") || punct(Some(&t), ";");
+        if punct(Some(&t), "{") {
+            depth += 1;
+        } else if punct(Some(&t), "}") {
+            depth = depth.saturating_sub(1);
+        }
+        out.push(t);
+        if resets {
+            start = out.len();
+        }
+    }
+    out
+}
+
+/// Arrays of unstated length: a parameter's (`const char *argv[]`) is the
+/// pointer it decays to, and a record's flexible array member (`char
+/// name[];`), which adds nothing to the record's size, is dropped. An empty
+/// record body (`struct std::output_iterator_tag {}`, C++'s empty class) is
+/// dropped too, leaving a record of unknown members.
+fn unsized_arrays(toks: Vec<Tok>) -> Vec<Tok> {
+    let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
+    let (mut braces, mut parens) = (0usize, 0usize);
+    let mut start = 0;
+    let mut i = 0;
+    while i < toks.len() {
+        let t = &toks[i];
+        if punct(Some(t), "{") && punct(toks.get(i + 1), "}") {
+            i += 2;
+            continue;
+        }
+        if punct(Some(t), "[") && punct(toks.get(i + 1), "]") {
+            if parens > 0 {
+                let n = out.len();
+                let named = is_word(out.last())
+                    && n >= 2
+                    && (is_word(out.get(n - 2)) || punct(out.get(n - 2), "*"));
+                let at = if named { n - 1 } else { n };
+                out.insert(at, Tok::Punct("*".into()));
+                i += 2;
+                continue;
+            }
+            if braces > 0 {
+                out.truncate(start);
+                while i < toks.len() && !punct(toks.get(i), ";") {
+                    i += 1;
+                }
+                i += 1;
+                continue;
+            }
+        }
+        match t {
+            Tok::Punct(p) if p == "{" => braces += 1,
+            Tok::Punct(p) if p == "}" => braces = braces.saturating_sub(1),
+            Tok::Punct(p) if p == "(" => parens += 1,
+            Tok::Punct(p) if p == ")" => parens = parens.saturating_sub(1),
+            _ => {}
+        }
+        out.push(t.clone());
+        if parens == 0 && (punct(Some(t), "{") || punct(Some(t), "}") || punct(Some(t), ";")) {
+            start = out.len();
+        }
+        i += 1;
+    }
+    out
 }
 
 /// Replace the `X *` before `__shifted(args)` in `out` with the name of the
@@ -1243,11 +1606,17 @@ pub(crate) fn type_words(text: &str) -> String {
                 ),
                 _ => punct(Some(p), "*") || punct(Some(p), "}"),
             });
-        let defined = punct(toks.get(i + 1), "{")
-            && matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Word(t)) if matches!(t.as_str(), "struct" | "union" | "enum"));
+        let tagged = matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Word(t)) if matches!(t.as_str(), "struct" | "union" | "enum"));
+        // `struct S {`, and `enum E : int {` with its base.
+        let defined = tagged && (punct(toks.get(i + 1), "{") || punct(toks.get(i + 1), ":"));
         let declared = match toks.get(i + 1) {
             _ if defined => true,
             Some(Tok::Punct(p)) if p == "=" => true,
+            // `void *__stdcall NAME(`: the function or function type declared.
+            Some(Tok::Punct(p)) if p == "(" => {
+                after_type
+                    && !matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Word(w)) if NOT_TYPES.contains(&w.as_str()))
+            }
             Some(Tok::Punct(p)) => {
                 after_type && matches!(p.as_str(), ";" | "," | ")" | "[" | ":" | "}")
             }
@@ -1256,7 +1625,9 @@ pub(crate) fn type_words(text: &str) -> String {
         let tag = matches!(w.as_str(), "struct" | "union" | "enum");
         if defined && matches!(out.last(), Some(t) if matches!(*t, "struct" | "union" | "enum")) {
             out.pop();
-        } else if tag || (!declared && !C_WORDS.contains(&w.as_str())) {
+        } else if tag
+            || (!declared && !C_WORDS.contains(&w.as_str()) && !CONVENTIONS.contains(&w.as_str()))
+        {
             out.push(w.as_str());
         }
     }
@@ -1280,6 +1651,12 @@ const C_WORDS: &[&str] = &[
     "void", "char", "short", "int", "long", "float", "double", "signed", "unsigned", "bool",
     "_Bool", "const", "volatile", "struct", "union", "enum", "typedef", "extern", "static",
     "register", "auto", "inline", "restrict", "wchar_t",
+];
+
+/// Words before a declaration's type, after which a word is the type itself
+/// (`typedef HRESULT (*PFN)(...)`), never the name declared.
+const NOT_TYPES: &[&str] = &[
+    "typedef", "extern", "static", "register", "auto", "inline", "const", "volatile",
 ];
 
 /// The identifiers `text` uses as a type behind a pointer (`Foo *`, `const Foo *`)

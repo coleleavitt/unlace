@@ -827,7 +827,8 @@ fn mark_property_range(
 /// Shared body of `IfcParseFile`/`IfcParseLine` (`ifacedecomp.cc:347,384`): run
 /// `parse_C` against the program's [`Architecture`].  A `ParseError` is reported
 /// as the C++ does — `"Error in C syntax: <explain>"` on the output stream, then
-/// the `IfaceExecutionError("Bad C syntax")`.
+/// the `IfaceExecutionError("Bad C syntax")`, which (unlace) carries the reason
+/// too, so a rejected `typedef` directive says why.
 fn run_parse_c(status: &mut IfaceStatus, content: &str) -> IfaceResult<()> {
     use std::cell::RefCell;
     // The factory + data-org from the program; the parse store-writes go through
@@ -893,7 +894,10 @@ fn run_parse_c(status: &mut IfaceStatus, content: &str) -> IfaceResult<()> {
         }
         Err(e) => {
             status.out(&format!("Error in C syntax: {}\n", e.explain()));
-            Err(IfaceError::execution("Bad C syntax"))
+            Err(IfaceError::execution(format!(
+                "Bad C syntax: {}",
+                e.explain()
+            )))
         }
     }
 }

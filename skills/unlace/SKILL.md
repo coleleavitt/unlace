@@ -103,7 +103,8 @@ unlace xrefs ./challenge --from main --json
 For questions that join facts, `unlace sql` runs one read-only SQL statement over the
 stored analysis (functions, names, imports, strings, xrefs, the `calls` and `string_refs`
 views), built on first use and fast after that; `decompile(func)` pulls the C of only the rows
-selected, and the same query runs on an IDA `.i64`. `unlace sql ./challenge --schema` lists
+selected, and the same query runs on an IDA `.i64` (there `decompile()` has no binary and returns
+NULL; query the binary for C). `unlace sql ./challenge --schema` lists
 the tables, views and functions.
 
 ```bash

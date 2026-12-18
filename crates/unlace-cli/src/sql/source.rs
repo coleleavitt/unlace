@@ -23,8 +23,9 @@ pub(crate) enum Tables {
     Reuse,
     /// `--refresh`: built again.
     Rebuild,
-    /// `--decompile-all`: `project analyze`, which also stores every function's text.
-    DecompileAll,
+    /// `--decompile-all`: `project analyze`, which also stores every function's text;
+    /// with `--refresh` it decompiles and writes everything again.
+    DecompileAll { refresh: bool },
 }
 
 /// The database a statement runs on, and what its functions can reach.
@@ -127,8 +128,8 @@ pub(crate) fn open(input: &str, project: Option<&str>, tables: Tables) -> Result
             match &bound {
                 Some(binary) => prepare_project(binary, path, tables)?,
                 None => eprintln!(
-                    "note: {input}: the binary it is bound to is not at its recorded path; \
-                     reading the stored analysis as it is"
+                    "note: {input}: the binary it is bound to is not at its recorded path \
+                     (or is an IDA database); reading the stored analysis as it is"
                 ),
             }
             Ok(Opened {
@@ -224,7 +225,7 @@ fn cache_file(dir: &str, name: &str) -> Option<PathBuf> {
             bases.iter().find_map(|base| {
                 let d = base.join(dir);
                 std::fs::create_dir_all(&d).ok()?;
-                Some(d.join(name))
+                writable(&d).then(|| d.join(name))
             })
         })
 }
@@ -256,7 +257,9 @@ fn bound_binary(project: &Path) -> Result<Option<String>, String> {
     ];
     for c in candidates {
         let Some(s) = c.to_str() else { continue };
+        // A project `idb import` made is bound to the IDA database, which is not loadable.
         if c.is_file()
+            && !matches!(kind_of(&c), Ok(Kind::Ida))
             && crate::project::binary_identity(s).is_ok_and(|live| live.sha256 == bound.sha256)
         {
             return Ok(Some(s.to_string()));
@@ -268,7 +271,10 @@ fn bound_binary(project: &Path) -> Result<Option<String>, String> {
 fn prepare_project(binary: &str, project: &Path, tables: Tables) -> Result<(), String> {
     let path = project.to_string_lossy().into_owned();
     let mut argv = vec![binary.to_string(), "--project".into(), path.clone()];
-    if tables == Tables::DecompileAll {
+    if let Tables::DecompileAll { refresh } = tables {
+        if refresh {
+            argv.push("--refresh".into());
+        }
         let started = std::time::Instant::now();
         if crate::decompile_all::run(&argv) != 0 {
             return Err(format!("--decompile-all: project analyze {binary} failed"));
@@ -304,7 +310,7 @@ fn idb_export(input: &str, tables: Tables) -> Result<PathBuf, String> {
         .ok()?
     };
     match tables {
-        Tables::Reuse | Tables::DecompileAll
+        Tables::Reuse | Tables::DecompileAll { refresh: false }
             if file.is_file() && built_by(&file).as_deref() == Some(crate::project::build_id()) =>
         {
             return Ok(file);

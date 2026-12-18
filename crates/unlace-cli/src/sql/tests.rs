@@ -102,6 +102,15 @@ fn the_views_join_calls_and_string_references_to_their_functions() {
 }
 
 #[test]
+fn a_statement_without_columns_prints_nothing() {
+    let conn = db();
+    let rows = query(&conn, "BEGIN", 0, None).unwrap();
+    assert!(rows.columns.is_empty());
+    assert_eq!(render(Form::Text, &rows), "");
+    assert_eq!(render(Form::Lines, &rows), "");
+}
+
+#[test]
 fn text_output_aligns_columns_and_prints_one_column_as_is() {
     let rows = Rows {
         columns: vec!["name".into(), "start".into()],

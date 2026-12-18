@@ -101,8 +101,10 @@ fn target(v: ValueRef<'_>) -> Option<(String, bool)> {
         ValueRef::Integer(n) => Some((format!("0x{:x}", n as u64), true)),
         ValueRef::Text(t) => {
             let s = String::from_utf8_lossy(t).trim().to_string();
-            let address = parse_address(&s).is_some();
-            (!s.is_empty()).then_some((s, address))
+            match parse_address(&s) {
+                Some(a) => Some((format!("0x{a:x}"), true)),
+                None => (!s.is_empty()).then_some((s, false)),
+            }
         }
         _ => None,
     }

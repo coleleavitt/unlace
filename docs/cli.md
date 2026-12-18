@@ -6204,7 +6204,8 @@ unlace sql <input> --schema [--json]
   command keeps the other's tables). Nothing is decompiled: on `/usr/bin/ls` the first query
   spends 0.24 s building the tables, and later queries answer in about 50 ms;
 - a project file: the same, for the binary it is bound to when that file is still at its
-  recorded path (else the stored tables are read as they are);
+  recorded path (else, or when it is bound to an IDA database as `idb import` binds it, the
+  stored tables are read as they are and `decompile()` returns the stored `pseudocode`);
 - an IDA database: exported into `$XDG_CACHE_HOME/unlace/idb-sqlite/<sha256>.sqlite` (the
   database's own hash), again when another build wrote that file;
 - any other SQLite file: read as it is.
@@ -6215,8 +6216,11 @@ stored), which fills `pseudocode`.
 **Read-only.** The connection is opened read-only and `query_only`, and a statement SQLite does
 not report as read-only (`INSERT`, `DELETE`, `CREATE`, `ATTACH`, ...) is refused before it runs,
 as `project query` refuses it. One statement per call. `-l/--limit N` stops after N rows (default
-1000, `0` for all; stderr says when it cut), `--timeout S` interrupts the statement after S seconds
-(default 60, `0` for none); both exit 1 with the reason on stderr.
+1000, `0` for all). A cut result still exits 0: stderr notes it and `--json` sets `truncated`.
+`--timeout S` interrupts the statement after S seconds (default 60, `0` for none) and exits 1
+with the reason on stderr. SQLite stops only between steps, so a `decompile()` or `disasm()`
+call already running finishes first; a query that decompiles many cold functions can overrun
+the timeout by one function's decompile.
 
 **Tables, views, functions.** The tables are `meta`, `segments`, `functions`, `function_chunks`,
 `names`, `comments`, `imports`, `exports`, `heads`, `strings`, `xrefs` and `pseudocode`; an IDA

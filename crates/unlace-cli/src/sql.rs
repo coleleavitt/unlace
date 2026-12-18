@@ -132,7 +132,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
                     .map_err(|_| format!("--timeout takes whole seconds, not {v:?}"))?;
             }
             "--refresh" => refresh = true,
-            "--decompile-all" => tables = source::Tables::DecompileAll,
+            "--decompile-all" => tables = source::Tables::DecompileAll { refresh: false },
             "--schema" => schema = true,
             "-j" | "--json" => json = true,
             "--jsonl" => jsonl = true,
@@ -152,9 +152,11 @@ fn main(argv: &[String]) -> Result<i32, String> {
         None if positional.is_empty() => return Err(format!("sql needs <input>\n{}", usage())),
         None => positional.remove(0),
     };
-    if refresh && tables == source::Tables::Reuse {
-        tables = source::Tables::Rebuild;
-    }
+    tables = match tables {
+        source::Tables::DecompileAll { .. } => source::Tables::DecompileAll { refresh },
+        _ if refresh => source::Tables::Rebuild,
+        other => other,
+    };
     let form = if jsonl {
         Form::Lines
     } else if json {
@@ -392,6 +394,9 @@ pub(crate) fn render(form: Form, rows: &Rows) -> String {
 }
 
 fn render_text(rows: &Rows) -> String {
+    if rows.columns.is_empty() {
+        return String::new();
+    }
     let cells: Vec<Vec<String>> = rows
         .rows
         .iter()

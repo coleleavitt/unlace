@@ -1173,6 +1173,56 @@ fn factory_partial_enum_is_recognised_as_enum() {
     }
 }
 
+/// (unlace `tilmacros`) An enum of codes names a value only by an equal
+/// enumerator: `3` with `1` and `2` named is no OR of them, and `~2` is no
+/// complement. The same map as flags decomposes both.
+#[test]
+fn an_enum_of_codes_names_only_an_equal_value() {
+    use type_metatype::*;
+    let f = factory();
+    let namemap: std::collections::BTreeMap<u64, String> = [
+        (1, "CREATE_NEW"),
+        (2, "CREATE_ALWAYS"),
+        (5, "TRUNCATE_EXISTING"),
+    ]
+    .into_iter()
+    .map(|(v, n)| (v, n.to_string()))
+    .collect();
+    let flags_enum = f
+        .get_type_enum_sized("as_flags", 4, TYPE_ENUM_UINT)
+        .unwrap();
+    let flags_enum = f.set_enum_values(&flags_enum, namemap.clone()).unwrap();
+    let codes = f
+        .get_type_enum_sized("as_codes", 4, TYPE_ENUM_UINT)
+        .unwrap();
+    let codes = f.unlace_set_enum_codes(&codes, namemap).unwrap();
+    assert!(codes.is_enum_type());
+    assert_eq!(
+        flags_enum.get_matches(3).unwrap().match_name,
+        ["CREATE_ALWAYS", "CREATE_NEW"]
+    );
+    assert!(codes.get_matches(3).unwrap().match_name.is_empty());
+    assert!(
+        !flags_enum
+            .get_matches(0xffff_fffd)
+            .unwrap()
+            .match_name
+            .is_empty()
+    );
+    assert!(
+        codes
+            .get_matches(0xffff_fffd)
+            .unwrap()
+            .match_name
+            .is_empty()
+    );
+    let five = codes.get_matches(5).unwrap();
+    assert_eq!(five.match_name, ["TRUNCATE_EXISTING"]);
+    assert!(!five.complement);
+    let partial = f.get_type_partial_enum(Rc::clone(&codes), 0, 1).unwrap();
+    assert!(partial.get_matches(1).unwrap().match_name.is_empty());
+}
+
 /// W10 adversarial: `getExactPiece` of a SUB-FIELD slice of an enum struct
 /// member yields an enum-typed partial — the exact `propagateFromPointer`
 /// pointer-rel path (typeop.cc:219-224 -> `getExactPiece(...,isEnumType)`) the

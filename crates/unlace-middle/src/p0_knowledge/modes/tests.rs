@@ -316,6 +316,11 @@ fn aggressive_carries_every_default_off_option() {
         "pkthdr",
         // `phithread` (issue #20) landed without a corpus sweep.
         "phithread",
+        // The Hex-Rays block-rule counterparts (docs/spec/03 §3.4.1) landed
+        // without an oracle run; each waits on its own before a preset decision.
+        "flattenjns",
+        "setnz",
+        "u2freturn",
         // The options below were registered without a preset decision. They are
         // default-off; each stays out of the preset until its own corpus sweep and
         // speed measurement.

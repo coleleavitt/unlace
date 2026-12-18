@@ -1326,10 +1326,40 @@ so pass `--option typelib off` when your header's layout must win.
 same way, on an image of any target: its function prototypes declare the
 imports nothing else declared, and its records, enums and typedefs come with
 them. Records are laid out from their members' sizes (a `.til` records no
-offsets); a bit-field is a hole. A type the library leaves to a base library it
-depends on is not available, so the entries that name it are skipped; pass the
-library that defines it instead. A file is told apart from a text library by its
-`IDATIL` header.
+offsets); a bit-field is a hole. With `--option tilenums on` an enum keeps its
+enumerators, so a constant passed where a prototype takes one prints by name, as
+Hex-Rays prints it (`_set_app_type(_crt_console_app)` instead of
+`_set_app_type(1)`); off (the default) it is the integer of its width. A type the
+library leaves to a base library it depends on is not available, so the entries
+that name it are skipped; pass the library that defines it instead. A file is
+told apart from a text library by its `IDATIL` header.
+
+**Macros of an IDA type library.** A `.til` also keeps the SDK's `#define`s,
+but no prototype in it says which ones a parameter takes. With
+`--option tilmacros on` (off by default), a slot of a documented Windows API that
+takes one set of them (`CreateFileW`'s access, share mode, disposition and
+attributes, `VirtualAlloc`'s allocation type and protection, `HeapAlloc`'s
+flags, `MessageBox`'s style and result, `GetStdHandle`, `WaitForSingleObject`'s
+timeout and result, `IsProcessorFeaturePresent`, `GetLastError`'s result and the
+rest listed in `docs/spec/01-program-prep.md`) is typed with an enum of that
+set, valued by the library's own macros:
+
+```text
+CreateFileW(a0,0x80000000,1,NULL,3,0x80,NULL);               // tilmacros off
+CreateFileW(a0,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+MessageBoxA(NULL,lpText,s_406038,MB_TOPMOST|MB_ICONERROR);   // was 0x40010
+if (IsProcessorFeaturePresent(PF_FASTFAIL_AVAILABLE))        // was 0x17
+```
+
+Flags print as the OR of the members that make them up exactly; a code (an
+error, a disposition, a wait result) prints by name only when one member equals
+it, and as a number otherwise. A local the value is passed through is declared
+with the set's enum (`STD_HANDLE nStdHandle;`). A call's result is not
+compared by name yet: the local that holds `GetLastError()` is declared `int`,
+so `if (v1 == 0xb7)` stays a number unless you type the local
+(`--assert 'type v1 WIN32_ERROR'` prints `ERROR_ALREADY_EXISTS`). Only the
+libraries `UNLACE_TIL_DIR` or `--option typelib <file.til>` read carry macros,
+so without them the option changes nothing.
 
 The text must be preprocessed C. unlace runs no preprocessor on its own: it skips
 `#` lines, so a header that needs its macros or its `#include`s expanded leaves
@@ -6089,6 +6119,18 @@ unlace project import ./a.out.unlace a.out.project.json [--replace]
 `--json`, rows print tab-separated under a header line. `bookmark <addr> <title>` is the one
 project-only directive: it is stored and listed, never sent to the engine. Writers can run at the same
 time: each command is one transaction, and the later of two writes to the same key wins.
+
+**The decompile cache.** With a project file in effect (`--project FILE`, or `<binary>.unlace`
+beside the binary), a text `unlace decompile` of one function is cached in it. A cached result is
+reused until a directive it can depend on changes: its function's own directives, those of the
+functions it reaches by call, tail jump or taken address, an entry declared in one of their
+bodies, a name that collides with one it prints, and every `typedef`, `data`, `bytes`,
+`readonly`, `volatile`, `register` and unqualified local directive (`docs/project.md`, "What a
+cached function depends on"). So `project set FILE 'function 0x4006fd=deny_access'` re-decompiles the callers
+of `0x4006fd` and keeps the rest. A project that is only beside the binary applies no directives,
+so editing it keeps every cached result. `--no-cache` neither reads nor writes the cache.
+`--verify-cache` decompiles again on a hit and exits 1 if the cached text differs; stderr says
+`cache hit, identical to a fresh decompile` or `cache miss, decompiled`.
 
 ### The analysis tables
 

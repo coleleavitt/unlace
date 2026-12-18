@@ -233,16 +233,25 @@ fn the_schema_description_names_every_real_column() {
 fn the_decompile_cache_round_trips_text_and_failures() {
     let mut p = project();
     assert_eq!(p.cache_get("k1").unwrap(), None);
-    p.cache_put("k1", "sha", "1.0", "int main(){}", None)
+    p.cache_put("k1", "sha", "1.0", "int main(){}", None, None)
         .unwrap();
-    p.cache_put("k2", "sha", "1.0", "", Some("boom")).unwrap();
+    p.cache_put("k2", "sha", "1.0", "", Some("boom"), None)
+        .unwrap();
     assert_eq!(
         p.cache_get("k1").unwrap(),
-        Some(("int main(){}".to_string(), None))
+        Some(CachedResult {
+            text: "int main(){}".to_string(),
+            failure: None,
+            deps: None
+        })
     );
     assert_eq!(
         p.cache_get("k2").unwrap(),
-        Some((String::new(), Some("boom".to_string())))
+        Some(CachedResult {
+            text: String::new(),
+            failure: Some("boom".to_string()),
+            deps: None
+        })
     );
 }
 
@@ -410,8 +419,8 @@ fn aliases_round_trip_newlines_and_empty_names() {
 #[test]
 fn a_new_tool_version_purges_stale_cache_rows() {
     let mut p = project();
-    p.cache_put("old", "sha", "1.0", "a", None).unwrap();
-    p.cache_put("new", "sha", "2.0", "b", None).unwrap();
+    p.cache_put("old", "sha", "1.0", "a", None, None).unwrap();
+    p.cache_put("new", "sha", "2.0", "b", None, None).unwrap();
     assert_eq!(p.cache_get("old").unwrap(), None);
     assert!(p.cache_get("new").unwrap().is_some());
 }
@@ -419,10 +428,91 @@ fn a_new_tool_version_purges_stale_cache_rows() {
 #[test]
 fn cache_clear_reports_the_rows_removed() {
     let mut p = project();
-    p.cache_put("a", "sha", "1.0", "x", None).unwrap();
-    p.cache_put("b", "sha", "1.0", "y", None).unwrap();
+    p.cache_put("a", "sha", "1.0", "x", None, None).unwrap();
+    p.cache_put("b", "sha", "1.0", "y", None, None).unwrap();
     assert_eq!(p.cache_clear().unwrap(), 2);
     assert_eq!(p.cache_get("a").unwrap(), None);
+}
+
+fn deps(inventory: &str, digest: &str) -> CacheDeps {
+    CacheDeps {
+        closure: "[16]".into(),
+        inventory: inventory.into(),
+        digest: digest.into(),
+    }
+}
+
+#[test]
+fn a_cache_row_keeps_its_dependency_record_and_shares_inventories() {
+    let mut p = project();
+    let first = deps("inv1", "d1");
+    p.cache_put(
+        "a",
+        "sha",
+        "1.0",
+        "x",
+        None,
+        Some((&first, "[[16,16,4,[\"f\"]]]")),
+    )
+    .unwrap();
+    p.cache_put(
+        "b",
+        "sha",
+        "1.0",
+        "y",
+        None,
+        Some((&deps("inv1", "d2"), "ignored")),
+    )
+    .unwrap();
+    assert_eq!(p.cache_get("a").unwrap().unwrap().deps, Some(first));
+    assert_eq!(
+        p.cache_inventory("inv1").unwrap().as_deref(),
+        Some("[[16,16,4,[\"f\"]]]"),
+        "an inventory is written once and shared"
+    );
+    // Replacing both rows' inventory leaves the first one unreferenced, so it goes.
+    for key in ["a", "b"] {
+        p.cache_put(
+            key,
+            "sha",
+            "1.0",
+            "z",
+            None,
+            Some((&deps("inv2", "d3"), "[]")),
+        )
+        .unwrap();
+    }
+    assert_eq!(p.cache_inventory("inv1").unwrap(), None);
+    assert_eq!(p.cache_inventory("inv2").unwrap().as_deref(), Some("[]"));
+    p.cache_clear().unwrap();
+    assert_eq!(p.cache_inventory("inv2").unwrap(), None);
+}
+
+#[test]
+fn a_v3_file_migrates_and_drops_its_directive_keyed_cache_rows() {
+    let dir = std::env::temp_dir().join(format!("unlace-project-v3-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("v3.unlace");
+    {
+        let conn = Connection::open(&path).unwrap();
+        for sql in &schema::MIGRATIONS[..3] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.pragma_update(None, "application_id", schema::APPLICATION_ID)
+            .unwrap();
+        conn.execute(
+            "INSERT INTO decompile_cache (key, sha256, tool_version, text) VALUES ('k', 's', 'v', 't')",
+            [],
+        )
+        .unwrap();
+    }
+    let p = Project::open(&path).unwrap();
+    assert_eq!(p.schema_version().unwrap(), schema::CURRENT_VERSION);
+    assert_eq!(p.cache_get("k").unwrap(), None);
+    drop(p);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -636,7 +726,7 @@ fn every_table_and_view_is_described() {
 }
 
 #[test]
-fn a_v3_file_migrates_to_v4_and_keeps_its_rows() {
+fn a_v3_file_migrates_to_the_current_schema_and_keeps_its_rows() {
     let path = std::env::temp_dir().join(format!("unlace-v3-{}.unlace", std::process::id()));
     let _ = std::fs::remove_file(&path);
     {
@@ -661,13 +751,13 @@ fn a_v3_file_migrates_to_v4_and_keeps_its_rows() {
         .unwrap();
     }
     let mut p = Project::open(&path).unwrap();
-    assert_eq!(p.schema_version().unwrap(), 4);
+    assert_eq!(p.schema_version().unwrap(), schema::CURRENT_VERSION);
     let (_, rows) = p.query("SELECT name FROM functions").unwrap();
     assert_eq!(rows, [vec![serde_json::Value::from("main")]]);
     let (_, rows) = p
         .query("SELECT version FROM schema_migrations ORDER BY version")
         .unwrap();
-    assert_eq!(rows.len(), 4);
+    assert_eq!(rows.len(), schema::CURRENT_VERSION as usize);
     p.analysis_put("opts", "1.0", &analysis()).unwrap();
     let (_, rows) = p.query_as("SELECT count(*) FROM functions", true).unwrap();
     assert_eq!(rows, [vec![serde_json::Value::from(2)]]);

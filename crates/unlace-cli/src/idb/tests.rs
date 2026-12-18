@@ -689,3 +689,24 @@ fn usercall_prototypes_keep_their_locations() {
         ["int a", "void (*f)(int, char)", "char b[2]"]
     );
 }
+
+/// A Hex-Rays variable edit lands on the local it is keyed by: its storage and the
+/// instruction that defines it.
+#[test]
+fn hexrays_variables_are_keyed_by_storage() {
+    let db = open(ANNOTATED, false).expect("the fixture opens");
+    let k = knowledge(&db, ALL);
+    let has = |d: &str| k.directives.iter().any(|x| x == d);
+    assert!(
+        has("type 0x401a40::0x401a45@%R14 long long hx_first"),
+        "{:?}",
+        k.directives
+            .iter()
+            .filter(|d| d.starts_with("type ") || d.starts_with("name "))
+            .collect::<Vec<_>>()
+    );
+    assert!(has("comment 0x401a45 hx_first: hx comment on a variable"));
+    for d in k.directives.iter().filter(|d| d.starts_with("type ")) {
+        unlace_console::assertsyntax::parse_directive(d).unwrap_or_else(|e| panic!("{d}: {e}"));
+    }
+}

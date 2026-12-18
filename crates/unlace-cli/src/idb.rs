@@ -898,6 +898,7 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
         }
     }
     exact_matches(db, &til, &mut standard, &mut k);
+    hexrays_variables(db, &til, &mut standard, selection, &mut k);
     data(db, &til, &mut standard, &mut k);
     if selection.comments {
         for (address, text) in comments(db) {
@@ -911,6 +912,129 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
         k.directives.splice(types_end..types_end, declared);
     }
     k
+}
+
+/// `-0x18`, `0x8`.
+fn signed_hex(value: i64) -> String {
+    if value < 0 {
+        format!("-{:#x}", value.unsigned_abs())
+    } else {
+        format!("{value:#x}")
+    }
+}
+
+/// The storage of a Hex-Rays variable as the `--assert` grammar spells it (`%RBX`,
+/// `[stack,-0x6c,8]`): a micro-register as its processor register, where that
+/// numbering is known (x86), and a stack offset made relative to the stack pointer at
+/// entry (`hx - delta - frsize - frregs`).
+fn variable_storage(
+    db: &Database,
+    f: &Function,
+    location: &unlace_idb::VarLocation,
+) -> Option<String> {
+    let width = u64::from(data_pointer_size(&db.info));
+    match location {
+        unlace_idb::VarLocation::Reg { reg, off: 0 } => {
+            let reg = unlace_idb::micro_register(&db.info.processor, db.info.bitness, *reg)?;
+            let name = unlace_idb::register_name(&db.info.processor, reg, width)?;
+            Some(format!("%{}", name.to_ascii_uppercase()))
+        }
+        unlace_idb::VarLocation::Stack(hx) => {
+            let frame = (f.frame.locals + f.frame.saved) as i64;
+            let offset = hx - f.hexrays.stack_delta - frame;
+            Some(format!("[stack,{},{width}]", signed_hex(offset)))
+        }
+        _ => None,
+    }
+}
+
+/// The analyst's Hex-Rays variable edits, each on the local Hex-Rays keys them by (its
+/// storage and defining instruction, the `<addr>@<storage>` target): a type (with the
+/// name, when renamed too) as `type`, a name alone as `name`; `LVINF_SPLIT` as `split`,
+/// `LVINF_NOMAP` as `isolate`, `LVINF_NOPROP` as `noprop`, and a comment, when selected,
+/// as a `comment` at the definition. An argument (defined before the entry) is named by
+/// the prototype; a merge, and a location the grammar cannot spell, are listed in
+/// `skipped`.
+fn hexrays_variables(
+    db: &Database,
+    til: &til::Til,
+    standard: &mut standard::Standard,
+    selection: Selection,
+    k: &mut Knowledge,
+) {
+    const LVINF_SPLIT: u32 = 0x2;
+    const LVINF_NOMAP: u32 = 0x8;
+    const LVINF_NOPROP: u32 = 0x20;
+    let ptr_size = data_pointer_size(&db.info);
+    for f in &db.functions {
+        for v in &f.hexrays.variables {
+            let what = || format!("Hex-Rays variable {:?} in {:#x}", v.name, f.start);
+            if v.definition == f.start.wrapping_sub(1) {
+                k.skipped
+                    .push((what(), "an argument, which the prototype names".to_string()));
+                continue;
+            }
+            let Some(storage) = variable_storage(db, f, &v.location) else {
+                k.skipped.push((
+                    what(),
+                    "a location the --assert grammar cannot spell here (a micro-register                      of a processor whose numbering is not known, a register pair,                      scattered pieces)"
+                        .to_string(),
+                ));
+                continue;
+            };
+            let locator = format!("{:#x}::{:#x}@{storage}", f.start, v.definition);
+            let name = if v.name.is_empty() {
+                String::new()
+            } else {
+                c_identifier(&v.name)
+            };
+            if !v.type_bytes.is_empty() {
+                match til::declare_type_string(til, &v.type_bytes, &[], &name, ptr_size) {
+                    Some(decl) => {
+                        standard.require(&decl);
+                        k.directives.push(format!("type {locator} {decl}"));
+                        bump(&mut k.counts, "variables");
+                    }
+                    None => k
+                        .skipped
+                        .push((what(), "a type C cannot spell here".to_string())),
+                }
+            } else if !name.is_empty() {
+                k.directives.push(format!("name {locator} {name}"));
+                bump(&mut k.counts, "variables");
+            }
+            if v.flags & LVINF_SPLIT != 0 {
+                k.directives.push(format!(
+                    "split {:#x}::{:#x} {storage}",
+                    f.start, v.definition
+                ));
+            }
+            if v.flags & LVINF_NOMAP != 0 {
+                k.directives.push(format!("isolate {locator}"));
+            }
+            if v.flags & LVINF_NOPROP != 0 {
+                k.directives
+                    .push(format!("noprop {:#x}::{:#x}", f.start, v.definition));
+            }
+            let comment = v.comment.split_whitespace().collect::<Vec<_>>().join(" ");
+            if selection.comments && !comment.is_empty() {
+                let label = if name.is_empty() {
+                    "variable"
+                } else {
+                    name.as_str()
+                };
+                k.directives
+                    .push(format!("comment {:#x} {label}: {comment}", v.definition));
+                bump(&mut k.counts, "comments");
+            }
+        }
+        for _ in &f.hexrays.maps {
+            k.skipped.push((
+                format!("Hex-Rays variable merge in {:#x}", f.start),
+                "map takes printed names, not the storage key".to_string(),
+            ));
+        }
+    }
 }
 
 /// The declaration of a data item IDA gave no type, from its own kind and size

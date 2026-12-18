@@ -320,6 +320,25 @@ pub fn register_name(processor: &str, reg: u32, size: u64) -> Option<String> {
     }
 }
 
+/// The processor register a Hex-Rays micro-register stands for, where the numbering
+/// is known (`.research/ida-internals/idb-user-data.md`): x86-64's `8 * (reg + 1)` and
+/// x86-32's `8 + 4 * reg`. `None` elsewhere.
+pub fn micro_register(processor: &str, bitness: u32, mreg: u32) -> Option<u32> {
+    let x86 = matches!(
+        processor.to_ascii_lowercase().as_str(),
+        "metapc" | "80386p" | "80386r" | "80486p" | "80586p" | "80686p" | "p2" | "p3" | "p4"
+    );
+    if !x86 || mreg < 8 {
+        return None;
+    }
+    match bitness {
+        64 => (mreg % 8 == 0).then(|| mreg / 8 - 1),
+        32 => ((mreg - 8) % 4 == 0).then(|| (mreg - 8) / 4),
+        _ => None,
+    }
+    .filter(|r| *r < 16)
+}
+
 /// x86: the sixteen general registers by width, the rest as IDA names them.
 fn x86(reg: usize, size: u64) -> Option<String> {
     const LOW: [&str; 8] = ["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil"];
@@ -357,5 +376,15 @@ mod tests {
         assert_eq!(register_name("mipsb", 4, 4).as_deref(), Some("a0"));
         assert_eq!(register_name("riscv", 10, 8).as_deref(), Some("a0"));
         assert_eq!(register_name("metapc", 9999, 4), None);
+    }
+
+    #[test]
+    fn micro_registers_of_x86() {
+        use super::micro_register;
+        assert_eq!(micro_register("metapc", 64, 8), Some(0));
+        assert_eq!(micro_register("metapc", 64, 120), Some(14));
+        assert_eq!(micro_register("metapc", 32, 36), Some(7));
+        assert_eq!(micro_register("metapc", 64, 12), None);
+        assert_eq!(micro_register("ARM", 64, 8), None);
     }
 }

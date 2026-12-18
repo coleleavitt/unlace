@@ -36,7 +36,7 @@ pub use records::{
     ChunkRow, CommentRow, ExportRow, FunctionRow, HeadRow, ImportRow, NameRow, NetnodeRow,
     RecordErrors, Records, RegVarRow, SegmentRow, StringRow, XrefRow,
 };
-pub use registers::register_name;
+pub use registers::{micro_register, register_name};
 pub use typestring::{Sizes, UserCallType, Width, usercall};
 pub use userdata::{
     DataItem, Frame, HexRays, OperandForm, Patch, RegVar, UserCall, UserComment, UserNumber,

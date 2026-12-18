@@ -4762,6 +4762,8 @@ Two `--assert` directives override the merge decision for one named variable. Bo
 
 A `split` or `map` that matches no instance is reported as a console warning (`stablenames::directive_report`) after the decompile, since it changed nothing. A run shows whether each one fires on a real binary.
 
+The same key names a local for `name`, `type` and `isolate`: a `<symbol>` spelled `<addr>@<storage>` (`name main::0x401a45@%RBX count`, `type f::0x1308@[stack,-0x6c,4] int choice`) is the variable with an instance in `<storage>` written by the instruction at `<addr>` (`stablenames::high_holding`, the test a `split` runs), resolved to the name the first pass printed it under before the name lookup (`assertions::locate_symbol`). A parameter's input is not written, so it has no such key; it is named by its printed name. This is how an IDA database's Hex-Rays variable edits, which Hex-Rays keys by storage and defining address, reach the locals.
+
 ### (unlace) `registerpairs` -- two 4-byte registers as one 8-byte value
 
 Option `registerpairs` (default **off**, issue #1170). The default merge refuses

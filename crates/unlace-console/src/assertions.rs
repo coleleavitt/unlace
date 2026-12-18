@@ -1602,24 +1602,28 @@ fn apply_one_symbol_scoped(
     match body {
         Body::Name {
             symbol, newname, ..
-        } => Ok((
-            crate::hightarget::apply_local(
-                fd,
-                symbol,
-                newname,
+        } => {
+            let symbol = locate_symbol(prog, fd, symbol)?.unwrap_or_else(|| symbol.clone());
+            Ok((
+                crate::hightarget::apply_local(
+                    fd,
+                    &symbol,
+                    newname,
+                    None,
+                    maxduplicates,
+                    Some(prog.arch()),
+                )?,
                 None,
-                maxduplicates,
-                Some(prog.arch()),
-            )?,
-            None,
-        )),
+            ))
+        }
         Body::Type { symbol, decl, .. } => {
+            let symbol = locate_symbol(prog, fd, symbol)?.unwrap_or_else(|| symbol.clone());
             let (ct, newname) =
                 crate::grammar::parse_type(decl, prog.arch().types(), data_org(prog))
                     .map_err(|e| e.explain().to_string())?;
             let applied = crate::hightarget::apply_local(
                 fd,
-                symbol,
+                &symbol,
                 &newname,
                 Some(ct.clone()),
                 maxduplicates,
@@ -1638,11 +1642,43 @@ fn apply_one_symbol_scoped(
             Ok((None, None))
         }
         Body::Isolate { symbol, .. } => {
-            crate::hightarget::isolate_local(fd, symbol, maxduplicates, Some(prog.arch()))?;
+            let symbol = locate_symbol(prog, fd, symbol)?.unwrap_or_else(|| symbol.clone());
+            crate::hightarget::isolate_local(fd, &symbol, maxduplicates, Some(prog.arch()))?;
             Ok((None, None))
         }
         _ => Err("internal: not a symbol-scoped directive".into()),
     }
+}
+
+/// A local named by where it lives rather than by its printed name:
+/// `<addr>@<storage>` (`0x401a45@%RBX`, `0x1308@[stack,-0x6c,4]`) is the variable
+/// with an instance in `<storage>` written by the instruction at `<addr>`, the key a
+/// `split` takes (`stablenames::high_holding`). It is answered with the name the
+/// pass printed that variable under, which the name lookup then resolves. `Ok(None)`
+/// when `symbol` is a name.
+fn locate_symbol(
+    prog: &ConsoleProgram,
+    fd: &Funcdata,
+    symbol: &str,
+) -> Result<Option<String>, String> {
+    let Some((addr, storage)) = symbol.split_once('@') else {
+        return Ok(None);
+    };
+    let digits = addr
+        .strip_prefix("0x")
+        .or_else(|| addr.strip_prefix("0X"))
+        .unwrap_or(addr);
+    let Ok(vma) = u64::from_str_radix(digits, 16) else {
+        return Ok(None);
+    };
+    let at = code_addr(prog, vma)?;
+    let storage = parse_storage(prog, storage)?;
+    let high = unlace_decomp::stablenames::high_holding(fd, &(storage, at))
+        .ok_or_else(|| format!("no local has an instance in that storage written at {vma:#x}"))?;
+    let name = unlace_decomp::libcnames::shown_number(fd, high)
+        .or_else(|| fd.high_bank().get(high).and_then(|h| h.unlace_name()))
+        .ok_or_else(|| format!("the local written at {vma:#x} has no printed name"))?;
+    Ok(Some(name.to_string()))
 }
 
 /// What a batch of `name`/`type` directives must leave in the next decompile:

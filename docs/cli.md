@@ -6351,8 +6351,13 @@ The types are decoded by unlace's own TIL reader (`unlace_analysis::protos::unla
 C (a record as its definition, anything else as a `typedef`, an enum as its integer), and each
 prototype from the type string IDA keeps beside the function, with named types resolved through
 that library, then unlace's built-in one, and the function named by its C identifier (the
-directive binds by address). A type C cannot spell here (a `__usercall` signature with arguments
-in named registers, a named type neither library defines) is left out and listed in `skipped`. A `.til` of format 0x13 or
+directive binds by address). A `__usercall` or `__userpurge` prototype (and call prototype) is
+spelled in IDA's dialect with every location IDA stored, `long long __usercall f@<rax>(long long
+a@<rcx>, int b@<^8>, char c@<ch>)`, register pairs as `@<rdx:rax>` and scattered values as
+`@<0:r8d, 4:^16.4>` (`unlace_idb::usercall` reads the locations out of the type string, the TIL
+renderer spells the rest, and register numbers are named per processor: x86, ARM/AArch64, MIPS,
+PowerPC, RISC-V). A type C cannot spell here (a 128-bit integer, a location in memory, a named
+type neither library defines) is left out and listed in `skipped`. A `.til` of format 0x13 or
 later (newer than unlace_til reads) contributes no types. IDA's no-return flags are stored as
 `noreturn <entry>` directives and listed in `noreturn`.
 

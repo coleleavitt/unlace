@@ -22,6 +22,7 @@ mod records;
 mod registers;
 mod root;
 mod sections;
+mod typestring;
 mod userdata;
 
 #[cfg(test)]
@@ -36,6 +37,7 @@ pub use records::{
     RecordErrors, Records, RegVarRow, SegmentRow, StringRow, XrefRow,
 };
 pub use registers::register_name;
+pub use typestring::{Sizes, UserCallType, Width, usercall};
 pub use userdata::{
     DataItem, Frame, HexRays, OperandForm, Patch, RegVar, UserCall, UserComment, UserNumber,
     UserVariable, VarLocation,

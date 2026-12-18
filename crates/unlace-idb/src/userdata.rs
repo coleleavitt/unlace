@@ -445,7 +445,7 @@ fn relative(r: &mut Reader, base: u64, wide: bool) -> Result<u64> {
     })
 }
 
-fn dt(r: &mut Reader) -> Result<u32> {
+pub(crate) fn dt(r: &mut Reader) -> Result<u32> {
     let b = r.u8()?;
     let v = if b & 0x80 != 0 {
         u32::from(b & 0x7f) | (u32::from(r.u8()?) << 7)
@@ -456,7 +456,7 @@ fn dt(r: &mut Reader) -> Result<u32> {
         .ok_or_else(|| Error::Format("a malformed dt value".into()))
 }
 
-fn de(r: &mut Reader) -> Result<u32> {
+pub(crate) fn de(r: &mut Reader) -> Result<u32> {
     let mut acc = 0u32;
     for _ in 0..5 {
         let b = r.u8()?;
@@ -469,7 +469,7 @@ fn de(r: &mut Reader) -> Result<u32> {
 }
 
 /// One serialized location (the `argloc_t` encoding; see `unlace_til`'s reader).
-fn read_location(r: &mut Reader, wide: bool, depth: usize) -> Result<VarLocation> {
+pub(crate) fn read_location(r: &mut Reader, wide: bool, depth: usize) -> Result<VarLocation> {
     if depth > 4 {
         return Err(Error::Format("a location nested too deeply".into()));
     }

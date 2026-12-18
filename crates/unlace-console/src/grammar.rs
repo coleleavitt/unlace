@@ -63,6 +63,7 @@ use unlace_decomp::dtype::{Datatype, TypeBitField, TypeFactory, TypeField, type_
 use unlace_decomp::fspec::PrototypePieces;
 
 mod enumlayout;
+mod redefinition;
 
 // =============================================================================
 // Default-data-space context (the `glb->getDefaultDataSpace()` info the C++
@@ -1981,17 +1982,18 @@ impl<'a> CParse<'a> {
         let ident = self.tag_identifier()?;
         if matches!(self.peek()?, PToken::Punct(b'{')) {
             self.next()?;
+            if let Some(existing) = self.defined_elsewhere(&ident, is_struct)? {
+                let declist = self.struct_declaration_list()?;
+                self.expect_punct(b'}')?;
+                return self.redefine_record(&ident, !is_struct, existing, &declist);
+            }
             // Make the tag visible while parsing its own fields, including
             // nested function-pointer parameters. The factory completes it below.
             if !ident.is_empty() {
-                let record = if is_struct {
-                    self.old_struct(&ident)?
+                if is_struct {
+                    self.old_struct(&ident)?;
                 } else {
-                    self.old_union(&ident)?
-                };
-                if !record.is_incomplete() {
-                    self.set_error("Cannot redefine a completed record");
-                    return Err(UnlaceError::parse(self.lasterror.clone()));
+                    self.old_union(&ident)?;
                 }
             }
             let declist = self.struct_declaration_list()?;
@@ -2545,16 +2547,46 @@ impl<'a> CParse<'a> {
         } else {
             (None, self.old_struct(ident)?)
         };
+        // Preserve the incomplete shell on errors: prior pointers already own
+        // it, and a later successful definition must complete that same shell.
+        match self.fill_record(false, &res, &declist)? {
+            Some(completed) => match anonymous {
+                Some(name) => self.finish_anonymous_record(completed, name),
+                None => Ok(completed),
+            },
+            None => self.abandon_record(ident, &res),
+        }
+    }
+
+    /// Give the record shell `res` the members `declist` declares, laid out by
+    /// the factory. `Ok(None)` is a parse error, recorded in `lasterror`.
+    fn fill_record(
+        &mut self,
+        union: bool,
+        res: &Rc<Datatype>,
+        declist: &[TypeDeclarator],
+    ) -> UnlaceResult<Option<Rc<Datatype>>> {
         let is_big_endian = self.factory.is_big_endian();
         let mut sublist: Vec<TypeField> = Vec::new();
         let mut bitlist: Vec<TypeBitField> = Vec::new();
-        for decl in &declist {
+        for (i, decl) in declist.iter().enumerate() {
             if !decl.is_valid()? {
-                self.set_error("Invalid structure declarator");
-                return self.abandon_record(ident, &res);
+                self.set_error(if union {
+                    "Invalid union declarator"
+                } else {
+                    "Invalid structure declarator"
+                });
+                return Ok(None);
             }
             let field_type = decl.build_type(self.factory, &self.org)?;
-            if decl.get_num_bits() != 0 {
+            if union {
+                sublist.push(TypeField::new(
+                    i as int4,
+                    0,
+                    decl.get_identifier(),
+                    field_type,
+                ));
+            } else if decl.get_num_bits() != 0 {
                 bitlist.push(TypeBitField::new(
                     sublist.len() as int4,
                     decl.get_num_bits(),
@@ -2566,21 +2598,85 @@ impl<'a> CParse<'a> {
                 sublist.push(TypeField::new(0, -1, decl.get_identifier(), field_type));
             }
         }
-        // Preserve the incomplete shell on errors: prior pointers already own
-        // it, and a later successful definition must complete that same shell.
-        match self
-            .factory
-            .assign_raw_fields_struct(&res, sublist, bitlist)
-        {
-            Ok(completed) => match anonymous {
-                Some(name) => self.finish_anonymous_record(completed, name),
-                None => Ok(completed),
-            },
+        let assigned = if union {
+            self.factory.assign_raw_fields_union(res, sublist)
+        } else {
+            self.factory.assign_raw_fields_struct(res, sublist, bitlist)
+        };
+        match assigned {
+            Ok(completed) => Ok(Some(completed)),
             Err(err) => {
                 self.set_error(err.explain());
-                self.abandon_record(ident, &res)
+                Ok(None)
             }
         }
+    }
+
+    /// (unlace) The type a record body for tag `ident` must match instead of
+    /// completing: one the factory holds under that name that is not an
+    /// incomplete record of this kind (a defined record, or another kind).
+    fn defined_elsewhere(
+        &mut self,
+        ident: &str,
+        is_struct: bool,
+    ) -> UnlaceResult<Option<Rc<Datatype>>> {
+        if ident.is_empty() {
+            return Ok(None);
+        }
+        let want = if is_struct {
+            type_metatype::TYPE_STRUCT
+        } else {
+            type_metatype::TYPE_UNION
+        };
+        Ok(self
+            .factory
+            .find_by_name(ident)?
+            .filter(|tp| tp.get_metatype() != want || !tp.is_incomplete()))
+    }
+
+    /// (unlace) A body for tag `ident`, which already names `existing`: built
+    /// in a scratch record and compared by layout ([`redefinition`]). The same
+    /// layout is the existing type again; a different one is refused with what
+    /// differs, under the error a redefinition or a kind clash always had.
+    fn redefine_record(
+        &mut self,
+        ident: &str,
+        union: bool,
+        existing: Rc<Datatype>,
+        declist: &[TypeDeclarator],
+    ) -> UnlaceResult<Rc<Datatype>> {
+        let mut scratch = format!("{ident}__unlace_redefinition");
+        while self.factory.find_by_name(&scratch)?.is_some() {
+            scratch.push('_');
+        }
+        let shell = if union {
+            self.factory.get_type_union(&scratch)?
+        } else {
+            self.factory.get_type_struct(&scratch)?
+        };
+        let built = match self.fill_record(union, &shell, declist) {
+            Ok(Some(built)) => built,
+            other => {
+                self.factory.destroy_type(&shell)?;
+                other?;
+                return Err(UnlaceError::parse(self.lasterror.clone()));
+            }
+        };
+        let differs = redefinition::body_difference(&existing, &built);
+        self.factory.destroy_type(&built)?;
+        let Some(why) = differs else {
+            return Ok(existing);
+        };
+        let keyword = if union { "union" } else { "struct" };
+        let refusal = if existing.get_metatype() == built.get_metatype() {
+            "Cannot redefine a completed record"
+        } else if union {
+            "Identifier does not represent a union as required"
+        } else {
+            "Identifier does not represent a struct as required"
+        };
+        self.set_error(&format!("{refusal}: {keyword} {ident}: {why}"));
+        Err(UnlaceError::parse(self.lasterror.clone()))
     }
 
     /// Assign the identity before interning the shell: anonymous records of
@@ -2668,29 +2764,12 @@ impl<'a> CParse<'a> {
         } else {
             (None, self.old_union(ident)?)
         };
-        let mut sublist: Vec<TypeField> = Vec::new();
-        for (i, decl) in declist.iter().enumerate() {
-            if !decl.is_valid()? {
-                self.set_error("Invalid union declarator");
-                return self.abandon_record(ident, &res);
-            }
-            let field_type = decl.build_type(self.factory, &self.org)?;
-            sublist.push(TypeField::new(
-                i as int4,
-                0,
-                decl.get_identifier(),
-                field_type,
-            ));
-        }
-        match self.factory.assign_raw_fields_union(&res, sublist) {
-            Ok(completed) => match anonymous {
+        match self.fill_record(true, &res, &declist)? {
+            Some(completed) => match anonymous {
                 Some(name) => self.finish_anonymous_record(completed, name),
                 None => Ok(completed),
             },
-            Err(err) => {
-                self.set_error(err.explain());
-                self.abandon_record(ident, &res)
-            }
+            None => self.abandon_record(ident, &res),
         }
     }
 
@@ -2978,8 +3057,14 @@ pub fn parse_c(
                 .any(|name| name == ct.get_name()))
         {
             factory.set_name(&ct, decl.get_identifier())?;
-        } else {
-            factory.get_typedef(&ct, decl.get_identifier(), 0, 0)?;
+        } else if let Err(err) = factory.get_typedef(&ct, decl.get_identifier(), 0, 0) {
+            // (unlace) Repeating a typedef for the same type is a no-op, as in C.
+            let Some(existing) = factory.find_by_name(decl.get_identifier())? else {
+                return Err(err);
+            };
+            if let Some(why) = redefinition::difference(&existing, &ct) {
+                return Err(UnlaceError::lowlevel(format!("{}: {why}", err.explain())));
+            }
         }
     } else {
         // A bare struct/union/enum declaration is treated as a typedef: the stub

@@ -2068,3 +2068,5 @@ fn prototype_return_qualifiers_and_typedefs_survive() {
         ("Register".into(), "".into())
     );
 }
+
+mod redefinition;

@@ -1,4 +1,5 @@
 use super::*;
+use unlace_decomp::dtype::DatatypeKind;
 
 fn read(decl: &str) -> String {
     rewrite(decl, &["__stdcall".to_string()]).unwrap().text
@@ -304,8 +305,157 @@ fn declared_names_are_not_type_words() {
         type_words("struct S {DWORD Version;BYTE Reserved[3];unsigned int f : 3;}"),
         "DWORD BYTE"
     );
-    assert_eq!(type_words("int f(HANDLE Event, size_t)"), "f HANDLE size_t");
+    assert_eq!(type_words("int f(HANDLE Event, size_t)"), "HANDLE size_t");
     assert_eq!(type_words("struct S1 {int a;struct T *t;}"), "struct T");
+}
+
+/// The name a function or function type declares is never looked up as a
+/// library type (`RPC_CLIENT_ALLOC` is one, and the declaration would then
+/// redefine it), while the return type of a function pointer still is.
+#[test]
+fn a_declared_function_name_is_not_a_type_word() {
+    assert_eq!(
+        type_words("typedef void *__stdcall RPC_CLIENT_ALLOC(size_t Size)"),
+        "size_t"
+    );
+    assert_eq!(
+        type_words("typedef HRESULT (__stdcall *PFN)(LPVOID p)"),
+        "HRESULT LPVOID"
+    );
+    assert_eq!(
+        type_words("union U {UINT64 a;struct X__Y;}"),
+        "UINT64 struct X__Y"
+    );
+    assert_eq!(type_words("enum E:int{A=1}"), "");
+}
+
+#[test]
+fn objc_method_names_fold_and_name_their_class() {
+    let ida = rewrite(
+        "NSUInteger __cdecl -[NSFetchRequest fetchOffset](NSFetchRequest *self, SEL)",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        ida.text,
+        "NSUInteger __NSFetchRequest_fetchOffset_(NSFetchRequest *self, SEL)"
+    );
+    assert!(ida.classes.contains(&"NSFetchRequest".to_string()));
+    assert_eq!(
+        read("CISampler *+[CISampler(Ext) samplerWithImage:options:](id, SEL, CIImage *im)"),
+        "CISampler *__CISampler_Ext__samplerWithImage_options__(id, SEL, CIImage *im)"
+    );
+}
+
+#[test]
+fn template_names_fold_as_the_til_converter_spells_them() {
+    assert_eq!(
+        read(
+            "std::__1::vector<wchar_t>::const_iterator f(const std::pair<unsigned long, const wchar_t *> *p)"
+        ),
+        "std____1__vector_wchar_t___const_iterator f(const std__pair_unsignedlong_constwchar_t__ *p)"
+    );
+}
+
+/// IDA's `unsigned__int8` enum base is two words, and a negative enumerator of
+/// a signed base, written as its unsigned bits, is read as the negative it is.
+#[test]
+fn an_enum_base_and_its_negative_values_are_read() {
+    assert_eq!(
+        read("enum E : unsigned__int8 {A = 0x0,B = 0xFF}"),
+        "enum E:unsigned char{A=0x0, B=0xFF}"
+    );
+    assert_eq!(
+        read("enum E : __int32 {A = 0xFFFFEB88,B = 0x7}"),
+        "enum E:int{A=-5240, B=0x7}"
+    );
+    assert_eq!(
+        read("enum E : __int8 {A = 0xFF}"),
+        "enum E:signed char{A=-1}"
+    );
+    assert_eq!(read("enum __dec E {A = 8}"), "enum E{A=8}");
+}
+
+#[test]
+fn unnamed_bit_fields_are_named() {
+    assert_eq!(
+        read(
+            "struct fp {unsigned __int16 invalid : 1;unsigned __int16 : 2;UINT32 : 3;UINT32 x : 1;}"
+        ),
+        "struct fp{unsigned short invalid:1;unsigned short pad1:2;UINT32 pad2:3;UINT32 x:1;}"
+    );
+    assert_eq!(
+        read("struct S {enum E : __int8 {A = 1} e;}"),
+        "struct S{enum E:signed char{A=1}e;}"
+    );
+}
+
+#[test]
+fn unsized_arrays_and_empty_records_are_read() {
+    assert_eq!(
+        read("int __cdecl Tcl_CmdProc(int, const char *[], char *argv[])"),
+        "int Tcl_CmdProc(int, const char **, char **argv)"
+    );
+    assert_eq!(read("struct F {int n;char name[];}"), "struct F{int n;}");
+    assert_eq!(
+        read("struct std::output_iterator_tag {}"),
+        "struct std__output_iterator_tag"
+    );
+    assert_eq!(read("typedef int X[]"), "typedef int X[]");
+}
+
+/// A packed record is laid out member after member at one-byte alignment;
+/// one with a bit-field is refused rather than read padded.
+#[test]
+fn a_packed_record_is_defined_at_its_packed_layout() {
+    let types = crate::typelib::tests::factory();
+    let org = crate::grammar::DataOrg {
+        addr_size: 8,
+        word_size: 1,
+    };
+    let ida = rewrite(
+        "struct __attribute__((packed)) P {char a;long long b;short c;}",
+        &[],
+    )
+    .unwrap();
+    assert!(ida.packed);
+    assert_eq!(define_packed(&types, org, &ida.text).unwrap(), "struct P");
+    let p = types.find_by_name("P").unwrap().unwrap();
+    assert_eq!((p.get_size(), p.get_alignment()), (11, 1));
+    let DatatypeKind::Struct { field, .. } = &p.kind else {
+        panic!("{p:?}")
+    };
+    let offsets: Vec<(int4, &str)> = field.iter().map(|f| (f.offset, f.name.as_str())).collect();
+    assert_eq!(offsets, [(0, "a"), (1, "b"), (9, "c")]);
+    let ida = rewrite("struct __attribute__((packed)) B {int a : 3;}", &[]).unwrap();
+    assert!(define_packed(&types, org, &ida.text).is_err());
+    assert!(
+        !rewrite("struct S {struct __attribute__((packed)) {int a;} x;}", &[])
+            .unwrap()
+            .packed
+    );
+}
+
+/// IDA writes an anonymous member of a named record type as `struct Tag;`
+/// inside the body; it becomes a member named `anon<n>`.
+#[test]
+fn an_anonymous_member_of_a_named_record_is_named() {
+    let decl = read("union U {UINT64 LastFpRdp;struct WHV::$::$733D::$AD3B;}");
+    assert_eq!(
+        decl,
+        "union U{UINT64 LastFpRdp;struct WHV______733D___AD3B;}"
+    );
+    let (outer, defs) = hoist(&decl, &|_| false);
+    assert!(defs.is_empty(), "{defs:?}");
+    assert_eq!(
+        outer,
+        "union U{UINT64 LastFpRdp;struct WHV______733D___AD3B anon1;}"
+    );
+    let decl = read("union U {uint8_t reserved[64];$C3CF;}");
+    assert_eq!(
+        hoist(&decl, &|_| false).0,
+        "union U{uint8_t reserved[64];_C3CF anon1;}"
+    );
 }
 
 #[test]
@@ -368,6 +518,6 @@ fn an_unclosed_body_is_left_for_the_grammar() {
 
 #[test]
 fn a_qualified_unnamed_parameter_keeps_its_type() {
-    assert_eq!(type_words("int f(const u64)"), "f u64");
-    assert_eq!(type_words("int f(const u64 x, struct T)"), "f u64 struct T");
+    assert_eq!(type_words("int f(const u64)"), "u64");
+    assert_eq!(type_words("int f(const u64 x, struct T)"), "u64 struct T");
 }

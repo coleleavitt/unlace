@@ -7,34 +7,66 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_descriptor_pointer() {
     check("i686-w64-windows-gnu", true, "index");
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_descriptor_pointer() {
     check("x86_64-w64-windows-gnu", true, "index");
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_masked_index_pointer() {
     check("i686-w64-windows-gnu", true, "((index>>2)&0xf)");
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_masked_index_pointer() {
     check("x86_64-w64-windows-gnu", true, "((index>>2)&0xf)");
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_integer_control() {
     check("i686-w64-windows-gnu", false, "index");
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_integer_control() {
     check("x86_64-w64-windows-gnu", false, "index");
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_heap_offset_control() {
     check_heap("i686-w64-windows-gnu");
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_heap_offset_control() {
     check_heap("x86_64-w64-windows-gnu");
 }

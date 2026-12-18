@@ -6,6 +6,10 @@ use object::Object;
 use std::process::Command;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn overlapping_stack_retypes_are_rejected_in_either_order() {
     if process::optional_output(Command::new("clang").arg("--version")).is_none() {
         return;

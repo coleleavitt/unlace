@@ -4,6 +4,10 @@ use common::process;
 use std::process::Command;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn repeated_bounds_checks_keep_signed_comparisons_and_live_registers() {
     let assembler = "clang";
     if process::optional_output(Command::new(assembler).arg("--version")).is_none() {

@@ -144,6 +144,10 @@ function mmx_after_free
 "#;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn freed_x87_results_are_not_inferred_after_merges_or_loops() {
     let toolchains = [
         (

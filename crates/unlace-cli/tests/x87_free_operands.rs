@@ -5,6 +5,10 @@ use common::process;
 use std::process::Command;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn ffree_preserves_each_register_identity_without_numeric_inputs() {
     if process::optional_output(Command::new("clang").arg("--version")).is_none() {
         return;

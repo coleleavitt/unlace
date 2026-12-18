@@ -63,6 +63,10 @@ fn decompile_sample(binary: &Path, directive: &str, strict: bool) -> std::proces
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn rejected_callee_contract_is_reported_and_strict_run_fails() {
     let Some(binary) = fixture() else { return };
     for strict in [false, true] {
@@ -81,6 +85,10 @@ fn rejected_callee_contract_is_reported_and_strict_run_fails() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn rejected_local_directive_is_reported_and_strict_run_fails() {
     let Some(binary) = fixture() else { return };
     for strict in [false, true] {
@@ -95,6 +103,10 @@ fn rejected_local_directive_is_reported_and_strict_run_fails() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn applied_contracts_keep_strict_run_successful() {
     let Some(binary) = fixture() else { return };
     let output = decompile_sample(

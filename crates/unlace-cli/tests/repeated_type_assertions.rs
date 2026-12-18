@@ -21,6 +21,10 @@ fn decompile(surface: &[&str], typedefs: &[&str]) -> (String, i32) {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "decompiles a Windows PE fixture against the Windows type library; run with --features windows-tests"
+)]
 fn a_library_record_restated_with_its_layout_is_accepted() {
     for surface in SURFACES {
         let (err, code) = decompile(
@@ -36,6 +40,10 @@ fn a_library_record_restated_with_its_layout_is_accepted() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "decompiles a Windows PE fixture against the Windows type library; run with --features windows-tests"
+)]
 fn a_library_record_restated_with_another_layout_says_what_differs() {
     for surface in SURFACES {
         let (err, code) = decompile(

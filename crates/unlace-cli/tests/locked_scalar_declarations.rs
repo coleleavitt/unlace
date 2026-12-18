@@ -7,27 +7,51 @@ use std::process::Command;
 use unlace_decomp::printc::ArchPrintExt;
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_locked_float_survives_unknown_storage_member() {
     check_target("i686-w64-windows-gnu", true, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_locked_float_survives_unknown_storage_member() {
     check_target("x86_64-w64-windows-gnu", true, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_locked_float_control() {
     check_target("i686-w64-windows-gnu", false, false);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_locked_float_control() {
     check_target("x86_64-w64-windows-gnu", false, false);
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe32_detached_binding_keeps_locked_float() {
     check_target("i686-w64-windows-gnu", true, true);
 }
 #[test]
+#[cfg_attr(
+    not(feature = "windows-tests"),
+    ignore = "links a Windows PE sample; run with --features windows-tests"
+)]
 fn pe64_detached_binding_keeps_locked_float() {
     check_target("x86_64-w64-windows-gnu", true, true);
 }

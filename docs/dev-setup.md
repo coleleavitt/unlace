@@ -169,6 +169,11 @@ cargo clippy -p unlace-cli -p unlace-base -p unlace-num --no-deps -- -D warnings
 cargo nextest run --workspace --exclude unlace-wasm --profile ci   # the workspace suite
 ```
 
+The `unlace-cli` integration tests that link a Windows PE sample (`clang
+--target=*-w64-windows-gnu`, which needs a linker with the `i386pe`/`i386pep` emulations,
+such as lld) or decompile one against the Windows type library are ignored by default; add
+`--features unlace-cli/windows-tests` to the suite command to run them.
+
 For a change to what unlace prints, two more gates judge the output (both also run in CI):
 the semantic compile-and-run rows (`tools/semantic/README.md`) and the oracle
 (`docs/oracle.md`: `python3 -m scripts.oracle diff <base> <head>` over the quality corpus).

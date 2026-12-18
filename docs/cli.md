@@ -2042,6 +2042,7 @@ unlace project analyze ./a.out --refresh                 # redo it, ignoring wha
 unlace project export ./a.out.unlace --c -o out.c        # the stored C, one file
 unlace project export ./a.out.unlace --c --function main # one stored function
 unlace project query ./a.out.unlace 'select name, address from decompiled'
+unlace project query ./a.out.unlace --analysis 'select name from functions'  # idb-rs tables
 unlace functions ./a.out --summary --json                # where do I start?  (~1 KB)
 unlace project analyze ./a.out --json                    # every CODE-backed function, stored too
 unlace project analyze ./a.out --functions main,parse --json
@@ -6042,6 +6043,8 @@ unlace project set ./a.out.unlace @overrides.unlace # an --assert @file, one dir
 unlace decompile ./a.out main --project ./a.out.unlace
 unlace project list ./a.out.unlace                # the directives decompile applies
 unlace project query ./a.out.unlace "SELECT printf('0x%x', address), name FROM functions" --json
+unlace project analyze ./a.out                    # also stores the analysis tables (below)
+unlace project query ./a.out.unlace --analysis "SELECT printf('0x%x', start), name FROM functions"
 unlace project unset ./a.out.unlace 'name main::v2'
 unlace project export ./a.out.unlace -o a.out.project.json   # canonical JSON, for git
 unlace project import ./a.out.unlace a.out.project.json [--replace]
@@ -6055,7 +6058,7 @@ unlace project import ./a.out.unlace a.out.project.json [--replace]
 | `unset FILE <directive>...` | remove what a directive sets (its value may be left off) | `{project, removed}` |
 | `get FILE <table> <key>` | one row: an address for `functions`/`data`/`patches`/`bookmarks`, `<kind> <target>` for `assertions`, the stored text otherwise | `{columns:[name], rows:[{column:value}]}` |
 | `list FILE [<table>]` | no table: every override as the directive it applies; a table: its rows | `{project, binary, directives:[directive]}`, or `{columns, rows}` |
-| `query FILE <SQL>` | any read-only SQL: a statement that could write is refused before it runs | `{columns, rows}` |
+| `query FILE <SQL> [--analysis]` | any read-only SQL: a statement that could write is refused before it runs; `--analysis` makes `functions` and `comments` the analysis tables (below) | `{columns, rows}` |
 | `export FILE [-o OUT]` | canonical JSON: sorted, hex addresses | the export itself: `{format:"unlace-project", schema_version, binary, functions, prototypes, locals, types, data, comments, callsites, patches, bookmarks, assertions}` |
 | `import FILE <JSON> [--replace]` | write an export back; refuses another binary's | `{project, imported, replaced}` |
 
@@ -6064,6 +6067,59 @@ unlace project import ./a.out.unlace a.out.project.json [--replace]
 `--json`, rows print tab-separated under a header line. `bookmark <addr> <title>` is the one
 project-only directive: it is stored and listed, never sent to the engine. Writers can run at the same
 time: each command is one transaction, and the later of two writes to the same key wins.
+
+### The analysis tables
+
+`unlace project analyze` also stores unlace's own analysis of the binary in the tables and columns
+`unlace idb export-sqlite` writes for an IDA database (idb-rs's schema, below), so a query written
+for an IDA export runs on unlace's analysis without loading the binary again. The rows come from
+the program the run already loaded and from the code paths of the commands that print the same
+facts:
+
+| table | rows |
+|---|---|
+| `meta(key, value)` | `input_file`, `input_file_size`, `input_file_sha256`, `processor` (the SLEIGH language), `format`, `entry_point`, `producer`, and the run: `unlace_build`, `analysis_options`, `analyzed_at` |
+| `segments(start, end, name, class, perm, bitness, type, ...)` | the loader's allocated sections (its segments when it has none); `class` is `CODE`/`DATA`/`CONST`/`BSS`, `perm` comes from the loader's code and read-only flags |
+| `functions(start, end, name, dummy_name, ...)` | what `unlace functions` lists, at the addresses it prints; `end` is the inventory extent; `dummy_name = 1` for a generated `sub_` name |
+| `names(ea, name, aflags, is_public, is_weak)` | functions with a non-generated name (`is_public`/`is_weak` from the symbol binding), then data symbols |
+| `imports(module, ea, name, ordinal)` | the image's imports; `ea` is the function entry that stands for the import (PLT stub, IAT slot), `module` is NULL on ELF |
+| `exports(ea, name, forwarded, prototype)` | the image's exports, plus the entry point |
+| `strings(ea, len, width, layout, text, encoding, section)` | what `unlace strings` lists (`encoding = 'ascii'`) and what `--encoding utf16` adds; `layout` is `TerminatedChar`, NULL for a run ended by another byte |
+| `xrefs(frm, "to", type, type_name, is_code, user, kind)` | every edge of the reference walk `unlace xrefs` answers from, and its data-held `pointer` rows; `type`/`type_name` are IDA's (`17 call_near`, `19 jump_near`, `1 offset`, `3 read`, `2 write`), `kind` is `unlace xrefs --kind`'s word |
+| `pseudocode(ea, name, text)` | a view: the latest stored run's C |
+| `function_chunks`, `comments`, `heads` | present and empty: unlace records no tail chunks, writes no comments and keeps no per-item map |
+
+The IDA-only columns (`flags`, `frame`, `aflags`, `ordinal`, `forwarded`, ...) are NULL, and the
+IDA-only tables (`netnodes`, `segment_strings`, `function_regvars`, the `til_*` tables) are absent.
+The project's own `functions` and `comments` tables hold directives, so the analysis ones are
+stored as `analysis_functions` and `analysis_comments`; with `--analysis`, `project query` shows
+them as `functions` and `comments` (the directive tables stay reachable as `main.functions` and
+`main.comments`). A query without `--analysis` that names an idb-rs column of `functions` says so.
+`unlace project schema` describes every column.
+
+Collecting and writing them costs 0.43 s of an 80 s whole-binary run on `/usr/bin/ls`, and
+42.6 s (the reference walk) and 29.6 MB on a 15 MB executable with 400,000 references
+(`docs/project.md`). A rerun under the same options by the same build keeps them; `--refresh`
+writes them again, and `project analyze --no-tables` leaves them out. A whole-binary edge list is not `unlace xrefs --from`'s
+answer: `--from` leaves out branches inside the function's own body.
+
+```bash
+F=./a.out.unlace
+unlace project query $F --analysis "select printf('0x%x', start), name from functions where dummy_name = 0"
+# who calls a function: unlace xrefs --to authenticate
+unlace project query $F --analysis "select printf('0x%x', x.frm), x.kind from xrefs x
+  join functions f on f.start = x.\"to\" where f.name = 'authenticate'"
+# what main references: unlace xrefs --from main
+unlace project query $F --analysis "select printf('0x%x', x.\"to\"), x.kind from xrefs x
+  join functions f on x.frm >= f.start and x.frm < f.end where f.name = 'main'
+  and not (x.kind = 'jump' and x.\"to\" >= f.start and x.\"to\" < f.end)"
+# which functions use a string
+unlace project query $F --analysis "select s.text, f.name from strings s join xrefs x
+  on x.\"to\" >= s.ea and x.\"to\" < s.ea + s.len join functions f
+  on x.frm >= f.start and x.frm < f.end where s.text like '%password%'"
+unlace project query $F "select module, name, printf('0x%x', ea) from imports order by name"
+unlace project query $F "select name, text from pseudocode where text like '%strcmp%'"
+```
 
 ## `unlace idb` — IDA databases (`.idb`, `.i64`)
 
@@ -6120,7 +6176,9 @@ later (newer than unlace_til reads) contributes no types. IDA's no-return flags 
 
 `unlace idb export-sqlite target.i64 target.sqlite` writes the database in the schema of idb-rs's
 `idb-tools export-sqlite` (same table and column names), so a query written for one runs on the
-other's output. It refuses to replace an existing file unless `--force`, and refuses an output
+other's output. `unlace project analyze` writes unlace's own analysis in the same tables, and
+`unlace project query FILE --analysis` runs such a query on it (`unlace project`, "The analysis
+tables"). It refuses to replace an existing file unless `--force`, and refuses an output
 that is the input. The file is built under a temporary name beside the output and moved over it
 only when complete, so a failed export leaves the old file. The rows come from
 `unlace_idb::Records` (`crates/unlace-idb/src/records.rs`); the writer is

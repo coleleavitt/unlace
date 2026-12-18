@@ -14,6 +14,10 @@
 //! An opcode is spelled as `unlace raw-pcode` prints it (`INT_ADD`,
 //! `SUBPIECE`, `INT2FLOAT`); which ones a rule may use, and what their sizes
 //! must be, is [`super::sizes`]'s business.
+//!
+//! A `[[pattern]]` table ([`parse_dag`]) also has `OFFSET(expr, NUMBER)`, a
+//! pointer that is `expr` plus a constant number of bytes, and its `call`
+//! statements are `NAME(expr, ...)` ([`parse_call`]).
 
 use std::ops::Range;
 
@@ -53,6 +57,8 @@ pub(super) enum Kind {
     Const(Number),
     /// A constant `c` with `c & mask == value`.
     Masked { value: u64, mask: u64 },
+    /// A pointer that is the base plus this many bytes (`[[pattern]]` only).
+    Offset(Box<Expr>, Number),
 }
 
 /// One node of an expression, with the size it was given and where it is in
@@ -77,26 +83,77 @@ const MAX_NODES: usize = 256;
 
 /// Parse one whole expression.
 pub(super) fn parse(text: &str) -> Result<Expr, SyntaxError> {
-    let mut parser = Parser {
-        text,
-        at: 0,
-        nodes: 0,
-    };
-    let expr = parser.expr()?;
-    parser.blanks();
-    match parser.peek() {
-        None => Ok(expr),
-        Some(c) => Err(parser.error(format!("unexpected `{c}` after the expression"))),
-    }
+    Parser::new(text, false).whole(Parser::expr)
+}
+
+/// Parse one whole expression of a `[[pattern]]`, where `OFFSET` is known.
+pub(super) fn parse_dag(text: &str) -> Result<Expr, SyntaxError> {
+    Parser::new(text, true).whole(Parser::expr)
+}
+
+/// Parse a helper call, `NAME(expr, ...)` or `NAME()`: the name and the
+/// arguments.
+pub(super) fn parse_call(text: &str) -> Result<(String, Vec<Expr>), SyntaxError> {
+    Parser::new(text, true).whole(Parser::call)
 }
 
 struct Parser<'a> {
     text: &'a str,
     at: usize,
     nodes: usize,
+    dag: bool,
 }
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
+    fn new(text: &'a str, dag: bool) -> Self {
+        Parser {
+            text,
+            at: 0,
+            nodes: 0,
+            dag,
+        }
+    }
+
+    fn whole<T>(
+        mut self,
+        item: impl FnOnce(&mut Self) -> Result<T, SyntaxError>,
+    ) -> Result<T, SyntaxError> {
+        let parsed = item(&mut self)?;
+        self.blanks();
+        match self.peek() {
+            None => Ok(parsed),
+            Some(c) => Err(self.error(format!("unexpected `{c}` after the expression"))),
+        }
+    }
+
+    fn call(&mut self) -> Result<(String, Vec<Expr>), SyntaxError> {
+        self.blanks();
+        let start = self.at;
+        let name = self
+            .run(|c| c.is_ascii_alphanumeric() || c == '_')
+            .to_string();
+        if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+            self.at = start;
+            return Err(self.error("a call starts with the helper's name".to_string()));
+        }
+        if !self.eat('(') {
+            return Err(self.error(format!("expected `(` after {name}")));
+        }
+        let mut args = Vec::new();
+        if self.eat(')') {
+            return Ok((name, args));
+        }
+        loop {
+            args.push(self.expr()?);
+            if self.eat(')') {
+                return Ok((name, args));
+            }
+            if !self.eat(',') {
+                return Err(self.error(format!("expected `,` or `)` in the arguments of {name}")));
+            }
+        }
+    }
+
     fn error(&self, message: String) -> SyntaxError {
         SyntaxError {
             at: self.at,
@@ -179,6 +236,18 @@ impl Parser<'_> {
                 Some(_) => format!("opcode {name} needs its inputs in parentheses"),
                 None => format!("`{name}` is not a capture: a capture name is lower case"),
             }));
+        }
+        if self.dag && name == "OFFSET" {
+            let base = self.expr()?;
+            if !self.eat(',') {
+                return Err(self.error("OFFSET takes a pointer and a number of bytes".to_string()));
+            }
+            self.blanks();
+            let bytes = self.number()?;
+            if !self.eat(')') {
+                return Err(self.error("expected `)` after the bytes of OFFSET".to_string()));
+            }
+            return Ok(Kind::Offset(Box::new(base), bytes));
         }
         let Some(code) = get_opcode(&name) else {
             self.at = start;

@@ -1256,6 +1256,11 @@ pub fn universal_sched_hooked(
             "analysis",
             crate::stackprobeloop::RuleStackProbeLoop::new("analysis")
         ),
+        rrow!(
+            "listidioms",
+            "analysis",
+            crate::rewritefile::packs::RuleListIdioms::new("analysis")
+        ),
     ];
     oppool1_rules.extend(extra_pool_rules);
 

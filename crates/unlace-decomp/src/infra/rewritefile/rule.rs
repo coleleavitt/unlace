@@ -11,23 +11,38 @@
 use std::fmt;
 use std::rc::Rc;
 
-use unlace_base::types::int4;
+use unlace_base::types::{int4, uint4};
 use unlace_num::opcodes::OpCode;
 
+use super::dag::DagProgram;
+use super::dagrule::DagMatcher;
 use super::sizes::{Build, BuildNode, Match, MatchNode, Program, Shape, Size, float_operands};
 use crate::action::{ActionGroupList, Rule};
 use crate::context::{OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 use crate::ruleaction_1::RuleEarlyRemoval;
 
-/// One rule of a rewrite rule file.
+/// One rule of a rewrite rule file: a `[[rule]]` or a `[[pattern]]`.
 #[derive(Clone)]
 pub struct RewriteRule {
     name: String,
     group: String,
-    program: Rc<Program>,
-    /// Whether the pattern reads further than one op from the op it fires on.
-    far: bool,
+    body: Body,
+}
+
+#[derive(Clone)]
+enum Body {
+    Tree {
+        program: Rc<Program>,
+        /// Whether the pattern reads further than one op from the op it
+        /// fires on.
+        far: bool,
+    },
+    Dag {
+        program: Rc<DagProgram>,
+        /// The id of each helper the replacement calls, once registered.
+        helpers: Rc<Vec<(String, uint4)>>,
+    },
 }
 
 impl fmt::Debug for RewriteRule {
@@ -39,13 +54,70 @@ impl fmt::Debug for RewriteRule {
     }
 }
 
+/// The built-in user-op a helper name stands for, when one does.
+fn builtin_helper(name: &str) -> Option<uint4> {
+    use crate::userop::{BUILTIN_MEMCPY, BUILTIN_MEMSET, BUILTIN_STRLEN};
+    match name {
+        "memcpy" => Some(BUILTIN_MEMCPY),
+        "memset" => Some(BUILTIN_MEMSET),
+        "strlen" => Some(BUILTIN_STRLEN),
+        _ => None,
+    }
+}
+
 impl RewriteRule {
     pub(super) fn new(name: String, group: String, program: Program) -> Self {
         Self {
             name,
             group,
-            far: depth(&program.pattern) > 2,
-            program: Rc::new(program),
+            body: Body::Tree {
+                far: depth(&program.pattern) > 2,
+                program: Rc::new(program),
+            },
+        }
+    }
+
+    pub(super) fn pattern(name: String, group: String, program: DagProgram) -> Self {
+        Self {
+            name,
+            group,
+            body: Body::Dag {
+                program: Rc::new(program),
+                helpers: Rc::new(Vec::new()),
+            },
+        }
+    }
+
+    /// Give every helper the replacement calls a user-op id in `userops`:
+    /// `memcpy`, `memset` and `strlen` are the typed built-ins, any other
+    /// name an unspecialized user-op of that name.
+    pub fn bind_helpers(&mut self, userops: &mut crate::userop::UserOpManage) {
+        if let Body::Dag { program, helpers } = &mut self.body {
+            let ids = program
+                .helpers()
+                .into_iter()
+                .map(|name| {
+                    let id = builtin_helper(&name).unwrap_or_else(|| userops.pattern_helper(&name));
+                    (name, id)
+                })
+                .collect();
+            *helpers = Rc::new(ids);
+        }
+    }
+
+    /// Give the helpers fixed ids, which the architecture registers itself.
+    pub(crate) fn bind_helper_ids(&mut self, ids: &[(uint4, &str)]) {
+        if let Body::Dag { program, helpers } = &mut self.body {
+            let bound = program
+                .helpers()
+                .into_iter()
+                .filter_map(|name| {
+                    let id = builtin_helper(&name)
+                        .or_else(|| ids.iter().find(|(_, n)| *n == name).map(|&(id, _)| id))?;
+                    Some((name, id))
+                })
+                .collect();
+            *helpers = Rc::new(bound);
         }
     }
 
@@ -184,8 +256,7 @@ struct Sized<'a> {
 
 impl RewriteRule {
     /// Match the pattern at `op`.
-    fn find(&self, op: OpId, data: &Funcdata) -> Option<Found> {
-        let program = &*self.program;
+    fn find(&self, program: &Program, op: OpId, data: &Funcdata) -> Option<Found> {
         let out = data.obank().get(op)?.get_out()?;
         let mut found = Found {
             nodes: vec![out; program.replacement.node],
@@ -197,8 +268,14 @@ impl RewriteRule {
     /// Give every node of the replacement its size for this match. `None`
     /// when a size the file left open does not fit its op, or when a capture
     /// cannot be read in a new place.
-    fn sized<'a>(&self, node: &'a BuildNode, found: &Found, data: &Funcdata) -> Option<Sized<'a>> {
-        let size = found.size(&self.program, node.node, data)?;
+    fn sized<'a>(
+        &self,
+        program: &Program,
+        node: &'a BuildNode,
+        found: &Found,
+        data: &Funcdata,
+    ) -> Option<Sized<'a>> {
+        let size = found.size(program, node.node, data)?;
         let inputs = match &node.kind {
             Build::Capture { slot } => {
                 // Outside SSA form the storage can be written between the
@@ -220,7 +297,7 @@ impl RewriteRule {
             } => {
                 let inputs = inputs
                     .iter()
-                    .map(|input| self.sized(input, found, data))
+                    .map(|input| self.sized(program, input, found, data))
                     .collect::<Option<Vec<_>>>()?;
                 let fits = match shape {
                     Shape::Extend => inputs[0].size < size,
@@ -248,13 +325,7 @@ impl RewriteRule {
     }
 
     /// The Varnode for one replacement node, built in front of `root`.
-    fn build(
-        &self,
-        sized: &Sized<'_>,
-        root: OpId,
-        found: &Found,
-        data: &mut Funcdata,
-    ) -> VarnodeId {
+    fn build(sized: &Sized<'_>, root: OpId, found: &Found, data: &mut Funcdata) -> VarnodeId {
         match &sized.node.kind {
             Build::Capture { slot } => {
                 let held = found.captures[*slot].expect("a capture the pattern bound");
@@ -280,7 +351,7 @@ impl RewriteRule {
                 let inputs: Vec<VarnodeId> = sized
                     .inputs
                     .iter()
-                    .map(|input| self.build(input, root, found, data))
+                    .map(|input| Self::build(input, root, found, data))
                     .collect();
                 let address = data
                     .obank()
@@ -306,9 +377,12 @@ impl RewriteRule {
 
 impl Rule for RewriteRule {
     fn get_op_list(&self) -> Vec<OpCode> {
-        match &self.program.pattern.kind {
-            Match::Op { code, .. } => vec![*code],
-            _ => Vec::new(),
+        match &self.body {
+            Body::Tree { program, .. } => match &program.pattern.kind {
+                Match::Op { code, .. } => vec![*code],
+                _ => Vec::new(),
+            },
+            Body::Dag { program, .. } => program.lines.last().map(|l| l.code).into_iter().collect(),
         }
     }
 
@@ -321,14 +395,37 @@ impl Rule for RewriteRule {
     /// A pattern with an op two levels below its root reads the inputs of that
     /// op, which a partial sweep does not offer the root for.
     fn walks_far(&self) -> bool {
-        self.far
+        match &self.body {
+            Body::Tree { far, .. } => *far,
+            Body::Dag { .. } => true,
+        }
     }
 
     fn apply_op(&mut self, op: OpId, data: &mut Funcdata) -> int4 {
-        let Some(found) = self.find(op, data) else {
+        let program = match &self.body {
+            Body::Tree { program, .. } => Rc::clone(program),
+            Body::Dag { program, helpers } => {
+                if helpers.len() != program.helpers().len() {
+                    return 0;
+                }
+                let matcher = DagMatcher {
+                    program,
+                    helpers,
+                    steps: std::cell::Cell::new(0),
+                };
+                return matcher.apply(op, data);
+            }
+        };
+        self.apply_tree(&program, op, data)
+    }
+}
+
+impl RewriteRule {
+    fn apply_tree(&self, program: &Program, op: OpId, data: &mut Funcdata) -> int4 {
+        let Some(found) = self.find(program, op, data) else {
             return 0;
         };
-        let Some(sized) = self.sized(&self.program.replacement, &found, data) else {
+        let Some(sized) = self.sized(program, &program.replacement, &found, data) else {
             return 0;
         };
         let (code, inputs) = match &sized.node.kind {
@@ -337,18 +434,18 @@ impl Rule for RewriteRule {
                 sized
                     .inputs
                     .iter()
-                    .map(|input| self.build(input, op, &found, data))
+                    .map(|input| Self::build(input, op, &found, data))
                     .collect(),
             ),
             Build::Capture { .. } | Build::Const(_) => (
                 OpCode::CPUI_COPY,
-                vec![self.build(&sized, op, &found, data)],
+                vec![Self::build(&sized, op, &found, data)],
             ),
         };
         data.op_set_opcode_code(op, code);
         data.op_set_all_input(op, &inputs)
             .expect("the op takes its new inputs");
-        if let Match::Op { inputs, .. } = &self.program.pattern.kind {
+        if let Match::Op { inputs, .. } = &program.pattern.kind {
             for input in inputs {
                 sweep(input, &found, data);
             }

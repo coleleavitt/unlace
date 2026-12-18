@@ -272,6 +272,8 @@ mod caller_stack_cli;
 mod castnarrow_round_trip;
 #[path = "copyrun_round_trip.rs"]
 mod copyrun_round_trip;
+#[path = "listidioms_patterns.rs"]
+mod listidioms_patterns;
 #[path = "repstring_round_trip.rs"]
 mod repstring_round_trip;
 #[path = "strlenscan_round_trip.rs"]

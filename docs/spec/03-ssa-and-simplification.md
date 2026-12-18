@@ -1845,6 +1845,49 @@ the named group, and belonging to that group. `docs/cli.md` ("`--rules FILE`")
 is the user's description of the file; there is no option, and without a file
 the pools are the ones above (`tests/stages/rewriterules.toml`).
 
+**Patterns over several ops.** (unlace) A `[[pattern]]` table of the same file
+is a rewrite over several ops joined by their data flow, the counterpart of
+Hex-Rays' microcode pattern engine (hexx64 `sub_4B5380` → `sub_4A9D50`, "pattern
+'%s' has been applied"), whose patterns are serialized microcode functions with
+named captures, compiled into the plugin and matched across instructions and
+blocks. `rewritefile/dag.rs (compile)` checks a table into a `DagProgram`: its
+`ops` (each `[x =] OPCODE(input, ...)`, inputs as in a rule plus `OFFSET(expr,
+N)`, a pointer `N` bytes past `expr`), `where` checks (`const`, `nonconst`,
+`distinct`, comparisons of constant captures), `blocks` (1 to 4) and `replace`
+statements (`call NAME(args)`, `x = call NAME(args)`, `x = expr`). It is the
+same `RewriteRule` (`rule.rs`), registered the same way; registration gives each
+helper a user-op id (`UserOpManage::pattern_helper`: `memcpy`, `memset` and
+`strlen` are the typed built-ins, other names unspecialized built-ins numbered
+from `BUILTIN_PATTERN_HELPER_FIRST`).
+
+The rule is offered every op of its last op's opcode
+(`rewritefile/dagrule.rs (DagMatcher)`). The search is depth-first with
+backtracking: an op whose output a bound capture holds is the op that writes it;
+any other op is tried at each op of its opcode in the run of blocks around the
+op offered, where each block of a run has the one before as its only
+predecessor and every other successor of that one ends the function without
+returning (`run_before`). `OFFSET` walks a pointer down through COPY, CAST,
+constant INT_ADD, PTRSUB and constant PTRADD; against a bound capture it compares
+the two pointers' roots and byte offsets (`pointer_root`). A search stops after
+20,000 goals. A full match is rewritten only under the plan of `DagMatcher::plan`:
+the checks hold; the ops lie in at most `blocks` blocks; no other op between the
+first and the last op found stores, calls, or joins memory (INDIRECT, except
+those hung on the stores found) or loads after the first store found; every
+STORE found is removed, any other op found only when the removed ops alone read
+it, and a kept LOAD precedes the first store found; and the captures an
+`x = ...` statement reads are written before the op it changes. Calls go after
+the last op found, as CALLOTHERs of the helper; the INDIRECTs on the removed
+stores, one chain per location as `copyrun` folds them, move to the first call,
+which must exist, in one block.
+
+Patterns ship as data too (`rewritefile/packs.rs`): `RuleListIdioms`, a rule of
+the `analysis` group of oppool1, runs `packs/listidioms.toml` when option
+`listidioms` is on (default off), spelling the calls the Windows way
+(`InitializeListHead`, `RemoveEntryList`, `InsertHeadList`, `InsertTailList`) on
+a Windows compiler spec or user-mode PE and the Linux way (`INIT_LIST_HEAD`,
+`__list_del_entry`, `list_add`, `list_add_tail`, entry first) elsewhere; the
+helpers have fixed ids (`userop::PATTERN_HELPERS`) the architecture registers.
+
 An expression (`rewritefile/pattern.rs (parse)`) is an op with its inputs
 (`INT_AND(x, 0xff)`), a capture (a lower-case name), a constant, or, in a
 pattern only, a masked constant `value/mask` that stands for every constant

@@ -237,6 +237,22 @@ pub const ATOMIC_BUILTINS: [(uint4, &[u8]); 7] = [
     (BUILTIN_ATOMIC_COMPARE_SWAP, b"__sync_val_compare_and_swap"),
 ];
 
+/// (unlace `listidioms`) The helpers the shipped list-idiom patterns call, as
+/// `(id, name)`: the Windows spelling, then the Linux one.
+pub const PATTERN_HELPERS: [(uint4, &str); 8] = [
+    (0x1000_4000, "InitializeListHead"),
+    (0x1000_4001, "RemoveEntryList"),
+    (0x1000_4002, "InsertHeadList"),
+    (0x1000_4003, "InsertTailList"),
+    (0x1000_4010, "INIT_LIST_HEAD"),
+    (0x1000_4011, "__list_del_entry"),
+    (0x1000_4012, "list_add"),
+    (0x1000_4013, "list_add_tail"),
+];
+/// (unlace) The first id a helper a rule file names gets: the helpers of a
+/// `[[pattern]]` replacement that are not built-in are numbered from here.
+pub const BUILTIN_PATTERN_HELPER_FIRST: uint4 = 0x1000_4100;
+
 /// (unlace) The MSVC intrinsic spelling of the atomic builtins (option `atomics
 /// msvc`): id, the `__sync` builtin it stands for, the location width and the
 /// name. `_InterlockedCompareExchange` takes its new value before the expected
@@ -1641,6 +1657,30 @@ impl UserOpManage {
         self.builtinmap
             .entry(i)
             .or_insert_with(|| UserPcodeOp::new_unspecialized(name.as_bytes(), i as int4));
+    }
+
+    /// (unlace) The id of the built-in user-op named `name`, if one is
+    /// registered.
+    pub fn builtin_named(&self, name: &str) -> Option<uint4> {
+        self.builtinmap
+            .iter()
+            .find(|(_, op)| op.get_name() == name.as_bytes())
+            .map(|(&id, _)| id)
+    }
+
+    /// (unlace) The id of the helper `name` a rewrite pattern calls: the
+    /// built-in already named so, or a new unspecialized one numbered from
+    /// [`BUILTIN_PATTERN_HELPER_FIRST`].
+    pub fn pattern_helper(&mut self, name: &str) -> uint4 {
+        if let Some(id) = self.builtin_named(name) {
+            return id;
+        }
+        let mut id = BUILTIN_PATTERN_HELPER_FIRST;
+        while self.builtinmap.contains_key(&id) {
+            id += 1;
+        }
+        self.register_named_builtin(id, name);
+        id
     }
 
     /// \brief Insert a new UserPcodeOp description object in the map(s)

@@ -1,0 +1,154 @@
+# unlace value ranges (`valrange.rs`) and their consumers `rangebranch`,
+# `rangemask`, `rangeloop` and `rangeswitch`, all default off.
+#
+# Stage / sub-stage: P3 "simplification-quiescence" (the two rules and the
+# engine) and the fullloop switch normalization (`rangeswitch`).
+#
+# The bytes are this C, built by clang 22.1 at -O0 -fno-pie -no-pie
+# -nostartfiles -fcf-protection=none (x86-64 SysV):
+#
+#   __attribute__((noinline)) int sink(int x) { return x * 7 + 3; }
+#   int sumcheck(unsigned x) {              /* z is in [1, 8]: z > 8 is false */
+#     unsigned y = x & 7; unsigned z = y + 1;
+#     if (z > 8) return sink(1);
+#     return sink(2) + x;
+#   }
+#   int bounded(unsigned i, unsigned x) {   /* i < (x & 0xff) bounds i by 254 */
+#     unsigned n = x & 0xff;
+#     if (i < n) { if (i > 300) return sink(1); return sink(2); }
+#     return 0;
+#   }
+#   int loopexit(int *a) {                  /* after the loop i is exactly 10 */
+#     int s = 0; unsigned i;
+#     for (i = 0; i < 10; i++) s += a[i];
+#     if (i == 10) return s;
+#     return sink(s);
+#   }
+#   int nextslot(int *a) {                  /* i + 1 is in [1, 10]: & 0xf is a no-op */
+#     int s = 0;
+#     for (unsigned i = 0; i < 10; i++) s += a[(i + 1) & 0xf];
+#     return s;
+#   }
+#   int picked(int flag) {                  /* k is 1 or 2: six of eight cases are dead */
+#     unsigned k = flag ? 1 : 2;
+#     switch (k) { case 0: return sink(10); ... case 7: return sink(17); }
+#     return -1;
+#   }
+#
+# Pass 1 runs the defaults (every test, mask and case is printed). Pass 2 turns
+# on `rangebranch`: the two decided tests go, and the switch, whose bounds
+# check it could decide, still recovers its labels. Pass 3 adds `rangemask`,
+# pass 4 `rangeloop` (the test after the loop), pass 5 `rangeswitch`.
+
+[image]
+arch = 'x86:LE:64:default:gcc'
+symbols = [
+    { space = 'ram', offset = '0x401000', name = 'sink' },
+    { space = 'ram', offset = '0x401010', name = 'sumcheck' },
+    { space = 'ram', offset = '0x401060', name = 'bounded' },
+    { space = 'ram', offset = '0x4010c0', name = 'loopexit' },
+    { space = 'ram', offset = '0x401120', name = 'nextslot' },
+    { space = 'ram', offset = '0x401170', name = 'picked' },
+]
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x401000'
+hex = '''
+554889e5897dfc6b45fc0783c0035dc3554889e54883ec10897df88b45f883e0078945f48b45f483c0018945f0837df008760fbf01000000e8c3ffffff8945fc
+eb10bf02000000e8b4ffffff0345f88945fc8b45fc4883c4105dc30f1f440000554889e54883ec10897df88975f48b45f425ff0000008945f08b45f83b45f073
+27817df82c010000760fbf01000000e86cffffff8945fceb16bf02000000e85dffffff8945fceb07c745fc000000008b45fc4883c4105dc30f1f840000000000
+554889e54883ec2048897df0c745ec00000000c745e800000000837de80a731b488b45f08b4de88b04880345ec8945ec8b45e883c0018945e8ebdf837de80a75
+088b45ec8945fceb0b8b7dece8effeffff8945fc8b45fc4883c4205dc30f1f00554889e548897df8c745f400000000c745f000000000837df00a7323488b45f8
+8b4df083c10183e10f89c98b04880345f48945f48b45f083c0018945f0ebd78b45f45dc36666662e0f1f840000000000554889e54883ec20897df88b4df831c0
+83e90183d0018945f48b45f4488945e84883e8070f8786000000488b45e8488b04c500204000ffe0bf0a000000e84efeffff8945fceb70bf0b000000e83ffeff
+ff8945fceb61bf0c000000e830feffff8945fceb52bf0d000000e821feffff8945fceb43bf0e000000e812feffff8945fceb34bf0f000000e803feffff8945fc
+eb25bf10000000e8f4fdffff8945fceb16bf11000000e8e5fdffff8945fceb07c745fcffffffff8b45fc4883c4205dc3
+'''
+
+[[image.bytes]]
+space = 'ram'
+offset = '0x402000'
+readonly = true
+hex = '''
+a811400000000000b711400000000000c611400000000000d511400000000000e411400000000000f31140000000000002124000000000001112400000000000
+'''
+
+[script]
+commands = [
+    'lo fu sumcheck',
+    'decompile',
+    'print C',
+    'lo fu bounded',
+    'decompile',
+    'print C',
+    'lo fu loopexit',
+    'decompile',
+    'print C',
+    'lo fu nextslot',
+    'decompile',
+    'print C',
+    'lo fu picked',
+    'decompile',
+    'print C',
+    'option rangebranch on',
+    'lo fu sumcheck',
+    'decompile',
+    'print C',
+    'lo fu bounded',
+    'decompile',
+    'print C',
+    'lo fu loopexit',
+    'decompile',
+    'print C',
+    'lo fu picked',
+    'decompile',
+    'print C',
+    'option rangemask on',
+    'lo fu nextslot',
+    'decompile',
+    'print C',
+    'option rangeloop on',
+    'lo fu loopexit',
+    'decompile',
+    'print C',
+    'option rangeswitch on',
+    'lo fu picked',
+    'decompile',
+    'print C',
+]
+
+[[match]]
+name = 'rangebranch #1: z > 8 on z = (x & 7) + 1 prints only with the option off'
+count = 1
+literal = '9 <= (a0 & 7) + 1'
+
+[[match]]
+name = 'rangebranch #2: sumcheck keeps its parameter once the test goes'
+count = 1
+regex = '^  return sink\(2\) \+ a0;$'
+
+[[match]]
+name = 'rangebranch #3: i > 300 under i < (x & 0xff) prints only with the option off'
+count = 1
+literal = '0x12d <= a0'
+
+[[match]]
+name = 'rangeloop #1: the test of the counter after the loop goes only once the loop is solved'
+count = 2
+regex = '!= 10\)'
+
+[[match]]
+name = 'rangemask #1: the mask on i + 1 prints only with the option off'
+count = 1
+literal = '+ 1 & 0xf]'
+
+[[match]]
+name = 'rangebranch #4: the switch still recovers its labels with the option on'
+count = 0
+literal = 'does not reproduce'
+
+[[match]]
+name = 'rangeswitch #1: the cases a k of 1 or 2 cannot reach print only with the option off'
+count = 2
+literal = 'case 6:'

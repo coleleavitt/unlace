@@ -1845,6 +1845,49 @@ the named group, and belonging to that group. `docs/cli.md` ("`--rules FILE`")
 is the user's description of the file; there is no option, and without a file
 the pools are the ones above (`tests/stages/rewriterules.toml`).
 
+**Patterns over several ops.** (unlace) A `[[pattern]]` table of the same file
+is a rewrite over several ops joined by their data flow, the counterpart of
+Hex-Rays' microcode pattern engine (hexx64 `sub_4B5380` → `sub_4A9D50`, "pattern
+'%s' has been applied"), whose patterns are serialized microcode functions with
+named captures, compiled into the plugin and matched across instructions and
+blocks. `rewritefile/dag.rs (compile)` checks a table into a `DagProgram`: its
+`ops` (each `[x =] OPCODE(input, ...)`, inputs as in a rule plus `OFFSET(expr,
+N)`, a pointer `N` bytes past `expr`), `where` checks (`const`, `nonconst`,
+`distinct`, comparisons of constant captures), `blocks` (1 to 4) and `replace`
+statements (`call NAME(args)`, `x = call NAME(args)`, `x = expr`). It is the
+same `RewriteRule` (`rule.rs`), registered the same way; registration gives each
+helper a user-op id (`UserOpManage::pattern_helper`: `memcpy`, `memset` and
+`strlen` are the typed built-ins, other names unspecialized built-ins numbered
+from `BUILTIN_PATTERN_HELPER_FIRST`).
+
+The rule is offered every op of its last op's opcode
+(`rewritefile/dagrule.rs (DagMatcher)`). The search is depth-first with
+backtracking: an op whose output a bound capture holds is the op that writes it;
+any other op is tried at each op of its opcode in the run of blocks around the
+op offered, where each block of a run has the one before as its only
+predecessor and every other successor of that one ends the function without
+returning (`run_before`). `OFFSET` walks a pointer down through COPY, CAST,
+constant INT_ADD, PTRSUB and constant PTRADD; against a bound capture it compares
+the two pointers' roots and byte offsets (`pointer_root`). A search stops after
+20,000 goals. A full match is rewritten only under the plan of `DagMatcher::plan`:
+the checks hold; the ops lie in at most `blocks` blocks; no other op between the
+first and the last op found stores, calls, or joins memory (INDIRECT, except
+those hung on the stores found) or loads after the first store found; every
+STORE found is removed, any other op found only when the removed ops alone read
+it, and a kept LOAD precedes the first store found; and the captures an
+`x = ...` statement reads are written before the op it changes. Calls go after
+the last op found, as CALLOTHERs of the helper; the INDIRECTs on the removed
+stores, one chain per location as `copyrun` folds them, move to the first call,
+which must exist, in one block.
+
+Patterns ship as data too (`rewritefile/packs.rs`): `RuleListIdioms`, a rule of
+the `analysis` group of oppool1, runs `packs/listidioms.toml` when option
+`listidioms` is on (default off), spelling the calls the Windows way
+(`InitializeListHead`, `RemoveEntryList`, `InsertHeadList`, `InsertTailList`) on
+a Windows compiler spec or user-mode PE and the Linux way (`INIT_LIST_HEAD`,
+`__list_del_entry`, `list_add`, `list_add_tail`, entry first) elsewhere; the
+helpers have fixed ids (`userop::PATTERN_HELPERS`) the architecture registers.
+
 An expression (`rewritefile/pattern.rs (parse)`) is an op with its inputs
 (`INT_AND(x, 0xff)`), a capture (a lower-case name), a constant, or, in a
 pattern only, a masked constant `value/mask` that stands for every constant
@@ -3709,8 +3752,39 @@ answers "any value". A query spends at most 4,096 definition evaluations and
 nests 48 deep; running out answers "any value", so every answer
 over-approximates.
 
-The consumers that fold with it are options of their own (`rangebranch`,
-`rangemask`, `rangeswitch`); `rangefold` reads only `const_edge_facts`.
+Three consumers read it, all default **off**:
+
+- **`option rangebranch`** -- `crates/unlace-bandb-base/src/p3_dataflow/rangebranch.rs
+  (RuleRangeBranch)` in `oppool1`, action group `unreachable` (so the reduced
+  `jumptable` pipeline never decides a switch's bounds check away). An integer
+  comparison with a non-constant input whose operand ranges at its block decide
+  it (`decide`: disjoint or ordered unsigned or signed bounds, equal
+  singletons) becomes `COPY` of the boolean, and `ActionDeterminedBranch`
+  removes a branch on it. This generalises `rangefold` from "a dominating test of
+  the same varnode against a constant" to any range the engine derives. Two
+  guards: the rule waits until every jump table is labelled
+  (`valrange::switches_labelled`), because `ActionSwitchNorm` recovers labels by
+  re-reading the switch's bounds check, which the rule could decide away; and it
+  keeps a comparison that is, through values each read once, the last reader
+  of a function input, since folding it would make prototype recovery drop a
+  parameter the function has. `rangemask` waits for the labels too.
+- **`option rangemask`** -- `crates/unlace-bandb-base/src/p3_dataflow/rangemask.rs
+  (RuleRangeMask)`, same pool and group. `x & M` becomes `COPY x` when no value
+  in the range of `x` has a bit outside `M`; `ZEXT(SUB(x, 0))` and
+  `SEXT(SUB(x, 0))` as wide as `x` become `COPY x` when the unsigned (signed)
+  range of `x` fits the piece.
+- **`option rangeswitch`** -- `crates/unlace-bandb-base/src/p3_dataflow/rangeswitch.rs
+  (ActionRangeSwitch)` in `fullloop` after `ActionSwitchGuardMerge`, group
+  `switchnorm`. After normalization a labelled table's `BRANCHIND` reads the
+  switch variable and its labels are that variable's values; an out-edge
+  other than the default none of whose labels lies in the variable's range at
+  the switch block has its entries pointed at the default edge
+  (`JumpTable::unlace_merge_out_edge`), is removed (`remove_branch`), and its
+  code goes with the unreachable blocks. One edge per application. Tables with
+  no default, fewer than three out-edges (removing one of two destroys the
+  `BRANCHIND`), a partly consumed switch variable, an override or a
+  lowered-switch model are skipped, and an edge with an unlabelled entry is
+  kept.
 
 **Stack-address comparison** (`option addrcompare`, default **on**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space, and for the signed forms that the two addresses do not straddle the signed boundary (`0x80…0`); the frame base is unknown, so that is a judgement, not a proof, and it is why the whole fold stays behind the option. The judgement is only made for addresses of at least 4 bytes: on 8- and 16-bit address spaces the signed boundary sits in ordinary RAM (an 8051 IDATA stack crosses `0x80`), so the ordering comparisons there are left alone and only the exact equality forms fold. Addresses from different bases or global addresses are not classified yet.
 

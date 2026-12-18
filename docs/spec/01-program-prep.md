@@ -4630,7 +4630,13 @@ unknown (an argument, an uninitialised stack or heap byte, a value read through 
 unknown pointer). Operations over unknown bytes give unknown bytes; bitwise
 operations keep the bytes they can, and `x ^ x`, `x - x`, `x == x` are known for an
 unknown `x` that came from one place (a symbol names the place, so a
-stack-protector compare of the canary with its saved copy still decides). A
+stack-protector compare of the canary with its saved copy still decides).
+Addresses wrap modulo 2^64, as the hardware's do: a run that follows a junk pointer
+to the top of memory reads and writes there without failing, a multi-byte access or
+a modelled copy crosses from `u64::MAX` to 0, and a write invalidates every symbol
+whose bytes it overlaps across that wrap. The last page of the address space is read
+byte by byte, and its final byte, whose exclusive end 2^64 a `u64` cannot hold,
+counts as unmapped. A
 conditional branch on an unknown value, an indirect jump to an unknown target, an
 undecodable instruction or the step budget ends a run; nothing reads the clock, so
 the same image gives the same answer. Calls into the image are followed to a depth

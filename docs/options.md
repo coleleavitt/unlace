@@ -723,6 +723,8 @@ Three tiers:
 | an objective-c method reads *(long *)((long)self + dat_<addr>) instead of self->_ivar | [`objcivars`](#objcivars----on--off-default-on) |
 | self is objc_object * in every -[Class sel] although the class declares ivars | [`objcivars`](#objcivars----on--off-default-on) |
 | objc_storeStrong((long)self + <Class>::_ivar, x) instead of &self->_ivar | [`objcivars`](#objcivars----on--off-default-on) |
+| need to read an async function's partials together | [`asyncchain`](#asyncchain----on--off-default-off) |
+| decompiling one resume partial loses the code before the await | [`asyncchain`](#asyncchain----on--off-default-off) |
 | parameter copy-shadow assignment (v6 = a1;) emitted below an earlier guard instead of at the top of the function | [`paramcopyhoist`](#paramcopyhoist----on--off-default-off) |
 | unlace places some parameter spill copies in the entry block and others after a guard in the same function | [`paramcopyhoist`](#paramcopyhoist----on--off-default-off) |
 | extra CFG nodes versus the source around a cascade of if (p && !*p) p = NULL; parameter guards | [`paramcopyhoist`](#paramcopyhoist----on--off-default-off) |
@@ -1227,6 +1229,11 @@ Three tiers:
 | __swift_instantiateConcreteTypeFromMangledName unnamed | [`swifthelpers`](#swifthelpers----on--off-default-on) |
 | lazy protocol witness table accessors render as sub_ with a cached global and swift_getWitnessTable | [`swifthelpers`](#swifthelpers----on--off-default-on) |
 | the type a swift function instantiates is not visible at the call | [`swifthelpers`](#swifthelpers----on--off-default-on) |
+| an async swift function is scattered across many small sub_ functions with no visible flow between them | [`swiftasync`](#swiftasync----on--off-default-on) |
+| async_context[0x1a].resume_parent frame accesses | [`swiftasync`](#swiftasync----on--off-default-on) |
+| swift_task_switch(ctx, sub_XXXX, ...) with no name for where the task resumes | [`swiftasync`](#swiftasync----on--off-default-on) |
+| ctx->resume_parent = sub_XXXX before a tail call | [`swiftasync`](#swiftasync----on--off-default-on) |
+| which function continues after this await | [`swiftasync`](#swiftasync----on--off-default-on) |
 | swift methods named by swiftmetadata read self from an unnamed x20 or r13 | [`swiftcall`](#swiftcall----on--off-default-on) |
 | calls to swift methods drop the self they pass | [`swiftcall`](#swiftcall----on--off-default-on) |
 | a try? error path or a do/catch after a throwing call folds away | [`swiftcall`](#swiftcall----on--off-default-on) |
@@ -3393,6 +3400,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-objc
 - **Example:** `option objcivars off`
 
+### `asyncchain` -- on | off, default `off`
+
+- **Symptoms:** need to read an async function's partials together; decompiling one resume partial loses the code before the await.
+- **What it does:** Decompile a Swift async function as one unit: when `unlace decompile` (or `decomp_all`/`decompile-graph` with `--addr`/`--functions`) selects any piece of a chain `swiftasync` linked, the selection becomes the whole chain, entry first and each resume partial after it in resume order, decompiled in the same run so the shared frame type and its field names read the same in every segment. Each segment keeps its header comment (which resume point it is, what it was entered after) and each suspension point its `resumes in` comment, so the text reads top to bottom as the async function's await segments in order. A selection that is no chain's piece is decompiled as before.
+- **When to flip:** Flip on to read one async function whole instead of chasing its resume partials one by one. Off (default): a decompile prints exactly the functions selected.
+- **Where / provenance:** P9/function-selection · unlace · presentation-option · unlace-analysis-swiftasync
+- **Example:** `option asyncchain on`
+
 ### `paramcopyhoist` -- on | off, default `off`
 
 - **Symptoms:** parameter copy-shadow assignment (v6 = a1;) emitted below an earlier guard instead of at the top of the function; unlace places some parameter spill copies in the entry block and others after a guard in the same function; extra CFG nodes versus the source around a cascade of if (p && !*p) p = NULL; parameter guards; vN = aM; for an unmodified incoming parameter appearing in the middle of a guard cascade.
@@ -4572,6 +4587,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** On (default) for Swift binaries: the type each instantiation call asks for reads at the call, and the witness table accessors carry their conformance. Flip off to see the helpers as sub_ and the caches as dat_.
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-swifthelpers
 - **Example:** `option swifthelpers off`
+
+### `swiftasync` -- on | off, default `on`
+
+- **Symptoms:** an async swift function is scattered across many small sub_ functions with no visible flow between them; async_context[0x1a].resume_parent frame accesses; swift_task_switch(ctx, sub_XXXX, ...) with no name for where the task resumes; ctx->resume_parent = sub_XXXX before a tail call; which function continues after this await.
+- **What it does:** Swift async functions as chains of partial functions (arm64 and x86-64, Mach-O and ELF; inert on an image that imports no task runtime). swiftc splits an `async` function at each suspension point into its entry and resume partials (`…TQn_` after an awaited call returns, `…TYn_` after a suspension), which share one frame: the async context in x22 / r14. The pass reads every function that branches to the task runtime (directly, through its stub, or through a machine-outlined epilogue): on arm64 a data flow over its blocks follows `adr`/`adrp`+`add` addresses, the context `swift_task_alloc` returns and the incoming context and its first word, evaluating short outlined bodies (`ldr x19, [x22]; ret`) in place; on x86-64 the same stores and branches are matched around each `lea` of an entry. A partial stored in a fresh context's `resume_parent` before the branch to the callee is resumed when that call returns; one stored in a context of the frame before a runtime suspension (`swift_continuation_await`, `swift_task_future_wait`, `swift_asyncLet_get`…) or passed to one likewise; one passed to `swift_task_switch` after the executor hop. The pieces no edge enters are the entries; kept `TQn_`/`TYn_` symbols decide membership and numbering where present, a stripped chain is numbered in address order (the order swiftc emits partials in). Committed after every other name and hint: each placeholder partial takes the demangler's name for it (`Module.f().await_resume_2`, `.suspend_resume_3`); the frame becomes one struct `<entry>.frame` (`parent`, `resume_parent`, then a `field_0x<off>` for each slot the pieces access, sized by the async function pointer record `…Tu` when there is one) and the context register is typed and named `frame` in the entry and the suspend partials, and `callee_context` (`<entry>.await_context *`, whose `parent` is the frame) in the await partials; each suspension point gets `/* resumes in <partial> after await of <callee> */` (or `on the new executor (swift_task_switch)`), each piece a header comment saying where it sits in the chain. The chains are kept for `option asyncchain`. One scan of the text for branches to the runtime, then the data flow over the functions found: on a 163 MB iOS app it links 8,382 chains with 15,190 partials (19,485 of the 20,967 entries that open with the async frame mark) in about 1.6 s of load time.
+- **When to flip:** On (default) for Swift binaries: an async function's pieces are named after it, share one frame type and say where each continues. Off to see the partials as sub_ (stripped) and the frame as swift.AsyncContext array accesses.
+- **Where / provenance:** P1/external-refinement · unlace · new-analysis · unlace-analysis-swiftasync
+- **Example:** `option swiftasync off`
 
 ### `swiftcall` -- on | off, default `on`
 

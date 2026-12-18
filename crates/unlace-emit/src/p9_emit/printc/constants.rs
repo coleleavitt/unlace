@@ -642,7 +642,14 @@ impl PrintC {
             && char_type.get_size() > 1
             && !char_type.is_opaque_string()
         {
-            s.push('L');
+            use crate::dtype::TypeFactory;
+            let wchar = arch.types().get_size_of_wchar();
+            s.push(match char_type.get_size() {
+                n if n == wchar => 'L',
+                2 => 'u',
+                4 => 'U',
+                _ => 'L',
+            });
         }
         s.push('"');
         // escapeCharacterData(s, buffer, len, 1, glb->translate->isBigEndian()):

@@ -64,6 +64,9 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   past `tests/oracle/thresholds.toml`). The datatest and stage assertions are a report
   (`-- --ignored datatests_match_the_baseline stage_tests_pass`), not a gate. Raise a threshold only in the PR that needs it, with the reason.
 - **Speed matters**: a new default-ON passes the oracle gate and meets the speed budget.
+- **Dependencies**: declare each one once, in the root `Cargo.toml`'s `[workspace.dependencies]`
+  (no features there); a crate inherits it with `x.workspace = true`, or `x = { workspace = true,
+  features = [..] }` to add its own (`scripts/tests/test_workspace_deps.py` checks it).
 - **Code style**: edition 2024, `cargo fmt --all` before committing. Comments are rare (file
   or function headers). New logic goes in a new `<slug>.rs` module in its phase folder, with no
   `unlace_` prefix (template: `p2_lift/loweredswitch.rs`). Ported files keep their C++ method names;

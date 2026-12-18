@@ -11,7 +11,7 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
-toml = { version = "1.1", default-features = false, features = ["parse", "serde", "std"] }
+toml = { workspace = true, features = ["parse", "serde", "std"] }
 
 [lints]
 workspace = true

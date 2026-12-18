@@ -336,7 +336,13 @@ Four front-ends drive one engine assembly:
   the run in `decompiled_runs` (a whole-binary run replaces its result set, a
   narrowed one tops it up; `docs/project.md`), and `project export --c` reads the
   latest run back (`crates/unlace-project/src/lib.rs (Project::functions_put,
-  Project::functions_latest)`). `decomp_all` is the hidden one-shot entry the `--jobs` workers,
+  Project::functions_latest)`). Before the decompile loop it also stores the loaded
+  program's analysis (inventory, names, sections, imports, exports, strings, the
+  reference walk) in the idb-rs `export-sqlite` tables, unless the stored analysis
+  is from the same options key and build
+  (`crates/unlace-cli/src/decompile_all.rs (store_analysis)`,
+  `crates/unlace-cli/src/project/tables.rs (collect)`,
+  `crates/unlace-project/src/analysis.rs (Project::analysis_put)`). `decomp_all` is the hidden one-shot entry the `--jobs` workers,
   tests and scripts use. The engine behind both: load and analyze **once** in-process
   (`bootstrap_from_object` → options → `commit_pending_analysis`, i.e. the
   `load file` + `read symbols` seam inlined,

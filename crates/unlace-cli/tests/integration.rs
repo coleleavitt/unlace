@@ -289,6 +289,8 @@ mod compact_switch_cli;
 mod decompile_cache_deps;
 #[path = "indirect_dispatch.rs"]
 mod indirect_dispatch;
+#[path = "project_analysis_tables.rs"]
+mod project_analysis_tables;
 #[path = "project_export_c.rs"]
 mod project_export_c;
 #[path = "switch_self_loop_cli.rs"]

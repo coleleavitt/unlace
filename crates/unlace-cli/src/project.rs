@@ -18,9 +18,11 @@ const USAGE: &str = "usage: unlace project <init|analyze|schema|set|unset|get|li
 \n\
   unlace project init <binary> [-o FILE] [--force] [--json]\n\
       create FILE (default <binary>.unlace) bound to the binary's SHA-256\n\
-  unlace project analyze <binary> [-o FILE] [--refresh] [engine options: --mode, --option N V, --functions, --addr, --isa, ...]\n\
-      decompile every function into FILE (default <binary>.unlace, created when missing);\n\
-      functions already stored under the same options are skipped unless --refresh\n\
+  unlace project analyze <binary> [-o FILE] [--refresh] [--no-tables] [engine options: --mode, --option N V, --functions, --addr, --isa, ...]\n\
+      decompile every function into FILE (default <binary>.unlace, created when missing),\n\
+      and store the analysis (functions, names, segments, imports, exports, strings, xrefs)\n\
+      in the tables `unlace idb export-sqlite` writes; functions already stored under the\n\
+      same options are skipped unless --refresh; --no-tables stores only the functions\n\
   unlace project schema [--json]\n\
       every table and column, with what it holds\n\
   unlace project set FILE <directive|@file>... [--json]\n\
@@ -30,8 +32,10 @@ const USAGE: &str = "usage: unlace project <init|analyze|schema|set|unset|get|li
   unlace project get FILE <table> <key> [--json|--jsonl]\n\
   unlace project list FILE [<table>] [--json|--jsonl]\n\
       no table: every override as the directives decompile applies\n\
-  unlace project query FILE <SQL> [--json|--jsonl]\n\
-      any read-only SQL (a statement that could write is refused)\n\
+  unlace project query FILE <SQL> [--analysis] [--json|--jsonl]\n\
+      any read-only SQL (a statement that could write is refused); --analysis makes\n\
+      `functions` and `comments` the analysis tables, so a query written for an\n\
+      `idb export-sqlite` file runs unchanged\n\
   unlace project export FILE [-o OUT]\n\
       canonical JSON (sorted, hex addresses) for review in git\n\
   unlace project export FILE --c [--function NAME|0xADDR] [-o OUT.c]\n\
@@ -64,6 +68,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
     let mut force = false;
     let mut replace = false;
     let mut c = false;
+    let mut analysis = false;
     let mut select: Option<String> = None;
     let mut out: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
@@ -76,6 +81,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
             "--force" => force = true,
             "--replace" => replace = true,
             "--c" => c = true,
+            "--analysis" => analysis = true,
             "--function" => select = Some(take_value(argv, &mut i, a)?),
             "-o" | "--output" => out = Some(take_value(argv, &mut i, a)?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
@@ -92,6 +98,9 @@ fn main(argv: &[String]) -> Result<i32, String> {
     };
     if json && jsonl {
         return Err("--json and --jsonl are exclusive".into());
+    }
+    if analysis && verb != "query" {
+        return Err("--analysis applies to project query".into());
     }
     if select.is_some() && !c {
         return Err("--function selects a stored function for --c; add --c".into());
@@ -212,7 +221,9 @@ fn main(argv: &[String]) -> Result<i32, String> {
         "query" => {
             need(2, "FILE and an SQL statement")?;
             let project = open(&positional[0])?;
-            let (columns, rows) = project.query(&positional[1..].join(" ")).map_err(err)?;
+            let (columns, rows) = project
+                .query_as(&positional[1..].join(" "), analysis)
+                .map_err(err)?;
             Ok(emit_rows(rows_form, columns, rows))
         }
         "export" => {
@@ -659,6 +670,8 @@ fn schema_text() -> String {
     }
     out
 }
+
+pub(crate) mod tables;
 
 #[cfg(test)]
 mod tests;

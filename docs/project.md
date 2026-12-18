@@ -19,7 +19,7 @@ The code is in `crates/unlace-project` (the store) and `crates/unlace-cli/src/pr
 `<binary>.unlace` by default, beside the binary. It is an ordinary SQLite 3 database:
 
 - `PRAGMA application_id` is `0x554e4c43` ("UNLC"), which marks the file as a project.
-- `PRAGMA user_version` is the schema version (4).
+- `PRAGMA user_version` is the schema version (5).
 - `schema_migrations(version, applied_at)` records each migration.
 
 Opening a file runs any pending migrations, in order, inside one `BEGIN IMMEDIATE` transaction. A file
@@ -32,7 +32,7 @@ identity; the path and size are only informational. `decompile --project` hashes
 given and refuses a project made for other bytes. For an `archive:member` or a dyld-cache image, the
 hash is of the file on disk. To bind a project to one member, extract it and `init` the extracted file.
 
-### Tables (schema v1; v2 adds `decompile_cache`, v3 `decompiled` and `decompiled_runs`, v4 `decompile_cache_inventory` and the cache's dependency columns)
+### Tables (schema v1; v2 adds `decompile_cache`, v3 `decompiled` and `decompiled_runs`, v4 the analysis tables, v5 `decompile_cache_inventory` and the cache's dependency columns)
 
 `unlace project schema --json` prints every table and column with a one-line description; the
 descriptions live in `crates/unlace-project/src/schema.rs` (`DESCRIPTION`), and a unit test keeps them
@@ -109,7 +109,7 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 
 ### What a cached function depends on
 
-Schema v4 adds `closure`, `inventory` and `digest` to `decompile_cache`, and
+Schema v5 adds `closure`, `inventory` and `digest` to `decompile_cache`, and
 `decompile_cache_inventory(digest, entries)`. One `project set` used to throw away every cached
 function, because the key hashed every directive. Now a row records what its run read, and a
 lookup reuses it only when no directive in that set changed. The rules are in
@@ -214,12 +214,44 @@ half its declaration lines). Serving one from the other would make `decompile` a
 depending on whether the project file happened to be warm. `project export --c --function NAME` is
 the way to read the stored text; `decompile` keeps its own exact-match cache for its own output.
 
+## The analysis tables
+
+Schema v4 adds unlace's own analysis of the binary, in the tables and columns `unlace idb
+export-sqlite` writes for an IDA database (idb-rs's `export-sqlite` schema): `meta`, `segments`,
+`functions`, `function_chunks`, `names`, `comments`, `imports`, `exports`, `heads`, `strings`,
+`xrefs`, and a `pseudocode` view over the latest stored run. One SQL query then reads an IDA export
+or unlace's own analysis, and an agent asks "who calls this" or "what uses this string" without
+loading the binary again. `docs/cli.md` ("The analysis tables") lists what each holds and gives
+example queries; `unlace project schema` describes every column.
+
+- `project analyze` writes them in one transaction, from the program it already loaded for the
+  decompile and through the code paths of `unlace functions` (the inventory), `unlace strings` (the
+  string inventory, ASCII and UTF-16) and `unlace xrefs` (the reference walk and the data-held
+  pointers). Every column only IDA has is NULL; `function_chunks`, `comments` and `heads` are empty.
+- `functions` and `comments` already name directive tables, so the analysis ones are stored as
+  `analysis_functions` and `analysis_comments`. `project query --analysis` shows them under the
+  idb-rs names through temporary views (the directive tables stay reachable as `main.functions`
+  and `main.comments`), so a query written for an IDA export runs unchanged.
+- `meta` records the run: `analysis_options` (the options key of `decompiled`), `unlace_build`
+  and `analyzed_at`. A rerun with the same key by the same build keeps the tables; `--refresh`
+  writes them again, and another key or build replaces them. The tables hold one analysis, not one
+  per options key: the latest run's.
+- They are written by default (release build): 0.01 s on fauxware (21 functions); 0.43 s of an
+  80 s whole-binary run on `/usr/bin/ls` (421 functions, 8,167 xrefs), 0.6 MB of its 1.4 MB file;
+  42.6 s on a 15 MB stripped x86-64 executable (21,348 functions, 402,631 xrefs, 58,287
+  strings), 29.6 MB of file. Nearly all of that is the reference walk, which `unlace xrefs` pays
+  on every query (49 s there) and a query on the stored table answers in milliseconds. Against a
+  whole-binary decompile it is about 1%; a narrowed run (`--functions`) on a large binary pays it
+  once, since a rerun under the same options keeps the tables. `--no-tables` skips them.
+- They are not exported as JSON; `project export` covers the directive tables only.
+
 ## Reading it
 
 `unlace project query FILE "<SELECT ...>"` runs any statement SQLite reports as read-only and
 refuses any other before it runs; the connection is also `query_only` while the query runs. Rows come
 back as objects keyed by column name: one document with `--json`, one object per line with `--jsonl`
-(also on `get` and `list`), which streams into `jq` or a line-oriented agent.
+(also on `get` and `list`), which streams into `jq` or a line-oriented agent. `--analysis` shows the
+analysis tables under their idb-rs names (above).
 
 ## Concurrent writers
 

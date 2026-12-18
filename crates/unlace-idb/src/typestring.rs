@@ -550,7 +550,8 @@ fn width_only(bytes: &[u8]) -> bool {
     false
 }
 
-/// One member of an IDA 9 stack frame ([`frame_members`]).
+/// One member of a stack frame: an IDA 9 frame record ([`frame_members`]), or an
+/// older frame structure (`Frame::members`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FrameMember {
     pub name: Option<String>,
@@ -563,6 +564,9 @@ pub struct FrameMember {
     pub fields: Vec<u8>,
     /// The type only says how wide the member is (`_QWORD var_178`).
     pub width_only: bool,
+    /// The member's size, where the frame states it apart from the type (an older
+    /// frame structure, whose `_BYTE` member of 4 bytes is a `_BYTE[4]`).
+    pub size: Option<u64>,
 }
 
 /// The members of an IDA 9 frame record (`NSUP_FRAME`): a record laid out at stated
@@ -619,6 +623,7 @@ pub fn frame_members(
             width_only: width_only(&member),
             type_bytes: member,
             fields,
+            size: None,
         });
     }
     Ok(out)

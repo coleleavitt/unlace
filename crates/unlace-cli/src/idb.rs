@@ -948,10 +948,7 @@ fn frames(db: &Database, til: &til::Til, standard: &mut standard::Standard, k: &
                 "no directive renames a register over an address range".to_string(),
             ));
         }
-        let Some(t) = &f.frame.type_info else {
-            continue;
-        };
-        let members = match unlace_idb::frame_members(&t.type_bytes, &t.fields, sizes, wide) {
+        let members = match frame_members(f, sizes, wide) {
             Ok(members) => members,
             Err(e) => {
                 k.skipped
@@ -961,14 +958,35 @@ fn frames(db: &Database, til: &til::Til, standard: &mut standard::Standard, k: &
         };
         for m in members {
             let offset = f.frame.entry_offset(m.offset);
-            if offset >= 0 || m.special || m.width_only {
+            if offset >= 0 || m.special {
                 continue;
             }
-            let Some(name) = m.name.as_deref().map(c_identifier) else {
+            let Some(raw) = m.name.as_deref() else {
                 continue;
             };
+            let name = c_identifier(raw);
             let what = format!("stack {:#x}::{}", f.start, signed_hex(offset));
-            match til::declare_type_string(til, &m.type_bytes, &m.fields, &name, ptr_size) {
+            let width = (!m.type_bytes.is_empty())
+                .then(|| variable_width(db, til, &m.type_bytes))
+                .flatten();
+            if m.width_only {
+                // IDA's own name for an untyped slot says nothing unlace does not find
+                // itself; a name the analyst gave it does.
+                if ida_frame_name(raw) {
+                    continue;
+                }
+                if let Some(decl) = m.size.or(width).and_then(|n| sized_local(n, &name)) {
+                    k.directives.push(format!("{what} {decl}"));
+                    bump(&mut k.counts, "stack");
+                }
+                continue;
+            }
+            // An older frame types a member by its element: a 4-byte `_BYTE` is `_BYTE[4]`.
+            let declarator = match (m.size, width) {
+                (Some(size), Some(w)) if size > w && size % w == 0 => format!("{name}[{}]", size / w),
+                _ => name.clone(),
+            };
+            match til::declare_type_string(til, &m.type_bytes, &m.fields, &declarator, ptr_size) {
                 Some(decl) => {
                     standard.require(&decl);
                     k.directives.push(format!("{what} {decl}"));
@@ -1016,6 +1034,39 @@ fn variable_storage(
     }
 }
 
+/// A name IDA gives a frame member itself: `var_<hex>`, `arg_<hex>`, `anonymous_<n>`.
+fn ida_frame_name(name: &str) -> bool {
+    ["var_", "arg_", "anonymous_"].iter().any(|prefix| {
+        name.strip_prefix(prefix)
+            .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_hexdigit()))
+    })
+}
+
+/// An unsigned integer of `width` bytes named `name`, or a byte array of it.
+fn sized_local(width: u64, name: &str) -> Option<String> {
+    Some(match width {
+        0 => return None,
+        1 => format!("unsigned char {name}"),
+        2 => format!("unsigned short {name}"),
+        4 => format!("unsigned int {name}"),
+        8 => format!("unsigned long long {name}"),
+        n => format!("unsigned char {name}[{n}]"),
+    })
+}
+
+/// The members of `f`'s frame: an IDA 9 frame record, or the structure an older
+/// database keeps (`Frame::members`).
+fn frame_members(
+    f: &Function,
+    sizes: unlace_idb::Sizes,
+    wide: bool,
+) -> Result<Vec<unlace_idb::FrameMember>, unlace_idb::Error> {
+    match &f.frame.type_info {
+        Some(t) => unlace_idb::frame_members(&t.type_bytes, &t.fields, sizes, wide),
+        None => Ok(f.frame.members.clone()),
+    }
+}
+
 /// The delta between Hex-Rays' stack offsets and IDA's frame offsets for `f`'s
 /// variables. Hex-Rays saves the delta with the edits but recomputes it at each
 /// decompile and applies the saved offsets against the new one, so one saved before
@@ -1024,25 +1075,21 @@ fn variable_storage(
 /// that puts more of them on a member's start is taken, the saved one on a tie
 /// (measured with IDA's frames: Hex-Rays' current delta for 485 of 487 functions of
 /// ComRAT, mdmebg and y0da, and never in place of a saved delta that was current).
-/// Only an IDA 9 frame record is read, so an older database keeps the saved delta.
+/// A function without a frame keeps the saved delta.
 fn hexrays_delta(db: &Database, f: &Function) -> i64 {
     let saved = f.hexrays.stack_delta;
     if saved == 0 {
         return 0;
     }
-    let Some(t) = &f.frame.type_info else {
-        return saved;
-    };
     let sizes = unlace_idb::Sizes {
         int: db.info.size_int,
         bool: db.info.size_bool,
         enumeration: db.info.size_enum,
         pointer: data_pointer_size(&db.info),
     };
-    let Ok(members) =
-        unlace_idb::frame_members(&t.type_bytes, &t.fields, sizes, db.info.address_bits == 64)
-    else {
-        return saved;
+    let members = match frame_members(f, sizes, db.info.address_bits == 64) {
+        Ok(members) if !members.is_empty() => members,
+        _ => return saved,
     };
     let starts: BTreeSet<i64> = members.iter().map(|m| m.offset as i64).collect();
     let on_members = |delta: i64| {

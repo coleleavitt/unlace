@@ -564,6 +564,7 @@ impl Walk<'_> {
                 end,
                 flags,
                 owner,
+                frame,
                 locals,
                 saved,
                 purged,
@@ -599,7 +600,7 @@ impl Walk<'_> {
                 comment: self.function_comment(funcs, start, b'C'),
                 repeatable_comment: self.function_comment(funcs, start, b'R'),
                 tails: Vec::new(),
-                frame: self.frame(start, locals, saved, purged),
+                frame: self.frame(start, frame, locals, saved, purged),
                 regvars,
                 hexrays,
             });
@@ -773,6 +774,8 @@ struct Chunk {
     flags: u64,
     /// The function a tail chunk belongs to.
     owner: Option<u64>,
+    /// The frame structure's id (IDA 8 and older).
+    frame: u64,
     locals: u64,
     saved: u64,
     purged: u64,
@@ -785,7 +788,7 @@ fn read_chunk(value: &[u8], w: Width) -> Result<Chunk> {
     let len = r.unpack_usize(w)?;
     let end = start.saturating_add(len).min(w.max());
     let part = u64::from(r.unpack_dw()?);
-    let (mut locals, mut saved, mut purged, mut regvars) = (0, 0, 0, 0);
+    let (mut frame, mut locals, mut saved, mut purged, mut regvars) = (0, 0, 0, 0, 0);
     let owner = if part & FUNC_TAIL != 0 {
         let offset = r.unpack_usize(w)?;
         if r.unpack_dw()? == 0 {
@@ -793,7 +796,7 @@ fn read_chunk(value: &[u8], w: Width) -> Result<Chunk> {
         }
         Some(w.wrap(start.wrapping_sub(offset)))
     } else {
-        r.unpack_usize(w)?;
+        frame = r.unpack_usize(w)?;
         locals = r.unpack_usize(w)?;
         saved = u64::from(r.unpack_dw()?);
         purged = r.unpack_usize(w)?;
@@ -818,6 +821,7 @@ fn read_chunk(value: &[u8], w: Width) -> Result<Chunk> {
         end,
         flags,
         owner,
+        frame,
         locals,
         saved,
         purged,

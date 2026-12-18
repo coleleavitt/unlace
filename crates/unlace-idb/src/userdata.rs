@@ -10,6 +10,7 @@
 
 use crate::database::{TypeInfo, Walk};
 use crate::id0::{ARRAY_ALT_TAG, ARRAY_SUP_TAG};
+use crate::typestring::FrameMember;
 use crate::reader::{Reader, cstr};
 use crate::{Error, Result};
 
@@ -44,6 +45,9 @@ pub struct Frame {
     /// offsets, the locals first, then the saved registers, the return address and the
     /// arguments. `None` for an older database, which keeps frames as structures.
     pub type_info: Option<TypeInfo>,
+    /// The members of an IDA 8 or older frame structure, in the same frame-record
+    /// offsets [`crate::frame_members`] gives an IDA 9 frame; empty for IDA 9.
+    pub members: Vec<FrameMember>,
 }
 
 impl Frame {
@@ -195,7 +199,14 @@ fn short<E>(_: E) -> Error {
 impl Walk<'_> {
     /// The frame of the function at `start`, from its `$ funcs` record's sizes and its
     /// frame blob.
-    pub(crate) fn frame(&self, start: u64, locals: u64, saved: u64, purged: u64) -> Frame {
+    pub(crate) fn frame(
+        &self,
+        start: u64,
+        id: u64,
+        locals: u64,
+        saved: u64,
+        purged: u64,
+    ) -> Frame {
         let blob: Vec<u8> = self
             .id0
             .continuous(self.node(start), ARRAY_SUP_TAG, NSUP_FRAME)
@@ -209,12 +220,79 @@ impl Walk<'_> {
             }
             _ => None,
         };
+        let members = if type_info.is_none() && id != 0 && id != self.w.max() {
+            self.legacy_frame(id)
+        } else {
+            Vec::new()
+        };
         Frame {
             locals,
             saved,
             purged,
             type_info,
+            members,
         }
+    }
+
+    /// The netnode of a structure or member id, which the database stores relative to
+    /// the first netnode IDA hands out (`0xff000000`, or `0xff00000000000000` in a 64-bit
+    /// database).
+    fn struct_node(&self, id: u64) -> u64 {
+        let base = if self.w.wide {
+            0xff00_0000_0000_0000
+        } else {
+            0xff00_0000
+        };
+        if id >= base { id } else { base | id }
+    }
+
+    /// The members of an IDA 8 or older frame, the structure whose id the function
+    /// record holds (`func_t::frame`). Its node's `M` supvals from 0 list the members: a
+    /// flags word and a count, then per member its node, its start as the distance
+    /// from the previous member's end, its size (each an address-sized packed
+    /// value), its flags and its properties. A member's node is named
+    /// `$ F<function>.<name>` and keeps its type string like an address does; the
+    /// return address and the saved registers are ` r` and ` s`. A member without a
+    /// type string has only the width its flags give.
+    fn legacy_frame(&self, id: u64) -> Vec<FrameMember> {
+        let node = self.struct_node(id);
+        let list: Vec<u8> = self.id0.continuous(node, b'M', 0).concat();
+        let mut r = Reader::new(&list);
+        let mut read = || -> Result<Vec<FrameMember>> {
+            r.unpack_dd()?;
+            let count = r.unpack_dd()?;
+            let mut out = Vec::new();
+            let mut end = 0u64;
+            for _ in 0..count.min(1 << 16) {
+                let member = r.unpack_usize(self.w)?;
+                let offset = end.wrapping_add(r.unpack_usize(self.w)?);
+                let size = r.unpack_usize(self.w)?;
+                r.unpack_dd()?;
+                r.unpack_dd()?;
+                end = offset.wrapping_add(size);
+                let member_node = self.struct_node(member);
+                let full = self.id0.node_name(member_node).map(crate::reader::cstr);
+                let name = full
+                    .and_then(|n| n.iter().position(|b| *b == b'.').map(|dot| &n[dot + 1..]))
+                    .map(|n| String::from_utf8_lossy(n).into_owned());
+                let special = name.as_deref().is_none_or(|n| n.starts_with(' '));
+                let typed = self.type_string(self.address(member_node));
+                let (type_bytes, fields) = typed
+                    .map(|t| (t.type_bytes, t.fields))
+                    .unwrap_or_default();
+                out.push(FrameMember {
+                    name: name.filter(|_| !special),
+                    offset,
+                    special,
+                    width_only: type_bytes.is_empty(),
+                    type_bytes,
+                    fields,
+                    size: Some(size),
+                });
+            }
+            Ok(out)
+        };
+        read().unwrap_or_default()
     }
 
     /// The `count` register variables of the function at `start`.

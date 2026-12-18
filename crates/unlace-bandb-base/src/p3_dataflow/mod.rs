@@ -54,7 +54,10 @@ pub mod persistcalls;
 pub mod phithread;
 pub mod pointeestorekeep;
 pub mod prunedssa;
+pub mod rangebranch; // (unlace `rangebranch`) range-decided comparisons
 pub mod rangefold;
+pub mod rangemask; // (unlace `rangemask`) range-redundant masks and extensions
+pub mod rangeswitch; // (unlace `rangeswitch`) range-excluded switch cases
 pub mod renamereads;
 pub mod repstring;
 pub mod ruleaction_2;
@@ -71,6 +74,7 @@ pub mod stackreadscope;
 pub mod storecopyeffects;
 pub mod strlenscan;
 pub mod tiedstorekeep;
+pub mod valrange; // (unlace) on-demand value ranges with branch facts
 pub mod vecpairstore; // (unlace `vecpairstore`) a 16-byte store of two 8-byte scalars is two stores
 pub mod volatileload;
 pub mod wideslice;

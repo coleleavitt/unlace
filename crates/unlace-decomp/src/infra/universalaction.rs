@@ -588,6 +588,18 @@ pub fn universal_sched_hooked(
             "analysis",
             crate::maskjoin::RuleMaskJoin::new("analysis")
         ),
+        // (unlace) options `rangebranch` / `rangemask` (default off): value-range
+        // consumers, in group `unreachable` so the jumptable pipeline never runs them.
+        rrow!(
+            "rangebranch",
+            "unreachable",
+            crate::rangebranch::RuleRangeBranch::new("unreachable")
+        ),
+        rrow!(
+            "rangemask",
+            "unreachable",
+            crate::rangemask::RuleRangeMask::new("unreachable")
+        ),
         rrow!(
             "andorlump",
             "analysis",
@@ -1562,6 +1574,9 @@ pub fn universal_sched_hooked(
             act!(crate::switchguardmerge::ActionSwitchGuardMerge::boxed(
                 "switchnorm"
             )),
+            // (unlace) option `rangeswitch` (default off): drop the cases the
+            // normalized switch variable's value range excludes.
+            act!(crate::rangeswitch::ActionRangeSwitch::boxed("switchnorm")),
             SchedNode::Action(Box::new(move || {
                 Box::new(crate::loweredswitch::ActionLowerSwitchDetect::with_store(
                     false,

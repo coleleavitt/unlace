@@ -43,7 +43,7 @@ pub(crate) fn locate(
     let before = at
         .get_space()
         .map(|space| Address::new(space.clone(), at.get_offset().wrapping_sub(1)));
-    if let Some(high) = before.as_ref().and_then(|b| holding(b)) {
+    if let Some(high) = before.as_ref().and_then(holding) {
         return Some(high);
     }
     if let Some(high) = std::iter::once(at)

@@ -69,11 +69,7 @@ web() {
            decompile-collab-sync decompile-collab-fuzz; do
     [ -f "integrations/web/test/$t.mjs" ] && { node "integrations/web/test/$t.mjs" >/dev/null || { echo "web $t FAILED"; ok=1; }; }
   done
-  # decompile-replay drives the native CLI at target/release/unlace and silently skips without it.
-  local rel="target/release/unlace" made=""
-  if [ ! -e "$rel" ]; then mkdir -p "$(dirname "$rel")" 2>/dev/null && ln -s "$BIN/unlace" "$rel" && made=1; fi
-  node integrations/web/test/decompile-replay.mjs || ok=1
-  [ -n "$made" ] && rm -f "$rel"
+  UNLACE_BIN="$BIN/unlace" node integrations/web/test/decompile-replay.mjs || ok=1
   if rustup target list --installed 2>/dev/null | grep -qx wasm32-wasip1; then
     bash integrations/web/build.sh >/dev/null && for t in worker worker-errors decompile-worker; do node "integrations/web/test/$t.mjs" || ok=1; done
   else echo "web worker build skipped: wasm32-wasip1 not installed for $RUSTUP_TOOLCHAIN"; fi

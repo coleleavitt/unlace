@@ -6321,6 +6321,15 @@ with another hash is refused unless `--force`.
   function has other chunks, the name unless IDA only has a dummy (`sub_…`) one;
 - every prototype IDA holds as `prototype <start> <declaration>`, and every function IDA marked
   no-return as `noreturn <start>`;
+- every data item with a name that is not a dummy, or a type IDA applied, as `data <addr>
+  <declaration>`: the applied type, else one of the item's own kind and size (`unsigned int`,
+  `unsigned char[16]`); a string literal is left to unlace, which prints the literal, and so is
+  an item of IDA's synthesized extern segment;
+- the standard C library types those declarations name and the database does not define
+  (`size_t`, `FILE`), from unlace's built-in type library for the platform
+  (`crates/unlace-console/typelib/*.ktl`: a PE's Windows API, else Linux's C library), as
+  `typedef` directives ahead of the first one that uses them (a record as a record of unknown
+  members, which a pointer to it still names);
 - the function comments, the regular and repeatable comments inside functions and the comments
   the analyst put in the Hex-Rays output, as `comment <addr> <text>`, one line per address
   (`--no-comments` leaves them out). A comment that is one identifier is the argument name IDA
@@ -6341,9 +6350,9 @@ The types are decoded by unlace's own TIL reader (`unlace_analysis::protos::unla
 `--option typelib` uses): the local types come from the database's type library section, rendered as
 C (a record as its definition, anything else as a `typedef`, an enum as its integer), and each
 prototype from the type string IDA keeps beside the function, with named types resolved through
-that library and the function named by its C identifier (the directive binds by address). A
-type C cannot spell here (a `__usercall` signature with arguments in named registers, a named type
-the database does not define) is left out and listed in `skipped`. A `.til` of format 0x13 or
+that library, then unlace's built-in one, and the function named by its C identifier (the
+directive binds by address). A type C cannot spell here (a `__usercall` signature with arguments
+in named registers, a named type neither library defines) is left out and listed in `skipped`. A `.til` of format 0x13 or
 later (newer than unlace_til reads) contributes no types. IDA's no-return flags are stored as
 `noreturn <entry>` directives and listed in `noreturn`.
 

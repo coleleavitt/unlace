@@ -4775,6 +4775,11 @@ A key is looked up in steps (`crate::storagekey::locate`), each only when the on
 3. a variable that records the storage as removed by simplification, written at `<addr>` or the byte before (`Funcdata::unlace_storage_sources`): a register copy propagated into its uses (`mov rbx, rsi`) names the variable that holds the value;
 4. for stack storage only, a variable with an instance whose bytes contain the key's offset, one starting there first, then the nearest width: a structure accessed only through its members has no instance of its full width, and the instruction Hex-Rays records for a stack variable need not write it (a vector copied out of the slot a call filled is defined at the copy).
 
+When these find no variable, or one that prints under no name (`assertions::locate_symbol`):
+
+5. for stack storage, the local Symbol over the slot (`storagekey::symbol_at`): an object the function only passes by address to a call that fills it has a Symbol and no varnode;
+6. the variable the value flows into (`storagekey::carrier`): from the unnamed variable's instances, else from the outputs of the operations at `<addr>` (those writing the storage when any do), forward through COPY, CAST, MULTIEQUAL and INDIRECT to the variables that print. One binds. None rejects the key with `the value written at <addr> is used in place` (a load passed straight to a call), or with `nothing the instruction writes survives` when no operation at `<addr>` is left; several reject it with their names.
+
 When two directives name the same variable with different names, the variable keeps the later one and the earlier is rejected with that reason (`assertions::reject_renamed_again`): two Hex-Rays variables unlace keeps as one (an address-taken stack structure Hex-Rays split) would otherwise both report applied while only one name prints.
 
 ### (unlace) `registerpairs` -- two 4-byte registers as one 8-byte value

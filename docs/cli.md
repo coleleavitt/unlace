@@ -6343,11 +6343,16 @@ with another hash is refused unless `--force`.
   <func>::<call> <target>` (several targets are listed in `skipped`), and patched bytes (`$
   patches`) as `bytes <addr> <hex>` runs of the database's current bytes.
 
-- the named, typed members of each IDA 9 stack frame (`NSUP_FRAME`, a record laid out at stated
-  offsets) below the stack pointer at entry as `stack <func>::<offset> <declaration>`: not the
-  return address, saved registers or arguments, and not a member whose type only gives its width
-  (`_QWORD var_178`). The offset is the member's frame offset − `frsize` − `frregs`. An IDA 8 or
-  older database keeps frames as structures, which are not read. Register variables (`regvar_t`)
+- the named, typed members of each stack frame below the stack pointer at entry as
+  `stack <func>::<offset> <declaration>`: not the return address, saved registers or arguments.
+  IDA 9 lays a frame out as a record at stated offsets (`NSUP_FRAME`); IDA 8 and older keep it
+  as a structure, the node `func_t::frame` names, whose `M` supvals list each member's node
+  (named `$ F<func>.<name>`, typed like an address), its start as the distance from the previous
+  member's end, its size, flags and properties; a typed member whose size is a multiple of its
+  type's is that many of it (`_BYTE[4]`). A member whose type only gives its width is left out
+  under IDA's own name (`_QWORD var_178`) and stated at its width under a name the analyst gave
+  it (`unsigned char flag_b`). The offset is the member's frame offset − `frsize` − `frregs`.
+  Register variables (`regvar_t`)
   have no directive and are listed in `skipped`. `import` lists in `skipped` any directive the
   project file cannot store, which a direct decompile of the database still applies;
 - the analyst's Hex-Rays variable edits on the local Hex-Rays keys them by, its storage and the
@@ -6362,9 +6367,9 @@ with another hash is refused unless `--force`.
   relative to the stack pointer at entry (Hex-Rays offset − its stack delta − `frsize` −
   `frregs`) and carries the variable's width when its type gives one (`[stack,-0xc8]` when
   not). Hex-Rays recomputes the stack delta at each decompile, so the one saved with the edits
-  can be stale; with an IDA 9 frame, the delta of the saved one and none that puts more of the
-  variables on frame members is used. An argument, a merge of two variables, and a location on
-  another processor are listed in `skipped`.
+  can be stale; the delta of the saved one and none that puts more of the variables on frame
+  members is used. An argument (Hex-Rays saves it as defined at the entry or the byte before),
+  a merge of two variables, and a location on another processor are listed in `skipped`.
 
 Hex-Rays keeps each function's user data on a netnode of its own, named by altval 2 of the
 function's address netnode (`.research/ida-internals/idb-user-data.md`); `unlace-idb` reads its

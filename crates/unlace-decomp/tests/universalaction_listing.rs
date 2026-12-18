@@ -60,6 +60,15 @@ fn decompile_tree_dump_is_byte_equal_to_snapshot() {
 
     let snapshot = include_str!("fixtures/list_action_decompile_snapshot.txt");
 
+    if std::env::var("UNLACE_BLESS").as_deref() == Ok("1") {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/list_action_decompile_snapshot.txt"
+        );
+        std::fs::write(path, &rust_dump).expect("re-record the action-list snapshot");
+        return;
+    }
+
     if rust_dump != snapshot {
         // Produce a focused first-divergence report.
         let r: Vec<&str> = rust_dump.lines().collect();

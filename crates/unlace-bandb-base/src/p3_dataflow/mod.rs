@@ -55,7 +55,10 @@ pub mod persistcalls;
 pub mod phithread;
 pub mod pointeestorekeep;
 pub mod prunedssa;
+pub mod rangebranch; // (unlace `rangebranch`) range-decided comparisons
 pub mod rangefold;
+pub mod rangemask; // (unlace `rangemask`) range-redundant masks and extensions
+pub mod rangeswitch; // (unlace `rangeswitch`) range-excluded switch cases
 pub mod renamereads;
 pub mod repstring;
 pub mod ruleaction_2;

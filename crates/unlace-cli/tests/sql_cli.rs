@@ -1,4 +1,4 @@
-//! `unlace sql`: one read-only statement over a binary's synced analysis, a project file or
+//! `unlace sql`: one read-only statement over a binary's analysis tables, a project file or
 //! an IDA database's export, with the views and functions it registers.
 use crate::common;
 
@@ -40,8 +40,8 @@ fn stderr(out: &Output) -> String {
 }
 
 #[test]
-fn a_binary_is_synced_then_queried_in_the_idb_rs_names() {
-    let (dir, _) = scratch("sync", &common::fixture("fauxware"));
+fn a_binary_gets_its_tables_then_is_queried_in_the_idb_rs_names() {
+    let (dir, _) = scratch("tables", &common::fixture("fauxware"));
     let first = sql(
         &dir,
         &[
@@ -165,27 +165,6 @@ fn the_limit_and_the_timeout_stop_a_statement() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(stderr(&out).contains("--timeout 1 s"), "{out:?}");
     assert!(started.elapsed() < std::time::Duration::from_secs(60));
-}
-
-#[test]
-fn no_sync_on_a_fresh_binary_says_how_to_build_the_tables() {
-    let (dir, _) = scratch("nosync", &common::fixture("fauxware"));
-    let out = sql(&dir, &["fauxware", "--no-sync", "SELECT 1"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let message = stderr(&out);
-    assert!(
-        message.contains("without --no-sync") && message.contains("project analyze"),
-        "{message}"
-    );
-    assert!(!dir.join("fauxware.unlace").exists());
-    ok(&sql(&dir, &["fauxware", "SELECT 1"]));
-    assert_eq!(
-        ok(&sql(
-            &dir,
-            &["fauxware", "--no-sync", "SELECT count(*) FROM functions"]
-        )),
-        "21\n"
-    );
 }
 
 #[test]

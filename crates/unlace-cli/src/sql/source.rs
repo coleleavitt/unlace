@@ -1,9 +1,9 @@
-//! What `unlace sql` reads: the database behind its input, synced first.
+//! What `unlace sql` reads: the database behind its input, with its tables built or reused.
 //!
 //! - a binary: its project file (`--project FILE`, else `<binary>.unlace` beside it, else
 //!   `<cache>/unlace/projects/<sha256>.unlace` when the directory is not writable), created
-//!   when missing; the sync writes the analysis tables when they do not come from this build,
-//!   options and overrides (`decompile_all::sync_analysis_tables`);
+//!   when missing; the analysis tables are written when they do not come from this build,
+//!   options and overrides (`decompile_all::ensure_analysis_tables`);
 //! - a project file: the same, for the binary it is bound to when that file is still there;
 //! - an IDA database: `idb export-sqlite` into `<cache>/unlace/idb-sqlite/<sha256>.sqlite`,
 //!   redone when this build did not write it;
@@ -16,15 +16,13 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 use super::functions::Env;
 
-/// What to do before the statement runs.
+/// How the tables are prepared before the statement runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Sync {
-    /// `--no-sync`: read what is stored.
-    None,
-    /// The default: the analysis tables when missing or stale.
-    Analysis,
-    /// `--refresh`: the analysis tables, rewritten.
-    Refresh,
+pub(crate) enum Tables {
+    /// The default: built when missing or stale, else reused.
+    Reuse,
+    /// `--refresh`: built again.
+    Rebuild,
     /// `--decompile-all`: `project analyze`, which also stores every function's text.
     DecompileAll,
 }
@@ -92,8 +90,8 @@ fn kind_of(path: &Path) -> Result<Kind, String> {
     })
 }
 
-/// Resolve `input`, sync it as `sync` says, and name the database to read.
-pub(crate) fn open(input: &str, project: Option<&str>, sync: Sync) -> Result<Opened, String> {
+/// Resolve `input`, prepare its tables as `tables` says, and name the database to read.
+pub(crate) fn open(input: &str, project: Option<&str>, tables: Tables) -> Result<Opened, String> {
     let path = Path::new(input);
     if !path.is_file() {
         return Err(format!("{input}: no such file"));
@@ -103,7 +101,7 @@ pub(crate) fn open(input: &str, project: Option<&str>, sync: Sync) -> Result<Ope
             if project.is_some() {
                 return Err("--project applies to a binary, not an IDA database".into());
             }
-            let db = idb_export(input, sync)?;
+            let db = idb_export(input, tables)?;
             Ok(Opened {
                 db,
                 renamed: false,
@@ -127,8 +125,7 @@ pub(crate) fn open(input: &str, project: Option<&str>, sync: Sync) -> Result<Ope
             }
             let bound = bound_binary(path)?;
             match &bound {
-                Some(binary) => sync_project(binary, path, sync)?,
-                None if sync == Sync::None => {}
+                Some(binary) => prepare_project(binary, path, tables)?,
                 None => eprintln!(
                     "note: {input}: the binary it is bound to is not at its recorded path; \
                      reading the stored analysis as it is"
@@ -145,16 +142,13 @@ pub(crate) fn open(input: &str, project: Option<&str>, sync: Sync) -> Result<Ope
             let identity = crate::project::binary_identity(input)?;
             let file = match project {
                 Some(p) => PathBuf::from(p),
-                None => binary_project(input, &identity, sync)?,
+                None => binary_project(input, &identity)?,
             };
             if !file.is_file() {
-                if sync == Sync::None {
-                    return Err(no_sync_missing(input, &file));
-                }
                 create_project(&file, &identity)?;
                 eprintln!("note: created {} for {input}", file.display());
             }
-            sync_project(input, &file, sync)?;
+            prepare_project(input, &file, tables)?;
             Ok(Opened {
                 db: file.clone(),
                 renamed: true,
@@ -163,15 +157,6 @@ pub(crate) fn open(input: &str, project: Option<&str>, sync: Sync) -> Result<Ope
             })
         }
     }
-}
-
-fn no_sync_missing(input: &str, file: &Path) -> String {
-    format!(
-        "--no-sync: {input} has no project file ({} does not exist), so there is no stored \
-         analysis to read; run `unlace sql {input} ...` without --no-sync once (it builds the \
-         tables) or `unlace project analyze {input}`",
-        file.display()
-    )
 }
 
 fn create_project(file: &Path, identity: &unlace_project::BinaryIdentity) -> Result<(), String> {
@@ -191,7 +176,6 @@ fn create_project(file: &Path, identity: &unlace_project::BinaryIdentity) -> Res
 fn binary_project(
     input: &str,
     identity: &unlace_project::BinaryIdentity,
-    sync: Sync,
 ) -> Result<PathBuf, String> {
     let beside = crate::project::default_project_path(input);
     if beside.is_file() {
@@ -200,9 +184,6 @@ fn binary_project(
     let cached = cache_file("projects", &format!("{}.unlace", identity.sha256));
     if let Some(cached) = cached.as_ref().filter(|c| c.is_file()) {
         return Ok(cached.clone());
-    }
-    if sync == Sync::None {
-        return Err(no_sync_missing(input, &beside));
     }
     let dir = beside
         .parent()
@@ -284,53 +265,33 @@ fn bound_binary(project: &Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-fn sync_project(binary: &str, project: &Path, sync: Sync) -> Result<(), String> {
+fn prepare_project(binary: &str, project: &Path, tables: Tables) -> Result<(), String> {
     let path = project.to_string_lossy().into_owned();
     let mut argv = vec![binary.to_string(), "--project".into(), path.clone()];
-    match sync {
-        Sync::None => {
-            let p = unlace_project::Project::open(project).map_err(|e| format!("{path}: {e}"))?;
-            let stored = p
-                .analysis_counts()
-                .map_err(|e| format!("{path}: {e}"))?
-                .iter()
-                .any(|(_, n)| *n > 0);
-            if !stored {
-                return Err(format!(
-                    "--no-sync: {path} holds no analysis yet; run without --no-sync once (it \
-                     builds the tables) or `unlace project analyze {binary}`"
-                ));
-            }
-            Ok(())
+    if tables == Tables::DecompileAll {
+        let started = std::time::Instant::now();
+        if crate::decompile_all::run(&argv) != 0 {
+            return Err(format!("--decompile-all: project analyze {binary} failed"));
         }
-        Sync::DecompileAll => {
-            let started = std::time::Instant::now();
-            let status = crate::decompile_all::run(&argv);
-            if status != 0 {
-                return Err(format!("--decompile-all: project analyze {binary} failed"));
-            }
-            eprintln!(
-                "note: synced {path} with every function decompiled ({:.2} s)",
-                started.elapsed().as_secs_f64()
-            );
-            Ok(())
-        }
-        Sync::Analysis | Sync::Refresh => {
-            if sync == Sync::Refresh {
-                argv.push("--refresh".into());
-            }
-            let args = crate::decompile_all::parse_args(&argv, "decompile-all")?;
-            crate::decompile_all::sync_analysis_tables(&args)?;
-            Ok(())
-        }
+        eprintln!(
+            "note: decompiled every function into {path} ({:.2} s)",
+            started.elapsed().as_secs_f64()
+        );
+        return Ok(());
     }
+    if tables == Tables::Rebuild {
+        argv.push("--refresh".into());
+    }
+    let args = crate::decompile_all::parse_args(&argv, "decompile-all")?;
+    crate::decompile_all::ensure_analysis_tables(&args)?;
+    Ok(())
 }
 
 const BUILD_KEY: &str = "unlace_build";
 
 /// The export of an IDA database, in the user cache under its SHA-256; written again when
 /// this build did not write it (or `--refresh`).
-fn idb_export(input: &str, sync: Sync) -> Result<PathBuf, String> {
+fn idb_export(input: &str, tables: Tables) -> Result<PathBuf, String> {
     let sha256 = crate::project::binary_identity(input)?.sha256;
     let file = cache_file("idb-sqlite", &format!("{sha256}.sqlite"))
         .ok_or("no user cache directory to hold the IDA export")?;
@@ -342,15 +303,8 @@ fn idb_export(input: &str, sync: Sync) -> Result<PathBuf, String> {
         .optional()
         .ok()?
     };
-    match sync {
-        Sync::None if file.is_file() => return Ok(file),
-        Sync::None => {
-            return Err(format!(
-                "--no-sync: {input} has not been exported yet; run `unlace sql {input} ...` \
-                 without --no-sync once"
-            ));
-        }
-        Sync::Analysis | Sync::DecompileAll
+    match tables {
+        Tables::Reuse | Tables::DecompileAll
             if file.is_file() && built_by(&file).as_deref() == Some(crate::project::build_id()) =>
         {
             return Ok(file);

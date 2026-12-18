@@ -1460,10 +1460,10 @@ fn store_analysis(prog: &ConsoleProgram, args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// `unlace sql`'s sync: the analysis tables of the `--project` in `args`, without
+/// The analysis tables `unlace sql` reads, for the `--project` in `args`, without
 /// decompiling anything. The program is loaded only when the stored tables do not come from
 /// this options key and build (or `args.refresh`); returns whether they were written.
-pub(crate) fn sync_analysis_tables(args: &Args) -> Result<bool, String> {
+pub(crate) fn ensure_analysis_tables(args: &Args) -> Result<bool, String> {
     let Some((project, key)) = project_slot(args)? else {
         return Err("the analysis tables need a --project".into());
     };

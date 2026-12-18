@@ -331,10 +331,10 @@ Four front-ends drive one engine assembly:
   `--verify-cache` decompiles again on a hit and fails if the two differ.
 - (unlace) **`unlace sql`** (`crates/unlace-cli/src/sql.rs (query, prepare_connection)`) —
   one read-only SQLite statement over the idb-rs tables of a binary's project, a project
-  file or an IDA database's export. It syncs first
+  file or an IDA database's export. Its tables are built or reused as needed
   (`crates/unlace-cli/src/sql/source.rs (open)`): a binary's analysis tables are written
   without decompiling when the options key or build changed
-  (`crates/unlace-cli/src/decompile_all.rs (sync_analysis_tables)`), and an `.i64` is exported
+  (`crates/unlace-cli/src/decompile_all.rs (ensure_analysis_tables)`), and an `.i64` is exported
   into the user cache under its SHA-256. The connection is read-only, a statement that could
   write is refused, a row limit and an interrupt timer bound it. The views
   (`crates/unlace-cli/src/sql/views.rs (VIEWS)`) and SQL functions

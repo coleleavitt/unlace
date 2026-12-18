@@ -6190,27 +6190,26 @@ modelled on `codegraph sql`: the statement is the last argument (`-p/--path <inp
 input as an option instead; `-` reads the statement from stdin, `@FILE` from a file).
 
 ```
-unlace sql <input> <SQL> [-l|--limit N] [--timeout S] [--no-sync] [--refresh] [--decompile-all]
+unlace sql <input> <SQL> [-l|--limit N] [--timeout S] [--refresh] [--decompile-all]
                          [--project FILE] [-j|--json|--jsonl]
 unlace sql <input> --schema [--json]
 ```
 
-**Sync first.** Before the statement runs the input is brought up to date:
+**Tables are built on first use and reused after that.** Nothing needs to be prepared by hand:
 
 - a binary: its project file (`--project FILE`, else `<binary>.unlace` beside it, else
   `$XDG_CACHE_HOME/unlace/projects/<sha256>.unlace` when that directory is not writable) is
   created when missing, and the analysis tables are written when they do not come from this
   build, these options and the project's overrides (the key `project analyze` uses, so either
-  command keeps the other's tables). Nothing is decompiled: `/usr/bin/ls` syncs in 0.24 s of
-  table work; a query on a synced project answers in about 50 ms;
+  command keeps the other's tables). Nothing is decompiled: on `/usr/bin/ls` the first query
+  spends 0.24 s building the tables, and later queries answer in about 50 ms;
 - a project file: the same, for the binary it is bound to when that file is still at its
   recorded path (else the stored tables are read as they are);
 - an IDA database: exported into `$XDG_CACHE_HOME/unlace/idb-sqlite/<sha256>.sqlite` (the
   database's own hash), again when another build wrote that file;
 - any other SQLite file: read as it is.
 
-`--no-sync` reads what is stored and says how to build it when nothing is; `--refresh` writes
-the tables again; `--decompile-all` runs `project analyze` (every function decompiled and
+`--refresh` rebuilds the cached tables; `--decompile-all` runs `project analyze` (every function decompiled and
 stored), which fills `pseudocode`.
 
 **Read-only.** The connection is opened read-only and `query_only`, and a statement SQLite does
@@ -6292,7 +6291,7 @@ unlace sql ./a.out "SELECT disasm(start, 4) FROM functions WHERE name = 'main'"
 On `/usr/bin/ls` (dev build): the first query (project created, 421 functions and 8,167 xrefs
 stored) takes 1.0 s, a warm `count(*)` 0.05 s, the `calls` group-by 0.04 s; two cold
 `decompile()` rows 1.9 s and the same query warm 0.1 s. `unlace project query FILE <SQL>` is
-unchanged; `unlace sql FILE --no-sync <SQL>` is the same statement with the idb-rs names, the
+unchanged; `unlace sql FILE <SQL>` is the same statement with the idb-rs names, the
 views and the functions.
 
 ## `unlace project` — the project file
@@ -6325,7 +6324,7 @@ unlace project import ./a.out.unlace a.out.project.json [--replace]
 | `unset FILE <directive>...` | remove what a directive sets (its value may be left off) | `{project, removed}` |
 | `get FILE <table> <key>` | one row: an address for `functions`/`data`/`patches`/`bookmarks`, `<kind> <target>` for `assertions`, the stored text otherwise | `{columns:[name], rows:[{column:value}]}` |
 | `list FILE [<table>]` | no table: every override as the directive it applies; a table: its rows | `{project, binary, directives:[directive]}`, or `{columns, rows}` |
-| `query FILE <SQL> [--analysis]` | any read-only SQL: a statement that could write is refused before it runs; `--analysis` makes `functions` and `comments` the analysis tables (below). `unlace sql FILE --no-sync <SQL>` (above) runs the same statement with those names by default, plus the views, functions, row limit and timeout | `{columns, rows}` |
+| `query FILE <SQL> [--analysis]` | any read-only SQL: a statement that could write is refused before it runs; `--analysis` makes `functions` and `comments` the analysis tables (below). `unlace sql FILE <SQL>` (above) runs the same statement with those names by default, plus the views, functions, row limit and timeout | `{columns, rows}` |
 | `export FILE [-o OUT]` | canonical JSON: sorted, hex addresses | the export itself: `{format:"unlace-project", schema_version, binary, functions, prototypes, locals, types, data, comments, callsites, patches, bookmarks, assertions}` |
 | `import FILE <JSON> [--replace]` | write an export back; refuses another binary's | `{project, imported, replaced}` |
 

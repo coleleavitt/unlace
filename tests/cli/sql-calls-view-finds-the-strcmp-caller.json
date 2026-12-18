@@ -54,5 +54,5 @@
       }
     ]
   },
-  "notes": "`unlace sql` syncs the binary's project (here --project in the probe's temporary dir, so the in-repo fixture gets no file beside it) with the analysis tables, then runs one read-only statement over them: the `calls` view joins call xrefs to the calling function, and decompile() pulls the C of just the selected rows through the decompile cache."
+  "notes": "`unlace sql` builds the analysis tables in the binary's project (here --project in the probe's temporary dir, so the in-repo fixture gets no file beside it), then runs one read-only statement over them: the `calls` view joins call xrefs to the calling function, and decompile() pulls the C of just the selected rows through the decompile cache."
 }

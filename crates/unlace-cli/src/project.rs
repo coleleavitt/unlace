@@ -35,8 +35,8 @@ const USAGE: &str = "usage: unlace project <init|analyze|schema|set|unset|get|li
   unlace project query FILE <SQL> [--analysis] [--json|--jsonl]\n\
       any read-only SQL (a statement that could write is refused); --analysis makes\n\
       `functions` and `comments` the analysis tables, so a query written for an\n\
-      `idb export-sqlite` file runs unchanged (`unlace sql FILE --no-sync <SQL>` does that by\n\
-      default, with views, SQL functions such as decompile(), a row limit and a timeout)\n\
+      `idb export-sqlite` file runs unchanged (`unlace sql FILE <SQL>` does that by default,\n\
+      with views, SQL functions such as decompile(), a row limit and a timeout)\n\
   unlace project export FILE [-o OUT]\n\
       canonical JSON (sorted, hex addresses) for review in git\n\
   unlace project export FILE --c [--function NAME|0xADDR] [-o OUT.c]\n\

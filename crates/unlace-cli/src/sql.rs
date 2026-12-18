@@ -2,8 +2,8 @@
 //! or an IDA database, in the tables `unlace idb export-sqlite` writes (idb-rs's schema), so
 //! one query runs on unlace's facts and on IDA's alike.
 //!
-//! The input is synced first ([`source`]): a binary's project gets its analysis tables, an
-//! IDA database is exported into a cache file keyed by its hash. The statement then runs on a
+//! The tables are built or reused as needed ([`source`]): a binary's project gets its
+//! analysis tables, an IDA database is exported into a cache file keyed by its hash. The statement then runs on a
 //! read-only connection carrying the views of [`views::VIEWS`] and the functions of
 //! [`functions::FUNCTIONS`]; those two tables are the extension point for new views and
 //! SQL functions. `docs/cli.md` ("unlace sql") is the reference.
@@ -30,7 +30,7 @@ fn usage() -> String {
         .map(|f| format!("{}({})", f.name, f.args))
         .collect();
     format!(
-        "usage: unlace sql <input> <SQL> [-l|--limit N] [--timeout S] [--no-sync] [--refresh]\n\
+        "usage: unlace sql <input> <SQL> [-l|--limit N] [--timeout S] [--refresh]\n\
          \x20                [--decompile-all] [--project FILE] [-j|--json|--jsonl]\n\
          \x20      unlace sql -p|--path <input> <SQL> [options]\n\
          \x20      unlace sql <input> --schema [--json]\n\
@@ -39,11 +39,11 @@ fn usage() -> String {
          an IDA database (.idb/.i64), or an SQLite file `unlace idb export-sqlite` wrote.\n\
          <SQL> may be `-` (read stdin) or `@FILE`. A statement that could write is refused.\n\
          \n\
-         The input is synced first. A binary's project (--project FILE, else <binary>.unlace\n\
-         beside it, else one in the user cache when that directory is not writable) gets the\n\
-         analysis tables when they are missing or stale (another build, options or overrides);\n\
-         nothing is decompiled. An IDA database is exported into the user cache, keyed by its\n\
-         SHA-256. --no-sync reads what is stored; --refresh rewrites the tables; --decompile-all\n\
+         The tables are built on first use and reused after that. A binary's tables live in its\n\
+         project (--project FILE, else <binary>.unlace beside it, else one in the user cache when\n\
+         that directory is not writable) and are rebuilt when another build, other options or\n\
+         other overrides made them; nothing is decompiled. An IDA database is exported into the\n\
+         user cache, keyed by its SHA-256. --refresh rebuilds the cached tables; --decompile-all\n\
          also stores every function's text (`project analyze`), which fills `pseudocode`.\n\
          \n\
          tables: {tables}\n\
@@ -107,8 +107,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
     let mut project: Option<String> = None;
     let mut limit = DEFAULT_LIMIT;
     let mut timeout = DEFAULT_TIMEOUT;
-    let mut sync = source::Sync::Analysis;
-    let mut no_sync = false;
+    let mut tables = source::Tables::Reuse;
     let mut refresh = false;
     let mut schema = false;
     let mut json = false;
@@ -132,9 +131,8 @@ fn main(argv: &[String]) -> Result<i32, String> {
                     .parse()
                     .map_err(|_| format!("--timeout takes whole seconds, not {v:?}"))?;
             }
-            "--no-sync" => no_sync = true,
             "--refresh" => refresh = true,
-            "--decompile-all" => sync = source::Sync::DecompileAll,
+            "--decompile-all" => tables = source::Tables::DecompileAll,
             "--schema" => schema = true,
             "-j" | "--json" => json = true,
             "--jsonl" => jsonl = true,
@@ -149,23 +147,14 @@ fn main(argv: &[String]) -> Result<i32, String> {
     if json && jsonl {
         return Err("--json and --jsonl are exclusive".into());
     }
-    if no_sync && (refresh || sync == source::Sync::DecompileAll) {
-        return Err(
-            "--no-sync reads what is stored; it takes neither --refresh nor --decompile-all".into(),
-        );
-    }
     let input = match path {
         Some(p) => p,
         None if positional.is_empty() => return Err(format!("sql needs <input>\n{}", usage())),
         None => positional.remove(0),
     };
-    let sync = if no_sync {
-        source::Sync::None
-    } else if refresh && sync == source::Sync::Analysis {
-        source::Sync::Refresh
-    } else {
-        sync
-    };
+    if refresh && tables == source::Tables::Reuse {
+        tables = source::Tables::Rebuild;
+    }
     let form = if jsonl {
         Form::Lines
     } else if json {
@@ -189,7 +178,7 @@ fn main(argv: &[String]) -> Result<i32, String> {
         read_statement(&positional.join(" "))?
     };
 
-    let opened = match source::open(&input, project.as_deref(), sync) {
+    let opened = match source::open(&input, project.as_deref(), tables) {
         Ok(opened) => opened,
         Err(e) => {
             eprintln!("error: {e}");

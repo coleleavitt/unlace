@@ -109,6 +109,14 @@ fn shifts_pieces_and_pointer_offsets_fold() {
 }
 
 #[test]
+fn a_narrowing_copy_keeps_only_its_own_bytes() {
+    let mut fd = fd();
+    let wide = fd.new_constant(8, 0x1122_3344_5566_7788);
+    let narrow = emit(&mut fd, OpCode::CPUI_CAST, &[wide], 4);
+    assert_eq!(value(&fd, narrow), Ok(Word::Const(0x5566_7788)));
+}
+
+#[test]
 fn a_word_with_an_unknown_input_has_no_value() {
     let mut fd = fd();
     let unknown = fd.new_unique(8, None);

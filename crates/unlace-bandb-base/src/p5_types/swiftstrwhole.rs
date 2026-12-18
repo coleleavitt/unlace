@@ -171,7 +171,10 @@ fn word(data: &Funcdata, vn: VarnodeId, choice: &Choice, steps: &mut usize) -> R
     };
     let value = match def.code() {
         OpCode::CPUI_COPY | OpCode::CPUI_CAST => {
-            return word(data, input(0)?, choice, steps);
+            return match word(data, input(0)?, choice, steps)? {
+                Word::Const(c) => Ok(Word::Const(mask(c, size))),
+                text => Ok(text),
+            };
         }
         OpCode::CPUI_CALLOTHER => {
             return stringdata_text(data, v.get_def().ok_or(Stop::Fail)?)

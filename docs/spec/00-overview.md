@@ -2727,17 +2727,36 @@ register of that name, else of that name in upper case (x86's `EAX` for IDA's
 `eax`; AArch64's `x0` as written), and dropped from a `typedef`
 (`idaproto.rs (without_storage)`), whose type carries no locations; IDA's integer and
 sized names become C types, its argument marks are dropped, `()` reads as
-`(void)`, and a qualified C++ name folds into one identifier. Before parsing,
+`(void)`, and a qualified or template C++ name (`std::__1::vector<wchar_t>`) or an
+Objective-C method name (`-[NSString length]`) folds into one identifier, the
+template one spelled as the `.til` converter spells the library's type
+(`unlace-analysis protos/til.rs (c_name)`), which also renders a library's
+function types (`WABOPEN`, so `WABOPEN *` names one), except under a 32-bit
+convention an abstract declarator cannot carry. IDA's enum base written as one word
+(`unsigned__int8`) is split, a negative enumerator of a signed base that IDA
+writes as its unsigned bits becomes the negative decimal, an unnamed bit-field
+is named `pad<n>`, an anonymous member written as its type alone (`struct
+Outer::$::$A;`, `$A;`) is named `anon<n>`, an array of unstated length is a
+pointer in a parameter and dropped as a record's flexible last member, and an
+empty record body leaves a record of unknown members
+(`idaproto.rs (signed_enums)`, `(name_bitfields)`, `(unsized_arrays)`). A
+`__attribute__((packed))` record is defined by `idaproto.rs (define_packed)`
+at its packed layout (each member after the one before, aligned to one byte),
+which the grammar cannot lay out; one with a bit-field is refused. Before parsing,
 the types the declaration names are interned: IDA's 128-bit and vector types,
 the C library types of the type library the image matched
 (`typelib.rs (intern_named)`, the libraries `typelib::seed` reads for the
 imports, recorded per program as a `typelib::Choice`), the glibc and kernel
-integer typedefs IDA's Linux libraries spell, and a record of unknown members
-for a folded C++ class that is only pointed to; a prototype that passes or
+integer typedefs IDA's Linux libraries spell, on a Mach-O the Objective-C
+runtime names (`id`, `SEL`, `Class`, `IMP`, `BOOL` of the target's width,
+`instancetype`, `NSInteger`, `NSUInteger`, `CGFloat`) when no library defined
+them, and a record of unknown members for a folded C++ class or an
+Objective-C method's class that is only pointed to; a prototype that passes or
 returns such a record by value is refused (`idaproto.rs (check_by_value)`).
 Only words in a type's position are looked up (`idaproto.rs (type_words)`),
-never a declared member, parameter, enumerator or typedef name or the tag a
-definition declares. Character and string literals pass through unchanged. A
+never a declared member, parameter, enumerator or typedef name, the name a
+function or function type declares, or the tag a definition declares.
+Character and string literals pass through unchanged. A
 record defined inside another is defined first as its own record
 (`idaproto.rs (hoist)`), since the grammar reads no nested definition; a tag it
 makes up skips any the declaration spells or the program has, and a nested
@@ -2952,15 +2971,50 @@ forward declaration `typedef struct Node Node;` was refused. C declares such a
 tag as an incomplete record, and the grammar now does the same
 (`crates/unlace-console/src/grammar.rs (CParse::old_struct)` through
 `TypeFactory::unlace_declare_record`). A tagged body declares its tag before its
-members are read, so the members can name it; a body for a tag that is already
-complete is refused (`Cannot redefine a completed record`), and a member that
-holds an incomplete record by value, or an array of one, is refused as C refuses
-it. A failed body leaves its tag declared but incomplete, so a pointer an
+members are read, so the members can name it; a member that holds an incomplete
+record by value, or an array of one, is refused as C refuses it. A failed body leaves its tag declared but incomplete, so a pointer an
 earlier declaration built still names the stub a later, correct body completes;
 a failed anonymous body is discarded. `typedef struct Node Node;` keeps the tag under its own name, and
 a typedef made of a record while it is incomplete is completed with the record.
 A pointer built to the declared stub reads the completed record (chapter 05,
 §5.1), so `node->next->next->value` prints as fields.
+
+(unlace) **A repeated definition of the same type is a no-op.** Upstream refuses
+a body for a tag that is already complete, and a typedef whose name already
+names a type that is not a typedef of the very same `Datatype`. C allows both
+when the type is the same (a typedef repeated for the same type, C11 6.7p3; a
+tag defined again with the same members, C23 6.7.2.3), and an IDA database's
+local types routinely repeat the platform library's (`struct stat`,
+`socklen_t`, `pollfd`, a Windows SDK record) under its own typedef chains. A body
+for a tag the factory already holds as anything but an incomplete record of that
+kind (a defined record, a typedef, another kind) is therefore built in a scratch
+record and compared with it (`crates/unlace-console/src/grammar.rs
+(CParse::redefine_record)`), and a typedef that `getTypedef` refuses is compared
+with the type its name holds (`parse_c`). The comparison
+(`crates/unlace-console/src/grammar/redefinition.rs`) looks through typedefs and
+qualifiers and asks for the same layout: the same kind (an enum counts as its
+integer, an undefined scalar as any scalar) and size, members at the same
+offsets with the same bitfield ranges and member types of the same layout,
+arrays of the same count, pointers to types of the same layout, and an
+incomplete record matching only a record of its own tag. Member names are not
+compared; the existing type and its names stay. The same layout leaves the
+factory untouched; a different one is refused under the error upstream gives
+(`Cannot redefine a completed record`, `Identifier does not represent a struct
+as required`, `Trying to create typedef of existing type`), followed by the
+first difference, worded `<where>: <new> here, <existing> in the existing type`
+(`member 2 (bInheritHandle) type: int8 here, int4 in the existing type`). The
+console's `parse line` error carries that reason (`Bad C syntax: <reason>`), so
+a rejected `typedef` directive says why.
+
+Completing an incomplete record re-keys it in the name index as well as the
+type tree (`crates/unlace-middle/src/substrate/dtype.rs
+(publish_completed_record)`): upstream completes the record in place, so its
+name entry is the completion. Keeping the stub's entry beside the completion
+made a record completed twice — a `libctypes` shell is sized and kept
+incomplete, then given members by a declaration — invisible to name lookup,
+which found the stale sized shell, so `struct stat { ...; struct timespec
+st_atim; ... }` was refused for an incomplete member right after `struct
+timespec` had been defined.
 
 Anonymous struct and union occurrences receive internal names before their
 shells are interned (`crates/unlace-console/src/grammar.rs

@@ -187,10 +187,13 @@ jobs:
     timeout-minutes: 60
     # The archive's binaries run from outside the checkout, so they find the repository root
     # (fixtures, tests/datatests) and the specs through these, as in the workspace suite.
+    # UNLACE_BIN: the Python tooling (scripts/paths.py) defaults to the dev build in
+    # target/debug; this job has the build job's `ci` binary in target/ci.
     env:
       UNLACE_ROOT: ${{ github.workspace }}
       UNLACE_SPECS: ${{ github.workspace }}/specs
       SLEIGHHOME: ${{ github.workspace }}/specs
+      UNLACE_BIN: ${{ github.workspace }}/target/ci/unlace
     steps:
       - uses: actions/checkout@v4
 
@@ -661,6 +664,14 @@ jobs:
           rustup default stable
 
       - uses: taiki-e/install-action@cargo-nextest
+
+      # Round-trip tests compile C for x86-64, AArch64 and ARMv7 with clang and link it with
+      # ld.lld (stack_strings, xrefs_low_page, types_header, ...); the runner image has gcc
+      # but not lld. A test that finds no toolchain skips; stack_strings requires one.
+      - name: Install clang and lld
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld
 
       # The engine compiles each .slaspec it needs into the .sla cache (UNLACE_SLA_CACHE,
       # crates/unlace-slacomp/src/slacache.rs) on first use. Restoring the cache only saves

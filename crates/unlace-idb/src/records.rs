@@ -250,7 +250,7 @@ impl Records {
     }
 }
 
-fn netnode_row(w: Width, e: &Entry) -> NetnodeRow<'_> {
+pub(crate) fn netnode_row(w: Width, e: &Entry) -> NetnodeRow<'_> {
     let word = w.bytes();
     let key = e.key.as_slice();
     let mut row = NetnodeRow {

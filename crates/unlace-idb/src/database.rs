@@ -10,7 +10,7 @@ use crate::bytes::Bytes;
 use crate::id0::{ARRAY_ALT_TAG, ARRAY_SUP_TAG, Id0};
 use crate::reader::{Reader, Width, cstr};
 use crate::root::{self, RootInfo};
-use crate::userdata::{DataItem, Frame, HexRays, OperandForm, RegVar};
+use crate::userdata::{DataItem, Frame, HexRays, OperandForm, Patch, RegVar};
 use crate::{Error, Result};
 
 /// The largest segment whose bytes [`Database::memory`] holds; a larger one is listed but
@@ -190,6 +190,11 @@ pub struct Database {
     pub data: Vec<DataItem>,
     /// Instruction operands IDA was told how to show, address-ordered.
     pub operand_forms: Vec<OperandForm>,
+    /// Calls whose targets only the analyst stated (user code xrefs from an
+    /// instruction IDA found no call target of its own for): `(call, targets)`.
+    pub user_calls: Vec<(u64, Vec<u64>)>,
+    /// Bytes the analyst patched, address-ordered.
+    pub patches: Vec<Patch>,
     /// The database's type library section (an `IDATIL` image), when it has one.
     pub til: Option<Vec<u8>>,
     /// Filled when [`Load::memory`] is set; address-ordered and disjoint.
@@ -291,6 +296,8 @@ fn read(data: &[u8], load: Load) -> Result<Database> {
     let entry_points = r.entry_points();
     let data = r.data_items();
     let operand_forms = r.operand_forms();
+    let user_calls = r.user_calls();
+    let patches = r.patches();
     let memory = if load.memory {
         r.memory(&segments)
     } else {
@@ -306,6 +313,8 @@ fn read(data: &[u8], load: Load) -> Result<Database> {
         entry_points,
         data,
         operand_forms,
+        user_calls,
+        patches,
         til,
         memory,
         errors: r.errors,
@@ -329,6 +338,11 @@ impl Walk<'_> {
 
     pub(crate) fn node(&self, address: u64) -> u64 {
         self.root.node(self.w, address)
+    }
+
+    /// `node2ea`: the address a netnode holds the facts of.
+    pub(crate) fn address(&self, node: u64) -> u64 {
+        self.w.wrap(node.wrapping_sub(self.root.netdelta))
     }
 
     pub(crate) fn info(&mut self) -> Result<Info> {

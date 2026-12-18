@@ -37,8 +37,8 @@ pub use records::{
 };
 pub use registers::register_name;
 pub use userdata::{
-    DataItem, Frame, HexRays, OperandForm, RegVar, UserCall, UserComment, UserNumber, UserVariable,
-    VarLocation,
+    DataItem, Frame, HexRays, OperandForm, Patch, RegVar, UserCall, UserComment, UserNumber,
+    UserVariable, VarLocation,
 };
 
 /// Why a database could not be read.

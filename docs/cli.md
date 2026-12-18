@@ -6321,9 +6321,21 @@ with another hash is refused unless `--force`.
   function has other chunks, the name unless IDA only has a dummy (`sub_…`) one;
 - every prototype IDA holds as `prototype <start> <declaration>`, and every function IDA marked
   no-return as `noreturn <start>`;
-- the function comments, and the regular and repeatable comments inside functions, as `comment
-  <addr> <text>`, one line per address (`--no-comments` leaves them out). A comment that is one
-  identifier is the argument name IDA writes beside each typed call's setup and is left out.
+- the function comments, the regular and repeatable comments inside functions and the comments
+  the analyst put in the Hex-Rays output, as `comment <addr> <text>`, one line per address
+  (`--no-comments` leaves them out). A comment that is one identifier is the argument name IDA
+  writes beside each typed call's setup and is left out;
+- the analyst's Hex-Rays call prototypes as `callproto <func>::<call> <declaration>`, Hex-Rays
+  number formats and IDA operand representations as `format <func>::<addr> hex|dec|oct|bin|char`
+  (Hex-Rays' first; of IDA's only `dec`, `oct`, `bin` and `char`, since IDA marks ordinary
+  immediates `hex` itself; an enum or structure-offset form is listed in `skipped`), the one
+  target an analyst gave an indirect call (a user code xref, IDA's own finding none) as `callee
+  <func>::<call> <target>` (several targets are listed in `skipped`), and patched bytes (`$
+  patches`) as `bytes <addr> <hex>` runs of the database's current bytes.
+
+Hex-Rays keeps each function's user data on a netnode of its own, named by altval 2 of the
+function's address netnode (`.research/ida-internals/idb-user-data.md`); `unlace-idb` reads its
+variables, comments, number formats and call prototypes.
 
 The types are decoded by unlace's own TIL reader (`unlace_analysis::protos::unlace_til`, the one
 `--option typelib` uses): the local types come from the database's type library section, rendered as

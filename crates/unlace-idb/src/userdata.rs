@@ -19,6 +19,17 @@ const NALT_HEXRAYS: u64 = 2;
 const FF_NAME: u32 = 0x4000;
 const FF_LABL: u32 = 0x8000;
 const DT_TYPE: u32 = 0xf000_0000;
+const XREF_USER: u8 = 0x20;
+const FL_CF: u8 = 16;
+const FL_CN: u8 = 17;
+
+/// One byte the analyst patched (`$ patches`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Patch {
+    pub address: u64,
+    /// The byte the database holds now.
+    pub value: u8,
+}
 
 /// A function's stack frame as IDA keeps it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -235,6 +246,55 @@ impl Walk<'_> {
                 type_info,
             });
         }
+        out
+    }
+
+    /// Each call instruction with user code xrefs (`XREF_USER`) to call targets and no
+    /// call xref IDA made itself: an indirect call the analyst resolved.
+    pub(crate) fn user_calls(&self) -> Vec<(u64, Vec<u64>)> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut user: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+        let mut found: BTreeSet<u64> = BTreeSet::new();
+        for entry in &self.id0.entries {
+            let row = crate::records::netnode_row(self.w, entry);
+            let (Some(node), Some(b'x'), Some(idx)) = (row.node, row.tag, row.idx) else {
+                continue;
+            };
+            let Some(&kind) = entry.value.first() else {
+                continue;
+            };
+            if !matches!(kind & 0x1f, FL_CF | FL_CN) {
+                continue;
+            }
+            let from = self.address(node);
+            if kind & XREF_USER != 0 {
+                user.entry(from).or_default().push(self.address(idx));
+            } else {
+                found.insert(from);
+            }
+        }
+        user.into_iter()
+            .filter(|(from, _)| !found.contains(from))
+            .collect()
+    }
+
+    /// The bytes `$ patches` lists (an altval per patched address, holding its
+    /// original byte), each with the byte the database holds now.
+    pub(crate) fn patches(&self) -> Vec<Patch> {
+        let Some(node) = self.id0.node_by_name("$ patches") else {
+            return Vec::new();
+        };
+        let mut out: Vec<Patch> = self
+            .id0
+            .sup_range(node, ARRAY_ALT_TAG)
+            .filter_map(|(index, _)| {
+                let address = self.address(index);
+                let value = self.bytes.flags(address)?.value()?;
+                Some(Patch { address, value })
+            })
+            .collect();
+        out.sort_by_key(|p| p.address);
+        out.dedup_by_key(|p| p.address);
         out
     }
 

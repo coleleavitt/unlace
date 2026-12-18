@@ -596,3 +596,41 @@ fn an_address_inside_a_function_is_noted() {
     assert_eq!(interior_note(&db, "0x2000"), None, "outside every function");
     assert_eq!(interior_note(&db, "main"), None, "a name");
 }
+
+const ANNOTATED: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/idb/cat-annotated.i64"
+);
+
+/// The analyst's Hex-Rays edits and operand forms land as the directives that mean
+/// the same thing.
+#[test]
+fn hexrays_edits_become_exact_directives() {
+    let db = open(ANNOTATED, false).expect("the fixture opens");
+    let k = knowledge(&db, ALL);
+    let has = |d: &str| k.directives.iter().any(|x| x == d);
+    assert!(
+        k.directives
+            .iter()
+            .any(|d| d.starts_with("callproto 0x4026c0::0x4026dd int f(")),
+        "{:?}",
+        k.directives
+    );
+    // Hex-Rays' hex wins over IDA's dec on the same instruction.
+    assert!(has("format 0x401a40::0x401ad4 hex"));
+    assert!(!has("format 0x401a40::0x401ad4 dec"));
+    assert!(has("format 0x401a40::0x401add char"));
+    assert!(
+        !k.directives
+            .iter()
+            .any(|d| d.starts_with("format") && d.ends_with(" hex") && !d.contains("0x401ad4"))
+    );
+    assert!(
+        k.directives
+            .iter()
+            .any(|d| d.starts_with("comment 0x401a6f ") && d.contains("hx user comment"))
+    );
+    assert_eq!(k.counts.get("callprotos"), Some(&1));
+    assert!(!k.directives.iter().any(|d| d.starts_with("callee ")));
+    assert!(!k.directives.iter().any(|d| d.starts_with("bytes ")));
+}

@@ -103,6 +103,41 @@ fn the_views_join_calls_and_string_references_to_their_functions() {
 }
 
 #[test]
+fn a_thunk_without_an_end_an_inner_jump_or_a_named_end_still_resolves() {
+    let conn = db();
+    // `.open` has no end, so it reaches to `.close`, and reads its slot at +4; `.close` jumps
+    // inside itself before it reads; `.tail` ends at an address only `names` covers.
+    conn.execute_batch(
+        "INSERT INTO functions VALUES (1344, NULL, '.open', 1216),
+                                      (1360, 1376, '.close', 1216),
+                                      (1392, 1400, '.tail', 1216);
+         INSERT INTO imports VALUES ('libc', 20496, 'open', NULL), ('libc', 20512, 'close', NULL);
+         INSERT INTO names VALUES (24576, 'tail_target');
+         INSERT INTO xrefs VALUES (1348, 20496, 3, 'read'),
+                                  (1360, 1368, 19, 'jump_near'), (1368, 20512, 3, 'read'),
+                                  (1392, 24576, 19, 'jump_near'),
+                                  (5000, 1344, 17, 'call_near'), (5002, 1360, 17, 'call_near'),
+                                  (5004, 1392, 17, 'call_near');",
+    )
+    .unwrap();
+    let calls = query(
+        &conn,
+        "SELECT site, callee, thunk FROM calls WHERE site >= 5000 ORDER BY site",
+        0,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        calls.rows,
+        [
+            [json!(5000), json!("open"), json!(".open")],
+            [json!(5002), json!("close"), json!(".close")],
+            [json!(5004), json!("tail_target"), json!(".tail")],
+        ]
+    );
+}
+
+#[test]
 fn a_call_to_a_thunk_names_the_function_or_import_it_ends_in() {
     let conn = db();
     // IDA's shape for an ELF import: `.setlocale` (FUNC_THUNK) reads its GOT slot, the slot

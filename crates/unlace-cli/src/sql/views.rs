@@ -36,9 +36,11 @@ macro_rules! owner {
 }
 
 /// `hop` and `thunk_target`: where each thunk (a function with IDA's FUNC_THUNK flag, 0x80)
-/// ends. A hop leaves a thunk by the first jump or read inside it and a pointer slot by its
-/// offset xref, so `.setlocale` reaches `setlocale` through its GOT slot and `j_.x` reaches `x`
-/// through `.x`. The target is the deepest hop that is a function or an import.
+/// ends. A hop leaves a thunk by the first jump or read inside it that goes outside it (a thunk
+/// with no end reaches to the next function) and a pointer slot by its offset xref, so
+/// `.setlocale` reaches `setlocale` through its GOT slot and `j_.x` reaches `x` through `.x`.
+/// The target is the deepest hop that is a function or an import, else the address the chain
+/// ends at when a name covers it (a pointer slot's own name never wins over what it points to).
 macro_rules! thunk_targets {
     () => {
         "hop(thunk, ea, depth) AS (
@@ -47,25 +49,35 @@ macro_rules! thunk_targets {
              SELECT h.thunk,
                     CASE WHEN t.start IS NOT NULL
                          THEN (SELECT x.\"to\" FROM xrefs x
-                               WHERE x.frm >= t.start AND x.frm < COALESCE(t.end, t.start + 1)
+                               WHERE x.frm >= t.start AND x.frm < t.stop
                                  AND x.type_name IN ('jump_near', 'jump_far', 'read')
+                                 AND NOT (x.\"to\" >= t.start AND x.\"to\" < t.stop)
                                ORDER BY x.frm LIMIT 1)
                          ELSE (SELECT x.\"to\" FROM xrefs x
                                WHERE x.frm = h.ea AND x.type_name = 'offset' LIMIT 1)
                     END,
                     h.depth + 1
-             FROM hop h LEFT JOIN functions t ON t.start = h.ea AND t.flags & 128
+             FROM hop h
+             LEFT JOIN (SELECT start,
+                               COALESCE(end, (SELECT min(n.start) FROM functions n
+                                              WHERE n.start > f.start), start + 1) AS stop
+                        FROM functions f WHERE flags & 128) t ON t.start = h.ea
              WHERE h.ea IS NOT NULL AND h.depth < 8
                AND (t.start IS NOT NULL OR NOT EXISTS (SELECT 1 FROM functions WHERE start = h.ea))
          ),
          thunk_target(thunk, name, depth) AS (
-             SELECT h.thunk, COALESCE(g.name, (SELECT i.name FROM imports i WHERE i.ea = h.ea)),
-                    max(h.depth)
-             FROM hop h LEFT JOIN functions g ON g.start = h.ea
-             WHERE h.depth > 0
-               AND COALESCE(g.name, (SELECT i.name FROM imports i WHERE i.ea = h.ea)) IS NOT NULL
-               AND (g.flags IS NULL OR NOT g.flags & 128)
-             GROUP BY h.thunk
+             SELECT thunk, name, max(depth) FROM (
+                 SELECT h.thunk, h.depth,
+                        COALESCE(g.name, (SELECT i.name FROM imports i WHERE i.ea = h.ea),
+                                 CASE WHEN h.depth = (SELECT max(e.depth) FROM hop e
+                                                      WHERE e.thunk = h.thunk AND e.ea IS NOT NULL)
+                                      THEN (SELECT n.name FROM names n WHERE n.ea = h.ea) END)
+                            AS name
+                 FROM hop h LEFT JOIN functions g ON g.start = h.ea
+                 WHERE h.depth > 0 AND (g.flags IS NULL OR NOT g.flags & 128)
+             )
+             WHERE name IS NOT NULL
+             GROUP BY thunk
          )"
     };
 }

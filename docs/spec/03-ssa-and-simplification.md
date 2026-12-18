@@ -3650,7 +3650,67 @@ sound. On -O0 code the pass mostly removes the re-tests of a binary-search
 switch ladder; on -O2 code, a value tested twice after a short-circuit and
 repeated null checks. Folding a test the compiler duplicated into two
 predecessors can decide one copy only, which can leave a goto where the
-copies used to merge.
+copies used to merge. The edge ranges are
+`crates/unlace-bandb-base/src/p3_dataflow/valrange.rs (const_edge_facts)`, the
+constant-comparison subset of the branch facts the value-range engine below
+uses.
+
+**Value ranges** -- `crates/unlace-bandb-base/src/p3_dataflow/valrange.rs
+(ValueRanges)`, a query object, not a pass. `ValueRanges::new(fd)` costs
+nothing; `range_at(vn, block)` returns the `CircleRange` of values the SSA
+varnode `vn` may hold anywhere in `block` (None for any value, or a varnode
+wider than 8 bytes), and `range_on_edge(vn, src, dst)`, `decide_compare(op)` and
+`facts_at(block)` build on it. A rule or action makes one when it needs it; it
+memoises definition ranges and edge facts for its own lifetime. The answer is
+the intersection of two parts.
+
+- The *definition range*: a constant is itself; a function input is the range
+  its non-zero mask allows; an op is pushed forward over the ranges of its
+  inputs at the op's block -- `CircleRange::push_forward_unary` for `COPY`,
+  `CAST`, the extensions, `INT_2COMP` and `INT_NEGATE`,
+  `push_forward_binary` for `INT_ADD`, `INT_MULT`, the shifts and `SUBPIECE`,
+  `INT_SUB` as an add of the negation, unsigned bounds for `INT_AND`
+  (`[0, min(max)]`), `INT_OR`/`INT_XOR` (up to the smeared highest bit),
+  `INT_DIV`/`INT_REM` by a range not containing 0, and `[0, 8 * size]` for
+  `POPCOUNT`/`LZCOUNT`. A comparison is the boolean its operands' ranges decide,
+  else `[0, 1]`. Every result is intersected with the varnode's non-zero mask.
+  A `MULTIEQUAL` is the union of its inputs, each taken *on the edge it arrives
+  over* (`range_on_edge`: the input's range at the predecessor, narrowed by that
+  predecessor's branch facts for the edge into the join). A union that is two
+  pieces becomes the minimal container.
+- The *branch facts*: walking up the dominator tree from the block, each block
+  `T` whose immediate dominator `D` ends in a two-way `CBRANCH` whose out-edge
+  into `T` controls it (`restricted_by_conditional(T, D)` and `T` does not
+  dominate `D`) contributes the facts of that edge. The facts of an edge come
+  from its condition (through `BOOL_NEGATE`s): the boolean itself; both sides
+  of a true `BOOL_AND` and of a false `BOOL_OR` (two levels deep); and for a
+  comparison, each non-constant input bounded by the other -- pulled back
+  through the comparison against a constant exactly, and against a variable
+  by the other side's unsigned or signed bounds (`x < y` with `y <= hi` gives
+  `x < hi`; `x == y` gives `x` in the range of `y`). Each fact is also pulled
+  back through up to three `COPY`/extension/add-constant ops, as `rangefold`
+  does. Facts are computed per edge on demand and cached in the query object,
+  so no table has to follow the CFG through the rule pools; the walk stops
+  after 128 dominator steps.
+
+A `MULTIEQUAL` with an input over an edge from a block it dominates is
+loop-carried. With `option rangeloop` off (the default) it has no range; with
+it on the engine solves it by a bounded fixpoint: seed with the inputs from
+outside the loop, re-evaluate up to three times (the loop-carried reads see the
+current assumption), and stop when the new union lies inside the assumption.
+Otherwise it widens the side that moved to the end of the domain (to the full
+domain when neither side held) and re-evaluates once; the result is kept only
+if it lies inside the widened range, which makes the widened range a
+post-fixpoint and the re-evaluated union sound. `i = phi(0, i + 1)` under
+`i < 10` comes out as `[0, 10]`, `[0, 9]` in the body. Nothing computed while
+an assumption is open is memoised. A second visit of a join that is not a loop
+header (an irreducible cycle) and of an edge whose facts are being computed
+answers "any value". A query spends at most 4,096 definition evaluations and
+nests 48 deep; running out answers "any value", so every answer
+over-approximates.
+
+The consumers that fold with it are options of their own (`rangebranch`,
+`rangemask`, `rangeswitch`); `rangefold` reads only `const_edge_facts`.
 
 **Stack-address comparison** (`option addrcompare`, default **on**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space, and for the signed forms that the two addresses do not straddle the signed boundary (`0x80…0`); the frame base is unknown, so that is a judgement, not a proof, and it is why the whole fold stays behind the option. The judgement is only made for addresses of at least 4 bytes: on 8- and 16-bit address spaces the signed boundary sits in ordinary RAM (an 8051 IDATA stack crosses `0x80`), so the ordering comparisons there are left alone and only the exact equality forms fold. Addresses from different bases or global addresses are not classified yet.
 

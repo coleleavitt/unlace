@@ -427,6 +427,7 @@ unlace_options! { self, p1;
     "copyaddrarith" => registered!(crate::funcdata_block::CopyAddrArith),
     "importdata" => registered!(crate::printc::ImportData),
     "rangefold" => registered!(crate::rangefold::RangeFold),
+    "rangeloop" => registered!(crate::valrange::RangeLoop),
     "addrcompare" => registered!(crate::addrcompare::AddrCompare),
     "pow2select" => registered!(crate::selectdiv::Pow2Select),
     "flattenjns" => registered!(crate::flattenjns::FlattenJns),

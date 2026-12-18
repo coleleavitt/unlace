@@ -1674,7 +1674,15 @@ pub fn apply_symbol_scoped(
         unlace_decomp::database::SymbolId,
         Option<Rc<Datatype>>,
     )> = Vec::new();
-    for (i, directive) in directives.iter().enumerate() {
+    // The `stack` directives first: their Symbols were in place before the
+    // decompile, so a rename stated anywhere among the directives comes after them.
+    let is_stack = |d: &Directive| matches!(d.body, Body::Stack { .. });
+    let order: Vec<usize> = (0..directives.len())
+        .filter(|&i| is_stack(&directives[i]))
+        .chain((0..directives.len()).filter(|&i| !is_stack(&directives[i])))
+        .collect();
+    for i in order {
+        let directive = &directives[i];
         if let Body::Stack { offset, decl, .. } = &directive.body {
             if !binds_to(prog, &directive.body, name, &entry, single)
                 || prog
@@ -1685,10 +1693,13 @@ pub fn apply_symbol_scoped(
                 continue;
             }
             match bind_stack_slot(prog, fd, *offset, decl) {
-                Ok(None) => {}
-                Ok(Some((symbol, retype))) => {
+                // Linked: nothing to replay, but a later directive may rename it.
+                Ok(StackSlot::Linked(symbol)) => {
+                    touched.extend(symbol.map(|symbol| (i, symbol, None)));
+                }
+                Ok(StackSlot::Promoted(symbol, retype)) => {
                     applied_any = true;
-                    touched.push((i, symbol, retype));
+                    touched.extend(symbol.map(|symbol| (i, symbol, retype)));
                 }
                 Err(detail) => prog.set_assertion_outcome(i, directive.rejected(detail)),
             }
@@ -1717,7 +1728,8 @@ pub fn apply_symbol_scoped(
 /// one that stated another name for it, which names nothing in the output (two
 /// Hex-Rays variables unlace keeps as one, a split it could not make). A later
 /// directive that targets the earlier one's new name (`name fd v9`, `name v9 x`)
-/// continues it rather than replacing it.
+/// continues it rather than replacing it. A `stack` directive named the variable
+/// before the decompile, so it comes before every other one.
 fn reject_renamed_again(
     prog: &mut ConsoleProgram,
     directives: &[Directive],
@@ -1727,6 +1739,10 @@ fn reject_renamed_again(
         Option<Rc<Datatype>>,
     )],
 ) {
+    let rank = |i: usize| match directives[i].body {
+        Body::Stack { .. } => (0, i),
+        _ => (1, i),
+    };
     let stated = |i: usize| -> Option<String> {
         let decl = match &directives[i].body {
             Body::Name { newname, .. } => return Some(newname.clone()),
@@ -1742,7 +1758,7 @@ fn reject_renamed_again(
         Default::default();
     for &(i, symbol, _) in touched {
         if let Some(name) = stated(i)
-            && last.get(&symbol).is_none_or(|(j, _)| *j < i)
+            && last.get(&symbol).is_none_or(|(j, _)| rank(*j) < rank(i))
         {
             last.insert(symbol, (i, name));
         }
@@ -1756,9 +1772,9 @@ fn reject_renamed_again(
         .filter_map(|&(i, symbol, _)| {
             let name = stated(i)?;
             let (_, kept) = last.get(&symbol)?;
-            let chained = touched
-                .iter()
-                .any(|&(j, other, _)| j > i && other == symbol && target(j) == Some(name.as_str()));
+            let chained = touched.iter().any(|&(j, other, _)| {
+                rank(j) > rank(i) && other == symbol && target(j) == Some(name.as_str())
+            });
             (&name != kept && !chained).then(|| (i, kept.clone()))
         })
         .collect();
@@ -1840,25 +1856,41 @@ fn apply_one_symbol_scoped(
     }
 }
 
+/// What a `stack` directive's local became after the first pass.
+enum StackSlot {
+    /// The variable in the slot carries the name, through this Symbol.
+    Linked(Option<unlace_decomp::database::SymbolId>),
+    /// The name (and type) went to the variable the slot was promoted into.
+    Promoted(
+        Option<unlace_decomp::database::SymbolId>,
+        Option<Rc<Datatype>>,
+    ),
+}
+
 /// A `stack` local no variable carries after the first pass: give its name (and
 /// type, when the width agrees) to the variable the slot's value was promoted
-/// into (`crate::stackslot`), dropping the Symbol nothing linked. `Ok(None)` when
-/// the Symbol linked.
+/// into (`crate::stackslot`), dropping the slot's Symbol nothing linked.
 fn bind_stack_slot(
     prog: &ConsoleProgram,
     fd: &mut Funcdata,
     offset: i64,
     decl: &str,
-) -> Result<Option<(unlace_decomp::database::SymbolId, Option<Rc<Datatype>>)>, String> {
+) -> Result<StackSlot, String> {
     let (ct, local) = crate::grammar::parse_type(decl, prog.arch().types(), data_org(prog))
         .map_err(|e| e.explain().to_string())?;
     let printed = match crate::stackslot::binding(fd, offset, &local) {
-        crate::stackslot::Binding::Linked => return Ok(None),
+        crate::stackslot::Binding::Linked => {
+            let symbol = crate::stackslot::slot_symbols(fd, offset, &local)
+                .first()
+                .copied();
+            return Ok(StackSlot::Linked(symbol));
+        }
         crate::stackslot::Binding::Unbound(detail) => return Err(detail),
         crate::stackslot::Binding::Promoted(printed) => printed,
     };
+    let orphans = crate::stackslot::slot_symbols(fd, offset, &local);
     if let Some(lm) = fd.get_scope_local_mut() {
-        for orphan in lm.query_by_name(&local) {
+        for orphan in orphans {
             lm.remove_symbol(orphan);
         }
     }
@@ -1879,7 +1911,7 @@ fn bind_stack_slot(
             None,
         ),
     };
-    Ok(symbol.0.map(|s| (s, symbol.1)))
+    Ok(StackSlot::Promoted(symbol.0, symbol.1))
 }
 
 /// A local named by where it lives rather than by its printed name:

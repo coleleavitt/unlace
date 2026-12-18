@@ -159,3 +159,39 @@ fn a_retype_to_an_undefined_type_says_so() {
     assert_eq!(status, "rejected");
     assert!(detail.contains("opaque_t has no size here"), "{detail}");
 }
+
+/// A frame member whose variable a `name` directive renames is reported as replaced,
+/// whatever order the two come in: the member's Symbol named the variable before the
+/// decompile, so the rename is the later statement.
+#[test]
+fn a_renamed_frame_member_is_reported() {
+    let (code, outcomes) = decompile_main(&["name 0x401a40::0x401e44@[stack,-0x164,4] mode_x"]);
+    assert!(code.contains("int mode_x;"), "{code}");
+    let (status, detail) = outcome(&outcomes, "stack 0x401a40::-0x164 int mode");
+    assert_eq!(status, "rejected");
+    assert!(
+        detail.contains("a later directive names the same variable mode_x"),
+        "{detail}"
+    );
+    assert_eq!(
+        outcome(&outcomes, "name 0x401a40::0x401e44@[stack,-0x164,4] mode_x"),
+        ("applied", "")
+    );
+}
+
+/// A frame member whose name another variable already carries does not count as
+/// linked: it is rejected for its own slot.
+#[test]
+fn a_member_named_like_another_variable_is_not_linked() {
+    let (_, outcomes) = decompile_main(&["stack 0x401a40::-0x110 int mode"]);
+    let (status, detail) = outcome(&outcomes, "stack 0x401a40::-0x110 int mode");
+    assert_eq!(status, "rejected");
+    assert!(
+        detail.contains("`mode` already names another variable of this function"),
+        "{detail}"
+    );
+    assert_eq!(
+        outcome(&outcomes, "stack 0x401a40::-0x164 int mode"),
+        ("applied", "")
+    );
+}

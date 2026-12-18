@@ -18,7 +18,7 @@ use unlace_decomp::funcdata::Funcdata;
 /// What became of a `stack` directive's local after a decompile.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Binding {
-    /// A variable carries the declared name: the Symbol linked.
+    /// The variable holding the slot carries the declared name: the Symbol linked.
     Linked,
     /// No variable carries it, and the one variable holding the slot's value
     /// prints under this name.
@@ -30,11 +30,23 @@ pub(crate) enum Binding {
 /// How the local `name` declared at the signed stack `offset` bound in `fd`.
 pub(crate) fn binding(fd: &Funcdata, offset: i64, name: &str) -> Binding {
     let highs: Vec<HighVariableId> = fd.high_bank().iter().map(|(id, _)| id).collect();
-    if highs
+    let named: Vec<HighVariableId> = highs
         .iter()
-        .any(|&id| fd.high_bank().get(id).and_then(|h| h.unlace_name()) == Some(name))
-    {
+        .copied()
+        .filter(|&id| fd.high_bank().get(id).and_then(|h| h.unlace_name()) == Some(name))
+        .collect();
+    if named.iter().any(|&id| {
+        unlace_decomp::varsources::high_stack_homes(fd, id)
+            .iter()
+            .any(|(off, _)| *off == offset)
+    }) {
         return Binding::Linked;
+    }
+    if !named.is_empty() {
+        return Binding::Unbound(format!(
+            "`{name}` already names another variable of this function, not the one at stack {}",
+            signed(offset)
+        ));
     }
     let holders: Vec<(HighVariableId, Vec<(i64, int4)>)> = highs
         .into_iter()
@@ -75,6 +87,31 @@ pub(crate) fn binding(fd: &Funcdata, offset: i64, name: &str) -> Binding {
             ))
         }
     }
+}
+
+/// The local-scope Symbols named `name` mapped at the signed stack `offset`.
+pub(crate) fn slot_symbols(
+    fd: &Funcdata,
+    offset: i64,
+    name: &str,
+) -> Vec<unlace_decomp::database::SymbolId> {
+    let Some(stack) = fd.get_arch().manage().get_stack_space() else {
+        return Vec::new();
+    };
+    let Some(lm) = fd.get_scope_local() else {
+        return Vec::new();
+    };
+    let at = stack.wrap_offset(offset as u64);
+    lm.query_by_name(name)
+        .into_iter()
+        .filter(|&sym| {
+            lm.symbol_storage(sym).iter().any(|(addr, _)| {
+                addr.get_space()
+                    .is_some_and(|s| s.get_index() == stack.get_index())
+                    && addr.get_offset() == at
+            })
+        })
+        .collect()
 }
 
 /// Is any instance of `high` name-locked (a local another directive or the

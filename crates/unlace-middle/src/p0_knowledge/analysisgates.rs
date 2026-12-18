@@ -1012,7 +1012,7 @@ crate::unlace_flag!(
     "asyncchain",
     "Decompile a Swift async function's whole chain together",
     unset: false,
-    shipped: true
+    shipped: false
 );
 
 crate::unlace_flag!(

@@ -477,7 +477,7 @@ fn objc_pass_registered_only_for_macho() {
     }
 }
 
-/// The Swift metadata pass and the runtime-prototype pass are registered
+/// The Swift metadata, runtime-prototype and async-chain passes are registered
 /// only for a Swift image in one of the two formats Swift ships in
 /// (Mach-O, ELF), after every format block, and for no other compiler or
 /// format.
@@ -493,7 +493,7 @@ fn swiftmetadata_pass_registered_for_swift_macho_and_elf_only() {
         );
         assert_eq!(
             &swift[base.len()..],
-            ["swiftmetadata", "swiftruntime"],
+            ["swiftmetadata", "swiftruntime", "swiftasync"],
             "{f:?}: the Swift passes close the set"
         );
     }

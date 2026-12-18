@@ -339,7 +339,7 @@ impl Image<'_> {
                 entered.entry(e.resume).or_insert(e.after_call);
             }
         }
-        let mut root_of: HashMap<u64, u64> = named.iter().map(|(&p, &(r, ..))| (p, r)).collect();
+        let mut root_of: BTreeMap<u64, u64> = named.iter().map(|(&p, &(r, ..))| (p, r)).collect();
         let mut roots: BTreeSet<u64> = named.values().map(|&(r, ..)| r).collect();
         roots.extend(
             next.keys()

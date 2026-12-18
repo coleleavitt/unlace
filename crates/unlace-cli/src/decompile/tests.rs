@@ -1350,7 +1350,7 @@ fn the_cache_key_reads_an_overlay_named_inside_an_assert_file() {
         sleighpath: None,
         raw_image: false,
         base: None,
-        cache: true,
+        cache: super::CacheUse::On,
     };
     std::fs::write(&patch, [0x90]).unwrap();
     let before = req.cache_key("sha").unwrap();

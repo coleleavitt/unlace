@@ -19,7 +19,7 @@ The code is in `crates/unlace-project` (the store) and `crates/unlace-cli/src/pr
 `<binary>.unlace` by default, beside the binary. It is an ordinary SQLite 3 database:
 
 - `PRAGMA application_id` is `0x554e4c43` ("UNLC"), which marks the file as a project.
-- `PRAGMA user_version` is the schema version (4).
+- `PRAGMA user_version` is the schema version (5).
 - `schema_migrations(version, applied_at)` records each migration.
 
 Opening a file runs any pending migrations, in order, inside one `BEGIN IMMEDIATE` transaction. A file
@@ -32,7 +32,7 @@ identity; the path and size are only informational. `decompile --project` hashes
 given and refuses a project made for other bytes. For an `archive:member` or a dyld-cache image, the
 hash is of the file on disk. To bind a project to one member, extract it and `init` the extracted file.
 
-### Tables (schema v1; v2 adds `decompile_cache`, v3 `decompiled` and `decompiled_runs`, v4 the analysis tables)
+### Tables (schema v1; v2 adds `decompile_cache`, v3 `decompiled` and `decompiled_runs`, v4 the analysis tables, v5 `decompile_cache_inventory` and the cache's dependency columns)
 
 `unlace project schema --json` prints every table and column with a one-line description; the
 descriptions live in `crates/unlace-project/src/schema.rs` (`DESCRIPTION`), and a unit test keeps them
@@ -89,9 +89,10 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 
 - The key hashes the full argument vector (minus `--max-fn-seconds` and `--max-fn-memory`), the
   contents of every file an `--assert` reads (an `@FILE`, and a `bytes <addr> @FILE` overlay
-  whether given directly or inside an `@FILE`), the directives of the project in effect (the last `--project`,
-  else `<binary>.unlace`), the command, the binary's SHA-256 and the build identity: the release
-  version plus the executable's size and modification time, so any rebuild starts fresh.
+  whether given directly or inside an `@FILE`), the command, the binary's SHA-256 and the build
+  identity: the release version plus the executable's size and modification time, so any rebuild
+  starts fresh. The project's directives are not in the key; a row also has to pass its
+  dependency check (below). There is one row per key: a new result replaces the old one.
 - A write drops every row from another build.
 - Only a run with no failure is stored, so a function that hit `--max-fn-seconds` is decompiled
   again on the next run; that is why the budget flags can stay out of the key.
@@ -105,6 +106,52 @@ skips loading and analysis entirely and prints byte-identical output (`/usr/bin/
 - `--no-cache` on `unlace decompile` neither reads nor writes it.
 - The SLEIGH specs ship with the build, so the build identity covers them; while editing a
   `.slaspec` in place, pass `--no-cache`.
+
+### What a cached function depends on
+
+Schema v5 adds `closure`, `inventory` and `digest` to `decompile_cache`, and
+`decompile_cache_inventory(digest, entries)`. One `project set` used to throw away every cached
+function, because the key hashed every directive. Now a row records what its run read, and a
+lookup reuses it only when no directive in that set changed. The rules are in
+`crates/unlace-cli/src/decompile/cachedeps.rs`.
+
+A `decompile` of one function is a fresh session over that one target: load, analysis, the
+program-scoped directives, then the target's decompile (which also states its tail callees'
+prototypes and reads its direct callees' instructions). Its text is therefore a function of the
+request, the binary and the directives that reach that session's target. The run records:
+
+- `closure`: the target and every function it reaches by call, tail jump or taken address,
+  transitively, over the same reference index `unlace xrefs` uses, plus the targets of `callee`
+  directives that bind to a function in it;
+- `inventory`: every function entry the session enumerated, with its printed address, extent
+  and names. Rows from one session state share an inventory row;
+- `digest`: the hash of the project directives relevant under that record, in order.
+
+A directive is relevant to a row when:
+
+| directive | relevant when |
+|---|---|
+| `typedef`, `data`, `bytes`, `readonly`, `volatile`, `register` | always |
+| `name`, `type`, `isolate`, `format`, `comment`, `flow`, `callee`, `callproto`, `split`, `map`, `noprop`, `param`, `return` | unqualified (it binds to whichever function is decompiled), or its `<func>::` names a function in the closure |
+| `function <addr>[-<end>][=<name>]` | the entry or extent touches a closure function's extent (its end included), the output prints the address (`sub_4d00`, `DAT_…`, `0x4d00`), the new name or the entry's old name collides with an identifier the output prints (the printer suffixes a local named like a function, `score_1`), or the new name is a closure function's |
+| `prototype <func> …`, `noreturn <func>` | `<func>` is in the closure, or the name the declaration gives collides as above |
+| anything naming a function by a spelling neither the inventory nor a `function` directive knows, or an unknown kind | always |
+
+Under `--assert-strict`, where any rejected directive fails the run, every directive counts. A
+lookup recomputes the digest from the current directives, the stored record and the stored
+text. A row stored without a record (none is taken when the call graph cannot be built) is
+never reused. Only the directives of a `--project` named on the command line reach the run. A
+project that is only beside the binary holds the cache and applies nothing, so editing it keeps
+every row.
+
+`unlace decompile … --verify-cache` checks a hit: it decompiles again, prints the fresh text and
+exits 1 if the cached text differs. stderr says whether it hit. The tests in
+`crates/unlace-cli/tests/decompile_cache_deps.rs` apply a series of edits to `fauxware` and to a
+160-function PIE (local rename, function renames, comment, prototype, `noreturn`, `typedef`).
+After each edit they verify every selected function this way.
+
+`project analyze` cannot reuse rows like this: one run is one whole-program session (see the
+next section), so each function's text depends on what the rest of that session decompiled.
 
 ## The decompiled functions table
 
@@ -143,6 +190,22 @@ in the key there), the contents
 of the rule files, `--define-function`, the assertions the run applied (the project's directives
 and the command line's, `@FILE`s expanded) and the binary's SHA-256 -- but NOT which functions were
 selected, which is what lets a narrowed run top up the same set of rows.
+
+So after a `project set` of a directive the run applies, the next `project analyze` decompiles
+every function again. Keying rows per function, as the decompile cache does, would not reproduce
+a full run. The run is one session that passes facts between functions:
+- in callee-first order: recovered prototypes and returns (`protoorder`, `voidret`, `narrowret`,
+  `callrettype`), callers' votes on callee types (`calleevote`, `narrowargs callers`), and the
+  global-array, store-type and callback ledgers (`elemptr`, `storetype`, `callbacktype`);
+- in the shared type factory: synthesized structures;
+- in the redo budgets: a share of the lines the whole binary printed.
+
+The batch order without `protoorder` still runs the structure, array and store-type sweeps. A
+function's text is therefore what that session made of it. Decompiling it again alone, or with
+only its neighbours, prints something else, which is why `decompile` does not serve these rows
+either. A rename of one local on `/usr/bin/ls` changed only `main` in a full rerun, but only a
+full rerun can print that `main`. A bookmark, or a `set` that stores the value already there,
+leaves the key unchanged.
 
 `unlace decompile` does NOT read this table. A function decompiled inside a whole-binary run and the
 same function decompiled alone are not the same text: the whole-binary run recovers callee

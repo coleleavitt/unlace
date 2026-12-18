@@ -241,7 +241,10 @@ impl Binder<'_, '_> {
     fn self_type(&self, addr: u64, is: SelfIs) -> Option<Rc<Datatype>> {
         let types = self.types;
         let kind = types.md.contexts.get(&addr)?.kind;
-        if !matches!(kind, ContextKind::Class | ContextKind::Struct) {
+        if !matches!(
+            kind,
+            ContextKind::Class | ContextKind::Struct | ContextKind::Enum
+        ) {
             return None;
         }
         let path = types.unique_path(addr)?;
@@ -787,6 +790,9 @@ fn function_signature(entity: &NodeRef) -> Option<(Vec<NodeRef>, NodeRef, Traili
 /// registers or pack differently.
 fn eight_byte_words(t: &Rc<Datatype>) -> Option<usize> {
     use unlace_decomp::dtype::type_metatype::{TYPE_INT, TYPE_PTR, TYPE_STRUCT, TYPE_UINT};
+    if t.is_enum_type() {
+        return (t.get_size() <= 8).then_some(1);
+    }
     match t.get_metatype() {
         TYPE_INT | TYPE_UINT | TYPE_PTR => (t.get_size() == 8).then_some(1),
         TYPE_STRUCT => {
@@ -967,7 +973,7 @@ fn owner_kind(owner: &NodeRef) -> Option<Kind> {
     .then_some(n.kind)
 }
 
-/// The dotted path of a member's owner, when it is a class or struct.
+/// The dotted path of a member's owner, when it is a class, struct or enum.
 fn nominal(owner: &NodeRef) -> Option<String> {
     let n = match owner.kind {
         Kind::Extension => owner.child(1)?,
@@ -978,7 +984,7 @@ fn nominal(owner: &NodeRef) -> Option<String> {
     } else {
         Rc::clone(n)
     };
-    if !matches!(n.kind, Kind::Class | Kind::Structure) {
+    if !matches!(n.kind, Kind::Class | Kind::Structure | Kind::Enum) {
         return None;
     }
     print_full(&Node::with(Kind::Type, vec![n]))

@@ -54,7 +54,7 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
   An option is a `settableTable` row in `crates/unlace-decomp/phases.toml` (with `tier` and
   `symptoms`) plus a handler in `crates/unlace-decomp/src/p0_knowledge/option_dispatch.rs`. After a catalog edit:
   regenerate `crates/unlace-decomp/tests/fixtures/phase_catalog.toml` (`scripts/catalog_fixture_toml.py`) and
-  `docs/options.md` (`target/release/unlace catalog --markdown`), keep
+  `docs/options.md` (`target/debug/unlace catalog --markdown`), keep
   `unlace catalog --check` green, and run `cargo test -p unlace-middle --lib p0_knowledge::phases`.
 - **The spec is live**: describe behavior changes in the owning `docs/spec/` chapter in the
   same change, then run `python3 tools/check_spec.py`.
@@ -94,8 +94,11 @@ earlier phase checks `fd.is_settled(Fact::…)` or `debug_assert_settled!`, not 
 - Keep RAM under 90% during builds; if it climbs, kill the job and ask. No Windows-only work.
 
 ## Validation
-Only a Rust toolchain is needed; run everything from the repo root (no Makefile). While
-editing: `cargo check -p <crate>`, then `cargo test -p <crate> --lib <filter>`; for an output
+Only a Rust toolchain is needed; run everything from the repo root (no Makefile). **Build the
+dev profile, never `--release`**: binaries are `target/debug/unlace` and
+`target/debug/decomp_dbg`, and the Python harnesses (`scripts/paths.py`, clitests, the oracle,
+quality) pick `target/debug` on their own. A release build is only for timing work (the speed
+budget, a perf comparison). While editing: `cargo check -p <crate>`, then `cargo test -p <crate> --lib <filter>`; for an output
 change, the oracle on the corpus (`docs/oracle.md`: `scripts.oracle run` for main and for your
 build, then `scripts.oracle diff main <yours>`) and the semantic rows it touches.
 Before committing, run the gates in [`docs/dev-setup.md` § Gates](docs/dev-setup.md#gates)

@@ -127,9 +127,25 @@ impl PrintC {
             };
             self.emit_default_case_label(case.label, &case_markup);
         } else {
+            let enum_selector = self.switch_enum_selector(fd, blk);
             // case <label>: — one line per index targeting this case.
             for i in 0..self.switch_case_label_count(fd, blk, &case) {
                 let (val, sz, signed) = self.switch_case_label(fd, arch, blk, &case, i);
+                if let Some((ct, op, vn)) = enum_selector.as_ref().filter(|(ct, _, _)| {
+                    ct.get_size() == sz
+                        && ct.get_matches(val).is_ok_and(|r| !r.match_name.is_empty())
+                }) {
+                    self.emit.tag_line();
+                    self.emit
+                        .print(self.lang().kw_case, SyntaxHighlight::KeywordColor);
+                    self.emit.spaces(1, 0);
+                    self.push_enum_constant_ir(ct, val, *op, *vn);
+                    self.recurse();
+                    self.emit
+                        .print(self.lang().kw_colon, SyntaxHighlight::NoColor);
+                    self.emit.note_label();
+                    continue;
+                }
                 self.emit_numeric_case_label(
                     val,
                     sz,
@@ -142,6 +158,26 @@ impl PrintC {
                 }
             }
         }
+    }
+
+    /// C++ `getSwitchType()` when it is an enum: the read-facing type of the
+    /// selector `switch (v)` prints, with its BRANCHIND and varnode, so a label
+    /// prints as the enum's name for the value (`case meaningGuess:`). A
+    /// lowered table's labels are not the selector's values, so it has none.
+    fn switch_enum_selector(
+        &self,
+        fd: &Funcdata,
+        blk: BlockId,
+    ) -> Option<(std::rc::Rc<crate::dtype::Datatype>, OpId, VarnodeId)> {
+        let j = fd.sblocks_ref().block(blk).switch_jt_index()?;
+        let jt = fd.get_jump_table(j as int4);
+        if jt.unlace_lowered_var().is_some() {
+            return None;
+        }
+        let op = jt.get_indirect_op()?;
+        let vn = fd.obank().get(op)?.get_in(0)?;
+        let ct = fd.vn_type_read_facing(vn, op);
+        ct.is_enum_type().then_some((ct, op, vn))
     }
 
     /// How many labels a non-default case arm prints: one per jump-table index

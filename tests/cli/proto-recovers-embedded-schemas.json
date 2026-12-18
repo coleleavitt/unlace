@@ -1,0 +1,101 @@
+{
+  "schema": "re-probe/1",
+  "probe_id": "a-e2604f752333",
+  "kind": "cli",
+  "cmd": [
+    "{{UNLACE}}",
+    "proto",
+    "{{BIN}}",
+    "--json"
+  ],
+  "cwd": "{{WORK}}",
+  "env": {
+    "SLEIGHHOME": "{{SPECS}}"
+  },
+  "stdin": null,
+  "timeout_s": 60,
+  "repeat": 1,
+  "target": {
+    "binary_rel": "crates/unlace-analysis/tests/fixtures/protobuf/protobuf_schemas_x86_64.so",
+    "binary_sha256": "78d2e6adb4907d09aa7d80b1abac843a2f3f6e748feabc54da40da9eb25ac028",
+    "binary_size": 5384,
+    "binary_source": "in-repo",
+    "in_repo_path": "crates/unlace-analysis/tests/fixtures/protobuf/protobuf_schemas_x86_64.so",
+    "selector": null,
+    "selector_kind": "none"
+  },
+  "expect": {
+    "exit_code": {
+      "eq": 0
+    },
+    "stdout_is_json": true,
+    "json": [
+      {
+        "path": "counts.files",
+        "op": "eq",
+        "value": 2
+      },
+      {
+        "path": "files[0].name",
+        "op": "eq",
+        "value": "shop.proto"
+      },
+      {
+        "path": "files[0].length",
+        "op": "eq",
+        "value": 972
+      },
+      {
+        "path": "files[0].data_refs[0].symbol",
+        "op": "eq",
+        "value": "descriptor_table_shop_2eproto"
+      },
+      {
+        "path": "files[0].functions[0].name",
+        "op": "eq",
+        "value": "add_descriptors"
+      },
+      {
+        "path": "files[0].services[0].methods",
+        "op": "len_eq",
+        "value": 3
+      },
+      {
+        "path": "files[1].name",
+        "op": "eq",
+        "value": "legacy.proto"
+      },
+      {
+        "path": "files[1].functions[0].name",
+        "op": "eq",
+        "value": "legacy_descriptor"
+      },
+      {
+        "path": "name_maps[0].entries",
+        "op": "len_eq",
+        "value": 10
+      },
+      {
+        "path": "name_maps[0].reserved_names[0]",
+        "op": "eq",
+        "value": "legacy"
+      },
+      {
+        "path": "name_maps[1].kind",
+        "op": "eq",
+        "value": "enum"
+      },
+      {
+        "path": "grpc_methods[0].path",
+        "op": "eq",
+        "value": "/demo.shop.Shop/GetItem"
+      },
+      {
+        "path": "grpc_methods[0].functions[0].name",
+        "op": "eq",
+        "value": "shop_get_item_path"
+      }
+    ]
+  },
+  "notes": "unlace proto on the fixture from scripts/gen_protobuf_fixture.py: both descriptors decode at their exact lengths; shop.proto is attributed through its descriptor_table_shop_2eproto word to add_descriptors (the C++ shape), legacy.proto directly; the Swift name maps (one with a reserved name, an enum from 0) and gRPC paths name their referencing functions."
+}

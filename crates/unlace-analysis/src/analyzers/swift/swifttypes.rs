@@ -341,8 +341,7 @@ impl<'a> Types<'a> {
     /// `superclass` and, with Objective-C interop, the two cache words and
     /// the `data` word.
     fn class_flags_offset(&self) -> u64 {
-        let words = if self.objc_interop { 5 } else { 2 };
-        words * self.md.ptr_size
+        class_flags_offset(self.md.ptr_size, self.objc_interop)
     }
 
     /// Find every statically laid-out type's metadata and check it points
@@ -352,34 +351,13 @@ impl<'a> Types<'a> {
     /// superclass, has none.
     pub fn locate_all(&mut self) {
         for ctx in self.md.contexts.values() {
-            let specific = ctx.flags >> 16;
-            if !ctx.kind.is_nominal()
-                || ctx.flags & 0x80 != 0
-                || specific & 3 != 0
-                || (ctx.kind == ContextKind::Class
-                    && specific & CLASS_HAS_RESILIENT_SUPERCLASS != 0)
-            {
-                continue;
-            }
-            let Some(accessor) = ctx.accessor else {
-                continue;
-            };
-            let Some(meta) = locate_metadata(self.img(), self.arch, accessor) else {
-                continue;
-            };
-
-            let descriptor_slot = match ctx.kind {
-                ContextKind::Class => meta.checked_add(self.class_flags_offset() + 24),
-                _ => meta.checked_add(self.md.ptr_size),
-            };
-            let Some(descriptor_slot) = descriptor_slot else {
-                continue;
-            };
-            let kind_ok = match ctx.kind {
-                ContextKind::Class => true,
-                _ => matches!(self.img().read_ptr(meta), Some(0x200..=0x202)),
-            };
-            if kind_ok && self.img().read_ptr(descriptor_slot) == Some(ctx.addr) {
+            if let Some(meta) = static_metadata(
+                self.img(),
+                self.arch,
+                self.md.ptr_size,
+                self.objc_interop,
+                ctx,
+            ) {
                 self.metadata.insert(ctx.addr, meta);
                 self.by_metadata.insert(meta, ctx.addr);
             }
@@ -474,7 +452,8 @@ impl<'a> Types<'a> {
 
     /// A payload-less enum as a C enum: its cases, in declaration order, at
     /// the values the runtime gives them (0, 1, …), at the width its value
-    /// witness table states (one byte up to 256 cases).
+    /// witness table states (one byte up to 256 cases). The values are codes,
+    /// never or-ed together, so a value no case has prints as a number.
     fn build_enum(&self, ctx: &Context, meta: u64, path: &str) -> Option<Rc<Datatype>> {
         if ctx.num_payload_cases != 0 || ctx.num_empty_cases == 0 {
             return None;
@@ -499,7 +478,7 @@ impl<'a> Types<'a> {
             .enumerate()
             .map(|(i, (name, _, _))| (i as u64, name.clone()))
             .collect();
-        self.tf.set_enum_values(&en, values).ok()
+        self.tf.unlace_set_enum_codes(&en, values).ok()
     }
 
     fn build_struct(&self, ctx: &Context, meta: u64, shell: &Rc<Datatype>) -> Option<Rc<Datatype>> {
@@ -508,11 +487,7 @@ impl<'a> Types<'a> {
             return None;
         }
         let records = self.records(ctx)?;
-        let vector = meta.checked_add(ctx.field_offset_vector as u64 * self.md.ptr_size)?;
-        let mut offsets = Vec::new();
-        for i in 0..records.len() {
-            offsets.push(self.img().read_u32(vector.checked_add(4 * i as u64)?)?);
-        }
+        let offsets = field_offsets(self.img(), self.md.ptr_size, ctx, meta)?;
         let fields = self.fields(&records, &offsets, size)?;
         self.tf
             .set_fields_struct_raw(
@@ -534,12 +509,7 @@ impl<'a> Types<'a> {
             return None;
         }
         let records = self.records(ctx)?;
-        let vector = meta.checked_add(ctx.field_offset_vector as u64 * self.md.ptr_size)?;
-        let mut offsets = Vec::new();
-        for i in 0..records.len() {
-            let at = vector.checked_add(self.md.ptr_size * i as u64)?;
-            offsets.push(u32::try_from(self.word(at)?).ok()?);
-        }
+        let offsets = field_offsets(self.img(), self.md.ptr_size, ctx, meta)?;
         let mut fields = self.superclass_field(ctx.addr, meta);
         let header_end = fields
             .iter()
@@ -648,67 +618,23 @@ impl<'a> Types<'a> {
         Some(fields)
     }
 
-    /// The node a symbolic reference in a mangled name at `base` stands for.
-    pub(super) fn resolve(&self, base: u64, kind: u8, at: usize, value: u64) -> Option<NodeRef> {
-        let here = base.wrapping_add(at as u64);
-        let offset = value as u32 as i32 as i64 as u64;
-        match kind {
-            0x01 => self.context_node(here.wrapping_add(offset), 0),
-            0x02 => {
-                let slot = here.wrapping_add(offset);
-                if self.reader.bind_slots.contains(&slot) {
-                    return imported_node(self.imports.get(&slot)?);
-                }
-                let target = self.word(slot)?;
-                self.context_node(target, 0)
-            }
-            _ => None,
+    fn symbolic(&self) -> Symbolic<'a> {
+        Symbolic {
+            md: self.md,
+            reader: self.reader,
+            imports: self.imports,
+            abi_names: false,
         }
     }
 
-    /// The demangler tree of a local context: `Type(Structure(Module,
-    /// Identifier))` for a nominal type, a `Module` node for a module.
+    /// The node a symbolic reference in a mangled name at `base` stands for.
+    pub(super) fn resolve(&self, base: u64, kind: u8, at: usize, value: u64) -> Option<NodeRef> {
+        self.symbolic().resolve(base, kind, at, value)
+    }
+
+    /// The demangler tree of a local context ([`Symbolic::context_node`]).
     pub(super) fn context_node(&self, addr: u64, depth: usize) -> Option<NodeRef> {
-        if depth > 32 {
-            return None;
-        }
-        let ctx = self.md.contexts.get(&addr)?;
-        let parent = |this: &Self| -> Option<NodeRef> {
-            match ctx.parent? {
-                Target::Direct(p) => this.context_node(p, depth + 1),
-                Target::Slot(slot) => imported_node(this.imports.get(&slot)?),
-            }
-        };
-        match ctx.kind {
-            ContextKind::Module => Some(Node::text(Kind::Module, ctx.name.clone()?)),
-            ContextKind::Anonymous => parent(self),
-            ContextKind::Extension => {
-                demangle_swift_type(ctx.name.as_ref()?.as_bytes(), &|_, _, _| None)
-            }
-            ContextKind::Class
-            | ContextKind::Struct
-            | ContextKind::Enum
-            | ContextKind::Protocol => {
-                let kind = match ctx.kind {
-                    ContextKind::Class => Kind::Class,
-                    ContextKind::Struct => Kind::Structure,
-                    ContextKind::Enum => Kind::Enum,
-                    _ => Kind::Protocol,
-                };
-                let name = ctx.name.clone().filter(|n| !n.is_empty())?;
-                let p = parent(self)?;
-                let p = if p.kind == Kind::Type {
-                    Rc::clone(p.first()?)
-                } else {
-                    p
-                };
-                Some(mk_type(Node::with(
-                    kind,
-                    vec![p, Node::text(Kind::Identifier, name)],
-                )))
-            }
-            _ => None,
-        }
+        self.symbolic().context_node(addr, depth)
     }
 
     fn field_type(&self, mangled: &[u8], at: u64, hint: u32) -> Option<Rc<Datatype>> {
@@ -1353,8 +1279,13 @@ impl<'a> Types<'a> {
         Some((name, t))
     }
 
-    /// `Type *`: the pointer a class or struct `self` is passed as.
+    /// `Type *`: the pointer a class or struct `self` is passed as, and a
+    /// payload-less enum's (its C enum); an enum with a payload has none.
     pub(super) fn self_pointer(&self, addr: u64, path: &str) -> Option<Rc<Datatype>> {
+        if self.md.contexts.get(&addr)?.kind == ContextKind::Enum {
+            let en = self.struct_type(addr).filter(|t| t.is_enum_type())?;
+            return self.tf.get_type_pointer(self.ptr_size, en, 1).ok();
+        }
         let st = self
             .struct_type(addr)
             .or_else(|| self.tf.find_by_name(path).ok().flatten())
@@ -1364,6 +1295,159 @@ impl<'a> Types<'a> {
         }
         self.tf.get_type_pointer(self.ptr_size, st, 1).ok()
     }
+}
+
+/// The symbolic references of the image's mangled type names, resolved to
+/// the demangler nodes of the contexts they name.
+#[derive(Clone, Copy)]
+pub struct Symbolic<'a> {
+    pub md: &'a Metadata,
+    pub reader: &'a Reader<'a>,
+    pub imports: &'a HashMap<u64, String>,
+    /// Spell an imported type by its ABI name (`__C.UIActivityType`)
+    /// rather than its Swift name (`__C.ActivityType`).
+    pub abi_names: bool,
+}
+
+impl Symbolic<'_> {
+    /// The node a symbolic reference in a mangled name at `base` stands for.
+    pub fn resolve(&self, base: u64, kind: u8, at: usize, value: u64) -> Option<NodeRef> {
+        let here = base.wrapping_add(at as u64);
+        let offset = value as u32 as i32 as i64 as u64;
+        match kind {
+            0x01 => self.context_node(here.wrapping_add(offset), 0),
+            0x02 => {
+                let slot = here.wrapping_add(offset);
+                if self.reader.bind_slots.contains(&slot) {
+                    return imported_node(self.imports.get(&slot)?);
+                }
+                let target = self.reader.img.read_ptr(slot)?;
+                self.context_node(target, 0)
+            }
+            _ => None,
+        }
+    }
+
+    /// The demangler tree of a local context: `Type(Structure(Module,
+    /// Identifier))` for a nominal type, a `Module` node for a module.
+    pub fn context_node(&self, addr: u64, depth: usize) -> Option<NodeRef> {
+        if depth > 32 {
+            return None;
+        }
+        let ctx = self.md.contexts.get(&addr)?;
+        let parent = || -> Option<NodeRef> {
+            match ctx.parent? {
+                Target::Direct(p) => self.context_node(p, depth + 1),
+                Target::Slot(slot) => imported_node(self.imports.get(&slot)?),
+            }
+        };
+        match ctx.kind {
+            ContextKind::Module => Some(Node::text(Kind::Module, ctx.name.clone()?)),
+            ContextKind::Anonymous => parent(),
+            ContextKind::Extension => {
+                demangle_swift_type(ctx.name.as_ref()?.as_bytes(), &|_, _, _| None)
+            }
+            ContextKind::Class
+            | ContextKind::Struct
+            | ContextKind::Enum
+            | ContextKind::Protocol => {
+                let kind = match ctx.kind {
+                    ContextKind::Class => Kind::Class,
+                    ContextKind::Struct => Kind::Structure,
+                    ContextKind::Enum => Kind::Enum,
+                    _ => Kind::Protocol,
+                };
+                let name = match (&ctx.abi_name, self.abi_names) {
+                    (Some(abi), true) => abi.clone(),
+                    _ => ctx.name.clone().filter(|n| !n.is_empty())?,
+                };
+                let p = parent()?;
+                let p = if p.kind == Kind::Type {
+                    Rc::clone(p.first()?)
+                } else {
+                    p
+                };
+                Some(mk_type(Node::with(
+                    kind,
+                    vec![p, Node::text(Kind::Identifier, name)],
+                )))
+            }
+            _ => None,
+        }
+    }
+
+    /// The demangled spelling of the mangled type name at `at`
+    /// (`Swift.Optional<Swift.String>`, `reflfix.Expr`).
+    pub fn type_name(&self, at: u64) -> Option<String> {
+        let bytes = self.reader.mangled_bytes(at)?;
+        if bytes.is_empty() {
+            return None;
+        }
+        let resolver = |kind: u8, pos: usize, value: u64| self.resolve(at, kind, pos, value);
+        print_full(&demangle_swift_type(&bytes, &resolver)?)
+    }
+}
+
+/// The static metadata of the nominal type `ctx` (non-generic, with no
+/// runtime initialization, and for a class no resilient superclass) when its
+/// accessor returns it and the record points back at the descriptor.
+pub fn static_metadata(
+    img: &MachoImage,
+    arch: object::Architecture,
+    ptr_size: u64,
+    objc_interop: bool,
+    ctx: &Context,
+) -> Option<u64> {
+    let specific = ctx.flags >> 16;
+    if !ctx.kind.is_nominal()
+        || ctx.flags & 0x80 != 0
+        || specific & 3 != 0
+        || (ctx.kind == ContextKind::Class && specific & CLASS_HAS_RESILIENT_SUPERCLASS != 0)
+    {
+        return None;
+    }
+    let meta = locate_metadata(img, arch, ctx.accessor?)?;
+    let descriptor_slot = match ctx.kind {
+        ContextKind::Class => meta.checked_add(class_flags_offset(ptr_size, objc_interop) + 24),
+        _ => meta.checked_add(ptr_size),
+    }?;
+    let kind_ok = match ctx.kind {
+        ContextKind::Class => true,
+        _ => matches!(img.read_ptr(meta), Some(0x200..=0x202)),
+    };
+    (kind_ok && img.read_ptr(descriptor_slot) == Some(ctx.addr)).then_some(meta)
+}
+
+/// The byte offset of a class metadata's `flags` word: after `isa`,
+/// `superclass` and, with Objective-C interop, the two cache words and the
+/// `data` word.
+fn class_flags_offset(ptr_size: u64, objc_interop: bool) -> u64 {
+    let words = if objc_interop { 5 } else { 2 };
+    words * ptr_size
+}
+
+/// The stored-property offsets of the struct or class `ctx` whose static
+/// metadata is at `meta`, from its field offset vector (32-bit entries for a
+/// struct, pointer-sized for a class).
+pub fn field_offsets(
+    img: &MachoImage,
+    ptr_size: u64,
+    ctx: &Context,
+    meta: u64,
+) -> Option<Vec<u32>> {
+    let vector = meta.checked_add(ctx.field_offset_vector as u64 * ptr_size)?;
+    let mut offsets = Vec::new();
+    for i in 0..ctx.num_fields as u64 {
+        let v = match ctx.kind {
+            ContextKind::Struct => img.read_u32(vector.checked_add(4 * i)?)?,
+            ContextKind::Class => {
+                u32::try_from(img.read_ptr(vector.checked_add(ptr_size * i)?)?).ok()?
+            }
+            _ => return None,
+        };
+        offsets.push(v);
+    }
+    Some(offsets)
 }
 
 /// Whether a value of `t` leaves bit patterns unused that Swift's `Optional`

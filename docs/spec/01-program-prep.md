@@ -7350,6 +7350,40 @@ moves.
   Each blob's first address is also recorded for constant-pointer recovery
   (chapter 05, `blobs`). `unlace blobs` runs the same scan as an inventory, with
   the functions that reference each file.
+- **Protocol Buffers schemas** (`unlace proto` only, not an analysis pass;
+  `crates/unlace-analysis/src/analyzers/protobuf/mod.rs`): a protobuf runtime
+  keeps each `.proto` file's `FileDescriptorProto` serialized in the image.
+  `scan_descriptors` looks for the file name (tag `0x0a`, a length, a path
+  ending in `.proto`) and decodes from there with a hand-written
+  `descriptor.proto` decoder (`protobuf/descriptor.rs`) that refuses a known
+  field of the wrong wire type, a name that is not an identifier, a string
+  that is not UTF-8, or a file with nothing but its name. No length is stored
+  beside a descriptor, so the blob ends at the first field that is malformed,
+  is not a `FileDescriptorProto` field, does not decode, or has a lower number
+  than the field before it (protoc serializes in number order; the next
+  blob's `name` is such a field). `scan_gzipped_descriptors` inflates gzip
+  members whose first inflated bytes are a `.proto` name, and keeps one whose
+  CRC-32 and length match and that decodes as exactly one descriptor (the
+  `fileDescriptor_*` form of golang/protobuf before 1.4 and gogo).
+  `protobuf/render.rs` prints a descriptor as `.proto` source that protoc
+  compiles back to the same bytes: map fields fold their `*Entry` types,
+  groups print inline, proto3 `optional` drops its synthetic oneof, type names
+  print relative to the package. Three partial forms are read where no
+  descriptor is kept: SwiftProtobuf 1.30+ `_NameMap(bytecode:)` programs
+  (`protobuf/swift.rs`: a format integer `0`, then opcodes 1–12 with
+  NUL-terminated names and six-bit varints, ending at the literal's own NUL),
+  read only from an image that names `_NameMap.init(bytecode:)` or
+  SwiftProtobuf's `BytecodeReader.swift` and only from `__const`/`.rodata`;
+  Objective-C `GPBMessageFieldDescription` tables (`protobuf/gpb.rs`: 32-byte
+  records, 40 with a default, at least two with ascending numbers, a name
+  pointer to an identifier, a zero pad byte, no unknown flag, `packed` only
+  with `repeated`, a zero class word for a scalar), read through the
+  chained-fixup overlay; and NUL-terminated `/package.Service/Method` gRPC
+  paths with UpperCamel service and method names (`protobuf/grpc.rs`). The
+  CLI names the referencing functions, a descriptor's holding data words
+  (`loader::dataptrs`) and the code referencing their symbols, a name map's
+  Swift type from the `_ProtoNameProviding` witness reached within three
+  references, and a GPB table's class from its `+descriptor`.
 - **ARM EHABI unwind index** (ARM32 ELF only;
   `crates/unlace-analysis/src/analyzers/entry/armexidx.rs (scan)`):
   an ARM32 ELF carries no `.eh_frame`. Its unwinder searches `.ARM.exidx`, a
@@ -8895,7 +8929,45 @@ every other binary's pass list is byte-identical to before the pass existed):
   registered only for `Compiler::Swift` (§1.3's detector) in Mach-O or ELF, so
   every other image's pass set is unchanged; the stage test
   `tests/stages/swiftmetadata.toml` runs the fully stripped swiftc-built
-  `swift_metadata_elf` off and on.
+  `swift_metadata_elf` off and on. The type list has a second section,
+  `__swift5_types2` / `swift5_type_metadata_2`, which swiftc 6 fills with the
+  types an older runtime must not see (a `~Copyable` struct); the reader
+  appends its entries to the first's. A type descriptor whose kind-specific
+  flags set `HasImportInfo` (bit 2) follows its name with NUL-terminated
+  components, each led by a kind letter and ended by an empty one
+  (`swift/ABI/TypeIdentity.h`); the `N` component is the ABI name a
+  Clang-imported type is mangled and registered under (`UIActivityType` for the
+  Swift name `ActivityType`), kept beside the name (`Context::abi_name`). An
+  extension context also keeps the address of its extended-context mangled
+  name, which may hold symbolic references the text reader cannot spell.
+- **The Swift type listing** (unlace, `unlace swift`, no option: it reads the
+  image and prints, the decompiler never sees it;
+  `crates/unlace-analysis/src/analyzers/swift/swiftreflect.rs (catalog)`):
+  each nominal descriptor of the type list, once however many entries name
+  it, by its dotted name, an imported type by its ABI name (its Swift name
+  beside it when they differ) and a type nested in an extension under the
+  extended type's name, which the resolver also spells through a symbolic
+  reference (`Swift.ArraySlice<Swift.UInt8>.ASN1Length`). For a struct or
+  class: each field record's name, `let` or `var` (`FieldRecordFlags::IsVar`),
+  its mangled type demangled with symbolic references resolved through the
+  descriptor table, and its byte offset when the layout arm above finds the
+  type's static metadata (the same `static_metadata` and `field_offsets`
+  readers). For an enum: its field records are its cases, payload cases first
+  and then the empty ones (`GenReflection.cpp`'s order), which is the order
+  the runtime numbers them in, so record `i` is tag `i`; a payload case has a
+  mangled type (a tuple for several values, labels kept) and `IsIndirectCase`
+  marks an `indirect` one. A conformance whose type is a local descriptor
+  lists its protocol on the type; one of an imported or Objective-C type is
+  listed apart. An enum named `CodingKeys` nested in a nominal type (through
+  anonymous contexts) gives that type its JSON keys, the case names in tag
+  order, flagged when the enum conforms to `Swift.RawRepresentable`: such a
+  `CodingKeys: String` may give a case its own raw value
+  (`case alpha = "a_l_p_h_a"`), which only the code of its `rawValue`
+  getter holds. On a 162 MB third-party iOS app the listing takes 1.3 s and
+  390 MB: 22,174 types (7,767 structs, 9,242 classes, 5,165 enums), 86,878
+  stored properties (62,657 with an offset), 19,936 enum cases (3,105 with a
+  payload) and 1,012 types with CodingKeys; every type `ipsw swift-dump`
+  names the same way has the same property and case lists.
 - **Swift type layouts** (`swifttypes`, the type-layout arm of the pass above,
   default-on and inert unless `swiftmetadata` is on;
   `crates/unlace-analysis/src/analyzers/swift/swifttypes.rs`): a
@@ -8939,6 +9011,8 @@ both
   with a static layout is a C enum of its cases in declaration order (the
   values the runtime gives them, 0, 1, …) at the width its value witness
   table states, so a field or a return of that type prints its case by name;
+  its values are codes (`unlace_set_enum_codes`), so a value no case has
+  prints as a number, never as an or of case names;
   an optional whose payload has a spare bit pattern for nil (a pointer, a
   `Bool`, or a struct holding one anywhere inside) is the payload itself; an
   optional of an integer, a float or a struct with no spare bit is a
@@ -9172,7 +9246,16 @@ both
   (`T *` for a struct, `Class **` for a class, since a witness receives the
   address of the reference), `swift.type_metadata *` for a static
   requirement's witness. A struct member's `self` is typed `T *`, which is what
-  the register carries when the member reads it at all. A body two types' members share (identical code
+  the register carries when the member reads it at all. A payload-less enum
+  with a C enum (above) is placed the same way: its witnesses take `E *self`,
+  so `switch(*self)` labels its cases by name (chapter 09), and a member a
+  symbol names declares its exploded `self` as the enum value itself, one
+  register (`Swift.String SessionElementType.serialized()(SessionElementType
+  self)`, `switch(self) { case meaningGuess: …`); an enum with a payload has
+  no C type and its members take no `self` type. A stripped Mach-O keeps the
+  names it exports in its export trie only (no `nlist`), so the trie's
+  exports at code addresses join the symbol table's as the symbols this arm
+  reads. A body two types' members share (identical code
   folding) is not bound at all: it keeps only the name the pass gives it
   (`Namer::owners_disagree`), and a getter the layout arm has
   already pinned keeps that lock. A struct or enum member found by symbol is

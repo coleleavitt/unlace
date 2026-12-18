@@ -815,6 +815,8 @@ unlace_options! { self, p1;
         Ok(msg)
     },
     "swifthelpers" => registered!(crate::analysisgates::Swifthelpers),
+    "swiftdispatch" => registered!(crate::analysisgates::Swiftdispatch),
+    "swiftdevirt" => registered!(crate::swiftslots::Swiftdevirt),
     "swiftasync" => registered!(crate::analysisgates::Swiftasync),
     "asyncchain" => registered!(crate::analysisgates::Asyncchain),
     "objcivars" => {

@@ -9170,6 +9170,73 @@ both
   build. The stage test
   `tests/stages/swifthelpers.toml` runs the stripped
   `swift_helpers_arm64_elf` with both arms off and on.
+- **Swift dispatch tables** (`swiftdispatch`, the dispatch arm of the pass
+  above, default-on and inert unless `swiftmetadata` and `swifttypes` are on;
+  `crates/unlace-analysis/src/analyzers/swift/swiftdispatch.rs`): Swift calls a
+  protocol requirement through a witness table and an overridable class
+  method through its class's vtable, both arrays of function pointers at
+  offsets the ABI fixes. A witness table is the conformance descriptor, then
+  one word per row of the protocol descriptor's requirement list
+  (`WitnessTableFirstRequirementOffset` = 1); a class's own vtable starts at
+  the descriptor's `VTableOffset` words past the metadata address point (now
+  kept in `descriptors::Context::vtable_offset`), a subclass keeping its
+  superclass's slots in place. Neither names its rows, so the arm names them
+  from the image's symbols: a requirement by its method descriptor (`…Tq`) or
+  by the witness thunk (`…TW`) any local conformance's table holds in the row
+  (`<T:P>.member` after the conformance's own `<T:P>` prefix, every name at
+  the address agreeing); a vtable slot by its method descriptor, by the
+  symbol of the implementation the class itself puts there (under the
+  class's path), or by its `@objc` thunk's member. A member becomes a field
+  identifier (`scaled(by:)` → `scaled_by`, `sides.getter` → `sides_getter`,
+  `<=(_:_:)` → `op_lt_eq`); an unnamed function row is `requirement_<k>`, a
+  base-protocol, associated-type or associated-conformance row is named by its
+  kind, and an unnamed slot `slot_<word>_<kind>`. The layouts are
+  `Module.P.witness_table` (a `code *` per function row) for each local
+  protocol whose path is unique, and `Module.C.metadata` for each class
+  without a resilient superclass: the `swift.class_metadata` header, then
+  every slot of the class and of the local superclasses its static metadata
+  chain reaches, sized `classSize - classAddressPoint` when the metadata is
+  static. They type: the generic witness-table arguments `swiftcall`
+  declares (`witness_A_Shape`, by the conformance requirement's protocol), a
+  witness's trailing `witness_table` (by the requirement's protocol), a
+  protocol extension's instance member (newly declared: its own arguments,
+  then `Self` metadata and the `Self: P` table, `self` in `swiftself`; one
+  with a generic signature of its own is left undeclared), an `any P`
+  existential of one local protocol (`Module.P.existential`: three buffer
+  words, `type`, `witness_table`; `object` and `witness_table` when
+  class-bound), each `<T:P>.protocol_witness_table` record (a typed fact in
+  place of the record's plain data symbol), the `isa` word of a class layout
+  `swifttypes` builds without a local superclass, and the class's static
+  metadata record. A call through any of them renders
+  `(*witness_A_Shape->area)(…)`, `(*self->isa->speak)(self)`.
+  The arm also lists each row's implementations (`unlace_decomp::swiftslots::SwiftSlots`,
+  installed as an architecture state): per witness-table row, every local
+  conformance's witness (a resilient conformance's, or the protocol's default
+  where it leaves the row out); per slot of `C.metadata`, the function `C`
+  dispatches to and the one each subclass of `C` does, the hierarchy read
+  from each class descriptor's mangled superclass. `ActionDeindirect` (04)
+  matches a `CALLIND` whose target is a `LOAD` of a constant offset off a
+  pointer to one of the layouts, once type recovery has started, and leaves a
+  warning naming the member and its implementations (`virtual call to
+  fx.Animal.speak(), one of 2 implementations in this image: …`). Under
+  `swiftdevirt` (default-on), an executable — a Mach-O `MH_EXECUTE` or an ELF
+  with `.interp`, which no other image can add a conformance or subclass to,
+  and whose every local class's superclass resolved — makes a row with one
+  implementation a direct call to it. LOSS: another image's protocol or class
+  is not laid out; a generic class gets no `isa` layout; the rows reach no
+  `xrefs` edge, since only a decompile types the table.
+- **Bundle stubs** (`--follow-images`, `crates/unlace-analysis/src/loader/bundlestub.rs`,
+  `crates/unlace-cli/src/followframeworks.rs`): `decompile`, `disassemble`
+  and `map` of an import stub of a Mach-O (named by the indirect-symbol table
+  or, stripped, by its slot's chained bind) go to the function the stub
+  enters in the image beside the binary that exports the symbol: the
+  library the symbol table names for the import, else every dependency, the
+  framework named after a Swift symbol's module first; `@rpath` expanded
+  through the binary's `LC_RPATH`s (`@loader_path` the binary's directory,
+  `@executable_path` the binary's or, for a framework, its enclosing
+  `.app`'s) and the bundle's `Frameworks/`; the export read from the symbol
+  table or the export trie. A note on stderr says where, or that no image
+  beside the binary exports it; `--follow-images 0` keeps the stub.
 - **Swift calling convention** (`swiftcall`, the calling-convention arm of the
   pass above, default-on and inert unless `swiftmetadata` and `swifttypes` are
   on;

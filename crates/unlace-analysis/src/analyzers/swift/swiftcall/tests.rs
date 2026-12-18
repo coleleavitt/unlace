@@ -243,11 +243,14 @@ fn superclass_constraints_pass_no_witness_table() {
     };
     assert_eq!(
         trailing("$s1m1gySix_SitAA4BaseCRbzlF"),
-        [("A".to_string(), true)]
+        [("A".to_string(), true, None)]
     );
     assert_eq!(
         trailing("$s1m1hySix_SitAA1PRzlF"),
-        [("A".to_string(), true), ("A_P".to_string(), false)]
+        [
+            ("A".to_string(), true, None),
+            ("A_P".to_string(), false, Some("m.P".to_string()))
+        ]
     );
 }
 

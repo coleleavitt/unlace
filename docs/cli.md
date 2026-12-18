@@ -5626,6 +5626,20 @@ add; `--follow-images 0` turns the lookup off, and the request then fails with
 a stub island still renders as a named import of the calling image, so `xrefs
 --to` the callee's own address lists the direct calls only.
 
+An app bundle is the same question on disk: an `.app`'s executable calls its
+frameworks through `__stubs`, and the frameworks ship in its `Frameworks/`.
+`decompile`, `disassemble` and `map` of such a stub address go to the function
+in the framework beside the binary that exports the stub's symbol (`@rpath`
+expanded through the binary's `LC_RPATH`s and the bundle's `Frameworks/`), with
+a note on stderr; `--follow-images 0` keeps the stub.
+
+```bash
+unlace decompile Demo.app/Demo 0x10619c4b0
+# [unlace] 0x10619c4b0 is a stub for _$s3Net6ClientC4sendyyF from
+#   @rpath/Net.framework/Net; following it into Demo.app/Frameworks/Net.framework/Net
+#   at 0xa2b4 (--follow-images 0 keeps the stub)
+```
+
 ## `--option kernelcache ID` — one entry of an Apple kernel collection
 
 An iOS or macOS kernelcache is an `MH_FILESET`: the kernel and every kext, each

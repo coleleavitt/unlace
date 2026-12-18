@@ -26,6 +26,11 @@
 //! - `replace` is what the op becomes: an op tree over the captures and
 //!   constants, one capture, or one constant.
 //!
+//! A `[[pattern]]` table (`dag.rs`) is a rewrite over several ops joined by
+//! their data flow, loads and stores included, in one block or a short run of
+//! blocks; `dagrule.rs` finds and rewrites it, and `packs.rs` runs the
+//! pattern files unlace ships.
+//!
 //! [`parse_rules`] checks a file without a program: the opcodes, the input
 //! counts, that every capture of `replace` is bound by `match`, and that the
 //! sizes of both sides fit together, with the replacement as wide as the

@@ -37,5 +37,10 @@ void add_logged(struct list *e, struct list *h) {
     struct list *p = h->prev;
     h->prev = e; note(e); e->next = h; e->prev = p; p->next = e;
 }
+__attribute__((optimize("no-tree-slp-vectorize")))
 void swap_pair(long *p) { long a = p[0], b = p[1]; p[0] = b; p[1] = a; }
-int mix(int a, int b) { return (a | b) + (a & b); }
+int mix(int a, int b) {
+    int l = a | b, r = a & b;
+    __asm__("" : "+r"(l), "+r"(r));
+    return l + r;
+}

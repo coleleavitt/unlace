@@ -5581,7 +5581,8 @@ code: the rule above drops a mask that changes the result for a count of 64 or m
 
 ### The file
 
-A file is TOML with one `[[rule]]` table per rule. Each table has exactly these four keys, all
+A file is TOML with one `[[rule]]` table per rule, and optionally `[[pattern]]` tables
+(*Patterns over several ops* below). Each `[[rule]]` table has exactly these four keys, all
 strings:
 
 | Key | Meaning |
@@ -5693,6 +5694,104 @@ built-in `subzext`. No check finds such a pair. The function ends in one of two 
 - Otherwise at the engine's limit of 100000 repeated passes, with the warning `Stopped repeating
   after 100000 passes that kept changing the function` on the function, whose code is what the
   last pass left.
+
+### Patterns over several ops
+
+A `[[rule]]` matches one expression tree, rooted at the op it rewrites. A `[[pattern]]` table
+in the same file finds several ops joined by their data flow -- loads and stores included --
+in one block or a short run of blocks, and replaces them with a call of a named helper or with
+a new computation. A file may hold both kinds, in any order; a file of `[[rule]]` tables reads
+as it always did.
+
+```toml
+# A list entry unlinked from its neighbours: Linux __list_del_entry, Windows RemoveEntryList.
+[[pattern]]
+name = "listremove"
+group = "analysis"
+ops = [
+    "f = LOAD(OFFSET(e:8, 0))",
+    "b = LOAD(OFFSET(e, 8))",
+    "STORE(OFFSET(b, 0), f)",
+    "STORE(OFFSET(f, 8), b)",
+]
+blocks = 3
+replace = ["call unlink_entry(e)"]
+```
+
+```
+$ unlace decompile ./a.out del_entry
+  v1 = e->next;
+  v2 = e->prev;
+  ((list **)v1)[1] = v2;
+  *(list **)v2 = v1;
+$ unlace decompile ./a.out del_entry --rules list.toml
+  unlink_entry(e);
+```
+
+| Key | Meaning |
+|---|---|
+| `name`, `group` | As for a `[[rule]]`. |
+| `ops` | The ops to find, an array of strings, each `[x =] OPCODE(input, ...)`. `x =` names the op's output. A capture used in several ops is one Varnode: that is how the ops are joined. At most 16. |
+| `where` | Optional checks on the captures (below). |
+| `blocks` | Optional, 1 to 4, default 1: how many blocks the ops may span. |
+| `replace` | What the ops become, an array of statements run in order (below). At most 16. |
+
+An input of an op is an expression as in a `[[rule]]`, or `OFFSET(expr, N)`: a pointer that is
+`expr` plus `N` bytes, through copies, casts, additions of a constant and constant pointer
+steps. When `expr` is a capture already found, any pointer computed from the same base with
+the right difference matches, so `OFFSET(e, 8)` finds `it + 16` once `e` is `it + 8`.
+`LOAD(ptr)` and `STORE(ptr, value)` leave out the address space. An op may be any whose
+effect is its output (the opcodes a `[[rule]]` may use), `COPY`, `CAST`, `PTRADD`, `PTRSUB`,
+`LOAD` or `STORE`; control flow, calls and joins are refused.
+
+The pattern is tried at every op of the opcode of its last op in `ops`. Each other op is the
+op that writes its named output, when a capture already holds that output, and otherwise any
+op of its opcode in the run of blocks around. The ops need not be in the order written.
+
+| `where` check | Holds when |
+|---|---|
+| `const(x)`, `nonconst(x)` | `x` is a constant, or is not. |
+| `distinct(x, y)` | `x` and `y` are different Varnodes and not equal constants. |
+| `x == y + 8`, `n < 16`, ... | Both sides are constants: a constant capture plus or minus a number, or a number, compared as signed values with `==`, `!=`, `<`, `<=`, `>`, `>=`. |
+
+| Statement | Effect |
+|---|---|
+| `call NAME(arg, ...)` | A call of the helper `NAME`, placed after the last op found. An argument is a capture, a constant (as wide as a pointer unless sized: `0:4`), or an op tree over them. |
+| `x = call NAME(arg, ...)` | The op that wrote `x` becomes the call, its result `x`. |
+| `x = expr` | The op that wrote `x` computes `expr` instead: an op tree, a capture or a constant, sized as for a `[[rule]]` replacement. |
+
+`memcpy`, `memset` and `strlen` name the typed built-ins unlace prints as `builtin_memcpy`,
+`builtin_memset` and `strlen`; any other name is a helper of that name that only the
+pattern's calls use.
+
+**Blocks.** With `blocks` above 1, the ops may lie in a run of blocks where each block's only
+predecessor is the block before it, and every other successor of that block ends the function
+without returning (a trap, `__fastfail`, a call that does not return). So the integrity checks
+of a checked build may sit between the ops.
+
+**What a match must allow.** unlace rewrites a match only when that keeps what the function
+does, apart from what the replacement says:
+
+- Between the first and the last op found, no other op stores, calls, or reads memory after
+  the first store found.
+- Every `STORE` found is removed. Any other op found is removed when only the removed ops read
+  it, and kept otherwise; a kept `LOAD` must come before the first store found. A capture a
+  statement reads keeps the op that wrote it.
+- A capture an `x = ...` statement reads is written before the op that wrote `x`.
+- The sizes of every statement fit, as for a `[[rule]]` replacement.
+
+As for a `[[rule]]`, unlace does not check that the replacement means what the ops did. It
+does not check that a pattern stops matching what it wrote either; see the next section.
+
+The checks when the file is read: the keys and their types, `blocks`, each op's opcode and
+number of inputs, that a `STORE` names no output and no output is named twice, that every
+capture of `where` and `replace` is named in `ops`, that `x =` names the output of an op, that
+no capture is set twice, the statement syntax, and that a helper is not named like an opcode.
+A refused pattern is reported like a refused rule, with the line of the key at fault:
+`bad.toml:5: rule "bad": replace: unbound capture `q` in `call f(q)`: no op names it`.
+
+unlace ships one pattern file of its own, behind option `listidioms` (`docs/options.md`): the
+inline list operations of Windows `LIST_ENTRY` and Linux `list_head`.
 
 ### From the library and the console
 

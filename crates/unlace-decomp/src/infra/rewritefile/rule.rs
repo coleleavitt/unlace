@@ -325,12 +325,7 @@ impl RewriteRule {
     }
 
     /// The Varnode for one replacement node, built in front of `root`.
-    fn build(
-        sized: &Sized<'_>,
-        root: OpId,
-        found: &Found,
-        data: &mut Funcdata,
-    ) -> VarnodeId {
+    fn build(sized: &Sized<'_>, root: OpId, found: &Found, data: &mut Funcdata) -> VarnodeId {
         match &sized.node.kind {
             Build::Capture { slot } => {
                 let held = found.captures[*slot].expect("a capture the pattern bound");

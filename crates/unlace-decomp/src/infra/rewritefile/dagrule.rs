@@ -410,8 +410,8 @@ impl DagMatcher<'_> {
                 );
             }
             Node::Offset { base, bytes } => {
-                if let Node::Capture { slot, .. } = **base
-                    && let Some(held) = st.slots[slot]
+                if let Node::Capture { slot, .. } = base.as_ref()
+                    && let Some(held) = st.slots[*slot]
                 {
                     let (root, at) = pointer_root(data, vn);
                     let (held_root, held_at) = pointer_root(data, held);

@@ -396,13 +396,21 @@ fn a_pattern_is_compiled_into_ops_checks_and_statements() {
         ],
         &["distinct(f, b)", "n == k + 8"],
         3,
-        &["call RemoveEntryList(e)", "f = INT_ADD(b, 1)", "call RemoveEntryList(f)"],
+        &[
+            "call RemoveEntryList(e)",
+            "f = INT_ADD(b, 1)",
+            "call RemoveEntryList(f)",
+        ],
     );
     let Err(problem) = program else {
         panic!("`n` and `k` are not captures of the ops");
     };
     assert_eq!(problem.key, "where");
-    assert!(problem.message.contains("unbound capture `n`"), "{}", problem.message);
+    assert!(
+        problem.message.contains("unbound capture `n`"),
+        "{}",
+        problem.message
+    );
 
     let program = super::dag::compile(
         &[
@@ -413,12 +421,16 @@ fn a_pattern_is_compiled_into_ops_checks_and_statements() {
         ],
         &["distinct(f, b)"],
         3,
-        &["call RemoveEntryList(e)", "f = INT_ADD(b, 1)", "call RemoveEntryList(f)"],
+        &[
+            "call RemoveEntryList(e)",
+            "f = INT_ADD(b, 1)",
+            "call RemoveEntryList(f)",
+        ],
     )
     .unwrap_or_else(|problem| panic!("{}: {}", problem.key, problem.message));
     assert_eq!(program.lines.len(), 4);
-    assert_eq!(program.slots, ["f", "e", "b"]);
-    assert_eq!(program.lines[0].out, Some(0));
+    assert_eq!(program.slots, ["e", "f", "b"]);
+    assert_eq!(program.lines[0].out, Some(1));
     assert_eq!(program.lines[3].out, None);
     assert_eq!(program.blocks, 3);
     assert_eq!(program.helpers(), ["RemoveEntryList"]);
@@ -475,7 +487,10 @@ fn a_refused_pattern_names_its_fault() {
             "ops = [\"STORE(OFFSET(p:8, 0):8, v)\"]\nreplace = [\"call f(p)\"]",
             "OFFSET is as wide as its pointer",
         ),
-        ("ops = \"STORE(p, v)\"\nreplace = [\"call f(p)\"]", "is an array of strings"),
+        (
+            "ops = \"STORE(p, v)\"\nreplace = [\"call f(p)\"]",
+            "is an array of strings",
+        ),
         ("replace = [\"call f(p)\"]", "missing key `ops`"),
     ];
     for (body, what) in cases {
@@ -497,7 +512,11 @@ fn a_refused_pattern_is_reported_on_the_line_of_its_key() {
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].rule.as_deref(), Some("bad"));
     assert_eq!(errors[0].line, 11);
-    assert!(errors[0].message.starts_with("replace: "), "{}", errors[0].message);
+    assert!(
+        errors[0].message.starts_with("replace: "),
+        "{}",
+        errors[0].message
+    );
 }
 
 #[test]

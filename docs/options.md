@@ -1229,6 +1229,12 @@ Three tiers:
 | __swift_instantiateConcreteTypeFromMangledName unnamed | [`swifthelpers`](#swifthelpers----on--off-default-on) |
 | lazy protocol witness table accessors render as sub_ with a cached global and swift_getWitnessTable | [`swifthelpers`](#swifthelpers----on--off-default-on) |
 | the type a swift function instantiates is not visible at the call | [`swifthelpers`](#swifthelpers----on--off-default-on) |
+| a swift protocol call renders as (*((code **)witness_table)[2])(...) | [`swiftdispatch`](#swiftdispatch----on--off-default-on) |
+| a swift class method call renders as (*(code **)(*(long *)self + 0x58))(self) | [`swiftdispatch`](#swiftdispatch----on--off-default-on) |
+| an existential's witness table is ((long *)a0)[4] | [`swiftdispatch`](#swiftdispatch----on--off-default-on) |
+| no hint which implementations a swift dynamic call can reach | [`swiftdispatch`](#swiftdispatch----on--off-default-on) |
+| a swift app calls through a witness table or vtable whose only implementation is in the binary | [`swiftdevirt`](#swiftdevirt----on--off-default-on) |
+| witness call to X, implemented in this image only by Y | [`swiftdevirt`](#swiftdevirt----on--off-default-on) |
 | an async swift function is scattered across many small sub_ functions with no visible flow between them | [`swiftasync`](#swiftasync----on--off-default-on) |
 | async_context[0x1a].resume_parent frame accesses | [`swiftasync`](#swiftasync----on--off-default-on) |
 | swift_task_switch(ctx, sub_XXXX, ...) with no name for where the task resumes | [`swiftasync`](#swiftasync----on--off-default-on) |
@@ -4587,6 +4593,22 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** On (default) for Swift binaries: the type each instantiation call asks for reads at the call, and the witness table accessors carry their conformance. Flip off to see the helpers as sub_ and the caches as dat_.
 - **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-swifthelpers
 - **Example:** `option swifthelpers off`
+
+### `swiftdispatch` -- on | off, default `on`
+
+- **Symptoms:** a swift protocol call renders as (*((code **)witness_table)[2])(...); a swift class method call renders as (*(code **)(*(long *)self + 0x58))(self); an existential's witness table is ((long *)a0)[4]; no hint which implementations a swift dynamic call can reach.
+- **What it does:** The dispatch arm of the Swift metadata pass (inert unless swiftmetadata and swifttypes are on): lays out each local protocol's witness table and each class's metadata as a struct whose rows are named after the members they reach, and types what holds them, so a call through Swift dynamic dispatch names its member. A witness table is the conformance descriptor then one word per requirement row of the protocol descriptor (Module.P.witness_table: conformance, then area, scaled_by, sides_getter, ...; a base-protocol, associated-type or associated-conformance row by its kind); a class metadata is the class metadata header then every vtable slot of the class and of its local superclasses at VTableOffset words past the address point (Module.C.metadata). Row names come from the image's symbols: a requirement's method descriptor (Tq) or the witness thunk (TW) any conformance's table holds in the row; a vtable slot's method descriptor, the class's own implementation, or its @objc thunk's selector; an unnamed row keeps its position (requirement_3, slot_12_getter). Typed with them: the witness-table arguments of a generic function (witness_A_Shape), of a protocol extension member (declared with its Self metadata and witness table after its arguments) and of a witness; the <T:P>.protocol_witness_table records; an any P existential (Module.P.existential: three buffer words, type, witness_table; object and witness_table for a class-bound protocol); the isa word of a class whose layout swifttypes recovers; the class's static metadata record. A call then reads (*witness_A_Shape->area)(...) or (*self->isa->speak)(self). The pass also lists, per row, every function a table of the image holds there (each conformance's witness; the slot's method and every override by a subclass), and a CALLIND through a typed row is annotated with them (virtual call to fx.Animal.speak(), one of 2 implementations in this image: ...); see swiftdevirt. LOSS: an imported protocol or class (another image's) is not laid out; a generic class, or one with a resilient superclass, gets no isa layout.
+- **When to flip:** On (default) for Swift binaries: witness and vtable calls name the requirement or method and list its implementations. Off to see the tables as untyped words (((void **)a1)[8]).
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-swiftdispatch
+- **Example:** `option swiftdispatch off`
+
+### `swiftdevirt` -- on | off, default `on`
+
+- **Symptoms:** a swift app calls through a witness table or vtable whose only implementation is in the binary; witness call to X, implemented in this image only by Y.
+- **What it does:** In an executable (a Mach-O MH_EXECUTE, an ELF with a program interpreter), a call through a Swift witness-table row or vtable slot that swiftdispatch typed, and that exactly one function of the image fills, is made a direct call to it: no other image can add a conformance to the executable's protocols or a subclass to its classes, so the image's tables are every table there is. A library keeps the call indirect with the swiftdispatch note, and so does an executable with a local class whose superclass the pass cannot resolve. The rewrite runs in ActionDeindirect once type recovery has typed the table.
+- **When to flip:** On (default): a single-implementation protocol or class call in a Swift app reads as the call it is. Off to keep every dynamic dispatch indirect, annotated with its one implementation.
+- **Where / provenance:** P1/external-refinement · unlace · analysis-enablement · unlace-analysis-swiftdispatch
+- **Example:** `option swiftdevirt off`
 
 ### `swiftasync` -- on | off, default `on`
 

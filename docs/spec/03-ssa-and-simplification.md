@@ -3745,6 +3745,107 @@ Three consumers read it, all default **off**:
 
 **Stack-address comparison** (`option addrcompare`, default **on**) -- `crates/unlace-bandb-base/src/p3_dataflow/addrcompare.rs (addrcompare_apply)`, run from `ActionRangeFold` ahead of the range folds, so the action schedule is unchanged. For each `INT_EQUAL` or `INT_NOTEQUAL` whose two inputs are stack addresses of one spacebase value (the spacebase itself, or `PTRSUB`/`INT_ADD` of it with a constant), the offsets are compared modulo the operand size: matching offsets give the equality true, differing offsets false, and the comparison becomes `COPY` of that boolean. The ordering comparisons `INT_LESS`, `INT_LESSEQUAL`, `INT_SLESS` and `INT_SLESSEQUAL` fold the same way, on the signed displacements of the two offsets (each read from the operand size): the result is the order of the displacements. This assumes that the frame base plus both displacements does not wrap the address space, and for the signed forms that the two addresses do not straddle the signed boundary (`0x80…0`); the frame base is unknown, so that is a judgement, not a proof, and it is why the whole fold stays behind the option. The judgement is only made for addresses of at least 4 bytes: on 8- and 16-bit address spaces the signed boundary sits in ordinary RAM (an 8051 IDATA stack crosses `0x80`), so the ordering comparisons there are left alone and only the exact equality forms fold. Addresses from different bases or global addresses are not classified yet.
 
+### 3.4.1 The Hex-Rays block-rule pool and its counterparts
+
+Hex-Rays runs a pool of CFG idiom rules inside its global optimizer, before
+structuring: `sub_190890` (hexx64) calls them in a fixed order on every block
+and restarts the pool after the first one that fires. A rule on the triangle
+`if (c) goto T; A; T:` and on the diamond is chosen by two shape finders
+(`sub_128300`, `sub_128390`), and the sign-test rules by `sub_1885E0`, which
+accepts a `jl`/`jge` against 0 or a `jcnd` on `sets`. unlace has no single
+pool: each counterpart is a rule in `oppool1` or an action in `mainloop`, so it
+too runs before P8 sees the graph, except where the table says otherwise. The
+table lists the rules in pool order, with each implementing function as read in
+the binary (`notes`: names from the rule's own log string; `(layout)` marks a
+rule that exists because microcode blocks are ordered, which a SLEIGH CFG is
+not).
+
+| Hex-Rays rule | Function | Shape it matches → what it produces | unlace counterpart | Status |
+|---|---|---|---|---|
+| (pool entry) goto chain | `sub_188030` | a 1-way block whose goto reaches a chain of empty gotos → retarget to the chain's end | `ActionDoNothing` (empty blocks are removed) | have |
+| `REMOVE_USELESS_JX` | `sub_189100` | a 2-way block whose two targets are one block → 1-way | `ActionRedundBranch` | have |
+| `INVERT_JX_GOTO` | `sub_18ABC0` | `jcc L; goto M; L:` → `jcc' M` (layout) | not needed; branch polarity is P8's (`branchflip`) | have |
+| `UNOPTIMIZED_IF_THEN` | `sub_18E730` | moves a then-block before its join (layout) | not needed | have |
+| `REMOVED SECURITY COOKIE` | `sub_18E880` | stack-cookie check → removed | `stackguard`, `msvcstackguard`, `canaryglobal` | have |
+| `U2F` | `sub_187870` | sign diamond with `i2f(x)` on the non-negative arm and the halved conversion on the other → `u2f(x)` | `RuleInt2FloatCollapse` (arms meet in a MULTIEQUAL); `u2freturn` (arms end in two returns) | have |
+| `SDIVMOD_POWER2` | `sub_18AE70` | sign diamond whose two arms are one op of one kind (`sar`, `sub`, `neg`, `xds`) on `x + (2^k - 1)` and on `x` → `sdiv`/`smod` | `pow2select` takes the select before the shift, not a shift duplicated into both arms | partial |
+| `EXTRACT_EQUAL_IF_TAIL_INSNS`, `REMOVE_IF_BRANCH` | `sub_18CAD0` | diamond: equal instructions at the ends of both arms → moved into the join; arms entirely equal → branch removed | `armhoist` tail (pre-SSA, off); `dedupitetail` (P8 leaf blocks, on) | partial |
+| `EXTRACT_IDENTICAL_HEAD_IF_INSNS` | `sub_18CF30` | diamond: equal instructions at the starts of both arms that do not touch the condition → moved above the branch | `armhoist` head (pre-SSA, off) | have (off) |
+| `CONVERT_IF_TO_SET` | `sub_18D990` | diamond whose arms are only `d = 1` and `d = 0` → `d = setX(cond)` | `RuleConditionalMove`; `iteboolean` (P8) | have |
+| `REMOVE_USELESS_JX2` | `sub_1891F0` | a 2-way block whose taken target is a bare goto to the fall-through → 1-way | `ActionRedundBranch`, `ActionDoNothing` | have |
+| `FLATTEN_JNS` | `sub_18BE40` | triangle `if (x < 0) x += c` (then-arm one `add` plus flag sets) → `x += -(x < 0) & c` in the branch block | `flattenjns` | have (off) |
+| `SDIV2A`, `SDIV2B` | `sub_18B8D0`, `sub_18BB80` | `x / 2` with the rounding add behind a sign branch (`sar 1` tested, or `add` of the low bit) → `sdiv 2` | `RuleSignDiv2` takes the branch-free form only | missing |
+| `SMOD2` | `sub_18C1B0` | MSVC `x % 2^k`: `and 0x80000007; jns; dec; or -2^k; inc` → `smod` | none | missing |
+| `SDIV_POWER2` | `sub_18E9B0` | triangle or diamond selecting `x + (2^k - 1)` for negative `x`, read by `sar k` → `sdiv 2^k` | `pow2select` | have |
+| `REMOVE_MUL_OVERFLOW_CHECK` | `sub_18DC60` | `jnz` on a multiply-overflow helper whose arm stores `-1` → `saturated_mul` | `satmul` | have (off) |
+| `RECOGNIZE_SETNZ` | `sub_18DE60` | `jz x, T; x = 1; T:` → `x = x != 0` | `setnz` | have (off) |
+| `RECOGNIZE_SETNZ2` | `sub_18DFA0` | the same on `d = a - b` / `a + b` → `d = a != b` | `setnz` when the branch tests `d` itself; not when it tests `a == b` | partial |
+| `RECOGNIZE_SETX`, `RECOGNIZE_SETZ` | `sub_18E2D0` | triangle `d = c; if (cond) d = !c`, `c` 0 or 1 → `d = setX(cond)` | `RuleConditionalMove` (constants), `setnz` (edge-pinned values) | have |
+| `REMOVE_USELESS_JX3`, `REMOVE_USELESS_SET` | `sub_1892F0` | a conditional jump or `setX` whose outcome the neighbouring block's test decides (`sub_188520` classifies) → removed | `ActionConditionalExe`, `ActionConditionalConst`, `rangefold` | have |
+| `REMOVE_USELESS_JX_VALRANGES` | `sub_189AD0` | a jump decided by the value range of its operand → removed | `rangefold` (ranges from dominating edges only) | partial |
+| `REMOVE_USELESS_FP_JX` | `sub_185980` | the parity (unordered) jump of a float compare → removed | `option nanignore` (default `compare`) | have |
+| `REMOVE_USELESS_JZ_JNZ` | `sub_1897E0` | `jz x` then a single-predecessor block `jnz x` to the same target → one test | `ActionConditionalExe` | have |
+| `REMOVE_USELESS_JX_JXE` | `sub_189640` | `jcc a, b → T` then a one-instruction block `jcc' a, b → T` (same operands) → one combined `jcc` | `cmpmerge` (`ActionBranchMerge`) | have (off) |
+| `REMOVE_IDENTICAL_JX` | `sub_18A300` | a block whose fall-through (through gotos) reaches the same `jcc` to the same target → second test removed | `ActionConditionalExe` | have |
+| `3CHECK64-JNZ`, `CMP64-JMP2`, `JNZ64`, `SAR64`, `32U_64_JMP`, `SIGNED/UNSIGNED-CMP64` | `sub_129AD0` | 32-bit half-word compare cascades → one 64-bit compare | `pairbranch`, `pairlocal` (off) | partial |
+| `BACKPROP_CC` | `sub_18F960` | a join's test decided per in-edge by a range from above → edge moved past the join | `phithread ranges` (off) | have (off) |
+| pattern engine | `sub_4B5380` | named multi-instruction patterns ("pattern '%s' has been applied") | `--rules FILE` rewrite rules (one expression tree each) | partial |
+| `OPTIMIZE_IDENTICAL_BLOCKS` | `sub_18D3A0` | two 1-way predecessors of a block ending in at least 6 equal instructions (or a call) → one copy | `armhoist` tail (two arms of one branch only, off) | partial |
+| jump table cleanup | `sub_1E7A50` | table jumps simplified, unclobbered selector | switch recovery (`switchtrim`, `jumpassist`, …) | have |
+| user `optblock_t` handlers | — | plug-in block rules | none (`UnlaceHooks` has no block-level hook) | missing |
+| `BREAK_PHI_ARM_MERGES` (after the pool) | `sub_1915E0` | an arm whose phi input is one of several merged values → arm split per value | `phithread` split step, `phiarm` (off) | have (off) |
+| `UNMERGE_CALLS` (after the pool) | `sub_191D80` | a call block shared by several paths → one copy per path | `returndup` (`on`, and `calls` for call blocks) | have |
+
+Of the 33 rows, 23 have a counterpart (7 of them off by default), 7 are
+partial and 3 are missing (the cross-block `x / 2` and MSVC `x % 2^k` rules,
+which only MSVC-style code emits, and the plug-in hook).
+
+**flattenjns** (option `flattenjns`, default off) —
+`crates/unlace-bandb-base/src/p3_dataflow/flattenjns.rs (RuleFlattenJns)`
+(oppool1, group `analysis`). A two-input MULTIEQUAL of `x` and `x + c` (`c` a
+nonzero constant, `x` the same value through COPYs) is a select on the sign of
+`x` when the CBRANCH of the join's immediate dominator sends every
+non-negative `x` to the `x` input and every negative `x` to the other: the
+condition's `CircleRange` pull-back (`selectdiv.rs (x_set)`) for each edge
+lies inside `[0, 2^(n-1))` and `[2^(n-1), 2^n)`. The MULTIEQUAL is redefined in
+place as `x + ((x s>> (n-1)) & c)` (`setnz.rs (redefine_phi)`): the op keeps
+its output, so an address-tied (stack) join variable at -O0 keeps its storage.
+When `c = 2^k - 1` the mask is `(x s>> (n-1)) >> (n-k)`, the sign-mask form
+`pow2select` reads as `x / 2^k` under a shift right by `k`. `phi_redefinable`
+refuses a persistent output and an address-tied input, other than the tested
+`x`, that something besides the MULTIEQUAL reads (another version of the
+storage would then be live at the join). The sum equals the select for every
+`x`; the arm and the branch are left to dead code and `ActionRedundBranch`.
+
+**setnz** (option `setnz`, default off) —
+`crates/unlace-bandb-base/src/p3_dataflow/setnz.rs (RuleSetNz)` (oppool1,
+group `analysis`). Each input of a two-input MULTIEQUAL is read as a constant
+(through COPYs) or as the one value the branch of the join's immediate
+dominator allows it on its edge (`x_set` gives a single-value range, as for
+`x` on the `x == 0` edge). When the two values are 0 and 1 and at least one
+input is not a constant (two constants are `RuleConditionalMove`'s), the
+branch's comparison is copied to the head of the join (negated when 1 arrives
+on the false edge) and the MULTIEQUAL becomes its `INT_ZEXT` (`COPY` at one
+byte), in place. Only a comparison or BOOL_NEGATE whose inputs are constants
+or written or input values that are not persistent is copied; those inputs
+are read by the branch, so they dominate the join.
+
+**u2freturn** (option `u2freturn`, default off) —
+`crates/unlace-bandb-base/src/p3_dataflow/u2freturn.rs (ActionU2fReturn)`
+(mainloop, group `unreachable`, after `ActionBranchMerge`). gcc -O2 converts
+an unsigned 64-bit `x` to float with a sign test and two returns, so
+`RuleInt2FloatCollapse`, which needs the MULTIEQUAL where the arms meet, never
+sees it. For a CBRANCH whose two successors each have it as their only
+predecessor and end in a RETURN, one holding `FLOAT_INT2FLOAT(x)` and the
+other `FLOAT_INT2FLOAT(ZEXT(x))` of the same size, the signed conversion's
+input becomes `ZEXT(x)` when the branch sends only non-negative `x` to it
+(`x_set`). When both arms then hold an unsigned conversion and are
+interchangeable (`u2freturn.rs (equivalent_returns)`: equal RETURN inputs,
+compared through pure ops of the arm to depth 16, and no other op with an
+effect or an output read outside its arm, persistent or address-tied), the
+branch condition becomes the constant that takes edge 0, and
+`ActionDeterminedBranch` removes the other edge on the next pass.
+
 ## 3.5 unlace peephole rewrites
 
 Unlace-added transforms live beside the upstream rules, each resolving an

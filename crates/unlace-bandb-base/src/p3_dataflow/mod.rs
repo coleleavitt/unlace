@@ -24,6 +24,7 @@ pub mod deadcascade;
 pub mod devectorize;
 pub mod egraph; // (unlace `egraph`) equality saturation over MBA trees
 pub mod flagcompare;
+pub mod flattenjns;
 pub mod floatidentity;
 pub mod floatnegation;
 pub mod floatnegpiece;
@@ -66,6 +67,7 @@ pub mod satconvert;
 pub mod satmul;
 pub mod sccp; // (unlace `sccp`) sparse conditional constant propagation solver
 pub mod selectdiv;
+pub mod setnz;
 pub mod sfofxor;
 pub mod simdlane;
 pub mod spillstoreguard;
@@ -74,6 +76,7 @@ pub mod stackreadscope;
 pub mod storecopyeffects;
 pub mod strlenscan;
 pub mod tiedstorekeep;
+pub mod u2freturn;
 pub mod valrange; // (unlace) on-demand value ranges with branch facts
 pub mod vecpairstore; // (unlace `vecpairstore`) a 16-byte store of two 8-byte scalars is two stores
 pub mod volatileload;

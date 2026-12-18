@@ -487,20 +487,6 @@ fn measure() {
             "entries opening with the async frame mark: {}, in a chain: {found}; pieces without it: {unmarked}",
             marked.len()
         );
-        if let Ok(out) = std::env::var("UNLACE_SWIFTASYNC_DUMP") {
-            let mut text = String::new();
-            for &s in &marked {
-                if !pieces.contains(&s) {
-                    text.push_str(&format!("missed {s:#x}\n"));
-                }
-            }
-            for &p in &pieces {
-                if img.word(p) != Some(ASYNC_FRAME_MARK) {
-                    text.push_str(&format!("unmarked {p:#x}\n"));
-                }
-            }
-            std::fs::write(out, text).expect("dump");
-        }
     }
     for root in std::env::var("UNLACE_SWIFTASYNC_ROOTS")
         .unwrap_or_default()

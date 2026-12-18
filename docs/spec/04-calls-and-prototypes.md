@@ -5601,9 +5601,11 @@ reach, in address order, a piece two entries reach going to the first. A kept
 `…TQn_`/`…TYn_` symbol decides membership, number and kind; otherwise the
 partials are numbered 1.. in address order, the order swiftc emits them in. On
 the fixtures, with the symbols hidden, the code alone gives every partial its
-symbol's entry, number and kind (`swiftasync/tests.rs`, 120 partials: the
+symbol's entry, number and kind (`swiftasync/tests.rs`: the
 `completeSession` chain, continuations, `async let`, a task group, an actor
-hop and a `Task`, on arm64 Mach-O and x86-64 ELF). The async function pointer
+hop and a `Task`, on arm64 Mach-O and x86-64 ELF). On a 163 MB stripped iOS
+app 19,485 of the 20,967 entries that open with the async frame mark are in a
+chain. The async function pointer
 record (`…Tu`: a relative pointer to the entry and the context size,
 `AsyncFunctionPointer` in `include/swift/ABI/Executor.h`) gives the frame's
 size.

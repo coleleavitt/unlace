@@ -5793,24 +5793,26 @@ impl TypeFactoryImpl {
         Ok(newrc)
     }
 
-    /// Re-key the completion `newrc` of the incomplete record `ct`. A record the
-    /// C grammar declared ([`TypeFactory::unlace_declare_record`]) also leaves the
-    /// name index, and the pointers built to it and the typedefs made of it read
-    /// the completion from then on; any other stub keeps the upstream re-keying.
+    /// Re-key the completion `newrc` of the incomplete record `ct`. The stub
+    /// leaves the name index too: upstream completes it in place, so its name
+    /// entry is the completion, and a stale entry left beside it is the one a
+    /// name lookup finds once a record is completed twice (a `libctypes` shell,
+    /// sized, then given members). A record the C grammar declared
+    /// ([`TypeFactory::unlace_declare_record`]) also hands the completion to
+    /// the pointers built to it and the typedefs made of it.
     fn publish_completed_record(
         &self,
         ct: &Rc<Datatype>,
         newrc: &Rc<Datatype>,
     ) -> UnlaceResult<()> {
-        let Some(link) = &ct.record_completion else {
-            self.erase_interned(ct, false);
-            return self.insert(Rc::clone(newrc));
-        };
         self.erase_interned(ct, true);
         if let Err(err) = self.insert(Rc::clone(newrc)) {
             self.insert(Rc::clone(ct))?;
             return Err(err);
         }
+        let Some(link) = &ct.record_completion else {
+            return Ok(());
+        };
         *link.borrow_mut() = Rc::downgrade(newrc);
         self.complete_record_typedefs(newrc)
     }

@@ -2952,15 +2952,50 @@ forward declaration `typedef struct Node Node;` was refused. C declares such a
 tag as an incomplete record, and the grammar now does the same
 (`crates/unlace-console/src/grammar.rs (CParse::old_struct)` through
 `TypeFactory::unlace_declare_record`). A tagged body declares its tag before its
-members are read, so the members can name it; a body for a tag that is already
-complete is refused (`Cannot redefine a completed record`), and a member that
-holds an incomplete record by value, or an array of one, is refused as C refuses
-it. A failed body leaves its tag declared but incomplete, so a pointer an
+members are read, so the members can name it; a member that holds an incomplete
+record by value, or an array of one, is refused as C refuses it. A failed body leaves its tag declared but incomplete, so a pointer an
 earlier declaration built still names the stub a later, correct body completes;
 a failed anonymous body is discarded. `typedef struct Node Node;` keeps the tag under its own name, and
 a typedef made of a record while it is incomplete is completed with the record.
 A pointer built to the declared stub reads the completed record (chapter 05,
 §5.1), so `node->next->next->value` prints as fields.
+
+(unlace) **A repeated definition of the same type is a no-op.** Upstream refuses
+a body for a tag that is already complete, and a typedef whose name already
+names a type that is not a typedef of the very same `Datatype`. C allows both
+when the type is the same (a typedef repeated for the same type, C11 6.7p3; a
+tag defined again with the same members, C23 6.7.2.3), and an IDA database's
+local types routinely repeat the platform library's (`struct stat`,
+`socklen_t`, `pollfd`, a Windows SDK record) under its own typedef chains. A body
+for a tag the factory already holds as anything but an incomplete record of that
+kind (a defined record, a typedef, another kind) is therefore built in a scratch
+record and compared with it (`crates/unlace-console/src/grammar.rs
+(CParse::redefine_record)`), and a typedef that `getTypedef` refuses is compared
+with the type its name holds (`parse_c`). The comparison
+(`crates/unlace-console/src/grammar/redefinition.rs`) looks through typedefs and
+qualifiers and asks for the same layout: the same kind (an enum counts as its
+integer, an undefined scalar as any scalar) and size, members at the same
+offsets with the same bitfield ranges and member types of the same layout,
+arrays of the same count, pointers to types of the same layout, and an
+incomplete record matching only a record of its own tag. Member names are not
+compared; the existing type and its names stay. The same layout leaves the
+factory untouched; a different one is refused under the error upstream gives
+(`Cannot redefine a completed record`, `Identifier does not represent a struct
+as required`, `Trying to create typedef of existing type`), followed by the
+first difference, worded `<where>: <new> here, <existing> in the existing type`
+(`member 2 (bInheritHandle) type: int8 here, int4 in the existing type`). The
+console's `parse line` error carries that reason (`Bad C syntax: <reason>`), so
+a rejected `typedef` directive says why.
+
+Completing an incomplete record re-keys it in the name index as well as the
+type tree (`crates/unlace-middle/src/substrate/dtype.rs
+(publish_completed_record)`): upstream completes the record in place, so its
+name entry is the completion. Keeping the stub's entry beside the completion
+made a record completed twice — a `libctypes` shell is sized and kept
+incomplete, then given members by a declaration — invisible to name lookup,
+which found the stale sized shell, so `struct stat { ...; struct timespec
+st_atim; ... }` was refused for an incomplete member right after `struct
+timespec` had been defined.
 
 Anonymous struct and union occurrences receive internal names before their
 shells are interned (`crates/unlace-console/src/grammar.rs

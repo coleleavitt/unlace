@@ -1624,6 +1624,41 @@ fn only_a_declared_record_completes_its_earlier_pointers() {
     }
 }
 
+/// A record completed twice (a `libctypes` shell is sized and left incomplete,
+/// then given its members) is found by name as the last completion, and its
+/// name is listed once.
+#[test]
+fn a_record_completed_twice_is_found_by_name_as_the_last_completion() {
+    use type_metatype::*;
+    let f = factory();
+    f.set_core_type("int8", 8, TYPE_INT, false).unwrap();
+    f.cache_core_types().unwrap();
+    let int8 = f.get_base(8, TYPE_INT).unwrap();
+    let stub = f.get_type_struct("timespec").unwrap();
+    let opaque = f
+        .set_fields_struct_raw(&stub, vec![], vec![], 16, 8, flags::type_incomplete)
+        .unwrap();
+    assert!(opaque.is_incomplete());
+    let fields = vec![
+        TypeField::new(0, 0, "tv_sec", Rc::clone(&int8)),
+        TypeField::new(1, 8, "tv_nsec", Rc::clone(&int8)),
+    ];
+    let full = f
+        .set_fields_struct_raw(&opaque, fields, vec![], 16, 8, 0)
+        .unwrap();
+    let found = f.find_by_name("timespec").unwrap().unwrap();
+    assert!(Rc::ptr_eq(&found, &full));
+    assert!(!found.is_incomplete());
+    let named = f
+        .store
+        .borrow()
+        .nametree
+        .iter()
+        .filter(|t| t.get_name() == "timespec")
+        .count();
+    assert_eq!(named, 1);
+}
+
 /// A declared record's stub and completion are one identity, so a third
 /// type of the same id orders the same way against either of them.
 #[test]

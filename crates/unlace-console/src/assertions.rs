@@ -125,6 +125,13 @@ pub enum Body {
     Prototype { func: String, decl: String },
     /// `data <addr> <C typedeclaration>` — a named, typed global.
     Data { addr: u64, decl: String },
+    /// `stack <func>::<offset> <C typedeclaration>` — a named, typed local at this
+    /// offset from the stack pointer at the function's entry.
+    Stack {
+        func: String,
+        offset: i64,
+        decl: String,
+    },
     /// `param [<func>::]<i> <storage> <C typedeclaration>` — a locked input.
     Param {
         func: Option<String>,
@@ -261,6 +268,7 @@ impl Body {
             Body::Typedef { .. } => ("typedef", "P5", "type-propagation"),
             Body::Prototype { .. } => ("prototype", "P4", "prototype-source"),
             Body::Data { .. } => ("data", "P5", "const-pointer"),
+            Body::Stack { .. } => ("stack", "P5", "type-propagation"),
             Body::Param { .. } => ("param", "P4", "prototype-source"),
             Body::Return { .. } => ("return", "P4", "prototype-source"),
             Body::Comment { .. } => ("comment", "P9", "external-refinement"),
@@ -590,6 +598,7 @@ fn apply_one_program_scoped(prog: &mut ConsoleProgram, body: &Body) -> Result<()
         Body::Typedef { decl } => parse_declaration(prog, decl),
         Body::Prototype { func, decl } => apply_prototype(prog, func, decl),
         Body::Data { addr, decl } => apply_data(prog, *addr, decl),
+        Body::Stack { func, offset, decl } => apply_stack(prog, func, *offset, decl),
         Body::Readonly { addr, size } => paint_property(
             prog,
             *addr,
@@ -632,6 +641,32 @@ pub(crate) fn apply_noreturn(prog: &mut ConsoleProgram, func: &str) -> Result<()
     } else {
         Err(format!("no function could be declared at {func}"))
     }
+}
+
+/// `stack <func>::<offset> <decl>` -- park a named, typed stack local on the
+/// function, as a DWARF local is parked: each decompile of the function seeds it
+/// into the local scope as a name- and type-locked symbol at that offset from the
+/// stack pointer at entry (`ConsoleProgram::dwarf_locals_for`).
+fn apply_stack(
+    prog: &mut ConsoleProgram,
+    func: &str,
+    offset: i64,
+    decl: &str,
+) -> Result<(), String> {
+    let entry = match resolve_proto_target(prog, func)? {
+        ProtoTarget::At(addr, _) => addr,
+        ProtoTarget::Named(name) => return Err(format!("no function is named {name}")),
+    };
+    let (ct, name) = crate::grammar::parse_type(decl, prog.arch().types(), data_org(prog))
+        .map_err(|e| e.explain().to_string())?;
+    if name.is_empty() {
+        return Err("the declaration names no local".into());
+    }
+    if ct.get_size() <= 0 {
+        return Err(format!("{name} has a type of no size"));
+    }
+    prog.declare_stack_local(entry.get_offset(), name, ct, offset);
+    Ok(())
 }
 
 /// `register` -- the in-process twin of the console's `set track`.

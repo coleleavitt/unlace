@@ -215,7 +215,15 @@ fn read_cc(r: &mut Reader) -> Result<u8> {
 }
 
 /// Step over one type, and say how wide it is when the type string alone tells.
-fn skip(r: &mut Reader, sizes: Sizes, wide: bool, depth: usize) -> Result<Width> {
+/// `names` counts the field names the type uses (a member's, an argument's, an
+/// enumerator's), which come from the entry's field list in order.
+fn skip(
+    r: &mut Reader,
+    sizes: Sizes,
+    wide: bool,
+    depth: usize,
+    names: &mut usize,
+) -> Result<Width> {
     if depth > MAX_DEPTH {
         return bad("a type nested too deeply");
     }
@@ -263,16 +271,16 @@ fn skip(r: &mut Reader, sizes: Sizes, wide: bool, depth: usize) -> Result<Width>
         0x0a => {
             if flags == 0x30 {
                 if r.u8()? == 0xff {
-                    skip(r, sizes, wide, depth + 1)?;
+                    skip(r, sizes, wide, depth + 1, names)?;
                 } else {
                     r.u8()?;
                 }
             }
             const TAPTR_SHIFTED: u16 = 0x0080;
             let shifted = tah(r)?.is_some_and(|t| t & TAPTR_SHIFTED != 0);
-            skip(r, sizes, wide, depth + 1)?;
+            skip(r, sizes, wide, depth + 1, names)?;
             if shifted {
-                skip(r, sizes, wide, depth + 1)?;
+                skip(r, sizes, wide, depth + 1, names)?;
                 de(r)?;
             }
             tah(r)?;
@@ -289,11 +297,11 @@ fn skip(r: &mut Reader, sizes: Sizes, wide: bool, depth: usize) -> Result<Width>
                 da(r)?;
             }
             tah(r)?;
-            skip(r, sizes, wide, depth + 1)?;
+            skip(r, sizes, wide, depth + 1, names)?;
             Width::Unknown
         }
         0x0c => {
-            function(r, sizes, wide, depth + 1)?;
+            function(r, sizes, wide, depth + 1, names)?;
             Width::Unknown
         }
         0x0d => match flags {
@@ -311,7 +319,8 @@ fn skip(r: &mut Reader, sizes: Sizes, wide: bool, depth: usize) -> Result<Width>
                 const TAFLD_METHOD: u16 = 0x0200;
                 let fixed = sdacl(r)?.unwrap_or(0) & TAUDT_FIXED != 0;
                 for _ in 0..(n >> 3).min(1 << 14) {
-                    skip(r, sizes, wide, depth + 1)?;
+                    *names += 1;
+                    skip(r, sizes, wide, depth + 1, names)?;
                     let mattr = sdacl(r)?.unwrap_or(0);
                     if fixed && mattr & TAFLD_METHOD == 0 {
                         ext_att(r)?;
@@ -341,11 +350,13 @@ fn skip(r: &mut Reader, sizes: Sizes, wide: bool, depth: usize) -> Result<Width>
                     for _ in 0..count.min(1 << 14) {
                         let group = dt(r)?;
                         for _ in 0..group.max(1) {
+                            *names += 1;
                             value(r)?;
                         }
                     }
                 } else {
                     for _ in 0..count.min(1 << 14) {
+                        *names += 1;
                         value(r)?;
                     }
                 }
@@ -381,11 +392,17 @@ fn reference(r: &mut Reader) -> Result<String> {
 }
 
 /// Step over a function type after its `0x0C` byte.
-fn function(r: &mut Reader, sizes: Sizes, wide: bool, depth: usize) -> Result<()> {
+fn function(
+    r: &mut Reader,
+    sizes: Sizes,
+    wide: bool,
+    depth: usize,
+    names: &mut usize,
+) -> Result<()> {
     let cc = read_cc(r)? >> 4;
     let special = matches!(cc, 0xd..=0xf);
     let ret_void = peek(r).is_some_and(|b| b & 0x3f == 0x01);
-    skip(r, sizes, wide, depth)?;
+    skip(r, sizes, wide, depth, names)?;
     if special && !ret_void {
         read_location(r, wide, 0)?;
     }
@@ -401,7 +418,8 @@ fn function(r: &mut Reader, sizes: Sizes, wide: bool, depth: usize) -> Result<()
             r.u8()?;
             de(r)?;
         }
-        skip(r, sizes, wide, depth)?;
+        *names += 1;
+        skip(r, sizes, wide, depth, names)?;
         if special {
             read_location(r, wide, 0)?;
         }
@@ -432,7 +450,8 @@ pub fn usercall(bytes: &[u8], sizes: Sizes, wide: bool) -> Result<Option<UserCal
     let mut plain = vec![0x0c, (plain_cc << 4) | (cc_byte & 0x0f)];
     let ret_start = at(bytes, &r);
     let ret_void = peek(&r).is_some_and(|b| b & 0x3f == 0x01);
-    let ret_width = skip(&mut r, sizes, wide, 0)?;
+    let mut names = 0;
+    let ret_width = skip(&mut r, sizes, wide, 0, &mut names)?;
     plain.extend_from_slice(&bytes[ret_start..at(bytes, &r)]);
     let ret = if ret_void {
         None
@@ -452,7 +471,7 @@ pub fn usercall(bytes: &[u8], sizes: Sizes, wide: bool) -> Result<Option<UserCal
             r.u8()?;
             de(&mut r)?;
         }
-        let width = skip(&mut r, sizes, wide, 0)?;
+        let width = skip(&mut r, sizes, wide, 0, &mut names)?;
         plain.extend_from_slice(&bytes[start..at(bytes, &r)]);
         args.push((read_location(&mut r, wide, 0)?, width));
     }
@@ -462,6 +481,141 @@ pub fn usercall(bytes: &[u8], sizes: Sizes, wide: bool) -> Result<Option<UserCal
         ret,
         args,
     }))
+}
+
+/// A type attribute's extended value: an offset in bits in a record laid out at stated
+/// offsets, from the member before.
+fn ext_value(r: &mut Reader) -> Result<u64> {
+    let start = match dt(r)? {
+        0x400 => return Ok(u64::MAX),
+        0x200 => return Ok(u64::from(u32::MAX)),
+        other => other,
+    };
+    let mut acc = 0u64;
+    for bit in 0..8 {
+        if (start >> bit) & 1 != 0 {
+            acc |= u64::from(r.u8()?) << (bit * 8);
+        }
+    }
+    if start & 0x100 != 0 {
+        acc = !acc;
+    }
+    Ok(acc)
+}
+
+/// An entry's field list: `dt`-length-prefixed names, each as `(raw entry, name)`.
+fn split_fields(buf: &[u8]) -> Vec<(&[u8], &[u8])> {
+    let mut out = Vec::new();
+    let mut r = Reader::new(buf);
+    while !r.is_empty() {
+        let start = at(buf, &r);
+        let Ok(n) = dt(&mut r) else {
+            break;
+        };
+        let Ok(name) = r.take((n as usize).min(r.rest().len())) else {
+            break;
+        };
+        out.push((&buf[start..at(buf, &r)], name));
+    }
+    out
+}
+
+/// IDA's width-only types (`_BYTE`, `_QWORD`, `_BYTE[16]`): they say how wide a
+/// value is and nothing else.
+fn width_only(bytes: &[u8]) -> bool {
+    let mut r = Reader::new(bytes);
+    while let Ok(meta) = r.u8() {
+        match (meta & 0x0f, meta & 0x30) {
+            (0x00, _) => return true,
+            (0x01, flags) => return flags != 0,
+            (0x0b, flags) => {
+                let counted = if flags == 0x10 {
+                    dt(&mut r).map(|_| ())
+                } else {
+                    da(&mut r)
+                };
+                if counted.is_err() || tah(&mut r).is_err() {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// One member of an IDA 9 stack frame ([`frame_members`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameMember {
+    pub name: Option<String>,
+    /// Bytes from the start of the frame record (its lowest local).
+    pub offset: u64,
+    /// The return address or the saved registers.
+    pub special: bool,
+    /// The member's type string, and the field list of the names it uses.
+    pub type_bytes: Vec<u8>,
+    pub fields: Vec<u8>,
+    /// The type only says how wide the member is (`_QWORD var_178`).
+    pub width_only: bool,
+}
+
+/// The members of an IDA 9 frame record (`NSUP_FRAME`): a record laid out at stated
+/// offsets, each member's a bit offset from the member before it.
+pub fn frame_members(
+    type_bytes: &[u8],
+    fields: &[u8],
+    sizes: Sizes,
+    wide: bool,
+) -> Result<Vec<FrameMember>> {
+    const TAUDT_FIXED: u16 = 0x0400;
+    const TAFLD_METHOD: u16 = 0x0200;
+    const TAFLD_FRAME: u16 = 0x1000 | 0x2000;
+    let bytes = crate::reader::cstr(type_bytes);
+    let entries = split_fields(crate::reader::cstr(fields));
+    let mut r = Reader::new(bytes);
+    if r.u8()? & 0x3f != 0x0d {
+        return bad("a frame that is not a record");
+    }
+    let Some(n) = dt_de(&mut r)? else {
+        return bad("a frame that refers to a record instead of being one");
+    };
+    if sdacl(&mut r)?.unwrap_or(0) & TAUDT_FIXED == 0 {
+        return bad("a frame not laid out at stated offsets");
+    }
+    let mut bits = 0u64;
+    let mut cursor = 0usize;
+    let mut out = Vec::new();
+    for _ in 0..(n >> 3).min(1 << 14) {
+        let name = entries
+            .get(cursor)
+            .filter(|(_, n)| !n.is_empty())
+            .map(|(_, n)| String::from_utf8_lossy(n).into_owned());
+        cursor += 1;
+        let start = at(bytes, &r);
+        let mut nested = 0usize;
+        skip(&mut r, sizes, wide, 0, &mut nested)?;
+        let member = bytes[start..at(bytes, &r)].to_vec();
+        let mattr = sdacl(&mut r)?.unwrap_or(0);
+        if mattr & TAFLD_METHOD == 0 {
+            bits = bits.wrapping_add(ext_value(&mut r)?);
+        }
+        let first = cursor.min(entries.len());
+        let last = (cursor + nested).min(entries.len());
+        let fields: Vec<u8> = entries[first..last]
+            .iter()
+            .flat_map(|(raw, _)| raw.iter().copied())
+            .collect();
+        cursor += nested;
+        out.push(FrameMember {
+            name,
+            offset: bits / 8,
+            special: mattr & TAFLD_FRAME != 0,
+            width_only: width_only(&member),
+            type_bytes: member,
+            fields,
+        });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -531,5 +685,50 @@ mod tests {
             ])
         );
         assert_eq!(usercall(&hex("0c3007030707"), SIZES, true).unwrap(), None);
+    }
+
+    /// `sub_BBA5B0`'s frame in a Rust binary's database, which IDA lists as var_168 at
+    /// 0, var_158 at 0x10, ..., src at 0x58, the return address at 0x168 and arg_0 at
+    /// 0x170.
+    #[test]
+    fn frame_members_carry_their_offsets() {
+        let ty = hex(concat!(
+            "0d51f18008200131028031028031028031028020028011024020028",
+            "00a30f1802003080502400208",
+        ));
+        let fields = hex(concat!(
+            "087661725f313638087661725f313538087661725f313438087661725f313338087661725f3132",
+            "38087661725f31313804737263087661725f313030115f5f72657475726e5f6164647265737306",
+            "6172675f30",
+        ));
+        let members = frame_members(&ty, &fields, SIZES, true).unwrap();
+        let at: Vec<(&str, u64, bool, bool)> = members
+            .iter()
+            .map(|m| {
+                (
+                    m.name.as_deref().unwrap(),
+                    m.offset,
+                    m.special,
+                    m.width_only,
+                )
+            })
+            .collect();
+        assert_eq!(
+            at,
+            [
+                ("var_168", 0, false, true),
+                ("var_158", 0x10, false, true),
+                ("var_148", 0x20, false, true),
+                ("var_138", 0x30, false, true),
+                ("var_128", 0x40, false, true),
+                ("var_118", 0x50, false, true),
+                ("src", 0x58, false, true),
+                ("var_100", 0x68, false, true),
+                ("__return_address", 0x168, true, false),
+                ("arg_0", 0x170, false, false),
+            ]
+        );
+        assert!(width_only(&hex("1b1111")));
+        assert!(!width_only(&hex("0a01")));
     }
 }

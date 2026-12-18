@@ -899,6 +899,7 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
     }
     exact_matches(db, &til, &mut standard, &mut k);
     hexrays_variables(db, &til, &mut standard, selection, &mut k);
+    frames(db, &til, &mut standard, &mut k);
     data(db, &til, &mut standard, &mut k);
     if selection.comments {
         for (address, text) in comments(db) {
@@ -920,6 +921,64 @@ fn signed_hex(value: i64) -> String {
         format!("-{:#x}", value.unsigned_abs())
     } else {
         format!("{value:#x}")
+    }
+}
+
+/// `stack <func>::<offset> <decl>` for each named, typed member of an IDA 9 frame below
+/// the stack pointer at entry: the locals, not the return address, the saved registers
+/// or the arguments, which the prototype states. A member IDA only knows the width of
+/// (`_QWORD var_178`) says nothing unlace does not find itself and is left out. A
+/// register variable (`regvar_t`) has no directive and is listed in `skipped`.
+fn frames(db: &Database, til: &til::Til, standard: &mut standard::Standard, k: &mut Knowledge) {
+    let ptr_size = data_pointer_size(&db.info);
+    let sizes = unlace_idb::Sizes {
+        int: db.info.size_int,
+        bool: db.info.size_bool,
+        enumeration: db.info.size_enum,
+        pointer: ptr_size,
+    };
+    let wide = db.info.address_bits == 64;
+    for f in &db.functions {
+        for r in &f.regvars {
+            k.skipped.push((
+                format!(
+                    "register variable {} ({}) in {:#x}",
+                    r.name, r.register, f.start
+                ),
+                "no directive renames a register over an address range".to_string(),
+            ));
+        }
+        let Some(t) = &f.frame.type_info else {
+            continue;
+        };
+        let members = match unlace_idb::frame_members(&t.type_bytes, &t.fields, sizes, wide) {
+            Ok(members) => members,
+            Err(e) => {
+                k.skipped
+                    .push((format!("frame of {:#x}", f.start), e.to_string()));
+                continue;
+            }
+        };
+        for m in members {
+            let offset = f.frame.entry_offset(m.offset);
+            if offset >= 0 || m.special || m.width_only {
+                continue;
+            }
+            let Some(name) = m.name.as_deref().map(c_identifier) else {
+                continue;
+            };
+            let what = format!("stack {:#x}::{}", f.start, signed_hex(offset));
+            match til::declare_type_string(til, &m.type_bytes, &m.fields, &name, ptr_size) {
+                Some(decl) => {
+                    standard.require(&decl);
+                    k.directives.push(format!("{what} {decl}"));
+                    bump(&mut k.counts, "stack");
+                }
+                None => k
+                    .skipped
+                    .push((what, "a type C cannot spell here".to_string())),
+            }
+        }
     }
 }
 
@@ -1689,7 +1748,13 @@ fn import(
     let mut stored = Vec::with_capacity(k.directives.len());
     for d in &k.directives {
         match unlace_console::assertsyntax::parse_directive(d) {
-            Ok(_) => stored.push(d.as_str()),
+            Ok(_) => match unlace_project::directive::parse(d) {
+                Ok(_) => stored.push(d.as_str()),
+                Err(e) => skipped.push(json!({
+                    "record": d,
+                    "reason": format!("the project file cannot store it yet: {e}"),
+                })),
+            },
             Err(e) => skipped.push(json!({"record": d, "reason": e})),
         }
     }

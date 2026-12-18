@@ -205,7 +205,7 @@ fn run(img: &dyn Image, start: u64, stride: u64, core: u64, end: u64) -> Vec<Gpb
         let Some(f) = record(img, va + core) else {
             break;
         };
-        if fields.iter().any(|g| g.number == f.number) {
+        if fields.last().is_some_and(|g| g.number >= f.number) {
             break;
         }
         fields.push(f);
@@ -316,6 +316,16 @@ mod tests {
         let base = 0x1000u64;
         let mut bytes = rec(0x1000 + 64, 0, 1, 0, 7);
         bytes.extend(rec(0x1000 + 64, 0x1234, 2, 0, 7));
+        bytes.extend_from_slice(b"count\0");
+        let img = Flat { base, bytes };
+        assert!(scan(&img, base, img.bytes.len() as u64).is_empty());
+    }
+
+    #[test]
+    fn descending_field_numbers_are_not_a_table() {
+        let base = 0x1000u64;
+        let mut bytes = rec(0x1000 + 64, 0, 2, 0, 7);
+        bytes.extend(rec(0x1000 + 64, 0, 1, 0, 7));
         bytes.extend_from_slice(b"count\0");
         let img = Flat { base, bytes };
         assert!(scan(&img, base, img.bytes.len() as u64).is_empty());

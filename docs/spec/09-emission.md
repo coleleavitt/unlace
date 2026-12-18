@@ -845,6 +845,17 @@ value already extends the way that type does
 case labels already follow the selector's type. Only output languages with C's
 integer promotion get the cast. This is a correctness fix with no option.
 
+**Case labels of an enum selector.** Upstream `emitSwitchCase` pushes each
+label through `pushConstant` with `getSwitchType()`, the read-facing type of
+the `BRANCHIND`'s selector, so an enum selector's labels print as its names;
+the port printed every label as a number. A C switch whose selector is an
+enum, and whose table is not a lowered one (whose labels are not the
+selector's values), now prints a label the enum names exactly as that name
+(`switch(*self) { case meaningGuess:`), through `push_enum_constant_ir`, and
+any other label as before (`printc/switch.rs (switch_enum_selector)`). A
+DWARF enum and a Swift payload-less enum (chapter 01) are the selectors that
+reach it.
+
 **A narrow equality of mixed sign (unlace).** An `INT_EQUAL` or `INT_NOTEQUAL`
 of operands narrower than `int` compares their bytes, but C promotes each side
 to `int` by the sign of its own type before it compares. The upstream rule casts
@@ -3528,7 +3539,10 @@ triggers the string probe at the leaf push (§9.2): resolve the constant to an
 address in the default data space, require the location to be **read-only**
 in the global scope (writable data may have changed since load — refuse to
 print a literal), then ask the string manager for decoded bytes and emit the
-escaped, quoted literal — with an `L` prefix for wide characters and, when the
+escaped, quoted literal — with an `L` prefix for a wide character of the
+platform's `wchar_t` width, `u` for another 2-byte character and `U` for
+another 4-byte one (a UTF-16 literal on Linux, where `wchar_t` is 4 bytes, is
+`u"..."`: `L"..."` would be read back as 4-byte units), and, when the
 literal was clipped, the terminator `..." /* TRUNCATED STRING LITERAL */`
 (`printc/ (PrintC::push_ptr_char_constant_ir, PrintC::print_character_constant)`).
 On any refusal the constant falls back to the ordinary integer render, so a

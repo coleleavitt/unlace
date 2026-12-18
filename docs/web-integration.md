@@ -59,7 +59,7 @@ new external dependency or wasm-only stage-model option. Like the native file
 front-ends, it resolves the default `auto` mode from the input byte length and
 uses the core `fast_funcdisc` option for rooted whole-image inventory recovery
 with conservative pointer validation.
-`cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli` builds a
+`cargo build -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli` builds a
 fixed crate list that does not include it, and
 `check_spec.py` only scans `unlace-decomp`/`unlace-analysis`, so the only gate that touches it
 is `cargo nextest run --workspace --exclude unlace-wasm --profile ci` (`cargo test --workspace`), which compiles it natively and
@@ -1312,7 +1312,7 @@ skips it as too costly):
    **`test/decompile-replay.mjs`** exports sessions (made alone, and shared with the
    birth order) and replays each file through the native CLI (`unlace decompile … --assert
    @file`): a type used by a later type, two prototypes of one function (the later
-   wins) and a rename chain all apply; it skips without `target/release/unlace`.
+   wins) and a rename chain all apply; it skips without `target/debug/unlace` or `target/release/unlace`.
 5. **`test/decompile-browser.mjs`** — the real page in headless Chrome over the DevTools
    protocol (Node's built-in `WebSocket`, no `puppeteer`; skips when there is no Chrome or
    the Node has no `WebSocket`): it checks the welcome screen (its two lines of text, the

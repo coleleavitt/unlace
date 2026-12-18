@@ -46,6 +46,7 @@ mod optname;
 mod output;
 mod paths;
 mod project;
+mod proto;
 mod rawfront;
 mod runtime_hints;
 mod rust_signatures;
@@ -55,7 +56,9 @@ mod sdktypes;
 mod skill;
 mod slicecmd;
 mod specs;
+mod sql;
 mod strings;
+mod swift;
 mod unpack;
 mod xrefs;
 
@@ -78,6 +81,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("strings", strings::run),
     ("crypto", crypto::run),
     ("blobs", blobs::run),
+    ("proto", proto::run),
     ("unpack", unpack::run),
     ("identify-packer", identify_packer::run),
     ("docs", docs::run),
@@ -90,7 +94,9 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("lumina", lumina::run),
     ("rust-signatures", rust_signatures::run),
     ("sbom", sbom::run),
+    ("swift", swift::run),
     ("project", project::run),
+    ("sql", sql::run),
     ("idb", idb::run),
 ];
 
@@ -234,9 +240,10 @@ fn usage() {
          unlace xrefs <binary> [--isa auto|arm|thumb] (--to <name|0xaddr> | --from <name|0xaddr>) [--json] [--kind call,jump,data,read,write,vcall,pointer] [--mode auto|reliable|aggressive|fast]\n\
          unlace crypto <binary> [--isa auto|arm|thumb] [--json] [--algorithm SUBSTR] [--section NAME] [--no-xrefs]\n\
          unlace blobs <binary> [--isa auto|arm|thumb] [--json] [--extract DIR] [--kind png,jpeg,gif,bmp,ico,zip,gzip,xz,zstd] [--section NAME] [--no-xrefs]\n\
+         unlace proto <binary> [--isa auto|arm|thumb] [--json] [-o DIR] [--section NAME] [--no-xrefs]   # embedded Protocol Buffers schemas as .proto\n\
          unlace unpack <binary> [-o OUT] [--json]\n\
          unlace unpack <dyld_shared_cache> (--list | --image NAME [-o OUT]) [--json]\n\
-         unlace strings <binary> [--isa auto|arm|thumb] [--json] [--min-length N] [--filter REGEX] [--encoding ascii|utf16|all] [--section NAME] [--no-xrefs]\n\
+         unlace strings <binary> [--isa auto|arm|thumb] [--json] [--min-length N] [--filter REGEX] [--encoding ascii|utf16|all] [--section NAME] [--no-xrefs] [--stack]\n\
          unlace raw-pcode <binary> [--isa auto|arm|thumb] <name|0xaddr|0xstart-0xend> [--addr] [--count N] [--bytes N] [--follow] [--json] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--slice ARCH] [--target T] [--sleighpath D]\n\
          unlace disassemble <binary> [--isa auto|arm|thumb] <name|0xaddr|0xstart-0xend> [--addr] [--as code|data|auto] [--count N] [--bytes N] [--json] [--mode auto|reliable|aggressive|fast] [--option N V]... [--define-function S[-E][=N]|@FILE]... [--slice ARCH] [--target T] [--sleighpath D]\n\
          unlace read <binary> [--isa auto|arm|thumb] <name|0xaddr|0xstart-0xend> [--addr] [--bytes N] [--count N] [--json]   # the hexdump view of the same target\n\
@@ -252,8 +259,10 @@ fn usage() {
          unlace flirt inspect <file.sig|file.til> [--limit N] [--json]\n\
          unlace rust-signatures check [--manifest PATH] [--json]\n\
          unlace lumina hash|pull|push <binary> [--server HOST:PORT] [--json] ...   unlace lumina serve --db FILE [--bind ADDR]\n\
+         unlace swift <binary> [--json] [--type REGEX] [--codable] [--summary] [--slice ARCH]   # Swift types, fields, enum cases, CodingKeys
          unlace sbom <binary> [--json] [--format cyclonedx|spdx] [-o FILE] [--slice ARCH]\n\
          unlace project <init|schema|set|unset|get|list|query|export|import> ... [--json|--jsonl]   # the SQLite project file of overrides\n\
+         unlace sql <binary|project.unlace|db.i64> <SQL> [-l N] [--timeout S] [--json|--jsonl] [--schema]   # read-only SQL over the analysis (functions, xrefs, strings, ..., decompile())\n\
          unlace idb <info|list|import> <db.i64|db.idb> [--json|--jsonl] ...   # an IDA database: its knowledge into a project\n\
          unlace --version\n\
          \n\
@@ -261,7 +270,7 @@ fn usage() {
          --follow-images N (decompile, disassemble, xrefs): also load up to N images holding\n\
          a requested address outside them (default 2)\n\
          --member [NAME] (decompile, decompile-all, decompile-graph, map, functions, disassemble, raw-pcode,\n\
-         read, xrefs, strings, crypto, blobs, on an ar, tar or zip archive or a U-Boot FIT image): load that\n\
+         read, xrefs, strings, crypto, blobs, proto, on an ar, tar or zip archive or a U-Boot FIT image): load that\n\
          member, or list the members when no NAME follows; <lib.a>:NAME is the same selection\n\
          --svd FILE|DEVICE (decompile, decompile-all, functions, map): type a CMSIS-SVD device's peripherals\n\
          as volatile globals and name a raw dump's interrupt handlers"

@@ -153,7 +153,7 @@ node integrations/web/test/decompile-collab-cases.mjs
 node integrations/web/test/decompile-collab-sync.mjs
 node integrations/web/test/decompile-collab-fuzz.mjs [--runs 2000] [--seed 1]
 
-# G2. Exported sessions replayed by the native CLI (skips without target/release/unlace).
+# G2. Exported sessions replayed by the native CLI (skips without target/debug/unlace or target/release/unlace).
 node integrations/web/test/decompile-replay.mjs
 
 # H. The decompiler page's commands through the real Worker (inspect, read, xrefs, strings, --assert).

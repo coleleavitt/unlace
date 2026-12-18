@@ -18,7 +18,7 @@ use unlace_project::{BinaryIdentity, Project};
 
 use crate::args::take_value;
 
-mod export_sqlite;
+pub(crate) mod export_sqlite;
 mod standard;
 #[cfg(test)]
 mod tests;

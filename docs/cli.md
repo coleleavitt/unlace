@@ -1,8 +1,8 @@
 # The `unlace` CLI reference
 
 The user-facing commands are the single Rust binary `unlace`
-(`crates/unlace-cli`, built to `target/release/unlace` by
-`cargo build --release -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli`). This is the full reference; the one-screen version is in
+(`crates/unlace-cli`, built to `target/debug/unlace` by
+`cargo build -p unlace-console -p unlace-harness -p unlace-slacomp -p unlace-cli`; add `--release` for `target/release/unlace` when timing). This is the full reference; the one-screen version is in
 `CLAUDE.md`.
 
 **Every subcommand describes itself.** `unlace <subcommand> -h|--help` prints that
@@ -4483,6 +4483,7 @@ unlace strings ./crackme.exe --encoding utf16           # wide Windows literals
 unlace strings ./crackme --encoding utf8                # literals opening with a non-ASCII character
 unlace strings ./a.out --section .rodata --min-length 8
 unlace strings ./bundle --termination nul               # only the char[N] literals
+unlace strings ./malware --stack                        # plus strings built on the stack
 ```
 
 The triage query: what text is in this binary, where does it live, and — the part
@@ -4585,6 +4586,24 @@ naming the ones it does.
 lifts the program. Rows still carry text, address, and section; `xrefs_count` is
 `0` and `functions` empty.
 
+`--stack` also reports the strings functions **build** with constant stores —
+FLOSS's stack strings, which no section holds. It decompiles every defined
+function with `--option stackstring on` (06-variables, "Strings built in the
+frame"; 03, "Strings stored through a pointer") and lists each string copy the
+decompile prints: the address of its first store, the text, and the function.
+Every row then carries a `kind` column after the address (`kind` in the JSON):
+`static` for a literal in the image, `stack` for a frame buffer, `stored` for
+memory through a pointer, `global` for a global character array. `--min-length`,
+`--filter` and `--encoding` select among them as among the literals (a UTF-16
+build is `utf16`, a UTF-32 one `utf32`, reported under `--encoding all`);
+`--section` leaves them out. The cost is a whole-binary decompile.
+
+```
+$ unlace strings ./test-decode-local-stackstrings --stack --no-xrefs | grep -v static
+0x40055a	stack	ascii	11	-	1	main	hello world
+0x400581	stack	ascii	13	-	1	main	goodbye world
+```
+
 Plus the shared `--json`, `--mode`, `--option N V`, `--slice`, `--target`,
 `--sleighpath`.
 
@@ -4603,7 +4622,7 @@ last because it is the only unbounded column.
 
 ```json
 {"binary": "...", "encoding": "ascii", "min_length": 5, "filter": null, "section": null,
- "termination": "any", "scanned": "sections", "xrefs": true, "count": N,
+ "termination": "any", "scanned": "sections", "xrefs": true, "stack": false, "count": N,
  "strings": [{"address","address_hex","text","length","byte_length","nul_terminated",
               "encoding","section","xrefs_count",
               "functions": [{"name","address","address_hex"}]}]}
@@ -4769,6 +4788,103 @@ unparseable binary, an unknown `--section`, or an `--extract` directory that
 cannot be written is exit `1` with the reason on stderr; a malformed command
 line is exit `2` with the usage block.
 
+## `unlace proto` — embedded Protocol Buffers schemas
+
+```bash
+unlace proto ./app                     # every schema found, with the functions that reference it
+unlace proto ./app --json              # machine-readable, with messages, fields, enums and services
+unlace proto ./app -o schemas/         # also write each file as .proto source under schemas/
+unlace proto ./service_pb2.pyc --no-xrefs
+```
+
+Recovers the `.proto` schemas a program was built from, the way pbtk and
+protodump do. Most protobuf runtimes keep each `.proto` file's
+`FileDescriptorProto` serialized in the image: C++ (`descriptor_table_protodef_*`,
+often in a `protodesc_cold` section), Go (`file_*_proto_rawDesc`, or gzipped
+`fileDescriptor_*` in golang/protobuf before 1.4 and gogo), Python
+(`AddSerializedFile`). A descriptor is found by its first field, the file name
+ending in `.proto`, and kept only when the bytes after it decode as
+`descriptor.proto` (a decoder built into unlace; protoc is not needed). It
+ends at the first field that is not a `FileDescriptorProto` field, does not
+decode, or comes before the field ahead of it, since protoc writes fields in
+number order.
+
+Runtimes that keep no descriptor still keep names, and those are reported as
+partial schemas:
+
+| kind | what it is | what it recovers |
+|---|---|---|
+| `file` / `file-gzip` | a serialized `FileDescriptorProto` | everything: messages, fields with numbers, types and labels, nested types, maps, oneofs, enums, services, extensions, reserved ranges, the common file options |
+| `namemap` | a SwiftProtobuf 1.30+ `_NameMap(bytecode:)` program | field or enum-case numbers and names, JSON names, aliases, reserved names and ranges; no types. Read only from an image that defines or imports `_NameMap.init(bytecode:)` |
+| `objc` | an Objective-C `GPBMessageFieldDescription` table (64-bit Mach-O) | ivar names, numbers, types, labels, map key types, message classes; tables of two or more fields |
+| `grpc` | a NUL-terminated `/package.Service/Method` string | service and method names |
+
+Each row names the functions that reference it. A C++ descriptor is reached
+through its `descriptor_table_*` struct, not from code, so a descriptor also
+lists the data words that point at it (`data_refs`, with the symbol holding
+each) and counts the code references to those symbols as its own. A Swift
+name map's `owner` is the Swift type it belongs to, from the
+`_ProtoNameProviding` witness or `_protobuf_nameMap` accessor that reaches the
+referencing code (up to three references away, so a stripped one-time
+initializer still names its type). An Objective-C table's `owner` is the
+class whose `+descriptor` references it.
+
+`-o DIR` writes each descriptor at its own path under `DIR`
+(`DIR/google/protobuf/timestamp.proto`), headed by a comment naming the
+address and the referencing functions; protoc compiles the output back to the
+same descriptor. A name found twice with different contents gets
+`.0x<address>` appended. The partial schemas go to `DIR/recovered.proto`:
+Swift name maps nested by their type path with fields typed `unknown`,
+Objective-C tables as messages, gRPC paths as services; it is a reading aid,
+not protoc input. A file that is not an object (a `.pyc`, a `_pb2.py`, a raw
+dump) is scanned whole with no references; `--section` scans one section and
+`--no-xrefs` skips the reference walk.
+
+Not read: Java and Android descriptors (`descriptorData`, stored as modified
+UTF-8 strings split across constants), the dictionary-literal name maps of
+SwiftProtobuf before 1.30 (built in code), nanopb and prost (they keep no
+names).
+
+### Output
+
+```
+# 2 descriptor files, 2 Swift name maps, 0 Objective-C field tables, 3 gRPC methods in protobuf_schemas_x86_64.so (scanned by sections)
+file	0x4a0	972	.rodata	shop.proto	demo.shop	proto3	messages=4 enums=2 services=1	add_descriptors
+file	0x870	264	.rodata	legacy.proto	demo.legacy	proto2	messages=2 enums=0 services=0	legacy_descriptor
+namemap	0x981	93	.rodata	message	-	1=sku,2=price_cents,3=tags,4=stock,5=note,6=percent,7=fixed_cents,8=kind,9=added,10=size	item_name_map_bytecode
+namemap	0x9e1	41	.rodata	enum	-	0=KIND_UNSPECIFIED,1=KIND_BOOK,2=KIND_TOY	kind_name_map_bytecode
+grpc	0xa0b	23	.rodata	/demo.shop.Shop/GetItem	shop_get_item_path
+grpc	0xa5f	22	.rodata	/demo.shop.Shop/Upload	shop_upload_path
+grpc	0xa76	21	.rodata	/demo.shop.Shop/Watch	shop_watch_path
+```
+
+A `#` header, then one tab-separated row per finding: kind, address, length,
+section, then for `file` the name, package, syntax, counts and functions; for
+`namemap` the kind, owner, `number=name` list and functions; for `objc` the
+owner, `number=name:type` list and functions; for `grpc` the path and
+functions. Under `-o`, a `file` row ends with the path written.
+
+```json
+{"binary": "...", "section": null, "scanned": "sections", "xrefs": true,
+ "counts": {"files", "name_maps", "objc_tables", "grpc_methods"}, "recovered": null,
+ "files": [{"name", "package", "syntax", "dependencies", "encoding", "address", "address_hex",
+            "length", "section", "xrefs_count", "functions", "data_refs": [{"slot", "slot_hex", "symbol"}],
+            "output", "messages": [{"name", "fields": [{"name", "number", "label", "type", "type_name"}]}],
+            "enums": [{"name", "values": [{"name", "number"}]}],
+            "services": [{"name", "methods": [{"name", "input_type", "output_type",
+                                               "client_streaming", "server_streaming"}]}]}],
+ "name_maps": [{"address", ..., "kind", "owner", "entries": [{"number", "name", "json_name"}],
+                "reserved_names", "reserved_ranges"}],
+ "objc_tables": [{"address", ..., "owner", "stride",
+                  "fields": [{"name", "number", "type", "label", "map_key", "class"}]}],
+ "grpc_methods": [{"address", ..., "path", "package", "service", "method"}]}
+```
+
+Message and enum names in `files` are fully qualified. A binary with no schema
+is exit `0` with every count `0`. An unreadable binary, an unknown
+`--section`, or an `-o` directory that cannot be written is exit `1` with the
+reason on stderr; a malformed command line is exit `2` with the usage block.
+
 ## `unlace sbom` — a software bill of materials
 
 ```bash
@@ -4840,6 +4956,61 @@ document hashes the whole file and records the slice's own hash as
 
 An unreadable or unparseable binary is exit `1` with the reason on stderr; a
 malformed command line (an unknown `--format`) is exit `2` with the usage block.
+
+## `unlace swift` — the Swift types an image declares
+
+```sh
+unlace swift <binary> [--json] [--type REGEX] [--codable] [--summary] [--slice ARCH]
+```
+
+Lists every struct, class and enum the image's Swift reflection metadata describes
+(`__swift5_types`, `__swift5_types2`, `__swift5_fieldmd`, `__swift5_proto` on a Mach-O; the
+`swift5_*` sections on an ELF), read from the image alone: no decompile, no option, about a
+second on a 160 MB app. For each type:
+
+- its dotted name (`SessionServiceInterface.SessionElementType`; a Clang-imported type by its ABI
+  name, `__C.UIActivityType`, with its Swift name beside it when they differ; a type declared in
+  an extension under the extended type, `__C.NSBundle.Assets`), its kind, its descriptor address,
+  whether it is generic, and a class's superclass;
+- a struct's or class's stored properties in declaration order: `let`/`var`, name, demangled
+  type (`Swift.String?`, `[Swift.String : Any]`, `__C.NSNumber?`), and the byte offset when the
+  type's metadata is laid out statically (a generic or runtime-initialized type has none);
+- an enum's cases in tag order, the value the runtime gives each (payload cases first), with the
+  payload type of a payload case (`case win(score: Swift.Int)  // 0`) and `indirect` marked;
+- the protocols the image says it conforms to;
+- for a type with a nested `CodingKeys` enum, its JSON keys (the case names). When `CodingKeys`
+  has a raw type (`enum CodingKeys: String, CodingKey`) the line says a case may rename its key:
+  `case alpha = "a_l_p_h_a"` is only in the code of its `rawValue` getter.
+
+```text
+struct reflfix.SessionEndRequest : Swift.Decodable, Swift.Encodable  // descriptor 0x1000089c0
+    var clientActivityUuid: Swift.String  // +0x0
+    var chessMatchEndState: Swift.String?  // +0x10
+    var xpGained: Swift.Int  // +0x20
+    var elements: [Swift.String]  // +0x28
+    coding keys: clientActivityUuid, chessMatchEndState, xpGained, elements
+enum reflfix.Outcome  // descriptor 0x100008988
+    case win(score: Swift.Int)  // 0
+    case loss(reason: Swift.String)  // 1
+    case draw  // 2
+    case abandoned  // 3
+```
+
+The last line counts what is listed: `N types (S structs, C classes, E enums), F stored
+properties, K enum cases, J with CodingKeys (K keys), P conformances`. `--type REGEX` keeps the
+types whose dotted name matches, `--codable` those with CodingKeys, `--summary` prints the count
+line alone. `--json` is
+`{binary, counts:{types, structs, classes, enums, fields, cases, coding_keys, keys, conformances},
+types:[{name, kind, descriptor, generic, swift_name?, superclass?, metadata?,
+fields?:[{name, type, var, offset?}], cases?:[{tag, name, payload?, indirect?}], protocols?,
+coding_keys?:{enum, keys, raw_values}}], foreign_conformances:[{type, protocol}]}`
+(`foreign_conformances` lists the conformances of imported and Objective-C types; `--summary`
+leaves out both arrays' rows). An image without Swift metadata lists nothing.
+
+The same metadata reaches decompiled code under `swiftmetadata`/`swifttypes`: a payload-less
+enum is a C enum of its cases, so a `switch` over one, or a comparison with one, prints case
+names (`switch(self) { case meaningGuess:`), and a struct's or class's `self` points at its
+layout, so a property read prints `self->name`.
 
 ## `unlace identify-packer` — ranked packer classification with evidence
 
@@ -6180,6 +6351,124 @@ All are objects. Addresses and hashes are hex strings.
 Exit status: 0 on success, 2 on a usage error, 1 when the binary cannot be loaded, the server cannot
 be reached or refuses the login, or a push was refused.
 
+## `unlace sql` — SQL over a binary, a project or an IDA database
+
+`unlace sql <input> <SQL>` runs one read-only SQLite statement over the analysis of `<input>`,
+in the tables `unlace idb export-sqlite` writes (idb-rs's schema, "The analysis tables" below).
+`<input>` is a binary, a project file (`.unlace`), an IDA database (`.idb`/`.i64`) or an SQLite
+file an export wrote, so one query runs on unlace's facts and on IDA's alike. The command is
+modelled on `codegraph sql`: the statement is the last argument (`-p/--path <input>` names the
+input as an option instead; `-` reads the statement from stdin, `@FILE` from a file).
+
+```
+unlace sql <input> <SQL> [-l|--limit N] [--timeout S] [--refresh] [--decompile-all]
+                         [--project FILE] [-j|--json|--jsonl]
+unlace sql <input> --schema [--json]
+```
+
+**Tables are built on first use and reused after that.** Nothing needs to be prepared by hand:
+
+- a binary: its project file (`--project FILE`, else `<binary>.unlace` beside it, else
+  `$XDG_CACHE_HOME/unlace/projects/<sha256>.unlace` when that directory is not writable) is
+  created when missing, and the analysis tables are written when they do not come from this
+  build, these options and the project's overrides (the key `project analyze` uses, so either
+  command keeps the other's tables). Nothing is decompiled: on `/usr/bin/ls` the first query
+  spends 0.24 s building the tables, and later queries answer in about 50 ms;
+- a project file: the same, for the binary it is bound to when that file is still at its
+  recorded path (else, or when it is bound to an IDA database as `idb import` binds it, the
+  stored tables are read as they are and `decompile()` returns the stored `pseudocode`);
+- an IDA database: exported into `$XDG_CACHE_HOME/unlace/idb-sqlite/<sha256>.sqlite` (the
+  database's own hash), again when another build wrote that file;
+- any other SQLite file: read as it is.
+
+`--refresh` rebuilds the cached tables; `--decompile-all` runs `project analyze` (every function decompiled and
+stored), which fills `pseudocode`.
+
+**Read-only.** The connection is opened read-only and `query_only`, and a statement SQLite does
+not report as read-only (`INSERT`, `DELETE`, `CREATE`, `ATTACH`, ...) is refused before it runs,
+as `project query` refuses it. One statement per call. `-l/--limit N` stops after N rows (default
+1000, `0` for all). A cut result still exits 0: stderr notes it and `--json` sets `truncated`.
+`--timeout S` interrupts the statement after S seconds (default 60, `0` for none) and exits 1
+with the reason on stderr. SQLite stops only between steps, so a `decompile()` or `disasm()`
+call already running finishes first; a query that decompiles many cold functions can overrun
+the timeout by one function's decompile.
+
+**Tables, views, functions.** The tables are `meta`, `segments`, `functions`, `function_chunks`,
+`names`, `comments`, `imports`, `exports`, `heads`, `strings`, `xrefs` and `pseudocode`; an IDA
+export also has its `netnodes`, `til_*` and `*_fts` tables, a project file its override and cache
+tables (its own `functions` and `comments` as `main.functions` and `main.comments`, since the
+analysis takes those names). On top of them, as temporary views:
+
+| view | rows |
+|---|---|
+| `calls(site, caller_ea, caller, callee_ea, callee)` | every call xref (`call_near`/`call_far`), with the function holding the site and the callee's function or symbol name |
+| `string_refs(string_ea, text, site, func_ea, func)` | every xref to a string's address, with the function holding the site (NULL for a reference from data) |
+
+and these SQL functions:
+
+| function | returns |
+|---|---|
+| `decompile(func)` | a function's C (by name, by integer address or `'0x...'`), exactly as `unlace decompile <binary> <func> --project <project>` prints it, read from and stored in that command's decompile cache, so a query pulls code only for the rows it selects and a second query is a cache hit. NULL (with a note on stderr) when it fails. On an IDA export, the stored `pseudocode` row |
+| `disasm(addr [, n])` | `unlace disassemble <binary> <addr> --count n` (default 16); NULL without a binary |
+| `demangle(name)` | the demangled C++/Rust/Swift/MSVC symbol, or the name unchanged |
+| `hexaddr(addr)` | `'0x...'` text (SQLite's own `hex()` hex-encodes bytes, so it is left alone) |
+| `addr(text)` | an integer address from `'0x...'`/decimal text, or the start of the function (else the symbol) of that name |
+
+`unlace sql <input> --schema` lists every table and view the statement can name, with its
+columns read from the live schema, and every function (`--json`:
+`{tables:[{name, description, columns}], views:[...], functions:[{name, args, description}]}`).
+Views and functions are registered from one table each, `crates/unlace-cli/src/sql/views.rs
+(VIEWS)` and `crates/unlace-cli/src/sql/functions.rs (FUNCTIONS)`: a new analysis (Swift
+metadata, emulated strings) adds its row there and `--help`, `--schema` and this list pick it up.
+
+**Output.** One column prints each value as it is, one per line (so `decompile()` reads as C);
+several columns print an aligned table under a header, or one `column: value` block per row
+when a value spans lines. NULL prints empty. `--json` is `{columns, rows:[{column:value}],
+truncated}` (a repeated column name is numbered `name_2`), `--jsonl` one row object per line.
+Addresses are SQLite integers; `hexaddr()` or `printf('0x%x', ea)` prints them.
+
+```bash
+# which functions reference a string matching X
+unlace sql ./fauxware "SELECT DISTINCT func, text FROM string_refs WHERE text LIKE '%admin%'"
+#   func      text
+#   accepted  Welcome to the admin console, trusted user!
+
+# the call path from main to strcmp
+unlace sql ./fauxware "WITH RECURSIVE path(func, route, depth) AS (
+    SELECT 'main', 'main', 0
+    UNION
+    SELECT c.callee, p.route || ' -> ' || c.callee, p.depth + 1
+    FROM path p JOIN calls c ON c.caller = p.func
+    WHERE p.depth < 8
+      AND instr(' -> ' || p.route || ' -> ', ' -> ' || c.callee || ' -> ') = 0)
+  SELECT route FROM path WHERE func = 'strcmp' ORDER BY depth LIMIT 1"
+#   main -> authenticate -> strcmp
+
+# everything reachable from main, by depth
+unlace sql ./fauxware "WITH RECURSIVE r(func, depth) AS (SELECT 'main', 0
+    UNION SELECT c.callee, r.depth + 1 FROM r JOIN calls c ON c.caller = r.func WHERE r.depth < 10)
+  SELECT func, min(depth) FROM r GROUP BY func ORDER BY 2, 1"
+
+# the C of every function that calls strcoll (only those are decompiled)
+unlace sql /tmp/ls "SELECT decompile(caller_ea) FROM calls WHERE callee = 'strcoll' GROUP BY caller_ea"
+
+# the same questions of IDA's analysis: the .i64 is exported once, keyed by its hash
+unlace sql ./cat.i64 "SELECT caller, count(*) FROM calls WHERE callee = '.setlocale' GROUP BY caller"
+unlace sql ./cat.i64 "SELECT func, count(*) n FROM string_refs WHERE func IS NOT NULL
+  GROUP BY func ORDER BY n DESC LIMIT 5"
+
+# the largest functions, their first instructions, demangled names
+unlace sql ./a.out "SELECT hexaddr(start), demangle(name), end - start AS size FROM functions
+  ORDER BY size DESC LIMIT 10"
+unlace sql ./a.out "SELECT disasm(start, 4) FROM functions WHERE name = 'main'"
+```
+
+On `/usr/bin/ls` (dev build): the first query (project created, 421 functions and 8,167 xrefs
+stored) takes 1.0 s, a warm `count(*)` 0.05 s, the `calls` group-by 0.04 s; two cold
+`decompile()` rows 1.9 s and the same query warm 0.1 s. `unlace project query FILE <SQL>` is
+unchanged; `unlace sql FILE <SQL>` is the same statement with the idb-rs names, the
+views and the functions.
+
 ## `unlace project` — the project file
 
 A project file is a SQLite database of overrides for one binary, the durable form of `--assert`
@@ -6210,7 +6499,7 @@ unlace project import ./a.out.unlace a.out.project.json [--replace]
 | `unset FILE <directive>...` | remove what a directive sets (its value may be left off) | `{project, removed}` |
 | `get FILE <table> <key>` | one row: an address for `functions`/`data`/`patches`/`bookmarks`, `<kind> <target>` for `assertions`, the stored text otherwise | `{columns:[name], rows:[{column:value}]}` |
 | `list FILE [<table>]` | no table: every override as the directive it applies; a table: its rows | `{project, binary, directives:[directive]}`, or `{columns, rows}` |
-| `query FILE <SQL> [--analysis]` | any read-only SQL: a statement that could write is refused before it runs; `--analysis` makes `functions` and `comments` the analysis tables (below) | `{columns, rows}` |
+| `query FILE <SQL> [--analysis]` | any read-only SQL: a statement that could write is refused before it runs; `--analysis` makes `functions` and `comments` the analysis tables (below). `unlace sql FILE <SQL>` (above) runs the same statement with those names by default, plus the views, functions, row limit and timeout | `{columns, rows}` |
 | `export FILE [-o OUT]` | canonical JSON: sorted, hex addresses | the export itself: `{format:"unlace-project", schema_version, binary, functions, prototypes, locals, types, data, comments, callsites, patches, bookmarks, assertions}` |
 | `import FILE <JSON> [--replace]` | write an export back; refuses another binary's | `{project, imported, replaced}` |
 

@@ -21,7 +21,7 @@
 //!
 //! ```sh
 //! printf 'openfile write /tmp/cap.json\nphase catalog\nclosefile\nquit\n' \
-//!   | target/release/decomp_dbg -s "$PWD/specs" >/dev/null 2>&1
+//!   | target/debug/decomp_dbg -s "$PWD/specs" >/dev/null 2>&1
 //! python3 scripts/catalog_fixture_toml.py /tmp/cap.json \
 //!   > crates/unlace-decomp/tests/fixtures/phase_catalog.toml
 //! ```

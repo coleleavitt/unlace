@@ -1,8 +1,11 @@
 # Development setup
 
 The build recipe, gates and worktree layout for working on unlace locally. CI
-(`.github/workflows/tests.yml`) runs the same gates on release binaries; locally
-they run on dev binaries, which is faster to build and gives the same results.
+(`.github/workflows/tests.yml`) runs the same gates on `ci`-profile binaries; locally
+they run on dev binaries, which is faster to build and gives the same results. Use the dev
+profile for everything, including the oracle, clitests and catalog regeneration
+(`target/debug/unlace`, `target/debug/decomp_dbg`; `scripts/paths.py` prefers `target/debug`).
+Build `--release` only to measure speed.
 
 ## Layout
 

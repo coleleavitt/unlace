@@ -24,7 +24,7 @@ heritage (`Heritage::heritage` → `LocationMap::add`) and dead-code elimination
 (`ActionDeadCode::apply`) under `ActionRestartGroup::apply`. Single-function repro:
 
 ```bash
-timeout 90 target/release/unlace decomp_all \
+timeout 90 target/debug/unlace decomp_all \
     tests/hang-repro/ssh-sk-helper --addr 0x1bd04 --json --max-fn-seconds 0
 # BEFORE the fix: exit 124 (hang) with the watchdog disabled; with the default
 # watchdog it returned in ~120s with the per-function budget error.
@@ -53,8 +53,8 @@ stripped: no `.symtab`, no DWARF; x86-64 PIE; from openssh-portable built at `-O
 | `ssh-pkcs11-helper` | 498312 | `b18d309908860eea…` |
 
 ```bash
-# from the unlace repo root, after `make` (binary at target/release/unlace)
-timeout 120 target/release/unlace decomp_all \
+# from the unlace repo root, after `cargo build -p unlace-cli` (binary at target/debug/unlace)
+timeout 120 target/debug/unlace decomp_all \
     tests/hang-repro/ssh-sk-helper --json
 # BEFORE the fix (bug): timed out at 120s (exit 124), no JSON, 100% CPU throughout.
 # AFTER the fix: whole-binary JSON in seconds.

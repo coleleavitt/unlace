@@ -10,7 +10,7 @@
 pub const APPLICATION_ID: i64 = 0x554e_4c43;
 
 /// The schema version this build writes.
-pub const CURRENT_VERSION: i64 = 3;
+pub const CURRENT_VERSION: i64 = 4;
 
 /// Each migration takes the schema from version `n - 1` to `n` (index `n - 1`).
 pub const MIGRATIONS: &[&str] = &[
@@ -101,6 +101,16 @@ pub const MIGRATIONS: &[&str] = &[
         language TEXT NOT NULL,
         seq INTEGER NOT NULL,
         stored_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );",
+    // v4: a cached decompile records what it depended on, so a directive outside that set
+    // keeps it; the v2 rows were keyed by every directive and are dropped.
+    "DELETE FROM decompile_cache;
+    ALTER TABLE decompile_cache ADD COLUMN closure TEXT;
+    ALTER TABLE decompile_cache ADD COLUMN inventory TEXT;
+    ALTER TABLE decompile_cache ADD COLUMN digest TEXT;
+    CREATE TABLE decompile_cache_inventory (
+        digest TEXT PRIMARY KEY,
+        entries TEXT NOT NULL
     );",
 ];
 
@@ -280,7 +290,7 @@ pub const DESCRIPTION: &[(&str, &[&str], &str, &[Column])] = &[
             (
                 "key",
                 "TEXT",
-                "Hash of the binary SHA-256, the canonical request and the tool version.",
+                "Hash of the binary SHA-256, the canonical request and the tool version (not the project's directives).",
             ),
             ("sha256", "TEXT", "SHA-256 of the binary the result is for."),
             (
@@ -295,6 +305,34 @@ pub const DESCRIPTION: &[(&str, &[&str], &str, &[Column])] = &[
                 "The failure message, if the run reported one.",
             ),
             ("created_at", "TEXT", "UTC time stored (ISO 8601)."),
+            (
+                "closure",
+                "TEXT",
+                "JSON array of the entry addresses the function reaches by call, tail jump or taken address, itself included.",
+            ),
+            (
+                "inventory",
+                "TEXT",
+                "The decompile_cache_inventory row the run's function names and extents are in.",
+            ),
+            (
+                "digest",
+                "TEXT",
+                "Hash of the project directives the result depends on; a lookup recomputes it.",
+            ),
+        ],
+    ),
+    (
+        "decompile_cache_inventory",
+        &["digest"],
+        "The function inventory a cached decompile saw, shared by the rows that name it.",
+        &[
+            ("digest", "TEXT", "SHA-256 of `entries`."),
+            (
+                "entries",
+                "TEXT",
+                "JSON array of [address, printed address, size, [names]] per function entry.",
+            ),
         ],
     ),
     (

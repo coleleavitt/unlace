@@ -6065,6 +6065,18 @@ unlace project import ./a.out.unlace a.out.project.json [--replace]
 project-only directive: it is stored and listed, never sent to the engine. Writers can run at the same
 time: each command is one transaction, and the later of two writes to the same key wins.
 
+**The decompile cache.** With a project file in effect (`--project FILE`, or `<binary>.unlace`
+beside the binary), a text `unlace decompile` of one function is cached in it. A cached result is
+reused until a directive it can depend on changes: its function's own directives, those of the
+functions it reaches by call, tail jump or taken address, an entry declared in one of their
+bodies, a name that collides with one it prints, and every `typedef`, `data`, `bytes`,
+`readonly`, `volatile`, `register` and unqualified local directive (`docs/project.md`, "The
+decompile cache"). So `project set FILE 'function 0x4006fd=deny_access'` re-decompiles the callers
+of `0x4006fd` and keeps the rest. A project that is only beside the binary applies no directives,
+so editing it keeps every cached result. `--no-cache` neither reads nor writes the cache.
+`--verify-cache` decompiles again on a hit and exits 1 if the cached text differs; stderr says
+`cache hit, identical to a fresh decompile` or `cache miss, decompiled`.
+
 ## `unlace idb` — IDA databases (`.idb`, `.i64`)
 
 `unlace idb` reads an IDA database with `crates/unlace-idb` (no IDA needed; IDA 5 through 9.5

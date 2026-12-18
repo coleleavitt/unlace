@@ -146,6 +146,24 @@ fn list_decompiled(conn: &Connection, options: &str) -> Result<Vec<DecompiledFun
     Ok(out)
 }
 
+/// What a cached decompile depended on: the functions it reaches, the inventory their names
+/// and extents are in, and the digest of the directives it read (see `docs/project.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CacheDeps {
+    pub closure: String,
+    pub inventory: String,
+    pub digest: String,
+}
+
+/// One row of the `decompile_cache` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CachedResult {
+    pub text: String,
+    pub failure: Option<String>,
+    /// `None` for a row stored without a dependency record, which no lookup reuses.
+    pub deps: Option<CacheDeps>,
+}
+
 /// One row of the `decompiled` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecompiledFunction {
@@ -323,19 +341,52 @@ impl Project {
         Ok(())
     }
 
-    /// A cached decompile result for `key`, as `(text, failure)`.
-    pub fn cache_get(&self, key: &str) -> Result<Option<(String, Option<String>)>> {
+    /// The cached decompile result for `key`, with the dependency record it was stored with.
+    pub fn cache_get(&self, key: &str) -> Result<Option<CachedResult>> {
         Ok(self
             .conn
             .query_row(
-                "SELECT text, failure FROM decompile_cache WHERE key = ?1",
+                "SELECT text, failure, closure, inventory, digest FROM decompile_cache
+                 WHERE key = ?1",
                 params![key],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| {
+                    let deps = match (
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                    ) {
+                        (Some(closure), Some(inventory), Some(digest)) => Some(CacheDeps {
+                            closure,
+                            inventory,
+                            digest,
+                        }),
+                        _ => None,
+                    };
+                    Ok(CachedResult {
+                        text: row.get(0)?,
+                        failure: row.get(1)?,
+                        deps,
+                    })
+                },
             )
             .optional()?)
     }
 
-    /// Store a decompile result, dropping rows left by other tool builds.
+    /// The `entries` of a `decompile_cache_inventory` row.
+    pub fn cache_inventory(&self, digest: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT entries FROM decompile_cache_inventory WHERE digest = ?1",
+                params![digest],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Store a decompile result under `key`, replacing the previous one, and drop rows left
+    /// by other tool builds. `deps` is the dependency record and the inventory `entries` its
+    /// `inventory` digest names; inventories no row names any more are removed.
     pub fn cache_put(
         &mut self,
         key: &str,
@@ -343,6 +394,7 @@ impl Project {
         tool_version: &str,
         text: &str,
         failure: Option<&str>,
+        deps: Option<(&CacheDeps, &str)>,
     ) -> Result<()> {
         let tx = self
             .conn
@@ -351,10 +403,40 @@ impl Project {
             "DELETE FROM decompile_cache WHERE tool_version <> ?1",
             params![tool_version],
         )?;
+        if let Some((deps, entries)) = deps {
+            tx.execute(
+                "INSERT OR IGNORE INTO decompile_cache_inventory (digest, entries)
+                 VALUES (?1, ?2)",
+                params![deps.inventory, entries],
+            )?;
+        }
+        let (closure, inventory, digest) = match deps {
+            Some((d, _)) => (
+                Some(d.closure.as_str()),
+                Some(d.inventory.as_str()),
+                Some(d.digest.as_str()),
+            ),
+            None => (None, None, None),
+        };
         tx.execute(
-            "INSERT OR REPLACE INTO decompile_cache (key, sha256, tool_version, text, failure)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![key, sha256, tool_version, text, failure],
+            "INSERT OR REPLACE INTO decompile_cache
+                 (key, sha256, tool_version, text, failure, closure, inventory, digest)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                key,
+                sha256,
+                tool_version,
+                text,
+                failure,
+                closure,
+                inventory,
+                digest
+            ],
+        )?;
+        tx.execute(
+            "DELETE FROM decompile_cache_inventory WHERE digest NOT IN
+                 (SELECT inventory FROM decompile_cache WHERE inventory IS NOT NULL)",
+            [],
         )?;
         tx.commit()?;
         Ok(())
@@ -362,7 +444,13 @@ impl Project {
 
     /// Remove every cached result; returns how many rows went.
     pub fn cache_clear(&mut self) -> Result<usize> {
-        Ok(self.conn.execute("DELETE FROM decompile_cache", [])?)
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let n = tx.execute("DELETE FROM decompile_cache", [])?;
+        tx.execute("DELETE FROM decompile_cache_inventory", [])?;
+        tx.commit()?;
+        Ok(n)
     }
 
     /// Store one `project analyze` run in one transaction: its functions replace rows with

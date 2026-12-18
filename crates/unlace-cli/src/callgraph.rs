@@ -237,10 +237,15 @@ impl CallGraph {
         spec: &str,
     ) -> Result<BTreeSet<u64>, String> {
         let start = resolve_function_spec(prog, spec)?;
-        let seed = self.node_at(start).ok_or_else(|| {
+        self.reachable_from_entry(start).ok_or_else(|| {
             format!("--reachable-from {spec:?}: 0x{start:x} is in no discovered function")
-        })?;
+        })
+    }
 
+    /// [`Self::reachable_from`] from an engine address, or `None` when no
+    /// discovered function contains it.
+    pub(crate) fn reachable_from_entry(&self, start: u64) -> Option<BTreeSet<u64>> {
+        let seed = self.node_at(start)?;
         let mut reached: BTreeSet<u64> = BTreeSet::new();
         let mut queue: VecDeque<u64> = VecDeque::new();
         reached.insert(seed);
@@ -267,7 +272,7 @@ impl CallGraph {
                 owners.insert(owner);
             }
         }
-        Ok(owners)
+        Some(owners)
     }
 
     /// Callees in reference order, including address-taken functions and folding

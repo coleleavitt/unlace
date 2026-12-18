@@ -184,6 +184,9 @@ pub(crate) struct Args {
     /// `--refresh`: decompile every selected function even when the project already
     /// holds a row for it under this run's options key.
     pub(crate) refresh: bool,
+    /// `--no-tables` (`project analyze`): store the decompiled functions only, not the
+    /// analysis tables.
+    pub(crate) no_tables: bool,
     /// `--project-binary PATH` (set by `project analyze`): the input the project is bound
     /// to when `binary` is a prepared image extracted from it.
     pub(crate) project_binary: Option<String>,
@@ -246,6 +249,7 @@ impl Args {
             jobs_objects: false,
             project: None,
             refresh: false,
+            no_tables: false,
             project_binary: None,
             header: None,
         }
@@ -1421,6 +1425,41 @@ fn already_stored(args: &Args) -> Result<Vec<u64>, String> {
         .map_err(|e| format!("{}: {e}", args.project.as_deref().unwrap_or_default()))
 }
 
+/// Writes the program's analysis into the project's idb-rs tables
+/// (`crate::project::tables`) unless the stored analysis already comes from this
+/// options key and build; `--refresh` rewrites it.
+fn store_analysis(prog: &ConsoleProgram, args: &Args) -> Result<(), String> {
+    if args.no_tables {
+        return Ok(());
+    }
+    let Some((mut project, key)) = project_slot(args)? else {
+        return Ok(());
+    };
+    let path = args.project.as_deref().unwrap_or_default();
+    let build = crate::project::build_id();
+    let current = project
+        .analysis_current(&key, build)
+        .map_err(|e| format!("{path}: {e}"))?;
+    if current && !args.refresh {
+        return Ok(());
+    }
+    let started = std::time::Instant::now();
+    let identity = crate::project::binary_identity(args.project_binary())?;
+    let analysis = crate::project::tables::collect(prog, args, &identity);
+    project
+        .analysis_put(&key, build, &analysis)
+        .map_err(|e| format!("{path}: {e}"))?;
+    eprintln!(
+        "note: stored the analysis in {path} ({} functions, {} xrefs, {} strings, {:.2} s); \
+         `unlace project query {path} --analysis` reads it with the idb export-sqlite schema",
+        analysis.functions.len(),
+        analysis.xrefs.len(),
+        analysis.strings.len(),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
 /// Writes the run into the project's `decompiled` table; `Ok(false)` when no
 /// `--project` was given. A whole-binary run replaces the rows its selection no longer
 /// covers; a narrowed run only adds.
@@ -1683,6 +1722,7 @@ fn decompile_all(args: &Args, filters: &Filters) -> Result<AllRun, String> {
     };
     let interior = crate::interior::selections(&prog, args, &targets);
     let declared = crate::funcdecl::Declared::of(&prog);
+    store_analysis(&prog, args)?;
     // `whole` is read off the SELECTED set, not what survives the incremental skip:
     // the callee-first decision must not flip just because a previous run already
     // filled part of the table.
@@ -3572,6 +3612,7 @@ pub(crate) fn parse_args_with_filters(
     let mut assert_strict = false;
     let mut project_file: Option<String> = None;
     let mut refresh = false;
+    let mut no_tables = false;
     let mut project_binary: Option<String> = None;
     let mut header: Option<String> = None;
     let mut types: Vec<String> = Vec::new();
@@ -3657,6 +3698,7 @@ pub(crate) fn parse_args_with_filters(
             "--assert-strict" => assert_strict = true,
             "--project" => project_file = Some(take(argv, &mut i, "--project")?),
             "--refresh" if cmd == "decompile-all" => refresh = true,
+            "--no-tables" if cmd == "decompile-all" => no_tables = true,
             "--header" if cmd == "decompile-all" => header = Some(take(argv, &mut i, "--header")?),
             "--project-binary" if cmd == "decompile-all" => {
                 project_binary = Some(take(argv, &mut i, "--project-binary")?);
@@ -4081,6 +4123,7 @@ pub(crate) fn parse_args_with_filters(
         jobs_objects,
         project: project_file.clone(),
         refresh,
+        no_tables,
         project_binary,
         header,
     };

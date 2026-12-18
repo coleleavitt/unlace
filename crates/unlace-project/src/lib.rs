@@ -14,6 +14,7 @@
 //! `BEGIN IMMEDIATE` transaction, so concurrent writers serialize and readers see a consistent
 //! snapshot. Two writers setting the same key: the later commit wins.
 
+pub mod analysis;
 pub mod directive;
 pub mod export;
 pub mod schema;
@@ -728,6 +729,42 @@ impl Project {
     /// (integers, reals, text, `null`; a blob as a hex string). A statement that could write is
     /// refused before it runs, and the connection is `query_only` while it does.
     pub fn query(&self, sql: &str) -> Result<(Vec<String>, Vec<Vec<serde_json::Value>>)> {
+        self.query_as(sql, false)
+    }
+
+    /// [`Project::query`]; with `analysis`, `functions` and `comments` name the analysis
+    /// tables (idb-rs's columns) instead of the directive tables, which stay reachable as
+    /// `main.functions` and `main.comments`.
+    pub fn query_as(
+        &self,
+        sql: &str,
+        analysis: bool,
+    ) -> Result<(Vec<String>, Vec<Vec<serde_json::Value>>)> {
+        if !analysis {
+            return self.query_rows(sql).map_err(|e| match e {
+                ProjectError::Sql(err) if err.to_string().contains("no such column") => {
+                    ProjectError::Invalid(format!(
+                        "{err} (the idb-rs `functions` and `comments` are `analysis_functions` \
+                         and `analysis_comments` here; --analysis queries them by those names)"
+                    ))
+                }
+                e => e,
+            });
+        }
+        for (shown, stored) in schema::ANALYSIS_RENAMED {
+            self.conn.execute_batch(&format!(
+                "CREATE TEMP VIEW IF NOT EXISTS {shown} AS SELECT * FROM main.{stored}"
+            ))?;
+        }
+        let result = self.query_rows(sql);
+        for (shown, _) in schema::ANALYSIS_RENAMED {
+            self.conn
+                .execute_batch(&format!("DROP VIEW IF EXISTS temp.{shown}"))?;
+        }
+        result
+    }
+
+    fn query_rows(&self, sql: &str) -> Result<(Vec<String>, Vec<Vec<serde_json::Value>>)> {
         self.conn.pragma_update(None, "query_only", "ON")?;
         let result = (|| -> Result<_> {
             let mut stmt = self.conn.prepare(sql)?;

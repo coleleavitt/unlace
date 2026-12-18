@@ -975,9 +975,12 @@ pub fn run_listing_consumers_replaying(
         frames_replay,
         None,
     )
+    .0
 }
 
 /// Observe the final accepted Listing once, without enabling a consumer or applying its output.
+/// The Listing is handed back when a consumer named one of its functions no-return after
+/// `noreturn_propagate` closed (see [`crate::noreturn_propagate::feedback`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn run_listing_consumers_replaying_observed(
     bytes: &[u8],
@@ -990,9 +993,12 @@ pub fn run_listing_consumers_replaying_observed(
     plan: &crate::listing::WalkPlan,
     frames_replay: Option<&crate::aif::framereplay::ArmFrameReplay>,
     observer: Option<&mut dyn FnMut(&object::File<'_>, &crate::listing::Listing)>,
-) -> Vec<(&'static str, AnalysisOutput)> {
+) -> (
+    Vec<(&'static str, AnalysisOutput)>,
+    Option<crate::noreturn_propagate::feedback::Pending>,
+) {
     let Ok(file) = crate::loadimage_object::parse_object(bytes) else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
     // A relocatable object is laid out synthetically by the loader, so every
     // address this raw `object` view reports is a *pre-link*, section-relative
@@ -1004,7 +1010,7 @@ pub fn run_listing_consumers_replaying_observed(
     // table the linker is about to consume — which the loader already registers,
     // rebased. See `reloc_object::is_synthetically_laid_out`.
     if crate::loader::reloc_object::is_synthetically_laid_out(&file) {
-        return Vec::new();
+        return (Vec::new(), None);
     }
     // (unlace `ehcold`/`functails`) A withheld cold part is no walk root from any list: the
     // commit drops its entries after the walk, so the committed and cold-fragment lists are
@@ -2180,7 +2186,20 @@ pub fn run_listing_consumers_replaying_observed(
         observer(&file, &listing);
     }
     sanitize_all_names(&mut out);
-    out
+    let feedback = if arch
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Listing>()
+        .0
+        && arch
+            .unlace_options
+            .get::<unlace_decomp::analysisgates::NoreturnPropagate>()
+            .0
+    {
+        crate::noreturn_propagate::feedback::pending(listing, &out)
+    } else {
+        None
+    };
+    (out, feedback)
 }
 
 /// Run the **deferred** UEFI module markup ([`crate::uefi::UefiPass`]) at the

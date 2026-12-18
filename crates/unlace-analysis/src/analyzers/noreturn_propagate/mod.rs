@@ -109,12 +109,46 @@ impl AnalysisPass for NoReturnPropagatePass {
     }
 
     fn run(&self, ctx: &AnalysisCtx) -> AnalysisOutput {
-        let mut out = AnalysisOutput::default();
         // Listing-dependent: a no-op when the Listing is absent (the `--option
         // listing on` flag is off).
         let Some(listing) = ctx.listing else {
-            return out;
+            return AnalysisOutput::default();
         };
+        let inputs = PropagationInputs::new(ctx, listing);
+        AnalysisOutput {
+            noreturn: inputs.propagate(listing, &discovered_seeds(ctx, listing)),
+            // (unlace, Ghidra-gap) Emit every `call error(nonzero,…)` site so the
+            // decompile seam prunes its fall-through (CALL_RETURN override). The
+            // recognizer is `disabled()` (no addresses) under `noreturn_known off`,
+            // so this yields an empty set then.
+            no_fallthru_calls: collect_error_noreturn_callsites(listing, &inputs.error_recog),
+            ..Default::default()
+        }
+    }
+}
+
+/// The propagation over `listing` with `seeds` joined to the Listing's own
+/// no-return functions as the terminal set, without the `noreturn_disc` tally:
+/// the caller's seeds already carry its conclusions (see [`feedback`]).
+pub fn propagate_from(
+    ctx: &AnalysisCtx,
+    listing: &Listing,
+    seeds: &BTreeSet<u64>,
+) -> Vec<NoReturnFact> {
+    PropagationInputs::new(ctx, listing).propagate(listing, seeds)
+}
+
+/// What the propagation reads besides the Listing and its terminal set.
+struct PropagationInputs {
+    error_recog: ErrorRecognizer,
+    slot_calls: BTreeSet<u64>,
+    reach: bool,
+    stubs: BTreeSet<u64>,
+    resuming_entry: Option<u64>,
+}
+
+impl PropagationInputs {
+    fn new(ctx: &AnalysisCtx, listing: &Listing) -> Self {
         // (unlace, decbench F2) The `error(status,…)`-conditional recognizer:
         // glibc `error`/`error_at_line` never return WHEN the `status` argument is
         // a nonzero constant (they call `exit(status)`), so a wrapper whose tail is
@@ -135,7 +169,6 @@ impl AnalysisPass for NoReturnPropagatePass {
         } else {
             ErrorRecognizer::disabled()
         };
-        let stubs = import_stubs(&imports);
         // (unlace, ghidra port) The CFG-reachability rule (Ghidra's
         // `targetOnlyCallsNoReturn`) generalizes the tail-call rule to mid-body
         // no-return calls, dead returns, and switch-of-no-return. Its own flag
@@ -146,26 +179,25 @@ impl AnalysisPass for NoReturnPropagatePass {
             .unlace_options
             .get::<unlace_decomp::analysisgates::NoreturnReach>()
             .0;
-        let resuming_entry = crate::pclntab::gomcall::resuming_entry(ctx, listing);
-        let slot_calls = terminal_slot_calls(listing, ctx.file, &imports);
-        let discovered = discovered_seeds(ctx, listing);
-        for fact in propagate_noreturn(
-            listing,
-            &error_recog,
-            &slot_calls,
+        Self {
+            slot_calls: terminal_slot_calls(listing, ctx.file, &imports),
+            stubs: import_stubs(&imports),
+            resuming_entry: crate::pclntab::gomcall::resuming_entry(ctx, listing),
+            error_recog,
             reach,
-            &stubs,
-            resuming_entry,
-            &discovered,
-        ) {
-            out.noreturn.push(fact);
         }
-        // (unlace, Ghidra-gap) Emit every `call error(nonzero,…)` site so the decompile
-        // seam prunes its fall-through (CALL_RETURN override). The recognizer is
-        // `disabled()` (no addresses) under `noreturn_known off`, so this yields an
-        // empty set then.
-        out.no_fallthru_calls = collect_error_noreturn_callsites(listing, &error_recog);
-        out
+    }
+
+    fn propagate(&self, listing: &Listing, seeds: &BTreeSet<u64>) -> Vec<NoReturnFact> {
+        propagate_noreturn(
+            listing,
+            &self.error_recog,
+            &self.slot_calls,
+            self.reach,
+            &self.stubs,
+            self.resuming_entry,
+            seeds,
+        )
     }
 }
 
@@ -1133,6 +1165,8 @@ fn propagate_noreturn(
 
     discovered.into_values().collect()
 }
+
+pub mod feedback;
 
 #[cfg(test)]
 mod tests;

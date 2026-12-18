@@ -326,6 +326,10 @@ fn aggressive_carries_every_default_off_option() {
         "pkthdr",
         // `phithread` (issue #20) landed without a corpus sweep.
         "phithread",
+        // `stackstring` reads a printable integer ending in a zero byte as text and moved
+        // local_type_f1/undefined_vars in the hash test harnesses; preset membership waits on
+        // a decbench sweep.
+        "stackstring",
         // The Hex-Rays block-rule counterparts (docs/spec/03 §3.4.1) landed
         // without an oracle run; each waits on its own before a preset decision.
         "flattenjns",

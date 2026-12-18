@@ -13,7 +13,7 @@ const ORG: DataOrg = DataOrg {
 
 /// An x86-64 SysV type factory, wired the way an architecture wires it after
 /// loading its compiler spec.
-fn factory() -> TypeFactoryImpl {
+pub(crate) fn factory() -> TypeFactoryImpl {
     use std::rc::Rc;
     use unlace_base::space::{
         AddrSpace, AddrSpaceManager, ConstantSpace, addrspace_flags, spacetype,

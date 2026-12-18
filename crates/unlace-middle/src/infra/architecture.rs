@@ -3553,6 +3553,9 @@ impl Architecture {
             for (id, name) in (self.pass_hooks().lanefuse_builtins)() {
                 userops.register_named_builtin(id, &name);
             }
+            for (id, name) in crate::userop::PATTERN_HELPERS {
+                userops.register_named_builtin(id, name);
+            }
             let named: Vec<(unlace_base::types::uint4, Vec<u8>)> = userops
                 .named_ops()
                 .map(|(i, nm)| (i, nm.to_vec()))

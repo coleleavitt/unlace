@@ -349,3 +349,160 @@ fn a_constant_fits_a_size_or_does_not() {
     assert_eq!(n(u64::MAX, false).bits(8), Some(u64::MAX));
     assert_eq!(n(1, false).bits(16), None);
 }
+
+fn table(name: &str, body: &str) -> String {
+    format!("[[pattern]]\nname = \"{name}\"\ngroup = \"analysis\"\n{body}\n\n")
+}
+
+/// The one error of a one-pattern file.
+fn pattern_refusal(body: &str) -> String {
+    let errors = parse_rules(&table("probe", body)).err().unwrap_or_default();
+    assert_eq!(errors.len(), 1, "{body}: {errors:?}");
+    assert_eq!(errors[0].rule.as_deref(), Some("probe"));
+    errors.into_iter().next().unwrap().message
+}
+
+#[test]
+fn patterns_and_rules_come_back_in_file_order() {
+    let source = format!(
+        "{}{}{}",
+        table(
+            "pairswap",
+            "ops = [\"a = LOAD(OFFSET(p:8, 0))\", \"b = LOAD(OFFSET(p, 8))\", \
+             \"STORE(OFFSET(p, 0), b)\", \"STORE(OFFSET(p, 8), a)\"]\n\
+             replace = [\"call swap_pair(p)\"]"
+        ),
+        rule("lowbyte", "cleanup", "INT_AND(x:1, 0xff)", "x"),
+        table(
+            "orandsum",
+            "ops = [\"a = INT_OR(x, y)\", \"b = INT_AND(x, y)\", \"s = INT_ADD(a, b)\"]\n\
+             where = [\"nonconst(x)\", \"distinct(x, y)\"]\n\
+             replace = [\"s = INT_ADD(x, y)\"]"
+        ),
+    );
+    let rules = parse_rules(&source).unwrap();
+    let seen: Vec<&str> = rules.iter().map(|rule| rule.name()).collect();
+    assert_eq!(seen, ["pairswap", "lowbyte", "orandsum"]);
+}
+
+#[test]
+fn a_pattern_is_compiled_into_ops_checks_and_statements() {
+    let program = super::dag::compile(
+        &[
+            "f = LOAD(OFFSET(e:8, 0))",
+            "b = LOAD(OFFSET(e, 8))",
+            "STORE(OFFSET(b, 0), f)",
+            "STORE(OFFSET(f, 8), b)",
+        ],
+        &["distinct(f, b)", "n == k + 8"],
+        3,
+        &["call RemoveEntryList(e)", "f = INT_ADD(b, 1)", "call RemoveEntryList(f)"],
+    );
+    let Err(problem) = program else {
+        panic!("`n` and `k` are not captures of the ops");
+    };
+    assert_eq!(problem.key, "where");
+    assert!(problem.message.contains("unbound capture `n`"), "{}", problem.message);
+
+    let program = super::dag::compile(
+        &[
+            "f = LOAD(OFFSET(e:8, 0))",
+            "b = LOAD(OFFSET(e, 8))",
+            "STORE(OFFSET(b, 0), f)",
+            "STORE(OFFSET(f, 8), b)",
+        ],
+        &["distinct(f, b)"],
+        3,
+        &["call RemoveEntryList(e)", "f = INT_ADD(b, 1)", "call RemoveEntryList(f)"],
+    )
+    .unwrap_or_else(|problem| panic!("{}: {}", problem.key, problem.message));
+    assert_eq!(program.lines.len(), 4);
+    assert_eq!(program.slots, ["f", "e", "b"]);
+    assert_eq!(program.lines[0].out, Some(0));
+    assert_eq!(program.lines[3].out, None);
+    assert_eq!(program.blocks, 3);
+    assert_eq!(program.helpers(), ["RemoveEntryList"]);
+}
+
+#[test]
+fn a_refused_pattern_names_its_fault() {
+    let cases = [
+        (
+            "ops = [\"CBRANCH(x, y)\"]\nreplace = [\"call f(x)\"]",
+            "a pattern cannot use CBRANCH",
+        ),
+        (
+            "ops = [\"x = STORE(p, v)\"]\nreplace = [\"call f(p)\"]",
+            "a STORE has no output",
+        ),
+        (
+            "ops = [\"STORE(p, v)\"]\nreplace = [\"call f(q)\"]",
+            "unbound capture `q`",
+        ),
+        (
+            "ops = [\"STORE(p, v)\"]\nblocks = 9\nreplace = [\"call f(p)\"]",
+            "spans 1 to 4 blocks",
+        ),
+        (
+            "ops = [\"STORE(p, v)\"]\nreplace = [\"call f(p)\"]\nkeep = true",
+            "unknown key `keep`",
+        ),
+        (
+            "ops = [\"x = INT_ADD(a, b)\", \"STORE(p, x)\"]\nreplace = [\"x = a\", \"x = b\"]",
+            "`x` is set twice",
+        ),
+        (
+            "ops = [\"STORE(p, v)\"]\nreplace = [\"v = p\"]",
+            "not the output of an op",
+        ),
+        (
+            "ops = [\"STORE(p, v)\"]\nreplace = [\"f(p)\"]",
+            "is not a statement",
+        ),
+        (
+            "ops = [\"STORE(p, v)\"]\nreplace = [\"call INT_ADD(p, v)\"]",
+            "is an opcode, not a helper",
+        ),
+        (
+            "ops = [\"x = INT_ADD(a, b)\", \"STORE(p, x)\"]\nreplace = [\"x = LOAD(a)\"]",
+            "a replacement cannot use LOAD",
+        ),
+        (
+            "ops = [\"x = INT_ADD(a, b)\", \"y = INT_SUB(a, b)\"]\nwhere = [\"a ~ b\"]\nreplace = [\"call f(x)\"]",
+            "is not a check",
+        ),
+        (
+            "ops = [\"STORE(OFFSET(p:8, 0):8, v)\"]\nreplace = [\"call f(p)\"]",
+            "OFFSET is as wide as its pointer",
+        ),
+        ("ops = \"STORE(p, v)\"\nreplace = [\"call f(p)\"]", "is an array of strings"),
+        ("replace = [\"call f(p)\"]", "missing key `ops`"),
+    ];
+    for (body, what) in cases {
+        let message = pattern_refusal(body);
+        assert!(message.contains(what), "{body}: {message}");
+    }
+    let offset = refusal("INT_AND(OFFSET(x, 8), 0xff)", "x");
+    assert!(offset.contains("unknown opcode OFFSET"), "{offset}");
+}
+
+#[test]
+fn a_refused_pattern_is_reported_on_the_line_of_its_key() {
+    let source = format!(
+        "{}{}",
+        table("fine", "ops = [\"STORE(p, v)\"]\nreplace = [\"call f(p)\"]"),
+        table("bad", "ops = [\"STORE(p, v)\"]\nreplace = [\"call f(q)\"]"),
+    );
+    let errors = parse_rules(&source).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].rule.as_deref(), Some("bad"));
+    assert_eq!(errors[0].line, 11);
+    assert!(errors[0].message.starts_with("replace: "), "{}", errors[0].message);
+}
+
+#[test]
+fn the_shipped_list_pack_is_accepted_in_both_spellings() {
+    let rule = super::packs::RuleListIdioms::new("analysis");
+    let codes = crate::action::Rule::get_op_list(&rule);
+    assert_eq!(codes, [unlace_num::opcodes::OpCode::CPUI_STORE]);
+}

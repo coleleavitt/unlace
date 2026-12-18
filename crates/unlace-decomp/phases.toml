@@ -2293,6 +2293,28 @@ live_field = "copy_run"
 live_true = "on"
 live_false = "off"
 
+[[settable]]
+option = "listidioms"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "ida-gap-listidioms"
+summary = "Print the inline doubly-linked list operations as the calls the source wrote. Windows `LIST_ENTRY` (wdm.h) and Linux `list_head` (include/linux/list.h) are header inlines, so a list insert printed as four stores through two pointers and a removal as two loads and two stores. When on, the shipped pattern pack `rewritefile/packs/listidioms.toml` (a `[[pattern]]` rule file, docs/cli.md `--rules FILE`) runs in the `analysis` group of oppool1: it finds the stores and loads joined by their data flow -- a list head pointing at itself, an entry's neighbours linked past it, an entry linked between a head and its first or last neighbour, with the backward link one pointer after the forward one at 8 or 4 bytes -- and replaces them with `InitializeListHead(h)`, `RemoveEntryList(e)`, `InsertHeadList(h, e)` and `InsertTailList(h, e)` on a Windows target (a Windows compiler spec or user-mode PE), and `INIT_LIST_HEAD(h)`, `__list_del_entry(e)`, `list_add(e, h)` and `list_add_tail(e, h)` elsewhere. The ops may span up to three blocks when the blocks between them only branch to a path that ends the function (the integrity checks of `RtlpCheckListEntry` and CONFIG_DEBUG_LIST). A match is rewritten only when no other op between its first and last op stores, calls or loads after its first store; a load the rest of the function still reads is kept. Off by default: the synthetic oracle corpus has no doubly-linked lists, so the gate cannot show a gain."
+use_when = "Turn on for Windows drivers and kernel code, Linux kernel modules and other code built on intrusive doubly-linked lists, to read list maintenance as calls. Leave off to see the link stores."
+example = "option listidioms on"
+source_decompiler = "ida"
+inspiration = "Hex-Rays' microcode pattern engine (hexx64 sub_4B5380 -> sub_4A9D50, \"pattern '%s' has been applied\") recognizes RtlpCheckListEntry and LIST_ENTRY idioms with named multi-instruction patterns (.research/ida-internals/hexrays-pipeline.md, gap 8)"
+change_kind = "presentation-default"
+tier = "transform"
+symptoms = "a list insert prints as four stores through two pointers|*(long *)(e + 8) = *(long *)(h + 8); **(long **)(h + 8) = e; for InsertTailList|a removal prints as p->next = n; n->prev = p for list_del|h->Flink = h; h->Blink = h for InitializeListHead"
+live_field = "list_idioms"
+live_true = "on"
+live_false = "off"
+
 
 [[settable]]
 option = "vecpairstore"

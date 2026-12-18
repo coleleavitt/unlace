@@ -32,6 +32,9 @@
 //! matched op's output. Each refused rule is reported with its name and line.
 //! [`register_rules`] adds the rules to an architecture.
 
+mod dag;
+mod dagrule;
+pub mod packs;
 mod pattern;
 mod rule;
 mod sizes;
@@ -78,6 +81,16 @@ impl std::error::Error for RewriteError {}
 /// refused rule, in file order, or the one error that stops the file from
 /// being read as rules at all.
 pub fn parse_rules(source: &str) -> Result<Vec<RewriteRule>, Vec<RewriteError>> {
+    // A rule is addressed by its name, so none takes a built-in rule's.
+    parse_tables(source, &rule_groups(), rule_names())
+}
+
+/// [`parse_rules`] against the given groups, with `names` taken.
+fn parse_tables(
+    source: &str,
+    groups: &[(&'static str, String)],
+    mut names: BTreeSet<String>,
+) -> Result<Vec<RewriteRule>, Vec<RewriteError>> {
     let line_of = |span: &Range<usize>| 1 + source[..span.start].matches('\n').count();
     let fail = |span: &Range<usize>, message: String| RewriteError {
         line: line_of(span),
@@ -91,25 +104,36 @@ pub fn parse_rules(source: &str) -> Result<Vec<RewriteRule>, Vec<RewriteError>> 
     let mut tables = Vec::new();
     for (key, value) in document.get_ref() {
         match (key.get_ref().as_ref(), value.get_ref()) {
-            ("rule", DeValue::Array(rules)) => tables.extend(rules.iter()),
-            ("rule", _) => {
-                let message = "`rule` is an array of tables: write `[[rule]]`".to_string();
+            ("rule", DeValue::Array(rules)) => tables.extend(rules.iter().map(|t| (false, t))),
+            ("pattern", DeValue::Array(patterns)) => {
+                tables.extend(patterns.iter().map(|t| (true, t)))
+            }
+            (kind @ ("rule" | "pattern"), _) => {
+                let message = format!("`{kind}` is an array of tables: write `[[{kind}]]`");
                 return Err(vec![fail(&key.span(), message)]);
             }
             (other, _) => {
-                let message = format!("unknown key `{other}`: a rule file holds `[[rule]]` tables");
+                let message = format!(
+                    "unknown key `{other}`: a rule file holds `[[rule]]` and `[[pattern]]` tables"
+                );
                 return Err(vec![fail(&key.span(), message)]);
             }
         }
     }
-    let groups = rule_groups();
-    // A rule is addressed by its name, so none takes a built-in rule's.
-    let mut names = rule_names();
+    // The tables come back in file order, whichever kind each is.
+    tables.sort_by_key(|(_, table)| table.span().start);
     let mut rules = Vec::new();
     let mut errors = Vec::new();
-    for table in tables {
-        match rule_of(table, &groups, &mut names) {
-            Ok((name, group, program)) => rules.push(RewriteRule::new(name, group, program)),
+    for (is_pattern, table) in tables {
+        let checked = if is_pattern {
+            pattern_of(table, groups, &mut names)
+                .map(|(name, group, program)| RewriteRule::pattern(name, group, program))
+        } else {
+            rule_of(table, groups, &mut names)
+                .map(|(name, group, program)| RewriteRule::new(name, group, program))
+        };
+        match checked {
+            Ok(rule) => rules.push(rule),
             Err(refusal) => errors.push(RewriteError {
                 line: line_of(&refusal.span),
                 rule: refusal.rule,
@@ -133,19 +157,24 @@ struct Refusal {
 
 type Checked = (String, String, sizes::Program);
 
-/// Check one `[[rule]]` table.
-fn rule_of(
-    table: &Spanned<DeValue<'_>>,
+type Fields<'a, 'i> = &'a toml::de::DeTable<'i>;
+
+/// The table's fields, its checked name and group, after checking that it
+/// has only the `known` keys.
+fn header<'a, 'i>(
+    table: &'a Spanned<DeValue<'i>>,
+    kind: &str,
+    known: &[&str],
     groups: &[(&'static str, String)],
     names: &mut BTreeSet<String>,
-) -> Result<Checked, Refusal> {
+) -> Result<(Fields<'a, 'i>, String, String), Refusal> {
     let refuse = |span: Range<usize>, rule: Option<&str>, message: String| Refusal {
         span,
         rule: rule.map(str::to_string),
         message,
     };
     let DeValue::Table(fields) = table.get_ref() else {
-        let message = "a rule is a table: write `[[rule]]`".to_string();
+        let message = format!("a {kind} is a table: write `[[{kind}]]`");
         return Err(refuse(table.span(), None, message));
     };
     let text = |key: &str| match fields.get(key) {
@@ -162,7 +191,7 @@ fn rule_of(
     let refuse = |span: Range<usize>, message: String| refuse(span, Some(name), message);
     let named = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
     if name.is_empty() || !name.chars().all(named) {
-        let message = "a rule name is lower-case letters, digits and `_`".to_string();
+        let message = format!("a {kind} name is lower-case letters, digits and `_`");
         return Err(refuse(name_span, message));
     }
     if !names.insert(name.to_string()) {
@@ -170,17 +199,18 @@ fn rule_of(
         return Err(refuse(name_span, message));
     }
     for (key, _) in fields {
-        let known = ["name", "group", "match", "replace"];
         if !known.contains(&key.get_ref().as_ref()) {
+            let keys: Vec<String> = known.iter().map(|k| format!("`{k}`")).collect();
+            let (last, rest) = keys.split_last().expect("a table kind has keys");
             let message = format!(
-                "unknown key `{}`: a rule has `name`, `group`, `match` and `replace`",
-                key.get_ref()
+                "unknown key `{}`: a {kind} has {} and {last}",
+                key.get_ref(),
+                rest.join(", ")
             );
             return Err(refuse(key.span(), message));
         }
     }
-    let field = |key: &str| text(key).map_err(|(span, message)| refuse(span, message));
-    let (group, group_span) = field("group")?;
+    let (group, group_span) = text("group").map_err(|(span, message)| refuse(span, message))?;
     if !groups.iter().any(|(_, known)| known == group) {
         let known: Vec<&str> = groups.iter().map(|(_, group)| group.as_str()).collect();
         let message = format!(
@@ -189,6 +219,98 @@ fn rule_of(
         );
         return Err(refuse(group_span, message));
     }
+    Ok((fields, name.to_string(), group.to_string()))
+}
+
+/// Check one `[[pattern]]` table.
+fn pattern_of(
+    table: &Spanned<DeValue<'_>>,
+    groups: &[(&'static str, String)],
+    names: &mut BTreeSet<String>,
+) -> Result<(String, String, dag::DagProgram), Refusal> {
+    let known = ["name", "group", "ops", "where", "blocks", "replace"];
+    let (fields, name, group) = header(table, "pattern", &known, groups, names)?;
+    let refuse = |span: Range<usize>, message: String| Refusal {
+        span,
+        rule: Some(name.clone()),
+        message,
+    };
+    let strings = |key: &str, required: bool| -> Result<(Vec<&str>, Range<usize>), Refusal> {
+        let Some(value) = fields.get(key) else {
+            if required {
+                return Err(refuse(table.span(), format!("missing key `{key}`")));
+            }
+            return Ok((Vec::new(), table.span()));
+        };
+        let DeValue::Array(items) = value.get_ref() else {
+            let message = format!("`{key}` is an array of strings");
+            return Err(refuse(value.span(), message));
+        };
+        let mut out = Vec::new();
+        for item in items.iter() {
+            match item.get_ref() {
+                DeValue::String(text) => out.push(text.as_ref()),
+                other => {
+                    let message = format!("`{key}` holds strings, not {}", other.type_str());
+                    return Err(refuse(item.span(), message));
+                }
+            }
+        }
+        Ok((out, value.span()))
+    };
+    let (ops, ops_span) = strings("ops", true)?;
+    let (checks, where_span) = strings("where", false)?;
+    let (replace, replace_span) = strings("replace", true)?;
+    let (blocks, blocks_span) = match fields.get("blocks") {
+        None => (1, table.span()),
+        Some(value) => match value.get_ref() {
+            DeValue::Integer(n) => {
+                let digits = n.as_str().replace('_', "");
+                let parsed = i64::from_str_radix(&digits, n.radix()).unwrap_or(0);
+                (parsed, value.span())
+            }
+            other => {
+                let message = format!("`blocks` is an integer, not {}", other.type_str());
+                return Err(refuse(value.span(), message));
+            }
+        },
+    };
+    let program = dag::compile(&ops, &checks, blocks, &replace).map_err(|problem| {
+        let span = match problem.key {
+            "ops" => ops_span.clone(),
+            "where" => where_span.clone(),
+            "blocks" => blocks_span.clone(),
+            _ => replace_span.clone(),
+        };
+        refuse(span, format!("{}: {}", problem.key, problem.message))
+    })?;
+    Ok((name, group, program))
+}
+
+/// Check one `[[rule]]` table.
+fn rule_of(
+    table: &Spanned<DeValue<'_>>,
+    groups: &[(&'static str, String)],
+    names: &mut BTreeSet<String>,
+) -> Result<Checked, Refusal> {
+    let known = ["name", "group", "match", "replace"];
+    let (fields, name, group) = header(table, "rule", &known, groups, names)?;
+    let name = name.as_str();
+    let refuse = |span: Range<usize>, message: String| Refusal {
+        span,
+        rule: Some(name.to_string()),
+        message,
+    };
+    let field = |key: &str| match fields.get(key) {
+        Some(value) => match value.get_ref() {
+            DeValue::String(text) => Ok((text.as_ref(), value.span())),
+            other => Err(refuse(
+                value.span(),
+                format!("`{key}` is a string, not {}", other.type_str()),
+            )),
+        },
+        None => Err(refuse(table.span(), format!("missing key `{key}`"))),
+    };
     let (pattern, pattern_span) = field("match")?;
     let (replacement, replacement_span) = field("replace")?;
     let parsed = |key: &str, text: &str, span: &Range<usize>| {
@@ -208,7 +330,7 @@ fn rule_of(
             Side::Match => refuse(pattern_span.clone(), format!("match: {message}")),
             Side::Replace => refuse(replacement_span.clone(), format!("replace: {message}")),
         })?;
-    Ok((name.to_string(), group.to_string(), program))
+    Ok((name.to_string(), group, program))
 }
 
 /// Read and check the rule file at `path`. The error is one line per
@@ -246,7 +368,8 @@ pub fn register_rules(arch: &mut Architecture, rules: Vec<RewriteRule>) -> Unlac
             taken.name()
         )));
     }
-    for rule in rules {
+    for mut rule in rules {
+        rule.bind_helpers(&mut arch.userops);
         let state = RuleState::new(rule.group(), 0, rule.name());
         let group = rule.group().to_string();
         arch.add_rule(&group, state, Box::new(rule))?;

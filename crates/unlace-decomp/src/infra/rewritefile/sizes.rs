@@ -124,6 +124,8 @@ const LOOSE_CONSTANT_SIZE: i32 = 4;
 
 const SUBPIECE_OFFSET: &str = "the second input of SUBPIECE is a constant, the byte it starts at";
 
+const OFFSET_IN_RULE: &str = "OFFSET is written only in a [[pattern]]";
+
 /// One node of the pattern: what the Varnode there must be.
 pub(super) struct MatchNode {
     /// The node's number: where its Varnode and its [`Size`] are kept.
@@ -528,6 +530,7 @@ impl Checker {
                     mask: *mask,
                 }
             }
+            Kind::Offset(..) => return Err(self.problem(node, OFFSET_IN_RULE.to_string())),
             Kind::Op(code, inputs) => {
                 let shape = self.op(node, *code, inputs.len())?;
                 let inputs = inputs
@@ -586,6 +589,7 @@ impl Checker {
                     ),
                 ));
             }
+            Kind::Offset(..) => return Err(self.problem(node, OFFSET_IN_RULE.to_string())),
             Kind::Op(code, inputs) => {
                 let shape = self.op(node, *code, inputs.len())?;
                 let inputs = inputs

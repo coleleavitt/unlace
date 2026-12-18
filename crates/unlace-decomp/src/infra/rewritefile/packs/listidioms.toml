@@ -1,0 +1,100 @@
+# The inline doubly-linked list operations of Windows (`LIST_ENTRY`, wdm.h) and
+# Linux (`list_head`, include/linux/list.h), option `listidioms`. Both put the
+# forward link first and the backward link one pointer after it. The calls are
+# spelled the Windows way here; `packs.rs` respells them for other targets.
+#
+# `blocks = 3` lets the ops sit on both sides of the integrity checks of a
+# checked build (`RtlpCheckListEntry`, CONFIG_DEBUG_LIST), whose failing side
+# ends the function (`__fastfail`, `BUG`).
+
+[[pattern]]
+name = "listinit64"
+group = "analysis"
+ops = ["STORE(OFFSET(h:8, 0), h)", "STORE(OFFSET(h, 8), h)"]
+replace = ["call InitializeListHead(h)"]
+
+[[pattern]]
+name = "listremove64"
+group = "analysis"
+ops = [
+    "f = LOAD(OFFSET(e:8, 0))",
+    "b = LOAD(OFFSET(e, 8))",
+    "STORE(OFFSET(b, 0), f)",
+    "STORE(OFFSET(f, 8), b)",
+]
+blocks = 3
+replace = ["call RemoveEntryList(e)"]
+
+[[pattern]]
+name = "listinserthead64"
+group = "analysis"
+ops = [
+    "f = LOAD(OFFSET(h:8, 0))",
+    "STORE(OFFSET(e:8, 0), f)",
+    "STORE(OFFSET(e, 8), h)",
+    "STORE(OFFSET(f, 8), e)",
+    "STORE(OFFSET(h, 0), e)",
+]
+where = ["distinct(h, e)"]
+blocks = 3
+replace = ["call InsertHeadList(h, e)"]
+
+[[pattern]]
+name = "listinserttail64"
+group = "analysis"
+ops = [
+    "b = LOAD(OFFSET(h:8, 8))",
+    "STORE(OFFSET(e:8, 0), h)",
+    "STORE(OFFSET(e, 8), b)",
+    "STORE(OFFSET(b, 0), e)",
+    "STORE(OFFSET(h, 8), e)",
+]
+where = ["distinct(h, e)"]
+blocks = 3
+replace = ["call InsertTailList(h, e)"]
+
+[[pattern]]
+name = "listinit32"
+group = "analysis"
+ops = ["STORE(OFFSET(h:4, 0), h)", "STORE(OFFSET(h, 4), h)"]
+replace = ["call InitializeListHead(h)"]
+
+[[pattern]]
+name = "listremove32"
+group = "analysis"
+ops = [
+    "f = LOAD(OFFSET(e:4, 0))",
+    "b = LOAD(OFFSET(e, 4))",
+    "STORE(OFFSET(b, 0), f)",
+    "STORE(OFFSET(f, 4), b)",
+]
+blocks = 3
+replace = ["call RemoveEntryList(e)"]
+
+[[pattern]]
+name = "listinserthead32"
+group = "analysis"
+ops = [
+    "f = LOAD(OFFSET(h:4, 0))",
+    "STORE(OFFSET(e:4, 0), f)",
+    "STORE(OFFSET(e, 4), h)",
+    "STORE(OFFSET(f, 4), e)",
+    "STORE(OFFSET(h, 0), e)",
+]
+where = ["distinct(h, e)"]
+blocks = 3
+replace = ["call InsertHeadList(h, e)"]
+
+[[pattern]]
+name = "listinserttail32"
+group = "analysis"
+ops = [
+    "b = LOAD(OFFSET(h:4, 4))",
+    "STORE(OFFSET(e:4, 0), h)",
+    "STORE(OFFSET(e, 4), b)",
+    "STORE(OFFSET(b, 0), e)",
+    "STORE(OFFSET(h, 4), e)",
+]
+where = ["distinct(h, e)"]
+blocks = 3
+replace = ["call InsertTailList(h, e)"]

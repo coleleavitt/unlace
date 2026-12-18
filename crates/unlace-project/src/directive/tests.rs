@@ -102,6 +102,14 @@ fn verbatim_kinds_keep_the_directive_and_a_target() {
             directive: "readonly 0x404028+8".into()
         }
     );
+    assert_eq!(
+        parse("stack main::-0x18 int count").unwrap(),
+        Change::Assertion {
+            kind: "stack".into(),
+            target: "main::-0x18".into(),
+            directive: "stack main::-0x18 int count".into()
+        }
+    );
 }
 
 #[test]

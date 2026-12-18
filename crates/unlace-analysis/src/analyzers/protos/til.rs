@@ -914,10 +914,23 @@ fn is_ident(s: &str) -> bool {
 }
 
 /// A type name spelled as a C identifier: IDA's anonymous-type names
-/// (`$<hash>`, `Outer::$<hash>`) become `_<hash>` and `Outer___<hash>`, the
-/// same way at the definition and at every reference.
+/// (`$<hash>`, `Outer::$<hash>`) become `_<hash>` and `Outer___<hash>`, and a
+/// qualified or template name (`std::__1::vector<wchar_t>::const_iterator`)
+/// loses its spaces and has every other character an identifier cannot hold
+/// made `_`, the same way at the definition and at every reference, and the
+/// way the console's IDA-dialect reader folds the name in a declaration.
 fn c_name(name: &str) -> Option<String> {
-    let s = name.replace("::", "__").replace('$', "_");
+    let s: String = name
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     let s = if s.starts_with(|c: char| c.is_ascii_digit()) {
         format!("_{s}")
     } else {
@@ -1197,7 +1210,7 @@ impl<'t> Renderer<'t> {
                 let idx = self.resolve(r)?;
                 self.layout_of(idx, depth + 1)
             }
-            Kind::Struct(udt) => self.struct_layout(udt, depth + 1).map(|(s, a, _)| (s, a)),
+            Kind::Struct(udt) => self.struct_layout(udt, depth + 1).map(|(s, a, ..)| (s, a)),
             Kind::Union(udt) => self.union_layout(udt, depth + 1),
             _ => None,
         }
@@ -1217,8 +1230,14 @@ impl<'t> Renderer<'t> {
         result
     }
 
-    /// Size, alignment and per-member offsets (`None` for a bit-field run).
-    fn struct_layout(&mut self, udt: &Udt, depth: usize) -> Option<(u64, u64, Vec<Option<u64>>)> {
+    /// Size, alignment, per-member offsets (`None` for a bit-field) and the
+    /// offset and byte width of each bit-field run's storage unit.
+    #[allow(clippy::type_complexity)]
+    fn struct_layout(
+        &mut self,
+        udt: &Udt,
+        depth: usize,
+    ) -> Option<(u64, u64, Vec<Option<u64>>, Vec<(u64, u8)>)> {
         if udt.fixed {
             return None;
         }
@@ -1226,6 +1245,7 @@ impl<'t> Renderer<'t> {
         let mut offset = 0u64;
         let mut max_align = 1u64;
         let mut offsets = Vec::with_capacity(udt.members.len());
+        let mut runs = Vec::new();
         let mut i = 0;
         while i < udt.members.len() {
             let m = &udt.members[i];
@@ -1248,6 +1268,7 @@ impl<'t> Renderer<'t> {
                     i += 1;
                 }
                 let a = if udt.unaligned { 1 } else { unit.min(pack) };
+                runs.push((align_up(offset, a), nbytes));
                 offset = align_up(offset, a) + unit;
                 max_align = max_align.max(a);
                 continue;
@@ -1269,7 +1290,7 @@ impl<'t> Renderer<'t> {
         } else {
             max_align.max(udt.align.unwrap_or(1))
         };
-        Some((align_up(offset, align), align, offsets))
+        Some((align_up(offset, align), align, offsets, runs))
     }
 
     fn union_layout(&mut self, udt: &Udt, depth: usize) -> Option<(u64, u64)> {
@@ -1291,18 +1312,23 @@ impl<'t> Renderer<'t> {
     }
 
     /// The `S`/`U` entry of a record and its member lines, or `None` when it
-    /// cannot be laid out.
+    /// cannot be laid out. A struct's bit-field run is one unsigned member of
+    /// its storage unit, `bits<offset>`: its fields' names and widths have no
+    /// member spelling here, and the record stays whole at its layout.
     fn record_lines(&mut self, name: &str, udt: &Udt, union: bool) -> Option<Vec<String>> {
-        let (size, align, offsets) = if union {
+        let (size, align, offsets, runs) = if union {
             let (s, a) = self.union_layout(udt, 0)?;
-            (s, a, vec![Some(0); udt.members.len()])
+            (s, a, vec![Some(0); udt.members.len()], Vec::new())
         } else {
             self.struct_layout(udt, 0)?
         };
-        let mut lines = vec![format!(
-            "{} {name} * {size} {align}",
-            if union { "U" } else { "S" }
-        )];
+        let mut members: Vec<(u64, String)> = runs
+            .into_iter()
+            .filter_map(|(off, nbytes)| {
+                let unit = Self::int_name(u64::from(nbytes), Some(false))?;
+                Some((off, format!(" {off} bits{off}\t{unit}")))
+            })
+            .collect();
         for (i, (m, off)) in udt.members.iter().zip(offsets).enumerate() {
             let Some(off) = off else { continue };
             let member = m
@@ -1315,9 +1341,15 @@ impl<'t> Renderer<'t> {
             };
             let line = format!(" {off} {member}\t{text}");
             if line.len() <= MAX_LINE {
-                lines.push(line);
+                members.push((off, line));
             }
         }
+        members.sort_by_key(|(off, _)| *off);
+        let mut lines = vec![format!(
+            "{} {name} * {size} {align}",
+            if union { "U" } else { "S" }
+        )];
+        lines.extend(members.into_iter().map(|(_, line)| line));
         Some(lines)
     }
 }
@@ -1374,8 +1406,21 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
                     seen.insert(name);
                 }
             }
-            Kind::Func(_) => {
-                seen.insert(name);
+            // A function type (`WABOPEN`), named through a pointer to it. A 32-bit
+            // convention has no spelling in the abstract declarator, so such a
+            // type is left out rather than read under the wrong one.
+            Kind::Func(f) => {
+                let text = cc_keyword(f.cc, r.ptr_size)
+                    .is_none()
+                    .then(|| r.declare(ty, "", &name, "type", 0))
+                    .flatten();
+                if let Some(text) = text {
+                    let line = format!("T {name} *\t{text}");
+                    if line.len() <= MAX_LINE {
+                        lines.push(line);
+                        seen.insert(name);
+                    }
+                }
             }
             // A forward declaration (`struct sqlite3;`, a reference to itself or to
             // no name): a record of unknown members, which a pointer to it still names.
@@ -1385,7 +1430,16 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
                 } else {
                     "struct"
                 };
-                if rf.kind != Some(RefKind::Enum) {
+                // An enum of unstated values is its integer.
+                if rf.kind == Some(RefKind::Enum) {
+                    let size = match til.header.size_enum {
+                        0 => 4,
+                        n => n,
+                    };
+                    if let Some(int) = Renderer::int_name(u64::from(size), Some(true)) {
+                        lines.push(format!("T {name} *\t{int}"));
+                    }
+                } else {
                     lines.push(format!("T {name} *\t{tag} {name}"));
                 }
                 seen.insert(name);

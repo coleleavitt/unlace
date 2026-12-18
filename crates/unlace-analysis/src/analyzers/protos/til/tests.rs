@@ -165,7 +165,14 @@ fn entries_render_as_library_lines() {
     ] {
         assert!(lines.contains(&want), "missing {want:?} in\n{text}");
     }
-    assert!(!text.contains(" a\t"), "a bit-field is a hole:\n{text}");
+    assert!(
+        !text.contains(" a\t"),
+        "a bit-field has no member of its own:\n{text}"
+    );
+    assert!(
+        lines.contains(&" 0 bits0\tunsigned int"),
+        "a bit-field run is one member of its unit:\n{text}"
+    );
 }
 
 #[test]
@@ -214,7 +221,21 @@ fn anonymous_type_names_become_identifiers() {
     );
     assert_eq!(super::c_name("pt"), Some("pt".to_string()));
     assert_eq!(super::c_name("int"), None);
-    assert_eq!(super::c_name("std::vector<int>"), None);
+}
+
+/// A template name is spelled as the console's IDA-dialect reader folds it in a
+/// declaration (`std::__1::vector<wchar_t>::const_iterator`), so a prototype
+/// naming one finds the library's type.
+#[test]
+fn template_names_fold_like_a_declaration() {
+    assert_eq!(
+        super::c_name("std::__1::vector<wchar_t>::const_iterator"),
+        Some("std____1__vector_wchar_t___const_iterator".to_string())
+    );
+    assert_eq!(
+        super::c_name("std::pair<unsigned long, const wchar_t *>"),
+        Some("std__pair_unsignedlong_constwchar_t__".to_string())
+    );
 }
 
 /// `x::y` and `x__y` spell one C name; when the first cannot be laid out the
@@ -238,12 +259,36 @@ fn an_unrenderable_entry_does_not_take_its_c_name() {
     assert!(text.lines().any(|l| l.starts_with("S x__y *")), "{text}");
 }
 
+/// A function type renders as one (`WABOPEN`, which `WABOPEN *` names); under
+/// a 32-bit `__stdcall` it is left out, its convention unspellable there.
+#[test]
+fn a_function_type_renders_as_one() {
+    let with_fn = |cm: u8, cc: u8| {
+        let mut types = types();
+        let mut add = symbols(cc).remove(0);
+        let end = add.iter().position(|b| *b == 0).unwrap();
+        add.splice(4..end, b"add_fn".iter().copied());
+        types.push(add);
+        library(cm, false, &[], &types)
+    };
+    let text = to_typelib(&with_fn(0x31, 0x30), "windows x86_64", 8).unwrap();
+    assert!(
+        text.contains("T add_fn *\tint (struct pt *p, int n)"),
+        "{text}"
+    );
+    let text = to_typelib(&with_fn(0x53, 0x50), "windows x86", 4).unwrap();
+    assert!(!text.contains("add_fn"), "{text}");
+}
+
 #[test]
 fn a_forward_declaration_and_wchar_t_render() {
     let mut forward = vec![0x0d, 0x01];
     forward.extend(dt(7));
     forward.extend_from_slice(b"sqlite3");
     let unnamed = vec![0x0d, 0x01, 0x01];
+    let mut relation = vec![0x2d, 0x01];
+    relation.extend(dt(5));
+    relation.extend_from_slice(b"_ENUM");
     let mut uchar = vec![0x3d];
     uchar.extend(dt(7));
     uchar.extend_from_slice(b"wchar_t");
@@ -259,9 +304,11 @@ fn a_forward_declaration_and_wchar_t_render() {
             entry("UChar", 2, &uchar, &[]),
             entry("UBiDi", 3, &unnamed, &[]),
             entry("CUChar", 4, &const_uchar, &[]),
+            entry("_ENUM", 4, &relation, &[]),
         ],
     );
     let text = to_typelib(&bytes, "windows x86_64", 8).unwrap();
+    assert!(text.contains("T _ENUM *\tint"), "{text}");
     assert!(text.contains("T sqlite3 *\tstruct sqlite3"), "{text}");
     assert!(text.contains("T UChar *\twchar_t"), "{text}");
     assert!(text.contains("T CUChar *\tconst wchar_t"), "{text}");

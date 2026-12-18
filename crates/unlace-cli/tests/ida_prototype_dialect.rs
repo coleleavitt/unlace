@@ -42,6 +42,32 @@ fn c_library_type_names_come_from_the_type_library() {
     assert!(out.contains("authenticate(size_t n,__pid_t p)"), "{out}");
 }
 
+/// An Objective-C method as IDA's macOS libraries spell it (`-[Class sel:]`, `SEL`, the
+/// runtime's `NSInteger`-style names) on an arm64 Mach-O read without an IDA type library,
+/// with enums of IDA's `unsigned__int8` base and of a signed base whose negative value IDA
+/// writes as its unsigned bits.
+#[test]
+fn objc_methods_and_enum_bases_are_read_on_a_macho() {
+    let (stdout, stderr, code) = run_unlace(&[
+        "decompile",
+        &fixture("macho_objc_arm64"),
+        "0x1000005f0",
+        "--assert",
+        "typedef enum Mode : unsigned__int8 {ModeA = 0x0,ModeB = 0xFF};",
+        "--assert",
+        "typedef enum ErrCode : __int32 {ErrBad = 0xFFFFEB88,ErrOk = 0x0};",
+        "--assert",
+        "prototype 0x1000005f0 ErrCode __cdecl -[Greeter greet:](Greeter *self, SEL, Mode n)",
+        "--assert-strict",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(!stderr.contains("rejected"), "{stderr}");
+    assert!(
+        stdout.contains("ErrCode -[Greeter greet:](Greeter *self,SEL a1,Mode n)"),
+        "{stdout}"
+    );
+}
+
 #[test]
 fn usercall_locations_place_the_parameters() {
     let out =

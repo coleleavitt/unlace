@@ -34,6 +34,7 @@ pub mod swiftconcurrency;
 pub mod swifthelpers;
 pub mod swiftobjcthunk;
 pub mod swiftoutlined;
+pub mod swiftreflect;
 pub mod swiftruntime;
 pub mod swifttypes;
 pub mod swiftwitness;
@@ -82,47 +83,13 @@ impl AnalysisPass for SwiftMetadataPass {
         {
             return out;
         }
-        let mut fixups = crate::loader::format::macho::resolve_chained_fixups(ctx.file, ctx.bytes);
-        if ctx.file.format() == object::BinaryFormat::Elf {
-            fixups = crate::loader::format::macho::ChainedFixups::from_rebases(
-                elf_relative_relocs(ctx.file),
-            );
-        }
-        let resolved = crate::loader::format::resolve_imports(ctx.file, ctx.bytes);
+        let ImageParts {
+            fixups,
+            imports,
+            bind_slots,
+            resolved,
+        } = image_parts(ctx.file, ctx.bytes);
         let import_calls = import_call_targets(ctx.file, ctx.bytes, &resolved);
-        let mut imports: HashMap<u64, String> = resolved
-            .into_iter()
-            .filter_map(|s| String::from_utf8(s.name).ok().map(|n| (s.addr, n)))
-            .collect();
-        if ctx.file.format() == object::BinaryFormat::MachO {
-            for (slot, name) in
-                crate::loader::macho_stubs::resolve_macho_data_import_slots(ctx.file, ctx.bytes)
-            {
-                if let Ok(name) = String::from_utf8(name) {
-                    imports.entry(slot).or_insert(name);
-                }
-            }
-        }
-        // A chained-fixup Mach-O binds other images' descriptors into `__const`
-        // slots the indirect-symbol table does not list; an ELF binds them
-        // through GOT slots whose dynamic relocations name the symbol.
-        for (slot, name) in fixups.named_binds() {
-            imports.entry(slot).or_insert_with(|| name.to_string());
-        }
-        let mut bind_slots: std::collections::HashSet<u64> =
-            fixups.named_binds().map(|(slot, _)| slot).collect();
-        for (addr, reloc) in ctx.file.dynamic_relocations().into_iter().flatten() {
-            if let object::RelocationTarget::Symbol(idx) = reloc.target() {
-                let sym = ctx
-                    .file
-                    .dynamic_symbol_table()
-                    .and_then(|t| t.symbol_by_index(idx).ok());
-                if let Some(name) = sym.and_then(|s| s.name().ok()) {
-                    imports.entry(addr).or_insert_with(|| name.to_string());
-                    bind_slots.insert(addr);
-                }
-            }
-        }
         let img = MachoImage::with_fixups(ctx.file, fixups.clone());
         let reader = Reader {
             img: &img,
@@ -240,12 +207,25 @@ impl AnalysisPass for SwiftMetadataPass {
                         .0,
                     regs.as_ref(),
                 ) {
-                    let symbols: Vec<(u64, String)> = ctx
+                    let mut symbols: Vec<(u64, String)> = ctx
                         .file
                         .symbols()
                         .filter(|s| s.kind() == object::SymbolKind::Text && s.is_definition())
                         .filter_map(|s| Some((s.address(), s.name().ok()?.to_string())))
                         .collect();
+                    // A stripped Mach-O keeps the names it exports in its
+                    // export trie only.
+                    let known: std::collections::HashSet<u64> =
+                        symbols.iter().map(|(a, _)| *a).collect();
+                    symbols.extend(
+                        resolved
+                            .iter()
+                            .filter(|s| s.kind == crate::loader::format::ImportSymKind::Export)
+                            .filter(|s| !known.contains(&s.addr) && namer.is_code(s.addr))
+                            .filter_map(|s| {
+                                Some((s.addr, String::from_utf8(s.name.clone()).ok()?))
+                            }),
+                    );
                     let callers = if ctx
                         .arch
                         .unlace_options
@@ -293,6 +273,62 @@ impl AnalysisPass for SwiftMetadataPass {
             .names
             .retain(|s| !named.contains(&s.addr));
         out
+    }
+}
+
+/// What reading the metadata needs from the image beside its bytes: the
+/// pointer fixups, every import by the slot it binds, and which slots are
+/// binds to another image.
+pub(crate) struct ImageParts {
+    pub fixups: crate::loader::format::macho::ChainedFixups,
+    pub imports: HashMap<u64, String>,
+    pub bind_slots: std::collections::HashSet<u64>,
+    pub resolved: Vec<crate::loader::format::ImportSym>,
+}
+
+pub(crate) fn image_parts(file: &object::File, bytes: &[u8]) -> ImageParts {
+    let mut fixups = crate::loader::format::macho::resolve_chained_fixups(file, bytes);
+    if file.format() == object::BinaryFormat::Elf {
+        fixups =
+            crate::loader::format::macho::ChainedFixups::from_rebases(elf_relative_relocs(file));
+    }
+    let resolved = crate::loader::format::resolve_imports(file, bytes);
+    let mut imports: HashMap<u64, String> = resolved
+        .iter()
+        .filter_map(|s| String::from_utf8(s.name.clone()).ok().map(|n| (s.addr, n)))
+        .collect();
+    if file.format() == object::BinaryFormat::MachO {
+        for (slot, name) in crate::loader::macho_stubs::resolve_macho_data_import_slots(file, bytes)
+        {
+            if let Ok(name) = String::from_utf8(name) {
+                imports.entry(slot).or_insert(name);
+            }
+        }
+    }
+    // A chained-fixup Mach-O binds other images' descriptors into `__const`
+    // slots the indirect-symbol table does not list; an ELF binds them
+    // through GOT slots whose dynamic relocations name the symbol.
+    for (slot, name) in fixups.named_binds() {
+        imports.entry(slot).or_insert_with(|| name.to_string());
+    }
+    let mut bind_slots: std::collections::HashSet<u64> =
+        fixups.named_binds().map(|(slot, _)| slot).collect();
+    for (addr, reloc) in file.dynamic_relocations().into_iter().flatten() {
+        if let object::RelocationTarget::Symbol(idx) = reloc.target() {
+            let sym = file
+                .dynamic_symbol_table()
+                .and_then(|t| t.symbol_by_index(idx).ok());
+            if let Some(name) = sym.and_then(|s| s.name().ok()) {
+                imports.entry(addr).or_insert_with(|| name.to_string());
+                bind_slots.insert(addr);
+            }
+        }
+    }
+    ImageParts {
+        fixups,
+        imports,
+        bind_slots,
+        resolved,
     }
 }
 

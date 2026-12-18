@@ -1004,4 +1004,4 @@ fn libraries(typelib: &TypeLib, choice: &Choice, addr_size: u8) -> Vec<&'static 
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

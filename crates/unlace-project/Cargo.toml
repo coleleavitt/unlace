@@ -12,10 +12,10 @@ doctest = false
 
 [dependencies]
 # The bundled feature compiles SQLite's amalgamation (C) with `cc`; no system library is needed.
-rusqlite = { version = "0.43", features = ["bundled"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-sha2 = "0.11"
+rusqlite = { workspace = true, features = ["bundled"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [lints]

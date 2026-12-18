@@ -28,7 +28,7 @@ brotli-decompressor.workspace = true
 memchr.workspace = true
 smallvec.workspace = true
 flirt-sig.workspace = true
-memmap2 = "0.9"
+memmap2.workspace = true
 regex.workspace = true
 
 [dev-dependencies]

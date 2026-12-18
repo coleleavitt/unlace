@@ -11,7 +11,7 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
-unlace = { path = "../unlace" }
+unlace.workspace = true
 unlace-analysis.workspace = true
 
 [[bin]]

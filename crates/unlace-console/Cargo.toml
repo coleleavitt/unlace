@@ -24,7 +24,7 @@ unlace-analysis.workspace = true
 # `object::File` to drive `Listing::build`.  Already in the workspace graph via
 # unlace-analysis, so this adds no new crate.
 object.workspace = true
-unicode-ident = "1"
+unicode-ident.workspace = true
 unlace-decomp-dylib = { workspace = true, optional = true }
 
 [features]

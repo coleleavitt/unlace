@@ -13,7 +13,7 @@ doctest = false
 [dependencies]
 flate2.workspace = true
 # Pure-Rust zstd (IDA 9.1+ compresses databases with it): no C build step.
-ruzstd = "0.9"
+ruzstd.workspace = true
 thiserror.workspace = true
 
 [lints]

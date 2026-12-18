@@ -22,8 +22,8 @@ unlace-sleigh.workspace = true
 unlace-testkit.workspace = true
 # Compare decompressed .sla element streams in the encoding tests.
 flate2.workspace = true
-sha2 = "0.11"
-tempfile = "3.27"
+sha2.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -19,7 +19,7 @@ unlace-num.workspace = true
 unlace-testkit.workspace = true
 unlace-stagefile.workspace = true
 unlace-slacomp.workspace = true
-toml = { version = "1.1", default-features = false, features = ["parse", "serde", "std"] }
+toml = { workspace = true, features = ["parse", "serde", "std"] }
 
 [lints]
 workspace = true

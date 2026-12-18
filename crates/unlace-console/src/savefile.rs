@@ -15,7 +15,7 @@ use unlace_decomp::architecture::Architecture;
 use unlace_decomp::overrides::{ELEM_FLOW, Override};
 use unlace_decomp::pcodeinject::ELEM_INJECTDEBUG;
 use unlace_decomp::unlace_savedb::{self, DbDecodeCtx, RestoredDb};
-use unlace_sleigh::globalcontext::{ContextDatabase, ELEM_CONTEXT_POINTS};
+use unlace_sleigh::globalcontext::ELEM_CONTEXT_POINTS;
 
 /// Marshaling element `<save_state>` (C++ `ELEM_SAVE_STATE`, architecture.cc).
 const ELEM_SAVE_STATE: ElementId = ElementId::new("save_state", 154);
@@ -70,7 +70,7 @@ pub(crate) fn restore_save_state(
         } else if sub == unlace_decomp::stringmanage::ELEM_STRINGMANAGE.get_id() {
             arch.string_manager.borrow_mut().base.decode(&mut decoder)?;
         } else if sub == unlace_decomp::options::ELEM_OPTIONSLIST.get_id() {
-            let mut options = std::mem::take(&mut arch.options);
+            let options = std::mem::take(&mut arch.options);
             let decoded = options.decode(&mut decoder, &mut *arch);
             arch.options = options;
             decoded?;

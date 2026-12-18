@@ -5270,7 +5270,7 @@ decomp_command!(
             dcp.clear_architecture();
             (dcp.spec_roots.clone(), dcp.next_load_options())
         };
-        let (mut prog, restored) = crate::engine::Bootstrap::new(&spec_roots)
+        let (prog, restored) = crate::engine::Bootstrap::new(&spec_roots)
             .options(&options)
             .xml_savefile(&root)
             .map_err(|e| IfaceError::execution(e.explain().to_string()))?;

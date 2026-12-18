@@ -96,10 +96,11 @@ pub fn catalog(file: &object::File, bytes: &[u8]) -> Option<Catalog> {
         object::BinaryFormat::Elf => &ELF_SECTIONS,
         _ => return None,
     };
-    if crate::objc::sections::sections_named(file, names.types)
-        .next()
-        .is_none()
-    {
+    if std::iter::once(names.types).chain(names.types2).all(|s| {
+        crate::objc::sections::sections_named(file, s)
+            .next()
+            .is_none()
+    }) {
         return None;
     }
     let ImageParts {

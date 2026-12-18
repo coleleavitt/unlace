@@ -4723,6 +4723,8 @@ tests `spphistack-{mips,aarch64,hexagon,or1k}.toml` pin both settings.
 **User variable directives.** `split`, `map` and `noprop` are in the `--assert` grammar and are stored in a project as verbatim rows, so a project written today keeps its meaning when the stages land. No stage applies them yet: each one is reported on its own row with the reason `parsed, but no engine stage applies it yet`, and the output of the run is unchanged. A directive is never dropped silently.
 
 
+**Declared stack locals.** A `stack <func>::<offset> <decl>` directive parks a named, typed local on the function the same way a DWARF local is parked (`ConsoleProgram::declare_stack_local`): each decompile seeds it into the local scope as a name- and type-locked symbol at that offset from the stack pointer at entry, after the hand-mapped symbols, and it is never shifted by the CFA calibration below. The console script lowers it to `map address [stack,<offset>,1] <decl>` with the function loaded. `unlace idb` states an IDA 9 frame's typed members this way.
+
 ## DWARF stack-local calibration (option `dwarf_cfa_calib`, default off)
 
 A `DW_OP_fbreg` local is parked at `call_frame_cfa + fbreg`. For a frame-pointer

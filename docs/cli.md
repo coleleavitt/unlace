@@ -614,6 +614,7 @@ One directive per `--assert`, keyed by intent rather than by phase:
 | `isolate [<func>::]<symbol>` | this local is its own variable: it is not merged with another |
 | `typedef <C declaration>` | intern a `struct`/`union`/`enum`/`typedef` so `type` can name it |
 | `data <addr> <C typedeclaration>` | a named, typed global at an address |
+| `stack <func>::<offset> <C typedeclaration>` | a named, typed local of `<func>` at this offset from the stack pointer at its entry (`stack main::-0x178 char *saved_ptr`; the offset is hex with `0x`, else decimal). Each decompile of the function seeds it as a name- and type-locked stack symbol, as a DWARF local is. Not stored in a project file yet |
 | `comment [<func>::]<addr> <text>` | a comment rendered into the C at that instruction |
 | `flow [<func>::]<addr> branch\|call\|callreturn\|return` | the flow out of this instruction is not what unlace decided |
 | `callee [<func>::]<callsite> <name\|address>` | the indirect call at this instruction goes to this function |
@@ -6342,6 +6343,13 @@ with another hash is refused unless `--force`.
   <func>::<call> <target>` (several targets are listed in `skipped`), and patched bytes (`$
   patches`) as `bytes <addr> <hex>` runs of the database's current bytes.
 
+- the named, typed members of each IDA 9 stack frame (`NSUP_FRAME`, a record laid out at stated
+  offsets) below the stack pointer at entry as `stack <func>::<offset> <declaration>`: not the
+  return address, saved registers or arguments, and not a member whose type only gives its width
+  (`_QWORD var_178`). The offset is the member's frame offset − `frsize` − `frregs`. An IDA 8 or
+  older database keeps frames as structures, which are not read. Register variables (`regvar_t`)
+  have no directive and are listed in `skipped`. `import` lists in `skipped` a directive the
+  project file cannot store yet (`stack`), which a direct decompile of the database still applies;
 - the analyst's Hex-Rays variable edits on the local Hex-Rays keys them by, its storage and the
   instruction that defines it (`<func>::<addr>@<storage>`, see `name` above): a retype (with
   the new name) as `type`, a rename alone as `name`, Hex-Rays' split/no-merge/no-propagate marks

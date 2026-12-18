@@ -158,6 +158,18 @@ pub(crate) fn console_form(d: &Directive, target: Option<&str>) -> Result<Consol
             format!("map prototype {func} {}", semicolon(decl)),
         ),
         Body::Data { addr, decl } => (Slot::Program, format!("map address {addr:#x} {decl}")),
+        // With a function loaded, `map address` on the stack maps a local of it.
+        Body::Stack { func, offset, decl } => match names_another(&Some(func.clone()), target) {
+            Some(f) => return Err(unbindable(&f)),
+            None => (
+                Slot::Function,
+                format!(
+                    "map address [stack,{}{:#x},1] {decl}",
+                    if *offset < 0 { "-" } else { "" },
+                    offset.unsigned_abs()
+                ),
+            ),
+        },
         Body::Param {
             func,
             index,

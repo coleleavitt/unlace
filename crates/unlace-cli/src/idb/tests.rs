@@ -710,3 +710,35 @@ fn hexrays_variables_are_keyed_by_storage() {
         unlace_console::assertsyntax::parse_directive(d).unwrap_or_else(|e| panic!("{d}: {e}"));
     }
 }
+
+/// The typed members of an IDA 9 frame become stack locals at their offset from the
+/// stack pointer at entry; width-only members (`_QWORD var_178`) and the return
+/// address do not.
+#[test]
+fn frame_members_become_stack_locals() {
+    let db = open(ANNOTATED, false).expect("the fixture opens");
+    let k = knowledge(&db, ALL);
+    let has = |d: &str| k.directives.iter().any(|x| x == d);
+    let main: Vec<&String> = k
+        .directives
+        .iter()
+        .filter(|d| d.starts_with("stack 0x401a40::"))
+        .collect();
+    assert!(has("stack 0x401a40::-0x178 char *saved_ptr"), "{main:?}");
+    assert!(has("stack 0x401a40::-0x164 int mode"), "{main:?}");
+    assert!(has("stack 0x401a40::-0x120 int argc"), "{main:?}");
+    assert!(has("stack 0x401a40::-0x110 void *var_110"), "{main:?}");
+    assert!(
+        !main
+            .iter()
+            .any(|d| d.contains("var_178") || d.contains("flag_b"))
+    );
+    assert!(
+        k.skipped
+            .iter()
+            .any(|(what, _)| what.starts_with("register variable argv_copy"))
+    );
+    for d in k.directives.iter().filter(|d| d.starts_with("stack ")) {
+        unlace_console::assertsyntax::parse_directive(d).unwrap_or_else(|e| panic!("{d}: {e}"));
+    }
+}

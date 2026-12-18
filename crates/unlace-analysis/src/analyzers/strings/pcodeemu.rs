@@ -233,10 +233,16 @@ impl Image {
         }
     }
 
+    /// The page at `base`. The last page of the address space ends at 2^64, which
+    /// a `u64` cannot hold: it is read byte by byte, and its last byte, whose end
+    /// is that bound, counts as unmapped. A run reaches it through a junk pointer.
     fn load_page(&self, base: u64) -> Option<Rc<Page>> {
         let mut bytes = Box::new([0u8; PAGE as usize]);
         let mut mapped = Box::new([0u64; (PAGE / 64) as usize]);
-        if self.covers(base, base + PAGE) {
+        if base
+            .checked_add(PAGE)
+            .is_some_and(|end| self.covers(base, end))
+        {
             if !self.fill(&mut bytes[..], base) {
                 return None;
             }
@@ -245,7 +251,10 @@ impl Image {
             let mut any = false;
             for i in 0..PAGE {
                 let mut one = [0u8; 1];
-                if self.covers(base + i, base + i + 1) && self.fill(&mut one, base + i) {
+                let at = base + i;
+                if at.checked_add(1).is_some_and(|end| self.covers(at, end))
+                    && self.fill(&mut one, at)
+                {
                     bytes[i as usize] = one[0];
                     mapped[(i / 64) as usize] |= 1 << (i % 64);
                     any = true;
@@ -845,9 +854,11 @@ impl<'a> Machine<'a> {
 
     fn note_sym(st: &mut State, space: u8, off: u64, size: u32, v: &Val) {
         if !st.syms.is_empty() {
-            let end = off + u64::from(size);
-            st.syms
-                .retain(|&(s, o), &mut (_, sz)| s != space || o >= end || o + u64::from(sz) <= off);
+            // An address near the top of memory: the extents end at u64::MAX.
+            let end = off.saturating_add(u64::from(size));
+            st.syms.retain(|&(s, o), &mut (_, sz)| {
+                s != space || o >= end || o.saturating_add(u64::from(sz)) <= off
+            });
         }
         if v.known == 0 && v.sym != 0 {
             st.syms.insert((space, off), (v.sym, size));
@@ -1139,7 +1150,7 @@ impl<'a> Machine<'a> {
         for (i, b) in bytes.iter().enumerate() {
             let mut v = Val::unknown(1, false, 0);
             v.set_byte(0, *b);
-            self.store_ram(st, at + i as u64, &v, false);
+            self.store_ram(st, at.wrapping_add(i as u64), &v, false);
         }
     }
 

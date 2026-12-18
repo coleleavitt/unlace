@@ -4613,9 +4613,11 @@ flow walk passes at most 8 `MULTIEQUAL`s on one way and visits at most 64
 values (`MAX_FLOW_DEPTH`, `MAX_FLOW_VISITS`), so a literal built further apart
 or through more joins stays a constant. The decoded literal must then have
 every byte past the count zero, the
-ASCII flag true to the bytes, UTF-8; an immortal payload read-only in the
-image, of the count the partner states and then any UTF-8, or, without a
-partner, at least three bytes that look like text; a partner that is not an
+ASCII flag true to the bytes, UTF-8; an immortal payload of the count the
+partner states and then any UTF-8 (the count and the terminator at that
+length confirm it, so it need not be read-only: Linux Swift links can put
+`.rodata` in a writable segment), or, without a partner, read-only in the
+image and at least three bytes that look like text; a partner that is not an
 immortal count word (`0xd000…`/`0x1000…`) rejects the word rather than
 counting as none. The count compared beside an object word may itself be a
 `COPY` of the constant. The object word's constant is then replaced, where it
@@ -4631,6 +4633,58 @@ arm64 Mach-O `macho_swift_strsel_arm64`, whose literals are picked by `csel`
 pairs, a switch and a selected store, off, on, and on with `swiftmetadata`;
 `tests/stages/swiftstrcmp.toml` runs `macho_swift_strcmp_arm64`, whose
 `s == "…"` tests compare both words inline, off and on.
+
+**The whole string as one value.** `crates/unlace-bandb-base/src/p5_types/swiftstrwhole.rs
+(RuleSwiftStringWhole)`, part of the same option, runs in the `cleanup` pool
+just before `piecestructure` and takes a string's two words together, so a
+returned literal reads `return "meaning_guess";` instead of `v._1 =
+"meaning_guess"; v._0 = 0x5f676e696e61656d; return v;` and a stored one
+`p->label = v1;` with `v1 = "dialogue_tap"`. Its pairs are the halves of a
+16-byte `PIECE` of two 8-byte words (high half the object word) and two
+8-byte `STORE`s eight bytes apart from one base in one block with no load,
+store, call, user op, `INDIRECT` or branch between them (count word below).
+Both words are evaluated along every way into the pair: through `COPY` and
+`CAST`, constant `|`, `&`, `^`, `+`, shifts, `INT_ZEXT`, a narrower `PIECE`
+and pointer offsets (`PTRSUB`, `PTRADD`), so an object word the compiler
+builds after a join (`r = 0x636172745f72; obj = r | 0xef65000000000000`) is a
+constant on each way; a `BUILTIN_STRINGDATA` op the object rewrite made counts
+as its literal. An `INDIRECT` stops the evaluation (a call may change the
+value). At a `MULTIEQUAL` the way takes one incoming edge, the same for every
+`MULTIEQUAL` of that block. When the two words wait on joins of different
+blocks, those must be the `csel` pair of one condition (`arm_condition`,
+`same_arm` as above, the later join dominated by the earlier): each edge of
+the later join fixes the matching edge of the earlier. Every way must decode
+(`swiftstrwhole.rs (decode_pair)`): a small string from both words, an
+immortal object word with a count word stating the payload's length and ASCII
+flag, or a literal already in place whose count word is its first eight bytes
+(up to 15 bytes) or its immortal count. A way whose last edge leaves a block
+ending in an indirect branch is refused: a switch's edge straight into a join
+carries the words the switch block built for some other case, and a jump table
+read past its end adds edges no execution takes, whose words decode to text no
+case returns. A join nested in an edge must dominate that edge's predecessor;
+no join is split twice; at most 64 ways and 64 ops per word are evaluated.
+The pair then becomes one 16-byte value typed `Swift.String` (the metadata
+pass's layout, `_countAndFlagsBits` and `_object`, made here when absent): a
+`BUILTIN_STRINGDATA` op of the literal where every way agrees, else a 16-byte
+`MULTIEQUAL` at the split join of such ops computed at the end of each edge's
+predecessor. The `PIECE` becomes that op or a copy of it; the later store
+stores it at the count word's address, or at the field's own address when
+that one is `PTRSUB(p, 0)` of a pointer to a 16-byte type, and the earlier
+store goes. The ops that only computed the old words are destroyed (no dead
+code pass runs after `cleanup`), and an earlier `csel` join left without a
+`MULTIEQUAL` has its empty arm block and branch removed
+(`fold_empty_diamond`), so it does not print as an empty `if`. The printer
+renders a `BUILTIN_STRINGDATA` output of a structure type with one-byte
+characters (`printc/expr.rs`), and a `RETURN` of such a value takes its own
+type (`swiftinfer.rs (pair_return_type)`), so the literal prints with no cast
+to `swift.pair`; a function whose every return is whole returns
+`Swift.String`. What it does not reach: a word built by a stripped
+machine-outlined helper (`sub x8,#0x20; orr x1,…; mov x8,#0xd000…; ret`)
+that the call model does not inline, a call's two string arguments, a switch
+block's edge into a join, and the empty literal folded into one 16-byte
+constant. The fixtures `swift_strwhole_elf` (x86-64, `-O`) and
+`swift_strwhole_arm64` (iOS arm64, `-Osize`) are decompiled by
+`crates/unlace-cli/tests/swiftstr_whole_cli.rs` on and off.
 
 The **language-facet table** the rule consults is the multilang W3 plane's
 first slice (`crates/unlace-middle/src/p0_knowledge/langfacet.rs

@@ -603,6 +603,9 @@ mod sourcelang_macho_cli;
 #[path = "swift_call_cli.rs"]
 mod swift_call_cli;
 
+#[path = "swiftstr_whole_cli.rs"]
+mod swiftstr_whole_cli;
+
 #[path = "spilled_stack_stores.rs"]
 mod spilled_stack_stores;
 

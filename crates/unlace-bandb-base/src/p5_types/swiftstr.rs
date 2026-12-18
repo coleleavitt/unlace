@@ -141,7 +141,7 @@ pub fn immortal_count(count_word: u64) -> Option<(u64, bool)> {
 /// The literal `payload` holds: the bytes up to the NUL within [`MAX_LEN`],
 /// text, read-only in the image, and of the count the partner word states
 /// when one is known.
-fn read_immortal(
+pub(crate) fn read_immortal(
     data: &Funcdata,
     payload: u64,
     count: Option<(u64, bool)>,
@@ -179,11 +179,15 @@ fn read_immortal(
         None if buf.len() < 3 => return None,
         None => {}
     }
-    if data
-        .get_arch()
-        .query_global_properties(&addr, buf.len() as int4, at)
-        & crate::varnode::varnode_flags::readonly
-        == 0
+    // A count word that states the length the terminator confirms is
+    // evidence enough; alone, the payload must be read-only (some ELF links
+    // put `.rodata` in a writable segment).
+    if count.is_none()
+        && data
+            .get_arch()
+            .query_global_properties(&addr, buf.len() as int4, at)
+            & crate::varnode::varnode_flags::readonly
+            == 0
     {
         return None;
     }
@@ -237,7 +241,7 @@ enum Slot {
 /// `(base, offset)` of an address expression: a constant, or a chain of
 /// `PTRSUB` / `PTRADD` / `INT_ADD` by constants from a base varnode (a typed
 /// pointer's field path, `p[2].isa`, folds to its byte offset).
-fn address_parts(data: &Funcdata, mut vn: VarnodeId) -> (Option<VarnodeId>, i64) {
+pub(crate) fn address_parts(data: &Funcdata, mut vn: VarnodeId) -> (Option<VarnodeId>, i64) {
     let mut offset = 0i64;
     for _ in 0..8 {
         let Some(v) = data.vbank().get(vn) else {
@@ -336,7 +340,7 @@ fn constant_of(data: &Funcdata, vn: VarnodeId) -> Option<u64> {
 }
 
 /// How far from a `STORE` or stack `COPY` its neighbour slot is looked for.
-const MAX_SCAN: usize = 24;
+pub(crate) const MAX_SCAN: usize = 24;
 
 /// The constant count word paired with the object word at `slot`.
 fn partner(data: &Funcdata, op: OpId, slot: Slot, object: u64) -> Option<u64> {
@@ -674,7 +678,7 @@ fn trace_arm(data: &Funcdata, mut vn: VarnodeId, path: &FlowPath) -> Option<u64>
 /// Do two branch arms `(condition, side)` take the same side on every
 /// execution? The conditions must be one varnode or one pure expression of
 /// the same inputs, either possibly under `BOOL_NEGATE`s.
-fn same_arm(data: &Funcdata, a: (VarnodeId, bool), b: (VarnodeId, bool)) -> bool {
+pub(crate) fn same_arm(data: &Funcdata, a: (VarnodeId, bool), b: (VarnodeId, bool)) -> bool {
     let peel = |(mut vn, mut side): (VarnodeId, bool)| {
         for _ in 0..4 {
             let Some(def) = data
@@ -751,7 +755,7 @@ fn same_value(data: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
 /// same condition varnode take corresponding arms on every execution, which
 /// is how a run of `csel`s (one per register of a `Swift.String`) stays
 /// paired.
-fn arm_condition(data: &Funcdata, phi: OpId, slot: int4) -> Option<(VarnodeId, bool)> {
+pub(crate) fn arm_condition(data: &Funcdata, phi: OpId, slot: int4) -> Option<(VarnodeId, bool)> {
     let graph = data.bblocks_ref();
     let merge = graph.block(data.obank().get(phi)?.get_parent()?);
     if merge.size_in() != 2 || !(0..2).contains(&slot) {

@@ -722,9 +722,14 @@ pub fn pair_return_type(data: &Funcdata, op: OpId, slot: int4) -> Option<Rc<Data
     }
     let vn = data.obank().get(op)?.get_in(slot)?;
     let v = data.vbank().get(vn)?;
-    if v.get_size() != 16
-        || v.get_addr().get_space().map(|s| s.get_type()) != Some(spacetype::IPTR_JOIN)
-    {
+    if v.get_size() != 16 {
+        return None;
+    }
+    // (unlace swiftstr) A whole string literal returned is a `Swift.String`.
+    if crate::swiftstrwhole::is_whole_string(v) {
+        return Some(Rc::clone(v.get_type()));
+    }
+    if v.get_addr().get_space().map(|s| s.get_type()) != Some(spacetype::IPTR_JOIN) {
         return None;
     }
     let def = data.obank().get(v.get_def()?)?;

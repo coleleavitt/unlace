@@ -125,6 +125,15 @@ fn constants_read(fd: &Funcdata, at: &Address) -> (Vec<(VarnodeId, u64)>, Option
     (out, named)
 }
 
+/// `value` cut to `size` bytes.
+fn truncated(value: u64, size: i32) -> u64 {
+    if size >= 8 {
+        value
+    } else {
+        value & ((1u64 << (size.max(1) * 8)) - 1)
+    }
+}
+
 /// Does a constant of `size` bytes holding `held` answer to the stated `value`?
 fn answers(held: u64, size: i32, value: u64) -> bool {
     let mask = if size >= 8 {
@@ -137,16 +146,21 @@ fn answers(held: u64, size: i32, value: u64) -> bool {
 
 /// The constants at `at` a request names: all of them when they share one
 /// value, else the ones holding `value`.
-fn selected(fd: &Funcdata, at: &Address, value: Option<u64>) -> Result<Vec<VarnodeId>, String> {
+fn selected(
+    fd: &Funcdata,
+    arch: &Architecture,
+    at: &Address,
+    value: Option<u64>,
+) -> Result<Vec<VarnodeId>, String> {
     let (read, named) = constants_read(fd, at);
     if read.is_empty() {
-        return Err(match named {
-            Some(name) => format!(
+        return match named {
+            Some(name) => Err(format!(
                 "the constant read at {:#x} prints as a name of {name}, not as a number",
                 at.get_offset()
-            ),
-            None => format!("no constant is read at {:#x}", at.get_offset()),
-        });
+            )),
+            None => propagated(fd, arch, at, value),
+        };
     }
     let size_of = |vn: VarnodeId| fd.vbank().get(vn).map_or(0, |v| v.get_size());
     let chosen: Vec<VarnodeId> = match value {
@@ -180,6 +194,128 @@ fn selected(fd: &Funcdata, at: &Address, value: Option<u64>) -> Result<Vec<Varno
     Ok(chosen)
 }
 
+/// The constant the instruction at `at` copies into storage (`mov edx, 0Ah`), its
+/// size and the storage, from the instruction's own p-code: simplification
+/// removes the copy once its uses read the constant.
+fn copied_constant(arch: &Architecture, at: &Address) -> Option<(u64, i32, Address)> {
+    struct Copy(Option<(u64, i32, Address)>);
+    impl unlace_sleigh::translate::PcodeEmit for Copy {
+        fn dump(
+            &mut self,
+            _addr: &Address,
+            opc: OpCode,
+            out: Option<&unlace_num::pcoderaw::VarnodeData>,
+            vars: &[unlace_num::pcoderaw::VarnodeData],
+        ) {
+            let constant = |v: &unlace_num::pcoderaw::VarnodeData| {
+                v.space
+                    .as_ref()
+                    .is_some_and(|s| s.get_type() == unlace_base::space::spacetype::IPTR_CONSTANT)
+            };
+            let internal = |v: &unlace_num::pcoderaw::VarnodeData| {
+                v.space
+                    .as_ref()
+                    .is_none_or(|s| s.get_type() == unlace_base::space::spacetype::IPTR_INTERNAL)
+            };
+            if self.0.is_none()
+                && opc == OpCode::CPUI_COPY
+                && let (Some(out), Some(input)) = (out, vars.first())
+                && constant(input)
+                && !internal(out)
+                && let Some(space) = out.space.clone()
+            {
+                self.0 = Some((
+                    input.offset,
+                    input.size as i32,
+                    Address::new(space, out.offset),
+                ));
+            }
+        }
+    }
+    let mut copy = Copy(None);
+    let lifted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        arch.translate().one_instruction(&mut copy, at)
+    }));
+    matches!(lifted, Ok(Ok(len)) if len > 0)
+        .then_some(copy.0)
+        .flatten()
+}
+
+/// The uses a constant the instruction at `at` copied into storage was propagated
+/// to. The copy is dead (`mov edx, 0Ah` whose value the call reads directly), so
+/// the constant is now read by the operations that read the storage: those reading
+/// a constant of that value at their own width (`mov ecx, 2` copies 8 bytes and
+/// the call reads an `int`) after `at` and up to the next instruction writing the
+/// same storage. Each one prints the format, since all of them are that one value.
+fn propagated(
+    fd: &Funcdata,
+    arch: &Architecture,
+    at: &Address,
+    value: Option<u64>,
+) -> Result<Vec<VarnodeId>, String> {
+    let copied = copied_constant(arch, at);
+    let Some((held, size, storage)) = copied else {
+        return Err(format!(
+            "no constant is read at {:#x}, and it copies none that a later use reads",
+            at.get_offset()
+        ));
+    };
+    if value.is_some_and(|value| !answers(held, size, value)) {
+        return Err(format!(
+            "the constant {held:#x} the instruction at {:#x} copies is not that value",
+            at.get_offset()
+        ));
+    }
+    let next_write = fd
+        .obank()
+        .iter_all()
+        .filter(|(seq, id)| {
+            seq.get_addr() > at
+                && fd
+                    .obank()
+                    .get(*id)
+                    .and_then(|op| op.get_out())
+                    .and_then(|out| fd.vbank().get(out))
+                    .is_some_and(|out| out.get_addr() == &storage)
+        })
+        .map(|(seq, _)| seq.get_addr().clone())
+        .min();
+    let mut uses: Vec<VarnodeId> = Vec::new();
+    for id in fd.obank().iter_alive() {
+        let Some(op) = fd.obank().get(id) else {
+            continue;
+        };
+        let addr = op.get_addr();
+        if addr <= at || next_write.as_ref().is_some_and(|w| addr > w) {
+            continue;
+        }
+        for slot in 0..op.num_input() {
+            let Some(vn) = op
+                .get_in(slot)
+                .filter(|_| prints_as_number(op.code(), slot))
+            else {
+                continue;
+            };
+            if fd
+                .vbank()
+                .get(vn)
+                .is_some_and(|v| v.is_constant() && v.get_offset() == truncated(held, v.get_size()))
+                && !uses.contains(&vn)
+            {
+                uses.push(vn);
+            }
+        }
+    }
+    if uses.is_empty() {
+        return Err(format!(
+            "the constant {held:#x} the instruction at {:#x} copies is folded into another \
+             value: no use reads it as it is",
+            at.get_offset()
+        ));
+    }
+    Ok(uses)
+}
+
 /// Print the constant the instruction at `at` reads in `format`.
 pub fn apply(
     fd: &mut Funcdata,
@@ -195,7 +331,7 @@ pub fn apply(
         .types()
         .get_base(1, type_metatype::TYPE_UNKNOWN)
         .map_err(|e| e.explain().to_string())?;
-    let chosen = selected(fd, at, value)?;
+    let chosen = selected(fd, arch, at, value)?;
     if format == "char" {
         let mut read = chosen
             .iter()
@@ -223,15 +359,20 @@ pub fn apply(
 }
 
 /// Is a constant the request names bound to a Symbol of that format in `fd`?
-pub fn holds(fd: &Funcdata, at: &Address, format: &str, value: Option<u64>) -> bool {
+pub fn holds(
+    fd: &Funcdata,
+    arch: &Architecture,
+    at: &Address,
+    format: &str,
+    value: Option<u64>,
+) -> bool {
     let (Some(code), Some(lm)) = (format_code(format), fd.get_scope_local()) else {
         return false;
     };
-    constants_read(fd, at).0.into_iter().any(|(vn, held)| {
-        value.is_none_or(|value| {
-            answers(held, fd.vbank().get(vn).map_or(0, |v| v.get_size()), value)
-        }) && fd
-            .vn_high_equate_symbol(vn)
-            .is_some_and(|sym| lm.database().symbol(sym).dispflags & 7 == code)
+    selected(fd, arch, at, value).is_ok_and(|chosen| {
+        chosen.into_iter().any(|vn| {
+            fd.vn_high_equate_symbol(vn)
+                .is_some_and(|sym| lm.database().symbol(sym).dispflags & 7 == code)
+        })
     })
 }

@@ -10,8 +10,8 @@
 
 use crate::database::{TypeInfo, Walk};
 use crate::id0::{ARRAY_ALT_TAG, ARRAY_SUP_TAG};
-use crate::typestring::FrameMember;
 use crate::reader::{Reader, cstr};
+use crate::typestring::FrameMember;
 use crate::{Error, Result};
 
 const NSUP_FRAME: u64 = 0x10_a000;
@@ -111,7 +111,8 @@ pub enum VarLocation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserVariable {
     pub location: VarLocation,
-    /// Where the variable is defined: the function's entry minus one for an argument.
+    /// Where the variable is defined: the function's entry, or the byte before it, for an
+    /// argument.
     /// Hex-Rays records the definition by an instruction itself or one byte into it.
     pub definition: u64,
     /// The start of the instruction holding [`Self::definition`] (itself where the
@@ -199,14 +200,7 @@ fn short<E>(_: E) -> Error {
 impl Walk<'_> {
     /// The frame of the function at `start`, from its `$ funcs` record's sizes and its
     /// frame blob.
-    pub(crate) fn frame(
-        &self,
-        start: u64,
-        id: u64,
-        locals: u64,
-        saved: u64,
-        purged: u64,
-    ) -> Frame {
+    pub(crate) fn frame(&self, start: u64, id: u64, locals: u64, saved: u64, purged: u64) -> Frame {
         let blob: Vec<u8> = self
             .id0
             .continuous(self.node(start), ARRAY_SUP_TAG, NSUP_FRAME)
@@ -277,9 +271,8 @@ impl Walk<'_> {
                     .map(|n| String::from_utf8_lossy(n).into_owned());
                 let special = name.as_deref().is_none_or(|n| n.starts_with(' '));
                 let typed = self.type_string(self.address(member_node));
-                let (type_bytes, fields) = typed
-                    .map(|t| (t.type_bytes, t.fields))
-                    .unwrap_or_default();
+                let (type_bytes, fields) =
+                    typed.map(|t| (t.type_bytes, t.fields)).unwrap_or_default();
                 out.push(FrameMember {
                     name: name.filter(|_| !special),
                     offset,

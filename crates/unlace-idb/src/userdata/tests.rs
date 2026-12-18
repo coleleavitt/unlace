@@ -126,14 +126,25 @@ fn an_ida7_frame_structure_has_its_members() {
     let db = Database::open(IDA7, Load::default()).unwrap();
     let main = db.functions.iter().find(|f| f.start == 0x401a40).unwrap();
     let members = &main.frame.members;
-    let at = |offset: u64| members.iter().find(|m| m.offset == offset).expect("a member");
+    let at = |offset: u64| {
+        members
+            .iter()
+            .find(|m| m.offset == offset)
+            .expect("a member")
+    };
     assert_eq!(members.len(), 34);
     assert_eq!(at(0).name.as_deref(), Some("var_178"));
     assert!(at(0).width_only);
     assert_eq!(at(32).name.as_deref(), Some("dest"));
     assert!(!at(32).width_only && !at(32).type_bytes.is_empty());
-    assert_eq!((at(88).name.as_deref(), at(88).size), (Some("argc"), Some(4)));
-    assert_eq!((at(176).name.as_deref(), at(176).size), (Some("stat_buf"), Some(144)));
+    assert_eq!(
+        (at(88).name.as_deref(), at(88).size),
+        (Some("argc"), Some(4))
+    );
+    assert_eq!(
+        (at(176).name.as_deref(), at(176).size),
+        (Some("stat_buf"), Some(144))
+    );
     assert!(at(376).special && at(376).name.is_none());
     assert_eq!(main.frame.entry_offset(at(88).offset), -0x120);
 }

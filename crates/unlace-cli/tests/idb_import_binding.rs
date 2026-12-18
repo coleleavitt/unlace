@@ -195,3 +195,28 @@ fn a_member_named_like_another_variable_is_not_linked() {
         ("applied", "")
     );
 }
+
+/// A constant the instruction copies into a register that simplification then
+/// propagates (`mov ecx, 2` read by the call) takes the format at the use.
+#[test]
+fn a_format_follows_a_propagated_constant() {
+    let (code, outcomes) = decompile_main(&["format 0x401a40::0x401d77 bin"]);
+    assert_eq!(
+        outcome(&outcomes, "format 0x401a40::0x401d77 bin"),
+        ("applied", "")
+    );
+    assert!(code.contains("posix_fadvise(0b00000010,"), "{code}");
+}
+
+/// A key whose write simplification removed, with no variable taking the value,
+/// says so.
+#[test]
+fn a_key_whose_write_left_no_variable_says_why() {
+    let (_, outcomes) = decompile_main(&["name 0x401a40::0x401a60@%RDI prog_name"]);
+    let (status, detail) = outcome(&outcomes, "name 0x401a40::0x401a60@%RDI prog_name");
+    assert_eq!(status, "rejected");
+    assert!(
+        detail.contains("nothing the instruction writes survives simplification"),
+        "{detail}"
+    );
+}

@@ -2959,7 +2959,9 @@ decomp_command!(
                         format_checks
                             .iter()
                             .filter(|(at, format, value)| {
-                                !crate::constformat::holds(&fd, at, format, *value)
+                                dcp.conf.as_ref().is_some_and(|prog| {
+                                    !crate::constformat::holds(&fd, prog.arch(), at, format, *value)
+                                })
                             })
                             .map(|(at, format, value)| {
                                 format!(

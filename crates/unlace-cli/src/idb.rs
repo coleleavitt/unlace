@@ -983,7 +983,9 @@ fn frames(db: &Database, til: &til::Til, standard: &mut standard::Standard, k: &
             }
             // An older frame types a member by its element: a 4-byte `_BYTE` is `_BYTE[4]`.
             let declarator = match (m.size, width) {
-                (Some(size), Some(w)) if size > w && size % w == 0 => format!("{name}[{}]", size / w),
+                (Some(size), Some(w)) if size > w && size % w == 0 => {
+                    format!("{name}[{}]", size / w)
+                }
                 _ => name.clone(),
             };
             match til::declare_type_string(til, &m.type_bytes, &m.fields, &declarator, ptr_size) {
@@ -1147,7 +1149,8 @@ fn hexrays_variables(
         let delta = hexrays_delta(db, f);
         for v in &f.hexrays.variables {
             let what = || format!("Hex-Rays variable {:?} in {:#x}", v.name, f.start);
-            if v.definition == f.start.wrapping_sub(1) {
+            // Hex-Rays saves an argument as defined at the entry, or the byte before it.
+            if v.definition == f.start || v.definition == f.start.wrapping_sub(1) {
                 k.skipped
                     .push((what(), "an argument, which the prototype names".to_string()));
                 continue;

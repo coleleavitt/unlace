@@ -1344,6 +1344,13 @@ pub fn universal_sched_hooked(
             "cleanup",
             crate::ruleaction_6::RuleExtensionPush::new("cleanup")
         ),
+        // (unlace) swiftstr: a Swift string's two words become one literal,
+        // before piecestructure splits the PIECE that returns them.
+        rrow!(
+            "swiftstrwhole",
+            "constsequence",
+            crate::swiftstrwhole::RuleSwiftStringWhole::with_group("constsequence")
+        ),
         rrow!(
             "piecestructure",
             "cleanup",

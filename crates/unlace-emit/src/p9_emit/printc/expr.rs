@@ -1479,10 +1479,17 @@ impl PrintC {
                 .map(|v| std::rc::Rc::clone(v.get_type()));
             let mut s = String::new();
             let mut ok = false;
-            if let Some(ct) = pointer.as_ref()
-                && ct.get_metatype() == crate::dtype::type_metatype::TYPE_PTR
-                && let Some(subct) = ct.get_ptr_to()
-            {
+            // (unlace swiftstr) A whole two-word string value is its bytes.
+            let subct = match pointer.as_ref() {
+                Some(ct) if ct.get_metatype() == crate::dtype::type_metatype::TYPE_PTR => {
+                    ct.get_ptr_to()
+                }
+                Some(ct) if ct.get_metatype() == crate::dtype::type_metatype::TYPE_STRUCT => {
+                    arch.types().get_type_char(1).ok()
+                }
+                _ => None,
+            };
+            if let Some(subct) = subct {
                 // printCharacterConstant(str, op->getIn(1)->getAddr(), subct)
                 let in1addr = fd
                     .obank()

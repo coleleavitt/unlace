@@ -23,6 +23,7 @@ pub mod rodatastring;
 pub mod roundingops; // (unlace) a rounding user op p-code has no operator for is float in, float out
 pub mod storetype; // (unlace) a global typed from the values stored into it
 pub mod swiftstr; // (unlace) Swift two-word string literals
+pub mod swiftstrwhole; // (unlace) a Swift string's two words printed as one literal
 pub mod thumbfuncptr;
 pub mod tlsnames; // (unlace) static TLS variables at their thread-pointer offsets
 pub mod typevote;

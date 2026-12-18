@@ -332,6 +332,60 @@ pub struct SwiftTypeFacts {
     pub dispatch: Option<unlace_decomp::swiftslots::SwiftSlots>,
 }
 
+/// (unlace `swiftasync`) One Swift `async` function: the entry `root` and the
+/// partial functions it was split into at its suspension points, which share
+/// the frame the async context register points at.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AsyncChainFact {
+    pub root: u64,
+    /// The `swiftasync` register, as the language names it.
+    pub context_reg: &'static str,
+    /// The context size the function's async function pointer (`…Tu`) states.
+    pub context_size: Option<u32>,
+    /// The partials in resume order (Swift's own index, 1-based like the
+    /// demangler's `await_resume_N`).
+    pub partials: Vec<AsyncPartialFact>,
+    /// The frame's slots past its header, `(offset, size)`, sorted and disjoint.
+    pub slots: Vec<(u32, u32)>,
+    /// The slots that keep a callee's context (a `swift_task_alloc` result).
+    pub context_slots: Vec<u32>,
+    /// Every suspension point of the chain.
+    pub sites: Vec<AsyncSiteFact>,
+}
+
+/// One resume partial of an [`AsyncChainFact`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AsyncPartialFact {
+    pub addr: u64,
+    pub index: u32,
+    /// Entered when an awaited call returns, with the callee's context in the
+    /// context register (`TQ`); else after a suspension, with the frame (`TY`).
+    pub after_call: bool,
+}
+
+/// A suspension point: the tail branch at `site` in `func` leaves the task to
+/// continue at `resume`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AsyncSiteFact {
+    pub func: u64,
+    pub site: u64,
+    pub resume: u64,
+    pub awaits: AsyncAwait,
+}
+
+/// What a suspension point waits for.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AsyncAwait {
+    /// A call to the `async` function at this address.
+    Function(u64),
+    /// A runtime entry point or other import, by name.
+    Import(String),
+    /// A call through a pointer (a witness, a closure).
+    Indirect,
+    /// `swift_task_switch`: the task moves to another executor.
+    Executor,
+}
+
 /// (unlace `swifthelpers`) The facts the Swift helper arm produces, kept apart
 /// so the commit can drop them whole under `option swifthelpers off`: the
 /// helper and accessor names, the caches they fill and their prototypes.
@@ -927,6 +981,10 @@ pub struct AnalysisOutput {
     /// `swift_getEnumCaseMultiPayload` result, which indexes the enum's
     /// `switch` table with no range check (`p2_lift/switchextent.rs`).
     pub swift_enum_cases: Vec<(u64, u32)>,
+    /// (unlace `swiftasync`) Each Swift `async` function split into its
+    /// partial functions, with where control leaves for each and the frame
+    /// slots the pieces share. See [`AsyncChainFact`].
+    pub swift_async: Vec<AsyncChainFact>,
     /// (unlace `formatstring static`) Per-call-site prototype overrides the
     /// LOAD-TIME format-string resolver recovered — a printf/scanf-family call
     /// whose format constant the image itself answers for. Committed onto
@@ -1237,6 +1295,7 @@ impl AnalysisOutput {
         self.go_itabs.extend(other.go_itabs);
         self.go_itab_inputs.extend(other.go_itab_inputs);
         self.swift_enum_cases.extend(other.swift_enum_cases);
+        self.swift_async.extend(other.swift_async);
         self.swift_types
             .typed_data
             .extend(other.swift_types.typed_data);

@@ -4536,6 +4536,29 @@ than the next link, is not rewritten. The run copies element by element in progr
 does not promise for buffers that overlap through different pointers; the
 rewrite cannot see that, which is what the option is for.
 
+**Strings stored through a pointer** (`option stackstring`, default **off**) —
+`crates/unlace-bandb-base/src/p3_dataflow/storestring.rs (ActionStoreString)`,
+in the same slot after `copyrun`; the frame half of the option is in 06. A
+compiler expands `memcpy(p, "secret key", 11)` into constant stores
+(`movabs rdx,0x6b20746572636573; mov [rax],rdx; mov dword [rax+7],0x79656b`),
+which printed as two numbers. The action groups the STOREs of each basic block
+by the base of their destination, read as `copyrun` reads it, outside the
+function's frame. A stored value is a constant of at most eight bytes, or a
+value read from read-only image memory: a free read-only varnode (through the
+`INDIRECT`s a call hangs on it, which cannot change read-only memory) or a
+`LOAD` at a constant read-only address. A group is cut into windows wherever an
+op between two of its stores reads or writes memory or calls, a read-only
+`LOAD` and the group's own `INDIRECT`s excepted. A window of at least two
+stores becomes `builtin_strncpy(base + lo, "text", n)` when its bytes, laid out
+in program order so a later store overwrites an earlier one, cover `n`
+contiguous bytes that are at least 4 printable ASCII or UTF-8 characters, at
+least half letters and at least three distinct, then only zero bytes, at least
+one: `strncpy` writes exactly the text and zeros up to `n`. The builtin is
+placed at the window's last store, the `INDIRECT` chains are folded onto it as
+`copyrun` folds them, and the stores are destroyed; a window whose chain is
+broken is left alone. The string is recorded on the function for
+`unlace strings --stack`.
+
 **Vector pair stores** (`option vecpairstore`, default **on**) —
 `crates/unlace-bandb-base/src/p3_dataflow/vecpairstore.rs (ActionVecPairStore)`,
 in the same `returnsplit` slot after `copyrun`. gcc's SLP vectorizer merges two

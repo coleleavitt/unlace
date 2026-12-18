@@ -279,6 +279,8 @@ mod copyrun_round_trip;
 mod listidioms_patterns;
 #[path = "repstring_round_trip.rs"]
 mod repstring_round_trip;
+#[path = "stack_strings.rs"]
+mod stack_strings;
 #[path = "strlenscan_round_trip.rs"]
 mod strlenscan_round_trip;
 
@@ -660,6 +662,9 @@ mod stored_return_values;
 
 #[path = "strings_cli.rs"]
 mod strings_cli;
+
+#[path = "decoded_strings_cli.rs"]
+mod decoded_strings_cli;
 
 #[path = "subcommand_help.rs"]
 mod subcommand_help;

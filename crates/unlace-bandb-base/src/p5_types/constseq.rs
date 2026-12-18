@@ -295,6 +295,36 @@ impl ArraySequence {
         let index = self.num_elements * self.char_type.get_align_size();
         (BUILTIN_MEMCPY as uintb, index)
     }
+
+    /// (unlace `stackstring`) The string this sequence spells, as the record
+    /// `unlace strings --stack` reports: built at `site`, `start`, from the
+    /// earliest of its ops.
+    fn found_string(
+        &self,
+        data: &Funcdata,
+        site: crate::storestring::StringSite,
+        start: i64,
+        big_endian: bool,
+    ) -> Option<crate::storestring::StackString> {
+        let width = self.char_type.get_size();
+        let len = (self.num_elements * width).max(0) as usize;
+        let bytes = self.byte_array.get(..len.min(self.byte_array.len()))?;
+        let (text, _) = crate::storestring::text(bytes, width.max(1) as usize, big_endian)?;
+        let first_store = self
+            .move_ops
+            .iter()
+            .filter_map(|n| data.obank().get(n.op))
+            .map(|o| o.get_addr().get_offset())
+            .min()?;
+        Some(crate::storestring::StackString {
+            site,
+            start,
+            size: len as int4,
+            width,
+            text,
+            first_store,
+        })
+    }
 }
 
 // =============================================================================
@@ -990,11 +1020,26 @@ impl HeapSequence {
         if !self.deduplicate_pairs(data, &mut indirect_pairs) {
             return false;
         }
+        let big = data
+            .get_arch()
+            .manage()
+            .get_default_data_space()
+            .is_some_and(|s| s.is_big_endian());
+        let found = self.base.found_string(
+            data,
+            crate::storestring::StringSite::Pointer,
+            self.base_offset as i64,
+            big,
+        );
         let mem_cpy_op = match self.build_string_copy(data) {
             Some(o) => o,
             None => return false,
         };
         self.remove_store_ops(data, &indirects, &indirect_pairs, mem_cpy_op);
+        if let Some(s) = found {
+            use crate::storestring::FuncdataStackstringExt;
+            data.record_stack_string(s);
+        }
         true
     }
 }
@@ -1527,11 +1572,35 @@ impl StringSequence {
 
     /// C++ `StringSequence::transform`.
     fn transform(&self, data: &mut Funcdata) -> bool {
+        let frame = self
+            .root_addr
+            .get_space()
+            .is_some_and(|s| s.get_type() == unlace_base::space::spacetype::IPTR_SPACEBASE);
+        let (site, start) = if frame {
+            let bits = self
+                .root_addr
+                .get_space()
+                .map_or(63, |s| s.get_addr_size() as int4 * 8 - 1);
+            let off = unlace_base::address::sign_extend(self.root_addr.get_offset() as i64, bits);
+            (crate::storestring::StringSite::Frame, off)
+        } else {
+            (
+                crate::storestring::StringSite::Global,
+                self.root_addr.get_offset() as i64,
+            )
+        };
+        let found = self
+            .base
+            .found_string(data, site, start, self.root_addr.is_big_endian());
         let mem_cpy_op = match self.build_string_copy(data) {
             Some(o) => o,
             None => return false,
         };
         self.remove_copy_ops(data, mem_cpy_op);
+        if let Some(s) = found {
+            use crate::storestring::FuncdataStackstringExt;
+            data.record_stack_string(s);
+        }
         true
     }
 

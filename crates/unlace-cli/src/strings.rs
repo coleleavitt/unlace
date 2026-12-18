@@ -3,9 +3,11 @@
 //! ```text
 //!   unlace strings <binary> [--json] [--min-length N] [--filter REGEX]
 //!                         [--encoding ascii|utf8|utf16|all] [--termination nul|any]
-//!                         [--section NAME] [--no-xrefs]
+//!                         [--section NAME] [--no-xrefs] [--stack]
 //!                         [--mode MODE] [--option N V].. [--isa auto|arm|thumb] [--slice ARCH] [--target T]
 //!                         [--sleighpath D]
+//!   unlace strings <binary> --decoded [--json] [--function NAME|0xADDR].. [--max-steps N]
+//!                         [--run-steps N] [--max-tag N] [--include-static]
 //! ```
 //!
 //! This is the CLI face of the analyzer tier's **existing** string detection: the
@@ -48,7 +50,12 @@
 //! `strings(1)`'s own rule over unlace's address set; `nul` restores the
 //! pass-faithful view, and every row says which ending it had.
 
+//! `--decoded` answers a different question, the strings the program computes
+//! rather than holds, by emulation (`decoded.rs`).
+
+mod decoded;
 mod filter;
+mod stack;
 
 use filter::Regex;
 
@@ -75,6 +82,8 @@ pub(crate) struct StringsArgs {
     section: Option<String>,
     termination: Termination,
     no_xrefs: bool,
+    /// Also report the strings functions build with constant stores.
+    stack: bool,
     options: Vec<(String, String)>,
     mode: Option<String>,
     slice: Option<String>,
@@ -82,11 +91,19 @@ pub(crate) struct StringsArgs {
     sleighpath: Option<String>,
     isa: Option<unlace_console::engine::ArmIsa>,
     raw: crate::image::RawFlags,
+    /// `--decoded`: report the strings emulation recovers instead of the inventory.
+    decoded_on: bool,
+    decoded: decoded::DecodedArgs,
 }
 
 /// A row, ready to render: the recovered literal plus who reaches it.
 struct Row {
     found: FoundString,
+    /// `static` for a literal in the image, `stack` or `stored` for one a
+    /// function builds in place (`--stack`).
+    kind: &'static str,
+    /// The wire name of the encoding (`found.encoding` cannot say `utf32`).
+    encoding: &'static str,
     xrefs_count: usize,
     /// The functions the references come from, `(entry, name)`, address-ordered.
     functions: Vec<(u64, String)>,
@@ -124,6 +141,22 @@ pub(crate) fn query(args: &StringsArgs) -> Result<String, String> {
     let options =
         mode_options_for_binary(args.mode.as_deref(), &args.binary, args.options.clone())?;
     let _load = crate::loadtime::load_options(&options, args.slice.as_deref(), 1, false).enter();
+    if args.decoded_on {
+        // The static inventory at its widest, so a decoder that only copies a
+        // literal is told apart from one that computes a new string.
+        let all = stringinv::Query {
+            min_len: 4,
+            ascii: true,
+            utf8: true,
+            utf16: false,
+            section: None,
+            termination: Termination::Any,
+        };
+        return with_inventory(&bytes, &args.binary, &all, |file, inv| {
+            let texts = inv.strings.into_iter().map(|s| s.text).collect();
+            decoded::answer(args, options, file, texts)
+        });
+    }
     let query = stringinv::Query {
         min_len: args.min_length,
         ascii: args.ascii,
@@ -202,14 +235,20 @@ fn answer(
         found
             .into_iter()
             .map(|found| Row {
+                kind: "static",
+                encoding: found.encoding.as_str(),
                 found,
                 xrefs_count: 0,
                 functions: Vec::new(),
             })
             .collect()
     } else {
-        attribute(args, options, file, found)?
+        attribute(args, options.clone(), file, found)?
     };
+    let mut rows = rows;
+    if args.stack {
+        rows.extend(built_rows(args, options, &mut truncated_filter)?);
+    }
 
     if truncated_filter {
         eprintln!(
@@ -236,28 +275,7 @@ fn attribute(
     file: &object::File,
     found: Vec<FoundString>,
 ) -> Result<Vec<Row>, String> {
-    let load = Args {
-        binary: args.binary.clone(),
-        json: args.json,
-        names: None,
-        addrs: Vec::new(),
-        no_vars: true,
-        max_fn_seconds: 0,
-        options,
-        func_decls: Vec::new(),
-        assertions: Vec::new(),
-        assert_strict: false,
-        slice: args.slice.clone(),
-        target: args.target.clone(),
-        sleighpath: args.sleighpath.clone(),
-        isa: args.isa,
-        raw_image: false,
-        base: None,
-        ..Args::serial()
-    };
-    let mut load = load;
-    args.raw.apply(&mut load);
-    let prog = load_program(&load, DriverDefaults::Inventory)?;
+    let prog = load_program(&load_args(args, options), DriverDefaults::Inventory)?;
     // The inventory, read ONCE. `ConsoleProgram::find_entry_at` rebuilds and
     // linearly scans this whole vector per call, which is a rounding error while
     // no string has an owner and 0.85 s of a 2.5 s answer on an ARM image where
@@ -299,12 +317,88 @@ fn attribute(
             }
             functions.sort();
             Row {
+                kind: "static",
+                encoding: found.encoding.as_str(),
                 found,
                 xrefs_count,
                 functions,
             }
         })
         .collect())
+}
+
+/// The strings functions build in place, as rows: `--min-length`, `--filter`,
+/// `--encoding` and `--section` select among them as among the literals.
+fn built_rows(
+    args: &StringsArgs,
+    options: Vec<(String, String)>,
+    truncated_filter: &mut bool,
+) -> Result<Vec<Row>, String> {
+    if args.section.is_some() {
+        return Ok(Vec::new());
+    }
+    let built = stack::built_strings(load_args(args, options))?;
+    Ok(built
+        .into_iter()
+        .filter(|b| b.char_len >= args.min_length)
+        .filter(|b| match b.width {
+            1 => args.ascii && (args.utf8 || b.text.is_ascii()),
+            2 => args.utf16,
+            _ => args.ascii && args.utf8 && args.utf16,
+        })
+        .filter(|b| match &args.filter {
+            Some((_, re)) => {
+                let (hit, gave_up) = re.is_match(&b.text);
+                *truncated_filter |= gave_up;
+                hit
+            }
+            None => true,
+        })
+        .map(|b| Row {
+            kind: b.kind,
+            encoding: b.encoding,
+            found: FoundString {
+                addr: b.addr,
+                text: b.text,
+                char_len: b.char_len,
+                byte_len: b.byte_len,
+                nul_terminated: b.nul_terminated,
+                encoding: match b.width {
+                    1 if b.encoding == "ascii" => stringinv::Encoding::Ascii,
+                    1 => stringinv::Encoding::Utf8,
+                    _ => stringinv::Encoding::Utf16,
+                },
+                section: None,
+            },
+            xrefs_count: 1,
+            functions: vec![b.function],
+        })
+        .collect())
+}
+
+/// The program-load arguments every reference or decompile walk of `args` shares.
+fn load_args(args: &StringsArgs, options: Vec<(String, String)>) -> Args {
+    let mut load = Args {
+        binary: args.binary.clone(),
+        json: args.json,
+        names: None,
+        addrs: Vec::new(),
+        no_vars: true,
+        max_fn_seconds: 0,
+        options,
+        func_decls: Vec::new(),
+        assertions: Vec::new(),
+        assert_strict: false,
+        slice: args.slice.clone(),
+        target: args.target.clone(),
+        sleighpath: args.sleighpath.clone(),
+        isa: args.isa,
+        raw_image: false,
+        base: None,
+        ..Args::serial()
+    };
+    args.raw.apply(&mut load);
+    load
 }
 
 // --- rendering ---------------------------------------------------------------
@@ -334,7 +428,7 @@ fn result_json(args: &StringsArgs, from_segments: bool, rows: &[Row]) -> Json {
     let strings = Json::Array(
         rows.iter()
             .map(|row| {
-                Json::Object(vec![
+                let mut fields = vec![
                     ("address".into(), Json::Number(row.found.addr.to_string())),
                     (
                         "address_hex".into(),
@@ -353,10 +447,7 @@ fn result_json(args: &StringsArgs, from_segments: bool, rows: &[Row]) -> Json {
                         "nul_terminated".into(),
                         Json::Bool(row.found.nul_terminated),
                     ),
-                    (
-                        "encoding".into(),
-                        Json::Str(row.found.encoding.as_str().to_string()),
-                    ),
+                    ("encoding".into(), Json::Str(row.encoding.to_string())),
                     ("section".into(), optional_str(row.found.section.as_deref())),
                     (
                         "xrefs_count".into(),
@@ -371,7 +462,11 @@ fn result_json(args: &StringsArgs, from_segments: bool, rows: &[Row]) -> Json {
                                 .collect(),
                         ),
                     ),
-                ])
+                ];
+                if args.stack {
+                    fields.insert(2, ("kind".into(), Json::Str(row.kind.to_string())));
+                }
+                Json::Object(fields)
             })
             .collect(),
     );
@@ -396,6 +491,7 @@ fn result_json(args: &StringsArgs, from_segments: bool, rows: &[Row]) -> Json {
             Json::Str(scanned_label(from_segments).to_string()),
         ),
         ("xrefs".into(), Json::Bool(!args.no_xrefs)),
+        ("stack".into(), Json::Bool(args.stack)),
         ("count".into(), Json::Number(rows.len().to_string())),
         ("strings".into(), strings),
     ])
@@ -445,11 +541,16 @@ fn render_text(args: &StringsArgs, from_segments: bool, rows: &[Row]) -> String 
                 .collect::<Vec<_>>()
                 .join(",")
         };
+        let kind = if args.stack {
+            format!("{}\t", row.kind)
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             out,
-            "0x{:x}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "0x{:x}\t{kind}{}\t{}\t{}\t{}\t{}\t{}",
             row.found.addr,
-            row.found.encoding.as_str(),
+            row.encoding,
             row.found.char_len,
             row.found.section.as_deref().unwrap_or("-"),
             row.xrefs_count,
@@ -471,12 +572,20 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
     let mut section: Option<String> = None;
     let mut termination = Termination::Any;
     let mut no_xrefs = false;
+    let mut stack = false;
     let mut options: Vec<(String, String)> = Vec::new();
     let mut mode: Option<String> = None;
     let mut slice: Option<String> = None;
     let mut target: Option<String> = None;
     let mut sleighpath: Option<String> = None;
     let mut isa = None;
+    let mut decoded_on = false;
+    let mut decoded = decoded::DecodedArgs::default();
+    let number = |argv: &[String], i: &mut usize, flag: &str| -> Result<u64, String> {
+        let v = take(argv, i, flag)?;
+        v.parse()
+            .map_err(|_| format!("{flag} wants a number, not {v:?}"))
+    };
 
     let mut i = 0;
     let mut raw = crate::image::RawFlags::default();
@@ -516,6 +625,13 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
                 };
             }
             "--no-xrefs" => no_xrefs = true,
+            "--decoded" => decoded_on = true,
+            "--function" => decoded.functions.push(take(argv, &mut i, "--function")?),
+            "--max-steps" => decoded.total_steps = Some(number(argv, &mut i, "--max-steps")?),
+            "--run-steps" => decoded.run_steps = Some(number(argv, &mut i, "--run-steps")?),
+            "--max-tag" => decoded.max_tag = Some(number(argv, &mut i, "--max-tag")?),
+            "--include-static" => decoded.include_static = true,
+            "--stack" => stack = true,
             "--option" => options.push(crate::args::take_option(argv, &mut i)?),
             "--mode" => mode = Some(take(argv, &mut i, "--mode")?),
             "--isa" => isa = unlace_console::engine::ArmIsa::parse(&take(argv, &mut i, "--isa")?)?,
@@ -557,6 +673,20 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
             ));
         }
     };
+    let decoded_only = !decoded.functions.is_empty()
+        || decoded.total_steps.is_some()
+        || decoded.run_steps.is_some()
+        || decoded.max_tag.is_some()
+        || decoded.include_static;
+    if decoded_on && stack {
+        return Err("--decoded and --stack are separate reports; pick one".into());
+    }
+    if decoded_only && !decoded_on {
+        return Err(
+            "--function, --max-steps, --run-steps, --max-tag and --include-static need --decoded"
+                .into(),
+        );
+    }
     raw.check(target.as_deref())?;
     if raw.on && slice.is_some() {
         return Err("--slice does not apply to --raw-image input".into());
@@ -575,6 +705,7 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
         section,
         termination,
         no_xrefs,
+        stack,
         options,
         mode,
         slice,
@@ -582,6 +713,8 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
         sleighpath,
         isa,
         raw,
+        decoded_on,
+        decoded,
     })
 }
 
@@ -589,10 +722,13 @@ fn usage() {
     eprintln!(
         "usage: unlace strings <binary> [--json] [--min-length N] [--filter REGEX] \\\n\
          \x20                    [--encoding ascii|utf8|utf16|all] [--termination nul|any] \\\n\
-         \x20                    [--section NAME] [--no-xrefs] \\\n\
+         \x20                    [--section NAME] [--no-xrefs] [--stack] \\\n\
          \x20                    [--mode auto|reliable|aggressive|fast] [--option N V].. \\\n\
          \x20                    [--isa auto|arm|thumb] [--slice ARCH] [--target T] [--sleighpath D] \\\n\
          \x20                   [--raw-image --target T --base VMA --entry VMA]\n\
+         \x20      unlace strings <binary> --decoded [--json] [--min-length N] [--filter REGEX] \\\n\
+         \x20                    [--function NAME|0xADDR].. [--max-steps N] [--run-steps N] \\\n\
+         \x20                    [--max-tag N] [--include-static]\n\
          \n\
          Lists the text the analyzer tier's own matcher finds, each with the\n\
          functions that reference it.  Defaults: ascii, minimum length 5,\n\
@@ -613,10 +749,26 @@ fn usage() {
          ^ $ \\\\d \\\\w \\\\s and their negations, plus a leading (?i)), matched anywhere\n\
          in the text.\n\
          --no-xrefs skips the reference walk (xrefs_count 0, no functions).\n\
+         --stack also decompiles every function with the `stackstring` option and\n\
+         reports the strings they build with constant stores (FLOSS's stack\n\
+         strings): kind `stack` for a frame buffer, `stored` for memory through\n\
+         a pointer, `global` for a global array, at the address of the first\n\
+         store, with the function that\n\
+         builds it.  Every row then carries a kind column (`static` for a literal\n\
+         in the image); --section leaves the built strings out.\n\
          \n\
          --json emits {{binary,encoding,min_length,termination,count,strings:[{{address,\n\
          address_hex,text,length,byte_length,nul_terminated,encoding,section,xrefs_count,\n\
-         functions}}]}}; without it, one tab-separated row each."
+         functions}}]}}; without it, one tab-separated row each.\n\
+         \n\
+         --decoded emulates the program's p-code to recover strings it computes at\n\
+         run time: values functions return (run once per selector value, e.g. a\n\
+         Swift enum tag) and bytes decoding loops write, with each string's\n\
+         function, selector values, call sites and storage.  --function limits the\n\
+         scan to the named functions; --max-steps bounds the whole\n\
+         scan (default 50000000 instructions), --run-steps one run (20000),\n\
+         --max-tag the selector values tried (255).  Strings already in the image\n\
+         are left out unless --include-static."
     );
 }
 

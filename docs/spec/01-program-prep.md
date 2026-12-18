@@ -4621,6 +4621,56 @@ from joining two neighbouring runs. The markup passes are untouched: they still
 scan at the ASCII and 2-byte widths only, so no `char[N]` fact and no emitted C
 moves.
 
+(unlace, after Mandiant FLOSS) The inventory reads strings the image *holds*;
+`unlace strings --decoded` reports the strings a program *computes*, by running
+its p-code. `crates/unlace-analysis/src/analyzers/strings/pcodeemu.rs (Machine)`
+is a bounded emulator over the loaded image: registers, `unique` temporaries and a
+copy-on-write memory overlay over the load image, byte by byte, each byte known or
+unknown (an argument, an uninitialised stack or heap byte, a value read through an
+unknown pointer). Operations over unknown bytes give unknown bytes; bitwise
+operations keep the bytes they can, and `x ^ x`, `x - x`, `x == x` are known for an
+unknown `x` that came from one place (a symbol names the place, so a
+stack-protector compare of the canary with its saved copy still decides). A
+conditional branch on an unknown value, an indirect jump to an unknown target, an
+undecodable instruction or the step budget ends a run; nothing reads the clock, so
+the same image gives the same answer. Calls into the image are followed to a depth
+limit; a call to an import (a function in `.plt`/`__stubs`, or one whose name has a
+model) is answered by `pcodeemu.rs (model_for)`: `memcpy`/`memmove`, `memset`,
+`strlen`, `strcpy`/`strcat`, `malloc`/`calloc`/`operator new`/`swift_allocObject`
+(a fresh heap buffer), retain/release/`free` (return the first argument), Swift
+`String.uppercased()`/`lowercased()` over the two-word `String` (a small string
+in its words, or a tail-allocated payload 32 bytes past the object pointer, the
+representation `swiftstr` documents in chapter 05), `__stack_chk_fail`/`abort`
+(end the run). An import with no model returns unknown values. The calling
+convention (argument, result, stack and link registers) is chosen per
+architecture: x86-64 SysV and Win64, i386 (stack arguments), AArch64, ARM and
+RISC-V.
+
+`crates/unlace-analysis/src/analyzers/strings/emustrings.rs (recover)` picks
+the candidates. A static scan decodes every function's body (not its callees),
+records its direct calls and marks it a **decoder** when a loop loads data (a load
+narrower or wider than a pointer, so a reloaded pointer is not data), transforms
+it (XOR, add, subtract, multiply, shift, negation, a vector user op, a table load
+indexed by it) and stores it (`decoding_loop`), or when its straight-line body
+XORs at least eight loaded bytes and stores them (a loop the compiler unrolled and
+vectorized, `unrolled_xor`). Data is tracked per byte of storage, so a vector
+register written one lane at a time stays data. Each decoder and each of its
+callers (up to 64) is run from its entry with unknown arguments, so the decoder
+sees the buffer, length and key its caller passes; each byte a run writes
+remembers the innermost decoder frame that wrote it and the root call it was
+under, and the printable runs a decoder wrote are reported as **decoded**,
+except a run equal to a string the inventory already holds (a copy loop, not a
+decoding). Then every function is run once with its first argument unknown and
+*tainted*: a result that decodes as a string (a Swift `String`, a C `char *`, a
+`(ptr, len)` pair) is **returned**; a run that ends on a branch or jump the
+tainted argument decides marks the argument a selector, and the function is run
+again with it `0, 1, 2, …` until a value yields no string or `--max-tag` is
+reached, so a Swift enum's `serialized()` answers per tag. Swift does not bound-check a tag before its jump table, so a tag past the last case reads the next table's bytes and jumps into the middle of a case, leaving half of one literal in a register and half of another; on an ISA of fixed instruction width a selector run whose computed jump lands right after straight-line code (no branch, call or return) stops there (`pcodeemu.rs (mid_block)`) and ends the enumeration. Rows are grouped by
+text, with the selector values that produce each. Every run is bounded by
+`--run-steps`, all runs of one function by 200,000 steps, the whole scan by
+`--max-steps`; a scan that ran out says so. The command commits nothing to the
+engine, so no emitted C changes.
+
 - **Strings in code** (`codestrings`, default-on; unlace;
   `crates/unlace-analysis/src/analyzers/strings/mod.rs (code_section_string)`):
   the ASCII pass scans every loaded section, code included, so four printable

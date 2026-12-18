@@ -2333,6 +2333,53 @@ in default mode no datatest assertion and no other stage file's assertion
 moves. The implementation is
 `crates/unlace-bandb-core/src/p6_variables/stackstruct.rs`.
 
+**Strings built in the frame (unlace `stackstring`, default `off`).** A
+compiler builds a short literal in place (`char b[16] = "hello";`, a run of
+`s[i] = 'c'` assignments, an obfuscated API name) with immediate stores of
+whatever widths fit -- `movabs`+`mov` on x86-64, `MOVZ`/`MOVK`+`STR` on AArch64,
+`MOVW`/`MOVT`+`STR` on ARM, `LUI`/`ADDI`+`SD` on RISC-V -- or with words loaded
+from a literal pool. Constant propagation folds each build-up into one number,
+but the hints above make one scalar per store, so the text printed as
+`v1 = 0x7250657461657243; v2 = 0x7365636f;` over unrelated locals, and
+`RuleStringCopy` (05-types, constant sequences) only fires into a local some
+other evidence already typed as a character array. With the option on,
+`restructure_varnode` supplies that type just before `stackstruct` runs:
+
+- The buffer lies inside the object of an alias-checker base with no index term
+  that reaches a `CALL` or `CALLIND` as an argument, and ends before the next
+  such base.
+- The writes of one basic block cover it contiguously from the first byte of a
+  write, with no byte written twice. Each is a COPY of a constant, or a COPY or
+  low `SUBPIECE` (through at most three COPY/`SUBPIECE` hops) of a free
+  read-only image varnode of at most eight bytes, and no write's value is read
+  by anything but `INDIRECT`/`MULTIEQUAL`. When the same block writes the bytes
+  just below, they must be known and must not end in a printable byte;
+  otherwise the text may start lower, in bytes the pass cannot read (a literal
+  half loaded from a pool), and a fragment is not reported.
+- The bytes, read as elements of one, two or four bytes in the space's byte
+  order (UTF-8, UTF-16, UTF-32), are at least 4 printable characters (tab,
+  newline and return count), at least half letters and at least three distinct,
+  then a zero element. A run without its terminator counts from 8 characters,
+  when its writes are not all one width of four bytes or more (an initialized
+  integer array) and a call the object's address reaches is passed exactly its
+  byte length (`write(fd, s, 12)`).
+
+The buffer covers the writes that hold the text and terminator; buffers of one
+width that overlap (the branches of a conditional filling one buffer) are
+typed as their union. Their hints are replaced by one fixed hint of `char[N]`,
+or the character of the element width, unless a hint there is type-locked,
+shared storage, indexed, a pointer, a composite, or an array of anything but
+bytes or characters; each read-only source among the writes becomes the
+constant the image holds. `RuleSplitCopy` then splits the wide COPYs into
+characters and `RuleStringCopy` prints `builtin_strncpy(v1,"CreateProcessA",0xf)`
+(`builtin_wcsncpy` for the platform's `wchar_t`, `builtin_memcpy(v1,u"kernel32",0x12)`
+for another wide width). The buffers are remembered across restarts. Every string
+copy the constant-sequence builders produce (this pass's, a buffer some other
+evidence typed, the pointer stores of `storestring` in 03) is recorded on the
+function for `unlace strings --stack`. Shipped off: a printable integer constant
+that ends in a zero byte (`long v = 0x6f6c6c6568`) reads as `"hello"`. The
+implementation is `crates/unlace-bandb-core/src/p6_variables/stackstring.rs`.
+
 
 **An indexed array's extent (unlace `arrayextent`, default `on`).** The [0,3]
 floor is all upstream knows about an indexed base whose guard the value-set

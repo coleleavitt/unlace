@@ -28,6 +28,7 @@
 //! produces nothing, so every other binary is byte-identical.
 
 pub mod descriptors;
+pub mod swiftasync;
 pub mod swiftcall;
 pub mod swiftconcurrency;
 pub mod swiftdispatch;
@@ -365,7 +366,7 @@ pub(crate) fn image_parts(file: &object::File, bytes: &[u8]) -> ImageParts {
 
 /// The imports a call enters through code of this image (a Mach-O stub, an
 /// ELF PLT entry), by that code's address, sorted.
-fn import_call_targets(
+pub(crate) fn import_call_targets(
     file: &object::File,
     bytes: &[u8],
     resolved: &[crate::loader::format::ImportSym],

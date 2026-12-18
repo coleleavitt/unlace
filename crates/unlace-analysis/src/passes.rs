@@ -625,6 +625,9 @@ pub fn passes_for(compiler: Compiler, format: object::BinaryFormat) -> Vec<Box<d
         // (unlace `swiftruntime`) The runtime's entry points with their
         // header signatures, bound by name. Default-ON.
         passes.push(Box::new(crate::swift::swiftruntime::SwiftRuntimePass));
+        // (unlace `swiftasync`) Each `async` function's partials, linked into
+        // one chain over the frame they share. Default-ON.
+        passes.push(Box::new(crate::swift::swiftasync::SwiftAsyncPass));
     }
 
     // S1 PE PDB metadata recovery (PdbPass): on a Windows PE, read the CodeView

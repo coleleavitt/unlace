@@ -4680,8 +4680,9 @@ its two words, `image`, `stack` or `heap`), its representation (`swift`, `c`,
 `--min-length` (default 5) and `--filter` apply to the recovered text. A selector
 past an enum's last case is not known to be invalid: a Swift switch with a
 default arm answers the default's string for every larger value (shown as a
-range), and a jump table Swift does not bound-check may answer junk for values past
-it. Everything is bounded by instruction counts, never by time, so the output is
+range). Swift does not bound-check a jump table either; on AArch64 a value whose
+table jump lands in the middle of a case ends the enumeration, so its half-and-half
+register contents are not reported. Everything is bounded by instruction counts, never by time, so the output is
 deterministic.
 
 `--json`: `{binary, count, returned, decoded, functions, decoders: [{name,address,

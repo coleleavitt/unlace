@@ -656,6 +656,9 @@ mod stored_return_values;
 #[path = "strings_cli.rs"]
 mod strings_cli;
 
+#[path = "decoded_strings_cli.rs"]
+mod decoded_strings_cli;
+
 #[path = "subcommand_help.rs"]
 mod subcommand_help;
 

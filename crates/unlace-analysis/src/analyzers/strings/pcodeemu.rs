@@ -1035,10 +1035,11 @@ impl<'a> Machine<'a> {
             || (st.frames.len() > 1 && st.frames.last().is_some_and(|f| f.ret == target))
     }
 
-    /// Does the instruction just before `target` fall through into it? A switch
-    /// case starts after the jump that dispatches or after the end of another
-    /// case, so a computed jump to such an address entered a case mid-sequence.
-    /// Answered only on an ISA of fixed instruction width.
+    /// Is the instruction just before `target` straight-line code (no branch, call
+    /// or return)? A switch case starts after the jump that dispatches, after the
+    /// end of another case or after a call it shares a continuation with, so a
+    /// computed jump to such an address entered a case mid-sequence. Answered only
+    /// on an ISA of fixed instruction width.
     pub fn mid_block(&self, target: u64) -> bool {
         let w = self.conv.insn_align;
         if w == 0 || target < u64::from(w) {
@@ -1047,7 +1048,7 @@ impl<'a> Machine<'a> {
         let Some(prev) = self.peek(target - u64::from(w)) else {
             return false;
         };
-        prev.len == w && falls_through(&prev)
+        prev.len == w && straight_line(&prev)
     }
 
     fn ret_or_goto(&self, st: &mut State, target: u64, is_return: bool) -> Flow {
@@ -1428,11 +1429,16 @@ impl<'a> Machine<'a> {
     }
 }
 
-/// Can control leave `insn` by falling through to the next instruction?
-pub fn falls_through(insn: &Insn) -> bool {
+/// Does `insn` neither branch, call nor return (an intra-instruction p-code
+/// branch does not count)?
+pub fn straight_line(insn: &Insn) -> bool {
     !insn.ops.iter().any(|op| match op.opc {
-        OpCode::CPUI_BRANCH => op.ins.first().is_some_and(|t| t.kind != Kind::Const),
-        OpCode::CPUI_BRANCHIND | OpCode::CPUI_RETURN => true,
+        OpCode::CPUI_BRANCH | OpCode::CPUI_CBRANCH => {
+            op.ins.first().is_some_and(|t| t.kind != Kind::Const)
+        }
+        OpCode::CPUI_BRANCHIND | OpCode::CPUI_RETURN | OpCode::CPUI_CALL | OpCode::CPUI_CALLIND => {
+            true
+        }
         _ => false,
     })
 }

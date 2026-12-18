@@ -4665,7 +4665,7 @@ decoding). Then every function is run once with its first argument unknown and
 `(ptr, len)` pair) is **returned**; a run that ends on a branch or jump the
 tainted argument decides marks the argument a selector, and the function is run
 again with it `0, 1, 2, …` until a value yields no string or `--max-tag` is
-reached, so a Swift enum's `serialized()` answers per tag. Rows are grouped by
+reached, so a Swift enum's `serialized()` answers per tag. Swift does not bound-check a tag before its jump table, so a tag past the last case reads the next table's bytes and jumps into the middle of a case, leaving half of one literal in a register and half of another; on an ISA of fixed instruction width a selector run whose computed jump lands right after straight-line code (no branch, call or return) stops there (`pcodeemu.rs (mid_block)`) and ends the enumeration. Rows are grouped by
 text, with the selector values that produce each. Every run is bounded by
 `--run-steps`, all runs of one function by 200,000 steps, the whole scan by
 `--max-steps`; a scan that ran out says so. The command commits nothing to the

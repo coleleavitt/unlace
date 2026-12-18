@@ -150,6 +150,10 @@ pub struct Context {
     pub num_cases: u32,
     /// A class's mangled superclass type name.
     pub superclass_type: Option<u64>,
+    /// A class's `VTableOffset`: where its own vtable starts, in words
+    /// past the metadata address point (past the start of the class's own
+    /// metadata under a resilient superclass).
+    pub vtable_offset: Option<u32>,
     pub vtable: Vec<VTableEntry>,
     pub overrides: Vec<OverrideEntry>,
     /// A protocol's requirement rows: `(descriptor address, default
@@ -473,6 +477,7 @@ impl<'a> Reader<'a> {
             num_empty_cases: 0,
             num_cases: 0,
             superclass_type: None,
+            vtable_offset: None,
             vtable: Vec::new(),
             overrides: Vec::new(),
             requirements: Vec::new(),
@@ -576,7 +581,7 @@ impl<'a> Reader<'a> {
             _ => {}
         }
         if specific & (1 << 15) != 0 {
-            let _vtable_offset = self.img.read_u32(at)?;
+            ctx.vtable_offset = Some(self.img.read_u32(at)?);
             let size = self.img.read_u32(at.wrapping_add(4))?;
             if size > MAX_VTABLE {
                 return None;

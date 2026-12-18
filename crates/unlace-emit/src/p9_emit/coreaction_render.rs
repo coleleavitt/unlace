@@ -1831,7 +1831,7 @@ impl Action for ActionDeindirect {
 
             // queryFunction/queryExternalRefFunction resolve a target address to the
             // global FunctionSymbol, returning its (name, entry, recovered proto).
-            let resolved: Option<(String, Address, std::rc::Rc<crate::fspec::FuncProto>)> =
+            let mut resolved: Option<(String, Address, std::rc::Rc<crate::fspec::FuncProto>)> =
                 if v.is_persist() && v.is_external_ref() {
                     // Check for a possible external reference.
                     glb.query_function(v.get_addr())
@@ -1856,6 +1856,31 @@ impl Action for ActionDeindirect {
                     None
                 };
 
+            // (unlace `swiftdispatch`) A target loaded from a typed Swift
+            // witness-table row or vtable slot: the one function a closed
+            // image puts there, else a note naming the member and the
+            // implementations the image holds.
+            if resolved.is_none()
+                && data.has_type_recovery_started()
+                && let Some(row) = crate::swiftslots::row_of(data, op).cloned()
+                && let Some(sp) = data.get_address().get_space().cloned()
+            {
+                let glb = data.get_arch();
+                resolved = crate::swiftslots::only_target(data, &row)
+                    .and_then(|t| glb.query_function(&Address::new(std::rc::Rc::clone(&sp), t)));
+                if resolved.is_none() {
+                    let note = crate::swiftslots::note(&row, |t| {
+                        glb.query_function(&Address::new(std::rc::Rc::clone(&sp), t))
+                            .map_or_else(|| format!("func_{t:x}"), |(name, _, _)| name)
+                    });
+                    let at = data
+                        .obank()
+                        .get(op)
+                        .map(|o| o.get_addr().clone())
+                        .unwrap_or_default();
+                    data.warning(&note, &at);
+                }
+            }
             if let Some((name, entry, proto)) = resolved {
                 // fc->deindirect(data, newfd): splice the call spec out so it can be
                 // mutated alongside `&mut data` (the op rewrite + override + proto

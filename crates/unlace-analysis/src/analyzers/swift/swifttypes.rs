@@ -173,7 +173,7 @@ fn locate_x86_64(img: &MachoImage, accessor: u64) -> Option<u64> {
 
 /// `Class_HasResilientSuperclass` in a class descriptor's kind-specific
 /// flags (`TypeContextDescriptorFlags`, the descriptor flags' upper half).
-const CLASS_HAS_RESILIENT_SUPERCLASS: u32 = 1 << 13;
+pub(super) const CLASS_HAS_RESILIENT_SUPERCLASS: u32 = 1 << 13;
 
 /// Offsets in a value witness table: the size word after the eight
 /// function pointers, and the flags word (bits 0-7 the alignment mask).
@@ -225,6 +225,11 @@ pub struct Types<'a> {
     built: RefCell<HashMap<u64, Option<Rc<Datatype>>>>,
     in_progress: RefCell<HashSet<u64>>,
     pub(super) ptr_size: i32,
+    /// (unlace `swiftdispatch`) The dispatch rows' names; `None` leaves the
+    /// witness tables and the `isa` word untyped.
+    pub dispatch: Option<super::swiftdispatch::Names>,
+    /// Dotted path → the one local protocol spelled that way.
+    pub(super) protocols_by_path: HashMap<String, u64>,
 }
 
 /// What the pass did, for the report.
@@ -264,6 +269,19 @@ impl<'a> Types<'a> {
         for p in &ambiguous {
             by_path.remove(p);
         }
+        let mut protocols_by_path: HashMap<String, u64> = HashMap::new();
+        let mut ambiguous_protocols = HashSet::new();
+        for ctx in md.contexts.values() {
+            if ctx.kind == ContextKind::Protocol
+                && let Some(p) = namer.path(ctx.addr, 0)
+                && protocols_by_path.insert(p.clone(), ctx.addr).is_some()
+            {
+                ambiguous_protocols.insert(p);
+            }
+        }
+        for p in &ambiguous_protocols {
+            protocols_by_path.remove(p);
+        }
         Types {
             md,
             reader,
@@ -280,7 +298,39 @@ impl<'a> Types<'a> {
             built: RefCell::new(HashMap::new()),
             in_progress: RefCell::new(HashSet::new()),
             ptr_size: md.ptr_size as i32,
+            dispatch: None,
+            protocols_by_path,
         }
+    }
+
+    /// The dotted path of the local protocol at `addr`, unless another
+    /// protocol shares it.
+    pub(super) fn unique_protocol_path(&self, addr: u64) -> Option<String> {
+        let path = self.namer.path(addr, 0)?;
+        (self.protocols_by_path.get(&path) == Some(&addr)).then_some(path)
+    }
+
+    /// The local class whose static metadata the static metadata of the
+    /// class at `class` names as its superclass.
+    pub(super) fn static_superclass(&self, class: u64) -> Option<u64> {
+        let meta = *self.metadata.get(&class)?;
+        let slot = meta.checked_add(self.md.ptr_size)?;
+        if self.reader.bind_slots.contains(&slot) {
+            return None;
+        }
+        let sup = self.word(slot).filter(|&p| p != 0)?;
+        self.by_metadata.get(&sup).copied()
+    }
+
+    /// The bytes of class metadata from its address point to its end
+    /// (`classSize - classAddressPoint`).
+    pub(super) fn class_extent(&self, meta: u64) -> Option<i32> {
+        let at = meta.checked_add(self.class_flags_offset() + 16)?;
+        let size = self.img().read_u32(at)?;
+        let point = self.img().read_u32(at.checked_add(4)?)?;
+        i32::try_from(size.checked_sub(point)?)
+            .ok()
+            .filter(|&s| s > 0 && s <= 1 << 20)
     }
 
     fn img(&self) -> &'a MachoImage<'a> {
@@ -490,7 +540,7 @@ impl<'a> Types<'a> {
             let at = vector.checked_add(self.md.ptr_size * i as u64)?;
             offsets.push(u32::try_from(self.word(at)?).ok()?);
         }
-        let mut fields = self.superclass_field(meta);
+        let mut fields = self.superclass_field(ctx.addr, meta);
         let header_end = fields
             .iter()
             .map(|f| (f.offset + f.field_type.get_size()) as u32)
@@ -511,10 +561,11 @@ impl<'a> Types<'a> {
     }
 
     /// A local superclass with a static layout embedded as `super` at 0;
-    /// otherwise the `isa` word, and for a Swift-native root (no
-    /// superclass, or the runtime's `SwiftObject`) the reference counts
-    /// after it.
-    fn superclass_field(&self, meta: u64) -> Vec<TypeField> {
+    /// otherwise the `isa` word (`Module.C.metadata *` under
+    /// `swiftdispatch`, every instance's metadata being the class's or a
+    /// subclass's), and for a Swift-native root (no superclass, or the
+    /// runtime's `SwiftObject`) the reference counts after it.
+    fn superclass_field(&self, class: u64, meta: u64) -> Vec<TypeField> {
         let Some(slot) = meta.checked_add(self.md.ptr_size) else {
             return Vec::new();
         };
@@ -527,7 +578,11 @@ impl<'a> Types<'a> {
         {
             return vec![TypeField::new(0, 0, "super".to_string(), sup)];
         }
-        let Some(ptr) = self.void_ptr() else {
+        let Some(ptr) = self
+            .class_metadata_type(class)
+            .and_then(|t| self.pointer_to(t))
+            .or_else(|| self.void_ptr())
+        else {
             return Vec::new();
         };
         let mut header = vec![TypeField::new(0, 0, "isa".to_string(), ptr)];
@@ -782,6 +837,9 @@ impl<'a> Types<'a> {
             Kind::FunctionType | Kind::NoEscapeFunctionType => {
                 (hint >= 16).then(|| self.closure_struct()).flatten()
             }
+            Kind::ProtocolList => self
+                .existential_type(inner)
+                .filter(|t| t.get_size() as u32 <= hint),
             Kind::Metatype => (hint >= 8).then(|| self.void_ptr()).flatten(),
             // A value of a generic parameter's type is passed by address.
             Kind::DependentGenericParamType | Kind::DependentMemberType => {
@@ -879,7 +937,7 @@ impl<'a> Types<'a> {
         }
     }
 
-    fn interned_struct(
+    pub(super) fn interned_struct(
         &self,
         name: &str,
         fields: &[(i32, &str, Rc<Datatype>)],
@@ -1098,7 +1156,11 @@ impl<'a> Types<'a> {
                 ContextKind::Class => (class_metadata_t.clone(), "class_metadata"),
                 _ => (metadata_t.clone(), "type_metadata"),
             };
-            if let Some(t) = record_t.clone() {
+            let own = match ctx.kind {
+                ContextKind::Class => self.class_metadata_type(addr),
+                _ => None,
+            };
+            if let Some(t) = own.or_else(|| record_t.clone()) {
                 out.swift_types.typed_data.push(TypedDataFact {
                     addr: meta,
                     name: format!("{path}.{name}"),
@@ -1247,6 +1309,11 @@ impl<'a> Types<'a> {
     /// The descriptor of the one type spelled `path`.
     pub(super) fn nominal_at(&self, path: &str) -> Option<u64> {
         self.by_path.get(path).copied()
+    }
+
+    /// Whether two local types are spelled `path`.
+    pub(super) fn is_ambiguous(&self, path: &str) -> bool {
+        self.ambiguous.contains(path)
     }
 
     /// The `self` a protocol witness of the type at `addr` receives: the

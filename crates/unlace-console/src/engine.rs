@@ -7753,6 +7753,11 @@ fn commit_analysis_output(
             out.swift_types.runtime_context = swift.runtime_context;
             out.swift_types.async_imports = swift.async_imports;
         }
+        // (unlace `swiftdispatch`) The rows a call through a typed witness
+        // table or vtable is annotated, or made direct, from.
+        if let Some(slots) = swift.dispatch {
+            prog.arch_mut().unlace_states.set(Rc::new(slots));
+        }
     } else {
         out.swift_types = Default::default();
     }

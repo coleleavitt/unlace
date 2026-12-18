@@ -130,6 +130,8 @@ pub(crate) mod nanomips;
 // typed import-pointer slots + upstream's strictly PE-only no-return API names.
 pub mod authptrcall;
 pub mod peimportcall;
+// (unlace) `followframeworks`: an import stub followed into the framework beside the binary.
+pub mod bundlestub;
 // (unlace) `stubbinds`: a stripped stub is named from the chained bind on its slot.
 pub mod stubbinds;
 // (unlace) `rexthunk`: an x86-64 `REX FF 25` tail jump is not an import thunk.

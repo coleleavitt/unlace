@@ -1004,6 +1004,20 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Gate the dispatch arm of the Swift metadata pass
+    /// (`swiftdispatch`): protocol witness tables and class vtables as
+    /// layouts whose rows are named after the members they reach, typing the
+    /// witness-table arguments, the witness table records, the class `isa`
+    /// word and the class metadata records. Default-on; inert unless
+    /// `swiftmetadata` and `swifttypes` are on.
+    Swiftdispatch,
+    "swiftdispatch",
+    "Swift witness tables and vtables as named layouts",
+    unset: true,
+    shipped: true
+);
+
+crate::unlace_flag!(
     /// (unlace) Gate the `@objc`-thunk arm of the Swift metadata pass
     /// (`swiftobjcthunk`): a vtable slot an Objective-C entry point calls is
     /// named by its selector or property. Default-on; inert unless

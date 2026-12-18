@@ -327,6 +327,9 @@ pub struct SwiftTypeFacts {
     pub async_imports: Vec<(String, bool)>,
     /// (unlace `swiftcall`) The runtime's `swiftasync` entry points, by name.
     pub runtime_context: Vec<crate::analyzers::swift::swiftruntime::ContextProto>,
+    /// (unlace `swiftdispatch`) The implementations each typed witness-table
+    /// row and vtable slot reaches.
+    pub dispatch: Option<unlace_decomp::swiftslots::SwiftSlots>,
 }
 
 /// (unlace `swifthelpers`) The facts the Swift helper arm produces, kept apart
@@ -1256,6 +1259,11 @@ impl AnalysisOutput {
             .async_imports
             .extend(other.swift_types.async_imports);
         self.swift_types.regs = self.swift_types.regs.or(other.swift_types.regs);
+        self.swift_types.dispatch = self
+            .swift_types
+            .dispatch
+            .take()
+            .or(other.swift_types.dispatch);
         self.swift_positional_names
             .extend(other.swift_positional_names);
         self.swift_helpers

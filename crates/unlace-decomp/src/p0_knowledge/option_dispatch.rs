@@ -814,6 +814,8 @@ unlace_options! { self, p1;
         Ok(msg)
     },
     "swifthelpers" => registered!(crate::analysisgates::Swifthelpers),
+    "swiftdispatch" => registered!(crate::analysisgates::Swiftdispatch),
+    "swiftdevirt" => registered!(crate::swiftslots::Swiftdevirt),
     "objcivars" => {
         let (val, msg) = <crate::objcivars::ObjcIvars as crate::optionset::UnlaceOption>::parse(p1)?;
         self.load_options_mut().objcivars = val.0;

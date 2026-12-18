@@ -446,12 +446,24 @@ impl Binder<'_, '_> {
                 ty.clone(),
                 value_type && is == SelfIs::Instance,
             );
-            if declare
-                && !partial
-                && !is_async(entity)
-                && let Some(d) = self.declared(entity, is, value_type, ty)
-            {
-                self.declare(*addr, d, model);
+            // (unlace `swiftdispatch`) A protocol extension's instance member
+            // takes `Self`'s metadata and witness table after its arguments,
+            // and `self` in `swiftself`; one with a generic signature of its
+            // own already lists them in it.
+            if declare && !partial && !is_async(entity) {
+                let extension_self = (self.types.dispatch.is_some()
+                    && is == SelfIs::Instance
+                    && protocol_path(&owner).is_some()
+                    && function_signature(entity).is_some_and(|(_, _, t)| t.is_empty()))
+                .then(|| self.types.void_ptr())
+                .flatten();
+                let d = match extension_self {
+                    Some(self_t) => self.declared(entity, SelfIs::Witness, false, Some(self_t)),
+                    None => self.declared(entity, is, value_type, ty),
+                };
+                if let Some(d) = d {
+                    self.declare(*addr, d, model);
+                }
             }
         }
     }
@@ -499,7 +511,8 @@ impl Binder<'_, '_> {
             Kind::ProtocolWitness => {
                 let mut d = self.declared(entity.child(1)?, is, value_type, self_t)?;
                 if is != SelfIs::Witness {
-                    d.params.extend(self.witness_trailing()?);
+                    let proto = protocol_path(entity.child(1)?.first()?);
+                    d.params.extend(self.witness_trailing(proto.as_deref())?);
                 }
                 return Some(d);
             }
@@ -585,11 +598,13 @@ impl Binder<'_, '_> {
                 .get_type_pointer(types.md.ptr_size as i32, v, 1)
                 .ok()
         });
-        for (name, is_metadata) in trailing {
+        for (name, is_metadata, proto) in trailing {
             let t = if is_metadata {
                 meta_ptr.clone()?
             } else {
-                void_ptr.clone()?
+                proto
+                    .and_then(|p| types.witness_table_pointer(&p))
+                    .or_else(|| void_ptr.clone())?
             };
             out.push((
                 format!(
@@ -640,7 +655,8 @@ impl Binder<'_, '_> {
             && entity.first().is_some_and(|c| c.kind == Kind::Module);
         let swiftself = if free { None } else { Some(self_t?) };
         if is == SelfIs::Witness {
-            params.extend(self.witness_trailing()?);
+            let proto = entity.first().and_then(protocol_path);
+            params.extend(self.witness_trailing(proto.as_deref())?);
         }
         // A struct's instance member: `self` is its address in `swiftself`
         // when the member mutates it or the struct is wider than four words,
@@ -665,8 +681,9 @@ impl Binder<'_, '_> {
         })
     }
 
-    /// The `Self` metadata and the witness table a witness takes last.
-    fn witness_trailing(&self) -> Option<[(String, Rc<Datatype>); 2]> {
+    /// The `Self` metadata and the witness table a witness of the protocol
+    /// spelled `proto` takes last.
+    fn witness_trailing(&self, proto: Option<&str>) -> Option<[(String, Rc<Datatype>); 2]> {
         let types = self.types;
         let ptr = |t| {
             types
@@ -675,10 +692,12 @@ impl Binder<'_, '_> {
                 .ok()
         };
         let meta = ptr(types.metadata_struct()?)?;
-        let void_ptr = ptr(types.tf.get_type_void().ok()?)?;
+        let table = proto
+            .and_then(|p| types.witness_table_pointer(p))
+            .or_else(|| ptr(types.tf.get_type_void().ok()?))?;
         Some([
             ("Self".to_string(), meta),
-            ("witness_table".to_string(), void_ptr),
+            ("witness_table".to_string(), table),
         ])
     }
 }
@@ -686,7 +705,7 @@ impl Binder<'_, '_> {
 /// The trailing arguments a generic signature adds: one metadata pointer
 /// per generic parameter (`T`, `U`, … or `T1` at depth 1), one witness
 /// table per conformance requirement.
-fn generic_trailing(sig: &NodeRef) -> Vec<(String, bool)> {
+fn generic_trailing(sig: &NodeRef) -> Vec<(String, bool, Option<String>)> {
     let mut out = Vec::new();
     let mut depth = 0u64;
     for c in &sig.children {
@@ -694,7 +713,7 @@ fn generic_trailing(sig: &NodeRef) -> Vec<(String, bool)> {
             Kind::DependentGenericParamCount => {
                 for i in 0..c.get_index() {
                     let name = crate::demangle::swift::parse::generic_parameter_name(depth, i);
-                    out.push((name, true));
+                    out.push((name, true, None));
                 }
                 depth += 1;
             }
@@ -704,7 +723,7 @@ fn generic_trailing(sig: &NodeRef) -> Vec<(String, bool)> {
                 let who = c.first().and_then(print_full).unwrap_or_default();
                 let proto = c.child(1).and_then(print_full).unwrap_or_default();
                 let name = format!("{who}_{}", proto.rsplit('.').next().unwrap_or(""));
-                out.push((name, false));
+                out.push((name, false, Some(proto)));
             }
             _ => {}
         }
@@ -732,7 +751,9 @@ fn needs_witness_table(req: &NodeRef) -> bool {
 
 /// The parameter types and the return type of a function entity's type,
 /// and the trailing generic arguments of a generic one.
-fn function_signature(entity: &NodeRef) -> Option<(Vec<NodeRef>, NodeRef, Vec<(String, bool)>)> {
+type Trailing = Vec<(String, bool, Option<String>)>;
+
+fn function_signature(entity: &NodeRef) -> Option<(Vec<NodeRef>, NodeRef, Trailing)> {
     let mut t = entity.child_of_kind(Kind::Type)?;
     let mut trailing = Vec::new();
     let func = loop {
@@ -958,6 +979,24 @@ fn nominal(owner: &NodeRef) -> Option<String> {
         Rc::clone(n)
     };
     if !matches!(n.kind, Kind::Class | Kind::Structure) {
+        return None;
+    }
+    print_full(&Node::with(Kind::Type, vec![n]))
+}
+
+/// The dotted path of a member's owner, when it is a protocol (directly or
+/// through an extension of it).
+fn protocol_path(owner: &NodeRef) -> Option<String> {
+    let n = match owner.kind {
+        Kind::Extension => owner.child(1)?,
+        _ => owner,
+    };
+    let n = if n.kind == Kind::Type {
+        Rc::clone(n.first()?)
+    } else {
+        Rc::clone(n)
+    };
+    if n.kind != Kind::Protocol {
         return None;
     }
     print_full(&Node::with(Kind::Type, vec![n]))

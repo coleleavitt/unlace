@@ -28,6 +28,7 @@ pub mod embed;
 mod embedded_specs;
 mod fid;
 mod flirt;
+mod followframeworks;
 mod followimages;
 mod funcdecl;
 mod function_info;
@@ -174,6 +175,7 @@ fn run_cli() -> ExitCode {
     loadtime::export_image_selection(rest);
     let _selection = loadtime::invocation_options().enter();
     followimages::apply(sub, rest, follow_limit);
+    followframeworks::apply(sub, rest, follow_limit);
     let _invocation = loadtime::invocation_options().enter();
     let rest = rest.as_slice();
     runtime_hints::note_for_invocation(sub, rest);

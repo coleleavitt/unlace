@@ -2579,7 +2579,14 @@ a PTRADD element size) and a constant whose read-facing type is an enum, which
 prints as the enum's names whatever its format; when only such a constant is
 read the rejection says so. One candidate value needs no more; several need the
 directive's `<value>`, and the rejection lists the values so the caller can
-pick. A `char` request is refused for a constant wider than 32 bits whose
+pick. When no operation at the address reads a constant, the instruction may
+have copied one into storage that copy propagation then removed (`mov ecx, 2`
+whose value the call reads directly): the instruction is lifted again for its
+COPY of a constant, and the constants of that value (cut to their own width,
+since `mov ecx, 2` copies 8 bytes to an `int` argument) read after it and up to
+the next instruction writing the same storage are the ones meant
+(`constformat::propagated`); none left is rejected as folded into another value.
+A `char` request is refused for a constant wider than 32 bits whose
 value is not the sign extension of its low 32 bits, since the character
 literal keeps only those bits. Each chosen constant gets
 the EquateSymbol `force varnode` builds (`Funcdata::build_dynamic_symbol`,
@@ -2587,7 +2594,7 @@ anchored by the constant's dataflow hash) with the display format set and the
 type locked, and `assertions::carried_dynamic_symbols` carries it to the
 second pass, where the dynamic mapping finds the constant by its hash and the
 printer reads the format. After the second pass `assertions::verify_formats`
-looks for a constant at the address that holds a Symbol of that format; when
+looks for those constants again, holding a Symbol of that format; when
 there is none the directive is refused, since the C then prints the constant
 as before. The console spelling is `force constant <addr> <format> [<value>]`,
 and its `decompile` prints `Rejected force constant ...` for the same check.

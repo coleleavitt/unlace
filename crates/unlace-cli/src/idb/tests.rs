@@ -742,11 +742,12 @@ fn frame_members_become_stack_locals() {
     assert!(has("stack 0x401a40::-0x164 int mode"), "{main:?}");
     assert!(has("stack 0x401a40::-0x120 int argc"), "{main:?}");
     assert!(has("stack 0x401a40::-0x110 void *var_110"), "{main:?}");
+    // Renamed by the analyst but left untyped: stated at its width.
     assert!(
-        !main
-            .iter()
-            .any(|d| d.contains("var_178") || d.contains("flag_b"))
+        has("stack 0x401a40::-0xf8 unsigned char flag_b"),
+        "{main:?}"
     );
+    assert!(!main.iter().any(|d| d.contains("var_178")));
     assert!(
         k.skipped
             .iter()

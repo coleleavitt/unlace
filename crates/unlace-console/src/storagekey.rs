@@ -25,7 +25,9 @@
 use unlace_base::address::Address;
 use unlace_base::types::int4;
 use unlace_decomp::context::HighVariableId;
+use unlace_decomp::context::VarnodeId;
 use unlace_decomp::funcdata::Funcdata;
+use unlace_num::opcodes::OpCode;
 
 /// The variable keyed by `storage` (`size` bytes) written at `at`.
 pub(crate) fn locate(
@@ -41,7 +43,7 @@ pub(crate) fn locate(
     let before = at
         .get_space()
         .map(|space| Address::new(space.clone(), at.get_offset().wrapping_sub(1)));
-    if let Some(high) = before.as_ref().and_then(|b| holding(b)) {
+    if let Some(high) = before.as_ref().and_then(holding) {
         return Some(high);
     }
     if let Some(high) = std::iter::once(at)
@@ -134,4 +136,112 @@ fn containing(fd: &Funcdata, storage: &Address, size: int4) -> Option<HighVariab
         }
     }
     best.map(|(_, _, high)| high)
+}
+
+/// The name `high` prints under, when it prints as a variable.
+pub(crate) fn printed(fd: &Funcdata, high: HighVariableId) -> Option<String> {
+    unlace_decomp::libcnames::shown_number(fd, high)
+        .or_else(|| fd.high_bank().get(high).and_then(|h| h.unlace_name()))
+        .map(str::to_string)
+}
+
+/// The local Symbol whose storage holds the first byte of the stack `storage`: an
+/// object the function only takes the address of (a structure a call fills) has a
+/// Symbol over its slot and no varnode in it.
+pub(crate) fn symbol_at(fd: &Funcdata, storage: &Address) -> Option<String> {
+    let lm = fd.get_scope_local()?;
+    let info = lm.query_container_for_link(storage, &Address::new_invalid())?;
+    (!info.display_name.is_empty()).then_some(info.display_name)
+}
+
+/// The printed variable the value keyed `(storage, at)` ends up in, when the key
+/// names a write simplification moved into another variable or left unnamed: from
+/// the instances of `found` (a variable keyed but not printed), else from the
+/// outputs of the operations at `at` (those writing `storage` when any do), forward
+/// through the operations that pass a value on unchanged. One variable binds; none,
+/// or several, is the reason the key binds nothing.
+pub(crate) fn carrier(
+    fd: &Funcdata,
+    found: Option<HighVariableId>,
+    storage: &Address,
+    at: &Address,
+) -> Result<HighVariableId, String> {
+    let mut start: Vec<VarnodeId> = match found {
+        Some(high) => fd
+            .high_bank()
+            .get(high)
+            .map(|h| (0..h.num_instances()).map(|i| h.get_instance(i)).collect())
+            .unwrap_or_default(),
+        None => {
+            let outputs: Vec<VarnodeId> = fd
+                .obank()
+                .iter_at(at)
+                .filter_map(|(_, op)| fd.obank().get(op))
+                .filter(|op| !op.is_dead())
+                .filter_map(|op| op.get_out())
+                .collect();
+            let writing: Vec<VarnodeId> = outputs
+                .iter()
+                .copied()
+                .filter(|&vn| fd.vbank().get(vn).is_some_and(|v| v.get_addr() == storage))
+                .collect();
+            if writing.is_empty() { outputs } else { writing }
+        }
+    };
+    if start.is_empty() {
+        return Err(format!(
+            "no local has an instance in that storage written at {:#x}, and nothing the \
+             instruction writes survives simplification",
+            at.get_offset()
+        ));
+    }
+    let mut seen: std::collections::BTreeSet<VarnodeId> = Default::default();
+    let mut holders: Vec<HighVariableId> = Vec::new();
+    while let Some(vn) = start.pop() {
+        if !seen.insert(vn) || seen.len() > 256 {
+            continue;
+        }
+        let Some(v) = fd.vbank().get(vn) else {
+            continue;
+        };
+        if let Some(high) = v.get_high()
+            && Some(high) != found
+            && printed(fd, high).is_some()
+        {
+            if !holders.contains(&high) {
+                holders.push(high);
+            }
+            continue;
+        }
+        for op in v.descend_iter() {
+            let Some(op) = fd.obank().get(op) else {
+                continue;
+            };
+            if matches!(
+                op.code(),
+                OpCode::CPUI_COPY
+                    | OpCode::CPUI_CAST
+                    | OpCode::CPUI_MULTIEQUAL
+                    | OpCode::CPUI_INDIRECT
+            ) && let Some(out) = op.get_out()
+            {
+                start.push(out);
+            }
+        }
+    }
+    let at = at.get_offset();
+    match holders.as_slice() {
+        [high] => Ok(*high),
+        [] => Err(format!(
+            "the value written at {at:#x} is used in place: no variable holds it"
+        )),
+        many => Err(format!(
+            "the value written at {at:#x} reaches {} variables ({}); key one of them",
+            many.len(),
+            many.iter()
+                .filter_map(|h| printed(fd, *h))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
 }

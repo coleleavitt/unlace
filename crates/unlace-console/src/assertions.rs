@@ -1940,12 +1940,23 @@ fn locate_symbol(
         let mut s = crate::interface::CommandStream::new(storage);
         crate::ifacedecomp::parse_machaddr(prog, &mut s, false)?
     };
-    let high = crate::storagekey::locate(fd, &storage, size, &at)
-        .ok_or_else(|| format!("no local has an instance in that storage written at {vma:#x}"))?;
-    let name = unlace_decomp::libcnames::shown_number(fd, high)
-        .or_else(|| fd.high_bank().get(high).and_then(|h| h.unlace_name()))
-        .ok_or_else(|| format!("the local written at {vma:#x} has no printed name"))?;
-    Ok(Some(name.to_string()))
+    let found = crate::storagekey::locate(fd, &storage, size, &at);
+    if let Some(name) = found.and_then(|high| crate::storagekey::printed(fd, high)) {
+        return Ok(Some(name));
+    }
+    let stack = prog.arch().manage().get_stack_space();
+    if found.is_none()
+        && stack.is_some_and(|s| {
+            storage
+                .get_space()
+                .is_some_and(|t| t.get_index() == s.get_index())
+        })
+        && let Some(name) = crate::storagekey::symbol_at(fd, &storage)
+    {
+        return Ok(Some(name));
+    }
+    let high = crate::storagekey::carrier(fd, found, &storage, &at)?;
+    Ok(crate::storagekey::printed(fd, high))
 }
 
 /// What a batch of `name`/`type` directives must leave in the next decompile:
@@ -2068,7 +2079,7 @@ pub fn verify_formats(prog: &mut ConsoleProgram, fd: &Funcdata, name: &str, sing
         let Ok(at) = code_addr(prog, *addr) else {
             continue;
         };
-        if !crate::constformat::holds(fd, &at, format, *value) {
+        if !crate::constformat::holds(fd, prog.arch(), &at, format, *value) {
             let outcome = directive.refused(crate::constformat::NOT_REPLAYED);
             prog.set_assertion_outcome(i, outcome);
         }

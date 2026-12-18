@@ -262,7 +262,8 @@ fn push_knowledge(
 /// The knowledge as directives on the file the database was made from: a function
 /// IDA put in its synthesized extern segment has no bytes in that file, where the
 /// import of that name stands for it, so it is declared by name only (its
-/// prototype bound to the name, no `function` directive).
+/// prototype bound to the name, no `function` directive, and a `callee` naming it
+/// by name).
 fn for_binary(db: &Database, mut k: Knowledge) -> Knowledge {
     let externs: BTreeMap<u64, &str> = db
         .functions
@@ -289,6 +290,14 @@ fn for_binary(db: &Database, mut k: Knowledge) -> Knowledge {
                 .next()
                 .and_then(|a| a.strip_prefix("0x"))
                 .and_then(|a| u64::from_str_radix(a, 16).ok());
+            let callee = tail
+                .strip_prefix("0x")
+                .and_then(|a| u64::from_str_radix(a, 16).ok())
+                .and_then(|a| externs.get(&a))
+                .filter(|_| kind == "callee");
+            if let Some(name) = callee {
+                return Some(format!("callee {target} {name}"));
+            }
             match (kind, start.and_then(|a| externs.get(&a))) {
                 ("function", Some(_)) => None,
                 ("noreturn", Some(name)) => Some(format!("noreturn {name}")),
@@ -564,8 +573,8 @@ pub(crate) struct Selection {
 /// A database's knowledge as directives.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Knowledge {
-    /// `typedef`s first, then `function` (each with its `noreturn`), `prototype` and
-    /// `comment` directives.
+    /// `typedef`s first, then `function` (each with its `noreturn`), `prototype`,
+    /// `callproto`, `format`, `callee`, `bytes` and `comment` directives.
     pub(crate) directives: Vec<String>,
     /// Entries of functions IDA marked no-return.
     pub(crate) noreturn: Vec<u64>,
@@ -696,6 +705,7 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
             (None, None) => {}
         }
     }
+    exact_matches(db, &mut k);
     if selection.comments {
         for (address, text) in comments(db) {
             k.directives.push(format!("comment {address:#x} {text}"));
@@ -703,6 +713,128 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
         }
     }
     k
+}
+
+/// The function whose chunks hold `address`.
+fn owner_of(db: &Database) -> impl Fn(u64) -> Option<u64> + '_ {
+    let mut chunks: Vec<(u64, u64, u64)> = Vec::new();
+    for f in &db.functions {
+        chunks.push((f.start, f.end, f.start));
+        chunks.extend(f.tails.iter().map(|&(s, e)| (s, e, f.start)));
+    }
+    chunks.sort_unstable();
+    move |address| {
+        let i = chunks.partition_point(|c| c.0 <= address);
+        let (_, end, owner) = *chunks.get(i.checked_sub(1)?)?;
+        (address < end).then_some(owner)
+    }
+}
+
+/// The `format` word for a number format IDA or Hex-Rays recorded, when it has one.
+fn format_word(form: &str) -> Option<&'static str> {
+    Some(match form {
+        "hex" => "hex",
+        "dec" => "dec",
+        "oct" => "oct",
+        "bin" => "bin",
+        "char" => "char",
+        _ => return None,
+    })
+}
+
+/// The longest run of patched bytes one `bytes` directive carries.
+const MAX_PATCH_RUN: usize = 4096;
+
+/// Directives that state exactly what the database recorded: Hex-Rays' call
+/// prototypes (`callproto`), its number formats and IDA's operand representations
+/// (`format`; Hex-Rays' first, which its output follows, and of IDA's only the forms
+/// it does not choose itself, so no `hex`), the one target an analyst gave an
+/// indirect call (`callee`), and patched bytes in runs (`bytes`).
+fn exact_matches(db: &Database, k: &mut Knowledge) {
+    let (til, _) = local_til(db.til.as_deref(), &db.info);
+    let ptr_size = data_pointer_size(&db.info);
+    let owner = owner_of(db);
+    let mut formatted = BTreeSet::new();
+    for f in &db.functions {
+        for call in &f.hexrays.calls {
+            let what = format!("callproto {:#x}::{:#x}", f.start, call.address);
+            let name = if call.name.is_empty() {
+                "f".to_string()
+            } else {
+                c_identifier(&call.name)
+            };
+            let t = &call.type_info;
+            match til::declare_type_string(&til, &t.type_bytes, &t.fields, &name, ptr_size) {
+                Some(decl) => {
+                    k.directives.push(format!("{what} {decl}"));
+                    bump(&mut k.counts, "callprotos");
+                }
+                None => k.skipped.push((
+                    what,
+                    "a type C cannot spell here (register-located arguments, a type the database does not define)".to_string(),
+                )),
+            }
+        }
+        for n in &f.hexrays.numbers {
+            let what = format!("format {:#x}::{:#x}", f.start, n.address);
+            match format_word(n.form) {
+                Some(form) => {
+                    if formatted.insert(n.address) {
+                        k.directives.push(format!("{what} {form}"));
+                        bump(&mut k.counts, "formats");
+                    }
+                }
+                None => k.skipped.push((
+                    what,
+                    format!("a {} number format, which format does not take", n.form),
+                )),
+            }
+        }
+    }
+    for o in &db.operand_forms {
+        let Some(form) = format_word(o.form).filter(|f| *f != "hex") else {
+            continue;
+        };
+        let Some(func) = owner(o.address) else {
+            continue;
+        };
+        if formatted.insert(o.address) {
+            k.directives
+                .push(format!("format {func:#x}::{:#x} {form}", o.address));
+            bump(&mut k.counts, "formats");
+        }
+    }
+    for (call, targets) in &db.user_calls {
+        let Some(func) = owner(*call) else {
+            continue;
+        };
+        let what = format!("callee {func:#x}::{call:#x}");
+        match targets.as_slice() {
+            [target] => {
+                k.directives.push(format!("{what} {target:#x}"));
+                bump(&mut k.counts, "callees");
+            }
+            _ => k
+                .skipped
+                .push((what, format!("{} targets; callee takes one", targets.len()))),
+        }
+    }
+    let mut runs: Vec<(u64, Vec<u8>)> = Vec::new();
+    for p in &db.patches {
+        match runs.last_mut() {
+            Some((start, bytes))
+                if *start + bytes.len() as u64 == p.address && bytes.len() < MAX_PATCH_RUN =>
+            {
+                bytes.push(p.value);
+            }
+            _ => runs.push((p.address, vec![p.value])),
+        }
+    }
+    for (start, bytes) in runs {
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        k.directives.push(format!("bytes {start:#x} {hex}"));
+        bump(&mut k.counts, "patches");
+    }
 }
 
 /// A name the `function START=NAME` form carries whole.
@@ -746,6 +878,12 @@ fn comments(db: &Database) -> Vec<(u64, String)> {
     for f in &db.functions {
         for text in [&f.comment, &f.repeatable_comment].into_iter().flatten() {
             by_address.entry(f.start).or_default().push(text.clone());
+        }
+        for c in &f.hexrays.comments {
+            by_address
+                .entry(c.address)
+                .or_default()
+                .push(c.text.clone());
         }
     }
     for c in &db.comments {

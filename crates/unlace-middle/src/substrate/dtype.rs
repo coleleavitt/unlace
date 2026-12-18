@@ -455,6 +455,10 @@ pub mod flags {
     pub const warning_issued: uint4 = 0x20000;
     /// Data-type contains bitfields
     pub const has_bitfields: uint4 = 0x40000;
+    /// (unlace `tilmacros`) An enumeration of codes, not flags: a value is
+    /// named only by an enumerator equal to it, never by an OR of several or
+    /// by a complement
+    pub const unlace_codes: uint4 = 0x80000;
 }
 
 // =============================================================================
@@ -3679,8 +3683,22 @@ impl Datatype {
     /// delegates to the parent.
     pub fn get_matches(&self, val: u64) -> UnlaceResult<EnumRepresentation> {
         match &self.kind {
+            DatatypeKind::Enum { namemap } if self.flags & flags::unlace_codes != 0 => {
+                Ok(EnumRepresentation {
+                    match_name: namemap.get(&val).cloned().into_iter().collect(),
+                    complement: false,
+                    shift_amount: 0,
+                })
+            }
             DatatypeKind::Enum { namemap } => {
                 Ok(Datatype::enum_get_matches(namemap, self.size, val, 0))
+            }
+            DatatypeKind::PartialEnum { parent, .. } if parent.flags & flags::unlace_codes != 0 => {
+                Ok(EnumRepresentation {
+                    match_name: Vec::new(),
+                    complement: false,
+                    shift_amount: 0,
+                })
             }
             DatatypeKind::PartialEnum { parent, offset, .. } => {
                 // C++ `val <<= 8*offset; rep.shiftAmount = offset * 8;`
@@ -4449,6 +4467,17 @@ pub trait TypeFactory {
     ) -> UnlaceResult<Rc<Datatype>> {
         Err(UnlaceError::lowlevel(
             "TypeFactory::setEnumValues not supported by this factory",
+        ))
+    }
+    /// (unlace `tilmacros`) As [`Self::set_enum_values`], marking the enum one
+    /// of codes ([`flags::unlace_codes`]).
+    fn unlace_set_enum_codes(
+        &self,
+        _ct: &Rc<Datatype>,
+        _nmap: std::collections::BTreeMap<u64, String>,
+    ) -> UnlaceResult<Rc<Datatype>> {
+        Err(UnlaceError::lowlevel(
+            "TypeFactory::setEnumValues (codes) not supported by this factory",
         ))
     }
     /// Create (or find) a typedef of a data-type (C++ `getTypedef`).
@@ -7929,6 +7958,19 @@ impl TypeFactory for TypeFactoryImpl {
         nmap: std::collections::BTreeMap<u64, String>,
     ) -> UnlaceResult<Rc<Datatype>> {
         self.set_enum_values_impl(ct, nmap)
+    }
+    fn unlace_set_enum_codes(
+        &self,
+        ct: &Rc<Datatype>,
+        nmap: std::collections::BTreeMap<u64, String>,
+    ) -> UnlaceResult<Rc<Datatype>> {
+        self.erase_interned(ct, false);
+        let mut newct = (**ct).clone();
+        newct.set_name_map(nmap);
+        newct.flags |= flags::unlace_codes;
+        let newrc = Rc::new(newct);
+        self.insert(Rc::clone(&newrc))?;
+        Ok(newrc)
     }
     fn get_typedef(
         &self,

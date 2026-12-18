@@ -321,9 +321,14 @@ Four front-ends drive one engine assembly:
   beside the binary), a text request with none of the flags that change the engine's
   inputs or output shape runs in process instead, through the project's decompile cache:
   the key hashes the arguments, the contents of every file an `--assert` reads, the
-  effective project's directives, the binary's SHA-256 and the build identity, and only a
-  run with no failure is stored (`crates/unlace-cli/src/decompile.rs (run_in_process,
-  SingleRequest::cache_key)`; `docs/project.md`). `--no-cache` bypasses it.
+  binary's SHA-256 and the build identity, and only a run with no failure is stored. A row
+  also records what its session read (the target's call-graph closure and the function
+  inventory) and the digest of the `--project` directives relevant under that record. A
+  lookup reuses it only while that digest is unchanged, so an edit the function cannot
+  depend on keeps it (`crates/unlace-cli/src/decompile.rs (run_in_process,
+  SingleRequest::cache_key)`, `crates/unlace-cli/src/decompile/cachedeps.rs`;
+  `docs/project.md`, "What a cached function depends on"). `--no-cache` bypasses it;
+  `--verify-cache` decompiles again on a hit and fails if the two differ.
 - (unlace) **`unlace project analyze` / `unlace decomp_all` / `unlace functions`**
   (`crates/unlace-cli/src/decompile_all.rs (run, decompile_all)`) — the
   whole-binary, machine-readable surface. `project analyze` is the public entry:
@@ -331,7 +336,13 @@ Four front-ends drive one engine assembly:
   the run in `decompiled_runs` (a whole-binary run replaces its result set, a
   narrowed one tops it up; `docs/project.md`), and `project export --c` reads the
   latest run back (`crates/unlace-project/src/lib.rs (Project::functions_put,
-  Project::functions_latest)`). `decomp_all` is the hidden one-shot entry the `--jobs` workers,
+  Project::functions_latest)`). Before the decompile loop it also stores the loaded
+  program's analysis (inventory, names, sections, imports, exports, strings, the
+  reference walk) in the idb-rs `export-sqlite` tables, unless the stored analysis
+  is from the same options key and build
+  (`crates/unlace-cli/src/decompile_all.rs (store_analysis)`,
+  `crates/unlace-cli/src/project/tables.rs (collect)`,
+  `crates/unlace-project/src/analysis.rs (Project::analysis_put)`). `decomp_all` is the hidden one-shot entry the `--jobs` workers,
   tests and scripts use. The engine behind both: load and analyze **once** in-process
   (`bootstrap_from_object` → options → `commit_pending_analysis`, i.e. the
   `load file` + `read symbols` seam inlined,

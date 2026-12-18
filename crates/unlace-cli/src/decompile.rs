@@ -28,6 +28,7 @@ use crate::args::take_value;
 use crate::decompile_all::{self, Args as AllArgs, DriverDefaults};
 use crate::paths;
 
+mod cachedeps;
 mod script;
 use script::{build_script_for_input, reject_unquotable};
 
@@ -1120,6 +1121,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
     let mut addr = false;
     let mut json = false;
     let mut no_cache = false;
+    let mut verify_cache = false;
     let mut apply_rust_signatures: Option<String> = None;
     let mut bfd_target: Option<String> = None;
     let mut raw = false;
@@ -1162,6 +1164,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
             "--addr" => addr = true,
             "--json" => json = true,
             "--no-cache" => no_cache = true,
+            "--verify-cache" => verify_cache = true,
             "--apply-rust-signatures" => {
                 let value = take_value(argv, &mut i, "--apply-rust-signatures")?;
                 if apply_rust_signatures.replace(value).is_some() {
@@ -1367,6 +1370,13 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| crate::project::default_project_path(&binary))
             .is_file();
+    if verify_cache && !cached_text {
+        return Err(
+            "--verify-cache needs a request the cache serves: a text decompile with a project \
+             file in effect and no --no-cache"
+                .into(),
+        );
+    }
     if json || idb || apply_rust_signatures.is_some() || cached_text {
         if !json && record_flag.is_some() {
             return Err("--omit, --no-vars, --ctree, --tokens and --storage require --json".into());
@@ -1407,7 +1417,11 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
             sleighpath: sleighpath.as_deref(),
             raw_image,
             base,
-            cache: cached_text,
+            cache: match (cached_text, verify_cache) {
+                (false, _) => CacheUse::Off,
+                (true, false) => CacheUse::On,
+                (true, true) => CacheUse::Verify,
+            },
         }));
     }
 
@@ -1489,7 +1503,7 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
 fn usage() {
     eprintln!(
         "usage: unlace decompile <binary> <name|0xaddr> [--addr] [--json] [--ctree] [--raw] [--regions] [--trace] [--cfg-dot] \\\n\
-         \x20                     [--no-cache] [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
+         \x20                     [--no-cache | --verify-cache] [--no-vars] [--omit aliases,line_mappings,variables,types] \\\n\
          \x20                     [--tokens] [--storage] \\\n\
          \x20                     [--language auto|c|rust|java|go | --language-file FILE] \\\n\
          \x20                     [--mode auto|reliable|aggressive|fast] \\\n\
@@ -1568,6 +1582,11 @@ fn usage() {
          the run still succeeds; --assert-strict makes it exit 1 instead.\n\
          --project FILE applies a project file (`unlace project`): its overrides go in\n\
          as --assert directives ahead of the command line's, which still win.\n\
+         With a project file in effect (--project, or <binary>.unlace beside it), a\n\
+         text decompile is cached there; a cached result is reused until a directive\n\
+         it depends on changes (`unlace docs cli`, \"The decompile cache\").  --no-cache neither reads nor\n\
+         writes it; --verify-cache decompiles again on a hit and exits 1 if the\n\
+         cached text differs, saying on stderr whether it hit.\n\
          \n\
          --types <file.h | dir> (repeatable) loads C declarations for this run: each\n\
          function declaration is the prototype of the function or import of that\n\
@@ -1605,7 +1624,16 @@ pub(crate) struct SingleRequest<'a> {
     pub(crate) base: Option<u64>,
     /// Whether this request may read and write the project file's decompile cache: a
     /// text request with no input the key cannot see, and no `--no-cache`.
-    pub(crate) cache: bool,
+    pub(crate) cache: CacheUse,
+}
+
+/// How a request uses the project file's decompile cache.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CacheUse {
+    Off,
+    On,
+    /// `--verify-cache`: a hit is decompiled again and compared.
+    Verify,
 }
 
 impl SingleRequest<'_> {
@@ -1673,8 +1701,10 @@ impl SingleRequest<'_> {
 
     /// Cache key for this request. The budget flags are left out: only a result with no
     /// failure is stored, and a run that finished gives the same text under any budget.
-    /// A file an `--assert` reads (`@FILE`, `bytes <addr> @FILE`, either one inside an `@FILE`) is hashed by its contents, and the effective project's
-    /// directives are hashed whether it was named or is the default one beside the binary.
+    /// A file an `--assert` reads (`@FILE`, `bytes <addr> @FILE`, either one inside an
+    /// `@FILE`) is hashed by its contents. The `--project`'s directives are not in the key:
+    /// a hit also needs the row's dependency digest to match ([`cachedeps`]), and a project
+    /// that is only beside the binary applies none.
     fn cache_key(&self, sha256: &str) -> Option<String> {
         use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
@@ -1695,15 +1725,6 @@ impl SingleRequest<'_> {
                 }
             }
         }
-        let project = self.cache_project_path();
-        if project.is_file() {
-            for directive in
-                crate::project::directives_for(&project.to_string_lossy(), self.binary).ok()?
-            {
-                hasher.update(directive.as_bytes());
-                hasher.update([1]);
-            }
-        }
         hasher.update(self.command().as_bytes());
         hasher.update(sha256.as_bytes());
         hasher.update(crate::project::build_id().as_bytes());
@@ -1717,10 +1738,17 @@ impl SingleRequest<'_> {
     }
 
     fn cache_project_path(&self) -> std::path::PathBuf {
+        self.named_project()
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| crate::project::default_project_path(self.binary))
+    }
+
+    /// The last `--project`: the one whose directives the run applies.
+    fn named_project(&self) -> Option<&str> {
         let argv = self.forwarded;
         match argv.iter().rposition(|a| a == "--project") {
-            Some(pos) if pos + 1 < argv.len() => std::path::PathBuf::from(&argv[pos + 1]),
-            _ => crate::project::default_project_path(self.binary),
+            Some(pos) if pos + 1 < argv.len() => Some(&argv[pos + 1]),
+            _ => None,
         }
     }
 }
@@ -1729,6 +1757,42 @@ struct CacheSlot {
     project: unlace_project::Project,
     key: String,
     sha256: String,
+    /// The directives of the `--project` the run applies (none for a project that is
+    /// only beside the binary), against which a row's dependency digest is checked.
+    directives: Vec<String>,
+    strict: bool,
+}
+
+impl CacheSlot {
+    /// The stored result, if its dependency record says no directive it read has changed.
+    fn hit(&self) -> Option<(String, Option<String>)> {
+        let row = self.project.cache_get(&self.key).ok()??;
+        let deps = row.deps?;
+        let inventory = self.project.cache_inventory(&deps.inventory).ok()??;
+        let record = cachedeps::Record::parse(&deps.closure, &inventory)?;
+        (record.digest(&self.directives, &row.text, self.strict) == deps.digest)
+            .then_some((row.text, row.failure))
+    }
+
+    fn store(&mut self, text: &str, record: &cachedeps::Record) {
+        use sha2::{Digest, Sha256};
+        let entries = record.inventory_json();
+        let deps = unlace_project::CacheDeps {
+            closure: record.closure_json(),
+            inventory: cachedeps::hex(&Sha256::digest(entries.as_bytes())),
+            digest: record.digest(&self.directives, text, self.strict),
+        };
+        if let Err(e) = self.project.cache_put(
+            &self.key,
+            &self.sha256,
+            crate::project::build_id(),
+            text,
+            None,
+            Some((&deps, &entries)),
+        ) {
+            eprintln!("note: the project's decompile cache was not updated: {e}");
+        }
+    }
 }
 
 fn open_cache(req: &SingleRequest) -> Option<CacheSlot> {
@@ -1740,10 +1804,16 @@ fn open_cache(req: &SingleRequest) -> Option<CacheSlot> {
     let project = unlace_project::Project::open(&path).ok()?;
     project.check_binary(&identity).ok()?;
     let key = req.cache_key(&identity.sha256)?;
+    let directives = match req.named_project() {
+        Some(named) => crate::project::directives_for(named, req.binary).ok()?,
+        None => Vec::new(),
+    };
     Some(CacheSlot {
         project,
         key,
         sha256: identity.sha256,
+        directives,
+        strict: req.forwarded.iter().any(|a| a == "--assert-strict"),
     })
 }
 
@@ -1771,27 +1841,25 @@ fn run_in_process(req: &SingleRequest) -> i32 {
     // it has to reconcile against a prose stderr line — the missing error channel
     // is half of why this flag exists. The verdict follows the document, matching
     // `run`'s stdout-then-stderr ordering.
-    let mut cache = if req.cache { open_cache(req) } else { None };
-    let cached = cache
-        .as_ref()
-        .and_then(|slot| slot.project.cache_get(&slot.key).ok().flatten());
+    let mut cache = if req.cache == CacheUse::Off {
+        None
+    } else {
+        open_cache(req)
+    };
+    let cached = cache.as_ref().and_then(CacheSlot::hit);
+    if req.cache == CacheUse::Verify {
+        return verify_cached(&args, req.target, cached, cache.as_mut());
+    }
     let (text, failure) = match cached {
         Some(hit) => hit,
-        None => match decompile_one(&args, req.target) {
-            Ok(answered) => {
-                if answered.1.is_none()
-                    && let Some(slot) = cache.as_mut()
-                    && let Err(e) = slot.project.cache_put(
-                        &slot.key,
-                        &slot.sha256,
-                        crate::project::build_id(),
-                        &answered.0,
-                        None,
-                    )
+        None => match decompile_one(&args, req.target, cache.is_some()) {
+            Ok((text, failure, record)) => {
+                if failure.is_none()
+                    && let (Some(slot), Some(record)) = (cache.as_mut(), record.as_ref())
                 {
-                    eprintln!("note: the project's decompile cache was not updated: {e}");
+                    slot.store(&text, record);
                 }
-                answered
+                (text, failure)
             }
             Err((message, declared)) => (
                 if req.json {
@@ -1821,6 +1889,47 @@ fn run_in_process(req: &SingleRequest) -> i32 {
     status
 }
 
+/// `--verify-cache`: decompile afresh and hold a reusable cached result to it, failing
+/// when the two differ. A miss is an ordinary cold run, stored as usual. stderr says which
+/// it was.
+fn verify_cached(
+    args: &AllArgs,
+    target: &str,
+    cached: Option<(String, Option<String>)>,
+    cache: Option<&mut CacheSlot>,
+) -> i32 {
+    let (text, failure, record) = match decompile_one(args, target, cached.is_none()) {
+        Ok(fresh) => fresh,
+        Err((message, _)) => {
+            eprintln!("error: {message}");
+            return 1;
+        }
+    };
+    let status = crate::output::emit_with_status(&text, i32::from(failure.is_some()));
+    if let Some(message) = &failure {
+        eprintln!("error: {message}");
+    }
+    match cached {
+        Some((hit, hit_failure)) if hit != text || hit_failure != failure => {
+            eprintln!(
+                "error: --verify-cache: the cached result differs from a fresh decompile \
+                 (the fresh one is printed)"
+            );
+            return 1;
+        }
+        Some(_) => eprintln!("note: --verify-cache: cache hit, identical to a fresh decompile"),
+        None => {
+            if failure.is_none()
+                && let (Some(slot), Some(record)) = (cache, record.as_ref())
+            {
+                slot.store(&text, record);
+            }
+            eprintln!("note: --verify-cache: cache miss, decompiled");
+        }
+    }
+    status
+}
+
 /// One selected function decompiled over its own load.
 pub(crate) struct Selected {
     pub(crate) funcs: Vec<unlace_console::project::FuncResult>,
@@ -1843,6 +1952,16 @@ pub(crate) fn decompile_selected(
     args: &AllArgs,
     target: &str,
 ) -> Result<Selected, (String, crate::funcdecl::Declared)> {
+    decompile_selected_recording(args, target, false).map(|(selected, _)| selected)
+}
+
+/// [`decompile_selected`], also taking the decompile cache's dependency record from the
+/// same session when `record` (`None` if the call graph cannot be built).
+fn decompile_selected_recording(
+    args: &AllArgs,
+    target: &str,
+    record: bool,
+) -> Result<(Selected, Option<cachedeps::Record>), (String, crate::funcdecl::Declared)> {
     let mut prog = decompile_all::load_program(args, DriverDefaults::Decompile)
         .map_err(|message| (message, Default::default()))?;
     let declared = crate::funcdecl::Declared::of(&prog);
@@ -1870,6 +1989,7 @@ pub(crate) fn decompile_selected(
         return Err((message, declared));
     }
 
+    let entry = (targets.len() == 1).then(|| targets[0].addr.get_offset());
     let funcs = decompile_all::decompile_entries(&mut prog, args, targets, false, true);
     let assertions = prog.assertion_outcomes();
     let mut failure = funcs.iter().find_map(|f| {
@@ -1894,14 +2014,23 @@ pub(crate) fn decompile_selected(
             args.binary
         ));
     }
-    Ok(Selected {
-        funcs,
-        assertions,
-        interior,
-        declared,
-        failure,
-        rejected,
-    })
+    let record = entry
+        .filter(|_| record && failure.is_none())
+        .and_then(|entry| {
+            let applied: Vec<String> = args.assertions.iter().map(|d| d.raw.clone()).collect();
+            cachedeps::Record::of(&prog, &args.binary, args.slice_pref(), entry, &applied)
+        });
+    Ok((
+        Selected {
+            funcs,
+            assertions,
+            interior,
+            declared,
+            failure,
+            rejected,
+        },
+        record,
+    ))
 }
 
 /// [`decompile_selected`], rendered as the requested text or JSON document.
@@ -1910,18 +2039,25 @@ pub(crate) fn decompile_selected(
 /// `1` on, so `--json` cannot turn the text surface's non-zero verdict into a
 /// success; the reason is in the document too, as the record's `error` and as
 /// the run-level one.
+/// `record` also takes the decompile cache's dependency record.
+type Answered = (String, Option<String>, Option<cachedeps::Record>);
+
 fn decompile_one(
     args: &AllArgs,
     target: &str,
-) -> Result<(String, Option<String>), (String, crate::funcdecl::Declared)> {
-    let Selected {
-        funcs,
-        assertions,
-        interior,
-        declared,
-        mut failure,
-        rejected,
-    } = decompile_selected(args, target)?;
+    record: bool,
+) -> Result<Answered, (String, crate::funcdecl::Declared)> {
+    let (
+        Selected {
+            funcs,
+            assertions,
+            interior,
+            declared,
+            mut failure,
+            rejected,
+        },
+        record,
+    ) = decompile_selected_recording(args, target, record)?;
     let text = if args.json {
         decompile_all::render_result_json(
             &args.binary,
@@ -1951,7 +2087,7 @@ fn decompile_one(
     if failure.is_none() && args.assert_strict && rejected {
         failure = Some(format!("--assert directive rejected in {}", args.binary));
     }
-    Ok((text, failure))
+    Ok((text, failure, record))
 }
 
 #[cfg(test)]

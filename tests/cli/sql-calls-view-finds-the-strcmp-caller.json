@@ -1,0 +1,58 @@
+{
+  "schema": "re-probe/1",
+  "kind": "cli",
+  "cmd": [
+    "{{UNLACE}}",
+    "sql",
+    "{{BIN}}",
+    "--project",
+    "{{TMP}}/fauxware.unlace",
+    "--json",
+    "SELECT DISTINCT caller, decompile(caller_ea) LIKE '%strcmp(%' AS shows_it FROM calls WHERE callee = 'strcmp'"
+  ],
+  "cwd": "{{WORK}}",
+  "env": {
+    "SLEIGHHOME": "{{SPECS}}"
+  },
+  "stdin": null,
+  "timeout_s": 120,
+  "repeat": 1,
+  "target": {
+    "binary_rel": "crates/unlace-analysis/tests/fixtures/fauxware",
+    "binary_sha256": "c2d90645a45e99221593547e55c601a901b80f807ae96f94c60a7661df0b3e0b",
+    "binary_size": 8776,
+    "binary_source": "in-repo",
+    "in_repo_path": "crates/unlace-analysis/tests/fixtures/fauxware",
+    "selector": null,
+    "selector_kind": "none"
+  },
+  "expect": {
+    "exit_code": {
+      "eq": 0
+    },
+    "stdout_is_json": true,
+    "json": [
+      {
+        "path": "rows",
+        "op": "len_eq",
+        "value": 1
+      },
+      {
+        "path": "rows[0].caller",
+        "op": "eq",
+        "value": "authenticate"
+      },
+      {
+        "path": "rows[0].shows_it",
+        "op": "eq",
+        "value": 1
+      },
+      {
+        "path": "truncated",
+        "op": "eq",
+        "value": false
+      }
+    ]
+  },
+  "notes": "`unlace sql` builds the analysis tables in the binary's project (here --project in the probe's temporary dir, so the in-repo fixture gets no file beside it), then runs one read-only statement over them: the `calls` view joins call xrefs to the calling function, and decompile() pulls the C of just the selected rows through the decompile cache."
+}

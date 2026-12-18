@@ -176,7 +176,7 @@ jobs:
         run: |
           ci-build/bin/unlace catalog --markdown > /tmp/options.generated.md
           if ! diff -u docs/options.md /tmp/options.generated.md; then
-            echo "::error file=docs/options.md::stale -- regenerate with 'target/release/unlace catalog --markdown > docs/options.md'"
+            echo "::error file=docs/options.md::stale -- regenerate with 'target/debug/unlace catalog --markdown > docs/options.md'"
             exit 1
           fi
 
@@ -294,7 +294,7 @@ jobs:
         run: |
           ./target/ci/unlace catalog --markdown > /tmp/options.generated.md
           if ! diff -u docs/options.md /tmp/options.generated.md; then
-            echo "::error file=docs/options.md::stale -- regenerate with 'target/release/unlace catalog --markdown > docs/options.md'"
+            echo "::error file=docs/options.md::stale -- regenerate with 'target/debug/unlace catalog --markdown > docs/options.md'"
             exit 1
           fi
 

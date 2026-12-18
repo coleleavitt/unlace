@@ -9,7 +9,7 @@ unlace provides fast, flexible, source-like decompilation through a CLI on PATH,
 MCP server. It needs no connection. One-shot commands (`decompile`, `functions`) save no
 analysis state between invocations; `project analyze` keeps its results in a project file
 beside the binary and reuses them on the next run.
-In a checkout, the built CLI is `target/release/unlace`.
+In a checkout, the built CLI is `target/debug/unlace` (`cargo build -p unlace-cli`).
 
 Decompile once for the chosen scope, then reuse the output with `rg`, file reads, and
 byte offsets. These examples focus on CTF reversing.
@@ -98,6 +98,18 @@ unlace strings ./challenge --filter '(?i)password|flag|correct|wrong' --json
 unlace crypto ./challenge --json          # AES/SHA/MD5/CRC/TEA/Base64 constants + the functions using them
 unlace blobs ./challenge --json           # embedded PNG/JPEG/GIF/BMP/ICO/zip/gzip/xz/zstd files, exact lengths (--extract DIR)
 unlace xrefs ./challenge --from main --json
+```
+
+For questions that join facts, `unlace sql` runs one read-only SQL statement over the
+stored analysis (functions, names, imports, strings, xrefs, the `calls` and `string_refs`
+views), built on first use and fast after that; `decompile(func)` pulls the C of only the rows
+selected, and the same query runs on an IDA `.i64` (there `decompile()` has no binary and returns
+NULL; query the binary for C). `unlace sql ./challenge --schema` lists
+the tables, views and functions.
+
+```bash
+unlace sql ./challenge "SELECT DISTINCT func, text FROM string_refs WHERE text LIKE '%flag%'"
+unlace sql ./challenge "SELECT decompile(caller_ea) FROM calls WHERE callee = 'strcmp' GROUP BY caller_ea"
 ```
 
 Treat generated C as an estimate. Verify answer-critical branches, widths, signedness,

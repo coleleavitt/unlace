@@ -134,6 +134,12 @@ pub struct Context {
     /// The module name, the nominal/protocol name, or an extension's
     /// mangled extended-context type name.
     pub name: Option<String>,
+    /// An imported type's ABI name (`UIActivityType` for the Swift name
+    /// `ActivityType`), from the import info after the name.
+    pub abi_name: Option<String>,
+    /// An extension's mangled extended-context name, which may hold
+    /// symbolic references `name` cannot spell.
+    pub extended: Option<u64>,
     pub accessor: Option<u64>,
     pub fields: Option<u64>,
     /// A struct's or class's stored-property count and the offset (in
@@ -196,6 +202,12 @@ pub struct FieldDescriptor {
     pub records: Vec<FieldRecord>,
 }
 
+/// `FieldRecordFlags`: an `indirect` enum case, a `var` stored property, a
+/// field the compiler made up.
+pub const FIELD_INDIRECT_CASE: u32 = 0x1;
+pub const FIELD_VAR: u32 = 0x2;
+pub const FIELD_ARTIFICIAL: u32 = 0x4;
+
 #[derive(Clone, Debug)]
 pub struct FieldRecord {
     pub flags: u32,
@@ -206,6 +218,9 @@ pub struct FieldRecord {
 /// The per-format spellings of the reflection sections.
 pub struct SectionNames {
     pub types: &'static str,
+    /// The second type list newer compilers emit beside the first (types an
+    /// older runtime must not see, such as noncopyable ones).
+    pub types2: Option<&'static str>,
     pub protocols: &'static str,
     pub conformances: &'static str,
     pub fieldmd: &'static str,
@@ -213,6 +228,7 @@ pub struct SectionNames {
 
 pub const MACHO_SECTIONS: SectionNames = SectionNames {
     types: "__swift5_types",
+    types2: Some("__swift5_types2"),
     protocols: "__swift5_protos",
     conformances: "__swift5_proto",
     fieldmd: "__swift5_fieldmd",
@@ -220,6 +236,7 @@ pub const MACHO_SECTIONS: SectionNames = SectionNames {
 
 pub const ELF_SECTIONS: SectionNames = SectionNames {
     types: "swift5_type_metadata",
+    types2: Some("swift5_type_metadata_2"),
     protocols: "swift5_protocols",
     conformances: "swift5_protocol_conformances",
     fieldmd: "swift5_fieldmd",
@@ -251,6 +268,9 @@ impl Metadata {
             .map_or(0xff, |f| f & 0xf)
     }
 }
+
+/// `TypeContextDescriptorFlags::HasImportInfo`, in the kind-specific half.
+const TYPE_HAS_IMPORT_INFO: u32 = 1 << 2;
 
 const MAX_VTABLE: u32 = 1 << 14;
 const MAX_REQUIREMENTS: u32 = 1 << 12;
@@ -326,6 +346,20 @@ impl<'a> Reader<'a> {
         String::from_utf8(bytes).ok()
     }
 
+    /// The `N` (ABI name) component of the import info at `at`: a run of
+    /// NUL-terminated components, each led by its kind letter, ended by an
+    /// empty one.
+    fn import_abi_name(&self, mut at: u64) -> Option<String> {
+        for _ in 0..4 {
+            let component = self.cstr(at)?;
+            if let Some(abi) = component.strip_prefix('N') {
+                return (!abi.is_empty()).then(|| abi.to_string());
+            }
+            at = at.wrapping_add(component.len() as u64 + 1);
+        }
+        None
+    }
+
     /// Every 4-byte self-relative entry of the sections named `name`.
     fn section_entries(&self, file: &object::File, name: &str) -> Vec<u64> {
         let mut out = Vec::new();
@@ -367,6 +401,9 @@ impl<'a> Reader<'a> {
         };
         let mut rows = image_len / 4;
         md.types = self.section_entries(file, names.types);
+        if let Some(types2) = names.types2 {
+            md.types.extend(self.section_entries(file, types2));
+        }
         md.protocols = self.section_entries(file, names.protocols);
         for &addr in md.types.iter().chain(md.protocols.iter()) {
             self.context_closure(addr, &mut md.contexts, 0, &mut rows);
@@ -465,6 +502,8 @@ impl<'a> Reader<'a> {
             flags,
             parent,
             name: None,
+            abi_name: None,
+            extended: None,
             accessor: None,
             fields: None,
             num_fields: 0,
@@ -482,9 +521,8 @@ impl<'a> Reader<'a> {
                 ctx.name = self.rel(addr.wrapping_add(8)).and_then(|p| self.cstr(p));
             }
             ContextKind::Extension => {
-                ctx.name = self
-                    .rel(addr.wrapping_add(8))
-                    .and_then(|p| self.mangled_name(p));
+                ctx.extended = self.rel(addr.wrapping_add(8));
+                ctx.name = ctx.extended.and_then(|p| self.mangled_name(p));
             }
             ContextKind::Protocol => {
                 ctx.name = self.rel(addr.wrapping_add(8)).and_then(|p| self.cstr(p));
@@ -511,7 +549,13 @@ impl<'a> Reader<'a> {
                 }
             }
             ContextKind::Class | ContextKind::Struct | ContextKind::Enum => {
-                ctx.name = self.rel(addr.wrapping_add(8)).and_then(|p| self.cstr(p));
+                let name_at = self.rel(addr.wrapping_add(8));
+                ctx.name = name_at.and_then(|p| self.cstr(p));
+                if flags & (TYPE_HAS_IMPORT_INFO << 16) != 0
+                    && let (Some(at), Some(name)) = (name_at, &ctx.name)
+                {
+                    ctx.abi_name = self.import_abi_name(at.wrapping_add(name.len() as u64 + 1));
+                }
                 ctx.accessor = self.rel(addr.wrapping_add(12));
                 ctx.fields = self.rel(addr.wrapping_add(16));
                 match kind {

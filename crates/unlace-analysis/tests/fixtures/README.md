@@ -3301,6 +3301,51 @@ extension context resolved, `pair` was untyped. `Holder`'s metadata accessor
 (`0x2300`, `lea; xor %edx,%edx; ret`) is the last instruction of `.text`, so
 only ten bytes follow its entry.
 
+### `swift_reflect_elf` / `swift_reflect_macho` — Swift types, enum cases and CodingKeys (`unlace swift`)
+
+`swift_reflect_elf` (x86-64 ELF, 40 KB) and `swift_reflect_macho` (arm64 iOS
+executable, 97 KB) are one source, `swift_reflect_elf.swift` with the C header
+`swift_reflect_elf.h`, built for each target: the fixtures of the reflection
+listing (`unlace-analysis/src/analyzers/swift/swiftreflect/tests.rs`) and of
+`unlace-cli/tests/swift_reflect_cli.rs`. The source declares a payload-less
+enum `ElementType` (8 cases, `String` raw values) conforming to a local
+protocol `KeyValueStoreCodable`, a payload enum `Outcome` (two payload cases,
+two empty), an `indirect enum Expr`, two `Codable` structs (`SessionEndRequest`
+with synthesized `CodingKeys`, `Renamed` with `enum CodingKeys: String` and a
+renamed case), a class `Session`, a generic `Box<T>`, a `~Copyable` struct
+`Ticket` (listed in `swift5_type_metadata_2` / `__swift5_types2`), and a C
+struct `DUOPoint` the header imports as `DuoPoint` (`swift_name`), which
+`Session` stores and which a descriptor names with its ABI name in the import
+info. Built with swiftc 6.4.2:
+
+```bash
+swiftc -O -module-name reflfix -import-objc-header swift_reflect_elf.h \
+  swift_reflect_elf.swift -o reflfix
+llvm-strip --strip-all -o swift_reflect_elf reflfix
+
+# the iPhoneOS 16.5 SDK, -resource-dir as for macho_swift_objcthunk_arm64
+cp swift_reflect_elf.swift main.swift
+swiftc -resource-dir $RD -target arm64-apple-ios16.0 -sdk $SDK -O -emit-object \
+  -module-name reflfix -import-objc-header swift_reflect_elf.h main.swift -o m.o
+ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -o swift_reflect_macho m.o \
+  -syslibroot $SDK -L$SDK/usr/lib/swift -L$SDK/usr/lib -lswiftCore -lobjc -lSystem -x
+```
+
+The ELF's `DT_RUNPATH` was blanked after the build the same way as
+`swift_metadata_elf`'s (`$ORIGIN` padded with NULs in `.dynstr`). SHA-256
+`0db658e31248656a0a76797ae8cd2067834d198e7015ad8b33eefb3257af918c`
+(`swift_reflect_elf`) and
+`326917c3da38fb4e654da17880c91a07cf906b56c43dd508045851cc99024c10`
+(`swift_reflect_macho`).
+
+**Pinned VMAs** (the unstripped `reflfix` symbol table): in the ELF,
+`ElementType`'s `RawRepresentable.rawValue` getter witness at `0x55c0` (a
+`switch` over `*self`), its `KeyValueStoreCodable.serialized()` witness at
+`0x5740`, `ElementType.serialized()` at `0x7d10`; in the Mach-O, which exports
+its public members, `ElementType.serialized()` at `0x100004f9c` and
+`ElementType.rawValue.getter` at `0x1000046b0`. `ipsw swift-dump` on the
+Mach-O lists the same types, fields and cases.
+
 ### `swift_icf_elf` — a stripped Swift executable with folded code (`swiftmetadata`)
 
 `swift_icf_elf` (x86-64 ELF, 12 KB) is the identical-code-folding fixture

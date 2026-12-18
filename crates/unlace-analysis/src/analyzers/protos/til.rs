@@ -26,6 +26,7 @@ use std::io::Read;
 
 const MAGIC: &[u8; 6] = b"IDATIL";
 const TIL_ZIP: u32 = 0x0001;
+const TIL_MAC: u32 = 0x0002;
 const TIL_ESI: u32 = 0x0004;
 const TIL_ORD: u32 = 0x0010;
 const TIL_ALI: u32 = 0x0020;
@@ -311,8 +312,9 @@ pub enum Kind {
     Ref(Ref),
     Struct(Box<Udt>),
     Union(Box<Udt>),
-    /// An enum's storage bytes (0: the header's) and signedness.
-    Enum(u8, bool),
+    /// An enum's storage bytes (0: the header's), signedness and named
+    /// constants, each masked to the storage width.
+    Enum(u8, bool, Vec<(String, u64)>),
     Bitfield {
         nbytes: u8,
         width: u16,
@@ -375,6 +377,9 @@ pub struct Til {
     pub symbols: Vec<Entry>,
     pub types: Vec<Entry>,
     pub aliases: BTreeMap<u32, u32>,
+    /// The object-like macros (`#define NAME text`), name and replacement
+    /// text, in library order. A function-like macro is left out.
+    pub macros: Vec<(String, String)>,
 }
 
 const CC_VOIDARG: u8 = 0x2;
@@ -662,35 +667,50 @@ impl TypeReader<'_, '_> {
         if count > MAX_MEMBERS {
             return err("too many enum members");
         }
+        let bytes = match (size, self.header.size_enum) {
+            (0, 0) => 4,
+            (0, n) | (n, _) => n,
+        };
+        let mask = u64::MAX >> (64 - 8 * u32::from(bytes.min(8)));
+        let mut members = Vec::new();
+        // A value is the running sum of its deltas, from zero at the start of
+        // the list (or of a bit-mask group), the high halves summed apart.
+        let delta = |c: &mut Cur, low: &mut u32, high: &mut u32| -> Res<u64> {
+            *low = low.wrapping_add(c.de()?);
+            if is_64 {
+                *high = high.wrapping_add(c.de()?);
+            }
+            Ok(((u64::from(*high) << 32) | u64::from(*low)) & mask)
+        };
         if bte & 0x10 != 0 {
+            // A bit-mask enum lists groups: the group's mask, then its values. A
+            // group of one is a single flag whose mask is its value.
             for _ in 0..count {
                 let group = c.dt()?;
                 if group == 0 {
                     return err("empty enum group");
                 }
-                self.field();
-                c.de()?;
-                if is_64 {
-                    c.de()?;
+                let mask_name = self.field();
+                let group_mask = delta(c, &mut 0, &mut 0)?;
+                if group == 1 {
+                    members.extend(mask_name.map(|n| (n, group_mask)));
                 }
+                let (mut low, mut high) = (0, 0);
                 for _ in 0..group - 1 {
-                    self.field();
-                    c.de()?;
-                    if is_64 {
-                        c.de()?;
-                    }
+                    let name = self.field();
+                    let value = delta(c, &mut low, &mut high)? & group_mask;
+                    members.extend(name.map(|n| (n, value)));
                 }
             }
         } else {
+            let (mut low, mut high) = (0, 0);
             for _ in 0..count {
-                self.field();
-                c.de()?;
-                if is_64 {
-                    c.de()?;
-                }
+                let name = self.field();
+                let value = delta(c, &mut low, &mut high)?;
+                members.extend(name.map(|n| (n, value)));
             }
         }
-        Ok(Kind::Enum(size, signed))
+        Ok(Kind::Enum(size, signed, members))
     }
 }
 
@@ -898,13 +918,50 @@ impl Til {
         }
         let (n, data) = bucket(&mut c, zip)?;
         let types = entries(&header, n, &data)?;
+        // The macro table is optional knowledge: one that cannot be read leaves
+        // the types and prototypes as they are.
+        let macros = if header.flags & TIL_MAC != 0 {
+            bucket(&mut c, zip)
+                .and_then(|(n, data)| macros(n, &data))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         Ok(Til {
             header,
             symbols,
             types,
             aliases,
+            macros,
         })
     }
+}
+
+/// The object-like macros of a macro bucket. An entry is its name, a 16-bit
+/// flag word (`0x100`: function-like, the low byte its parameter count) and
+/// its replacement text, where a byte at or above `0x80` stands for a
+/// parameter. A macro whose text holds such a byte without parameters is left
+/// out: what it stands for is not known.
+fn macros(ndefs: u32, data: &[u8]) -> Res<Vec<(String, String)>> {
+    let mut c = Cur::new(data);
+    let mut out = Vec::new();
+    for _ in 0..ndefs {
+        let name = c.cstr();
+        let flag = c.bytes(2)?;
+        let flag = u16::from_le_bytes([flag[0], flag[1]]);
+        if flag & 0xfe00 != 0 {
+            return err("unknown macro flags");
+        }
+        let text = c.cstr();
+        if flag & 0x100 != 0 || text.iter().any(|&b| b >= 0x80) {
+            continue;
+        }
+        out.push((
+            String::from_utf8_lossy(name).into_owned(),
+            String::from_utf8_lossy(text).into_owned(),
+        ));
+    }
+    Ok(out)
 }
 
 fn is_ident(s: &str) -> bool {
@@ -1053,7 +1110,7 @@ impl<'t> Renderer<'t> {
             Kind::Float(8) => "double".into(),
             Kind::Float(n) if *n > 8 => "long double".into(),
             Kind::Float(_) => return None,
-            Kind::Enum(size, signed) => {
+            Kind::Enum(size, signed, _) => {
                 let bytes = match (*size, size_enum) {
                     (0, 0) => 4,
                     (0, n) | (n, _) => n,
@@ -1190,7 +1247,7 @@ impl<'t> Renderer<'t> {
             Kind::Unknown(n) | Kind::Bool(n) | Kind::Float(n) => scalar(u64::from(*n)),
             Kind::Char => scalar(1),
             Kind::Int(n, _) => scalar(u64::from(if *n == 0 { size_int } else { *n })),
-            Kind::Enum(n, _) => {
+            Kind::Enum(n, _, _) => {
                 let n = match (*n, size_enum) {
                     (0, 0) => 4,
                     (0, e) | (e, _) => e,
@@ -1223,8 +1280,11 @@ impl<'t> Renderer<'t> {
         if !self.visiting.insert(idx) {
             return None;
         }
-        let ty = self.til.types[idx].ty.clone();
-        let result = ty.and_then(|ty| self.layout(&ty, depth));
+        let til = self.til;
+        let result = til.types[idx]
+            .ty
+            .as_ref()
+            .and_then(|ty| self.layout(ty, depth));
         self.visiting.remove(&idx);
         self.layouts.insert(idx, result);
         result
@@ -1444,6 +1504,25 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
                 }
                 seen.insert(name);
             }
+            // IDA's `MACRO_*` enums group macros by name prefix; no declaration
+            // names one, so they stay the integer they always were.
+            Kind::Enum(size, signed, members) if !e.name.starts_with("MACRO_") => {
+                let bytes = match (*size, til.header.size_enum) {
+                    (0, 0) => 4,
+                    (0, n) | (n, _) => n,
+                };
+                lines.push(format!(
+                    "E {name} * {bytes} {}",
+                    if *signed { "s" } else { "u" }
+                ));
+                lines.extend(
+                    members
+                        .iter()
+                        .filter(|(m, _)| is_ident(m) && !RESERVED.contains(&m.as_str()))
+                        .map(|(m, v)| format!(" {v} {m}")),
+                );
+                seen.insert(name);
+            }
             _ => {
                 if let Some(text) = r.declare(ty, "", &name, "type", 0) {
                     let line = format!("T {name} *\t{text}");
@@ -1480,6 +1559,16 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
         let line = format!("F {} *\t{text}", e.name);
         if line.len() <= MAX_LINE {
             lines.push(line);
+        }
+    }
+    let mut macros = super::macroeval::Macros::new(&til.macros);
+    let wanted: Vec<&str> = macros
+        .names()
+        .filter(|n| is_ident(n) && super::macroslots::wanted(n))
+        .collect();
+    for name in wanted {
+        if let Some(v) = macros.value(name) {
+            lines.push(format!("M {name} *\t{v}"));
         }
     }
     for line in r.extra.iter().chain(&lines) {

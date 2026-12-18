@@ -232,6 +232,26 @@ fn malformed_libraries_are_refused_with_their_line() {
             "typelib 1\ntarget a\nsource b\nS r * 8 8\n -4 fd\tint\n",
             "line 5: a member offset out of range",
         ),
+        (
+            "typelib 1\ntarget a\nsource b\nE e * 3 u\n",
+            "line 4: an enum size out of range",
+        ),
+        (
+            "typelib 1\ntarget a\nsource b\nE e * 4\n",
+            "line 4: an enum without its signedness",
+        ),
+        (
+            "typelib 1\ntarget a\nsource b\nE e * 4 u\n -1 A\n",
+            "line 5: an enumerator value out of range",
+        ),
+        (
+            "typelib 1\ntarget a\nsource b\nE e * 4 u\n 1\n",
+            "line 5: an enumerator without a name",
+        ),
+        (
+            "typelib 1\ntarget a\nsource b\nM X *\t0x10\n",
+            "line 4: a macro value out of range",
+        ),
     ] {
         let err = Library::parse(text).unwrap_err();
         assert!(err.contains(want), "{text:?}: {err}");
@@ -580,4 +600,138 @@ fn a_forward_declared_record_is_interned_without_members() {
     assert!(Reader::new(&lib, false, &f, ORG).ready("sqlite3", None, 0));
     let ty = f.find_by_name("sqlite3").unwrap().expect("interned");
     assert_eq!(ty.get_metatype(), meta::TYPE_STRUCT);
+}
+
+const ENUMS: &str = "typelib 1\ntarget linux x86_64\nsource test 1\n\
+E color * 4 u\n 0 RED\n 1 GREEN\n 1 ALSO_GREEN\n 4294967295 ALL\n\
+E small * 1 s\n 255 MINUS_ONE\n\
+T paint_t *\tcolor\n\
+F paint *\tint paint(paint_t, small)\n\
+F unrelated *\tint unrelated(int)\n\
+M OPEN_EXISTING *\t3\n\
+M ERROR_SUCCESS *\t0\n\
+M ERROR_ACCESS_DENIED *\t5\n\
+M STD_OUTPUT_HANDLE *\t-11\n";
+
+/// An `E` entry is interned on demand as an enum of its width whose first
+/// enumerator of a value names it; `M` entries are values only.
+#[test]
+fn an_enum_is_interned_with_its_enumerators() {
+    let lib = Library::parse(ENUMS).unwrap();
+    assert_eq!(lib.counts(), (2, 3));
+    assert_eq!(lib.macros.get("STD_OUTPUT_HANDLE"), Some(&-11));
+    let f = factory();
+    let mut reader = Reader::new(&lib, false, &f, ORG);
+    assert!(reader.prototype("unrelated").is_some());
+    assert!(f.find_by_name("color").unwrap().is_none());
+    let paint = reader.prototype("paint").unwrap();
+    assert_eq!(paint.intypes[0].get_name(), "paint_t");
+    let color = f.find_by_name("color").unwrap().unwrap();
+    assert!(color.is_enum_type());
+    assert_eq!(
+        (color.get_size(), color.get_metatype()),
+        (4, meta::TYPE_UINT)
+    );
+    assert_eq!(color.get_matches(1).unwrap().match_name, ["GREEN"]);
+    assert_eq!(color.get_matches(0xffff_ffff).unwrap().match_name, ["ALL"]);
+    let small = f.find_by_name("small").unwrap().unwrap();
+    assert_eq!(
+        (small.get_size(), small.get_metatype()),
+        (1, meta::TYPE_INT)
+    );
+    assert_eq!(small.get_matches(0xff).unwrap().match_name, ["MINUS_ONE"]);
+}
+
+/// `tilmacros` types a slot the table names with the set's enum, valued by
+/// the library's macros: a set of codes names only equal values, a slot that
+/// is no plain integer keeps its type, and a set no macro values is no type.
+#[test]
+fn macro_groups_type_the_slots_the_table_names() {
+    use std::collections::BTreeMap;
+    use std::rc::Rc;
+    use unlace_decomp::fspec::PrototypePieces;
+    let f = factory();
+    let uint4 = f.get_base(4, meta::TYPE_UINT).unwrap();
+    let int8 = f.get_base(8, meta::TYPE_INT).unwrap();
+    let ptr = f.get_type_pointer(8, Rc::clone(&uint4), 1).unwrap();
+    let macros: BTreeMap<&str, i64> = [
+        ("OPEN_EXISTING", 3),
+        ("CREATE_NEW", 1),
+        ("ERROR_SUCCESS", 0),
+        ("ERROR_ACCESS_DENIED", 5),
+        ("STD_OUTPUT_HANDLE", -11),
+    ]
+    .into_iter()
+    .collect();
+    let mut groups = super::MacroGroups {
+        types: &f,
+        macros: &macros,
+        built: BTreeMap::new(),
+    };
+    let mut create = PrototypePieces {
+        name: "CreateFileW".into(),
+        outtype: Some(Rc::clone(&ptr)),
+        intypes: vec![
+            Rc::clone(&ptr),
+            Rc::clone(&uint4),
+            Rc::clone(&uint4),
+            Rc::clone(&ptr),
+            Rc::clone(&uint4),
+            Rc::clone(&uint4),
+            Rc::clone(&ptr),
+        ],
+        ..Default::default()
+    };
+    groups.apply(&mut create);
+    let disposition = &create.intypes[4];
+    assert_eq!(disposition.get_name(), "FILE_CREATION_DISPOSITION");
+    assert_eq!(
+        disposition.get_matches(3).unwrap().match_name,
+        ["OPEN_EXISTING"]
+    );
+    assert_eq!(
+        disposition.get_matches(1).unwrap().match_name,
+        ["CREATE_NEW"]
+    );
+    assert!(disposition.get_matches(4).unwrap().match_name.is_empty());
+    assert!(
+        Rc::ptr_eq(&create.intypes[1], &uint4),
+        "no macro values FILE_ACCESS_RIGHTS"
+    );
+    let mut last = PrototypePieces {
+        name: "GetLastError".into(),
+        outtype: Some(Rc::clone(&uint4)),
+        ..Default::default()
+    };
+    groups.apply(&mut last);
+    let error = last.outtype.unwrap();
+    assert_eq!(error.get_name(), "WIN32_ERROR");
+    assert_eq!(
+        error.get_matches(5).unwrap().match_name,
+        ["ERROR_ACCESS_DENIED"]
+    );
+    assert!(error.get_matches(5 | 2).unwrap().match_name.is_empty());
+    let mut std_handle = PrototypePieces {
+        name: "GetStdHandle".into(),
+        outtype: Some(Rc::clone(&ptr)),
+        intypes: vec![Rc::clone(&int8)],
+        ..Default::default()
+    };
+    groups.apply(&mut std_handle);
+    let handle = &std_handle.intypes[0];
+    assert_eq!((handle.get_name(), handle.get_size()), ("STD_HANDLE", 8));
+    assert_eq!(
+        handle
+            .get_matches(0xffff_ffff_ffff_fff5)
+            .unwrap()
+            .match_name,
+        ["STD_OUTPUT_HANDLE"]
+    );
+    let mut pointer_slot = PrototypePieces {
+        name: "SetLastError".into(),
+        intypes: vec![Rc::clone(&ptr)],
+        ..Default::default()
+    };
+    groups.apply(&mut pointer_slot);
+    assert!(Rc::ptr_eq(&pointer_slot.intypes[0], &ptr));
 }

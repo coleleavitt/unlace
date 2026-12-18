@@ -122,5 +122,35 @@ impl crate::optionset::UnlaceOption for TypeLib {
     }
 }
 
+/// (unlace `tilmacros`) Option `tilmacros`: a slot of a library function that
+/// takes one set of SDK macros (`CreateFileW`'s disposition, `GetLastError`'s
+/// result) is typed with an enum of them, named and valued by the macros of
+/// the IDA type library that declares the function. Inert for a prototype from
+/// a library without macros, the built-in ones included.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TilMacros(pub bool);
+
+impl crate::optionset::UnlaceOption for TilMacros {
+    const NAME: &'static str = "tilmacros";
+    crate::unlace_option_id!();
+
+    fn unset() -> Self {
+        TilMacros(false)
+    }
+
+    fn shipped() -> Self {
+        TilMacros(true)
+    }
+
+    fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
+        let on = crate::options::on_or_off(value)?;
+        let msg = format!(
+            "Type library macros for library constants turned {}",
+            if on { "on" } else { "off" }
+        );
+        Ok((TilMacros(on), msg))
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -111,6 +111,11 @@ enum Decl<'a> {
         align: int4,
         members: Vec<Member<'a>>,
     },
+    Enum {
+        size: int4,
+        signed: bool,
+        members: Vec<(u64, &'a str)>,
+    },
 }
 
 /// A parsed library, borrowing its text.
@@ -122,6 +127,8 @@ pub struct Library<'a> {
     pub source: &'a str,
     types: BTreeMap<&'a str, (Other<'a>, Decl<'a>)>,
     functions: BTreeMap<&'a str, (Other<'a>, &'a str)>,
+    /// The values of the macros the library carries (`M` entries).
+    macros: BTreeMap<&'a str, i64>,
 }
 
 fn other(flag: &str) -> Option<Other<'_>> {
@@ -165,6 +172,7 @@ impl<'a> Library<'a> {
             source,
             types: BTreeMap::new(),
             functions: BTreeMap::new(),
+            macros: BTreeMap::new(),
         };
         let mut open: Option<&'a str> = None;
         for (n, line) in lines {
@@ -177,6 +185,16 @@ impl<'a> Library<'a> {
             }
             if let Some(member) = line.strip_prefix(' ') {
                 let record = open.ok_or_else(|| bad("a member outside a record"))?;
+                if let Some((_, Decl::Enum { members, .. })) = lib.types.get_mut(record) {
+                    let (value, name) = member
+                        .split_once(' ')
+                        .ok_or_else(|| bad("an enumerator without a name"))?;
+                    let value = value
+                        .parse::<u64>()
+                        .map_err(|_| bad("an enumerator value out of range"))?;
+                    members.push((value, name));
+                    continue;
+                }
                 let (head, ty) = member
                     .split_once('\t')
                     .ok_or_else(|| bad("a member without a type"))?;
@@ -233,6 +251,39 @@ impl<'a> Library<'a> {
                         open = Some(name);
                     }
                 }
+                "E" => {
+                    let mut fields = rest.split(' ');
+                    let held = fields
+                        .next()
+                        .and_then(other)
+                        .ok_or_else(|| bad("unknown library field"))?;
+                    let size = fields
+                        .next()
+                        .and_then(bounded)
+                        .filter(|s| matches!(s, 1 | 2 | 4 | 8))
+                        .ok_or_else(|| bad("an enum size out of range"))?;
+                    let signed = match fields.next() {
+                        Some("s") => true,
+                        Some("u") => false,
+                        _ => return Err(bad("an enum without its signedness")),
+                    };
+                    if !lib.types.contains_key(name) {
+                        let decl = Decl::Enum {
+                            size,
+                            signed,
+                            members: Vec::new(),
+                        };
+                        lib.types.insert(name, (held, decl));
+                        open = Some(name);
+                    }
+                }
+                "M" => {
+                    other(rest).ok_or_else(|| bad("unknown library field"))?;
+                    let value = text
+                        .parse::<i64>()
+                        .map_err(|_| bad("a macro value out of range"))?;
+                    lib.macros.entry(name).or_insert(value);
+                }
                 _ => return Err(bad("unknown entry kind")),
             }
         }
@@ -268,6 +319,44 @@ fn opaque_record(ty: &Rc<Datatype>) -> bool {
         DatatypeKind::Struct { .. } => t.is_incomplete(),
         DatatypeKind::Union { field } => t.is_incomplete() || field.is_empty(),
         _ => false,
+    }
+}
+
+/// Intern the enum `name` of `size` bytes with `members` (each value cut to the
+/// width, the first enumerator of a value keeping it), a set of `codes`
+/// ([`flags::unlace_codes`]) or not.
+fn enumeration(
+    types: &dyn TypeFactory,
+    name: &str,
+    size: int4,
+    signed: bool,
+    members: &[(u64, &str)],
+    codes: bool,
+) -> Option<Rc<Datatype>> {
+    let meta = if signed {
+        type_metatype::TYPE_ENUM_INT
+    } else {
+        type_metatype::TYPE_ENUM_UINT
+    };
+    let mask = u64::MAX >> (64 - 8 * u32::try_from(size).ok()?.min(8));
+    let mut namemap = BTreeMap::new();
+    for (value, member) in members {
+        namemap
+            .entry(value & mask)
+            .or_insert_with(|| member.to_string());
+    }
+    let stub = types.get_type_enum_sized(name, size, meta).ok()?;
+    let done = if codes {
+        types.unlace_set_enum_codes(&stub, namemap)
+    } else {
+        types.set_enum_values(&stub, namemap)
+    };
+    match done {
+        Ok(ty) => Some(ty),
+        Err(_) => {
+            let _ = types.destroy_type(&stub);
+            None
+        }
     }
 }
 
@@ -412,6 +501,14 @@ impl<'l, 'a> Reader<'l, 'a> {
                         members,
                     },
                 ) => self.record(name, *union, *size, *align, members, depth),
+                (
+                    Other::Same,
+                    Decl::Enum {
+                        size,
+                        signed,
+                        members,
+                    },
+                ) => enumeration(self.types, name, *size, *signed, members, false).is_some(),
             }
         };
         self.asked.insert(name, done);
@@ -872,6 +969,31 @@ pub fn seed(
             readers.iter_mut().any(|r| r.intern(record));
         }
     }
+    if arch
+        .unlace_options
+        .get::<unlace_decomp::typelib::TilMacros>()
+        .0
+    {
+        let mut macros: BTreeMap<&str, i64> = BTreeMap::new();
+        for lib in &libs {
+            for (&name, &value) in &lib.macros {
+                macros.entry(name).or_insert(value);
+            }
+        }
+        if !macros.is_empty() {
+            let mut groups = MacroGroups {
+                types: arch.types(),
+                macros: &macros,
+                built: BTreeMap::new(),
+            };
+            read.values_mut()
+                .flatten()
+                .for_each(|pieces| groups.apply(pieces));
+            by_address
+                .iter_mut()
+                .for_each(|(_, pieces)| groups.apply(pieces));
+        }
+    }
     let replaced: BTreeSet<&str> = read
         .iter()
         .filter(|(name, pieces)| pieces.is_some() && replaceable(name))
@@ -915,6 +1037,77 @@ pub fn seed(
     }
     merged.prototypes_at.extend(by_address);
     Ok((seeded, note))
+}
+
+/// (unlace `tilmacros`) The enums of the macro groups `macroslots` gives the
+/// slots of library functions, built from the libraries' macros on first use.
+struct MacroGroups<'t> {
+    types: &'t dyn TypeFactory,
+    macros: &'t BTreeMap<&'t str, i64>,
+    /// Each group's enum, by group name: `None` when it cannot be built.
+    built: BTreeMap<&'static str, Option<Rc<Datatype>>>,
+}
+
+impl MacroGroups<'_> {
+    /// Type each slot of `pieces` that takes a group of macros with the
+    /// group's enum. A slot keeps its type unless it is a plain integer (not
+    /// an enum, not a character) the width of the enum.
+    fn apply(&mut self, pieces: &mut PrototypePieces) {
+        use unlace_analysis::protos::macroslots::{Slot, slots_of};
+        for (slot, group) in slots_of(&pieces.name) {
+            let declared = match slot {
+                Slot::Ret => pieces.outtype.as_ref(),
+                Slot::Arg(i) => pieces.intypes.get(i),
+            };
+            let Some(declared) = declared else { continue };
+            let meta = declared.get_metatype();
+            if !matches!(meta, type_metatype::TYPE_INT | type_metatype::TYPE_UINT)
+                || declared.is_enum_type()
+                || declared.is_char_print()
+            {
+                continue;
+            }
+            let size = declared.get_size();
+            let Some(ty) = self.group(group, size, meta == type_metatype::TYPE_INT) else {
+                continue;
+            };
+            match slot {
+                Slot::Ret => pieces.outtype = Some(ty),
+                Slot::Arg(i) => pieces.intypes[i] = ty,
+            }
+        }
+    }
+
+    /// The enum of `group` at `size` bytes: the one built before, or one the
+    /// factory already holds under the group's name when it is an enum that
+    /// wide, or a new one when some macro of the group has a value. A group
+    /// whose name the factory holds as anything else is left out.
+    fn group(
+        &mut self,
+        group: &'static unlace_analysis::protos::macroslots::Group,
+        size: int4,
+        signed: bool,
+    ) -> Option<Rc<Datatype>> {
+        let fits = |ty: &Rc<Datatype>| ty.is_enum_type() && ty.get_size() == size;
+        if let Some(built) = self.built.get(group.name) {
+            return built.clone().filter(fits);
+        }
+        let ty = match self.types.find_by_name(group.name) {
+            Ok(Some(held)) => Some(held).filter(fits),
+            Ok(None) if (1..=8).contains(&size) => {
+                let mask = u64::MAX >> (64 - 8 * u32::try_from(size).ok()?);
+                let members = group.constants(self.macros.iter().map(|(n, v)| (*n, *v)), mask);
+                (!members.is_empty())
+                    .then(|| {
+                        enumeration(self.types, group.name, size, signed, &members, !group.flags)
+                    })
+                    .flatten()
+            }
+            _ => None,
+        };
+        self.built.insert(group.name, ty.clone());
+        ty
+    }
 }
 
 /// Which type libraries an image reads (`TypeLibFacts` of its load): the

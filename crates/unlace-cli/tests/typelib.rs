@@ -195,3 +195,73 @@ fn an_ida_type_library_is_read_like_a_library_file() {
     ]);
     assert!(c.contains("return v1.got & 1;"), "{c}");
 }
+
+/// A Windows x64 library declaring three imports of `libcnames_win32_x86_64.exe`:
+/// `GetStdHandle` takes an enum the library defines, and the macros value some
+/// of the sets `tilmacros` gives `CreateFileW` and `HeapAlloc`. `OPEN_EXISTING`
+/// is left out, so the disposition `3` is no member while `CREATE_NEW` and
+/// `CREATE_ALWAYS` OR to it.
+const WIN64_MACROS: &str = "typelib 1\ntarget windows x86_64\nsource unlace-test 1\n\
+T DWORD *\tunsigned int\n\
+T HANDLE *\tvoid *\n\
+E STD_HANDLE_KIND * 4 u\n 4294967286 STD_IN\n 4294967285 STD_OUT\n\
+F CreateFileW *\tHANDLE CreateFileW(const unsigned short *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE)\n\
+F GetStdHandle *\tHANDLE GetStdHandle(STD_HANDLE_KIND)\n\
+F HeapAlloc *\tvoid *HeapAlloc(HANDLE, DWORD, unsigned long long)\n\
+M GENERIC_READ *\t2147483648\n\
+M GENERIC_WRITE *\t1073741824\n\
+M FILE_SHARE_READ *\t1\n\
+M CREATE_NEW *\t1\n\
+M CREATE_ALWAYS *\t2\n\
+M FILE_ATTRIBUTE_NORMAL *\t128\n\
+M HEAP_ZERO_MEMORY *\t8\n";
+
+fn win64_macros(function: &str, tilmacros: &str) -> String {
+    let image = fixture("libcnames_win32_x86_64.exe");
+    let library = common::scratch_file("win64_macros", "ktl");
+    std::fs::write(&library, WIN64_MACROS).unwrap();
+    unlace(&[
+        "decompile",
+        &image,
+        function,
+        "--option",
+        "typelib",
+        library.to_str().unwrap(),
+        "--option",
+        "tilmacros",
+        tilmacros,
+    ])
+}
+
+/// A library's macros name the constants of a slot `tilmacros` knows: flags
+/// as the OR of their members, a code only by an equal member.
+#[test]
+fn library_macros_name_the_constants_of_a_documented_slot() {
+    let on = win64_macros("0x140001000", "on");
+    assert!(
+        on.contains(
+            "CreateFileW(a0,GENERIC_READ,FILE_SHARE_READ,NULL,3,FILE_ATTRIBUTE_NORMAL,NULL)"
+        ),
+        "{on}"
+    );
+    let heap = win64_macros("0x140001120", "on");
+    assert!(
+        heap.contains("HeapAlloc(hHeap,HEAP_ZERO_MEMORY,a0)"),
+        "{heap}"
+    );
+    let off = win64_macros("0x140001000", "off");
+    assert!(
+        off.contains("CreateFileW(a0,0x80000000,1,NULL,3,0x80,NULL)"),
+        "{off}"
+    );
+}
+
+/// An enum a library declares names the constant passed where a prototype
+/// takes it, whatever `tilmacros` says.
+#[test]
+fn a_library_enum_names_the_argument_it_types() {
+    for tilmacros in ["on", "off"] {
+        let c = win64_macros("0x140001190", tilmacros);
+        assert!(c.contains("GetStdHandle(STD_OUT)"), "{tilmacros}: {c}");
+    }
+}

@@ -94,9 +94,14 @@ fn bail_line(image: &Path, feedback: &str) -> String {
 fn a_syscall_named_exit_makes_its_wrapper_no_return() {
     let Some(image) = fixture() else { return };
     let on = bail_line(&image, "on");
-    assert!(on.contains("// no-return"), "{on}");
+    // The call's notes share one comment (`// tail-call, no-return`).
+    let is_no_return = |line: &str| {
+        line.split_once("//")
+            .is_some_and(|(_, note)| note.split(',').any(|n| n.trim() == "no-return"))
+    };
+    assert!(is_no_return(&on), "{on}");
     let off = bail_line(&image, "off");
-    assert!(!off.contains("// no-return"), "{off}");
+    assert!(!is_no_return(&off), "{off}");
 }
 
 #[test]

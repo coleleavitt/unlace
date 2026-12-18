@@ -77,10 +77,11 @@ const RECORDS: &[(u64, &str, &str)] = &[
         "swift.value_witness_table",
     ),
     (0x5398, "typefix.Pixel.type_metadata", "swift.type_metadata"),
+    // `swiftdispatch` lays a class's metadata out with its vtable slots.
     (
         0x6790,
         "typefix.Sprite.class_metadata",
-        "swift.class_metadata",
+        "typefix.Sprite.metadata",
     ),
 ];
 

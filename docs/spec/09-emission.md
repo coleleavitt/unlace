@@ -3542,7 +3542,9 @@ print a literal), then ask the string manager for decoded bytes and emit the
 escaped, quoted literal — with an `L` prefix for a wide character of the
 platform's `wchar_t` width, `u` for another 2-byte character and `U` for
 another 4-byte one (a UTF-16 literal on Linux, where `wchar_t` is 4 bytes, is
-`u"..."`: `L"..."` would be read back as 4-byte units), and, when the
+`u"..."`: `L"..."` would be read back as 4-byte units; the width is the compiler
+spec's `<wchar_size>`, which unlace declares as 4 on the MIPS, RISC-V and 32-bit PowerPC
+specs upstream leaves at the 2-byte default), and, when the
 literal was clipped, the terminator `..." /* TRUNCATED STRING LITERAL */`
 (`printc/ (PrintC::push_ptr_char_constant_ir, PrintC::print_character_constant)`).
 On any refusal the constant falls back to the ordinary integer render, so a

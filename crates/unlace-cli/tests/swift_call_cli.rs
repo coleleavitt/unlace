@@ -134,9 +134,20 @@ fn a_method_hands_its_own_self_on() {
         on.contains("return callfix.Account.fee(for:)(for_,self) + v1;"),
         "{on}"
     );
+    // The vtable call: `swiftdevirt` makes it direct (the executable holds one
+    // implementation); without it, it goes through the named vtable row.
     assert!(
-        on.contains("for_ = (*((void **)self->isa)[9])(self);"),
+        on.contains("for_ = callfix.Account.balance.getter(self);"),
         "{on}"
+    );
+    let virt = decompile(
+        "swift_call_syms_elf",
+        "0x35e0",
+        &["--option", "swiftdevirt", "off"],
+    );
+    assert!(
+        virt.contains("for_ = (*self->isa->balance_getter)(self);"),
+        "{virt}"
     );
     let off = decompile(
         "swift_call_syms_elf",

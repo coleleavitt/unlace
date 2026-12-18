@@ -1038,8 +1038,10 @@ impl<'a> Machine<'a> {
     /// Is the instruction just before `target` straight-line code (no branch, call
     /// or return)? A switch case starts after the jump that dispatches, after the
     /// end of another case or after a call it shares a continuation with, so a
-    /// computed jump to such an address entered a case mid-sequence. Answered only
-    /// on an ISA of fixed instruction width.
+    /// computed jump to such an address entered a case mid-sequence. A return is
+    /// the exception: a case whose result the dispatch already loaded jumps straight
+    /// to the `ret` another case ends in (a Swift enum's first case, its string set
+    /// before the switch). Answered only on an ISA of fixed instruction width.
     pub fn mid_block(&self, target: u64) -> bool {
         let w = self.conv.insn_align;
         if w == 0 || target < u64::from(w) {
@@ -1048,7 +1050,10 @@ impl<'a> Machine<'a> {
         let Some(prev) = self.peek(target - u64::from(w)) else {
             return false;
         };
-        prev.len == w && straight_line(&prev)
+        let returns = self
+            .peek(target)
+            .is_some_and(|t| t.ops.iter().any(|op| op.opc == OpCode::CPUI_RETURN));
+        prev.len == w && straight_line(&prev) && !returns
     }
 
     fn ret_or_goto(&self, st: &mut State, target: u64, is_return: bool) -> Flow {

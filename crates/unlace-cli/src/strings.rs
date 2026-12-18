@@ -124,11 +124,6 @@ pub(crate) fn query(args: &StringsArgs) -> Result<String, String> {
     let options =
         mode_options_for_binary(args.mode.as_deref(), &args.binary, args.options.clone())?;
     let _load = crate::loadtime::load_options(&options, args.slice.as_deref(), 1, false).enter();
-    let raw = unlace_analysis::loadimage_object::parse_object(&bytes)
-        .map_err(|e| format!("could not parse {}: {e}", args.binary))?;
-    let view = unlace_analysis::loader::relocrebase::rebased_view(&raw, &bytes);
-    let (file, scanned) = unlace_analysis::loader::relocrebase::select(raw, &bytes, &view);
-
     let query = stringinv::Query {
         min_len: args.min_length,
         ascii: args.ascii,
@@ -137,13 +132,40 @@ pub(crate) fn query(args: &StringsArgs) -> Result<String, String> {
         section: args.section.clone(),
         termination: args.termination,
     };
+    with_inventory(&bytes, &args.binary, &query, |file, inv| {
+        answer(args, options, file, inv)
+    })
+}
+
+/// The string inventory of the image `bytes`, scanned where the loader maps it (the
+/// relocation-rebased view when there is one), handed to `then` with the object view it
+/// was read from.
+pub(crate) fn with_inventory<R>(
+    bytes: &[u8],
+    binary: &str,
+    query: &stringinv::Query,
+    then: impl FnOnce(&object::File, stringinv::Inventory) -> Result<R, String>,
+) -> Result<R, String> {
+    let raw = unlace_analysis::loadimage_object::parse_object(bytes)
+        .map_err(|e| format!("could not parse {binary}: {e}"))?;
+    let view = unlace_analysis::loader::relocrebase::rebased_view(&raw, bytes);
+    let (file, scanned) = unlace_analysis::loader::relocrebase::select(raw, bytes, &view);
     let inv = match view
         .as_ref()
         .filter(|v| v.bytes.as_ptr() == scanned.as_ptr())
     {
-        Some(view) => stringinv::inventory_in_image(&file, &query, &view.ranges),
-        None => stringinv::inventory(&file, &query),
+        Some(view) => stringinv::inventory_in_image(&file, query, &view.ranges),
+        None => stringinv::inventory(&file, query),
     };
+    then(&file, inv)
+}
+
+fn answer(
+    args: &StringsArgs,
+    options: Vec<(String, String)>,
+    file: &object::File,
+    inv: stringinv::Inventory,
+) -> Result<String, String> {
     if let Some(want) = &args.section
         && !inv
             .regions
@@ -186,7 +208,7 @@ pub(crate) fn query(args: &StringsArgs) -> Result<String, String> {
             })
             .collect()
     } else {
-        attribute(args, options, &file, found)?
+        attribute(args, options, file, found)?
     };
 
     if truncated_filter {

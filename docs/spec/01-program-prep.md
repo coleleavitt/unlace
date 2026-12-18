@@ -4740,7 +4740,12 @@ moves.
   libraries of the target the entry is true of: `*` for all, `m` for the source
   library only, and `m=<integer type>` or `m=<size>,<alignment>` when the other
   C library holds an integer, or a record of that width with other members,
-  under the same type name.
+  under the same type name. `E name flag size s|u` is an enum of that many
+  bytes, signed or unsigned, followed by one indented line per enumerator,
+  `value name`, the value as the unsigned pattern of the enum's width; it is
+  interned as an enum of exactly that width whose first enumerator of a value
+  names it. `M name flag<TAB>value` is the value of a C macro, a signed 64-bit
+  integer; only `tilmacros` reads it (below).
 
   *Where it comes from.* `scripts/typelib/gen_musl.py` writes the built-in
   library from the musl libc headers (MIT), release and tarball hash pinned in
@@ -4837,9 +4842,23 @@ moves.
   named by its format and machine (`windows x86`, `macho aarch64`,
   `elf mips`), its imports are carried forward the same way, and the rendered
   library names that target. Its symbols become `F` entries, its named records
-  `S`/`U` entries, its enums `T` entries of their storage integer and its other
-  named types `T` entries; every entry is offered to every C library of the
-  target (`*`). A `.til` states no member offsets, so a record is laid out
+  `S`/`U` entries, its named enums `E` entries with their enumerators, and its
+  other named types `T` entries; every entry is offered to every C library of
+  the target (`*`). An enum's values are decoded as IDA stores them, each the
+  running sum of its deltas cut to the enum's width; a bit-mask enum lists
+  groups, of which a group of one is a flag and a longer group's first entry
+  is its mask, left out (`til.rs (enumeration)`). On IDA 9.5's
+  `mssdk64_win10.til` all 59,023 enumerators of its non-macro enums decode to
+  the values IDA's own dump gives. Under `tilenums` (default off) the reader
+  interns an `E` entry as an enum with its enumerators, so a prototype, record
+  member or typedef that names it carries it and a constant read there prints
+  as its enumerator, as Hex-Rays prints it (`_set_app_type(1)` prints
+  `_set_app_type(_crt_console_app)`). IDA's
+  `MACRO_*` enums, which group the library's macros by name prefix and which
+  no declaration names, stay `T` entries of their integer. An anonymous enum
+  inside a declaration is its integer. With `tilenums` off an `E` entry is
+  interned as the integer of its width and signedness (`enum_integer`), the
+  type every `.til` enum had before its enumerators were kept. A `.til` states no member offsets, so a record is laid out
   here from its members' sizes and alignments, its declared pack and
   alignment, and runs of bit-fields packed into their storage units, which are
   left holes; a record IDA marks fixed-layout, or one with a member of unknown
@@ -4856,6 +4875,83 @@ moves.
   (compressed or not) and every count, length and nesting depth are bounded,
   and a file larger than 64 MiB is refused. A header directory is not a
   library: `--types DIR` reads one.
+
+  *Macros* (`tilmacros`, default off;
+  `crates/unlace-analysis/src/analyzers/protos/macroeval.rs`,
+  `macroslots.rs`, `crates/unlace-console/src/typelib.rs (MacroGroups)`). A
+  `.til` whose header sets `TIL_MAC` (0x2) carries a third bucket after the
+  types: one entry per `#define`, its name, a 16-bit flag word (0x100: it takes
+  parameters, the low byte their count) and its replacement text, a byte at or
+  above 0x80 standing for a parameter. A function-like macro, and an
+  object-like one whose text holds a parameter byte, is left out; a bucket that
+  cannot be read is no macros and leaves the rest of the library as it is.
+  `macroeval` evaluates an object-like macro as a C constant expression:
+  integer literals with their suffixes, the unary, arithmetic, shift, bitwise,
+  comparison and logical operators, other macros of the library, and casts. A
+  cast to a fixed-width type (`DWORD`, `NTSTATUS`, `unsigned short`,
+  `int64_t`) converts to that width and one to a pointer-sized type (`HANDLE`,
+  `LONG_PTR`, `T *`) keeps the value; any other cast (`long`, whose width is the
+  platform's, or an unknown name), a negative value shifted right, a division
+  by zero, a character, string or float literal, a name that is no macro, a
+  cycle or a text deeper than 32 macros makes the macro unknown. A
+  parenthesized name is an operand, never a cast, when a macro has that name,
+  so `((STATUS_WAIT_0) + 0)` adds. On `mssdk64_win10.til`, 83,799 of its
+  147,568 object-like macros evaluate in 170 ms; every one of the 83,509 that
+  IDA's own `MACRO_*` groups also value agrees with IDA, and most of the
+  15,142 IDA values and this does not are multi-character literals
+  (`'BieA'`, `mmioFOURCC(...)`). Some IDA leaves out of every group
+  evaluate here (`WAIT_OBJECT_0`, `WAIT_ABANDONED`).
+
+  No declaration in an IDA library says which macros a parameter takes:
+  `CreateFileW` declares `DWORD dwCreationDisposition`, and IDA's prefix groups
+  are no such sets either (`MACRO_FILE` holds access rights, share modes and
+  attributes; `MACRO_ERROR` mixes Win32, DNS and SSPI codes), so Hex-Rays
+  prints these slots as numbers until a user applies an enum. `macroslots`
+  states the set for slots of documented Windows APIs (`USES`): the macro
+  names of each set (`Group`), never a value. `GetLastError`'s result, the
+  registry functions' `LSTATUS` and `SetLastError`'s argument take
+  `WIN32_ERROR`; `CreateFileA`/`W`/`2` take `FILE_ACCESS_RIGHTS`,
+  `FILE_SHARE_MODE`, `FILE_CREATION_DISPOSITION` and
+  `FILE_FLAGS_AND_ATTRIBUTES`; `VirtualAlloc`, `VirtualProtect`,
+  `VirtualFree` and their `Ex` forms, `HeapAlloc` and its family,
+  `MessageBox` (style and result), the `WaitFor*Object*` results and
+  timeouts, `Sleep`, `GetStdHandle`, `OpenProcess`, `CreateToolhelp32Snapshot`,
+  `LoadLibraryEx`, `SetErrorMode`, `IsProcessorFeaturePresent`, the registry
+  `samDesired` and `ShowWindow` take theirs (the set names are Microsoft's
+  metadata names where it has one). Only the macros a set names are rendered,
+  as `M` entries. A set's members are its explicit names first, in order, the
+  first of two sharing a value keeping it (`MB_ICONERROR` before
+  `MB_ICONHAND`), then every macro a `PREFIX*` entry matches whose value no
+  explicit name holds and no other prefix match shares: the library keeps its
+  macros in name order and unrelated `ERROR_*` macros share low values
+  (`ERROR_BIDI_STATUS_OK` and `ERROR_SUCCESS` are 0, five `ERROR_HISTORY_*`
+  and `ERROR_INVALID_FUNCTION` are 1), so a shared value is named only when
+  the set lists the name. With the option on, `seed` types each such slot of a
+  prototype a library declared, when it is a plain integer (not an enum, not a
+  character), with an enum of the set at the slot's width and signedness,
+  named after the set and valued by the libraries' macros (the first library
+  defining a name wins); a set none of whose macros has a value, or whose name
+  the factory already holds as anything but an enum of that width, leaves the
+  slot as it was. A set of codes (`Group::flags` false: errors, dispositions,
+  wait results, standard handles, processor features) is marked
+  `flags::unlace_codes`, so `Datatype::get_matches` names a value only by an
+  equal enumerator: an error code the set does not name prints as a number,
+  never as an OR of codes or a complement. A set of flags names a value by the
+  OR of members that make it up exactly, as any enum does:
+  `CreateFileW(a0,0x80000000,1,NULL,3,0x80,NULL)` prints
+  `CreateFileW(a0,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL)`
+  and `MessageBoxA(NULL,lpText,s,0x40010)` prints
+  `MessageBoxA(NULL,lpText,s,MB_TOPMOST|MB_ICONERROR)`. A local whose value
+  reaches an argument slot is declared with the set's enum (`STD_HANDLE
+  nStdHandle;`, `nStdHandle = STD_INPUT_HANDLE;`). A result slot's enum is the
+  call's declared output type, but the local that holds a register result is
+  declared from the other votes on it (`int dwErrCode = GetLastError();`,
+  as `CreateMutexW`'s `HANDLE` lands in an `unsigned int`), so a comparison
+  with the result is not named yet; once the local is typed
+  (`type dwErrCode WIN32_ERROR`), `dwErrCode == 0xb7` prints
+  `ERROR_ALREADY_EXISTS` and `dwErrCode == 10000` stays a number. The built-in
+  libraries carry no macros, so without `UNLACE_TIL_DIR` or a `.til` file the
+  option changes nothing.
 
   *Several libraries, and IDA's choice.* `typelib a:b` reads a `:`-separated
   list of library files, text or `.til`, asked in order: the first library

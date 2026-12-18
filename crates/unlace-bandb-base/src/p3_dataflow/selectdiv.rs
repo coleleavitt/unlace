@@ -101,7 +101,7 @@ fn negation_of(data: &Funcdata, vn: VarnodeId) -> Option<VarnodeId> {
         .flatten()
 }
 
-fn last_op(data: &Funcdata, bl: BlockId) -> Option<OpId> {
+pub(crate) fn last_op(data: &Funcdata, bl: BlockId) -> Option<OpId> {
     match data.bblocks_ref().block(bl).kind() {
         crate::block::BlockKind::Basic(bd) => bd.op_tail,
         _ => None,
@@ -149,7 +149,12 @@ pub(crate) fn select_condition(data: &Funcdata, phi: OpId) -> Option<(VarnodeId,
 
 /// The values of `x` for which `cond` is `value`, when `cond` compares `x` or
 /// `-x` against a constant.
-fn x_set(data: &Funcdata, cond: VarnodeId, value: bool, x: VarnodeId) -> Option<CircleRange> {
+pub(crate) fn x_set(
+    data: &Funcdata,
+    cond: VarnodeId,
+    value: bool,
+    x: VarnodeId,
+) -> Option<CircleRange> {
     let mut cond = cond;
     let mut value = value;
     while let Some(neg) = def_of(data, cond, OpCode::CPUI_BOOL_NEGATE) {

@@ -233,16 +233,25 @@ fn the_schema_description_names_every_real_column() {
 fn the_decompile_cache_round_trips_text_and_failures() {
     let mut p = project();
     assert_eq!(p.cache_get("k1").unwrap(), None);
-    p.cache_put("k1", "sha", "1.0", "int main(){}", None)
+    p.cache_put("k1", "sha", "1.0", "int main(){}", None, None)
         .unwrap();
-    p.cache_put("k2", "sha", "1.0", "", Some("boom")).unwrap();
+    p.cache_put("k2", "sha", "1.0", "", Some("boom"), None)
+        .unwrap();
     assert_eq!(
         p.cache_get("k1").unwrap(),
-        Some(("int main(){}".to_string(), None))
+        Some(CachedResult {
+            text: "int main(){}".to_string(),
+            failure: None,
+            deps: None
+        })
     );
     assert_eq!(
         p.cache_get("k2").unwrap(),
-        Some((String::new(), Some("boom".to_string())))
+        Some(CachedResult {
+            text: String::new(),
+            failure: Some("boom".to_string()),
+            deps: None
+        })
     );
 }
 
@@ -410,8 +419,8 @@ fn aliases_round_trip_newlines_and_empty_names() {
 #[test]
 fn a_new_tool_version_purges_stale_cache_rows() {
     let mut p = project();
-    p.cache_put("old", "sha", "1.0", "a", None).unwrap();
-    p.cache_put("new", "sha", "2.0", "b", None).unwrap();
+    p.cache_put("old", "sha", "1.0", "a", None, None).unwrap();
+    p.cache_put("new", "sha", "2.0", "b", None, None).unwrap();
     assert_eq!(p.cache_get("old").unwrap(), None);
     assert!(p.cache_get("new").unwrap().is_some());
 }
@@ -419,10 +428,91 @@ fn a_new_tool_version_purges_stale_cache_rows() {
 #[test]
 fn cache_clear_reports_the_rows_removed() {
     let mut p = project();
-    p.cache_put("a", "sha", "1.0", "x", None).unwrap();
-    p.cache_put("b", "sha", "1.0", "y", None).unwrap();
+    p.cache_put("a", "sha", "1.0", "x", None, None).unwrap();
+    p.cache_put("b", "sha", "1.0", "y", None, None).unwrap();
     assert_eq!(p.cache_clear().unwrap(), 2);
     assert_eq!(p.cache_get("a").unwrap(), None);
+}
+
+fn deps(inventory: &str, digest: &str) -> CacheDeps {
+    CacheDeps {
+        closure: "[16]".into(),
+        inventory: inventory.into(),
+        digest: digest.into(),
+    }
+}
+
+#[test]
+fn a_cache_row_keeps_its_dependency_record_and_shares_inventories() {
+    let mut p = project();
+    let first = deps("inv1", "d1");
+    p.cache_put(
+        "a",
+        "sha",
+        "1.0",
+        "x",
+        None,
+        Some((&first, "[[16,16,4,[\"f\"]]]")),
+    )
+    .unwrap();
+    p.cache_put(
+        "b",
+        "sha",
+        "1.0",
+        "y",
+        None,
+        Some((&deps("inv1", "d2"), "ignored")),
+    )
+    .unwrap();
+    assert_eq!(p.cache_get("a").unwrap().unwrap().deps, Some(first));
+    assert_eq!(
+        p.cache_inventory("inv1").unwrap().as_deref(),
+        Some("[[16,16,4,[\"f\"]]]"),
+        "an inventory is written once and shared"
+    );
+    // Replacing both rows' inventory leaves the first one unreferenced, so it goes.
+    for key in ["a", "b"] {
+        p.cache_put(
+            key,
+            "sha",
+            "1.0",
+            "z",
+            None,
+            Some((&deps("inv2", "d3"), "[]")),
+        )
+        .unwrap();
+    }
+    assert_eq!(p.cache_inventory("inv1").unwrap(), None);
+    assert_eq!(p.cache_inventory("inv2").unwrap().as_deref(), Some("[]"));
+    p.cache_clear().unwrap();
+    assert_eq!(p.cache_inventory("inv2").unwrap(), None);
+}
+
+#[test]
+fn a_v3_file_migrates_and_drops_its_directive_keyed_cache_rows() {
+    let dir = std::env::temp_dir().join(format!("unlace-project-v3-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("v3.unlace");
+    {
+        let conn = Connection::open(&path).unwrap();
+        for sql in &schema::MIGRATIONS[..3] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.pragma_update(None, "application_id", schema::APPLICATION_ID)
+            .unwrap();
+        conn.execute(
+            "INSERT INTO decompile_cache (key, sha256, tool_version, text) VALUES ('k', 's', 'v', 't')",
+            [],
+        )
+        .unwrap();
+    }
+    let p = Project::open(&path).unwrap();
+    assert_eq!(p.schema_version().unwrap(), schema::CURRENT_VERSION);
+    assert_eq!(p.cache_get("k").unwrap(), None);
+    drop(p);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -444,4 +534,235 @@ fn create_claims_its_path_exclusively() {
     assert!(again.err().unwrap().to_string().contains("exists"));
     Project::create(&path, &identity(), true).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn analysis() -> analysis::Analysis {
+    use analysis::*;
+    Analysis {
+        meta: vec![("processor".into(), "x86:LE:64:default".into())],
+        segments: vec![Segment {
+            start: 0x1000,
+            end: 0x2000,
+            name: ".text".into(),
+            class: "CODE".into(),
+            perm: Some("r-x".into()),
+            bitness: Some("S64Bits"),
+            kind: "Code",
+        }],
+        functions: vec![
+            Function {
+                start: 0x1000,
+                end: Some(0x1010),
+                name: "main".into(),
+                dummy_name: false,
+            },
+            Function {
+                start: 0x1010,
+                end: None,
+                name: "sub_1010".into(),
+                dummy_name: true,
+            },
+        ],
+        names: vec![Name {
+            ea: 0x1000,
+            name: "main".into(),
+            is_public: Some(true),
+            is_weak: Some(false),
+        }],
+        imports: vec![Import {
+            module: None,
+            ea: Some(0x1020),
+            name: "puts".into(),
+        }],
+        exports: vec![Export {
+            ea: 0x1000,
+            name: "main".into(),
+        }],
+        strings: vec![StringItem {
+            ea: 0x3000,
+            len: 6,
+            width: 1,
+            terminated: true,
+            text: "hello".into(),
+            encoding: "ascii",
+            section: Some(".rodata".into()),
+        }],
+        xrefs: vec![
+            Xref {
+                from: 0x1004,
+                to: 0x1010,
+                kind: "call",
+            },
+            Xref {
+                from: 0x1008,
+                to: 0x3000,
+                kind: "data",
+            },
+        ],
+    }
+}
+
+#[test]
+fn analysis_tables_take_the_idb_rs_columns_and_query_alike() {
+    let mut p = project();
+    p.set("function 0x1000=renamed").unwrap();
+    p.analysis_put("opts", "1.0", &analysis()).unwrap();
+    // the IDA export's own spelling of the queries
+    let (columns, rows) = p
+        .query_as(
+            "SELECT printf('0x%x', start) AS start, name, dummy_name FROM functions ORDER BY start",
+            true,
+        )
+        .unwrap();
+    assert_eq!(columns, ["start", "name", "dummy_name"]);
+    assert_eq!(
+        serde_json::json!(rows),
+        serde_json::json!([["0x1000", "main", 0], ["0x1010", "sub_1010", 1]])
+    );
+    let (_, rows) = p
+        .query_as(
+            "SELECT f.name, s.text FROM xrefs x JOIN strings s ON s.ea = x.\"to\"
+             JOIN functions f ON x.frm >= f.start AND x.frm < f.end",
+            true,
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::json!(rows),
+        serde_json::json!([["main", "hello"]])
+    );
+    let (_, rows) = p
+        .query("SELECT type, type_name, is_code, kind FROM xrefs ORDER BY frm")
+        .unwrap();
+    assert_eq!(
+        serde_json::json!(rows),
+        serde_json::json!([[17, "call_near", 1, "call"], [1, "offset", 0, "data"]])
+    );
+    // without --analysis `functions` is still the directive table, and with it main.functions is
+    let (_, rows) = p.query("SELECT name FROM functions").unwrap();
+    assert_eq!(rows, [vec![serde_json::Value::from("renamed")]]);
+    let (_, rows) = p.query_as("SELECT name FROM main.functions", true).unwrap();
+    assert_eq!(rows, [vec![serde_json::Value::from("renamed")]]);
+    let err = p.query("SELECT start FROM functions").unwrap_err();
+    assert!(err.to_string().contains("--analysis"), "{err}");
+    // the temporary names do not outlive the query
+    assert!(p.query("SELECT start FROM functions").is_err());
+}
+
+#[test]
+fn an_analysis_store_replaces_the_last_one_and_records_its_run() {
+    let mut p = project();
+    assert!(!p.analysis_current("opts", "1.0").unwrap());
+    p.analysis_put("opts", "1.0", &analysis()).unwrap();
+    assert!(p.analysis_current("opts", "1.0").unwrap());
+    assert!(!p.analysis_current("opts", "2.0").unwrap());
+    assert!(!p.analysis_current("other", "1.0").unwrap());
+    let mut smaller = analysis();
+    smaller.xrefs.truncate(1);
+    smaller.strings.clear();
+    p.analysis_put("other", "1.0", &smaller).unwrap();
+    let counts: std::collections::BTreeMap<_, _> =
+        p.analysis_counts().unwrap().into_iter().collect();
+    assert_eq!(counts["xrefs"], 1);
+    assert_eq!(counts["strings"], 0);
+    assert_eq!(counts["analysis_functions"], 2);
+    assert_eq!(counts["heads"], 0);
+    let (_, rows) = p
+        .query("SELECT value FROM meta WHERE key = 'analysis_options'")
+        .unwrap();
+    assert_eq!(rows, [vec![serde_json::Value::from("other")]]);
+}
+
+#[test]
+fn the_pseudocode_view_is_the_latest_runs_text() {
+    let mut p = project();
+    let row = |address: u64, text: Option<&str>| DecompiledFunction {
+        address,
+        byte_address: address,
+        name: format!("f{address:x}"),
+        aliases: Vec::new(),
+        size: 4,
+        text: text.map(String::from),
+        failure: text.is_none().then(|| "boom".to_string()),
+    };
+    p.functions_put(
+        "a",
+        "1.0",
+        "c-language",
+        &[row(0x10, Some("old"))],
+        RunScope::TopUp,
+    )
+    .unwrap();
+    p.functions_put(
+        "b",
+        "1.0",
+        "c-language",
+        &[row(0x10, Some("new")), row(0x20, None)],
+        RunScope::TopUp,
+    )
+    .unwrap();
+    let (_, rows) = p.query("SELECT ea, name, text FROM pseudocode").unwrap();
+    assert_eq!(
+        serde_json::json!(rows),
+        serde_json::json!([[16, "f10", "new"]])
+    );
+}
+
+#[test]
+fn every_table_and_view_is_described() {
+    let p = project();
+    let (_, rows) = p
+        .query(
+            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')
+             AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )
+        .unwrap();
+    for row in rows {
+        let name = row[0].as_str().unwrap();
+        assert!(
+            schema::DESCRIPTION.iter().any(|d| d.0 == name),
+            "{name} undescribed"
+        );
+    }
+}
+
+#[test]
+fn a_v3_file_migrates_to_the_current_schema_and_keeps_its_rows() {
+    let path = std::env::temp_dir().join(format!("unlace-v3-{}.unlace", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    {
+        let conn = Connection::open(&path).unwrap();
+        for (i, sql) in schema::MIGRATIONS[..3].iter().enumerate() {
+            conn.execute_batch(sql).unwrap();
+            conn.execute(
+                "INSERT INTO schema_migrations (version) VALUES (?1)",
+                params![i as i64 + 1],
+            )
+            .unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.pragma_update(None, "application_id", schema::APPLICATION_ID)
+            .unwrap();
+        conn.execute("INSERT INTO binary (id, sha256) VALUES (1, 'abc')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO functions (address, name) VALUES (4096, 'main')",
+            [],
+        )
+        .unwrap();
+    }
+    let mut p = Project::open(&path).unwrap();
+    assert_eq!(p.schema_version().unwrap(), schema::CURRENT_VERSION);
+    let (_, rows) = p.query("SELECT name FROM functions").unwrap();
+    assert_eq!(rows, [vec![serde_json::Value::from("main")]]);
+    let (_, rows) = p
+        .query("SELECT version FROM schema_migrations ORDER BY version")
+        .unwrap();
+    assert_eq!(rows.len(), schema::CURRENT_VERSION as usize);
+    p.analysis_put("opts", "1.0", &analysis()).unwrap();
+    let (_, rows) = p.query_as("SELECT count(*) FROM functions", true).unwrap();
+    assert_eq!(rows, [vec![serde_json::Value::from(2)]]);
+    drop(p);
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
 }

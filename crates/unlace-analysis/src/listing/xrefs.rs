@@ -376,6 +376,11 @@ impl XrefIndex {
         self.scoped_callers.get(&(from, to))
     }
 
+    /// Every edge the walk found, sorted by target, then source, then kind.
+    pub fn refs(&self) -> &[Xref] {
+        &self.refs
+    }
+
     /// Everything that references `vma` — call sites, branches, and data
     /// references — sorted by source VMA.
     pub fn refs_to(&self, vma: u64) -> &[Xref] {

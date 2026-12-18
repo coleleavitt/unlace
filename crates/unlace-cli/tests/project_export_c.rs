@@ -293,9 +293,10 @@ fn analyze_help_prints_usage() {
     );
 }
 
-/// Editing the default project beside the binary changes the cache key.
+/// The default project beside the binary holds the cache but applies no directives, so
+/// editing it keeps the cached result.
 #[test]
-fn decompile_cache_key_follows_the_default_project() {
+fn decompile_cache_survives_an_edit_of_the_default_project() {
     let dir = scratch("cachekey");
     let binary = dir.join("t.o");
     std::fs::copy(common::fixture("switch_self_loop_gcc_x86_64.o"), &binary).unwrap();
@@ -342,7 +343,7 @@ fn decompile_cache_key_follows_the_default_project() {
         .unwrap();
     assert!(set.status.success(), "{set:?}");
     decompile();
-    assert_eq!(rows(), 2, "a changed project is a new key");
+    assert_eq!(rows(), 1, "the edit is not applied, so the row stands");
 }
 
 /// `export --c` refuses a run whose text is not C.

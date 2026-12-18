@@ -1995,6 +1995,25 @@ live_true = "on"
 live_false = "off"
 
 [[settable]]
+option = "rangeloop"
+values = "on|off"
+default = "off"
+destructive = false
+phase = "P3"
+subphase = "simplification-quiescence"
+strength = "HARD"
+rewind = "P3"
+issue = "valrange"
+summary = "Let the value-range engine (p3_dataflow/valrange.rs, ValueRanges) bound a loop-carried MULTIEQUAL. Off, a join with an input over an edge from a block it dominates has no range. On, the engine seeds the join with its inputs from outside the loop, re-evaluates up to three times (the loop-carried reads see the current assumption) and stops when the new union lies inside the assumption; otherwise it widens the side that moved to the end of the domain (the whole domain when neither held), re-evaluates once and keeps the result only if it lies inside the widened range, so the widened range is a post-fixpoint and the result sound. Nothing computed under an open assumption is memoised. `i = phi(0, i + 1)` under `i < 10` is [0, 10], [0, 9] in the body and exactly 10 after the loop. Changes nothing by itself: it widens what the engine's consumers (rangebranch, rangemask, rangeswitch) can prove."
+use_when = "Off by default and not measured on the oracle corpus yet; it has no effect unless rangebranch, rangemask or rangeswitch is on. Turn it on with them to fold a test of a loop counter after the loop (`for (i = 0; i < 10; i++) ...; if (i == 10)`), or a test or mask of a value derived from the counter that only the loop's own bound decides. Costs a few re-evaluations per loop join a consumer asks about."
+example = "option rangeloop on"
+source_decompiler = "unlace"
+inspiration = "Hex-Rays valrng_t (get_valranges walks use-def chains, then dominating conditions, then loops); Ghidra ValueSetSolver widening (WidenerFull) applied per query instead of per jump table"
+change_kind = "new-analysis"
+tier = "analysis"
+symptoms = "a test of a loop counter after the loop is printed although the loop fixes its value|if (i == 10) after for (i = 0; i < 10; i++) keeps both arms|a mask on a loop counter the loop bound already keeps small is printed"
+
+[[settable]]
 option = "addrcompare"
 values = "on|off"
 default = "on"

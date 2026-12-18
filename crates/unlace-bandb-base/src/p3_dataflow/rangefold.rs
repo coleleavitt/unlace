@@ -16,6 +16,8 @@
 //!   `V`.
 //!
 //! `V` is an SSA value, so the range holds for its every read in the block.
+//! The edge ranges come from [`crate::valrange::const_edge_facts`], the
+//! constant-comparison subset of the facts the value-range engine uses.
 
 use std::collections::HashMap;
 
@@ -26,9 +28,6 @@ use crate::action::{Action, ActionBase, ActionContext, ActionGroupList, ApplyRes
 use crate::context::{BlockId, OpId, VarnodeId};
 use crate::funcdata::Funcdata;
 use crate::rangeutil::CircleRange;
-
-/// The most `COPY`/extension/add-constant steps a range is pulled back through.
-const CHAIN_DEPTH: usize = 3;
 
 /// The range a varnode holds in every block `edge_block` dominates.
 struct Fact {
@@ -79,97 +78,25 @@ fn compare_range(data: &Funcdata, op: OpId, value: bool) -> Option<(VarnodeId, C
         .then_some((vn, range))
 }
 
-/// The input a `COPY`, extension or add-constant op defining `vn` reads, and the
-/// range that input holds when `vn` holds `range`.
-fn pull_back_def(
-    data: &Funcdata,
-    vn: VarnodeId,
-    range: &CircleRange,
-) -> Option<(VarnodeId, CircleRange)> {
-    let def = data.vbank().get(vn)?.get_def()?;
-    let o = data.obank().get(def)?;
-    let input = o.get_in(0)?;
-    if constant(data, input).is_some() {
-        return None;
-    }
-    let in_size = data.vbank().get(input)?.get_size();
-    let out_size = data.vbank().get(vn)?.get_size();
-    let mut r = range.clone();
-    let ok = match o.code() {
-        OpCode::CPUI_COPY | OpCode::CPUI_INT_ZEXT | OpCode::CPUI_INT_SEXT => {
-            r.pull_back_unary(o.code(), in_size, out_size)
-        }
-        OpCode::CPUI_INT_ADD | OpCode::CPUI_INT_SUB if o.num_input() == 2 => {
-            let k = constant(data, o.get_in(1)?)?;
-            r.pull_back_binary(o.code(), k, 0, in_size, out_size)
-        }
-        _ => false,
-    };
-    (ok && !r.is_empty() && !r.is_full()).then_some((input, r))
-}
-
-fn last_op(data: &Funcdata, bl: BlockId) -> Option<OpId> {
-    match data.bblocks_ref().block(bl).kind() {
-        crate::block::BlockKind::Basic(bd) => bd.op_tail,
-        _ => None,
-    }
-}
-
 /// Every range a conditional branch establishes, keyed by the varnode it bounds.
 fn collect_facts(data: &Funcdata) -> HashMap<VarnodeId, Vec<Fact>> {
     let mut facts: HashMap<VarnodeId, Vec<Fact>> = HashMap::new();
     let graph = data.bblocks_ref();
     for i in 0..data.bblocks_get_size() {
         let bl = data.bblocks_get_block(i);
-        let Some(cbranch) = last_op(data, bl) else {
-            continue;
-        };
-        let Some(op) = data.obank().get(cbranch) else {
-            continue;
-        };
-        if op.code() != OpCode::CPUI_CBRANCH || graph.block(bl).size_out() != 2 {
+        if graph.block(bl).size_out() != 2 {
             continue;
         }
-        if graph.block(bl).get_out(0) == graph.block(bl).get_out(1) {
-            continue;
-        }
-        let flip = op.is_boolean_flip();
-        let Some(mut cond) = op.get_in(1) else {
-            continue;
-        };
-        let mut negated = false;
-        while let Some(def) = data.vbank().get(cond).and_then(|v| v.get_def()) {
-            let d = data.obank().get(def).unwrap();
-            if d.code() != OpCode::CPUI_BOOL_NEGATE {
-                break;
-            }
-            negated = !negated;
-            cond = d.get_in(0).unwrap();
-        }
-        let Some(cmp) = data.vbank().get(cond).and_then(|v| v.get_def()) else {
-            continue;
-        };
         for edge in 0..2 {
             let target = graph.block(bl).get_out(edge);
             if !graph.restricted_by_conditional(target, bl) || graph.dominates(target, Some(bl)) {
                 continue;
             }
-            let value = ((edge == 1) != flip) != negated;
-            let Some((mut vn, mut range)) = compare_range(data, cmp, value) else {
-                continue;
-            };
-            for _ in 0..=CHAIN_DEPTH {
-                if range.is_full() || range.is_empty() {
-                    break;
-                }
+            for (vn, range) in crate::valrange::const_edge_facts(data, bl, edge) {
                 facts.entry(vn).or_default().push(Fact {
                     edge_block: target,
-                    range: range.clone(),
+                    range,
                 });
-                match pull_back_def(data, vn, &range) {
-                    Some((input, r)) => (vn, range) = (input, r),
-                    None => break,
-                }
             }
         }
     }

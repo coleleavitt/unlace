@@ -10,6 +10,7 @@ use crate::bytes::Bytes;
 use crate::id0::{ARRAY_ALT_TAG, ARRAY_SUP_TAG, Id0};
 use crate::reader::{Reader, Width, cstr};
 use crate::root::{self, RootInfo};
+use crate::userdata::{DataItem, Frame, HexRays, OperandForm, RegVar};
 use crate::{Error, Result};
 
 /// The largest segment whose bytes [`Database::memory`] holds; a larger one is listed but
@@ -114,6 +115,9 @@ pub struct Function {
     pub repeatable_comment: Option<String>,
     /// The other chunks, `(start, end)`.
     pub tails: Vec<(u64, u64)>,
+    pub frame: Frame,
+    pub regvars: Vec<RegVar>,
+    pub hexrays: HexRays,
 }
 
 /// A named address.
@@ -182,6 +186,10 @@ pub struct Database {
     /// Left empty here, for a TIL decoder to fill from [`Self::til`].
     pub types: Vec<LocalType>,
     pub entry_points: Vec<EntryPoint>,
+    /// Data items with a name that is not a dummy or a type, address-ordered.
+    pub data: Vec<DataItem>,
+    /// Instruction operands IDA was told how to show, address-ordered.
+    pub operand_forms: Vec<OperandForm>,
     /// The database's type library section (an `IDATIL` image), when it has one.
     pub til: Option<Vec<u8>>,
     /// Filled when [`Load::memory`] is set; address-ordered and disjoint.
@@ -281,6 +289,8 @@ fn read(data: &[u8], load: Load) -> Result<Database> {
     let names = r.names(&names);
     let comments = r.comments();
     let entry_points = r.entry_points();
+    let data = r.data_items();
+    let operand_forms = r.operand_forms();
     let memory = if load.memory {
         r.memory(&segments)
     } else {
@@ -294,6 +304,8 @@ fn read(data: &[u8], load: Load) -> Result<Database> {
         comments,
         types: Vec::new(),
         entry_points,
+        data,
+        operand_forms,
         til,
         memory,
         errors: r.errors,
@@ -460,7 +472,7 @@ impl Walk<'_> {
         out
     }
 
-    fn label(&self, address: u64) -> Option<String> {
+    pub(crate) fn label(&self, address: u64) -> Option<String> {
         let value = self.id0.node_name(self.node(address))?;
         if let [0, rest @ ..] = value {
             let reference = self.w.from_be(rest)?;
@@ -473,6 +485,11 @@ impl Walk<'_> {
         if !self.bytes.flags(address)?.may_have_type() {
             return None;
         }
+        self.type_string(address)
+    }
+
+    /// The type string IDA keeps at `address`, whatever the item's flags say.
+    pub(crate) fn type_string(&self, address: u64) -> Option<TypeInfo> {
         let node = self.node(address);
         let mut streams = [Vec::new(), Vec::new()];
         let mut expected = [0u64, 1];
@@ -528,7 +545,16 @@ impl Walk<'_> {
         let mut errors = Vec::new();
         for (_, value) in self.id0.sup_range(funcs, ARRAY_SUP_TAG) {
             let parsed = read_chunk(value, w);
-            let (start, end, flags, owner) = match parsed {
+            let Chunk {
+                start,
+                end,
+                flags,
+                owner,
+                locals,
+                saved,
+                purged,
+                regvars,
+            } = match parsed {
                 Ok(chunk) => chunk,
                 Err(e) => {
                     errors.push(format!("function: {e}"));
@@ -540,6 +566,12 @@ impl Walk<'_> {
                 continue;
             }
             let label = self.label(start);
+            let regvars = self.regvars(start, regvars).unwrap_or_else(|e| {
+                errors.push(format!("{start:#x}: register variables: {e}"));
+                Vec::new()
+            });
+            let (hexrays, hx_errors) = self.hexrays(start);
+            errors.extend(hx_errors);
             out.push(Function {
                 start,
                 end,
@@ -553,6 +585,9 @@ impl Walk<'_> {
                 comment: self.function_comment(funcs, start, b'C'),
                 repeatable_comment: self.function_comment(funcs, start, b'R'),
                 tails: Vec::new(),
+                frame: self.frame(start, locals, saved, purged),
+                regvars,
+                hexrays,
             });
         }
         for e in errors {
@@ -717,13 +752,26 @@ impl Walk<'_> {
     }
 }
 
-/// One `$ funcs` record: `(start, end, flags, owner of a tail chunk)`.
-fn read_chunk(value: &[u8], w: Width) -> Result<(u64, u64, u64, Option<u64>)> {
+/// One `$ funcs` record.
+struct Chunk {
+    start: u64,
+    end: u64,
+    flags: u64,
+    /// The function a tail chunk belongs to.
+    owner: Option<u64>,
+    locals: u64,
+    saved: u64,
+    purged: u64,
+    regvars: u16,
+}
+
+fn read_chunk(value: &[u8], w: Width) -> Result<Chunk> {
     let mut r = Reader::new(value);
     let start = r.unpack_usize(w)?;
     let len = r.unpack_usize(w)?;
     let end = start.saturating_add(len).min(w.max());
     let part = u64::from(r.unpack_dw()?);
+    let (mut locals, mut saved, mut purged, mut regvars) = (0, 0, 0, 0);
     let owner = if part & FUNC_TAIL != 0 {
         let offset = r.unpack_usize(w)?;
         if r.unpack_dw()? == 0 {
@@ -732,12 +780,13 @@ fn read_chunk(value: &[u8], w: Width) -> Result<(u64, u64, u64, Option<u64>)> {
         Some(w.wrap(start.wrapping_sub(offset)))
     } else {
         r.unpack_usize(w)?;
-        r.unpack_usize(w)?;
+        locals = r.unpack_usize(w)?;
+        saved = u64::from(r.unpack_dw()?);
+        purged = r.unpack_usize(w)?;
         r.unpack_dw()?;
-        r.unpack_usize(w)?;
-        for _ in 0..4 {
-            r.unpack_dw()?;
-        }
+        regvars = r.unpack_dw()?;
+        r.unpack_dw()?;
+        r.unpack_dw()?;
         r.unpack_dd()?;
         r.unpack_dw()?;
         r.unpack_usize(w)?;
@@ -750,5 +799,14 @@ fn read_chunk(value: &[u8], w: Width) -> Result<(u64, u64, u64, Option<u64>)> {
             flags = full;
         }
     }
-    Ok((start, end, flags, owner))
+    Ok(Chunk {
+        start,
+        end,
+        flags,
+        owner,
+        locals,
+        saved,
+        purged,
+        regvars,
+    })
 }

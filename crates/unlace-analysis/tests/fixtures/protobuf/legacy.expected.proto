@@ -1,0 +1,18 @@
+syntax = "proto2";
+
+package demo.legacy;
+
+message Record {
+  required int32 id = 1;
+  optional string name = 2 [default = "anon"];
+  repeated sint64 samples = 3 [packed = true];
+  optional group Extra = 4 {
+    optional bytes blob = 1;
+  }
+  optional fixed32 crc = 5 [deprecated = true];
+  extensions 100 to 199;
+}
+
+extend Record {
+  optional bool flagged = 100;
+}

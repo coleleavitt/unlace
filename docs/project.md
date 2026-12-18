@@ -253,6 +253,18 @@ back as objects keyed by column name: one document with `--json`, one object per
 (also on `get` and `list`), which streams into `jq` or a line-oriented agent. `--analysis` shows the
 analysis tables under their idb-rs names (above).
 
+`unlace sql <binary|FILE|db.i64> "<SELECT ...>"` is the query surface built on these tables
+(`docs/cli.md`, "unlace sql"). For a binary it opens `--project FILE`, else `<binary>.unlace`
+(created when missing, as `project analyze` creates it), else
+`$XDG_CACHE_HOME/unlace/projects/<sha256>.unlace` when the binary's directory is not writable,
+and writes the analysis tables first when `analysis_current` says they are stale: the same options
+key and build check `project analyze` makes, so neither redoes the other's tables. It decompiles
+nothing up front. Its `decompile(func)` SQL function is `unlace decompile <binary> <func>
+--project FILE`, through the decompile cache above, so the text is the single-function text and
+a repeated query is a cache hit. It shows `analysis_functions` and `analysis_comments` as
+`functions` and `comments` without a flag, and the read-only connection is opened with SQLite's
+read-only flag as well as `query_only`.
+
 ## Concurrent writers
 
 The database runs in WAL mode with a 5-second busy timeout, and every write (one `set`, `unset`,

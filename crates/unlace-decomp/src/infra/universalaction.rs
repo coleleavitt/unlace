@@ -1676,6 +1676,11 @@ pub fn universal_sched_hooked(
             // (unlace) copyrun (option `copyrun`): an unrolled run of element
             // copies within one block, collapsed into memcpy.
             act!(Box::new(crate::copyrun::ActionCopyRun::new("returnsplit"))),
+            // (unlace) storestring (option `stackstring`): constant stores that
+            // spell text through a non-frame pointer, collapsed into strncpy.
+            act!(Box::new(crate::storestring::ActionStoreString::new(
+                "returnsplit"
+            ))),
             // (unlace) vecpairstore (option `vecpairstore`): a 16-byte store of two 8-byte
             // scalars (SLP's vpunpcklqdq/vpinsrq) printed as two element stores.
             act!(Box::new(crate::vecpairstore::ActionVecPairStore::new(

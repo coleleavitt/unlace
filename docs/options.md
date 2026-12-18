@@ -759,6 +759,10 @@ Three tiers:
 | byte and short fields of a local header print as partial accesses | [`stackstruct`](#stackstruct----on--off-default-off) |
 | a struct the source zero-initializes or memsets prints as several unrelated stack scalars | [`stackstruct`](#stackstruct----on--off-default-off) |
 | memcpy copies 0x40 bytes into a local declared char v13[12] | [`stackstruct`](#stackstruct----on--off-default-off) |
+| a string literal built in place prints as hex constants stored into adjacent locals | [`stackstring`](#stackstring----on--off-default-off) |
+| v1 = 0x6f6c6c6568 where the source has char buf[] = "hello" | [`stackstring`](#stackstring----on--off-default-off) |
+| a stack buffer passed to a call is declared unsigned long and filled with printable constants | [`stackstring`](#stackstring----on--off-default-off) |
+| unlace strings misses an API name the binary builds on the stack | [`stackstring`](#stackstring----on--off-default-off) |
 | negative index displacement hides a declared global array | [`globalarrayanchor`](#globalarrayanchor----on--off-default-off) |
 | indexed stores use an address immediately before an array | [`globalarrayanchor`](#globalarrayanchor----on--off-default-off) |
 | branch tests a global that no code ever writes | [`opaquepredicate`](#opaquepredicate----off--on--globals-default-off) |
@@ -3476,6 +3480,14 @@ The control surface: each of these can make output worse on the wrong source sha
 - **When to flip:** ON in the `aggressive` preset (which `auto` picks under 500 KiB, and which the web decompiler uses). Shipped OFF: the structure is a layout hypothesis over a frame object, and a program-wide `struct_N` minted for one function renumbers the synthesized structures of every later function in a `project analyze` run. Flip ON when a function reads byte or short fields out of a local it passed to a callee by address, or a local filled by `memset`/`memcpy` prints as several unrelated scalars; flip OFF to get one variable per slot back.
 - **Where / provenance:** P6/stack-frame-layout · unlace · type-inference · stackstruct
 - **Example:** `option stackstruct on`
+
+### `stackstring` -- on | off, default `off`
+
+- **Symptoms:** a string literal built in place prints as hex constants stored into adjacent locals; v1 = 0x6f6c6c6568 where the source has char buf[] = "hello"; a stack buffer passed to a call is declared unsigned long and filled with printable constants; unlace strings misses an API name the binary builds on the stack.
+- **What it does:** Type a frame buffer that constant stores fill with text as a character array, so the string a compiler built in place with immediate stores prints as one literal (`builtin_strncpy(v1,"CreateProcessA",0xf)`) instead of numbers over unrelated locals (`v1 = 0x7250657461657243; v2 = 0x7365636f;`). Before `restructure_varnode` merges the hints, the pass looks inside each frame object whose start address reaches a call as an argument with no index added, up to the next such address, for constant COPYs of one basic block that write a contiguous range starting at a COPY's first byte, with no byte written twice and no COPY's value read as a number. The bytes, read as one-, two- or four-byte elements in the space's byte order (UTF-8, UTF-16, UTF-32), must be at least 4 printable characters, at least half of them letters and at least three distinct, then a zero element; a run without its terminator needs 8 characters, stores that are not all one width of four or more bytes (an initialized integer array), and a call the object's address reaches passed exactly its byte length. The covering COPYs' hints are replaced by one fixed `char[N]` hint (or the wide character of the element width), after which `RuleSplitCopy` and `RuleStringCopy` print the string copy. The recovered strings are remembered per function and reported by `unlace strings --stack`.
+- **When to flip:** Flip ON when a function builds an API name, a format or an obfuscated string on the stack and the output shows hex constants stored into adjacent locals; flip OFF to keep one scalar per store. Shipped OFF: printable integer constants that end in a zero byte (a `long` holding 0x6f6c6c6568) read the same as text.
+- **Where / provenance:** P6/stack-frame-layout · unlace · type-inference · stackstring
+- **Example:** `option stackstring on`
 
 ### `globalarrayanchor` -- on | off, default `off`
 

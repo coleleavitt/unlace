@@ -1451,13 +1451,32 @@ fn store_analysis(prog: &ConsoleProgram, args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{path}: {e}"))?;
     eprintln!(
         "note: stored the analysis in {path} ({} functions, {} xrefs, {} strings, {:.2} s); \
-         `unlace project query {path} --analysis` reads it with the idb export-sqlite schema",
+         `unlace sql {path} \"SELECT ...\"` reads it with the idb export-sqlite schema",
         analysis.functions.len(),
         analysis.xrefs.len(),
         analysis.strings.len(),
         started.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+/// The analysis tables `unlace sql` reads, for the `--project` in `args`, without
+/// decompiling anything. The program is loaded only when the stored tables do not come from
+/// this options key and build (or `args.refresh`); returns whether they were written.
+pub(crate) fn ensure_analysis_tables(args: &Args) -> Result<bool, String> {
+    let Some((project, key)) = project_slot(args)? else {
+        return Err("the analysis tables need a --project".into());
+    };
+    let current = project
+        .analysis_current(&key, crate::project::build_id())
+        .map_err(|e| e.to_string())?;
+    if current && !args.refresh {
+        return Ok(false);
+    }
+    drop(project);
+    let prog = load_program(args, DriverDefaults::Decompile)?;
+    store_analysis(&prog, args)?;
+    Ok(true)
 }
 
 /// Writes the run into the project's `decompiled` table; `Ok(false)` when no

@@ -116,6 +116,7 @@ pub mod prelude {
     pub use crate::stackstruct::FuncdataStackstructExt;
     pub use crate::stackviews::FuncdataStackviewsExt;
     pub use crate::storereach::FuncdataStorereachExt;
+    pub use crate::storestring::FuncdataStackstringExt;
     pub use crate::typequal::DatatypeQualExt;
     pub use crate::unionresolve::FuncdataUnionresolveExt;
     pub use crate::voidret::FuncdataVoidretExt;

@@ -329,6 +329,18 @@ Four front-ends drive one engine assembly:
   SingleRequest::cache_key)`, `crates/unlace-cli/src/decompile/cachedeps.rs`;
   `docs/project.md`, "What a cached function depends on"). `--no-cache` bypasses it;
   `--verify-cache` decompiles again on a hit and fails if the two differ.
+- (unlace) **`unlace sql`** (`crates/unlace-cli/src/sql.rs (query, prepare_connection)`) —
+  one read-only SQLite statement over the idb-rs tables of a binary's project, a project
+  file or an IDA database's export. It syncs first
+  (`crates/unlace-cli/src/sql/source.rs (open)`): a binary's analysis tables are written
+  without decompiling when the options key or build changed
+  (`crates/unlace-cli/src/decompile_all.rs (sync_analysis_tables)`), and an `.i64` is exported
+  into the user cache under its SHA-256. The connection is read-only, a statement that could
+  write is refused, a row limit and an interrupt timer bound it. The views
+  (`crates/unlace-cli/src/sql/views.rs (VIEWS)`) and SQL functions
+  (`crates/unlace-cli/src/sql/functions.rs (FUNCTIONS)`) are each one table, the registration
+  point for later analyses; `decompile()` is the single-function decompile through its cache
+  (`crates/unlace-cli/src/decompile.rs (decompile_text)`).
 - (unlace) **`unlace project analyze` / `unlace decomp_all` / `unlace functions`**
   (`crates/unlace-cli/src/decompile_all.rs (run, decompile_all)`) — the
   whole-binary, machine-readable surface. `project analyze` is the public entry:

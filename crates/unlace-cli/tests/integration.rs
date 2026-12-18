@@ -295,6 +295,8 @@ mod indirect_dispatch;
 mod project_analysis_tables;
 #[path = "project_export_c.rs"]
 mod project_export_c;
+#[path = "sql_cli.rs"]
+mod sql_cli;
 #[path = "switch_self_loop_cli.rs"]
 mod switch_self_loop_cli;
 

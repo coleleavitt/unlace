@@ -100,6 +100,17 @@ unlace blobs ./challenge --json           # embedded PNG/JPEG/GIF/BMP/ICO/zip/gz
 unlace xrefs ./challenge --from main --json
 ```
 
+For questions that join facts, `unlace sql` runs one read-only SQL statement over the
+stored analysis (functions, names, imports, strings, xrefs, the `calls` and `string_refs`
+views), synced first and fast after that; `decompile(func)` pulls the C of only the rows
+selected, and the same query runs on an IDA `.i64`. `unlace sql ./challenge --schema` lists
+the tables, views and functions.
+
+```bash
+unlace sql ./challenge "SELECT DISTINCT func, text FROM string_refs WHERE text LIKE '%flag%'"
+unlace sql ./challenge "SELECT decompile(caller_ea) FROM calls WHERE callee = 'strcmp' GROUP BY caller_ea"
+```
+
 Treat generated C as an estimate. Verify answer-critical branches, widths, signedness,
 and indirect calls against assembly or observed execution. End-of-line comments such as
 `// no-return` and `// jump-as-call` flag what the C does not show. `--option warnlevel

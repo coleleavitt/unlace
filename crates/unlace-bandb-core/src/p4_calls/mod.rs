@@ -4,6 +4,7 @@
 //! `lib.rs` so public paths (`unlace_decomp::<module>`) are unchanged.
 
 pub mod argclobber; // (unlace) drop a trailing register argument a previous call's clobber put there
+pub mod asyncchain; // (unlace) the Swift async functions' partials, linked into chains
 pub mod armfloatargs; // (unlace) an ARM hard-float function takes its scalar VFP inputs at their full widths
 pub mod armfloatreturn; // (unlace) an ARM hard-float function returns and takes whole VFP values
 pub mod bejoin; // (unlace) a big-endian pair joins its halves in the ABI's order when its low word is returned on purpose

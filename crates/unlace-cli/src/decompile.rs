@@ -1388,7 +1388,14 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
                 .into(),
         );
     }
-    if json || idb || apply_rust_signatures.is_some() || cached_text {
+    // (unlace `asyncchain`) A whole Swift async chain is several functions of
+    // one load, which only the in-process path decompiles.
+    let async_chain = options
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "asyncchain")
+        .is_some_and(|(_, value)| value == "on");
+    if json || idb || apply_rust_signatures.is_some() || cached_text || async_chain {
         if !json && record_flag.is_some() {
             return Err("--omit, --no-vars, --ctree, --tokens and --storage require --json".into());
         }

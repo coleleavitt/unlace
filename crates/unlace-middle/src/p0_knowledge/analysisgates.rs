@@ -991,6 +991,31 @@ crate::unlace_flag!(
 );
 
 crate::unlace_flag!(
+    /// (unlace) Gate the Swift async chain pass (`swiftasync`): each `async`
+    /// function's resume partials named after it, its frame typed as one
+    /// struct across the chain, and each suspension point commented with where
+    /// the task resumes. Default-on; inert on an image with no Swift task
+    /// runtime imports.
+    Swiftasync,
+    "swiftasync",
+    "Swift async functions as chains of partial functions",
+    unset: true,
+    shipped: true
+);
+
+crate::unlace_flag!(
+    /// (unlace) `option asyncchain`: a decompile of one piece of a Swift
+    /// `async` function the `swiftasync` pass linked prints the whole chain,
+    /// entry first and each resume partial after it in resume order.
+    /// Default-off.
+    Asyncchain,
+    "asyncchain",
+    "Decompile a Swift async function's whole chain together",
+    unset: false,
+    shipped: true
+);
+
+crate::unlace_flag!(
     /// (unlace) Gate the Swift helper arm of the metadata pass
     /// (`swifthelpers`): the instantiation helpers and lazy witness table
     /// accessors named from their bodies, and the caches they fill named

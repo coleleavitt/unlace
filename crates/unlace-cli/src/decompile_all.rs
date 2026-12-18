@@ -2567,6 +2567,38 @@ fn resolve_targets_with_policy(
     let mut seen = std::collections::BTreeSet::new();
     targets.retain(|e| seen.insert(e.addr.get_offset()));
 
+    // (unlace `asyncchain`) A selected piece of a Swift `async` function stands
+    // for its whole chain: entry first, then each resume partial in order.
+    if prog
+        .arch()
+        .unlace_options
+        .get::<unlace_decomp::analysisgates::Asyncchain>()
+        .0
+    {
+        let chains = prog
+            .arch()
+            .unlace_tables
+            .get::<unlace_decomp::asyncchain::AsyncChains>();
+        let mut expanded = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for t in targets {
+            let Some(chain) = chains.chain_of(t.addr.get_offset()) else {
+                if seen.insert(t.addr.get_offset()) {
+                    expanded.push(t);
+                }
+                continue;
+            };
+            for &piece in chain {
+                if seen.insert(piece)
+                    && let Ok(entry) = prog.resolve_body_entry(&EntrySelector::Numeric(piece))
+                {
+                    expanded.push(entry);
+                }
+            }
+        }
+        targets = expanded;
+    }
+
     // No filter at all ⇒ every executable function, exactly once.
     if args.addrs.is_empty() && args.names.is_none() {
         targets = prog.function_entries_executable();

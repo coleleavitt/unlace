@@ -5555,6 +5555,80 @@ scratch register the indirect jump goes through is not
 (`carries_async_target`). The stage test `tests/stages/swiftconcurrency.toml`
 runs the stripped `swift_async_elf` with `swiftcall` off and on.
 
+### (unlace) `swiftasync` — an async function's partials as one chain
+
+swiftc splits an `async` function at each suspension point into its entry and
+one resume partial per suspension (`…TQn_` after an awaited call returns,
+`…TYn_` after a suspension; one counter numbers both), which share one frame:
+the async context in the `swiftasync` register, whose first two words are the
+caller's context and the function that resumes it (`AsyncContext`,
+`include/swift/ABI/Task.h`). The analysis pass
+(`crates/unlace-analysis/src/analyzers/swift/swiftasync.rs`, option
+`swiftasync`, default on; registered for Swift images in Mach-O and ELF,
+arm64 and x86-64) links the pieces from the code, so a stripped image gets the
+chain its symbols would have stated.
+
+It reads every function that branches to the task runtime: directly, through
+the runtime's stub or PLT entry, or through a short machine-outlined body that
+ends in such a branch (the outliner's shared epilogues; found by a first scan of
+the text, then a second for branches to them). On arm64 a forward data flow
+over the function's blocks, to a fixpoint, tracks per register the addresses
+formed with `adr` and `adrp`+`add`, the context `swift_task_alloc` returns, and
+the incoming context and its first word plus a byte offset; a `bl` or tail
+branch into a straight-line body of at most twelve instructions that ends in
+`ret` or a branch out is evaluated in place, unless the body begins with the
+`orr x29, x29, #1<<60` of an async frame or the branch is an awaited call. Three
+shapes end a piece:
+
+| Shape | Resume partial | Entered with |
+|---|---|---|
+| a code address stored at offset 8 of a fresh context (`stp x22, x8, [x0]`), then the branch to the callee, direct (`AsyncAwait::Function`) or through a register (`Indirect`) | await (`TQ`) | the callee's context, whose first word is the frame |
+| a code address stored into a context in the frame, or passed as an argument, then the branch to a runtime suspension (`swift_continuation_await`, `swift_task_future_wait`, `swift_taskGroup_wait_next_throwing`, …: the `swiftasync` rows of the concurrency table) | await, but suspend for `swift_asyncLet_*` | the context handed over; the frame for `async let` |
+| a code address in x0 at the branch to `swift_task_switch` | suspend (`TY`) | the frame |
+
+A code address stored into the frame before an ordinary tail call is a value
+(a closure kept in a local), not a resume. On x86-64 the same stores and
+branches are matched as instruction patterns around each `lea r, [rip+…]` of a
+function entry: `mov [base+8], r` followed by the next `jmp` out, or `r` an
+argument register and a later `jmp` to the runtime. Every access through the
+frame is a slot: through the register in the entry and the suspend partials,
+through its first word (`ldr x19, [x22]`; on x86-64 `mov reg, [r14]`) in the
+await partials, with its width. The slots a `swift_task_alloc` result is stored
+in keep callee contexts.
+
+The pieces no edge enters are entries; each one's chain is what its edges
+reach, in address order, a piece two entries reach going to the first. A kept
+`…TQn_`/`…TYn_` symbol decides membership, number and kind; otherwise the
+partials are numbered 1.. in address order, the order swiftc emits them in. On
+the fixtures, with the symbols hidden, the code alone gives every partial its
+symbol's entry, number and kind (`swiftasync/tests.rs`, 120 partials: the
+`completeSession` chain, continuations, `async let`, a task group, an actor
+hop and a `Task`, on arm64 Mach-O and x86-64 ELF). The async function pointer
+record (`…Tu`: a relative pointer to the entry and the context size,
+`AsyncFunctionPointer` in `include/swift/ABI/Executor.h`) gives the frame's
+size.
+
+The commit (`crates/unlace-console/src/engine/swiftasync.rs`, step 9b of
+`commit_analysis_output`, after every name and hint stream) names each
+placeholder partial as the demangler names a kept one
+(`<entry>.await_resume_<n>`, `<entry>.suspend_resume_<n>`), builds the frame
+struct `<entry>.frame` — the `swift.AsyncContext` header (`parent`,
+`resume_parent`), then per slot at each offset the width most accesses use, in
+offset order without overlaps, as `callee_context_0x<off>`
+(`swift.AsyncContext *`) or `field_0x<off>` (undefined of its width) — and
+`<entry>.await_context` (`parent` the frame), and hints the context register
+(`commit_input_hints`'s seam, added beside a function's other hints) as
+`frame` in the entry and the suspend partials and `callee_context` in the await
+partials. Each suspension point gets the instruction comment `resumes in
+<partial> after await of <callee>` (`on the new executor (swift_task_switch)`
+for a hop; several partials when paths join before the branch), the entry a
+header listing its partials in order and each partial a header saying which
+resume point it is and what enters it. The chains are kept in
+`unlace_decomp::asyncchain::AsyncChains`, from which `option asyncchain`
+(default off) turns a selection of any piece into the whole chain, entry first
+(`decompile_all::resolve_targets`; `unlace decompile` takes its in-process path
+for it).
+
 Two call-site rules read the image's Swift registers
 (`crates/unlace-bandb-base/src/p4_calls/swiftcall.rs`,
 `ArchContext::swift_abi`, present only when the pass bound the convention).

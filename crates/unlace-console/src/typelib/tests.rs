@@ -621,7 +621,7 @@ fn an_enum_is_interned_with_its_enumerators() {
     assert_eq!(lib.counts(), (2, 3));
     assert_eq!(lib.macros.get("STD_OUTPUT_HANDLE"), Some(&-11));
     let f = factory();
-    let mut reader = Reader::new(&lib, false, &f, ORG);
+    let mut reader = Reader::new(&lib, false, &f, ORG).with_enums(true);
     assert!(reader.prototype("unrelated").is_some());
     assert!(f.find_by_name("color").unwrap().is_none());
     let paint = reader.prototype("paint").unwrap();
@@ -640,6 +640,19 @@ fn an_enum_is_interned_with_its_enumerators() {
         (1, meta::TYPE_INT)
     );
     assert_eq!(small.get_matches(0xff).unwrap().match_name, ["MINUS_ONE"]);
+
+    let f = factory();
+    let mut reader = Reader::new(&lib, false, &f, ORG);
+    assert!(reader.prototype("paint").is_some());
+    let color = f.find_by_name("color").unwrap().unwrap();
+    assert!(
+        !color.is_enum_type(),
+        "without tilenums an enum is its integer"
+    );
+    assert_eq!(
+        (color.get_size(), color.get_metatype()),
+        (4, meta::TYPE_UINT)
+    );
 }
 
 /// `tilmacros` types a slot the table names with the set's enum, valued by

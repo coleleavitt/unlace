@@ -4849,13 +4849,16 @@ moves.
   groups, of which a group of one is a flag and a longer group's first entry
   is its mask, left out (`til.rs (enumeration)`). On IDA 9.5's
   `mssdk64_win10.til` all 59,023 enumerators of its non-macro enums decode to
-  the values IDA's own dump gives. A prototype, record member or typedef that
-  names an enum therefore carries it, and a constant read there prints as its
-  enumerator, as Hex-Rays prints it (`_set_app_type(1)` prints
+  the values IDA's own dump gives. Under `tilenums` (default off) the reader
+  interns an `E` entry as an enum with its enumerators, so a prototype, record
+  member or typedef that names it carries it and a constant read there prints
+  as its enumerator, as Hex-Rays prints it (`_set_app_type(1)` prints
   `_set_app_type(_crt_console_app)`). IDA's
   `MACRO_*` enums, which group the library's macros by name prefix and which
   no declaration names, stay `T` entries of their integer. An anonymous enum
-  inside a declaration is its integer. A `.til` states no member offsets, so a record is laid out
+  inside a declaration is its integer. With `tilenums` off an `E` entry is
+  interned as the integer of its width and signedness (`enum_integer`), the
+  type every `.til` enum had before its enumerators were kept. A `.til` states no member offsets, so a record is laid out
   here from its members' sizes and alignments, its declared pack and
   alignment, and runs of bit-fields packed into their storage units, which are
   left holes; a record IDA marks fixed-layout, or one with a member of unknown
@@ -4873,7 +4876,7 @@ moves.
   and a file larger than 64 MiB is refused. A header directory is not a
   library: `--types DIR` reads one.
 
-  *Macros* (`tilmacros`, default on;
+  *Macros* (`tilmacros`, default off;
   `crates/unlace-analysis/src/analyzers/protos/macroeval.rs`,
   `macroslots.rs`, `crates/unlace-console/src/typelib.rs (MacroGroups)`). A
   `.til` whose header sets `TIL_MAC` (0x2) carries a third bucket after the

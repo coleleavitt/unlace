@@ -305,6 +305,24 @@ pub struct Reader<'l, 'a> {
     org: DataOrg,
     /// Every library type asked for so far, and whether the factory holds it.
     asked: BTreeMap<&'a str, bool>,
+    /// (unlace `tilenums`) An `E` entry is interned as an enum with its
+    /// enumerators; otherwise as the integer of its width.
+    enums: bool,
+}
+
+/// The C integer an enum of `size` bytes is when its enumerators are not kept.
+fn enum_integer(size: int4, signed: bool) -> Option<&'static str> {
+    Some(match (size, signed) {
+        (1, true) => "signed char",
+        (1, false) => "unsigned char",
+        (2, true) => "short",
+        (2, false) => "unsigned short",
+        (4, true) => "int",
+        (4, false) => "unsigned int",
+        (8, true) => "long long",
+        (8, false) => "unsigned long long",
+        _ => return None,
+    })
 }
 
 /// A record whose members are unknown, through typedefs: a struct shell is
@@ -378,7 +396,14 @@ impl<'l, 'a> Reader<'l, 'a> {
             types,
             org,
             asked: BTreeMap::new(),
+            enums: false,
         }
+    }
+
+    /// Intern the library's enums with their enumerators (`tilenums`).
+    pub fn with_enums(mut self, enums: bool) -> Self {
+        self.enums = enums;
+        self
     }
 
     /// The prototype the library declares for `name`, with every type it
@@ -508,7 +533,15 @@ impl<'l, 'a> Reader<'l, 'a> {
                         signed,
                         members,
                     },
-                ) => enumeration(self.types, name, *size, *signed, members, false).is_some(),
+                ) if self.enums => {
+                    enumeration(self.types, name, *size, *signed, members, false).is_some()
+                }
+                (Other::Same, Decl::Enum { size, signed, .. }) => {
+                    match enum_integer(*size, *signed) {
+                        Some(text) => self.typedef(name, text, depth),
+                        None => false,
+                    }
+                }
             }
         };
         self.asked.insert(name, done);
@@ -870,6 +903,10 @@ pub fn seed(
     merged: &mut AnalysisOutput,
 ) -> Result<(usize, Option<String>), String> {
     let typelib = arch.unlace_options.get::<unlace_decomp::typelib::TypeLib>();
+    let enums = arch
+        .unlace_options
+        .get::<unlace_decomp::typelib::TilEnums>()
+        .0;
     let (addr_size, word_size) = arch.data_org();
     let til_dir = std::env::var_os(TIL_DIR_ENV)
         .filter(|d| !d.is_empty())
@@ -914,7 +951,7 @@ pub fn seed(
     };
     let mut readers: Vec<Reader<'_, '_>> = libs
         .iter()
-        .map(|lib| Reader::new(lib, facts.glibc, arch.types(), org))
+        .map(|lib| Reader::new(lib, facts.glibc, arch.types(), org).with_enums(enums))
         .collect();
     let mut prototype = |name: &str| readers.iter_mut().find_map(|r| r.prototype(name));
     let chosen_windows =
@@ -1145,13 +1182,19 @@ pub(crate) fn intern_named(prog: &crate::engine::ConsoleProgram, text: &str) {
     if matches!(typelib, TypeLib::Off) {
         return;
     }
+    let enums = arch
+        .unlace_options
+        .get::<unlace_decomp::typelib::TilEnums>()
+        .0;
     let (addr_size, word_size) = arch.data_org();
     let org = DataOrg {
         addr_size,
         word_size,
     };
     for lib in libraries(&typelib, choice, u8::try_from(addr_size).unwrap_or(8)) {
-        Reader::new(lib, choice.glibc, arch.types(), org).ready(text, None, 0);
+        Reader::new(lib, choice.glibc, arch.types(), org)
+            .with_enums(enums)
+            .ready(text, None, 0);
     }
 }
 

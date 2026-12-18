@@ -139,7 +139,7 @@ impl crate::optionset::UnlaceOption for TilMacros {
     }
 
     fn shipped() -> Self {
-        TilMacros(true)
+        TilMacros(false)
     }
 
     fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
@@ -149,6 +149,36 @@ impl crate::optionset::UnlaceOption for TilMacros {
             if on { "on" } else { "off" }
         );
         Ok((TilMacros(on), msg))
+    }
+}
+
+/// (unlace `tilenums`) Option `tilenums`: an enum a type library declares
+/// (an `E` entry, which a `.til` enum renders as) is interned as an enum with
+/// its enumerators, so a constant of that type prints by name. Off, it is
+/// interned as the integer of its width and signedness, as before enums
+/// carried their enumerators.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TilEnums(pub bool);
+
+impl crate::optionset::UnlaceOption for TilEnums {
+    const NAME: &'static str = "tilenums";
+    crate::unlace_option_id!();
+
+    fn unset() -> Self {
+        TilEnums(false)
+    }
+
+    fn shipped() -> Self {
+        TilEnums(false)
+    }
+
+    fn parse(value: &str) -> unlace_base::error::UnlaceResult<(Self, String)> {
+        let on = crate::options::on_or_off(value)?;
+        let msg = format!(
+            "Type library enums with their enumerators turned {}",
+            if on { "on" } else { "off" }
+        );
+        Ok((TilEnums(on), msg))
     }
 }
 

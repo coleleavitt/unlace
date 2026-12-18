@@ -216,7 +216,7 @@ M CREATE_ALWAYS *\t2\n\
 M FILE_ATTRIBUTE_NORMAL *\t128\n\
 M HEAP_ZERO_MEMORY *\t8\n";
 
-fn win64_macros(function: &str, tilmacros: &str) -> String {
+fn win64_macros(function: &str, option: &str, value: &str) -> String {
     let image = fixture("libcnames_win32_x86_64.exe");
     let library = common::scratch_file("win64_macros", "ktl");
     std::fs::write(&library, WIN64_MACROS).unwrap();
@@ -228,8 +228,8 @@ fn win64_macros(function: &str, tilmacros: &str) -> String {
         "typelib",
         library.to_str().unwrap(),
         "--option",
-        "tilmacros",
-        tilmacros,
+        option,
+        value,
     ])
 }
 
@@ -237,31 +237,31 @@ fn win64_macros(function: &str, tilmacros: &str) -> String {
 /// as the OR of their members, a code only by an equal member.
 #[test]
 fn library_macros_name_the_constants_of_a_documented_slot() {
-    let on = win64_macros("0x140001000", "on");
+    let on = win64_macros("0x140001000", "tilmacros", "on");
     assert!(
         on.contains(
             "CreateFileW(a0,GENERIC_READ,FILE_SHARE_READ,NULL,3,FILE_ATTRIBUTE_NORMAL,NULL)"
         ),
         "{on}"
     );
-    let heap = win64_macros("0x140001120", "on");
+    let heap = win64_macros("0x140001120", "tilmacros", "on");
     assert!(
         heap.contains("HeapAlloc(hHeap,HEAP_ZERO_MEMORY,a0)"),
         "{heap}"
     );
-    let off = win64_macros("0x140001000", "off");
+    let off = win64_macros("0x140001000", "tilmacros", "off");
     assert!(
         off.contains("CreateFileW(a0,0x80000000,1,NULL,3,0x80,NULL)"),
         "{off}"
     );
 }
 
-/// An enum a library declares names the constant passed where a prototype
-/// takes it, whatever `tilmacros` says.
+/// Under `tilenums` an enum a library declares names the constant passed
+/// where a prototype takes it; off, the enum is its integer.
 #[test]
 fn a_library_enum_names_the_argument_it_types() {
-    for tilmacros in ["on", "off"] {
-        let c = win64_macros("0x140001190", tilmacros);
-        assert!(c.contains("GetStdHandle(STD_OUT)"), "{tilmacros}: {c}");
-    }
+    let on = win64_macros("0x140001190", "tilenums", "on");
+    assert!(on.contains("GetStdHandle(STD_OUT)"), "{on}");
+    let off = win64_macros("0x140001190", "tilenums", "off");
+    assert!(off.contains("GetStdHandle(0xfffffff5)"), "{off}");
 }

@@ -21,7 +21,7 @@
 //! The value is the expression's value as a 64-bit pattern; a slot takes as
 //! many low bits as it is wide.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 const MAX_DEPTH: usize = 32;
 const MAX_TOKENS: usize = 512;
@@ -30,8 +30,8 @@ const MAX_TOKENS: usize = 512;
 pub struct Macros<'m> {
     /// Each name with its text, in library order, the first definition only.
     order: Vec<&'m str>,
-    text: HashMap<&'m str, &'m str>,
-    memo: HashMap<&'m str, Option<i64>>,
+    text: BTreeMap<&'m str, &'m str>,
+    memo: BTreeMap<&'m str, Option<i64>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,10 +150,10 @@ fn convert(v: i128, bits: u32, signed: bool) -> i128 {
 impl<'m> Macros<'m> {
     /// The library's macros, the first definition of a name winning.
     pub fn new(macros: &'m [(String, String)]) -> Self {
-        let mut text = HashMap::with_capacity(macros.len());
+        let mut text = BTreeMap::new();
         let mut order = Vec::with_capacity(macros.len());
         for (name, body) in macros {
-            if let std::collections::hash_map::Entry::Vacant(slot) = text.entry(name.as_str()) {
+            if let std::collections::btree_map::Entry::Vacant(slot) = text.entry(name.as_str()) {
                 slot.insert(body.as_str());
                 order.push(name.as_str());
             }
@@ -161,7 +161,7 @@ impl<'m> Macros<'m> {
         Macros {
             order,
             text,
-            memo: HashMap::new(),
+            memo: BTreeMap::new(),
         }
     }
 

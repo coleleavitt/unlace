@@ -1326,16 +1326,17 @@ so pass `--option typelib off` when your header's layout must win.
 same way, on an image of any target: its function prototypes declare the
 imports nothing else declared, and its records, enums and typedefs come with
 them. Records are laid out from their members' sizes (a `.til` records no
-offsets); a bit-field is a hole. An enum keeps its enumerators, so a constant
-passed where a prototype takes one prints by name, as Hex-Rays prints it
-(`_set_app_type(_crt_console_app)` instead of `_set_app_type(1)`). A type the
+offsets); a bit-field is a hole. With `--option tilenums on` an enum keeps its
+enumerators, so a constant passed where a prototype takes one prints by name, as
+Hex-Rays prints it (`_set_app_type(_crt_console_app)` instead of
+`_set_app_type(1)`); off (the default) it is the integer of its width. A type the
 library leaves to a base library it depends on is not available, so the entries
 that name it are skipped; pass the library that defines it instead. A file is
 told apart from a text library by its `IDATIL` header.
 
 **Macros of an IDA type library.** A `.til` also keeps the SDK's `#define`s,
 but no prototype in it says which ones a parameter takes. With
-`--option tilmacros on` (the default), a slot of a documented Windows API that
+`--option tilmacros on` (off by default), a slot of a documented Windows API that
 takes one set of them (`CreateFileW`'s access, share mode, disposition and
 attributes, `VirtualAlloc`'s allocation type and protection, `HeapAlloc`'s
 flags, `MessageBox`'s style and result, `GetStdHandle`, `WaitForSingleObject`'s
@@ -1358,8 +1359,7 @@ compared by name yet: the local that holds `GetLastError()` is declared `int`,
 so `if (v1 == 0xb7)` stays a number unless you type the local
 (`--assert 'type v1 WIN32_ERROR'` prints `ERROR_ALREADY_EXISTS`). Only the
 libraries `UNLACE_TIL_DIR` or `--option typelib <file.til>` read carry macros,
-so without them the option changes nothing; `--option tilmacros off` turns it
-off.
+so without them the option changes nothing.
 
 The text must be preprocessed C. unlace runs no preprocessor on its own: it skips
 `#` lines, so a header that needs its macros or its `#include`s expanded leaves

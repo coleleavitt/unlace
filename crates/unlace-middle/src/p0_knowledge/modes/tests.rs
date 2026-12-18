@@ -293,6 +293,16 @@ fn aggressive_carries_every_default_off_option() {
     /// `gopairreturns` remains explicit while aggregate ABI interactions across
     /// Go corpus sizes are evaluated for automatic selection.
     const UNEVALUATED: &[&str] = &[
+        // The value-range consumers (`valrange.rs`), the list-idiom pattern pack and the
+        // type-library enum and macro naming landed without an oracle run; each waits on its
+        // own before a preset decision.
+        "rangeloop",
+        "rangebranch",
+        "rangemask",
+        "rangeswitch",
+        "listidioms",
+        "tilmacros",
+        "tilenums",
         // `ptrfromlocal` (Hex-Rays printer survey row 1) is measured in its own sweep.
         "ptrfromlocal",
         // `ptrfromscaled` (issue #1356) is measured in its own run-lane sweep before a preset or default decision.

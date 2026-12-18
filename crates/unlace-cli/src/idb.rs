@@ -759,8 +759,8 @@ fn type_width(til: &til::Til, ty: &til::Type, depth: usize) -> Option<u64> {
         }
         til::Kind::Char => 1,
         til::Kind::Ptr(_) if ptr > 0 => ptr,
-        til::Kind::Enum(0, _) => u64::from(til.header.size_enum).max(4),
-        til::Kind::Enum(n, _) => u64::from(*n),
+        til::Kind::Enum(0, ..) => u64::from(til.header.size_enum).max(4),
+        til::Kind::Enum(n, ..) => u64::from(*n),
         til::Kind::Ref(r) => {
             let name = r.name.as_deref()?;
             return width_bytes(til, &unlace_idb::Width::Named(name.to_string()), depth);

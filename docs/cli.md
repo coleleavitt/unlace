@@ -6348,8 +6348,8 @@ with another hash is refused unless `--force`.
   return address, saved registers or arguments, and not a member whose type only gives its width
   (`_QWORD var_178`). The offset is the member's frame offset − `frsize` − `frregs`. An IDA 8 or
   older database keeps frames as structures, which are not read. Register variables (`regvar_t`)
-  have no directive and are listed in `skipped`. `import` lists in `skipped` a directive the
-  project file cannot store yet (`stack`), which a direct decompile of the database still applies;
+  have no directive and are listed in `skipped`. `import` lists in `skipped` any directive the
+  project file cannot store, which a direct decompile of the database still applies;
 - the analyst's Hex-Rays variable edits on the local Hex-Rays keys them by, its storage and the
   instruction that defines it (`<func>::<addr>@<storage>`, see `name` above): a retype (with
   the new name) as `type`, a rename alone as `name`, Hex-Rays' split/no-merge/no-propagate marks

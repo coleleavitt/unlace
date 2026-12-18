@@ -998,6 +998,9 @@ pub struct ArchContext {
     /// (unlace `hideframekinds`) The image is x86-64 (`x86:LE:64` archid): with `image_windows_user`
     /// the Microsoft x64 shadow region is the 32 bytes above the return address.
     pub x86_64_image: bool,
+    /// (unlace `inputparamgap`) The image is AArch64 (`AARCH64:` archid): its own
+    /// stack arguments start at `[sp]`, with no home area below them.
+    pub aarch64_image: bool,
     /// (unlace `globalref`) The image is an x86-64 ELF linked position
     /// independent: its code reaches its own code and data RIP-relative.
     pub image_pic_x86_64: bool,
@@ -1318,6 +1321,7 @@ impl ArchContext {
             windows_cspec: false,
             aapcs64_va_list: false,
             x86_64_image: false,
+            aarch64_image: false,
             image_pic_x86_64: false,
             x86_image: false,
             image_windows_user: false,

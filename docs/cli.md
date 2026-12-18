@@ -826,8 +826,13 @@ unlace decompile ./a.out walk \
   --assert 'typedef struct Node { struct Node *next; int val; void (*visit)(struct Node *n); };'
 ```
 
-A record cannot hold itself, or a tag that has no body yet, by value, and a
-record that already has a body cannot be given another.
+A record cannot hold itself, or a tag that has no body yet, by value. A record
+that already has a body, or a name the type library already holds (`struct
+stat`, `socklen_t` from an IDA database's local types), may be stated again with
+the same layout, which changes nothing; a different layout is rejected with the
+first difference (`Cannot redefine a completed record: struct
+_SECURITY_ATTRIBUTES: member 2 (bInheritHandle) type: int8 here, int4 in the
+existing type`). Member names are not compared, and the existing ones stay.
 
 **`<func>` is what the prototype binds to, not the name inside the
 declaration.** The reason to state a signature at all is usually that the
@@ -947,10 +952,26 @@ IDA, a Hex-Rays listing or an IDA type library works as it is:
   dropped;
 - `()` as `(void)`, a C++ reference as a pointer, a trailing `const`
   dropped, and a qualified or decorated C++ name (`std::vector<int>::push_back`,
-  `Foo::~Foo`, `operator new`) folded into one identifier
-  (`std__vector_int___push_back`). A folded class nothing defines that the
-  declaration only points to (`std__string *this`) becomes a record of unknown
+  `Foo::~Foo`, `operator new`) or an Objective-C method name
+  (`-[NSString length]`) folded into one identifier
+  (`std__vector_int___push_back`); a template type the type library defines
+  (`std::__1::vector<wchar_t>::const_iterator`) is found under that spelling. A
+  folded class, or a method's class, nothing defines that the declaration only
+  points to (`std__string *this`, `NSString *self`) becomes a record of unknown
   members; any other unknown type name stays an error;
+- on a Mach-O, the Objective-C runtime names `id`, `SEL`, `Class`, `IMP`,
+  `BOOL` (`bool` on arm64, `signed char` on x86-64), `instancetype`,
+  `NSInteger`, `NSUInteger` and `CGFloat` as IDA's macOS libraries define them,
+  when no type library did;
+- IDA's enum base written as one word (`enum E : unsigned__int8 {...}`), and
+  a negative enumerator of a signed base written as its unsigned bits
+  (`enum E : __int32 {A = 0xFFFFEB88}`), read as C; an unnamed bit-field
+  (`unsigned __int16 : 2;`) named `pad<n>`; an array of unstated length a
+  pointer in a parameter (`const char *argv[]`) and dropped as a record's
+  flexible last member; an empty record body (`struct tag {}`) a record of
+  unknown members; and a `__attribute__((packed))` record laid out packed
+  (each member right after the one before, aligned to one byte; one with a
+  bit-field is refused);
 - a type name of the image's C library (`size_t`, `pid_t`, `HWND`) from the
   type library its imports are typed from (`--option typelib`, which reads
   IDA's own `.til` files from `UNLACE_TIL_DIR`), and the glibc and kernel
@@ -961,7 +982,8 @@ IDA, a Hex-Rays listing or an IDA type library works as it is:
   stays a name;
 - a record defined inside another (`union {DWORD Flags; struct {...};}`, IDA's
   anonymous bit-field structs) is defined first as its own record, named by its
-  tag or `<parent>__<n>`, and an anonymous member is named `anon<n>`;
+  tag or `<parent>__<n>`, and an anonymous member, including one written as its
+  type alone (`struct Outer::$::$A;`, `$A;`), is named `anon<n>`;
   `enum __dec`/`__hex`/`__bitmask` display formats are dropped, and IDA's
   anonymous type names (`$8CE80F6F...`) become identifiers.
 

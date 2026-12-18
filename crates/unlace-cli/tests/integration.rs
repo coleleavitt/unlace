@@ -1094,6 +1094,8 @@ mod msvccookie_return_cli;
 mod msvcexport_cli;
 #[path = "processors.rs"]
 mod processors;
+#[path = "repeated_type_assertions.rs"]
+mod repeated_type_assertions;
 #[path = "vexzeroupper_cli.rs"]
 mod vexzeroupper_cli;
 #[path = "vftablerelocs_cli.rs"]

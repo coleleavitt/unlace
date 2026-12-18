@@ -56,6 +56,7 @@ mod sdktypes;
 mod skill;
 mod slicecmd;
 mod specs;
+mod sql;
 mod strings;
 mod swift;
 mod unpack;
@@ -95,6 +96,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("sbom", sbom::run),
     ("swift", swift::run),
     ("project", project::run),
+    ("sql", sql::run),
     ("idb", idb::run),
 ];
 
@@ -260,6 +262,7 @@ fn usage() {
          unlace swift <binary> [--json] [--type REGEX] [--codable] [--summary] [--slice ARCH]   # Swift types, fields, enum cases, CodingKeys
          unlace sbom <binary> [--json] [--format cyclonedx|spdx] [-o FILE] [--slice ARCH]\n\
          unlace project <init|schema|set|unset|get|list|query|export|import> ... [--json|--jsonl]   # the SQLite project file of overrides\n\
+         unlace sql <binary|project.unlace|db.i64> <SQL> [-l N] [--timeout S] [--json|--jsonl] [--schema]   # read-only SQL over the analysis (functions, xrefs, strings, ..., decompile())\n\
          unlace idb <info|list|import> <db.i64|db.idb> [--json|--jsonl] ...   # an IDA database: its knowledge into a project\n\
          unlace --version\n\
          \n\

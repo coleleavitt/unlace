@@ -6332,6 +6332,124 @@ All are objects. Addresses and hashes are hex strings.
 Exit status: 0 on success, 2 on a usage error, 1 when the binary cannot be loaded, the server cannot
 be reached or refuses the login, or a push was refused.
 
+## `unlace sql` — SQL over a binary, a project or an IDA database
+
+`unlace sql <input> <SQL>` runs one read-only SQLite statement over the analysis of `<input>`,
+in the tables `unlace idb export-sqlite` writes (idb-rs's schema, "The analysis tables" below).
+`<input>` is a binary, a project file (`.unlace`), an IDA database (`.idb`/`.i64`) or an SQLite
+file an export wrote, so one query runs on unlace's facts and on IDA's alike. The command is
+modelled on `codegraph sql`: the statement is the last argument (`-p/--path <input>` names the
+input as an option instead; `-` reads the statement from stdin, `@FILE` from a file).
+
+```
+unlace sql <input> <SQL> [-l|--limit N] [--timeout S] [--refresh] [--decompile-all]
+                         [--project FILE] [-j|--json|--jsonl]
+unlace sql <input> --schema [--json]
+```
+
+**Tables are built on first use and reused after that.** Nothing needs to be prepared by hand:
+
+- a binary: its project file (`--project FILE`, else `<binary>.unlace` beside it, else
+  `$XDG_CACHE_HOME/unlace/projects/<sha256>.unlace` when that directory is not writable) is
+  created when missing, and the analysis tables are written when they do not come from this
+  build, these options and the project's overrides (the key `project analyze` uses, so either
+  command keeps the other's tables). Nothing is decompiled: on `/usr/bin/ls` the first query
+  spends 0.24 s building the tables, and later queries answer in about 50 ms;
+- a project file: the same, for the binary it is bound to when that file is still at its
+  recorded path (else, or when it is bound to an IDA database as `idb import` binds it, the
+  stored tables are read as they are and `decompile()` returns the stored `pseudocode`);
+- an IDA database: exported into `$XDG_CACHE_HOME/unlace/idb-sqlite/<sha256>.sqlite` (the
+  database's own hash), again when another build wrote that file;
+- any other SQLite file: read as it is.
+
+`--refresh` rebuilds the cached tables; `--decompile-all` runs `project analyze` (every function decompiled and
+stored), which fills `pseudocode`.
+
+**Read-only.** The connection is opened read-only and `query_only`, and a statement SQLite does
+not report as read-only (`INSERT`, `DELETE`, `CREATE`, `ATTACH`, ...) is refused before it runs,
+as `project query` refuses it. One statement per call. `-l/--limit N` stops after N rows (default
+1000, `0` for all). A cut result still exits 0: stderr notes it and `--json` sets `truncated`.
+`--timeout S` interrupts the statement after S seconds (default 60, `0` for none) and exits 1
+with the reason on stderr. SQLite stops only between steps, so a `decompile()` or `disasm()`
+call already running finishes first; a query that decompiles many cold functions can overrun
+the timeout by one function's decompile.
+
+**Tables, views, functions.** The tables are `meta`, `segments`, `functions`, `function_chunks`,
+`names`, `comments`, `imports`, `exports`, `heads`, `strings`, `xrefs` and `pseudocode`; an IDA
+export also has its `netnodes`, `til_*` and `*_fts` tables, a project file its override and cache
+tables (its own `functions` and `comments` as `main.functions` and `main.comments`, since the
+analysis takes those names). On top of them, as temporary views:
+
+| view | rows |
+|---|---|
+| `calls(site, caller_ea, caller, callee_ea, callee)` | every call xref (`call_near`/`call_far`), with the function holding the site and the callee's function or symbol name |
+| `string_refs(string_ea, text, site, func_ea, func)` | every xref to a string's address, with the function holding the site (NULL for a reference from data) |
+
+and these SQL functions:
+
+| function | returns |
+|---|---|
+| `decompile(func)` | a function's C (by name, by integer address or `'0x...'`), exactly as `unlace decompile <binary> <func> --project <project>` prints it, read from and stored in that command's decompile cache, so a query pulls code only for the rows it selects and a second query is a cache hit. NULL (with a note on stderr) when it fails. On an IDA export, the stored `pseudocode` row |
+| `disasm(addr [, n])` | `unlace disassemble <binary> <addr> --count n` (default 16); NULL without a binary |
+| `demangle(name)` | the demangled C++/Rust/Swift/MSVC symbol, or the name unchanged |
+| `hexaddr(addr)` | `'0x...'` text (SQLite's own `hex()` hex-encodes bytes, so it is left alone) |
+| `addr(text)` | an integer address from `'0x...'`/decimal text, or the start of the function (else the symbol) of that name |
+
+`unlace sql <input> --schema` lists every table and view the statement can name, with its
+columns read from the live schema, and every function (`--json`:
+`{tables:[{name, description, columns}], views:[...], functions:[{name, args, description}]}`).
+Views and functions are registered from one table each, `crates/unlace-cli/src/sql/views.rs
+(VIEWS)` and `crates/unlace-cli/src/sql/functions.rs (FUNCTIONS)`: a new analysis (Swift
+metadata, emulated strings) adds its row there and `--help`, `--schema` and this list pick it up.
+
+**Output.** One column prints each value as it is, one per line (so `decompile()` reads as C);
+several columns print an aligned table under a header, or one `column: value` block per row
+when a value spans lines. NULL prints empty. `--json` is `{columns, rows:[{column:value}],
+truncated}` (a repeated column name is numbered `name_2`), `--jsonl` one row object per line.
+Addresses are SQLite integers; `hexaddr()` or `printf('0x%x', ea)` prints them.
+
+```bash
+# which functions reference a string matching X
+unlace sql ./fauxware "SELECT DISTINCT func, text FROM string_refs WHERE text LIKE '%admin%'"
+#   func      text
+#   accepted  Welcome to the admin console, trusted user!
+
+# the call path from main to strcmp
+unlace sql ./fauxware "WITH RECURSIVE path(func, route, depth) AS (
+    SELECT 'main', 'main', 0
+    UNION
+    SELECT c.callee, p.route || ' -> ' || c.callee, p.depth + 1
+    FROM path p JOIN calls c ON c.caller = p.func
+    WHERE p.depth < 8
+      AND instr(' -> ' || p.route || ' -> ', ' -> ' || c.callee || ' -> ') = 0)
+  SELECT route FROM path WHERE func = 'strcmp' ORDER BY depth LIMIT 1"
+#   main -> authenticate -> strcmp
+
+# everything reachable from main, by depth
+unlace sql ./fauxware "WITH RECURSIVE r(func, depth) AS (SELECT 'main', 0
+    UNION SELECT c.callee, r.depth + 1 FROM r JOIN calls c ON c.caller = r.func WHERE r.depth < 10)
+  SELECT func, min(depth) FROM r GROUP BY func ORDER BY 2, 1"
+
+# the C of every function that calls strcoll (only those are decompiled)
+unlace sql /tmp/ls "SELECT decompile(caller_ea) FROM calls WHERE callee = 'strcoll' GROUP BY caller_ea"
+
+# the same questions of IDA's analysis: the .i64 is exported once, keyed by its hash
+unlace sql ./cat.i64 "SELECT caller, count(*) FROM calls WHERE callee = '.setlocale' GROUP BY caller"
+unlace sql ./cat.i64 "SELECT func, count(*) n FROM string_refs WHERE func IS NOT NULL
+  GROUP BY func ORDER BY n DESC LIMIT 5"
+
+# the largest functions, their first instructions, demangled names
+unlace sql ./a.out "SELECT hexaddr(start), demangle(name), end - start AS size FROM functions
+  ORDER BY size DESC LIMIT 10"
+unlace sql ./a.out "SELECT disasm(start, 4) FROM functions WHERE name = 'main'"
+```
+
+On `/usr/bin/ls` (dev build): the first query (project created, 421 functions and 8,167 xrefs
+stored) takes 1.0 s, a warm `count(*)` 0.05 s, the `calls` group-by 0.04 s; two cold
+`decompile()` rows 1.9 s and the same query warm 0.1 s. `unlace project query FILE <SQL>` is
+unchanged; `unlace sql FILE <SQL>` is the same statement with the idb-rs names, the
+views and the functions.
+
 ## `unlace project` — the project file
 
 A project file is a SQLite database of overrides for one binary, the durable form of `--assert`
@@ -6362,7 +6480,7 @@ unlace project import ./a.out.unlace a.out.project.json [--replace]
 | `unset FILE <directive>...` | remove what a directive sets (its value may be left off) | `{project, removed}` |
 | `get FILE <table> <key>` | one row: an address for `functions`/`data`/`patches`/`bookmarks`, `<kind> <target>` for `assertions`, the stored text otherwise | `{columns:[name], rows:[{column:value}]}` |
 | `list FILE [<table>]` | no table: every override as the directive it applies; a table: its rows | `{project, binary, directives:[directive]}`, or `{columns, rows}` |
-| `query FILE <SQL> [--analysis]` | any read-only SQL: a statement that could write is refused before it runs; `--analysis` makes `functions` and `comments` the analysis tables (below) | `{columns, rows}` |
+| `query FILE <SQL> [--analysis]` | any read-only SQL: a statement that could write is refused before it runs; `--analysis` makes `functions` and `comments` the analysis tables (below). `unlace sql FILE <SQL>` (above) runs the same statement with those names by default, plus the views, functions, row limit and timeout | `{columns, rows}` |
 | `export FILE [-o OUT]` | canonical JSON: sorted, hex addresses | the export itself: `{format:"unlace-project", schema_version, binary, functions, prototypes, locals, types, data, comments, callsites, patches, bookmarks, assertions}` |
 | `import FILE <JSON> [--replace]` | write an export back; refuses another binary's | `{project, imported, replaced}` |
 

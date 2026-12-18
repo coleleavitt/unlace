@@ -7350,6 +7350,40 @@ moves.
   Each blob's first address is also recorded for constant-pointer recovery
   (chapter 05, `blobs`). `unlace blobs` runs the same scan as an inventory, with
   the functions that reference each file.
+- **Protocol Buffers schemas** (`unlace proto` only, not an analysis pass;
+  `crates/unlace-analysis/src/analyzers/protobuf/mod.rs`): a protobuf runtime
+  keeps each `.proto` file's `FileDescriptorProto` serialized in the image.
+  `scan_descriptors` looks for the file name (tag `0x0a`, a length, a path
+  ending in `.proto`) and decodes from there with a hand-written
+  `descriptor.proto` decoder (`protobuf/descriptor.rs`) that refuses a known
+  field of the wrong wire type, a name that is not an identifier, a string
+  that is not UTF-8, or a file with nothing but its name. No length is stored
+  beside a descriptor, so the blob ends at the first field that is malformed,
+  is not a `FileDescriptorProto` field, does not decode, or has a lower number
+  than the field before it (protoc serializes in number order; the next
+  blob's `name` is such a field). `scan_gzipped_descriptors` inflates gzip
+  members whose first inflated bytes are a `.proto` name, and keeps one whose
+  CRC-32 and length match and that decodes as exactly one descriptor (the
+  `fileDescriptor_*` form of golang/protobuf before 1.4 and gogo).
+  `protobuf/render.rs` prints a descriptor as `.proto` source that protoc
+  compiles back to the same bytes: map fields fold their `*Entry` types,
+  groups print inline, proto3 `optional` drops its synthetic oneof, type names
+  print relative to the package. Three partial forms are read where no
+  descriptor is kept: SwiftProtobuf 1.30+ `_NameMap(bytecode:)` programs
+  (`protobuf/swift.rs`: a format integer `0`, then opcodes 1–12 with
+  NUL-terminated names and six-bit varints, ending at the literal's own NUL),
+  read only from an image that names `_NameMap.init(bytecode:)` or
+  SwiftProtobuf's `BytecodeReader.swift` and only from `__const`/`.rodata`;
+  Objective-C `GPBMessageFieldDescription` tables (`protobuf/gpb.rs`: 32-byte
+  records, 40 with a default, at least two with ascending numbers, a name
+  pointer to an identifier, a zero pad byte, no unknown flag, `packed` only
+  with `repeated`, a zero class word for a scalar), read through the
+  chained-fixup overlay; and NUL-terminated `/package.Service/Method` gRPC
+  paths with UpperCamel service and method names (`protobuf/grpc.rs`). The
+  CLI names the referencing functions, a descriptor's holding data words
+  (`loader::dataptrs`) and the code referencing their symbols, a name map's
+  Swift type from the `_ProtoNameProviding` witness reached within three
+  references, and a GPB table's class from its `+descriptor`.
 - **ARM EHABI unwind index** (ARM32 ELF only;
   `crates/unlace-analysis/src/analyzers/entry/armexidx.rs (scan)`):
   an ARM32 ELF carries no `.eh_frame`. Its unwinder searches `.ARM.exidx`, a

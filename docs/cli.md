@@ -4769,6 +4769,103 @@ unparseable binary, an unknown `--section`, or an `--extract` directory that
 cannot be written is exit `1` with the reason on stderr; a malformed command
 line is exit `2` with the usage block.
 
+## `unlace proto` — embedded Protocol Buffers schemas
+
+```bash
+unlace proto ./app                     # every schema found, with the functions that reference it
+unlace proto ./app --json              # machine-readable, with messages, fields, enums and services
+unlace proto ./app -o schemas/         # also write each file as .proto source under schemas/
+unlace proto ./service_pb2.pyc --no-xrefs
+```
+
+Recovers the `.proto` schemas a program was built from, the way pbtk and
+protodump do. Most protobuf runtimes keep each `.proto` file's
+`FileDescriptorProto` serialized in the image: C++ (`descriptor_table_protodef_*`,
+often in a `protodesc_cold` section), Go (`file_*_proto_rawDesc`, or gzipped
+`fileDescriptor_*` in golang/protobuf before 1.4 and gogo), Python
+(`AddSerializedFile`). A descriptor is found by its first field, the file name
+ending in `.proto`, and kept only when the bytes after it decode as
+`descriptor.proto` (a decoder built into unlace; protoc is not needed). It
+ends at the first field that is not a `FileDescriptorProto` field, does not
+decode, or comes before the field ahead of it, since protoc writes fields in
+number order.
+
+Runtimes that keep no descriptor still keep names, and those are reported as
+partial schemas:
+
+| kind | what it is | what it recovers |
+|---|---|---|
+| `file` / `file-gzip` | a serialized `FileDescriptorProto` | everything: messages, fields with numbers, types and labels, nested types, maps, oneofs, enums, services, extensions, reserved ranges, the common file options |
+| `namemap` | a SwiftProtobuf 1.30+ `_NameMap(bytecode:)` program | field or enum-case numbers and names, JSON names, aliases, reserved names and ranges; no types. Read only from an image that defines or imports `_NameMap.init(bytecode:)` |
+| `objc` | an Objective-C `GPBMessageFieldDescription` table (64-bit Mach-O) | ivar names, numbers, types, labels, map key types, message classes; tables of two or more fields |
+| `grpc` | a NUL-terminated `/package.Service/Method` string | service and method names |
+
+Each row names the functions that reference it. A C++ descriptor is reached
+through its `descriptor_table_*` struct, not from code, so a descriptor also
+lists the data words that point at it (`data_refs`, with the symbol holding
+each) and counts the code references to those symbols as its own. A Swift
+name map's `owner` is the Swift type it belongs to, from the
+`_ProtoNameProviding` witness or `_protobuf_nameMap` accessor that reaches the
+referencing code (up to three references away, so a stripped one-time
+initializer still names its type). An Objective-C table's `owner` is the
+class whose `+descriptor` references it.
+
+`-o DIR` writes each descriptor at its own path under `DIR`
+(`DIR/google/protobuf/timestamp.proto`), headed by a comment naming the
+address and the referencing functions; protoc compiles the output back to the
+same descriptor. A name found twice with different contents gets
+`.0x<address>` appended. The partial schemas go to `DIR/recovered.proto`:
+Swift name maps nested by their type path with fields typed `unknown`,
+Objective-C tables as messages, gRPC paths as services; it is a reading aid,
+not protoc input. A file that is not an object (a `.pyc`, a `_pb2.py`, a raw
+dump) is scanned whole with no references; `--section` scans one section and
+`--no-xrefs` skips the reference walk.
+
+Not read: Java and Android descriptors (`descriptorData`, stored as modified
+UTF-8 strings split across constants), the dictionary-literal name maps of
+SwiftProtobuf before 1.30 (built in code), nanopb and prost (they keep no
+names).
+
+### Output
+
+```
+# 2 descriptor files, 2 Swift name maps, 0 Objective-C field tables, 3 gRPC methods in protobuf_schemas_x86_64.so (scanned by sections)
+file	0x4a0	972	.rodata	shop.proto	demo.shop	proto3	messages=4 enums=2 services=1	add_descriptors
+file	0x870	264	.rodata	legacy.proto	demo.legacy	proto2	messages=2 enums=0 services=0	legacy_descriptor
+namemap	0x981	93	.rodata	message	-	1=sku,2=price_cents,3=tags,4=stock,5=note,6=percent,7=fixed_cents,8=kind,9=added,10=size	item_name_map_bytecode
+namemap	0x9e1	41	.rodata	enum	-	0=KIND_UNSPECIFIED,1=KIND_BOOK,2=KIND_TOY	kind_name_map_bytecode
+grpc	0xa0b	23	.rodata	/demo.shop.Shop/GetItem	shop_get_item_path
+grpc	0xa5f	22	.rodata	/demo.shop.Shop/Upload	shop_upload_path
+grpc	0xa76	21	.rodata	/demo.shop.Shop/Watch	shop_watch_path
+```
+
+A `#` header, then one tab-separated row per finding: kind, address, length,
+section, then for `file` the name, package, syntax, counts and functions; for
+`namemap` the kind, owner, `number=name` list and functions; for `objc` the
+owner, `number=name:type` list and functions; for `grpc` the path and
+functions. Under `-o`, a `file` row ends with the path written.
+
+```json
+{"binary": "...", "section": null, "scanned": "sections", "xrefs": true,
+ "counts": {"files", "name_maps", "objc_tables", "grpc_methods"}, "recovered": null,
+ "files": [{"name", "package", "syntax", "dependencies", "encoding", "address", "address_hex",
+            "length", "section", "xrefs_count", "functions", "data_refs": [{"slot", "slot_hex", "symbol"}],
+            "output", "messages": [{"name", "fields": [{"name", "number", "label", "type", "type_name"}]}],
+            "enums": [{"name", "values": [{"name", "number"}]}],
+            "services": [{"name", "methods": [{"name", "input_type", "output_type",
+                                               "client_streaming", "server_streaming"}]}]}],
+ "name_maps": [{"address", ..., "kind", "owner", "entries": [{"number", "name", "json_name"}],
+                "reserved_names", "reserved_ranges"}],
+ "objc_tables": [{"address", ..., "owner", "stride",
+                  "fields": [{"name", "number", "type", "label", "map_key", "class"}]}],
+ "grpc_methods": [{"address", ..., "path", "package", "service", "method"}]}
+```
+
+Message and enum names in `files` are fully qualified. A binary with no schema
+is exit `0` with every count `0`. An unreadable binary, an unknown
+`--section`, or an `-o` directory that cannot be written is exit `1` with the
+reason on stderr; a malformed command line is exit `2` with the usage block.
+
 ## `unlace sbom` — a software bill of materials
 
 ```bash

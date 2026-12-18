@@ -32,6 +32,7 @@ pub mod operand_refs;
 pub mod pclntab;
 pub mod pdb;
 pub mod peforwardnames;
+pub mod protobuf;
 pub mod protos;
 pub mod rtti;
 pub mod sourcelang;

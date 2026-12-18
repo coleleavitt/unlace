@@ -29,6 +29,7 @@ Each format below is read by the loader tier and reaches the decompiler through 
 | Espressif ROM images, Cortex-M, SVD device files | `format/esprom/`, `format/cortexm.rs`, `format/svd.rs` | |
 | IDA databases (`.idb`, `.i64`) | `crates/unlace-idb` (`unlace idb`) | read-only reader, no C dependencies; `unlace idb export-sqlite` writes idb-rs's SQLite schema |
 | Raw images | `--raw-image --target <language> --base <addr>` | no symbols; the language is named by the user |
+| Protocol Buffers schemas inside any of the above | `analyzers/protobuf/` (`unlace proto`) | serialized `FileDescriptorProto`s (C++, Go, Python, raw or gzipped) decoded in full and printed as `.proto`; SwiftProtobuf 1.30+ bytecode name maps, Objective-C `GPBMessage` field tables and gRPC method paths as partial schemas. Not read: Java/Android `descriptorData` strings, the dictionary-literal name maps of older SwiftProtobuf, nanopb and prost (no names kept). [`crates/unlace-analysis/tests/fixtures/protobuf/`, `tests/cli/proto-recovers-embedded-schemas.json`] |
 
 Debug and symbol inputs that feed those loaders: DWARF, PDB, FLIRT and FID signatures, Rust/Go/Swift
 demangling, and separate debug files (`analyzers/`, `loader/elf_debuglink.rs`).

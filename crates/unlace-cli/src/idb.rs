@@ -642,6 +642,7 @@ pub(crate) fn local_til(
         symbols: Vec::new(),
         types: Vec::new(),
         aliases: BTreeMap::new(),
+        macros: Vec::new(),
     };
     match bytes.map(til::Til::parse) {
         Some(Ok(til)) => (til, None),

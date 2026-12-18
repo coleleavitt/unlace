@@ -836,6 +836,8 @@ unlace_options! { self, p1;
     "swiftcall" => registered!(crate::swiftcall::Swiftcall),
     "swiftruntime" => registered!(crate::analysisgates::Swiftruntime),
     "typelib" => registered!(crate::typelib::TypeLib),
+    "tilmacros" => registered!(crate::typelib::TilMacros),
+    "tilenums" => registered!(crate::typelib::TilEnums),
     "pdb" => registered!(crate::analysisgates::Pdb),
     "pdbtypes" => registered!(crate::analysisgates::Pdbtypes),
     "pdblines" => registered!(crate::analysisgates::Pdblines),

@@ -73,7 +73,7 @@ fn entries(text: &'static str) -> BTreeMap<&'static str, Decl> {
         .values()
         .filter_map(|d| match d {
             Decl::Typedef(text) => {
-                let text: &'static str = *text;
+                let text: &'static str = text;
                 let (keyword, tag) = text.split_once(' ')?;
                 let union = match keyword {
                     "struct" => false,

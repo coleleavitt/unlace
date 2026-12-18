@@ -62,6 +62,8 @@ mod qualifiedstorage;
 pub mod retcallchain;
 pub mod rulecompile;
 mod savefile;
+mod stackslot;
+mod storagekey;
 pub mod typelib;
 pub mod unify;
 

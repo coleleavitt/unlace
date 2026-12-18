@@ -982,29 +982,100 @@ fn frames(db: &Database, til: &til::Til, standard: &mut standard::Standard, k: &
     }
 }
 
-/// The storage of a Hex-Rays variable as the `--assert` grammar spells it (`%RBX`,
-/// `[stack,-0x6c,8]`): a micro-register as its processor register, where that
-/// numbering is known (x86), and a stack offset made relative to the stack pointer at
-/// entry (`hx - delta - frsize - frregs`).
+/// The storage of a Hex-Rays variable of `width` bytes (`None` when its type does
+/// not say) as the `--assert` grammar spells it (`%RBX`, `%EBX`, `[stack,-0x6c,4]`,
+/// `[stack,-0xc8]`): a micro-register as its processor register of that width,
+/// where that numbering is known (x86), and a stack offset made relative to the
+/// stack pointer at entry (`hx - delta - frsize - frregs`), without a size when the
+/// width is unknown. `delta` is [`hexrays_delta`]'s.
 fn variable_storage(
     db: &Database,
     f: &Function,
+    delta: i64,
     location: &unlace_idb::VarLocation,
+    width: Option<u64>,
 ) -> Option<String> {
-    let width = u64::from(data_pointer_size(&db.info));
+    let pointer = u64::from(data_pointer_size(&db.info));
     match location {
         unlace_idb::VarLocation::Reg { reg, off: 0 } => {
             let reg = unlace_idb::micro_register(&db.info.processor, db.info.bitness, *reg)?;
-            let name = unlace_idb::register_name(&db.info.processor, reg, width)?;
+            let name = width
+                .and_then(|w| unlace_idb::register_name(&db.info.processor, reg, w))
+                .or_else(|| unlace_idb::register_name(&db.info.processor, reg, pointer))?;
             Some(format!("%{}", name.to_ascii_uppercase()))
         }
         unlace_idb::VarLocation::Stack(hx) => {
             let frame = (f.frame.locals + f.frame.saved) as i64;
-            let offset = hx - f.hexrays.stack_delta - frame;
-            Some(format!("[stack,{},{width}]", signed_hex(offset)))
+            let offset = signed_hex(hx - delta - frame);
+            Some(match width {
+                Some(width) => format!("[stack,{offset},{width}]"),
+                None => format!("[stack,{offset}]"),
+            })
         }
         _ => None,
     }
+}
+
+/// The delta between Hex-Rays' stack offsets and IDA's frame offsets for `f`'s
+/// variables. Hex-Rays saves the delta with the edits but recomputes it at each
+/// decompile and applies the saved offsets against the new one, so one saved before
+/// the function was analysed again is stale (8 bytes on two ComRAT functions). Its
+/// stack variables start on frame members, so of the saved delta and none, the one
+/// that puts more of them on a member's start is taken, the saved one on a tie
+/// (measured with IDA's frames: Hex-Rays' current delta for 485 of 487 functions of
+/// ComRAT, mdmebg and y0da, and never in place of a saved delta that was current).
+/// Only an IDA 9 frame record is read, so an older database keeps the saved delta.
+fn hexrays_delta(db: &Database, f: &Function) -> i64 {
+    let saved = f.hexrays.stack_delta;
+    if saved == 0 {
+        return 0;
+    }
+    let Some(t) = &f.frame.type_info else {
+        return saved;
+    };
+    let sizes = unlace_idb::Sizes {
+        int: db.info.size_int,
+        bool: db.info.size_bool,
+        enumeration: db.info.size_enum,
+        pointer: data_pointer_size(&db.info),
+    };
+    let Ok(members) =
+        unlace_idb::frame_members(&t.type_bytes, &t.fields, sizes, db.info.address_bits == 64)
+    else {
+        return saved;
+    };
+    let starts: BTreeSet<i64> = members.iter().map(|m| m.offset as i64).collect();
+    let on_members = |delta: i64| {
+        f.hexrays
+            .variables
+            .iter()
+            .filter(|v| match v.location {
+                unlace_idb::VarLocation::Stack(hx) => starts.contains(&(hx - delta)),
+                _ => false,
+            })
+            .count()
+    };
+    if on_members(0) > on_members(saved) {
+        0
+    } else {
+        saved
+    }
+}
+
+/// The width of a Hex-Rays variable from its type string, through the database's
+/// types for a named one.
+fn variable_width(db: &Database, til: &til::Til, type_bytes: &[u8]) -> Option<u64> {
+    if type_bytes.is_empty() {
+        return None;
+    }
+    let sizes = unlace_idb::Sizes {
+        int: db.info.size_int,
+        bool: db.info.size_bool,
+        enumeration: db.info.size_enum,
+        pointer: data_pointer_size(&db.info),
+    };
+    let w = unlace_idb::width(type_bytes, sizes, db.info.address_bits == 64).ok()?;
+    width_bytes(til, &w, 0)
 }
 
 /// The analyst's Hex-Rays variable edits, each on the local Hex-Rays keys them by (its
@@ -1026,6 +1097,7 @@ fn hexrays_variables(
     const LVINF_NOPROP: u32 = 0x20;
     let ptr_size = data_pointer_size(&db.info);
     for f in &db.functions {
+        let delta = hexrays_delta(db, f);
         for v in &f.hexrays.variables {
             let what = || format!("Hex-Rays variable {:?} in {:#x}", v.name, f.start);
             if v.definition == f.start.wrapping_sub(1) {
@@ -1033,7 +1105,8 @@ fn hexrays_variables(
                     .push((what(), "an argument, which the prototype names".to_string()));
                 continue;
             }
-            let Some(storage) = variable_storage(db, f, &v.location) else {
+            let width = variable_width(db, til, &v.type_bytes);
+            let Some(storage) = variable_storage(db, f, delta, &v.location, width) else {
                 k.skipped.push((
                     what(),
                     "a location the --assert grammar cannot spell here (a micro-register                      of a processor whose numbering is not known, a register pair,                      scattered pieces)"
@@ -1041,7 +1114,7 @@ fn hexrays_variables(
                 ));
                 continue;
             };
-            let locator = format!("{:#x}::{:#x}@{storage}", f.start, v.definition);
+            let locator = format!("{:#x}::{:#x}@{storage}", f.start, v.instruction);
             let name = if v.name.is_empty() {
                 String::new()
             } else {
@@ -1051,6 +1124,12 @@ fn hexrays_variables(
                 match til::declare_type_string(til, &v.type_bytes, &[], &name, ptr_size) {
                     Some(decl) => {
                         standard.require(&decl);
+                        // The name stated on its own as well: unlace may give the
+                        // variable another width and refuse the type, and the name
+                        // still holds.
+                        if !name.is_empty() {
+                            k.directives.push(format!("name {locator} {name}"));
+                        }
                         k.directives.push(format!("type {locator} {decl}"));
                         bump(&mut k.counts, "variables");
                     }
@@ -1065,7 +1144,7 @@ fn hexrays_variables(
             if v.flags & LVINF_SPLIT != 0 {
                 k.directives.push(format!(
                     "split {:#x}::{:#x} {storage}",
-                    f.start, v.definition
+                    f.start, v.instruction
                 ));
             }
             if v.flags & LVINF_NOMAP != 0 {
@@ -1073,7 +1152,7 @@ fn hexrays_variables(
             }
             if v.flags & LVINF_NOPROP != 0 {
                 k.directives
-                    .push(format!("noprop {:#x}::{:#x}", f.start, v.definition));
+                    .push(format!("noprop {:#x}::{:#x}", f.start, v.instruction));
             }
             let comment = v.comment.split_whitespace().collect::<Vec<_>>().join(" ");
             if selection.comments && !comment.is_empty() {
@@ -1083,7 +1162,7 @@ fn hexrays_variables(
                     name.as_str()
                 };
                 k.directives
-                    .push(format!("comment {:#x} {label}: {comment}", v.definition));
+                    .push(format!("comment {:#x} {label}: {comment}", v.instruction));
                 bump(&mut k.counts, "comments");
             }
         }
@@ -1110,7 +1189,7 @@ fn sized_declaration(item: &unlace_idb::DataItem, name: &str) -> Option<String> 
     };
     match item.size / width {
         0 => None,
-        _ if item.size % width != 0 => None,
+        _ if !item.size.is_multiple_of(width) => None,
         1 => Some(format!("{ty} {name}")),
         n => Some(format!("{ty} {name}[{n}]")),
     }

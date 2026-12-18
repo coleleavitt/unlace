@@ -214,6 +214,12 @@ fn read_cc(r: &mut Reader) -> Result<u8> {
     }
 }
 
+/// How wide a value of the type string `bytes` is, as far as the string says.
+pub fn width(bytes: &[u8], sizes: Sizes, wide: bool) -> Result<Width> {
+    let mut r = Reader::new(bytes);
+    skip(&mut r, sizes, wide, 0, &mut 0)
+}
+
 /// Step over one type, and say how wide it is when the type string alone tells.
 /// `names` counts the field names the type uses (a member's, an argument's, an
 /// enumerator's), which come from the entry's field list in order.

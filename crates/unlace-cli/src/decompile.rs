@@ -780,10 +780,21 @@ fn decompile(args: &DecompileArgs) -> Result<DecompileOutcome, String> {
         .into_iter()
         .partition(|(name, _)| matches!(*name, "listing" | "errortoomanyinstructions"));
 
-    // The selected function's name, or `None` for an `--addr` run — what decides
-    // whether a `<func>::`-qualified directive binds to the selection.
+    // The selected function's name, or its `0x` entry for an `--addr` run — what
+    // decides whether a `<func>::`-qualified directive binds to the selection.
+    let selected_entry: Option<String> = by_address
+        .then(|| {
+            let digits = args
+                .target
+                .strip_prefix("0x")
+                .or_else(|| args.target.strip_prefix("0X"))
+                .unwrap_or(&args.target);
+            u64::from_str_radix(digits, 16).ok()
+        })
+        .flatten()
+        .map(|entry| format!("{entry:#x}"));
     let selected: Option<&str> = if by_address {
-        None
+        selected_entry.as_deref()
     } else {
         Some(args.target.as_str())
     };

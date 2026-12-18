@@ -1089,6 +1089,8 @@ mod ida_prototype_dialect;
 mod ida_usercall_locations;
 #[path = "idb_export_sqlite_cli.rs"]
 mod idb_export_sqlite_cli;
+#[path = "idb_import_binding.rs"]
+mod idb_import_binding;
 #[path = "importcache_cli.rs"]
 mod importcache_cli;
 #[path = "initterm_cli.rs"]

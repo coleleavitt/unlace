@@ -2854,7 +2854,7 @@ preserves why that address exists — an import's synthetic address stays an
 `UndefinedExternal`, so an addressed import keeps answering with its
 external-symbol note rather than `not mapped in this input` — and folds the
 ARM/Thumb mode bit out of the address, so the declaration lands where every later
-resolution of it looks. The program-scoped directives apply the `function` declarations first, so a directive may name a function a later declaration introduces.
+resolution of it looks. The program-scoped directives apply the `function` declarations first, so a directive may name a function a later declaration introduces, then the `typedef`s, then the rest in order. A type that holds another by value can be defined only after it, and a header or a database lists its types in its own order (ComRAT's `RSAPublicKeyContainer` holds a `std_vector_uchar` listed after it), so a rejected `typedef` is retried once the others are in, until a pass defines none (`assertions::retry_typedefs`); on ComRAT that takes the rejected definitions from 110 to 42 and lets `type ... struct RSAPublicKeyContainer vRSAKey` land.
 
 (unlace) **A by-address selection inside another function is said to be one.**
 Pointing `--addr` at an address is how an entry discovery missed gets
@@ -3085,6 +3085,13 @@ parameter storage — and, for a callee, the storage a *caller* reads its argume
 out of — is assigned under the convention the operator declared rather than
 under the target's default.
 
+A qualified directive binds to the function its qualifier names: by name, or by
+entry address when the qualifier is a `0x` address (`0x401a40::0x401ad4`, the
+spelling `unlace idb` uses for every function), compared with the decompiled
+function's entry (`assertions::binds_to`) rather than its printed name, which may
+carry a namespace (`MessageDecryptor::DecryptAndVerifySignature`). The console
+script surface compares the qualifier with the selection it knows: the name of a
+by-name run, the entry of an `--addr` run (`assertdecl::names_another`).
 A directive that names no function binds to the function being decompiled, which
 is unambiguous only when the run selected exactly one; on a whole-binary run it
 would silently mean *every* function that happens to have a `v2`, so it is

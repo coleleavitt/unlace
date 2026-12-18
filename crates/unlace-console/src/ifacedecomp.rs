@@ -533,7 +533,16 @@ pub(crate) fn parse_machaddr(
         if s.get() != Some(b',') {
             return Err("Missing ',' in address".to_string());
         }
-        let offtok = s.read_to_separator(); // the offset portion
+        // A stack offset below the entry pointer is spelled negative
+        // (`[stack,-0x48,8]`); it wraps to the space below.
+        s.skip_ws();
+        let sign = if s.peek() == Some(b'-') {
+            s.get();
+            "-"
+        } else {
+            ""
+        };
+        let offtok = format!("{sign}{}", s.read_to_separator()); // the offset portion
         s.skip_ws();
         let mut next = s.get();
         if next == Some(b',') {
@@ -589,6 +598,11 @@ pub(crate) fn parse_machaddr(
     let oversize = res
         .read(&token, manage)
         .map_err(|_| "Bad machine address".to_string())?;
+    if token.starts_with('-')
+        && let Some(space) = res.get_space().cloned()
+    {
+        res = Address::new(Rc::clone(&space), space.wrap_offset(res.get_offset()));
+    }
     let defaultsize = if size == -1 { oversize } else { size };
     Ok((res, defaultsize))
 }
@@ -2859,7 +2873,7 @@ decomp_command!(
         prog.arch_mut().unlace_record_names = false;
         let mut result = step.result;
         if let Ok(fd) = &mut result {
-            crate::assertions::record_split_map_outcomes(&mut prog, &name, true, fd);
+            crate::assertions::record_split_map_outcomes(&mut prog, &name, true, fd, true);
             for line in unlace_decomp::stablenames::directive_report(fd) {
                 status.out(&format!("{line}\n"));
             }

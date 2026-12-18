@@ -1410,10 +1410,11 @@ pub struct ParamActive {
     /// recovery, with the register-gap tolerance enabled?  Set by
     /// `ActionInputPrototype`; see [`crate::p4_calls::inputparamgap`].
     own_input_gap: bool,
-    /// (unlace) `inputparamgap`: does the function's own model pass nothing
-    /// but arguments above the return address (System V x86-64 C), so a stack
-    /// slot the body reads before writing is a parameter?
-    own_stack_args: bool,
+    /// (unlace) `inputparamgap`: where the function's own stack arguments
+    /// begin when its ABI passes nothing but arguments above the return
+    /// address (System V x86-64 C at `[rsp+8]`, AArch64 at `[sp]`), so a stack
+    /// slot the body reads there before writing it is a parameter.
+    own_stack_args: Option<u64>,
     /// (unlace) `inputparamgap`: does the body read a float or double from
     /// one of those stack slots? C passes such a parameter on the stack only
     /// once every vector argument register holds an earlier one.
@@ -1462,7 +1463,7 @@ impl ParamActive {
             join_reverse: false,
             vararg_stack_split: false,          // (unlace) varargstackargs
             own_input_gap: false,               // (unlace) inputparamgap
-            own_stack_args: false,              // (unlace) inputparamgap
+            own_stack_args: None,               // (unlace) inputparamgap
             float_stack_args: false,            // (unlace) inputparamgap
             stack_arg_gap: false,               // (unlace) stackarggap
             forwarded_neutral: None,            // (unlace) passthrough
@@ -1602,13 +1603,20 @@ impl ParamActive {
     /// (unlace) `inputparamgap`: is a stack slot these own input trials read a
     /// parameter as surely as a register is?
     pub fn is_own_stack_args(&self) -> bool {
+        self.own_stack_args.is_some()
+    }
+
+    /// (unlace) `inputparamgap`: the stack offset the function's own
+    /// arguments start at, when a slot read there is a parameter.
+    pub fn own_stack_args_base(&self) -> Option<u64> {
         self.own_stack_args
     }
 
     /// (unlace) `inputparamgap`: record that the function's model passes
-    /// nothing but arguments above the return address.
-    pub fn set_own_stack_args(&mut self, val: bool) {
-        self.own_stack_args = val;
+    /// nothing but arguments above the return address, starting at stack
+    /// offset `base` (`None`: it may not).
+    pub fn set_own_stack_args(&mut self, base: Option<u64>) {
+        self.own_stack_args = base;
     }
 
     /// (unlace) `inputparamgap`: does a stack parameter of the function's own

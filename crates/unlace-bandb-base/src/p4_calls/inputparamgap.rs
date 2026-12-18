@@ -105,7 +105,8 @@
 //!    builds, and nothing sets it on a call site's trials. Every call in every
 //!    binary scores exactly as before.
 //! 2. **It protects REGISTER trials, and stack trials only where the stack
-//!    arguments start right past the return address.** The evidence this option
+//!    arguments start right past the return address** (System V x86-64's
+//!    `[rsp+8]`; AArch64's `[sp]`, its return address being in x30). The evidence this option
 //!    rests on — read-before-written — is a register's. A caller-saved argument
 //!    register the body reads live-in can only be carrying a value the caller
 //!    placed there; a positive-offset stack slot read live-in is much weaker
@@ -160,21 +161,24 @@ pub fn trial_is_protected(
     match trial.get_entry() {
         Some(e) => {
             entries[e].is_exclusion()
-                || (active.is_own_stack_args() && first_word_past_return(&entries[e]))
+                || active
+                    .own_stack_args_base()
+                    .is_some_and(|base| first_word_past_return(&entries[e], base))
         }
         None => false,
     }
 }
 
-/// Is `entry` a stack entry that starts at the first word past the return
-/// address -- an ABI with no register home area (System V x86-64's `[rsp+8]`)?
-/// There a stack slot the body reads before writing it is the caller's
-/// outgoing argument area and nothing else, while Win64 starts its stack
-/// arguments at `[rsp+0x28]`, past the home area a body uses as scratch.
-fn first_word_past_return(entry: &ParamEntry) -> bool {
+/// Is `entry` a stack entry that starts at `base`, the first word past the
+/// return address -- an ABI with no register home area (System V x86-64's
+/// `[rsp+8]`, AArch64's `[sp]`)? There a stack slot the body reads before
+/// writing it is the caller's outgoing argument area and nothing else, while
+/// Win64 starts its stack arguments at `[rsp+0x28]`, past the home area a
+/// body uses as scratch.
+fn first_word_past_return(entry: &ParamEntry, base: u64) -> bool {
     !entry.is_exclusion()
         && entry.get_space().get_type() == unlace_base::space::spacetype::IPTR_SPACEBASE
-        && entry.get_base() == 8
+        && entry.get_base() == base
 }
 
 /// Fill this pass's hooks ([`crate::passhooks`]).

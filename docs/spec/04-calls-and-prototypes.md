@@ -929,7 +929,8 @@ witness and left the datatest corpus byte-identical, and it also let one Win64
 eleven scratch slots of the caller's argument area into a fifteen-parameter
 signature. A stack trial is protected too where the model's stack entry
 starts at the first word past the return address (`inputparamgap.rs
-(first_word_past_return)`: System V x86-64's `[rsp+8]`, no home area): there
+(first_word_past_return)`: System V x86-64's `[rsp+8]`, AArch64's `[sp]`,
+whose return address is in x30; neither has a home area): there
 nothing above the return address is the function's own scratch, so a slot read
 there before it is written is the caller's argument as surely as a register is.
 gcc torture's `bug(double *Cref, .., double *C, int fdC)` reads `Cref` in `rdi`
@@ -951,9 +952,15 @@ compiler passes it in `xmm2`. So once one is seen
 input's type), every float argument register fills before the stack, typed a
 float of its width (`coreaction_protos.rs (float_register_filler)`), as
 Hex-Rays prints it: `sub_1149(double a0, .., double a7, .., double a14,
-double a15)`. The rule is gated to System V
-C images (`ParamActive::is_own_stack_args`: x86-64, not a Windows compiler
-spec, not Go, whose ABI0 assembly `goabi` recovers). It never makes a trial active that was not already active, so a
+double a15)`. The rule is gated to images
+whose C ABI has no home area (`ParamActive::own_stack_args_base`: x86-64 under
+any compiler spec but Windows', at offset 8, and AArch64 under every one, at
+offset 0; not Go, whose ABI0 assembly `goabi` recovers). On AArch64 a
+function past the eight argument registers printed `long use(long a0)` with
+its eleventh argument a local nothing writes (`long v1; // stack + 0x10`),
+and a protocol-extension forwarder that reads only its witness table from
+`[sp+0x10]` and tail-jumps through it printed `(void)`; both now take every
+argument up to the slot they read. It never makes a trial active that was not already active, so a
 register or slot the body does not read before writing is still not a
 parameter.
 

@@ -2672,13 +2672,21 @@ impl Action for ActionInputPrototype {
             // evidence against a later one.  See
             // [`crate::inputparamgap`].
             active.set_own_input_gap(true);
-            // System V x86-64 C has no home area; Go (`golang`) recovers its
-            // stack-passed ABI0 arguments itself (`goabi`).
+            // System V x86-64 C has no home area: its stack arguments start
+            // at `[rsp+8]`, past the return address. AArch64 (AAPCS64,
+            // Apple's and Windows' variants) has none either and returns
+            // through x30, so they start at `[sp]`. Go (`golang`) recovers
+            // its stack-passed ABI0 arguments itself (`goabi`).
             let arch = data.get_arch();
+            let base = if arch.x86_64_image && !arch.windows_cspec {
+                Some(8)
+            } else if arch.aarch64_image {
+                Some(0)
+            } else {
+                None
+            };
             active.set_own_stack_args(
-                arch.x86_64_image
-                    && !arch.windows_cspec
-                    && arch.source_lang != crate::sourcelang::SourceLang::Go,
+                base.filter(|_| arch.source_lang != crate::sourcelang::SourceLang::Go),
             );
             let mut triallist: Vec<crate::context::VarnodeId> = Vec::new();
             let input_vns: Vec<crate::context::VarnodeId> = data

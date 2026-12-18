@@ -1,0 +1,40 @@
+{
+  "schema": "re-probe/1",
+  "kind": "cli",
+  "cmd": [
+    "{{UNLACE}}",
+    "decompile",
+    "{{BIN}}",
+    "fwd"
+  ],
+  "cwd": "{{WORK}}",
+  "env": {
+    "SLEIGHHOME": "{{SPECS}}"
+  },
+  "stdin": null,
+  "timeout_s": 60,
+  "repeat": 1,
+  "target": {
+    "binary_rel": "crates/unlace-analysis/tests/fixtures/stackargs_aarch64.o",
+    "binary_sha256": "304a3768ffa7b3fedcccbdad98af0cadfb2b3695551141f3b834365a67c0578e",
+    "binary_size": 816,
+    "binary_source": "in-repo",
+    "in_repo_path": "crates/unlace-analysis/tests/fixtures/stackargs_aarch64.o",
+    "selector": "fwd",
+    "selector_kind": "name"
+  },
+  "expect": {
+    "exit_code": {
+      "eq": 0
+    },
+    "stdout_matches": [
+      "void fwd\\(([^,)]*,){10}void \\*a10\\)",
+      "a10\\)\\[8\\]"
+    ],
+    "stdout_absent": [
+      "void fwd\\(void\\)",
+      "// stack \\+ 0x10"
+    ]
+  },
+  "notes": "fwd reads only its eleventh argument, a table at [sp+0x10], and tail-jumps through row 8: the shape of a Swift protocol-extension forwarder (Duolingo CourseSectionServiceInterface 0xa2b4, reached by following the completeSession stub). It printed void fwd(void)."
+}

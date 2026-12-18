@@ -1,0 +1,39 @@
+{
+  "schema": "re-probe/1",
+  "kind": "cli",
+  "cmd": [
+    "{{UNLACE}}",
+    "decompile",
+    "{{BIN}}",
+    "use"
+  ],
+  "cwd": "{{WORK}}",
+  "env": {
+    "SLEIGHHOME": "{{SPECS}}"
+  },
+  "stdin": null,
+  "timeout_s": 60,
+  "repeat": 1,
+  "target": {
+    "binary_rel": "crates/unlace-analysis/tests/fixtures/stackargs_aarch64.o",
+    "binary_sha256": "304a3768ffa7b3fedcccbdad98af0cadfb2b3695551141f3b834365a67c0578e",
+    "binary_size": 816,
+    "binary_source": "in-repo",
+    "in_repo_path": "crates/unlace-analysis/tests/fixtures/stackargs_aarch64.o",
+    "selector": "use",
+    "selector_kind": "name"
+  },
+  "expect": {
+    "exit_code": {
+      "eq": 0
+    },
+    "stdout_matches": [
+      "long use\\(long a0,([^,)]*,){9}long a10\\)",
+      "return a10 \\* 3 \\+ a0;"
+    ],
+    "stdout_absent": [
+      "// stack \\+ 0x10"
+    ]
+  },
+  "notes": "AAPCS64 passes arguments past x7 from [sp] up, with the return address in x30, so use's eleventh argument at [sp+0x10] is a parameter (inputparamgap, own stack arguments at offset 0). It printed long use(long a0) with long v1; // stack + 0x10 that nothing writes."
+}

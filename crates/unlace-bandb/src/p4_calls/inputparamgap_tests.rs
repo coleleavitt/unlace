@@ -188,6 +188,30 @@ fn a_stack_trial_behind_a_register_gap_is_not_protected() {
     assert_eq!(used_groups(&active, &model), vec![0]);
 }
 
+/// AArch64 passes nothing below its stack arguments (the return address is in
+/// x30), so they start at `[sp]`: a slot the body reads there before writing it
+/// is a parameter, and the registers before it fill in. A model whose stack
+/// arguments start elsewhere (Win64's home area) keeps upstream's veto.
+#[test]
+fn a_stack_trial_where_the_stack_arguments_start_is_protected() {
+    for (base, want) in [
+        (Some(0), vec![0, 1, 2, 3, 4, 5, 6]),
+        (Some(8), vec![0]),
+        (None, vec![0]),
+    ] {
+        let (model, reg, stk, mgr) = sysv_like_model();
+        let mut active = ParamActive::new(false);
+        active.register_trial(&addr(&reg, 0x10), 4); // group 0, live-in
+        active.get_trial_mut(0).mark_active();
+        active.register_trial(&addr(&stk, 0), 4); // the first stack word
+        active.get_trial_mut(1).mark_active();
+        active.set_own_input_gap(true);
+        active.set_own_stack_args(base);
+        model.fillin_map(&mut active, &mgr).expect("fillin_map");
+        assert_eq!(used_groups(&active, &model), want, "base={base:?}");
+    }
+}
+
 /// An INACTIVE trial is never protected: the option only stops a run from
 /// cancelling evidence, it never manufactures any.
 #[test]

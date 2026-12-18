@@ -62,7 +62,8 @@ no row checks its output, so treat its results as unverified. [`specs/Ghidra/Pro
 ## Languages
 
 - **Input (source language of the binary).** C and C++ are the supported case. Go, Rust and Swift get
-  individual analyzers (Go pclntab, Swift demangling, the `sourcelang` analyzer), but a per-run source-language
+  individual analyzers (Go pclntab, Swift demangling and reflection metadata: type layouts, enum case
+  names, `unlace swift` for types, fields, cases and CodingKeys; the `sourcelang` analyzer), but a per-run source-language
   plane is a [PROPOSAL] only (`docs/multilang.md`). Do not treat a Rust or Swift result as source-level
   semantics unless an analysis recovered them.
 - **Output (`--option outlang`).** `c` is the default. `rust` and `go` are selectable. The printer also

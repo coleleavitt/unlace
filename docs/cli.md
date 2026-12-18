@@ -4841,6 +4841,61 @@ document hashes the whole file and records the slice's own hash as
 An unreadable or unparseable binary is exit `1` with the reason on stderr; a
 malformed command line (an unknown `--format`) is exit `2` with the usage block.
 
+## `unlace swift` — the Swift types an image declares
+
+```sh
+unlace swift <binary> [--json] [--type REGEX] [--codable] [--summary] [--slice ARCH]
+```
+
+Lists every struct, class and enum the image's Swift reflection metadata describes
+(`__swift5_types`, `__swift5_types2`, `__swift5_fieldmd`, `__swift5_proto` on a Mach-O; the
+`swift5_*` sections on an ELF), read from the image alone: no decompile, no option, about a
+second on a 160 MB app. For each type:
+
+- its dotted name (`SessionServiceInterface.SessionElementType`; a Clang-imported type by its ABI
+  name, `__C.UIActivityType`, with its Swift name beside it when they differ; a type declared in
+  an extension under the extended type, `__C.NSBundle.Assets`), its kind, its descriptor address,
+  whether it is generic, and a class's superclass;
+- a struct's or class's stored properties in declaration order: `let`/`var`, name, demangled
+  type (`Swift.String?`, `[Swift.String : Any]`, `__C.NSNumber?`), and the byte offset when the
+  type's metadata is laid out statically (a generic or runtime-initialized type has none);
+- an enum's cases in tag order, the value the runtime gives each (payload cases first), with the
+  payload type of a payload case (`case win(score: Swift.Int)  // 0`) and `indirect` marked;
+- the protocols the image says it conforms to;
+- for a type with a nested `CodingKeys` enum, its JSON keys (the case names). When `CodingKeys`
+  has a raw type (`enum CodingKeys: String, CodingKey`) the line says a case may rename its key:
+  `case alpha = "a_l_p_h_a"` is only in the code of its `rawValue` getter.
+
+```text
+struct reflfix.SessionEndRequest : Swift.Decodable, Swift.Encodable  // descriptor 0x1000089c0
+    var clientActivityUuid: Swift.String  // +0x0
+    var chessMatchEndState: Swift.String?  // +0x10
+    var xpGained: Swift.Int  // +0x20
+    var elements: [Swift.String]  // +0x28
+    coding keys: clientActivityUuid, chessMatchEndState, xpGained, elements
+enum reflfix.Outcome  // descriptor 0x100008988
+    case win(score: Swift.Int)  // 0
+    case loss(reason: Swift.String)  // 1
+    case draw  // 2
+    case abandoned  // 3
+```
+
+The last line counts what is listed: `N types (S structs, C classes, E enums), F stored
+properties, K enum cases, J with CodingKeys (K keys), P conformances`. `--type REGEX` keeps the
+types whose dotted name matches, `--codable` those with CodingKeys, `--summary` prints the count
+line alone. `--json` is
+`{binary, counts:{types, structs, classes, enums, fields, cases, coding_keys, keys, conformances},
+types:[{name, kind, descriptor, generic, swift_name?, superclass?, metadata?,
+fields?:[{name, type, var, offset?}], cases?:[{tag, name, payload?, indirect?}], protocols?,
+coding_keys?:{enum, keys, raw_values}}], foreign_conformances:[{type, protocol}]}`
+(`foreign_conformances` lists the conformances of imported and Objective-C types; `--summary`
+leaves out both arrays' rows). An image without Swift metadata lists nothing.
+
+The same metadata reaches decompiled code under `swiftmetadata`/`swifttypes`: a payload-less
+enum is a C enum of its cases, so a `switch` over one, or a comparison with one, prints case
+names (`switch(self) { case meaningGuess:`), and a struct's or class's `self` points at its
+layout, so a property read prints `self->name`.
+
 ## `unlace identify-packer` — ranked packer classification with evidence
 
 ```sh

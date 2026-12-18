@@ -130,6 +130,9 @@ mod switchextent_cli;
 #[path = "sbom_cli.rs"]
 mod sbom_cli;
 
+#[path = "swift_reflect_cli.rs"]
+mod swift_reflect_cli;
+
 #[path = "objc_varargs_cli.rs"]
 mod objc_varargs_cli;
 

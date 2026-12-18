@@ -854,10 +854,12 @@ impl<'a> Machine<'a> {
 
     fn note_sym(st: &mut State, space: u8, off: u64, size: u32, v: &Val) {
         if !st.syms.is_empty() {
-            // An address near the top of memory: the extents end at u64::MAX.
-            let end = off.saturating_add(u64::from(size));
+            // Overlap modulo 2^64: a write wraps past the top of memory as the
+            // bytes it stores do, so a symbol at u64::MAX - 1 overlaps a write at 0.
             st.syms.retain(|&(s, o), &mut (_, sz)| {
-                s != space || o >= end || o.saturating_add(u64::from(sz)) <= off
+                s != space
+                    || (o.wrapping_sub(off) >= u64::from(size)
+                        && off.wrapping_sub(o) >= u64::from(sz))
             });
         }
         if v.known == 0 && v.sym != 0 {
@@ -1232,7 +1234,7 @@ impl<'a> Machine<'a> {
                 let src = self.arg(st, 1);
                 if let (Some(d), Some(s)) = (dst.get(), src.get()) {
                     let at = if model == Model::Strcat {
-                        c_string_in(self, st, d, MAX_BLOCK as usize).map(|b| d + b.len() as u64)
+                        c_string_in(self, st, d, MAX_BLOCK as usize).map(|b| append_at(d, b.len()))
                     } else {
                         Some(d)
                     };
@@ -1443,6 +1445,12 @@ impl<'a> Machine<'a> {
             Err(_) => Val::unknown(osize, taint, 0),
         }
     }
+}
+
+/// Where `strcat` appends to the `len`-byte string at `d`: past its end, wrapping
+/// past the top of memory as the string's bytes do.
+fn append_at(d: u64, len: usize) -> u64 {
+    d.wrapping_add(len as u64)
 }
 
 /// Does `insn` neither branch, call nor return (an intra-instruction p-code

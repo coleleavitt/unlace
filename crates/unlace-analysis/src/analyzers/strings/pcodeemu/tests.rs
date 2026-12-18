@@ -48,6 +48,27 @@ fn a_symbol_noted_at_the_top_of_memory_does_not_overflow() {
     Machine::note_sym(&mut st, 1, u64::MAX - 3, 8, &v);
     Machine::note_sym(&mut st, 1, u64::MAX - 1, 8, &v);
     assert_eq!(st.syms.len(), 1);
+    // The eight bytes at u64::MAX - 1 wrap to 0..6: an unknown byte written at
+    // either end invalidates the symbol.
+    let plain = Val::unknown(1, false, 0);
+    for at in [u64::MAX, 0, 5] {
+        Machine::note_sym(&mut st, 1, u64::MAX - 1, 8, &v);
+        Machine::note_sym(&mut st, 1, at, 1, &plain);
+        assert!(st.syms.is_empty(), "a write at {at:#x}");
+    }
+    // A write past the wrapped end, or in another space, leaves it.
+    Machine::note_sym(&mut st, 1, u64::MAX - 1, 8, &v);
+    Machine::note_sym(&mut st, 1, 6, 1, &plain);
+    Machine::note_sym(&mut st, 2, 0, 1, &plain);
+    assert_eq!(st.syms.len(), 1);
+}
+
+/// `strcat` onto a string that wraps past the top of memory appends at the
+/// wrapped address.
+#[test]
+fn strcat_appends_past_the_top_of_memory() {
+    assert_eq!(append_at(0x1000, 3), 0x1003);
+    assert_eq!(append_at(u64::MAX - 1, 2), 0);
 }
 
 /// Maps every address, each byte holding its address's low byte.

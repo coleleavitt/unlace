@@ -593,15 +593,24 @@ fn render_types(db: &mut Database) {
             declaration,
         })
         .collect();
+    let processor = db.info.processor.clone();
+    let registers = |reg: u32, size: u64| unlace_idb::register_name(&processor, reg, size);
     for f in &mut db.functions {
         if let Some(info) = &f.type_info {
-            f.prototype = til::declare_type_string(
+            match til::declare_ida(
                 &til,
                 &info.type_bytes,
                 &info.fields,
                 &c_identifier(&f.name),
                 ptr_size,
-            );
+                Some(&registers),
+            ) {
+                Ok(declared) => {
+                    f.prototype = Some(declared.text);
+                    f.prototype_types = declared.external.into_iter().collect();
+                }
+                Err(e) => f.prototype_error = Some(e),
+            }
         }
     }
 }
@@ -654,17 +663,144 @@ fn bump(counts: &mut BTreeMap<&'static str, usize>, what: &'static str) {
     *counts.entry(what).or_insert(0) += 1;
 }
 
-/// Turn a database into directives: its local types, functions (entries, extents,
-/// names), prototypes and, when selected, comments.
+/// The standard C library types the database's declarations name but do not
+/// define (`size_t`, `FILE`), declared from unlace's built-in type library for the
+/// platform, each once and after the types it names.
+struct Standard {
+    library: Option<unlace_console::typelib::Library<'static>>,
+    declared: BTreeSet<String>,
+    missing: BTreeSet<String>,
+    lines: Vec<String>,
+    seen: BTreeSet<String>,
+}
+
+impl Standard {
+    fn new(info: &unlace_idb::Info) -> Self {
+        let target = match (info.file_format.as_str(), info.bitness) {
+            ("Pe", 64) => "windows x86_64",
+            ("Pe", _) => "windows x86",
+            _ => "linux x86_64",
+        };
+        Standard {
+            library: unlace_console::typelib::Library::builtin(target),
+            declared: BTreeSet::new(),
+            missing: BTreeSet::new(),
+            lines: Vec::new(),
+            seen: BTreeSet::new(),
+        }
+    }
+
+    /// Declare every name in `names`; `Err` with the first one the library does not have.
+    fn require<'n>(&mut self, names: impl IntoIterator<Item = &'n String>) -> Result<(), String> {
+        let mut first_missing = None;
+        for name in names {
+            if !self.declared.contains(name) && !self.missing.contains(name) {
+                let found = self
+                    .library
+                    .as_ref()
+                    .map(|lib| lib.declarations([name.as_str()]))
+                    .filter(|(_, missing)| missing.is_empty());
+                match found {
+                    Some((lines, _)) => {
+                        for line in lines {
+                            if self.seen.insert(line.clone()) {
+                                self.lines.push(line);
+                            }
+                        }
+                        self.declared.insert(name.clone());
+                    }
+                    None => {
+                        self.missing.insert(name.clone());
+                    }
+                }
+            }
+            if first_missing.is_none() && self.missing.contains(name) {
+                first_missing = Some(name.clone());
+            }
+        }
+        match first_missing {
+            Some(name) => Err(format!(
+                "names {name}, which neither the database nor unlace's type library defines"
+            )),
+            None => Ok(()),
+        }
+    }
+}
+
+/// `-0x18`, `0x8`.
+fn signed_hex(value: i64) -> String {
+    if value < 0 {
+        format!("-{:#x}", value.unsigned_abs())
+    } else {
+        format!("{value:#x}")
+    }
+}
+
+/// The function whose chunks hold `address`.
+fn owner_of(db: &Database) -> impl Fn(u64) -> Option<u64> + '_ {
+    let mut chunks: Vec<(u64, u64, u64)> = Vec::new();
+    for f in &db.functions {
+        chunks.push((f.start, f.end, f.start));
+        chunks.extend(f.tails.iter().map(|&(s, e)| (s, e, f.start)));
+    }
+    chunks.sort_unstable();
+    move |address| {
+        let i = chunks.partition_point(|c| c.0 <= address);
+        let (_, end, owner) = *chunks.get(i.checked_sub(1)?)?;
+        (address < end).then_some(owner)
+    }
+}
+
+/// A form `format` takes for IDA's operand representation.
+fn format_word(form: &str) -> Option<&'static str> {
+    Some(match form {
+        "hex" => "hex",
+        "dec" => "dec",
+        "oct" => "oct",
+        "bin" => "bin",
+        "char" => "char",
+        _ => return None,
+    })
+}
+
+/// The declaration of a data item IDA gave no type, from its own kind and size
+/// (`unsigned int`, `unsigned char[16]`).
+fn sized_declaration(item: &unlace_idb::DataItem, name: &str) -> Option<String> {
+    let (ty, width) = match item.kind {
+        "Byte" | "Oword" | "Yword" | "Zword" => ("unsigned char", 1),
+        "Word" => ("unsigned short", 2),
+        "Dword" => ("unsigned int", 4),
+        "Qword" => ("unsigned long long", 8),
+        "Float" => ("float", 4),
+        "Double" => ("double", 8),
+        _ => return None,
+    };
+    let n = item.size / width;
+    match n {
+        0 => None,
+        _ if item.size % width != 0 => None,
+        1 => Some(format!("{ty} {name}")),
+        n => Some(format!("{ty} {name}[{n}]")),
+    }
+}
+
+/// Turn a database into directives: its local types and the standard types its
+/// declarations name, functions (entries, extents, names), prototypes, named and
+/// typed data, typed stack-frame members, Hex-Rays call prototypes and number
+/// formats, IDA's operand formats and, when selected, comments.
 pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
     let mut k = Knowledge::default();
+    let mut standard = Standard::new(&db.info);
+    let (til, _) = local_til(db.til.as_deref(), &db.info);
+    let ptr_size = data_pointer_size(&db.info);
+    let mut types = Vec::new();
     if selection.types {
         for ty in &db.types {
             let decl = ty.declaration.trim().trim_end_matches(';').trim();
             if decl.is_empty() {
                 continue;
             }
-            k.directives.push(format!("typedef {decl};"));
+            types.push(format!("typedef {decl};"));
             bump(&mut k.counts, "types");
         }
     }
@@ -685,24 +821,214 @@ pub(crate) fn knowledge(db: &Database, selection: Selection) -> Knowledge {
     for f in &db.functions {
         match (&f.prototype, &f.type_info) {
             (Some(decl), _) => {
+                if let Err(why) = standard.require(&f.prototype_types) {
+                    k.skipped.push((format!("prototype {:#x}", f.start), why));
+                    continue;
+                }
                 let decl = decl.trim().trim_end_matches(';').trim();
-                k.directives.push(format!("prototype {:#x} {decl}", f.start));
+                k.directives
+                    .push(format!("prototype {:#x} {decl}", f.start));
                 bump(&mut k.counts, "prototypes");
             }
             (None, Some(_)) => k.skipped.push((
                 format!("prototype {:#x}", f.start),
-                "a type C cannot spell here (register-located arguments, a type the database does not define)".to_string(),
+                f.prototype_error
+                    .clone()
+                    .unwrap_or_else(|| "a type C cannot spell here".to_string()),
             )),
             (None, None) => {}
         }
     }
+    data(db, &til, ptr_size, &mut standard, &mut k);
+    frames(db, &til, ptr_size, &mut standard, &mut k);
+    formats(db, &til, ptr_size, &mut standard, &mut k);
     if selection.comments {
         for (address, text) in comments(db) {
             k.directives.push(format!("comment {address:#x} {text}"));
             bump(&mut k.counts, "comments");
         }
     }
+    if !standard.lines.is_empty() {
+        k.counts.insert("standard_types", standard.lines.len());
+    }
+    let mut directives: Vec<String> = types;
+    directives.extend(standard.lines.iter().map(|l| format!("typedef {l}")));
+    directives.append(&mut k.directives);
+    k.directives = directives;
     k
+}
+
+/// `data <addr> <decl>` for each data item with a name that is not a dummy or a type,
+/// but a string literal (unlace prints the literal) and an item of IDA's synthesized
+/// extern segment.
+fn data(db: &Database, til: &til::Til, ptr_size: u8, standard: &mut Standard, k: &mut Knowledge) {
+    let xtrn = |a: u64| {
+        db.segments
+            .iter()
+            .any(|s| s.kind == "xtrn" && s.start <= a && a < s.end)
+    };
+    for item in &db.data {
+        if item.kind == "Strlit" || xtrn(item.address) {
+            continue;
+        }
+        let name = item
+            .name
+            .as_deref()
+            .map(c_identifier)
+            .unwrap_or_else(|| format!("unk_{:X}", item.address));
+        let what = || format!("data {:#x}", item.address);
+        let declared = match &item.type_info {
+            Some(t) if t.type_bytes.first().is_some_and(|b| b & 0x0f == 0x0c) => {
+                k.skipped
+                    .push((what(), "a function type on a data item".to_string()));
+                continue;
+            }
+            Some(t) => match til::declare_ida(til, &t.type_bytes, &t.fields, &name, ptr_size, None)
+            {
+                Ok(d) => d,
+                Err(e) => {
+                    k.skipped.push((what(), e));
+                    continue;
+                }
+            },
+            None => match sized_declaration(item, &name) {
+                Some(text) => til::Declared {
+                    text,
+                    external: BTreeSet::new(),
+                },
+                None => continue,
+            },
+        };
+        if let Err(why) = standard.require(&declared.external) {
+            k.skipped.push((what(), why));
+            continue;
+        }
+        k.directives
+            .push(format!("data {:#x} {}", item.address, declared.text));
+        bump(&mut k.counts, "data");
+    }
+}
+
+/// `stack <func>::<offset> <decl>` for each typed member of an IDA 9 frame below the
+/// stack pointer at entry: the locals, not the return address, saved registers or
+/// arguments, which the prototype states. A member IDA only knows the width of
+/// (`_QWORD var_178`) says nothing unlace does not find itself and is left out.
+fn frames(db: &Database, til: &til::Til, ptr_size: u8, standard: &mut Standard, k: &mut Knowledge) {
+    for f in &db.functions {
+        let Some(t) = &f.frame.type_info else {
+            continue;
+        };
+        let members = match til::frame_members(til, &t.type_bytes, &t.fields, ptr_size) {
+            Ok(members) => members,
+            Err(e) => {
+                k.skipped.push((format!("frame {:#x}", f.start), e));
+                continue;
+            }
+        };
+        for m in members {
+            let offset = f.frame.entry_offset(m.offset);
+            let Some(declared) = m.declaration.filter(|_| offset < 0) else {
+                continue;
+            };
+            if let Err(why) = standard.require(&declared.external) {
+                k.skipped
+                    .push((format!("stack {:#x}::{}", f.start, signed_hex(offset)), why));
+                continue;
+            }
+            k.directives.push(format!(
+                "stack {:#x}::{} {}",
+                f.start,
+                signed_hex(offset),
+                declared.text
+            ));
+            bump(&mut k.counts, "stack");
+        }
+        for r in &f.regvars {
+            k.skipped.push((
+                format!(
+                    "register variable {} ({}) in {:#x}",
+                    r.name, r.register, f.start
+                ),
+                "no directive renames a register over an address range".to_string(),
+            ));
+        }
+    }
+}
+
+/// Hex-Rays' call prototypes as `callproto`, its number formats and IDA's operand
+/// representations as `format` (Hex-Rays' first, which its output follows), and a
+/// skip for each Hex-Rays variable, which no directive can target by storage.
+fn formats(
+    db: &Database,
+    til: &til::Til,
+    ptr_size: u8,
+    standard: &mut Standard,
+    k: &mut Knowledge,
+) {
+    let processor = db.info.processor.as_str();
+    let registers = |reg: u32, size: u64| unlace_idb::register_name(processor, reg, size);
+    let mut formatted = BTreeSet::new();
+    for f in &db.functions {
+        for call in &f.hexrays.calls {
+            let what = || format!("callproto {:#x}::{:#x}", f.start, call.address);
+            let name = Some(call.name.as_str())
+                .filter(|n| !n.is_empty())
+                .map_or_else(|| "f".to_string(), c_identifier);
+            let t = &call.type_info;
+            match til::declare_ida(
+                til,
+                &t.type_bytes,
+                &t.fields,
+                &name,
+                ptr_size,
+                Some(&registers),
+            ) {
+                Ok(d) => match standard.require(&d.external) {
+                    Ok(()) => {
+                        k.directives.push(format!("{} {}", what(), d.text));
+                        bump(&mut k.counts, "callprotos");
+                    }
+                    Err(why) => k.skipped.push((what(), why)),
+                },
+                Err(e) => k.skipped.push((what(), e)),
+            }
+        }
+        for n in &f.hexrays.numbers {
+            let what = format!("format {:#x}::{:#x}", f.start, n.address);
+            match format_word(n.form) {
+                Some(form) if formatted.insert(n.address) => {
+                    k.directives.push(format!("{what} {form}"));
+                    bump(&mut k.counts, "formats");
+                }
+                Some(_) => {}
+                None => k.skipped.push((
+                    what,
+                    format!("a {} number format, which format does not take", n.form),
+                )),
+            }
+        }
+        for v in &f.hexrays.variables {
+            k.skipped.push((
+                format!("Hex-Rays variable {} in {:#x}", v.name, f.start),
+                "no directive targets a variable by its storage and definition address".to_string(),
+            ));
+        }
+    }
+    let owner = owner_of(db);
+    for o in &db.operand_forms {
+        // IDA marks ordinary immediates hex itself; the other forms are chosen.
+        let Some(form) = format_word(o.form).filter(|f| *f != "hex") else {
+            continue;
+        };
+        let Some(func) = owner(o.address) else {
+            continue;
+        };
+        if formatted.insert(o.address) {
+            k.directives
+                .push(format!("format {func:#x}::{:#x} {form}", o.address));
+            bump(&mut k.counts, "formats");
+        }
+    }
 }
 
 /// A name the `function START=NAME` form carries whole.
@@ -746,6 +1072,12 @@ fn comments(db: &Database) -> Vec<(u64, String)> {
     for f in &db.functions {
         for text in [&f.comment, &f.repeatable_comment].into_iter().flatten() {
             by_address.entry(f.start).or_default().push(text.clone());
+        }
+        for c in &f.hexrays.comments {
+            by_address
+                .entry(c.address)
+                .or_default()
+                .push(c.text.clone());
         }
     }
     for c in &db.comments {

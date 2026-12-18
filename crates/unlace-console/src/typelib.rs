@@ -243,6 +243,109 @@ impl<'a> Library<'a> {
     pub fn counts(&self) -> (usize, usize) {
         (self.functions.len(), self.types.len())
     }
+
+    /// The built-in library for `target` (`linux x86_64`, `windows x86`, `windows x86_64`).
+    pub fn builtin(target: &str) -> Option<Library<'static>> {
+        let (_, text) = BUILTIN.iter().find(|(t, _)| *t == target)?;
+        Library::parse(text).ok()
+    }
+
+    /// C declarations of the types `names` name (`size_t`, `struct sockaddr`), each after
+    /// the library types it names: a typedef as itself, a record as a forward declaration
+    /// of its tag (a record of unknown members, which a pointer to it still names) and,
+    /// asked for by its bare name, a typedef of that tag. Second, the names the library
+    /// does not declare.
+    pub fn declarations<'n>(
+        &self,
+        names: impl IntoIterator<Item = &'n str>,
+    ) -> (Vec<String>, Vec<&'n str>) {
+        let mut out = Vec::new();
+        let mut done = BTreeSet::new();
+        let mut missing = Vec::new();
+        for name in names {
+            let (tag, bare) = match name.split_once(' ') {
+                Some(("struct" | "union", tag)) => (tag, false),
+                _ => (name, true),
+            };
+            if !self.declare(tag, bare, &mut out, &mut done, 0) {
+                missing.push(name);
+            }
+        }
+        (out, missing)
+    }
+
+    /// A record only a typedef names, by its tag (`_IO_FILE` of `typedef struct
+    /// _IO_FILE FILE`): declared as a record of unknown members under that tag.
+    fn declare_tag(
+        &self,
+        name: &str,
+        bare: bool,
+        out: &mut Vec<String>,
+        done: &mut BTreeSet<(String, bool)>,
+    ) -> bool {
+        let tagged = |keyword: &str| {
+            self.types.values().any(|(_, decl)| {
+                matches!(decl, Decl::Typedef(text) if text.strip_prefix(keyword) == Some(name))
+            })
+        };
+        let Some(keyword) = ["struct", "union"]
+            .into_iter()
+            .find(|k| tagged(&format!("{k} ")))
+        else {
+            return false;
+        };
+        if done.insert((name.to_string(), false)) {
+            out.push(format!("{keyword} {name};"));
+        }
+        if bare && done.insert((name.to_string(), true)) {
+            out.push(format!("typedef {keyword} {name} {name};"));
+        }
+        true
+    }
+
+    fn declare(
+        &self,
+        name: &str,
+        bare: bool,
+        out: &mut Vec<String>,
+        done: &mut BTreeSet<(String, bool)>,
+        depth: usize,
+    ) -> bool {
+        if done.contains(&(name.to_string(), bare)) {
+            return true;
+        }
+        let Some((_, decl)) = self.types.get(name).filter(|_| depth < 16) else {
+            return self.declare_tag(name, bare, out, done);
+        };
+        done.insert((name.to_string(), bare));
+        match decl {
+            Decl::Typedef(text) => {
+                for word in words(text) {
+                    if word != name && self.types.contains_key(word) {
+                        self.declare(word, true, out, done, depth + 1);
+                    }
+                }
+                let declarator = if let Some(i) = text.find("(*)") {
+                    format!("{}(*{name}){}", &text[..i], &text[i + 3..])
+                } else if let Some(i) = text.find('[') {
+                    format!("{} {name}{}", &text[..i], &text[i..])
+                } else {
+                    format!("{text} {name}")
+                };
+                out.push(format!("typedef {declarator};"));
+            }
+            Decl::Record { union, .. } => {
+                let keyword = if *union { "union" } else { "struct" };
+                if done.insert((name.to_string(), false)) || !bare {
+                    out.push(format!("{keyword} {name};"));
+                }
+                if bare {
+                    out.push(format!("typedef {keyword} {name} {name};"));
+                }
+            }
+        }
+        true
+    }
 }
 
 /// Reads entries of one library into one type factory.

@@ -341,6 +341,30 @@ pub struct Func {
     pub cc: u8,
     pub ret: Type,
     pub args: Vec<(Option<String>, Type)>,
+    /// Where a `__usercall`/`__userpurge` function returns its value; `None` otherwise.
+    pub retloc: Option<ArgLoc>,
+    /// Where such a function takes each argument, parallel to `args`; empty otherwise.
+    pub locs: Vec<ArgLoc>,
+}
+
+/// Where IDA places one value of a function whose convention states every location
+/// (`argloc_t`). Registers are the processor module's register numbers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArgLoc {
+    /// None stated: the convention places it.
+    None,
+    /// This many bytes past the return address (`^off`).
+    Stack(i64),
+    /// A register, from a byte offset inside it.
+    Reg { reg: u32, off: u32 },
+    /// Two registers, the low half in `lo`.
+    Pair { lo: u32, hi: u32 },
+    /// Pieces of the value: `(where, byte offset in the value, size)`.
+    Scattered(Vec<(ArgLoc, u32, u32)>),
+    /// Memory a register points at.
+    RegRel { reg: u32, off: i64 },
+    /// A fixed address.
+    Static(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -348,6 +372,10 @@ pub struct Member {
     pub name: Option<String>,
     pub ty: Type,
     pub align: Option<u64>,
+    /// The member's stated offset in bits, in a record laid out at stated offsets.
+    pub offset: Option<u64>,
+    /// The member is a stack frame's return address or saved registers.
+    pub frame_special: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -534,11 +562,14 @@ impl TypeReader<'_, '_> {
     fn function(&mut self, c: &mut Cur, _btmt: u8, depth: usize) -> Res<Kind> {
         let cc = read_cc(c)?;
         let ret = self.read(c, depth + 1)?;
-        let special = matches!(cc, 0xd..=0xf);
-        if special {
-            return err("explicit argument locations");
-        }
+        let special = is_special(cc);
+        let retloc = match special {
+            true if ret.kind != Kind::Void => Some(read_argloc(c, 0)?),
+            true => Some(ArgLoc::None),
+            false => None,
+        };
         let mut args = Vec::new();
+        let mut locs = Vec::new();
         if cc != CC_VOIDARG {
             let n = c.dt()?;
             if n > MAX_ARGS {
@@ -551,10 +582,19 @@ impl TypeReader<'_, '_> {
                     c.de()?;
                 }
                 let ty = self.read(c, depth + 1)?;
+                if special {
+                    locs.push(read_argloc(c, 0)?);
+                }
                 args.push((name, ty));
             }
         }
-        Ok(Kind::Func(Box::new(Func { cc, ret, args })))
+        Ok(Kind::Func(Box::new(Func {
+            cc,
+            ret,
+            args,
+            retloc,
+            locs,
+        })))
     }
 
     fn typeref(c: &mut Cur) -> Res<Ref> {
@@ -605,7 +645,11 @@ impl TypeReader<'_, '_> {
         if tattr & TAFLD_METHOD != 0 {
             return err("C++ method members");
         }
+        const TAFLD_FRAME_R: u16 = 0x1000;
+        const TAFLD_FRAME_S: u16 = 0x2000;
         let mut members = Vec::new();
+        // A stated offset is in bits, from the previous member's.
+        let mut at = 0u64;
         for _ in 0..count {
             let name = self.field();
             let ty = self.read(c, depth + 1)?;
@@ -615,13 +659,18 @@ impl TypeReader<'_, '_> {
             }
             let a = mattr & 7;
             let member_method = mattr & TAFLD_METHOD != 0;
-            if fixed && !member_method {
-                c.ext_att()?;
-            }
+            let offset = if fixed && !member_method {
+                at = at.wrapping_add(c.ext_att()?);
+                Some(at)
+            } else {
+                None
+            };
             members.push(Member {
                 name,
                 ty,
                 align: (a != 0).then(|| 1u64 << (a - 1)),
+                offset,
+                frame_special: mattr & (TAFLD_FRAME_R | TAFLD_FRAME_S) != 0,
             });
         }
         if fixed {
@@ -708,6 +757,83 @@ fn typeref_from(buf: &[u8]) -> Res<Ref> {
         name: (!buf.is_empty()).then(|| String::from_utf8_lossy(buf).into_owned()),
         ordinal: None,
         kind: None,
+    })
+}
+
+/// `__usercall` (with or without an ellipsis) and `__userpurge`: every location is stated.
+fn is_special(cc: u8) -> bool {
+    matches!(cc, 0xd..=0xf)
+}
+
+/// One serialized `argloc_t`: a byte below 0x80 is register `byte - 1`, 0x80 alone
+/// none, a byte above it the low register of a pair whose high one follows, and 0xFF a
+/// typed form (stack offset, register with offset, scattered pieces, register-relative,
+/// fixed address) whose 0x20 bit widens its offsets to 64 bits.
+fn read_argloc(c: &mut Cur, depth: usize) -> Res<ArgLoc> {
+    if depth > 4 {
+        return err("argument location nested too deeply");
+    }
+    let t = c.u8()?;
+    if t != 0xff {
+        return Ok(match t {
+            0 => ArgLoc::Stack(0),
+            0x80 => ArgLoc::None,
+            0x81.. => match c.u8()? {
+                0 => ArgLoc::None,
+                hi => ArgLoc::Pair {
+                    lo: u32::from(t & 0x7f) - 1,
+                    hi: u32::from(hi) - 1,
+                },
+            },
+            _ => ArgLoc::Reg {
+                reg: u32::from(t) - 1,
+                off: 0,
+            },
+        });
+    }
+    let typ = c.dt()?;
+    let wide = typ & 0x20 != 0;
+    let typ = typ & !0x20;
+    let wide_value = |c: &mut Cur| -> Res<u64> {
+        let lo = u64::from(c.de()?);
+        let hi = if wide { u64::from(c.de()?) } else { 0 };
+        Ok(lo | (hi << 32))
+    };
+    let signed = |v: u64| {
+        if wide {
+            v as i64
+        } else {
+            i64::from(v as u32 as i32)
+        }
+    };
+    Ok(match typ {
+        0 => ArgLoc::Stack(signed(wide_value(c)?)),
+        2 => ArgLoc::Reg {
+            reg: u32::from(c.dt()?),
+            off: u32::from(c.dt()?),
+        },
+        3 => ArgLoc::Pair {
+            lo: u32::from(c.dt()?),
+            hi: u32::from(c.dt()?),
+        },
+        4 => ArgLoc::RegRel {
+            reg: u32::from(c.dt()?),
+            off: signed(wide_value(c)?),
+        },
+        5 => ArgLoc::Static(wide_value(c)?),
+        t if t & 0xc0 != 0 => {
+            let short = t & 0x40 != 0 && t < 0x80;
+            let n = if short { t & 0x3f } else { t & 0x7f };
+            let mut parts = Vec::new();
+            for _ in 0..n {
+                let piece = read_argloc(c, depth + 1)?;
+                let off = u32::from(c.dt()?);
+                let size = if short { u32::from(c.dt()?) } else { c.de()? };
+                parts.push((piece, off, size));
+            }
+            ArgLoc::Scattered(parts)
+        }
+        other => return Err(format!("unknown argument location type {other:#x}")),
     })
 }
 
@@ -943,6 +1069,10 @@ enum Named {
     Typedef,
 }
 
+/// The name of register `reg` (a processor module's register number) when it holds
+/// `size` bytes, as IDA's declaration dialect spells it (`eax`, `rdi`, `x0`).
+pub type RegisterName<'a> = &'a dyn Fn(u32, u64) -> Option<String>;
+
 /// Renders a parsed library as type-library text.
 struct Renderer<'t> {
     til: &'t Til,
@@ -954,6 +1084,11 @@ struct Renderer<'t> {
     /// Anonymous member records synthesized while rendering, as library lines.
     extra: Vec<String>,
     extra_names: BTreeSet<String>,
+    /// Spell a reference to a type the library does not define by its name, and
+    /// collect it here (`size_t`, `struct sockaddr`), instead of failing.
+    external: Option<BTreeSet<String>>,
+    /// Names registers, so a `__usercall` function can be spelled with its locations.
+    registers: Option<RegisterName<'t>>,
 }
 
 fn align_up(v: u64, a: u64) -> u64 {
@@ -980,7 +1115,67 @@ impl<'t> Renderer<'t> {
             visiting: BTreeSet::new(),
             extra: Vec::new(),
             extra_names: BTreeSet::new(),
+            external: None,
+            registers: None,
         }
+    }
+
+    /// `@<location>` of a value of type `ty` at `loc` (empty when none is stated),
+    /// or `None` when it cannot be spelled.
+    fn location(&mut self, loc: &ArgLoc, ty: &Type) -> Option<String> {
+        if *loc == ArgLoc::None {
+            return Some(String::new());
+        }
+        let size = self.layout(ty, 0).map_or(self.ptr_size, |(s, _)| s);
+        Some(format!("@<{}>", self.place(loc, size, false)?))
+    }
+
+    fn place(&self, loc: &ArgLoc, size: u64, piece: bool) -> Option<String> {
+        let reg = |r: u32, n: u64| self.registers.and_then(|names| names(r, n));
+        match loc {
+            ArgLoc::None => None,
+            ArgLoc::Stack(off) if piece => Some(format!("^{off}.{size}")),
+            ArgLoc::Stack(off) => Some(format!("^{off}")),
+            ArgLoc::Reg { reg: r, off: 0 } => reg(*r, size),
+            ArgLoc::Reg { reg: r, off } => {
+                let whole = (u64::from(*off) + size).next_power_of_two();
+                Some(format!("{}^{off}.{size}", reg(*r, whole)?))
+            }
+            ArgLoc::Pair { lo, hi } => {
+                let half = size / 2;
+                Some(format!("{}:{}", reg(*hi, half)?, reg(*lo, half)?))
+            }
+            ArgLoc::Scattered(parts) if !piece && !parts.is_empty() => {
+                let mut out = Vec::with_capacity(parts.len());
+                for (part, off, n) in parts {
+                    out.push(format!("{off}:{}", self.place(part, u64::from(*n), true)?));
+                }
+                Some(out.join(", "))
+            }
+            ArgLoc::Scattered(_) | ArgLoc::RegRel { .. } | ArgLoc::Static(_) => None,
+        }
+    }
+
+    /// The declarator of function `f` named `name`: its convention keyword, the
+    /// return location of a `__usercall` and the parameters.
+    fn function_declarator(&mut self, f: &Func, name: &str) -> Option<String> {
+        let keyword = match f.cc {
+            0xe => Some("__userpurge"),
+            0xd | 0xf => Some("__usercall"),
+            cc => cc_keyword(cc, self.ptr_size),
+        };
+        let at = match &f.retloc {
+            Some(loc) => {
+                self.registers?;
+                self.location(loc, &f.ret)?
+            }
+            None => String::new(),
+        };
+        let params = self.params(f, name, 0)?;
+        Some(match keyword {
+            Some(kw) => format!("{kw} {name}{at}({params})"),
+            None => format!("{name}{at}({params})"),
+        })
     }
 
     fn resolve(&self, r: &Ref) -> Option<usize> {
@@ -1032,6 +1227,11 @@ impl<'t> Renderer<'t> {
             Kind::Bool(1) => "_Bool".into(),
             Kind::Bool(n) => Self::int_name(u64::from(*n), Some(false))?.into(),
             Kind::Char => "char".into(),
+            Kind::Int(16, sign) if self.external.is_some() => match sign {
+                Some(false) => "unsigned __int128",
+                _ => "__int128",
+            }
+            .into(),
             Kind::Int(n, sign) => {
                 let bytes = if *n == 0 { size_int } else { *n };
                 Self::int_name(u64::from(bytes), *sign)?.into()
@@ -1067,7 +1267,7 @@ impl<'t> Renderer<'t> {
                     builtin.into()
                 } else {
                     let name = c_name(&raw)?;
-                    match (&r.kind, named) {
+                    let spelled = match (&r.kind, named) {
                         (_, Some(Named::Struct)) | (Some(RefKind::Struct), None) => {
                             format!("struct {name}")
                         }
@@ -1075,8 +1275,15 @@ impl<'t> Renderer<'t> {
                             format!("union {name}")
                         }
                         (_, Some(Named::Enum | Named::Typedef)) => name,
+                        (None, None) if self.external.is_some() => name,
                         _ => return None,
+                    };
+                    if named.is_none()
+                        && let Some(external) = &mut self.external
+                    {
+                        external.insert(spelled.clone());
                     }
+                    spelled
                 }
             }
             Kind::Struct(udt) | Kind::Union(udt) => {
@@ -1126,6 +1333,9 @@ impl<'t> Renderer<'t> {
                 self.declare(elem, &format!("{decl}[{n}]"), owner, member, depth + 1)
             }
             Kind::Func(f) => {
+                if is_special(f.cc) {
+                    return None;
+                }
                 let params = self.params(f, owner, depth)?;
                 self.declare(
                     &f.ret,
@@ -1149,7 +1359,8 @@ impl<'t> Renderer<'t> {
     }
 
     fn params(&mut self, f: &Func, owner: &str, depth: usize) -> Option<String> {
-        if f.cc == CC_VOIDARG || (f.args.is_empty() && f.cc != CC_ELLIPSIS) {
+        let variadic = matches!(f.cc, CC_ELLIPSIS | 0xd);
+        if f.cc == CC_VOIDARG || (f.args.is_empty() && !variadic) {
             return Some("void".into());
         }
         let mut parts = Vec::new();
@@ -1158,9 +1369,16 @@ impl<'t> Renderer<'t> {
                 .as_deref()
                 .filter(|n| is_ident(n) && !RESERVED.contains(n) && !self.by_name.contains_key(*n))
                 .unwrap_or("");
-            parts.push(self.declare(ty, name, owner, &format!("arg{i}"), depth + 1)?);
+            let mut text = self.declare(ty, name, owner, &format!("arg{i}"), depth + 1)?;
+            if let Some(loc) = f.locs.get(i) {
+                if *loc != ArgLoc::None && self.registers.is_none() {
+                    return None;
+                }
+                text.push_str(&self.location(loc, ty)?);
+            }
+            parts.push(text);
         }
-        if f.cc == CC_ELLIPSIS {
+        if variadic {
             parts.push("...".into());
         }
         Some(parts.join(", "))
@@ -1410,7 +1628,7 @@ pub fn render(til: &Til, target: &str, ptr_size: u8) -> String {
         else {
             continue;
         };
-        if !is_ident(&e.name) || !fseen.insert(e.name.clone()) {
+        if !is_ident(&e.name) || is_special(f.cc) || !fseen.insert(e.name.clone()) {
             continue;
         }
         let decl = match cc_keyword(f.cc, ptr) {
@@ -1447,30 +1665,152 @@ pub fn declare_type_string(
     name: &str,
     ptr_size: u8,
 ) -> Option<String> {
+    let ty = read_type_string(til, type_bytes, fields).ok()?;
+    let mut r = Renderer::new(til, library_ptr_size(til, ptr_size));
+    declare_named(&mut r, &ty, name)
+}
+
+/// A declaration rendered from a type string by [`declare_ida`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Declared {
+    /// The C declaration, in IDA's dialect for a `__usercall` function
+    /// (`int __usercall f@<eax>(int a@<ecx>)`).
+    pub text: String,
+    /// The types it names that the library does not define, as C spells a
+    /// reference to each (`size_t`, `struct sockaddr`): a standard library's,
+    /// for the reader to declare first.
+    pub external: BTreeSet<String>,
+}
+
+/// [`declare_type_string`] for an IDA database's own type strings: a type the
+/// library does not define is spelled by its name and listed in
+/// [`Declared::external`], and a function whose convention states every location
+/// (`__usercall`, `__userpurge`) is spelled with them in IDA's dialect, its
+/// registers named by `registers`. `Err` says why it cannot be spelled.
+pub fn declare_ida(
+    til: &Til,
+    type_bytes: &[u8],
+    fields: &[u8],
+    name: &str,
+    ptr_size: u8,
+    registers: Option<RegisterName<'_>>,
+) -> Result<Declared, String> {
+    let ty = read_type_string(til, type_bytes, fields)?;
+    let mut r = Renderer::new(til, library_ptr_size(til, ptr_size));
+    r.external = Some(BTreeSet::new());
+    r.registers = registers;
+    let text = declare_named(&mut r, &ty, name).ok_or_else(|| unspellable(&ty))?;
+    Ok(Declared {
+        text,
+        external: r.external.unwrap_or_default(),
+    })
+}
+
+/// Why [`declare_ida`] could not spell `ty`.
+fn unspellable(ty: &Type) -> String {
+    match &ty.kind {
+        Kind::Func(f) if is_special(f.cc) => {
+            let mut locs = f.locs.iter().chain(&f.retloc);
+            if locs.any(|l| matches!(l, ArgLoc::RegRel { .. } | ArgLoc::Static(_))) {
+                "an argument location in memory, which a parameter cannot have".to_string()
+            } else {
+                "a register the processor's register names do not cover".to_string()
+            }
+        }
+        _ => "a type C cannot spell here".to_string(),
+    }
+}
+
+fn library_ptr_size(til: &Til, ptr_size: u8) -> u64 {
+    match til.header.ptr_size {
+        0 => u64::from(ptr_size),
+        n => u64::from(n),
+    }
+}
+
+fn read_type_string(til: &Til, type_bytes: &[u8], fields: &[u8]) -> Res<Type> {
     let end = fields.iter().position(|b| *b == 0).unwrap_or(fields.len());
     let fields = split_fields(&fields[..end]);
     let mut reader = TypeReader {
         header: &til.header,
         fields: fields.iter(),
     };
-    let ty = reader.read(&mut Cur::new(type_bytes), 0).ok()?;
-    let ptr = match til.header.ptr_size {
-        0 => u64::from(ptr_size),
-        n => u64::from(n),
-    };
-    let mut r = Renderer::new(til, ptr);
+    reader.read(&mut Cur::new(type_bytes), 0)
+}
+
+fn declare_named(r: &mut Renderer, ty: &Type, name: &str) -> Option<String> {
     let text = match &ty.kind {
         Kind::Func(f) => {
-            let decl = match cc_keyword(f.cc, ptr) {
-                Some(kw) => format!("{kw} {name}"),
-                None => name.to_string(),
-            };
-            let params = r.params(f, name, 0)?;
-            r.declare(&f.ret, &format!("{decl}({params})"), name, "ret", 0)?
+            let decl = r.function_declarator(f, name)?;
+            r.declare(&f.ret, &decl, name, "ret", 0)?
         }
-        _ => r.declare(&ty, name, name, "type", 0)?,
+        _ => r.declare(ty, name, name, "type", 0)?,
     };
     (text.len() <= MAX_LINE).then_some(text)
+}
+
+/// One member of a function's stack frame ([`frame_members`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameMember {
+    pub name: Option<String>,
+    /// Bytes from the start of the frame record.
+    pub offset: u64,
+    pub size: Option<u64>,
+    /// The return address or the saved registers.
+    pub special: bool,
+    /// The member declared under `name` (spelled as a C identifier), or `None`
+    /// when its type only says how wide it is (IDA's `_DWORD`) or cannot be spelled.
+    pub declaration: Option<Declared>,
+}
+
+/// The members of an IDA 9 stack frame: a record laid out at stated offsets, the
+/// type string a database keeps beside each function.
+pub fn frame_members(
+    til: &Til,
+    type_bytes: &[u8],
+    fields: &[u8],
+    ptr_size: u8,
+) -> Result<Vec<FrameMember>, String> {
+    let ty = read_type_string(til, type_bytes, fields)?;
+    let Kind::Struct(udt) = ty.kind else {
+        return err("a frame that is not a record");
+    };
+    let mut r = Renderer::new(til, library_ptr_size(til, ptr_size));
+    let mut out = Vec::with_capacity(udt.members.len());
+    for m in &udt.members {
+        let Some(bits) = m.offset else {
+            return err("a frame member without an offset");
+        };
+        let size = r.layout(&m.ty, 0).map(|(s, _)| s);
+        let declaration = match m.name.as_deref().and_then(c_name) {
+            Some(name) if !untyped(&m.ty) && !m.frame_special => {
+                r.external = Some(BTreeSet::new());
+                r.declare(&m.ty, &name, &name, "type", 0)
+                    .map(|text| Declared {
+                        text,
+                        external: r.external.take().unwrap_or_default(),
+                    })
+            }
+            _ => None,
+        };
+        out.push(FrameMember {
+            name: m.name.clone(),
+            offset: bits / 8,
+            size,
+            special: m.frame_special,
+            declaration,
+        });
+    }
+    Ok(out)
+}
+
+/// IDA's width-only types (`_BYTE`, `_QWORD`, `_BYTE[16]`).
+fn untyped(ty: &Type) -> bool {
+    match &ty.kind {
+        Kind::Unknown(_) => true,
+        Kind::Array(elem, _) => untyped(elem),
+        _ => false,
+    }
 }
 
 /// Every named type of `til` as `(ordinal, name, C declaration ending in ';')`: a record as its

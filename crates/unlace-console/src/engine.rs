@@ -10180,6 +10180,21 @@ impl ConsoleProgram {
             .collect()
     }
 
+    /// A local a `stack` directive declares, parked with the DWARF locals: never
+    /// shifted by the CFA calibration, since its offset is already from the stack
+    /// pointer at entry.
+    pub(crate) fn declare_stack_local(
+        &mut self,
+        func_addr: u64,
+        name: String,
+        ty: Rc<unlace_decomp::dtype::Datatype>,
+        offset: i64,
+    ) {
+        self.dwarf_local_shiftable.resize(self.dwarf_locals.len(), false);
+        self.dwarf_locals.push((func_addr, name, ty, offset));
+        self.dwarf_local_shiftable.push(false);
+    }
+
     /// (unlace `dwarf_cfa_calib`) Move every parked local of `func_addr` by `shift`. The
     /// caller moves them back once the shifted locals have been read.
     pub(crate) fn shift_dwarf_locals(&mut self, func_addr: u64, shift: i64) {

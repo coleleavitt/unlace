@@ -13,9 +13,14 @@ fn function(start: u64, name: &str, prototype: Option<&str>) -> Function {
         thunk: false,
         type_info: prototype.map(|_| TypeInfo::default()),
         prototype: prototype.map(str::to_string),
+        prototype_types: Vec::new(),
+        prototype_error: None,
         comment: None,
         repeatable_comment: None,
         tails: Vec::new(),
+        frame: Default::default(),
+        regvars: Vec::new(),
+        hexrays: Default::default(),
     }
 }
 

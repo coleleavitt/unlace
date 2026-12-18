@@ -149,6 +149,22 @@ fn parse_vma(tok: &str) -> Option<u64> {
     u64::from_str_radix(body, 16).ok()
 }
 
+/// A signed offset: hexadecimal with `0x`, else decimal (`-0x18`, `-24`, `+8`).
+fn parse_offset(tok: &str) -> Option<i64> {
+    let (negative, digits) = match tok.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, tok.strip_prefix('+').unwrap_or(tok)),
+    };
+    let magnitude = match digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+    {
+        Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+        None => digits.parse::<i64>().ok()?,
+    };
+    Some(if negative { -magnitude } else { magnitude })
+}
+
 /// A memory range: `<addr>+<size>` (canonical) or `<addr> <size>`.  The address
 /// is hex with or without `0x`; the size is decimal unless it carries a `0x`.
 fn parse_range(rest: &str) -> Option<(u64, i32)> {
@@ -260,6 +276,23 @@ pub fn parse_directive(spec: &str) -> Result<Directive, String> {
             }
             Body::Data {
                 addr,
+                decl: decl.to_string(),
+            }
+        }
+        "stack" => {
+            let (target, decl) = take_token(rest);
+            let (func, offset) = split_qualifier(target);
+            let func = func.ok_or_else(|| {
+                bad("stack needs <func>::<offset>: the function, and the local's offset from the stack pointer at its entry")
+            })?;
+            let offset = parse_offset(&offset)
+                .ok_or_else(|| bad("stack needs a signed offset (-0x18, or decimal -24)"))?;
+            if decl.is_empty() {
+                return Err(bad("stack needs a C type declaration naming the local"));
+            }
+            Body::Stack {
+                func,
+                offset,
                 decl: decl.to_string(),
             }
         }
@@ -522,7 +555,7 @@ pub fn parse_directive(spec: &str) -> Result<Directive, String> {
         other => {
             return Err(format!(
                 "--assert {raw:?}: unknown directive {other:?} (want one of \
-                 function, typedef, prototype, callproto, data, param, return, comment, flow, callee, \
+                 function, typedef, prototype, callproto, data, stack, param, return, comment, flow, callee, \
                  name, type, format, isolate, readonly, volatile, bytes, register, noreturn, split, map, noprop)"
             ));
         }

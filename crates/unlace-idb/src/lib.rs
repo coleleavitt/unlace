@@ -19,8 +19,10 @@ mod id0;
 mod nam;
 mod reader;
 mod records;
+mod registers;
 mod root;
 mod sections;
+mod userdata;
 
 #[cfg(test)]
 mod tests;
@@ -32,6 +34,11 @@ pub use database::{
 pub use records::{
     ChunkRow, CommentRow, ExportRow, FunctionRow, HeadRow, ImportRow, NameRow, NetnodeRow,
     RecordErrors, Records, RegVarRow, SegmentRow, StringRow, XrefRow,
+};
+pub use registers::register_name;
+pub use userdata::{
+    DataItem, Frame, HexRays, OperandForm, RegVar, UserCall, UserComment, UserNumber,
+    UserVariable, VarLocation,
 };
 
 /// Why a database could not be read.

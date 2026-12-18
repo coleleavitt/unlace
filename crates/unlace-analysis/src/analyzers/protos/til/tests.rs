@@ -2,7 +2,7 @@
 
 use std::io::Write;
 
-use super::{Kind, Til, is_til, to_typelib};
+use super::{Kind, Til, declare_ida, declare_type_string, frame_members, is_til, to_typelib};
 
 fn dt(v: u16) -> Vec<u8> {
     let v = v + 1;
@@ -274,4 +274,126 @@ fn a_forward_declaration_and_wchar_t_render() {
             .any(|(_, n, d)| n == "sqlite3" && d == "struct sqlite3;"),
         "{decls:?}"
     );
+}
+
+fn hex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn x86_64_registers(reg: u32, size: u64) -> Option<String> {
+    Some(
+        match (reg, size) {
+            (0, 8) => "rax",
+            (0, 4) => "eax",
+            (1, 8) => "rcx",
+            (2, 8) => "rdx",
+            (6, 8) => "rsi",
+            (7, 8) => "rdi",
+            (7, 4) => "edi",
+            (8, 8) => "r8",
+            (8, 4) => "r8d",
+            (21, 1) => "ch",
+            _ => return None,
+        }
+        .to_string(),
+    )
+}
+
+/// `__usercall` and `__userpurge` prototypes as IDA 9.5 stores them (in
+/// `cat-annotated.i64` and a Rust binary's database), spelled with their locations.
+#[test]
+fn usercall_prototypes_keep_their_locations() {
+    let til = Til::parse(&library(0x13, false, &[], &[])).unwrap();
+    let cases = [
+        (
+            "0caf808840f0050104050207ff2148403216",
+            "02610262026300",
+            "long long __usercall f@<rax>(long long a@<rcx>, int b@<^8>, char c@<ch>)",
+        ),
+        (
+            "0cf00681030306880705ff8301090144ff2150400544",
+            "0270027100",
+            "__int128 __usercall f@<rdx:rax>(__int128 p@<rsi:rdi>, long long q@<0:r8d, 4:^16.4>)",
+        ),
+        (
+            "0ce007010307080780",
+            "0261026200",
+            "int __userpurge f@<eax>(int a@<edi>, int b)",
+        ),
+        (
+            "0caf808840f0010306ff8301090148ff215040094807ff214840",
+            "0271027300",
+            "void __usercall f(__int128 q@<0:r8, 8:^16.8>, int s@<^8>)",
+        ),
+        (
+            "0cf00501030a01080580",
+            "056465737400",
+            "long long __usercall f@<rax>(void *dest@<rdi>, long long)",
+        ),
+    ];
+    for (ty, fields, want) in cases {
+        let got = declare_ida(&til, &hex(ty), &hex(fields), "f", 8, Some(&x86_64_registers))
+            .unwrap_or_else(|e| panic!("{want}: {e}"));
+        assert_eq!(got.text, want);
+        assert!(got.external.is_empty());
+    }
+    let without = declare_ida(&til, &hex(cases[0].0), &hex(cases[0].1), "f", 8, None);
+    assert!(without.is_err());
+    assert_eq!(declare_type_string(&til, &hex(cases[0].0), &[], "f", 8), None);
+}
+
+#[test]
+fn an_undefined_type_is_spelled_by_name_and_reported() {
+    let til = Til::parse(&library(0x13, false, &[], &[])).unwrap();
+    // size_t f(FILE *fp)
+    let ty = [&[0x0c, 0x13][..], &[0x3d, 0x07], b"size_t", &[0x02], &[0x0a, 0x3d, 0x05], b"FILE"]
+        .concat();
+    let got = declare_ida(&til, &ty, &fields(&["fp"]), "f", 8, None).unwrap();
+    assert_eq!(got.text, "size_t f(FILE *fp)");
+    assert_eq!(
+        got.external.into_iter().collect::<Vec<_>>(),
+        ["FILE", "size_t"]
+    );
+    assert_eq!(declare_type_string(&til, &ty, &fields(&["fp"]), "f", 8), None);
+}
+
+/// An IDA 9 stack frame: a record at stated offsets, each a bit delta from the
+/// member before it (`sub_BBA5B0`'s frame in a Rust binary's database, which IDA
+/// lists as var_168 at 0, var_158 at 0x10, ..., src at 0x58, the return address at
+/// 0x168 and arg_0 at 0x170).
+#[test]
+fn frame_members_carry_their_offsets() {
+    let til = Til::parse(&library(0x13, false, &[], &[])).unwrap();
+    let blob = hex(concat!(
+        "0d51f1800820013102803102803102803102802002801102402002800a30f18020030805024002080",
+        "0",
+        "087661725f313638087661725f313538087661725f313438087661725f313338087661725f313238",
+        "087661725f31313804737263087661725f313030115f5f72657475726e5f61646472657373066172",
+        "675f30",
+    ));
+    let end = blob.iter().position(|b| *b == 0).unwrap();
+    let members = frame_members(&til, &blob[..end], &blob[end + 1..], 8).unwrap();
+    let at: Vec<(&str, u64, bool)> = members
+        .iter()
+        .map(|m| (m.name.as_deref().unwrap(), m.offset, m.special))
+        .collect();
+    assert_eq!(
+        at,
+        [
+            ("var_168", 0, false),
+            ("var_158", 0x10, false),
+            ("var_148", 0x20, false),
+            ("var_138", 0x30, false),
+            ("var_128", 0x40, false),
+            ("var_118", 0x50, false),
+            ("src", 0x58, false),
+            ("var_100", 0x68, false),
+            ("__return_address", 0x168, true),
+            ("arg_0", 0x170, false),
+        ]
+    );
+    assert!(members.iter().all(|m| m.declaration.is_none() || m.name.as_deref() == Some("arg_0")));
 }
